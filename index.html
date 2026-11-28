@@ -84,6 +84,10 @@
           <h1 class="menu-title">Pothole<br />Dash</h1>
           <p id="menuBest" class="best"></p>
           <nav class="menu-list" aria-label="Main menu">
+            <button id="btnContinue" class="menu-item is-primary is-continue" type="button" hidden>
+              <span class="mi-name">Continue</span>
+              <span id="menuContinueSub" class="mi-sub"></span>
+            </button>
             <button id="btnStart" class="menu-item is-primary" type="button">
               <span class="mi-name">Free Run</span>
               <span class="mi-sub">Endless drive. Earn coins and points.</span>
@@ -100,9 +104,13 @@
               <span class="mi-name">Settings</span>
               <span class="mi-sub">Sound, vibration, blood, graphics</span>
             </button>
+            <div class="menu-row">
+              <button id="btnStats" class="menu-mini" type="button">Stats</button>
+              <button id="btnMenuCredits" class="menu-mini" type="button">Credits</button>
+            </div>
           </nav>
           <p id="menuNote" class="menu-note" aria-live="polite"></p>
-          <p class="menu-version">v1.2</p>
+          <p class="menu-version">v1.3</p>
           <p class="menu-controls">Swipe or tap to steer · hold Boost or Brake · ← → steer, ↑ ↓ boost and brake</p>
         </div>
       </section>
@@ -137,7 +145,9 @@
             <span>Effects</span>
             <input id="volSfx" class="slider" type="range" min="0" max="100" step="5" value="90" />
           </label>
+          <p class="menu-controls settings-controls">Swipe or tap to steer · hold Boost or Brake · ← → steer, ↑ ↓ boost and brake · Esc pauses</p>
           <button id="btnSettingsDone" class="btn" type="button">Done</button>
+          <button id="btnResetAll" class="link-btn danger" type="button">Reset all progress</button>
         </div>
       </section>
 
@@ -202,6 +212,11 @@
               <span class="mc-tag">Spend Free Run points and scrap on the SUV.</span>
               <span class="mc-foot"><span>8 upgrades</span><span class="mc-go">Open</span></span>
             </button>
+            <button id="btnStorySlots" class="map-card" type="button" role="listitem" style="background: linear-gradient(135deg, #141c2a, #2c4a72)">
+              <span class="mc-cond">Save · Load</span><span class="mc-name">Save slots</span>
+              <span id="storySlotsTag" class="mc-tag">Keep a copy of your story, or go back to one. Your game also saves itself at every stop.</span>
+              <span class="mc-foot"><span id="storySlotsCount">3 slots</span><span class="mc-go">Open</span></span>
+            </button>
             <button id="btnStoryRoad" class="map-card" type="button" role="listitem" style="background: linear-gradient(135deg, #0f1116, #2e4a5a)">
               <span class="mc-cond">Endless · Night</span><span class="mc-name">Zombie run</span>
               <span class="mc-tag">No story, no finish line. Ram, shoot and collect scrap for the workshop.</span>
@@ -228,6 +243,23 @@
             <button id="btnSceneSkip" class="link-btn" type="button">Skip scene</button>
             <span id="sceneTap" class="scene-tap">Tap to continue</span>
           </div>
+        </div>
+      </section>
+
+      <section id="slots" class="overlay" hidden>
+        <div class="card slots-card">
+          <h2>Save slots</h2>
+          <p class="lede">Your game saves itself at every stop. Slots keep a copy you can go back to.</p>
+          <div id="slotList" class="slot-list"></div>
+          <button id="btnSlotsDone" class="btn" type="button">Done</button>
+        </div>
+      </section>
+
+      <section id="stats" class="overlay" hidden>
+        <div class="card stats-card">
+          <h2>Your stats</h2>
+          <dl id="statsList" class="stats stats-big"></dl>
+          <button id="btnStatsDone" class="btn" type="button">Done</button>
         </div>
       </section>
 
@@ -308,7 +340,12 @@
           <h2>Paused</h2>
           <p class="lede">Chai break. Tap to keep driving.</p>
           <button id="btnResume" class="btn" type="button">Resume</button>
+          <div class="pause-row">
+            <button id="btnRestart" class="btn btn-ghost" type="button">Restart</button>
+            <button id="btnRestartChapter" class="btn btn-ghost" type="button" hidden>Restart chapter</button>
+          </div>
           <button id="btnQuit" class="link-btn" type="button">Quit to menu</button>
+          <p id="pauseNote" class="hint"></p>
         </div>
       </section>
 

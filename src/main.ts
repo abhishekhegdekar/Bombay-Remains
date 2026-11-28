@@ -9,7 +9,7 @@ import {
 } from './data/campaign';
 import { SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
 import { routeMapSvg } from './ui/routeMap';
-import { newCampaign } from './storage/save';
+import { defaultSave, newCampaign, type CampaignSave } from './storage/save';
 import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
 import { FootWorld, MALL_TEST, type FootLevel } from './systems/foot';
 import { FootControls } from './core/footControls';
@@ -216,6 +216,8 @@ function boot(): void {
   const fmt = (n: number): string => n.toLocaleString('en-IN');
   /** Story line under the menu's Story Mode button; set once the campaign code below is ready. */
   let storySub = (): string => 'The night of the siren. Get out of Mumbai.';
+  /** The menu's Continue line, or null when there is nothing to continue. */
+  let continueSub = (): string | null => null;
   const renderWallet = (): void => {
     ui.walletCoins.textContent = fmt(save.coins);
     ui.walletPoints.textContent = fmt(save.points);
@@ -223,12 +225,17 @@ function boot(): void {
     el('menuEyebrow').textContent = `${map.name} · ${map.conditions}`;
     ui.best.textContent = save.bestScore > 0 ? `Best score ${fmt(save.bestScore)}` : 'Watch the road. It bites.';
     el('menuStorySub').textContent = storySub();
+    const cont = continueSub();
+    el('btnContinue').hidden = cont === null;
+    el('menuContinueSub').textContent = cont ?? '';
+    ui.btnStart.classList.toggle('is-primary', cont === null);
   };
   renderSettings();
   renderWallet();
 
   const show = (which: HTMLElement | null): void => {
-    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits')]) o.hidden = o !== which;
+    if (which === ui.menu) renderWallet();
+    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats')]) o.hidden = o !== which;
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
     ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over';
@@ -257,6 +264,8 @@ function boot(): void {
     ui.banner.hidden = true;
     world.reset(newSeed());
     renderer.resetRun();
+    if (mode === 'free') save.last = 'free';
+    else if (inCampaign) save.last = 'story';
     if (mode === 'foot') {
       foot.reset(newSeed(), footLevel);
       foot.weapon = save.weapons.includes('axe') ? 'axe' : save.weapons.includes('machete') ? 'machete' : 'bat';
@@ -272,6 +281,12 @@ function boot(): void {
     if (state !== 'play' && state !== 'countdown') return;
     state = 'paused';
     ui.count.hidden = true;
+    const n = inCampaign ? node() : undefined;
+    el('btnRestart').textContent = mode === 'foot' ? 'Restart this stop' : inCampaign ? 'Restart this drive' : 'Restart run';
+    el('btnRestartChapter').hidden = !inCampaign || chapterStart() === save.campaign.node;
+    el('pauseNote').textContent = inCampaign
+      ? `Your story is saved at the start of ${n?.kind === 'drive' ? 'this drive' : 'this stop'}.`
+      : '';
     show(ui.paused);
     sfx.suspend();
   };
@@ -302,6 +317,14 @@ function boot(): void {
     const isBest = !story && score > save.bestScore;
     save.runs++;
     if (isBest) save.bestScore = score;
+    const tot = save.totals;
+    if (mode === 'foot') tot.kills += foot.kills;
+    else {
+      tot.dist += d;
+      tot.coins += world.coinCount;
+      tot.kills += world.kills;
+      tot.nearMisses += world.nearMisses;
+    }
     if (mode === 'foot') {
       // Escaping keeps the scrap and adds a bonus; going down still keeps half of it.
       save.scrap += foot.escaped ? foot.scrap + 15 : Math.floor(foot.scrap / 2);
@@ -388,6 +411,14 @@ function boot(): void {
   /** Hours left on the 72-hour clock, from what has been done so far. */
   const hoursLeft = (): number => Math.max(3, Math.round(72 - hoursUsed(campaignNodes(camp()).slice(0, save.campaign.node) as Array<{ kind: string; km?: number }>)));
   let lastRouteNode = -1;
+  /** The first node of the chapter the story is in now. */
+  const chapterStart = (): number => {
+    const c = camp();
+    const num = chapterAt(c, save.campaign.node)[0];
+    let i = save.campaign.node;
+    while (i > 0 && chapterAt(c, i - 1)[0] === num) i--;
+    return i;
+  };
   const kmLeft = (): number => {
     const c = camp();
     if (!c) return 0;
@@ -821,6 +852,7 @@ function boot(): void {
   function runNode(): void {
     const n = node();
     inCampaign = false;
+    save.last = 'story';
     if (!n) {
       // Finished or broken: back to the start.
       save.campaign = newCampaign(save.campaign.endings);
@@ -914,10 +946,162 @@ function boot(): void {
     sfx.unlock();
     runNode();
   });
-  el('btnStoryReset').addEventListener('click', () => {
+  /** A button that needs a second tap within 3 s to do something that cannot be undone. */
+  const confirmTap = (b: HTMLElement, label: string, act: () => void): void => {
+    let armed = 0;
+    b.addEventListener('click', () => {
+      if (performance.now() < armed) {
+        armed = 0;
+        b.textContent = label;
+        act();
+        return;
+      }
+      armed = performance.now() + 3000;
+      b.textContent = 'Tap again to confirm';
+      sfx.thud();
+      window.setTimeout(() => {
+        if (performance.now() >= armed) b.textContent = label;
+      }, 3100);
+    });
+  };
+  confirmTap(el('btnStoryReset'), 'Start the story over', () => {
     save.campaign = newCampaign(save.campaign.endings);
     store.save(save);
     renderStoryPick();
+    renderWallet();
+  });
+
+  // Continue from the menu: back into the story, or another Free Run on the last map.
+  continueSub = (): string | null => {
+    if (save.last === 'story' && save.campaign.started) return storyStatus().replace(/^Continue · /, 'Story · ');
+    if (save.last === 'free' && save.runs > 0) return `Free Run · ${map.name} in the ${vehicle.name}`;
+    return null;
+  };
+  renderWallet();
+  el('btnContinue').addEventListener('click', () => {
+    sfx.unlock();
+    if (save.last === 'story' && save.campaign.started) runNode();
+    else {
+      setMode('free');
+      start();
+    }
+  });
+
+  // Save slots: copies of the story you can go back to.
+  const slotLabel = (c: CampaignSave): string => {
+    const [num, title] = chapterAt(isCampId(c.camp) ? c.camp : null, c.node);
+    return `Chapter ${num}: ${title}`;
+  };
+  const slotMeta = (c: CampaignSave, at: number): string => {
+    const parts: string[] = [];
+    if (isCampId(c.camp)) parts.push(CAMPS[c.camp].name, `${Math.max(0, Math.round(routeKm(c.camp) - kmDone(c.camp, c.node)))} km to go`);
+    if (c.helpers) parts.push(`${c.helpers} survivor${c.helpers > 1 ? 's' : ''}`);
+    if (at) parts.push(new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }));
+    return parts.join(' · ');
+  };
+  const renderSlots = (): void => {
+    const list = el('slotList');
+    list.textContent = '';
+    const cur = document.createElement('div');
+    cur.className = 'slot';
+    cur.innerHTML = `<span class="slot-name"></span><span class="slot-meta"></span>`;
+    cur.querySelector('.slot-name')!.textContent = save.campaign.started ? `Now: ${slotLabel(save.campaign)}` : 'No story in progress';
+    cur.querySelector('.slot-meta')!.textContent = save.campaign.started ? `Auto-saved · ${slotMeta(save.campaign, 0)}` : 'Start the story, then save it here.';
+    list.appendChild(cur);
+    save.slots.forEach((slot, i) => {
+      const row = document.createElement('div');
+      row.className = `slot${slot ? '' : ' is-empty'}`;
+      const name = document.createElement('span');
+      name.className = 'slot-name';
+      name.textContent = slot ? `Slot ${i + 1} · ${slotLabel(slot.campaign)}` : `Slot ${i + 1} · empty`;
+      const meta = document.createElement('span');
+      meta.className = 'slot-meta';
+      meta.textContent = slot ? slotMeta(slot.campaign, slot.at) : 'Nothing saved here yet.';
+      const acts = document.createElement('div');
+      acts.className = 'slot-actions';
+      const mk = (label: string, main: boolean, disabled: boolean, fn: () => void): void => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.disabled = disabled;
+        if (main) b.className = 'is-main';
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          fn();
+        });
+        acts.appendChild(b);
+      };
+      mk('Save', false, !save.campaign.started, () => {
+        save.slots[i] = { at: Date.now(), campaign: structuredClone(save.campaign) };
+        store.save(save);
+        sfx.ding(2);
+        renderSlots();
+      });
+      mk('Load', true, !slot, () => {
+        if (!slot) return;
+        // Keep endings seen across every slot.
+        const endings = [...new Set([...save.campaign.endings, ...slot.campaign.endings])];
+        save.campaign = { ...structuredClone(slot.campaign), endings };
+        save.last = 'story';
+        store.save(save);
+        sfx.ding(3);
+        renderStoryPick();
+        renderWallet();
+        runNode();
+      });
+      row.append(name, meta, acts);
+      list.appendChild(row);
+    });
+    const used = save.slots.filter(Boolean).length;
+    el('storySlotsCount').textContent = used ? `${used} of 3 used` : '3 slots';
+  };
+  el('btnStorySlots').addEventListener('click', () => {
+    renderSlots();
+    show(el('slots'));
+  });
+  el('btnSlotsDone').addEventListener('click', () => {
+    renderStoryPick();
+    show(ui.storyPick);
+  });
+
+  // Lifetime stats.
+  const renderStats = (): void => {
+    const t = save.totals;
+    const hrs = Math.floor(t.time / 3600);
+    const mins = Math.floor((t.time % 3600) / 60);
+    const rows: Array<[string, string]> = [
+      ['Distance driven', `${fmt(Math.round(t.dist / 1000))} km`],
+      ['Time played', hrs ? `${hrs} h ${mins} min` : `${mins} min`],
+      ['Runs', fmt(save.runs)],
+      ['Best score', fmt(save.bestScore)],
+      ['Best distance', formatDistance(save.bestDistance)],
+      ['Coins collected', fmt(t.coins)],
+      ['Near misses', fmt(t.nearMisses)],
+      ['Zombies', fmt(t.kills)],
+      ['Vehicles owned', `${save.ownedVehicles.length} of ${VEHICLE_ORDER.length}`],
+      ['Endings seen', `${save.campaign.endings.length} of 2`],
+    ];
+    const dl = el('statsList');
+    dl.textContent = '';
+    for (const [k, v] of rows) {
+      const d = document.createElement('div');
+      const dt = document.createElement('dt');
+      dt.textContent = k;
+      const dd = document.createElement('dd');
+      dd.textContent = v;
+      d.append(dt, dd);
+      dl.appendChild(d);
+    }
+  };
+  el('btnStats').addEventListener('click', () => {
+    sfx.unlock();
+    renderStats();
+    show(el('stats'));
+  });
+  el('btnStatsDone').addEventListener('click', () => show(ui.menu));
+  el('btnMenuCredits').addEventListener('click', () => {
+    sfx.unlock();
+    rollCredits([], () => show(ui.menu));
   });
 
   // Map select.
@@ -1309,6 +1493,21 @@ function boot(): void {
     show(ui.menu);
   };
   ui.btnQuit.addEventListener('click', toMenu);
+  el('btnRestart').addEventListener('click', () => {
+    if (state !== 'paused') return;
+    start();
+  });
+  el('btnRestartChapter').addEventListener('click', () => {
+    if (state !== 'paused' || !inCampaign) return;
+    save.campaign.node = chapterStart();
+    store.save(save);
+    runNode();
+  });
+  confirmTap(el('btnResetAll'), 'Reset all progress', () => {
+    Object.assign(save, defaultSave(), { settings: save.settings, muted: save.muted });
+    store.save(save);
+    window.location.reload();
+  });
   ui.btnMenu.addEventListener('click', () => overReady && toMenu());
   const unlockOnce = (): void => sfx.unlock();
   window.addEventListener('pointerdown', unlockOnce, { once: true });
@@ -1316,7 +1515,10 @@ function boot(): void {
 
   // Pause when the tab is hidden or the window loses focus; resume only on player input.
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pause();
+    if (document.hidden) {
+      pause();
+      store.save(save);
+    }
   });
   window.addEventListener('blur', pause);
 
@@ -1347,6 +1549,10 @@ function boot(): void {
         else if (a === Action.Pause) closeGarage();
       } else if (!el('workshop').hidden) {
         if (a === Action.Pause) el('btnShopBack').click();
+      } else if (!el('slots').hidden) {
+        if (a === Action.Pause) el('btnSlotsDone').click();
+      } else if (!el('stats').hidden) {
+        if (a === Action.Pause || a === Action.Confirm) show(ui.menu);
       } else if (!el('cine').hidden) {
         if (a === Action.Confirm || a === Action.Pause) endCine();
       } else if (!el('credits').hidden) {
@@ -1402,6 +1608,7 @@ function boot(): void {
   const laneCenterX = (): number => (world.lanePos + 0.5) * world.roadWidth / world.laneCount;
   const update = (dt: number): void => {
     input.drain(onAction);
+    if (state === 'play') save.totals.time += dt;
     world.throttle = state === 'play' ? input.throttle : 0;
     if (state === 'countdown') {
       countT += dt;
