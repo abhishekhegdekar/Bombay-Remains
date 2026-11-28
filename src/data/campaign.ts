@@ -507,7 +507,12 @@ export interface Ending {
 }
 
 /** Two endings: everyone gets in if Raj brought people along, otherwise the gate closes behind the family. */
-export function ending(helpers: number, kindness: number, camp: CampId): Ending {
+/** "A", "A and B", "A, B and C". */
+function names(list: string[]): string {
+  return list.length <= 1 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+}
+
+export function ending(helpers: number, kindness: number, camp: CampId, crew: string[] = []): Ending {
   const name = CAMPS[camp].name;
   if (helpers >= 2) {
     return {
@@ -519,6 +524,10 @@ export function ending(helpers: number, kindness: number, camp: CampId): Ending 
         { who: 'lara', text: 'Sheru too!' },
         { who: 'kavita', text: 'There are more families out on that road. I need drivers who do not leave people behind. Interested?' },
         { who: 'raj', text: 'Give me a full tank and a map.' },
+        ...(crew.length
+          ? [{ who: 'narrator' as const, text: `${names(crew)} ${crew.length > 1 ? 'get bunks in the same tent' : 'gets a bunk near the gate'}. By morning, ${crew[0]} is already helping in the camp kitchen.` }]
+          : []),
+        { who: 'narrator', text: 'Three weeks later, a battered SUV rolls out of the camp at dawn, heading back down the road. Raj is driving. Tanvi has the map. Sheru has the window.' },
       ],
     };
   }
@@ -535,6 +544,8 @@ export function ending(helpers: number, kindness: number, camp: CampId): Ending 
           ? 'That night Raj sits by the fence, thinking of the people he helped and the ones he could not bring. Maybe next time.'
           : 'That night Raj sits by the fence, looking at the dark road. He thinks of every car he did not stop for.',
       },
+      ...(crew.length ? [{ who: 'narrator' as const, text: `An hour later the doctors let ${names(crew)} in by the side gate. Raj keeps the radio on, every night, for the ones still out there.` }] : []),
+      { who: 'narrator', text: 'A month later, Lara pins a drawing to the camp wall: the city, the ghats, the long road, and a small dog in the back seat.' },
     ],
   };
 }

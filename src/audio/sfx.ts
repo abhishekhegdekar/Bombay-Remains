@@ -140,6 +140,22 @@ export class Sfx {
           this.tone(c, t, out, 'sawtooth', kind === 'horn' ? 98 : 150, kind === 'horn' ? 96 : 148, kind === 'horn' ? 2.4 : 0.6, 0.18);
           this.tone(c, t, out, 'sawtooth', kind === 'horn' ? 147 : 190, kind === 'horn' ? 145 : 188, kind === 'horn' ? 2.4 : 0.6, 0.12);
           break;
+        case 'siren':
+          // Police sirens wailing over the city, rising and falling.
+          for (let i = 0; i < 9; i++) {
+            this.tone(c, t + 1 + i * 1.6, out, 'triangle', 620, 980, 0.8, 0.05);
+            this.tone(c, t + 1.8 + i * 1.6, out, 'triangle', 980, 620, 0.8, 0.05);
+          }
+          break;
+        case 'gates':
+          // Floodlights clunk on, then the gate grinds open, then shut.
+          for (const at of [1.5, 1.7, 1.9]) this.noiseBurst(c, t + at, out, 0.12, 900, 0.5);
+          for (const at of [6.5, 18.5]) {
+            this.tone(c, t + at, out, 'sawtooth', 70, 52, 2.6, 0.12);
+            this.noiseBurst(c, t + at, out, 2.6, 420, 0.25);
+          }
+          this.noiseBurst(c, t + 20.5, out, 0.3, 200, 0.7);
+          break;
         case 'flare':
           this.noiseBurst(c, t, out, 0.5, 3000, 0.3);
           this.tone(c, t, out, 'triangle', 600, 1400, 1.2, 0.08);

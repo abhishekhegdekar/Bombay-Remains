@@ -2,11 +2,11 @@
 
 A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, then drive Raj's family 500 km out of a zombie-struck Mumbai.
 
-**Version 1.1**
+**Version 1.2**
 
 - **Free Run:** an endless drive across Mumbai, Thane, Bangalore, New York and London. Each city has its own traffic, weather and music. Coins buy seven vehicles and unlock maps. Points carry over to Story Mode.
 - **Story Mode:** Raj (a cab driver), Tanvi (a mechanic), their daughter Lara and Sheru the dog have 72 hours to reach a survivor camp.
-  - Comic scenes, and an on-foot escape from their building.
+  - A 3D opening over the city at 2:47 am, comic scenes, and an on-foot escape from their building.
   - A choice of three camps, each its own road on a route map that shows km to go:
     - via Kasara Ghat and Nashik
     - via Bhor Ghat and Pune
@@ -19,8 +19,11 @@ A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, 
     - roadblocks where you hunt for car jacks to clear the wrecks
     - a roadside dhaba choice and a last night on the road
   - On foot: a bat, machete or fire axe, and a Dodge hop (Shift / L, or the Dodge button). Later chapters bring bigger crowds.
-  - The radio goes silent, the camp gates are under siege, and there are two endings.
-  - Zombies stagger and fade, with no blood.
+  - Every drive has its own moment (a helicopter, an army convoy, a burning tanker, a falling bridge, ghat fog, a coastal storm, a flare from the camp), and the family, the radio and the people you picked up talk while you drive.
+  - Detailed, animated characters: Raj, Tanvi, Lara, Sheru (who barks when zombies are near) and the survivors, who ride along in the SUV.
+  - Eight kinds of infected outfits, three zombie types, and roads full of the signs of the night: abandoned cars, barrel fires, barricades and dropped belongings.
+  - The radio goes silent, the camp gates are under siege, and there are two endings, each with a 3D arrival, an epilogue that names your crew, a stats card and credits.
+  - Blood is off by default; turn it on in Settings. With it off, hits throw dust and zombies just fall and fade.
 - **Offline:** install the game to your home screen; after the first visit it plays without a network.
 
 ## Play locally

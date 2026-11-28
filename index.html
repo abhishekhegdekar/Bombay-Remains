@@ -102,7 +102,7 @@
             </button>
           </nav>
           <p id="menuNote" class="menu-note" aria-live="polite"></p>
-          <p class="menu-version">v1.1</p>
+          <p class="menu-version">v1.2</p>
           <p class="menu-controls">Swipe or tap to steer · hold Boost or Brake · ← → steer, ↑ ↓ boost and brake</p>
         </div>
       </section>
@@ -231,6 +231,30 @@
         </div>
       </section>
 
+      <section id="cine" class="cine" hidden>
+        <p id="cineCaption" class="cine-caption" aria-live="polite"></p>
+        <button id="btnCineSkip" class="cine-skip" type="button">Skip</button>
+      </section>
+
+      <section id="credits" class="credits" hidden>
+        <div id="creditsRoll" class="credits-roll">
+          <h2>Pothole Dash</h2>
+          <p class="credits-sub">The Long Road</p>
+          <dl>
+            <dt>Raj</dt><dd>the driver</dd>
+            <dt>Tanvi</dt><dd>the mechanic</dd>
+            <dt>Lara</dt><dd>the navigator</dd>
+            <dt>Sheru</dt><dd>the good boy</dd>
+            <dt>Major Kavita</dt><dd>the voice on the radio</dd>
+          </dl>
+          <p id="creditsCrew" class="credits-crew"></p>
+          <p class="credits-sub">Made with TypeScript, Three.js and Vite</p>
+          <p class="credits-sub">Thank you for driving</p>
+          <p class="credits-end">Drive safe. Watch for potholes.</p>
+        </div>
+        <button id="btnCreditsSkip" class="cine-skip" type="button">Skip</button>
+      </section>
+
       <section id="route" class="overlay route" hidden>
         <div class="route-panel">
           <div class="maps-head">
@@ -300,11 +324,15 @@
             <div><dt id="overL1">Score</dt><dd id="overScore">0</dd></div>
             <div><dt id="overL2">Near misses</dt><dd id="overNear">0</dd></div>
             <div><dt id="overL3">Best combo</dt><dd id="overCombo">0</dd></div>
+            <div class="stats-extra" hidden><dt>Zombies</dt><dd id="overKills">0</dd></div>
+            <div class="stats-extra" hidden><dt>Hours to spare</dt><dd id="overHours">0</dd></div>
+            <div class="stats-extra" hidden><dt>Kind acts</dt><dd id="overKind">0</dd></div>
           </dl>
           <p id="overEarned" class="earned"></p>
           <p id="overBest" class="best"></p>
           <button id="btnAgain" class="btn" type="button">Drive again</button>
           <button id="btnMenu" class="link-btn" type="button">Main menu</button>
+          <button id="btnCredits" class="link-btn" type="button" hidden>Credits</button>
           <p class="hint">Space or Enter also restarts</p>
         </div>
       </section>
