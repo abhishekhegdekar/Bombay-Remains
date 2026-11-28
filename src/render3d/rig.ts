@@ -11,7 +11,7 @@ export type HairStyle = 'short' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' 
 export type TopStyle = 'shirt' | 'checked' | 'overalls' | 'tshirt' | 'sari' | 'vest' | 'jacket' | 'uniform' | 'office' | 'kurta' | 'school';
 export type Extra =
   | 'satchel' | 'backpack' | 'toolbelt' | 'moustache' | 'beard' | 'torch' | 'tie' | 'glasses' | 'dupatta' | 'bindi'
-  | 'badge' | 'torn' | 'oneShoe' | 'cross' | 'stripe' | 'reflective';
+  | 'badge' | 'torn' | 'oneShoe' | 'cross' | 'stripe' | 'reflective' | 'armband';
 
 export interface Look {
   skin: string;
@@ -231,6 +231,30 @@ export class Figure {
       }
     }
 
+    if (L.eyes) {
+      // Grime and dark stains soaked into the clothes, front and back, and on the trousers.
+      const g = new GeoBuilder();
+      const w = 0.5 * bw;
+      g.box(0.2, 0.22, 0.012, -0.08 * bw, 0.38, 0.162, '#3a3226');
+      g.box(0.12, 0.12, 0.012, 0.13 * bw, 0.18, 0.162, '#2e2a1e');
+      g.box(0.24, 0.18, 0.012, 0.04, 0.3, -0.162, '#3a3226');
+      g.box(w * 0.6, 0.05, 0.012, 0.05, 0.02, 0.163, '#24201a');
+      add(this.torso, g);
+      for (const leg of [this.legL, this.legR]) {
+        const lg = new GeoBuilder();
+        lg.box(0.192 * bw, 0.14, 0.212, 0, -0.68, 0, '#3a3226');
+        add(leg, lg);
+      }
+      // A dark, oily puddle of shadow at the feet, so they read as infected from far away.
+      const ooze = new GeoBuilder();
+      ooze.cylinder(0.42 * bw, 0.012, 0, 0.006, 0, '#1e2a16', 9);
+      ooze.cylinder(0.22, 0.014, 0.28 * bw, 0.008, 0.12, '#1e2a16', 7);
+      ooze.cylinder(0.16, 0.014, -0.24 * bw, 0.008, -0.2, '#1e2a16', 7);
+      const m = new THREE.Mesh(ooze.build(), mat);
+      this.root.add(m);
+      this.meshes.push(m);
+    }
+
     // Arms: pivot at the shoulder, hanging down.
     for (const s of [-1, 1]) {
       if (s > 0 && L.rightArm === false) continue;
@@ -245,7 +269,18 @@ export class Figure {
       b.box(0.115, 0.28, 0.135, 0, -0.47, 0.01, L.topStyle === 'tshirt' ? L.skin : fore);
       if (L.longSleeves && sleeve) b.box(0.125, 0.04, 0.145, 0, -0.6, 0.01, shadeHex(sleeve, 0.8));
       if (ex.has('reflective') && sleeve) b.box(0.135, 0.04, 0.155, 0, -0.3, 0, '#d8e04a');
+      // Survivors you pick up wear a bright blue band, so they never look like the infected.
+      if (ex.has('armband') && s < 0) {
+        b.box(0.145, 0.07, 0.165, 0, -0.14, 0, '#2a8ae0');
+        b.box(0.146, 0.015, 0.166, 0, -0.14, 0, '#cfeaff');
+      }
       b.box(0.1, 0.12, 0.12, 0, -0.67, 0.02, L.skin);
+      if (L.eyes) {
+        // The infected: bruised, rotting patches on the bare skin, and long grey nails.
+        b.box(0.117, 0.07, 0.06, 0, -0.42, 0.05, shadeHex(L.skin, 0.62));
+        b.box(0.06, 0.1, 0.137, s * 0.03, -0.55, 0.01, '#5a4a5e');
+        for (const f of [-0.03, 0, 0.03]) b.box(0.02, 0.06, 0.02, f, -0.75, 0.07, '#b8b0a0');
+      }
       add(arm, b);
       this.torso.add(arm);
     }
@@ -270,10 +305,15 @@ export class Figure {
         }
         b.box(0.08, 0.018, 0.012, 0, 0.085, 0.136, shadeHex(skin, 0.62));
       } else {
-        // Sunken sockets around the glow, a slack mouth and a cheek wound shadow.
-        for (const s of [-1, 1]) b.box(0.075, 0.06, 0.012, s * 0.065, 0.21, 0.136, shadeHex(skin, 0.45));
-        b.box(0.1, 0.045, 0.012, 0, 0.08, 0.136, '#2a1e1a');
-        b.box(0.05, 0.08, 0.01, 0.1, 0.12, 0.137, shadeHex(skin, 0.7));
+        // Sunken sockets around the glow, a gaping mouth with teeth, dark veins and a rotting cheek.
+        for (const s of [-1, 1]) b.box(0.085, 0.07, 0.012, s * 0.065, 0.21, 0.136, shadeHex(skin, 0.4));
+        b.box(0.12, 0.07, 0.012, 0, 0.075, 0.136, '#1a1010');
+        for (const x of [-0.035, 0, 0.035]) b.box(0.022, 0.02, 0.008, x, 0.1, 0.143, '#d8d0b0');
+        b.box(0.05, 0.08, 0.01, 0.1, 0.12, 0.137, shadeHex(skin, 0.6));
+        b.box(0.012, 0.1, 0.006, -0.11, 0.2, 0.138, '#3a4a5a');
+        b.box(0.07, 0.012, 0.006, -0.07, 0.29, 0.138, '#3a4a5a');
+        b.box(0.012, 0.08, 0.006, 0.12, 0.27, 0.138, '#3a4a5a');
+        b.box(0.08, 0.06, 0.02, -0.06, 0.3, -0.13, shadeHex(skin, 0.55));
       }
       if (ex.has('moustache')) b.box(0.14, 0.03, 0.02, 0, 0.11, 0.14, L.hair);
       if (ex.has('beard')) {
@@ -337,7 +377,10 @@ export class Figure {
       add(this.head, b);
       if (L.eyes && glowMat) {
         const g = new GeoBuilder();
-        for (const s of [-1, 1]) g.box(0.04, 0.03, 0.012, s * 0.065, 0.21, 0.142, L.eyes);
+        for (const s of [-1, 1]) {
+          g.box(0.05, 0.036, 0.012, s * 0.065, 0.21, 0.142, L.eyes);
+          g.box(0.018, 0.018, 0.006, s * 0.065, 0.21, 0.15, '#ffffff');
+        }
         add(this.head, g, glowMat);
       }
       this.torso.add(this.head);
@@ -482,19 +525,19 @@ export const LOOKS = {
   },
   rider: {
     skin: '#a87452', hair: '#1a1410', hairStyle: 'cap', top: '#e0602a', top2: '#2a2a2e', topStyle: 'jacket',
-    legs: '#2a2e38', shoes: '#1c1c1e', extras: ['reflective', 'beard'], longSleeves: true,
+    legs: '#2a2e38', shoes: '#1c1c1e', extras: ['reflective', 'beard', 'armband'], longSleeves: true,
   },
   auntie: {
     skin: '#c08866', hair: '#3a3430', hairStyle: 'bun', top: '#2f8a6a', top2: '#d8a530', topStyle: 'sari',
-    legs: '#2f8a6a', shoes: '#6b4a2f', height: 0.92, build: 1.05, extras: ['bindi', 'glasses'],
+    legs: '#2f8a6a', shoes: '#6b4a2f', height: 0.92, build: 1.05, extras: ['bindi', 'glasses', 'armband'],
   },
   student: {
     skin: '#b98260', hair: '#1a1410', hairStyle: 'messy', top: '#7a3f8a', topStyle: 'tshirt',
-    legs: '#3a4a6a', shoes: '#e8e4da', height: 0.97, build: 0.9, extras: ['backpack', 'glasses'],
+    legs: '#3a4a6a', shoes: '#e8e4da', height: 0.97, build: 0.9, extras: ['backpack', 'glasses', 'armband'],
   },
   guard: {
     skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'police', top: '#4a5a7a', top2: '#2a3450', topStyle: 'uniform',
-    legs: '#2a3450', shoes: '#1c1c1e', build: 1.08, extras: ['moustache', 'badge'], longSleeves: true,
+    legs: '#2a3450', shoes: '#1c1c1e', build: 1.08, extras: ['moustache', 'badge', 'armband'], longSleeves: true,
   },
 } satisfies Record<string, Look>;
 
@@ -548,7 +591,16 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
 
 export type ZombieKind = 'walker' | 'runner' | 'brute';
 
-const ZOMBIE_SKINS = ['#8fa08a', '#9aa58f', '#7f927f', '#a3a894', '#8a9a80'];
+/** Sick green-grey skin, darker and greener than any living person in the game. */
+const ZOMBIE_SKINS = ['#7c9a68', '#86a072', '#6a8a64', '#8e9c74', '#74907e'];
+
+/** Clothes worn for days: faded, dirty, browner. */
+function grimy(hex: string): string {
+  const c = new THREE.Color(hex);
+  c.lerp(new THREE.Color('#4a4434'), 0.38);
+  c.multiplyScalar(0.86);
+  return `#${c.getHexString()}`;
+}
 /** Who they were: office worker, sari, vest, delivery rider, nurse, school kid, police, builder. */
 const ZOMBIE_OUTFITS: Array<Omit<Look, 'skin'>> = [
   { hair: '#2a2420', hairStyle: 'messy', top: '#c8d0d8', top2: '#5a2a2a', topStyle: 'office', legs: '#2c3140', shoes: '#1c1c1e', extras: ['tie', 'torn'] },
@@ -570,9 +622,14 @@ export function zombieLook(kind: ZombieKind, variant: number): Look {
   if (kind === 'walker' && !extras.includes('oneShoe') && variant % 2) extras.push('oneShoe');
   return {
     ...o,
+    top: grimy(o.top),
+    top2: o.top2 ? grimy(o.top2) : undefined,
+    legs: grimy(o.legs),
+    shoes: grimy(o.shoes),
     skin,
     extras,
-    eyes: kind === 'runner' ? '#ffd25a' : '#d8f0a0',
+    // Walkers glow acid green, runners yellow, brutes red.
+    eyes: kind === 'runner' ? '#ffd23a' : kind === 'brute' ? '#ff4a2a' : '#c8ff5a',
     build: kind === 'brute' ? 1.45 : kind === 'runner' ? 0.82 : 1,
     height: kind === 'brute' ? 1.14 : kind === 'runner' ? 0.96 : 1,
     longSleeves: o.topStyle === 'uniform' || o.topStyle === 'jacket',
@@ -582,7 +639,7 @@ export function zombieLook(kind: ZombieKind, variant: number): Look {
 /** Per-type movement: how they walk, reach and lean. */
 export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: number, s: { lunge: number; stagger: number; windup: number }): void {
   const reach = kind === 'runner' ? 0.45 : kind === 'brute' ? 0.55 : 0.85;
-  const lean = kind === 'runner' ? 0.45 : kind === 'brute' ? 0.12 : 0.22;
+  const lean = kind === 'runner' ? 0.5 : kind === 'brute' ? 0.22 : 0.34;
   const limp = kind === 'walker' ? 0.75 : 0;
   let nod = 0;
   let r = reach;
@@ -594,7 +651,10 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
     r = k < 0.55 ? 0.3 : 1;
   }
   if (s.stagger > 0) nod = 0.7 * Math.min(1, s.stagger / 0.2);
-  f.pose({ phase, stride: kind === 'brute' ? 0.7 : 1, time, reach: r, lean: l, limp, nod, tilt: kind === 'walker' ? 0.25 : 0.1 });
+  f.pose({ phase, stride: kind === 'brute' ? 0.7 : 1, time, reach: r, lean: l, limp, nod, tilt: kind === 'walker' ? 0.35 : 0.15 });
+  // Hunched: the head hangs forward and lolls.
+  f.head.rotation.x += 0.28 + Math.sin(time * 1.7 + phase * 0.3) * 0.08;
+  f.head.rotation.z += Math.sin(time * 1.1 + phase) * 0.12;
   if (s.stagger > 0) f.torso.rotation.x -= 0.4 * Math.min(1, s.stagger / 0.2);
   if (kind === 'brute') {
     // Arms swing wide and heavy instead of reaching.
