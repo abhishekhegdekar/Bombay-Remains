@@ -42,6 +42,8 @@ export interface CityStyle {
   river: boolean;
   /** Paint the left lane as a red bus lane (London). */
   busLane: boolean;
+  /** Story roads: abandoned cars, fires, barricades and dropped belongings. */
+  outbreak?: boolean;
   /** Fire hydrants, newspaper boxes, phone boxes: 'ny' or 'london' street furniture. */
   furniture: 'india' | 'ny' | 'london';
   /** Open road outside the city: fields and dhabas, a ghat with cliff and valley, or the Konkan coast. */

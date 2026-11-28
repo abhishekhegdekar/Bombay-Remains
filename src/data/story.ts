@@ -28,6 +28,7 @@ export const STORY_ROAD: MapDef = {
     ...MAPS.mumbai.style,
     litRate: 0.12,
     taxis: false,
+    outbreak: true,
   },
   light: {
     ...MAPS.mumbai.light,
@@ -81,6 +82,7 @@ export function legRoad(theme: Theme, time: TimeOfDay, danger: number, name: str
     style: {
       ...base.style,
       terrain: theme,
+      outbreak: true,
       hills: theme !== 'city',
       lake: false,
       taxis: false,
