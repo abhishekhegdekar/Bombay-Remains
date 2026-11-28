@@ -386,6 +386,47 @@ export class Renderer3D implements GameRenderer {
     f.head.rotation.x = Math.sin(this.time * 0.6) > 0.85 ? -0.3 : 0.15;
   }
 
+  private blood = false;
+  private readonly splats: Array<{ m: THREE.Mesh; life: number }> = [];
+  private splatNext = 0;
+  private readonly splatted = new WeakSet<object>();
+
+  /** Blood setting: splats on the road when the SUV hits a zombie. */
+  setBlood(on: boolean): void {
+    this.blood = on;
+    if (!on) for (const s of this.splats) s.m.visible = false;
+  }
+
+  private splat(x: number, z: number): void {
+    if (this.splats.length === 0) {
+      const geo = new THREE.CircleGeometry(0.8, 10);
+      geo.rotateX(-Math.PI / 2);
+      geo.scale(1, 1, 1.8);
+      for (let i = 0; i < 8; i++) {
+        const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: '#5a0a0c', transparent: true, depthWrite: false }));
+        m.visible = false;
+        m.renderOrder = 1;
+        this.scene.add(m);
+        this.splats.push({ m, life: 0 });
+      }
+    }
+    const s = this.splats[this.splatNext]!;
+    this.splatNext = (this.splatNext + 1) % this.splats.length;
+    s.m.position.set(x, 0.03, z);
+    s.m.rotation.y = Math.random() * 0.6 - 0.3;
+    s.life = 1;
+    s.m.visible = true;
+  }
+
+  private fadeSplats(dt: number): void {
+    for (const s of this.splats) {
+      if (s.life <= 0) continue;
+      s.life -= dt / 8;
+      (s.m.material as THREE.MeshLambertMaterial).opacity = Math.min(0.85, s.life * 2);
+      if (s.life <= 0) s.m.visible = false;
+    }
+  }
+
   /** How many survivors ride along in the Story SUV. */
   setPassengers(survivors: number): void {
     this.survivorCount = Math.max(0, Math.min(3, survivors));
@@ -675,6 +716,7 @@ export class Renderer3D implements GameRenderer {
     if (this.tailMat) this.tailMat.emissiveIntensity = world.throttle < 0 && world.alive ? 3 : 0.7;
     this.auto.visible = !(world.invuln > 0 && world.alive && Math.floor(this.time * 14) % 2 === 0);
     this.drawTanvi(mode === 'garage' && this.vehicleId === 'rig', px, cam);
+    this.fadeSplats(frameDt);
 
     // Exhaust while driving, smoke after the crash.
     if (running && world.alive) {
@@ -756,8 +798,13 @@ export class Renderer3D implements GameRenderer {
       if (o.kind === ObstacleKind.Cow) ry = ((o.variant * 7 + Math.floor(o.y)) % 5) * 0.35 - 0.7;
       else if (o.kind === ObstacleKind.Biker || o.kind === ObstacleKind.DeliveryBike) ry = Math.sin(this.time * 3 + o.y) * 0.05;
       else if (o.kind === ObstacleKind.Zombie || o.kind === ObstacleKind.Horde) {
+        if (o.down === 0) this.splatted.delete(o);
+        else if (this.blood && !this.splatted.has(o)) {
+          this.splatted.add(o);
+          this.splat(o.x - this.roadW / 2, -o.y);
+        }
         if (o.down > 0) {
-          // Knocked down: topple away, then sink into the road and fade out. No blood.
+          // Knocked down: topple away, then sink into the road and fade out (blood only with the setting on).
           const k = Math.min(1, o.down / 0.35);
           rx = -k * 1.45;
           rz = o.fall * k * 0.5;

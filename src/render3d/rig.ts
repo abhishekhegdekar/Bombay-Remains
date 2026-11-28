@@ -182,7 +182,7 @@ export class Figure {
       if (sari) {
         // The long skirt hangs from the waist and hides the legs.
         b.add(new THREE.CylinderGeometry(0.24 * bw, 0.31 * bw, 0.78, 8), top, 0, -0.38, 0);
-        b.box(0.62 * bw, 0.05, 0.62 * bw, 0, -0.74, 0, L.top2 ?? '#d8a530');
+        b.add(new THREE.CylinderGeometry(0.315 * bw, 0.32 * bw, 0.06, 8), L.top2 ?? '#d8a530', 0, -0.74, 0);
       }
       if (ex.has('tie')) {
         b.box(0.06, 0.32, 0.02, 0, 0.42, 0.16, L.top2 ?? '#8a2a2a');
@@ -544,4 +544,79 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
   dog.add(sheru.root);
   seat(dog, 0.02, 0.42, 0.85);
   return { tanvi, survivors };
+}
+
+export type ZombieKind = 'walker' | 'runner' | 'brute';
+
+const ZOMBIE_SKINS = ['#8fa08a', '#9aa58f', '#7f927f', '#a3a894', '#8a9a80'];
+/** Who they were: office worker, sari, vest, delivery rider, nurse, school kid, police, builder. */
+const ZOMBIE_OUTFITS: Array<Omit<Look, 'skin'>> = [
+  { hair: '#2a2420', hairStyle: 'messy', top: '#c8d0d8', top2: '#5a2a2a', topStyle: 'office', legs: '#2c3140', shoes: '#1c1c1e', extras: ['tie', 'torn'] },
+  { hair: '#2a2420', hairStyle: 'long', top: '#8a3a5a', top2: '#c8a040', topStyle: 'sari', legs: '#8a3a5a', shoes: '#4a3a2a', extras: [] },
+  { hair: '#1e1a16', hairStyle: 'bald', top: '#d8d4c8', topStyle: 'vest', legs: '#4a4038', shoes: '#3a2a1e', extras: ['oneShoe', 'torn'] },
+  { hair: '#1a1410', hairStyle: 'messy', top: '#e0602a', top2: '#2a2a2e', topStyle: 'jacket', legs: '#2a2e38', shoes: '#1c1c1e', extras: ['reflective', 'torn'] },
+  { hair: '#2a2420', hairStyle: 'bun', top: '#8ac8c0', topStyle: 'shirt', legs: '#8ac8c0', shoes: '#e8e4da', extras: ['cross', 'torn'] },
+  { hair: '#1e1712', hairStyle: 'messy', top: '#e8ecf0', top2: '#2a3a6a', topStyle: 'school', legs: '#2a3a6a', shoes: '#1c1c1e', extras: ['backpack', 'oneShoe'] },
+  { hair: '#2a2420', hairStyle: 'police', top: '#b8a070', top2: '#5a4a30', topStyle: 'uniform', legs: '#b8a070', shoes: '#1c1c1e', extras: ['badge', 'torn'] },
+  { hair: '#2a2420', hairStyle: 'helmet', top: '#4a5a7a', topStyle: 'tshirt', legs: '#3a3a3e', shoes: '#5a3e26', extras: ['reflective', 'torn'] },
+];
+
+/** The infected: body by type, clothes by variant. Brutes wear the heavy outfits. */
+export function zombieLook(kind: ZombieKind, variant: number): Look {
+  const pool = kind === 'brute' ? [2, 6, 7, 3] : kind === 'runner' ? [0, 3, 5, 4, 1] : [0, 1, 2, 3, 4, 5, 6, 7];
+  const o = ZOMBIE_OUTFITS[pool[variant % pool.length]!]!;
+  const skin = ZOMBIE_SKINS[variant % ZOMBIE_SKINS.length]!;
+  const extras = [...(o.extras ?? [])];
+  if (kind === 'walker' && !extras.includes('oneShoe') && variant % 2) extras.push('oneShoe');
+  return {
+    ...o,
+    skin,
+    extras,
+    eyes: kind === 'runner' ? '#ffd25a' : '#d8f0a0',
+    build: kind === 'brute' ? 1.45 : kind === 'runner' ? 0.82 : 1,
+    height: kind === 'brute' ? 1.14 : kind === 'runner' ? 0.96 : 1,
+    longSleeves: o.topStyle === 'uniform' || o.topStyle === 'jacket',
+  };
+}
+
+/** Per-type movement: how they walk, reach and lean. */
+export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: number, s: { lunge: number; stagger: number; windup: number }): void {
+  const reach = kind === 'runner' ? 0.45 : kind === 'brute' ? 0.55 : 0.85;
+  const lean = kind === 'runner' ? 0.45 : kind === 'brute' ? 0.12 : 0.22;
+  const limp = kind === 'walker' ? 0.75 : 0;
+  let nod = 0;
+  let r = reach;
+  let l = lean;
+  if (s.lunge > 0) {
+    // Rear back, then throw forward as the windup runs out.
+    const k = 1 - s.lunge / s.windup;
+    l = k < 0.55 ? lean - 0.35 * (k / 0.55) : lean + 0.5;
+    r = k < 0.55 ? 0.3 : 1;
+  }
+  if (s.stagger > 0) nod = 0.7 * Math.min(1, s.stagger / 0.2);
+  f.pose({ phase, stride: kind === 'brute' ? 0.7 : 1, time, reach: r, lean: l, limp, nod, tilt: kind === 'walker' ? 0.25 : 0.1 });
+  if (s.stagger > 0) f.torso.rotation.x -= 0.4 * Math.min(1, s.stagger / 0.2);
+  if (kind === 'brute') {
+    // Arms swing wide and heavy instead of reaching.
+    f.armL.rotation.z = 0.35 + Math.sin(phase) * 0.15;
+    f.armR.rotation.z = -0.35 + Math.sin(phase) * 0.15;
+  }
+  if (kind === 'runner') {
+    // Low and jerky: snap the head.
+    f.head.rotation.z += Math.sin(time * 17) * 0.08;
+  }
+}
+
+/** Bakes a posed figure into a static builder (for road obstacles), at (x, z) turned by ry. */
+export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: number): void {
+  const holder = new THREE.Group();
+  holder.position.set(x, 0, z);
+  holder.rotation.y = ry;
+  holder.add(f.root);
+  holder.updateMatrixWorld(true);
+  f.root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) b.addBuilt(m.geometry, m.matrixWorld);
+  });
+  f.dispose();
 }

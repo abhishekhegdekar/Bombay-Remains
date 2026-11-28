@@ -28,7 +28,7 @@ const sample = (): SaveData => ({
   coins: 120,
   points: 4500,
   scrap: 7,
-  settings: { vibration: false, graphics: 'low', musicVol: 0.25, sfxVol: 1 },
+  settings: { vibration: false, graphics: 'low', musicVol: 0.25, sfxVol: 1, blood: true },
   ownedMaps: ['mumbai', 'thane', 'bangalore'],
   selectedMap: 'bangalore',
   bestByMap: { mumbai: 990, bangalore: 40 },
@@ -64,5 +64,12 @@ describe('save', () => {
     const s = new SaveStore(new BrokenStorage());
     s.save({ ...defaultSave(), bestDistance: 100 });
     expect(s.load().bestDistance).toBe(100);
+  });
+});
+
+describe('Blood setting', () => {
+  it('is off unless the player turns it on', () => {
+    expect(parseSave(JSON.stringify({ v: 6 })).settings.blood).toBe(false);
+    expect(parseSave(JSON.stringify({ v: 6, settings: { blood: true } })).settings.blood).toBe(true);
   });
 });

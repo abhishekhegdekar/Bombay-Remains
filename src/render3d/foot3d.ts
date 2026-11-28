@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
-import { car, playerVehicleGeo, weaponGeo, zombieGeo } from './props';
-import { Dog, Figure, LOOKS, SHOULDER_X, SHOULDER_Y, seatFamily } from './rig';
+import { car, playerVehicleGeo, weaponGeo } from './props';
+import { Dog, Figure, LOOKS, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose } from './rig';
 
 const POPUPS = 6;
 const SHELF_GOODS = ['#d8432f', '#f2c230', '#2e6fb7', '#3f9e5a', '#f07a1a', '#8b3fa8', '#e8e4da', '#c8281f', '#4fb0c6'];
@@ -37,8 +37,14 @@ export class Foot3D {
   /** Called when Sheru barks at a runner, for the sound. */
   onBark: (() => void) | null = null;
   private readonly armMeshes: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
-  private readonly zombieMeshes: THREE.Group[] = [];
-  private readonly zombieGeos: THREE.BufferGeometry[] = [];
+  private readonly zombieMeshes: Array<{ fig: Figure; type: string; variant: number; puffed: boolean }> = [];
+  /** Little cubes for dust (always) and blood (only when the setting is on). */
+  private readonly bits: Array<{ m: THREE.Mesh; v: THREE.Vector3; life: number }> = [];
+  private bitNext = 0;
+  private readonly pools: Array<{ m: THREE.Mesh; life: number }> = [];
+  private poolNext = 0;
+  /** Blood setting: off shows dust only. */
+  blood = false;
   private readonly crateMeshes: Array<{ g: THREE.Group; bar: THREE.Mesh; lid: THREE.Mesh }> = [];
   private readonly exit: THREE.Mesh;
   private readonly torch: THREE.SpotLight;
@@ -91,7 +97,22 @@ export class Foot3D {
     this.torch = new THREE.SpotLight('#fff1c8', 60, 16, 0.6, 0.55, 1.3);
     this.scene.add(this.torch, this.torch.target);
 
-    for (let v = 0; v < 6; v++) this.zombieGeos.push(zombieGeo(v));
+    const bitGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
+    for (let i = 0; i < 40; i++) {
+      const m = new THREE.Mesh(bitGeo, new THREE.MeshLambertMaterial({ color: '#8a8070', transparent: true }));
+      m.visible = false;
+      this.scene.add(m);
+      this.bits.push({ m, v: new THREE.Vector3(), life: 0 });
+    }
+    const poolGeo = new THREE.CircleGeometry(0.55, 12);
+    poolGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(poolGeo, new THREE.MeshLambertMaterial({ color: '#3a0607', transparent: true, depthWrite: false }));
+      m.visible = false;
+      m.renderOrder = 1;
+      this.scene.add(m);
+      this.pools.push({ m, life: 0 });
+    }
 
     const exitGeo = new THREE.PlaneGeometry(4, 1.6);
     exitGeo.rotateX(-Math.PI / 2);
@@ -177,19 +198,15 @@ export class Foot3D {
       this.tubes.push(l);
     }
 
-    // Zombie meshes, one per zombie.
-    for (const m of this.zombieMeshes) this.scene.remove(m);
-    this.zombieMeshes.length = 0;
-    for (const z of fw.zombies) {
-      const grp = new THREE.Group();
-      const mesh = new THREE.Mesh(this.zombieGeos[z.variant % this.zombieGeos.length]!, this.mat);
-      mesh.castShadow = true;
-      if (z.type === 'brute') mesh.scale.set(1.45, 1.28, 1.45);
-      else if (z.type === 'runner') mesh.scale.set(0.92, 1.0, 0.92);
-      grp.add(mesh);
-      this.scene.add(grp);
-      this.zombieMeshes.push(grp);
+    // Zombie figures, one per zombie slot.
+    for (const z of this.zombieMeshes) {
+      this.scene.remove(z.fig.root);
+      z.fig.dispose();
     }
+    this.zombieMeshes.length = 0;
+    for (const z of fw.zombies) this.zombieMeshes.push(this.makeZombie(z.type, z.variant));
+    for (const b2 of this.bits) b2.m.visible = false;
+    for (const p2 of this.pools) p2.m.visible = false;
     // Crates.
     for (const c of this.crateMeshes) this.scene.remove(c.g);
     this.crateMeshes.length = 0;
@@ -217,6 +234,60 @@ export class Foot3D {
       grp.add(crate, lid, bar, mark);
       this.scene.add(grp);
       this.crateMeshes.push({ g: grp, bar, lid });
+    }
+  }
+
+  private makeZombie(type: 'walker' | 'runner' | 'brute', variant: number): { fig: Figure; type: string; variant: number; puffed: boolean } {
+    const fig = new Figure(zombieLook(type, variant), this.mat, this.glowMat);
+    this.scene.add(fig.root);
+    return { fig, type, variant, puffed: false };
+  }
+
+  /** A hit lands: a few flecks fly (dust, or blood with the setting on). */
+  hitFx(x: number, y: number, kill: boolean): void {
+    const wx = x - this.world.level.width / 2;
+    const n = kill ? 10 : 5;
+    for (let i = 0; i < n; i++) this.spawnBit(wx, 1.2, -y, this.blood ? (i % 3 ? '#8a0f12' : '#b0181a') : '#9a9080', 1);
+    if (kill && this.blood) {
+      const p = this.pools[this.poolNext]!;
+      this.poolNext = (this.poolNext + 1) % this.pools.length;
+      p.life = 1;
+      p.m.position.set(wx + (Math.random() - 0.5) * 0.4, 0.012, -y - 0.3);
+      p.m.scale.setScalar(0.2);
+      p.m.visible = true;
+    }
+  }
+
+  private spawnBit(x: number, yy: number, z: number, colour: string, power: number): void {
+    const b = this.bits[this.bitNext]!;
+    this.bitNext = (this.bitNext + 1) % this.bits.length;
+    b.m.position.set(x + (Math.random() - 0.5) * 0.3, yy, z + (Math.random() - 0.5) * 0.3);
+    b.v.set((Math.random() - 0.5) * 3 * power, (1 + Math.random() * 2.5) * power, (Math.random() - 0.5) * 3 * power);
+    (b.m.material as THREE.MeshLambertMaterial).color.set(colour);
+    b.life = 0.6 + Math.random() * 0.4;
+    b.m.visible = true;
+  }
+
+  private updateBits(dt: number): void {
+    for (const b of this.bits) {
+      if (b.life <= 0) continue;
+      b.life -= dt;
+      b.v.y -= 12 * dt;
+      b.m.position.addScaledVector(b.v, dt);
+      if (b.m.position.y < 0.05) {
+        b.m.position.y = 0.05;
+        b.v.set(0, 0, 0);
+      }
+      (b.m.material as THREE.MeshLambertMaterial).opacity = Math.min(1, b.life * 2);
+      b.m.rotation.x += dt * 8;
+      if (b.life <= 0) b.m.visible = false;
+    }
+    for (const p of this.pools) {
+      if (p.life <= 0) continue;
+      p.life -= dt / 9;
+      p.m.scale.setScalar(Math.min(0.9, p.m.scale.x + dt * 1.2));
+      (p.m.material as THREE.MeshLambertMaterial).opacity = Math.min(0.85, p.life * 2);
+      if (p.life <= 0 || !this.blood) p.m.visible = false;
     }
   }
 
@@ -552,31 +623,46 @@ export class Foot3D {
         : i === 1 ? (Math.sin(this.time * 23) > 0.3 || Math.sin(this.time * 3.1) > 0.8 ? base : base * 0.15) : base;
     }
 
-    // Zombies: shamble, lunge, stagger, fall and fade.
+    // Zombies: each type walks its own way, rears back to lunge, snaps back when hit, falls and fades.
     fw.zombies.forEach((z, i) => {
-      const m = this.zombieMeshes[i];
-      if (!m) return;
+      let zm = this.zombieMeshes[i];
+      if (!zm) return;
+      if (zm.type !== z.type || zm.variant !== z.variant) {
+        // A wave reused this slot for a different type.
+        this.scene.remove(zm.fig.root);
+        zm.fig.dispose();
+        zm = this.zombieMeshes[i] = this.makeZombie(z.type, z.variant);
+      }
+      const m = zm.fig.root;
       m.visible = z.active;
-      if (!z.active) return;
+      if (!z.active) {
+        zm.puffed = false;
+        return;
+      }
+      const sy = m.scale.y;
       m.position.set(ox + z.x, 0, -z.y);
       const face = Math.atan2(Math.cos(z.facing), -Math.sin(z.facing));
-      let rx = 0;
-      let rz = 0;
+      const def = ZOMBIES[z.type];
+      const ph = this.time * (2.2 + def.speed * 2.2) + i * 1.7;
       if (z.down > 0) {
         const t = Math.min(1, z.down / 0.35);
-        rx = -t * 1.45;
-        rz = z.fall * t * 0.4;
+        zombiePose(zm.fig, z.type, ph * 0.2, this.time, { lunge: 0, stagger: 0.2, windup: 1 });
+        zm.fig.armL.rotation.x = zm.fig.armR.rotation.x = -2.6 * t;
+        m.rotation.set(-t * 1.45, face, z.fall * t * 0.4);
         m.position.y = -Math.max(0, z.down - 0.9) * 0.8;
-      } else {
-        const speed = ZOMBIES[z.type].speed;
-        const ph = this.time * (2 + speed * 1.6) + i;
-        rz = Math.sin(ph) * (z.type === 'runner' ? 0.05 : 0.1);
-        m.position.y = Math.abs(Math.sin(ph)) * (z.type === 'runner' ? 0.08 : 0.03);
-        if (z.lunge > 0) rx = 0.35;
-        if (z.stagger > 0) rx = -0.3;
+        if (z.down > 0.9 && !zm.puffed) {
+          zm.puffed = true;
+          for (let k = 0; k < 8; k++) this.spawnBit(m.position.x, 0.3, m.position.z, '#7a7266', 0.6);
+        }
+        return;
       }
-      m.rotation.set(rx, face, rz);
+      zombiePose(zm.fig, z.type, ph, this.time, { lunge: z.lunge, stagger: z.stagger, windup: def.windup });
+      // Brutes stomp; the camera feels it when one is close.
+      if (z.type === 'brute' && Math.abs(Math.sin(ph)) < 0.06 && Math.hypot(z.x - fw.x, z.y - fw.y) < 7) this.addShake(2.5);
+      m.rotation.set(0, face, 0);
+      m.scale.y = sy;
     });
+    this.updateBits(dt);
 
     // Crates: lid lifts while searching, progress bar above.
     fw.crates.forEach((c, i) => {

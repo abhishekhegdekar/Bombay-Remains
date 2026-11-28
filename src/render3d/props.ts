@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { ALL_KINDS, ObstacleKind, OBSTACLES } from '../data/obstacles';
 import { GeoBuilder } from './geo';
+import { bakeFigure, Figure, zombieLook, zombiePose, type ZombieKind } from './rig';
 import { kaaliPeeli, roundedBox, shapedCar, type CarStyle } from './cars';
 
 /**
@@ -334,35 +335,20 @@ const BIKES = ['#b8262b', '#202226', '#2c5c9e', '#d8d4cc'];
 const DELIVERY = ['#f07a1a', '#2f9e74', '#d8432f'];
 
 /** One geometry per obstacle kind and variant. Potholes are drawn separately and get an empty slot. */
-const ZOMBIE_SKIN = ['#8fa08a', '#9aa58f', '#7f927f', '#a3a894'];
-const ZOMBIE_SHIRTS = ['#5a6470', '#7a5a4a', '#4f5f4a', '#8a8070', '#6a4a5a', '#4a5468'];
 
 /**
  * A shambling zombie: hunched, head tilted, arms reaching toward the player (+z).
  * Torn, faded clothes and grey-green skin. No blood.
  */
+const bakeMat = new THREE.MeshBasicMaterial();
+
+/** A road zombie, posed mid-shamble and baked into the obstacle mesh. */
 function zombie(b: GeoBuilder, x: number, z: number, v: number): void {
-  const skin = ZOMBIE_SKIN[v % ZOMBIE_SKIN.length]!;
-  const shirt = ZOMBIE_SHIRTS[v % ZOMBIE_SHIRTS.length]!;
-  const legs = v % 3 === 0 ? '#2c3140' : v % 3 === 1 ? '#4a4038' : '#3a3a3e';
-  const lean = 0.22 + (v % 3) * 0.06;
-  // Legs mid-stagger.
-  b.box(0.18, 0.82, 0.2, x - 0.12, 0.41, z - 0.06, legs, 0.12);
-  b.box(0.18, 0.82, 0.2, x + 0.12, 0.41, z + 0.1, legs, -0.18);
-  b.box(0.2, 0.08, 0.3, x - 0.12, 0.04, z - 0.02, '#26221e');
-  // Hunched torso with a torn hem.
-  b.box(0.5, 0.64, 0.3, x, 1.12, z + 0.06, shirt, lean);
-  b.box(0.18, 0.14, 0.04, x + 0.12, 0.84, z + 0.2, shade(shirt, 0.7), 0.3);
-  b.box(0.12, 0.18, 0.04, x - 0.14, 0.86, z + 0.18, shade(shirt, 0.8), -0.2);
-  // Head drooping to one side.
-  b.box(0.27, 0.29, 0.27, x + (v % 2 ? 0.05 : -0.05), 1.56, z + 0.18, skin, 0.25, 0, v % 2 ? 0.25 : -0.25);
-  b.box(0.29, 0.08, 0.29, x + (v % 2 ? 0.07 : -0.07), 1.72, z + 0.16, '#3a3028', 0.25, 0, v % 2 ? 0.25 : -0.25);
-  b.box(0.18, 0.04, 0.02, x, 1.58, z + 0.32, '#2a2a24', 0.25);
-  // Arms reaching forward, one higher than the other.
-  b.box(0.12, 0.12, 0.62, x - 0.31, 1.28, z + 0.36, shirt, -0.15 - (v % 2) * 0.15);
-  b.box(0.12, 0.12, 0.62, x + 0.31, 1.22, z + 0.36, shirt, 0.05);
-  b.box(0.11, 0.1, 0.16, x - 0.31, 1.34 + (v % 2) * 0.1, z + 0.72, skin);
-  b.box(0.11, 0.1, 0.16, x + 0.31, 1.2, z + 0.72, skin);
+  const kind: ZombieKind = v % 5 === 4 ? 'brute' : v % 3 === 2 ? 'runner' : 'walker';
+  const f = new Figure(zombieLook(kind, v), bakeMat);
+  zombiePose(f, kind, 0.9 + v * 1.3, v * 0.7, { lunge: 0, stagger: 0, windup: 1 });
+  // Road zombies face the oncoming SUV (+z).
+  bakeFigure(f, b, x, z, (v % 3) * 0.25 - 0.25);
 }
 
 function horde(b: GeoBuilder, v: number): void {
@@ -392,11 +378,6 @@ function wreck(b: GeoBuilder, v: number): void {
 }
 
 /** One zombie on its own (on-foot sections), facing +z. */
-export function zombieGeo(v: number): THREE.BufferGeometry {
-  const b = new GeoBuilder();
-  zombie(b, 0, 0, v);
-  return b.build();
-}
 
 /** Right arm and weapon, built around the shoulder (pivot at the origin), pointing forward. */
 export function weaponGeo(id: 'bat' | 'machete' | 'axe'): THREE.BufferGeometry {
