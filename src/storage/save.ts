@@ -1,3 +1,5 @@
+import { MISSION_KINDS, type Mission } from '../systems/missions';
+
 /** Versioned save data. Reads are validated; old versions are migrated, bad data is reset, never thrown. */
 export const SAVE_VERSION = 6;
 const KEY = 'pothole-dash.save';
@@ -45,6 +47,11 @@ export interface SaveData {
   last: 'free' | 'story' | null;
   /** Lifetime totals for the Stats screen. */
   totals: Totals;
+  /** Free Run goals: three missions, how many have been finished (sets the next ones' level), today's challenge, the login streak. */
+  missions: Mission[];
+  missionLevel: number;
+  daily: { day: string; mission: Mission | null; done: boolean };
+  streak: { last: string; day: number };
 }
 
 export interface StorySlot {
@@ -116,6 +123,10 @@ export function defaultSave(): SaveData {
     slots: [null, null, null],
     last: null,
     totals: { dist: 0, coins: 0, kills: 0, nearMisses: 0, time: 0 },
+    missions: [],
+    missionLevel: 0,
+    daily: { day: '', mission: null, done: false },
+    streak: { last: '', day: 0 },
   };
 }
 
@@ -197,6 +208,10 @@ export function parseSave(raw: string | null): SaveData {
     slots: Array.from({ length: SLOT_COUNT }, (_, i) => parseSlot(Array.isArray(d.slots) ? d.slots[i] : null)),
     last: d.last === 'free' || d.last === 'story' ? d.last : null,
     totals: parseTotals(d.totals),
+    missions: (Array.isArray(d.missions) ? d.missions : []).map(parseMission).filter((m): m is Mission => m !== null).slice(0, 3),
+    missionLevel: Math.min(999, int(d.missionLevel)),
+    daily: parseDaily(d.daily),
+    streak: parseStreak(d.streak),
   };
 }
 
@@ -205,6 +220,27 @@ function parseSlot(x: unknown): StorySlot | null {
   const o = x as Record<string, unknown>;
   const campaign = parseCampaign(o.campaign);
   return campaign.started ? { at: num(o.at), campaign } : null;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseMission(x: unknown): Mission | null {
+  if (typeof x !== 'object' || x === null) return null;
+  const o = x as Record<string, unknown>;
+  if (!MISSION_KINDS.includes(o.kind as Mission['kind'])) return null;
+  const target = int(o.target);
+  if (target <= 0) return null;
+  return { kind: o.kind as Mission['kind'], target, reward: Math.min(5000, int(o.reward)), progress: Math.min(target, int(o.progress)) };
+}
+
+function parseDaily(x: unknown): SaveData['daily'] {
+  const o = (typeof x === 'object' && x !== null ? x : {}) as Record<string, unknown>;
+  return { day: typeof o.day === 'string' && DAY.test(o.day) ? o.day : '', mission: parseMission(o.mission), done: o.done === true };
+}
+
+function parseStreak(x: unknown): SaveData['streak'] {
+  const o = (typeof x === 'object' && x !== null ? x : {}) as Record<string, unknown>;
+  return { last: typeof o.last === 'string' && DAY.test(o.last) ? o.last : '', day: Math.min(7, int(o.day)) };
 }
 
 function parseTotals(x: unknown): Totals {

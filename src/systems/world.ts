@@ -32,7 +32,18 @@ export interface Coin {
   y: number;
   /** A fuel can instead of a coin (Story Mode). */
   fuel: boolean;
+  /** A power-up instead of a coin (Free Run). */
+  power: PowerKind | null;
 }
+
+/**
+ * Free Run power-ups. Magnet pulls coins in, shield takes one hit, double pays two coins for one,
+ * nitro is a burst of speed that smashes through anything, and a chest is a pile of coins.
+ */
+export type PowerKind = 'magnet' | 'shield' | 'double' | 'nitro' | 'chest';
+export const POWER_TIME: Record<'magnet' | 'double' | 'nitro', number> = { magnet: 9, double: 10, nitro: 4 };
+/** Coins in a chest. */
+export const CHEST_COINS = 30;
 
 /** Story Mode rules. Free Run uses none of them. */
 export interface RunRules {
@@ -52,9 +63,11 @@ export interface RunRules {
   goal?: number;
   /** Tank level at the start, 0..1. */
   startFuel?: number;
+  /** Power-ups appear on the road (Free Run). */
+  powerups?: boolean;
 }
 
-export const FREE_RULES: RunRules = { fuel: false, ram: 0, gun: 0, tank: 1 };
+export const FREE_RULES: RunRules = { fuel: false, ram: 0, gun: 0, tank: 1, powerups: true };
 
 /** Coins sit 2.2 m apart in a trail. */
 const COIN_GAP = 2.2;
@@ -91,6 +104,9 @@ export interface WorldEvents {
   fuel: boolean;
   /** Reached the end of a campaign leg this step. */
   arrived: boolean;
+  /** Power-up picked up this step, and the shield breaking. */
+  power: PowerKind | null;
+  shieldPop: boolean;
 }
 
 export type EndReason = 'wreck' | 'fuel' | 'arrived';
@@ -101,7 +117,7 @@ export class World {
   readonly events: WorldEvents = {
     hit: false, crash: false, laneChange: 0, hitX: 0, hitY: 0,
     nearMiss: 0, nearMissPoints: 0, nearMissX: 0, nearMissY: 0, milestone: 0, coins: 0, bump: false,
-    rams: 0, ramX: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false,
+    rams: 0, ramX: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false, power: null, shieldPop: false,
   };
   rules: RunRules = FREE_RULES;
   /** Tank level 0..1 (Story Mode). */
@@ -158,6 +174,14 @@ export class World {
   coinRate = 0.45;
   /** Seconds left of a coin rush: every safe gap gets a trail (a spilled supply truck, a power-up). */
   rushT = 0;
+  /** Seconds left on each timed power-up, the shield, and the power-ups picked up this run. */
+  powerT = { magnet: 0, double: 0, nitro: 0 };
+  shield = false;
+  powersTaken = 0;
+  /** Distance driven before the first dent, or -1 while there has been none. */
+  firstDentAt = -1;
+  /** Metres until the next power-up may appear. */
+  private nextPowerAt = 0;
 
   constructor(vehicle: VehicleDef, seed: number, laneCount: number = B.laneCount, mix: ObstacleMix = POTHOLES_ONLY) {
     this.vehicle = vehicle;
@@ -165,7 +189,7 @@ export class World {
     for (let i = 0; i < B.obstaclePool; i++) {
       this.obstacles.push({ active: false, kind: ObstacleKind.SmallPothole, x: 0, y: 0, variant: 0, hit: false, passed: false, motion: 0, down: 0, fall: 1 });
     }
-    for (let i = 0; i < COIN_POOL; i++) this.coins.push({ active: false, x: 0, y: 0, fuel: false });
+    for (let i = 0; i < COIN_POOL; i++) this.coins.push({ active: false, x: 0, y: 0, fuel: false, power: null });
     this.rng = new Rng(seed);
     this.spawner = new Spawner(this.rng, laneCount, vehicle.width, vehicle.laneChangeTime, mix);
     this.reset(seed);
@@ -196,6 +220,11 @@ export class World {
 
   reset(seed: number): void {
     this.rushT = 0;
+    this.powerT = { magnet: 0, double: 0, nitro: 0 };
+    this.shield = false;
+    this.powersTaken = 0;
+    this.firstDentAt = -1;
+    this.nextPowerAt = 180;
     this.rng.reset(seed);
     this.coinRng.reset(seed ^ 0x5bd1e995);
     for (const o of this.obstacles) o.active = false;
@@ -233,7 +262,8 @@ export class World {
     const e = this.events;
     e.hit = e.crash = false;
     e.laneChange = e.nearMiss = e.nearMissPoints = e.milestone = e.coins = 0;
-    e.bump = e.shot = e.fuel = e.arrived = false;
+    e.bump = e.shot = e.fuel = e.arrived = e.shieldPop = false;
+    e.power = null;
     e.rams = 0;
   }
 
@@ -277,7 +307,8 @@ export class World {
     const want = this.throttle > 0 ? B.boostMul : this.throttle < 0 ? B.brakeMul * (this.rules.brake ?? 1) : 1;
     const dm = B.throttleRate * dt;
     this.throttleMul += Math.max(-dm * 1.6, Math.min(dm, want - this.throttleMul));
-    this.speed = base * this.speedMul * this.throttleMul;
+    for (const k of ['magnet', 'double', 'nitro'] as const) if (this.powerT[k] > 0) this.powerT[k] = Math.max(0, this.powerT[k] - dt);
+    this.speed = base * this.speedMul * this.throttleMul * (this.powerT.nitro > 0 ? 1.35 : 1);
     this.dist += this.speed * dt;
     if (this.rules.goal && this.dist >= this.rules.goal) {
       // Made it to the end of the leg: brake to a stop.
@@ -361,15 +392,20 @@ export class World {
         c.active = false;
         continue;
       }
-      const reach = this.rules.magnet ?? 0;
+      // The magnet power-up reaches every lane for coins (not power-ups).
+      const reach = (this.rules.magnet ?? 0) + (this.powerT.magnet > 0 && !c.power ? 4 : 0);
       if (boxesOverlap(px, this.dist, phw + 0.15 + reach, phh + reach * 0.5, c.x, c.y, COIN_R, COIN_R)) {
         c.active = false;
+        if (c.power) {
+          this.takePower(c.power);
+          continue;
+        }
         if (c.fuel) {
           this.fuel = Math.min(1, this.fuel + B.fuelCan / this.rules.tank);
           this.events.fuel = true;
           continue;
         }
-        this.coinRaw++;
+        this.coinRaw += this.powerT.double > 0 ? 2 : 1;
         this.coinCount = Math.floor(this.coinRaw * this.vehicle.coinMul);
         this.events.coins++;
       }
@@ -406,8 +442,14 @@ export class World {
         if (boxesOverlap(px, this.dist, phw, phh, o.x, o.y, ohw, ohh)) this.ram(o, px);
         continue;
       }
-      if (this.invuln > 0) continue;
+      if (this.invuln > 0 && this.powerT.nitro <= 0) continue;
       if (boxesOverlap(px, this.dist, phw, phh, o.x, o.y, ohw, ohh)) {
+        if (this.powerT.nitro > 0) {
+          // Nitro: straight through, knocking it aside.
+          o.hit = true;
+          this.events.bump = true;
+          continue;
+        }
         // Tough vehicles roll through potholes with just a jolt.
         const shrug =
           POTHOLE_KINDS.has(o.kind) && (this.vehicle.shrugAll || (this.vehicle.shrugSmall && o.kind !== ObstacleKind.LargePothole));
@@ -423,6 +465,14 @@ export class World {
   }
 
   private dent(px: number): void {
+    if (this.shield) {
+      this.shield = false;
+      this.invuln = B.invulnTime;
+      this.events.shieldPop = true;
+      this.events.bump = true;
+      return;
+    }
+    if (this.firstDentAt < 0) this.firstDentAt = this.dist;
     this.dents--;
     this.invuln = B.invulnTime;
     this.speedMul = B.hitSlowdown;
@@ -498,12 +548,26 @@ export class World {
     const picks: number[] = [];
     for (let l = 0; l < this.laneCount; l++) if (lanes & (1 << l)) picks.push(l);
     const lane = picks[this.coinRng.int(0, picks.length)]!;
+    if (this.rules.powerups && this.rushT <= 0 && fromY >= this.nextPowerAt) {
+      // About one power-up every 250 to 400 m; one in eight is a chest.
+      const c = this.coins.find((k) => !k.active);
+      if (!c) return;
+      this.nextPowerAt = fromY + this.coinRng.range(250, 400);
+      const kinds: PowerKind[] = ['magnet', 'shield', 'double', 'nitro', 'magnet', 'double', 'shield'];
+      c.active = true;
+      c.fuel = false;
+      c.power = this.coinRng.chance(0.125) ? 'chest' : kinds[this.coinRng.int(0, kinds.length)]!;
+      c.x = laneCenter(lane);
+      c.y = (fromY + toY) / 2;
+      return;
+    }
     if (this.rules.fuel && this.rushT <= 0 && this.coinRng.chance(B.fuelCanRate / this.coinRate)) {
       // A lone fuel can in the middle of the safe gap.
       const c = this.coins.find((k) => !k.active);
       if (!c) return;
       c.active = true;
       c.fuel = true;
+      c.power = null;
       c.x = laneCenter(lane);
       c.y = (fromY + toY) / 2;
       return;
@@ -518,9 +582,21 @@ export class World {
       if (!c) return;
       c.active = true;
       c.fuel = false;
+      c.power = null;
       c.x = x;
       c.y = y0 + i * COIN_GAP;
     }
+  }
+
+  private takePower(k: PowerKind): void {
+    this.powersTaken++;
+    this.events.power = k;
+    if (k === 'chest') {
+      this.coinRaw += CHEST_COINS * (this.powerT.double > 0 ? 2 : 1);
+      this.coinCount = Math.floor(this.coinRaw * this.vehicle.coinMul);
+      this.events.coins += CHEST_COINS;
+    } else if (k === 'shield') this.shield = true;
+    else this.powerT[k] = POWER_TIME[k];
   }
 
   private nearMiss(x: number, y: number): void {

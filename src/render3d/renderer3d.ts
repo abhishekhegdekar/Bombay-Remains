@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BALANCE as B } from '../data/balance';
 import { laneCenter } from '../systems/collision';
-import type { World } from '../systems/world';
+import type { PowerKind, World } from '../systems/world';
 import type { GraphicsQuality } from '../storage/save';
 import type { GameRenderer, ViewMode } from '../render/types';
 import { MAPS, type MapDef } from '../data/maps';
@@ -78,6 +78,10 @@ export class Renderer3D implements GameRenderer {
   private obstacleGeos: THREE.BufferGeometry[][] = [];
   private readonly coinMeshes: THREE.Mesh[] = [];
   private readonly canMeshes: THREE.Mesh[] = [];
+  /** Free Run power-ups: a small pool of each kind, and the shield bubble and nitro flames on the player. */
+  private readonly powerPool: Record<PowerKind, THREE.Group[]> = { magnet: [], shield: [], double: [], nitro: [], chest: [] };
+  private shieldBubble!: THREE.Mesh;
+  private nitroFlame!: THREE.Group;
   private readonly coinMat = new THREE.MeshLambertMaterial({ color: '#ffc21a', emissive: '#7a5200', emissiveIntensity: 0.8 });
   private readonly coinRimMat = new THREE.MeshLambertMaterial({ color: '#e09a00', emissive: '#5a3a00' });
   private readonly tracer: THREE.Line;
@@ -245,6 +249,33 @@ export class Renderer3D implements GameRenderer {
       this.scene.add(can);
       this.canMeshes.push(can);
     }
+
+    // Power-ups: floating tokens over a glowing ring, three of each kind.
+    for (const k of Object.keys(this.powerPool) as PowerKind[]) {
+      for (let i = 0; i < 3; i++) {
+        const g = powerToken(k);
+        g.visible = false;
+        this.scene.add(g);
+        this.powerPool[k].push(g);
+      }
+    }
+    this.shieldBubble = new THREE.Mesh(
+      new THREE.SphereGeometry(1.9, 20, 14),
+      new THREE.MeshBasicMaterial({ color: '#6ec8ff', transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    this.shieldBubble.scale.set(1, 0.75, 1.3);
+    this.shieldBubble.visible = false;
+    this.scene.add(this.shieldBubble);
+    this.nitroFlame = new THREE.Group();
+    const flameMat = new THREE.MeshBasicMaterial({ color: '#ff9a2a', transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+    for (const sx of [-0.35, 0.35]) {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.1, 8), flameMat);
+      f.rotation.x = -Math.PI / 2;
+      f.position.set(sx, 0.45, 2.1);
+      this.nitroFlame.add(f);
+    }
+    this.nitroFlame.visible = false;
+    this.scene.add(this.nitroFlame);
 
     // Roof gun tracer and muzzle flash.
     this.tracer = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#ffe9a0', transparent: true }));
@@ -589,6 +620,13 @@ export class Renderer3D implements GameRenderer {
 
   private placeCoins(cam: number): void {
     const coins = this.world.coins;
+    const used: Record<PowerKind, number> = { magnet: 0, shield: 0, double: 0, nitro: 0, chest: 0 };
+    for (const k of Object.keys(this.powerPool) as PowerKind[]) for (const g of this.powerPool[k]) g.visible = false;
+    const w = this.world;
+    this.shieldBubble.visible = w.shield && w.alive;
+    if (this.shieldBubble.visible) (this.shieldBubble.material as THREE.MeshBasicMaterial).opacity = 0.16 + Math.sin(this.time * 6) * 0.06;
+    this.nitroFlame.visible = w.powerT.nitro > 0 && w.alive;
+    if (this.nitroFlame.visible) this.nitroFlame.scale.set(1, 1, 0.8 + Math.random() * 0.5);
     for (let i = 0; i < coins.length; i++) {
       const c = coins[i]!;
       const can = this.canMeshes[i]!;
@@ -599,7 +637,19 @@ export class Renderer3D implements GameRenderer {
         can.rotation.y = this.time * 1.6;
       }
       const m = this.coinMeshes[i]!;
-      m.visible = show && !c.fuel;
+      m.visible = show && !c.fuel && !c.power;
+      if (show && c.power) {
+        const g = this.powerPool[c.power][used[c.power]++];
+        if (g) {
+          g.visible = true;
+          g.position.set(c.x - this.roadW / 2, 0, -c.y);
+          const icon = g.children[1]!;
+          icon.position.y = 1.0 + Math.sin(this.time * 3 + c.y) * 0.15;
+          icon.rotation.y = this.time * 2;
+          const ring = g.children[0]!;
+          ring.scale.setScalar(1 + Math.sin(this.time * 5) * 0.08);
+        }
+      }
       if (!m.visible) continue;
       m.position.set(c.x - this.roadW / 2, 0.75 + Math.sin(this.time * 4 + c.y) * 0.1, -c.y);
       m.rotation.y = this.time * 3 + c.y * 0.4;
@@ -743,6 +793,9 @@ export class Renderer3D implements GameRenderer {
     this.auto.rotation.set(-this.pitch, world.alive ? -steer * 0.4 : crashK * 2.7 * this.crashDir, world.alive ? steer * 0.08 : 0);
     if (this.tailMat) this.tailMat.emissiveIntensity = world.throttle < 0 && world.alive ? 3 : 0.7;
     this.auto.visible = !(world.invuln > 0 && world.alive && Math.floor(this.time * 14) % 2 === 0);
+    this.shieldBubble.position.copy(this.auto.position);
+    this.nitroFlame.position.copy(this.auto.position);
+    this.nitroFlame.rotation.copy(this.auto.rotation);
     this.drawTanvi(mode === 'garage' && this.vehicleId === 'rig', px, cam);
     this.fadeSplats(frameDt);
     const fx = this.pieces.update(frameDt, cam, this.time);
@@ -958,4 +1011,68 @@ export class Renderer3D implements GameRenderer {
       el.style.opacity = String(Math.min(1, life * 2.5));
     }
   }
+}
+
+/** A floating power-up token over a glowing ground ring. Child 0 is the ring, child 1 the icon. */
+function powerToken(k: PowerKind): THREE.Group {
+  const colour: Record<PowerKind, string> = { magnet: '#ff4a3a', shield: '#4ab4ff', double: '#5ad16a', nitro: '#ff9a2a', chest: '#ffc21a' };
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.55, 0.85, 24),
+    new THREE.MeshBasicMaterial({ color: colour[k], transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.04;
+  g.add(ring);
+  const icon = new THREE.Group();
+  const mat = (c: string, e = 0.35): THREE.MeshStandardMaterial =>
+    new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: e, roughness: 0.4, metalness: 0.2, flatShading: true });
+  if (k === 'magnet') {
+    const u = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.12, 8, 16, Math.PI), mat('#e0302a'));
+    u.rotation.z = Math.PI;
+    icon.add(u);
+    for (const sx of [-0.32, 0.32]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.24), mat('#e0302a'));
+      leg.position.set(sx, 0.1, 0);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.14, 0.25), mat('#e8eef2', 0.25));
+      tip.position.set(sx, 0.27, 0);
+      icon.add(leg, tip);
+    }
+  } else if (k === 'shield') {
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 6), mat('#2a8ae0'));
+    body.rotation.x = Math.PI / 2;
+    const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.16, 6), mat('#cfeaff', 0.5));
+    boss.rotation.x = Math.PI / 2;
+    icon.add(body, boss);
+  } else if (k === 'double') {
+    for (const [dx, dy] of [[-0.14, -0.06], [0.14, 0.08]]) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 16), mat('#ffc21a', 0.45));
+      c.rotation.x = Math.PI / 2;
+      c.position.set(dx!, dy!, dx! * 0.5);
+      icon.add(c);
+    }
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.05, 6, 20), mat('#3fbf55', 0.5));
+    icon.add(band);
+  } else if (k === 'nitro') {
+    const can = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.6, 10), mat('#e8761a'));
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.16, 8), mat('#cfd4da', 0.2));
+    neck.position.y = 0.38;
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 8), mat('#ffd25a', 0.9));
+    flame.position.y = 0.6;
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.1, 10), mat('#f2efe6', 0.2));
+    icon.add(can, neck, flame, stripe);
+  } else {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.4, 0.45), mat('#8a5a2a', 0.15));
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.225, 0.7, 10, 1, false, 0, Math.PI), mat('#9a6a32', 0.15));
+    lid.rotation.z = Math.PI / 2;
+    lid.position.y = 0.2;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.66, 0.48), mat('#ffc21a', 0.5));
+    band.position.y = 0.1;
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.04), mat('#ffe27a', 0.7));
+    lock.position.set(0, 0.12, 0.24);
+    icon.add(box, lid, band, lock);
+  }
+  icon.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+  g.add(icon);
+  return g;
 }

@@ -23,7 +23,8 @@ import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
 import type { GameRenderer } from './render/types';
 import { SaveStore } from './storage/save';
-import { World } from './systems/world';
+import { CHEST_COINS, World, type PowerKind } from './systems/world';
+import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
 import { BALANCE as B } from './data/balance';
 import { formatDistance } from './ui/format';
 
@@ -180,6 +181,10 @@ function boot(): void {
   let bannerTimer = 0;
   let shownFx = -1;
   let shownCoins = -1;
+  let shownPowers = '';
+  const hudPowers = el('hudPowers');
+  const POWER_NAMES: Record<PowerKind, string> = { magnet: 'Coin magnet', shield: 'Shield', double: 'Double coins', nitro: 'Nitro!', chest: 'Treasure chest!' };
+  const POWER_COLOURS: Record<PowerKind, string> = { magnet: '#ff6a5a', shield: '#6ec8ff', double: '#7ee08a', nitro: '#ffab4a', chest: '#ffc21a' };
   let coinStreak = 0;
   let coinStreakT = 0;
 
@@ -234,9 +239,22 @@ function boot(): void {
   renderSettings();
   renderWallet();
 
+  // Free Run goals: missions, today's challenge and the daily reward.
+  const today = (): string => dayKey(new Date());
+  const refreshGoals = (): void => {
+    save.missions = fillMissions(save.missions, save.missionLevel, (n) => Math.floor(Math.random() * n));
+    const d = today();
+    if (save.daily.day !== d || !save.daily.mission) save.daily = { day: d, mission: dailyChallenge(d), done: false };
+  };
+  refreshGoals();
+  const canClaim = (): boolean => save.streak.last !== today();
+
   const show = (which: HTMLElement | null): void => {
-    if (which === ui.menu) renderWallet();
-    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats')]) o.hidden = o !== which;
+    if (which === ui.menu) {
+      renderWallet();
+      el('missionsDot').hidden = !canClaim();
+    }
+    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions')]) o.hidden = o !== which;
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
     ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over';
@@ -346,6 +364,38 @@ function boot(): void {
     ui.overNear.textContent = String(world.nearMisses);
     ui.overCombo.textContent = world.bestCombo > 1 ? `×${world.bestCombo}` : String(world.bestCombo);
     ui.overBest.textContent = `Best score: ${save.bestScore.toLocaleString('en-IN')} · Best distance: ${formatDistance(save.bestDistance)}`;
+    if (mode === 'free') {
+      const run = {
+        dist: d, nearMisses: world.nearMisses, bestCombo: world.bestCombo, coins: world.coinCount,
+        cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, powers: world.powersTaken,
+      };
+      const done: string[] = [];
+      let pay = 0;
+      for (const m of save.missions) {
+        if (addRun(m, run)) {
+          pay += m.reward;
+          save.missionLevel++;
+          done.push(`${missionText(m)} (+${fmt(m.reward)})`);
+        }
+      }
+      const dm = save.daily.mission;
+      if (dm && !save.daily.done && addRun(dm, run)) {
+        save.daily.done = true;
+        pay += dm.reward;
+        done.push(`Daily challenge: ${missionText(dm)} (+${fmt(dm.reward)})`);
+      }
+      save.coins += pay;
+      refreshGoals();
+      store.save(save);
+      if (done.length) {
+        ui.overBest.textContent = `Mission done! ${done.join(' · ')}`;
+        sfx.ding(3);
+      } else {
+        // The closest mission, so there is always a next thing to go for.
+        const next = [...save.missions].sort((a, b) => b.progress / b.target - a.progress / a.target)[0];
+        if (next) ui.overBest.textContent = `Next mission: ${missionText(next)} · ${fmt(next.progress)} of ${fmt(next.target)}`;
+      }
+    }
     ui.overBadge.hidden = !isBest;
     ui.overTitle.textContent = story
       ? (world.endReason === 'fuel' ? 'Out of fuel!' : 'The SUV is wrecked!')
@@ -1120,6 +1170,74 @@ function boot(): void {
     show(el('stats'));
   });
   el('btnStatsDone').addEventListener('click', () => show(ui.menu));
+
+  // Missions screen: daily reward, today's challenge, three missions.
+  const missionRow = (m: Mission, extra = ''): HTMLElement => {
+    const row = document.createElement('div');
+    const done = m.progress >= m.target;
+    row.className = `mission${done ? ' is-done' : ''}`;
+    const text = document.createElement('span');
+    text.textContent = missionText(m);
+    const payEl = document.createElement('span');
+    payEl.className = 'mission-pay';
+    payEl.textContent = done ? 'Done' : `+${fmt(m.reward)}`;
+    const bar = document.createElement('span');
+    bar.className = 'mission-bar';
+    bar.innerHTML = `<i style="width:${Math.round((m.progress / m.target) * 100)}%"></i>`;
+    const prog = document.createElement('span');
+    prog.className = 'mission-prog';
+    prog.textContent = `${fmt(m.progress)} of ${fmt(m.target)}${extra}`;
+    row.append(text, payEl, bar, prog);
+    return row;
+  };
+  const renderMissions = (): void => {
+    refreshGoals();
+    const claim = canClaim();
+    const shown = claim ? nextStreak(save.streak.last, save.streak.day, today()) : save.streak.day;
+    const days = el('dailyDays');
+    days.textContent = '';
+    DAILY_REWARD.forEach((coins, i) => {
+      const d = document.createElement('span');
+      const n = i + 1;
+      d.className = `daily-day${n < shown || (n === shown && !claim) ? ' is-done' : ''}${n === shown ? ' is-today' : ''}`;
+      d.innerHTML = `Day ${n}<b>${coins}</b>`;
+      days.appendChild(d);
+    });
+    el('dailyStreak').textContent = save.streak.day > 1 || !claim ? `${shown}-day streak` : 'Come back every day for more';
+    const btn = el<HTMLButtonElement>('btnClaim');
+    btn.disabled = !claim;
+    btn.textContent = claim ? `Claim ${DAILY_REWARD[shown - 1]} coins` : 'Come back tomorrow';
+    const dm = el('dailyMission');
+    dm.textContent = '';
+    if (save.daily.mission) dm.appendChild(missionRow(save.daily.mission, ' · new one tomorrow'));
+    const list = el('missionList');
+    list.textContent = '';
+    for (const m of save.missions) list.appendChild(missionRow(m));
+  };
+  el('btnClaim').addEventListener('click', () => {
+    if (!canClaim()) return;
+    const day = nextStreak(save.streak.last, save.streak.day, today());
+    save.coins += DAILY_REWARD[day - 1]!;
+    save.streak = { last: today(), day };
+    store.save(save);
+    sfx.coin(6);
+    sfx.ding(3);
+    renderWallet();
+    renderMissions();
+  });
+  el('btnMissions').addEventListener('click', () => {
+    sfx.unlock();
+    renderMissions();
+    show(el('missions'));
+  });
+  el('btnMissionsDone').addEventListener('click', () => show(ui.menu));
+  // A returning player sees the daily reward first.
+  window.setTimeout(() => {
+    if (state === 'menu' && !ui.menu.hidden && canClaim() && save.runs > 0) {
+      renderMissions();
+      show(el('missions'));
+    }
+  }, 900);
   el('btnMenuCredits').addEventListener('click', () => {
     sfx.unlock();
     rollCredits([], () => show(ui.menu));
@@ -1596,6 +1714,8 @@ function boot(): void {
         if (a === Action.Pause) el('btnShopBack').click();
       } else if (!el('slots').hidden) {
         if (a === Action.Pause) el('btnSlotsDone').click();
+      } else if (!el('missions').hidden) {
+        if (a === Action.Pause) show(ui.menu);
       } else if (!el('stats').hidden) {
         if (a === Action.Pause || a === Action.Confirm) show(ui.menu);
       } else if (!el('cine').hidden) {
@@ -1712,6 +1832,18 @@ function boot(): void {
         sfx.shot();
         renderer.shot?.(ev.shotX, ev.shotY);
       }
+      if (ev.power) {
+        const k = ev.power;
+        sfx.ding(k === 'chest' ? 5 : 4);
+        vibrate(30);
+        flash(POWER_NAMES[k], 1300);
+        renderer.popText(k === 'chest' ? `+${CHEST_COINS}` : POWER_NAMES[k], laneCenterX(), world.dist + 1.5, POWER_COLOURS[k], 22);
+      }
+      if (ev.shieldPop) {
+        sfx.thud();
+        renderer.popText('Shield!', laneCenterX(), world.dist + 1.5, POWER_COLOURS.shield, 22);
+        vibrate(40);
+      }
       if (ev.fuel) {
         sfx.fuel();
         renderer.popText(`Fuel +${Math.round(40 / world.rules.tank)}%`, laneCenterX(), world.dist + 2, '#ffc21a', 20);
@@ -1808,6 +1940,18 @@ function boot(): void {
     if (world.coinCount !== shownCoins) {
       shownCoins = world.coinCount;
       ui.hudCoins.textContent = fmt(shownCoins);
+    }
+    const pw = world.powerT;
+    const powKey = `${world.shield ? 'S' : ''}${Math.ceil(pw.magnet)}|${Math.ceil(pw.double)}|${Math.ceil(pw.nitro)}`;
+    if (powKey !== shownPowers) {
+      shownPowers = powKey;
+      const chips: string[] = [];
+      const chip = (k: PowerKind, label: string): string => `<span class="power-chip" style="--c:${POWER_COLOURS[k]}"><i></i>${label}</span>`;
+      if (world.shield) chips.push(chip('shield', 'Shield'));
+      if (pw.magnet > 0) chips.push(chip('magnet', `Magnet ${Math.ceil(pw.magnet)}`));
+      if (pw.double > 0) chips.push(chip('double', `×2 coins ${Math.ceil(pw.double)}`));
+      if (pw.nitro > 0) chips.push(chip('nitro', `Nitro ${Math.ceil(pw.nitro)}`));
+      hudPowers.innerHTML = chips.join('');
     }
     if (state !== 'menu' && state !== 'over' && world.score !== shownScore) {
       shownScore = world.score;
