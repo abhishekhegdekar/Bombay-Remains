@@ -8,7 +8,7 @@ import { MAPS, type MapDef } from '../data/maps';
 import { ObstacleKind } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadTexture, type BlockGeometry } from './city';
 import { buildAuto, type PotholeShape } from './models';
-import { buildObstacleGeos, fuelCanGeo, playerVehicleGeo } from './props';
+import { buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
 import { VEHICLES, type VehicleId } from '../data/vehicles';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Ambient } from './ambient';
@@ -56,6 +56,9 @@ interface PotholeMesh {
   deep: THREE.Mesh;
   water: THREE.Mesh;
   prop: THREE.Mesh;
+  /** A cow's head and tail, which move. */
+  head: THREE.Mesh;
+  tail: THREE.Mesh;
 }
 
 /** 2.5D isometric view: a low-poly 3D street under an angled camera. */
@@ -78,6 +81,8 @@ export class Renderer3D implements GameRenderer {
   private obstacleGeos: THREE.BufferGeometry[][] = [];
   private readonly coinMeshes: THREE.Mesh[] = [];
   private readonly canMeshes: THREE.Mesh[] = [];
+  private readonly cowHeads = Array.from({ length: 6 }, (_, v) => cowHead(v));
+  private readonly cowTails = Array.from({ length: 6 }, (_, v) => cowTail(v));
   /** Free Run power-ups: a small pool of each kind, and the shield bubble and nitro flames on the player. */
   private readonly powerPool: Record<PowerKind, THREE.Group[]> = { magnet: [], shield: [], double: [], nitro: [], chest: [] };
   private shieldBubble!: THREE.Mesh;
@@ -223,10 +228,14 @@ export class Renderer3D implements GameRenderer {
       prop.castShadow = true;
       prop.receiveShadow = true;
       for (const m of [rim, hole, deep, water]) m.receiveShadow = true;
-      group.add(rim, hole, deep, water, prop);
+      const head = new THREE.Mesh(empty, this.propMat);
+      const tail = new THREE.Mesh(empty, this.propMat);
+      head.castShadow = tail.castShadow = true;
+      head.visible = tail.visible = false;
+      group.add(rim, hole, deep, water, prop, head, tail);
       group.visible = false;
       this.scene.add(group);
-      this.potholes.push({ group, rim, hole, deep, water, prop });
+      this.potholes.push({ group, rim, hole, deep, water, prop, head, tail });
     }
 
     // Coins: gold discs standing on edge.
@@ -558,6 +567,8 @@ export class Renderer3D implements GameRenderer {
     for (const c of this.chunks) c.pools.visible = L.night;
     this.headlight.intensity = L.night ? 140 : 0;
     this.ambient.configure(L.night, map.weather === 'rain');
+    // Strays on Indian streets (and on the Story roads); pigeons unless it pours.
+    this.ambient.setStreetLife(!['newyork', 'london'].includes(map.id), map.weather !== 'rain');
     this.rainCount = map.weather === 'rain' ? RAIN_MAX : map.weather === 'drizzle' ? 260 : 0;
     this.baseRain = this.rainCount;
     this.rain.visible = this.rainCount > 0;
@@ -881,7 +892,23 @@ export class Renderer3D implements GameRenderer {
       let ry = 0;
       let rx = 0;
       let rz = 0;
-      if (o.kind === ObstacleKind.Cow) ry = ((o.variant * 7 + Math.floor(o.y)) % 5) * 0.35 - 0.7;
+      const isCow = o.kind === ObstacleKind.Cow;
+      m.head.visible = m.tail.visible = isCow;
+      if (isCow) {
+        ry = ((o.variant * 7 + Math.floor(o.y)) % 5) * 0.35 - 0.7;
+        const v = o.variant;
+        const piv = cowPivots(v);
+        m.head.geometry = this.cowHeads[v]!;
+        m.tail.geometry = this.cowTails[v]!;
+        m.head.position.set(...piv.head);
+        m.tail.position.set(...piv.tail);
+        const t = this.time + o.y * 0.37;
+        const lying = v >= 3;
+        // Looks around slowly, chews, flicks the tail at flies; a lying cow is lazier.
+        m.head.rotation.set(Math.sin(t * 7) * 0.03 + (lying ? 0.15 : 0.05), Math.sin(t * 0.5) * (lying ? 0.25 : 0.45), Math.sin(t * 0.8) * 0.05);
+        if (lying) m.tail.rotation.set(-1.2, 0, Math.sin(t * 1.2) * 0.25);
+        else m.tail.rotation.set(0.15 + Math.sin(t * 2.2) * 0.1, 0, Math.sin(t * 3.1) * 0.45 * Math.max(0, Math.sin(t * 0.7)));
+      }
       else if (o.kind === ObstacleKind.Biker || o.kind === ObstacleKind.DeliveryBike) ry = Math.sin(this.time * 3 + o.y) * 0.05;
       else if (o.kind === ObstacleKind.Zombie || o.kind === ObstacleKind.Horde) {
         if (o.down === 0) this.splatted.delete(o);

@@ -58,7 +58,7 @@ export const OBSTACLES: Record<ObstacleKind, ObstacleDef> = {
   // Large potholes sit across a lane line and catch both lanes.
   [ObstacleKind.LargePothole]: { w: 3.7, h: 1.7, variants: 5, effect: 'dent', motion: 0, place: 'span' },
   [ObstacleKind.Puddle]: { w: 2.1, h: 1.7, variants: 3, effect: 'dent', motion: 0, place: 'lane' },
-  [ObstacleKind.Cow]: { w: 1.3, h: 2.4, variants: 3, effect: 'dent', motion: 0, place: 'lane' },
+  [ObstacleKind.Cow]: { w: 1.3, h: 2.4, variants: 6, effect: 'dent', motion: 0, place: 'lane' },
   [ObstacleKind.Handcart]: { w: 1.5, h: 2.2, variants: 3, effect: 'dent', motion: 0, place: 'lane' },
   [ObstacleKind.SpeedBreaker]: { w: 99, h: 0.9, variants: 1, effect: 'slow', motion: 0, place: 'full' },
   [ObstacleKind.Barricade]: { w: 2.3, h: 0.7, variants: 2, effect: 'dent', motion: 0, place: 'lane' },

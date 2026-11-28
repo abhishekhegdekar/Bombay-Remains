@@ -2,6 +2,41 @@ import * as THREE from 'three';
 
 const LEAVES = 36;
 const BIRDS = 7;
+const DOGS = 3;
+const PIGEONS = 6;
+
+/** A stray dog: body, head, tail and four legs, in a sandy coat. */
+function strayDog(coat: string): { g: THREE.Group; legs: THREE.Mesh[]; tail: THREE.Mesh; head: THREE.Mesh } {
+  const mat = new THREE.MeshLambertMaterial({ color: coat, flatShading: true });
+  const dark = new THREE.MeshLambertMaterial({ color: new THREE.Color(coat).multiplyScalar(0.6), flatShading: true });
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 0.72), mat);
+  body.position.y = 0.42;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.3), mat);
+  head.position.set(0, 0.6, -0.44);
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.14), dark);
+  snout.position.set(0, -0.05, -0.2);
+  head.add(snout);
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.04), dark);
+    ear.position.set(s * 0.08, 0.14, 0.02);
+    ear.rotation.z = s * -0.3;
+    head.add(ear);
+  }
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.3), mat);
+  tail.geometry.translate(0, 0, 0.15);
+  tail.position.set(0, 0.52, 0.34);
+  const legs: THREE.Mesh[] = [];
+  for (const [x, z] of [[-0.1, -0.26], [0.1, -0.26], [-0.1, 0.26], [0.1, 0.26]] as const) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.07), dark);
+    leg.geometry.translate(0, -0.15, 0);
+    leg.position.set(x, 0.3, z);
+    legs.push(leg);
+  }
+  g.add(body, head, tail, ...legs);
+  g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+  return { g, legs, tail, head };
+}
 
 /**
  * Life in the air: leaves drifting down in the breeze and a small flock of birds
@@ -18,6 +53,11 @@ export class Ambient {
   private flockDir = 1;
   private leafCount = LEAVES;
   private time = 0;
+  /** Street life on the footpath: stray dogs trotting or napping, pigeons that scatter as you pass. */
+  private readonly dogs: Array<{ g: THREE.Group; legs: THREE.Mesh[]; tail: THREE.Mesh; head: THREE.Mesh; speed: number; nap: boolean; phase: number }> = [];
+  private readonly pigeons: Array<{ g: THREE.Group; l: THREE.Mesh; r: THREE.Mesh; vy: number; vx: number; flying: boolean; phase: number }> = [];
+  private strays = true;
+  private pigeonsOn = true;
 
   constructor(scene: THREE.Scene) {
     const leafGeo = new THREE.PlaneGeometry(0.22, 0.14);
@@ -51,6 +91,112 @@ export class Ambient {
     }
     this.flock.visible = false;
     scene.add(this.flock);
+
+    const coats = ['#c8a070', '#8a6a4a', '#e0d2b8'];
+    for (let i = 0; i < DOGS; i++) {
+      const d = strayDog(coats[i % coats.length]!);
+      d.g.visible = false;
+      scene.add(d.g);
+      this.dogs.push({ ...d, speed: 0, nap: false, phase: Math.random() * 6 });
+    }
+    const pigeonMat = new THREE.MeshLambertMaterial({ color: '#7a8088', flatShading: true });
+    const neckMat = new THREE.MeshLambertMaterial({ color: '#4a6a6a', flatShading: true });
+    const pBody = new THREE.BoxGeometry(0.12, 0.11, 0.22);
+    const pHead = new THREE.BoxGeometry(0.08, 0.08, 0.08);
+    const pWing = new THREE.BoxGeometry(0.2, 0.02, 0.12);
+    pWing.translate(0.1, 0, 0);
+    for (let i = 0; i < PIGEONS; i++) {
+      const g = new THREE.Group();
+      const b = new THREE.Mesh(pBody, pigeonMat);
+      b.position.y = 0.1;
+      const h = new THREE.Mesh(pHead, neckMat);
+      h.position.set(0, 0.18, -0.1);
+      const l = new THREE.Mesh(pWing, pigeonMat);
+      const r = new THREE.Mesh(pWing, pigeonMat);
+      l.position.set(0.05, 0.13, 0);
+      r.position.set(-0.05, 0.13, 0);
+      r.scale.x = -1;
+      g.add(b, h, l, r);
+      g.visible = false;
+      scene.add(g);
+      this.pigeons.push({ g, l, r, vy: 0, vx: 0, flying: false, phase: Math.random() * 6 });
+    }
+  }
+
+  /** Stray dogs on Indian streets; pigeons everywhere except in heavy rain. */
+  setStreetLife(strays: boolean, pigeons: boolean): void {
+    this.strays = strays;
+    this.pigeonsOn = pigeons;
+    for (const d of this.dogs) d.g.visible = false;
+    for (const p of this.pigeons) p.g.visible = false;
+  }
+
+  private updateStreet(dt: number, cz: number, roadHalf: number): void {
+    const foot = roadHalf + 1.1;
+    for (const d of this.dogs) {
+      if (!this.strays) break;
+      if (!d.g.visible || d.g.position.z > cz + 16) {
+        // A new dog somewhere up the footpath, napping or trotting along it.
+        const side = Math.random() < 0.5 ? -1 : 1;
+        d.nap = Math.random() < 0.4;
+        d.speed = d.nap ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 0.6);
+        d.g.position.set(side * (foot + Math.random() * 0.8), 0, cz - 30 - Math.random() * 40);
+        d.g.rotation.y = d.nap ? side * 1.4 : d.speed < 0 ? 0 : Math.PI;
+        d.g.visible = true;
+      }
+      d.phase += dt * (d.nap ? 1 : 9);
+      if (d.nap) {
+        // Curled on the footpath, the tail thumping now and then.
+        d.g.scale.set(1, 0.6, 0.85);
+        d.g.position.y = -0.12;
+        d.head.rotation.x = 0.5;
+        for (const l of d.legs) l.rotation.x = 1.4;
+        d.tail.rotation.y = Math.sin(d.phase * 3) * 0.3 * Math.max(0, Math.sin(d.phase * 0.4));
+      } else {
+        d.g.scale.set(1, 1, 1);
+        d.g.position.y = Math.abs(Math.sin(d.phase)) * 0.03;
+        d.g.position.z += d.speed * dt;
+        d.head.rotation.x = Math.sin(d.phase * 0.5) * 0.08;
+        d.legs.forEach((l, i) => (l.rotation.x = Math.sin(d.phase + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * 0.5));
+        d.tail.rotation.y = Math.sin(d.phase * 1.6) * 0.5;
+        d.tail.rotation.x = -0.5;
+      }
+    }
+    if (!this.pigeonsOn) return;
+    let flock = this.pigeons[0]!;
+    if (!flock.g.visible || flock.g.position.z > cz + 16 || flock.g.position.y > 9) {
+      // A little group pecking at the kerb ahead.
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const z = cz - 28 - Math.random() * 30;
+      const x = side * (roadHalf + 0.6);
+      this.pigeons.forEach((p, i) => {
+        p.g.position.set(x + side * Math.random() * 1.4, 0, z + (i - PIGEONS / 2) * 0.35 + Math.random() * 0.2);
+        p.g.rotation.y = Math.random() * 6;
+        p.flying = false;
+        p.vx = side * (1.5 + Math.random());
+        p.vy = 2.5 + Math.random() * 1.5;
+        p.g.visible = true;
+      });
+      flock = this.pigeons[0]!;
+    }
+    for (const p of this.pigeons) {
+      p.phase += dt;
+      // Scatter when the traffic gets close.
+      if (!p.flying && p.g.position.z > cz - 9) p.flying = true;
+      if (p.flying) {
+        p.g.position.x += p.vx * dt;
+        p.g.position.y += p.vy * dt;
+        p.g.position.z -= 1.2 * dt;
+        const a = Math.sin(p.phase * 26) * 0.9;
+        p.l.rotation.z = a;
+        p.r.rotation.z = -a;
+      } else {
+        // Peck, peck, a little hop.
+        p.g.children[1]!.position.y = 0.18 - Math.max(0, Math.sin(p.phase * 5)) * 0.08;
+        p.l.rotation.z = p.r.rotation.z = 0;
+        if (Math.sin(p.phase * 1.3) > 0.97) p.g.rotation.y += dt * 4;
+      }
+    }
   }
 
   /** Night maps have fewer leaves and the birds have gone to roost. */
@@ -64,6 +210,7 @@ export class Ambient {
   /** cx, cz: where the camera looks (world units). roadHalf: half the road width. */
   update(dt: number, cx: number, cz: number, roadHalf: number): void {
     this.time += dt;
+    this.updateStreet(dt, cz, roadHalf);
     const wind = 0.9 + 0.5 * Math.sin(this.time * 0.35);
     for (let i = 0; i < this.leafCount; i++) {
       const m = this.leaves[i]!;

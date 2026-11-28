@@ -184,6 +184,37 @@ export class Sfx {
     });
   }
 
+  /** A long, low moo with a wobble. */
+  moo(): void {
+    this.play((c, t, out) => {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(150, t);
+      o.frequency.linearRampToValueAtTime(175, t + 0.25);
+      o.frequency.linearRampToValueAtTime(118, t + 1.0);
+      const wob = c.createOscillator();
+      wob.frequency.value = 6;
+      const wobGain = c.createGain();
+      wobGain.gain.value = 4;
+      wob.connect(wobGain).connect(o.frequency);
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(500, t);
+      lp.frequency.linearRampToValueAtTime(900, t + 0.3);
+      lp.frequency.linearRampToValueAtTime(400, t + 1.0);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22, t + 0.12);
+      g.gain.setValueAtTime(0.22, t + 0.7);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+      o.connect(lp).connect(g).connect(out);
+      o.start(t);
+      wob.start(t);
+      o.stop(t + 1.15);
+      wob.stop(t + 1.15);
+    });
+  }
+
   swish(): void {
     this.play((c, t, out) => this.noiseBurst(c, t, out, 0.09, 2400, 0.12));
   }

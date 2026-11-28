@@ -24,6 +24,7 @@ import { Cinematic, type CineKind } from './render3d/cinematic';
 import type { GameRenderer } from './render/types';
 import { SaveStore } from './storage/save';
 import { CHEST_COINS, World, type PowerKind } from './systems/world';
+import { ObstacleKind } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
 import { BALANCE as B } from './data/balance';
 import { formatDistance } from './ui/format';
@@ -182,6 +183,7 @@ function boot(): void {
   let shownFx = -1;
   let shownCoins = -1;
   let shownPowers = '';
+  let mooAt = 0;
   const hudPowers = el('hudPowers');
   const POWER_NAMES: Record<PowerKind, string> = { magnet: 'Coin magnet', shield: 'Shield', double: 'Double coins', nitro: 'Nitro!', chest: 'Treasure chest!' };
   const POWER_COLOURS: Record<PowerKind, string> = { magnet: '#ff6a5a', shield: '#6ec8ff', double: '#7ee08a', nitro: '#ffab4a', chest: '#ffc21a' };
@@ -1809,6 +1811,11 @@ function boot(): void {
       if (ev.laneChange !== 0) sfx.swish();
       if (ev.nearMiss > 0) {
         sfx.ding(ev.nearMiss);
+        // A close pass by a cow gets a moo (not every time).
+        if (performance.now() > mooAt && world.obstacles.some((o) => o.active && o.kind === ObstacleKind.Cow && Math.abs(o.y - ev.nearMissY) < 1.5)) {
+          mooAt = performance.now() + 4000;
+          sfx.moo();
+        }
         const label = ev.nearMiss > 1 ? `Close one! ×${ev.nearMiss}` : 'Close one!';
         renderer.popText(label, ev.nearMissX, ev.nearMissY + 1.5, '#ffc21a', 22);
         renderer.popText(`+${ev.nearMissPoints}`, ev.nearMissX, ev.nearMissY, '#f7f2e7', 18);
