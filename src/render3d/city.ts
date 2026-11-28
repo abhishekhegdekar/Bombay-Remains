@@ -4,6 +4,7 @@ import type { CityStyle } from '../data/maps';
 import { GeoBuilder } from './geo';
 import { parkedTaxi } from './props';
 import { roundedBox } from './cars';
+import { outbreakProps } from './outbreak';
 
 /** Length of one street block along the road, metres. Lane dashes repeat every 6 m, so this is a multiple of 6. */
 export const CHUNK_M = 24;
@@ -304,6 +305,8 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       b.cylinder(rng.range(16, 24), hh, hx, hh / 2 - 1, -rng.range(4, 20), pick(['#6f7d52', '#7d8558', '#5f6e4a']), 7, rng.range(2, 6));
     }
   }
+
+  if (style.outbreak) outbreakProps(b, glow, rng, 'city', half + CURB_W, half + CURB_W + WALK_W, style.litRate < 0.3, pools);
 
   const poolGeo = new THREE.BufferGeometry();
   if (pools.length) {
@@ -819,6 +822,8 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       b.cylinder(rng.range(16, 24), hh, hx, hh / 2 - 1, -rng.range(4, 20), pick(rng, ['#6f7d52', '#7d8558', '#5f6e4a']), 7, rng.range(2, 6));
     }
   }
+
+  if (style.outbreak && (t === 'highway' || t === 'ghat' || t === 'coast')) outbreakProps(b, glow, rng, t, half + CURB_W, edge, night, pools);
 
   const quads = new GeoBuilder();
   for (let i = 0; i < pools.length; i += 4) {

@@ -169,6 +169,38 @@ export class Foot3D {
       if (fw.blocked(x - ox, y, 0.4)) continue;
       b.box(0.4, indoor ? 0.3 : 0.12, 0.3, x, indoor ? 0.15 : 0.06, -y, SHELF_GOODS[i % SHELF_GOODS.length]!, 0, i * 0.7);
     }
+    // Shopping trolleys left mid-aisle, goods knocked off the shelves, a red emergency strip.
+    if (layout === 'mall') {
+      for (let i = 0; i < 5; i++) {
+        const x = ox + 2 + ((i * 9.1) % (W - 4));
+        const y = 6 + ((i * 13.3) % (D - 12));
+        if (fw.blocked(x - ox, y, 0.7)) continue;
+        const r = i * 1.3;
+        b.box(0.6, 0.04, 0.9, x, 0.35, -y, '#9aa2aa', 0, r, 0);
+        for (const [dx, dz] of [[-0.28, 0], [0.28, 0]] as Array<[number, number]>) b.box(0.03, 0.5, 0.9, x + dx * Math.cos(r), 0.6, -y - dx * Math.sin(r) + dz, '#b8bec4', 0, r, 0);
+        b.box(0.6, 0.5, 0.03, x + Math.sin(r) * 0.44, 0.6, -y + Math.cos(r) * 0.44, '#b8bec4', 0, r, 0);
+        b.box(0.62, 0.05, 0.05, x - Math.sin(r) * 0.5, 0.95, -y - Math.cos(r) * 0.5, '#c8281f', 0, r, 0);
+        for (const k of [-1, 1]) for (const m of [-1, 1]) b.cylinder(0.06, 0.05, x + k * 0.25, 0.06, -y + m * 0.35, '#1c1c1f', 6);
+        b.box(0.3, 0.25, 0.3, x, 0.5, -y, SHELF_GOODS[(i * 3) % SHELF_GOODS.length]!, 0, r, 0);
+      }
+      for (let i = 0; i < 18; i++) {
+        const x = ox + ((i * 5.3) % (W - 2)) + 1;
+        const y = 5 + ((i * 7.9) % (D - 8));
+        if (fw.blocked(x - ox, y, 0.25)) continue;
+        b.box(0.18, 0.3, 0.24, x, 0.09, -y, SHELF_GOODS[(i * 5) % SHELF_GOODS.length]!, Math.PI / 2, i, 0);
+      }
+      for (const sx of [-1, 1]) g.box(0.05, 0.08, D * 0.8, sx * (W / 2 - 0.02), 3.4, -D / 2, '#ff3a2a');
+    } else if (!indoor) {
+      // Things people dropped as they ran.
+      for (let i = 0; i < 10; i++) {
+        const x = ox + ((i * 6.7) % (W - 2)) + 1;
+        const y = 4 + ((i * 9.3) % (D - 6));
+        if (fw.blocked(x - ox, y, 0.4)) continue;
+        if (i % 3 === 0) b.box(0.45, 0.3, 0.6, x, 0.15, -y, SHELF_GOODS[i % SHELF_GOODS.length]!, 0, i, 0);
+        else if (i % 3 === 1) b.box(0.7, 0.03, 0.5, x, 0.02, -y, SHELF_GOODS[(i + 2) % SHELF_GOODS.length]!, 0, i, 0);
+        else b.box(0.3, 0.01, 0.22, x, 0.01, -y, '#ece8dc', 0, i, 0);
+      }
+    }
     this.level?.geometry.dispose();
     this.glow?.geometry.dispose();
     if (!this.level) {
