@@ -421,13 +421,19 @@ export function rajGeo(): THREE.BufferGeometry {
 }
 
 /** Right arm and weapon, built around the shoulder (pivot at the origin), pointing forward. */
-export function weaponGeo(id: 'bat' | 'machete'): THREE.BufferGeometry {
+export function weaponGeo(id: 'bat' | 'machete' | 'axe'): THREE.BufferGeometry {
   const b = new GeoBuilder();
   b.box(0.13, 0.13, 0.5, 0, 0, 0.22, '#2f5f9a');
   b.box(0.12, 0.12, 0.12, 0, 0, 0.5, '#b57d58');
   if (id === 'bat') {
     b.add(new THREE.CylinderGeometry(0.06, 0.035, 0.95, 8), '#c79a5a', 0, 0.02, 0.98, Math.PI / 2, 0, 0);
     b.box(0.06, 0.06, 0.1, 0, 0, 0.52, '#2a2a2e');
+  } else if (id === 'axe') {
+    // Fire axe: long wooden haft, red head with a bright edge.
+    b.add(new THREE.CylinderGeometry(0.04, 0.045, 1.0, 8), '#8a5a32', 0, 0, 0.98, Math.PI / 2, 0, 0);
+    b.box(0.07, 0.26, 0.2, 0, 0.12, 1.36, '#c8281f');
+    b.box(0.05, 0.08, 0.22, 0, 0.27, 1.36, '#e8ecf0');
+    b.box(0.06, 0.1, 0.1, 0, -0.06, 1.36, '#2a2a2e');
   } else {
     b.box(0.05, 0.05, 0.2, 0, 0, 0.6, '#2a2a2e');
     b.box(0.03, 0.12, 0.7, 0, 0.02, 1.02, '#c4c8cc');

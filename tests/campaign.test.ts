@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, kmDone, legMetres, routeKm, APARTMENT, PUMP, GATES, MALL } from '../src/data/campaign';
+import { CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, kmDone, legMetres, routeKm, APARTMENT, PUMP, GATES, MALL, ROADBLOCK, scaleLevel } from '../src/data/campaign';
 import { legRoad } from '../src/data/story';
 import { storyRules, storyVehicle } from '../src/data/upgrades';
 import { parseSave, SAVE_VERSION } from '../src/storage/save';
@@ -19,7 +19,9 @@ describe('Campaign', () => {
       expect(nodes.some((n) => n.kind === 'drive' && n.theme === 'ghat')).toBe(true);
       expect(nodes.some((n) => n.kind === 'garage')).toBe(true);
       expect(nodes.some((n) => n.kind === 'foot' && n.level.layout === 'pump')).toBe(true);
-      expect(nodes.filter((n) => n.kind === 'scene' && n.scene.choice).length).toBe(2);
+      expect(nodes.filter((n) => n.kind === 'scene' && n.scene.choice).length).toBe(3);
+      expect(nodes.some((n) => n.kind === 'foot' && n.level.layout === 'roadblock')).toBe(true);
+      expect(nodes.filter((n) => n.kind === 'drive').length).toBeGreaterThanOrEqual(8);
       const chapters = nodes.filter((n) => n.chapter).map((n) => n.chapter![0]);
       expect(chapters).toEqual([1, 2, 3, 4, 5, 6]);
       expect(kmDone(id, nodes.length)).toBe(km);
@@ -29,9 +31,9 @@ describe('Campaign', () => {
   });
 
   it('drives are a sensible length', () => {
-    expect(legMetres(10)).toBe(700);
-    expect(legMetres(1000)).toBe(1800);
-    expect(legMetres(100)).toBeGreaterThan(700);
+    expect(legMetres(10)).toBe(1340);
+    expect(legMetres(1000)).toBe(3600);
+    expect(legMetres(100)).toBeGreaterThan(1340);
   });
 
   it('two endings, picked by survivors taken along', () => {
@@ -65,7 +67,7 @@ describe('Campaign', () => {
   });
 
   it('every on-foot place builds clean, with its supplies reachable off walls', () => {
-    for (const lvl of [APARTMENT, PUMP, MALL, GATES, gatesLevel(2)]) {
+    for (const lvl of [APARTMENT, PUMP, MALL, GATES, gatesLevel(2), ROADBLOCK, scaleLevel(MALL, 6)]) {
       for (let seed = 1; seed < 30; seed++) {
         const w = new FootWorld(seed, lvl);
         expect(w.blocked(w.x, w.y, 0.32)).toBe(false);
@@ -94,5 +96,30 @@ describe('Campaign', () => {
     expect(bad.campaign.camp).toBeNull();
     expect(bad.campaign.node).toBe(0);
     expect(bad.campaign.fuel).toBe(1);
+  });
+});
+
+describe('Hack and slash', () => {
+  it('the axe drops a walker in one blow', () => {
+    const w = new FootWorld(1);
+    for (const z of w.zombies) z.active = false;
+    const z = w.zombies[0]!;
+    Object.assign(z, { active: true, type: 'walker', x: w.x, y: w.y + 0.9, hp: ZOMBIES.walker.hp, down: 0, lunge: 0, stagger: 0 });
+    w.weapon = 'axe';
+    w.facing = Math.PI / 2;
+    w.update(1 / 60, 0, 0, true);
+    expect(z.down).toBeGreaterThan(0);
+  });
+
+  it('a dodge hops away and dodges a landing lunge', () => {
+    const w = new FootWorld(1);
+    for (const z of w.zombies) z.active = false;
+    const z = w.zombies[0]!;
+    Object.assign(z, { active: true, type: 'brute', x: w.x, y: w.y + 0.95, hp: 6, down: 0, lunge: 0.05, stagger: 0 });
+    const y0 = w.y;
+    w.update(1 / 60, 0, 0, false, true);
+    for (let i = 0; i < 20; i++) w.update(1 / 60, 0, 0, false);
+    expect(w.hp).toBe(w.maxHp);
+    expect(Math.abs(w.y - y0)).toBeGreaterThan(1);
   });
 });

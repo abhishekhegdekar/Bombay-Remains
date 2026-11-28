@@ -6,7 +6,7 @@ import { car, playerVehicleGeo, rajGeo, weaponGeo, zombieGeo } from './props';
 const POPUPS = 6;
 const SHELF_GOODS = ['#d8432f', '#f2c230', '#2e6fb7', '#3f9e5a', '#f07a1a', '#8b3fa8', '#e8e4da', '#c8281f', '#4fb0c6'];
 const LOOT_COLOUR: Record<LootKind, string> = {
-  scrap: '#9aa2aa', fuel: '#c8281f', med: '#f4f2ee', inhaler: '#2e6fb7', keys: '#ffc21a', tools: '#e0602a', part: '#3fd07a',
+  scrap: '#9aa2aa', fuel: '#c8281f', med: '#f4f2ee', inhaler: '#2e6fb7', keys: '#ffc21a', tools: '#e0602a', part: '#3fd07a', jack: '#ffc21a',
 };
 
 /**
@@ -22,7 +22,7 @@ export class Foot3D {
   private glow: THREE.Mesh | null = null;
   private readonly raj = new THREE.Group();
   private readonly arm = new THREE.Group();
-  private readonly armMeshes: Record<'bat' | 'machete', THREE.Mesh>;
+  private readonly armMeshes: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
   private readonly zombieMeshes: THREE.Group[] = [];
   private readonly zombieGeos: THREE.BufferGeometry[] = [];
   private readonly crateMeshes: Array<{ g: THREE.Group; bar: THREE.Mesh; lid: THREE.Mesh }> = [];
@@ -62,7 +62,11 @@ export class Foot3D {
     body.castShadow = true;
     this.raj.add(body);
     this.arm.position.set(0.33, 1.38, 0);
-    this.armMeshes = { bat: new THREE.Mesh(weaponGeo('bat'), this.mat), machete: new THREE.Mesh(weaponGeo('machete'), this.mat) };
+    this.armMeshes = {
+      bat: new THREE.Mesh(weaponGeo('bat'), this.mat),
+      machete: new THREE.Mesh(weaponGeo('machete'), this.mat),
+      axe: new THREE.Mesh(weaponGeo('axe'), this.mat),
+    };
     for (const m of Object.values(this.armMeshes)) {
       m.castShadow = true;
       this.arm.add(m);
@@ -145,6 +149,7 @@ export class Foot3D {
     const lights: Array<[number, number, string, number]> =
       layout === 'mall' ? [[-W / 4, 8, '#dfe6ff', 14], [W / 4, 15, '#dfe6ff', 14], [-W / 4, 22, '#dfe6ff', 14], [W / 4, 29, '#dfe6ff', 14]]
       : layout === 'apartment' ? [[0, 3, '#ffe2b0', 12], [-W / 3, 9, '#dfe6ff', 8], [W / 3, 16, '#dfe6ff', 8], [0, 26, '#dfe6ff', 13]]
+      : layout === 'roadblock' ? [[-6, 8, '#ffd9a0', 9], [6, 18, '#ff9a40', 14], [-5, 28, '#ffd9a0', 9], [0, 3, '#fff1c4', 12]]
       : layout === 'pump' ? [[-6, 11, '#f4f8ff', 16], [6, 11, '#f4f8ff', 16], [-5, 21, '#ffd9a0', 10], [6, 25, '#ffd9a0', 6]]
       : [[-W / 2 + 4, 14, '#ff9a40', 22], [W / 2 - 5, 24, '#ff9a40', 22], [0, 4, '#ffd9a0', 16], [-3, 28, '#ff9a40', 18]];
     for (const [x, y, col, i] of lights) {
@@ -238,6 +243,25 @@ export class Foot3D {
       for (let i = 0; i < 6; i++) b.box(0.35, 0.3, 0.12, -W / 2 + 1.2 + i * 0.4, 1.5, -0.3, i % 2 ? '#3f6aa8' : '#2f5a98');
       b.box(1.6, 1, 0.06, W / 2 - 2, 1.8, -0.32, '#5a3f2a');
       g.box(1.2, 0.35, 0.05, 0, 2.4, -0.05, '#3fd07a');
+      return;
+    }
+    if (layout === 'roadblock') {
+      // Four-lane highway: asphalt, lane dashes, shoulders, and fields beyond the edges.
+      b.box(W + 60, 0.02, D + 60, 0, -0.06, -D / 2, '#3b4a32');
+      for (let x = 0; x < W; x += 2) for (let y = 0; y < D; y += 2) {
+        b.box(2, 0.05, 2, -W / 2 + x + 1, -0.025, -(y + 1), ((x * 7 + y * 13) % 5) < 2 ? '#3a3b40' : '#36373c');
+      }
+      for (const x of [-W / 2 + 5.4, W / 2 - 5.4]) for (let y = 1; y < D; y += 6) b.box(0.15, 0.01, 3, x, 0.006, -y - 1.5, '#e8e4d8');
+      for (const s of [-1, 1]) {
+        b.box(0.25, 0.01, D, s * (W / 2 - 0.6), 0.006, -D / 2, '#f2c230');
+        // Crash barrier along the edge.
+        for (let y = 0; y < D; y += 3) b.box(0.12, 0.7, 0.12, s * (W / 2 + 0.2), 0.35, -y, '#9aa0a6');
+        b.box(0.08, 0.3, D, s * (W / 2 + 0.2), 0.6, -D / 2, '#c9ced4');
+      }
+      // Smoke from a burning truck far ahead, and a toppled sign board.
+      g.blob(0.6, 4, 1.6, -D + 3, '#ff8a2a', 0.8);
+      b.box(3, 1.2, 0.1, -W / 2 + 2, 0.3, -D + 6, '#1f8a4f', -1.2, 0.3, 0);
+      this.parkedRig(b, 0, 4.2);
       return;
     }
     // Outdoors: asphalt or yard, and the highway or the camp road in front.
@@ -400,6 +424,10 @@ export class Foot3D {
       b.box(hw * 2 - 0.1, 0.6, 0.05, cx, 1.8, front + 0.81, '#2a3e52');
       b.box(hw * 2, 2.2, hh * 2 - 1.8, cx, 1.5, cz - 0.9, '#5f6a48');
       for (const z of [front, cz - hh + 0.8, cz - hh + 2]) for (const s of [-1, 1]) b.cylinder(0.42, 0.3, cx + s * hw, 0.42, z, '#18181b', 10);
+    } else if (kind === 12) {
+      // Concrete median block, striped ends.
+      b.box(hw * 2, 0.8, hh * 2, cx, 0.4, cz, '#8f8a80');
+      b.box(hw * 2 + 0.02, 0.12, hh * 2 + 0.02, cx, 0.74, cz, '#a8a296');
     } else if (kind === 11) {
       // Generator: yellow casing, control panel and exhaust.
       b.box(hw * 2, 1.3, hh * 2, cx, 0.65, cz, '#d9a520');
@@ -439,7 +467,7 @@ export class Foot3D {
     this.popLife.fill(0);
   }
 
-  draw(alpha: number, dt: number, weapon: 'bat' | 'machete'): void {
+  draw(alpha: number, dt: number, weapon: 'bat' | 'machete' | 'axe'): void {
     const fw = this.world;
     const key = `${fw.level.layout}:${fw.level.width}x${fw.level.depth}:${fw.shelves.length}:${fw.shelves[0]?.y ?? 0}:${fw.crates[0]?.x ?? 0}`;
     if (this.builtFor !== fw || key !== this.layoutKey) {
@@ -460,6 +488,9 @@ export class Foot3D {
     else this.raj.rotation.x = 0;
     this.armMeshes.bat.visible = weapon === 'bat';
     this.armMeshes.machete.visible = weapon === 'machete';
+    this.armMeshes.axe.visible = weapon === 'axe';
+    // Lean into a dodge hop.
+    if (fw.dodgeT > 0 && fw.alive) this.raj.rotation.x = 0.35;
     const k = fw.swingK;
     // Wind up over the shoulder, then sweep across in front.
     // Idle: weapon held low and forward. Swing: raised, then swept across.

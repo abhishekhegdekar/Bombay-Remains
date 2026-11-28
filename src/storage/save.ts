@@ -35,6 +35,8 @@ export interface SaveData {
   paint: string;
   weapons: string[];
   campaign: CampaignSave;
+  /** First-time tips already shown. */
+  tips: string[];
 }
 
 /** Story campaign progress. `camp` is null until the camp is chosen; `node` indexes the play order. */
@@ -80,6 +82,7 @@ export function defaultSave(): SaveData {
     paint: 'olive',
     weapons: ['bat'],
     campaign: newCampaign(),
+    tips: [],
   };
 }
 
@@ -156,6 +159,7 @@ export function parseSave(raw: string | null): SaveData {
     paint: typeof d.paint === 'string' && d.paint.length < 20 ? d.paint : def.paint,
     weapons: ids(d.weapons, def.weapons),
     campaign: parseCampaign(d.campaign),
+    tips: ids(d.tips, []).slice(0, 20),
   };
 }
 

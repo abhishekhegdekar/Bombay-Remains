@@ -73,7 +73,7 @@ export function routeMapSvg(camp: CampId | null, node: number, highlight: CampId
       }
       if (n.kind === 'foot' || n.kind === 'garage') {
         const [x, y] = px(n.at);
-        const col = n.kind === 'garage' ? '#e0602a' : n.level.layout === 'pump' ? '#c8281f' : '#2e6fb7';
+        const col = n.kind === 'garage' ? '#e0602a' : n.level.layout === 'pump' ? '#c8281f' : n.level.layout === 'roadblock' ? '#ffc21a' : '#2e6fb7';
         out += `<circle cx="${x}" cy="${y}" r="5" fill="${col}" stroke="#15161a" stroke-width="1.5" opacity="${i < node ? 0.5 : 1}"/>`;
       }
     });

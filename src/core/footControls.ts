@@ -1,6 +1,7 @@
 /**
  * On-foot controls. Touch: a floating joystick on the left half of the screen and an attack
- * button on the right. Keyboard: WASD or arrow keys to walk, Space, J or K to swing.
+ * button and a dodge button on the right. Keyboard: WASD or arrow keys to walk, Space, J or K to
+ * swing, Shift or L to dodge.
  */
 export class FootControls {
   private readonly keys = new Set<string>();
@@ -11,14 +12,19 @@ export class FootControls {
   private sy = 0;
   private attackQueued = false;
   private attackHeld = false;
+  private dodgeQueued = false;
   enabled = false;
 
-  constructor(pad: HTMLElement, private readonly base: HTMLElement, private readonly knob: HTMLElement, attackBtn: HTMLElement) {
+  constructor(pad: HTMLElement, private readonly base: HTMLElement, private readonly knob: HTMLElement, attackBtn: HTMLElement, dodgeBtn?: HTMLElement) {
     window.addEventListener('keydown', (e) => {
       if (!this.enabled) return;
       if (['Space', 'KeyJ', 'KeyK'].includes(e.code)) {
         if (!e.repeat) this.attackQueued = true;
         this.attackHeld = true;
+        e.preventDefault();
+      }
+      if (['ShiftLeft', 'ShiftRight', 'KeyL'].includes(e.code) && !e.repeat) {
+        this.dodgeQueued = true;
         e.preventDefault();
       }
       if (/^(Key[WASD]|Arrow)/.test(e.code)) this.keys.add(e.code);
@@ -74,6 +80,11 @@ export class FootControls {
     const off = (): void => {
       this.attackHeld = false;
     };
+    dodgeBtn?.addEventListener('pointerdown', (e) => {
+      this.dodgeQueued = true;
+      e.preventDefault();
+      e.stopPropagation();
+    });
     attackBtn.addEventListener('pointerup', off);
     attackBtn.addEventListener('pointerleave', off);
   }
@@ -86,7 +97,7 @@ export class FootControls {
 
   reset(): void {
     this.keys.clear();
-    this.attackQueued = this.attackHeld = false;
+    this.attackQueued = this.attackHeld = this.dodgeQueued = false;
     this.release();
   }
 
@@ -111,5 +122,11 @@ export class FootControls {
     const a = this.attackQueued || this.attackHeld;
     this.attackQueued = false;
     return a;
+  }
+
+  takeDodge(): boolean {
+    const d = this.dodgeQueued;
+    this.dodgeQueued = false;
+    return d;
   }
 }

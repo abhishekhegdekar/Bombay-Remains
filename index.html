@@ -46,6 +46,10 @@
           <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M5 19l9-9M14 10l2-6 4 4-6 2M4 20l2-2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span>Swing</span>
         </button>
+        <button id="btnDodge" class="dodge-btn" type="button" aria-label="Dodge">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 16c4-8 10-10 16-8M16 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <span>Dodge</span>
+        </button>
       </div>
 
       <div id="pedals" class="pedals is-hidden">
@@ -93,7 +97,7 @@
             </button>
           </nav>
           <p id="menuNote" class="menu-note" aria-live="polite"></p>
-          <p class="menu-version">v1.0</p>
+          <p class="menu-version">v1.1</p>
           <p class="menu-controls">Swipe or tap to steer · hold Boost or Brake · ← → steer, ↑ ↓ boost and brake</p>
         </div>
       </section>
@@ -198,6 +202,8 @@
           <button id="btnStoryReset" class="link-btn story-reset" type="button" hidden>Start the story over</button>
         </div>
       </section>
+
+      <div id="tip" class="tip" hidden role="status"><strong id="tipTitle"></strong><span id="tipText"></span></div>
 
       <section id="scene" class="scene" hidden aria-live="polite">
         <div id="sceneBg" class="scene-bg"></div>

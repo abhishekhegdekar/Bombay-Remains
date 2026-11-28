@@ -2,7 +2,7 @@
 
 A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, then drive Raj's family 500 km out of a zombie-struck Mumbai.
 
-**Version 1.0**
+**Version 1.1**
 
 - **Free Run:** an endless drive across Mumbai, Thane, Bangalore, New York and London. Each city has its own traffic, weather and music. Coins buy seven vehicles and unlock maps. Points carry over to Story Mode.
 - **Story Mode:** Raj (a cab driver), Tanvi (a mechanic), their daughter Lara and Sheru the dog have 72 hours to reach a survivor camp.
@@ -16,6 +16,9 @@ A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, 
     - fuel pump and supermarket runs on foot
     - Tanvi's workshop, with 8 SUV upgrades and paint
     - survivors you can take along
+    - roadblocks where you hunt for car jacks to clear the wrecks
+    - a roadside dhaba choice and a last night on the road
+  - On foot: a bat, machete or fire axe, and a Dodge hop (Shift / L, or the Dodge button). Later chapters bring bigger crowds.
   - The radio goes silent, the camp gates are under siege, and there are two endings.
   - Zombies stagger and fade, with no blood.
 - **Offline:** install the game to your home screen; after the first visit it plays without a network.
@@ -35,6 +38,7 @@ npm run dev      # open the printed URL, also works from your phone on the same 
 | Boost / brake | Hold the Boost / Brake pedals | ↑ / ↓ or W / S |
 | Walk (on foot) | Drag anywhere on the left | WASD or arrows |
 | Swing (on foot) | Swing button | Space, J or K |
+| Dodge (on foot) | Dodge button | Shift or L |
 | Story scenes | Tap to continue | Enter or → |
 | Pause | Pause button (auto-pauses when the tab is hidden) | P or Esc |
 
