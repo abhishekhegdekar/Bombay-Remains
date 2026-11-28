@@ -51,6 +51,13 @@ export class GeoBuilder {
     this.parts.push(g);
   }
 
+  /** Adds a geometry that already carries colours (from another builder), moved by a matrix. */
+  addBuilt(geo: THREE.BufferGeometry, matrix: THREE.Matrix4): void {
+    const g = geo.clone();
+    g.applyMatrix4(matrix);
+    this.parts.push(g);
+  }
+
   /** Adds a part whose texture coordinates point at one cell of a texture atlas. */
   addAtlas(geo: THREE.BufferGeometry, cell: [number, number, number, number], x: number, y: number, z: number, ry = 0): void {
     const uv = geo.getAttribute('uv');

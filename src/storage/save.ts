@@ -10,6 +10,8 @@ export interface Settings {
   /** Volumes from 0 to 1. */
   musicVol: number;
   sfxVol: number;
+  /** Show blood when zombies are hit. Off by default: they fade to dust instead. */
+  blood: boolean;
 }
 
 export interface SaveData {
@@ -72,7 +74,7 @@ export function defaultSave(): SaveData {
     coins: 0,
     points: 0,
     scrap: 0,
-    settings: { vibration: true, graphics: 'high', musicVol: 0.7, sfxVol: 0.9 },
+    settings: { vibration: true, graphics: 'high', musicVol: 0.7, sfxVol: 0.9, blood: false },
     ownedMaps: ['mumbai', 'thane'],
     selectedMap: 'mumbai',
     ownedVehicles: ['auto'],
@@ -148,6 +150,7 @@ export function parseSave(raw: string | null): SaveData {
       graphics: s.graphics === 'low' ? 'low' : 'high',
       musicVol: vol(s.musicVol, 0.7),
       sfxVol: vol(s.sfxVol, 0.9),
+      blood: s.blood === true,
     },
     ownedMaps,
     selectedMap: typeof d.selectedMap === 'string' && ownedMaps.includes(d.selectedMap) ? d.selectedMap : def.selectedMap,

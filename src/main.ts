@@ -84,6 +84,7 @@ function boot(): void {
     btnSettings: el('btnSettings'),
     btnSettingsDone: el('btnSettingsDone'),
     btnVibe: el('btnVibe'),
+    btnBlood: el('btnBlood'),
     btnGfxHigh: el('btnGfxHigh'),
     btnGfxLow: el('btnGfxLow'),
     btnQuit: el('btnQuit'),
@@ -199,6 +200,7 @@ function boot(): void {
   const renderSettings = (): void => {
     toggle(ui.btnMute, !sfx.muted);
     toggle(ui.btnVibe, save.settings.vibration);
+    toggle(ui.btnBlood, save.settings.blood);
     ui.btnGfxHigh.setAttribute('aria-pressed', String(save.settings.graphics === 'high'));
     ui.btnGfxLow.setAttribute('aria-pressed', String(save.settings.graphics === 'low'));
     for (const [input, v] of [[ui.volMusic, save.settings.musicVol], [ui.volSfx, save.settings.sfxVol]] as const) {
@@ -867,6 +869,17 @@ function boot(): void {
     sfx.unlock();
     renderSettings();
   });
+  const applyBlood = (): void => {
+    if (foot3d) foot3d.blood = save.settings.blood;
+    renderer.setBlood?.(save.settings.blood);
+  };
+  applyBlood();
+  ui.btnBlood.addEventListener('click', () => {
+    save.settings.blood = !save.settings.blood;
+    store.save(save);
+    applyBlood();
+    renderSettings();
+  });
   ui.btnVibe.addEventListener('click', () => {
     save.settings.vibration = !save.settings.vibration;
     store.save(save);
@@ -1189,6 +1202,7 @@ function boot(): void {
     const ev = foot.events;
     if (ev.swing || ev.dodge) sfx.swish();
     if (ev.hits > 0) {
+      foot3d?.hitFx(ev.hitX, ev.hitY, ev.kills > 0);
       sfx.whack();
       foot3d?.addShake(4);
       vibrate(15);
