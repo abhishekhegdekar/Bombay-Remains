@@ -3,13 +3,13 @@ import { Action, Input } from './core/input';
 import { startLoop } from './core/loop';
 import { STORY_ROAD, legRoad } from './data/story';
 import {
-  CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, isCampId, kmDone, legMetres, routeKm,
+  CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, scaleLevel, isCampId, kmDone, legMetres, routeKm,
   type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene,
 } from './data/campaign';
 import { SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
 import { routeMapSvg } from './ui/routeMap';
 import { newCampaign } from './storage/save';
-import { MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
+import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
 import { FootWorld, MALL_TEST, type FootLevel } from './systems/foot';
 import { FootControls } from './core/footControls';
 import { Foot3D } from './render3d/foot3d';
@@ -145,7 +145,7 @@ function boot(): void {
   // On-foot sections draw with the same WebGL renderer (not available in the 2D fallback).
   const foot = new FootWorld(newSeed());
   const foot3d = renderer instanceof Renderer3D ? new Foot3D(renderer.webgl, foot, app) : null;
-  const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'));
+  const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'));
   const input = new Input(el<HTMLCanvasElement>('game'));
   input.bindPedal(el('pedalGas'), 'gas');
   input.bindPedal(el('pedalBrake'), 'brake');
@@ -251,7 +251,7 @@ function boot(): void {
     renderer.resetRun();
     if (mode === 'foot') {
       foot.reset(newSeed(), footLevel);
-      foot.weapon = save.weapons.includes('machete') ? 'machete' : 'bat';
+      foot.weapon = save.weapons.includes('axe') ? 'axe' : save.weapons.includes('machete') ? 'machete' : 'bat';
       footIn.reset();
       foot3d?.hidePopups();
     }
@@ -343,6 +343,31 @@ function boot(): void {
       show(ui.over);
       ui.btnAgain.focus({ preventScroll: true });
     }, 1300);
+  };
+
+  // First-time tips: shown once each, tap to close.
+  const TIPS: Record<string, [string, string]> = {
+    route: ['The road to the camp', 'Each stop is a drive or a stop on foot. Fuel carries over between drives, so grab cans on the road.'],
+    drive: ['Driving the SUV', 'Ram zombies with the bumper, but every ram wears it down. Red cans refill the tank; an empty tank ends the drive. The roof gun fires by itself.'],
+    foot: ['On foot', 'Drag on the left to walk (or WASD). Swing hits the nearest zombie (Space). Dodge hops out of a lunge (Shift). Stand next to a crate to search it.'],
+    shop: ["Tanvi's workshop", 'Free Run points and Story scrap buy upgrades. They last for the whole story, so drive Free Run to earn more points.'],
+  };
+  let tipTimer = 0;
+  const tipEl = el('tip');
+  const hideTip = (): void => {
+    tipEl.hidden = true;
+    window.clearTimeout(tipTimer);
+  };
+  tipEl.addEventListener('click', hideTip);
+  const tip = (id: keyof typeof TIPS & string): void => {
+    if (save.tips.includes(id)) return;
+    save.tips.push(id);
+    store.save(save);
+    el('tipTitle').textContent = TIPS[id]![0];
+    el('tipText').textContent = TIPS[id]![1];
+    tipEl.hidden = false;
+    window.clearTimeout(tipTimer);
+    tipTimer = window.setTimeout(hideTip, 7500);
   };
 
   // Story campaign.
@@ -566,7 +591,7 @@ function boot(): void {
     if (n.kind === 'drive') {
       const tod = { night: 'Night', dawn: 'Dawn', day: 'Day', dusk: 'Dusk' }[n.time];
       const terr = { city: 'City streets', highway: 'Highway', ghat: 'Ghat road, fog', coast: 'Coast road' }[n.theme];
-      el('routeNextGoal').textContent = `${n.km} km · ${terr} · ${tod} · Tank ${Math.round(Math.max(save.campaign.fuel, 0.45) * 100)}%`;
+      el('routeNextGoal').textContent = `${n.km} km · ${terr} · ${tod} · Tank ${Math.round(Math.max(save.campaign.fuel, 0.6) * 100)}%`;
       go.textContent = 'Drive';
     } else if (n.kind === 'foot') {
       el('routeNextGoal').textContent = n.goal;
@@ -583,6 +608,7 @@ function boot(): void {
     state = 'menu';
     renderRoute();
     show(el('route'));
+    if (camp()) tip('route');
   };
   el('btnRouteGo').addEventListener('click', () => {
     sfx.unlock();
@@ -611,13 +637,17 @@ function boot(): void {
   const startDrive = (n: DriveNode): void => {
     showRoad(n);
     inCampaign = true;
-    const startFuel = Math.max(save.campaign.fuel, 0.45);
-    if (save.campaign.fuel < 0.45) flash('Tanvi siphons fuel from a wreck', 2400);
-    world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, { ...storyRules(save.upgrades), goal: legMetres(n.km), startFuel });
+    const startFuel = Math.max(save.campaign.fuel, 0.6);
+    if (save.campaign.fuel < 0.6) flash('Tanvi siphons fuel from a wreck', 2400);
+    // A full tank covers one whole drive (more with the tank upgrade); cans and pumps cover the rest.
+    const rules = storyRules(save.upgrades);
+    const goal = legMetres(n.km);
+    world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, { ...rules, tank: rules.tank * (goal / 1100), goal, startFuel });
     buildDents();
     ui.hudLabel.textContent = 'To the camp';
     start();
-    if (save.campaign.fuel >= 0.45) flash(`${n.place} · ${n.km} km`, 2400);
+    tip('drive');
+    if (save.campaign.fuel >= 0.6) flash(`${n.place} · ${n.km} km`, 2400);
   };
   const startFoot = (n: FootNode): void => {
     if (!foot3d) {
@@ -626,12 +656,13 @@ function boot(): void {
       return;
     }
     inCampaign = true;
-    footLevel = n.level.layout === 'gates' ? gatesLevel(save.campaign.helpers) : n.level;
+    footLevel = n.level.layout === 'gates' ? gatesLevel(save.campaign.helpers) : scaleLevel(n.level, chapterAt(camp(), save.campaign.node)[0]);
     setMode('foot');
     foot3d.paint = paintColour(save.paint);
-    ui.hudLabel.textContent = { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts' }[footLevel.layout];
+    ui.hudLabel.textContent = { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks' }[footLevel.layout];
     start();
     flash(n.goal, 3200);
+    tip('foot');
   };
 
   /** Plays whatever the campaign is at now. */
@@ -911,6 +942,10 @@ function boot(): void {
     row('Machete', 'On foot: hits twice as hard as the bat', null, hasMachete ? null : MACHETE, 'Owned', () => {
       save.weapons.push('machete');
     });
+    const hasAxe = save.weapons.includes('axe');
+    row('Fire axe', 'On foot: slow, but one blow drops a walker', null, hasAxe ? null : AXE, 'Owned', () => {
+      save.weapons.push('axe');
+    });
     // Paint swatches.
     const paints = el('shopPaints');
     paints.textContent = '';
@@ -950,6 +985,7 @@ function boot(): void {
     garageOpen = true;
     renderWorkshop();
     show(shop);
+    tip('shop');
   }
   el('btnShopBack').addEventListener('click', () => {
     garageOpen = false;
@@ -1143,9 +1179,9 @@ function boot(): void {
 
   const updateFoot = (dt: number): void => {
     const play = state === 'play';
-    foot.update(dt, play ? footIn.moveX : 0, play ? footIn.moveY : 0, play && footIn.takeAttack());
+    foot.update(dt, play ? footIn.moveX : 0, play ? footIn.moveY : 0, play && footIn.takeAttack(), play && footIn.takeDodge());
     const ev = foot.events;
-    if (ev.swing) sfx.swish();
+    if (ev.swing || ev.dodge) sfx.swish();
     if (ev.hits > 0) {
       sfx.whack();
       foot3d?.addShake(4);
@@ -1161,13 +1197,13 @@ function boot(): void {
     if (ev.loot) {
       const name = {
         scrap: `+${ev.lootAmount} scrap`, fuel: 'Fuel can!', med: 'Medkit +35', inhaler: "Lara's inhaler!",
-        keys: 'SUV keys!', tools: "Tanvi's toolbox!", part: 'Generator part!',
+        keys: 'SUV keys!', tools: "Tanvi's toolbox!", part: 'Generator part!', jack: 'Car jack!',
       }[ev.loot];
       if (ev.loot === 'scrap') sfx.coin(2);
       else sfx.fuel();
       foot3d?.popText(name, ev.lootX, ev.lootY, ev.loot === 'scrap' ? '#d4d8dc' : '#ffc21a');
       if (ev.loot !== 'scrap' && ev.loot !== 'med' && foot.exitOpen) {
-        flash({ apartment: 'Got them! Back to the stairs', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator' }[foot.level.layout], 1900);
+        flash({ apartment: 'Got them! Back to the stairs', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV' }[foot.level.layout], 1900);
       }
     }
     if (ev.done && state === 'play') gameOver();
@@ -1227,7 +1263,7 @@ function boot(): void {
       }
       if (ev.fuel) {
         sfx.fuel();
-        renderer.popText('Fuel +40%', laneCenterX(), world.dist + 2, '#ffc21a', 20);
+        renderer.popText(`Fuel +${Math.round(40 / world.rules.tank)}%`, laneCenterX(), world.dist + 2, '#ffc21a', 20);
       }
       if (ev.bump) {
         sfx.bump();

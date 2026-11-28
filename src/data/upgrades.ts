@@ -71,3 +71,5 @@ export const paintColour = (id: string): string => PAINTS.find((p) => p.id === i
 
 /** The machete for on-foot sections. */
 export const MACHETE = { points: 2000, scrap: 30 };
+/** The fire axe: slow, but it drops a walker in one blow. */
+export const AXE = { points: 6000, scrap: 70 };

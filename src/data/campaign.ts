@@ -106,6 +106,19 @@ export const GATES: FootLevel = {
   waves: { every: 2.6, cap: 12, pool: 18 },
 };
 
+export const ROADBLOCK: FootLevel = {
+  layout: 'roadblock', width: 26, depth: 34, goal: 3, supplies: ['jack', 'jack', 'jack', 'jack'], zombies: { walker: 9, runner: 3, brute: 1 }, crates: 8,
+  waves: { every: 4.5, cap: 7, pool: 8 },
+};
+
+/** Later chapters send more zombies into the same places. */
+export function scaleLevel(level: FootLevel, chapter: number): FootLevel {
+  const k = 1 + 0.12 * Math.max(0, chapter - 2);
+  const zombies: FootLevel['zombies'] = {};
+  for (const [t, n] of Object.entries(level.zombies) as Array<[keyof FootLevel['zombies'], number]>) zombies[t] = Math.round(n * k);
+  return { ...level, zombies };
+}
+
 /** The gates finale gets easier for each survivor who came along and fights beside Raj. */
 export function gatesLevel(helpers: number): FootLevel {
   const h = Math.min(3, helpers);
@@ -245,6 +258,49 @@ function survivor(chapter: [number, string] | undefined, place: string, at: Plac
   };
 }
 
+const roadblock = (place: string, at: Place, chapter?: [number, string]): CampaignNode => ({
+  kind: 'foot', chapter, place, at, level: ROADBLOCK,
+  goal: 'Wrecks block every lane. Find three car jacks to roll them aside, then get back to the SUV.',
+});
+
+const dhaba = (place: string, at: Place): CampaignNode => ({
+  kind: 'scene', place, at,
+  scene: {
+    bg: 'road',
+    lines: [
+      { who: 'narrator', text: `A highway dhaba near ${place}. The lights still run on a generator. Nobody is inside.` },
+      { who: 'tanvi', text: 'The chai is still warm in the pot. They left in a hurry.' },
+      { who: 'lara', text: 'Papa, can Sheru have the biscuits? He is so hungry.' },
+      { who: 'raj', text: 'Ten minutes. Eat something. Then we drive.' },
+      { who: 'tanvi', text: 'There is a drum of diesel behind the kitchen.' },
+    ],
+    choice: {
+      prompt: 'What about the diesel?',
+      options: [
+        { label: 'Fill the tank from the drum', fuel: 0.3, reply: [{ who: 'tanvi', text: 'Full enough to reach the next town.' }] },
+        {
+          label: 'Leave it for the next family', kind: true,
+          reply: [{ who: 'lara', text: 'I wrote them a note: "Head for the camp. Good luck. Lara and Sheru."' }],
+        },
+      ],
+    },
+  },
+});
+
+const lastNight = (place: string, at: Place): CampaignNode => ({
+  kind: 'scene', place, at,
+  scene: {
+    bg: 'night',
+    lines: [
+      { who: 'narrator', text: `Past ${place}, deep in the night. Lara is asleep with her head on Sheru.` },
+      { who: 'tanvi', text: 'Raj, you have not slept in two days.' },
+      { who: 'raj', text: 'After the gate. I will sleep for a week after the gate.' },
+      { who: 'sheru', text: 'Grrr… WOOF! WOOF!' },
+      { who: 'tanvi', text: 'Headlights off the road… no. Those are eyes. A whole crowd of them. Drive!' },
+    ],
+  },
+});
+
 export const CAMPS: Record<CampId, Camp> = {
   north: {
     id: 'north',
@@ -261,6 +317,7 @@ export const CAMPS: Record<CampId, Camp> = {
         'How many of you?',
         'Just me. I have driven this highway for twenty years. I know every short cut to Nashik.',
       ], 'Squeeze in, Anwar. Mind the dog.', 'Shukriya. I can fix the tyre with this. Go, go!', 'Papa… he is still waving at us.'),
+      roadblock('Bhiwandi bypass', [73.1, 19.32]),
       { kind: 'drive', place: 'Bhiwandi to Shahapur', at: [73.33, 19.45], km: 45, theme: 'highway', time: 'dawn', danger: 0.45 },
       { kind: 'foot', place: 'Shahapur fuel pump', at: [73.33, 19.45], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
       {
@@ -275,18 +332,24 @@ export const CAMPS: Record<CampId, Camp> = {
       },
       { kind: 'drive', place: 'Kasara Ghat', at: [73.56, 19.7], km: 32, theme: 'ghat', time: 'day', danger: 0.5 },
       inhalerScene('Igatpuri', [73.56, 19.7]),
+      { kind: 'drive', place: 'Igatpuri to Nashik', at: [73.79, 20.0], km: 45, theme: 'highway', time: 'day', danger: 0.55 },
       garageScene('Nashik', [73.79, 20.0]),
       { kind: 'garage', place: 'Nashik', at: [73.79, 20.0] },
-      { kind: 'drive', chapter: [4, 'Supplies'], place: 'Nashik to Malegaon', at: [74.53, 20.55], km: 85, theme: 'highway', time: 'day', danger: 0.6 },
+      { kind: 'drive', chapter: [4, 'Supplies'], place: 'Nashik to Chandwad', at: [74.25, 20.33], km: 65, theme: 'highway', time: 'day', danger: 0.55 },
+      dhaba('Chandwad', [74.25, 20.33]),
+      { kind: 'drive', place: 'Chandwad to Malegaon', at: [74.53, 20.55], km: 40, theme: 'highway', time: 'day', danger: 0.6 },
       { kind: 'foot', place: 'Malegaon supermarket', at: [74.53, 20.55], level: MALL, goal: 'Find Lara’s inhaler and a fuel can, then get out.' },
       survivor(undefined, 'Malegaon', [74.53, 20.55], 'road', 'Dr Meera', [
         'Please! I am a doctor. My two nursing students are with me. We ran out of fuel.',
         'Where are you headed?',
         'Camp Tapi. They will need doctors there more than anywhere.',
       ], 'A doctor. Lara, you sit on my lap. Everyone in.', 'Thank you. We will walk to the next town and find a car.', 'Mumma, what if Lara needs a doctor?'),
-      { kind: 'drive', place: 'Malegaon to Dhule', at: [74.77, 20.9], km: 90, theme: 'highway', time: 'dusk', danger: 0.65 },
+      { kind: 'drive', place: 'Malegaon to Dhule', at: [74.77, 20.9], km: 50, theme: 'highway', time: 'dusk', danger: 0.65 },
       silence('Dhule', [74.77, 20.9]),
-      { kind: 'drive', place: 'Dhule to Jalgaon', at: [75.56, 21.0], km: 140, theme: 'highway', time: 'night', danger: 0.85 },
+      roadblock('Dhule flyover', [74.8, 20.92]),
+      { kind: 'drive', place: 'Dhule to Erandol', at: [75.33, 20.92], km: 85, theme: 'highway', time: 'night', danger: 0.8 },
+      lastNight('Erandol', [75.33, 20.92]),
+      { kind: 'drive', place: 'Erandol to Jalgaon', at: [75.56, 21.0], km: 55, theme: 'highway', time: 'night', danger: 0.9 },
       ...finale('Camp Tapi', 'Camp Tapi', [75.56, 21.0]),
     ],
   },
@@ -296,7 +359,7 @@ export const CAMPS: Record<CampId, Camp> = {
     near: 'near Belagavi',
     at: [74.5, 15.85],
     blurb: 'South-east up Bhor Ghat, past Pune and Satara, to a hill camp across the Karnataka border.',
-    traits: 'Middle road · Balanced',
+    traits: 'Middle road · Two ghats',
     nodes: [
       { kind: 'drive', place: 'Sion to Panvel', at: [73.11, 18.99], km: 40, theme: 'city', time: 'night', danger: 0.65 },
       sheru('Vashi', [73.0, 19.07], 'Vashi'),
@@ -305,6 +368,7 @@ export const CAMPS: Record<CampId, Camp> = {
         'How far were you going?',
         'Anywhere but here. I was a mechanic in the Navy. I can help.',
       ], 'Another mechanic. Fine, but I am the boss of this SUV.', 'God bless you. We will try to start the car again.', 'Their boy was crying, Papa.'),
+      roadblock('Panvel toll plaza', [73.15, 18.95]),
       { kind: 'drive', place: 'Panvel to Khalapur', at: [73.28, 18.83], km: 30, theme: 'highway', time: 'dawn', danger: 0.4 },
       { kind: 'foot', place: 'Khalapur fuel pump', at: [73.28, 18.83], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
       {
@@ -329,9 +393,14 @@ export const CAMPS: Record<CampId, Camp> = {
         'We are going to Camp Ghataprabha.',
         'I know it. I can get you past the army checkposts.',
       ], 'A soldier with a rifle. Yes. Get in.', 'Keep it. Go. I will hold this bridge for the next family.', 'Papa, he looked so tired.'),
-      { kind: 'drive', place: 'Pune to Satara', at: [74.0, 17.68], km: 115, theme: 'highway', time: 'dusk', danger: 0.6 },
+      { kind: 'drive', place: 'Katraj and Khambatki Ghats', at: [73.98, 18.07], km: 45, theme: 'ghat', time: 'dusk', danger: 0.55 },
+      dhaba('Shirwal', [73.98, 18.07]),
+      { kind: 'drive', place: 'Shirwal to Satara', at: [74.0, 17.68], km: 50, theme: 'highway', time: 'dusk', danger: 0.6 },
       silence('Satara', [74.0, 17.68]),
-      { kind: 'drive', place: 'Satara to Belagavi', at: [74.5, 15.85], km: 225, theme: 'highway', time: 'night', danger: 0.85 },
+      roadblock('Karad bridge', [74.18, 17.29]),
+      { kind: 'drive', place: 'Karad to Kolhapur', at: [74.24, 16.7], km: 120, theme: 'highway', time: 'night', danger: 0.8 },
+      lastNight('Kolhapur', [74.24, 16.7]),
+      { kind: 'drive', place: 'Kolhapur to Belagavi', at: [74.5, 15.85], km: 105, theme: 'highway', time: 'night', danger: 0.9 },
       ...finale('Camp Ghataprabha', 'Camp Ghataprabha', [74.5, 15.85]),
     ],
   },
@@ -350,6 +419,7 @@ export const CAMPS: Record<CampId, Camp> = {
         'You know the coast?',
         'Every beach and every creek from here to Goa.',
       ], 'Sit in the front, Ganpat kaka. Show us the way.', 'This will get me a boat ride. Go safe, beta.', 'He gave Sheru a biscuit.'),
+      roadblock('Pen market', [73.09, 18.74]),
       { kind: 'drive', place: 'Pen to Mahad', at: [73.42, 18.08], km: 120, theme: 'highway', time: 'dawn', danger: 0.35 },
       { kind: 'foot', place: 'Mahad fuel pump', at: [73.42, 18.08], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
       {
@@ -364,6 +434,7 @@ export const CAMPS: Record<CampId, Camp> = {
       },
       { kind: 'drive', place: 'Kashedi Ghat', at: [73.4, 17.85], km: 30, theme: 'ghat', time: 'day', danger: 0.4 },
       inhalerScene('Khed', [73.4, 17.72]),
+      { kind: 'drive', place: 'Khed to Chiplun', at: [73.52, 17.53], km: 25, theme: 'highway', time: 'day', danger: 0.45 },
       garageScene('Chiplun', [73.52, 17.53]),
       { kind: 'garage', place: 'Chiplun', at: [73.52, 17.53] },
       { kind: 'drive', chapter: [4, 'Supplies'], place: 'Chiplun to Ratnagiri', at: [73.3, 16.99], km: 90, theme: 'coast', time: 'day', danger: 0.45 },
@@ -373,9 +444,14 @@ export const CAMPS: Record<CampId, Camp> = {
         'There is not much room.',
         'They are small. They can sit on laps.',
       ], 'Then we make room. Children in the back.', 'Thank you, my son. We will wait for the next car.', 'Papa, they were so small…'),
-      { kind: 'drive', place: 'Ratnagiri to Sawantwadi', at: [73.82, 15.9], km: 130, theme: 'coast', time: 'dusk', danger: 0.5 },
+      { kind: 'drive', place: 'Ratnagiri to Rajapur', at: [73.52, 16.65], km: 60, theme: 'coast', time: 'day', danger: 0.5 },
+      dhaba('Rajapur', [73.52, 16.65]),
+      { kind: 'drive', place: 'Rajapur to Sawantwadi', at: [73.82, 15.9], km: 70, theme: 'coast', time: 'dusk', danger: 0.55 },
       silence('Sawantwadi', [73.82, 15.9]),
-      { kind: 'drive', place: 'Sawantwadi to Karwar', at: [74.12, 14.81], km: 150, theme: 'coast', time: 'night', danger: 0.75 },
+      roadblock('Goa border check post', [73.85, 15.75]),
+      { kind: 'drive', place: 'Sawantwadi to Goa', at: [73.83, 15.49], km: 60, theme: 'coast', time: 'night', danger: 0.7 },
+      lastNight('Goa', [73.83, 15.49]),
+      { kind: 'drive', place: 'Goa to Karwar', at: [74.12, 14.81], km: 90, theme: 'coast', time: 'night', danger: 0.8 },
       ...finale('Naval Camp Kali', 'Naval Camp Kali', [74.12, 14.81]),
     ],
   },
@@ -396,7 +472,7 @@ export const PROLOGUE_LENGTH = PROLOGUE.length;
 
 /** Game metres driven for a leg of `km` story kilometres. */
 export function legMetres(km: number): number {
-  return Math.round(Math.min(1800, Math.max(700, 500 + km * 7)));
+  return Math.round(Math.min(3600, Math.max(1300, 1200 + km * 14)));
 }
 
 /** Total road kilometres to the camp. */

@@ -7,11 +7,11 @@ import { Rng } from '../core/rng';
  */
 
 export type ZombieType = 'walker' | 'runner' | 'brute';
-export type WeaponId = 'bat' | 'machete';
-export type LootKind = 'scrap' | 'fuel' | 'med' | 'inhaler' | 'keys' | 'tools' | 'part';
+export type WeaponId = 'bat' | 'machete' | 'axe';
+export type LootKind = 'scrap' | 'fuel' | 'med' | 'inhaler' | 'keys' | 'tools' | 'part' | 'jack';
 /** Supplies that count toward a level's goal. */
-export const SUPPLY_KINDS: LootKind[] = ['fuel', 'inhaler', 'keys', 'tools', 'part'];
-export type FootLayout = 'mall' | 'apartment' | 'pump' | 'gates';
+export const SUPPLY_KINDS: LootKind[] = ['fuel', 'inhaler', 'keys', 'tools', 'part', 'jack'];
+export type FootLayout = 'mall' | 'apartment' | 'pump' | 'gates' | 'roadblock';
 
 export interface ZombieDef {
   speed: number;
@@ -42,6 +42,8 @@ export interface WeaponDef {
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   bat: { damage: 1, reach: 1.55, arc: 2.0, cooldown: 0.5 },
   machete: { damage: 2, reach: 1.7, arc: 1.7, cooldown: 0.42 },
+  /** Slow, but it drops a walker in one blow and a brute in two. */
+  axe: { damage: 3, reach: 1.75, arc: 1.9, cooldown: 0.6 },
 };
 
 export interface Zombie {
@@ -81,7 +83,7 @@ export interface Shelf {
   hh: number;
   /**
    * 0 shelf, 1 counter, 2 pillar, 3 wall, 4 parked car, 5 fuel pump, 6 sandbags, 7 tent,
-   * 8 furniture, 9 kiosk, 10 truck, 11 generator.
+   * 8 furniture, 9 kiosk, 10 truck, 11 generator, 12 median.
    */
   kind: number;
 }
@@ -98,6 +100,7 @@ export interface FootEvents {
   lootX: number;
   lootY: number;
   done: 'escaped' | 'down' | null;
+  dodge: boolean;
 }
 
 export interface FootLevel {
@@ -125,12 +128,16 @@ const SEARCH_TIME = 0.7;
 const HURT_INVULN = 0.7;
 const MAX_HP = 100;
 const EXIT_HALF = 2;
+/** Dodge: a quick hop with a moment of safety. */
+const DODGE_TIME = 0.2;
+const DODGE_SPEED = 13;
+const DODGE_COOLDOWN = 0.75;
 
 export class FootWorld {
   readonly zombies: Zombie[] = [];
   readonly crates: Crate[] = [];
   readonly shelves: Shelf[] = [];
-  readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null };
+  readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null, dodge: false };
   level: FootLevel = MALL_TEST;
   weapon: WeaponId = 'bat';
   x = 0;
@@ -144,6 +151,9 @@ export class FootWorld {
   swingK = 0;
   private swingCd = 0;
   invuln = 0;
+  /** Dodge hop time left, and the wait before the next one. */
+  dodgeT = 0;
+  private dodgeCd = 0;
   /** Supplies found toward the goal. */
   found = 0;
   scrap = 0;
@@ -173,6 +183,7 @@ export class FootWorld {
     this.alive = true;
     this.escaped = false;
     this.invuln = 0;
+    this.dodgeT = this.dodgeCd = 0;
     this.swingK = this.swingCd = 0;
     this.x = this.prevX = level.width / 2;
     this.y = this.prevY = 1.6;
@@ -183,7 +194,7 @@ export class FootWorld {
 
   clearEvents(): void {
     const e = this.events;
-    e.swing = e.hurt = false;
+    e.swing = e.hurt = e.dodge = false;
     e.hits = e.kills = e.lootAmount = 0;
     e.loot = null;
     e.done = null;
@@ -290,10 +301,33 @@ export class FootWorld {
     this.shelves.push({ x: W / 2 + 4, y: 3, hw: 1.2, hh: 0.8, kind: 11 });
   }
 
+  /** A jammed highway: lanes of abandoned cars and trucks, a median, and three cars in the way. */
+  private buildRoadblock(): void {
+    const { width: W, depth: D } = this.level;
+    const r = this.rng;
+    // Concrete median down the middle, broken in two places.
+    const gaps = [r.range(9, 14), r.range(20, 26)];
+    for (let y = 6; y < D - 1; y += 2.2) {
+      if (gaps.some((g) => Math.abs(y - g) < 2)) continue;
+      this.shelves.push({ x: W / 2, y, hw: 0.3, hh: 1.0, kind: 12 });
+    }
+    // Lanes of stopped cars, some trucks, with room to squeeze between.
+    for (const lane of [3.2, 7.6, W - 7.6, W - 3.2]) {
+      let y = r.range(7, 10);
+      while (y < D - 3) {
+        const truck = r.chance(0.2);
+        const hh = truck ? 3.2 : 2.0;
+        if (!this.blocked(lane, y + hh, hh)) this.shelves.push({ x: lane + r.range(-0.4, 0.4), y: y + hh, hw: truck ? 1.1 : 0.85, hh, kind: truck ? 10 : 4 });
+        y += hh * 2 + r.range(1.6, 3.4);
+      }
+    }
+  }
+
   private buildLayout(): void {
     this.shelves.length = 0;
     const L = this.level;
-    if (L.layout === 'apartment') this.buildApartment();
+    if (L.layout === 'roadblock') this.buildRoadblock();
+    else if (L.layout === 'apartment') this.buildApartment();
     else if (L.layout === 'pump') this.buildPump();
     else if (L.layout === 'gates') this.buildGates();
     else this.buildMall();
@@ -394,7 +428,7 @@ export class FootWorld {
   }
 
   /** mx, my: stick direction (-1..1, forward is +y). attack: swing this step. */
-  update(dt: number, mx: number, my: number, attack: boolean): void {
+  update(dt: number, mx: number, my: number, attack: boolean, dodge = false): void {
     this.prevX = this.x;
     this.prevY = this.y;
     this.swingK = Math.max(0, this.swingK - dt * 3.2);
@@ -406,6 +440,23 @@ export class FootWorld {
     this.t += dt;
     this.invuln = Math.max(0, this.invuln - dt);
     this.swingCd = Math.max(0, this.swingCd - dt);
+    this.dodgeCd = Math.max(0, this.dodgeCd - dt);
+    if (dodge && this.dodgeCd <= 0) {
+      // Hop the way Raj is walking, or straight back if he is standing still.
+      if (Math.hypot(mx, my) < 0.15) this.facing += Math.PI;
+      this.dodgeT = DODGE_TIME;
+      this.dodgeCd = DODGE_COOLDOWN;
+      this.invuln = Math.max(this.invuln, DODGE_TIME + 0.1);
+      this.events.dodge = true;
+    }
+    if (this.dodgeT > 0) {
+      this.dodgeT -= dt;
+      this.moving = true;
+      this.slide(this, Math.cos(this.facing) * DODGE_SPEED * dt, Math.sin(this.facing) * DODGE_SPEED * dt, PLAYER_R);
+      if (Math.hypot(mx, my) < 0.15 && this.dodgeT <= 0) this.facing += Math.PI;
+      this.updateZombies(dt);
+      return;
+    }
 
     // Walk.
     const len = Math.hypot(mx, my);
