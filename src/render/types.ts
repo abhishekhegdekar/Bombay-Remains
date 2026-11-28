@@ -24,6 +24,9 @@ export interface GameRenderer {
   setVehicle?(id: VehicleId, paint?: string): void;
   setPassengers?(survivors: number): void;
   setBlood?(on: boolean): void;
+  /** Lightning flash brightness (0..1) for the screen overlay. */
+  readonly lightning?: number;
+  stage?(kind: import('../data/beats').SetPiece): void;
 }
 
 export type ViewMode = 'menu' | 'game' | 'garage';

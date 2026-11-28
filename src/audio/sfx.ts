@@ -111,6 +111,53 @@ export class Sfx {
     });
   }
 
+  /** A set piece's sound: rotor thumps, a rumble, thunder, temple bells, a ship's horn. */
+  setPiece(kind: string): void {
+    this.play((c, t, out) => {
+      switch (kind) {
+        case 'helicopter':
+          for (let i = 0; i < 40; i++) this.noiseBurst(c, t + i * 0.11, out, 0.06, 260, 0.35 * Math.sin((i / 40) * Math.PI));
+          break;
+        case 'quake':
+        case 'blaze':
+          this.noiseBurst(c, t, out, 2.2, 160, 0.9);
+          this.tone(c, t, out, 'sine', 55, 32, 2.0, 0.6);
+          break;
+        case 'storm':
+          for (const at of [0.6, 4.5, 9.2]) {
+            this.noiseBurst(c, t + at + 0.3, out, 1.6, 300, 0.8);
+            this.tone(c, t + at + 0.3, out, 'sine', 70, 40, 1.4, 0.4);
+          }
+          break;
+        case 'temple':
+          for (const at of [0, 0.9, 1.8]) {
+            this.tone(c, t + at, out, 'sine', 880, 880, 1.6, 0.12);
+            this.tone(c, t + at, out, 'sine', 1320, 1318, 1.2, 0.06);
+          }
+          break;
+        case 'horn':
+        case 'convoy':
+          this.tone(c, t, out, 'sawtooth', kind === 'horn' ? 98 : 150, kind === 'horn' ? 96 : 148, kind === 'horn' ? 2.4 : 0.6, 0.18);
+          this.tone(c, t, out, 'sawtooth', kind === 'horn' ? 147 : 190, kind === 'horn' ? 145 : 188, kind === 'horn' ? 2.4 : 0.6, 0.12);
+          break;
+        case 'flare':
+          this.noiseBurst(c, t, out, 0.5, 3000, 0.3);
+          this.tone(c, t, out, 'triangle', 600, 1400, 1.2, 0.08);
+          break;
+        default:
+          break;
+      }
+    });
+  }
+
+  /** Radio click before a line from Major Kavita. */
+  radio(): void {
+    this.play((c, t, out) => {
+      this.noiseBurst(c, t, out, 0.12, 2600, 0.12);
+      this.tone(c, t, out, 'square', 1200, 1200, 0.04, 0.04);
+    });
+  }
+
   /** Sheru: two short woofs that drop in pitch. */
   bark(): void {
     this.play((c, t, out) => {

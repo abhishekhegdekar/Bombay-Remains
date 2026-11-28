@@ -25,6 +25,8 @@ export interface ChoiceOption {
   reply: Line[];
   /** Takes the survivor along: they help at the gates. */
   helper?: boolean;
+  /** The survivor's name, for lines on the road and the epilogue. */
+  crew?: string;
   /** Changes to the tank (0..1) and the scrap wallet. */
   fuel?: number;
   scrap?: number;
@@ -249,7 +251,7 @@ function survivor(chapter: [number, string] | undefined, place: string, at: Plac
       choice: {
         prompt: `What do you do about ${name}?`,
         options: [
-          { label: 'Take them with us', helper: true, kind: true, fuel: -0.12, reply: [{ who: 'tanvi', text: take }] },
+          { label: 'Take them with us', helper: true, crew: name, kind: true, fuel: -0.12, reply: [{ who: 'tanvi', text: take }] },
           { label: 'Give them 15 scrap', scrap: -15, kind: true, reply: [{ who: 'survivor', name, text: give }] },
           { label: 'Drive on', reply: [{ who: 'lara', text: leave }] },
         ],
