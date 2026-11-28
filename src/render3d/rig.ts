@@ -1,0 +1,547 @@
+import * as THREE from 'three';
+import { GeoBuilder } from './geo';
+
+/**
+ * Jointed low-poly people and a dog. Each figure is a small tree of groups (hips, torso, head,
+ * arms, legs) so walking, swinging, reaching and falling move the limbs, not the whole block.
+ * Every part is one merged mesh with vertex colours; a figure is about 12 draw calls.
+ */
+
+export type HairStyle = 'short' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police';
+export type TopStyle = 'shirt' | 'checked' | 'overalls' | 'tshirt' | 'sari' | 'vest' | 'jacket' | 'uniform' | 'office' | 'kurta' | 'school';
+export type Extra =
+  | 'satchel' | 'backpack' | 'toolbelt' | 'moustache' | 'beard' | 'torch' | 'tie' | 'glasses' | 'dupatta' | 'bindi'
+  | 'badge' | 'torn' | 'oneShoe' | 'cross' | 'stripe' | 'reflective';
+
+export interface Look {
+  skin: string;
+  hair: string;
+  hairStyle: HairStyle;
+  top: string;
+  /** Second colour: checks, trim, sari border, jacket panels. */
+  top2?: string;
+  topStyle: TopStyle;
+  legs: string;
+  shoes: string;
+  /** 1 = an adult man (about 1.8 m). */
+  height?: number;
+  /** Shoulder and hip width, 1 = average. */
+  build?: number;
+  /** Head size relative to the body; children have bigger heads. */
+  headScale?: number;
+  extras?: Extra[];
+  /** Glowing eye colour: set for the infected. */
+  eyes?: string;
+  /** False when a weapon arm is attached at the right shoulder instead. */
+  rightArm?: boolean;
+  /** Sleeves cover the forearm. */
+  longSleeves?: boolean;
+}
+
+export function shadeHex(hex: string, k: number): string {
+  const c = new THREE.Color(hex);
+  c.r = Math.min(1, c.r * k);
+  c.g = Math.min(1, c.g * k);
+  c.b = Math.min(1, c.b * k);
+  return `#${c.getHexString()}`;
+}
+
+/** Where the right shoulder sits in torso space, for weapon arms. */
+export const SHOULDER_Y = 0.56;
+export const SHOULDER_X = 0.33;
+export const HIP_Y = 0.84;
+
+export interface PoseInput {
+  /** Walk cycle phase in radians. */
+  phase: number;
+  /** 0 standing, 1 full stride. */
+  stride: number;
+  /** Seconds, for breathing and idle sway. */
+  time: number;
+  /** Both arms reach forward (0..1), like the infected. */
+  reach?: number;
+  /** Forward lean of the torso in radians. */
+  lean?: number;
+  /** Head tilt sideways in radians. */
+  tilt?: number;
+  /** Head pitched back (a hit), radians. */
+  nod?: number;
+  /** A drag on the left leg (0..1): it swings less and the hip dips. */
+  limp?: number;
+  /** Shoulders slump when hurt (0..1). */
+  slump?: number;
+}
+
+export class Figure {
+  readonly root = new THREE.Group();
+  readonly hips = new THREE.Group();
+  readonly torso = new THREE.Group();
+  readonly head = new THREE.Group();
+  readonly armL = new THREE.Group();
+  readonly armR = new THREE.Group();
+  readonly legL = new THREE.Group();
+  readonly legR = new THREE.Group();
+  private readonly meshes: THREE.Mesh[] = [];
+
+  constructor(readonly look: Look, mat: THREE.Material, glowMat?: THREE.Material) {
+    const L = look;
+    const ex = new Set(L.extras ?? []);
+    const bw = L.build ?? 1;
+    const add = (parent: THREE.Object3D, b: GeoBuilder, m: THREE.Material = mat): void => {
+      const mesh = new THREE.Mesh(b.build(), m);
+      mesh.castShadow = true;
+      parent.add(mesh);
+      this.meshes.push(mesh);
+    };
+    const sari = L.topStyle === 'sari';
+    const overalls = L.topStyle === 'overalls';
+
+    // Legs: pivot at the hip joint.
+    for (const s of [-1, 1]) {
+      const leg = s < 0 ? this.legL : this.legR;
+      leg.position.set(s * 0.12 * bw, HIP_Y, 0);
+      const b = new GeoBuilder();
+      const trouser = overalls ? L.top : L.legs;
+      b.box(0.19 * bw, 0.44, 0.21, 0, -0.22, 0, trouser);
+      b.box(0.17 * bw, 0.38, 0.19, 0, -0.6, 0, shadeHex(trouser, 0.92));
+      if (ex.has('reflective')) b.box(0.2 * bw, 0.05, 0.22, 0, -0.55, 0, '#d8e04a');
+      const bare = ex.has('oneShoe') && s < 0;
+      b.box(0.2, 0.1, 0.32, 0, -0.79, 0.05, bare ? L.skin : L.shoes);
+      if (!bare) b.box(0.2, 0.03, 0.33, 0, -0.835, 0.05, shadeHex(L.shoes, 0.6));
+      add(leg, b);
+      this.hips.add(leg);
+    }
+
+    // Torso: pivot at the waist so it can lean.
+    this.torso.position.set(0, HIP_Y, 0);
+    {
+      const b = new GeoBuilder();
+      const w = 0.5 * bw;
+      const top = L.top;
+      const trim = L.top2 ?? shadeHex(top, 0.75);
+      b.box(w, 0.64, 0.3, 0, 0.32, 0, top);
+      // Shoulders slightly wider than the waist.
+      b.box(w + 0.04, 0.12, 0.31, 0, 0.58, 0, shadeHex(top, 0.96));
+      // Belt line.
+      if (!sari) b.box(w + 0.02, 0.06, 0.31, 0, 0.03, 0, overalls ? shadeHex(top, 0.7) : '#2a2420');
+      switch (L.topStyle) {
+        case 'checked':
+          for (let i = -1; i <= 1; i++) b.box(w + 0.01, 0.035, 0.31, 0, 0.18 + (i + 1) * 0.18, 0, trim);
+          for (const x of [-0.12, 0.1]) b.box(0.035, 0.6, 0.31, x * bw, 0.32, 0, trim);
+          b.box(0.16, 0.06, 0.02, 0, 0.6, 0.155, shadeHex(top, 1.15));
+          break;
+        case 'shirt':
+        case 'office':
+          b.box(0.03, 0.6, 0.01, 0, 0.32, 0.152, shadeHex(top, 0.85));
+          b.box(0.18, 0.07, 0.03, 0, 0.6, 0.15, shadeHex(top, 1.1));
+          b.box(0.1, 0.1, 0.01, 0.13 * bw, 0.46, 0.152, shadeHex(top, 0.9));
+          break;
+        case 'overalls':
+          // Bib, straps and a chest pocket.
+          b.box(w * 0.7, 0.3, 0.01, 0, 0.3, 0.152, shadeHex(top, 1.08));
+          for (const x of [-0.13, 0.13]) b.box(0.06, 0.34, 0.01, x * bw, 0.46, 0.153, shadeHex(top, 0.7));
+          b.box(0.12, 0.08, 0.012, 0, 0.36, 0.154, shadeHex(top, 0.8));
+          b.box(w * 0.98, 0.18, 0.305, 0, 0.56, 0, trim);
+          break;
+        case 'sari':
+          // Blouse up top, the pleated drape crossing from the left hip to the right shoulder.
+          b.box(w + 0.01, 0.2, 0.305, 0, 0.53, 0, trim);
+          b.box(0.18, 0.78, 0.04, 0.02, 0.32, 0.16, top, 0, 0, -0.55);
+          b.box(0.05, 0.78, 0.045, -0.06, 0.3, 0.165, L.top2 ?? '#d8a530', 0, 0, -0.55);
+          b.box(0.2, 0.5, 0.04, 0.14 * bw, 0.4, -0.16, top, 0, 0, 0.2);
+          break;
+        case 'vest':
+          b.box(w * 0.72, 0.58, 0.305, 0, 0.3, 0, shadeHex(top, 1.0));
+          b.box(w * 0.98, 0.14, 0.3, 0, 0.59, 0, L.skin);
+          b.box(0.16, 0.1, 0.31, 0, 0.6, 0, L.skin);
+          break;
+        case 'jacket':
+          b.box(0.05, 0.62, 0.312, 0, 0.32, 0, trim);
+          b.box(w + 0.02, 0.06, 0.31, 0, 0.62, 0, trim);
+          if (ex.has('stripe')) b.box(w + 0.02, 0.07, 0.31, 0, 0.28, 0, '#e8ecf0');
+          b.box(0.34, 0.4, 0.08, 0, 0.34, -0.19, trim);
+          break;
+        case 'uniform':
+          b.box(0.03, 0.6, 0.01, 0, 0.32, 0.152, shadeHex(top, 0.8));
+          for (const x of [-0.12, 0.12]) b.box(0.11, 0.1, 0.012, x * bw, 0.44, 0.153, shadeHex(top, 0.85));
+          for (const s of [-1, 1]) b.box(0.13, 0.03, 0.2, s * 0.2 * bw, 0.64, 0, trim);
+          break;
+        case 'kurta':
+          // A long tunic over the trousers, with a neckline slit.
+          b.box(w + 0.02, 0.24, 0.32, 0, -0.1, 0, top);
+          b.box(0.04, 0.2, 0.01, 0, 0.52, 0.152, trim);
+          break;
+        case 'school':
+          b.box(0.16, 0.06, 0.03, 0, 0.6, 0.15, '#f0f0f0');
+          b.box(0.03, 0.6, 0.01, 0, 0.32, 0.152, shadeHex(top, 0.85));
+          b.box(w + 0.02, 0.22, 0.31, 0, -0.06, 0, L.top2 ?? '#2a3a6a');
+          break;
+        default:
+          b.box(0.16, 0.05, 0.02, 0, 0.61, 0.15, shadeHex(top, 0.8));
+      }
+      if (sari) {
+        // The long skirt hangs from the waist and hides the legs.
+        b.add(new THREE.CylinderGeometry(0.24 * bw, 0.31 * bw, 0.78, 8), top, 0, -0.38, 0);
+        b.box(0.62 * bw, 0.05, 0.62 * bw, 0, -0.74, 0, L.top2 ?? '#d8a530');
+      }
+      if (ex.has('tie')) {
+        b.box(0.06, 0.32, 0.02, 0, 0.42, 0.16, L.top2 ?? '#8a2a2a');
+        b.box(0.08, 0.06, 0.025, 0, 0.58, 0.16, L.top2 ?? '#8a2a2a');
+      }
+      if (ex.has('badge')) b.box(0.07, 0.08, 0.02, -0.13 * bw, 0.46, 0.16, '#d8b040');
+      if (ex.has('cross')) {
+        b.box(0.12, 0.035, 0.015, -0.12 * bw, 0.48, 0.156, '#c8281f');
+        b.box(0.035, 0.12, 0.015, -0.12 * bw, 0.48, 0.156, '#c8281f');
+      }
+      if (ex.has('reflective')) {
+        for (const y of [0.22, 0.42]) b.box(w + 0.02, 0.05, 0.31, 0, y, 0, '#d8e04a');
+      }
+      if (ex.has('torn')) {
+        // Ripped hem and a hanging flap.
+        b.box(0.16, 0.14, 0.035, 0.12 * bw, 0.04, 0.16, shadeHex(top, 0.65), 0.3, 0, 0.2);
+        b.box(0.1, 0.2, 0.035, -0.15 * bw, 0.08, 0.155, L.skin, 0, 0, -0.1);
+        b.box(0.14, 0.1, 0.3, 0.2 * bw, 0.35, -0.02, shadeHex(top, 0.55));
+      }
+      if (ex.has('satchel')) {
+        b.box(0.08, 0.7, 0.03, 0, 0.32, 0.16, '#5a3e26', 0, 0, 0.62);
+        b.box(0.08, 0.7, 0.03, 0, 0.32, -0.16, '#5a3e26', 0, 0, -0.62);
+        b.box(0.12, 0.28, 0.3, 0.3 * bw, 0.06, 0, '#6b4a2f');
+        b.box(0.13, 0.08, 0.31, 0.3 * bw, 0.16, 0, '#5a3e26');
+      }
+      if (ex.has('backpack')) {
+        b.box(0.36 * bw, 0.42, 0.18, 0, 0.32, -0.24, L.top2 ?? '#c8281f');
+        b.box(0.3 * bw, 0.14, 0.04, 0, 0.22, -0.34, shadeHex(L.top2 ?? '#c8281f', 0.75));
+        for (const x of [-0.14, 0.14]) b.box(0.05, 0.5, 0.02, x * bw, 0.36, 0.16, '#2a2a2e');
+      }
+      if (ex.has('toolbelt')) {
+        b.box(w + 0.06, 0.08, 0.34, 0, 0.04, 0, '#5a3e26');
+        b.box(0.12, 0.16, 0.08, 0.2 * bw, -0.04, 0.16, '#6b4a2f');
+        b.box(0.03, 0.22, 0.03, 0.22 * bw, 0.0, 0.2, '#9aa2aa');
+        b.box(0.1, 0.12, 0.08, -0.2 * bw, -0.02, 0.16, '#6b4a2f');
+      }
+      if (ex.has('dupatta')) b.box(w + 0.08, 0.1, 0.34, 0, 0.6, 0, L.top2 ?? '#e8c84a', 0.2);
+      add(this.torso, b);
+      if (ex.has('torch') && glowMat) {
+        const g = new GeoBuilder();
+        g.box(0.06, 0.06, 0.03, -0.13 * bw, 0.5, 0.17, '#fff4cc');
+        add(this.torso, g, glowMat);
+        const t = new GeoBuilder();
+        t.cylinder(0.05, 0.12, -0.13 * bw, 0.5, 0.14, '#2a2a2e', 6);
+        add(this.torso, t);
+      }
+    }
+
+    // Arms: pivot at the shoulder, hanging down.
+    for (const s of [-1, 1]) {
+      if (s > 0 && L.rightArm === false) continue;
+      const arm = s < 0 ? this.armL : this.armR;
+      arm.position.set(s * SHOULDER_X * bw, SHOULDER_Y, 0);
+      const b = new GeoBuilder();
+      const sleeve = L.topStyle === 'vest' || L.topStyle === 'tshirt' ? null : sari ? L.top2 ?? L.top : L.top;
+      const upper = sleeve ?? (L.topStyle === 'tshirt' ? L.top : L.skin);
+      b.box(0.13, 0.34, 0.15, 0, -0.17, 0, upper);
+      if (L.topStyle === 'tshirt') b.box(0.12, 0.12, 0.14, 0, -0.38, 0, L.skin);
+      const fore = L.longSleeves && sleeve ? shadeHex(sleeve, 0.95) : L.skin;
+      b.box(0.115, 0.28, 0.135, 0, -0.47, 0.01, L.topStyle === 'tshirt' ? L.skin : fore);
+      if (L.longSleeves && sleeve) b.box(0.125, 0.04, 0.145, 0, -0.6, 0.01, shadeHex(sleeve, 0.8));
+      if (ex.has('reflective') && sleeve) b.box(0.135, 0.04, 0.155, 0, -0.3, 0, '#d8e04a');
+      b.box(0.1, 0.12, 0.12, 0, -0.67, 0.02, L.skin);
+      add(arm, b);
+      this.torso.add(arm);
+    }
+
+    // Head: pivot at the neck.
+    this.head.position.set(0, 0.66, 0);
+    this.head.scale.setScalar(L.headScale ?? 1);
+    {
+      const b = new GeoBuilder();
+      const skin = L.skin;
+      b.box(0.12, 0.1, 0.12, 0, 0.0, 0, shadeHex(skin, 0.9));
+      b.box(0.26, 0.29, 0.27, 0, 0.18, 0, skin);
+      // Jaw a touch narrower, ears, nose.
+      b.box(0.22, 0.06, 0.24, 0, 0.04, 0.01, shadeHex(skin, 0.96));
+      for (const s of [-1, 1]) b.box(0.04, 0.08, 0.06, s * 0.14, 0.18, -0.01, shadeHex(skin, 0.9));
+      b.box(0.05, 0.08, 0.05, 0, 0.15, 0.15, shadeHex(skin, 0.92));
+      if (!L.eyes) {
+        for (const s of [-1, 1]) {
+          b.box(0.06, 0.04, 0.012, s * 0.065, 0.21, 0.136, '#f2ede4');
+          b.box(0.03, 0.035, 0.014, s * 0.065, 0.21, 0.139, '#1e140e');
+          b.box(0.075, 0.018, 0.02, s * 0.065, 0.25, 0.137, shadeHex(L.hair, 0.9));
+        }
+        b.box(0.08, 0.018, 0.012, 0, 0.085, 0.136, shadeHex(skin, 0.62));
+      } else {
+        // Sunken sockets around the glow, a slack mouth and a cheek wound shadow.
+        for (const s of [-1, 1]) b.box(0.075, 0.06, 0.012, s * 0.065, 0.21, 0.136, shadeHex(skin, 0.45));
+        b.box(0.1, 0.045, 0.012, 0, 0.08, 0.136, '#2a1e1a');
+        b.box(0.05, 0.08, 0.01, 0.1, 0.12, 0.137, shadeHex(skin, 0.7));
+      }
+      if (ex.has('moustache')) b.box(0.14, 0.03, 0.02, 0, 0.11, 0.14, L.hair);
+      if (ex.has('beard')) {
+        b.box(0.24, 0.1, 0.06, 0, 0.06, 0.12, L.hair);
+        b.box(0.14, 0.03, 0.02, 0, 0.11, 0.142, L.hair);
+      }
+      if (ex.has('bindi')) b.box(0.02, 0.02, 0.01, 0, 0.27, 0.137, '#c8281f');
+      if (ex.has('glasses')) {
+        for (const s of [-1, 1]) b.box(0.08, 0.06, 0.012, s * 0.065, 0.21, 0.145, '#1c1c1e');
+        b.box(0.05, 0.015, 0.012, 0, 0.22, 0.145, '#1c1c1e');
+      }
+      const hair = L.hair;
+      switch (L.hairStyle) {
+        case 'short':
+          b.box(0.28, 0.08, 0.29, 0, 0.35, -0.01, hair);
+          b.box(0.28, 0.16, 0.06, 0, 0.26, -0.125, hair);
+          for (const s of [-1, 1]) b.box(0.03, 0.1, 0.16, s * 0.14, 0.28, -0.04, hair);
+          b.box(0.24, 0.04, 0.04, 0.02, 0.33, 0.13, hair, 0.3);
+          break;
+        case 'messy':
+          b.box(0.29, 0.09, 0.3, 0.01, 0.35, -0.01, hair, 0.1, 0.2, 0.08);
+          b.box(0.28, 0.2, 0.07, 0, 0.24, -0.13, hair);
+          b.box(0.1, 0.06, 0.1, 0.08, 0.4, 0.04, hair, 0.4, 0, 0.3);
+          break;
+        case 'bun':
+          b.box(0.28, 0.08, 0.29, 0, 0.35, -0.01, hair);
+          b.box(0.28, 0.24, 0.07, 0, 0.22, -0.125, hair);
+          for (const s of [-1, 1]) b.box(0.03, 0.16, 0.18, s * 0.14, 0.25, -0.03, hair);
+          b.blob(0.09, 0, 0.36, -0.17, hair);
+          b.box(0.16, 0.04, 0.02, 0, 0.32, 0.135, hair, 0.5);
+          break;
+        case 'ponytail':
+          b.box(0.28, 0.08, 0.29, 0, 0.35, -0.01, hair);
+          b.box(0.28, 0.22, 0.07, 0, 0.23, -0.125, hair);
+          for (const s of [-1, 1]) b.box(0.03, 0.16, 0.18, s * 0.14, 0.25, -0.03, hair);
+          b.box(0.08, 0.26, 0.08, 0, 0.18, -0.2, hair, -0.35);
+          b.box(0.09, 0.04, 0.09, 0, 0.3, -0.18, '#e04a8a');
+          break;
+        case 'long':
+          b.box(0.28, 0.08, 0.29, 0, 0.35, -0.01, hair);
+          b.box(0.3, 0.46, 0.08, 0, 0.12, -0.13, hair);
+          for (const s of [-1, 1]) b.box(0.04, 0.34, 0.16, s * 0.145, 0.18, -0.04, hair);
+          break;
+        case 'cap':
+          b.box(0.29, 0.1, 0.3, 0, 0.36, -0.01, L.top2 ?? '#c8281f');
+          b.box(0.24, 0.025, 0.14, 0, 0.32, 0.2, L.top2 ?? '#c8281f');
+          b.box(0.28, 0.12, 0.05, 0, 0.24, -0.13, hair);
+          break;
+        case 'helmet':
+          b.box(0.31, 0.12, 0.32, 0, 0.37, 0, '#f2c230');
+          b.box(0.34, 0.025, 0.36, 0, 0.31, 0.01, '#e0b020');
+          break;
+        case 'police':
+          b.box(0.3, 0.1, 0.31, 0, 0.37, 0, '#2a3450');
+          b.box(0.26, 0.025, 0.12, 0, 0.32, 0.19, '#1a1e2a');
+          b.box(0.06, 0.05, 0.012, 0, 0.38, 0.157, '#d8b040');
+          break;
+        default:
+          break;
+      }
+      add(this.head, b);
+      if (L.eyes && glowMat) {
+        const g = new GeoBuilder();
+        for (const s of [-1, 1]) g.box(0.04, 0.03, 0.012, s * 0.065, 0.21, 0.142, L.eyes);
+        add(this.head, g, glowMat);
+      }
+      this.torso.add(this.head);
+    }
+
+    this.hips.add(this.torso);
+    this.root.add(this.hips);
+    this.root.scale.set(1, L.height ?? 1, 1);
+    if (L.height && L.height < 0.9) this.root.scale.set(L.height * 1.05, L.height, L.height * 1.05);
+  }
+
+  /** Poses the limbs for this frame. */
+  pose(p: PoseInput): void {
+    const sw = Math.sin(p.phase) * p.stride;
+    const limp = p.limp ?? 0;
+    const reach = p.reach ?? 0;
+    this.legL.rotation.x = sw * 0.7 * (1 - limp * 0.6);
+    this.legR.rotation.x = -sw * 0.7;
+    // Hips bob twice per cycle; a limp dips on one side.
+    this.hips.position.y = Math.abs(Math.cos(p.phase)) * 0.05 * p.stride - Math.max(0, -Math.sin(p.phase)) * limp * 0.06;
+    this.hips.rotation.z = limp * Math.sin(p.phase) * 0.06;
+    const breathe = Math.sin(p.time * 2.2) * 0.012;
+    this.torso.rotation.x = (p.lean ?? 0) + p.stride * 0.06 + (p.slump ?? 0) * 0.2;
+    this.torso.rotation.y = sw * 0.12;
+    this.torso.scale.y = 1 + breathe;
+    const armSwing = sw * 0.6 * (1 - reach);
+    const reachX = -reach * 1.45;
+    this.armL.rotation.set(reachX + armSwing + Math.sin(p.time * 1.7) * 0.03 * reach, 0, 0.06 + (p.slump ?? 0) * 0.1);
+    this.armR.rotation.set(reachX - armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach, 0, -0.06 - (p.slump ?? 0) * 0.1);
+    this.head.rotation.set(-(p.nod ?? 0) - (p.lean ?? 0) * 0.4, sw * -0.08, p.tilt ?? 0);
+  }
+
+  dispose(): void {
+    for (const m of this.meshes) m.geometry.dispose();
+  }
+}
+
+/** Sheru: an Indian street dog, tan with a white chest, ears up, tail curled. */
+export class Dog {
+  readonly root = new THREE.Group();
+  readonly head = new THREE.Group();
+  readonly tail = new THREE.Group();
+  private readonly legs: THREE.Group[] = [];
+  private readonly earL = new THREE.Group();
+  private readonly earR = new THREE.Group();
+  private readonly meshes: THREE.Mesh[] = [];
+
+  constructor(mat: THREE.Material, coat = '#c08a4a') {
+    const add = (parent: THREE.Object3D, b: GeoBuilder): void => {
+      const m = new THREE.Mesh(b.build(), mat);
+      m.castShadow = true;
+      parent.add(m);
+      this.meshes.push(m);
+    };
+    const light = '#ecdcc4';
+    const dark = shadeHex(coat, 0.72);
+    {
+      const b = new GeoBuilder();
+      b.box(0.26, 0.26, 0.62, 0, 0.5, 0, coat);
+      b.box(0.24, 0.2, 0.2, 0, 0.54, 0.24, coat);
+      b.box(0.2, 0.18, 0.2, 0, 0.42, 0.25, light);
+      b.box(0.22, 0.06, 0.5, 0, 0.64, -0.02, dark);
+      b.box(0.2, 0.1, 0.5, 0, 0.38, -0.04, light);
+      add(this.root, b);
+    }
+    for (const [x, z] of [[-0.09, 0.22], [0.09, 0.22], [-0.09, -0.24], [0.09, -0.24]] as Array<[number, number]>) {
+      const g = new THREE.Group();
+      g.position.set(x, 0.42, z);
+      const b = new GeoBuilder();
+      b.box(0.075, 0.4, 0.08, 0, -0.2, 0, z > 0 ? light : coat);
+      b.box(0.08, 0.04, 0.1, 0, -0.4, 0.02, light);
+      add(g, b);
+      this.root.add(g);
+      this.legs.push(g);
+    }
+    this.head.position.set(0, 0.62, 0.36);
+    {
+      const b = new GeoBuilder();
+      b.box(0.2, 0.2, 0.2, 0, 0.06, 0.02, coat);
+      b.box(0.12, 0.1, 0.16, 0, 0.0, 0.16, light);
+      b.box(0.06, 0.05, 0.04, 0, 0.04, 0.25, '#1a1412');
+      b.box(0.09, 0.02, 0.1, 0, -0.04, 0.16, '#3a2420');
+      for (const s of [-1, 1]) {
+        b.box(0.035, 0.035, 0.012, s * 0.055, 0.1, 0.122, '#1a1412');
+        b.box(0.04, 0.012, 0.012, s * 0.055, 0.125, 0.122, dark);
+      }
+      // Red collar.
+      b.box(0.22, 0.05, 0.12, 0, -0.06, -0.06, '#c8281f');
+      add(this.head, b);
+    }
+    for (const [ear, s] of [[this.earL, -1], [this.earR, 1]] as Array<[THREE.Group, number]>) {
+      ear.position.set(s * 0.07, 0.16, -0.02);
+      const b = new GeoBuilder();
+      b.box(0.06, 0.1, 0.03, 0, 0.05, 0, dark, 0, 0, s * -0.2);
+      add(ear, b);
+      this.head.add(ear);
+    }
+    this.root.add(this.head);
+    this.tail.position.set(0, 0.6, -0.3);
+    {
+      const b = new GeoBuilder();
+      b.box(0.06, 0.06, 0.18, 0, 0.06, -0.06, coat, -0.9);
+      b.box(0.06, 0.06, 0.12, 0, 0.16, -0.06, light, 0.3);
+      add(this.tail, b);
+    }
+    this.root.add(this.tail);
+  }
+
+  /** Trot cycle; `bark` lifts the head and snaps the jaw. */
+  pose(phase: number, stride: number, time: number, bark: number, wag = 1): void {
+    const sw = Math.sin(phase) * stride * 0.7;
+    this.legs[0]!.rotation.x = sw;
+    this.legs[3]!.rotation.x = sw;
+    this.legs[1]!.rotation.x = -sw;
+    this.legs[2]!.rotation.x = -sw;
+    this.root.children[0]!.position.y = Math.abs(Math.cos(phase)) * 0.03 * stride;
+    this.tail.rotation.y = Math.sin(time * (8 + wag * 6)) * 0.5 * wag;
+    const b = bark > 0 ? Math.abs(Math.sin(bark * 18)) : 0;
+    this.head.rotation.x = -b * 0.35 + Math.sin(time * 1.3) * 0.04;
+    this.head.rotation.y = Math.sin(time * 0.7) * 0.2 * (1 - stride);
+    this.earL.rotation.x = this.earR.rotation.x = -b * 0.3;
+  }
+
+  dispose(): void {
+    for (const m of this.meshes) m.geometry.dispose();
+  }
+}
+
+/** The family and the survivors. Colours match the comic portraits. */
+export const LOOKS = {
+  raj: {
+    skin: '#b57d58', hair: '#1e1712', hairStyle: 'short', top: '#2f5f9a', top2: '#24497a', topStyle: 'checked',
+    legs: '#2c3a5a', shoes: '#3a2a1e', extras: ['moustache', 'satchel', 'torch'], rightArm: false, longSleeves: false,
+  },
+  tanvi: {
+    skin: '#c48c66', hair: '#1a1210', hairStyle: 'bun', top: '#3d5a6e', top2: '#e0602a', topStyle: 'overalls',
+    legs: '#3d5a6e', shoes: '#2a2420', height: 0.95, build: 0.92, extras: ['toolbelt', 'bindi'],
+  },
+  lara: {
+    skin: '#c99272', hair: '#1e1712', hairStyle: 'ponytail', top: '#f2c230', top2: '#c8281f', topStyle: 'tshirt',
+    legs: '#4a6a9a', shoes: '#e8e4da', height: 0.66, build: 0.9, headScale: 1.28, extras: ['backpack'],
+  },
+  rider: {
+    skin: '#a87452', hair: '#1a1410', hairStyle: 'cap', top: '#e0602a', top2: '#2a2a2e', topStyle: 'jacket',
+    legs: '#2a2e38', shoes: '#1c1c1e', extras: ['reflective', 'beard'], longSleeves: true,
+  },
+  auntie: {
+    skin: '#c08866', hair: '#3a3430', hairStyle: 'bun', top: '#2f8a6a', top2: '#d8a530', topStyle: 'sari',
+    legs: '#2f8a6a', shoes: '#6b4a2f', height: 0.92, build: 1.05, extras: ['bindi', 'glasses'],
+  },
+  student: {
+    skin: '#b98260', hair: '#1a1410', hairStyle: 'messy', top: '#7a3f8a', topStyle: 'tshirt',
+    legs: '#3a4a6a', shoes: '#e8e4da', height: 0.97, build: 0.9, extras: ['backpack', 'glasses'],
+  },
+  guard: {
+    skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'police', top: '#4a5a7a', top2: '#2a3450', topStyle: 'uniform',
+    legs: '#2a3450', shoes: '#1c1c1e', build: 1.08, extras: ['moustache', 'badge'], longSleeves: true,
+  },
+} satisfies Record<string, Look>;
+
+export type SurvivorLook = 'rider' | 'auntie' | 'student' | 'guard';
+export const SURVIVOR_LOOKS: SurvivorLook[] = ['rider', 'auntie', 'student', 'guard'];
+
+/**
+ * A seated passenger seen through the SUV windows: head and shoulders, built in vehicle space.
+ * `wave` raises the near arm (the caller rotates the returned arm group).
+ */
+export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Group; arm: THREE.Group; head: THREE.Group } {
+  const f = new Figure({ ...look, rightArm: true, extras: (look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch') }, mat);
+  f.legL.rotation.x = -1.5;
+  f.legR.rotation.x = -1.5;
+  f.armL.rotation.x = -0.9;
+  f.armR.rotation.x = -0.9;
+  // Sit: drop the hips to the seat.
+  f.root.position.y = -0.4 * (look.height ?? 1);
+  const root = new THREE.Group();
+  root.add(f.root);
+  return { root, arm: f.armR, head: f.head };
+}
+
+/** Seats the family (and up to 3 survivors, hidden at first) in the SUV, which faces -z. */
+export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[] } {
+  const seat = (root: THREE.Group, x: number, y: number, z: number): THREE.Group => {
+    root.position.set(x, y, z);
+    root.rotation.y = Math.PI;
+    g.add(root);
+    return root;
+  };
+  // Right-hand drive: Raj on the right.
+  seat(seatedFigure(LOOKS.raj, mat).root, 0.42, 0.31, -0.25);
+  const tanvi = seat(seatedFigure(LOOKS.tanvi, mat).root, -0.42, 0.33, -0.25);
+  seat(seatedFigure(LOOKS.lara, mat).root, 0.42, 0.5, 0.8);
+  const survivors = [
+    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[0]!], mat).root, -0.42, 0.31, 0.8),
+    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[1]!], mat).root, -0.36, 0.34, 1.65),
+    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[3]!], mat).root, 0.36, 0.31, 1.65),
+  ];
+  for (const s of survivors) s.visible = false;
+  // Sheru between the back seats, head up at the window.
+  const dog = new THREE.Group();
+  const sheru = new Dog(mat);
+  sheru.root.scale.setScalar(0.9);
+  sheru.root.rotation.y = Math.PI / 2;
+  dog.add(sheru.root);
+  seat(dog, 0.02, 0.42, 0.85);
+  return { tanvi, survivors };
+}

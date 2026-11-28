@@ -145,6 +145,7 @@ function boot(): void {
   // On-foot sections draw with the same WebGL renderer (not available in the 2D fallback).
   const foot = new FootWorld(newSeed());
   const foot3d = renderer instanceof Renderer3D ? new Foot3D(renderer.webgl, foot, app) : null;
+  if (foot3d) foot3d.onBark = () => sfx.bark();
   const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'));
   const input = new Input(el<HTMLCanvasElement>('game'));
   input.bindPedal(el('pedalGas'), 'gas');
@@ -426,6 +427,7 @@ function boot(): void {
     world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, storyRules(save.upgrades));
     world.reset(newSeed());
     renderer.setVehicle?.('rig', paintColour(save.paint));
+    renderer.setPassengers?.(save.campaign.helpers);
     renderer.setMap?.(road);
     renderer.resetRun();
   };
@@ -637,6 +639,7 @@ function boot(): void {
   const startDrive = (n: DriveNode): void => {
     showRoad(n);
     inCampaign = true;
+    renderer.setPassengers?.(save.campaign.helpers);
     const startFuel = Math.max(save.campaign.fuel, 0.6);
     if (save.campaign.fuel < 0.6) flash('Tanvi siphons fuel from a wreck', 2400);
     // A full tank covers one whole drive (more with the tank upgrade); cans and pumps cover the rest.
@@ -659,6 +662,7 @@ function boot(): void {
     footLevel = n.level.layout === 'gates' ? gatesLevel(save.campaign.helpers) : scaleLevel(n.level, chapterAt(camp(), save.campaign.node)[0]);
     setMode('foot');
     foot3d.paint = paintColour(save.paint);
+    foot3d.survivors = save.campaign.helpers;
     ui.hudLabel.textContent = { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks' }[footLevel.layout];
     start();
     flash(n.goal, 3200);
@@ -972,6 +976,7 @@ function boot(): void {
         save.paint = p.id;
         store.save(save);
         renderer.setVehicle?.('rig', paintColour(save.paint));
+    renderer.setPassengers?.(save.campaign.helpers);
         renderWorkshop();
       });
       paints.appendChild(b);
@@ -982,6 +987,7 @@ function boot(): void {
     sfx.unlock();
     setMode('story');
     renderer.setVehicle?.('rig', paintColour(save.paint));
+    renderer.setPassengers?.(save.campaign.helpers);
     garageOpen = true;
     renderWorkshop();
     show(shop);

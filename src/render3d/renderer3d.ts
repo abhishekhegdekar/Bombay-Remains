@@ -12,6 +12,7 @@ import { buildObstacleGeos, fuelCanGeo, playerVehicleGeo } from './props';
 import { VEHICLES, type VehicleId } from '../data/vehicles';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Ambient } from './ambient';
+import { Figure, LOOKS, seatFamily } from './rig';
 
 const BLOCK_VARIANTS = 6;
 const CHUNK_POOL = 8;
@@ -322,6 +323,7 @@ export class Renderer3D implements GameRenderer {
       const body = new THREE.Mesh(playerVehicleGeo(id, paint), this.propMat);
       body.castShadow = true;
       g.add(body);
+      if (id === 'rig') this.seatFamily(g);
       const def = VEHICLES[id];
       const tail = new THREE.MeshLambertMaterial({ color: '#7a1410', emissive: '#ff2a1a', emissiveIntensity: 0.7, name: 'tail' });
       const two = def.width > 1.2;
@@ -338,6 +340,56 @@ export class Renderer3D implements GameRenderer {
       if (m && m.name === 'tail') this.tailMat = m;
     });
     return g;
+  }
+
+  private seats: { tanvi: THREE.Group; survivors: THREE.Group[] } | null = null;
+  private survivorCount = 0;
+  private tanviFig: Figure | null = null;
+
+  private seatFamily(g: THREE.Group): void {
+    this.seats = seatFamily(g, this.propMat);
+    this.applySeats();
+  }
+
+  private applySeats(): void {
+    if (!this.seats) return;
+    this.seats.survivors.forEach((s, i) => (s.visible = i < this.survivorCount));
+  }
+
+  /** In the workshop Tanvi climbs out and works on the SUV's front wheel with a spanner. */
+  private drawTanvi(show: boolean, px: number, cam: number): void {
+    if (this.seats) this.seats.tanvi.visible = !show;
+    if (!show) {
+      if (this.tanviFig) this.tanviFig.root.visible = false;
+      return;
+    }
+    if (!this.tanviFig) {
+      this.tanviFig = new Figure({ ...LOOKS.tanvi, rightArm: true }, this.propMat);
+      this.scene.add(this.tanviFig.root);
+      const spanner = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.36), new THREE.MeshLambertMaterial({ color: '#b8bec4' }));
+      spanner.position.set(0, -0.68, 0.14);
+      this.tanviFig.armR.add(spanner);
+    }
+    const f = this.tanviFig;
+    f.root.visible = true;
+    // At the front corner, by the ram bar, so the orbiting camera keeps her in view.
+    f.root.position.set(px + 1.05, 0, -cam - 2.95);
+    f.root.rotation.y = -0.45;
+    // Crouched at the wheel, working the spanner, glancing up now and then.
+    f.pose({ phase: 0, stride: 0, time: this.time, lean: 0.5 });
+    f.legL.rotation.x = -0.9;
+    f.legR.rotation.x = 0.4;
+    f.hips.position.y = -0.22;
+    const work = Math.sin(this.time * 5);
+    f.armR.rotation.set(-1.1 + work * 0.25, 0, -0.2);
+    f.armL.rotation.set(-0.8, 0, 0.3);
+    f.head.rotation.x = Math.sin(this.time * 0.6) > 0.85 ? -0.3 : 0.15;
+  }
+
+  /** How many survivors ride along in the Story SUV. */
+  setPassengers(survivors: number): void {
+    this.survivorCount = Math.max(0, Math.min(3, survivors));
+    this.applySeats();
   }
 
   /** Swaps the player's vehicle model. */
@@ -622,6 +674,7 @@ export class Renderer3D implements GameRenderer {
     this.auto.rotation.set(-this.pitch, world.alive ? -steer * 0.4 : crashK * 2.7 * this.crashDir, world.alive ? steer * 0.08 : 0);
     if (this.tailMat) this.tailMat.emissiveIntensity = world.throttle < 0 && world.alive ? 3 : 0.7;
     this.auto.visible = !(world.invuln > 0 && world.alive && Math.floor(this.time * 14) % 2 === 0);
+    this.drawTanvi(mode === 'garage' && this.vehicleId === 'rig', px, cam);
 
     // Exhaust while driving, smoke after the crash.
     if (running && world.alive) {

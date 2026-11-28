@@ -22,6 +22,7 @@ export interface GameRenderer {
   shot?(x: number, y: number): void;
   /** Swaps the player's vehicle model. */
   setVehicle?(id: VehicleId, paint?: string): void;
+  setPassengers?(survivors: number): void;
 }
 
 export type ViewMode = 'menu' | 'game' | 'garage';
