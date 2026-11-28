@@ -41,6 +41,14 @@ describe('Campaign', () => {
     expect(ending(0, 1, 'south').lines.length).toBeGreaterThan(2);
   });
 
+  it('the epilogue names the crew', () => {
+    const all = ending(2, 1, 'coast', ['Meera', 'Imran']).lines.map((l) => l.text).join(' ');
+    expect(all).toContain('Meera and Imran');
+    const one = ending(1, 0, 'north', ['Meera']).lines.map((l) => l.text).join(' ');
+    expect(one).toContain('Meera');
+    expect(ending(0, 0, 'north').lines.every((l) => !l.text.includes('undefined'))).toBe(true);
+  });
+
   it('survivors make the gates easier', () => {
     const a = gatesLevel(0);
     const b = gatesLevel(3);

@@ -20,6 +20,7 @@ import { Sfx } from './audio/sfx';
 import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
+import { Cinematic, type CineKind } from './render3d/cinematic';
 import type { GameRenderer } from './render/types';
 import { SaveStore } from './storage/save';
 import { World } from './systems/world';
@@ -148,6 +149,8 @@ function boot(): void {
   const foot = new FootWorld(newSeed());
   const foot3d = renderer instanceof Renderer3D ? new Foot3D(renderer.webgl, foot, app) : null;
   if (foot3d) foot3d.onBark = () => sfx.bark();
+  /** The 3D cut scenes: the opening over the city, the arrival at the camp, and the gates opening. */
+  const cine = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
   const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'));
   const input = new Input(el<HTMLCanvasElement>('game'));
   input.bindPedal(el('pedalGas'), 'gas');
@@ -189,6 +192,7 @@ function boot(): void {
   const resize = (): void => {
     renderer.resize(app.clientWidth, app.clientHeight, window.devicePixelRatio);
     foot3d?.resize(app.clientWidth, app.clientHeight);
+    cine?.resize(app.clientWidth, app.clientHeight);
   };
   resize();
   window.addEventListener('resize', resize);
@@ -224,7 +228,7 @@ function boot(): void {
   renderWallet();
 
   const show = (which: HTMLElement | null): void => {
-    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route')]) o.hidden = o !== which;
+    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits')]) o.hidden = o !== which;
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
     ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over';
@@ -290,6 +294,8 @@ function boot(): void {
 
   const gameOver = (): void => {
     state = 'over';
+    for (const x of document.querySelectorAll<HTMLElement>('.stats-extra')) x.hidden = true;
+    el('btnCredits').hidden = true;
     const d = world.dist;
     const score = world.score;
     const story = mode !== 'free';
@@ -299,6 +305,7 @@ function boot(): void {
     if (mode === 'foot') {
       // Escaping keeps the scrap and adds a bonus; going down still keeps half of it.
       save.scrap += foot.escaped ? foot.scrap + 15 : Math.floor(foot.scrap / 2);
+      if (inCampaign) save.campaign.kills += foot.kills;
     } else if (story) {
       save.scrap += world.coinCount;
     } else {
@@ -727,6 +734,89 @@ function boot(): void {
     tip('foot');
   };
 
+  // 3D cut scenes. Without WebGL they are skipped and the comic scene plays as before.
+  let cineDone: (() => void) | null = null;
+  let cineCap = -1;
+  const cineCaption = el('cineCaption');
+  const playCine = (kind: CineKind, done: () => void): void => {
+    if (!cine) {
+      done();
+      return;
+    }
+    const c = camp();
+    cine.resize(app.clientWidth, app.clientHeight);
+    cine.start(kind, {
+      paint: paintColour(save.paint),
+      crew: save.campaign.helpers,
+      campName: c ? CAMPS[c].name : '',
+      everyone: save.campaign.helpers >= 2,
+    });
+    cineDone = done;
+    cineCap = -1;
+    cineCaption.textContent = '';
+    cineCaption.classList.remove('is-on');
+    state = 'menu';
+    sfx.setEngine(false, 0);
+    if (kind === 'opening') sfx.setPiece('siren');
+    else if (kind === 'gates') sfx.setPiece('gates');
+    show(el('cine'));
+  };
+  const endCine = (): void => {
+    if (!cineDone) return;
+    const done = cineDone;
+    cineDone = null;
+    cine?.dispose();
+    el('cine').hidden = true;
+    done();
+  };
+  el('btnCineSkip').addEventListener('click', (e) => {
+    e.stopPropagation();
+    sfx.swish();
+    endCine();
+  });
+  /** Shows the caption for this moment of the cut scene, fading between them. */
+  const cineCaptions = (): void => {
+    if (!cine) return;
+    const t = cine.time;
+    const i = cine.captions.findIndex((cp) => t >= cp.from && t < cp.to);
+    if (i === cineCap) return;
+    cineCap = i;
+    cineCaption.classList.remove('is-on');
+    if (i >= 0) {
+      cineCaption.textContent = cine.captions[i]!.text;
+      void cineCaption.offsetWidth;
+      cineCaption.classList.add('is-on');
+    }
+  };
+
+  // End credits, then the stats card.
+  let creditsDone: (() => void) | null = null;
+  let creditsTimer = 0;
+  const rollCredits = (crew: string[], done: () => void): void => {
+    el('creditsCrew').textContent = crew.length ? `And riding along: ${crew.join(', ')}` : '';
+    const roll = el('creditsRoll');
+    roll.style.animation = 'none';
+    void roll.offsetWidth;
+    roll.style.animation = '';
+    creditsDone = done;
+    state = 'menu';
+    show(el('credits'));
+    window.clearTimeout(creditsTimer);
+    creditsTimer = window.setTimeout(endCredits, 26500);
+  };
+  const endCredits = (): void => {
+    window.clearTimeout(creditsTimer);
+    el('credits').hidden = true;
+    const done = creditsDone;
+    creditsDone = null;
+    done?.();
+  };
+  el('btnCreditsSkip').addEventListener('click', (e) => {
+    e.stopPropagation();
+    endCredits();
+  });
+  el('btnCredits').addEventListener('click', () => rollCredits([], () => show(ui.over)));
+
   /** Plays whatever the campaign is at now. */
   function runNode(): void {
     const n = node();
@@ -741,11 +831,22 @@ function boot(): void {
     if (mode !== 'story') setMode('story');
     if (n.kind === 'scene') {
       showRoad(nextDrive());
-      playScene(n.scene, n.chapter, n.place, advance);
+      const scene = (): void => playScene(n.scene, n.chapter, n.place, advance);
+      // The night over the city before the first scene, and the camp in sight before chapter 6.
+      if (save.campaign.node === 0) playCine('opening', scene);
+      else if (n.chapter?.[0] === 6) playCine('arrival', scene);
+      else scene();
     } else if (n.kind === 'end') {
       const c = camp()!;
-      const e = ending(save.campaign.helpers, save.campaign.kindness, c);
-      playScene({ bg: save.campaign.helpers >= 2 ? 'dawn' : 'camp', lines: e.lines }, undefined, e.title, () => finishStory(e.title));
+      const cp = save.campaign;
+      const e = ending(cp.helpers, cp.kindness, c, cp.crew);
+      const crew = [...cp.crew];
+      playCine('gates', () =>
+        playScene({ bg: cp.helpers >= 2 ? 'dawn' : 'camp', lines: e.lines }, undefined, e.title, () => {
+          finishStory(e.title);
+          rollCredits(crew, () => show(ui.over));
+        }),
+      );
     } else {
       showRoad(n.kind === 'drive' ? n : nextDrive());
       pickCamp = null;
@@ -761,6 +862,9 @@ function boot(): void {
   const finishStory = (title: string): void => {
     const c = camp()!;
     const helpers = save.campaign.helpers;
+    const kills = save.campaign.kills;
+    const kind = save.campaign.kindness;
+    const spare = hoursLeft();
     if (!save.campaign.endings.includes(title)) save.campaign.endings.push(title);
     save.campaign = newCampaign(save.campaign.endings);
     save.scrap += 100;
@@ -779,6 +883,11 @@ function boot(): void {
     ui.overEarned.textContent = '+100 scrap for the workshop';
     ui.overBest.textContent = helpers >= 2 ? '' : 'Take more survivors along for the other ending.';
     ui.btnAgain.textContent = 'Play the story again';
+    el('overKills').textContent = fmt(kills);
+    el('overHours').textContent = `${spare} h`;
+    el('overKind').textContent = String(kind);
+    for (const x of document.querySelectorAll<HTMLElement>('.stats-extra')) x.hidden = false;
+    el('btnCredits').hidden = false;
     show(ui.over);
   };
   const storyStatus = (): string => {
@@ -1238,6 +1347,10 @@ function boot(): void {
         else if (a === Action.Pause) closeGarage();
       } else if (!el('workshop').hidden) {
         if (a === Action.Pause) el('btnShopBack').click();
+      } else if (!el('cine').hidden) {
+        if (a === Action.Confirm || a === Action.Pause) endCine();
+      } else if (!el('credits').hidden) {
+        if (a === Action.Confirm || a === Action.Pause) endCredits();
       } else if (!el('scene').hidden) {
         if (a === Action.Confirm || a === Action.Right) nextLine();
         else if (a === Action.Pause) toMenu();
@@ -1378,7 +1491,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)) };
   const lightningEl = el('lightning');
   const render = (alpha: number, frameDt: number): void => {
     const running = state === 'play' && world.alive;
@@ -1395,6 +1508,13 @@ function boot(): void {
     }
     music.setMuffled(state === 'paused');
     music.update();
+    if (cineDone && cine) {
+      sfx.setEngine(false, 0);
+      if (cine.draw(Math.min(frameDt, 0.05))) cineCaptions();
+      if (import.meta.env.DEV) (window as unknown as { __cineT: number }).__cineT = cine.time;
+      else endCine();
+      return;
+    }
     sfx.setEngine(running || state === 'countdown', Math.min(1, renderer.speedFx + (world.throttleMul - 1) * 0.8));
     if (mode === 'foot' && foot3d && state !== 'menu') {
       sfx.setEngine(false, 0);

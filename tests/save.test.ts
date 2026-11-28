@@ -40,6 +40,16 @@ describe('save', () => {
     s.save(sample());
     expect(s.load()).toEqual(sample());
   });
+  it('keeps the campaign kill count, and starts it at zero for older saves', () => {
+    const s = new SaveStore(new MemStorage());
+    const d = sample();
+    d.campaign = { ...d.campaign, kills: 37, crew: ['Meera'] };
+    s.save(d);
+    expect(s.load().campaign.kills).toBe(37);
+    const old = JSON.parse(JSON.stringify(d));
+    delete old.campaign.kills;
+    expect(parseSave(JSON.stringify(old)).campaign.kills).toBe(0);
+  });
   it('migrates a version 1 save', () => {
     expect(parseSave('{"v":1,"bestDistance":640.4,"runs":3,"muted":true}')).toEqual({
       ...defaultSave(), bestDistance: 640.4, bestScore: 640, runs: 3, muted: true, bestByMap: { mumbai: 640 },

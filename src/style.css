@@ -415,3 +415,29 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .comms.is-alert strong { color: #ff7a63; }
 @keyframes comms-in { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .lightning { position: absolute; inset: 0; pointer-events: none; background: #eaf2ff; opacity: 0; mix-blend-mode: screen; }
+
+/* 3D cut scenes: letterbox bars, a caption, and Skip. */
+.cine { position: absolute; inset: 0; z-index: 30; pointer-events: none; animation: fade 0.4s ease-out; }
+.cine[hidden] { display: none; }
+.cine::before, .cine::after { content: ''; position: absolute; left: 0; right: 0; height: 11%; background: #050507; }
+.cine::before { top: 0; }
+.cine::after { bottom: 0; }
+.cine-caption { position: absolute; left: 50%; bottom: calc(11% + 18px); transform: translateX(-50%); width: min(calc(100% - 32px), 560px); margin: 0; text-align: center; font-family: var(--display); font-size: clamp(16px, 4.2vw, 22px); line-height: 1.35; color: var(--chalk); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85); opacity: 0; transition: opacity 0.35s; }
+.cine-caption.is-on { opacity: 1; }
+.cine-skip { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); right: 16px; z-index: 31; pointer-events: auto; padding: 8px 16px; border: 1px solid rgba(247, 242, 231, 0.35); border-radius: 999px; background: rgba(21, 22, 26, 0.6); color: var(--chalk); font: 700 13px/1 var(--body, sans-serif); letter-spacing: 0.06em; cursor: pointer; }
+.cine-skip:hover, .cine-skip:focus-visible { background: rgba(21, 22, 26, 0.9); }
+
+/* End credits roll. */
+.credits { position: absolute; inset: 0; z-index: 30; overflow: hidden; background: radial-gradient(ellipse at 50% 120%, #3a2418 0%, #0b0c12 65%); color: var(--chalk); animation: fade 0.6s ease-out; }
+.credits[hidden] { display: none; }
+.credits-roll { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); width: min(calc(100% - 32px), 420px); text-align: center; animation: credits-roll 26s linear forwards; }
+.credits-roll h2 { margin: 0; font-family: var(--display); font-size: clamp(32px, 9vw, 48px); color: var(--saffron); }
+.credits-roll dl { margin: 40px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.credits-roll dt { text-align: right; font-family: var(--display); font-weight: 900; }
+.credits-roll dd { margin: 0; text-align: left; color: var(--muted); }
+.credits-sub { margin: 8px 0 40px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; font-size: 13px; }
+.credits-crew { margin: 0 0 48px; line-height: 1.6; }
+.credits-crew:empty { display: none; }
+.credits-end { margin: 80px 0 0; font-family: var(--display); font-size: 20px; }
+@keyframes credits-roll { to { transform: translate(-50%, calc(-100% - 100vh)); } }
+@media (prefers-reduced-motion: reduce) { .credits-roll { animation-duration: 40s; } }
