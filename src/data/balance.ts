@@ -50,6 +50,8 @@ export const BALANCE = {
 
   /** Throttle: speed multipliers when accelerating or braking, and how fast they kick in (per second). */
   boostMul: 1.3,
+  /** Free Run: bonus coins at the end of a run, one per this many metres driven. */
+  distanceCoinMetres: 20,
   brakeMul: 0.5,
   throttleRate: 1.6,
   /** Extra points per metre while accelerating. */

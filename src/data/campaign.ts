@@ -473,9 +473,16 @@ export function campaignNodes(camp: CampId | null): CampaignNode[] {
 export const PROLOGUE_LENGTH = PROLOGUE.length;
 
 /** Game metres driven for a leg of `km` story kilometres. */
+/**
+ * How long a drive is in game metres. The map's km are the story's; on the road every drive
+ * lasts about 1.5 to 2 minutes, so nothing outstays its welcome.
+ */
 export function legMetres(km: number): number {
-  return Math.round(Math.min(3600, Math.max(1300, 1200 + km * 14)));
+  return Math.round(Math.min(2000, Math.max(1200, 1100 + km * 8)));
 }
+
+/** Drives this long get a checkpoint halfway: a crash after it restarts from there. */
+export const CHECKPOINT_MIN = 1500;
 
 /** Total road kilometres to the camp. */
 export function routeKm(camp: CampId): number {

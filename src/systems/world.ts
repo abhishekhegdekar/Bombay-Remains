@@ -156,6 +156,8 @@ export class World {
   vehicle: VehicleDef;
   /** Chance that the gap between two rows gets a coin trail. */
   coinRate = 0.45;
+  /** Seconds left of a coin rush: every safe gap gets a trail (a spilled supply truck, a power-up). */
+  rushT = 0;
 
   constructor(vehicle: VehicleDef, seed: number, laneCount: number = B.laneCount, mix: ObstacleMix = POTHOLES_ONLY) {
     this.vehicle = vehicle;
@@ -187,7 +189,13 @@ export class World {
     return Math.floor(this.dist) + this.bonus;
   }
 
+  /** Starts a coin rush for `sec` seconds. */
+  rush(sec: number): void {
+    this.rushT = Math.max(this.rushT, sec);
+  }
+
   reset(seed: number): void {
+    this.rushT = 0;
     this.rng.reset(seed);
     this.coinRng.reset(seed ^ 0x5bd1e995);
     for (const o of this.obstacles) o.active = false;
@@ -263,6 +271,7 @@ export class World {
     }
 
     this.t += dt;
+    if (this.rushT > 0) this.rushT -= dt;
     if (this.speedMul < 1) this.speedMul = Math.min(1, this.speedMul + ((1 - B.hitSlowdown) * dt) / B.hitRecoverTime);
     const base = speedAt(this.t) * this.vehicle.speedMul;
     const want = this.throttle > 0 ? B.boostMul : this.throttle < 0 ? B.brakeMul * (this.rules.brake ?? 1) : 1;
@@ -485,11 +494,11 @@ export class World {
 
   /** Lays a short coin trail between two rows, in a lane that is safe at both ends. */
   private layCoins(fromY: number, toY: number, lanes: number): void {
-    if (lanes === 0 || !this.coinRng.chance(this.coinRate)) return;
+    if (lanes === 0 || (this.rushT <= 0 && !this.coinRng.chance(this.coinRate))) return;
     const picks: number[] = [];
     for (let l = 0; l < this.laneCount; l++) if (lanes & (1 << l)) picks.push(l);
     const lane = picks[this.coinRng.int(0, picks.length)]!;
-    if (this.rules.fuel && this.coinRng.chance(B.fuelCanRate / this.coinRate)) {
+    if (this.rules.fuel && this.rushT <= 0 && this.coinRng.chance(B.fuelCanRate / this.coinRate)) {
       // A lone fuel can in the middle of the safe gap.
       const c = this.coins.find((k) => !k.active);
       if (!c) return;

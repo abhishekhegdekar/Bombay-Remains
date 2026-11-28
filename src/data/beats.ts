@@ -11,6 +11,8 @@ export interface Beat {
   at: number;
   lines: Line[];
   fx?: SetPiece;
+  /** A spilled supply truck: scrap on every safe lane for a few seconds. */
+  rush?: boolean;
 }
 
 const L = (who: Line['who'], text: string): Line => ({ who, text });
@@ -162,11 +164,21 @@ export interface BeatContext {
   seed: number;
 }
 
-/** Every beat for one drive, in order: a line early on, the set piece, and a line near the end. */
+/** Spilled supplies on the road: a short rush of scrap to grab. */
+const RUSH: Line[][] = [
+  [L('tanvi', 'A truck has spilled its load. Grab the scrap!')],
+  [L('raj', 'Boxes all over the road. Pick them up, we need the parts.')],
+  [L('lara', 'Papa, look! Shiny things on the road!'), L('tanvi', 'Scrap. Drive through it, Raj.')],
+];
+
+/**
+ * Every beat for one drive, in order. Something happens about every 20 to 30 seconds:
+ * the radio early on, the set piece, a scrap rush, and the family or the crew talking.
+ */
 export function driveBeats(c: BeatContext): Beat[] {
   const scripted = SCRIPTED[`${c.camp}:${c.place}`] ?? [];
   const out: Beat[] = [...scripted];
-  const free = (at: number): boolean => out.every((b) => Math.abs(b.at - at) > 0.18);
+  const free = (at: number): boolean => out.every((b) => Math.abs(b.at - at) > 0.14);
   // Early: the radio while it lasts, then the silence.
   if (free(0.08)) {
     out.push({
@@ -174,16 +186,32 @@ export function driveBeats(c: BeatContext): Beat[] {
       lines: c.radio ? [{ who: 'kavita', text: pick(RADIO, c.seed) }] : [L('narrator', 'Only static on the radio now.')],
     });
   }
-  // Somewhere in the middle: the family, or someone you picked up.
-  const mid = [0.45, 0.32, 0.6, 0.86].find(free);
-  if (mid !== undefined) {
-    if (c.crew.length > 0 && c.seed % 2 === 0) {
-      const name = c.crew[c.seed % c.crew.length]!;
-      out.push({ at: mid, lines: [{ who: 'survivor', name, text: pick(CREW, c.seed + c.crew.length) }] });
-    } else {
-      const pool = c.time === 'night' || c.time === 'dusk' ? [...FAMILY[c.theme], ...NIGHT] : FAMILY[c.theme];
-      out.push({ at: mid, lines: [pick(pool, c.seed * 7 + 3)] });
+  // A scrap rush somewhere in the second half.
+  const rushAt = [0.62, 0.55, 0.74, 0.4].find(free);
+  if (rushAt !== undefined) out.push({ at: rushAt, rush: true, lines: pick(RUSH, c.seed + 1) });
+  // Fill the gaps: the family, or someone you picked up.
+  const pool = c.time === 'night' || c.time === 'dusk' ? [...FAMILY[c.theme], ...NIGHT] : FAMILY[c.theme];
+  const said = new Set<string>();
+  /** A line from the pool that nobody has said yet on this drive. */
+  const fresh = (list: Line[], seed: number): Line | null => {
+    for (let i = 0; i < list.length; i++) {
+      const l = pick(list, seed + i);
+      if (!said.has(l.text)) {
+        said.add(l.text);
+        return l;
+      }
     }
+    return null;
+  };
+  let k = 0;
+  for (const at of [0.3, 0.47, 0.86, 0.2, 0.75, 0.6]) {
+    if (!free(at)) continue;
+    const crewTurn = c.crew.length > 0 && (c.seed + k) % 2 === 0;
+    const line = crewTurn
+      ? fresh(CREW.map((text) => ({ who: 'survivor' as const, name: c.crew[(c.seed + k) % c.crew.length]!, text })), c.seed + c.crew.length + k)
+      : fresh(pool, c.seed * 7 + 3 + k * 5);
+    if (line) out.push({ at, lines: [line] });
+    k++;
   }
   return out.sort((a, b) => a.at - b.at);
 }

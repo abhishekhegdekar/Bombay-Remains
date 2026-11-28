@@ -4,7 +4,7 @@ import { startLoop } from './core/loop';
 import { STORY_ROAD, legRoad } from './data/story';
 import { driveBeats, hoursUsed, type Beat } from './data/beats';
 import {
-  CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, scaleLevel, isCampId, kmDone, legMetres, routeKm,
+  CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, scaleLevel, isCampId, kmDone, legMetres, routeKm, CHECKPOINT_MIN,
   type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene,
 } from './data/campaign';
 import { SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
@@ -24,6 +24,7 @@ import { Cinematic, type CineKind } from './render3d/cinematic';
 import type { GameRenderer } from './render/types';
 import { SaveStore } from './storage/save';
 import { World } from './systems/world';
+import { BALANCE as B } from './data/balance';
 import { formatDistance } from './ui/format';
 
 type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
@@ -165,7 +166,7 @@ function boot(): void {
   let inCampaign = false;
   let footLevel: FootLevel = MALL_TEST;
   /** What the game-over card's main button does. */
-  let overAction: 'again' | 'continue' | 'restart' = 'again';
+  let overAction: 'again' | 'continue' | 'restart' | 'checkpoint' = 'again';
   /** Where the workshop's back button goes. */
   let shopReturn: 'pick' | 'route' | 'advance' = 'pick';
   let overReady = false;
@@ -314,6 +315,8 @@ function boot(): void {
     const d = world.dist;
     const score = world.score;
     const story = mode !== 'free';
+    // Every Free Run pays something for the distance, so even a short run moves you toward the next ride.
+    const distBonus = story ? 0 : Math.floor(d / B.distanceCoinMetres);
     const isBest = !story && score > save.bestScore;
     save.runs++;
     if (isBest) save.bestScore = score;
@@ -321,7 +324,7 @@ function boot(): void {
     if (mode === 'foot') tot.kills += foot.kills;
     else {
       tot.dist += d;
-      tot.coins += world.coinCount;
+      tot.coins += world.coinCount + distBonus;
       tot.kills += world.kills;
       tot.nearMisses += world.nearMisses;
     }
@@ -333,7 +336,7 @@ function boot(): void {
       save.scrap += world.coinCount;
     } else {
       save.points += score;
-      save.coins += world.coinCount;
+      save.coins += world.coinCount + distBonus;
       save.bestByMap[map.id] = Math.max(save.bestByMap[map.id] ?? 0, score);
       if (d > save.bestDistance) save.bestDistance = d;
     }
@@ -352,7 +355,7 @@ function boot(): void {
       earned.push(`${world.kills} zombies knocked down`);
       if (world.coinCount > 0) earned.push(`+${fmt(world.coinCount)} scrap`);
     } else {
-      if (world.coinCount > 0) earned.push(`+${fmt(world.coinCount)} coins`);
+      if (world.coinCount + distBonus > 0) earned.push(`+${fmt(world.coinCount + distBonus)} coins (${fmt(distBonus)} for distance)`);
       if (score > 0) earned.push(`+${fmt(score)} points for Story Mode`);
     }
     ui.overEarned.textContent = earned.join(' · ');
@@ -423,11 +426,13 @@ function boot(): void {
     const c = camp();
     if (!c) return 0;
     const n = node();
-    const done = kmDone(c, save.campaign.node) + (n?.kind === 'drive' && state !== 'menu' ? Math.min(1, world.dist / legMetres(n.km)) * n.km : 0);
+    const done = kmDone(c, save.campaign.node) + (n?.kind === 'drive' && state !== 'menu' ? Math.min(1, (world.dist + driveOffset) / legMetres(n.km)) * n.km : 0);
     return Math.max(0, Math.round(routeKm(c) - done));
   };
   // Lines and set pieces during a Story drive.
   let beats: Beat[] = [];
+  /** Every beat of the current drive, to replay them on a retry. */
+  let allBeats: Beat[] = [];
   let beatQueue: Array<{ line: import('./data/campaign').Line; at: number }> = [];
   let commsT = 0;
   const commsEl = el('comms');
@@ -450,12 +455,16 @@ function boot(): void {
   };
   /** Fires the beats the drive has reached, and steps through queued lines. */
   const updateBeats = (dt: number, goal: number): void => {
-    const k = goal > 0 ? world.dist / goal : 0;
+    const k = goal > 0 ? (world.dist + driveOffset) / goal : 0;
     while (beats.length && beats[0]!.at <= k) {
       const b = beats.shift()!;
       if (b.fx) {
         renderer.stage?.(b.fx);
         sfx.setPiece(b.fx);
+      }
+      if (b.rush) {
+        world.rush(6);
+        sfx.ding(3);
       }
       const start = beatQueue.length ? beatQueue[beatQueue.length - 1]!.at + 0.1 : 0;
       b.lines.forEach((line, i) => beatQueue.push({ line, at: start + i * 0.0001 }));
@@ -497,6 +506,10 @@ function boot(): void {
       ui.btnAgain.textContent = 'Continue';
     } else {
       ui.btnAgain.textContent = 'Try again';
+      if (mode !== 'foot' && checkpoint?.passed) {
+        overAction = 'checkpoint';
+        ui.btnAgain.textContent = 'Retry from checkpoint';
+      }
       if (mode !== 'foot') ui.overEarned.textContent = `${world.kills} zombies knocked down · ${kmLeft()} km still to go`;
     }
     ui.overBest.textContent = '';
@@ -723,8 +736,12 @@ function boot(): void {
   });
   el('btnRouteBack').addEventListener('click', () => toMenu());
 
+  /** Halfway checkpoint on long drives: metres already behind us after a retry, and the save point. */
+  let driveOffset = 0;
+  let checkpoint: { at: number; fuel: number; passed: boolean } | null = null;
   const startDrive = (n: DriveNode): void => {
     showRoad(n);
+    driveOffset = 0;
     inCampaign = true;
     renderer.setPassengers?.(save.campaign.helpers);
     const startFuel = Math.max(save.campaign.fuel, 0.6);
@@ -732,6 +749,7 @@ function boot(): void {
     // A full tank covers one whole drive (more with the tank upgrade); cans and pumps cover the rest.
     const rules = storyRules(save.upgrades);
     const goal = legMetres(n.km);
+    checkpoint = goal >= CHECKPOINT_MIN ? { at: Math.round(goal / 2), fuel: startFuel, passed: false } : null;
     world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, { ...rules, tank: rules.tank * (goal / 1100), goal, startFuel });
     buildDents();
     ui.hudLabel.textContent = 'To the camp';
@@ -742,10 +760,13 @@ function boot(): void {
     hideComms();
     commsT = 2.6;
     if (c) {
-      beats = driveBeats({
+      allBeats = driveBeats({
         camp: c, place: n.place, theme: n.theme, time: n.time, crew: save.campaign.crew,
         radio: chapterAt(c, save.campaign.node)[0] < 5, seed: save.campaign.node * 3 + save.campaign.crew.length,
       });
+      beats = [...allBeats];
+    } else {
+      allBeats = [];
     }
   };
   const startFoot = (n: FootNode): void => {
@@ -1198,9 +1219,33 @@ function boot(): void {
   ui.btnStart.addEventListener('click', openMaps);
   const again = (): void => {
     if (!overReady) return;
+    if (overAction === 'checkpoint' && checkpoint) {
+      // Pick up at the checkpoint: the rest of the drive, with the fuel we had there.
+      const full = legMetres((node() as DriveNode).km);
+      driveOffset = checkpoint.at;
+      world.configure(world.vehicle, road.laneCount, road.mix, { ...world.rules, goal: full - checkpoint.at, startFuel: checkpoint.fuel });
+      start();
+      hideComms();
+      beats = allBeats.filter((b) => b.at * full > checkpoint!.at);
+      flash('Back at the checkpoint', 1800);
+      return;
+    }
     if (overAction === 'continue') advance();
     else if (overAction === 'restart') runNode();
-    else start();
+    else {
+      const drive = inCampaign && mode === 'story';
+      if (drive) {
+        // A retry of a drive from the start: the whole drive again, with its lines.
+        driveOffset = 0;
+        if (checkpoint) checkpoint.passed = false;
+        world.configure(world.vehicle, road.laneCount, road.mix, { ...world.rules, goal: legMetres((node() as DriveNode).km) });
+      }
+      start();
+      if (drive) {
+        hideComms();
+        beats = [...allBeats];
+      }
+    }
   };
   ui.btnAgain.addEventListener('click', again);
   ui.btnResume.addEventListener('click', resume);
@@ -1631,7 +1676,15 @@ function boot(): void {
       const slowmo = !world.alive && world.endReason === 'wreck' && world.crashT < SLOWMO_TIME;
       world.update(slowmo ? dt * SLOWMO_SCALE : dt);
       const ev = world.events;
-      if (mode === 'story' && state === 'play' && world.alive) updateBeats(dt, world.rules.goal ?? 0);
+      if (mode === 'story' && state === 'play' && world.alive) {
+        updateBeats(dt, (world.rules.goal ?? 0) + driveOffset);
+        if (inCampaign && checkpoint && !checkpoint.passed && world.dist + driveOffset >= checkpoint.at) {
+          checkpoint.passed = true;
+          checkpoint.fuel = Math.max(0.35, world.fuel);
+          flash('Checkpoint', 1600);
+          sfx.ding(2);
+        }
+      }
       else if (!commsEl.hidden && state !== 'play') hideComms();
       if (ev.laneChange !== 0) sfx.swish();
       if (ev.nearMiss > 0) {
@@ -1698,7 +1751,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)) };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)) };
   const lightningEl = el('lightning');
   const render = (alpha: number, frameDt: number): void => {
     const running = state === 'play' && world.alive;

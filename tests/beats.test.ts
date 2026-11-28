@@ -44,4 +44,19 @@ describe('Route story', () => {
     const s = parseSave(JSON.stringify({ v: 6, campaign: { started: true, crew: ['Anwar', 7, 'Dr Meera'] } }));
     expect(s.campaign.crew).toEqual(['Anwar', 'Dr Meera']);
   });
+
+  it('something happens about every 20 to 30 seconds, with a scrap rush and no repeated lines', () => {
+    for (const camp of ['north', 'south', 'coast'] as const) {
+      for (const seed of [0, 1, 2, 3]) {
+        const b = driveBeats({ camp, place: 'Somewhere quiet', theme: 'highway', time: 'night', crew: seed % 2 ? ['Meera'] : [], radio: true, seed });
+        // A 2-minute drive: at least 5 beats, and no gap longer than about 35% (about 40 s).
+        expect(b.length).toBeGreaterThanOrEqual(5);
+        const ats = [0, ...b.map((x) => x.at), 1];
+        for (let i = 1; i < ats.length; i++) expect(ats[i]! - ats[i - 1]!).toBeLessThan(0.35);
+        expect(b.some((x) => x.rush)).toBe(true);
+        const texts = b.flatMap((x) => x.lines.map((l) => l.text));
+        expect(new Set(texts).size).toBe(texts.length);
+      }
+    }
+  });
 });
