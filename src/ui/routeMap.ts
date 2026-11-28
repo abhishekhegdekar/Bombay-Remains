@@ -36,7 +36,7 @@ function routePoints(camp: CampId): Place[] {
  * The route map. With no camp chosen it shows all three roads to pick from; with a camp it
  * shows that road, the stretch already driven, the stops, and where the SUV is now.
  */
-export function routeMapSvg(camp: CampId | null, node: number, highlight: CampId | null = null): string {
+export function routeMapSvg(camp: CampId | null, node: number, highlight: CampId | null = null, from?: number): string {
   const sea = `M0,0 L${COAST.map(pt).join(' L')} L0,${H} Z`;
   let out = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Route map">
     <rect width="${W}" height="${H}" fill="#3a3a2c"/>
@@ -65,7 +65,9 @@ export function routeMapSvg(camp: CampId | null, node: number, highlight: CampId
     const nodes = campaignNodes(camp);
     const driven: Place[] = [[72.87, 19.04]];
     let here: Place = [72.87, 19.04];
+    let was: Place = [72.87, 19.04];
     nodes.forEach((n, i) => {
+      if (from !== undefined && i < from) was = n.at;
       if (i < node) {
         here = n.at;
         const last = driven[driven.length - 1]!;
@@ -79,8 +81,12 @@ export function routeMapSvg(camp: CampId | null, node: number, highlight: CampId
     });
     if (driven.length > 1) out += `<path d="M${driven.map(pt).join(' L')}" fill="none" stroke="#f7f2e7" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
     const [hx, hy] = px(here);
-    out += `<circle cx="${hx}" cy="${hy}" r="11" fill="#ffc21a" opacity="0.25"><animate attributeName="r" values="8;14;8" dur="1.6s" repeatCount="indefinite"/></circle>
-      <circle cx="${hx}" cy="${hy}" r="6" fill="#ffc21a" stroke="#15161a" stroke-width="2"/>`;
+    // Since the last look at the map, the SUV slides from where it was to where it is.
+    const [wx, wy] = px(was);
+    const moved = from !== undefined && (wx !== hx || wy !== hy);
+    const slide = moved ? `<animateTransform attributeName="transform" type="translate" from="${(wx - hx).toFixed(1)} ${(wy - hy).toFixed(1)}" to="0 0" dur="1.8s" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1" fill="freeze"/>` : '';
+    out += `<g>${slide}<circle cx="${hx}" cy="${hy}" r="11" fill="#ffc21a" opacity="0.25"><animate attributeName="r" values="8;14;8" dur="1.6s" repeatCount="indefinite"/></circle>
+      <circle cx="${hx}" cy="${hy}" r="6" fill="#ffc21a" stroke="#15161a" stroke-width="2"/></g>`;
   } else {
     const [mx, my] = px([72.87, 19.04]);
     out += `<circle cx="${mx}" cy="${my}" r="6" fill="#ffc21a" stroke="#15161a" stroke-width="2"/>`;

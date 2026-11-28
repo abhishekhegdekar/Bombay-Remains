@@ -13,6 +13,8 @@ import { VEHICLES, type VehicleId } from '../data/vehicles';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Ambient } from './ambient';
 import { Figure, LOOKS, seatFamily } from './rig';
+import { SetPieces } from './setpieces';
+import type { SetPiece } from '../data/beats';
 
 const BLOCK_VARIANTS = 6;
 const CHUNK_POOL = 8;
@@ -259,6 +261,7 @@ export class Renderer3D implements GameRenderer {
     this.rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: '#b8cbe6', transparent: true, opacity: 0.5 }));
     this.rain.frustumCulled = false;
     this.scene.add(this.rain);
+    this.pieces = new SetPieces(this.scene, this.propMat, this.glowMat);
 
     // Snow: round soft points.
     this.snowPos = new Float32Array(SNOW_MAX * 3);
@@ -384,6 +387,19 @@ export class Renderer3D implements GameRenderer {
     f.armR.rotation.set(-1.1 + work * 0.25, 0, -0.2);
     f.armL.rotation.set(-0.8, 0, 0.3);
     f.head.rotation.x = Math.sin(this.time * 0.6) > 0.85 ? -0.3 : 0.15;
+  }
+
+  private readonly pieces: SetPieces;
+  private baseRain = 0;
+  private fogK = 0;
+  private flashK = 0;
+  get lightning(): number {
+    return this.flashK;
+  }
+
+  /** A Story set piece starts now, at the SUV's place on the road. */
+  stage(kind: SetPiece): void {
+    this.pieces.start(kind, this.world.dist, this.roadW);
   }
 
   private blood = false;
@@ -512,6 +528,7 @@ export class Renderer3D implements GameRenderer {
     this.headlight.intensity = L.night ? 140 : 0;
     this.ambient.configure(L.night, map.weather === 'rain');
     this.rainCount = map.weather === 'rain' ? RAIN_MAX : map.weather === 'drizzle' ? 260 : 0;
+    this.baseRain = this.rainCount;
     this.rain.visible = this.rainCount > 0;
     this.rain.geometry.setDrawRange(0, this.rainCount * 2);
     for (let i = 0; i < this.rainCount; i++) this.resetDrop(i, Math.random() * 18);
@@ -619,6 +636,17 @@ export class Renderer3D implements GameRenderer {
     this.popLife.fill(0);
     for (const el of this.popEls) el.hidden = true;
     this.shake = 0;
+    this.pieces.clear();
+    this.setRain(this.baseRain);
+  }
+
+  private setRain(n: number): void {
+    const want = Math.round(Math.min(RAIN_MAX, n));
+    if (want === this.rainCount) return;
+    for (let i = this.rainCount; i < want; i++) this.resetDrop(i, Math.random() * 18);
+    this.rainCount = want;
+    this.rain.visible = want > 0;
+    this.rain.geometry.setDrawRange(0, want * 2);
   }
 
   addShake(amount: number): void {
@@ -717,6 +745,11 @@ export class Renderer3D implements GameRenderer {
     this.auto.visible = !(world.invuln > 0 && world.alive && Math.floor(this.time * 14) % 2 === 0);
     this.drawTanvi(mode === 'garage' && this.vehicleId === 'rig', px, cam);
     this.fadeSplats(frameDt);
+    const fx = this.pieces.update(frameDt, cam, this.time);
+    if (fx.shake > 0) this.addShake(fx.shake);
+    this.fogK = fx.fog;
+    if (fx.rain > 0.01 || this.rainCount > this.baseRain) this.setRain(Math.max(this.baseRain, fx.rain * RAIN_MAX));
+    this.flashK = fx.flash;
 
     // Exhaust while driving, smoke after the crash.
     if (running && world.alive) {
@@ -865,8 +898,12 @@ export class Renderer3D implements GameRenderer {
     c.lookAt(lookX, 0, lookZ);
     const fog = this.scene.fog as THREE.Fog;
     const f = this.map.fog;
-    fog.near = dist + 18 * f - (1 - f) * 10;
-    fog.far = dist + 75 * f;
+    // Set-piece fog pulls in close around the SUV.
+    const k = this.fogK;
+    fog.near = (dist + 18 * f - (1 - f) * 10) * (1 - k) + (dist - 6) * k;
+    fog.far = (dist + 75 * f) * (1 - k) + (dist + 16) * k;
+    // Lightning: the whole scene goes white for a moment.
+    this.hemi.intensity = this.map.light.hemi * (1 + this.flashK * 2.5);
   }
 
   private placeSun(px: number, cam: number): void {

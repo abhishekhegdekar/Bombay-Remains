@@ -2,6 +2,7 @@ import './style.css';
 import { Action, Input } from './core/input';
 import { startLoop } from './core/loop';
 import { STORY_ROAD, legRoad } from './data/story';
+import { driveBeats, hoursUsed, type Beat } from './data/beats';
 import {
   CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, scaleLevel, isCampId, kmDone, legMetres, routeKm,
   type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene,
@@ -377,12 +378,56 @@ function boot(): void {
   const camp = (): CampId | null => (isCampId(save.campaign.camp) ? save.campaign.camp : null);
   const nodes = (): CampaignNode[] => campaignNodes(camp());
   const node = (): CampaignNode | undefined => nodes()[save.campaign.node];
+  /** Hours left on the 72-hour clock, from what has been done so far. */
+  const hoursLeft = (): number => Math.max(3, Math.round(72 - hoursUsed(campaignNodes(camp()).slice(0, save.campaign.node) as Array<{ kind: string; km?: number }>)));
+  let lastRouteNode = -1;
   const kmLeft = (): number => {
     const c = camp();
     if (!c) return 0;
     const n = node();
     const done = kmDone(c, save.campaign.node) + (n?.kind === 'drive' && state !== 'menu' ? Math.min(1, world.dist / legMetres(n.km)) * n.km : 0);
     return Math.max(0, Math.round(routeKm(c) - done));
+  };
+  // Lines and set pieces during a Story drive.
+  let beats: Beat[] = [];
+  let beatQueue: Array<{ line: import('./data/campaign').Line; at: number }> = [];
+  let commsT = 0;
+  const commsEl = el('comms');
+  const sayLine = (l: import('./data/campaign').Line): void => {
+    commsEl.hidden = false;
+    commsEl.classList.toggle('is-radio', l.who === 'kavita' || l.who === 'narrator');
+    commsEl.classList.toggle('is-alert', l.who === 'alert');
+    el('commsFace').innerHTML = l.who === 'narrator' || l.who === 'alert' ? '' : portrait(l.who, l.name ?? '');
+    el('commsWho').textContent = l.who === 'survivor' ? l.name ?? '' : l.who === 'narrator' ? 'Radio' : SPEAKER_NAMES[l.who] || 'Radio';
+    el('commsText').textContent = l.text;
+    replay(commsEl, 'comms');
+    if (l.who === 'kavita' || l.who === 'narrator' || l.who === 'alert') sfx.radio();
+    if (l.who === 'sheru') sfx.bark();
+    commsT = 3.4 + l.text.length * 0.025;
+  };
+  const hideComms = (): void => {
+    commsEl.hidden = true;
+    beatQueue = [];
+    beats = [];
+  };
+  /** Fires the beats the drive has reached, and steps through queued lines. */
+  const updateBeats = (dt: number, goal: number): void => {
+    const k = goal > 0 ? world.dist / goal : 0;
+    while (beats.length && beats[0]!.at <= k) {
+      const b = beats.shift()!;
+      if (b.fx) {
+        renderer.stage?.(b.fx);
+        sfx.setPiece(b.fx);
+      }
+      const start = beatQueue.length ? beatQueue[beatQueue.length - 1]!.at + 0.1 : 0;
+      b.lines.forEach((line, i) => beatQueue.push({ line, at: start + i * 0.0001 }));
+    }
+    commsT -= dt;
+    if (commsT <= 0) {
+      const next = beatQueue.shift();
+      if (next) sayLine(next.line);
+      else commsEl.hidden = true;
+    }
   };
   const flash = (text: string, ms = 2200): void => {
     ui.banner.textContent = text;
@@ -505,6 +550,7 @@ function boot(): void {
         e.stopPropagation();
         const cpg = save.campaign;
         if (o.helper) cpg.helpers++;
+        if (o.crew && !cpg.crew.includes(o.crew)) cpg.crew.push(o.crew);
         if (o.kind) cpg.kindness++;
         if (o.fuel) cpg.fuel = Math.max(0.2, Math.min(1, cpg.fuel + o.fuel));
         if (o.scrap) save.scrap = Math.max(0, save.scrap + o.scrap);
@@ -586,10 +632,11 @@ function boot(): void {
     next.classList.remove('is-pick');
     go.disabled = false;
     el('routeTitle').textContent = c ? CAMPS[c].name : 'Get out of Mumbai';
-    el('routeMap').innerHTML = routeMapSvg(c, save.campaign.node);
+    el('routeMap').innerHTML = routeMapSvg(c, save.campaign.node, null, lastRouteNode >= 0 && lastRouteNode < save.campaign.node ? lastRouteNode : undefined);
+    lastRouteNode = save.campaign.node;
     const [num, title] = chapterAt(c, save.campaign.node);
     el('routeChapter').textContent = `Chapter ${num} · ${title}`;
-    el('routeKm').textContent = c ? `${kmLeft()} km to go` : '72 hours';
+    el('routeKm').textContent = c ? `${kmLeft()} km to go · ${hoursLeft()} h left` : '72 hours';
     if (!n) return;
     el('routeNextName').textContent = n.place;
     if (n.kind === 'drive') {
@@ -653,6 +700,15 @@ function boot(): void {
     start();
     tip('drive');
     if (save.campaign.fuel >= 0.6) flash(`${n.place} · ${n.km} km`, 2400);
+    const c = camp();
+    hideComms();
+    commsT = 2.6;
+    if (c) {
+      beats = driveBeats({
+        camp: c, place: n.place, theme: n.theme, time: n.time, crew: save.campaign.crew,
+        radio: chapterAt(c, save.campaign.node)[0] < 5, seed: save.campaign.node * 3 + save.campaign.crew.length,
+      });
+    }
   };
   const startFoot = (n: FootNode): void => {
     if (!foot3d) {
@@ -1255,6 +1311,8 @@ function boot(): void {
       const slowmo = !world.alive && world.endReason === 'wreck' && world.crashT < SLOWMO_TIME;
       world.update(slowmo ? dt * SLOWMO_SCALE : dt);
       const ev = world.events;
+      if (mode === 'story' && state === 'play' && world.alive) updateBeats(dt, world.rules.goal ?? 0);
+      else if (!commsEl.hidden && state !== 'play') hideComms();
       if (ev.laneChange !== 0) sfx.swish();
       if (ev.nearMiss > 0) {
         sfx.ding(ev.nearMiss);
@@ -1319,8 +1377,13 @@ function boot(): void {
     }
   };
 
+  // Dev-only handle for play-testing set pieces from the browser console.
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world };
+  const lightningEl = el('lightning');
   const render = (alpha: number, frameDt: number): void => {
     const running = state === 'play' && world.alive;
+    const bolt = renderer.lightning ?? 0;
+    lightningEl.style.opacity = bolt > 0.01 ? (bolt * 0.55).toFixed(2) : '0';
     music.setMood(
       state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run',
       Math.min(1, renderer.speedFx * 0.85 + Math.min(world.combo, 6) * 0.04),

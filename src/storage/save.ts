@@ -51,12 +51,14 @@ export interface CampaignSave {
   /** Survivors riding along, and kind acts, for the gates and the ending. */
   helpers: number;
   kindness: number;
+  /** Names of the survivors riding along, in the order they joined. */
+  crew: string[];
   /** Endings seen, across playthroughs. */
   endings: string[];
 }
 
 export function newCampaign(endings: string[] = []): CampaignSave {
-  return { started: false, camp: null, node: 0, fuel: 1, helpers: 0, kindness: 0, endings };
+  return { started: false, camp: null, node: 0, fuel: 1, helpers: 0, kindness: 0, crew: [], endings };
 }
 
 export interface StorageLike {
@@ -177,6 +179,7 @@ function parseCampaign(x: unknown): CampaignSave {
     fuel: typeof c.fuel === 'number' && Number.isFinite(c.fuel) ? Math.min(1, Math.max(0, c.fuel)) : 1,
     helpers: Math.min(5, int(c.helpers)),
     kindness: Math.min(10, int(c.kindness)),
+    crew: Array.isArray(c.crew) ? c.crew.filter((e): e is string => typeof e === 'string' && e.length < 40).slice(0, 5) : [],
     endings: [...new Set(endings)],
   };
 }
