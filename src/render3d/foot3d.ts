@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
-import { car, playerVehicleGeo, rajGeo, weaponGeo, zombieGeo } from './props';
+import { car, playerVehicleGeo, weaponGeo, zombieGeo } from './props';
+import { Dog, Figure, LOOKS, SHOULDER_X, SHOULDER_Y, seatFamily } from './rig';
 
 const POPUPS = 6;
 const SHELF_GOODS = ['#d8432f', '#f2c230', '#2e6fb7', '#3f9e5a', '#f07a1a', '#8b3fa8', '#e8e4da', '#c8281f', '#4fb0c6'];
@@ -21,7 +22,20 @@ export class Foot3D {
   private level: THREE.Mesh | null = null;
   private glow: THREE.Mesh | null = null;
   private readonly raj = new THREE.Group();
+  private readonly rajFig: Figure;
   private readonly arm = new THREE.Group();
+  private readonly sheru: Dog;
+  private dogX = 0;
+  private dogY = 0;
+  private dogFace = 0;
+  private dogPhase = 0;
+  private dogStride = 0;
+  private bark = 0;
+  private barkCd = 0;
+  private walkPhase = 0;
+  private stride = 0;
+  /** Called when Sheru barks at a runner, for the sound. */
+  onBark: (() => void) | null = null;
   private readonly armMeshes: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
   private readonly zombieMeshes: THREE.Group[] = [];
   private readonly zombieGeos: THREE.BufferGeometry[] = [];
@@ -58,10 +72,9 @@ export class Foot3D {
     this.moon = moon;
 
     // Raj with his torch.
-    const body = new THREE.Mesh(rajGeo(), this.mat);
-    body.castShadow = true;
-    this.raj.add(body);
-    this.arm.position.set(0.33, 1.38, 0);
+    this.rajFig = new Figure(LOOKS.raj, this.mat, this.glowMat);
+    this.raj.add(this.rajFig.root);
+    this.arm.position.set(SHOULDER_X, SHOULDER_Y, 0);
     this.armMeshes = {
       bat: new THREE.Mesh(weaponGeo('bat'), this.mat),
       machete: new THREE.Mesh(weaponGeo('machete'), this.mat),
@@ -71,8 +84,10 @@ export class Foot3D {
       m.castShadow = true;
       this.arm.add(m);
     }
-    this.raj.add(this.arm);
+    this.rajFig.torso.add(this.arm);
     this.scene.add(this.raj);
+    this.sheru = new Dog(this.mat);
+    this.scene.add(this.sheru.root);
     this.torch = new THREE.SpotLight('#fff1c8', 60, 16, 0.6, 0.55, 1.3);
     this.scene.add(this.torch, this.torch.target);
 
@@ -120,6 +135,8 @@ export class Foot3D {
     const g = new GeoBuilder();
     this.genAt = null;
     if (this.rig) this.rig.visible = false;
+    this.dogX = fw.x - 1;
+    this.dogY = fw.y - 0.6;
     const layout = fw.level.layout;
     const indoor = layout === 'mall' || layout === 'apartment';
     this.buildFloor(b, g, W, D);
@@ -334,16 +351,25 @@ export class Foot3D {
   private parkedRig(_b: GeoBuilder, x: number, z: number): void {
     if (this.rig) {
       this.scene.remove(this.rig);
-      this.rig.geometry.dispose();
+      this.rig.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
     }
-    this.rig = new THREE.Mesh(playerVehicleGeo('rig', this.paint), this.mat);
+    this.rig = new THREE.Group();
+    const body = new THREE.Mesh(playerVehicleGeo('rig', this.paint), this.mat);
+    body.castShadow = true;
+    this.rig.add(body);
+    // Tanvi, Lara and Sheru wait inside; Raj is the one out on foot.
+    const seats = seatFamily(this.rig, this.mat);
+    seats.survivors.forEach((s, i) => (s.visible = i < this.survivors));
+    const driver = this.rig.children[1];
+    if (driver) driver.visible = false;
     this.rig.rotation.y = Math.PI / 2;
     this.rig.position.set(x, 0, z);
-    this.rig.castShadow = true;
     this.scene.add(this.rig);
   }
 
-  private rig: THREE.Mesh | null = null;
+  private rig: THREE.Group | null = null;
+  /** Survivors riding along, shown in the parked SUV. */
+  survivors = 0;
 
   paint: string | undefined;
 
@@ -481,22 +507,35 @@ export class Foot3D {
     const px = ox + fw.prevX + (fw.x - fw.prevX) * alpha;
     const pz = -(fw.prevY + (fw.y - fw.prevY) * alpha);
 
-    // Raj: face the way he walks, bob while walking, swing the weapon.
-    this.raj.position.set(px, fw.moving && fw.alive ? Math.abs(Math.sin(this.time * 11)) * 0.06 : 0, pz);
+    // Raj: face the way he walks, legs and arms in a walk cycle, swing the weapon.
+    const walking = fw.moving && fw.alive;
+    this.stride += ((walking ? 1 : 0) - this.stride) * Math.min(1, dt * 10);
+    this.walkPhase += dt * 9.5 * (0.3 + this.stride * 0.7);
+    this.raj.position.set(px, 0, pz);
     this.raj.rotation.y = Math.atan2(Math.cos(fw.facing), -Math.sin(fw.facing));
     if (!fw.alive) this.raj.rotation.x = Math.max(this.raj.rotation.x - dt * 3, -1.4);
     else this.raj.rotation.x = 0;
     this.armMeshes.bat.visible = weapon === 'bat';
     this.armMeshes.machete.visible = weapon === 'machete';
     this.armMeshes.axe.visible = weapon === 'axe';
-    // Lean into a dodge hop.
-    if (fw.dodgeT > 0 && fw.alive) this.raj.rotation.x = 0.35;
+    const hurtK = Math.max(0, 1 - fw.hp / (fw.maxHp * 0.4));
+    this.rajFig.pose({ phase: this.walkPhase, stride: this.stride, time: this.time, slump: hurtK, lean: fw.dodgeT > 0 ? 0.35 : 0 });
+    // Lean into a dodge hop, legs tucked.
+    if (fw.dodgeT > 0 && fw.alive) {
+      this.rajFig.legL.rotation.x = -0.6;
+      this.rajFig.legR.rotation.x = 0.3;
+    }
     const k = fw.swingK;
-    // Wind up over the shoulder, then sweep across in front.
-    // Idle: weapon held low and forward. Swing: raised, then swept across.
-    if (k > 0) this.arm.rotation.set(-0.5 + Math.sin((1 - k) * Math.PI) * 0.5, 1.4 - (1 - k) * 2.8, 0);
-    else this.arm.rotation.set(0.75 + Math.sin(this.time * 2) * 0.04, 0.25, 0);
+    // Idle: weapon held low and forward. Swing: raised over the shoulder, then swept across,
+    // the body twisting with it and the free arm pulling back.
+    if (k > 0) {
+      const u = 1 - k;
+      this.arm.rotation.set(-0.5 + Math.sin(u * Math.PI) * 0.5, 1.4 - u * 2.8, 0);
+      this.rajFig.torso.rotation.y = 0.5 - u * 1.0;
+      this.rajFig.armL.rotation.set(-0.6, 0, 0.5);
+    } else this.arm.rotation.set(0.75 + Math.sin(this.time * 2) * 0.04 + Math.sin(this.walkPhase) * 0.1 * this.stride, 0.25, 0);
     this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
+    this.drawSheru(dt);
 
     // Torch follows Raj's facing.
     const fx = Math.cos(fw.facing);
@@ -591,6 +630,62 @@ export class Foot3D {
     this.gl.render(this.scene, c);
     this.gl.toneMappingExposure = exposure;
     this.updatePopups(dt);
+  }
+
+  /** Sheru trots after Raj, keeps out of walls, and barks when a runner comes close. */
+  private drawSheru(dt: number): void {
+    const fw = this.world;
+    const ox = -fw.level.width / 2;
+    // Aim for a spot just behind and to the left of Raj.
+    const fx = Math.cos(fw.facing);
+    const fy = Math.sin(fw.facing);
+    const tx = fw.x - fx * 1.1 - fy * 0.7;
+    const ty = fw.y - fy * 1.1 + fx * 0.7;
+    let dx = tx - this.dogX;
+    let dy = ty - this.dogY;
+    const d = Math.hypot(dx, dy);
+    // Too far behind (a wall in the way): catch up by appearing at Raj's heels.
+    if (d > 7) {
+      this.dogX = fw.x - fx * 0.8;
+      this.dogY = fw.y - fy * 0.8;
+      dx = dy = 0;
+    }
+    const want = d > 0.6 && fw.alive ? Math.min(6.5, d * 3) : 0;
+    let moved = 0;
+    if (want > 0) {
+      const sx = (dx / d) * want * dt;
+      const sy = (dy / d) * want * dt;
+      if (!fw.blocked(this.dogX + sx, this.dogY, 0.25)) this.dogX += sx;
+      if (!fw.blocked(this.dogX, this.dogY + sy, 0.25)) this.dogY += sy;
+      moved = want;
+      this.dogFace = Math.atan2(dx, -dy);
+    } else this.dogFace = Math.atan2(Math.cos(fw.facing), -Math.sin(fw.facing));
+    // Bark at the nearest runner, or anything about to lunge.
+    this.barkCd = Math.max(0, this.barkCd - dt);
+    this.bark = Math.max(0, this.bark - dt);
+    let threat: { x: number; y: number } | null = null;
+    for (const z of fw.zombies) {
+      if (!z.active || z.down > 0) continue;
+      const near = Math.hypot(z.x - fw.x, z.y - fw.y);
+      if ((z.type === 'runner' && near < 8) || z.lunge > 0) threat = z;
+    }
+    if (threat) {
+      this.dogFace = Math.atan2(threat.x - this.dogX, -(threat.y - this.dogY));
+      if (this.barkCd <= 0) {
+        this.bark = 0.5;
+        this.barkCd = 2.2;
+        this.onBark?.();
+      }
+    }
+    const stride = Math.min(1, moved / 4);
+    this.dogStride += (stride - this.dogStride) * Math.min(1, dt * 8);
+    this.dogPhase += dt * 14 * (0.2 + this.dogStride);
+    const dog = this.sheru.root;
+    dog.position.set(ox + this.dogX, 0, -this.dogY);
+    let a = this.dogFace - dog.rotation.y;
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    dog.rotation.y += a * Math.min(1, dt * 10);
+    this.sheru.pose(this.dogPhase, this.dogStride, this.time, this.bark, threat ? 0.2 : 1);
   }
 
   private updatePopups(dt: number): void {

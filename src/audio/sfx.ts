@@ -111,6 +111,16 @@ export class Sfx {
     });
   }
 
+  /** Sheru: two short woofs that drop in pitch. */
+  bark(): void {
+    this.play((c, t, out) => {
+      for (const at of [0, 0.17]) {
+        this.tone(c, t + at, out, 'sawtooth', 520, 240, 0.09, 0.16);
+        this.noiseBurst(c, t + at, out, 0.06, 900, 0.1);
+      }
+    });
+  }
+
   swish(): void {
     this.play((c, t, out) => this.noiseBurst(c, t, out, 0.09, 2400, 0.12));
   }
