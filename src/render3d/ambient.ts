@@ -4,6 +4,24 @@ const LEAVES = 36;
 const BIRDS = 7;
 const DOGS = 3;
 const PIGEONS = 6;
+const PUFFS = 28;
+
+/** A soft round puff for smoke and steam. */
+function puffTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,0.8)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.3)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+/** Smoke from roadside food stalls, steam from New York manholes, or neither. */
+export type SteamKind = 'stall' | 'manhole' | 'none';
 
 /** A stray dog: body, head, tail and four legs, in a sandy coat. */
 function strayDog(coat: string): { g: THREE.Group; legs: THREE.Mesh[]; tail: THREE.Mesh; head: THREE.Mesh } {
@@ -59,7 +77,19 @@ export class Ambient {
   private strays = true;
   private pigeonsOn = true;
 
+  private readonly puffs: Array<{ s: THREE.Sprite; life: number; max: number; vx: number; vy: number }> = [];
+  private readonly vents: Array<{ x: number; z: number; t: number }> = [{ x: 0, z: 1e9, t: 0 }, { x: 0, z: 1e9, t: 0 }];
+  private steam: SteamKind = 'none';
+  private puffNext = 0;
+
   constructor(scene: THREE.Scene) {
+    const puffTex = puffTexture();
+    for (let i = 0; i < PUFFS; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0 }));
+      s.visible = false;
+      scene.add(s);
+      this.puffs.push({ s, life: 0, max: 1, vx: 0, vy: 0 });
+    }
     const leafGeo = new THREE.PlaneGeometry(0.22, 0.14);
     const leafMats = ['#4f8f3a', '#7aa63a', '#c79a2e', '#a8622a'].map(
       (c) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }),
@@ -129,6 +159,56 @@ export class Ambient {
     this.pigeonsOn = pigeons;
     for (const d of this.dogs) d.g.visible = false;
     for (const p of this.pigeons) p.g.visible = false;
+  }
+
+  /** Which kind of smoke or steam rises along this map's streets. */
+  setSteam(kind: SteamKind): void {
+    this.steam = kind;
+    for (const v of this.vents) v.z = 1e9;
+    for (const p of this.puffs) p.s.visible = false;
+    const col = kind === 'manhole' ? '#eef2f6' : '#cfc8bc';
+    for (const p of this.puffs) (p.s.material as THREE.SpriteMaterial).color.set(col);
+  }
+
+  private updateSteam(dt: number, cx: number, cz: number, roadHalf: number): void {
+    if (this.steam === 'none') return;
+    const manhole = this.steam === 'manhole';
+    for (const v of this.vents) {
+      if (v.z > cz + 14) {
+        // A new stall or manhole somewhere up the road.
+        const side = Math.random() < 0.5 ? -1 : 1;
+        v.x = manhole ? cx + (Math.random() - 0.5) * roadHalf * 1.4 : cx + side * (roadHalf + 1.7);
+        v.z = cz - 4 - Math.random() * 18;
+        v.t = 0;
+      }
+    }
+    this.puffNext -= dt;
+    if (this.puffNext <= 0) {
+      this.puffNext = manhole ? 0.09 : 0.14;
+      const v = this.vents[Math.floor(Math.random() * this.vents.length)]!;
+      const p = this.puffs.find((q) => !q.s.visible);
+      if (p && v.z < 1e8) {
+        p.s.visible = true;
+        p.life = 0;
+        p.max = manhole ? 1.6 : 2.2;
+        p.vx = (Math.random() - 0.5) * 0.4 + 0.25;
+        p.vy = manhole ? 1.6 + Math.random() * 0.6 : 0.8 + Math.random() * 0.4;
+        p.s.position.set(v.x + (Math.random() - 0.5) * 0.3, manhole ? 0.15 : 1.1, v.z + (Math.random() - 0.5) * 0.3);
+      }
+    }
+    for (const p of this.puffs) {
+      if (!p.s.visible) continue;
+      p.life += dt;
+      const t = p.life / p.max;
+      if (t >= 1) {
+        p.s.visible = false;
+        continue;
+      }
+      p.s.position.x += p.vx * dt;
+      p.s.position.y += p.vy * dt * (1 - t * 0.5);
+      p.s.scale.setScalar((manhole ? 0.7 : 0.6) + t * (manhole ? 2.2 : 1.8));
+      (p.s.material as THREE.SpriteMaterial).opacity = Math.sin(t * Math.PI) * (manhole ? 0.26 : 0.32);
+    }
   }
 
   private updateStreet(dt: number, cz: number, roadHalf: number): void {
@@ -211,6 +291,7 @@ export class Ambient {
   update(dt: number, cx: number, cz: number, roadHalf: number): void {
     this.time += dt;
     this.updateStreet(dt, cz, roadHalf);
+    this.updateSteam(dt, cx, cz, roadHalf);
     const wind = 0.9 + 0.5 * Math.sin(this.time * 0.35);
     for (let i = 0; i < this.leafCount; i++) {
       const m = this.leaves[i]!;

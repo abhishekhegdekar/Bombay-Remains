@@ -90,6 +90,8 @@ function boot(): void {
     btnSettingsDone: el('btnSettingsDone'),
     btnVibe: el('btnVibe'),
     btnBlood: el('btnBlood'),
+    btnTilt: el('btnTilt'),
+    tiltNote: el('tiltNote'),
     btnGfxHigh: el('btnGfxHigh'),
     btnGfxLow: el('btnGfxLow'),
     btnQuit: el('btnQuit'),
@@ -214,6 +216,7 @@ function boot(): void {
     toggle(ui.btnMute, !sfx.muted);
     toggle(ui.btnVibe, save.settings.vibration);
     toggle(ui.btnBlood, save.settings.blood);
+    toggle(ui.btnTilt, save.settings.tilt);
     ui.btnGfxHigh.setAttribute('aria-pressed', String(save.settings.graphics === 'high'));
     ui.btnGfxLow.setAttribute('aria-pressed', String(save.settings.graphics === 'low'));
     for (const [input, v] of [[ui.volMusic, save.settings.musicVol], [ui.volSfx, save.settings.sfxVol]] as const) {
@@ -1394,6 +1397,18 @@ function boot(): void {
     applyBlood();
     renderSettings();
   });
+  ui.btnTilt.addEventListener('click', () => {
+    const want = !save.settings.tilt;
+    // iPhone asks for motion permission, and only from a tap.
+    void input.setTilt(want).then((ok) => {
+      save.settings.tilt = want && ok;
+      ui.tiltNote.hidden = ok || !want;
+      ui.tiltNote.textContent = 'Tilt is not available here (no motion sensor, or access was not allowed)';
+      store.save(save);
+      renderSettings();
+    });
+  });
+  if (save.settings.tilt) void input.setTilt(true);
   ui.btnVibe.addEventListener('click', () => {
     save.settings.vibration = !save.settings.vibration;
     store.save(save);
@@ -1890,7 +1905,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)) };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)) };
   const lightningEl = el('lightning');
   const render = (alpha: number, frameDt: number): void => {
     const running = state === 'play' && world.alive;

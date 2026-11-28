@@ -6,7 +6,7 @@ import type { GraphicsQuality } from '../storage/save';
 import type { GameRenderer, ViewMode } from '../render/types';
 import { MAPS, type MapDef } from '../data/maps';
 import { ObstacleKind } from '../data/obstacles';
-import { buildBlock, CHUNK_M, poolTexture, roadTexture, type BlockGeometry } from './city';
+import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
 import { buildAuto, type PotholeShape } from './models';
 import { buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
 import { VEHICLES, type VehicleId } from '../data/vehicles';
@@ -73,7 +73,7 @@ export class Renderer3D implements GameRenderer {
   private readonly ground: THREE.Mesh;
   private readonly chunks: Chunk[] = [];
   private blockGeos: BlockGeometry[] = [];
-  private roadMats: THREE.MeshLambertMaterial[] = [];
+  private roadMats: Array<THREE.MeshLambertMaterial | THREE.MeshPhongMaterial> = [];
   private readonly roadGeo: THREE.PlaneGeometry;
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly poolMat: THREE.MeshBasicMaterial;
@@ -134,6 +134,9 @@ export class Renderer3D implements GameRenderer {
   private h = 1;
   private dpr = 1;
   private quality: GraphicsQuality;
+  private readonly coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  private camX = 0;
+  private camRoll = 0;
   private time = 0;
   private shake = 0;
   private crashDir = 1;
@@ -145,7 +148,7 @@ export class Renderer3D implements GameRenderer {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'high-performance' });
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.05;
-    this.gl.shadowMap.type = THREE.PCFShadowMap;
+    this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     world.viewAhead = VIEW_AHEAD;
 
     this.scene.fog = new THREE.Fog('#000000', 40, 110);
@@ -518,6 +521,7 @@ export class Renderer3D implements GameRenderer {
     }
     for (const m of this.roadMats) {
       m.map?.dispose();
+      if (m instanceof THREE.MeshPhongMaterial) m.specularMap?.dispose();
       m.dispose();
     }
     for (const list of this.obstacleGeos) for (const g of list ?? []) g.dispose();
@@ -528,11 +532,20 @@ export class Renderer3D implements GameRenderer {
     this.obstacleGeos = buildObstacleGeos(this.roadW);
     const aniso = this.gl.capabilities.getMaxAnisotropy();
     const wet = map.weather === 'rain' ? '#a3a9b8' : map.weather === 'drizzle' ? '#c4c6cc' : map.weather === 'snow' ? '#d6d9e0' : '#ffffff';
+    const rainy = map.weather === 'rain' || map.weather === 'drizzle';
     for (let i = 0; i < 4; i++) {
-      const tex = new THREE.CanvasTexture(roadTexture(this.world.laneCount, this.roadW, i === 3, 50 + i, map.style.busLane));
+      const puddles: Puddle[] | undefined = rainy ? [] : undefined;
+      const canvas = roadTexture(this.world.laneCount, this.roadW, i === 3, 50 + i, map.style.busLane, puddles);
+      const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = Math.min(8, aniso);
-      this.roadMats.push(new THREE.MeshLambertMaterial({ map: tex, color: wet }));
+      if (puddles) {
+        // Wet tar catches the headlights and street lamps; puddles catch them most.
+        const shine = new THREE.CanvasTexture(roadShine(canvas.width, canvas.height, puddles));
+        this.roadMats.push(new THREE.MeshPhongMaterial({ map: tex, color: wet, specular: map.weather === 'rain' ? '#8a93a8' : '#5c6270', shininess: 70, specularMap: shine }));
+      } else {
+        this.roadMats.push(new THREE.MeshLambertMaterial({ map: tex, color: wet }));
+      }
     }
     this.roadGeo.dispose();
     const roadGeo = new THREE.PlaneGeometry(this.roadW, CHUNK_M);
@@ -569,6 +582,7 @@ export class Renderer3D implements GameRenderer {
     this.ambient.configure(L.night, map.weather === 'rain');
     // Strays on Indian streets (and on the Story roads); pigeons unless it pours.
     this.ambient.setStreetLife(!['newyork', 'london'].includes(map.id), map.weather !== 'rain');
+    this.ambient.setSteam(map.id === 'newyork' ? 'manhole' : map.id === 'london' ? 'none' : 'stall');
     this.rainCount = map.weather === 'rain' ? RAIN_MAX : map.weather === 'drizzle' ? 260 : 0;
     this.baseRain = this.rainCount;
     this.rain.visible = this.rainCount > 0;
@@ -672,7 +686,9 @@ export class Renderer3D implements GameRenderer {
     const shadows = q === 'high';
     this.gl.shadowMap.enabled = shadows;
     this.sun.castShadow = shadows;
-    this.sun.shadow.mapSize.set(1024, 1024);
+    // Sharper shadows where there is power to spare; phones keep the lighter map.
+    this.sun.shadow.mapSize.set(this.coarse ? 1024 : 2048, this.coarse ? 1024 : 2048);
+    this.sun.shadow.radius = 3;
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
     this.scene.traverse((o) => {
@@ -686,7 +702,7 @@ export class Renderer3D implements GameRenderer {
     this.w = Math.max(1, wCss);
     this.h = Math.max(1, hCss);
     this.dpr = devicePixelRatio || 1;
-    this.gl.setPixelRatio(Math.min(this.dpr, this.quality === 'high' ? 1.75 : 1));
+    this.gl.setPixelRatio(Math.min(this.dpr, this.quality === 'high' ? (this.coarse ? 1.75 : 2) : 1));
     this.gl.setSize(this.w, this.h, false);
     this.camera.aspect = this.w / this.h;
     this.camera.updateProjectionMatrix();
@@ -841,7 +857,7 @@ export class Renderer3D implements GameRenderer {
       this.headlight.position.set(px - Math.sin(yaw) * 1.4, 1.0, -cam - 1.4);
       this.headlight.target.position.set(px - Math.sin(yaw) * 14, 0, -cam - 14);
     }
-    this.placeCamera(cam, px, mode);
+    this.placeCamera(cam, px, mode, frameDt);
     this.updateRain(frameDt, px, -cam - 10);
     this.ambient.update(frameDt, 0, -cam - 10, this.roadW / 2);
     this.placeSun(px, cam);
@@ -937,7 +953,7 @@ export class Renderer3D implements GameRenderer {
     }
   }
 
-  private placeCamera(cam: number, px: number, mode: ViewMode): void {
+  private placeCamera(cam: number, px: number, mode: ViewMode, dt = 1 / 60): void {
     const c = this.camera;
     if (mode === 'garage') {
       // Slow orbit close around the vehicle, framed in the top half of the screen (the cards sit below).
@@ -968,7 +984,15 @@ export class Renderer3D implements GameRenderer {
     let dist = needW / 2 / (halfH * c.aspect);
     const wide = c.aspect > 1;
     dist = Math.max(menu ? 22 : wide ? 24 : 19, Math.min(menu ? 40 : 44, dist));
-    const lookX = menu ? 0 : px * 0.3;
+    // The camera follows lane changes a beat behind, and leans into them a touch.
+    const wantX = menu ? 0 : px * 0.3;
+    const ck = Math.min(1, dt * 7);
+    const prevX = this.camX;
+    this.camX += (wantX - this.camX) * ck;
+    if (Math.abs(this.camX - wantX) > 6) this.camX = wantX;
+    const rollWant = menu ? 0 : Math.max(-0.03, Math.min(0.03, ((this.camX - prevX) / Math.max(dt, 1e-3)) * -0.004));
+    this.camRoll += (rollWant - this.camRoll) * ck;
+    const lookX = this.camX;
     const lookZ = -cam - (menu ? 16 : wide ? 4 : 7);
     c.position.set(lookX + Math.sin(yaw) * Math.cos(elev) * dist, Math.sin(elev) * dist, lookZ + Math.cos(yaw) * Math.cos(elev) * dist);
     if (this.shake > 0) {
@@ -976,6 +1000,7 @@ export class Renderer3D implements GameRenderer {
       c.position.y += (Math.random() - 0.5) * this.shake * 0.03;
     }
     c.lookAt(lookX, 0, lookZ);
+    c.rotateZ(this.camRoll);
     const fog = this.scene.fog as THREE.Fog;
     const f = this.map.fog;
     // Set-piece fog pulls in close around the SUV.

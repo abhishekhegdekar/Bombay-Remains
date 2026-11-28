@@ -1,5 +1,5 @@
 // Offline support: cache the game shell on install, then serve from cache and refresh in the background.
-const CACHE = 'pothole-dash-v1.2.0';
+const CACHE = 'pothole-dash-v1.3.0';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
