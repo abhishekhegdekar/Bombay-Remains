@@ -121,6 +121,18 @@ export const SPEAKER_NAMES: Record<Speaker, string> = {
   survivor: '',
 };
 
+/** Each speaker's colour, for the name tag in the dialogue box. */
+export const SPEAKER_COLOUR: Record<Speaker, string> = {
+  narrator: '#6a4a1a',
+  raj: '#24497a',
+  tanvi: '#c0501f',
+  lara: '#b0241c',
+  kavita: '#2f6a3a',
+  alert: '#a01818',
+  sheru: '#8a5a2a',
+  survivor: '#6a347a',
+};
+
 /** Deterministic pseudo-random numbers for the art. */
 function rand(seed: number): () => number {
   let s = seed;

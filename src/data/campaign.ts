@@ -17,6 +17,11 @@ export interface Line {
   text: string;
   /** Name shown for a survivor. */
   name?: string;
+  /** How the line feels: drives the camera, the face and the sting. Read from the words when unset. */
+  mood?: 'calm' | 'tense' | 'sad' | 'warm';
+  /** Plays only if this story flag is set, or only if it is not. */
+  if?: string;
+  unless?: string;
 }
 
 export interface ChoiceOption {
@@ -32,6 +37,10 @@ export interface ChoiceOption {
   scrap?: number;
   /** Counts as a kindness for the ending. */
   kind?: boolean;
+  /** A story flag remembered for later scenes and the ending. */
+  flag?: string;
+  /** The short-cut fork: which road the next drive takes. */
+  road?: 'short' | 'safe';
 }
 
 export interface Scene {
@@ -262,7 +271,15 @@ const silence = (place: string, at: Place): CampaignNode => ({
       { who: 'tanvi', text: 'Nothing since this morning. Not even the recorded message.' },
       { who: 'lara', text: 'Is the camp still there?' },
       { who: 'raj', text: 'It is. It has to be. We drive through the night.' },
+      { who: 'tanvi', text: 'Past the next town the highway splits. The old state road cuts an hour off, but nobody has driven it since the sirens.', mood: 'tense' },
     ],
+    choice: {
+      prompt: 'Which road through the night?',
+      options: [
+        { label: 'Take the short cut', road: 'short', flag: 'shortcut', reply: [{ who: 'raj', text: 'An hour is an hour. Hold on to something.', mood: 'tense' }] },
+        { label: 'Stay on the highway', road: 'safe', flag: 'highway', reply: [{ who: 'tanvi', text: 'Slow and sure. Lara, try to sleep.', mood: 'calm' }] },
+      ],
+    },
   },
 });
 
@@ -323,9 +340,9 @@ const dhaba = (place: string, at: Place): CampaignNode => ({
     choice: {
       prompt: 'What about the diesel?',
       options: [
-        { label: 'Fill the tank from the drum', fuel: 0.3, reply: [{ who: 'tanvi', text: 'Full enough to reach the next town.' }] },
+        { label: 'Fill the tank from the drum', fuel: 0.3, flag: 'diesel', reply: [{ who: 'tanvi', text: 'Full enough to reach the next town.' }] },
         {
-          label: 'Leave it for the next family', kind: true,
+          label: 'Leave it for the next family', kind: true, flag: 'note',
           reply: [{ who: 'lara', text: 'I wrote them a note: "Head for the camp. Good luck. Lara and Sheru."' }],
         },
       ],
@@ -341,6 +358,11 @@ const lastNight = (place: string, at: Place): CampaignNode => ({
       { who: 'narrator', text: `Past ${place}, deep in the night. Lara is asleep with her head on Sheru.` },
       { who: 'tanvi', text: 'Raj, you have not slept in two days.' },
       { who: 'raj', text: 'After the gate. I will sleep for a week after the gate.' },
+      { who: 'tanvi', text: 'That short cut took the paint off both sides, Raj.', if: 'shortcut' },
+      { who: 'raj', text: 'And bought us an hour. We will need it.', if: 'shortcut' },
+      { who: 'tanvi', text: 'The long way was the right way. Look how many of them are out tonight.', if: 'highway' },
+      { who: 'narrator', text: 'A car flashes its lights behind them, twice, then overtakes. Taped inside its windscreen is a sheet of paper in a child’s handwriting. Lara wakes up and presses her face to the glass.', if: 'note' },
+      { who: 'lara', text: 'Papa, that is my note! They found the diesel!', if: 'note', mood: 'warm' },
       { who: 'sheru', text: 'Grrr… WOOF! WOOF!' },
       { who: 'tanvi', text: 'Headlights off the road… no. Those are eyes. A whole crowd of them. Drive!' },
     ],
@@ -596,6 +618,7 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
         ...(crew.length
           ? [{ who: 'narrator' as const, text: `${names(crew)} ${crew.length > 1 ? 'get bunks in the same tent' : 'gets a bunk near the gate'}. By morning, ${crew[0]} is already helping in the camp kitchen.` }]
           : []),
+        { who: 'narrator', text: 'Before noon, a dusty car pulls up at the gate. The family inside still has Lara’s note on the windscreen.', if: 'note' },
         { who: 'narrator', text: 'Three weeks later, a battered SUV rolls out of the camp at dawn, heading back down the road. Raj is driving. Tanvi has the map. Sheru has the window.' },
       ],
     };
@@ -614,6 +637,7 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
           : 'That night Raj sits by the fence, looking at the dark road. He thinks of every car he did not stop for.',
       },
       ...(crew.length ? [{ who: 'narrator' as const, text: `An hour later the doctors let ${names(crew)} in by the side gate. Raj keeps the radio on, every night, for the ones still out there.` }] : []),
+      { who: 'narrator', text: 'Before noon, a dusty car pulls up at the gate. The family inside still has Lara’s note on the windscreen.', if: 'note' },
       { who: 'narrator', text: 'A month later, Lara pins a drawing to the camp wall: the city, the ghats, the long road, and a small dog in the back seat.' },
     ],
   };

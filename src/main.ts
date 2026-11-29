@@ -7,7 +7,7 @@ import {
   CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, scaleLevel, isCampId, kmDone, legMetres, routeKm, CHECKPOINT_MIN,
   type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene,
 } from './data/campaign';
-import { SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
+import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
 import { routeMapSvg } from './ui/routeMap';
 import { defaultSave, newCampaign, type CampaignSave } from './storage/save';
 import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
@@ -24,6 +24,8 @@ import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
+import { StoryStage } from './render3d/stage';
+import { forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
 import type { GameRenderer } from './render/types';
 import { exportSave, importSave, SaveStore } from './storage/save';
 import { setLang, t, translatePage } from './i18n';
@@ -197,6 +199,7 @@ function boot(): void {
   if (foot3d) foot3d.onBark = () => sfx.bark();
   /** The 3D cut scenes: the opening over the city, the arrival at the camp, and the gates opening. */
   const cine = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
+  const stage = renderer instanceof Renderer3D ? new StoryStage(renderer.webgl) : null;
   const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'));
   const input = new Input(el<HTMLCanvasElement>('game'));
   input.bindPedal(el('pedalGas'), 'gas');
@@ -256,6 +259,7 @@ function boot(): void {
     renderer.resize(app.clientWidth, app.clientHeight, window.devicePixelRatio);
     foot3d?.resize(app.clientWidth, app.clientHeight);
     cine?.resize(app.clientWidth, app.clientHeight);
+    stage?.resize(app.clientWidth, app.clientHeight);
   };
   resize();
   window.addEventListener('resize', resize);
@@ -691,6 +695,7 @@ function boot(): void {
   const nodes = (): CampaignNode[] => campaignNodes(camp());
   const node = (): CampaignNode | undefined => nodes()[save.campaign.node];
   /** Hours left on the 72-hour clock, from what has been done so far. */
+  const hoursLeftAt = (index: number): number => Math.max(3, Math.round(72 - hoursUsed(campaignNodes(camp()).slice(0, index) as Array<{ kind: string; km?: number }>)));
   const hoursLeft = (): number => Math.max(3, Math.round(72 - hoursUsed(campaignNodes(camp()).slice(0, save.campaign.node) as Array<{ kind: string; km?: number }>)));
   let lastRouteNode = -1;
   /** The first node of the chapter the story is in now. */
@@ -705,7 +710,7 @@ function boot(): void {
     const c = camp();
     if (!c) return 0;
     const n = node();
-    const done = kmDone(c, save.campaign.node) + (n?.kind === 'drive' && state !== 'menu' ? Math.min(1, (world.dist + driveOffset) / legMetres(n.km)) * n.km : 0);
+    const done = kmDone(c, save.campaign.node) + (n?.kind === 'drive' && state !== 'menu' ? Math.min(1, (world.dist + driveOffset) / driveMetres(n)) * n.km : 0);
     return Math.max(0, Math.round(routeKm(c) - done));
   };
   // Lines and set pieces during a Story drive.
@@ -812,6 +817,8 @@ function boot(): void {
   }
 
   /** Puts a campaign drive's road behind the menus, so the scene and the map sit on it. */
+  /** Game metres for a drive, after the short-cut fork. */
+  const driveMetres = (n: DriveNode): number => forkMetres(legMetres(n.km), save.campaign.road);
   const showRoad = (n: DriveNode | null): void => {
     const next = n ? legRoad(n.theme, n.time, n.danger, n.place) : STORY_ROAD;
     if (mode !== 'story') setMode('story');
@@ -830,29 +837,93 @@ function boot(): void {
     return null;
   };
 
-  // Scene player: one line at a time, tap to go on; choices at the end.
+  // Scene player: one line at a time, typed out; a tap finishes the line, the next tap goes on.
+  // With High graphics and the SUV on the road, the scene is staged in 3D behind the dialogue.
   const sc = {
-    bg: el('sceneBg'), chapter: el('sceneChapter'), chNum: el('sceneChNum'), chTitle: el('sceneChTitle'), place: el('scenePlace'),
+    root: el('scene'), bg: el('sceneBg'), chapter: el('sceneChapter'), chNum: el('sceneChNum'), chTitle: el('sceneChTitle'), place: el('scenePlace'),
     panel: el('scenePanel'), portrait: el('scenePortrait'), who: el('sceneWho'), line: el('sceneLine'), choices: el('sceneChoices'), tap: el('sceneTap'),
+    log: el('sceneLog'), logList: el('sceneLogList'),
   };
   let sceneLines: Line[] = [];
   let sceneI = 0;
   let sceneChoice: Scene['choice'] | undefined;
   let sceneDone: (() => void) | null = null;
   let sceneLock = 0;
+  let staged = false;
+  let lastShot: Shot | null = null;
+  /** The line being typed: its text and when typing started. */
+  let typing: { text: string; at: number } | null = null;
+  /** Lines already shown, for the log. */
+  const sceneLog: Array<{ who: string; text: string }> = [];
+  const typeTick = (): void => {
+    if (!typing) return;
+    const n = typedChars(typing.text, (performance.now() - typing.at) / 1000);
+    sc.line.textContent = typing.text.slice(0, n);
+    if (n >= typing.text.length) {
+      typing = null;
+      return;
+    }
+    requestAnimationFrame(typeTick);
+  };
+  const finishTyping = (): void => {
+    if (!typing) return;
+    sc.line.textContent = typing.text;
+    typing = null;
+  };
   const showLine = (l: Line): void => {
     const narr = l.who === 'narrator';
+    const mood = moodOf(l);
     sc.panel.classList.toggle('is-narrator', narr);
     sc.panel.classList.toggle('is-radio', l.who === 'kavita' || l.who === 'alert');
+    sc.panel.dataset.mood = mood;
+    sc.panel.style.setProperty('--who', SPEAKER_COLOUR[l.who]);
     sc.portrait.innerHTML = narr ? '' : portrait(l.who, l.name);
     sc.portrait.hidden = narr;
-    sc.who.textContent = l.who === 'survivor' ? l.name ?? '' : SPEAKER_NAMES[l.who];
-    sc.line.textContent = l.text;
+    const name = l.who === 'survivor' ? l.name ?? '' : SPEAKER_NAMES[l.who];
+    sc.who.textContent = name;
+    sceneLog.push({ who: name, text: l.text });
+    if (sceneLog.length > 60) sceneLog.shift();
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      sc.line.textContent = l.text;
+      typing = null;
+    } else {
+      sc.line.textContent = '';
+      typing = { text: l.text, at: performance.now() };
+      requestAnimationFrame(typeTick);
+    }
     replay(sc.panel, 'is-in');
-    sceneLock = performance.now() + 250;
+    sceneLock = performance.now() + 180;
+    if (staged && stage) {
+      const shot = pickShot(sceneI, l.who, mood, lastShot);
+      lastShot = shot;
+      stage.speak(l.who, mood, shot);
+    }
+  };
+  /** The last drive before this stop, for the light of a staged scene. */
+  const lastDriveTime = (): DriveNode['time'] | null => {
+    const list = nodes();
+    for (let i = Math.min(save.campaign.node, list.length) - 1; i >= 0; i--) if (list[i]!.kind === 'drive') return (list[i] as DriveNode).time;
+    return null;
   };
   const playScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
-    sc.bg.innerHTML = sceneArt(scene.bg);
+    const flags = save.campaign.flags;
+    const c = camp();
+    staged = !!stage && save.settings.graphics === 'high' && c !== null && scene.bg !== 'building';
+    sc.root.classList.toggle('is-staged', staged);
+    sc.bg.className = `scene-bg live-${scene.bg}`;
+    if (staged && stage) {
+      sc.bg.innerHTML = '';
+      const list = nodes();
+      const before = list.slice(0, save.campaign.node + 1);
+      const dog = before.some((n) => n.kind === 'scene' && n.scene.lines.some((l) => l.who === 'sheru'));
+      const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
+      stage.resize(app.clientWidth, app.clientHeight);
+      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, paint: paintColour(save.paint) });
+    } else {
+      sc.bg.innerHTML = sceneArt(scene.bg);
+    }
+    lastShot = null;
     sc.chapter.hidden = !chapter;
     if (chapter) {
       sc.chNum.textContent = `Chapter ${chapter[0]}`;
@@ -862,17 +933,24 @@ function boot(): void {
     sc.place.textContent = place;
     sc.choices.hidden = true;
     sc.tap.hidden = false;
-    sceneLines = scene.lines;
+    sc.log.hidden = true;
+    sceneLines = visibleLines(scene.lines, flags);
     sceneChoice = scene.choice;
     sceneI = 0;
     sceneDone = done;
     state = 'menu';
-    show(el('scene'));
+    show(sc.root);
     showLine(sceneLines[0]!);
   };
   const endScene = (): void => {
     const done = sceneDone;
     sceneDone = null;
+    typing = null;
+    if (staged) {
+      stage?.dispose();
+      staged = false;
+      sc.root.classList.remove('is-staged');
+    }
     done?.();
   };
   const showChoices = (): void => {
@@ -899,11 +977,13 @@ function boot(): void {
         if (o.kind) cpg.kindness++;
         if (o.fuel) cpg.fuel = Math.max(0.2, Math.min(1, cpg.fuel + o.fuel));
         if (o.scrap) save.scrap = Math.max(0, save.scrap + o.scrap);
+        if (o.flag && !cpg.flags.includes(o.flag)) cpg.flags.push(o.flag);
+        if (o.road) cpg.road = o.road;
         store.save(save);
         sfx.ding(2);
         sc.choices.hidden = true;
         sc.tap.hidden = false;
-        sceneLines = o.reply;
+        sceneLines = visibleLines(o.reply, cpg.flags);
         sceneI = 0;
         showLine(sceneLines[0]!);
       });
@@ -912,22 +992,50 @@ function boot(): void {
     sc.choices.hidden = false;
   };
   const nextLine = (): void => {
-    if (!sc.choices.hidden || performance.now() < sceneLock) return;
+    if (!sc.choices.hidden || !sc.log.hidden || performance.now() < sceneLock) return;
+    if (typing) {
+      finishTyping();
+      return;
+    }
     sfx.swish();
     sceneI++;
     if (sceneI < sceneLines.length) showLine(sceneLines[sceneI]!);
     else if (sceneChoice) showChoices();
     else endScene();
   };
-  el('scene').addEventListener('click', nextLine);
+  sc.root.addEventListener('click', nextLine);
   el('btnSceneSkip').addEventListener('click', (e) => {
     e.stopPropagation();
     if (!sc.choices.hidden) return;
+    sc.log.hidden = true;
     if (sceneChoice) {
       sceneI = sceneLines.length - 1;
       showLine(sceneLines[sceneI]!);
+      finishTyping();
       showChoices();
     } else endScene();
+  });
+  // The log: every line said so far, newest at the bottom.
+  el('btnSceneLog').addEventListener('click', (e) => {
+    e.stopPropagation();
+    finishTyping();
+    sc.logList.textContent = '';
+    for (const r of sceneLog) {
+      const li = document.createElement('li');
+      if (r.who) {
+        const b = document.createElement('b');
+        b.textContent = `${r.who}: `;
+        li.appendChild(b);
+      }
+      li.appendChild(document.createTextNode(r.text));
+      sc.logList.appendChild(li);
+    }
+    sc.log.hidden = false;
+    sc.logList.scrollTop = sc.logList.scrollHeight;
+  });
+  sc.log.addEventListener('click', (e) => {
+    e.stopPropagation();
+    sc.log.hidden = true;
   });
 
   // Route map: pick a camp, or see the road so far and the next stop.
@@ -977,11 +1085,30 @@ function boot(): void {
     next.classList.remove('is-pick');
     go.disabled = false;
     el('routeTitle').textContent = c ? CAMPS[c].name : 'Get out of Mumbai';
-    el('routeMap').innerHTML = routeMapSvg(c, save.campaign.node, null, lastRouteNode >= 0 && lastRouteNode < save.campaign.node ? lastRouteNode : undefined);
+    const from = lastRouteNode >= 0 && lastRouteNode < save.campaign.node ? lastRouteNode : undefined;
+    el('routeMap').innerHTML = routeMapSvg(c, save.campaign.node, null, from);
     lastRouteNode = save.campaign.node;
     const [num, title] = chapterAt(c, save.campaign.node);
     el('routeChapter').textContent = `Chapter ${num} · ${title}`;
     el('routeKm').textContent = c ? `${kmLeft()} km to go · ${hoursLeft()} h left` : '72 hours';
+    if (c && from !== undefined) {
+      // Map interlude: while the SUV slides along the road, the clock and the distance count down.
+      const h0 = hoursLeftAt(from);
+      const h1 = hoursLeft();
+      const k0 = routeKm(c) - kmDone(c, from);
+      const k1 = kmLeft();
+      const t0 = performance.now();
+      const kmEl = el('routeKm');
+      kmEl.classList.add('is-ticking');
+      const tick = (): void => {
+        const q = Math.min(1, (performance.now() - t0) / 1800);
+        const e = q * q * (3 - 2 * q);
+        kmEl.textContent = `${Math.round(k0 + (k1 - k0) * e)} km to go · ${Math.round(h0 + (h1 - h0) * e)} h left`;
+        if (q < 1) requestAnimationFrame(tick);
+        else kmEl.classList.remove('is-ticking');
+      };
+      requestAnimationFrame(tick);
+    }
     if (!n) return;
     el('routeNextName').textContent = n.place;
     if (n.kind === 'drive') {
@@ -1033,7 +1160,9 @@ function boot(): void {
   /** Halfway checkpoint on long drives: metres already behind us after a retry, and the save point. */
   let driveOffset = 0;
   let checkpoint: { at: number; fuel: number; passed: boolean } | null = null;
-  const startDrive = (n: DriveNode): void => {
+  const startDrive = (picked: DriveNode): void => {
+    // After the short-cut fork, the next drive is busier and shorter, or quieter and longer.
+    const n = forkDrive(picked, save.campaign.road);
     showRoad(n);
     driveOffset = 0;
     inCampaign = true;
@@ -1042,7 +1171,7 @@ function boot(): void {
     if (save.campaign.fuel < 0.6) flash('Tanvi siphons fuel from a wreck', 2400);
     // A full tank covers one whole drive (more with the tank upgrade); cans and pumps cover the rest.
     const rules = storyRules(save.upgrades);
-    const goal = legMetres(n.km);
+    const goal = driveMetres(n);
     checkpoint = goal >= CHECKPOINT_MIN ? { at: Math.round(goal / 2), fuel: startFuel, passed: false } : null;
     world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, { ...rules, tank: rules.tank * (goal / 1100), goal, startFuel });
     buildDents();
@@ -1255,6 +1384,8 @@ function boot(): void {
     }
   }
   function advance(): void {
+    // The road picked at the fork lasts for one drive.
+    if (node()?.kind === 'drive') save.campaign.road = null;
     save.campaign.node++;
     save.campaign.started = true;
     store.save(save);
@@ -1767,7 +1898,7 @@ function boot(): void {
     if (!overReady) return;
     if (overAction === 'checkpoint' && checkpoint) {
       // Pick up at the checkpoint: the rest of the drive, with the fuel we had there.
-      const full = legMetres((node() as DriveNode).km);
+      const full = driveMetres(node() as DriveNode);
       driveOffset = checkpoint.at;
       world.configure(world.vehicle, road.laneCount, road.mix, { ...world.rules, goal: full - checkpoint.at, startFuel: checkpoint.fuel });
       start();
@@ -1784,7 +1915,7 @@ function boot(): void {
         // A retry of a drive from the start: the whole drive again, with its lines.
         driveOffset = 0;
         if (checkpoint) checkpoint.passed = false;
-        world.configure(world.vehicle, road.laneCount, road.mix, { ...world.rules, goal: legMetres((node() as DriveNode).km) });
+        world.configure(world.vehicle, road.laneCount, road.mix, { ...world.rules, goal: driveMetres(node() as DriveNode) });
       }
       start();
       if (drive) {
@@ -2631,7 +2762,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)) };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
@@ -2676,6 +2807,11 @@ function boot(): void {
       if (cine.draw(Math.min(frameDt, 0.05))) cineCaptions();
       if (import.meta.env.DEV) (window as unknown as { __cineT: number }).__cineT = cine.time;
       else endCine();
+      return;
+    }
+    if (staged && stage?.active && !el('scene').hidden) {
+      sfx.setEngine(false, 0);
+      stage.draw(Math.min(frameDt, 0.05));
       return;
     }
     gearbox.update(frameDt, running ? world.speed : 0, running ? world.throttle : 0);

@@ -324,6 +324,8 @@
 
       <section id="scene" class="scene" hidden aria-live="polite">
         <div id="sceneBg" class="scene-bg"></div>
+        <div class="lb lb-top" aria-hidden="true"></div>
+        <div class="lb lb-bottom" aria-hidden="true"></div>
         <div id="sceneChapter" class="scene-chapter" hidden><span id="sceneChNum"></span><strong id="sceneChTitle"></strong></div>
         <div id="scenePlace" class="scene-place"></div>
         <div class="scene-bottom">
@@ -333,9 +335,15 @@
           </div>
           <div id="sceneChoices" class="scene-choices" hidden></div>
           <div class="scene-actions">
-            <button id="btnSceneSkip" class="link-btn" type="button">Skip scene</button>
+            <span class="scene-actions-left">
+              <button id="btnSceneSkip" class="link-btn" type="button">Skip scene</button>
+              <button id="btnSceneLog" class="link-btn" type="button">Log</button>
+            </span>
             <span id="sceneTap" class="scene-tap">Tap to continue</span>
           </div>
+        </div>
+        <div id="sceneLog" class="scene-log" hidden>
+          <div class="scene-log-card"><strong>Story so far</strong><ol id="sceneLogList"></ol><span class="scene-tap">Tap to close</span></div>
         </div>
       </section>
 
