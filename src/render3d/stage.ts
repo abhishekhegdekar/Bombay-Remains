@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { warmScene } from './warm';
 import { GeoBuilder } from './geo';
 import { car, playerVehicleGeo } from './props';
+import { addSurfaces, Surf } from './surfaces';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, type Look } from './rig';
 import type { SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import type { Mood, Shot } from '../systems/staging';
@@ -66,6 +67,11 @@ export class StoryStage {
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.2, 400);
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  /** Drifting dust by day, embers and moths by night: one draw call of points. */
+  private motes: THREE.Points | null = null;
+  private moteBase: Float32Array | null = null;
+  /** Fire barrels: a flickering light each. */
+  private fires: THREE.PointLight[] = [];
   private readonly mouthMat = new THREE.MeshBasicMaterial({ color: '#3a1e18' });
   private actors: Actor[] = [];
   private dog: Dog | null = null;
@@ -85,7 +91,9 @@ export class StoryStage {
   private portrait = false;
   active = false;
 
-  constructor(private readonly gl: THREE.WebGLRenderer) {}
+  constructor(private readonly gl: THREE.WebGLRenderer) {
+    addSurfaces(this.mat);
+  }
 
   resize(w: number, h: number): void {
     this.camera.aspect = w / h;
@@ -108,9 +116,29 @@ export class StoryStage {
     this.scene.add(new THREE.HemisphereLight(L.hemiSky, L.hemiGround, L.hemi));
     const sun = new THREE.DirectionalLight(L.sun, L.sunI);
     sun.position.set(-20, 30, 14);
-    this.scene.add(sun);
+    // Shadows when the game draws them: a small box around the group, so the map stays sharp.
+    if (this.gl.shadowMap.enabled) {
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      const sc = sun.shadow.camera;
+      sc.left = -14;
+      sc.right = 14;
+      sc.top = 14;
+      sc.bottom = -14;
+      sc.near = 1;
+      sc.far = 80;
+      sun.shadow.bias = -0.0006;
+      sun.shadow.normalBias = 0.03;
+    }
+    this.scene.add(sun, sun.target);
+    // A cool rim from behind, so people stand out from the set.
+    const rim = new THREE.DirectionalLight(time === 'day' ? '#cfe2ff' : time === 'dawn' ? '#ffd0b0' : '#7d9cff', time === 'day' ? 0.55 : 0.8);
+    rim.position.set(6, 9, -22);
+    this.scene.add(rim);
     const dark = time === 'night' || time === 'dusk';
     this.buildSet(bg, dark);
+    this.backdrop(bg, L, dark);
+    this.addMotes(dark);
     // The SUV, parked with its headlights on after dark.
     const suv = new THREE.Group();
     suv.add(new THREE.Mesh(playerVehicleGeo('rig', cast.paint), this.mat));
@@ -151,6 +179,12 @@ export class StoryStage {
     // Everyone starts facing the middle of the group.
     const c = this.centre();
     for (const a of this.actors) a.face = Math.atan2(c.x - a.x, c.z - a.z);
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || m.material === this.glowMat) return;
+      m.castShadow = true;
+      m.receiveShadow = true;
+    });
     this.speak('narrator', 'calm', 'wide');
   }
 
@@ -170,11 +204,34 @@ export class StoryStage {
     const b = new GeoBuilder();
     const glow = new GeoBuilder();
     const ground = bg === 'ghat' ? '#4a5a3a' : bg === 'camp' || bg === 'dawn' ? '#4a4434' : '#6b5d44';
+    b.surface = bg === 'ghat' ? Surf.Grass : Surf.Sand;
     b.box(200, 0.02, 200, 0, -0.03, 0, ground);
     // The road runs left to right behind the group.
+    b.surface = Surf.Asphalt;
     b.box(200, 0.03, 8, 0, 0, -4, '#34353a');
+    b.surface = Surf.Generic;
     for (let x = -96; x < 96; x += 6) b.box(3, 0.035, 0.15, x, 0.01, -4, '#cfcac0');
+    b.surface = Surf.Concrete;
     b.box(200, 0.12, 0.4, 0, 0.06, 0.1, '#8a8478');
+    b.surface = Surf.Generic;
+    // Litter of the end of the world along the verge: stones, a cone, a dropped bag.
+    for (let i = 0; i < 14; i++) {
+      const x = ((i * 53) % 44) - 22;
+      const z = 1.2 + ((i * 29) % 9);
+      if (Math.abs(x - 1.5) < 4 && z < 5) continue;
+      b.blob(0.12 + (i % 3) * 0.08, x, 0.04, z, i % 2 ? '#7a7264' : '#5e584c', 0.5);
+    }
+    const fireBarrel = (x: number, z: number): void => {
+      b.surface = Surf.Rock;
+      b.cylinder(0.32, 0.9, x, 0.45, z, '#5a3a2a', 10);
+      b.surface = Surf.Generic;
+      glow.blob(0.26, x, 0.95, z, '#ff9a3a', 0.6);
+      glow.blob(0.16, x, 1.12, z, '#ffd36a', 0.9);
+      const f = new THREE.PointLight('#ff8a3a', 14, 12, 1.6);
+      f.position.set(x, 1.4, z);
+      this.scene.add(f);
+      this.fires.push(f);
+    };
     const tree = (x: number, z: number, s = 1): void => {
       b.cylinder(0.18 * s, 2.2 * s, x, 1.1 * s, z, '#4a3626', 6);
       b.blob(1.3 * s, x, 2.8 * s, z, bg === 'ghat' ? '#2f6b34' : '#3f7a3a', 1.1);
@@ -208,6 +265,7 @@ export class StoryStage {
       tree(-14, 9);
       tree(12, 8, 1.2);
       if (dark) this.lamp(-6, 2.4, 3.6, '#ffb36b', 22);
+      fireBarrel(-1.8, 5.6);
     } else if (bg === 'ghat') {
       // The lookout at the top of a ghat: a stone wall and railing, then the drop, the hills in fog.
       b.box(40, 0.6, 0.5, 0, 0.3, 5.6, '#8a8478');
@@ -251,6 +309,9 @@ export class StoryStage {
         b.box(4, 3, 0.2, s * 2, 1.5, -16, '#5a6a56');
       }
       for (let i = 0; i < 6; i++) b.box(4, 1.6, 4, -15 + i * 6, 0.8, -26, '#5f6a48');
+      // Sandbags by the gate and floodlights on the towers.
+      for (const s2 of [-1, 1]) for (let j = 0; j < 4; j++) b.rbox(0.9, 0.35, 0.5, s2 * (4.2 + j * 0.85), 0.18 + (j % 2) * 0.35, -15.2, '#8a7a5a', 0.12);
+      if (bg === 'camp') fireBarrel(5.5, -12);
       if (bg === 'camp') {
         for (let i = 0; i < 10; i++) {
           const fig = new Figure(zombieLook(i % 4 === 1 ? 'runner' : 'walker', i), this.mat, this.glowMat);
@@ -274,6 +335,7 @@ export class StoryStage {
       glow.box(0.5, 0.1, 0.25, 6.4, 5.92, 0.6, '#ffb36b');
       this.lamp(6.4, 5.6, 0.8, '#ffb36b', 30);
       car(b, -12, -5.5, '#6a6f76', 1, false, 4.2);
+      fireBarrel(-6.5, 2.6);
       b.box(2.8, 1.6, 0.1, -5, 2.4, -9, '#2f7a4a');
       b.box(0.12, 2.4, 0.12, -6.2, 1.2, -9, '#8a8478');
       b.box(0.12, 2.4, 0.12, -3.8, 1.2, -9, '#8a8478');
@@ -285,6 +347,60 @@ export class StoryStage {
     }
     this.add(b);
     this.add(glow, true);
+  }
+
+  /**
+   * The far distance: rows of hills that fade into the fog, and a dark skyline with a few lit
+   * windows after dark, so the set never ends in a flat colour.
+   */
+  private backdrop(bg: SceneBg, L: (typeof LIGHT)[TimeOfDay], dark: boolean): void {
+    const b = new GeoBuilder();
+    const glow = new GeoBuilder();
+    const sky = new THREE.Color(L.sky);
+    const far = this.scene.fog instanceof THREE.Fog ? this.scene.fog.far : 100;
+    // Three rows of hills, each a little closer to the sky's colour.
+    for (let row = 0; row < 3; row++) {
+      const r = far * (0.55 + row * 0.16);
+      const col = new THREE.Color(bg === 'ghat' ? '#2f4a30' : '#3a4034').lerp(sky, 0.25 + row * 0.2);
+      for (let i = 0; i < 18; i++) {
+        const a = -Math.PI * 0.95 + (i / 17) * Math.PI * 0.9 + row * 0.11;
+        const s = r * (0.16 + ((i * 7 + row * 3) % 5) * 0.035);
+        b.blob(s, Math.cos(a) * r, -s * 0.35, Math.sin(a) * r, col, 0.55);
+      }
+    }
+    // A town on the horizon behind the road.
+    if (bg !== 'ghat') {
+      const col = new THREE.Color('#23262c').lerp(sky, 0.35);
+      const r = far * 0.62;
+      for (let i = 0; i < 26; i++) {
+        const a = -Math.PI * 0.78 + (i / 25) * Math.PI * 0.56;
+        const w = 4 + (i % 4) * 2.5;
+        const h = 5 + ((i * 13) % 7) * 3;
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        b.box(w, h, w, x, h / 2, z, col);
+        if (dark && i % 3 === 0) for (let k = 0; k < 3; k++) glow.box(0.9, 0.6, 0.1, x + (k - 1) * 1.3, h * (0.35 + k * 0.15), z + w / 2 + 0.1, k % 2 ? '#ffc070' : '#ffe4a8');
+      }
+    }
+    const hills = new THREE.Mesh(b.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }));
+    this.scene.add(hills);
+    if (dark) this.scene.add(new THREE.Mesh(glow.build(), this.glowMat));
+  }
+
+  private addMotes(dark: boolean): void {
+    const n = 160;
+    const base = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      base[i * 3] = (Math.random() - 0.5) * 22;
+      base[i * 3 + 1] = Math.random() * 4.5;
+      base[i * 3 + 2] = (Math.random() - 0.5) * 18;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(base.slice(), 3));
+    const m = new THREE.PointsMaterial({ color: dark ? '#ffb070' : '#fff4dc', size: dark ? 0.05 : 0.035, transparent: true, opacity: dark ? 0.8 : 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.motes = new THREE.Points(g, m);
+    this.moteBase = base;
+    this.scene.add(this.motes);
   }
 
   private centre(): THREE.Vector3 {
@@ -309,7 +425,8 @@ export class StoryStage {
     this.mood = mood;
     this.lineT = 0;
     if (who === 'sheru') this.dogBark = 0.6;
-    const head = (a: Actor): THREE.Vector3 => new THREE.Vector3(a.x, a.who === 'lara' ? 1.0 : 1.5, a.z);
+    // Eye height from the figure itself: hips, torso and neck, scaled by the figure's height.
+    const head = (a: Actor): THREE.Vector3 => new THREE.Vector3(a.x, 1.72 * (a.fig.look.height ?? 1), a.z);
     const c = this.centre().clone();
     const groupHead = new THREE.Vector3(c.x, 1.3, c.z);
     const sp = this.actor(who);
@@ -340,18 +457,18 @@ export class StoryStage {
       if (shot === 'close') {
         // From in front of the speaker, between the listener and the open side.
         const front = audience.clone().multiplyScalar(0.7).addScaledVector(toOther, 0.3).normalize();
-        this.lookAt.copy(low(ph, 0.3));
-        this.camFrom.copy(ph).addScaledVector(front, 2.8).setY(ph.y + 0.1);
-        this.camTo.copy(ph).addScaledVector(front, 2.2).setY(ph.y + 0.05);
+        this.lookAt.copy(low(ph, 0.22));
+        this.camFrom.copy(ph).addScaledVector(front, 2.9).setY(ph.y + 0.05);
+        this.camTo.copy(ph).addScaledVector(front, 2.35).setY(ph.y);
       } else if (shot === 'ots') {
         // Behind the listener's shoulder, the speaker beyond.
         const back = oh.clone().sub(ph).setY(0).normalize();
-        this.lookAt.copy(low(ph, 0.35));
+        this.lookAt.copy(low(ph, 0.25));
         this.camFrom.copy(oh).addScaledVector(back, 2.0).addScaledVector(side, 0.55).setY(oh.y + 0.45);
         this.camTo.copy(oh).addScaledVector(back, 1.6).addScaledVector(side, 0.5).setY(oh.y + 0.4);
       } else {
         const mid = ph.clone().lerp(oh, 0.5);
-        this.lookAt.copy(low(mid, 0.45));
+        this.lookAt.copy(low(mid, 0.4));
         this.camFrom.copy(mid).addScaledVector(side, 5.6 * wideBack).setY(mid.y + 0.5);
         this.camTo.copy(mid).addScaledVector(side, 4.8 * wideBack).setY(mid.y + 0.4);
       }
@@ -452,6 +569,19 @@ export class StoryStage {
       s.phase += dt * 3;
       zombiePose(s.fig, 'walker', s.phase, t, { lunge: 0, stagger: 0, windup: 1 });
     }
+    if (this.motes && this.moteBase) {
+      const pos = this.motes.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const a = pos.array as Float32Array;
+      const b0 = this.moteBase;
+      for (let i = 0; i < a.length; i += 3) {
+        const ph = i * 0.37;
+        a[i] = b0[i]! + Math.sin(t * 0.3 + ph) * 0.6;
+        a[i + 1] = (b0[i + 1]! + t * 0.08 + Math.sin(t * 0.7 + ph) * 0.15) % 4.5;
+        a[i + 2] = b0[i + 2]! + Math.cos(t * 0.25 + ph) * 0.6;
+      }
+      pos.needsUpdate = true;
+    }
+    for (const [i, f] of this.fires.entries()) f.intensity = 14 * (0.75 + Math.sin(t * 13 + i) * 0.12 + Math.sin(t * 29 + i * 3) * 0.1);
     // The working street lamp flickers.
     for (const [i, l] of this.lamps.entries()) {
       if (i === this.lamps.length - 1 && this.lamps.length > 0 && l.color.getHexString() === 'ffb36b') {
@@ -469,8 +599,13 @@ export class StoryStage {
   dispose(): void {
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) m.geometry.dispose();
+      if (m.isMesh || (o as THREE.Points).isPoints) m.geometry.dispose();
+      if (o === this.motes) (m.material as THREE.Material).dispose();
+      else if (m.isMesh && m.material instanceof THREE.MeshBasicMaterial && m.material !== this.glowMat && m.material !== this.mouthMat) m.material.dispose();
     });
+    this.motes = null;
+    this.moteBase = null;
+    this.fires = [];
     this.actors = [];
     this.dog = null;
     this.lamps = [];

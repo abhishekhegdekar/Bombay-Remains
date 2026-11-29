@@ -404,7 +404,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 }
 .scene-chapter span { font-size: 12px; font-weight: 900; letter-spacing: 0.2em; text-transform: uppercase; }
 .scene-chapter strong { font-family: var(--display); font-size: clamp(26px, 7vw, 40px); line-height: 1; }
-.scene-chapter.is-in { animation: chapterIn 0.5s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.scene-chapter.is-in { animation: chapterIn 0.5s cubic-bezier(0.2, 1.4, 0.4, 1), chapterAway 0.6s ease-in 2.6s forwards; }
+@keyframes chapterAway { to { opacity: 0; transform: rotate(-2deg) translateY(-24px) scale(0.85); visibility: hidden; } }
 @keyframes chapterIn { from { transform: rotate(-8deg) scale(0.6); opacity: 0; } to { transform: rotate(-2deg) scale(1); opacity: 1; } }
 .scene-bottom {
   margin-top: auto; width: min(100%, 720px); align-self: center; display: flex; flex-direction: column; gap: 10px;
@@ -763,3 +764,8 @@ body.easy-font .scene-line, body.easy-font .comms { line-height: 1.55; }
 body.hi-contrast .hud-fuel, body.hi-contrast .hud-coins, body.hi-contrast .hud-speed, body.hi-contrast .hud-quest, body.hi-contrast .comms, body.hi-contrast .foot-compass { background: #000; color: #fff; box-shadow: 0 0 0 2px #fff; }
 body.hi-contrast .hud-dist, body.hi-contrast .hud-sub { text-shadow: 0 0 3px #000, 0 0 3px #000, 0 2px 0 #000; }
 body.hi-contrast .fuel-bar { background: #444; }
+
+/* Dip from black between 3D places. Sits under the scene text and buttons. */
+.curtain { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 0; }
+.curtain.is-on { animation: curtainUp 0.7s ease-out forwards; }
+@keyframes curtainUp { from { opacity: 1; } to { opacity: 0; } }
