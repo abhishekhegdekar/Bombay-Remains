@@ -166,7 +166,7 @@ export class Ambient {
     this.steam = kind;
     for (const v of this.vents) v.z = 1e9;
     for (const p of this.puffs) p.s.visible = false;
-    const col = kind === 'manhole' ? '#eef2f6' : '#cfc8bc';
+    const col = kind === 'manhole' ? '#eef2f6' : '#e6ddd0';
     for (const p of this.puffs) (p.s.material as THREE.SpriteMaterial).color.set(col);
   }
 
@@ -207,7 +207,7 @@ export class Ambient {
       p.s.position.x += p.vx * dt;
       p.s.position.y += p.vy * dt * (1 - t * 0.5);
       p.s.scale.setScalar((manhole ? 0.7 : 0.6) + t * (manhole ? 2.2 : 1.8));
-      (p.s.material as THREE.SpriteMaterial).opacity = Math.sin(t * Math.PI) * (manhole ? 0.26 : 0.32);
+      (p.s.material as THREE.SpriteMaterial).opacity = Math.sin(t * Math.PI) * (manhole ? 0.26 : 0.42);
     }
   }
 

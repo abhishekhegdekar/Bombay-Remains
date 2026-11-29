@@ -390,7 +390,6 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .rn-actions { margin-top: 10px; display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .rn-actions .btn { min-width: 0; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.story-reset { align-self: center; }
 @media (max-width: 640px) {
   .route-body { grid-template-columns: 1fr; }
   .route-map { max-height: 46vh; width: auto; height: 46vh; }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { ALL_KINDS, ObstacleKind, OBSTACLES } from '../data/obstacles';
 import { GeoBuilder } from './geo';
-import { bakeFigure, Figure, zombieLook, zombiePose, type ZombieKind } from './rig';
+import { bakeFigure, Figure, zombieLook, zombiePose, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { kaaliPeeli, roundedBox, shapedCar, type CarStyle } from './cars';
 
 /**
@@ -642,4 +642,125 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       break;
   }
   return b.build();
+}
+
+const SKINS = ['#8a5a3c', '#a06a48', '#6e4630', '#c08a64', '#5a3a26'];
+
+/** A passer-by on the footpath: a real figure, posed mid-step or standing, baked into the street block. */
+export function streetPerson(b: GeoBuilder, rng: Rng, x: number, z: number, ry: number, india: boolean): void {
+  const pick = <T>(a: readonly T[]): T => a[rng.int(0, a.length - 1)]!;
+  const woman = rng.chance(0.45);
+  const tops: Array<[string, TopStyle]> = india
+    ? woman
+      ? [['#c2185b', 'sari'], ['#2e7d6b', 'kurta'], ['#f2c230', 'kurta'], ['#7a4fb3', 'sari'], ['#e8e4d8', 'office']]
+      : [['#f4f0e6', 'shirt'], ['#3f7fd0', 'checked'], ['#e05a47', 'tshirt'], ['#dcd2b8', 'kurta'], ['#2f3e5a', 'office']]
+    : [['#2b2f3a', 'jacket'], ['#7a2f2f', 'jacket'], ['#d9d4c7', 'office'], ['#3f7fd0', 'tshirt'], ['#4a5a3a', 'jacket']];
+  const [top, topStyle] = pick(tops);
+  const look: Look = {
+    skin: india ? pick(SKINS) : pick(['#e0b89a', '#c08a64', '#8a5a3c', '#f0cdb0']),
+    hair: pick(['#1e1712', '#2a1d14', '#3a2a1a', '#5a4a3a', '#8a8070']),
+    hairStyle: woman ? pick(['bun', 'ponytail', 'long'] as const) : pick(['short', 'short', 'messy', 'cap', 'bald'] as const),
+    top,
+    top2: pick(['#f2c230', '#e8e4d8', '#1e1712', '#b03a2e']),
+    topStyle,
+    legs: pick(['#2b2f3a', '#3b3a45', '#5a4a3a', '#d9d4c7', '#1e2a44']),
+    shoes: pick(['#1e1712', '#3a2a1a', '#8a8070']),
+    height: woman ? rng.range(0.9, 0.96) : rng.range(0.96, 1.04),
+    build: rng.range(0.9, 1.15),
+    extras: [
+      ...(rng.chance(0.3) ? [pick(['satchel', 'backpack'] as const)] : []),
+      ...(rng.chance(0.2) ? (['glasses'] as const) : []),
+      ...(india && woman && rng.chance(0.5) ? (['bindi', 'dupatta'] as const) : []),
+      ...(india && !woman && rng.chance(0.4) ? (['moustache'] as const) : []),
+    ] as Extra[],
+    longSleeves: !india,
+  };
+  const f = new Figure(look, bakeMat);
+  const walking = rng.chance(0.6);
+  f.pose({ phase: rng.range(0, 6), stride: walking ? 0.8 : 0, time: rng.range(0, 10) });
+  bakeFigure(f, b, x, z, ry);
+}
+
+const wheelGeo = (r: number, w: number): THREE.BufferGeometry => new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2);
+const twoWheelCache = new Map<string, THREE.BufferGeometry>();
+
+/**
+ * A parked scooter or motorbike, built along -z (front) at the origin, cached per kind and colour.
+ * Wheels, seat, mirrors, lights and a made-up number plate.
+ */
+function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number): THREE.BufferGeometry {
+  const key = `${kind}|${colour}|${extra}`;
+  const hit = twoWheelCache.get(key);
+  if (hit) return hit;
+  const g = new GeoBuilder();
+  const tyre = '#1a1a1c';
+  const chrome = '#b8bcc4';
+  const dark = '#2a2a2e';
+  if (kind === 'scooter') {
+    for (const z of [-0.52, 0.5]) {
+      g.add(wheelGeo(0.2, 0.11), tyre, 0, 0.2, z);
+      g.add(wheelGeo(0.1, 0.12), '#8a8e96', 0, 0.2, z);
+    }
+    g.box(0.3, 0.07, 0.56, 0, 0.3, 0.02, dark); // floorboard
+    roundedBox(g, 0.4, 0.34, 0.66, 0, 0.52, 0.3, colour, 0.12); // rear body
+    g.box(0.32, 0.09, 0.56, 0, 0.74, 0.28, '#1e1712'); // seat
+    g.box(0.06, 0.12, 0.08, 0, 0.76, 0.6, '#c0392b'); // tail light
+    g.box(0.2, 0.1, 0.02, 0, 0.48, 0.64, extra % 2 ? '#f2c230' : '#f4f0e6'); // number plate
+    g.box(0.36, 0.6, 0.1, 0, 0.62, -0.32, colour, -0.22); // front apron
+    g.box(0.16, 0.06, 0.32, 0, 0.42, -0.52, colour); // front mudguard
+    g.cylinder(0.035, 0.42, 0, 0.98, -0.42, chrome);
+    g.box(0.66, 0.05, 0.06, 0, 1.18, -0.42, dark); // handlebar
+    g.box(0.24, 0.12, 0.1, 0, 1.14, -0.47, colour); // headset
+    g.box(0.12, 0.08, 0.03, 0, 1.13, -0.53, '#fff6d8'); // headlight
+    for (const s of [-1, 1]) {
+      g.cylinder(0.012, 0.2, s * 0.24, 1.28, -0.42, chrome);
+      g.box(0.1, 0.06, 0.02, s * 0.25, 1.39, -0.42, dark);
+      g.box(0.08, 0.06, 0.07, s * 0.33, 1.18, -0.42, '#1e1712'); // grips
+    }
+  } else {
+    for (const z of [-0.62, 0.6]) {
+      g.add(wheelGeo(0.29, 0.12), tyre, 0, 0.29, z);
+      g.add(wheelGeo(0.17, 0.13), chrome, 0, 0.29, z);
+    }
+    g.box(0.24, 0.26, 0.42, 0, 0.5, -0.02, '#3a3c42'); // engine
+    roundedBox(g, 0.3, 0.2, 0.46, 0, 0.84, -0.16, colour, 0.08); // tank
+    g.box(0.28, 0.09, 0.56, 0, 0.84, 0.32, '#1e1712'); // seat
+    g.box(0.22, 0.16, 0.34, 0, 0.66, 0.3, colour); // side panel
+    g.add(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8).rotateX(Math.PI / 2), chrome, 0.17, 0.38, 0.26); // exhaust
+    g.box(0.18, 0.04, 0.34, 0, 0.62, 0.66, colour, 0.25); // rear mudguard
+    g.box(0.18, 0.1, 0.02, 0, 0.56, 0.84, extra % 2 ? '#f2c230' : '#f4f0e6');
+    g.box(0.06, 0.06, 0.04, 0, 0.66, 0.84, '#c0392b');
+    for (const s of [-1, 1]) g.box(0.04, 0.62, 0.04, s * 0.08, 0.62, -0.58, chrome, 0.32); // forks
+    g.box(0.7, 0.05, 0.05, 0, 1.06, -0.48, dark); // handlebar
+    g.add(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 12).rotateX(Math.PI / 2), '#fff6d8', 0, 0.96, -0.62); // headlight
+    for (const s of [-1, 1]) {
+      g.cylinder(0.012, 0.2, s * 0.26, 1.16, -0.48, chrome);
+      g.blob(0.05, s * 0.27, 1.27, -0.48, dark);
+    }
+  }
+  if (extra === 1) {
+    // A helmet hanging off the mirror.
+    g.blob(0.15, 0.3, 1.1, -0.36, '#e8e4d8', 0.9);
+  } else if (extra === 2) {
+    // A dusty cover over the seat.
+    g.box(0.44, 0.22, 0.78, 0, 0.8, 0.26, '#6a6e66');
+  }
+  const geo = g.build();
+  twoWheelCache.set(key, geo);
+  return geo;
+}
+
+const twM = new THREE.Matrix4();
+const twQ = new THREE.Quaternion();
+const twE = new THREE.Euler(0, 0, 0, 'YXZ');
+
+/** Parks a scooter or motorbike at (x, z), turned by ry and leaning on its side stand by lean (radians). */
+export function twoWheeler(b: GeoBuilder, rng: Rng, x: number, z: number, ry: number, lean: number): void {
+  const kind = rng.chance(0.6) ? 'scooter' : 'bike';
+  const colour = ['#c0392b', '#2c6fb0', '#e8e4d8', '#222428', '#d98e04', '#5a6e3a', '#8a8e96'][rng.int(0, 6)]!;
+  const extra = rng.chance(0.25) ? 1 : rng.chance(0.15) ? 2 : 0;
+  twE.set(0, ry, lean);
+  twQ.setFromEuler(twE);
+  twM.compose(new THREE.Vector3(x, 0, z), twQ, new THREE.Vector3(1, 1, 1));
+  b.addBuilt(twoWheelerGeo(kind, colour, extra), twM);
 }

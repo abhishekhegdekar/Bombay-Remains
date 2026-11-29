@@ -1016,7 +1016,9 @@ function boot(): void {
       : 'Mumbai, 2:47 in the morning. Every phone in the building screams at once.';
     el('storyGoKm').textContent = camp() ? `${kmLeft()} km to go` : cp.endings.length ? `Endings seen: ${cp.endings.length} of 2` : 'Six chapters, three camps';
     el('storyGoBtn').textContent = cp.started ? 'Continue' : 'Play';
-    el('btnStoryReset').hidden = !cp.started;
+    el('btnStoryNew').hidden = !cp.started;
+    const free = save.slots.findIndex((x) => x === null);
+    el('storyNewKeep').textContent = free >= 0 ? `Your current story is kept in Slot ${free + 1}` : 'All 3 slots are full: save first to keep it';
   };
   el('btnStoryGo').addEventListener('click', () => {
     sfx.unlock();
@@ -1040,11 +1042,30 @@ function boot(): void {
       }, 3100);
     });
   };
-  confirmTap(el('btnStoryReset'), 'Start the story over', () => {
+  // New game: back to Chapter 1. The story so far goes into an empty slot so it is never lost by accident.
+  const newGameBtn = el('storyNewBtn');
+  let newArmed = 0;
+  el('btnStoryNew').addEventListener('click', () => {
+    const free = save.slots.findIndex((x) => x === null);
+    if (performance.now() >= newArmed) {
+      newArmed = performance.now() + 3000;
+      newGameBtn.textContent = free >= 0 ? 'Tap again' : 'Tap again to lose it';
+      sfx.thud();
+      window.setTimeout(() => {
+        if (performance.now() >= newArmed) newGameBtn.textContent = 'Start';
+      }, 3100);
+      return;
+    }
+    newArmed = 0;
+    newGameBtn.textContent = 'Start';
+    if (free >= 0) save.slots[free] = { at: Date.now(), campaign: structuredClone(save.campaign) };
     save.campaign = newCampaign(save.campaign.endings);
+    save.last = 'story';
     store.save(save);
+    sfx.unlock();
     renderStoryPick();
     renderWallet();
+    runNode();
   });
 
   // Continue from the menu: back into the story, or another Free Run on the last map.
