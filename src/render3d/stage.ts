@@ -179,10 +179,15 @@ export class StoryStage {
     // Everyone starts facing the middle of the group.
     const c = this.centre();
     for (const a of this.actors) a.face = Math.atan2(c.x - a.x, c.z - a.z);
+    // Shadows: the set and the people near the camera. The far hills and the crowd at the fence
+    // are outside the shadow box, so they skip the shadow pass.
+    const far = new Set<THREE.Object3D>(this.shamblers.map((s) => s.fig.root));
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (!m.isMesh || m.material === this.glowMat) return;
-      m.castShadow = true;
+      if (!m.isMesh || m.material === this.glowMat || m.userData.backdrop) return;
+      let p: THREE.Object3D | null = m;
+      while (p && !far.has(p)) p = p.parent;
+      m.castShadow = !p;
       m.receiveShadow = true;
     });
     this.speak('narrator', 'calm', 'wide');
@@ -383,6 +388,7 @@ export class StoryStage {
       }
     }
     const hills = new THREE.Mesh(b.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }));
+    hills.userData.backdrop = true;
     this.scene.add(hills);
     if (dark) this.scene.add(new THREE.Mesh(glow.build(), this.glowMat));
   }
