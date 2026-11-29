@@ -6,6 +6,7 @@ import { GeoBuilder } from './geo';
 import { waterStrip } from './water';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
+import { CrowdBuilder } from './crowd';
 import { roundedBox } from './cars';
 import { outbreakProps } from './outbreak';
 
@@ -25,6 +26,8 @@ export interface BlockGeometry {
   signs: THREE.BufferGeometry;
   /** Sea, lake and river, drawn with the moving water shader. */
   water: THREE.BufferGeometry;
+  /** People and footpath zombies, animated by the crowd shader. */
+  crowd: THREE.BufferGeometry;
 }
 
 /** Water strips for the block being built (blocks are built one at a time). */
@@ -47,6 +50,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   const b = new GeoBuilder();
   const glow = new GeoBuilder();
   const signs = new GeoBuilder();
+  const crowd = new CrowdBuilder();
   const sign = (w: number, h: number, x: number, y: number, z: number, side: number): void => {
     if (!signCells.length) return;
     const cell = signCells[rng.int(0, signCells.length)]!;
@@ -260,12 +264,14 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         continue;
       } else if (style.outbreak) {
         // Nobody walks these streets any more: now and then a zombie shuffles on the footpath.
-        if (rng.chance(0.3)) footpathZombie(b, rng, px, -pz);
+        if (rng.chance(0.3)) pz += footpathZombie(crowd, rng, px, -pz, CHUNK_M - 1.5 - pz);
       } else {
         const toward = rng.chance(0.5);
-        streetPerson(b, rng, px, -pz, toward ? 0 : Math.PI, india);
-        // Some carry umbrellas when it rains in Mumbai.
-        if (style.taxis && rng.chance(0.5)) {
+        // Walkers keep the stretch of footpath they pace up and down clear of the next thing placed.
+        const walk = streetPerson(crowd, rng, px, -pz, toward, india, CHUNK_M - 1.5 - pz);
+        pz += walk;
+        // Some stand under umbrellas when it rains in Mumbai.
+        if (style.taxis && rng.chance(0.5) && walk === 0) {
           b.cylinder(0.02, 0.9, px + 0.2, 1.75, -pz, '#2a2a2e');
           b.cylinder(0.7, 0.22, px + 0.2, 2.2, -pz, pick(['#1c1c20', '#2b4a8a', '#7a1f2b']), 8, 0.05);
         }
@@ -355,9 +361,9 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       g.rotateX(-Math.PI / 2);
       quads.add(g, pools[i + 3] ? '#ffcf8a' : '#ffb36b', pools[i]!, 0.2, pools[i + 1]!);
     }
-    return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater() };
+    return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
   }
-  return { main: b.build(), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater() };
+  return { main: b.build(), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater(), crowd: crowd.build() };
 }
 
 /** A lakefront: a promenade railing, benches, and water out to the hills. */
@@ -1161,5 +1167,5 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     g.rotateX(-Math.PI / 2);
     quads.add(g, '#ffcf8a', pools[i]!, 0.2, pools[i + 1]!);
   }
-  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: new GeoBuilder().build(), water: takeWater() };
+  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: new GeoBuilder().build(), water: takeWater(), crowd: new THREE.BufferGeometry() };
 }

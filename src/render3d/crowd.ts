@@ -1,0 +1,389 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Figure } from './rig';
+
+/**
+ * Street crowds that move without costing a draw call each: people and footpath zombies are baked
+ * into one mesh per block, and the vertex shader animates them. Every vertex knows which joint it
+ * hangs from (hip, knee, shoulder, elbow, neck, or the torso) and where that joint and its parent
+ * are, so the shader can swing thighs and shins, arms and forearms, turn heads and sway the body,
+ * then walk the person along the footpath. The same code runs in the shadow pass, so shadows walk
+ * with them.
+ *
+ * Walking is driven by distance, not time: the legs' phase is the distance covered divided by
+ * the stride, so feet don't slide, and when someone slows to turn round their stride shrinks with
+ * their speed.
+ */
+
+/** How a baked figure moves. */
+export const enum CrowdMode {
+  /** Stands: shifts weight, breathes, looks about, some check a phone. */
+  Idle = 1,
+  /** Walks back and forth along a clear stretch of footpath, turning at each end. */
+  Walk = 2,
+  /** A zombie standing: sways, lolls its head, twitches. */
+  ZombieIdle = 3,
+  /** A zombie shambling back and forth, dragging a leg. */
+  ZombieWalk = 4,
+  /** A zombie on the road shuffling on the spot towards the traffic. */
+  ZombieShuffle = 5,
+  /** Stands looking at a phone. */
+  Phone = 6,
+}
+
+export interface CrowdAnim {
+  mode: CrowdMode;
+  /** 0..1: offsets the cycle and picks variations (phone, reaching arms, limp side). */
+  seed: number;
+  /** Walking speed in m/s. */
+  speed?: number;
+  /** Length of the stretch walked, in metres. */
+  range?: number;
+}
+
+/** Joint codes, as the shader reads them. */
+const J = { body: 0, torso: 1, head: 2, armL: 3, foreL: 4, armR: 5, foreR: 6, legL: 7, shinL: 8, legR: 9, shinR: 10 } as const;
+
+/** Collects posed-at-rest figures into one animated geometry. */
+export class CrowdBuilder {
+  private readonly parts: THREE.BufferGeometry[] = [];
+
+  get empty(): boolean {
+    return this.parts.length === 0;
+  }
+
+  /** Adds a figure standing at (x, z) facing ry. The figure is disposed. */
+  add(f: Figure, x: number, z: number, ry: number, anim: CrowdAnim): void {
+    f.resetJoints();
+    const holder = new THREE.Group();
+    holder.add(f.root);
+    holder.updateMatrixWorld(true);
+    const pivot = (g: THREE.Object3D): THREE.Vector3 => g.getWorldPosition(new THREE.Vector3());
+    const joints: Array<[THREE.Object3D, number, THREE.Object3D | null]> = [
+      [f.shinL, J.shinL, f.legL], [f.shinR, J.shinR, f.legR], [f.legL, J.legL, null], [f.legR, J.legR, null],
+      [f.foreL, J.foreL, f.armL], [f.foreR, J.foreR, f.armR], [f.armL, J.armL, null], [f.armR, J.armR, null],
+      [f.head, J.head, null], [f.torso, J.torso, null],
+    ];
+    const hipY = pivot(f.torso).y;
+    f.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.visible) return;
+      // The nearest joint above this part decides how it moves.
+      let code: number = J.body;
+      let a = new THREE.Vector3(0, hipY, 0);
+      let b = a.clone();
+      for (let p: THREE.Object3D | null = m; p && p !== f.root; p = p.parent) {
+        const hit = joints.find((jt) => jt[0] === p);
+        if (!hit) continue;
+        code = hit[1];
+        // A: the joint itself (or, for knees and elbows, the hip or shoulder above); B: the knee or elbow.
+        b = pivot(hit[0]);
+        a = hit[2] ? pivot(hit[2]) : b.clone();
+        break;
+      }
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      g.applyMatrix4(m.matrixWorld);
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
+      if (!g.getAttribute('color')) {
+        const c = new THREE.Color((m.material as THREE.MeshBasicMaterial).color ?? '#888888');
+        g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(g.getAttribute('position').count).fill(0).flatMap(() => [c.r, c.g, c.b]), 3));
+      }
+      const n = g.getAttribute('position').count;
+      const fill = (size: number, v: number[]): THREE.BufferAttribute => {
+        const arr = new Float32Array(n * size);
+        for (let i = 0; i < n; i++) for (let k = 0; k < size; k++) arr[i * size + k] = v[k]!;
+        return new THREE.BufferAttribute(arr, size);
+      };
+      g.setAttribute('aJoint', fill(1, [code]));
+      g.setAttribute('aPivotA', fill(3, [a.x, a.y, a.z]));
+      g.setAttribute('aPivotB', fill(3, [b.x, b.y, b.z]));
+      g.setAttribute('aBody', fill(4, [x, z, ry, hipY]));
+      g.setAttribute('aAnim', fill(4, [anim.mode, anim.seed, anim.speed ?? 1.2, anim.range ?? 0]));
+      g.clearGroups();
+      this.parts.push(g);
+    });
+    holder.remove(f.root);
+    f.dispose();
+  }
+
+  build(): THREE.BufferGeometry {
+    if (!this.parts.length) return new THREE.BufferGeometry();
+    const merged = mergeGeometries(this.parts, false);
+    for (const p of this.parts) p.dispose();
+    this.parts.length = 0;
+    if (!merged) throw new Error('Could not merge the crowd');
+    // People walk up to a few metres from where they were baked: grow the bounds so they aren't culled early.
+    merged.computeBoundingSphere();
+    if (merged.boundingSphere) merged.boundingSphere.radius += 4;
+    return merged;
+  }
+}
+
+/** Shared clock for every crowd material (seconds). */
+export const crowdClock = { value: 0 };
+
+const GLSL = /* glsl */ `
+attribute float aJoint;
+attribute vec3 aPivotA;
+attribute vec3 aPivotB;
+attribute vec4 aBody;
+attribute vec4 aAnim;
+uniform float uCrowdTime;
+
+mat3 crRotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
+mat3 crRotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+mat3 crRotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
+float crHash(float n) { return fract(sin(n * 91.345) * 47453.5453); }
+// Smooth noise in time, for looks and sways that don't repeat on a visible beat.
+float crNoise(float t) { float i = floor(t), f = fract(t); f = f * f * (3.0 - 2.0 * f); return mix(crHash(i), crHash(i + 1.0), f) * 2.0 - 1.0; }
+
+// One walk along the path: speeds up over ta seconds, cruises, slows over ta. Steps shorten as they
+// slow (step length goes with the square root of speed) and the legs' phase follows the distance
+// divided by the step length, so the feet stay planted. Returns (distance, phase distance, step size).
+float crLegTotal(float tw, float ta, float V) { return (4.0 / 3.0) * V * ta + V * (tw - 2.0 * ta); }
+vec3 crLeg(float u, float tw, float ta, float V, float range, float tot) {
+  float d, s, v;
+  if (u < ta) {
+    d = V * u * u / (2.0 * ta);
+    s = V / sqrt(ta) * (2.0 / 3.0) * pow(max(u, 1e-5), 1.5);
+    v = V * u / ta;
+  } else if (u < tw - ta) {
+    d = V * ta * 0.5 + V * (u - ta);
+    s = (2.0 / 3.0) * V * ta + V * (u - ta);
+    v = V;
+  } else {
+    float r = max(tw - u, 0.0);
+    d = range - V * r * r / (2.0 * ta);
+    s = tot - V / sqrt(ta) * (2.0 / 3.0) * pow(max(r, 1e-5), 1.5);
+    v = V * r / ta;
+  }
+  return vec3(d, s, sqrt(clamp(v / V, 0.0, 1.0)));
+}
+
+void crowdPose(inout vec3 p, inout vec3 n) {
+  float mode = aAnim.x;
+  float seed = aAnim.y;
+  float speed = aAnim.z;
+  float range = aAnim.w;
+  float j = aJoint;
+  float t = uCrowdTime + seed * 37.0;
+  float hipY = aBody.w;
+  float stride = hipY * 1.55;
+
+  // Path: how far along it they are, how big their steps are (0..1 of a full step), which way they face.
+  float dist = 0.0;
+  float amp = 0.0;
+  float turn = 0.0;
+  float phase = 0.0;
+  bool zombie = mode > 2.5 && mode < 5.5;
+  bool walker = mode > 1.5 && mode < 2.5 || mode > 3.5 && mode < 4.5;
+  if (zombie) stride = hipY * 1.3;
+  if (walker && range > 0.1) {
+    float ta = min(0.7, range / speed);
+    float tw = range / speed + ta;
+    float tt = zombie ? 2.2 : 1.3;
+    float cyc = 2.0 * (tw + tt);
+    float u = mod(t, cyc);
+    float tot = crLegTotal(tw, ta, speed);
+    float done = 0.0;
+    if (u < tw) {
+      vec3 l = crLeg(u, tw, ta, speed, range, tot);
+      dist = l.x; done = l.y; amp = l.z;
+    } else if (u < tw + tt) {
+      // Turning round on the spot in a couple of short steps.
+      float x = (u - tw) / tt;
+      dist = range;
+      turn = 3.1416 * smoothstep(0.0, 1.0, x);
+      done = tot + x * stride * 0.5;
+      amp = 0.3 * sin(3.1416 * x);
+    } else if (u < 2.0 * tw + tt) {
+      vec3 l = crLeg(u - tw - tt, tw, ta, speed, range, tot);
+      dist = range - l.x; done = tot + stride * 0.5 + l.y; amp = l.z;
+      turn = 3.1416;
+    } else {
+      float x = (u - 2.0 * tw - tt) / tt;
+      turn = 3.1416 + 3.1416 * smoothstep(0.0, 1.0, x);
+      done = 2.0 * tot + stride * 0.5 + x * stride * 0.5;
+      amp = 0.3 * sin(3.1416 * x);
+    }
+    phase = 6.2832 * done / stride;
+  } else if (mode > 4.5 && mode < 5.5) {
+    // Shuffling on the spot.
+    phase = t * 2.4;
+    amp = 0.55;
+  }
+
+  // Joint angles. Positive X swings a limb backwards; the figure faces +Z.
+  float hipL = 0.0, hipR = 0.0, kneeL = 0.08, kneeR = 0.08;
+  float armL = 0.0, armR = 0.0, elbL = -0.18, elbR = -0.18, armOutL = 0.07, armOutR = -0.07;
+  float headX = 0.0, headY = 0.0, headZ = 0.0;
+  float lean = 0.0, twist = 0.0, roll = 0.0;
+  vec3 shift = vec3(0.0);
+
+  if (mode < 1.5 || mode > 5.5) {
+    // Standing about: weight on one leg then the other, breathing, glancing around.
+    float w = crNoise(t * 0.18);
+    shift.x = w * 0.035;
+    roll = -w * 0.035;
+    kneeL = 0.06 + max(0.0, w) * 0.16;
+    kneeR = 0.06 + max(0.0, -w) * 0.16;
+    hipL = -max(0.0, w) * 0.07;
+    hipR = -max(0.0, -w) * 0.07;
+    lean = sin(t * 1.7) * 0.012;
+    headY = crNoise(t * 0.22 + 3.0) * 0.6;
+    headX = crNoise(t * 0.17 + 9.0) * 0.12;
+    if (mode > 5.5 || fract(seed * 7.13) > 0.62) {
+      // On the phone: forearm up, head down to the screen.
+      armR = -0.35; elbR = -1.35; headX = 0.28 + crNoise(t * 0.3) * 0.05; headY *= 0.25;
+    }
+    armL = sin(t * 0.9) * 0.025;
+    if (armR == 0.0) armR = sin(t * 0.8 + 1.0) * 0.025;
+  } else if (!zombie) {
+    // Walking: legs from the distance covered, arms against the legs, a bob and a little twist.
+    float s = sin(phase), c = cos(phase);
+    hipL = 0.42 * amp * s;
+    hipR = -hipL;
+    kneeL = 0.06 + amp * 0.95 * max(0.0, -c);
+    kneeR = 0.06 + amp * 0.95 * max(0.0, c);
+    armL = -0.36 * amp * s;
+    armR = -armL;
+    elbL = -(0.15 + 0.35 * max(0.0, -armL) + 0.1 * amp);
+    elbR = -(0.15 + 0.35 * max(0.0, -armR) + 0.1 * amp);
+    shift.y = (abs(c) - 0.6) * 0.045 * amp;
+    shift.x = s * 0.022 * amp;
+    // Shoulders turn against the hips: the side whose leg swings back brings its shoulder forward.
+    twist = s * 0.09 * amp;
+    lean = 0.05 * amp;
+    headY = -s * 0.05 * amp + crNoise(t * 0.15) * 0.3 * (1.0 - amp);
+    headX = -0.03 * amp;
+  } else {
+    // The dead: slumped forward, heads lolling, one arm or both reaching, a dragged leg.
+    bool reach = fract(seed * 5.71) > 0.45;
+    float dragL = fract(seed * 3.3) > 0.5 ? 0.45 : 1.0;
+    float dragR = dragL < 1.0 ? 1.0 : 0.5;
+    float s = sin(phase), c = cos(phase);
+    float sway = crNoise(t * 0.35);
+    lean = 0.22 + crNoise(t * 0.25 + 4.0) * 0.08;
+    roll = sway * 0.12;
+    shift.x = sway * 0.05;
+    headZ = 0.35 * crNoise(t * 0.3 + 1.0) + 0.15;
+    headX = 0.25 + 0.15 * crNoise(t * 0.4 + 7.0);
+    headY = 0.25 * crNoise(t * 0.2 + 2.0);
+    // A jerk of the head now and then.
+    headZ += 0.4 * pow(max(0.0, sin(t * 0.9 + seed * 20.0)), 24.0);
+    hipL = 0.36 * amp * s * dragL;
+    hipR = -0.36 * amp * s * dragR;
+    kneeL = 0.2 + amp * 0.7 * max(0.0, -c) * dragL;
+    kneeR = 0.2 + amp * 0.7 * max(0.0, c) * dragR;
+    shift.y = (abs(c) - 0.6) * 0.06 * amp - 0.03;
+    twist = s * 0.15 * amp;
+    float twitch = 0.3 * pow(max(0.0, sin(t * 1.3 + seed * 9.0)), 10.0);
+    if (reach) {
+      armL = -1.15 + 0.12 * crNoise(t * 0.6) - 0.1 * amp * s;
+      armR = -1.25 + 0.12 * crNoise(t * 0.7 + 5.0) + 0.1 * amp * s;
+      elbL = -0.25; elbR = -0.3;
+    } else {
+      armL = -0.25 + 0.2 * amp * s + twitch;
+      armR = -0.15 - 0.2 * amp * s + 0.1 * crNoise(t * 0.5);
+      elbL = -0.5; elbR = -0.35 - twitch;
+    }
+    armOutL = 0.15 + sway * 0.05;
+    armOutR = -0.15 + sway * 0.05;
+    if (mode < 3.5) {
+      // Standing: slow sway round the ankles, the odd shuffle.
+      float step = pow(max(0.0, sin(t * 0.5 + seed * 11.0)), 6.0);
+      hipL = 0.2 * step * sin(t * 4.0);
+      hipR = -hipL;
+      kneeL = 0.22 + 0.3 * step * max(0.0, -cos(t * 4.0));
+      kneeR = 0.22 + 0.3 * step * max(0.0, cos(t * 4.0));
+      lean = 0.18 + 0.1 * sway;
+    }
+  }
+
+  // Limbs: a knee or elbow first, then the hip or shoulder above it (which carries the lower part).
+  if (j > 6.5) {
+    bool left = j < 8.5;
+    if (j > 7.5 && j < 8.5 || j > 9.5) {
+      mat3 k = crRotX(left ? kneeL : kneeR);
+      p = aPivotB + k * (p - aPivotB);
+      n = k * n;
+    }
+    mat3 h = crRotX(left ? hipL : hipR);
+    p = aPivotA + h * (p - aPivotA);
+    n = h * n;
+  } else if (j > 2.5) {
+    bool left = j < 4.5;
+    if (j > 3.5 && j < 4.5 || j > 5.5) {
+      mat3 e = crRotX(left ? elbL : elbR);
+      p = aPivotB + e * (p - aPivotB);
+      n = e * n;
+    }
+    mat3 s = crRotZ(left ? armOutL : armOutR) * crRotX(left ? armL : armR);
+    p = aPivotA + s * (p - aPivotA);
+    n = s * n;
+  } else if (j > 1.5) {
+    mat3 hd = crRotY(headY) * crRotX(headX) * crRotZ(headZ);
+    p = aPivotA + hd * (p - aPivotA);
+    n = hd * n;
+  }
+  // The upper body (torso, head, arms) leans, twists and rolls round the hips.
+  if (j > 0.5 && j < 6.5) {
+    vec3 hp = vec3(0.0, hipY, 0.0);
+    mat3 ub = crRotY(twist) * crRotX(lean) * crRotZ(roll);
+    p = hp + ub * (p - hp);
+    n = ub * n;
+  }
+  p += shift;
+  // Place the figure: turn it to face its way (and round at the ends of its walk), then walk it.
+  float yaw = aBody.z;
+  mat3 face = crRotY(yaw + turn);
+  p = face * p;
+  n = face * n;
+  p.x += aBody.x + sin(yaw) * dist;
+  p.z += aBody.y + cos(yaw) * dist;
+}
+`;
+
+function inject(shader: THREE.WebGLProgramParametersWithUniforms, depth: boolean): void {
+  shader.uniforms.uCrowdTime = crowdClock;
+  shader.vertexShader = shader.vertexShader.replace('void main() {', `${GLSL}\nvoid main() {`);
+  if (depth) {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = vec3(position);\nvec3 crN = vec3(0.0, 1.0, 0.0);\ncrowdPose(transformed, crN);');
+  } else {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(normal);\nvec3 crP = vec3(position);\ncrowdPose(crP, objectNormal);')
+      .replace('#include <begin_vertex>', 'vec3 transformed = crP;');
+  }
+}
+
+let mat: THREE.MeshLambertMaterial | null = null;
+let depthMat: THREE.MeshDepthMaterial | null = null;
+
+/** The one material all crowds share (lit, vertex-coloured, animated). */
+export function crowdMaterial(): THREE.MeshLambertMaterial {
+  if (!mat) {
+    mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    mat.onBeforeCompile = (s) => inject(s, false);
+    mat.customProgramCacheKey = () => 'crowd';
+  }
+  return mat;
+}
+
+/** For the shadow pass: the same animation, so shadows walk with the people. */
+export function crowdDepthMaterial(): THREE.MeshDepthMaterial {
+  if (!depthMat) {
+    depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    depthMat.onBeforeCompile = (s) => inject(s, true);
+    depthMat.customProgramCacheKey = () => 'crowd-depth';
+  }
+  return depthMat;
+}
+
+/** A mesh for a block's crowd, set up to animate and cast animated shadows. */
+export function crowdMesh(geo: THREE.BufferGeometry): THREE.Mesh {
+  const m = new THREE.Mesh(geo, crowdMaterial());
+  m.customDepthMaterial = crowdDepthMaterial();
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}

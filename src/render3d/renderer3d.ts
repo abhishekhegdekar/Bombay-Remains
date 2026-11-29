@@ -17,12 +17,13 @@ import { MAPS, type MapDef } from '../data/maps';
 import { ObstacleKind } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
 import { buildAuto, type PotholeShape } from './models';
-import { buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
+import { ANIMATED_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
 import { FreeRunFx } from './freeRunFx';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Ambient } from './ambient';
+import { crowdClock, crowdDepthMaterial, crowdMaterial, crowdMesh } from './crowd';
 import { Figure, LOOKS, seatFamily } from './rig';
 import { SetPieces } from './setpieces';
 import type { SetPiece } from '../data/beats';
@@ -63,6 +64,7 @@ interface Chunk {
   signs: THREE.Mesh;
   road: THREE.Mesh;
   water: THREE.Mesh;
+  crowd: THREE.Mesh;
 }
 
 interface PotholeMesh {
@@ -284,8 +286,9 @@ export class Renderer3D implements GameRenderer {
       road.receiveShadow = true;
       const water = new THREE.Mesh(empty, this.waterMat);
       water.renderOrder = 1;
-      this.scene.add(block, glow, pools, signs, road, water);
-      this.chunks.push({ k: -999, block, glow, pools, signs, road, water });
+      const crowd = crowdMesh(empty);
+      this.scene.add(block, glow, pools, signs, road, water, crowd);
+      this.chunks.push({ k: -999, block, glow, pools, signs, road, water, crowd });
     }
 
     // Obstacles: pothole meshes plus one prop mesh per slot in the world's pool.
@@ -642,6 +645,7 @@ export class Renderer3D implements GameRenderer {
       g.pools.dispose();
       g.signs.dispose();
       g.water.dispose();
+      g.crowd.dispose();
     }
     for (const m of this.roadMats) {
       m.map?.dispose();
@@ -958,6 +962,7 @@ export class Renderer3D implements GameRenderer {
   draw(alpha: number, frameDt: number, running: boolean, mode: ViewMode = 'game'): void {
     const { world } = this;
     this.time += frameDt;
+    crowdClock.value = this.time;
     this.windTime.value = this.time;
     this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.sun, this.hemi);
     this.shake = Math.max(0, this.shake - frameDt * 30);
@@ -972,7 +977,7 @@ export class Renderer3D implements GameRenderer {
     const street = mode !== 'garage';
     if (this.chunks[0]!.block.visible !== street) {
       for (const c of this.chunks) {
-        c.block.visible = c.glow.visible = c.signs.visible = c.water.visible = street;
+        c.block.visible = c.glow.visible = c.signs.visible = c.water.visible = c.crowd.visible = street;
         c.pools.visible = street && this.map.light.night;
       }
     }
@@ -1098,8 +1103,9 @@ export class Renderer3D implements GameRenderer {
       c.pools.geometry = g.pools;
       c.signs.geometry = g.signs;
       c.water.geometry = g.water;
+      c.crowd.geometry = g.crowd;
       c.road.material = this.roadMats[roadVariant(k)]!;
-      for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water]) m.position.z = -k * CHUNK_M;
+      for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water, c.crowd]) m.position.z = -k * CHUNK_M;
     }
     this.ground.position.z = -cam;
   }
@@ -1124,6 +1130,10 @@ export class Renderer3D implements GameRenderer {
         if (shape.water) m.water.geometry = shape.water;
       } else {
         m.prop.geometry = this.obstacleGeos[o.kind]?.[o.variant] ?? m.prop.geometry;
+        // People and zombies are crowds: the shader moves their limbs, and their shadows with them.
+        const animated = ANIMATED_KINDS.has(o.kind);
+        m.prop.material = animated ? crowdMaterial() : this.propMat;
+        m.prop.customDepthMaterial = animated ? crowdDepthMaterial() : undefined;
       }
       m.group.position.set(o.x - this.roadW / 2, 0, -o.y);
       // Cows stand at an angle; bikes wobble a little.
@@ -1170,9 +1180,10 @@ export class Renderer3D implements GameRenderer {
           m.group.position.z -= slide * 3.2;
           if (t > 2.6) m.group.visible = false;
         } else {
-          // Staggering shuffle.
+          // Staggering shuffle: the legs and lolling heads are in the crowd shader; the group drifts
+          // and turns a little as it lurches about.
           const ph = this.time * 2.2 + o.y;
-          rz = Math.sin(ph) * 0.09;
+          rz = Math.sin(ph) * 0.03;
           ry = Math.sin(ph * 0.5) * 0.2;
           m.group.position.x += Math.sin(ph * 0.5) * 0.12;
         }

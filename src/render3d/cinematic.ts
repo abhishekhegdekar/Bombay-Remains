@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { warmScene } from './warm';
 import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M } from './city';
+import { crowdClock, crowdMesh } from './crowd';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
 import { car, playerVehicleGeo, twoWheeler } from './props';
@@ -152,7 +153,14 @@ export class Cinematic {
       m.position.z = z;
       const gl = new THREE.Mesh(g.glow, this.glowMat);
       gl.position.z = z;
-      this.scene.add(m, gl);
+      // The zombies on the footpaths sway and shamble, as they do in the game.
+      const cr = crowdMesh(g.crowd);
+      cr.position.z = z;
+      this.scene.add(m, gl, cr);
+      // The opening doesn't draw pools, signs or water: free them now rather than leak them.
+      g.pools.dispose();
+      g.signs.dispose();
+      g.water.dispose();
     }
     const road = new GeoBuilder();
     road.surface = Surf.Asphalt;
@@ -440,6 +448,7 @@ export class Cinematic {
   draw(dt: number): boolean {
     if (!this.active) return false;
     this.t += dt;
+    crowdClock.value = this.t;
     const t = this.t;
     if (this.kind === 'opening') this.stepOpening(t);
     else if (this.kind === 'announce') this.stepAnnounce(t);

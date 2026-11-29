@@ -752,7 +752,8 @@ export class Foot3D {
       b.box(hw * 2, 1.9, hh * 2, cx, 0.95, cz, '#7a7f88');
       for (let lvl = 0; lvl < 4; lvl++) {
         const yy = 0.3 + lvl * 0.45;
-        b.box(hw * 2 + 0.12, 0.04, hh * 2, cx, yy - 0.04, cz, '#5a5e66');
+        // A small lip past the uprights at the ends too, so the board's end isn't flush with the unit's.
+        b.box(hw * 2 + 0.12, 0.04, hh * 2 + 0.04, cx, yy - 0.04, cz, '#5a5e66');
         for (let z = -hh + 0.25; z < hh - 0.1; z += 0.5) {
           const k = Math.abs(Math.floor(sx * 7 + sy * 3 + z * 11 + lvl * 5)) % SHELF_GOODS.length;
           if ((k + lvl) % 7 === 0) continue;
@@ -765,7 +766,9 @@ export class Foot3D {
       b.box(0.4, 0.3, 0.3, cx - hw * 0.4, 1.12, cz, '#1e2026');
       b.box(0.36, 0.22, 0.03, cx - hw * 0.4, 1.32, cz + 0.12, '#2f4458');
     } else if (kind === 2) {
-      b.box(hw * 2, 4, hh * 2, cx, 2, cz, '#8a8e96');
+      // Walls that run along x stand 2 cm taller, so where two walls cross their tops aren't coplanar.
+      const wh = hw > hh ? 4.02 : 4;
+      b.box(hw * 2, wh, hh * 2, cx, wh / 2, cz, '#8a8e96');
     } else if (kind === 3) {
       // Plastered wall with a dark skirting.
       b.box(hw * 2, 2.6, hh * 2, cx, 1.3, cz, '#d8cfbf');
