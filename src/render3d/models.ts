@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { mergeByMaterial } from './merge';
+import { GeoBuilder } from './geo';
+import { capturingWheels, wheelNuts, wheelTarget } from './wheels';
 import { OBSTACLES, ObstacleKind } from '../data/obstacles';
 
 const mat = (colour: THREE.ColorRepresentation, extra: THREE.MeshLambertMaterialParameters = {}): THREE.MeshLambertMaterial =>
@@ -180,6 +182,14 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   const tyre = new THREE.CylinderGeometry(0.25, 0.25, 0.16, 16);
   const hub = new THREE.CylinderGeometry(0.12, 0.12, 0.17, 10);
   const wheel = (x: number, z: number): void => {
+    if (capturingWheels()) {
+      // The player's auto: the wheel is built apart so it can roll and steer (see wheels.ts).
+      const t = wheelTarget(new GeoBuilder(), x, 0.25, z, 0.25);
+      t.b.add(tyre.clone(), '#111114', t.x, t.y, t.z, 0, 0, Math.PI / 2);
+      t.b.add(hub.clone(), '#9aa0a8', t.x, t.y, t.z, 0, 0, Math.PI / 2);
+      wheelNuts(t, 0.25, 0.17);
+      return;
+    }
     g.add(part(tyre, rubber, x, 0.25, z, 0, 0, Math.PI / 2));
     g.add(part(hub, steel, x, 0.25, z, 0, 0, Math.PI / 2));
   };

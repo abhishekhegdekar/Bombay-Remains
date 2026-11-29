@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wheelTarget } from './wheels';
 import { GeoBuilder } from './geo';
 
 /**
@@ -78,7 +79,9 @@ function curve(a: [number, number], c: [number, number], b: [number, number], n 
  * A wheel seen from outside `side` (+1 right, -1 left): a rounded tyre with a lighter sidewall,
  * a dished rim with five spokes and a centre cap.
  */
-function wheel(b: GeoBuilder, x: number, y: number, z: number, r: number, w: number, chrome: boolean, side = 1): void {
+function wheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r: number, w: number, chrome: boolean, side = 1): void {
+  const t = wheelTarget(b0, x0, y0, z0, r);
+  const { b, x, y, z } = t;
   const rot = [0, 0, Math.PI / 2] as const;
   b.add(new THREE.CylinderGeometry(r, r, w * 0.8, 14), TYRE, x, y, z, ...rot);
   // Shoulders of the tyre, a touch smaller, so the tread looks rounded.

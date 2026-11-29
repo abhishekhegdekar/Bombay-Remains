@@ -17,12 +17,13 @@ import { MAPS, type MapDef } from '../data/maps';
 import { ObstacleKind } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
 import { buildAuto, type PotholeShape } from './models';
-import { ANIMATED_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
+import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
 import { FreeRunFx } from './freeRunFx';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Ambient } from './ambient';
+import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } from './wheels';
 import { crowdClock, crowdDepthMaterial, crowdMaterial, crowdMesh } from './crowd';
 import { Figure, LOOKS, seatFamily } from './rig';
 import { SetPieces } from './setpieces';
@@ -116,6 +117,8 @@ export class Renderer3D implements GameRenderer {
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly poolMat: THREE.MeshBasicMaterial;
   private readonly propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  /** Moving traffic: the prop material, with wheels that turn as it drives (see wheels.ts). */
+  private readonly trafficMat = trafficMaterial(this.propMat);
   private readonly waterMat = new WaterMaterial();
   private obstacleGeos: THREE.BufferGeometry[][] = [];
   private readonly coinMeshes: THREE.Mesh[] = [];
@@ -171,6 +174,7 @@ export class Renderer3D implements GameRenderer {
   private readonly potholes: PotholeMesh[] = [];
   private readonly shapes: PotholeShape[][];
   private auto: THREE.Group;
+  private wheelRig: WheelRig | null = null;
   private vehicleId: VehicleId = 'auto';
   private vehiclePaint: string | undefined;
   private readonly pX = new Float32Array(PARTICLES);
@@ -444,11 +448,19 @@ export class Renderer3D implements GameRenderer {
   /** Builds the player's vehicle: the detailed auto, or a merged low-poly model with brake lights. */
   private buildVehicle(id: VehicleId, paint?: string): THREE.Group {
     let g: THREE.Group;
-    if (id === 'auto' || id === 'eauto') {
-      g = id === 'eauto' ? buildAuto({ body: paint ?? VEHICLES.eauto.paint!, roof: '#ecebe4', electric: true }) : buildAuto({ body: paint });
+    // The wheels are built apart from the body so they can roll, steer and ride the suspension.
+    const { result: built, wheels } = captureWheels(() =>
+      id === 'auto' || id === 'eauto'
+        ? id === 'eauto' ? buildAuto({ body: paint ?? VEHICLES.eauto.paint!, roof: '#ecebe4', electric: true }) : buildAuto({ body: paint })
+        : playerVehicleGeo(id, paint),
+    );
+    this.wheelRig?.dispose();
+    this.wheelRig = new WheelRig(wheels, this.propMat, wheelTravel(id));
+    if (built instanceof THREE.Group) {
+      g = built;
     } else {
       g = new THREE.Group();
-      const body = new THREE.Mesh(playerVehicleGeo(id, paint), this.propMat);
+      const body = new THREE.Mesh(built, this.propMat);
       body.castShadow = true;
       g.add(body);
       if (id === 'rig') this.seatFamily(g);
@@ -473,6 +485,7 @@ export class Renderer3D implements GameRenderer {
         }
       }
     }
+    g.add(this.wheelRig.group);
     this.dressing?.dispose();
     this.dressing = new RideDressing(id, VEHICLES[id]);
     this.dressing.setArmour(id === 'rig' ? this.armourLevel : 0);
@@ -602,12 +615,12 @@ export class Renderer3D implements GameRenderer {
     this.body.setVehicle(id);
     this.vehiclePaint = paint;
     this.scene.remove(this.auto);
-    if (old !== 'auto' && old !== 'eauto') {
-      this.auto.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (mesh.isMesh) mesh.geometry.dispose();
-      });
-    }
+    // Every build makes its own geometry (the autos too), so free it all.
+    void old;
+    this.auto.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) mesh.geometry.dispose();
+    });
     this.auto = this.buildVehicle(id, paint);
     this.scene.add(this.auto);
     if (this.ghostLanes) this.freeFx.setGhost(this.ghostLanes, this.auto);
@@ -963,6 +976,8 @@ export class Renderer3D implements GameRenderer {
     const { world } = this;
     this.time += frameDt;
     crowdClock.value = this.time;
+    // Traffic drives at a fixed share of the player's speed, so the distance the player covers turns its wheels.
+    if (mode !== 'garage') roadDistance.value += world.speed * frameDt;
     this.windTime.value = this.time;
     this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.sun, this.hemi);
     this.shake = Math.max(0, this.shake - frameDt * 30);
@@ -1011,6 +1026,12 @@ export class Renderer3D implements GameRenderer {
       world.alive ? (live ? body.yaw - steer * 0.12 : -steer * 0.4) : crashK * 2.7 * this.crashDir,
       live ? body.roll : 0,
     );
+    // Wheels roll with the road speed, steer into lane changes and stay on the road under the body.
+    this.wheelRig?.update(frameDt, mode === 'garage' ? 0 : world.speed, live ? this.auto.rotation.y : 0, {
+      lift: this.auto.position.y,
+      pitch: this.auto.rotation.x,
+      roll: this.auto.rotation.z,
+    });
     if (this.tailMat) this.tailMat.emissiveIntensity = world.throttle < 0 && world.alive ? 3 : 0.7;
     const dress = this.dressing;
     if (dress) {
@@ -1132,7 +1153,7 @@ export class Renderer3D implements GameRenderer {
         m.prop.geometry = this.obstacleGeos[o.kind]?.[o.variant] ?? m.prop.geometry;
         // People and zombies are crowds: the shader moves their limbs, and their shadows with them.
         const animated = ANIMATED_KINDS.has(o.kind);
-        m.prop.material = animated ? crowdMaterial() : this.propMat;
+        m.prop.material = animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.propMat;
         m.prop.customDepthMaterial = animated ? crowdDepthMaterial() : undefined;
       }
       m.group.position.set(o.x - this.roadW / 2, 0, -o.y);

@@ -5,6 +5,7 @@ import { GeoBuilder } from './geo';
 import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { kaaliPeeli, roundedBox, shapedCar, type CarStyle } from './cars';
 import { CrowdBuilder, CrowdMode } from './crowd';
+import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, wheelNuts, wheelTarget } from './wheels';
 
 /**
  * Low-poly obstacles and roadside vehicles, each built as one vertex-coloured geometry.
@@ -20,8 +21,10 @@ const TAIL = '#d8321f';
 const CHROME_P = '#c9ced4';
 
 function wheel(b: GeoBuilder, x: number, y: number, z: number, r: number, w: number): void {
-  b.add(new THREE.CylinderGeometry(r, r, w, 12), TYRE, x, y, z, 0, 0, Math.PI / 2);
-  b.add(new THREE.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 8), HUB, x, y, z, 0, 0, Math.PI / 2);
+  const t = wheelTarget(b, x, y, z, r);
+  t.b.add(new THREE.CylinderGeometry(r, r, w, 12), TYRE, t.x, t.y, t.z, 0, 0, Math.PI / 2);
+  t.b.add(new THREE.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 8), HUB, t.x, t.y, t.z, 0, 0, Math.PI / 2);
+  wheelNuts(t, r, w + 0.02);
 }
 
 /** A car in traffic. With `taxi`, Mumbai's black-and-yellow taxi. */
@@ -99,7 +102,18 @@ const riderLook = (top: string, helmet: string, topStyle: TopStyle = 'jacket'): 
 function motorbike(b: GeoBuilder, dir: -1 | 1, shirt: string, bike: string, box: string | null): void {
   const f = dir;
   const m = new THREE.Matrix4().makeRotationY(dir < 0 ? 0 : Math.PI);
-  b.addBuilt(twoWheelerGeo('bike', bike, 0), m);
+  if (capturingWheels()) {
+    // The bike is built facing -z and turned round: turn its wheels' axles round with it.
+    const { result, wheels } = captureWheels(() => twoWheelerGeo('bike', bike, 0));
+    b.addBuilt(result, m);
+    result.dispose();
+    for (const w of wheels) {
+      const at = new THREE.Vector3(w.x, w.y, w.z).applyMatrix4(m);
+      pushWheel({ ...w, x: at.x, y: at.y, z: at.z });
+    }
+  } else {
+    b.addBuilt(twoWheelerGeo('bike', bike, 0), m);
+  }
   rider(b, riderLook(shirt, ['#2a2c33', '#c8281f', '#e8e4d8', '#2c6fb0'][(shirt.charCodeAt(2) ?? 0) % 4]!), RIDE.bike, 0, -f * 0.18, dir);
   if (box) {
     b.box(0.55, 0.5, 0.5, 0, 1.15, -f * 0.62, box);
@@ -410,7 +424,13 @@ function doubleDecker(b: GeoBuilder): void {
 function cyclist(b: GeoBuilder, variant: number): void {
   const frame = ['#2f9e74', '#c8281f', '#202226', '#3f7fd0'][variant]!;
   const jacket = ['#f2c230', '#e8e4da', '#3f7fd0', '#f07a1a'][variant]!;
-  for (const zz of [-0.55, 0.55]) b.add(new THREE.TorusGeometry(0.33, 0.035, 6, 16), '#18181b', 0, 0.36, zz, 0, Math.PI / 2, 0);
+  for (const zz of [-0.55, 0.55]) {
+    const t = wheelTarget(b, 0, 0.36, zz, 0.36);
+    t.b.add(new THREE.TorusGeometry(0.33, 0.035, 6, 16), '#18181b', t.x, t.y, t.z, 0, Math.PI / 2, 0);
+    // Spokes and hub, so you can see the wheels go round.
+    for (let k = 0; k < 3; k++) t.b.box(0.012, 0.62, 0.012, t.x, t.y, t.z, '#b8bec4', (k * Math.PI) / 3);
+    t.b.box(0.05, 0.06, 0.06, t.x, t.y, t.z, '#8a8e96');
+  }
   b.box(0.05, 0.05, 1.1, 0, 0.6, 0, frame, 0.25);
   b.box(0.05, 0.55, 0.05, 0, 0.62, 0.15, frame);
   b.box(0.5, 0.04, 0.04, 0, 1.0, -0.5, '#2a2a2e');
@@ -539,6 +559,8 @@ export function fuelCanGeo(): THREE.BufferGeometry {
 
 /** Obstacles that are people or zombies: their geometry is a crowd, drawn with the animated crowd material. */
 export const ANIMATED_KINDS: ReadonlySet<ObstacleKind> = new Set([ObstacleKind.Zombie, ObstacleKind.Horde, ObstacleKind.Jaywalker]);
+/** Obstacles that drive along the road: drawn with the traffic material, which turns their wheels. */
+export const TRAFFIC_KINDS: ReadonlySet<ObstacleKind> = new Set(ALL_KINDS.filter((k) => OBSTACLES[k].motion !== 0));
 
 export function buildObstacleGeos(roadW: number): THREE.BufferGeometry[][] {
   const out: THREE.BufferGeometry[][] = [];
@@ -547,33 +569,46 @@ export function buildObstacleGeos(roadW: number): THREE.BufferGeometry[][] {
     for (let v = 0; v < OBSTACLES[kind].variants; v++) {
       const b = new GeoBuilder();
       const crowd = new CrowdBuilder();
-      switch (kind) {
-        case ObstacleKind.SmallPothole: pothole(b, false, v); break;
-        case ObstacleKind.LargePothole: pothole(b, true, v); break;
-        case ObstacleKind.Puddle: puddle(b, v); break;
-        case ObstacleKind.Cow: cow(b, v); break;
-        case ObstacleKind.Handcart: handcart(b, v); break;
-        case ObstacleKind.SpeedBreaker: speedBreaker(b, roadW); break;
-        case ObstacleKind.Barricade: barricade(b, v); break;
-        case ObstacleKind.Biker: motorbike(b, 1, SHIRTS[v % SHIRTS.length]!, BIKES[v % BIKES.length]!, null); break;
-        case ObstacleKind.Bus: bus(b, v); break;
-        case ObstacleKind.Taxi: car(b, 0, 0, '#1d1d21', -1, true); break;
-        case ObstacleKind.DeliveryBike: motorbike(b, -1, SHIRTS[(v + 2) % SHIRTS.length]!, '#2a2c30', DELIVERY[v % DELIVERY.length]!); break;
-        case ObstacleKind.StoppedCar: car(b, 0, 0, CAR_COLOURS[v % CAR_COLOURS.length]!, -1, false, v % 2 ? 3.7 : 4.1, null, v % 2 ? 'hatch' : 'sedan'); break;
-        case ObstacleKind.SteamVent: steamVent(b, v); break;
-        case ObstacleKind.DeliveryTruck: deliveryTruck(b, v); break;
-        case ObstacleKind.Jaywalker: jaywalker(crowd, v); break;
-        case ObstacleKind.YellowCab: car(b, 0, 0, v ? '#f2b705' : '#f6c21a', -1, false, 4.6, '#f4f2ee'); break;
-        case ObstacleKind.Cyclist: cyclist(b, v); break;
-        case ObstacleKind.DoubleDecker: doubleDecker(b); break;
-        case ObstacleKind.Roadworks: roadworks(b, v); break;
-        case ObstacleKind.BlackCab: shapedCar(b, 0, 0, { style: 'london', len: 4.4, body: '#141416', roofSign: '#ffb020', vintage: true }); break;
-        case ObstacleKind.Zombie: zombie(crowd, 0, 0, v); break;
-        case ObstacleKind.Horde: horde(crowd, v); break;
-        case ObstacleKind.Wreck: wreck(b, v); break;
-        default: break;
+      const draw = (): void => {
+        switch (kind) {
+          case ObstacleKind.SmallPothole: pothole(b, false, v); break;
+          case ObstacleKind.LargePothole: pothole(b, true, v); break;
+          case ObstacleKind.Puddle: puddle(b, v); break;
+          case ObstacleKind.Cow: cow(b, v); break;
+          case ObstacleKind.Handcart: handcart(b, v); break;
+          case ObstacleKind.SpeedBreaker: speedBreaker(b, roadW); break;
+          case ObstacleKind.Barricade: barricade(b, v); break;
+          case ObstacleKind.Biker: motorbike(b, 1, SHIRTS[v % SHIRTS.length]!, BIKES[v % BIKES.length]!, null); break;
+          case ObstacleKind.Bus: bus(b, v); break;
+          case ObstacleKind.Taxi: car(b, 0, 0, '#1d1d21', -1, true); break;
+          case ObstacleKind.DeliveryBike: motorbike(b, -1, SHIRTS[(v + 2) % SHIRTS.length]!, '#2a2c30', DELIVERY[v % DELIVERY.length]!); break;
+          case ObstacleKind.StoppedCar: car(b, 0, 0, CAR_COLOURS[v % CAR_COLOURS.length]!, -1, false, v % 2 ? 3.7 : 4.1, null, v % 2 ? 'hatch' : 'sedan'); break;
+          case ObstacleKind.SteamVent: steamVent(b, v); break;
+          case ObstacleKind.DeliveryTruck: deliveryTruck(b, v); break;
+          case ObstacleKind.Jaywalker: jaywalker(crowd, v); break;
+          case ObstacleKind.YellowCab: car(b, 0, 0, v ? '#f2b705' : '#f6c21a', -1, false, 4.6, '#f4f2ee'); break;
+          case ObstacleKind.Cyclist: cyclist(b, v); break;
+          case ObstacleKind.DoubleDecker: doubleDecker(b); break;
+          case ObstacleKind.Roadworks: roadworks(b, v); break;
+          case ObstacleKind.BlackCab: shapedCar(b, 0, 0, { style: 'london', len: 4.4, body: '#141416', roofSign: '#ffb020', vintage: true }); break;
+          case ObstacleKind.Zombie: zombie(crowd, 0, 0, v); break;
+          case ObstacleKind.Horde: horde(crowd, v); break;
+          case ObstacleKind.Wreck: wreck(b, v); break;
+          default: break;
+        }
+      };
+      const motion = OBSTACLES[kind].motion;
+      if (ANIMATED_KINDS.has(kind)) {
+        draw();
+        list.push(crowd.build());
+      } else if (motion !== 0) {
+        // Moving traffic: wheels turn with the distance it covers (see wheels.ts).
+        const { wheels } = captureWheels(draw);
+        list.push(bakeSpinningWheels(b.build(), wheels, motion));
+      } else {
+        draw();
+        list.push(b.build());
       }
-      list.push(ANIMATED_KINDS.has(kind) ? crowd.build() : b.build());
     }
     out[kind] = list;
   }
@@ -797,7 +832,9 @@ const twoWheelCache = new Map<string, THREE.BufferGeometry>();
  */
 function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number): THREE.BufferGeometry {
   const key = `${kind}|${colour}|${extra}`;
-  const hit = twoWheelCache.get(key);
+  // A player's bike is built with its wheels apart (to turn them), so it can't share the cache.
+  const capture = capturingWheels();
+  const hit = capture ? undefined : twoWheelCache.get(key);
   if (hit) return hit;
   const g = new GeoBuilder();
   const tyre = '#1a1a1c';
@@ -805,8 +842,10 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
   const dark = '#2a2a2e';
   if (kind === 'scooter') {
     for (const z of [-0.52, 0.5]) {
-      g.add(wheelGeo(0.2, 0.11), tyre, 0, 0.2, z);
-      g.add(wheelGeo(0.1, 0.12), '#8a8e96', 0, 0.2, z);
+      const t = wheelTarget(g, 0, 0.2, z, 0.2);
+      t.b.add(wheelGeo(0.2, 0.11), tyre, t.x, t.y, t.z);
+      t.b.add(wheelGeo(0.1, 0.12), '#8a8e96', t.x, t.y, t.z);
+      wheelNuts(t, 0.2, 0.12);
     }
     g.box(0.3, 0.07, 0.56, 0, 0.3, 0.02, dark); // floorboard
     roundedBox(g, 0.4, 0.34, 0.66, 0, 0.52, 0.3, colour, 0.12); // rear body
@@ -826,8 +865,10 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
     }
   } else {
     for (const z of [-0.62, 0.6]) {
-      g.add(wheelGeo(0.29, 0.12), tyre, 0, 0.29, z);
-      g.add(wheelGeo(0.17, 0.13), chrome, 0, 0.29, z);
+      const t = wheelTarget(g, 0, 0.29, z, 0.29);
+      t.b.add(wheelGeo(0.29, 0.12), tyre, t.x, t.y, t.z);
+      t.b.add(wheelGeo(0.17, 0.13), chrome, t.x, t.y, t.z);
+      wheelNuts(t, 0.29, 0.13, '#5a5e66');
     }
     g.box(0.24, 0.26, 0.42, 0, 0.5, -0.02, '#3a3c42'); // engine
     roundedBox(g, 0.3, 0.2, 0.46, 0, 0.84, -0.16, colour, 0.08); // tank
@@ -853,7 +894,7 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
     g.box(0.44, 0.22, 0.78, 0, 0.8, 0.26, '#6a6e66');
   }
   const geo = g.build();
-  twoWheelCache.set(key, geo);
+  if (!capture) twoWheelCache.set(key, geo);
   return geo;
 }
 
