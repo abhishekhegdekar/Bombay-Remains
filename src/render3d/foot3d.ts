@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { warmScene } from './warm';
 import { ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
 import { flames } from './outbreak';
@@ -113,6 +114,8 @@ function droppedItem(b: GeoBuilder, i: number, x: number, y: number, r: number):
  */
 export class Foot3D {
   private readonly scene = new THREE.Scene();
+  /** Compile every shader of a freshly built level before its first frame. */
+  private warmNext = true;
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.3, 200);
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -911,6 +914,7 @@ export class Foot3D {
     if (this.builtFor !== fw || key !== this.layoutKey) {
       this.layoutKey = key;
       this.build();
+      this.warmNext = true;
     }
     this.time += dt;
     this.shake = Math.max(0, this.shake - dt * 30);
@@ -1066,6 +1070,10 @@ export class Foot3D {
     // A darker exposure than the street views; put the street's back afterwards.
     const exposure = this.gl.toneMappingExposure;
     this.gl.toneMappingExposure = 1.0;
+    if (this.warmNext) {
+      this.warmNext = false;
+      warmScene(this.gl, this.scene, c);
+    }
     this.gl.render(this.scene, c);
     this.gl.toneMappingExposure = exposure;
     this.updatePopups(dt);
