@@ -3,6 +3,7 @@ import { addGrime } from './grime';
 import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
+import { followShadow } from './shadows';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
 import { LightBeam } from './beam';
@@ -90,6 +91,9 @@ const HEADLAMPS: Partial<Record<VehicleId, { xs: number[]; y: number; z: number;
   jeep: { xs: [-0.5, 0.5], y: 0.95, z: -1.9, w: 0.2, h: 0.2 },
 };
 
+/** Where the sun sits relative to the point it aims at. */
+const SUN_OFFSET = new THREE.Vector3(-14, 26, 12);
+
 /** Ability glow colours: the ring under the ride, and the horn's wave. */
 const ABILITY_COLOUR: Record<AbilityKind, string> = { jugaad: '#ffc21a', wheelie: '#7fe08a', shove: '#ff8a3a', horn: '#9fd4ff' };
 
@@ -98,6 +102,7 @@ export class Renderer3D implements GameRenderer {
   private readonly gl: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
+  private readonly sunAim = new THREE.Vector3();
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
   private readonly headlight: THREE.SpotLight;
@@ -1345,9 +1350,9 @@ export class Renderer3D implements GameRenderer {
     c.updateProjectionMatrix();
   }
 
+  /** The sun follows the player so its shadow map covers the screen, snapped so shadows don't shimmer. */
   private placeSun(px: number, cam: number): void {
-    this.sun.position.set(px - 14, 26, -cam - 2);
-    this.sun.target.position.set(px, 0, -cam - 14);
+    followShadow(this.sun, this.sunAim.set(px, 0, -cam - 14), SUN_OFFSET);
   }
 
   private updateParticles(dt: number): void {

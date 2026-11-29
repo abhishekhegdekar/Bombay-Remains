@@ -14,6 +14,7 @@ import { ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
 import { flames } from './outbreak';
 import { addGrime } from './grime';
+import { followShadow } from './shadows';
 import { addSurfaces } from './surfaces';
 import { car, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
 import { Rng } from '../core/rng';
@@ -119,6 +120,9 @@ function droppedItem(b: GeoBuilder, i: number, x: number, y: number, r: number):
   }
 }
 
+
+/** Where the moon sits relative to the point it lights. */
+const MOON_OFFSET = new THREE.Vector3(-8, 20, 6);
 /**
  * 3D view of an on-foot section: a dark supermarket lit by flickering tubes and Raj's torch.
  * Shares the game's WebGL renderer; the level geometry is rebuilt per layout.
@@ -128,6 +132,7 @@ export class Foot3D {
   /** Compile every shader of a freshly built level before its first frame. */
   private warmNext = true;
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.3, 200);
+  private readonly moonAim = new THREE.Vector3();
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   /** The level's floors, walls and props: the same look plus procedural grime (characters stay clean). */
@@ -201,6 +206,13 @@ export class Foot3D {
     moon.shadow.camera.top = 24;
     moon.shadow.camera.bottom = -24;
     moon.shadow.mapSize.set(1024, 1024);
+    // A tight near/far range keeps the shadow depth precise (the default reaches 500 m).
+    moon.shadow.camera.near = 1;
+    moon.shadow.camera.far = 60;
+    // Without a bias, flat floors and shelves shadow themselves in speckled stripes (shadow acne)
+    // that swim as the camera moves: the flicker seen in shops and the mall.
+    moon.shadow.bias = -0.0006;
+    moon.shadow.normalBias = 0.03;
     this.scene.add(moon, moon.target);
     this.moon = moon;
 
@@ -644,7 +656,8 @@ export class Foot3D {
       b.box(W + 1, 0.9, 0.6, 0, 0.45, -D - 0.3, '#3e5a34');
       // Canopy frame over the pumps: beams only, so the camera sees under it, with lit strips.
       for (const x of [-9, 9]) b.box(0.3, 0.4, 7, x, 4.6, -11, '#e6e2da');
-      for (const z of [-8, -14]) b.box(18.3, 0.4, 0.3, 0, 4.6, z, '#e6e2da');
+      // Cross beams sit 2 cm under the side beams and stop short of their outer faces, so no faces share a plane.
+      for (const z of [-8, -14]) b.box(18.26, 0.4, 0.3, 0, 4.58, z, '#e6e2da');
       for (const z of [-8, -14]) g.box(18, 0.08, 0.12, 0, 4.38, z, '#f4f8ff');
       // A tall price board on a pole, blank.
       b.box(0.3, 6, 0.3, W / 2 - 1.5, 3, -1.5, '#9aa0a8');
@@ -654,10 +667,19 @@ export class Foot3D {
       return;
     }
     // Camp gates: chain-link fence round the yard, the camp gate and towers at the front.
+    const posts = new Set<string>();
     const fence = (x0: number, z0: number, x1: number, z1: number): void => {
       const len = Math.hypot(x1 - x0, z1 - z0);
       const n = Math.max(1, Math.round(len / 2.5));
-      for (let i = 0; i <= n; i++) b.box(0.1, 2.4, 0.1, x0 + ((x1 - x0) * i) / n, 1.2, z0 + ((z1 - z0) * i) / n, '#6f747a');
+      for (let i = 0; i <= n; i++) {
+        const px = x0 + ((x1 - x0) * i) / n;
+        const pz = z0 + ((z1 - z0) * i) / n;
+        // Fences meet at corners: one post there, not two in the same place.
+        const key = `${px.toFixed(2)},${pz.toFixed(2)}`;
+        if (posts.has(key)) continue;
+        posts.add(key);
+        b.box(0.1, 2.4, 0.1, px, 1.2, pz, '#6f747a');
+      }
       const cx = (x0 + x1) / 2;
       const cz = (z0 + z1) / 2;
       const ry = Math.atan2(x1 - x0, z1 - z0);
@@ -882,7 +904,8 @@ export class Foot3D {
     } else if (kind === 12) {
       // Concrete median block, striped ends.
       b.box(hw * 2, 0.8, hh * 2, cx, 0.4, cz, '#8f8a80');
-      b.box(hw * 2 + 0.02, 0.12, hh * 2 + 0.02, cx, 0.74, cz, '#a8a296');
+      // The cap stands 1 cm proud of the block: level with it, the two tops z-fought.
+      b.box(hw * 2 + 0.02, 0.12, hh * 2 + 0.02, cx, 0.75, cz, '#a8a296');
     } else if (kind === 11) {
       // Generator: yellow casing, control panel and exhaust.
       b.box(hw * 2, 1.3, hh * 2, cx, 0.65, cz, '#d9a520');
@@ -976,14 +999,13 @@ export class Foot3D {
     this.torch.position.set(px + fx * 0.3, 1.5, pz + fz * 0.3);
     this.torch.target.position.set(px + fx * 8, 0, pz + fz * 8);
     const hasTorch = fw.level.layout !== 'flat' || fw.crates.some((c) => c.kind === 'torch' && !c.active);
-    this.torch.intensity = hasTorch ? 60 + Math.sin(this.time * 31) * 2 : 0;
+    this.torch.intensity = hasTorch ? 60 : 0;
     for (let i = 0; i < this.tubes.length; i++) {
-      // One tube flickers.
       const l = this.tubes[i]!;
       const base = l.userData.base as number;
       const fire = this.world.level.layout === 'gates' && i !== 2;
-      l.intensity = fire ? base * (0.8 + Math.sin(this.time * 13 + i) * 0.12 + Math.sin(this.time * 31 + i * 2) * 0.08)
-        : i === 1 ? (Math.sin(this.time * 23) > 0.3 || Math.sin(this.time * 3.1) > 0.8 ? base : base * 0.15) : base;
+      l.intensity = fire ? base * (0.85 + Math.sin(this.time * 7 + i) * 0.08 + Math.sin(this.time * 13 + i * 2) * 0.05)
+        : i === 1 ? base * dyingTube(this.time) : base;
     }
 
     // Police lights sweep through the flat's windows.
@@ -1095,8 +1117,7 @@ export class Foot3D {
       c.position.y += (Math.random() - 0.5) * this.shake * 0.02;
     }
     c.lookAt(px * 0.85, 0, lookZ);
-    this.moon.position.set(px - 8, 20, pz + 6);
-    this.moon.target.position.set(px, 0, pz);
+    followShadow(this.moon, this.moonAim.set(px, 0, pz), MOON_OFFSET);
     const sky = fw.level.layout === 'pump' || gates ? '#151b29' : '#0f1116';
     this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : sky);
     (this.scene.fog as THREE.Fog).color.set(sky);
@@ -1268,4 +1289,17 @@ export class Foot3D {
       el.style.opacity = String(Math.min(1, life * 2.5));
     }
   }
+}
+
+/**
+ * A failing tube light: steady most of the time, then every few seconds a short stutter of
+ * dips, as a real starter does. It used to strobe between full and 15% several times a second,
+ * which read as the whole room flickering.
+ */
+export function dyingTube(t: number): number {
+  const cycle = t % 5.3;
+  if (cycle > 0.9) return 1;
+  // About 0.9 s of stutter: dips to 40% in short steps.
+  const step = Math.floor(t * 14);
+  return ((step * 2654435761) >>> 0) % 3 === 0 ? 0.4 : 1;
 }
