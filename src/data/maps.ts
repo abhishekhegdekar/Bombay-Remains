@@ -204,7 +204,7 @@ export const MAPS = {
     name: 'Bangalore',
     tagline: 'Four lanes, tree cover and traffic that never ends.',
     conditions: 'Evening · Drizzle',
-    price: 3000,
+    price: 1500,
     laneCount: 4,
     mix: {
       puddleRate: 0.1,
@@ -248,7 +248,7 @@ MAPS.newyork = {
   name: 'New York',
   tagline: 'Snow, neon and yellow cabs. Mind the steam.',
   conditions: 'Neon night · Snow',
-  price: 6000,
+  price: 3000,
   laneCount: 4,
   mix: {
     puddleRate: 0,
@@ -299,7 +299,7 @@ MAPS.london = {
   name: 'London',
   tagline: 'Fog, drizzle, double-deckers and cyclists.',
   conditions: 'Grey morning · Fog and drizzle',
-  price: 9000,
+  price: 4500,
   laneCount: 3,
   mix: {
     puddleRate: 0.25,

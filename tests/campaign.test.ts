@@ -31,9 +31,11 @@ describe('Campaign', () => {
   });
 
   it('drives are a sensible length', () => {
-    expect(legMetres(10)).toBe(1340);
-    expect(legMetres(1000)).toBe(3600);
-    expect(legMetres(100)).toBeGreaterThan(1340);
+    // About 1.5 to 2 minutes on the road, whatever the km on the map.
+    expect(legMetres(10)).toBe(1200);
+    expect(legMetres(1000)).toBe(2000);
+    expect(legMetres(60)).toBeGreaterThan(1200);
+    expect(legMetres(60)).toBeLessThan(2000);
   });
 
   it('two endings, picked by survivors taken along', () => {
