@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PerfWatch, PERF_BUDGET } from '../src/systems/perf';
 import { HINDI_COUNT, setLang, t } from '../src/i18n';
-import { defaultSave, exportSave, importSave, SaveStore, type StorageLike } from '../src/storage/save';
+import { defaultSave, exportSave, importSave, parseSave, SaveStore, type StorageLike } from '../src/storage/save';
 
 class Mem implements StorageLike {
   readonly m = new Map<string, string>();
@@ -60,5 +60,12 @@ describe('Release basics', () => {
     mem.setItem('pothole-dash.save', '{"v":7,"coins":');
     const loaded = new SaveStore(mem).load();
     expect(loaded.coins).toBe(10);
+  });
+
+  it('remembers the chapters reached for chapter select', () => {
+    const s = defaultSave();
+    s.chapters = { '': 1, north: 4 };
+    const back = parseSave(JSON.stringify({ ...s, chapters: { ...s.chapters, south: 99, bad: 'x' } }));
+    expect(back.chapters).toEqual({ '': 1, north: 4, south: 6, bad: 0 });
   });
 });

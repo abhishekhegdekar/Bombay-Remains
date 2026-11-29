@@ -60,6 +60,8 @@ export interface SaveData {
   campaign: CampaignSave;
   /** First-time tips already shown. */
   tips: string[];
+  /** Furthest chapter reached on each camp's route ('' is the prologue), for chapter select. */
+  chapters: Record<string, number>;
   /** Three story save slots. The live game is `campaign` (auto-saved at every stop); a slot is a copy of it. */
   slots: Array<StorySlot | null>;
   /** What the player last played, for the menu's Continue button. */
@@ -142,6 +144,7 @@ export function defaultSave(): SaveData {
     weapons: ['bat'],
     campaign: newCampaign(),
     tips: [],
+    chapters: {},
     slots: [null, null, null],
     last: null,
     totals: { dist: 0, coins: 0, kills: 0, nearMisses: 0, time: 0 },
@@ -277,6 +280,7 @@ export function parseSave(raw: string | null): SaveData {
     weapons: ids(d.weapons, def.weapons),
     campaign: parseCampaign(d.campaign),
     tips: ids(d.tips, []).slice(0, 20),
+    chapters: parseChapters(d.chapters),
     slots: Array.from({ length: SLOT_COUNT }, (_, i) => parseSlot(Array.isArray(d.slots) ? d.slots[i] : null)),
     last: d.last === 'free' || d.last === 'story' ? d.last : null,
     totals: parseTotals(d.totals),
@@ -285,6 +289,13 @@ export function parseSave(raw: string | null): SaveData {
     daily: parseDaily(d.daily),
     streak: parseStreak(d.streak),
   };
+}
+
+function parseChapters(x: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (typeof x !== 'object' || x === null) return out;
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) if (k.length < 20) out[k] = Math.min(6, int(v));
+  return out;
 }
 
 function parseSlot(x: unknown): StorySlot | null {
