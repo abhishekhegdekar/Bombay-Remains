@@ -68,10 +68,30 @@ function curve(a: [number, number], c: [number, number], b: [number, number], n 
   return out;
 }
 
-function wheel(b: GeoBuilder, x: number, y: number, z: number, r: number, w: number, chrome: boolean): void {
-  b.add(new THREE.CylinderGeometry(r, r, w, 14), TYRE, x, y, z, 0, 0, Math.PI / 2);
-  b.add(new THREE.CylinderGeometry(r * 0.62, r * 0.62, w + 0.02, 12), chrome ? CHROME : '#3a3d42', x, y, z, 0, 0, Math.PI / 2);
-  b.add(new THREE.CylinderGeometry(r * 0.22, r * 0.22, w + 0.04, 8), HUB, x, y, z, 0, 0, Math.PI / 2);
+/**
+ * A wheel seen from outside `side` (+1 right, -1 left): a rounded tyre with a lighter sidewall,
+ * a dished rim with five spokes and a centre cap.
+ */
+function wheel(b: GeoBuilder, x: number, y: number, z: number, r: number, w: number, chrome: boolean, side = 1): void {
+  const rot = [0, 0, Math.PI / 2] as const;
+  b.add(new THREE.CylinderGeometry(r, r, w * 0.8, 14), TYRE, x, y, z, ...rot);
+  // Shoulders of the tyre, a touch smaller, so the tread looks rounded.
+  b.add(new THREE.CylinderGeometry(r * 0.93, r * 0.93, w, 14), '#222226', x, y, z, ...rot);
+  const face = x + side * (w / 2 + 0.005);
+  const rim = chrome ? CHROME : '#8e949c';
+  b.add(new THREE.CylinderGeometry(r * 0.64, r * 0.64, 0.02, 12), '#2a2c30', face, y, z, ...rot);
+  b.add(new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.025, 12), shadeRim(rim), face - side * 0.01, y, z, ...rot);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    b.box(0.03, r * 0.5, r * 0.14, face + side * 0.008, y + Math.cos(a) * r * 0.3, z + Math.sin(a) * r * 0.3, rim, -a, 0, 0);
+  }
+  b.add(new THREE.CylinderGeometry(r * 0.16, r * 0.18, 0.05, 8), HUB, face + side * 0.015, y, z, ...rot);
+}
+
+function shadeRim(hex: string): string {
+  const c = new THREE.Color(hex);
+  c.multiplyScalar(0.55);
+  return `#${c.getHexString()}`;
 }
 
 export interface CarOptions {
@@ -138,6 +158,24 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   ];
   b.add(extrude(roofPts, W - 0.12, 0.06), roof, x, 0, z, 0, ry);
 
+  // Sky caught in the glass: a pale streak across each side and the windscreen.
+  const gl = gFront - gRear;
+  for (const s of [-1, 1]) {
+    b.box(0.012, 0.07, gl * 0.34, x + s * (W / 2 - 0.055), p.belt + (top - p.belt) * 0.62, z + dir * (gRear + gl * 0.58), '#6e8aa4', s * 0.0, 0, 0);
+    b.box(0.012, 0.035, gl * 0.2, x + s * (W / 2 - 0.055), p.belt + (top - p.belt) * 0.42, z + dir * (gRear + gl * 0.3), '#5a7690');
+  }
+  {
+    const wy = (p.belt + top) / 2;
+    const wz = gFront - p.rakeF / 2 + 0.03;
+    const tilt = Math.atan2(p.rakeF, top - p.belt);
+    b.box(0.08, (top - p.belt) * 0.9, 0.012, x - (W - 0.4) * 0.22, wy, z + dir * wz, '#6e8aa4', -dir * tilt, 0, 0.0);
+    b.box(0.04, (top - p.belt) * 0.9, 0.012, x - (W - 0.4) * 0.12, wy, z + dir * wz, '#6e8aa4', -dir * tilt, 0, 0.0);
+    // Wipers resting at the base of the windscreen.
+    for (const sx of [-0.28, 0.22]) b.box(0.5, 0.025, 0.025, x + sx, p.belt + 0.06, z + dir * (gFront - 0.06), '#1a1a1c', 0, 0, 0.12);
+  }
+  // Side skirts under the doors.
+  for (const s of [-1, 1]) b.box(0.04, 0.08, L * 0.42, x + s * (W / 2 + 0.01), p.base + 0.05, z, TRIM);
+
   // Centre pillars in the roof colour so the side windows read as two panes.
   const mid = (gFront + gRear) / 2;
   for (const s of [-1, 1]) {
@@ -156,7 +194,7 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   const axle = L * 0.33;
   for (const s of [-1, 1]) for (const a of [axle, -axle * 0.95]) {
     b.add(new THREE.CylinderGeometry(p.wheelR + 0.07, p.wheelR + 0.07, 0.04, 14, 1, false, 0, Math.PI), TRIM, x + s * (W / 2 + 0.005), p.wheelR, z + dir * a, 0, 0, Math.PI / 2);
-    wheel(b, x + s * (W / 2 - 0.12), p.wheelR, z + dir * a, p.wheelR, 0.24, !!o.vintage);
+    wheel(b, x + s * (W / 2 - 0.12), p.wheelR, z + dir * a, p.wheelR, 0.24, !!o.vintage, s);
   }
 
   // Nose and tail: bumpers, grille, lights, number plates.
@@ -166,6 +204,11 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   b.box(W + 0.04, 0.14, 0.12, x, p.base + 0.08, fz, bumper);
   b.box(W + 0.04, 0.14, 0.12, x, p.base + 0.08, rz, bumper);
   b.box(W * 0.46, 0.2, 0.04, x, p.base + 0.32, fz, o.vintage ? CHROME : '#141416');
+  if (!o.vintage) {
+    // Grille slats, a badge-less centre bar, and fog lamps in the bumper.
+    for (const dy of [-0.06, 0, 0.06]) b.box(W * 0.44, 0.02, 0.05, x, p.base + 0.32 + dy, fz, '#3a3c42');
+    for (const s of [-1, 1]) b.add(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 8), '#e8e4d0', x + s * (W / 2 - 0.3), p.base + 0.09, fz + dir * 0.05, Math.PI / 2, 0, 0);
+  }
   if (o.vintage) for (let i = -2; i <= 2; i++) b.box(0.02, 0.18, 0.05, x + i * 0.12, p.base + 0.32, fz, '#3a3a3e');
   for (const s of [-1, 1]) {
     if (o.vintage) {

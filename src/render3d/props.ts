@@ -56,22 +56,50 @@ function bus(b: GeoBuilder, variant: number): void {
   for (const s of [-1, 1]) for (const zz of [-3, 2.6]) wheel(b, s * 1.05, 0.5, zz, 0.5, 0.35);
 }
 
-/** Motorbike with a rider in a helmet. */
+/** How a rider sits: thighs, knees, torso lean, arms to the bars. */
+interface RidePose {
+  seat: number;
+  thigh: number;
+  knee: number;
+  lean: number;
+  arm: number;
+}
+
+const RIDE: Record<'scooter' | 'bike' | 'sports', RidePose> = {
+  scooter: { seat: 0.9, thigh: -1.1, knee: 1.1, lean: 0.3, arm: -1.25 },
+  bike: { seat: 0.93, thigh: -0.95, knee: 1.25, lean: 0.32, arm: -1.25 },
+  sports: { seat: 0.99, thigh: -1.0, knee: 1.75, lean: 0.85, arm: -1.55 },
+};
+
+/** Bakes a seated rider into `b`, hips at (x, z), facing -z (dir -1) or +z. */
+function rider(b: GeoBuilder, look: Look, pose: RidePose, x: number, z: number, dir: -1 | 1): void {
+  const f = new Figure({ ...look, rightArm: true }, bakeMat);
+  f.pose({ phase: 0, stride: 0, time: 0 });
+  for (const leg of [f.legL, f.legR]) leg.rotation.x = pose.thigh;
+  for (const shin of [f.shinL, f.shinR]) shin.rotation.x = pose.knee;
+  f.legL.rotation.z = 0.12;
+  f.legR.rotation.z = -0.12;
+  f.torso.rotation.x = pose.lean;
+  f.head.rotation.x = -pose.lean * 0.6;
+  f.armL.rotation.set(pose.arm, 0, 0.18);
+  f.armR.rotation.set(pose.arm, 0, -0.18);
+  f.foreL.rotation.x = -0.3;
+  f.foreR.rotation.x = -0.3;
+  f.root.position.y = pose.seat + 0.1 - 0.84;
+  bakeFigure(f, b, x, z, dir < 0 ? Math.PI : 0);
+}
+
+const riderLook = (top: string, helmet: string, topStyle: TopStyle = 'jacket'): Look => ({
+  skin: '#a06a48', hair: '#1a1410', hairStyle: 'helmet', helmet, top, top2: shade(top, 0.75), topStyle,
+  legs: '#2c3140', shoes: '#2a2018', longSleeves: true,
+});
+
+/** Motorbike with a rider in a helmet; `box` adds a delivery box on the back. */
 function motorbike(b: GeoBuilder, dir: -1 | 1, shirt: string, bike: string, box: string | null): void {
   const f = dir;
-  wheel(b, 0, 0.32, f * 0.68, 0.32, 0.12);
-  wheel(b, 0, 0.32, -f * 0.62, 0.32, 0.14);
-  b.box(0.32, 0.36, 1.1, 0, 0.62, 0, bike);
-  b.box(0.36, 0.14, 0.7, 0, 0.86, -f * 0.15, '#1c1c20');
-  b.box(0.08, 0.7, 0.08, 0, 0.85, f * 0.62, '#2a2a2e', f * 0.35);
-  b.box(0.7, 0.05, 0.05, 0, 1.18, f * 0.5, '#2a2a2e');
-  b.box(0.16, 0.12, 0.06, 0, 0.95, f * 0.78, HEAD);
-  // Rider.
-  b.box(0.42, 0.62, 0.3, 0, 1.3, -f * 0.1, shirt, -f * 0.25);
-  b.box(0.36, 0.3, 0.5, 0, 0.98, -f * 0.18, '#2c3140');
-  for (const s of [-1, 1]) b.box(0.1, 0.1, 0.5, s * 0.24, 1.32, f * 0.2, shirt, f * 0.6);
-  b.blob(0.2, 0, 1.78, -f * 0.05, '#2a2c33', 1.05);
-  b.box(0.3, 0.1, 0.05, 0, 1.78, f * 0.14, '#7aa4c8');
+  const m = new THREE.Matrix4().makeRotationY(dir < 0 ? 0 : Math.PI);
+  b.addBuilt(twoWheelerGeo('bike', bike, 0), m);
+  rider(b, riderLook(shirt, ['#2a2c33', '#c8281f', '#e8e4d8', '#2c6fb0'][(shirt.charCodeAt(2) ?? 0) % 4]!), RIDE.bike, 0, -f * 0.18, dir);
   if (box) {
     b.box(0.55, 0.5, 0.5, 0, 1.15, -f * 0.62, box);
     b.box(0.57, 0.08, 0.52, 0, 1.42, -f * 0.62, shade(box, 0.75));
@@ -566,16 +594,7 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       b.box(0.24, 0.08, 0.05, 0, 0.66, 0.72, TAIL);
       b.add(new THREE.CylinderGeometry(0.04, 0.05, 0.4, 6), '#55585e', 0.18, 0.32, 0.45, Math.PI / 2, 0, 0);
       // Rider in a white kurta and a red helmet, feet on the board, hands on the bars.
-      b.box(0.4, 0.58, 0.28, 0, 1.22, 0.18, '#f4f0e6', -0.15);
-      b.box(0.36, 0.28, 0.46, 0, 0.92, 0.08, '#2c3140');
-      for (const sx of [-1, 1]) {
-        b.box(0.12, 0.38, 0.13, sx * 0.13, 0.6, -0.16, '#2c3140', 0.35);
-        b.box(0.12, 0.08, 0.2, sx * 0.13, 0.42, -0.24, '#3a2a20');
-        b.box(0.1, 0.1, 0.46, sx * 0.23, 1.26, -0.26, '#f4f0e6', 0.55);
-        b.box(0.09, 0.09, 0.09, sx * 0.24, 1.18, -0.52, '#8a5a3c');
-      }
-      b.blob(0.2, 0, 1.7, 0.12, '#c8281f', 1.05);
-      b.box(0.3, 0.1, 0.04, 0, 1.68, -0.08, '#2a3e52');
+      rider(b, riderLook('#f4f0e6', '#c8281f', 'kurta'), RIDE.scooter, 0, 0.18, -1);
       break;
     }
     case 'bike':
@@ -597,14 +616,7 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       b.box(0.18, 0.06, 0.05, 0, 1.0, 0.79, TAIL);
       b.add(new THREE.CylinderGeometry(0.06, 0.07, 0.5, 8), CHROME_P, 0.16, 0.58, 0.45, Math.PI / 2 - 0.25, 0, 0);
       // Rider tucked in, black leathers, yellow helmet.
-      b.box(0.38, 0.5, 0.5, 0, 1.18, 0.02, '#111114', -0.95);
-      b.box(0.36, 0.22, 0.4, 0, 1.02, 0.28, '#111114');
-      for (const sx of [-1, 1]) {
-        b.box(0.12, 0.12, 0.42, sx * 0.2, 1.06, -0.32, '#111114', 0.35);
-        b.box(0.12, 0.34, 0.14, sx * 0.17, 0.8, 0.36, '#111114', -0.6);
-      }
-      b.blob(0.2, 0, 1.36, -0.36, '#f2c230', 1.0);
-      b.box(0.28, 0.1, 0.04, 0, 1.36, -0.55, '#1c1c20');
+      rider(b, { ...riderLook('#111114', '#f2c230'), legs: '#111114', top2: '#22a35a' }, RIDE.sports, 0, 0.3, -1);
       break;
     }
     case 'hatch':
