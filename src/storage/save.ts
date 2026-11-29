@@ -129,10 +129,14 @@ export interface CampaignSave {
   kills: number;
   /** Endings seen, across playthroughs. */
   endings: string[];
+  /** Choices remembered for later scenes and the ending, such as 'note' or 'shortcut'. */
+  flags: string[];
+  /** The road picked at the short-cut fork, for the next drive. */
+  road: 'short' | 'safe' | null;
 }
 
 export function newCampaign(endings: string[] = []): CampaignSave {
-  return { started: false, camp: null, node: 0, fuel: 1, helpers: 0, kindness: 0, crew: [], kills: 0, endings };
+  return { started: false, camp: null, node: 0, fuel: 1, helpers: 0, kindness: 0, crew: [], kills: 0, endings, flags: [], road: null };
 }
 
 export interface StorageLike {
@@ -390,6 +394,8 @@ function parseCampaign(x: unknown): CampaignSave {
     crew: Array.isArray(c.crew) ? c.crew.filter((e): e is string => typeof e === 'string' && e.length < 40).slice(0, 5) : [],
     kills: Math.min(99999, int(c.kills)),
     endings: [...new Set(endings)],
+    flags: Array.isArray(c.flags) ? [...new Set(c.flags.filter((e): e is string => typeof e === 'string' && e.length < 24))].slice(0, 20) : [],
+    road: c.road === 'short' || c.road === 'safe' ? c.road : null,
   };
 }
 

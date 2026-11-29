@@ -121,6 +121,9 @@ const HI: Record<string, string> = {
   'Save slots': 'सेव स्लॉट',
   'Restart chapter': 'अध्याय दोबारा शुरू',
   'Skip scene': 'सीन छोड़ें',
+  'Log': 'पिछली बातें',
+  'Story so far': 'अब तक की कहानी',
+  'Tap to close': 'बंद करने के लिए टैप करें',
   'Choose a camp': 'कैंप चुनें',
   "Tanvi's workshop": 'तन्वी की वर्कशॉप',
   // HUD and on-foot controls.
