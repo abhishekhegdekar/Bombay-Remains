@@ -332,7 +332,7 @@ function boot(): void {
       renderWallet();
       el('missionsDot').hidden = !canClaim();
     }
-    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions')]) o.hidden = o !== which;
+    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide')]) o.hidden = o !== which;
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
     ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over';
@@ -373,7 +373,45 @@ function boot(): void {
     }
     overReady = false;
     shownDents = shownScore = shownCombo = shownMeters = -1;
+    questDone = false;
+    setQuest(questText());
     beginCountdown();
+  };
+
+  // Quest tracker: one line at the top left that always says what to do now.
+  const questEl = el('hudQuest');
+  const questTextEl = el('hudQuestText');
+  let questDone = false;
+  let questTimer = 0;
+  const setQuest = (text: string | null, done = false): void => {
+    questEl.hidden = !text;
+    questEl.classList.toggle('is-done', done);
+    // Full text when it changes, then it shrinks to two dim lines so it stays out of the way.
+    questEl.classList.remove('is-quiet');
+    window.clearTimeout(questTimer);
+    if (text) {
+      questTextEl.textContent = t(text);
+      questTimer = window.setTimeout(() => questEl.classList.add('is-quiet'), 7000);
+    }
+  };
+  const questText = (): string | null => {
+    if (mode === 'foot') {
+      const n = node();
+      return n && n.kind === 'foot' ? n.goal : 'Find the supplies, then get back to the SUV.';
+    }
+    if (mode === 'story') {
+      const n = node();
+      if (inCampaign && n && n.kind === 'drive') return `Drive ${n.place}. Grab fuel cans, and ram or dodge the zombies.`;
+      return 'Drive as far as you can. Fuel cans keep you going.';
+    }
+    const m = save.missions.find((x) => x.progress < x.target);
+    return m ? `Mission: ${missionText(m)}` : 'Drive far, dodge potholes, chain near misses for points.';
+  };
+  /** On foot, the line turns green once everything is found. */
+  const updateQuest = (): void => {
+    if (mode !== 'foot' || questDone || !foot.level.goal || foot.found < foot.level.goal) return;
+    questDone = true;
+    setQuest('Got everything. Get back to the SUV!', true);
   };
 
   const pause = (): void => {
@@ -1459,6 +1497,35 @@ function boot(): void {
       show(el('missions'));
     }
   }, 900);
+  // How to play: shown once on a new player's first visit, and from the menu any time.
+  const guidePages = [...document.querySelectorAll<HTMLElement>('#guide .guide-page')];
+  const guideDots = [...document.querySelectorAll<HTMLElement>('#guideDots i')];
+  let guidePage = 0;
+  const showGuidePage = (i: number): void => {
+    guidePage = Math.max(0, Math.min(guidePages.length - 1, i));
+    guidePages.forEach((p, k) => (p.hidden = k !== guidePage));
+    guideDots.forEach((d, k) => d.classList.toggle('is-on', k === guidePage));
+    el('btnGuidePrev').style.visibility = guidePage === 0 ? 'hidden' : 'visible';
+    el('btnGuideNext').textContent = t(guidePage === guidePages.length - 1 ? "Let's go" : 'Next');
+  };
+  const openGuide = (): void => {
+    showGuidePage(0);
+    show(el('guide'));
+  };
+  const closeGuide = (): void => {
+    if (!save.settings.guideSeen) {
+      save.settings.guideSeen = true;
+      store.save(save);
+    }
+    show(ui.menu);
+  };
+  el('btnGuide').addEventListener('click', () => {
+    sfx.unlock();
+    openGuide();
+  });
+  el('btnGuideBack').addEventListener('click', closeGuide);
+  el('btnGuidePrev').addEventListener('click', () => showGuidePage(guidePage - 1));
+  el('btnGuideNext').addEventListener('click', () => (guidePage === guidePages.length - 1 ? closeGuide() : showGuidePage(guidePage + 1)));
   el('btnMenuCredits').addEventListener('click', () => {
     sfx.unlock();
     rollCredits([], () => show(ui.menu));
@@ -2008,6 +2075,10 @@ function boot(): void {
         if (a === Action.Pause) el('btnSlotsDone').click();
       } else if (!el('missions').hidden) {
         if (a === Action.Pause) show(ui.menu);
+      } else if (!el('guide').hidden) {
+        if (a === Action.Pause) closeGuide();
+        else if (a === Action.Left) el('btnGuidePrev').click();
+        else if (a === Action.Confirm || a === Action.Right) el('btnGuideNext').click();
       } else if (!el('stats').hidden) {
         if (a === Action.Pause || a === Action.Confirm) show(ui.menu);
       } else if (!el('cine').hidden) {
@@ -2251,6 +2322,7 @@ function boot(): void {
       if (sup !== shownMeters) {
         shownMeters = sup;
         ui.dist.textContent = stairs ? (floor === 0 ? 'Ground' : `${floor}${['', 'st', 'nd', 'rd'][floor]}`) : `${foot.found} / ${foot.level.goal}`;
+        updateQuest();
         ui.score.textContent = `Zombies ${foot.kills}`;
       }
       if (foot.scrap !== shownCoins) {
@@ -2320,6 +2392,8 @@ function boot(): void {
   buildDents();
 
   show(ui.menu);
+  // A brand-new player gets the How to play guide first.
+  if (!save.settings.guideSeen && save.runs === 0) openGuide();
   // Performance budget: if High graphics clearly cannot keep up on this device, drop to Low once.
   const perf = new PerfWatch();
   const watchFrame = (frameDt: number): void => {

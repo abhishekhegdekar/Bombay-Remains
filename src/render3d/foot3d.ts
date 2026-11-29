@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
+import { flames } from './outbreak';
+import { addGrime } from './grime';
 import { car, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
 import { Rng } from '../core/rng';
 import { Dog, Figure, LOOKS, wornLook, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look } from './rig';
@@ -114,6 +116,12 @@ export class Foot3D {
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.3, 200);
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  /** The level's floors, walls and props: the same look plus procedural grime (characters stay clean). */
+  private readonly levelMat = (() => {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    addGrime(m, 0.85);
+    return m;
+  })();
   private level: THREE.Mesh | null = null;
   private glow: THREE.Mesh | null = null;
   private readonly raj = new THREE.Group();
@@ -311,7 +319,7 @@ export class Foot3D {
     this.level?.geometry.dispose();
     this.glow?.geometry.dispose();
     if (!this.level) {
-      this.level = new THREE.Mesh(b.build(), this.mat);
+      this.level = new THREE.Mesh(b.build(), this.levelMat);
       this.level.receiveShadow = true;
       this.level.castShadow = true;
       this.glow = new THREE.Mesh(g.build(), this.glowMat);
@@ -529,13 +537,11 @@ export class Foot3D {
       b.box(0.08, 2.3, 1.0, -0.5, 1.15, -D + 0.45, '#6a4a32', 0, 0.9, 0);
       for (let i = 0; i < 9; i++) b.blob(0.07, -0.9 + i * 0.22, 2.35 - Math.sin((i / 8) * Math.PI) * 0.12, -D + 0.05, i % 2 ? '#f2a020' : '#e0701a');
       b.box(0.5, 0.18, 0.04, 1.4, 1.6, -D + 0.02, '#c8a050');
-      // Rugs, Lara's mattress on the bedroom floor, a fan in the hall, photo frames.
+      // Rugs, Lara's mattress on the bedroom floor, photo frames. (No ceiling fan: the camera looks down through the ceiling.)
       b.box(2.6, 0.02, 1.6, 0.6, 0.01, -4.6, '#8a3f4a');
       b.box(3.2, 0.02, 2.2, -2, 0.01, -9.6, '#3f6a5a');
       b.box(0.9, 0.16, 1.8, W / 2 - 2.6, 0.08, -4.4, '#e8d8b8');
       b.box(0.6, 0.06, 0.4, W / 2 - 2.6, 0.18, -3.7, '#f0a0b0');
-      b.cylinder(0.12, 0.1, 0, 2.9, -10, '#6a4a32', 8);
-      for (let i = 0; i < 3; i++) b.box(1.4, 0.03, 0.18, 0, 2.86, -10, '#8a6a4a', 0, (i * Math.PI) / 3, 0);
       for (let i = 0; i < 3; i++) b.box(0.04, 0.5, 0.4, -W / 2 + 0.02, 1.8, -7.4 - i * 0.6, ['#c8a050', '#8a5a3c', '#3f6aa8'][i]!);
       g.box(0.6, 0.06, 0.06, 0, 2.95, -2.5, '#fff1c4');
       g.box(1.2, 0.3, 0.05, 0, 2.4, -D + 0.1, '#3fd07a');
@@ -592,8 +598,12 @@ export class Foot3D {
         for (let y = 0; y < D; y += 3) b.box(0.12, 0.7, 0.12, s * (W / 2 + 0.2), 0.35, -y, '#9aa0a6');
         b.box(0.08, 0.3, D, s * (W / 2 + 0.2), 0.6, -D / 2, '#c9ced4');
       }
-      // Smoke from a burning truck far ahead, and a toppled sign board.
-      g.blob(0.6, 4, 1.6, -D + 3, '#ff8a2a', 0.8);
+      // A pile of tyres still burning on the tarmac far ahead, and a toppled sign board.
+      for (const [tx, tz, ty] of [[3.6, -D + 2.6, 0.12], [4.3, -D + 3.1, 0.12], [3.9, -D + 3.0, 0.36]] as Array<[number, number, number]>) {
+        b.add(new THREE.TorusGeometry(0.34, 0.13, 6, 12), '#161616', tx, ty, tz, Math.PI / 2, 0, 0);
+      }
+      flames(g, 3.95, 0.45, -D + 2.9, 1.3);
+      flames(g, 4.35, 0.2, -D + 3.3, 0.8);
       b.box(3, 1.2, 0.1, -W / 2 + 2, 0.3, -D + 6, '#1f8a4f', -1.2, 0.3, 0);
       this.parkedRig(b, 0, 4.2);
       return;
@@ -659,8 +669,7 @@ export class Foot3D {
     for (const [x, y] of [[-W / 2 + 4, 14], [W / 2 - 5, 24], [-3, 28]] as Array<[number, number]>) {
       if (this.world.blocked(x + W / 2, y, 0.5)) continue;
       b.cylinder(0.4, 0.9, x, 0.45, -y, '#3d4a3a', 10);
-      g.blob(0.35, x, 1.05, -y, '#ff8a2a', 0.8);
-      g.blob(0.22, x + 0.1, 1.35, -y, '#ffd25a', 1.2);
+      flames(g, x, 0.9, -y, 1.1);
     }
   }
 
@@ -812,11 +821,19 @@ export class Foot3D {
       // Dining table with four chairs, a plate left out.
       b.box(hw * 2, 0.06, hh * 2, cx, 0.75, cz, '#6a4a32');
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.06, 0.72, 0.06, cx + sx * (hw - 0.1), 0.36, cz + sz * (hh - 0.1), '#5a3f2a');
+      // Chairs tucked in on the long sides, backs away from the table, each on four legs.
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        b.box(0.4, 0.05, 0.4, cx + sx * hw * 0.5, 0.45, cz + sz * (hh + 0.35), '#7a5a3e');
-        b.box(0.4, 0.5, 0.05, cx + sx * hw * 0.5, 0.7, cz + sz * (hh + 0.55), '#7a5a3e');
+        const chx = cx + sx * hw * 0.5;
+        const chz = cz + sz * (hh + 0.28);
+        b.box(0.42, 0.05, 0.4, chx, 0.46, chz, '#7a5a3e');
+        for (const lx of [-0.17, 0.17]) for (const lz of [-0.16, 0.16]) b.box(0.04, 0.44, 0.04, chx + lx, 0.22, chz + lz, '#5a3f2a');
+        b.box(0.42, 0.42, 0.05, chx, 0.7, chz + sz * 0.18, '#7a5a3e');
+        for (const lx of [-0.17, 0.17]) b.box(0.05, 0.5, 0.05, chx + lx, 0.72, chz + sz * 0.18, '#5a3f2a');
       }
-      b.cylinder(0.14, 0.02, cx - 0.2, 0.79, cz, '#f4f0e6', 12);
+      // A cloth runner, two plates and a steel jug left from dinner.
+      b.box(hw * 1.6, 0.012, 0.3, cx, 0.785, cz, '#b8423a');
+      for (const px of [-0.45, 0.45]) b.cylinder(0.15, 0.02, cx + px, 0.8, cz + (px > 0 ? 0.22 : -0.22), '#f4f0e6', 12);
+      b.cylinder(0.07, 0.2, cx + 0.05, 0.88, cz, '#b8bec4', 8);
     } else if (kind === 19) {
       // Scooters parked in a row by the pillar, leaning on their stands.
       const rng = new Rng(seed + 3);
@@ -979,12 +996,14 @@ export class Foot3D {
       const def = ZOMBIES[z.type];
       const ph = this.time * (2.2 + def.speed * 2.2) + i * 1.7;
       if (z.down > 0) {
-        const t = Math.min(1, z.down / 0.35);
-        zombiePose(zm.fig, z.type, ph * 0.2, this.time, { lunge: 0, stagger: 0.2, windup: 1 });
-        zm.fig.armL.rotation.x = zm.fig.armR.rotation.x = -2.6 * t;
-        m.rotation.set(-t * 1.45, face, z.fall * t * 0.4);
-        m.position.y = -Math.max(0, z.down - 0.9) * 0.8;
-        if (z.down > 0.9 && !zm.puffed) {
+        // Ragdoll: over it goes, a bounce on landing, then it lies still and sinks away.
+        const f = Math.min(1, z.down / 0.42);
+        const ease = 1 - Math.pow(1 - f, 3);
+        const land = z.down > 0.42 ? Math.exp(-(z.down - 0.42) * 7) * Math.sin((z.down - 0.42) * 26) : 0;
+        zm.fig.ragdoll(z.down, i * 1.31 + z.variant);
+        m.rotation.set(-(ease * 1.5 + land * 0.05), face, z.fall * ease * 0.4);
+        m.position.y = Math.max(0, land) * 0.05 - Math.max(0, z.down - 1.1) * 0.8;
+        if (z.down > 1.1 && !zm.puffed) {
           zm.puffed = true;
           for (let k = 0; k < 8; k++) this.spawnBit(m.position.x, 0.3, m.position.z, '#7a7266', 0.6);
         }

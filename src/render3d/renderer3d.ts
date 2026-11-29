@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addGrime } from './grime';
 import { BALANCE as B } from '../data/balance';
 import { laneCenter } from '../systems/collision';
 import type { PowerKind, World } from '../systems/world';
@@ -209,6 +210,7 @@ export class Renderer3D implements GameRenderer {
           }`,
         );
     };
+    addGrime(blockMat, 0.9);
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene);
     this.signMat = new THREE.MeshLambertMaterial({ map: this.atlas.texture, side: THREE.DoubleSide });
