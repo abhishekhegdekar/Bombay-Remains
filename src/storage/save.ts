@@ -133,10 +133,16 @@ export interface CampaignSave {
   flags: string[];
   /** The road picked at the short-cut fork, for the next drive. */
   road: 'short' | 'safe' | null;
+  /** Family morale 0..100, moved by road events. */
+  morale: number;
+  /** SUV parts broken on the road, until Tanvi patches them. */
+  parts: Array<'tyre' | 'lights' | 'radiator'>;
+  /** The last stop was loud: the next drive starts with noise. */
+  noisy: boolean;
 }
 
 export function newCampaign(endings: string[] = []): CampaignSave {
-  return { started: false, camp: null, node: 0, fuel: 1, helpers: 0, kindness: 0, crew: [], kills: 0, endings, flags: [], road: null };
+  return { started: false, camp: null, node: 0, fuel: 1, helpers: 0, kindness: 0, crew: [], kills: 0, endings, flags: [], road: null, morale: 60, parts: [], noisy: false };
 }
 
 export interface StorageLike {
@@ -396,6 +402,9 @@ function parseCampaign(x: unknown): CampaignSave {
     endings: [...new Set(endings)],
     flags: Array.isArray(c.flags) ? [...new Set(c.flags.filter((e): e is string => typeof e === 'string' && e.length < 24))].slice(0, 20) : [],
     road: c.road === 'short' || c.road === 'safe' ? c.road : null,
+    morale: typeof c.morale === 'number' && Number.isFinite(c.morale) ? Math.max(0, Math.min(100, Math.round(c.morale))) : 60,
+    parts: Array.isArray(c.parts) ? [...new Set(c.parts.filter((p): p is 'tyre' | 'lights' | 'radiator' => p === 'tyre' || p === 'lights' || p === 'radiator'))] : [],
+    noisy: c.noisy === true,
   };
 }
 

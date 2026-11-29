@@ -49,7 +49,8 @@ export type RoadPick = 'short' | 'safe' | null;
 
 /** A drive after the fork: the short cut is quicker but busier, the safe road longer and quieter. */
 export function forkDrive(n: DriveNode, pick: RoadPick): DriveNode {
-  if (pick === 'short') return { ...n, danger: Math.min(1, n.danger + 0.2), place: `${n.place} (short cut)` };
+  // The place stays the same: the drive's scripted lines are looked up by it.
+  if (pick === 'short') return { ...n, danger: Math.min(1, n.danger + 0.2) };
   if (pick === 'safe') return { ...n, danger: Math.max(0.15, n.danger - 0.15) };
   return n;
 }

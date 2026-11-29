@@ -25,6 +25,7 @@ import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
 import { StoryStage } from './render3d/stage';
+import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
 import type { GameRenderer } from './render/types';
 import { exportSave, importSave, SaveStore } from './storage/save';
@@ -715,6 +716,18 @@ function boot(): void {
   };
   // Lines and set pieces during a Story drive.
   let beats: Beat[] = [];
+  /** Companion lines this drive (clingers, broken parts, noise), so they stay rare. */
+  let roadBarks = 0;
+  const noiseEl = el('hudNoise');
+  const noiseFill = el('hudNoiseFill');
+  let noiseWarned = false;
+  /** A short line from the family over the drive, unless the radio or a beat is talking. */
+  const bark = (who: 'tanvi' | 'lara' | 'raj', text: string): void => {
+    if (roadBarks >= 6 || beatQueue.length > 1) return;
+    roadBarks++;
+    beatQueue.push({ line: { who, text }, at: 0 });
+    if (commsEl.hidden) commsT = 0;
+  };
   /** Every beat of the current drive, to replay them on a retry. */
   let allBeats: Beat[] = [];
   let beatQueue: Array<{ line: import('./data/campaign').Line; at: number }> = [];
@@ -791,6 +804,7 @@ function boot(): void {
     if (ok) {
       if (n.kind === 'drive') {
         save.campaign.fuel = world.fuel;
+        save.campaign.parts = [...world.parts];
         save.scrap += 10;
         ui.overTitle.textContent = `Made it: ${n.place.split(' to ').pop()}`;
         ui.overEarned.textContent = `${world.kills} zombies knocked down · +${fmt(world.coinCount + 10)} scrap`;
@@ -799,6 +813,8 @@ function boot(): void {
       } else if (n.kind === 'foot') {
         if (n.level.layout === 'pump') save.campaign.fuel = 1;
         else if (n.level.layout === 'mall') save.campaign.fuel = Math.max(save.campaign.fuel, 0.75);
+        // Tanvi patches what broke on the road while the stop is cleared.
+        if (n.level.layout === 'pump' || n.level.layout === 'mall') save.campaign.parts = [];
         ui.overTitle.textContent = n.level.layout === 'gates' ? 'The generator roars to life!' : n.level.layout === 'apartment' ? 'Down to the SUV!' : 'Back to the SUV!';
       }
       overAction = 'continue';
@@ -979,6 +995,9 @@ function boot(): void {
         if (o.scrap) save.scrap = Math.max(0, save.scrap + o.scrap);
         if (o.flag && !cpg.flags.includes(o.flag)) cpg.flags.push(o.flag);
         if (o.road) cpg.road = o.road;
+        if (o.morale) cpg.morale = Math.max(0, Math.min(100, cpg.morale + o.morale));
+        if (o.fix) cpg.parts = [];
+        if (o.noise) cpg.noisy = true;
         store.save(save);
         sfx.ding(2);
         sc.choices.hidden = true;
@@ -1114,7 +1133,9 @@ function boot(): void {
     if (n.kind === 'drive') {
       const tod = { night: 'Night', dawn: 'Dawn', day: 'Day', dusk: 'Dusk' }[n.time];
       const terr = { city: 'City streets', highway: 'Highway', ghat: 'Ghat road, fog', coast: 'Coast road' }[n.theme];
-      el('routeNextGoal').textContent = `${n.km} km · ${terr} · ${tod} · Tank ${Math.round(Math.max(save.campaign.fuel, 0.6) * 100)}%`;
+      const cp = save.campaign;
+      const broke = cp.parts.length ? ` · Broken: ${cp.parts.map((p: Part) => PART_NAMES[p]).join(', ')}` : '';
+      el('routeNextGoal').textContent = `${n.km} km · ${terr} · ${tod} · Tank ${Math.round(Math.max(cp.fuel, 0.6) * 100)}% · Family: ${moraleWord(cp.morale)}${broke}`;
       go.textContent = 'Drive';
     } else if (n.kind === 'foot') {
       el('routeNextGoal').textContent = n.goal;
@@ -1147,6 +1168,8 @@ function boot(): void {
     if (n.kind === 'drive') startDrive(n);
     else if (n.kind === 'foot') startFoot(n);
     else if (n.kind === 'garage') {
+      if (save.campaign.parts.length) flash('Tanvi patches everything that broke on the road', 2400);
+      save.campaign.parts = [];
       shopReturn = 'advance';
       openWorkshop();
     } else runNode();
@@ -1173,12 +1196,19 @@ function boot(): void {
     const rules = storyRules(save.upgrades);
     const goal = driveMetres(n);
     checkpoint = goal >= CHECKPOINT_MIN ? { at: Math.round(goal / 2), fuel: startFuel, passed: false } : null;
-    world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, { ...rules, tank: rules.tank * (goal / 1100), goal, startFuel });
+    const cpg = save.campaign;
+    world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, {
+      ...rules, tank: rules.tank * (goal / 1100), goal, startFuel,
+      road: true, parts: cpg.parts, noise: cpg.noisy ? 0.6 : 0, morale: cpg.morale,
+    });
+    cpg.noisy = false;
+    roadBarks = 0;
+    if (cpg.parts.length) flash(`Still broken: ${cpg.parts.map((p) => PART_NAMES[p]).join(', ')}`, 2600);
     buildDents();
     ui.hudLabel.textContent = 'To the camp';
     start();
     tip('drive');
-    if (save.campaign.fuel >= 0.6) flash(`${n.place} · ${n.km} km`, 2400);
+    if (save.campaign.fuel >= 0.6) flash(`${n.place}${save.campaign.road === 'short' ? ' · short cut' : ''} · ${n.km} km`, 2400);
     const c = camp();
     hideComms();
     commsT = 2.6;
@@ -1384,10 +1414,26 @@ function boot(): void {
     }
   }
   function advance(): void {
+    const done = node();
     // The road picked at the fork lasts for one drive.
-    if (node()?.kind === 'drive') save.campaign.road = null;
+    if (done?.kind === 'drive') save.campaign.road = null;
     save.campaign.node++;
     save.campaign.started = true;
+    const c = camp();
+    // Now and then, something on the road between drives.
+    if (done?.kind === 'drive' && c) {
+      const list = nodes();
+      const drives = list.filter((n) => n.kind === 'drive');
+      const index = drives.indexOf(done);
+      const ev = roadEventFor(index, drives.length, save.campaign.flags, save.campaign.endings.length);
+      if (ev) {
+        save.campaign.flags.push(`ev:${ev.id}`);
+        store.save(save);
+        showRoad(nextDrive());
+        playScene(ev.scene, undefined, done.place.split(' to ').pop() ?? done.place, runNode);
+        return;
+      }
+    }
     store.save(save);
     runNode();
   }
@@ -1803,6 +1849,7 @@ function boot(): void {
       buildDents();
     }
     ui.hudFuel.hidden = mode !== 'story';
+    noiseEl.hidden = mode !== 'story';
     ui.hudHp.hidden = mode !== 'foot';
     staBar.hidden = mode !== 'foot';
     ui.dents.hidden = mode === 'foot';
@@ -2696,6 +2743,27 @@ function boot(): void {
         replay(ui.hudCoins.parentElement!, 'pop');
       }
       coinStreakT -= dt;
+      if (mode === 'story' && inCampaign) {
+        if (ev.clung) {
+          sfx.thud();
+          renderer.addShake(4);
+          bark('tanvi', world.clingers > 1 ? 'Another one on the doors! Hug the rail, scrape them off!' : 'One is hanging on my door! Get close to the rail or a wreck!');
+        }
+        if (ev.unclung > 0) renderer.popText('Scraped off!', laneCenterX(), world.dist + 2, '#ffc21a', 18);
+        if (ev.partBroken) {
+          const line: Record<Part, string> = {
+            tyre: 'That was the front tyre. She will pull on every turn now.',
+            lights: 'A headlight is smashed. Watch the road, Raj.',
+            radiator: 'The radiator is leaking. We will burn fuel faster.',
+          };
+          bark('tanvi', line[ev.partBroken]);
+          flash(`${PART_NAMES[ev.partBroken]} broken`, 1800);
+        }
+        if (world.noise > 0.75 && !noiseWarned) {
+          noiseWarned = true;
+          bark('lara', 'Papa, the noise! More of them are coming out!');
+        } else if (world.noise < 0.3) noiseWarned = false;
+      }
       if (ev.rams > 0) {
         sfx.whack();
         renderer.burst(ev.ramX, ev.ramY);
@@ -2799,6 +2867,8 @@ function boot(): void {
     if (mode === 'story') {
       ui.hudFuelFill.style.transform = `scaleX(${world.fuel.toFixed(3)})`;
       ui.hudFuel.classList.toggle('is-low', world.fuel < 0.22);
+      noiseFill.style.transform = `scaleX(${world.noise.toFixed(3)})`;
+      noiseEl.classList.toggle('is-low', world.noise > 0.7);
     }
     music.setMuffled(state === 'paused');
     music.update();

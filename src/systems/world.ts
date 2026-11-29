@@ -7,6 +7,7 @@ import { rowIntervalAt, speedAt } from './difficulty';
 import { nextMilestone } from './scoring';
 import { createRow, Spawner } from './spawner';
 import { districtAt, FARE, FORK, GHOST_STEP, type ForkSide } from './freeRun';
+import { addNoise, breakPart, CLING, clingDrag, directorMul, fadeNoise, moraleCharge, NOISE, PART_FX, zombieMul, type Part } from './roadTrip';
 
 export interface Obstacle {
   active: boolean;
@@ -84,6 +85,14 @@ export interface RunRules {
   letter?: string;
   /** A city's road event, repeating along the run. */
   event?: { kind: ObstacleKind; every: number; len: number; text: string };
+  /** Story road trip: noise, the pacing director, clingers and part damage. */
+  road?: boolean;
+  /** Parts already broken when the drive starts. */
+  parts?: Part[];
+  /** Noise at the start (after a loud stop). */
+  noise?: number;
+  /** Family morale 0..100: changes how fast the ability charges. */
+  morale?: number;
 }
 
 /** Ride abilities: how long each lasts, and how the bar fills. */
@@ -176,11 +185,18 @@ export interface WorldEvents {
   fareLost: boolean;
   /** Picked up the word hunt letter this step. */
   letter: string | null;
+  /** A zombie grabbed on; zombies scraped or shaken off; a part that broke. */
+  clung: boolean;
+  unclung: number;
+  partBroken: Part | null;
 }
 
 export type EndReason = 'wreck' | 'fuel' | 'arrived';
 
 /** All game logic for a run. No DOM or drawing, so it can be unit tested. */
+/** Wrecks and parked cars a zombie hanging on can be scraped off against. */
+const SCRAPE_KINDS = new Set<ObstacleKind>([ObstacleKind.Wreck, ObstacleKind.StoppedCar, ObstacleKind.Barricade]);
+
 export class World {
   readonly obstacles: Obstacle[] = [];
   readonly events: WorldEvents = {
@@ -189,6 +205,7 @@ export class World {
     rams: 0, ramX: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false, power: null, shieldPop: false, cityEvent: null,
     ability: null, abilityReady: false, scrape: false, shoved: 0, ploughed: 0, scattered: 0,
     district: null, forkAhead: false, fork: null, forkEnd: false, farePicked: false, farePaid: 0, fareLost: false, letter: null,
+    clung: false, unclung: 0, partBroken: null,
   };
   rules: RunRules = FREE_RULES;
   /** Tank level 0..1 (Story Mode). */
@@ -272,6 +289,14 @@ export class World {
   private letterAt = Infinity;
   /** Lane position every GHOST_STEP metres of this run, for the ghost of a best run. */
   readonly track: number[] = [];
+  /** Story road trip: noise 0..1, zombies hanging on, broken parts, metres since the last dent. */
+  noise = 0;
+  clingers = 0;
+  parts: Part[] = [];
+  private clawT = 0;
+  private edgeT = 0;
+  private lastDentAt = 0;
+  private readonly roadRng = new Rng(7);
 
   constructor(vehicle: VehicleDef, seed: number, laneCount: number = B.laneCount, mix: ObstacleMix = POTHOLES_ONLY) {
     this.vehicle = vehicle;
@@ -295,8 +320,9 @@ export class World {
 
   /** Seconds for one lane change on this road: slower when grip is low. */
   get laneTime(): number {
-    if (this.vehicle.allWeather) return this.vehicle.laneChangeTime;
-    return this.vehicle.laneChangeTime / Math.max(0.5, this.rules.grip ?? 1);
+    const flat = this.parts.includes('tyre') ? PART_FX.tyreSteer : 1;
+    if (this.vehicle.allWeather) return this.vehicle.laneChangeTime * flat;
+    return (this.vehicle.laneChangeTime / Math.max(0.5, this.rules.grip ?? 1)) * flat;
   }
 
   /** Metres at which the next city road event starts, and the current one ends. */
@@ -338,6 +364,13 @@ export class World {
     this.nextFareAt = this.rules.fares && FARE.rides.includes(this.vehicle.id) ? 220 : Infinity;
     this.track.length = 0;
     this.letterAt = this.rules.letter ? this.coinRng.range(350, 900) : Infinity;
+    this.noise = this.rules.noise ?? 0;
+    this.clingers = 0;
+    this.parts = [...(this.rules.parts ?? [])];
+    this.clawT = 0;
+    this.edgeT = 0;
+    this.lastDentAt = 0;
+    this.roadRng.reset(seed ^ 0x2545f491);
     this.spawner.specialMul = 1;
     this.runCoinMul = 1;
     this.rng.reset(seed);
@@ -391,6 +424,9 @@ export class World {
     e.forkAhead = e.forkEnd = e.farePicked = e.fareLost = false;
     e.farePaid = 0;
     e.letter = null;
+    e.clung = false;
+    e.unclung = 0;
+    e.partBroken = null;
   }
 
   /** Metres ahead of the player where new rows appear (just off the top of the screen). */
@@ -492,6 +528,11 @@ export class World {
     this.abilitiesUsed++;
     this.events.ability = k;
     if (k === 'horn') this.hornBlast();
+    if (this.rules.road) {
+      this.noise = addNoise(this.noise, k === 'horn' ? NOISE.horn : NOISE.shove);
+      // A shove throws everyone hanging on into the road.
+      if (k === 'shove' && this.clingers > 0) this.unclingAll();
+    }
     return true;
   }
 
@@ -546,12 +587,12 @@ export class World {
     const dm = B.throttleRate * dt;
     this.throttleMul += Math.max(-dm * 1.6, Math.min(dm, want - this.throttleMul));
     for (const k of ['magnet', 'double', 'nitro'] as const) if (this.powerT[k] > 0) this.powerT[k] = Math.max(0, this.powerT[k] - dt);
-    this.speed = base * this.speedMul * this.throttleMul * (this.powerT.nitro > 0 ? 1.35 : 1) * (this.fork ? FORK[this.fork].speed : 1);
+    this.speed = base * this.speedMul * this.throttleMul * (this.powerT.nitro > 0 ? 1.35 : 1) * (this.fork ? FORK[this.fork].speed : 1) * clingDrag(this.clingers);
     this.dist += this.speed * dt;
     this.runFree(dt);
     if (this.abilityT > 0) this.abilityT = Math.max(0, this.abilityT - dt);
     else if (this.charge < 1) {
-      this.charge = Math.min(1, this.charge + (this.speed * dt * this.vehicle.chargeMul) / ABILITY.fillMetres);
+      this.charge = Math.min(1, this.charge + (this.speed * dt * this.vehicle.chargeMul * moraleCharge(this.rules.morale ?? 60)) / ABILITY.fillMetres);
       if (this.charge >= 1) this.events.abilityReady = true;
     }
     if (this.rules.goal && this.dist >= this.rules.goal) {
@@ -562,7 +603,7 @@ export class World {
       return;
     }
     if (this.rules.fuel) {
-      this.fuel -= (this.speed * dt) / (B.fuelRange * this.rules.tank);
+      this.fuel -= ((this.speed * dt) / (B.fuelRange * this.rules.tank)) * (this.parts.includes('radiator') ? PART_FX.radiatorFuel : 1);
       if (this.fuel <= 0) {
         // Out of fuel: coast to a stop.
         this.fuel = 0;
@@ -594,6 +635,8 @@ export class World {
       this.events.milestone = this.nextMilestoneAt;
       this.nextMilestoneAt = nextMilestone(this.nextMilestoneAt);
     }
+
+    if (this.rules.road) this.roadTrip(dt);
 
     // Steering: move toward the target lane at a fixed rate.
     const step = dt / this.laneTime;
@@ -701,7 +744,11 @@ export class World {
       if (!o.passed && !o.hit && o.y + ohh < this.dist - phh) {
         o.passed = true;
         const gap = Math.abs(o.x - px) - (ohw + phw);
-        if (gap >= 0 && gap < B.nearMissGap) this.nearMiss(o.x, o.y);
+        if (gap >= 0 && gap < B.nearMissGap) {
+          this.nearMiss(o.x, o.y);
+          // Brushing past a wreck scrapes off a zombie hanging on that side.
+          if (this.clingers > 0 && SCRAPE_KINDS.has(o.kind)) this.unclingOne();
+        }
       }
       if (o.hit || o.passed) continue;
       if (OBSTACLES[o.kind].effect === 'ram') {
@@ -774,6 +821,15 @@ export class World {
     }
     if (this.firstDentAt < 0) this.firstDentAt = this.dist;
     this.dents--;
+    if (this.rules.road) {
+      this.noise = addNoise(this.noise, NOISE.dent);
+      this.lastDentAt = this.dist;
+      const p = breakPart(this.parts, this.roadRng.next(), this.roadRng.next());
+      if (p) {
+        this.parts.push(p);
+        this.events.partBroken = p;
+      }
+    }
     this.invuln = B.invulnTime;
     this.speedMul = B.hitSlowdown;
     this.combo = 0;
@@ -802,6 +858,18 @@ export class World {
   /** Ramming zombies knocks them aside; the bumper wears and every so often that costs a dent. */
   private ram(o: Obstacle, px: number): void {
     const n = o.kind === ObstacleKind.Horde ? 3 : 1;
+    if (this.rules.road) this.noise = addNoise(this.noise, NOISE.ram * n);
+    if (this.rules.road && n === 1 && this.clingers < CLING.max && this.activeAbility !== 'shove' && this.roadRng.chance(CLING.chance)) {
+      // It grabs a door handle instead of going under.
+      o.hit = true;
+      o.passed = true;
+      o.active = false;
+      this.clingers++;
+      this.clawT = CLING.clawEvery;
+      this.events.clung = true;
+      this.speedMul = Math.min(this.speedMul, 0.9);
+      return;
+    }
     this.knockDown(o, o.x < px ? -1 : 1);
     this.speedMul = Math.min(this.speedMul, n > 1 ? 0.7 : 0.86);
     this.events.rams += n;
@@ -828,6 +896,7 @@ export class World {
     }
     if (!best) return;
     this.gunT = B.gunCooldown[Math.min(3, this.rules.gun)] ?? 2;
+    if (this.rules.road) this.noise = addNoise(this.noise, NOISE.shot);
     this.knockDown(best, best.variant & 1 ? -1 : 1);
     this.events.shot = true;
     this.events.shotX = best.x;
@@ -924,6 +993,51 @@ export class World {
       this.events.coins += CHEST_COINS;
     } else if (k === 'shield') this.shield = true;
     else this.powerT[k] = POWER_TIME[k] * this.vehicle.powerMul;
+  }
+
+  /** Noise, the pacing director and the zombies hanging on, once a step on a Story drive. */
+  private roadTrip(dt: number): void {
+    this.noise = fadeNoise(this.noise, dt);
+    const dir = directorMul({ dents: this.dents, maxDents: this.vehicle.dents, fuel: this.fuel, clean: this.dist - this.lastDentAt });
+    this.spawner.specialMul = zombieMul(dir, this.noise);
+    if (this.clingers <= 0) {
+      this.edgeT = 0;
+      return;
+    }
+    // Each one claws at the bodywork: bumper wear, and in time a dent.
+    this.clawT -= dt;
+    if (this.clawT <= 0) {
+      this.clawT = CLING.clawEvery / this.clingers;
+      this.ramWear += CLING.claw;
+      if (this.ramWear >= 1 && this.invuln <= 0) {
+        this.ramWear -= 1;
+        this.dent(laneCenter(this.lanePos));
+      }
+      this.ramWear = Math.min(this.ramWear, 0.99);
+    }
+    // Hugging the kerb in the outside lane scrapes one off against the rail.
+    const edge = this.lanePos === this.targetLane && (this.targetLane === 0 || this.targetLane === this.laneCount - 1);
+    this.edgeT = edge ? this.edgeT + dt : 0;
+    if (this.edgeT >= CLING.scrapeTime) {
+      this.edgeT = 0;
+      this.unclingOne();
+    }
+  }
+
+  private unclingOne(): void {
+    if (this.clingers <= 0) return;
+    this.clingers--;
+    this.kills++;
+    this.bonus += B.zombiePoints;
+    this.events.unclung++;
+    this.events.scrape = true;
+    this.events.hitX = laneCenter(this.lanePos);
+    this.events.hitY = this.dist;
+    this.events.hitFrom = this.lanePos < this.laneCount / 2 ? -1 : 1;
+  }
+
+  private unclingAll(): void {
+    while (this.clingers > 0) this.unclingOne();
   }
 
   private nearMiss(x: number, y: number): void {
