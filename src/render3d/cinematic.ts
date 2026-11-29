@@ -3,6 +3,7 @@ import { warmScene } from './warm';
 import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M } from './city';
 import { GeoBuilder } from './geo';
+import { addSurfaces, Surf } from './surfaces';
 import { car, playerVehicleGeo, twoWheeler } from './props';
 import { Rng } from '../core/rng';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
@@ -64,13 +65,19 @@ export class Cinematic {
   private boom: THREE.Object3D | null = null;
   private crowd: Walker[] = [];
   private everyone = false;
+  /** Rain in the opening: streaks that fall around the camera, one draw call. */
+  private rain: THREE.LineSegments | null = null;
+  /** A police car that races down the street in the opening, lights going. */
+  private patrol: { car: THREE.Group; red: THREE.PointLight; blue: THREE.PointLight } | null = null;
   private sky = new THREE.Color();
   private dawn = new THREE.Color('#d99a86');
   private night = new THREE.Color('#0d0f1a');
   active = false;
   captions: Caption[] = [];
 
-  constructor(private readonly gl: THREE.WebGLRenderer) {}
+  constructor(private readonly gl: THREE.WebGLRenderer) {
+    addSurfaces(this.mat);
+  }
 
   /** Seconds since the scene started. */
   get time(): number {
@@ -108,6 +115,8 @@ export class Cinematic {
     this.heads = [];
     this.lenses = [];
     this.boom = null;
+    this.rain = null;
+    this.patrol = null;
     this.scene.background = this.sky.copy(this.night);
     this.scene.fog = new THREE.Fog(this.night, 40, 220);
     this.scene.add(new THREE.HemisphereLight('#7f8fc0', '#2a2622', 0.9));
@@ -146,10 +155,30 @@ export class Cinematic {
       this.scene.add(m, gl);
     }
     const road = new GeoBuilder();
+    road.surface = Surf.Asphalt;
     road.box(ROAD_W, 0.02, 220, 0, 0, -60, '#26272c');
+    road.surface = Surf.Generic;
     for (let z = 40; z > -160; z -= 6) road.box(0.15, 0.03, 3, 0, 0.01, z, '#cfcac0');
-    road.box(400, 0.02, 400, 0, -0.2, -60, '#1c1e20');
+    road.surface = Surf.Concrete;
+    road.box(600, 0.02, 600, 0, -0.2, -60, '#2a2c30');
     this.add(road);
+    this.buildSkyline();
+    this.buildRain();
+    // A patrol car tearing down the street, lights going, while the camera is down at the road.
+    const pg = new GeoBuilder();
+    car(pg, 0, 0, '#e8e4da', 1, false, 4.2);
+    pg.box(1.2, 0.18, 0.35, 0, 1.62, 0, '#2a2a3a');
+    const patrol = new THREE.Group();
+    patrol.add(new THREE.Mesh(pg.build(), this.mat));
+    const red = new THREE.PointLight('#ff3a2a', 40, 22, 1.4);
+    red.position.set(-0.4, 2, 0);
+    const blue = new THREE.PointLight('#3a6aff', 40, 22, 1.4);
+    blue.position.set(0.4, 2, 0);
+    patrol.add(red, blue);
+    patrol.position.set(2.2, 0, -160);
+    patrol.rotation.y = Math.PI;
+    this.scene.add(patrol);
+    this.patrol = { car: patrol, red, blue };
     // Raj's building: a tall block on the right with a grid of dark windows.
     const bx = ROAD_W / 2 + 9;
     const bz = -40;
@@ -199,6 +228,94 @@ export class Cinematic {
     const fig2 = new Figure(zombieLook('runner', 3), this.mat, this.glowMat);
     this.scene.add(fig2.root);
     this.walkers.push({ fig: fig2, dog: null, kind: 'runner', x: 3, z: -70, vx: 0.4, vz: 1.4, phase: 1, delay: 6 });
+  }
+
+  /**
+   * The rest of the city: blocks of flats in every direction out to the fog, so the drop from the
+   * sky sees a city and not the edge of the world. One mesh for the buildings and one for the
+   * few lit windows of people still awake.
+   */
+  private buildSkyline(): void {
+    const rng = new Rng(4471);
+    const b = new GeoBuilder();
+    const glow = new GeoBuilder();
+    const walls = ['#4a4f5c', '#58525a', '#4f5a5a', '#5c5448', '#464a58', '#5a4c4c'];
+    b.surface = Surf.Concrete;
+    for (let gx = -190; gx <= 190; gx += 16) {
+      for (let gz = 80; gz >= -300; gz -= 16) {
+        // Keep the street and its own blocks clear.
+        if (Math.abs(gx) < 36 && gz < 60 && gz > -200) continue;
+        if (rng.chance(0.18)) continue;
+        const w = rng.range(7, 12);
+        const d = rng.range(7, 12);
+        const h = rng.chance(0.12) ? rng.range(30, 55) : rng.range(8, 24);
+        const x = gx + rng.range(-2, 2);
+        const z = gz + rng.range(-2, 2);
+        b.box(w, h, d, x, h / 2, z, walls[rng.int(0, walls.length)]!);
+        b.box(w + 0.4, 0.5, d + 0.4, x, h + 0.25, z, '#2e3036');
+        if (rng.chance(0.3)) b.box(1.6, 1.4, 1.6, x + w * 0.2, h + 1.2, z - d * 0.2, '#3a3c42');
+        // A few windows still lit at three in the morning.
+        const lit = rng.int(0, 4);
+        for (let k = 0; k < lit; k++) {
+          const fy = 2 + rng.int(0, Math.max(1, Math.floor(h / 3) - 1)) * 3;
+          const face = rng.int(0, 4);
+          const off = rng.range(-w / 2 + 1, w / 2 - 1);
+          const col = rng.chance(0.5) ? '#ffd08a' : '#ffe8c0';
+          if (face === 0) glow.box(1.1, 1.1, 0.1, x + off, fy, z + d / 2 + 0.06, col);
+          else if (face === 1) glow.box(1.1, 1.1, 0.1, x + off, fy, z - d / 2 - 0.06, col);
+          else if (face === 2) glow.box(0.1, 1.1, 1.1, x + w / 2 + 0.06, fy, z + off, col);
+          else glow.box(0.1, 1.1, 1.1, x - w / 2 - 0.06, fy, z + off, col);
+        }
+      }
+    }
+    this.add(b);
+    this.add(glow, true);
+  }
+
+  private buildRain(): void {
+    const n = 900;
+    const pos = new Float32Array(n * 6);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    // Each streak is placed in a 40 m box that follows the camera (see stepRain).
+    const seed = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      seed[i * 3] = Math.random();
+      seed[i * 3 + 1] = Math.random();
+      seed[i * 3 + 2] = Math.random();
+    }
+    g.userData.seed = seed;
+    const m = new THREE.LineBasicMaterial({ color: '#9fb0d0', transparent: true, opacity: 0.35, depthWrite: false, fog: true });
+    this.rain = new THREE.LineSegments(g, m);
+    this.rain.frustumCulled = false;
+    this.scene.add(this.rain);
+  }
+
+  private stepRain(t: number): void {
+    const r = this.rain;
+    if (!r) return;
+    const attr = r.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const a = attr.array as Float32Array;
+    const seed = r.geometry.userData.seed as Float32Array;
+    const c = this.camera.position;
+    const box = 40;
+    const fall = 22;
+    for (let i = 0; i < seed.length / 3; i++) {
+      const sx = seed[i * 3]!;
+      const sy = seed[i * 3 + 1]!;
+      const sz = seed[i * 3 + 2]!;
+      // Wrap each drop into the box around the camera, so rain is always near wherever it flies.
+      const x = c.x + (((sx * box - c.x + t * 1.5) % box) + box) % box - box / 2;
+      const z = c.z + (((sz * box - c.z) % box) + box) % box - box / 2;
+      const y = c.y + ((((sy * box - t * fall - c.y) % box) + box) % box) - box / 2;
+      a[i * 6] = x;
+      a[i * 6 + 1] = y;
+      a[i * 6 + 2] = z;
+      a[i * 6 + 3] = x - 0.06;
+      a[i * 6 + 4] = y + 0.7;
+      a[i * 6 + 5] = z;
+    }
+    attr.needsUpdate = true;
   }
 
   private buildCamp(kind: CineKind, opts: { paint?: string; crew: number; campName: string; everyone: boolean }): void {
@@ -668,6 +785,16 @@ export class Cinematic {
       m.color.set(on ? (Math.sin(t * 9 + w.position.y) > -0.2 ? '#cfe8ff' : '#7fa0d8') : '#232838');
     }
     this.sirens.forEach((p, i) => (p.intensity = Math.sin(t * 9 + i * Math.PI) > 0 ? 60 : 4));
+    this.stepRain(t);
+    if (this.patrol) {
+      // Races up the far lane from 8.5 s and is gone past the camera by about 13 s.
+      const k = Math.max(0, t - 8.5);
+      this.patrol.car.position.z = -160 + k * 26;
+      this.patrol.car.visible = t > 8.5 && this.patrol.car.position.z < 60;
+      const on = Math.sin(t * 14) > 0;
+      this.patrol.red.intensity = on ? 40 : 0;
+      this.patrol.blue.intensity = on ? 0 : 40;
+    }
   }
 
   private stepCamp(t: number, dt: number): void {
@@ -734,6 +861,11 @@ export class Cinematic {
       const m = o as THREE.Mesh;
       if (m.isMesh) m.geometry.dispose();
     });
+    if (this.rain) {
+      this.rain.geometry.dispose();
+      (this.rain.material as THREE.Material).dispose();
+      this.rain = null;
+    }
     for (const w of this.windows) (w.material as THREE.Material).dispose();
     this.windows = [];
     this.active = false;

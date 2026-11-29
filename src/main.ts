@@ -209,6 +209,15 @@ function boot(): void {
   /** The 3D cut scenes: the opening over the city, the arrival at the camp, and the gates opening. */
   const cine = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
   const stage = renderer instanceof Renderer3D ? new StoryStage(renderer.webgl) : null;
+  /** A short dip from black when the 3D view cuts to a new place, so cuts never pop. */
+  const curtain = document.createElement('div');
+  curtain.className = 'curtain';
+  el('game').after(curtain);
+  const dip = (): void => {
+    curtain.classList.remove('is-on');
+    void curtain.offsetWidth;
+    curtain.classList.add('is-on');
+  };
   const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'));
   const input = new Input(el<HTMLCanvasElement>('game'));
   input.bindPedal(el('pedalGas'), 'gas');
@@ -1004,6 +1013,7 @@ function boot(): void {
       const dog = before.some((n) => n.kind === 'scene' && n.scene.lines.some((l) => l.who === 'sheru'));
       const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
       stage.resize(app.clientWidth, app.clientHeight);
+      dip();
       stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, paint: paintColour(save.paint) });
     } else {
       sc.bg.innerHTML = sceneArt(scene.bg);
@@ -1322,6 +1332,7 @@ function boot(): void {
     }
     const c = camp();
     cine.resize(app.clientWidth, app.clientHeight);
+    dip();
     cine.start(kind, {
       paint: paintColour(save.paint),
       crew: save.campaign.helpers,
