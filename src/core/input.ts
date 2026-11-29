@@ -1,5 +1,5 @@
 /** Keyboard + touch/mouse input turned into a small queue of game actions. */
-export const Action = { Left: 1, Right: 2, Pause: 3, Confirm: 4 } as const;
+export const Action = { Left: 1, Right: 2, Pause: 3, Confirm: 4, Ability: 5 } as const;
 export type Action = (typeof Action)[keyof typeof Action];
 
 const QUEUE_SIZE = 16;
@@ -124,6 +124,16 @@ export class Input {
     this.on(el, 'contextmenu', (e) => e.preventDefault());
   }
 
+  /** Wires a button that fires an action on press (the ride's ability). */
+  bindButton(el: HTMLElement, a: Action): void {
+    this.on(el, 'pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.push(a);
+    });
+    this.on(el, 'contextmenu', (e) => e.preventDefault());
+  }
+
   private onKeyUp(e: KeyboardEvent): void {
     if (e.code === 'ArrowUp' || e.code === 'KeyW') this.gasKey = false;
     else if (e.code === 'ArrowDown' || e.code === 'KeyS') this.brakeKey = false;
@@ -174,6 +184,11 @@ export class Input {
       case 'Space':
       case 'Enter':
         this.push(Action.Confirm);
+        break;
+      case 'KeyE':
+      case 'ShiftLeft':
+      case 'ShiftRight':
+        this.push(Action.Ability);
         break;
       default:
         return;

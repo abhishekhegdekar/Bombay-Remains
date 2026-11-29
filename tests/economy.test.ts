@@ -67,8 +67,8 @@ it('coins: a new ride after a few runs, every ride in a few hours of play', () =
   // The first new ride takes 2 to 4 runs.
   expect(prices[0]! / perRun).toBeGreaterThanOrEqual(2);
   expect(prices[0]! / perRun).toBeLessThanOrEqual(4);
-  // Every ride, bought one after another, takes 2 to 5 hours of driving.
+  // Every ride (ten of them since v2.0), bought one after another, takes 3 to 7 hours of driving.
   const hours = prices.reduce((a, b) => a + b, 0) / perMin / 60;
-  expect(hours).toBeGreaterThan(2);
-  expect(hours).toBeLessThan(5);
+  expect(hours).toBeGreaterThan(3);
+  expect(hours).toBeLessThan(7);
 });

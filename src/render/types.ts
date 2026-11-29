@@ -31,6 +31,12 @@ export interface GameRenderer {
   setRenderScale?(scale: number): void;
   /** Vehicle body reactions. */
   jolt?(kind: 'bump' | 'hit' | 'ram', dir?: number, n?: number): void;
+  /** A ride ability went off (3D view only). */
+  ability?(kind: import('../data/vehicles').AbilityKind): void;
+  /** Ghost of the best run on this city (3D view only). */
+  setGhost?(lanes: number[] | null): void;
+  /** Scrap armour plates on Raj's SUV (3D view only). */
+  setArmour?(level: number): void;
 }
 
 export type ViewMode = 'menu' | 'game' | 'garage';

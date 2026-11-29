@@ -59,6 +59,16 @@ export interface SaveData {
   selectedVehicle: string;
   /** Best score on each map. */
   bestByMap: Record<string, number>;
+  /** Free Run paint: the colour picked for each ride (by vehicle id), and the colours bought. */
+  ridePaint: Record<string, string>;
+  ridePaints: string[];
+  /** Free Run: the ghost of the longest run on each city (packed lanes, see systems/freeRun.ts). */
+  ghosts: Record<string, { d: number; l: string }>;
+  /** This week's road: which week, the best score on it and how many tries. */
+  weekly: { week: number; best: number; tries: number };
+  /** Lifetime Free Run metres (for the player level) and the level already rewarded. */
+  freeDist: number;
+  level: number;
   /** Story Mode: SUV upgrade levels (0..3) by upgrade id, the paint in use, and items owned (weapons, and paints as `paint:<id>`). */
   upgrades: Record<string, number>;
   paint: string;
@@ -143,6 +153,12 @@ export function defaultSave(): SaveData {
     ownedMaps: ['mumbai'],
     selectedMap: 'mumbai',
     ownedVehicles: ['auto'],
+    ridePaint: {},
+    ridePaints: ['stock'],
+    ghosts: {},
+    weekly: { week: 0, best: 0, tries: 0 },
+    freeDist: 0,
+    level: 1,
     selectedVehicle: 'auto',
     bestByMap: {},
     upgrades: {},
@@ -284,6 +300,12 @@ export function parseSave(raw: string | null): SaveData {
     selectedVehicle:
       typeof d.selectedVehicle === 'string' && ownedVehicles.includes(d.selectedVehicle) ? d.selectedVehicle : def.selectedVehicle,
     bestByMap: best,
+    ridePaint: parseRidePaint(d.ridePaint),
+    ridePaints: ids(d.ridePaints, def.ridePaints).slice(0, 20),
+    ghosts: parseGhosts(d.ghosts),
+    weekly: parseWeekly(d.weekly),
+    freeDist: numOr(d.freeDist, 0),
+    level: Math.max(1, Math.min(99, Math.floor(numOr(d.level, 1)))),
     upgrades,
     paint: typeof d.paint === 'string' && d.paint.length < 20 ? d.paint : def.paint,
     weapons: ids(d.weapons, def.weapons),
@@ -421,4 +443,30 @@ export class SaveStore {
       /* memory copy is kept */
     }
   }
+}
+
+function parseRidePaint(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, p] of Object.entries(v as Record<string, unknown>)) {
+    if (k.length < 20 && typeof p === 'string' && p.length < 20) out[k] = p;
+  }
+  return out;
+}
+
+const numOr = (v: unknown, def: number): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : def);
+
+function parseGhosts(v: unknown): Record<string, { d: number; l: string }> {
+  const out: Record<string, { d: number; l: string }> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, g] of Object.entries(v as Record<string, unknown>)) {
+    const o = g as { d?: unknown; l?: unknown } | null;
+    if (k.length < 20 && o && typeof o.l === 'string' && o.l.length <= 3000 && /^[0-O]*$/.test(o.l)) out[k] = { d: numOr(o.d, 0), l: o.l };
+  }
+  return out;
+}
+
+function parseWeekly(v: unknown): { week: number; best: number; tries: number } {
+  const o = (v ?? {}) as { week?: unknown; best?: unknown; tries?: unknown };
+  return { week: Math.floor(numOr(o.week, 0)), best: Math.floor(numOr(o.best, 0)), tries: Math.floor(numOr(o.tries, 0)) };
 }

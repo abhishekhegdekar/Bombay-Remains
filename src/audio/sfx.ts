@@ -10,7 +10,7 @@ export class Sfx {
   private musicBus: GainNode | null = null;
   private vols = { music: 0.7, sfx: 0.9 };
   private engineNodes: { osc: OscillatorNode; sub: OscillatorNode; lfo: OscillatorNode; filter: BiquadFilterNode; gain: GainNode } | null = null;
-  private engineOn = false;
+  private engineLevel = 0;
   private readonly listeners: Array<() => void> = [];
 
   get muted(): boolean {
@@ -229,6 +229,32 @@ export class Sfx {
     });
   }
 
+  /** A ride's horn blast to clear the road: long and loud; the double-decker's is deep. */
+  hornBlast(deep: boolean): void {
+    const f = deep ? 240 : 420;
+    this.play((c, t, out) => {
+      this.tone(c, t, out, 'square', f, f * 0.98, 0.55, 0.14);
+      this.tone(c, t, out, 'square', f * 1.26, f * 1.24, 0.55, 0.1);
+      this.tone(c, t + 0.62, out, 'square', f, f * 0.98, 0.2, 0.12);
+    });
+  }
+
+  /** Metal on metal: a squeezed-through scrape. */
+  scrape(): void {
+    this.play((c, t, out) => {
+      this.noiseBurst(c, t, out, 0.32, 3800, 0.35);
+      this.tone(c, t, out, 'sawtooth', 900, 620, 0.26, 0.06);
+    });
+  }
+
+  /** The ability bar is full: a soft rising two-note chime. */
+  ready(): void {
+    this.play((c, t, out) => {
+      this.tone(c, t, out, 'sine', 880, 880, 0.1, 0.1);
+      this.tone(c, t + 0.09, out, 'sine', 1320, 1320, 0.16, 0.1);
+    });
+  }
+
   /** Coin pickup: a bright two-note ping that climbs with a quick streak. */
   coin(streak: number): void {
     const f = 1320 * Math.pow(1.06, Math.min(streak, 8));
@@ -289,7 +315,7 @@ export class Sfx {
    * Two-stroke putter of the auto's engine. `k` is 0 at idle and 1 at top speed.
    * Call every frame; it is cheap when nothing changes.
    */
-  setEngine(on: boolean, k: number): void {
+  setEngine(on: boolean, k: number, quiet = false): void {
     const c = this.ctx;
     if (!c || !this.sfxBus) return;
     try {
@@ -327,9 +353,11 @@ export class Sfx {
       n.sub.frequency.setTargetAtTime(f / 2, t, 0.15);
       n.lfo.frequency.setTargetAtTime(9 + k * 14, t, 0.15);
       n.filter.frequency.setTargetAtTime(240 + k * 420, t, 0.15);
-      if (on !== this.engineOn) {
-        this.engineOn = on;
-        n.gain.gain.setTargetAtTime(on ? 0.07 : 0, t, on ? 0.3 : 0.12);
+      // An electric ride only hums.
+      const level = !on ? 0 : quiet ? 0.018 : 0.07;
+      if (level !== this.engineLevel) {
+        this.engineLevel = level;
+        n.gain.gain.setTargetAtTime(level, t, on ? 0.3 : 0.12);
       }
     } catch {
       /* ignore */

@@ -16,7 +16,7 @@ import { flames } from './outbreak';
 import { addGrime } from './grime';
 import { car, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
 import { Rng } from '../core/rng';
-import { Dog, Figure, LOOKS, wornLook, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look } from './rig';
+import { Dog, Figure, LOOKS, wornLook, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 const POPUPS = 6;
 const SHELF_GOODS = ['#d8432f', '#f2c230', '#2e6fb7', '#3f9e5a', '#f07a1a', '#8b3fa8', '#e8e4da', '#c8281f', '#4fb0c6'];
@@ -405,7 +405,7 @@ export class Foot3D {
     }
   }
 
-  private makeZombie(type: 'walker' | 'runner' | 'brute', variant: number): ZombieSlot {
+  private makeZombie(type: ZombieKind, variant: number): ZombieSlot {
     const fig = new Figure(zombieLook(type, variant), this.mat, this.glowMat);
     this.scene.add(fig.root);
     return { fig, type, variant, puffed: false, rag: null };

@@ -6,7 +6,7 @@ import { Rng } from '../core/rng';
  * Pure logic, no DOM, so it can be unit tested.
  */
 
-export type ZombieType = 'walker' | 'runner' | 'brute';
+export type ZombieType = 'walker' | 'runner' | 'brute' | 'crawler';
 export type WeaponId = 'bat' | 'machete' | 'axe';
 export type LootKind = 'scrap' | 'fuel' | 'med' | 'inhaler' | 'keys' | 'tools' | 'part' | 'jack' | 'phone' | 'torch';
 /** Supplies that count toward a level's goal. */
@@ -29,6 +29,8 @@ export const ZOMBIES: Record<ZombieType, ZombieDef> = {
   walker: { speed: 1.15, hp: 2, damage: 12, radius: 0.34, sight: 9, windup: 0.55, knock: 0.9 },
   runner: { speed: 3.1, hp: 1, damage: 8, radius: 0.3, sight: 13, windup: 0.35, knock: 1.2 },
   brute: { speed: 0.85, hp: 6, damage: 26, radius: 0.55, sight: 8, windup: 0.8, knock: 0.35 },
+  /** Drags itself along the floor: slow and low, easy to miss in the dark, bites at the ankles. */
+  crawler: { speed: 0.7, hp: 1, damage: 10, radius: 0.32, sight: 6, windup: 0.4, knock: 0.7 },
 };
 
 export interface WeaponDef {
@@ -37,13 +39,36 @@ export interface WeaponDef {
   reach: number;
   arc: number;
   cooldown: number;
+  /** Stamina per swing (of 1). */
+  stamina: number;
+  /** Knockback multiplier: the bat sends them flying, the machete barely moves them. */
+  knock: number;
+  /** Every `combo`th hit in a quick chain does `comboBonus` extra (0 = no combo). */
+  combo: number;
+  comboBonus: number;
 }
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  bat: { damage: 1, reach: 1.55, arc: 2.0, cooldown: 0.5 },
-  machete: { damage: 2, reach: 1.7, arc: 1.7, cooldown: 0.42 },
-  /** Slow, but it drops a walker in one blow and a brute in two. */
-  axe: { damage: 3, reach: 1.75, arc: 1.9, cooldown: 0.6 },
+  /** Wide arc, big knockback: buys room. */
+  bat: { damage: 1, reach: 1.55, arc: 2.0, cooldown: 0.5, stamina: 0.16, knock: 1.6, combo: 0, comboBonus: 0 },
+  /** Quick and light; every third hit in a chain lands a heavy cut. */
+  machete: { damage: 2, reach: 1.7, arc: 1.7, cooldown: 0.42, stamina: 0.11, knock: 0.75, combo: 3, comboBonus: 2 },
+  /** Slow and tiring, but it drops a walker in one blow and a brute in two. */
+  axe: { damage: 3, reach: 1.75, arc: 1.9, cooldown: 0.6, stamina: 0.26, knock: 1.1, combo: 0, comboBonus: 0 },
+};
+
+/** Stamina: swings and dodges spend it; it refills after a short breather. */
+export const STAMINA = {
+  dodge: 0.3,
+  regen: 0.42,
+  /** Seconds after spending before it starts to refill. */
+  delay: 0.55,
+  /** Swinging while out of breath: slower, and half damage. */
+  tiredCooldown: 1.6,
+  /** A swing this soon after a dodge is a counter: double damage. */
+  counterWindow: 0.35,
+  /** Hits in a chain must land this close together to count toward a combo. */
+  comboGap: 0.8,
 };
 
 export interface Zombie {
@@ -103,6 +128,11 @@ export interface FootEvents {
   lootY: number;
   done: 'escaped' | 'down' | null;
   dodge: boolean;
+  /** A counter (swing right after a dodge) or a combo finisher landed this step. */
+  counter: boolean;
+  combo: boolean;
+  /** Tried to swing or dodge without the breath for it. */
+  tired: boolean;
 }
 
 export interface FootLevel {
@@ -149,7 +179,7 @@ export class FootWorld {
   readonly shelves: Shelf[] = [];
   /** Drawn but walk-through: stair flights. */
   readonly decor: Shelf[] = [];
-  readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null, dodge: false };
+  readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null, dodge: false, counter: false, combo: false, tired: false };
   level: FootLevel = MALL_TEST;
   weapon: WeaponId = 'bat';
   x = 0;
@@ -166,6 +196,14 @@ export class FootWorld {
   /** Dodge hop time left, and the wait before the next one. */
   dodgeT = 0;
   private dodgeCd = 0;
+  /** 0..1 breath for swings and dodges. */
+  stamina = 1;
+  private staminaWait = 0;
+  /** Seconds since the last dodge ended (for counters). */
+  private sinceDodge = 9;
+  /** Hits in the current chain, and time since the last one. */
+  private chain = 0;
+  private sinceHit = 9;
   /** Supplies found toward the goal. */
   found = 0;
   scrap = 0;
@@ -197,6 +235,10 @@ export class FootWorld {
     this.escaped = false;
     this.invuln = 0;
     this.dodgeT = this.dodgeCd = 0;
+    this.stamina = 1;
+    this.staminaWait = 0;
+    this.sinceDodge = this.sinceHit = 9;
+    this.chain = 0;
     this.swingK = this.swingCd = 0;
     this.x = this.prevX = level.start?.[0] ?? level.width / 2;
     this.y = this.prevY = level.start?.[1] ?? 1.6;
@@ -208,7 +250,7 @@ export class FootWorld {
 
   clearEvents(): void {
     const e = this.events;
-    e.swing = e.hurt = e.dodge = false;
+    e.swing = e.hurt = e.dodge = e.counter = e.combo = e.tired = false;
     e.hits = e.kills = e.lootAmount = 0;
     e.loot = null;
     e.done = null;
@@ -451,7 +493,7 @@ export class FootWorld {
     if (standing >= w.cap) return;
     const z = this.zombies.find((q) => !q.active);
     if (!z) return;
-    const type: ZombieType = this.rng.chance(0.15) ? 'brute' : this.rng.chance(0.35) ? 'runner' : 'walker';
+    const type: ZombieType = this.rng.chance(0.15) ? 'brute' : this.rng.chance(0.35) ? 'runner' : this.rng.chance(0.2) ? 'crawler' : 'walker';
     const W = this.level.width;
     let x = this.rng.range(1, W - 1);
     for (let k = 0; k < 10 && this.blocked(x, this.level.depth - 0.8, ZOMBIES[type].radius); k++) x = this.rng.range(1, W - 1);
@@ -510,7 +552,17 @@ export class FootWorld {
     this.invuln = Math.max(0, this.invuln - dt);
     this.swingCd = Math.max(0, this.swingCd - dt);
     this.dodgeCd = Math.max(0, this.dodgeCd - dt);
+    this.sinceHit += dt;
+    if (this.dodgeT <= 0) this.sinceDodge += dt;
+    if (this.staminaWait > 0) this.staminaWait -= dt;
+    else this.stamina = Math.min(1, this.stamina + STAMINA.regen * dt);
+    if (dodge && this.dodgeCd <= 0 && this.stamina < STAMINA.dodge) {
+      this.events.tired = true;
+      dodge = false;
+    }
     if (dodge && this.dodgeCd <= 0) {
+      this.spend(STAMINA.dodge);
+      this.sinceDodge = 0;
       // Hop the way Raj is walking, or straight back if he is standing still.
       if (Math.hypot(mx, my) < 0.15) this.facing += Math.PI;
       this.dodgeT = DODGE_TIME;
@@ -520,6 +572,8 @@ export class FootWorld {
     }
     if (this.dodgeT > 0) {
       this.dodgeT -= dt;
+      // Swinging out of a dodge is the counter.
+      if (attack && this.swingCd <= 0) this.swing();
       this.moving = true;
       this.slide(this, Math.cos(this.facing) * DODGE_SPEED * dt, Math.sin(this.facing) * DODGE_SPEED * dt, PLAYER_R);
       if (Math.hypot(mx, my) < 0.15 && this.dodgeT <= 0) this.facing += Math.PI;
@@ -563,11 +617,23 @@ export class FootWorld {
     }
   }
 
+  private spend(amount: number): void {
+    this.stamina = Math.max(0, this.stamina - amount);
+    this.staminaWait = STAMINA.delay;
+  }
+
   private swing(): void {
     const w = WEAPONS[this.weapon];
-    this.swingCd = w.cooldown;
+    // Out of breath: the swing still comes, but slow and weak.
+    const tired = this.stamina < w.stamina;
+    if (tired) this.events.tired = true;
+    this.spend(w.stamina);
+    const counter = !tired && (this.dodgeT > 0 || this.sinceDodge < STAMINA.counterWindow);
+    if (counter) this.sinceDodge = 9;
+    this.swingCd = w.cooldown * (tired ? STAMINA.tiredCooldown : 1);
     this.swingK = 1;
     this.events.swing = true;
+    let landed = false;
     // Turn toward the nearest zombie in reach, so taps on a phone still connect.
     let best: Zombie | null = null;
     let bestD = w.reach + 0.8;
@@ -590,12 +656,25 @@ export class FootWorld {
       let da = Math.atan2(dy, dx) - this.facing;
       da = Math.atan2(Math.sin(da), Math.cos(da));
       if (Math.abs(da) > w.arc / 2 && d > def.radius + PLAYER_R + 0.1) continue;
-      z.hp -= w.damage;
+      // Chain bonus for the machete: every third quick hit is a heavy cut.
+      if (!landed) {
+        this.chain = this.sinceHit < STAMINA.comboGap ? this.chain + 1 : 1;
+        this.sinceHit = 0;
+        landed = true;
+      }
+      const comboHit = w.combo > 0 && this.chain % w.combo === 0;
+      let dmg = w.damage + (comboHit ? w.comboBonus : 0);
+      if (counter) dmg *= 2;
+      if (tired) dmg = Math.max(1, Math.floor(dmg / 2));
+      if (counter) this.events.counter = true;
+      if (comboHit) this.events.combo = true;
+      z.hp -= dmg;
       z.lunge = 0;
-      z.stagger = 0.4;
+      z.stagger = counter ? 0.7 : 0.4;
       const kx = d > 0.01 ? dx / d : Math.cos(this.facing);
       const ky = d > 0.01 ? dy / d : Math.sin(this.facing);
-      this.slide(z, kx * def.knock, ky * def.knock, def.radius);
+      const push = def.knock * w.knock * (counter ? 1.4 : 1);
+      this.slide(z, kx * push, ky * push, def.radius);
       this.events.hits++;
       this.events.hitX = z.x;
       this.events.hitY = z.y;

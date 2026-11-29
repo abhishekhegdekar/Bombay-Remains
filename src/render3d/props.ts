@@ -581,19 +581,80 @@ function shade(hex: string, k: number): string {
 }
 
 /** Player vehicles other than the auto, as one geometry each (nose to -z, wheels on y = 0). */
+/** A boxy delivery van, nose to -z: short bonnet, tall cargo body, sliding door line. */
+function deliveryVan(b: GeoBuilder, body: string): void {
+  roundedBox(b, 1.9, 1.78, 3.5, 0, 1.31, 0.62, body, 0.14);
+  roundedBox(b, 1.86, 0.78, 1.0, 0, 0.82, -1.82, body, 0.16);
+  // Sloped windscreen between the bonnet and the roof, and cab side windows.
+  b.box(1.66, 0.78, 0.05, 0, 1.62, -1.2, GLASS, 0.55);
+  for (const s of [-1, 1]) {
+    b.box(0.04, 0.5, 0.7, s * 0.96, 1.66, -0.78, GLASS);
+    b.box(0.02, 1.2, 0.02, s * 0.96, 1.05, 0.2, shade(body, 0.7));
+    b.box(0.03, 0.22, 1.6, s * 0.955, 1.05, 1.2, shade(body, 0.82));
+  }
+  b.box(1.96, 0.24, 0.16, 0, 0.44, -2.34, '#2a2a2e');
+  b.box(1.96, 0.24, 0.16, 0, 0.44, 2.4, '#2a2a2e');
+  b.box(1.2, 0.18, 0.04, 0, 0.82, -2.33, '#1c1c20');
+  for (const s of [-1, 1]) b.box(0.32, 0.16, 0.05, s * 0.66, 1.02, -2.33, HEAD);
+  // Rear doors and a roof vent.
+  b.box(0.02, 1.4, 0.02, 0, 1.24, 2.38, shade(body, 0.7));
+  b.box(0.5, 0.1, 0.5, 0, 2.24, 0.8, shade(body, 0.85));
+  for (const s of [-1, 1]) for (const zz of [-1.55, 1.6]) wheel(b, s * 0.86, 0.36, zz, 0.36, 0.26);
+}
+
+/** An open-top jeep, nose to -z: flat bonnet, roll bar, two seats, a spare wheel on the back. */
+function openJeep(b: GeoBuilder, body: string): void {
+  for (const s of [-1, 1]) for (const zz of [-1.25, 1.2]) wheel(b, s * 0.78, 0.38, zz, 0.38, 0.28);
+  roundedBox(b, 1.7, 0.7, 3.7, 0, 0.78, 0, body, 0.1);
+  roundedBox(b, 1.5, 0.24, 1.25, 0, 1.18, -1.15, body, 0.08);
+  b.box(1.2, 0.46, 0.05, 0, 0.86, -1.87, '#1c1c20');
+  for (const x of [-0.3, -0.1, 0.1, 0.3]) b.box(0.05, 0.4, 0.04, x, 0.86, -1.9, shade(body, 0.7));
+  for (const s of [-1, 1]) {
+    b.box(0.22, 0.22, 0.05, s * 0.5, 0.95, -1.89, HEAD);
+    // Flares over the wheels, seats, and the roll bar's posts.
+    for (const zz of [-1.25, 1.2]) b.box(0.22, 0.08, 0.92, s * 0.86, 1.15, zz, '#2a2a2e');
+    b.box(0.5, 0.12, 0.5, s * 0.4, 1.18, 0.15, '#2a2a30');
+    b.box(0.5, 0.5, 0.1, s * 0.4, 1.46, 0.42, '#2a2a30');
+    b.box(0.07, 0.86, 0.07, s * 0.78, 1.55, 0.62, '#2a2a2e');
+    b.box(0.06, 0.6, 0.06, s * 0.78, 1.45, -0.55, '#2a2a2e');
+  }
+  b.box(1.62, 0.07, 0.07, 0, 1.97, 0.62, '#2a2a2e');
+  b.box(1.6, 0.06, 0.06, 0, 1.75, -0.55, '#2a2a2e');
+  b.box(1.5, 0.5, 0.03, 0, 1.48, -0.55, GLASS, -0.15);
+  // Driver on the right, in a blue shirt.
+  b.box(0.42, 0.52, 0.28, 0.4, 1.5, 0.08, '#3f7fd0');
+  b.box(0.24, 0.26, 0.24, 0.4, 1.9, 0.06, '#a06a48');
+  b.box(0.26, 0.08, 0.26, 0.4, 2.04, 0.06, '#1e1712');
+  b.add(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 10), '#1c1c20', 0.4, 1.5, -0.32, Math.PI / 2 - 0.5, 0, 0);
+  b.box(1.82, 0.16, 0.14, 0, 0.45, -1.93, '#2a2a2e');
+  b.box(1.82, 0.16, 0.14, 0, 0.45, 1.9, '#2a2a2e');
+  b.add(new THREE.CylinderGeometry(0.34, 0.34, 0.2, 12), '#18181b', 0, 1.05, 1.96, Math.PI / 2, 0, 0);
+  b.add(new THREE.CylinderGeometry(0.18, 0.18, 0.21, 8), '#8e949c', 0, 1.05, 1.96, Math.PI / 2, 0, 0);
+}
+
+/** The colour a ride is painted, or its stock colour. */
+const paintOr = (paint: string | undefined, stock: string): string => paint ?? stock;
+
 export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeometry {
   const b = new GeoBuilder();
   switch (id) {
+    case 'van':
+      deliveryVan(b, paintOr(paint, '#f2efe6'));
+      break;
+    case 'jeep':
+      openJeep(b, paintOr(paint, '#5b6b3a'));
+      break;
     case 'scooter': {
       // Step-through scooter: rounded side panels, a floorboard, apron and handlebar cowl.
       wheel(b, 0, 0.26, -0.62, 0.26, 0.12);
       wheel(b, 0, 0.26, 0.58, 0.26, 0.14);
-      roundedBox(b, 0.52, 0.42, 0.82, 0, 0.56, 0.3, '#3fa7c9', 0.16);
+      const sc = paintOr(paint, '#3fa7c9');
+      roundedBox(b, 0.52, 0.42, 0.82, 0, 0.56, 0.3, sc, 0.16);
       b.box(0.36, 0.06, 0.5, 0, 0.36, -0.2, '#2a2a2e');
-      roundedBox(b, 0.44, 0.74, 0.18, 0, 0.72, -0.52, '#3fa7c9', 0.08);
+      roundedBox(b, 0.44, 0.74, 0.18, 0, 0.72, -0.52, sc, 0.08);
       roundedBox(b, 0.46, 0.13, 0.62, 0, 0.83, 0.3, '#1c1c20', 0.06);
       b.box(0.08, 0.06, 0.4, 0, 0.6, 0.62, CHROME_P);
-      roundedBox(b, 0.3, 0.16, 0.16, 0, 1.06, -0.6, '#3fa7c9', 0.06);
+      roundedBox(b, 0.3, 0.16, 0.16, 0, 1.06, -0.6, sc, 0.06);
       b.box(0.64, 0.04, 0.04, 0, 1.12, -0.58, '#2a2a2e');
       for (const sx of [-1, 1]) {
         b.box(0.04, 0.16, 0.04, sx * 0.24, 1.22, -0.6, '#2a2a2e');
@@ -607,32 +668,33 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       break;
     }
     case 'bike':
-      motorbike(b, -1, '#2b4a8a', '#b8262b', null);
+      motorbike(b, -1, '#2b4a8a', paintOr(paint, '#b8262b'), null);
       break;
     case 'sportsbike': {
+      const sp = paintOr(paint, '#22a35a');
       // Faired sports bike: low nose, tank, tail hump, rider tucked in.
       wheel(b, 0, 0.32, -0.76, 0.32, 0.16);
       wheel(b, 0, 0.32, 0.72, 0.32, 0.22);
       b.box(0.06, 0.06, 0.5, 0, 0.42, 0.45, '#55585e', 0.3);
-      roundedBox(b, 0.42, 0.42, 1.0, 0, 0.62, -0.15, '#22a35a', 0.14);
-      roundedBox(b, 0.44, 0.32, 0.56, 0, 0.8, -0.6, '#22a35a', 0.12);
+      roundedBox(b, 0.42, 0.42, 1.0, 0, 0.62, -0.15, sp, 0.14);
+      roundedBox(b, 0.44, 0.32, 0.56, 0, 0.8, -0.6, sp, 0.12);
       b.box(0.3, 0.2, 0.04, 0, 1.04, -0.76, GLASS, -0.7);
-      roundedBox(b, 0.4, 0.22, 0.42, 0, 0.96, -0.2, '#1c8a4a', 0.1);
+      roundedBox(b, 0.4, 0.22, 0.42, 0, 0.96, -0.2, shade(sp, 0.85), 0.1);
       roundedBox(b, 0.3, 0.14, 0.5, 0, 0.92, 0.34, '#1c1c20', 0.06);
-      roundedBox(b, 0.3, 0.18, 0.36, 0, 0.96, 0.6, '#22a35a', 0.08);
+      roundedBox(b, 0.3, 0.18, 0.36, 0, 0.96, 0.6, sp, 0.08);
       b.box(0.36, 0.06, 0.6, 0, 0.5, -0.1, '#e8e4d8');
       for (const sx of [-1, 1]) b.box(0.12, 0.08, 0.05, sx * 0.09, 0.84, -0.9, HEAD);
       b.box(0.18, 0.06, 0.05, 0, 1.0, 0.79, TAIL);
       b.add(new THREE.CylinderGeometry(0.06, 0.07, 0.5, 8), CHROME_P, 0.16, 0.58, 0.45, Math.PI / 2 - 0.25, 0, 0);
       // Rider tucked in, black leathers, yellow helmet.
-      rider(b, { ...riderLook('#111114', '#f2c230'), legs: '#111114', top2: '#22a35a' }, RIDE.sports, 0, 0.3, -1);
+      rider(b, { ...riderLook('#111114', '#f2c230'), legs: '#111114', top2: sp }, RIDE.sports, 0, 0.3, -1);
       break;
     }
     case 'hatch':
-      shapedCar(b, 0, 0, { style: 'hatch', len: 3.7, body: '#d8432f' });
+      shapedCar(b, 0, 0, { style: 'hatch', len: 3.7, body: paintOr(paint, '#d8432f') });
       break;
     case 'suv': {
-      shapedCar(b, 0, 0, { style: 'suv', len: 4.5, body: '#e8e4da' });
+      shapedCar(b, 0, 0, { style: 'suv', len: 4.5, body: paintOr(paint, '#e8e4da') });
       for (const s2 of [-1, 1]) b.box(0.06, 0.08, 2.2, s2 * 0.72, 1.92, 0.3, '#2a2a2e');
       b.box(1.9, 0.22, 0.16, 0, 0.62, -2.3, '#2a2a2e');
       break;

@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { addGrime } from './grime';
 import { warmScene } from './warm';
 import { VehicleBody } from '../systems/vehicleBody';
+import { ParticleCloud } from './cloud';
+import { LightBeam } from './beam';
+import { SkySmoke } from './skySmoke';
 import { BALANCE as B } from '../data/balance';
 import { laneCenter } from '../systems/collision';
 import type { PowerKind, World } from '../systems/world';
@@ -12,7 +15,9 @@ import { ObstacleKind } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
 import { buildAuto, type PotholeShape } from './models';
 import { buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
-import { VEHICLES, type VehicleId } from '../data/vehicles';
+import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
+import { damageStage, RideDressing } from './rideFx';
+import { FreeRunFx } from './freeRunFx';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Ambient } from './ambient';
 import { Figure, LOOKS, seatFamily } from './rig';
@@ -78,7 +83,12 @@ const HEADLAMPS: Partial<Record<VehicleId, { xs: number[]; y: number; z: number;
   cab: { xs: [-0.61, 0.61], y: 0.68, z: -2.1, w: 0.22, h: 0.2 },
   suv: { xs: [-0.67, 0.67], y: 1.0, z: -2.3, w: 0.4, h: 0.13 },
   rig: { xs: [-0.67, 0.67], y: 1.0, z: -2.35, w: 0.4, h: 0.13 },
+  van: { xs: [-0.66, 0.66], y: 1.02, z: -2.36, w: 0.34, h: 0.18 },
+  jeep: { xs: [-0.5, 0.5], y: 0.95, z: -1.9, w: 0.2, h: 0.2 },
 };
+
+/** Ability glow colours: the ring under the ride, and the horn's wave. */
+const ABILITY_COLOUR: Record<AbilityKind, string> = { jugaad: '#ffc21a', wheelie: '#7fe08a', shove: '#ff8a3a', horn: '#9fd4ff' };
 
 export class Renderer3D implements GameRenderer {
   speedFx = 0;
@@ -133,6 +143,17 @@ export class Renderer3D implements GameRenderer {
   readonly body = new VehicleBody();
   /** Obstacles knocked aside, with when and which way. */
   private readonly knocked = new Map<object, { t0: number; dir: number }>();
+  /** Indicators, damage and armour plates on the ride. */
+  private dressing: RideDressing | null = null;
+  private armourLevel = 0;
+  /** A ring on the road that shows an ability going off. */
+  private abilityRing!: THREE.Mesh;
+  private ringT = 0;
+  private ringKind: AbilityKind = 'horn';
+  private bonnetSmoke = 0;
+  /** Fares, drop-off gates and the ghost of a best run. */
+  private freeFx!: FreeRunFx;
+  private ghostLanes: number[] | null = null;
   private roadW = 9;
   private readonly potholes: PotholeMesh[] = [];
   private readonly shapes: PotholeShape[][];
@@ -149,7 +170,12 @@ export class Renderer3D implements GameRenderer {
   private readonly pMax = new Float32Array(PARTICLES);
   private readonly pSize = new Float32Array(PARTICLES);
   private readonly pKind = new Uint8Array(PARTICLES);
-  private readonly sprites: THREE.Sprite[] = [];
+  /** Dust, smoke, exhaust and sparks: one draw call for all of them. */
+  private readonly cloud = new ParticleCloud(PARTICLES);
+  /** The headlight's visible cone at night; stronger in rain and fog. */
+  private readonly beam = new LightBeam();
+  /** Smoke columns over a burning city (Story roads only). */
+  private skySmoke!: SkySmoke;
   private pNext = 0;
   private readonly popEls: HTMLDivElement[] = [];
   private readonly popX = new Float32Array(POPUPS);
@@ -309,6 +335,14 @@ export class Renderer3D implements GameRenderer {
     this.shieldBubble.scale.set(1, 0.75, 1.3);
     this.shieldBubble.visible = false;
     this.scene.add(this.shieldBubble);
+    const ringGeo = new THREE.RingGeometry(0.86, 1, 40);
+    ringGeo.rotateX(-Math.PI / 2);
+    this.abilityRing = new THREE.Mesh(
+      ringGeo,
+      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    this.abilityRing.visible = false;
+    this.scene.add(this.abilityRing);
     this.nitroFlame = new THREE.Group();
     const flameMat = new THREE.MeshBasicMaterial({ color: '#ff9a2a', transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
     for (const sx of [-0.35, 0.35]) {
@@ -358,18 +392,15 @@ export class Renderer3D implements GameRenderer {
     this.scene.add(this.snow);
 
     this.headlight = new THREE.SpotLight('#fff1c8', 0, 34, 0.55, 0.65, 1.1);
-    this.scene.add(this.headlight, this.headlight.target);
+    this.scene.add(this.headlight, this.headlight.target, this.beam.mesh);
+    this.skySmoke = new SkySmoke(this.scene);
 
     this.auto = this.buildVehicle('auto');
     this.scene.add(this.auto);
+    this.freeFx = new FreeRunFx(this.scene, this.propMat, this.world.roadWidth);
     this.setMap(map);
 
-    for (let i = 0; i < PARTICLES; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: '#ffffff', transparent: true, depthWrite: false }));
-      s.visible = false;
-      this.sprites.push(s);
-      this.scene.add(s);
-    }
+    this.scene.add(this.cloud.points);
 
     // Floating text popups are HTML, positioned over the 3D view each frame.
     const layer = document.createElement('div');
@@ -393,8 +424,8 @@ export class Renderer3D implements GameRenderer {
   /** Builds the player's vehicle: the detailed auto, or a merged low-poly model with brake lights. */
   private buildVehicle(id: VehicleId, paint?: string): THREE.Group {
     let g: THREE.Group;
-    if (id === 'auto') {
-      g = buildAuto();
+    if (id === 'auto' || id === 'eauto') {
+      g = id === 'eauto' ? buildAuto({ body: paint ?? VEHICLES.eauto.paint!, roof: '#ecebe4', electric: true }) : buildAuto({ body: paint });
     } else {
       g = new THREE.Group();
       const body = new THREE.Mesh(playerVehicleGeo(id, paint), this.propMat);
@@ -422,6 +453,10 @@ export class Renderer3D implements GameRenderer {
         }
       }
     }
+    this.dressing?.dispose();
+    this.dressing = new RideDressing(id, VEHICLES[id]);
+    this.dressing.setArmour(id === 'rig' ? this.armourLevel : 0);
+    g.add(this.dressing.group);
     this.tailMat = null;
     this.headMat = null;
     g.traverse((o) => {
@@ -547,7 +582,7 @@ export class Renderer3D implements GameRenderer {
     this.body.setVehicle(id);
     this.vehiclePaint = paint;
     this.scene.remove(this.auto);
-    if (old !== 'auto') {
+    if (old !== 'auto' && old !== 'eauto') {
       this.auto.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (mesh.isMesh) mesh.geometry.dispose();
@@ -555,6 +590,27 @@ export class Renderer3D implements GameRenderer {
     }
     this.auto = this.buildVehicle(id, paint);
     this.scene.add(this.auto);
+    if (this.ghostLanes) this.freeFx.setGhost(this.ghostLanes, this.auto);
+  }
+
+  /** Lanes of the best run on this city to show as a ghost, or null for none. */
+  setGhost(lanes: number[] | null): void {
+    this.ghostLanes = lanes;
+    this.freeFx.setGhost(lanes, this.auto);
+  }
+
+  /** Scrap armour plates on Raj's SUV, one set per armour upgrade (0..3). */
+  setArmour(level: number): void {
+    this.armourLevel = Math.max(0, Math.min(3, level));
+    if (this.vehicleId === 'rig') this.dressing?.setArmour(this.armourLevel);
+  }
+
+  /** Shows a ride ability going off: a wave ahead for the horn, a glow under the ride otherwise. */
+  ability(kind: AbilityKind): void {
+    this.ringKind = kind;
+    this.ringT = kind === 'horn' ? 0.7 : 0.01;
+    (this.abilityRing.material as THREE.MeshBasicMaterial).color.set(ABILITY_COLOUR[kind]);
+    if (kind === 'shove' || kind === 'wheelie') this.body.bump(kind === 'wheelie' ? 0.6 : 0.8);
   }
 
   /** Rebuilds the street, lighting and weather for a map. Takes a moment, so call it between runs. */
@@ -562,6 +618,7 @@ export class Renderer3D implements GameRenderer {
     this.warmNext = true;
     this.map = map;
     this.roadW = this.world.roadWidth;
+    this.freeFx?.buildGate(this.roadW);
     for (const g of this.blockGeos) {
       g.main.dispose();
       g.glow.dispose();
@@ -628,12 +685,14 @@ export class Renderer3D implements GameRenderer {
     this.poolMat.opacity = L.night ? 0.38 : 0;
     for (const c of this.chunks) c.pools.visible = L.night;
     this.headlight.intensity = L.night ? 140 : 0;
+    this.beam.strength = map.weather === 'rain' ? 0.2 : map.fog < 0.75 ? 0.16 : 0.1;
     this.night = L.night;
     this.applyHeadMat();
     this.ambient.configure(L.night, map.weather === 'rain');
     // Strays on Indian streets (none on the deserted Story roads); pigeons unless it pours.
     this.ambient.setStreetLife(!map.style.outbreak && !['newyork', 'london'].includes(map.id), map.weather !== 'rain');
     this.ambient.setAsh(!!map.style.outbreak);
+    this.skySmoke?.setOn(!!map.style.outbreak, map.id.length * 7919 + 3);
     this.ambient.setSteam(map.id === 'newyork' ? 'manhole' : map.id === 'london' ? 'none' : 'stall');
     this.rainCount = map.weather === 'rain' ? RAIN_MAX : map.weather === 'drizzle' ? 260 : 0;
     this.baseRain = this.rainCount;
@@ -707,7 +766,8 @@ export class Renderer3D implements GameRenderer {
     for (let i = 0; i < coins.length; i++) {
       const c = coins[i]!;
       const can = this.canMeshes[i]!;
-      const show = c.active && c.y < cam + VIEW_AHEAD + 10;
+      // Fares and drop-offs are drawn by FreeRunFx.
+      const show = c.active && !c.fare && c.y < cam + VIEW_AHEAD + 10;
       can.visible = show && c.fuel;
       if (can.visible) {
         can.position.set(c.x - this.roadW / 2, 0.75 + Math.sin(this.time * 3 + c.y) * 0.12, -c.y);
@@ -894,6 +954,7 @@ export class Renderer3D implements GameRenderer {
     }
     this.placePotholes(cam);
     this.placeCoins(cam);
+    this.freeFx.update(world, cam, this.time, this.roadW, mode === 'game');
 
     // The auto: steer yaw, body roll, engine bounce, spin-out after the crash.
     const steer = world.targetLane - lane;
@@ -903,18 +964,32 @@ export class Renderer3D implements GameRenderer {
     // The body springs around the rules' position: it leans and settles in lane changes, dips
     // under Brake, lifts under Boost and kicks over bumps (see systems/vehicleBody.ts).
     const body = this.body;
+    const act = world.activeAbility;
+    body.wheelie = act === 'wheelie';
     if (mode === 'game') body.update(frameDt, { x: px, throttle: world.throttle, speed: world.speed, alive: world.alive });
     else body.reset(px);
     const live = mode === 'game' && world.alive;
     const bx = live ? body.x : px;
-    const lift = live ? Math.max(0, body.heave + body.rattle(this.time, world.speed, running)) : 0;
+    const def = VEHICLES[this.vehicleId];
+    // Pivot on the wheels that stay down: the back wheel in a wheelie, the outside wheels when
+    // an auto goes up on two.
+    let lift = live ? Math.max(0, body.heave + body.rattle(this.time, world.speed, running)) : 0;
+    if (live && body.pitch > 0.08) lift += Math.sin(body.pitch) * def.length * 0.42;
+    if (live && body.p.rollMax > 0.15) lift += Math.sin(Math.abs(body.roll)) * def.width * 0.5;
     this.auto.position.set(bx, lift, -cam);
     this.auto.rotation.set(
-      live ? -body.pitch : 0,
+      live ? body.pitch : 0,
       world.alive ? (live ? body.yaw - steer * 0.12 : -steer * 0.4) : crashK * 2.7 * this.crashDir,
       live ? body.roll : 0,
     );
     if (this.tailMat) this.tailMat.emissiveIntensity = world.throttle < 0 && world.alive ? 3 : 0.7;
+    const dress = this.dressing;
+    if (dress) {
+      dress.setDamage(mode === 'game' ? damageStage(def, world.dents) : 0);
+      dress.indicate(live && Math.abs(steer) > 0.04 ? Math.sign(steer) : 0, this.time, this.night);
+      if (dress.id === 'rig') dress.setArmour(this.armourLevel);
+    }
+    this.drawAbility(frameDt, cam, px, act);
     this.auto.visible = !(world.invuln > 0 && world.alive && Math.floor(this.time * 14) % 2 === 0);
     this.shieldBubble.position.copy(this.auto.position);
     this.nitroFlame.position.copy(this.auto.position);
@@ -928,11 +1003,19 @@ export class Renderer3D implements GameRenderer {
     this.flashK = fx.flash;
 
     // Exhaust while driving, smoke after the crash.
-    if (running && world.alive) {
+    if (running && world.alive && this.vehicleId !== 'eauto') {
       this.puff -= frameDt;
       if (this.puff <= 0) {
         this.puff = 0.06;
-        this.spawn(laneCenter(lane) + 0.35, cam - 1.3, 0.35, (Math.random() - 0.5) * 0.4, world.speed * 0.8, 0.6, 0.5, 0.22, EXHAUST);
+        this.spawn(laneCenter(lane) + 0.35, cam - def.length / 2 - 0.05, 0.35, (Math.random() - 0.5) * 0.4, world.speed * 0.8, 0.6, 0.5, 0.22, EXHAUST);
+      }
+    }
+    // One dent left: the bonnet smokes.
+    if (running && world.alive && dress && damageStage(def, world.dents) === 3) {
+      this.bonnetSmoke -= frameDt;
+      if (this.bonnetSmoke <= 0) {
+        this.bonnetSmoke = 0.09;
+        this.spawn(laneCenter(lane) + (Math.random() - 0.5) * 0.4, cam - dress.bonnetZ, 1.1, (Math.random() - 0.5) * 0.3, world.speed * 0.85, 0.9, 0.8, 0.28 + Math.random() * 0.15, SMOKE);
       }
     }
     if (wrecked && world.crashT < 2) {
@@ -953,9 +1036,15 @@ export class Renderer3D implements GameRenderer {
       this.headlight.position.set(px - Math.sin(yaw) * 1.4, 1.0, -cam - 1.4);
       this.headlight.target.position.set(px - Math.sin(yaw) * 14, 0, -cam - 14);
     }
+    this.beam.mesh.visible = this.headlight.intensity > 0 && mode !== 'garage';
+    if (this.beam.mesh.visible) {
+      this.tmp.copy(this.headlight.position).setY(0.95);
+      this.beam.aim(this.tmp, this.headlight.target.position);
+    }
     this.placeCamera(cam, px, mode, frameDt);
     this.updateRain(frameDt, px, -cam - 10);
     this.ambient.update(frameDt, 0, -cam - 10, this.roadW / 2);
+    this.skySmoke.update(frameDt, -cam, this.roadW / 2, this.camera, this.gl.domElement.height);
     this.placeSun(px, cam);
     if (this.warmNext) {
       this.warmNext = false;
@@ -1057,7 +1146,19 @@ export class Renderer3D implements GameRenderer {
       }
       // Carts, barricades and roadworks that get hit (or ploughed with nitro) are knocked aside along
       // an arc and slide to rest. Cosmetic only: the rules already let the vehicle through.
-      if (KNOCKABLE.has(o.kind)) {
+      if (o.cleared === 2) {
+        // Scurries off to the nearer kerb at a horn blast.
+        let kn = this.knocked.get(o);
+        if (!kn) {
+          kn = { t0: this.time, dir: o.x < this.roadW / 2 ? -1 : 1 };
+          this.knocked.set(o, kn);
+        }
+        const t = Math.min(1.4, this.time - kn.t0);
+        const edge = kn.dir < 0 ? -0.6 - o.x : this.roadW + 0.6 - o.x;
+        m.group.position.x += edge * (1 - Math.pow(1 - t / 1.4, 2));
+        ry += kn.dir * Math.min(1, t * 3) * 1.3;
+        if (o.kind !== ObstacleKind.Cow) m.group.position.y += Math.abs(Math.sin(t * 14)) * 0.06;
+      } else if (KNOCKABLE.has(o.kind) || o.cleared === 1) {
         if (!o.hit) this.knocked.delete(o);
         else {
           let kn = this.knocked.get(o);
@@ -1068,15 +1169,42 @@ export class Renderer3D implements GameRenderer {
           }
           const t = Math.min(1.6, this.time - kn.t0);
           const slide = 1 - Math.exp(-t * 3);
-          m.group.position.x += kn.dir * slide * 2.6;
-          m.group.position.z -= slide * 2.2;
-          m.group.position.y += t < 0.42 ? 3.6 * t - 8.6 * t * t : 0;
-          ry += kn.dir * slide * 1.8;
-          rz += kn.dir * Math.min(1, t / 0.3) * 0.35;
+          // Light clutter flies; a shoved car just slews aside.
+          const light = KNOCKABLE.has(o.kind);
+          m.group.position.x += kn.dir * slide * (light ? 2.6 : 2.2);
+          m.group.position.z -= slide * (light ? 2.2 : 1.2);
+          if (light) m.group.position.y += t < 0.42 ? 3.6 * t - 8.6 * t * t : 0;
+          ry += kn.dir * slide * (light ? 1.8 : 0.7);
+          rz += kn.dir * Math.min(1, t / 0.3) * (light ? 0.35 : 0.06);
         }
       }
       m.group.rotation.set(rx, ry, rz);
     }
+  }
+
+  /** The ability ring: the horn's wave rolls up the road; other abilities glow under the ride. */
+  private drawAbility(dt: number, cam: number, px: number, act: AbilityKind | null): void {
+    const ring = this.abilityRing;
+    const mat = ring.material as THREE.MeshBasicMaterial;
+    const def = VEHICLES[this.vehicleId];
+    if (this.ringKind === 'horn' && this.ringT > 0) {
+      this.ringT = Math.max(0, this.ringT - dt);
+      const k = 1 - this.ringT / 0.7;
+      ring.visible = true;
+      ring.position.set(px, 0.06, -cam - def.length / 2 - k * 14);
+      ring.scale.setScalar(1.5 + k * 9);
+      mat.opacity = (1 - k) * 0.7;
+      return;
+    }
+    if (act && act !== 'horn') {
+      ring.visible = true;
+      ring.position.set(this.auto.position.x, 0.05, -cam);
+      const r = Math.max(def.width, def.length) * 0.62;
+      ring.scale.set(r * 0.75, 1, r);
+      mat.opacity = 0.35 + Math.sin(this.time * 18) * 0.15;
+      return;
+    }
+    ring.visible = false;
   }
 
   private placeCamera(cam: number, px: number, mode: ViewMode, dt = 1 / 60): void {
@@ -1088,7 +1216,9 @@ export class Renderer3D implements GameRenderer {
       const a = 0.6 + this.time * 0.35;
       // Far enough that the whole vehicle fits across the screen, even on a tall phone.
       const len = VEHICLES[this.vehicleId].length;
-      const halfW = c.aspect < 1 ? len * 0.6 + 0.8 : len * 0.9 + 1.5;
+      // Long, tall rides (the van) need a little more room.
+      const big = len > 4.6 ? 1.15 : 1;
+      const halfW = (c.aspect < 1 ? len * 0.6 + 0.8 : len * 0.9 + 1.5) * big;
       const d = Math.max(6.5, halfW / (Math.tan((c.fov * Math.PI) / 360) * Math.min(c.aspect, 1.3)));
       c.position.set(px + Math.sin(a) * d, d * (c.aspect < 1 ? 0.42 : 0.62), -cam + Math.cos(a) * d);
       // On a phone the card covers the lower half, so aim below the vehicle to lift it up the screen.
@@ -1157,10 +1287,9 @@ export class Renderer3D implements GameRenderer {
 
   private updateParticles(dt: number): void {
     for (let i = 0; i < PARTICLES; i++) {
-      const s = this.sprites[i]!;
       let life = this.pLife[i]!;
       if (life <= 0) {
-        s.visible = false;
+        this.cloud.hide(i);
         continue;
       }
       life -= dt;
@@ -1175,13 +1304,11 @@ export class Renderer3D implements GameRenderer {
       this.pVy[i] = this.pVy[i]! * 0.96;
       const k = Math.max(0, life / this.pMax[i]!);
       const size = this.pSize[i]! * (rising ? 1 + (1 - k) * 2.5 : 1);
-      s.visible = life > 0;
-      s.position.set(this.pX[i]! - this.roadW / 2, this.pH[i]!, -this.pY[i]!);
-      s.scale.set(size, size, size);
-      const m = s.material;
-      m.color.set(PARTICLE_COLOURS[kind]!);
-      m.opacity = kind === EXHAUST ? k * 0.4 : kind === SMOKE ? k * 0.7 : k;
+      const alpha = life <= 0 ? 0 : kind === EXHAUST ? k * 0.4 : kind === SMOKE ? k * 0.7 : k;
+      // Sprites were squares `size` across; a soft disc reads the same at about 1.3 times.
+      this.cloud.set(i, this.pX[i]! - this.roadW / 2, this.pH[i]!, -this.pY[i]!, PARTICLE_COLOURS[kind]!, size * 1.3, alpha);
     }
+    this.cloud.commit(this.camera, this.gl.domElement.height);
   }
 
   private updatePopups(cam: number, dt: number): void {

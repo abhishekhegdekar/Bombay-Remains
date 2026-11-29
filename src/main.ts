@@ -14,11 +14,11 @@ import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehi
 import { FootWorld, MALL_TEST, type FootLevel } from './systems/foot';
 import { FootControls } from './core/footControls';
 import { Foot3D } from './render3d/foot3d';
-import { VEHICLES, VEHICLE_ORDER, isVehicleId, type VehicleDef } from './data/vehicles';
+import { RIDE_PAINTS, VEHICLES, VEHICLE_ORDER, isVehicleId, ridePaintColour, type AbilityKind, type VehicleDef } from './data/vehicles';
 import { isMapId, MAP_ORDER, MAPS, type MapDef } from './data/maps';
 
 /** Free Run rules for a city: its grip and its road event. */
-const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event });
+const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event, city: m.id, forks: true, fares: true });
 import { Sfx } from './audio/sfx';
 import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
@@ -30,10 +30,11 @@ import { setLang, t, translatePage } from './i18n';
 import { PerfWatch } from './systems/perf';
 import { DynamicResolution, FpsMeter } from './systems/frameRate';
 import { Gearbox } from './systems/vehicleBody';
-import { CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
+import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
 import { BALANCE as B } from './data/balance';
+import { levelFor, levelReward, packGhost, reportCard, unpackGhost, weekKey, weeklyRoad } from './systems/freeRun';
 import { formatDistance } from './ui/format';
 
 type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
@@ -144,6 +145,10 @@ function boot(): void {
   sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol);
   const music = new Music(sfx);
   const newSeed = (): number => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+  /** This run is the weekly road (a fixed seed for the week). */
+  let weekly = false;
+  /** Cities the weekly road can use: the ones you own, in menu order. */
+  const weeklyMaps = (): string[] => MAP_ORDER.filter((id) => save.ownedMaps.includes(id));
   let map: MapDef = isMapId(save.selectedMap) ? MAPS[save.selectedMap] : MAPS.mumbai;
   let vehicle: VehicleDef = isVehicleId(save.selectedVehicle) && save.ownedVehicles.includes(save.selectedVehicle) ? VEHICLES[save.selectedVehicle] : VEHICLES.auto;
   const world = new World(vehicle, newSeed(), map.laneCount, map.mix);
@@ -159,13 +164,17 @@ function boot(): void {
     canvas.replaceWith(fresh);
     renderer = new Renderer(fresh, world);
   }
-  renderer.setVehicle?.(vehicle.id);
+  /** A Free Run ride's paint, or undefined for stock. */
+  const freePaint = (v: VehicleDef): string | undefined => ridePaintColour(v, save.ridePaint[v.id]);
+  renderer.setVehicle?.(vehicle.id, freePaint(vehicle));
   // Steady frames: adaptive resolution and the optional FPS counter.
   const dynRes = new DynamicResolution();
   // The engine note climbs through the gears and dips on each shift.
   const gearbox = new Gearbox([8, 12, 16, 21, 28]);
   const fpsMeter = new FpsMeter();
   const fpsEl = el('fpsMeter');
+  const staBar = el('hudSta');
+  const staFill = el('hudStaFill');
   fpsEl.hidden = !save.settings.showFps;
   // On-foot sections draw with the same WebGL renderer (not available in the 2D fallback).
   const foot = new FootWorld(newSeed());
@@ -177,6 +186,18 @@ function boot(): void {
   const input = new Input(el<HTMLCanvasElement>('game'));
   input.bindPedal(el('pedalGas'), 'gas');
   input.bindPedal(el('pedalBrake'), 'brake');
+  const abilityBtn = el('btnAbility');
+  const abilityName = el('abilityName');
+  input.bindButton(abilityBtn, Action.Ability);
+  /** The ride ability's button text, colour and what the player is told it does. */
+  const ABILITY_UI: Record<AbilityKind, { name: string; tint: string; pop: string }> = {
+    jugaad: { name: 'Jugaad', tint: '#ffc21a', pop: 'Jugaad!' },
+    wheelie: { name: 'Wheelie', tint: '#7fe08a', pop: 'Wheelie!' },
+    shove: { name: 'Shove', tint: '#ff8a3a', pop: 'Out of my way!' },
+    horn: { name: 'Horn', tint: '#9fd4ff', pop: 'Make way!' },
+  };
+  let shownCharge = -1;
+  let shownAbility = '';
 
   let state: State = 'menu';
   /** Free Run or the Story Mode test drive. `road` is the map being driven right now. */
@@ -316,6 +337,9 @@ function boot(): void {
   let continueSub = (): string | null => null;
   const renderWallet = (): void => {
     ui.walletCoins.textContent = fmt(save.coins);
+    const lv = levelFor(save.freeDist);
+    el('walletLevel').textContent = String(lv.level);
+    el('walletLevelBar').style.setProperty('--k', (lv.into / lv.need).toFixed(3));
     ui.walletPoints.textContent = fmt(save.points);
     ui.mapsCoins.textContent = fmt(save.coins);
     el('menuEyebrow').textContent = `${map.name} · ${map.conditions}`;
@@ -371,7 +395,11 @@ function boot(): void {
     window.clearTimeout(overTimer);
     window.clearTimeout(bannerTimer);
     ui.banner.hidden = true;
-    world.reset(newSeed());
+    if (mode !== 'free') weekly = false;
+    world.reset(weekly ? weeklyRoad(weekKey(new Date()), weeklyMaps()).seed : newSeed());
+    // The ghost of your longest run on this city drives alongside.
+    const ghost = mode === 'free' ? save.ghosts[map.id] : undefined;
+    renderer.setGhost?.(ghost ? unpackGhost(ghost.l) : null);
     renderer.resetRun();
     if (mode === 'free') save.last = 'free';
     if (tut.step > 0) endTutorial();
@@ -466,6 +494,7 @@ function boot(): void {
     // Every Free Run pays something for the distance, so even a short run moves you toward the next ride.
     const distBonus = story ? 0 : Math.floor(d / B.distanceCoinMetres);
     const isBest = !story && score > save.bestScore;
+    const prevBestDist = mode === 'free' ? (save.ghosts[map.id]?.d ?? 0) : 0;
     save.runs++;
     if (isBest) save.bestScore = score;
     const tot = save.totals;
@@ -487,6 +516,13 @@ function boot(): void {
       save.coins += world.coinCount + distBonus;
       save.bestByMap[map.id] = Math.max(save.bestByMap[map.id] ?? 0, score);
       if (d > save.bestDistance) save.bestDistance = d;
+      if (d > prevBestDist && world.track.length > 10) save.ghosts[map.id] = { d, l: packGhost(world.track) };
+      if (weekly) {
+        const wk = weekKey(new Date());
+        if (save.weekly.week !== wk) save.weekly = { week: wk, best: 0, tries: 0 };
+        save.weekly.tries++;
+        save.weekly.best = Math.max(save.weekly.best, score);
+      }
     }
     store.save(save);
     ui.overDist.textContent = formatDistance(d);
@@ -537,6 +573,37 @@ function boot(): void {
     } else {
       if (world.coinCount + distBonus > 0) earned.push(`+${fmt(world.coinCount + distBonus)} coins (${fmt(distBonus)} for distance)`);
       if (score > 0) earned.push(`+${fmt(score)} points for Story Mode`);
+    }
+    // Free Run: the player level, and a report card on the run.
+    const gradeEl = el('overGrade');
+    gradeEl.hidden = mode !== 'free';
+    if (mode === 'free') {
+      save.freeDist += d;
+      const lv = levelFor(save.freeDist).level;
+      while (save.level < lv) {
+        save.level++;
+        const pay = levelReward(save.level);
+        save.coins += pay;
+        earned.push(`Level ${save.level}! +${fmt(pay)} coins`);
+        // Every fifth level gives the next paint free.
+        if (save.level % 5 === 0) {
+          const p = RIDE_PAINTS.find((x) => !save.ridePaints.includes(x.id));
+          if (p) {
+            save.ridePaints.push(p.id);
+            earned.push(`${p.name} paint unlocked`);
+          }
+        }
+      }
+      if (weekly) earned.push(`Weekly road: try ${save.weekly.tries}, best ${fmt(save.weekly.best)}`);
+      store.save(save);
+      const card = reportCard({
+        dist: d, best: prevBestDist, nearMisses: world.nearMisses, bestCombo: world.bestCombo,
+        cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, coins: world.coinCount, fares: world.faresDone, abilities: world.abilitiesUsed,
+      });
+      gradeEl.innerHTML = '<span class="grade-letter"></span><span class="grade-notes"></span>';
+      gradeEl.querySelector('.grade-letter')!.textContent = card.grade;
+      gradeEl.querySelector('.grade-notes')!.textContent = card.notes.map((n) => t(n)).join(' · ');
+      gradeEl.dataset.grade = card.grade;
     }
     ui.overEarned.textContent = earned.join(' · ');
     const labels = mode === 'foot' ? ['You found', 'Zombies', 'Health', 'Scrap'] : ['You drove', 'Score', 'Near misses', 'Best combo'];
@@ -1567,13 +1634,14 @@ function boot(): void {
       const v = story ? storyVehicle(save.upgrades) : vehicle;
       world.configure(v, road.laneCount, road.mix, story ? storyRules(save.upgrades) : freeRules(map));
       world.reset(newSeed());
-      renderer.setVehicle?.(v.id, story ? paintColour(save.paint) : undefined);
+      renderer.setVehicle?.(v.id, story ? paintColour(save.paint) : freePaint(v));
       renderer.setMap?.(road);
       renderer.resetRun();
       buildDents();
     }
     ui.hudFuel.hidden = mode !== 'story';
     ui.hudHp.hidden = mode !== 'foot';
+    staBar.hidden = mode !== 'foot';
     ui.dents.hidden = mode === 'foot';
     ui.hudLabel.textContent = mode === 'foot' ? 'Supplies' : 'Distance';
     ui.hudCoinDot.className = `chip-dot ${story ? 'chip-scrap' : 'chip-coin'}`;
@@ -1583,6 +1651,32 @@ function boot(): void {
   };
   const renderMaps = (): void => {
     ui.mapList.textContent = '';
+    // This week's road: the same seed all week, on one of your cities.
+    const wk = weekKey(new Date());
+    const wr = weeklyRoad(wk, weeklyMaps());
+    const wm = MAPS[wr.map as keyof typeof MAPS];
+    const wcard = document.createElement('button');
+    wcard.type = 'button';
+    wcard.className = 'map-card weekly-card';
+    wcard.setAttribute('role', 'listitem');
+    wcard.style.background = `linear-gradient(135deg, #2a1f05, ${wm.card[1]})`;
+    wcard.innerHTML = `
+      <span class="mc-cond"></span><span class="mc-name"></span><span class="mc-tag"></span>
+      <span class="mc-foot"><span class="mc-best"></span><span class="mc-go"></span></span>`;
+    const mine = save.weekly.week === wk ? save.weekly : { best: 0, tries: 0 };
+    wcard.querySelector('.mc-cond')!.textContent = t('Weekly road');
+    wcard.querySelector('.mc-name')!.textContent = wm.name;
+    wcard.querySelector('.mc-tag')!.textContent = t('The same road all week. Learn it, then beat your best.');
+    wcard.querySelector('.mc-best')!.textContent = mine.tries > 0 ? `Best ${fmt(mine.best)} · ${mine.tries} tries` : t('New this week');
+    wcard.querySelector('.mc-go')!.textContent = t('Drive');
+    wcard.addEventListener('click', () => {
+      setMode('free');
+      useMap(wm);
+      weekly = true;
+      start();
+      flash(`${t('Weekly road')}: ${wm.name}`, 2000);
+    });
+    ui.mapList.appendChild(wcard);
     for (const id of MAP_ORDER) {
       const m = MAPS[id];
       const owned = save.ownedMaps.includes(id);
@@ -1620,6 +1714,7 @@ function boot(): void {
         }
         setMode('free');
         useMap(m);
+        weekly = false;
         start();
         showCityCard(m);
       });
@@ -1949,7 +2044,8 @@ function boot(): void {
     ui.gcPerk.textContent = v.perk;
     bar(ui.gcSpeed, v.speedRating, 5);
     bar(ui.gcHandling, v.handlingRating, 5);
-    bar(ui.gcDents, v.dents, 5);
+    bar(ui.gcDents, v.dents, 6);
+    renderPaints(v, owned);
     const btn = ui.btnVehAction;
     const selected = v.id === vehicle.id;
     btn.textContent = selected ? 'Driving this' : owned ? 'Drive this' : `Buy · ${fmt(v.price)} coins`;
@@ -1961,7 +2057,41 @@ function boot(): void {
       if (save.ownedVehicles.includes(id)) d.classList.add('owned');
       ui.gcDots.appendChild(d);
     });
-    renderer.setVehicle?.(v.id);
+    renderer.setVehicle?.(v.id, freePaint(v));
+  };
+  /** Paint swatches for the ride on show. Colours are bought once and work on every ride. */
+  const gcPaints = el('gcPaints');
+  const renderPaints = (v: VehicleDef, owned: boolean): void => {
+    gcPaints.textContent = '';
+    gcPaints.hidden = !owned || v.paint === null;
+    if (gcPaints.hidden) return;
+    const cur = save.ridePaint[v.id] ?? 'stock';
+    for (const p of RIDE_PAINTS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch';
+      b.style.background = p.colour ?? v.paint!;
+      const have = save.ridePaints.includes(p.id);
+      b.classList.toggle('locked', !have);
+      b.setAttribute('aria-pressed', String(cur === p.id));
+      b.title = have ? t(p.name) : `${t(p.name)} · ${fmt(p.price)} coins`;
+      b.setAttribute('aria-label', b.title);
+      b.addEventListener('click', () => {
+        if (!save.ridePaints.includes(p.id)) {
+          if (save.coins < p.price) {
+            sfx.thud();
+            return;
+          }
+          save.coins -= p.price;
+          save.ridePaints.push(p.id);
+          sfx.ding(3);
+        }
+        save.ridePaint[v.id] = p.id;
+        store.save(save);
+        renderGarage();
+      });
+      gcPaints.appendChild(b);
+    }
   };
   const useVehicle = (v: VehicleDef): void => {
     vehicle = v;
@@ -1987,7 +2117,7 @@ function boot(): void {
   };
   const closeGarage = (): void => {
     garageOpen = false;
-    renderer.setVehicle?.(vehicle.id);
+    renderer.setVehicle?.(vehicle.id, freePaint(vehicle));
     renderWallet();
     show(ui.menu);
   };
@@ -2088,6 +2218,9 @@ function boot(): void {
       else if (mode === 'foot') return;
       else if (a === Action.Left) world.steer(-1);
       else if (a === Action.Right) world.steer(1);
+      else if (a === Action.Ability || a === Action.Confirm) {
+        if (!world.useAbility() && world.alive) replay(abilityBtn, 'is-denied');
+      }
     } else if (state === 'countdown') {
       if (a === Action.Pause) pause();
     } else if (state === 'paused') {
@@ -2140,6 +2273,14 @@ function boot(): void {
       vibrate(15);
     }
     if (ev.kills > 0) foot3d?.popText(`+${ev.kills * 5}`, ev.hitX, ev.hitY, '#c9e08a');
+    if (ev.counter) {
+      foot3d?.popText(t('Counter!'), ev.hitX, ev.hitY + 0.6, '#ffd23a');
+      foot3d?.addShake(5);
+    } else if (ev.combo) foot3d?.popText(t('Heavy cut!'), ev.hitX, ev.hitY + 0.6, '#ffb070');
+    if (ev.tired && performance.now() > tiredAt) {
+      tiredAt = performance.now() + 2500;
+      foot3d?.popText(t('Out of breath'), foot.x, foot.y + 0.8, '#9ab0c8');
+    }
     if (ev.hurt) {
       sfx.thud();
       foot3d?.hurt();
@@ -2163,6 +2304,7 @@ function boot(): void {
     foot.clearEvents();
   };
 
+  let tiredAt = 0;
   const laneCenterX = (): number => (world.lanePos + 0.5) * world.roadWidth / world.laneCount;
   const update = (dt: number): void => {
     // Leaving a run mid-tutorial (to the menu, a map or the story) ends it.
@@ -2214,6 +2356,55 @@ function boot(): void {
         renderer.popText(`+${ev.nearMissPoints}`, ev.nearMissX, ev.nearMissY, '#f7f2e7', 18);
       }
       if (ev.milestone > 0) milestone(ev.milestone);
+      if (ev.district && mode === 'free' && state === 'play') flash(ev.district, 1800);
+      if (ev.forkAhead) {
+        flash(t('Fork ahead: left for the market, right for the flyover'), 2600);
+        sfx.beep(false);
+      }
+      if (ev.fork) {
+        flash(t(ev.fork === 'market' ? 'Market lane: more coins, more carts' : 'Flyover: faster, fewer coins'), 1800);
+        sfx.swish();
+      }
+      if (ev.farePicked) {
+        sfx.ding(3);
+        renderer.popText(t('Fare on board!'), laneCenterX(), world.dist + 2, '#3ad17a', 22);
+      }
+      if (ev.farePaid > 0) {
+        sfx.coin(6);
+        sfx.horn();
+        renderer.popText(`+${ev.farePaid} ${t('fare')}`, laneCenterX(), world.dist + 2, '#3ad17a', 24);
+        vibrate(30);
+      }
+      if (ev.fareLost) {
+        sfx.thud();
+        renderer.popText(t('The fare got out'), laneCenterX(), world.dist + 2, '#ff7a63', 20);
+      }
+      if (ev.ability) {
+        const k = ev.ability;
+        if (k === 'horn') sfx.hornBlast(world.vehicle.id === 'van');
+        else if (k === 'shove') sfx.whack();
+        else sfx.swish();
+        renderer.ability?.(k);
+        renderer.popText(t(ABILITY_UI[k].pop), laneCenterX(), world.dist + 2, ABILITY_UI[k].tint, 22);
+        vibrate(25);
+      }
+      if (ev.abilityReady) {
+        sfx.ready();
+        abilityBtn.classList.remove('is-denied');
+      }
+      if (ev.scrape) {
+        sfx.scrape();
+        renderer.burst(ev.hitX, ev.hitY);
+        renderer.jolt?.('hit', -ev.hitFrom * 0.5);
+        renderer.addShake(5);
+        renderer.popText(t('Squeezed through!'), ev.hitX, ev.hitY + 1.5, ABILITY_UI.jugaad.tint, 20);
+        vibrate(20);
+      }
+      if (ev.shoved > 0 || ev.ploughed > 0) {
+        sfx.whack();
+        renderer.addShake(6);
+        if (ev.shoved > 0) renderer.popText(t('Shoved!'), laneCenterX(), world.dist + 3, ABILITY_UI.shove.tint, 20);
+      }
       if (tut.step > 0) {
         if (mode === 'free' && state === 'play' && world.alive) tutorialStep(dt, ev.laneChange !== 0, ev.nearMiss > 0);
         else endTutorial();
@@ -2343,11 +2534,13 @@ function boot(): void {
       return;
     }
     gearbox.update(frameDt, running ? world.speed : 0, running ? world.throttle : 0);
-    sfx.setEngine(running || state === 'countdown', Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3));
+    sfx.setEngine(running || state === 'countdown', Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3), world.vehicle.id === 'eauto');
     if (mode === 'foot' && foot3d && state !== 'menu') {
       sfx.setEngine(false, 0);
       foot3d.draw(alpha, state === 'paused' ? 0 : frameDt, foot.weapon);
       ui.hudHpFill.style.transform = `scaleX(${(foot.hp / foot.maxHp).toFixed(3)})`;
+      staFill.style.transform = `scaleX(${foot.stamina.toFixed(3)})`;
+      staBar.classList.toggle('is-low', foot.stamina < 0.3);
       ui.hudHp.classList.toggle('is-low', foot.hp < 30);
       // The stairwell has nothing to find: count the floor instead (4th at the top, ground at the lobby).
       const stairs = foot.level.layout === 'stairwell';
@@ -2364,6 +2557,23 @@ function boot(): void {
         ui.hudCoins.textContent = fmt(shownCoins);
       }
       return;
+    }
+    renderer.setArmour?.(lvl(save.upgrades, 'armour'));
+    // The ability button: its ring fills with the charge and lights up when it can be used.
+    const abilityKey = `${world.vehicle.ability}|${world.activeAbility ? 1 : 0}|${world.charge >= 1 ? 1 : 0}`;
+    const charge = Math.round(world.charge * 50) / 50;
+    if (abilityKey !== shownAbility || charge !== shownCharge || world.activeAbility) {
+      const ui2 = ABILITY_UI[world.vehicle.ability];
+      if (abilityKey !== shownAbility) {
+        abilityName.textContent = t(ui2.name);
+        abilityBtn.style.setProperty('--tint', ui2.tint);
+        abilityBtn.setAttribute('aria-label', `${t(ui2.name)} (Space)`);
+        abilityBtn.classList.toggle('is-on', world.activeAbility !== null);
+        abilityBtn.classList.toggle('is-ready', world.charge >= 1 && world.activeAbility === null);
+      }
+      shownAbility = abilityKey;
+      shownCharge = charge;
+      abilityBtn.style.setProperty('--c', world.activeAbility ? (world.abilityT / ABILITY.time[world.activeAbility]).toFixed(2) : charge.toFixed(2));
     }
     const slow = state === 'over' && world.endReason === 'wreck' && world.crashT < SLOWMO_TIME ? SLOWMO_SCALE : 1;
     renderer.draw(alpha, state === 'paused' ? 0 : frameDt * slow, state === 'play', state === 'menu' ? (garageOpen ? 'garage' : 'menu') : 'game');
@@ -2382,7 +2592,8 @@ function boot(): void {
       ui.hudCoins.textContent = fmt(shownCoins);
     }
     const pw = world.powerT;
-    const powKey = `${world.shield ? 'S' : ''}${Math.ceil(pw.magnet)}|${Math.ceil(pw.double)}|${Math.ceil(pw.nitro)}`;
+    const fare = world.fare;
+    const powKey = `${world.shield ? 'S' : ''}${Math.ceil(pw.magnet)}|${Math.ceil(pw.double)}|${Math.ceil(pw.nitro)}|${fare ? `${Math.ceil(fare.timeLeft)}:${Math.ceil((fare.dropY - world.dist) / 10)}` : ''}|${world.fork ?? ''}`;
     if (powKey !== shownPowers) {
       shownPowers = powKey;
       const chips: string[] = [];
@@ -2391,6 +2602,8 @@ function boot(): void {
       if (pw.magnet > 0) chips.push(chip('magnet', `Magnet ${Math.ceil(pw.magnet)}`));
       if (pw.double > 0) chips.push(chip('double', `×2 coins ${Math.ceil(pw.double)}`));
       if (pw.nitro > 0) chips.push(chip('nitro', `Nitro ${Math.ceil(pw.nitro)}`));
+      if (fare) chips.push(`<span class="power-chip fare-chip${fare.timeLeft < 6 ? ' is-low' : ''}" style="--c:#3ad17a"><i></i>${t('Fare')} ${Math.max(0, Math.ceil(fare.timeLeft))} s · ${Math.max(0, Math.round((fare.dropY - world.dist) / 10) * 10)} m</span>`);
+      if (world.fork) chips.push(`<span class="power-chip" style="--c:${world.fork === 'market' ? '#ffb020' : '#9fd4ff'}"><i></i>${t(world.fork === 'market' ? 'Market lane' : 'Flyover')}</span>`);
       hudPowers.innerHTML = chips.join('');
     }
     if (state !== 'menu' && state !== 'over' && world.score !== shownScore) {

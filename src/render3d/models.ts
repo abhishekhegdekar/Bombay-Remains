@@ -42,13 +42,21 @@ function arc(cx: number, cy: number, rx: number, ry: number, a0: number, a1: num
   return out;
 }
 
-/** Low-poly auto-rickshaw, nose pointing to -z, wheels on y = 0. About 2.7 m long and 1.4 m wide. */
-export function buildAuto(): THREE.Group {
+const darker = (hex: string, k: number): THREE.Color => new THREE.Color(hex).multiplyScalar(k);
+
+/**
+ * Low-poly auto-rickshaw, nose pointing to -z, wheels on y = 0. About 2.7 m long and 1.4 m wide.
+ * `body` and `roof` repaint it (the electric one is blue and white); `electric` drops the
+ * exhaust box and adds a charging port.
+ */
+export function buildAuto(opts: { body?: string; roof?: string; electric?: boolean } = {}): THREE.Group {
   const g = new THREE.Group();
-  const green = mat('#1d8a4a');
-  const greenDark = mat('#13603a');
-  const yellow = new THREE.MeshLambertMaterial({ color: '#f7c31a' });
-  const yellowDark = mat('#d9a10c');
+  const bodyHex = opts.body ?? '#1d8a4a';
+  const roofHex = opts.roof ?? '#f7c31a';
+  const green = mat(bodyHex);
+  const greenDark = mat(darker(bodyHex, 0.68));
+  const yellow = new THREE.MeshLambertMaterial({ color: roofHex });
+  const yellowDark = mat(darker(roofHex, 0.86));
   const black = mat('#18181c');
   const rubber = mat('#111114');
   const steel = mat('#9aa0a8');
@@ -180,8 +188,14 @@ export function buildAuto(): THREE.Group {
   const guard = new THREE.CylinderGeometry(0.3, 0.3, 0.2, 12, 1, true, -Math.PI / 2, Math.PI);
   g.add(part(guard, black, 0, 0.27, -1.06, 0, 0, Math.PI / 2));
   for (const sx of [-0.62, 0.62]) g.add(part(guard, black, sx, 0.27, 0.78, 0, 0, Math.PI / 2));
-  // Spare-fuel style side box under the bench.
-  g.add(part(new THREE.BoxGeometry(0.2, 0.14, 0.4), greenDark, 0.72, 0.42, 0.25));
+  if (opts.electric) {
+    // Battery pack under the bench and a green charging port on the flank.
+    g.add(part(new THREE.BoxGeometry(1.0, 0.16, 0.5), black, 0, 0.36, 0.7));
+    g.add(part(new THREE.BoxGeometry(0.03, 0.1, 0.14), mat('#3ad17a', { emissive: '#1a8a4a', emissiveIntensity: 0.6 }), 0.69, 0.66, 0.95));
+  } else {
+    // Spare-fuel style side box under the bench.
+    g.add(part(new THREE.BoxGeometry(0.2, 0.14, 0.4), greenDark, 0.72, 0.42, 0.25));
+  }
 
   g.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) o.receiveShadow = true;
