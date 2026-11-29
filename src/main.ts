@@ -1,5 +1,7 @@
 import './style.css';
 import { Action, Input } from './core/input';
+import { Gamepad } from './core/gamepad';
+import { ACHIEVEMENTS, unlock, type Feat } from './systems/achievements';
 import { startLoop } from './core/loop';
 import { STORY_ROAD, legRoad } from './data/story';
 import { driveBeats, hoursUsed, type Beat } from './data/beats';
@@ -149,6 +151,8 @@ function boot(): void {
   const sfx = new Sfx();
   sfx.muted = save.muted;
   sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol, save.settings.voiceVol, save.settings.ambVol);
+  // Achievements already earned before v2.0 unlock quietly.
+  unlock(save);
   const music = new Music(sfx);
   const newSeed = (): number => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
   /** This run is the weekly road (a fixed seed for the week). */
@@ -286,6 +290,8 @@ function boot(): void {
     document.body.classList.toggle('text-l', st.textSize === 'l');
     document.body.classList.toggle('text-xl', st.textSize === 'xl');
     document.body.classList.toggle('cb', st.colourBlind);
+    document.body.classList.toggle('easy-font', st.easyFont);
+    document.body.classList.toggle('hi-contrast', st.contrast);
     const k = st.reduceShake ? 0.25 : 1;
     if (renderer instanceof Renderer3D) renderer.shakeScale = k;
     if (foot3d) foot3d.shakeScale = k;
@@ -352,6 +358,10 @@ function boot(): void {
     for (const [id, v] of [['btnTextM', 'm'], ['btnTextL', 'l'], ['btnTextXL', 'xl']] as const) el(id).setAttribute('aria-pressed', String(st.textSize === v));
     toggle(el('btnCb'), st.colourBlind);
     toggle(el('btnCaptions'), st.captions);
+    toggle(el('btnEasyFont'), st.easyFont);
+    toggle(el('btnContrast'), st.contrast);
+    toggle(el('btnSpeedo'), st.speedo);
+    toggle(el('btnAssist'), st.assist);
     toggle(el('btnShake'), st.reduceShake);
     el('btnLangEn').setAttribute('aria-pressed', String(st.lang === 'en'));
     el('btnLangHi').setAttribute('aria-pressed', String(st.lang === 'hi'));
@@ -365,12 +375,30 @@ function boot(): void {
   let storySub = (): string => 'The night of the siren. Get out of Mumbai.';
   /** The menu's Continue line, or null when there is nothing to continue. */
   let continueSub = (): string | null => null;
+  /** Counts a wallet number up from what it showed, so earnings tick in on the menu. */
+  const tickTo = (node: HTMLElement, to: number): void => {
+    const from = Number(node.dataset.n ?? to);
+    node.dataset.n = String(to);
+    if (from === to || to < from || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      node.textContent = fmt(to);
+      return;
+    }
+    const t0 = performance.now();
+    const step = (): void => {
+      if (node.dataset.n !== String(to)) return;
+      const k = Math.min(1, (performance.now() - t0) / 700);
+      node.textContent = fmt(Math.round(from + (to - from) * (1 - (1 - k) * (1 - k))));
+      if (k < 1) requestAnimationFrame(step);
+      else replay(node, 'tick-up');
+    };
+    requestAnimationFrame(step);
+  };
   const renderWallet = (): void => {
-    ui.walletCoins.textContent = fmt(save.coins);
+    tickTo(ui.walletCoins, save.coins);
     const lv = levelFor(save.freeDist);
     el('walletLevel').textContent = String(lv.level);
     el('walletLevelBar').style.setProperty('--k', (lv.into / lv.need).toFixed(3));
-    ui.walletPoints.textContent = fmt(save.points);
+    tickTo(ui.walletPoints, save.points);
     ui.mapsCoins.textContent = fmt(save.coins);
     el('menuEyebrow').textContent = `${map.name} · ${map.conditions}`;
     ui.best.textContent = save.bestScore > 0 ? `Best score ${fmt(save.bestScore)}` : 'Watch the road. It bites.';
@@ -439,6 +467,7 @@ function boot(): void {
     else if (inCampaign) save.last = 'story';
     if (mode === 'foot') {
       foot.reset(newSeed(), footLevel);
+      foot.assist = inCampaign && save.settings.assist;
       foot.weapon = save.weapons.includes('axe') ? 'axe' : save.weapons.includes('machete') ? 'machete' : 'bat';
       footIn.reset();
       foot3d?.hidePopups();
@@ -517,6 +546,32 @@ function boot(): void {
     sfx.horn();
   };
 
+  // Achievements: unlocked from the save after each run, or by a feat; a toast shows each new one.
+  const achQueue: Array<{ name: string; desc: string }> = [];
+  let achShowing = false;
+  const nextAch = (): void => {
+    const a = achQueue.shift();
+    const box = el('achToast');
+    if (!a) {
+      achShowing = false;
+      box.hidden = true;
+      return;
+    }
+    achShowing = true;
+    el('achName').textContent = a.name;
+    el('achDesc').textContent = a.desc;
+    box.hidden = false;
+    replay(box, 'is-in');
+    sfx.ding(3);
+    window.setTimeout(nextAch, 3200);
+  };
+  const achieve = (feat?: Feat): void => {
+    const got = unlock(save, feat);
+    if (!got.length) return;
+    store.save(save);
+    achQueue.push(...got);
+    if (!achShowing) nextAch();
+  };
   const gameOver = (): void => {
     state = 'over';
     for (const x of document.querySelectorAll<HTMLElement>('.stats-extra')) x.hidden = true;
@@ -538,6 +593,7 @@ function boot(): void {
       tot.kills += world.kills;
       tot.nearMisses += world.nearMisses;
     }
+    achieve(mode === 'story' && world.endReason === 'arrived' && world.firstDentAt < 0 ? 'untouched' : undefined);
     if (mode === 'foot') {
       // Escaping keeps the scrap and adds a bonus; going down still keeps half of it.
       save.scrap += foot.escaped ? foot.scrap + 15 : Math.floor(foot.scrap / 2);
@@ -1212,7 +1268,7 @@ function boot(): void {
     const cpg = save.campaign;
     world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, {
       ...rules, tank: rules.tank * (goal / 1100), goal, startFuel,
-      road: true, parts: cpg.parts, noise: cpg.noisy ? 0.6 : 0, morale: cpg.morale,
+      road: true, parts: cpg.parts, noise: cpg.noisy ? 0.6 : 0, morale: cpg.morale, assist: save.settings.assist,
     });
     cpg.noisy = false;
     roadBarks = 0;
@@ -1461,7 +1517,10 @@ function boot(): void {
     const kind = save.campaign.kindness;
     const spare = hoursLeft();
     if (!save.campaign.endings.includes(title)) save.campaign.endings.push(title);
+    const noGun = (save.upgrades.gun ?? 0) === 0;
     save.campaign = newCampaign(save.campaign.endings);
+    achieve(helpers >= 2 ? 'everyone' : undefined);
+    if (noGun) achieve('nogun');
     save.scrap += 100;
     store.save(save);
     state = 'over';
@@ -1728,9 +1787,26 @@ function boot(): void {
       dl.appendChild(d);
     }
   };
+  const renderAchievements = (): void => {
+    const list = el('achList');
+    list.textContent = '';
+    for (const a of ACHIEVEMENTS) {
+      const li = document.createElement('li');
+      const got = save.achievements.includes(a.id);
+      li.className = got ? 'is-got' : '';
+      const b = document.createElement('b');
+      b.textContent = a.name;
+      const s = document.createElement('span');
+      s.textContent = a.desc;
+      li.append(b, s);
+      list.appendChild(li);
+    }
+    el('achCount').textContent = `${save.achievements.length} of ${ACHIEVEMENTS.length}`;
+  };
   el('btnStats').addEventListener('click', () => {
     sfx.unlock();
     renderStats();
+    renderAchievements();
     show(el('stats'));
   });
   el('btnStatsDone').addEventListener('click', () => show(ui.menu));
@@ -2081,6 +2157,10 @@ function boot(): void {
   for (const [id, v] of [['btnTextM', 'm'], ['btnTextL', 'l'], ['btnTextXL', 'xl']] as const) el(id).addEventListener('click', () => setAccess((st) => (st.textSize = v)));
   el('btnCb').addEventListener('click', () => setAccess((st) => (st.colourBlind = !st.colourBlind)));
   el('btnCaptions').addEventListener('click', () => setAccess((st) => (st.captions = !st.captions)));
+  el('btnEasyFont').addEventListener('click', () => setAccess((st) => (st.easyFont = !st.easyFont)));
+  el('btnContrast').addEventListener('click', () => setAccess((st) => (st.contrast = !st.contrast)));
+  el('btnSpeedo').addEventListener('click', () => setAccess((st) => (st.speedo = !st.speedo)));
+  el('btnAssist').addEventListener('click', () => setAccess((st) => (st.assist = !st.assist)));
   el('btnShake').addEventListener('click', () => setAccess((st) => (st.reduceShake = !st.reduceShake)));
   el('btnLangEn').addEventListener('click', () => setAccess((st) => (st.lang = 'en')));
   el('btnLangHi').addEventListener('click', () => setAccess((st) => (st.lang = 'hi')));
@@ -2631,6 +2711,9 @@ function boot(): void {
       foot3d?.popText(t('Out of breath'), foot.x, foot.y + 0.8, '#9ab0c8');
     }
     if (ev.hurt) {
+      const hd = el('hurtDir');
+      hd.style.setProperty('--a', `${90 - (foot.hurtFrom * 180) / Math.PI}deg`);
+      replay(hd, 'is-on');
       sfx.thud();
       foot3d?.hurt();
       replay(ui.flash, 'is-on');
@@ -2655,9 +2738,56 @@ function boot(): void {
 
   let tiredAt = 0;
   const laneCenterX = (): number => (world.lanePos + 0.5) * world.roadWidth / world.laneCount;
+  // Game controller: the stick or d-pad steers, triggers drive and brake, A/X swing or use the ability, B dodges, Start pauses.
+  const pad = new Gamepad();
+  let padOn = false;
+  const readPad = (): void => {
+    const p = pad.poll();
+    if (p.connected !== padOn) {
+      padOn = p.connected;
+      document.body.classList.toggle('pad', padOn);
+      el('btnAbility').querySelector('.ab-key')!.textContent = padOn ? 'X' : 'Space';
+      if (padOn) flash('Controller connected', 1600);
+    }
+    if (!padOn) return;
+    const has = (b: Parameters<typeof p.pressed.has>[0]): boolean => p.pressed.has(b);
+    if (has('start')) input.feed(Action.Pause);
+    if (mode === 'foot' && state === 'play') {
+      footIn.padX = p.x + (p.held.has('right') ? 1 : 0) - (p.held.has('left') ? 1 : 0);
+      footIn.padY = p.y + (p.held.has('up') ? 1 : 0) - (p.held.has('down') ? 1 : 0);
+      if (has('a') || has('x') || has('rb')) footIn.padPress('attack');
+      if (has('b') || has('lb')) footIn.padPress('dodge');
+      return;
+    }
+    footIn.padX = footIn.padY = 0;
+    if (state === 'play') {
+      if (pad.flick < 0 || has('left')) input.feed(Action.Left);
+      if (pad.flick > 0 || has('right')) input.feed(Action.Right);
+      if (has('x') || has('y') || has('rb')) input.feed(Action.Ability);
+      input.padGas = p.held.has('rt') || p.held.has('a');
+      input.padBrake = p.held.has('lt') || p.held.has('b');
+    } else {
+      input.padGas = input.padBrake = false;
+      if (has('a')) input.feed(Action.Confirm);
+    }
+  };
+  const speedEl = el('hudSpeed');
+  const speedNum = el('hudSpeedNum');
+  const compassEl = el('footCompass');
+  /** Speedometer and the on-foot compass, once a frame. */
+  const drawHudExtras = (): void => {
+    const playing = state === 'play' || state === 'paused';
+    const showSpeed = playing && mode !== 'foot' && save.settings.speedo;
+    speedEl.hidden = !showSpeed;
+    if (showSpeed) speedNum.textContent = String(Math.round(world.speed * 3.6));
+    const tgt = playing && mode === 'foot' ? foot.target() : null;
+    compassEl.hidden = !tgt;
+    if (tgt) compassEl.style.setProperty('--a', `${90 - (Math.atan2(tgt.y - foot.y, tgt.x - foot.x) * 180) / Math.PI}deg`);
+  };
   const update = (dt: number): void => {
     // Leaving a run mid-tutorial (to the menu, a map or the story) ends it.
     if (tut.step > 0 && (state === 'menu' || mode !== 'free')) endTutorial();
+    readPad();
     input.drain(onAction);
     if (state === 'play') save.totals.time += dt;
     world.throttle = state === 'play' ? input.throttle : 0;
@@ -2932,6 +3062,7 @@ function boot(): void {
       noiseEl.classList.toggle('is-low', world.noise > 0.7);
     }
     music.setMuffled(state === 'paused');
+    drawHudExtras();
     music.update();
     if (cineDone && cine) {
       sfx.setEngine(false, 0);

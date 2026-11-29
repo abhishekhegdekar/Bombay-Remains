@@ -38,6 +38,14 @@ export interface Settings {
   fps: 60 | 30;
   /** Show a small frames-per-second counter. */
   showFps: boolean;
+  /** A rounder, wider-spaced font that is easier to read with dyslexia. */
+  easyFont: boolean;
+  /** Solid, high-contrast HUD panels. */
+  contrast: boolean;
+  /** Story assist: a drive or a stop on foot can't be lost, and zombies on foot are slower. */
+  assist: boolean;
+  /** Show a speedometer while driving. */
+  speedo: boolean;
 }
 
 export type TextSize = 'm' | 'l' | 'xl';
@@ -95,6 +103,8 @@ export interface SaveData {
   missionLevel: number;
   daily: { day: string; mission: Mission | null; done: boolean };
   streak: { last: string; day: number };
+  /** Achievements unlocked (ids from ACHIEVEMENTS). */
+  achievements: string[];
 }
 
 export interface StorySlot {
@@ -165,6 +175,7 @@ export function defaultSave(): SaveData {
     settings: {
       vibration: true, graphics: 'high', musicVol: 0.7, sfxVol: 0.9, voiceVol: 0.8, ambVol: 0.8, blood: false, tilt: false,
       textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false, fps: 60, showFps: false,
+      easyFont: false, contrast: false, assist: false, speedo: false,
     },
     ownedMaps: ['mumbai'],
     selectedMap: 'mumbai',
@@ -192,6 +203,7 @@ export function defaultSave(): SaveData {
     missionLevel: 0,
     daily: { day: '', mission: null, done: false },
     streak: { last: '', day: 0 },
+    achievements: [],
   };
 }
 
@@ -313,6 +325,10 @@ export function parseSave(raw: string | null): SaveData {
       guideSeen: s.guideSeen === true,
       fps: s.fps === 30 ? 30 : 60,
       showFps: s.showFps === true,
+      easyFont: s.easyFont === true,
+      contrast: s.contrast === true,
+      assist: s.assist === true,
+      speedo: s.speedo === true,
     },
     ownedMaps,
     selectedMap: typeof d.selectedMap === 'string' && ownedMaps.includes(d.selectedMap) ? d.selectedMap : def.selectedMap,
@@ -341,6 +357,7 @@ export function parseSave(raw: string | null): SaveData {
     missionLevel: Math.min(999, int(d.missionLevel)),
     daily: parseDaily(d.daily),
     streak: parseStreak(d.streak),
+    achievements: ids(d.achievements, []).slice(0, 60),
   };
 }
 

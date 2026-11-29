@@ -36,6 +36,9 @@ export class Input {
   private brakePedal = false;
   private tiltOff: (() => void) | null = null;
   private tiltArmed = true;
+  /** Controller triggers, set each frame by the gamepad poll. */
+  padGas = false;
+  padBrake = false;
 
   constructor(private readonly surface: HTMLElement) {
     this.on(window, 'keydown', (e) => this.onKey(e as KeyboardEvent));
@@ -63,8 +66,8 @@ export class Input {
 
   /** -1 braking, 0 cruising, +1 accelerating. Brake wins if both are held. */
   get throttle(): -1 | 0 | 1 {
-    if (this.brakeKey || this.brakePedal) return -1;
-    if (this.gasKey || this.gasPedal) return 1;
+    if (this.brakeKey || this.brakePedal || this.padBrake) return -1;
+    if (this.gasKey || this.gasPedal || this.padGas) return 1;
     return 0;
   }
 
@@ -143,6 +146,11 @@ export class Input {
     this.tiltOff?.();
     for (const off of this.offs) off();
     this.offs.length = 0;
+  }
+
+  /** Queues an action from another device (a game controller). */
+  feed(a: Action): void {
+    this.push(a);
   }
 
   private push(a: Action): void {

@@ -79,6 +79,10 @@
           <span>Boost</span>
         </button>
       </div>
+      <div id="hudSpeed" class="hud-speed" hidden aria-hidden="true"><b id="hudSpeedNum">0</b><span>km/h</span></div>
+      <div id="footCompass" class="foot-compass" hidden aria-hidden="true"><i></i></div>
+      <div id="hurtDir" class="hurt-dir" aria-hidden="true"></div>
+      <div id="achToast" class="ach-toast" role="status" hidden><span class="ach-tag">Achievement</span><b id="achName"></b><span id="achDesc"></span></div>
       <div id="speedfx" class="speedfx" aria-hidden="true"></div>
       <div id="flash" class="flash" aria-hidden="true"></div>
       <div id="count" class="count" aria-live="assertive" hidden></div>
@@ -207,6 +211,22 @@
           <div class="setting">
             <span>Less camera shake</span>
             <button id="btnShake" class="toggle" type="button" aria-pressed="false">Off</button>
+          </div>
+          <div class="setting">
+            <span>Easy-read font</span>
+            <button id="btnEasyFont" class="toggle" type="button" aria-pressed="false">Off</button>
+          </div>
+          <div class="setting">
+            <span>High-contrast HUD</span>
+            <button id="btnContrast" class="toggle" type="button" aria-pressed="false">Off</button>
+          </div>
+          <div class="setting">
+            <span>Speedometer</span>
+            <button id="btnSpeedo" class="toggle" type="button" aria-pressed="false">Off</button>
+          </div>
+          <div class="setting">
+            <span>Story assist<small class="setting-note">Drives and stops can't be lost, and zombies on foot are slower</small></span>
+            <button id="btnAssist" class="toggle" type="button" aria-pressed="false">Off</button>
           </div>
           <div class="setting">
             <span>Language</span>
@@ -388,6 +408,8 @@
         <div class="card stats-card">
           <h2>Your stats</h2>
           <dl id="statsList" class="stats stats-big"></dl>
+          <h3 class="ach-head">Achievements <span id="achCount"></span></h3>
+          <ul id="achList" class="ach-list"></ul>
           <button id="btnStatsDone" class="btn" type="button">Done</button>
         </div>
       </section>
