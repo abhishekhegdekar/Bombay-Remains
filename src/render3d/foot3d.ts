@@ -1,5 +1,15 @@
 import * as THREE from 'three';
 import { warmScene } from './warm';
+import { Ragdoll, RagdollPool } from './ragdoll';
+
+/** One zombie's figure, and its ragdoll while it's down. */
+interface ZombieSlot {
+  fig: Figure;
+  type: string;
+  variant: number;
+  puffed: boolean;
+  rag: Ragdoll | null;
+}
 import { ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
 import { flames } from './outbreak';
@@ -148,7 +158,9 @@ export class Foot3D {
   /** Called when Sheru barks at a runner, for the sound. */
   onBark: (() => void) | null = null;
   private readonly armMeshes: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
-  private readonly zombieMeshes: Array<{ fig: Figure; type: string; variant: number; puffed: boolean }> = [];
+  private readonly zombieMeshes: Array<ZombieSlot> = [];
+  /** At most 6 bodies simulate at once; older ones freeze where they lie. */
+  private readonly ragdolls = new RagdollPool(6);
   /** Little cubes for dust (always) and blood (only when the setting is on). */
   private readonly bits: Array<{ m: THREE.Mesh; v: THREE.Vector3; life: number }> = [];
   private bitNext = 0;
@@ -393,10 +405,10 @@ export class Foot3D {
     }
   }
 
-  private makeZombie(type: 'walker' | 'runner' | 'brute', variant: number): { fig: Figure; type: string; variant: number; puffed: boolean } {
+  private makeZombie(type: 'walker' | 'runner' | 'brute', variant: number): ZombieSlot {
     const fig = new Figure(zombieLook(type, variant), this.mat, this.glowMat);
     this.scene.add(fig.root);
-    return { fig, type, variant, puffed: false };
+    return { fig, type, variant, puffed: false, rag: null };
   }
 
   /** A hit lands: a few flecks fly (dust, or blood with the setting on). */
@@ -990,29 +1002,49 @@ export class Foot3D {
       }
       const m = zm.fig.root;
       m.visible = z.active;
+      if (!z.active || z.down === 0) {
+        // Back on its feet (a reused slot): hand the joints back to the walk cycle.
+        if (zm.rag) {
+          this.ragdolls.remove(zm.rag);
+          zm.rag = null;
+          zm.fig.resetJoints();
+        }
+      }
       if (!z.active) {
         zm.puffed = false;
         return;
       }
       const sy = m.scale.y;
-      m.position.set(ox + z.x, 0, -z.y);
       const face = Math.atan2(Math.cos(z.facing), -Math.sin(z.facing));
       const def = ZOMBIES[z.type];
       const ph = this.time * (2.2 + def.speed * 2.2) + i * 1.7;
       if (z.down > 0) {
-        // Ragdoll: over it goes, a bounce on landing, then it lies still and sinks away.
-        const f = Math.min(1, z.down / 0.42);
-        const ease = 1 - Math.pow(1 - f, 3);
-        const land = z.down > 0.42 ? Math.exp(-(z.down - 0.42) * 7) * Math.sin((z.down - 0.42) * 26) : 0;
-        zm.fig.ragdoll(z.down, i * 1.31 + z.variant);
-        m.rotation.set(-(ease * 1.5 + land * 0.05), face, z.fall * ease * 0.4);
-        m.position.y = Math.max(0, land) * 0.05 - Math.max(0, z.down - 1.1) * 0.8;
-        if (z.down > 1.1 && !zm.puffed) {
+        // Physics ragdoll: flung away from Raj by the blow, it folds and lands where it lands,
+        // lies still, then sinks away.
+        if (!zm.rag) {
+          m.position.set(ox + z.x, 0, -z.y);
+          m.rotation.set(0, face, 0);
+          const rag = new Ragdoll(zm.fig, (x, zz) => [
+            Math.max(ox + 0.15, Math.min(ox + fw.level.width - 0.15, x)),
+            Math.max(-fw.level.depth + 0.15, Math.min(-0.15, zz)),
+          ]);
+          const heavy = z.type === 'brute' ? 0.6 : z.type === 'runner' ? 1.15 : 1;
+          const dmg = weapon === 'axe' ? 1.25 : weapon === 'machete' ? 1.1 : 1;
+          rag.start(z.x - fw.x, -(z.y - fw.y), 3.4 * heavy * dmg, i * 1.31 + z.variant);
+          zm.rag = rag;
+          this.ragdolls.add(rag);
+        }
+        zm.rag.update(dt);
+        const sink = Math.max(0, z.down - 1.5) * 0.8;
+        m.position.y = -sink;
+        if (z.down > 1.5 && !zm.puffed) {
           zm.puffed = true;
-          for (let k = 0; k < 8; k++) this.spawnBit(m.position.x, 0.3, m.position.z, '#7a7266', 0.6);
+          zm.rag.hipCentre(this.tmp);
+          for (let k = 0; k < 8; k++) this.spawnBit(this.tmp.x, 0.3, this.tmp.z, '#7a7266', 0.6);
         }
         return;
       }
+      m.position.set(ox + z.x, 0, -z.y);
       zombiePose(zm.fig, z.type, ph, this.time, { lunge: z.lunge, stagger: z.stagger, windup: def.windup });
       // Brutes stomp; the camera feels it when one is close.
       if (z.type === 'brute' && Math.abs(Math.sin(ph)) < 0.06 && Math.hypot(z.x - fw.x, z.y - fw.y) < 7) this.addShake(2.5);
