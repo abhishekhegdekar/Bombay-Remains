@@ -93,6 +93,7 @@ function boot(): void {
     btnGarage: el('btnGarage'),
     btnSettings: el('btnSettings'),
     btnSettingsDone: el('btnSettingsDone'),
+    btnSettingsBack: el('btnSettingsBack'),
     btnVibe: el('btnVibe'),
     btnBlood: el('btnBlood'),
     btnTilt: el('btnTilt'),
@@ -1924,6 +1925,14 @@ function boot(): void {
   });
   ui.btnSettings.addEventListener('click', () => show(ui.settings));
   ui.btnSettingsDone.addEventListener('click', () => show(ui.menu));
+  ui.btnSettingsBack.addEventListener('click', () => show(ui.menu));
+  // Esc / Backspace leave Settings too (in fullscreen the first Esc may only exit fullscreen).
+  window.addEventListener('keydown', (e) => {
+    if (ui.settings.hidden || (e.key !== 'Escape' && e.key !== 'Backspace')) return;
+    if (e.target instanceof HTMLInputElement) return;
+    e.preventDefault();
+    show(ui.menu);
+  });
   const toMenu = (): void => {
     window.clearTimeout(overTimer);
     window.clearTimeout(bannerTimer);
