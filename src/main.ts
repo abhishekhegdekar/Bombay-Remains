@@ -26,6 +26,7 @@ import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
 import { StoryStage } from './render3d/stage';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
+import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY } from './audio/mix';
 import { forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
 import type { GameRenderer } from './render/types';
 import { exportSave, importSave, SaveStore } from './storage/save';
@@ -115,6 +116,8 @@ function boot(): void {
     speedfx: el('speedfx'),
     volMusic: el<HTMLInputElement>('volMusic'),
     volSfx: el<HTMLInputElement>('volSfx'),
+    volVoice: el<HTMLInputElement>('volVoice'),
+    volAmb: el<HTMLInputElement>('volAmb'),
     maps: el('maps'),
     mapList: el('mapList'),
     mapsCoins: el('mapsCoins'),
@@ -145,7 +148,7 @@ function boot(): void {
   const save = store.load();
   const sfx = new Sfx();
   sfx.muted = save.muted;
-  sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol);
+  sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol, save.settings.voiceVol, save.settings.ambVol);
   const music = new Music(sfx);
   const newSeed = (): number => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
   /** This run is the weekly road (a fixed seed for the week). */
@@ -221,6 +224,13 @@ function boot(): void {
   let state: State = 'menu';
   /** Free Run or the Story Mode test drive. `road` is the map being driven right now. */
   let mode: 'free' | 'story' | 'foot' = 'free';
+  /** The current Story drive is at night (the night theme plays). */
+  let driveNight = false;
+  /** The ending scene and credits play their own theme. */
+  let endingMusic = false;
+  let squealAt = 0;
+  let stepT = 0;
+  let groanT = 2;
   let road: MapDef = map;
   let garageOpen = false;
   /** The current run is a campaign drive or stop (not the endless zombie run). */
@@ -345,7 +355,7 @@ function boot(): void {
     toggle(el('btnShake'), st.reduceShake);
     el('btnLangEn').setAttribute('aria-pressed', String(st.lang === 'en'));
     el('btnLangHi').setAttribute('aria-pressed', String(st.lang === 'hi'));
-    for (const [input, v] of [[ui.volMusic, save.settings.musicVol], [ui.volSfx, save.settings.sfxVol]] as const) {
+    for (const [input, v] of [[ui.volMusic, save.settings.musicVol], [ui.volSfx, save.settings.sfxVol], [ui.volVoice, save.settings.voiceVol], [ui.volAmb, save.settings.ambVol]] as const) {
       input.value = String(Math.round(v * 100));
       input.style.setProperty('--fill', `${Math.round(v * 100)}%`);
     }
@@ -743,6 +753,7 @@ function boot(): void {
     replay(commsEl, 'comms');
     if (l.who === 'kavita' || l.who === 'narrator' || l.who === 'alert') sfx.radio();
     if (l.who === 'sheru') sfx.bark();
+    else if (l.who !== 'narrator' && l.who !== 'alert') sfx.voice(l.who, moodOf(l), l.text.trim().endsWith('?'));
     commsT = 3.4 + l.text.length * 0.025;
   };
   const hideComms = (): void => {
@@ -898,6 +909,7 @@ function boot(): void {
     const name = l.who === 'survivor' ? l.name ?? '' : SPEAKER_NAMES[l.who];
     sc.who.textContent = name;
     sceneLog.push({ who: name, text: l.text });
+    if (!narr && l.who !== 'alert' && l.who !== 'sheru') sfx.voice(l.who, mood, l.text.trim().endsWith('?'));
     if (sceneLog.length > 60) sceneLog.shift();
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduce) {
@@ -1186,6 +1198,7 @@ function boot(): void {
   const startDrive = (picked: DriveNode): void => {
     // After the short-cut fork, the next drive is busier and shorter, or quieter and longer.
     const n = forkDrive(picked, save.campaign.road);
+    driveNight = n.time === 'night';
     showRoad(n);
     driveOffset = 0;
     inCampaign = true;
@@ -1401,10 +1414,14 @@ function boot(): void {
       const cp = save.campaign;
       const e = ending(cp.helpers, cp.kindness, c, cp.crew);
       const crew = [...cp.crew];
+      endingMusic = true;
       playCine('gates', () =>
         playScene({ bg: cp.helpers >= 2 ? 'dawn' : 'camp', lines: e.lines }, undefined, e.title, () => {
           finishStory(e.title);
-          rollCredits(crew, () => show(ui.over));
+          rollCredits(crew, () => {
+            endingMusic = false;
+            show(ui.over);
+          });
         }),
       );
     } else {
@@ -2028,11 +2045,13 @@ function boot(): void {
   const onVol = (): void => {
     save.settings.musicVol = Number(ui.volMusic.value) / 100;
     save.settings.sfxVol = Number(ui.volSfx.value) / 100;
-    sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol);
+    save.settings.voiceVol = Number(ui.volVoice.value) / 100;
+    save.settings.ambVol = Number(ui.volAmb.value) / 100;
+    sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol, save.settings.voiceVol, save.settings.ambVol);
     sfx.unlock();
     renderSettings();
   };
-  for (const input of [ui.volMusic, ui.volSfx]) {
+  for (const input of [ui.volMusic, ui.volSfx, ui.volVoice, ui.volAmb]) {
     input.addEventListener('input', onVol);
     input.addEventListener('change', () => store.save(save));
   }
@@ -2578,9 +2597,27 @@ function boot(): void {
     foot.update(dt, play ? footIn.moveX : 0, play ? footIn.moveY : 0, play && footIn.takeAttack(), play && footIn.takeDodge());
     const ev = foot.events;
     if (ev.swing || ev.dodge) sfx.swish();
+    if (play && foot.moving) {
+      stepT -= dt;
+      if (stepT <= 0) {
+        stepT = STEP_EVERY;
+        sfx.step(surfaceFor(footLevel.layout));
+      }
+    } else stepT = 0;
+    groanT -= dt;
+    if (play && groanT <= 0) {
+      groanT = 1.4 + Math.random() * 2.2;
+      let best: { pan: number; near: number } | null = null;
+      for (const z of foot.zombies) {
+        if (!z.active || z.down > 0 || z.hp < 0) continue;
+        const g = groanAt(z.x - foot.x, z.y - foot.y, 11);
+        if (g && (!best || g.near > best.near)) best = g;
+      }
+      if (best) sfx.groan(best.pan, best.near);
+    }
     if (ev.hits > 0) {
       foot3d?.hitFx(ev.hitX, ev.hitY, ev.kills > 0);
-      sfx.whack();
+      sfx.hit(foot.weapon);
       foot3d?.addShake(4);
       vibrate(15);
     }
@@ -2655,7 +2692,27 @@ function boot(): void {
         }
       }
       else if (!commsEl.hidden && state !== 'play') hideComms();
-      if (ev.laneChange !== 0) sfx.swish();
+      if (mode === 'story' && state === 'play') {
+        groanT -= dt;
+        if (groanT <= 0) {
+          groanT = 1.8 + Math.random() * 2.5;
+          let best: { pan: number; near: number } | null = null;
+          const cx = laneCenterX();
+          for (const o of world.obstacles) {
+            if (!o.active || o.down > 0 || !ZOMBIE_KINDS.has(o.kind) || o.y < world.dist) continue;
+            const g = groanAt(o.x - cx, o.y - world.dist, 45);
+            if (g && (!best || g.near > best.near)) best = g;
+          }
+          if (best) sfx.groan(best.pan, best.near * 0.8);
+        }
+      }
+      if (ev.laneChange !== 0) {
+        sfx.swish();
+        if (squeals(world.speed, B.maxSpeed) && performance.now() > squealAt) {
+          squealAt = performance.now() + 900;
+          sfx.squeal();
+        }
+      }
       if (ev.nearMiss > 0) {
         sfx.ding(ev.nearMiss);
         // A close pass by a cow gets a moo (not every time).
@@ -2863,7 +2920,11 @@ function boot(): void {
     // road and builds only when zombies close in or the SUV (or Raj) is hurting.
     const want = mode === 'free' ? Math.min(1, renderer.speedFx * 0.8 + Math.min(world.combo, 6) * 0.035) : threatNow();
     threat += (want - threat) * Math.min(1, frameDt * (want > threat ? 2.5 : 0.5));
-    music.setMood(state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run', threat, road.music);
+    const theme = themeFor({ mode, base: road.music, night: driveNight, ending: endingMusic });
+    music.setMood(endingMusic ? 'run' : state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run', endingMusic ? 0 : threat, theme);
+    sfx.duck(!commsEl.hidden || !sc.root.hidden);
+    sfx.setHurt(mode === 'foot' && state === 'play' ? hurtLevel(foot.hp, foot.maxHp) : 0);
+    sfx.setRoom(mode === 'foot' && state !== 'menu' ? roomFor(footLevel.layout) : 'none');
     if (mode === 'story') {
       ui.hudFuelFill.style.transform = `scaleX(${world.fuel.toFixed(3)})`;
       ui.hudFuel.classList.toggle('is-low', world.fuel < 0.22);

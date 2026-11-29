@@ -8,7 +8,16 @@ export class Sfx {
   private master: GainNode | null = null;
   private sfxBus: GainNode | null = null;
   private musicBus: GainNode | null = null;
-  private vols = { music: 0.7, sfx: 0.9 };
+  /** Character voices, and the background (engine, groans) on their own sliders. */
+  private voiceBus: GainNode | null = null;
+  private ambBus: GainNode | null = null;
+  /** Everything passes through this low-pass: it closes in when Raj is badly hurt. */
+  private hurtFilter: BiquadFilterNode | null = null;
+  /** Room echo for indoor stops, fed from effects and voices. */
+  private roomSend: GainNode | null = null;
+  private vols = { music: 0.7, sfx: 0.9, voice: 0.9, amb: 0.8 };
+  /** Music drops under dialogue and the radio. */
+  private ducked = false;
   private engineNodes: { osc: OscillatorNode; sub: OscillatorNode; lfo: OscillatorNode; filter: BiquadFilterNode; gain: GainNode } | null = null;
   private engineLevel = 0;
   private readonly listeners: Array<() => void> = [];
@@ -43,9 +52,30 @@ export class Sfx {
     else this.listeners.push(fn);
   }
 
-  setVolumes(music: number, sfx: number): void {
-    this.vols = { music, sfx };
+  setVolumes(music: number, sfx: number, voice = this.vols.voice, amb = this.vols.amb): void {
+    this.vols = { music, sfx, voice, amb };
     this.applyVolumes();
+  }
+
+  /** Lowers the music while someone is talking. */
+  duck(on: boolean): void {
+    if (on === this.ducked) return;
+    this.ducked = on;
+    this.applyVolumes();
+  }
+
+  /** 0 healthy .. 1 nearly down: the whole mix goes muffled. */
+  setHurt(k: number): void {
+    if (!this.ctx || !this.hurtFilter) return;
+    const f = k <= 0.01 ? 20000 : 20000 * Math.pow(900 / 20000, Math.min(1, k));
+    this.hurtFilter.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.25);
+  }
+
+  /** Echo for the space Raj is in: none outdoors, a small room, a stairwell, a big hall. */
+  setRoom(room: 'none' | 'room' | 'stair' | 'hall'): void {
+    if (!this.ctx || !this.roomSend) return;
+    const wet = { none: 0, room: 0.18, stair: 0.42, hall: 0.3 }[room];
+    this.roomSend.gain.setTargetAtTime(wet, this.ctx.currentTime, 0.2);
   }
 
   private applyVolumes(): void {
@@ -53,7 +83,9 @@ export class Sfx {
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(this._muted ? 0 : 1, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(this.vols.sfx, t, 0.05);
-    this.musicBus.gain.setTargetAtTime(this.vols.music * 0.8, t, 0.05);
+    this.musicBus.gain.setTargetAtTime(this.vols.music * 0.8 * (this.ducked ? 0.42 : 1), t, this.ducked ? 0.08 : 0.4);
+    this.voiceBus?.gain.setTargetAtTime(this.vols.voice, t, 0.05);
+    this.ambBus?.gain.setTargetAtTime(this.vols.amb, t, 0.05);
   }
 
   /** Call from a user gesture (tap/click/key). Browsers only allow sound after one. */
@@ -73,12 +105,34 @@ export class Sfx {
         comp.attack.value = 0.004;
         comp.release.value = 0.2;
         comp.connect(this.ctx.destination);
+        this.hurtFilter = this.ctx.createBiquadFilter();
+        this.hurtFilter.type = 'lowpass';
+        this.hurtFilter.frequency.value = 20000;
+        this.hurtFilter.connect(comp);
         this.master = this.ctx.createGain();
-        this.master.connect(comp);
+        this.master.connect(this.hurtFilter);
         this.sfxBus = this.ctx.createGain();
         this.sfxBus.connect(this.master);
         this.musicBus = this.ctx.createGain();
         this.musicBus.connect(this.master);
+        this.voiceBus = this.ctx.createGain();
+        this.voiceBus.connect(this.master);
+        this.ambBus = this.ctx.createGain();
+        this.ambBus.connect(this.master);
+        // A shared room echo: short decaying noise, fed by effects and voices.
+        const room = this.ctx.createConvolver();
+        const rl = Math.floor(this.ctx.sampleRate * 1.4);
+        const ir = this.ctx.createBuffer(2, rl, this.ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const d2 = ir.getChannelData(ch);
+          for (let i = 0; i < rl; i++) d2[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 4);
+        }
+        room.buffer = ir;
+        this.roomSend = this.ctx.createGain();
+        this.roomSend.gain.value = 0;
+        this.sfxBus.connect(this.roomSend);
+        this.voiceBus.connect(this.roomSend);
+        this.roomSend.connect(room).connect(this.master);
         this.applyVolumes();
         for (const fn of this.listeners.splice(0)) fn();
       }
@@ -340,7 +394,7 @@ export class Sfx {
         subGain.gain.value = 0.5;
         osc.connect(filter);
         sub.connect(subGain).connect(filter);
-        filter.connect(am).connect(gain).connect(this.sfxBus);
+        filter.connect(am).connect(gain).connect(this.ambBus ?? this.sfxBus);
         osc.start();
         sub.start();
         lfo.start();
@@ -359,6 +413,158 @@ export class Sfx {
         this.engineLevel = level;
         n.gain.gain.setTargetAtTime(level, t, on ? 0.3 : 0.12);
       }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /**
+   * A short wordless voice for a line of dialogue: a vowel sung through two formant filters,
+   * pitched for each person and shaped by the mood (a rise for a question, a drop when sad,
+   * a sharp bark when tense). Kavita and alerts come through a radio band.
+   */
+  voice(who: string, mood: 'calm' | 'tense' | 'sad' | 'warm', question = false): void {
+    const v = VOICES[who];
+    if (!v) return;
+    this.playOn(this.voiceBus, (c, t, out) => {
+      const f0 = v.pitch * (mood === 'tense' ? 1.15 : mood === 'sad' ? 0.92 : 1);
+      const dur = mood === 'tense' ? 0.22 : 0.34;
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0, t);
+      const end = question ? f0 * 1.25 : mood === 'sad' ? f0 * 0.8 : mood === 'tense' ? f0 * 0.9 : f0 * 0.94;
+      o.frequency.linearRampToValueAtTime(end, t + dur);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(mood === 'tense' ? 0.34 : 0.24, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      const mix = c.createGain();
+      mix.gain.value = 1;
+      for (const [f, q, lvl] of [[v.f1, 6, 1], [v.f2, 9, 0.6]] as const) {
+        const bp = c.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(f, t);
+        bp.frequency.linearRampToValueAtTime(f * (mood === 'warm' ? 1.12 : 0.92), t + dur);
+        bp.Q.value = q;
+        const lg = c.createGain();
+        lg.gain.value = lvl * 3;
+        o.connect(bp).connect(lg).connect(mix);
+      }
+      let tail: AudioNode = mix;
+      if (v.radio) {
+        const hp = c.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 600;
+        const lp = c.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 2600;
+        mix.connect(hp).connect(lp);
+        tail = lp;
+        this.noiseBurst(c, t, out, dur, 3000, 0.04);
+      }
+      tail.connect(g).connect(out);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    });
+  }
+
+  /**
+   * A zombie groan placed in the world: `pan` from -1 (left) to 1 (right), `near` from 0 (far)
+   * to 1 (close), which sets the level and how bright it sounds.
+   */
+  groan(pan: number, near: number): void {
+    this.playOn(this.ambBus, (c, t, out) => {
+      const p = c.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      p.connect(out);
+      const dur = 0.7 + Math.random() * 0.5;
+      const f0 = 70 + Math.random() * 40;
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.linearRampToValueAtTime(f0 * 0.75, t + dur);
+      const wob = c.createOscillator();
+      wob.frequency.value = 7 + Math.random() * 4;
+      const wg = c.createGain();
+      wg.gain.value = f0 * 0.08;
+      wob.connect(wg).connect(o.frequency);
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 400 + near * 500;
+      bp.Q.value = 2.5;
+      const g = c.createGain();
+      const lvl = 0.05 + near * 0.18;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(lvl, t + 0.15);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(bp).connect(g).connect(p);
+      o.start(t);
+      wob.start(t);
+      o.stop(t + dur + 0.05);
+      wob.stop(t + dur + 0.05);
+    });
+  }
+
+  /** A footstep on tile, concrete, gravel or water. */
+  step(surface: 'tile' | 'concrete' | 'gravel' | 'water'): void {
+    this.play((c, t, out) => {
+      if (surface === 'tile') {
+        this.noiseBurst(c, t, out, 0.05, 3200, 0.12);
+        this.tone(c, t, out, 'triangle', 320, 180, 0.05, 0.05);
+      } else if (surface === 'concrete') {
+        this.noiseBurst(c, t, out, 0.07, 1400, 0.16);
+      } else if (surface === 'gravel') {
+        for (const dt of [0, 0.018, 0.04]) this.noiseBurst(c, t + dt, out, 0.05, 2400, 0.09);
+      } else {
+        this.noiseBurst(c, t, out, 0.14, 900, 0.14);
+        this.tone(c, t + 0.02, out, 'sine', 600, 300, 0.1, 0.05);
+      }
+    });
+  }
+
+  /** A weapon landing: a bat thocks, a machete slices, an axe chops. */
+  hit(weapon: string): void {
+    this.play((c, t, out) => {
+      if (weapon === 'machete') {
+        this.noiseBurst(c, t, out, 0.12, 5200, 0.3);
+        this.tone(c, t, out, 'sawtooth', 1800, 900, 0.08, 0.06);
+        this.tone(c, t + 0.03, out, 'sine', 160, 70, 0.14, 0.4);
+      } else if (weapon === 'axe') {
+        this.noiseBurst(c, t, out, 0.18, 900, 0.7);
+        this.tone(c, t, out, 'square', 140, 50, 0.2, 0.22);
+      } else {
+        this.tone(c, t, out, 'triangle', 420, 160, 0.09, 0.4);
+        this.noiseBurst(c, t, out, 0.08, 1600, 0.4);
+      }
+    });
+  }
+
+  /** Tyres squealing in a hard swerve. */
+  squeal(): void {
+    this.playOn(this.ambBus, (c, t, out) => {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(1150, t);
+      o.frequency.linearRampToValueAtTime(950, t + 0.35);
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1900;
+      bp.Q.value = 8;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.05, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+      o.connect(bp).connect(g).connect(out);
+      o.start(t);
+      o.stop(t + 0.4);
+      this.noiseBurst(c, t, out, 0.3, 4000, 0.05);
+    });
+  }
+
+  private playOn(bus: GainNode | null, fn: (c: Ctx, t: number, out: AudioNode) => void): void {
+    if (this._muted || !this.ctx || !bus || this.ctx.state !== 'running') return;
+    try {
+      fn(this.ctx, this.ctx.currentTime, bus);
     } catch {
       /* ignore */
     }
@@ -401,3 +607,12 @@ export class Sfx {
     s.stop(t + dur + 0.02);
   }
 }
+
+/** Pitch and two vowel formants for each speaker. */
+const VOICES: Record<string, { pitch: number; f1: number; f2: number; radio?: boolean }> = {
+  raj: { pitch: 118, f1: 650, f2: 1100 },
+  tanvi: { pitch: 205, f1: 800, f2: 1450 },
+  lara: { pitch: 300, f1: 900, f2: 1900 },
+  kavita: { pitch: 190, f1: 700, f2: 1300, radio: true },
+  survivor: { pitch: 150, f1: 600, f2: 1200 },
+};

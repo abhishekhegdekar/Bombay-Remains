@@ -260,8 +260,67 @@ const ZOMBIE: Theme = {
   levels: (i) => ({ drone: 0.75, pad: 0.6, bass: 0.35 + 0.6 * ramp(i, 0.15, 0.55), drums: ramp(i, 0.3, 0.7), hats: ramp(i, 0.55, 0.85), perc: 0.9 * ramp(i, 0.4, 0.8), lead: 0.55 - 0.15 * ramp(i, 0.6, 1), lead2: ramp(i, 0.75, 1) }),
 };
 
-export type RunTheme = 'mumbai' | 'bangalore' | 'newyork' | 'london' | 'zombie';
-const RUN_THEMES: Record<RunTheme, Theme> = { mumbai: RUN, bangalore: BANGALORE, newyork: NEWYORK, london: LONDON, zombie: ZOMBIE };
+/**
+ * On foot: a held breath. Only the drone, a soft pad and a heartbeat kick while nothing is near;
+ * the combat layer (drums, hats, percussion) rises as zombies close in.
+ */
+const STEALTH: Theme = {
+  bpm: 96,
+  bars: 4,
+  chords: [[50, 53, 57], [49, 52, 56], [50, 53, 58], [49, 52, 55]],
+  bassRoots: ['D2', 'C#2', 'D2', 'C#2'].map(midiOf),
+  bassPattern: 'R . . . . . . . . . . . . . . .',
+  lead: parseBars([
+    '. . . . . . . . A4 - - - - - - -',
+    '. . . . . . . . . . . . . . . .',
+    '. . . . . . . . A#4 - - - A4 - - -',
+    '. . . . . . . . . . . . . . . .',
+  ]),
+  leadVoice: 'bansuri',
+  drums: 'K . . . K . . . . . . . . . . .',
+  hats: 'x . x . x . x x x . x . x . x x',
+  perc: 'D . T . . T D . D . T . . T T .',
+  drone: ['D3', 'D3', 'D3', 'A2'].map(midiOf),
+  levels: (i) => ({ drone: 0.7, pad: 0.45, bass: 0.3 + 0.4 * ramp(i, 0.2, 0.6), drums: 0.35 + 0.65 * ramp(i, 0.3, 0.7), hats: ramp(i, 0.45, 0.8), perc: 0.9 * ramp(i, 0.35, 0.75), lead: 0.35 * (1 - ramp(i, 0.3, 0.6)), lead2: 0 }),
+};
+
+/** Story drives at night: the zombie theme, slower and a tone lower, with the lead held back. */
+const NIGHT: Theme = {
+  ...ZOMBIE,
+  bpm: 100,
+  transpose: -2,
+  levels: (i) => ({ drone: 0.85, pad: 0.7, bass: 0.3 + 0.6 * ramp(i, 0.2, 0.6), drums: ramp(i, 0.35, 0.75), hats: ramp(i, 0.6, 0.9), perc: 0.85 * ramp(i, 0.45, 0.85), lead: 0.4 - 0.15 * ramp(i, 0.6, 1), lead2: ramp(i, 0.8, 1) }),
+};
+
+/** The ending: the menu melody in a major key, slow and open, with the pad and drone carrying it. */
+const ENDING: Theme = {
+  bpm: 72,
+  bars: 8,
+  chords: [[50, 54, 57], [47, 50, 54], [43, 47, 50], [45, 49, 52], [50, 54, 57], [47, 50, 54], [43, 47, 50], [45, 50, 54]],
+  bassRoots: ['D2', 'B1', 'G1', 'A1', 'D2', 'B1', 'G1', 'A1'].map(midiOf),
+  bassPattern: 'R . . . . . . . R . . . . . . .',
+  lead: parseBars([
+    'A4 - - - - - - - F#4 - G4 - A4 - - -',
+    'B4 - - - - - - - . . . . . . . .',
+    'D5 - - - B4 - - - G4 - A4 - B4 - - -',
+    'A4 - - - - - - - . . . . . . . .',
+    'F#5 - - - E5 - D5 - C#5 - - - - - - -',
+    'D5 - - - B4 - A4 - . . . . . . . .',
+    'G4 - A4 - B4 - - - A4 - G4 - F#4 - E4 -',
+    'D4 - - - - - - - - - - - . . . .',
+  ]),
+  leadVoice: 'bansuri',
+  drums: 'G . . . . . . . G . . . . . . .',
+  hats: '. . . . . . . . . . . . . . . .',
+  perc: '. . . . . . . . . . . . . . . .',
+  drone: ['D3', 'A3', 'D4', 'A3'].map(midiOf),
+  levels: () => ({ drone: 0.7, pad: 0.75, bass: 0.45, drums: 0.15, hats: 0, perc: 0, lead: 0.6, lead2: 0 }),
+};
+
+export type RunTheme = 'mumbai' | 'bangalore' | 'newyork' | 'london' | 'zombie' | 'stealth' | 'night' | 'ending';
+const RUN_THEMES: Record<RunTheme, Theme> = { mumbai: RUN, bangalore: BANGALORE, newyork: NEWYORK, london: LONDON, zombie: ZOMBIE, stealth: STEALTH, night: NIGHT, ending: ENDING };
+/** Every theme name, for tests. */
+export const RUN_THEME_NAMES = Object.keys(RUN_THEMES) as RunTheme[];
 
 const LOOKAHEAD = 0.25;
 
