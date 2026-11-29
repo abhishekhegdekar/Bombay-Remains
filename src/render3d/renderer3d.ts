@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { addGrime } from './grime';
 import { warmScene } from './warm';
+import { VehicleBody } from '../systems/vehicleBody';
 import { BALANCE as B } from '../data/balance';
 import { laneCenter } from '../systems/collision';
 import type { PowerKind, World } from '../systems/world';
@@ -20,6 +21,10 @@ import type { SetPiece } from '../data/beats';
 
 const BLOCK_VARIANTS = 6;
 const CHUNK_POOL = 8;
+/** Seconds a rammed zombie spends in the air. */
+const ZOMBIE_AIR = 0.46;
+/** Obstacles that get knocked aside when hit. */
+const KNOCKABLE: ReadonlySet<number> = new Set([ObstacleKind.Handcart, ObstacleKind.Barricade, ObstacleKind.Roadworks]);
 const PARTICLES = 90;
 const RAIN_MAX = 700;
 const SNOW_MAX = 520;
@@ -124,7 +129,10 @@ export class Renderer3D implements GameRenderer {
   private applyHeadMat(): void {
     if (this.headMat) this.headMat.emissiveIntensity = this.night ? 2.2 : 0.35;
   }
-  private pitch = 0;
+  /** The vehicle's springy body: lean, pitch, bumps and hit reactions on top of the lane rules. */
+  readonly body = new VehicleBody();
+  /** Obstacles knocked aside, with when and which way. */
+  private readonly knocked = new Map<object, { t0: number; dir: number }>();
   private roadW = 9;
   private readonly potholes: PotholeMesh[] = [];
   private readonly shapes: PotholeShape[][];
@@ -536,6 +544,7 @@ export class Renderer3D implements GameRenderer {
     this.warmNext = true;
     const old = this.vehicleId;
     this.vehicleId = id;
+    this.body.setVehicle(id);
     this.vehiclePaint = paint;
     this.scene.remove(this.auto);
     if (old !== 'auto') {
@@ -779,6 +788,7 @@ export class Renderer3D implements GameRenderer {
   }
 
   resetRun(): void {
+    this.body.reset(laneCenter(this.world.lanePos) - this.roadW / 2);
     this.pLife.fill(0);
     this.popLife.fill(0);
     for (const el of this.popEls) el.hidden = true;
@@ -821,6 +831,13 @@ export class Renderer3D implements GameRenderer {
       const a = Math.random() * Math.PI * 2;
       this.spawn(x, y, 1.2, Math.cos(a) * 2, Math.sin(a) * 2 + this.world.speed * 0.3, 1 + Math.random() * 2, 0.35, 0.18, DUST);
     }
+  }
+
+  /** Body reactions: a bump under the wheels, a side hit (dir +1 from the left), or ramming zombies. */
+  jolt(kind: 'bump' | 'hit' | 'ram', dir = 0, n = 1): void {
+    if (kind === 'bump') this.body.bump(1);
+    else if (kind === 'hit') this.body.hit(dir || (Math.random() < 0.5 ? -1 : 1));
+    else this.body.ram(n);
   }
 
   crash(dir: number): void {
@@ -883,11 +900,20 @@ export class Renderer3D implements GameRenderer {
     // Only a wreck spins and smokes; running dry or arriving just rolls to a stop.
     const wrecked = !world.alive && world.endReason === 'wreck';
     const crashK = !wrecked ? 0 : 1 - Math.pow(1 - Math.min(1, world.crashT / 1.1), 3);
-    this.auto.position.set(px, running && world.alive ? Math.abs(Math.sin(this.time * 20)) * 0.035 : 0, -cam);
-    // Nose dips when braking and lifts when boosting.
-    const pitchWant = world.alive ? (world.throttle < 0 ? -0.05 : world.throttle > 0 ? 0.035 : 0) : 0;
-    this.pitch += (pitchWant - this.pitch) * Math.min(1, frameDt * 8);
-    this.auto.rotation.set(-this.pitch, world.alive ? -steer * 0.4 : crashK * 2.7 * this.crashDir, world.alive ? steer * 0.08 : 0);
+    // The body springs around the rules' position: it leans and settles in lane changes, dips
+    // under Brake, lifts under Boost and kicks over bumps (see systems/vehicleBody.ts).
+    const body = this.body;
+    if (mode === 'game') body.update(frameDt, { x: px, throttle: world.throttle, speed: world.speed, alive: world.alive });
+    else body.reset(px);
+    const live = mode === 'game' && world.alive;
+    const bx = live ? body.x : px;
+    const lift = live ? Math.max(0, body.heave + body.rattle(this.time, world.speed, running)) : 0;
+    this.auto.position.set(bx, lift, -cam);
+    this.auto.rotation.set(
+      live ? -body.pitch : 0,
+      world.alive ? (live ? body.yaw - steer * 0.12 : -steer * 0.4) : crashK * 2.7 * this.crashDir,
+      live ? body.roll : 0,
+    );
     if (this.tailMat) this.tailMat.emissiveIntensity = world.throttle < 0 && world.alive ? 3 : 0.7;
     this.auto.visible = !(world.invuln > 0 && world.alive && Math.floor(this.time * 14) % 2 === 0);
     this.shieldBubble.position.copy(this.auto.position);
@@ -1007,20 +1033,46 @@ export class Renderer3D implements GameRenderer {
           this.splat(o.x - this.roadW / 2, -o.y);
         }
         if (o.down > 0) {
-          // Knocked down: topple away, then sink into the road and fade out (blood only with the setting on).
-          const k = Math.min(1, o.down / 0.35);
-          rx = -k * 1.45;
-          rz = o.fall * k * 0.5;
-          m.group.position.x += o.fall * k * 0.6;
-          m.group.position.y = -Math.max(0, o.down - 0.7) * 0.9;
-          m.group.position.z -= k * 0.8;
-          if (o.down > 2.2) m.group.visible = false;
+          // Rammed: thrown up and ahead of the bumper, tumbling, then it lands flat, slides to rest,
+          // and sinks into the road (blood only with the setting on).
+          const t = o.down;
+          const air = Math.min(t, ZOMBIE_AIR);
+          const landed = t >= ZOMBIE_AIR;
+          const k = Math.min(1, t / 0.35);
+          rx = landed ? -1.5 : -air * 5.5;
+          rz = o.fall * k * 0.6 + (landed ? 0 : Math.sin(air * 9) * 0.25);
+          ry = o.fall * k * 0.5;
+          const slide = 1 - Math.exp(-t * 3.2);
+          m.group.position.x += o.fall * slide * 1.5;
+          m.group.position.y = (landed ? 0 : 3.4 * air - 7.4 * air * air) - Math.max(0, t - 1.4) * 0.9;
+          m.group.position.z -= slide * 3.2;
+          if (t > 2.6) m.group.visible = false;
         } else {
           // Staggering shuffle.
           const ph = this.time * 2.2 + o.y;
           rz = Math.sin(ph) * 0.09;
           ry = Math.sin(ph * 0.5) * 0.2;
           m.group.position.x += Math.sin(ph * 0.5) * 0.12;
+        }
+      }
+      // Carts, barricades and roadworks that get hit (or ploughed with nitro) are knocked aside along
+      // an arc and slide to rest. Cosmetic only: the rules already let the vehicle through.
+      if (KNOCKABLE.has(o.kind)) {
+        if (!o.hit) this.knocked.delete(o);
+        else {
+          let kn = this.knocked.get(o);
+          if (!kn) {
+            const away = o.x - (this.world.lanePos + 0.5) * (this.world.roadWidth / this.world.laneCount);
+            kn = { t0: this.time, dir: away === 0 ? (o.y % 2 < 1 ? 1 : -1) : Math.sign(away) };
+            this.knocked.set(o, kn);
+          }
+          const t = Math.min(1.6, this.time - kn.t0);
+          const slide = 1 - Math.exp(-t * 3);
+          m.group.position.x += kn.dir * slide * 2.6;
+          m.group.position.z -= slide * 2.2;
+          m.group.position.y += t < 0.42 ? 3.6 * t - 8.6 * t * t : 0;
+          ry += kn.dir * slide * 1.8;
+          rz += kn.dir * Math.min(1, t / 0.3) * 0.35;
         }
       }
       m.group.rotation.set(rx, ry, rz);

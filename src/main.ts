@@ -29,6 +29,7 @@ import { exportSave, importSave, SaveStore } from './storage/save';
 import { setLang, t, translatePage } from './i18n';
 import { PerfWatch } from './systems/perf';
 import { DynamicResolution, FpsMeter } from './systems/frameRate';
+import { Gearbox } from './systems/vehicleBody';
 import { CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
@@ -161,6 +162,8 @@ function boot(): void {
   renderer.setVehicle?.(vehicle.id);
   // Steady frames: adaptive resolution and the optional FPS counter.
   const dynRes = new DynamicResolution();
+  // The engine note climbs through the gears and dips on each shift.
+  const gearbox = new Gearbox([8, 12, 16, 21, 28]);
   const fpsMeter = new FpsMeter();
   const fpsEl = el('fpsMeter');
   fpsEl.hidden = !save.settings.showFps;
@@ -2230,6 +2233,7 @@ function boot(): void {
         sfx.whack();
         renderer.burst(ev.ramX, ev.ramY);
         renderer.addShake(ev.rams > 1 ? 9 : 5);
+        renderer.jolt?.('ram', 0, ev.rams);
         renderer.popText(`+${ev.rams * 5}`, ev.ramX, ev.ramY + 1, '#c9e08a', 18);
         vibrate(20);
       }
@@ -2255,6 +2259,7 @@ function boot(): void {
       }
       if (ev.bump) {
         sfx.bump();
+        renderer.jolt?.('bump');
         renderer.addShake(7);
         vibrate(25);
       }
@@ -2267,6 +2272,8 @@ function boot(): void {
           renderer.crash(world.targetLane >= 1 ? 1 : -1);
         } else {
           sfx.thud();
+          // Shoved away from whatever hit it.
+          renderer.jolt?.('hit', -ev.hitFrom);
           renderer.popText(mode === 'story' ? '−1 armour' : '−1 dent', ev.hitX, ev.hitY + 1, '#ff7a63', 20);
         }
         vibrate(ev.crash ? 120 : 40);
@@ -2335,7 +2342,8 @@ function boot(): void {
       else endCine();
       return;
     }
-    sfx.setEngine(running || state === 'countdown', Math.min(1, renderer.speedFx + (world.throttleMul - 1) * 0.8));
+    gearbox.update(frameDt, running ? world.speed : 0, running ? world.throttle : 0);
+    sfx.setEngine(running || state === 'countdown', Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3));
     if (mode === 'foot' && foot3d && state !== 'menu') {
       sfx.setEngine(false, 0);
       foot3d.draw(alpha, state === 'paused' ? 0 : frameDt, foot.weapon);
