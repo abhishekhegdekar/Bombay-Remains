@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addGrime } from './grime';
 import { BALANCE as B } from '../data/balance';
 import { laneCenter } from '../systems/collision';
 import type { PowerKind, World } from '../systems/world';
@@ -209,6 +210,7 @@ export class Renderer3D implements GameRenderer {
           }`,
         );
     };
+    addGrime(blockMat, 0.9);
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene);
     this.signMat = new THREE.MeshLambertMaterial({ map: this.atlas.texture, side: THREE.DoubleSide });
@@ -615,8 +617,9 @@ export class Renderer3D implements GameRenderer {
     this.night = L.night;
     this.applyHeadMat();
     this.ambient.configure(L.night, map.weather === 'rain');
-    // Strays on Indian streets (and on the Story roads); pigeons unless it pours.
-    this.ambient.setStreetLife(!['newyork', 'london'].includes(map.id), map.weather !== 'rain');
+    // Strays on Indian streets (none on the deserted Story roads); pigeons unless it pours.
+    this.ambient.setStreetLife(!map.style.outbreak && !['newyork', 'london'].includes(map.id), map.weather !== 'rain');
+    this.ambient.setAsh(!!map.style.outbreak);
     this.ambient.setSteam(map.id === 'newyork' ? 'manhole' : map.id === 'london' ? 'none' : 'stall');
     this.rainCount = map.weather === 'rain' ? RAIN_MAX : map.weather === 'drizzle' ? 260 : 0;
     this.baseRain = this.rainCount;

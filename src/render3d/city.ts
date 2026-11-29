@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import type { CityStyle } from '../data/maps';
 import { GeoBuilder } from './geo';
-import { parkedTaxi, streetPerson, twoWheeler } from './props';
+import { footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
 import { roundedBox } from './cars';
 import { outbreakProps } from './outbreak';
 
@@ -230,6 +230,9 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         for (let i = 0; i < n; i++) twoWheeler(b, rng, kx, -pz - i * 0.85, side * 0.75 + Math.PI * (side > 0 ? 1 : 0) + rng.range(-0.08, 0.08), -side * 0.1);
         pz += n * 0.85 + 1;
         continue;
+      } else if (style.outbreak) {
+        // Nobody walks these streets any more: now and then a zombie shuffles on the footpath.
+        if (rng.chance(0.3)) footpathZombie(b, rng, px, -pz);
       } else {
         const toward = rng.chance(0.5);
         streetPerson(b, rng, px, -pz, toward ? 0 : Math.PI, india);

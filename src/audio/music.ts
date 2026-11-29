@@ -108,12 +108,12 @@ const RUN: Theme = {
   levels: (i) => ({
     drone: 0,
     pad: 0.55,
-    bass: 0.85 + 0.15 * i,
-    drums: 0.75 + 0.25 * i,
-    hats: ramp(i, 0.15, 0.4),
-    perc: ramp(i, 0.5, 0.8),
-    lead: 0.8,
-    lead2: ramp(i, 0.65, 0.95),
+    bass: 0.75 + 0.2 * i,
+    drums: 0.55 + 0.4 * i,
+    hats: ramp(i, 0.3, 0.6),
+    perc: ramp(i, 0.6, 0.9),
+    lead: 0.7,
+    lead2: ramp(i, 0.75, 1),
   }),
 };
 
@@ -153,10 +153,10 @@ const MENU: Theme = {
     drone: 0.8,
     pad: 0.6,
     bass: 0.5,
-    drums: 0.28 + 0.25 * i,
+    drums: 0.2 + 0.2 * i,
     hats: 0,
     perc: 0,
-    lead: 0.75,
+    lead: 0.62,
     lead2: 0,
   }),
 };
@@ -174,12 +174,12 @@ const BANGALORE: Theme = {
   levels: (i) => ({
     drone: 0,
     pad: 0.6,
-    bass: 1,
-    drums: 0.85 + 0.15 * i,
-    hats: 0.5 + 0.5 * ramp(i, 0.1, 0.4),
-    perc: ramp(i, 0.35, 0.7),
-    lead: 0.75,
-    lead2: ramp(i, 0.6, 0.95),
+    bass: 0.85 + 0.15 * i,
+    drums: 0.65 + 0.3 * i,
+    hats: 0.3 + 0.6 * ramp(i, 0.2, 0.6),
+    perc: ramp(i, 0.5, 0.85),
+    lead: 0.68,
+    lead2: ramp(i, 0.75, 1),
   }),
 };
 
@@ -205,7 +205,7 @@ const NEWYORK: Theme = {
   hats: 'x . x . x . x . x . x . x . x .',
   perc: '. s . s . s . s . s . s . s . s',
   drone: null,
-  levels: (i) => ({ drone: 0, pad: 0.5, bass: 1, drums: 0.85 + 0.15 * i, hats: 0.4 + 0.4 * i, perc: ramp(i, 0.4, 0.8), lead: 0.8, lead2: ramp(i, 0.6, 0.95) }),
+  levels: (i) => ({ drone: 0, pad: 0.55, bass: 0.9, drums: 0.65 + 0.3 * i, hats: 0.3 + 0.45 * i, perc: ramp(i, 0.5, 0.85), lead: 0.7, lead2: ramp(i, 0.75, 1) }),
 };
 
 /** London: bright indie rock in D, driving eighths and a jangly riff. */
@@ -230,7 +230,7 @@ const LONDON: Theme = {
   hats: 'x . x . x . x . x . x . x . x .',
   perc: '. . . . . . . . . . . . . . s s',
   drone: null,
-  levels: (i) => ({ drone: 0, pad: 0.55, bass: 0.9, drums: 0.8 + 0.2 * i, hats: 0.5 + 0.4 * i, perc: ramp(i, 0.3, 0.7), lead: 0.8, lead2: ramp(i, 0.55, 0.9) }),
+  levels: (i) => ({ drone: 0, pad: 0.6, bass: 0.8, drums: 0.6 + 0.35 * i, hats: 0.35 + 0.45 * i, perc: ramp(i, 0.45, 0.8), lead: 0.7, lead2: ramp(i, 0.7, 1) }),
 };
 
 /** Story Mode: dark and driving in D minor, a low pulse, toms and a shehnai crying over it. */
@@ -255,7 +255,9 @@ const ZOMBIE: Theme = {
   hats: 'x . x x x . x . x . x x x . x .',
   perc: 'D . . T . . D . . . T . D . T T',
   drone: ['D3', 'A2', 'D3', 'A2'].map(midiOf),
-  levels: (i) => ({ drone: 0.6, pad: 0.45, bass: 0.95, drums: 0.8 + 0.2 * i, hats: ramp(i, 0.3, 0.7), perc: 0.6 + 0.3 * i, lead: ramp(i, 0.2, 0.75), lead2: ramp(i, 0.6, 0.9) }),
+  // Story: calm and uneasy while the road is clear (drone, pad, a lonely lead); the drums and
+  // percussion only come in when zombies are close or the SUV is hurting.
+  levels: (i) => ({ drone: 0.75, pad: 0.6, bass: 0.35 + 0.6 * ramp(i, 0.15, 0.55), drums: ramp(i, 0.3, 0.7), hats: ramp(i, 0.55, 0.85), perc: 0.9 * ramp(i, 0.4, 0.8), lead: 0.55 - 0.15 * ramp(i, 0.6, 1), lead2: ramp(i, 0.75, 1) }),
 };
 
 export type RunTheme = 'mumbai' | 'bangalore' | 'newyork' | 'london' | 'zombie';

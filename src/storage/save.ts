@@ -30,6 +30,8 @@ export interface Settings {
   lang: Lang;
   /** The game already dropped to Low graphics once because frames were slow. */
   autoLow: boolean;
+  /** The How to play guide has been shown once. */
+  guideSeen: boolean;
 }
 
 export type TextSize = 'm' | 'l' | 'xl';
@@ -132,7 +134,7 @@ export function defaultSave(): SaveData {
     scrap: 0,
     settings: {
       vibration: true, graphics: 'high', musicVol: 0.7, sfxVol: 0.9, blood: false, tilt: false,
-      textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false,
+      textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false,
     },
     ownedMaps: ['mumbai'],
     selectedMap: 'mumbai',
@@ -268,6 +270,7 @@ export function parseSave(raw: string | null): SaveData {
       reduceShake: s.reduceShake === true,
       lang: s.lang === 'hi' ? 'hi' : 'en',
       autoLow: s.autoLow === true,
+      guideSeen: s.guideSeen === true,
     },
     ownedMaps,
     selectedMap: typeof d.selectedMap === 'string' && ownedMaps.includes(d.selectedMap) ? d.selectedMap : def.selectedMap,

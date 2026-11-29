@@ -533,6 +533,34 @@ export class Figure {
     if (this.lids) this.lids.visible = (p.time + this.blinkAt) % 3.7 < 0.12;
   }
 
+  /**
+   * A body knocked off its feet, `t` seconds after the hit: the torso whips, knees buckle and the
+   * arms fly out as it goes over, it bounces once on landing, then the limbs settle splayed. `seed`
+   * varies the sprawl so no two bodies lie the same way. The caller tips the root over.
+   */
+  ragdoll(t: number, seed: number): void {
+    const T = 0.42;
+    const f = Math.min(1, t / T);
+    const ease = 1 - Math.pow(1 - f, 3);
+    const mid = Math.sin(f * Math.PI);
+    const land = t > T ? Math.exp(-(t - T) * 7) * Math.sin((t - T) * 26) : 0;
+    const r = (k: number): number => Math.sin(seed * 12.9898 + k * 78.233);
+    this.hips.position.y = 0;
+    this.hips.rotation.z = r(1) * 0.15 * ease;
+    this.torso.rotation.set(0.45 * mid + 0.12 * land, r(2) * 0.3 * ease, r(13) * 0.12 * ease);
+    this.torso.scale.y = 1;
+    this.head.rotation.set(-0.5 * mid + 0.3 * ease * r(14) + 0.3 * land, r(3) * 0.6 * ease, r(4) * 0.4 * ease);
+    this.armL.rotation.set(-2.1 * ease + 0.35 * land + r(5) * 0.45 * ease, 0, 0.25 + 0.75 * ease + r(6) * 0.3 * ease);
+    this.armR.rotation.set(-1.9 * ease - 0.35 * land + r(7) * 0.45 * ease, 0, -0.25 - 0.75 * ease + r(8) * 0.3 * ease);
+    this.foreL.rotation.x = -0.3 - 0.6 * Math.abs(r(9)) * ease;
+    this.foreR.rotation.x = -0.3 - 0.6 * Math.abs(r(15)) * ease;
+    this.legL.rotation.set(0.55 * mid + (0.2 + r(10) * 0.25) * ease, 0, 0.16 * ease);
+    this.legR.rotation.set(0.7 * mid + (0.05 + r(11) * 0.25) * ease, 0, -0.2 * ease);
+    this.shinL.rotation.x = 0.9 * mid + 0.35 * ease * Math.abs(r(12));
+    this.shinR.rotation.x = 1.1 * mid + 0.5 * ease * Math.abs(r(16));
+    if (this.lids) this.lids.visible = f >= 1;
+  }
+
   dispose(): void {
     for (const m of this.meshes) m.geometry.dispose();
   }

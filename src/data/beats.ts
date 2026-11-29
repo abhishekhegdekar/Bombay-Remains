@@ -220,7 +220,7 @@ export function driveBeats(c: BeatContext): Beat[] {
 export function hoursUsed(kinds: Array<{ kind: string; km?: number }>): number {
   let h = 0;
   for (const n of kinds) {
-    if (n.kind === 'drive') h += (n.km ?? 0) / 25;
+    if (n.kind === 'drive') h += (n.km ?? 0) / 12; // Broken roads, detours and dark: about 12 km an hour.
     else if (n.kind === 'foot') h += 1.5;
     else if (n.kind === 'garage') h += 3;
     else if (n.kind === 'scene') h += 0.6;

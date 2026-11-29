@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#15161a" />
-    <meta name="description" content="Dodge potholes in an auto-rickshaw, then drive Raj's family 500 km to safety." />
+    <meta name="description" content="Dodge potholes in an auto-rickshaw, then drive Raj's family 300 km to safety." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -15,6 +15,7 @@
   <body>
     <div id="app">
       <canvas id="game" aria-label="Pothole Dash game"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
 
       <div id="hud" class="hud is-hidden">
         <div class="hud-left">
@@ -22,6 +23,7 @@
           <div id="hudDist" class="hud-dist">0 m</div>
           <div class="hud-sub"><span id="hudScore">Score 0</span><span id="hudCombo" class="combo" hidden>Combo ×2</span></div>
           <div id="hudPowers" class="hud-powers" aria-live="polite"></div>
+          <div id="hudQuest" class="hud-quest" aria-live="polite" hidden><span class="hq-tag">Goal</span><span id="hudQuestText"></span></div>
         </div>
         <div class="hud-right">
           <div id="hudHp" class="hud-fuel hud-hp" hidden aria-label="Health">
@@ -122,10 +124,11 @@
               <button id="btnMissions" class="menu-mini" type="button">Missions<span id="missionsDot" class="mini-dot" hidden></span></button>
               <button id="btnStats" class="menu-mini" type="button">Stats</button>
               <button id="btnMenuCredits" class="menu-mini" type="button">Credits</button>
+              <button id="btnGuide" class="menu-mini" type="button">How to play</button>
             </div>
           </nav>
           <p id="menuNote" class="menu-note" aria-live="polite"></p>
-          <p class="menu-version">v1.4</p>
+          <p class="menu-version">v1.5</p>
           <p class="menu-controls">Swipe or tap to steer · hold Boost or Brake · ← → steer, ↑ ↓ boost and brake</p>
         </div>
       </section>
@@ -343,6 +346,64 @@
           <h2>Your stats</h2>
           <dl id="statsList" class="stats stats-big"></dl>
           <button id="btnStatsDone" class="btn" type="button">Done</button>
+        </div>
+      </section>
+
+      <section id="guide" class="overlay" hidden>
+        <div class="card guide-card">
+          <div class="card-head">
+            <button id="btnGuideBack" class="back-btn" type="button" aria-label="Back to menu">‹ <span>Back</span></button>
+            <h2>How to play</h2>
+          </div>
+          <div class="guide-pages">
+            <article class="guide-page">
+              <div class="guide-icon" aria-hidden="true">🛺</div>
+              <h3>Free Run</h3>
+              <ul>
+                <li><b>Steer:</b> swipe or tap left and right (← → on a keyboard).</li>
+                <li><b>Boost</b> for speed and more points. <b>Brake</b> for speed breakers.</li>
+                <li>Dodge potholes, cows, carts and traffic. Three dents and the run ends.</li>
+                <li>Pass close to things for <b>near misses</b>. They build your combo.</li>
+                <li>Coins buy new rides and cities in the <b>Garage</b>.</li>
+              </ul>
+            </article>
+            <article class="guide-page" hidden>
+              <div class="guide-icon" aria-hidden="true">🧟</div>
+              <h3>Story Mode</h3>
+              <ul>
+                <li>Mumbai has fallen. Drive Raj, Tanvi and Lara 300 km to a safe camp. You have 72 hours.</li>
+                <li>Watch the <b>fuel</b> bar. Grab fuel cans on the road.</li>
+                <li>You can ram a lone zombie, but it wears your armour. Steer around hordes and wrecks.</li>
+                <li>Pick up survivors on the way. They help at the end.</li>
+                <li>The <b>Goal</b> box at the top left always says what to do next.</li>
+              </ul>
+            </article>
+            <article class="guide-page" hidden>
+              <div class="guide-icon" aria-hidden="true">🔦</div>
+              <h3>On foot</h3>
+              <ul>
+                <li><b>Walk:</b> drag on the left side of the screen (WASD on a keyboard).</li>
+                <li><b>Swing</b> hits the nearest zombie (Space). <b>Dodge</b> hops out of a lunge (Shift).</li>
+                <li>Stand next to a crate with a <b>glowing ring</b> to search it. Coloured rings hold what you need.</li>
+                <li>Once you have everything, get back to the SUV.</li>
+              </ul>
+            </article>
+            <article class="guide-page" hidden>
+              <div class="guide-icon" aria-hidden="true">🔧</div>
+              <h3>Upgrades and tips</h3>
+              <ul>
+                <li>Free Run points buy SUV upgrades at Tanvi's workshop in Story Mode. Scrap from crates helps too.</li>
+                <li>Daily missions pay extra coins.</li>
+                <li>Pause any time with the ❚❚ button, Esc or P.</li>
+                <li>In Settings you can change the text size and language, and turn on sound captions or less camera shake.</li>
+              </ul>
+            </article>
+          </div>
+          <div class="guide-nav">
+            <button id="btnGuidePrev" class="link-btn" type="button">Previous</button>
+            <div id="guideDots" class="guide-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <button id="btnGuideNext" class="btn btn-small" type="button">Next</button>
+          </div>
         </div>
       </section>
 

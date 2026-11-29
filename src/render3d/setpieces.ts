@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { flames as flamesAt } from './outbreak';
 import type { SetPiece } from '../data/beats';
 import { GeoBuilder } from './geo';
 import { Figure, LOOKS, SURVIVOR_LOOKS } from './rig';
@@ -129,7 +130,8 @@ export class SetPieces {
         for (const zz of [-4.5, -1.5, 2.5]) b.cylinder(0.5, 0.3, -1.1, 1.8, zz, '#18181b', 10);
         mesh(b);
         const fb = new GeoBuilder();
-        for (let i = 0; i < 9; i++) fb.blob(0.6 + (i % 3) * 0.3, (i % 3) * 0.5 - 0.5, 2 + (i % 4) * 0.7, -3 + i * 0.8, i % 2 ? '#ff8a2a' : '#ffd25a', 1.4);
+        // Flames licking along the tanker: tall cones, not glowing balls.
+        for (let i = 0; i < 7; i++) flamesAt(fb, (i % 3) * 0.5 - 0.5, 2.1, -3 + i * 1.05, 2.4 + (i % 3) * 0.6);
         const flames = mesh(fb, true);
         flames.name = 'flames';
         light('#ff8a2a', 60, 26, 0, 4, 0);

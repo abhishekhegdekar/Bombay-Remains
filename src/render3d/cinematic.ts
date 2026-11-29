@@ -479,7 +479,7 @@ export class Cinematic {
   private buildEscape(paint: string | undefined): void {
     this.len = 11;
     this.captions = [
-      { from: 0.3, to: 2.6, text: 'Tanvi turns the key. The old SUV coughs once…' },
+      { from: 0.3, to: 2.6, text: 'Tanvi turns the dead Colonel’s key. The army SUV coughs once…' },
       { from: 2.8, to: 6.0, text: '…then roars. The headlights flood the parking.' },
       { from: 6.2, to: 10.8, text: 'Raj puts his foot down. The barrier doesn’t stand a chance.' },
     ];

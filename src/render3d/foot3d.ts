@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
+import { flames } from './outbreak';
+import { addGrime } from './grime';
 import { car, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
 import { Rng } from '../core/rng';
 import { Dog, Figure, LOOKS, wornLook, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look } from './rig';
@@ -12,6 +14,99 @@ const LOOT_COLOUR: Record<LootKind, string> = {
   phone: '#4fb0c6', torch: '#f2c230',
 };
 
+/** Muted colours for luggage and bags people dropped. */
+const BAG_COLOURS = ['#3a4250', '#5a3a2e', '#2f4a3a', '#6a5a48', '#44383e', '#7a2e2a'];
+
+/** A stencilled board on a post: the government staff parking where the Colonel's SUV stands. */
+function govtSign(): THREE.Group {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const x = c.getContext('2d');
+  const grp = new THREE.Group();
+  if (x) {
+    x.fillStyle = '#2f3a2a';
+    x.fillRect(0, 0, 256, 128);
+    x.strokeStyle = '#e8e4d8';
+    x.lineWidth = 6;
+    x.strokeRect(6, 6, 244, 116);
+    x.fillStyle = '#f2c230';
+    x.font = 'bold 30px sans-serif';
+    x.textAlign = 'center';
+    x.fillText('GOVT. STAFF', 128, 48);
+    x.fillText('PARKING', 128, 82);
+    x.fillStyle = '#e8e4d8';
+    x.font = 'bold 15px sans-serif';
+    x.fillText('AUTHORISED VEHICLES ONLY', 128, 110);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshBasicMaterial({ map: tex, color: '#b8b4a8' }));
+    board.position.set(1.7, 1.75, 1.6);
+    board.rotation.x = -0.35;
+    grp.add(board);
+  }
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.08), new THREE.MeshLambertMaterial({ color: '#3a3c42' }));
+  post.position.set(1.7, 0.75, 1.55);
+  grp.add(post);
+  return grp;
+}
+
+/**
+ * One recognisable dropped item (a suitcase, backpack, plastic bag, water bottle, newspaper,
+ * slipper pair or tiffin), so the litter on the floor reads as a city that left in a hurry.
+ */
+function droppedItem(b: GeoBuilder, i: number, x: number, y: number, r: number): void {
+  const col = BAG_COLOURS[i % BAG_COLOURS.length]!;
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  const at = (dx: number, dz: number): [number, number] => [x + dx * c + dz * s, -y - dx * s + dz * c];
+  switch (i % 7) {
+    case 0: { // Suitcase on its side, with handle and wheels.
+      b.box(0.62, 0.22, 0.42, x, 0.11, -y, col, 0, r, 0);
+      b.box(0.64, 0.03, 0.44, x, 0.11, -y, '#1c1c1f', 0, r, 0);
+      const [hx, hz] = at(0.33, 0);
+      b.box(0.04, 0.05, 0.16, hx, 0.13, hz, '#1c1c1f', 0, r, 0);
+      break;
+    }
+    case 1: { // Backpack lying flat with a front pocket and straps.
+      b.box(0.36, 0.16, 0.46, x, 0.08, -y, col, 0, r, 0);
+      const [px, pz] = at(0, 0.18);
+      b.box(0.26, 0.1, 0.16, px, 0.1, pz, '#2a2a2e', 0, r, 0);
+      const [sx2, sz2] = at(0, -0.3);
+      b.box(0.3, 0.03, 0.14, sx2, 0.02, sz2, '#1c1c1f', 0, r, 0);
+      break;
+    }
+    case 2: // Plastic bag, half flat.
+      b.box(0.34, 0.1, 0.26, x, 0.05, -y, '#d8d4c8', 0, r, 0.2);
+      b.box(0.1, 0.06, 0.04, x, 0.12, -y, '#d8d4c8', 0, r, 0);
+      break;
+    case 3: { // Water bottles rolled on the ground.
+      for (const k of [0, 1]) {
+        const [bx, bz] = at(k * 0.22 - 0.1, k * 0.08);
+        b.box(0.08, 0.08, 0.26, bx, 0.04, bz, '#9cc8dc', 0, r + k * 0.6, 0);
+        const [cx2, cz2] = at(k * 0.22 - 0.1, k * 0.08 + 0.15);
+        b.box(0.05, 0.05, 0.04, cx2, 0.04, cz2, '#2e6fb7', 0, r + k * 0.6, 0);
+      }
+      break;
+    }
+    case 4: // Newspaper, opened and dropped.
+      b.box(0.5, 0.01, 0.36, x, 0.01, -y, '#e2ddd0', 0, r, 0);
+      b.box(0.2, 0.012, 0.08, x, 0.012, -y + 0.08, '#6a6a6a', 0, r, 0);
+      break;
+    case 5: { // A pair of rubber slippers.
+      for (const k of [-1, 1]) {
+        const [fx, fz] = at(k * 0.09, k * 0.04);
+        b.box(0.1, 0.03, 0.26, fx, 0.015, fz, '#2e6fb7', 0, r + k * 0.3, 0);
+      }
+      break;
+    }
+    default: { // Steel tiffin box on its side.
+      b.cylinder(0.11, 0.3, x, 0.11, -y, '#b8bec4', 8);
+      b.box(0.24, 0.02, 0.04, x, 0.23, -y, '#8a9096', 0, r, 0);
+    }
+  }
+}
+
 /**
  * 3D view of an on-foot section: a dark supermarket lit by flickering tubes and Raj's torch.
  * Shares the game's WebGL renderer; the level geometry is rebuilt per layout.
@@ -21,6 +116,12 @@ export class Foot3D {
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.3, 200);
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  /** The level's floors, walls and props: the same look plus procedural grime (characters stay clean). */
+  private readonly levelMat = (() => {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    addGrime(m, 0.85);
+    return m;
+  })();
   private level: THREE.Mesh | null = null;
   private glow: THREE.Mesh | null = null;
   private readonly raj = new THREE.Group();
@@ -178,12 +279,12 @@ export class Foot3D {
     const indoor = layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
     this.buildFloor(b, g, W, D);
     for (const sh of [...fw.shelves, ...fw.decor]) this.buildShelf(b, g, ox + sh.x, -sh.y, sh.hw, sh.hh, sh.kind, sh.x, sh.y);
-    // Scattered litter: boxes in the store, bags and bottles outside.
+    // Things people dropped as they ran: bags, cases, bottles and papers, not loose coloured blocks.
     for (let i = 0; i < (layout === 'flat' ? 0 : 12); i++) {
       const x = ox + ((i * 7.3) % (W - 2)) + 1;
       const y = 8 + ((i * 11.7) % (D - 10));
       if (fw.blocked(x - ox, y, 0.4)) continue;
-      b.box(0.4, indoor ? 0.3 : 0.12, 0.3, x, indoor ? 0.15 : 0.06, -y, SHELF_GOODS[i % SHELF_GOODS.length]!, 0, i * 0.7);
+      droppedItem(b, i, x, y, i * 0.7);
     }
     // Shopping trolleys left mid-aisle, goods knocked off the shelves, a red emergency strip.
     if (layout === 'mall') {
@@ -212,15 +313,13 @@ export class Foot3D {
         const x = ox + ((i * 6.7) % (W - 2)) + 1;
         const y = 4 + ((i * 9.3) % (D - 6));
         if (fw.blocked(x - ox, y, 0.4)) continue;
-        if (i % 3 === 0) b.box(0.45, 0.3, 0.6, x, 0.15, -y, SHELF_GOODS[i % SHELF_GOODS.length]!, 0, i, 0);
-        else if (i % 3 === 1) b.box(0.7, 0.03, 0.5, x, 0.02, -y, SHELF_GOODS[(i + 2) % SHELF_GOODS.length]!, 0, i, 0);
-        else b.box(0.3, 0.01, 0.22, x, 0.01, -y, '#ece8dc', 0, i, 0);
+        droppedItem(b, i + 5, x, y, i);
       }
     }
     this.level?.geometry.dispose();
     this.glow?.geometry.dispose();
     if (!this.level) {
-      this.level = new THREE.Mesh(b.build(), this.mat);
+      this.level = new THREE.Mesh(b.build(), this.levelMat);
       this.level.receiveShadow = true;
       this.level.castShadow = true;
       this.glow = new THREE.Mesh(g.build(), this.glowMat);
@@ -438,13 +537,11 @@ export class Foot3D {
       b.box(0.08, 2.3, 1.0, -0.5, 1.15, -D + 0.45, '#6a4a32', 0, 0.9, 0);
       for (let i = 0; i < 9; i++) b.blob(0.07, -0.9 + i * 0.22, 2.35 - Math.sin((i / 8) * Math.PI) * 0.12, -D + 0.05, i % 2 ? '#f2a020' : '#e0701a');
       b.box(0.5, 0.18, 0.04, 1.4, 1.6, -D + 0.02, '#c8a050');
-      // Rugs, Lara's mattress on the bedroom floor, a fan in the hall, photo frames.
+      // Rugs, Lara's mattress on the bedroom floor, photo frames. (No ceiling fan: the camera looks down through the ceiling.)
       b.box(2.6, 0.02, 1.6, 0.6, 0.01, -4.6, '#8a3f4a');
       b.box(3.2, 0.02, 2.2, -2, 0.01, -9.6, '#3f6a5a');
       b.box(0.9, 0.16, 1.8, W / 2 - 2.6, 0.08, -4.4, '#e8d8b8');
       b.box(0.6, 0.06, 0.4, W / 2 - 2.6, 0.18, -3.7, '#f0a0b0');
-      b.cylinder(0.12, 0.1, 0, 2.9, -10, '#6a4a32', 8);
-      for (let i = 0; i < 3; i++) b.box(1.4, 0.03, 0.18, 0, 2.86, -10, '#8a6a4a', 0, (i * Math.PI) / 3, 0);
       for (let i = 0; i < 3; i++) b.box(0.04, 0.5, 0.4, -W / 2 + 0.02, 1.8, -7.4 - i * 0.6, ['#c8a050', '#8a5a3c', '#3f6aa8'][i]!);
       g.box(0.6, 0.06, 0.06, 0, 2.95, -2.5, '#fff1c4');
       g.box(1.2, 0.3, 0.05, 0, 2.4, -D + 0.1, '#3fd07a');
@@ -501,8 +598,12 @@ export class Foot3D {
         for (let y = 0; y < D; y += 3) b.box(0.12, 0.7, 0.12, s * (W / 2 + 0.2), 0.35, -y, '#9aa0a6');
         b.box(0.08, 0.3, D, s * (W / 2 + 0.2), 0.6, -D / 2, '#c9ced4');
       }
-      // Smoke from a burning truck far ahead, and a toppled sign board.
-      g.blob(0.6, 4, 1.6, -D + 3, '#ff8a2a', 0.8);
+      // A pile of tyres still burning on the tarmac far ahead, and a toppled sign board.
+      for (const [tx, tz, ty] of [[3.6, -D + 2.6, 0.12], [4.3, -D + 3.1, 0.12], [3.9, -D + 3.0, 0.36]] as Array<[number, number, number]>) {
+        b.add(new THREE.TorusGeometry(0.34, 0.13, 6, 12), '#161616', tx, ty, tz, Math.PI / 2, 0, 0);
+      }
+      flames(g, 3.95, 0.45, -D + 2.9, 1.3);
+      flames(g, 4.35, 0.2, -D + 3.3, 0.8);
       b.box(3, 1.2, 0.1, -W / 2 + 2, 0.3, -D + 6, '#1f8a4f', -1.2, 0.3, 0);
       this.parkedRig(b, 0, 4.2);
       return;
@@ -568,8 +669,7 @@ export class Foot3D {
     for (const [x, y] of [[-W / 2 + 4, 14], [W / 2 - 5, 24], [-3, 28]] as Array<[number, number]>) {
       if (this.world.blocked(x + W / 2, y, 0.5)) continue;
       b.cylinder(0.4, 0.9, x, 0.45, -y, '#3d4a3a', 10);
-      g.blob(0.35, x, 1.05, -y, '#ff8a2a', 0.8);
-      g.blob(0.22, x + 0.1, 1.35, -y, '#ffd25a', 1.2);
+      flames(g, x, 0.9, -y, 1.1);
     }
   }
 
@@ -589,7 +689,11 @@ export class Foot3D {
     const driver = this.rig.children[1];
     if (driver) driver.visible = false;
     // Still in the parking at home: the family is on foot, nobody in the seats yet.
-    if (empty) for (const c of this.rig.children.slice(1)) c.visible = false;
+    if (empty) {
+      for (const c of this.rig.children.slice(1)) c.visible = false;
+      // Behind the building: the government staff bay where Colonel Rathod left his SUV.
+      this.rig.add(govtSign());
+    }
     this.rig.rotation.y = ry;
     this.rig.position.set(x, 0, z);
     this.scene.add(this.rig);
@@ -717,11 +821,19 @@ export class Foot3D {
       // Dining table with four chairs, a plate left out.
       b.box(hw * 2, 0.06, hh * 2, cx, 0.75, cz, '#6a4a32');
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.06, 0.72, 0.06, cx + sx * (hw - 0.1), 0.36, cz + sz * (hh - 0.1), '#5a3f2a');
+      // Chairs tucked in on the long sides, backs away from the table, each on four legs.
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        b.box(0.4, 0.05, 0.4, cx + sx * hw * 0.5, 0.45, cz + sz * (hh + 0.35), '#7a5a3e');
-        b.box(0.4, 0.5, 0.05, cx + sx * hw * 0.5, 0.7, cz + sz * (hh + 0.55), '#7a5a3e');
+        const chx = cx + sx * hw * 0.5;
+        const chz = cz + sz * (hh + 0.28);
+        b.box(0.42, 0.05, 0.4, chx, 0.46, chz, '#7a5a3e');
+        for (const lx of [-0.17, 0.17]) for (const lz of [-0.16, 0.16]) b.box(0.04, 0.44, 0.04, chx + lx, 0.22, chz + lz, '#5a3f2a');
+        b.box(0.42, 0.42, 0.05, chx, 0.7, chz + sz * 0.18, '#7a5a3e');
+        for (const lx of [-0.17, 0.17]) b.box(0.05, 0.5, 0.05, chx + lx, 0.72, chz + sz * 0.18, '#5a3f2a');
       }
-      b.cylinder(0.14, 0.02, cx - 0.2, 0.79, cz, '#f4f0e6', 12);
+      // A cloth runner, two plates and a steel jug left from dinner.
+      b.box(hw * 1.6, 0.012, 0.3, cx, 0.785, cz, '#b8423a');
+      for (const px of [-0.45, 0.45]) b.cylinder(0.15, 0.02, cx + px, 0.8, cz + (px > 0 ? 0.22 : -0.22), '#f4f0e6', 12);
+      b.cylinder(0.07, 0.2, cx + 0.05, 0.88, cz, '#b8bec4', 8);
     } else if (kind === 19) {
       // Scooters parked in a row by the pillar, leaning on their stands.
       const rng = new Rng(seed + 3);
@@ -884,12 +996,14 @@ export class Foot3D {
       const def = ZOMBIES[z.type];
       const ph = this.time * (2.2 + def.speed * 2.2) + i * 1.7;
       if (z.down > 0) {
-        const t = Math.min(1, z.down / 0.35);
-        zombiePose(zm.fig, z.type, ph * 0.2, this.time, { lunge: 0, stagger: 0.2, windup: 1 });
-        zm.fig.armL.rotation.x = zm.fig.armR.rotation.x = -2.6 * t;
-        m.rotation.set(-t * 1.45, face, z.fall * t * 0.4);
-        m.position.y = -Math.max(0, z.down - 0.9) * 0.8;
-        if (z.down > 0.9 && !zm.puffed) {
+        // Ragdoll: over it goes, a bounce on landing, then it lies still and sinks away.
+        const f = Math.min(1, z.down / 0.42);
+        const ease = 1 - Math.pow(1 - f, 3);
+        const land = z.down > 0.42 ? Math.exp(-(z.down - 0.42) * 7) * Math.sin((z.down - 0.42) * 26) : 0;
+        zm.fig.ragdoll(z.down, i * 1.31 + z.variant);
+        m.rotation.set(-(ease * 1.5 + land * 0.05), face, z.fall * ease * 0.4);
+        m.position.y = Math.max(0, land) * 0.05 - Math.max(0, z.down - 1.1) * 0.8;
+        if (z.down > 1.1 && !zm.puffed) {
           zm.puffed = true;
           for (let k = 0; k < 8; k++) this.spawnBit(m.position.x, 0.3, m.position.z, '#7a7266', 0.6);
         }

@@ -4,12 +4,12 @@
 Pothole Dash
 
 ## Short description (80 characters)
-Dodge potholes across four cities, then drive your family 500 km to safety.
+Dodge potholes across four cities, then drive your family 300 km to safety.
 
 ## Full description
 Mumbai's monsoon night, Bangalore's endless traffic, New York's snow and neon, London's fog. Swerve an auto-rickshaw, a scooter or an SUV around potholes, puddles, cows, buses and roadworks. Near misses build your combo; coins buy new rides and new cities.
 
-Then the siren sounds. In Story Mode, Raj wakes his wife Tanvi and daughter Lara, gets them down the stairs of their building and out of the city in the family SUV. Six chapters, 500 km of highways, ghats and coast, fuel to find, survivors to help, and zombies on the road.
+Then the siren sounds. In Story Mode, Raj wakes his wife Tanvi and daughter Lara, gets them down the stairs of their building and out of the city in a dead colonel's armoured SUV. Six chapters, 300 km of highways, ghats and coast, fuel to find, survivors to help, and zombies on the road.
 
 - Four distinct cities, each with its own weather, landmarks, road events and handling
 - Seven rides, from the auto-rickshaw to Raj's armoured SUV
