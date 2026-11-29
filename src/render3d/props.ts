@@ -465,6 +465,15 @@ function zombie(b: GeoBuilder, x: number, z: number, v: number): void {
   bakeFigure(f, b, x, z, (v % 3) * 0.25 - 0.25);
 }
 
+/** A zombie loitering on a Story footpath, facing a random way. */
+export function footpathZombie(b: GeoBuilder, rng: Rng, x: number, z: number): void {
+  const v = rng.int(0, 11);
+  const kind: ZombieKind = v % 4 === 3 ? 'brute' : 'walker';
+  const f = new Figure(zombieLook(kind, v), bakeMat);
+  zombiePose(f, kind, rng.range(0, 6), rng.range(0, 10), { lunge: 0, stagger: 0, windup: 1 });
+  bakeFigure(f, b, x, z, rng.range(-Math.PI, Math.PI));
+}
+
 function horde(b: GeoBuilder, v: number): void {
   zombie(b, -1.15, 0.15, v);
   zombie(b, 0.05, -0.3, v + 2);

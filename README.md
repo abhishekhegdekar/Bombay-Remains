@@ -1,6 +1,6 @@
 # Pothole Dash
 
-A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, then drive Raj's family 500 km out of a zombie-struck Mumbai.
+A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, then drive Raj's family 300 km out of a zombie-struck Mumbai.
 
 **Version 1.4**
 

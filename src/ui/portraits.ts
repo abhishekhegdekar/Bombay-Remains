@@ -148,82 +148,230 @@ function skyline(r: () => number, base: number, colour: string, lit: number, tal
 }
 
 function hills(r: () => number, base: number, colour: string, amp: number): string {
-  let d = `M-10 ${base}`;
-  for (let x = -10; x <= 410; x += 40) d += ` L${x} ${(base - amp * (0.4 + r() * 0.6)).toFixed(0)}`;
-  return `<path d="${d} L410 ${base + 200} L-10 ${base + 200}z" fill="${colour}"/>`;
+  // Smooth ridge: a quadratic curve through the midpoints of random peaks.
+  const pts: Array<[number, number]> = [];
+  for (let x = -40; x <= 440; x += 50 + r() * 30) pts.push([x, base - amp * (0.35 + r() * 0.65)]);
+  let d = `M-40 ${base + 200} L${pts[0]![0].toFixed(0)} ${pts[0]![1].toFixed(0)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1]!;
+    const [x1, y1] = pts[i]!;
+    d += ` Q${x0.toFixed(0)} ${y0.toFixed(0)} ${((x0 + x1) / 2).toFixed(0)} ${((y0 + y1) / 2).toFixed(0)}`;
+  }
+  return `<path d="${d} L440 ${base + 200}z" fill="${colour}"/>`;
+}
+
+/** A coconut palm silhouette, leaning a little. */
+function palm(x: number, base: number, h: number, lean: number, colour: string): string {
+  const tx = x + lean;
+  const ty = base - h;
+  let fronds = '';
+  for (let i = 0; i < 7; i++) {
+    const a = -Math.PI + (i / 6) * Math.PI;
+    const ex = tx + Math.cos(a) * h * 0.42;
+    const ey = ty + Math.sin(a) * h * 0.16 + h * 0.12;
+    fronds += `<path d="M${tx} ${ty}Q${((tx + ex) / 2).toFixed(1)} ${(ty - h * 0.14).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" stroke="${colour}" stroke-width="${(h * 0.05).toFixed(1)}" fill="none" stroke-linecap="round"/>`;
+  }
+  return `<path d="M${x - 2} ${base}Q${x + lean * 0.2} ${base - h * 0.5} ${tx} ${ty}" stroke="${colour}" stroke-width="${(h * 0.045).toFixed(1)}" fill="none"/>` + fronds;
+}
+
+/** An abandoned car seen from three-quarters, door open, slewed across the shoulder. */
+function deadCar(x: number, y: number, s: number, body: string): string {
+  return `<g transform="translate(${x} ${y}) scale(${s}) rotate(-4)">
+    <ellipse cx="0" cy="4" rx="58" ry="7" fill="#000" opacity="0.35"/>
+    <path d="M-52 0v-16q2-6 10-8l14-3 12-14q4-4 12-4h30q8 0 12 5l10 13 10 2q6 2 6 9v16z" fill="${body}"/>
+    <path d="M-18 -27l9-11q2-2 6-2h12v13z" fill="#2a3240"/><path d="M13 -40h14q5 0 8 4l7 9h-29z" fill="#2a3240"/>
+    <path d="M-2 -27l-10 26" stroke="#000" stroke-opacity="0.35"/><path d="M40 -4l-28 -6" stroke="#000" stroke-opacity="0.2"/>
+    <path d="M-8 -26l-22 -8v24l22 6z" fill="${body}" opacity="0.85"/>
+    <circle cx="-30" cy="0" r="9" fill="#141416"/><circle cx="34" cy="0" r="9" fill="#141416"/>
+    <rect x="44" y="-14" width="8" height="5" rx="1" fill="#ffcf7a" opacity="0.55"/>
+  </g>`;
+}
+
+/** A roadside dhaba: tin roof, a bench, a dark doorway. */
+function dhaba(x: number, base: number): string {
+  return `<g transform="translate(${x} ${base})">
+    <rect x="0" y="-30" width="64" height="30" fill="#6e5544"/><rect x="22" y="-22" width="14" height="22" fill="#1e1a18"/>
+    <rect x="42" y="-22" width="14" height="10" fill="#2a2a30"/>
+    <path d="M-6 -30l38 -10 38 10z" fill="#8f979e"/><path d="M-6 -30h76v3h-76z" fill="#5b6268"/>
+    <rect x="4" y="-8" width="14" height="3" fill="#3a2e26"/>
+  </g>`;
+}
+
+/** Telephone poles marching to the vanishing point, with a sagging wire. */
+function poles(vx: number, vy: number, side: number, colour: string): string {
+  let out = '';
+  let prev: [number, number] | null = null;
+  for (let i = 0; i < 6; i++) {
+    const t = 1 / (1 + i * 0.8);
+    const x = vx + side * 210 * t;
+    const base = vy + 100 * t;
+    const h = 120 * t;
+    out += `<rect x="${(x - 2 * t).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${(4 * t + 0.6).toFixed(1)}" height="${h.toFixed(1)}" fill="${colour}"/>`;
+    out += `<rect x="${(x - 12 * t).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${(24 * t).toFixed(1)}" height="${(3 * t + 0.5).toFixed(1)}" fill="${colour}"/>`;
+    if (prev) out += `<path d="M${prev[0].toFixed(1)} ${prev[1].toFixed(1)}Q${((prev[0] + x) / 2).toFixed(1)} ${((prev[1] + base - h) / 2 + 10 * t).toFixed(1)} ${x.toFixed(1)} ${(base - h).toFixed(1)}" stroke="${colour}" stroke-width="0.8" fill="none"/>`;
+    prev = [x, base - h];
+  }
+  return out;
+}
+
+/** A road running to the horizon: tar, shoulders and centre dashes that shrink with distance. */
+function road(vx: number, vy: number, tar: string): string {
+  let dashes = '';
+  for (let i = 0; i < 7; i++) {
+    const t0 = 1 / (1 + i * 0.9);
+    const t1 = 1 / (1 + (i + 0.45) * 0.9);
+    const y0 = vy + 100 * t0;
+    const y1 = vy + 100 * t1;
+    dashes += `<path d="M${(vx - 3 * t0).toFixed(1)} ${y0.toFixed(1)}L${(vx + 3 * t0).toFixed(1)} ${y0.toFixed(1)}L${(vx + 3 * t1).toFixed(1)} ${y1.toFixed(1)}L${(vx - 3 * t1).toFixed(1)} ${y1.toFixed(1)}z" fill="#e8e0c8" opacity="0.75"/>`;
+  }
+  return `<path d="M${vx - 14} ${vy}h28l${400 - vx - 14 + 160} ${300 - vy}H${-160}z" fill="${tar}"/>` +
+    `<path d="M${vx - 12} ${vy}L-110 300h12L${vx - 10} ${vy}z" fill="#d8d0b8" opacity="0.55"/>` +
+    `<path d="M${vx + 12} ${vy}L510 300h-12L${vx + 10} ${vy}z" fill="#d8d0b8" opacity="0.55"/>` + dashes;
+}
+
+/** A thin column of smoke from something burning far away. */
+function smoke(x: number, base: number, h: number): string {
+  let out = '';
+  for (let i = 0; i < 6; i++) out += `<ellipse cx="${(x + i * i * 1.4).toFixed(1)}" cy="${(base - i * h / 6).toFixed(1)}" rx="${(5 + i * 3).toFixed(1)}" ry="${(4 + i * 2).toFixed(1)}" fill="#3a3436" opacity="${(0.5 - i * 0.07).toFixed(2)}"/>`;
+  return `<circle cx="${x}" cy="${base + 2}" r="3" fill="#ff8a3a" opacity="0.9"/>` + out;
+}
+
+function birds(r: () => number, n: number, colour: string): string {
+  let out = '';
+  for (let i = 0; i < n; i++) {
+    const x = 60 + r() * 280;
+    const y = 30 + r() * 60;
+    const w = 4 + r() * 4;
+    out += `<path d="M${(x - w).toFixed(1)} ${y.toFixed(1)}q${(w / 2).toFixed(1)} -3 ${w.toFixed(1)} 0q${(w / 2).toFixed(1)} -3 ${w.toFixed(1)} 0" stroke="${colour}" stroke-width="1.2" fill="none"/>`;
+  }
+  return out;
+}
+
+function stars(r: () => number, n: number): string {
+  let out = '';
+  for (let i = 0; i < n; i++) out += `<circle cx="${(r() * 400).toFixed(0)}" cy="${(r() * 140).toFixed(0)}" r="${(0.4 + r() * 0.9).toFixed(1)}" fill="#fff" opacity="${(0.3 + r() * 0.6).toFixed(2)}"/>`;
+  return out;
+}
+
+/** Which scene's gradient ids the glows use (set while drawing one scene). */
+let glowId = '';
+
+/** A soft glow (sun, moon, fire or lamp). */
+function glow(x: number, y: number, rad: number, colour: string, alpha: number, id = glowId): string {
+  return `<circle cx="${x}" cy="${y}" r="${rad}" fill="url(#sa-glow-${id})" style="color:${colour}" opacity="${alpha}"/>`;
 }
 
 /** Background art for a scene panel. 400 × 300, anchored to the bottom. */
 export function sceneArt(bg: SceneBg): string {
   const r = rand(bg.length * 977 + bg.charCodeAt(0));
+  glowId = bg;
   let sky = '';
   let art = '';
+  /** Low mist laid over the far layers. */
+  let haze = '#ffffff';
   switch (bg) {
     case 'night':
-      sky = '#1a1024,#4a1a2a';
-      art = `<circle cx="320" cy="60" r="22" fill="#f2e6c8" opacity="0.8"/>` + skyline(r, 300, '#140c14', 0.2, 1.3) +
-        `<rect x="0" y="230" width="400" height="8" fill="#c8281f" opacity="0.5"/>` +
-        Array.from({ length: 5 }, (_, i) => `<circle cx="${40 + i * 80}" cy="${200 + (i % 2) * 20}" r="5" fill="${i % 2 ? '#ff3a2a' : '#3a8aff'}" opacity="0.9"/>`).join('');
+      sky = '#120a1a,#3e1626';
+      haze = '#ff5a4a';
+      art = stars(r, 40) + glow(320, 60, 70, '#f2e6c8', 0.35) + `<circle cx="320" cy="60" r="18" fill="#f2e6c8" opacity="0.85"/>` +
+        skyline(r, 300, '#1e1420', 0.08, 1.6) + glow(200, 240, 220, '#ff3a2a', 0.35) + skyline(r, 300, '#120c12', 0.2, 1.1) +
+        Array.from({ length: 5 }, (_, i) => glow(40 + i * 80, 200 + (i % 2) * 20, 22, i % 2 ? '#ff3a2a' : '#3a8aff', 0.8)).join('') +
+        smoke(90, 180, 90) + smoke(300, 170, 110);
       break;
     case 'building':
     case 'garage':
-      sky = bg === 'garage' ? '#1e2026,#3a3d44' : '#2a2428,#4a3a3a';
-      art = `<rect x="0" y="200" width="400" height="100" fill="#2a2a2e"/>` +
-        Array.from({ length: 5 }, (_, i) => `<rect x="${i * 90}" y="40" width="22" height="200" fill="#4a4a50"/>`).join('') +
-        `<rect x="0" y="36" width="400" height="10" fill="#55555c"/><rect x="150" y="50" width="100" height="6" fill="#dfe6ff" opacity="0.7"/>` +
-        `<path d="M110 250q10-40 60-44h70q40 4 54 44z" fill="#5f6a48"/><rect x="100" y="240" width="200" height="30" rx="8" fill="#4f5a3a"/>` +
+      sky = bg === 'garage' ? '#16181e,#2e3138' : '#221c20,#3e3234';
+      haze = '#dfe6ff';
+      art = `<rect x="0" y="200" width="400" height="100" fill="#26262a"/>` +
+        Array.from({ length: 8 }, (_, i) => `<rect x="${i * 60 - 10}" y="${206 + (i % 3) * 30}" width="40" height="2" fill="#f2c230" opacity="0.35"/>`).join('') +
+        Array.from({ length: 5 }, (_, i) => `<rect x="${i * 90}" y="40" width="22" height="200" fill="#46464c"/><rect x="${i * 90}" y="210" width="22" height="30" fill="#c9a42a" opacity="0.6"/>`).join('') +
+        `<rect x="0" y="36" width="400" height="10" fill="#4e4e55"/>` + glow(200, 56, 110, '#dfe6ff', 0.4) + `<rect x="150" y="50" width="100" height="6" fill="#eef2ff" opacity="0.85"/>` +
+        (bg === 'garage'
+          ? `<g transform="translate(70 120)"><rect width="78" height="44" fill="#2f3a2a"/><rect x="3" y="3" width="72" height="38" fill="none" stroke="#e8e4d8" stroke-width="2"/><text x="39" y="20" fill="#f2c230" font-size="10" font-weight="700" text-anchor="middle" font-family="sans-serif">GOVT. STAFF</text><text x="39" y="33" fill="#f2c230" font-size="10" font-weight="700" text-anchor="middle" font-family="sans-serif">PARKING</text></g>`
+          : '') +
+        `<ellipse cx="200" cy="276" rx="120" ry="10" fill="#000" opacity="0.4"/>` +
+        `<path d="M110 250q10-40 60-44h70q40 4 54 44z" fill="#56603f"/><rect x="100" y="240" width="200" height="30" rx="8" fill="#47512f"/>` +
+        `<rect x="186" y="196" width="28" height="10" fill="#2e3324"/><rect x="198" y="186" width="34" height="5" fill="#2e3324"/>` +
         `<circle cx="140" cy="272" r="16" fill="#18181b"/><circle cx="262" cy="272" r="16" fill="#18181b"/>` +
-        `<rect x="186" y="212" width="40" height="22" rx="3" fill="#2a3e52"/><circle cx="110" cy="250" r="6" fill="#fff3c4"/>`;
+        `<rect x="186" y="212" width="40" height="22" rx="3" fill="#2a3e52"/>` + glow(110, 250, 30, '#fff3c4', 0.9) + `<circle cx="110" cy="250" r="5" fill="#fff8e0"/>`;
       break;
     case 'radio':
-      sky = '#0f1116,#1e2430';
-      art = `<rect x="0" y="180" width="400" height="120" fill="#232327"/><rect x="0" y="176" width="400" height="8" fill="#3a3a40"/>` +
-        `<rect x="140" y="200" width="120" height="44" rx="6" fill="#111"/><rect x="150" y="210" width="70" height="18" rx="2" fill="#3fd07a" opacity="0.8"/>` +
-        `<circle cx="238" cy="222" r="9" fill="#5a5e66"/><path d="M60 300q10-90 80-100" stroke="#1c1c1f" stroke-width="18" fill="none"/>` +
-        `<rect x="0" y="0" width="400" height="160" fill="#2a3e52" opacity="0.35"/>` + hills(r, 160, '#0f141c', 30);
+      sky = '#0d0f14,#1c222e';
+      haze = '#3a4a5a';
+      art = stars(r, 20) + hills(r, 160, '#0f141c', 30) + `<rect x="0" y="180" width="400" height="120" fill="#202024"/><rect x="0" y="176" width="400" height="8" fill="#36363c"/>` +
+        `<rect x="140" y="200" width="120" height="44" rx="6" fill="#111"/>` + glow(185, 219, 50, '#3fd07a', 0.45) + `<rect x="150" y="210" width="70" height="18" rx="2" fill="#3fd07a" opacity="0.85"/>` +
+        `<path d="M154 222l8-6 6 8 8-10 8 12 8-8 8 4" stroke="#0d2a18" stroke-width="1.5" fill="none"/>` +
+        `<circle cx="238" cy="222" r="9" fill="#5a5e66"/><path d="M60 300q10-90 80-100" stroke="#1c1c1f" stroke-width="18" fill="none"/>`;
       break;
     case 'toll':
-      sky = '#2a2a3a,#6a4a5a';
-      art = hills(r, 220, '#2a2838', 40) + `<rect x="0" y="220" width="400" height="80" fill="#3c3d42"/>` +
-        `<rect x="20" y="120" width="360" height="22" fill="#d8d2c4"/>` +
-        Array.from({ length: 4 }, (_, i) => `<rect x="${40 + i * 95}" y="142" width="40" height="80" fill="#c9c1ad"/><rect x="${46 + i * 95}" y="156" width="28" height="22" fill="#2a3e52"/><rect x="${80 + i * 95}" y="196" width="50" height="6" fill="${i % 2 ? '#c8281f' : '#f7f2e7'}" transform="rotate(-60 ${80 + i * 95} 199)"/>`).join('');
+      sky = '#262636,#7a5060';
+      haze = '#f0b0a0';
+      art = glow(330, 150, 120, '#ffb080', 0.4) + hills(r, 200, '#3a3446', 40) + hills(r, 222, '#2a2838', 30) + `<rect x="0" y="220" width="400" height="80" fill="#36373c"/>` +
+        `<rect x="20" y="114" width="360" height="26" fill="#d8d2c4"/><rect x="20" y="138" width="360" height="4" fill="#9a948a"/>` +
+        Array.from({ length: 4 }, (_, i) => `<rect x="${40 + i * 95}" y="142" width="40" height="80" fill="#c9c1ad"/><rect x="${46 + i * 95}" y="156" width="28" height="22" fill="#1e2a38"/><rect x="${80 + i * 95}" y="196" width="50" height="6" fill="${i % 2 ? '#c8281f' : '#f7f2e7'}" transform="rotate(-60 ${80 + i * 95} 199)"/>`).join('') +
+        deadCar(320, 262, 0.55, '#7a2b2b') + Array.from({ length: 6 }, () => `<rect x="${(r() * 400).toFixed(0)}" y="${(240 + r() * 50).toFixed(0)}" width="10" height="2" fill="#e8e4d8" opacity="0.4"/>`).join('');
       break;
     case 'road':
-      sky = '#6a5a6a,#d9a088';
-      art = hills(r, 200, '#5a5048', 50) + `<path d="M150 200h100l150 100H0z" fill="#3c3d42"/>` +
-        `<path d="M198 205h4l8 95h-20z" fill="#e8e4d8" opacity="0.7"/>` +
-        `<rect x="40" y="170" width="70" height="34" fill="#7a5a4a"/><rect x="36" y="166" width="78" height="8" fill="#9aa0a6"/>` +
-        `<rect x="290" y="176" width="80" height="30" rx="4" fill="#8a6a2a"/><circle cx="305" cy="208" r="8" fill="#18181b"/><circle cx="355" cy="208" r="8" fill="#18181b"/>`;
+      // An abandoned highway at dusk: low sun, hazy hills, palms, a shut dhaba and a dead car.
+      sky = '#3a2a44,#e8a07a';
+      haze = '#f6c49a';
+      art = glow(250, 168, 150, '#ffd29a', 0.7) + `<circle cx="250" cy="170" r="20" fill="#ffe2b0" opacity="0.9"/>` + birds(r, 5, '#2a1e2a') +
+        hills(r, 186, '#8a6a72', 34) + hills(r, 196, '#6a5260', 40) + smoke(80, 186, 80) +
+        `<rect x="0" y="194" width="400" height="106" fill="#4a3c3e"/>` + road(200, 196, '#2e2c30') +
+        poles(200, 196, 1, '#2a2026') +
+        dhaba(20, 210) + palm(70, 214, 54, -6, '#2a2028') + palm(8, 250, 96, 10, '#1e161c') + palm(380, 250, 110, -14, '#1e161c') +
+        deadCar(318, 236, 0.85, '#8a6a2a') + `<path d="M232 210l6 -6 3 3z" fill="#c8281f"/><rect x="236" y="204" width="1.5" height="8" fill="#e8e4d8"/>`;
       break;
     case 'ghat':
-      sky = '#8a9aa6,#c9d2d8';
-      art = hills(r, 150, '#6a7a6a', 60) + hills(r, 190, '#4f6a4a', 70) +
-        `<rect x="0" y="150" width="400" height="40" fill="#e8eef2" opacity="0.55"/>` + hills(r, 240, '#3f5a3a', 50) +
-        `<path d="M0 260q200-30 400 0v40H0z" fill="#3c3d42"/>` +
-        Array.from({ length: 10 }, (_, i) => `<rect x="${i * 42}" y="248" width="20" height="10" fill="${i % 2 ? '#1c1c1f' : '#e8e4d8'}"/>`).join('');
+      sky = '#7a8a98,#c9d2d8';
+      haze = '#eef2f4';
+      art = hills(r, 140, '#8a9a96', 50) + hills(r, 170, '#6a7a6a', 60) +
+        `<rect x="0" y="150" width="400" height="40" fill="#e8eef2" opacity="0.5"/>` + hills(r, 200, '#4f6a4a', 70) + hills(r, 240, '#3a5236', 50) +
+        `<path d="M0 262q200-34 400 0v38H0z" fill="#38393e"/>` +
+        Array.from({ length: 10 }, (_, i) => `<rect x="${i * 42}" y="${250 + Math.abs(5 - i) * 0.6}" width="20" height="9" fill="${i % 2 ? '#1c1c1f' : '#e8e4d8'}"/>`).join('') +
+        '';
       break;
     case 'pump':
-      sky = '#1a2030,#3a4050';
-      art = `<rect x="0" y="230" width="400" height="70" fill="#3c3d42"/><rect x="40" y="110" width="320" height="16" fill="#e6e2da"/>` +
-        `<rect x="44" y="126" width="312" height="4" fill="#f4f8ff" opacity="0.8"/>` +
-        [90, 200, 310].map((x) => `<rect x="${x - 4}" y="130" width="8" height="100" fill="#c9c1ad"/><rect x="${x - 14}" y="180" width="28" height="50" fill="#e6e2da"/><rect x="${x - 14}" y="180" width="28" height="10" fill="#2f7a4a"/>`).join('');
+      sky = '#141a28,#343a4c';
+      haze = '#f4f8ff';
+      art = stars(r, 25) + hills(r, 220, '#1c2232', 30) + `<rect x="0" y="230" width="400" height="70" fill="#36373c"/>` + glow(200, 120, 180, '#f4f8ff', 0.25) +
+        `<rect x="40" y="108" width="320" height="18" fill="#e6e2da"/><rect x="40" y="108" width="320" height="5" fill="#2f7a4a"/>` +
+        `<rect x="44" y="126" width="312" height="4" fill="#f4f8ff" opacity="0.85"/>` +
+        [90, 200, 310].map((x) => `<rect x="${x - 4}" y="130" width="8" height="100" fill="#c9c1ad"/><rect x="${x - 14}" y="180" width="28" height="50" fill="#e6e2da"/><rect x="${x - 14}" y="180" width="28" height="10" fill="#2f7a4a"/><rect x="${x - 8}" y="196" width="16" height="10" fill="#1e2a38"/>`).join('') +
+        `<ellipse cx="200" cy="262" rx="160" ry="10" fill="#f4f8ff" opacity="0.08"/>`;
       break;
     case 'camp':
-      sky = '#0f1420,#2a2a3a';
-      art = hills(r, 200, '#141a24', 40) + `<rect x="0" y="210" width="400" height="90" fill="#4c4232"/>` +
+      sky = '#0d121e,#2a2a3a';
+      haze = '#ffcf7a';
+      art = stars(r, 35) + hills(r, 200, '#141a24', 40) + `<rect x="0" y="210" width="400" height="90" fill="#463c2e"/>` +
+        glow(75, 80, 60, '#fff3c4', 0.6) + glow(325, 80, 60, '#fff3c4', 0.6) +
+        `<path d="M75 80L20 230h110z" fill="#fff3c4" opacity="0.06"/><path d="M325 80L270 230h110z" fill="#fff3c4" opacity="0.06"/>` +
         `<rect x="60" y="90" width="30" height="130" fill="#5a5448"/><rect x="310" y="90" width="30" height="130" fill="#5a5448"/>` +
         `<rect x="50" y="82" width="50" height="12" fill="#3a3630"/><rect x="300" y="82" width="50" height="12" fill="#3a3630"/>` +
-        `<rect x="90" y="140" width="220" height="80" fill="#5a6a56"/>` +
-        Array.from({ length: 22 }, (_, i) => `<rect x="${94 + i * 10}" y="140" width="3" height="80" fill="#3e4a3c"/>`).join('') +
-        Array.from({ length: 14 }, () => `<ellipse cx="${(r() * 400).toFixed(0)}" cy="${(232 + r() * 30).toFixed(0)}" rx="7" ry="16" fill="#26221c"/>`).join('');
+        `<rect x="90" y="140" width="220" height="80" fill="#566652"/>` +
+        Array.from({ length: 22 }, (_, i) => `<rect x="${94 + i * 10}" y="140" width="3" height="80" fill="#3a463a"/>`).join('') +
+        `<path d="M90 140q10-8 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0" stroke="#7a7e80" stroke-width="2" fill="none"/>` +
+        Array.from({ length: 14 }, () => `<ellipse cx="${(r() * 400).toFixed(0)}" cy="${(232 + r() * 30).toFixed(0)}" rx="7" ry="16" fill="#221e18"/>`).join('');
       break;
     case 'dawn':
-      sky = '#e0a088,#f2d0a0';
-      art = `<circle cx="200" cy="200" r="40" fill="#ffd27a"/>` + hills(r, 220, '#7a6a5a', 40) + `<rect x="0" y="230" width="400" height="70" fill="#5a5048"/>`;
+      sky = '#d08a78,#f6d6a6';
+      haze = '#ffe6c0';
+      art = glow(200, 200, 170, '#ffd27a', 0.8) + `<circle cx="200" cy="200" r="34" fill="#ffe09a"/>` + birds(r, 7, '#5a4040') +
+        hills(r, 214, '#a88a78', 30) + hills(r, 226, '#7a6a5a', 40) + `<rect x="0" y="230" width="400" height="70" fill="#5a5048"/>` +
+        road(200, 230, '#4a4448') + palm(40, 270, 100, 8, '#3a2e2e') + palm(370, 280, 120, -12, '#3a2e2e');
       break;
   }
   const [a, b] = sky.split(',');
   return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
-    <defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>
-    <rect width="400" height="300" fill="url(#sk)"/>${art}</svg>`;
+    <defs>
+      <linearGradient id="sk-${bg}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>
+      <radialGradient id="sa-glow-${bg}"><stop offset="0" stop-color="currentColor" stop-opacity="1"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient>
+      <linearGradient id="sa-haze-${bg}" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="${haze}" stop-opacity="0"/><stop offset="0.68" stop-color="${haze}" stop-opacity="0.12"/><stop offset="1" stop-color="${haze}" stop-opacity="0"/></linearGradient>
+      <radialGradient id="sa-vig-${bg}" cx="0.5" cy="0.55" r="0.75"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.55"/></radialGradient>
+      <filter id="sa-grain-${bg}"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0.06 0"/></filter>
+    </defs>
+    <rect width="400" height="300" fill="url(#sk-${bg})"/>${art}
+    <rect width="400" height="300" fill="url(#sa-haze-${bg})"/>
+    <rect width="400" height="300" fill="url(#sa-vig-${bg})"/>
+    <rect width="400" height="300" filter="url(#sa-grain-${bg})"/></svg>`;
 }

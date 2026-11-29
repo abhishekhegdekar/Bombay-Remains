@@ -177,7 +177,9 @@ const PROLOGUE: CampaignNode[] = [
         { who: 'lara', text: 'That was Desai aunty… Papa, why did she try to bite you?' },
         { who: 'tanvi', text: 'Don’t look, beta. Hold my hand and don’t let go.' },
         { who: 'raj', text: 'The watchman says the lift is dead and the police want everyone out. We take the stairs.' },
-        { who: 'tanvi', text: 'The SUV keys are in the society office, and my toolbox is in the parking. We are not leaving without them.' },
+        { who: 'tanvi', text: 'Our little car will never get through the jams. But behind our building is the government staff parking. Colonel Rathod’s SUV.' },
+        { who: 'raj', text: 'The one with the gun on the roof? Rathod sahib ran into the society office when the sirens started. He never came out.' },
+        { who: 'tanvi', text: 'Then his keys are in there. And I want my toolbox from our bay. We are not leaving without them.' },
         { who: 'raj', text: 'I go first with the torch. Stay three steps behind me.' },
       ],
     },
@@ -188,14 +190,16 @@ const PROLOGUE: CampaignNode[] = [
   },
   {
     kind: 'foot', place: 'Sion, Mumbai', at: MUMBAI, level: APARTMENT,
-    goal: 'The SUV keys are in the society office, Tanvi’s toolbox in her parking bay. Then get to the SUV.',
+    goal: 'Colonel Rathod’s keys are in the society office, Tanvi’s toolbox in her bay. Then get to his SUV in the government parking.',
   },
   {
     kind: 'scene', place: 'Sion, Mumbai', at: MUMBAI, cine: 'escape',
     scene: {
       bg: 'garage',
       lines: [
-        { who: 'tanvi', text: 'Keys. Toolbox. Lara, belt on. Ten years I have kept this engine running for a night like this.' },
+        { who: 'narrator', text: 'The Colonel’s SUV waits in the government bay: armour plates, a roof gun, a full tank. His name is still on the windscreen pass.' },
+        { who: 'tanvi', text: 'Keys. Toolbox. Lara, belt on. He would want it used, Raj. Let’s use it well.' },
+        { who: 'narrator', text: 'The army radio under the dashboard crackles to life.' },
         { who: 'kavita', text: '…this is Major Kavita, Sahyadri Command, on all frequencies. Mumbai cannot be held. Get out of the city.' },
         { who: 'kavita', text: 'Three survivor camps are holding. Choose one and drive. The camp gates close in 72 hours.' },
         { who: 'raj', text: 'Seventy-two hours. Tanvi, where do we go?' },
@@ -498,6 +502,24 @@ export const CAMPS: Record<CampId, Camp> = {
     ],
   },
 };
+
+/**
+ * Story kilometres per road. The places are real, but the drive is kept to about 300 km so the
+ * story stays tight: the shortest road is a little less, the coast road the full 300.
+ */
+export const ROUTE_KM: Record<CampId, number> = { north: 260, south: 280, coast: 300 };
+
+/** Scales each road's legs to its ROUTE_KM, rounded to 5 km, keeping their proportions. */
+function fitRoute(camp: Camp, total: number): void {
+  const drives = camp.nodes.filter((n): n is DriveNode => n.kind === 'drive');
+  const raw = drives.reduce((s, n) => s + n.km, 0);
+  let left = total;
+  drives.forEach((n, i) => {
+    n.km = i === drives.length - 1 ? left : Math.max(10, Math.round((n.km * total) / raw / 5) * 5);
+    left -= n.km;
+  });
+}
+for (const id of Object.keys(ROUTE_KM) as CampId[]) fitRoute(CAMPS[id], ROUTE_KM[id]);
 
 export const CAMP_ORDER: CampId[] = ['north', 'south', 'coast'];
 

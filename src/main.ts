@@ -29,7 +29,7 @@ import { exportSave, importSave, SaveStore } from './storage/save';
 import { setLang, t, translatePage } from './i18n';
 import { PerfWatch } from './systems/perf';
 import { CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
-import { ObstacleKind } from './data/obstacles';
+import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
 import { BALANCE as B } from './data/balance';
 import { formatDistance } from './ui/format';
@@ -2049,7 +2049,7 @@ function boot(): void {
     if (ev.loot) {
       const name = {
         scrap: `+${ev.lootAmount} scrap`, fuel: 'Fuel can!', med: 'Medkit +35', inhaler: "Lara's inhaler!",
-        keys: 'SUV keys!', tools: "Tanvi's toolbox!", part: 'Generator part!', jack: 'Car jack!',
+        keys: "Colonel's keys!", tools: "Tanvi's toolbox!", part: 'Generator part!', jack: 'Car jack!',
         phone: 'Your phone', torch: 'Torch!',
       }[ev.loot];
       if (ev.loot === 'scrap') sfx.coin(2);
@@ -2193,15 +2193,38 @@ function boot(): void {
   // Dev-only handle for play-testing set pieces from the browser console.
   if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)) };
   const lightningEl = el('lightning');
+  /** Smoothed danger (0..1) that drives the Story music. */
+  let threat = 0;
+  const threatNow = (): number => {
+    if (state !== 'play') return 0.1;
+    let t = 0;
+    if (mode === 'foot') {
+      for (const z of foot.zombies) {
+        if (!z.active || z.down > 0) continue;
+        const d = Math.hypot(z.x - foot.x, z.y - foot.y);
+        if (d < 9) t += ((9 - d) / 9) * 0.5;
+      }
+      if (foot.hp < 35) t += 0.3;
+    } else {
+      for (const o of world.obstacles) {
+        if (!o.active || o.down > 0 || !ZOMBIE_KINDS.has(o.kind)) continue;
+        const ahead = o.y - world.dist;
+        if (ahead > -2 && ahead < 70) t += o.kind === ObstacleKind.Horde ? 0.35 : 0.16;
+      }
+      if (world.dents <= 1) t += 0.3;
+      if (world.fuel < 0.15) t += 0.15;
+    }
+    return Math.min(1, t);
+  };
   const render = (alpha: number, frameDt: number): void => {
     const running = state === 'play' && world.alive;
     const bolt = renderer.lightning ?? 0;
     lightningEl.style.opacity = bolt > 0.01 ? (bolt * 0.55).toFixed(2) : '0';
-    music.setMood(
-      state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run',
-      Math.min(1, renderer.speedFx * 0.85 + Math.min(world.combo, 6) * 0.04),
-      road.music,
-    );
+    // Free Run follows speed and combos; Story follows danger, so the music stays calm on a clear
+    // road and builds only when zombies close in or the SUV (or Raj) is hurting.
+    const want = mode === 'free' ? Math.min(1, renderer.speedFx * 0.8 + Math.min(world.combo, 6) * 0.035) : threatNow();
+    threat += (want - threat) * Math.min(1, frameDt * (want > threat ? 2.5 : 0.5));
+    music.setMood(state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run', threat, road.music);
     if (mode === 'story') {
       ui.hudFuelFill.style.transform = `scaleX(${world.fuel.toFixed(3)})`;
       ui.hudFuel.classList.toggle('is-low', world.fuel < 0.22);

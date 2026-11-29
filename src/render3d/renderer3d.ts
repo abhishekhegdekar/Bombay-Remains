@@ -615,8 +615,9 @@ export class Renderer3D implements GameRenderer {
     this.night = L.night;
     this.applyHeadMat();
     this.ambient.configure(L.night, map.weather === 'rain');
-    // Strays on Indian streets (and on the Story roads); pigeons unless it pours.
-    this.ambient.setStreetLife(!['newyork', 'london'].includes(map.id), map.weather !== 'rain');
+    // Strays on Indian streets (none on the deserted Story roads); pigeons unless it pours.
+    this.ambient.setStreetLife(!map.style.outbreak && !['newyork', 'london'].includes(map.id), map.weather !== 'rain');
+    this.ambient.setAsh(!!map.style.outbreak);
     this.ambient.setSteam(map.id === 'newyork' ? 'manhole' : map.id === 'london' ? 'none' : 'stall');
     this.rainCount = map.weather === 'rain' ? RAIN_MAX : map.weather === 'drizzle' ? 260 : 0;
     this.baseRain = this.rainCount;

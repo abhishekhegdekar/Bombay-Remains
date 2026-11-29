@@ -103,7 +103,6 @@ export function legRoad(theme: Theme, time: TimeOfDay, danger: number, name: str
         [ObstacleKind.Wreck]: city ? 3 : 2,
         [ObstacleKind.StoppedCar]: city ? 1 : 0.5,
         [ObstacleKind.Barricade]: city ? 1 : 0.3,
-        ...(theme === 'highway' ? { [ObstacleKind.Cow]: 0.6 } : {}),
       },
     },
     style: {

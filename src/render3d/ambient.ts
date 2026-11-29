@@ -23,6 +23,10 @@ function puffTexture(): THREE.CanvasTexture {
 /** Smoke from roadside food stalls, steam from New York manholes, or neither. */
 export type SteamKind = 'stall' | 'manhole' | 'none';
 
+const LEAF_COLOURS = ['#4f8f3a', '#7aa63a', '#c79a2e', '#a8622a'];
+/** Grey ash, a charred scrap and pale paper. */
+const ASH_COLOURS = ['#7a7672', '#3a3836', '#d8d2c4', '#a8a29a'];
+
 /** A stray dog: body, head, tail and four legs, in a sandy coat. */
 function strayDog(coat: string): { g: THREE.Group; legs: THREE.Mesh[]; tail: THREE.Mesh; head: THREE.Mesh } {
   const mat = new THREE.MeshLambertMaterial({ color: coat, flatShading: true });
@@ -91,9 +95,8 @@ export class Ambient {
       this.puffs.push({ s, life: 0, max: 1, vx: 0, vy: 0 });
     }
     const leafGeo = new THREE.PlaneGeometry(0.22, 0.14);
-    const leafMats = ['#4f8f3a', '#7aa63a', '#c79a2e', '#a8622a'].map(
-      (c) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }),
-    );
+    const leafMats = LEAF_COLOURS.map((c) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
+    this.leafMats = leafMats;
     for (let i = 0; i < LEAVES; i++) {
       const m = new THREE.Mesh(leafGeo, leafMats[i % leafMats.length]);
       m.visible = false;
@@ -277,6 +280,17 @@ export class Ambient {
         if (Math.sin(p.phase * 1.3) > 0.97) p.g.rotation.y += dt * 4;
       }
     }
+  }
+
+  private leafMats: THREE.MeshLambertMaterial[] = [];
+
+  /**
+   * Story roads: ash and scraps of paper drift on the wind instead of leaves, and there are
+   * more of them. Call after configure().
+   */
+  setAsh(on: boolean): void {
+    this.leafMats.forEach((m, i) => m.color.set(on ? ASH_COLOURS[i % ASH_COLOURS.length]! : LEAF_COLOURS[i % LEAF_COLOURS.length]!));
+    if (on) this.leafCount = Math.min(LEAVES, this.leafCount + 10);
   }
 
   /** Night maps have fewer leaves and the birds have gone to roost. */

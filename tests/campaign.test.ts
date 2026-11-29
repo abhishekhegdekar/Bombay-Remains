@@ -10,8 +10,8 @@ describe('Campaign', () => {
   it('every camp road is long, has all the stops and ends at the gates', () => {
     for (const id of CAMP_ORDER) {
       const km = routeKm(id);
-      expect(km).toBeGreaterThan(300);
-      expect(km).toBeLessThan(650);
+      expect(km).toBeGreaterThanOrEqual(250);
+      expect(km).toBeLessThanOrEqual(300);
       const nodes = campaignNodes(id);
       const kinds = nodes.map((n) => n.kind);
       expect(kinds.filter((k) => k === 'choose').length).toBe(1);

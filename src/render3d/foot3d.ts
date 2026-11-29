@@ -12,6 +12,99 @@ const LOOT_COLOUR: Record<LootKind, string> = {
   phone: '#4fb0c6', torch: '#f2c230',
 };
 
+/** Muted colours for luggage and bags people dropped. */
+const BAG_COLOURS = ['#3a4250', '#5a3a2e', '#2f4a3a', '#6a5a48', '#44383e', '#7a2e2a'];
+
+/** A stencilled board on a post: the government staff parking where the Colonel's SUV stands. */
+function govtSign(): THREE.Group {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const x = c.getContext('2d');
+  const grp = new THREE.Group();
+  if (x) {
+    x.fillStyle = '#2f3a2a';
+    x.fillRect(0, 0, 256, 128);
+    x.strokeStyle = '#e8e4d8';
+    x.lineWidth = 6;
+    x.strokeRect(6, 6, 244, 116);
+    x.fillStyle = '#f2c230';
+    x.font = 'bold 30px sans-serif';
+    x.textAlign = 'center';
+    x.fillText('GOVT. STAFF', 128, 48);
+    x.fillText('PARKING', 128, 82);
+    x.fillStyle = '#e8e4d8';
+    x.font = 'bold 15px sans-serif';
+    x.fillText('AUTHORISED VEHICLES ONLY', 128, 110);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshBasicMaterial({ map: tex, color: '#b8b4a8' }));
+    board.position.set(1.7, 1.75, 1.6);
+    board.rotation.x = -0.35;
+    grp.add(board);
+  }
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.08), new THREE.MeshLambertMaterial({ color: '#3a3c42' }));
+  post.position.set(1.7, 0.75, 1.55);
+  grp.add(post);
+  return grp;
+}
+
+/**
+ * One recognisable dropped item (a suitcase, backpack, plastic bag, water bottle, newspaper,
+ * slipper pair or tiffin), so the litter on the floor reads as a city that left in a hurry.
+ */
+function droppedItem(b: GeoBuilder, i: number, x: number, y: number, r: number): void {
+  const col = BAG_COLOURS[i % BAG_COLOURS.length]!;
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  const at = (dx: number, dz: number): [number, number] => [x + dx * c + dz * s, -y - dx * s + dz * c];
+  switch (i % 7) {
+    case 0: { // Suitcase on its side, with handle and wheels.
+      b.box(0.62, 0.22, 0.42, x, 0.11, -y, col, 0, r, 0);
+      b.box(0.64, 0.03, 0.44, x, 0.11, -y, '#1c1c1f', 0, r, 0);
+      const [hx, hz] = at(0.33, 0);
+      b.box(0.04, 0.05, 0.16, hx, 0.13, hz, '#1c1c1f', 0, r, 0);
+      break;
+    }
+    case 1: { // Backpack lying flat with a front pocket and straps.
+      b.box(0.36, 0.16, 0.46, x, 0.08, -y, col, 0, r, 0);
+      const [px, pz] = at(0, 0.18);
+      b.box(0.26, 0.1, 0.16, px, 0.1, pz, '#2a2a2e', 0, r, 0);
+      const [sx2, sz2] = at(0, -0.3);
+      b.box(0.3, 0.03, 0.14, sx2, 0.02, sz2, '#1c1c1f', 0, r, 0);
+      break;
+    }
+    case 2: // Plastic bag, half flat.
+      b.box(0.34, 0.1, 0.26, x, 0.05, -y, '#d8d4c8', 0, r, 0.2);
+      b.box(0.1, 0.06, 0.04, x, 0.12, -y, '#d8d4c8', 0, r, 0);
+      break;
+    case 3: { // Water bottles rolled on the ground.
+      for (const k of [0, 1]) {
+        const [bx, bz] = at(k * 0.22 - 0.1, k * 0.08);
+        b.box(0.08, 0.08, 0.26, bx, 0.04, bz, '#9cc8dc', 0, r + k * 0.6, 0);
+        const [cx2, cz2] = at(k * 0.22 - 0.1, k * 0.08 + 0.15);
+        b.box(0.05, 0.05, 0.04, cx2, 0.04, cz2, '#2e6fb7', 0, r + k * 0.6, 0);
+      }
+      break;
+    }
+    case 4: // Newspaper, opened and dropped.
+      b.box(0.5, 0.01, 0.36, x, 0.01, -y, '#e2ddd0', 0, r, 0);
+      b.box(0.2, 0.012, 0.08, x, 0.012, -y + 0.08, '#6a6a6a', 0, r, 0);
+      break;
+    case 5: { // A pair of rubber slippers.
+      for (const k of [-1, 1]) {
+        const [fx, fz] = at(k * 0.09, k * 0.04);
+        b.box(0.1, 0.03, 0.26, fx, 0.015, fz, '#2e6fb7', 0, r + k * 0.3, 0);
+      }
+      break;
+    }
+    default: { // Steel tiffin box on its side.
+      b.cylinder(0.11, 0.3, x, 0.11, -y, '#b8bec4', 8);
+      b.box(0.24, 0.02, 0.04, x, 0.23, -y, '#8a9096', 0, r, 0);
+    }
+  }
+}
+
 /**
  * 3D view of an on-foot section: a dark supermarket lit by flickering tubes and Raj's torch.
  * Shares the game's WebGL renderer; the level geometry is rebuilt per layout.
@@ -178,12 +271,12 @@ export class Foot3D {
     const indoor = layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
     this.buildFloor(b, g, W, D);
     for (const sh of [...fw.shelves, ...fw.decor]) this.buildShelf(b, g, ox + sh.x, -sh.y, sh.hw, sh.hh, sh.kind, sh.x, sh.y);
-    // Scattered litter: boxes in the store, bags and bottles outside.
+    // Things people dropped as they ran: bags, cases, bottles and papers, not loose coloured blocks.
     for (let i = 0; i < (layout === 'flat' ? 0 : 12); i++) {
       const x = ox + ((i * 7.3) % (W - 2)) + 1;
       const y = 8 + ((i * 11.7) % (D - 10));
       if (fw.blocked(x - ox, y, 0.4)) continue;
-      b.box(0.4, indoor ? 0.3 : 0.12, 0.3, x, indoor ? 0.15 : 0.06, -y, SHELF_GOODS[i % SHELF_GOODS.length]!, 0, i * 0.7);
+      droppedItem(b, i, x, y, i * 0.7);
     }
     // Shopping trolleys left mid-aisle, goods knocked off the shelves, a red emergency strip.
     if (layout === 'mall') {
@@ -212,9 +305,7 @@ export class Foot3D {
         const x = ox + ((i * 6.7) % (W - 2)) + 1;
         const y = 4 + ((i * 9.3) % (D - 6));
         if (fw.blocked(x - ox, y, 0.4)) continue;
-        if (i % 3 === 0) b.box(0.45, 0.3, 0.6, x, 0.15, -y, SHELF_GOODS[i % SHELF_GOODS.length]!, 0, i, 0);
-        else if (i % 3 === 1) b.box(0.7, 0.03, 0.5, x, 0.02, -y, SHELF_GOODS[(i + 2) % SHELF_GOODS.length]!, 0, i, 0);
-        else b.box(0.3, 0.01, 0.22, x, 0.01, -y, '#ece8dc', 0, i, 0);
+        droppedItem(b, i + 5, x, y, i);
       }
     }
     this.level?.geometry.dispose();
@@ -589,7 +680,11 @@ export class Foot3D {
     const driver = this.rig.children[1];
     if (driver) driver.visible = false;
     // Still in the parking at home: the family is on foot, nobody in the seats yet.
-    if (empty) for (const c of this.rig.children.slice(1)) c.visible = false;
+    if (empty) {
+      for (const c of this.rig.children.slice(1)) c.visible = false;
+      // Behind the building: the government staff bay where Colonel Rathod left his SUV.
+      this.rig.add(govtSign());
+    }
     this.rig.rotation.y = ry;
     this.rig.position.set(x, 0, z);
     this.scene.add(this.rig);
