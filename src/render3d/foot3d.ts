@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
-import { car, playerVehicleGeo, weaponGeo } from './props';
-import { Dog, Figure, LOOKS, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose } from './rig';
+import { car, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
+import { Rng } from '../core/rng';
+import { Dog, Figure, LOOKS, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look } from './rig';
 
 const POPUPS = 6;
 const SHELF_GOODS = ['#d8432f', '#f2c230', '#2e6fb7', '#3f9e5a', '#f07a1a', '#8b3fa8', '#e8e4da', '#c8281f', '#4fb0c6'];
@@ -26,6 +27,9 @@ export class Foot3D {
   private readonly rajFig: Figure;
   private readonly arm = new THREE.Group();
   private readonly sheru: Dog;
+  /** Tanvi and Lara, following Raj down through the building. */
+  private readonly followers: Array<{ fig: Figure; x: number; y: number; face: number; phase: number; stride: number; gap: number }> = [];
+  private trail: Array<[number, number]> = [];
   private dogX = 0;
   private dogY = 0;
   private dogFace = 0;
@@ -95,6 +99,12 @@ export class Foot3D {
     this.scene.add(this.raj);
     this.sheru = new Dog(this.mat);
     this.scene.add(this.sheru.root);
+    for (const [look, gap] of [[LOOKS.tanvi, 1.5], [LOOKS.lara, 2.7]] as Array<[Look, number]>) {
+      const fig = new Figure(look, this.mat, this.glowMat);
+      fig.root.visible = false;
+      this.scene.add(fig.root);
+      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap });
+    }
     this.torch = new THREE.SpotLight('#fff1c8', 60, 16, 0.6, 0.55, 1.3);
     this.scene.add(this.torch, this.torch.target);
 
@@ -156,6 +166,7 @@ export class Foot3D {
     const b = new GeoBuilder();
     const g = new GeoBuilder();
     this.genAt = null;
+    this.trail = [];
     if (this.rig) this.rig.visible = false;
     this.dogX = fw.x - 1;
     this.dogY = fw.y - 0.6;
@@ -219,7 +230,7 @@ export class Foot3D {
     this.tubes.length = 0;
     const lights: Array<[number, number, string, number]> =
       layout === 'mall' ? [[-W / 4, 8, '#dfe6ff', 14], [W / 4, 15, '#dfe6ff', 14], [-W / 4, 22, '#dfe6ff', 14], [W / 4, 29, '#dfe6ff', 14]]
-      : layout === 'apartment' ? [[0, 3, '#ffe2b0', 12], [-W / 3, 9, '#dfe6ff', 8], [W / 3, 16, '#dfe6ff', 8], [0, 26, '#dfe6ff', 13]]
+      : layout === 'apartment' ? [[0, 3, '#ffe2b0', 10], [-W / 2 + 3.5, 7.5, '#ffcf8a', 7], [-5, 20, '#dfe6ff', 10], [5, 26, '#dfe6ff', 9], [0, 32, '#ffe2b0', 9]]
       // The flat: the bedside lamp, the TV's cold glow, the kitchen tube, and the hall bulb by the door.
       : layout === 'flat' ? [[0, 2, '#ffcf8a', 7], [-W / 2 + 1.2, 9.5, '#8fb4ff', 9], [W / 2 - 1.5, 9, '#e8f0ff', 6], [0, D - 1.5, '#ffe2b0', 6]]
       // The stairwell: one dim tube per landing, the middle one dying.
@@ -349,27 +360,49 @@ export class Foot3D {
       return;
     }
     if (layout === 'apartment') {
-      const c0 = W / 2 - 3;
-      const c1 = W / 2 + 3;
+      // Lobby in polished stone, the office in wood, then the parking's bare concrete with painted bays.
       for (let x = 0; x < W; x += 1) for (let y = 0; y < D; y += 1) {
-        const room = y >= 5 && y < 19 && (x < c0 || x >= c1);
-        const park = y >= 20;
-        const col = park ? ((x + y) % 2 ? '#6c6a66' : '#696762')
-          : room ? (y % 2 ? '#8a6a4a' : '#7f6243')
-          : (x + y) % 2 ? '#c9c4b8' : '#bdb7aa';
+        const office = x < 7 && y >= 5.5 && y < 10;
+        const park = y >= 11;
+        const col = park ? ((x * 3 + y * 5) % 7 < 3 ? '#6c6a66' : '#66645f')
+          : office ? (y % 2 ? '#8a6a4a' : '#7f6243')
+          : (x + y) % 2 ? '#d2ccbf' : '#c6bfb0';
         b.box(1, 0.05, 1, -W / 2 + x + 0.5, -0.025, -(y + 0.5), col);
       }
-      // Parking bay lines.
-      for (let x = 0.6; x < W - 0.5; x += 3.6) for (const y of [21, 26, 32]) b.box(0.08, 0.01, 4.4, -W / 2 + x, 0.006, -(y - 2.2 + (y === 32 ? -0.5 : 2)), '#e8e4d8');
-      b.box(W + 1, 3.4, 0.4, 0, 1.7, -D - 0.2, '#8d8a84');
-      for (const s of [-1, 1]) b.box(0.4, 3.4, D + 1, s * (W / 2 + 0.2), 1.7, -D / 2, '#b8b0a2');
-      // Front: the stairwell, a wall with its door gap.
-      for (const s of [-1, 1]) b.box(W / 2 - 2, 3.4, 0.3, s * (W / 4 + 1), 1.7, 0.15, '#b8b0a2');
-      b.box(4, 0.2, 0.3, 0, 3.3, 0.15, '#b8b0a2');
-      // Letter boxes and the society notice board in the lobby.
-      for (let i = 0; i < 6; i++) b.box(0.35, 0.3, 0.12, -W / 2 + 1.2 + i * 0.4, 1.5, -0.3, i % 2 ? '#3f6aa8' : '#2f5a98');
-      b.box(1.6, 1, 0.06, W / 2 - 2, 1.8, -0.32, '#5a3f2a');
-      g.box(1.2, 0.35, 0.05, 0, 2.4, -0.05, '#3fd07a');
+      // Bay lines, bay numbers (painted blocks), oil stains, a yellow walkway down the middle.
+      for (const sx of [-1, 1]) for (let y = 12; y < D - 4; y += 4.8) {
+        b.box(4.2, 0.01, 0.1, sx * (W / 2 - 2.2), 0.006, -y, '#e8e4d8');
+        b.box(0.5, 0.01, 0.3, sx * (W / 2 - 3.8), 0.007, -y - 0.6, '#f2c230');
+      }
+      for (let i = 0; i < 10; i++) b.box(0.9, 0.01, 0.6, -W / 2 + 2.2 + (i % 2) * (W - 4.4), 0.008, -13 - i * 2.1, '#3a3836', 0, i, 0);
+      for (const sx of [-1, 1]) b.box(0.12, 0.01, D - 13, sx * 2.6, 0.007, -(11 + (D - 13) / 2), '#d8b02a');
+      // Walls round the lobby and the parking, the stairs at the front, the gate at the back.
+      b.box(0.4, 3.4, D + 1, -W / 2 - 0.2, 1.7, -D / 2, '#b8b0a2');
+      b.box(0.4, 3.4, D + 1, W / 2 + 0.2, 1.7, -D / 2, '#b8b0a2');
+      for (const sx of [-1, 1]) b.box(W / 2 - 1.2, 1, 0.3, sx * (W / 4 + 0.6), 0.5, 0.15, '#b8b0a2');
+      b.box(2.4, 0.9, 1.2, 0, 0.45, 0.6, '#9a948a');
+      for (const sx of [-1, 1]) b.box(W / 2 - 2, 2.2, 0.3, sx * (W / 4 + 1), 1.1, -D - 0.15, '#9a948a');
+      // The boom barrier at the gate, down, striped red and white.
+      b.box(0.4, 1.1, 0.4, -2.2, 0.55, -D + 0.2, '#e8e4d8');
+      for (let i = 0; i < 6; i++) b.box(0.66, 0.1, 0.1, -1.6 + i * 0.66, 1.0, -D + 0.2, i % 2 ? '#c8281f' : '#f4f0e6');
+      // Shutter half up between the lobby and the parking.
+      b.box(6, 0.9, 0.12, 0, 2.95, -11, '#8a8e96');
+      for (let i = 0; i < 4; i++) b.box(6, 0.04, 0.14, 0, 2.55 + i * 0.22, -11, '#6a6e76');
+      // Lobby: letter boxes, the society notice board, a potted palm, the office's sign.
+      for (let i = 0; i < 6; i++) b.box(0.35, 0.3, 0.12, W / 2 - 4.4 + i * 0.4, 1.5, -0.3, i % 2 ? '#3f6aa8' : '#2f5a98');
+      b.box(1.6, 1, 0.06, -W / 2 + 9, 1.8, -10.1, '#5a3f2a');
+      for (let i = 0; i < 5; i++) b.box(0.25, 0.32, 0.02, -W / 2 + 8.4 + i * 0.3, 1.8, -10.06, ['#f4f0e6', '#f2c230', '#e8d8b8'][i % 3]!);
+      b.cylinder(0.3, 0.5, W / 2 - 1, 0.25, -8, '#a0522d', 8);
+      b.blob(0.6, W / 2 - 1, 1, -8, '#3f7a3a', 1.4);
+      b.box(1.6, 0.35, 0.05, -W / 2 + 7.03, 2.3, -7.8, '#2f5a98', 0, Math.PI / 2, 0);
+      // The lock box on the office wall.
+      b.box(0.5, 0.6, 0.15, -W / 2 + 5.4, 1.4, -5.6, '#5a5e66');
+      // Tube lights over the parking.
+      for (const y of [14, 20, 26, 32]) {
+        g.box(1.4, 0.06, 0.1, -5, 3.12, -y, '#e8f0ff');
+        g.box(1.4, 0.06, 0.1, 5, 3.12, -y, '#e8f0ff');
+      }
+      g.box(1.2, 0.35, 0.05, 0, 2.4, -D + 0.1, '#3fd07a');
       return;
     }
     if (layout === 'flat') {
@@ -537,7 +570,7 @@ export class Foot3D {
   }
 
   /** Raj's SUV parked at the edge, with the family inside. */
-  private parkedRig(_b: GeoBuilder, x: number, z: number): void {
+  private parkedRig(_b: GeoBuilder, x: number, z: number, ry = Math.PI / 2, empty = false): void {
     if (this.rig) {
       this.scene.remove(this.rig);
       this.rig.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
@@ -551,7 +584,9 @@ export class Foot3D {
     seats.survivors.forEach((s, i) => (s.visible = i < this.survivors));
     const driver = this.rig.children[1];
     if (driver) driver.visible = false;
-    this.rig.rotation.y = Math.PI / 2;
+    // Still in the parking at home: the family is on foot, nobody in the seats yet.
+    if (empty) for (const c of this.rig.children.slice(1)) c.visible = false;
+    this.rig.rotation.y = ry;
     this.rig.position.set(x, 0, z);
     this.scene.add(this.rig);
   }
@@ -683,6 +718,21 @@ export class Foot3D {
         b.box(0.4, 0.5, 0.05, cx + sx * hw * 0.5, 0.7, cz + sz * (hh + 0.55), '#7a5a3e');
       }
       b.cylinder(0.14, 0.02, cx - 0.2, 0.79, cz, '#f4f0e6', 12);
+    } else if (kind === 19) {
+      // Scooters parked in a row by the pillar, leaning on their stands.
+      const rng = new Rng(seed + 3);
+      for (let z = cz - hh + 0.4; z <= cz + hh - 0.3; z += 0.8) twoWheeler(b, rng, cx, z, Math.PI / 2 + (sx > this.world.level.width / 2 ? Math.PI : 0), 0.1);
+    } else if (kind === 20) {
+      // Tanvi's workbench: a vice, a pegboard of tools, an old tyre against it.
+      b.box(hw * 2, 0.9, hh * 2, cx, 0.45, cz, '#6a5a44');
+      b.box(hw * 2 + 0.05, 0.06, hh * 2 + 0.05, cx, 0.92, cz, '#3a3028');
+      b.box(0.05, 1.2, hh * 2, cx + hw, 1.6, cz, '#8a7a5a');
+      for (let i = 0; i < 6; i++) b.box(0.04, 0.3, 0.06, cx + hw - 0.04, 1.4 + (i % 2) * 0.4, cz - hh + 0.4 + i * 0.4, ['#c8281f', '#9aa2aa', '#f2c230'][i % 3]!);
+      b.box(0.2, 0.18, 0.2, cx, 1.04, cz - hh + 0.4, '#3a3c42');
+      b.add(new THREE.TorusGeometry(0.32, 0.12, 6, 12), '#1a1a1c', cx - hw - 0.15, 0.4, cz + hh - 0.4, 0, Math.PI / 2, 0.2);
+    } else if (kind === 21) {
+      // Raj's SUV, nose to the gate, waiting.
+      this.parkedRig(b, cx, cz, 0, true);
     } else if (kind === 9) {
       // Kiosk: shop with a shutter half down and a lit fridge inside.
       b.box(hw * 2, 3, hh * 2, cx, 1.5, cz, '#e6e2da');
@@ -782,6 +832,7 @@ export class Foot3D {
     } else this.arm.rotation.set(0.75 + Math.sin(this.time * 2) * 0.04 + Math.sin(this.walkPhase) * 0.1 * this.stride, 0.25, 0);
     this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     this.drawSheru(dt);
+    this.drawFamily(dt);
 
     // Torch follows Raj's facing.
     const fx = Math.cos(fw.facing);
@@ -898,6 +949,61 @@ export class Foot3D {
     this.gl.render(this.scene, c);
     this.gl.toneMappingExposure = exposure;
     this.updatePopups(dt);
+  }
+
+  /** In the building, Tanvi and Lara walk Raj's path a few steps behind him. */
+  private drawFamily(dt: number): void {
+    const fw = this.world;
+    const on = fw.level.layout === 'stairwell' || fw.level.layout === 'apartment';
+    if (!on) {
+      for (const f of this.followers) f.fig.root.visible = false;
+      this.trail = [];
+      return;
+    }
+    const last = this.trail[this.trail.length - 1];
+    if (!last || Math.hypot(fw.x - last[0], fw.y - last[1]) > 0.2) {
+      if (!last) {
+        // A new level: they start on the stairs behind Raj.
+        for (const f of this.followers) {
+          f.x = fw.x;
+          f.y = fw.y - f.gap * (fw.level.exitBack ? 0.4 : -0.4);
+          this.trail.push([f.x, f.y]);
+        }
+      }
+      this.trail.push([fw.x, fw.y]);
+      if (this.trail.length > 80) this.trail.shift();
+    }
+    const ox = -fw.level.width / 2;
+    for (const f of this.followers) {
+      // The trail point about `gap` metres back from Raj.
+      let d = 0;
+      let tx = fw.x;
+      let ty = fw.y;
+      for (let i = this.trail.length - 1; i > 0; i--) {
+        const [ax, ay] = this.trail[i]!;
+        const [bx, by] = this.trail[i - 1]!;
+        d += Math.hypot(ax - bx, ay - by);
+        tx = bx;
+        ty = by;
+        if (d >= f.gap) break;
+      }
+      const dx = tx - f.x;
+      const dy = ty - f.y;
+      const dist = Math.hypot(dx, dy);
+      const moving = dist > 0.15;
+      if (moving) {
+        const sp = Math.min(dist, 4.8 * dt * Math.min(1.6, 0.6 + dist));
+        f.x += (dx / dist) * sp;
+        f.y += (dy / dist) * sp;
+        f.face = Math.atan2(dy, dx);
+      }
+      f.stride += ((moving ? 1 : 0) - f.stride) * Math.min(1, dt * 8);
+      f.phase += dt * 9 * (0.3 + f.stride * 0.7);
+      f.fig.root.visible = true;
+      f.fig.root.position.set(ox + f.x, 0, -f.y);
+      f.fig.root.rotation.y = Math.atan2(Math.cos(f.face), -Math.sin(f.face));
+      f.fig.pose({ phase: f.phase, stride: f.stride, time: this.time + f.gap, lean: 0.08 });
+    }
   }
 
   /** Sheru trots after Raj, keeps out of walls, and barks when a runner comes close. */

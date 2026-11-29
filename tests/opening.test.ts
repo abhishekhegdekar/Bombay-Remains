@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { campaignNodes, FLAT, PROLOGUE_INSERTED, STAIRWELL } from '../src/data/campaign';
+import { APARTMENT, campaignNodes, FLAT, PROLOGUE_INSERTED, STAIRWELL } from '../src/data/campaign';
 import { FootWorld } from '../src/systems/foot';
 import { parseSave, PROLOGUE_SHIFT } from '../src/storage/save';
 
@@ -45,6 +45,23 @@ describe('Story opening', () => {
     for (const z of w.zombies) z.active = false;
     walkTo(w, STAIRWELL.width / 2, STAIRWELL.depth - 0.5, 20);
     expect(w.escaped).toBe(true);
+  });
+
+  it('the parking: the alarm brings more only once the keys and toolbox are found, and the way out is at the back', () => {
+    expect(APARTMENT.exitBack).toBe(true);
+    const w = new FootWorld(5, APARTMENT);
+    expect(w.y).toBeLessThan(3);
+    const active = (): number => w.zombies.filter((z) => z.active).length;
+    const before = active();
+    // Stand still with the zombies cleared out of reach: nothing new comes in yet.
+    for (const z of w.zombies) z.active = false;
+    for (let i = 0; i < 600; i++) w.update(1 / 60, 0, 0, false);
+    expect(active()).toBe(0);
+    expect(before).toBeGreaterThan(0);
+    // Once the goal is met, the car alarm calls them in from the far end.
+    w.found = APARTMENT.goal;
+    for (let i = 0; i < 600 && w.alive; i++) w.update(1 / 60, 0, 0, false);
+    expect(active()).toBeGreaterThan(0);
   });
 
   it('moves a v6 story along so it stays at the same place', () => {

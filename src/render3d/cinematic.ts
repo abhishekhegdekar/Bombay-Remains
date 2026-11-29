@@ -10,11 +10,12 @@ import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose,
  * Short 3D scenes that open and close the Story, drawn with the game's own renderer:
  * - opening: the camera drops out of the night sky onto Raj's building as every phone lights up.
  * - announce: the courtyard wakes up: the watchman on his megaphone, neighbours on every balcony.
+ * - escape: the SUV starts in the dark parking, headlights on, and smashes out through the barrier.
  * - arrival: the SUV reaches the dark camp, the crowd pressed against the fence.
  * - gates: the floodlights burst on, the gate opens, and everyone walks in.
  * Each has a few captions; the caller shows them and offers Skip.
  */
-export type CineKind = 'opening' | 'announce' | 'arrival' | 'gates';
+export type CineKind = 'opening' | 'announce' | 'escape' | 'arrival' | 'gates';
 
 export interface Caption {
   from: number;
@@ -56,6 +57,9 @@ export class Cinematic {
   private family: Figure[] = [];
   private neighbours: Array<{ fig: Figure; phase: number }> = [];
   private watchman: Figure | null = null;
+  private heads: THREE.SpotLight[] = [];
+  private lenses: THREE.Mesh[] = [];
+  private boom: THREE.Object3D | null = null;
   private crowd: Walker[] = [];
   private everyone = false;
   private sky = new THREE.Color();
@@ -98,6 +102,9 @@ export class Cinematic {
     this.family = [];
     this.neighbours = [];
     this.watchman = null;
+    this.heads = [];
+    this.lenses = [];
+    this.boom = null;
     this.scene.background = this.sky.copy(this.night);
     this.scene.fog = new THREE.Fog(this.night, 40, 220);
     this.scene.add(new THREE.HemisphereLight('#7f8fc0', '#2a2622', 0.9));
@@ -106,6 +113,7 @@ export class Cinematic {
     this.scene.add(moon);
     if (kind === 'opening') this.buildOpening();
     else if (kind === 'announce') this.buildAnnounce();
+    else if (kind === 'escape') this.buildEscape(opts.paint);
     else this.buildCamp(kind, opts);
   }
 
@@ -314,6 +322,7 @@ export class Cinematic {
     const t = this.t;
     if (this.kind === 'opening') this.stepOpening(t);
     else if (this.kind === 'announce') this.stepAnnounce(t);
+    else if (this.kind === 'escape') this.stepEscape(t);
     else this.stepCamp(t, dt);
     // Walkers: shuffle (the infected) or walk (the family).
     for (const w of this.walkers) {
@@ -462,6 +471,123 @@ export class Cinematic {
       const p = new THREE.PointLight('#ffb36b', 16, 14, 1.6);
       p.position.set(x, 4, z2);
       this.scene.add(p);
+    }
+  }
+
+  /** The stilt parking at night: the SUV starts, its headlights find the infected, and it breaks out through the barrier. */
+  private buildEscape(paint: string | undefined): void {
+    this.len = 11;
+    this.captions = [
+      { from: 0.3, to: 2.6, text: 'Tanvi turns the key. The old SUV coughs once…' },
+      { from: 2.8, to: 6.0, text: '…then roars. The headlights flood the parking.' },
+      { from: 6.2, to: 10.8, text: 'Raj puts his foot down. The barrier doesn’t stand a chance.' },
+    ];
+    const b = new GeoBuilder();
+    // Concrete floor, bay lines, pillars, parked cars, the low ceiling and the gate at the end.
+    b.box(40, 0.05, 90, 0, -0.03, -20, '#5e5c58');
+    for (let z = 10; z > -30; z -= 5) for (const x of [-6, 6]) b.box(0.1, 0.01, 4, x, 0.01, z, '#e8e4d8');
+    for (const z of [6, -4, -14]) for (const x of [-4.5, 4.5]) {
+      b.box(0.8, 3.2, 0.8, x, 1.6, z, '#8a8e96');
+      b.box(0.82, 0.5, 0.82, x, 0.25, z, '#f2c230');
+    }
+    for (const [x, z, col] of [[-7.5, 8, '#c0392b'], [-7.5, -2, '#e8e4d8'], [7.5, -9, '#2c6fb0'], [7.5, 3, '#3d3f44']] as Array<[number, number, string]>) car(b, x, z, col, 1, false, 4.2);
+    const rng = new Rng(31);
+    for (let i = 0; i < 4; i++) twoWheeler(b, rng, -3.4, -8 + i * 0.8, Math.PI / 2, 0.1);
+    b.box(40, 0.3, 60, 0, 3.4, -10, '#4a4a48');
+    for (const sx of [-1, 1]) b.box(8, 2.4, 0.3, sx * 6, 1.2, -24, '#9a948a');
+    b.box(0.4, 1.1, 0.4, -2.2, 0.55, -24, '#e8e4d8');
+    // The street beyond the gate, lit by a lamp.
+    b.box(40, 0.04, 20, 0, -0.02, -36, '#2e2f33');
+    this.add(b);
+    const glow = new GeoBuilder();
+    for (const z of [8, -2, -12]) glow.box(1.4, 0.06, 0.12, 0, 3.24, z, '#e8f0ff');
+    this.add(glow, true);
+    // The boom: pivots at its post.
+    const boom = new THREE.Group();
+    const bb = new GeoBuilder();
+    for (let i = 0; i < 6; i++) bb.box(0.66, 0.1, 0.1, 0.33 + i * 0.66, 0, 0, i % 2 ? '#c8281f' : '#f4f0e6');
+    boom.add(new THREE.Mesh(bb.build(), this.mat));
+    boom.position.set(-2.2, 1.0, -24);
+    this.scene.add(boom);
+    this.boom = boom;
+    // The SUV, family inside (Sheru is not with them yet).
+    const suv = new THREE.Group();
+    suv.add(new THREE.Mesh(playerVehicleGeo('rig', paint), this.mat));
+    seatFamily(suv, this.mat);
+    suv.children[suv.children.length - 1]!.visible = false;
+    for (const sx of [-0.62, 0.62]) {
+      const head = new THREE.SpotLight('#fff1c8', 0, 40, 0.42, 0.45, 1.2);
+      head.position.set(sx, 0.9, -2.3);
+      head.target.position.set(sx * 2, 0, -18);
+      suv.add(head, head.target);
+      this.heads.push(head);
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.04), new THREE.MeshBasicMaterial({ color: '#2a2a2e' }));
+      lens.position.set(sx, 0.85, -2.32);
+      suv.add(lens);
+      this.lenses.push(lens);
+    }
+    suv.position.set(0, 0, 10);
+    this.scene.add(suv);
+    this.suv = suv;
+    // The infected, caught in the light between the SUV and the gate.
+    for (const [x, z, k, v] of [[-1.6, -6, 'walker', 2], [1.4, -10, 'runner', 4], [-0.4, -16, 'walker', 6]] as Array<[number, number, ZombieKind, number]>) {
+      const fig = new Figure(zombieLook(k, v), this.mat, this.glowMat);
+      this.scene.add(fig.root);
+      this.walkers.push({ fig, dog: null, kind: k, x, z, vx: -x * 0.05, vz: 0.6, phase: v, delay: 0 });
+    }
+    // Dim tubes, flickering.
+    for (const z of [8, -2, -12]) {
+      const p = new THREE.PointLight('#dfe6ff', 6, 12, 1.6);
+      p.position.set(0, 3, z);
+      this.scene.add(p);
+      this.sirens.push(p);
+    }
+    // A work lamp by the bay, so the SUV reads before its headlights come on.
+    const fill = new THREE.PointLight('#ffd9a0', 14, 10, 1.4);
+    fill.position.set(2.6, 2.6, 6.2);
+    this.scene.add(fill);
+    const lamp = new THREE.PointLight('#ffb36b', 20, 20, 1.6);
+    lamp.position.set(4, 5, -34);
+    this.scene.add(lamp);
+  }
+
+  private stepEscape(t: number): void {
+    const c = this.camera;
+    const suv = this.suv!;
+    // Engine catches at 1.6 s: the headlights snap on.
+    const on = t > 1.6;
+    for (const h of this.heads) h.intensity = on ? 260 : 0;
+    for (const l of this.lenses) (l.material as THREE.MeshBasicMaterial).color.set(on ? '#fff6d8' : '#2a2a2e');
+    // A shudder on the start, then it rolls out and speeds up toward the gate.
+    const go = Math.max(0, t - 3.2);
+    suv.position.z = 10 - go * go * 0.9;
+    suv.position.y = t > 1.4 && t < 2.6 ? Math.sin(t * 60) * 0.02 : 0;
+    // The infected the SUV reaches are thrown aside.
+    for (const w of this.walkers) {
+      if (!w.fig) continue;
+      if (suv.position.z - 2.4 < w.z && w.vz > 0) {
+        w.vx = w.x < 0 ? -6 : 6;
+        w.vz = -3;
+        w.fig.root.rotation.z = w.x < 0 ? 1.2 : -1.2;
+      }
+    }
+    // The barrier: up it goes when the bumper reaches it.
+    if (this.boom && suv.position.z - 2.4 < -24) this.boom.rotation.z = Math.min(1.6, this.boom.rotation.z + 0.12);
+    this.sirens.forEach((p, i) => (p.intensity = i === 1 && Math.sin(t * 23) > 0.4 ? 1 : 6));
+    if (t < 3.2) {
+      // Low, at the front bumper, looking up at the windscreen.
+      c.position.set(1.6, 0.7, 4.6);
+      c.lookAt(0, 1.3, 10);
+    } else if (t < 7.5) {
+      // Ahead of it, backing away as it comes.
+      const k = ease((t - 3.2) / 4.3);
+      c.position.set(lerp(1.6, 3.5, k), lerp(0.9, 1.6, k), suv.position.z - lerp(6, 9, k));
+      c.lookAt(suv.position.x, 1, suv.position.z);
+    } else {
+      // Out at the gate, the SUV bursting through toward the street.
+      // Out on the street beside the gate, looking back in at the boom as the SUV comes through.
+      c.position.set(4.6, 1.3, -31.5);
+      c.lookAt(-0.6, 1.1, Math.min(-18, Math.max(-36, suv.position.z + 3)));
     }
   }
 

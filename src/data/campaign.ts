@@ -63,7 +63,7 @@ export interface SceneNode extends NodeBase {
   kind: 'scene';
   scene: Scene;
   /** A 3D cut scene that plays before the comic scene. */
-  cine?: 'opening' | 'announce' | 'arrival';
+  cine?: 'opening' | 'announce' | 'escape' | 'arrival';
 }
 export interface FootNode extends NodeBase {
   kind: 'foot';
@@ -96,6 +96,8 @@ export interface Camp {
 const MUMBAI: Place = [72.87, 19.04];
 
 // On-foot levels.
+/** Tanvi's bay in the parking, on the right at the back. */
+const W_BAY = 19.6;
 /** Raj's flat: phone, torch and Lara's inhaler, then Desai aunty comes through the door. */
 export const FLAT: FootLevel = {
   layout: 'flat', width: 12, depth: 18, goal: 3, supplies: ['phone', 'inhaler', 'torch'], zombies: {}, crates: 3,
@@ -107,8 +109,12 @@ export const STAIRWELL: FootLevel = {
   layout: 'stairwell', width: 9, depth: 34, goal: 0, supplies: [], zombies: { walker: 3, runner: 1 }, crates: 4,
   start: [4.5, 1.6], exitBack: true,
 };
+/** The lobby, the society office and the stilt parking. Once the toolbox is out, a car alarm brings them in. */
 export const APARTMENT: FootLevel = {
-  layout: 'apartment', width: 22, depth: 32, goal: 2, supplies: ['keys', 'tools'], zombies: { walker: 7, runner: 1 }, crates: 6,
+  layout: 'apartment', width: 22, depth: 34, goal: 2, supplies: ['keys', 'tools'], zombies: { walker: 6, runner: 1 }, crates: 6,
+  supplySpots: [[5.4, 6.4], [W_BAY, 27.2]],
+  start: [11, 1.6], exitBack: true,
+  waves: { every: 2.4, cap: 6, pool: 8, afterGoal: true },
 };
 export const PUMP: FootLevel = {
   layout: 'pump', width: 26, depth: 30, goal: 3, supplies: ['fuel', 'fuel', 'fuel', 'fuel'], zombies: { walker: 8, runner: 3 }, crates: 8,
@@ -182,15 +188,14 @@ const PROLOGUE: CampaignNode[] = [
   },
   {
     kind: 'foot', place: 'Sion, Mumbai', at: MUMBAI, level: APARTMENT,
-    goal: 'Find the SUV keys and Tanvi’s toolbox, then get back to the stairs.',
+    goal: 'The SUV keys are in the society office, Tanvi’s toolbox in her parking bay. Then get to the SUV.',
   },
   {
-    kind: 'scene', place: 'Sion, Mumbai', at: MUMBAI,
+    kind: 'scene', place: 'Sion, Mumbai', at: MUMBAI, cine: 'escape',
     scene: {
       bg: 'garage',
       lines: [
-        { who: 'tanvi', text: 'Keys. Toolbox. Good. Lara, in the back seat. Belt on.' },
-        { who: 'narrator', text: 'The old SUV coughs once, then roars. Tanvi has kept it running for ten years.' },
+        { who: 'tanvi', text: 'Keys. Toolbox. Lara, belt on. Ten years I have kept this engine running for a night like this.' },
         { who: 'kavita', text: '…this is Major Kavita, Sahyadri Command, on all frequencies. Mumbai cannot be held. Get out of the city.' },
         { who: 'kavita', text: 'Three survivor camps are holding. Choose one and drive. The camp gates close in 72 hours.' },
         { who: 'raj', text: 'Seventy-two hours. Tanvi, where do we go?' },
