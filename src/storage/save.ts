@@ -19,7 +19,21 @@ export interface Settings {
   blood: boolean;
   /** Steer by tilting the phone. Off by default. */
   tilt: boolean;
+  /** Menu and HUD text size. */
+  textSize: TextSize;
+  /** Colours that read for red-green colour blindness. */
+  colourBlind: boolean;
+  /** Short captions for important sounds. */
+  captions: boolean;
+  /** Less camera shake. */
+  reduceShake: boolean;
+  lang: Lang;
+  /** The game already dropped to Low graphics once because frames were slow. */
+  autoLow: boolean;
 }
+
+export type TextSize = 'm' | 'l' | 'xl';
+export type Lang = 'en' | 'hi';
 
 export interface SaveData {
   v: typeof SAVE_VERSION;
@@ -114,7 +128,10 @@ export function defaultSave(): SaveData {
     coins: 0,
     points: 0,
     scrap: 0,
-    settings: { vibration: true, graphics: 'high', musicVol: 0.7, sfxVol: 0.9, blood: false, tilt: false },
+    settings: {
+      vibration: true, graphics: 'high', musicVol: 0.7, sfxVol: 0.9, blood: false, tilt: false,
+      textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false,
+    },
     ownedMaps: ['mumbai'],
     selectedMap: 'mumbai',
     ownedVehicles: ['auto'],
@@ -139,6 +156,37 @@ const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x)
 const vol = (x: unknown, fallback: number): number =>
   typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : fallback;
 const int = (x: unknown): number => Math.floor(num(x));
+
+/** Key of the backup copy: the last save that was at least a minute older than the current one. */
+const BACKUP_KEY = 'pothole-dash.save.backup';
+
+/** True when `raw` is a save this version can read (current or migratable), not junk. */
+export function isSave(raw: string | null): boolean {
+  if (!raw) return false;
+  try {
+    const d = JSON.parse(raw) as Record<string, unknown>;
+    return typeof d === 'object' && d !== null && typeof d.v === 'number' && d.v >= 1 && d.v <= SAVE_VERSION;
+  } catch {
+    return false;
+  }
+}
+
+/** The save as a file's text, with a header line so people can tell what it is. */
+export function exportSave(data: SaveData): string {
+  return JSON.stringify({ game: 'pothole-dash', exported: new Date().toISOString(), save: data });
+}
+
+/** Reads an exported save (or a bare save). Returns null if it is not one. */
+export function importSave(text: string): SaveData | null {
+  try {
+    const o = JSON.parse(text) as Record<string, unknown>;
+    const inner = o && typeof o === 'object' && o.game === 'pothole-dash' ? o.save : o;
+    const raw = JSON.stringify(inner);
+    return isSave(raw) ? parseSave(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function parseSave(raw: string | null): SaveData {
   if (!raw) return defaultSave();
@@ -211,6 +259,12 @@ export function parseSave(raw: string | null): SaveData {
       sfxVol: vol(s.sfxVol, 0.9),
       blood: s.blood === true,
       tilt: s.tilt === true,
+      textSize: s.textSize === 'l' || s.textSize === 'xl' ? s.textSize : 'm',
+      colourBlind: s.colourBlind === true,
+      captions: s.captions === true,
+      reduceShake: s.reduceShake === true,
+      lang: s.lang === 'hi' ? 'hi' : 'en',
+      autoLow: s.autoLow === true,
     },
     ownedMaps,
     selectedMap: typeof d.selectedMap === 'string' && ownedMaps.includes(d.selectedMap) ? d.selectedMap : def.selectedMap,
@@ -308,18 +362,38 @@ export class SaveStore {
     }
   }
 
+  /** True when the last load had to fall back to the backup copy. */
+  restored = false;
+  private backupAt = 0;
+
   load(): SaveData {
     let raw: string | null = this.memory;
+    let backup: string | null = null;
     try {
-      if (this.storage) raw = this.storage.getItem(KEY) ?? this.memory;
+      if (this.storage) {
+        raw = this.storage.getItem(KEY) ?? this.memory;
+        backup = this.storage.getItem(BACKUP_KEY);
+      }
     } catch {
       /* use memory */
     }
-    return parseSave(raw);
+    // A damaged save (cut off mid-write, edited by hand) falls back to the backup.
+    this.restored = !!raw && !isSave(raw) && isSave(backup);
+    return parseSave(this.restored ? backup : raw);
   }
 
-  save(data: SaveData): void {
+  save(data: SaveData, now = Date.now()): void {
     const raw = JSON.stringify(data);
+    try {
+      // Keep the previous good save as a backup, refreshed at most once a minute.
+      if (this.storage && now - this.backupAt > 60_000) {
+        const prev = this.storage.getItem(KEY);
+        if (isSave(prev)) this.storage.setItem(BACKUP_KEY, prev!);
+        this.backupAt = now;
+      }
+    } catch {
+      /* no backup this time */
+    }
     this.memory = raw;
     try {
       this.storage?.setItem(KEY, raw);

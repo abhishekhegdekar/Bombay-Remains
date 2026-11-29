@@ -156,6 +156,8 @@ export class Renderer3D implements GameRenderer {
   private camRoll = 0;
   private time = 0;
   private shake = 0;
+  /** 1 normal; lower with the Less camera shake setting. */
+  shakeScale = 1;
   private crashDir = 1;
   private puff = 0;
   private smoke = 0;
@@ -760,7 +762,7 @@ export class Renderer3D implements GameRenderer {
   }
 
   addShake(amount: number): void {
-    this.shake = Math.max(this.shake, amount);
+    this.shake = Math.max(this.shake, amount * this.shakeScale);
   }
 
   burst(x: number, y: number): void {

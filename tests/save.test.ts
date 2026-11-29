@@ -28,7 +28,7 @@ const sample = (): SaveData => ({
   coins: 120,
   points: 4500,
   scrap: 7,
-  settings: { vibration: false, graphics: 'low', musicVol: 0.25, sfxVol: 1, blood: true, tilt: false },
+  settings: { vibration: false, graphics: 'low', musicVol: 0.25, sfxVol: 1, blood: true, tilt: false, textSize: 'l', colourBlind: true, captions: true, reduceShake: true, lang: 'hi', autoLow: false },
   ownedMaps: ['mumbai', 'bangalore'],
   selectedMap: 'bangalore',
   bestByMap: { mumbai: 990, bangalore: 40 },

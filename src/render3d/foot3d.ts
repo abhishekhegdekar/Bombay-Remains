@@ -65,6 +65,8 @@ export class Foot3D {
   private h = 1;
   private time = 0;
   private shake = 0;
+  /** 1 normal; lower with the Less camera shake setting. */
+  shakeScale = 1;
   private hurtFlash = 0;
   private builtFor: FootWorld | null = null;
   private layoutKey = '';
@@ -766,7 +768,7 @@ export class Foot3D {
   private genAt: [number, number] | null = null;
 
   addShake(a: number): void {
-    this.shake = Math.max(this.shake, a);
+    this.shake = Math.max(this.shake, a * this.shakeScale);
   }
 
   hurt(): void {

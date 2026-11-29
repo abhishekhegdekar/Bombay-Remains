@@ -75,6 +75,15 @@
         <div class="comms-body"><strong id="commsWho"></strong><span id="commsText"></span></div>
       </div>
       <div id="lightning" class="lightning" aria-hidden="true"></div>
+      <div id="captions" class="captions" aria-live="polite" hidden></div>
+      <div id="loading" class="loading-card" role="status">
+        <div class="lc-inner">
+          <p class="lc-title">Pothole<br />Dash</p>
+          <p class="lc-status">Loading the streets…</p>
+          <p id="loadingTip" class="lc-tip"></p>
+          <div class="lc-bar" aria-hidden="true"><i></i></div>
+        </div>
+      </div>
 
       <section id="menu" class="menu">
         <div class="menu-top">
@@ -106,7 +115,7 @@
             </button>
             <button id="btnSettings" class="menu-item" type="button">
               <span class="mi-name">Settings</span>
-              <span class="mi-sub">Sound, vibration, tilt, graphics</span>
+              <span class="mi-sub">Sound, text size, language, saves</span>
             </button>
             <div class="menu-row">
               <button id="btnMissions" class="menu-mini" type="button">Missions<span id="missionsDot" class="mini-dot" hidden></span></button>
@@ -146,6 +155,33 @@
               <button id="btnGfxLow" type="button" aria-pressed="false">Low</button>
             </div>
           </div>
+          <div class="setting">
+            <span>Text size</span>
+            <div class="seg" role="group" aria-label="Text size">
+              <button id="btnTextM" type="button" aria-pressed="true">A</button>
+              <button id="btnTextL" type="button" aria-pressed="false" class="seg-l">A</button>
+              <button id="btnTextXL" type="button" aria-pressed="false" class="seg-xl">A</button>
+            </div>
+          </div>
+          <div class="setting">
+            <span>Colour-blind colours</span>
+            <button id="btnCb" class="toggle" type="button" aria-pressed="false">Off</button>
+          </div>
+          <div class="setting">
+            <span>Sound captions</span>
+            <button id="btnCaptions" class="toggle" type="button" aria-pressed="false">Off</button>
+          </div>
+          <div class="setting">
+            <span>Less camera shake</span>
+            <button id="btnShake" class="toggle" type="button" aria-pressed="false">Off</button>
+          </div>
+          <div class="setting">
+            <span>Language</span>
+            <div class="seg" role="group" aria-label="Language">
+              <button id="btnLangEn" type="button" aria-pressed="true" lang="en">English</button>
+              <button id="btnLangHi" type="button" aria-pressed="false" lang="hi">हिन्दी</button>
+            </div>
+          </div>
           <label class="setting">
             <span>Music</span>
             <input id="volMusic" class="slider" type="range" min="0" max="100" step="5" value="70" />
@@ -154,6 +190,16 @@
             <span>Effects</span>
             <input id="volSfx" class="slider" type="range" min="0" max="100" step="5" value="90" />
           </label>
+          <div class="setting">
+            <span>Your save</span>
+            <div class="seg" role="group" aria-label="Your save">
+              <button id="btnExport" type="button" aria-pressed="false">Export</button>
+              <button id="btnImport" type="button" aria-pressed="false">Import</button>
+            </div>
+            <input id="importFile" type="file" accept="application/json,.json" hidden />
+          </div>
+          <p id="saveNote" class="setting-note save-note" aria-live="polite" hidden></p>
+          <p class="privacy-note">Saves stay on this device. No account, no ads, no tracking. <a href="./privacy.html" target="_blank" rel="noopener">Privacy</a></p>
           <p class="menu-controls settings-controls">Swipe or tap to steer · hold Boost or Brake · ← → steer, ↑ ↓ boost and brake · Esc pauses</p>
           <button id="btnSettingsDone" class="btn" type="button">Done</button>
           <button id="btnResetAll" class="link-btn danger" type="button">Reset all progress</button>

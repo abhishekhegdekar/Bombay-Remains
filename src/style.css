@@ -525,3 +525,43 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .hud-powers { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .power-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px; border-radius: 999px; font: 800 12px/1.2 var(--display); color: var(--ink); background: var(--c, #ffc21a); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
 .power-chip i { width: 8px; height: 8px; border-radius: 50%; background: rgba(21, 22, 26, 0.6); }
+
+/* Accessibility: text size (menus, cards and HUD scale together). */
+body.text-l .card, body.text-l .menu-panel, body.text-l .hud, body.text-l .banner, body.text-l .city-card, body.text-l .comms, body.text-l .captions { zoom: 1.15; }
+body.text-xl .card, body.text-xl .menu-panel, body.text-xl .hud, body.text-xl .banner, body.text-xl .city-card, body.text-xl .comms, body.text-xl .captions { zoom: 1.3; }
+.seg .seg-l { font-size: 1.15em; }
+.seg .seg-xl { font-size: 1.35em; }
+
+/* Colour-blind colours: warnings go orange and good news goes blue, so they never hinge on red against green. */
+body.cb { --signal: #ff8a1a; --leaf: #2a7ae0; }
+body.cb .hud-hp .fuel-bar i { background: #3aa0ff; }
+body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { background: #ff8a1a; }
+
+/* Sound captions, bottom left, above the pedals. */
+.captions {
+  position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 110px);
+  max-width: min(320px, calc(100% - 32px)); pointer-events: none; display: flex; flex-direction: column; gap: 4px; align-items: flex-start;
+}
+.captions span {
+  font-size: 13px; font-weight: 700; color: var(--chalk); background: rgba(21, 22, 26, 0.78); border-radius: 8px; padding: 4px 10px;
+  animation: capfade 2.4s ease-in forwards;
+}
+@keyframes capfade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+.save-note { margin: 0 0 6px; font-size: 13px; }
+.privacy-note { margin: 4px 0 8px; font-size: 12px; color: var(--muted); text-align: center; }
+
+/* Loading card while the first street is built. */
+.loading-card {
+  position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px;
+  background: radial-gradient(circle at 50% 40%, #26272d, var(--ink) 70%); transition: opacity 0.35s;
+}
+.loading-card.is-done { opacity: 0; pointer-events: none; }
+.lc-inner { width: min(360px, 100%); text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.lc-title { margin: 0; font-family: var(--display); font-weight: 900; font-size: 46px; line-height: 0.95; color: var(--saffron); }
+.lc-status { margin: 6px 0 0; font-weight: 700; }
+.lc-tip { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.4; min-height: 2.8em; }
+.lc-bar { width: 70%; height: 6px; border-radius: 999px; background: rgba(247, 242, 231, 0.12); overflow: hidden; }
+.lc-bar i { display: block; height: 100%; width: 40%; background: var(--saffron); border-radius: inherit; animation: lcbar 1.1s ease-in-out infinite; }
+@keyframes lcbar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.privacy-note a { color: var(--saffron); }
