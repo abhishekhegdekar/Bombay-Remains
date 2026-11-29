@@ -302,7 +302,8 @@ export class Cinematic {
       const n = opts.everyone ? Math.max(0, opts.crew) : 0;
       for (let i = 0; i < n; i++) looks.push(LOOKS[SURVIVOR_LOOKS[i % SURVIVOR_LOOKS.length]!]);
       looks.forEach((look, i) => {
-        const fig = new Figure({ ...look, rightArm: true }, this.mat);
+        // They walk in after six chapters on the road.
+        const fig = new Figure({ ...look, rightArm: true, wear: i < 3 ? 1 : 0.6 }, this.mat);
         fig.root.position.set(-1.5 + (i % 3) * 1.2, 0, gz + 9 + Math.floor(i / 3) * 1.5);
         fig.root.visible = false;
         this.scene.add(fig.root);

@@ -3,7 +3,7 @@ import { ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
 import { car, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
 import { Rng } from '../core/rng';
-import { Dog, Figure, LOOKS, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look } from './rig';
+import { Dog, Figure, LOOKS, wornLook, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look } from './rig';
 
 const POPUPS = 6;
 const SHELF_GOODS = ['#d8432f', '#f2c230', '#2e6fb7', '#3f9e5a', '#f07a1a', '#8b3fa8', '#e8e4da', '#c8281f', '#4fb0c6'];
@@ -24,7 +24,9 @@ export class Foot3D {
   private level: THREE.Mesh | null = null;
   private glow: THREE.Mesh | null = null;
   private readonly raj = new THREE.Group();
-  private readonly rajFig: Figure;
+  private rajFig: Figure;
+  /** How worn the family's clothes are (by chapter). */
+  private wear = 0;
   private readonly arm = new THREE.Group();
   private readonly sheru: Dog;
   /** Tanvi and Lara, following Raj down through the building. */
@@ -820,6 +822,8 @@ export class Foot3D {
     if (fw.dodgeT > 0 && fw.alive) {
       this.rajFig.legL.rotation.x = -0.6;
       this.rajFig.legR.rotation.x = 0.3;
+      this.rajFig.shinL.rotation.x = 1.1;
+      this.rajFig.shinR.rotation.x = 0.6;
     }
     const k = fw.swingK;
     // Idle: weapon held low and forward. Swing: raised over the shoulder, then swept across,
@@ -952,6 +956,28 @@ export class Foot3D {
   }
 
   /** In the building, Tanvi and Lara walk Raj's path a few steps behind him. */
+  /** Dresses Raj, Tanvi and Lara for how far the story has come: 0 at home, 1 at the gates. */
+  setWear(wear: number): void {
+    const w = Math.round(wear * 4) / 4;
+    if (w === this.wear) return;
+    this.wear = w;
+    const old = this.rajFig;
+    old.torso.remove(this.arm);
+    this.raj.remove(old.root);
+    old.dispose();
+    this.rajFig = new Figure(wornLook(LOOKS.raj, w), this.mat, this.glowMat);
+    this.raj.add(this.rajFig.root);
+    this.rajFig.torso.add(this.arm);
+    const looks = [LOOKS.tanvi, LOOKS.lara];
+    this.followers.forEach((f, i) => {
+      this.scene.remove(f.fig.root);
+      f.fig.dispose();
+      f.fig = new Figure(wornLook(looks[i]!, w), this.mat, this.glowMat);
+      f.fig.root.visible = false;
+      this.scene.add(f.fig.root);
+    });
+  }
+
   private drawFamily(dt: number): void {
     const fw = this.world;
     const on = fw.level.layout === 'stairwell' || fw.level.layout === 'apartment';
