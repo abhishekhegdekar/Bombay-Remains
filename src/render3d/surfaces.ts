@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+import generic from '../assets/tex/generic.webp?url';
+import asphalt from '../assets/tex/asphalt.webp?url';
+import concrete from '../assets/tex/concrete.webp?url';
+import brick from '../assets/tex/brick.webp?url';
+import sand from '../assets/tex/sand.webp?url';
+import grass from '../assets/tex/grass.webp?url';
+import fabric from '../assets/tex/fabric.webp?url';
+import rock from '../assets/tex/rock.webp?url';
+
+/**
+ * Surface detail for the low-poly world: a texture array of tileable surfaces (made by
+ * tools/bake-textures.mjs), projected from three sides in world space so no model needs texture
+ * coordinates. Each texel packs a normal (R, G) and a colour detail (B) that shades the flat
+ * vertex colour. Vertices pick a surface through a `surf` attribute (see GeoBuilder.surface).
+ *
+ * Loads after the menu shows; until then (and on Low graphics) materials look as they did.
+ */
+export const Surf = { Generic: 0, Asphalt: 1, Concrete: 2, Brick: 3, Sand: 4, Grass: 5, Fabric: 6, Rock: 7 } as const;
+export type Surf = (typeof Surf)[keyof typeof Surf];
+
+const URLS = [generic, asphalt, concrete, brick, sand, grass, fabric, rock];
+/** Metres covered by one tile of each surface. */
+const TILE_M = [5, 3.5, 4, 2.6, 6, 3, 0.45, 7];
+/** How strongly each surface bends the light. */
+const BUMP = [0.45, 0.8, 0.6, 0.85, 0.55, 0.6, 0.35, 0.9];
+
+const GLSL = /* glsl */ `
+uniform highp sampler2DArray uSurfTex;
+uniform float uSurfOn;
+uniform float uSurfFixed;
+uniform float uSurfTile[8];
+uniform float uSurfBump[8];
+varying vec3 vSurfPos;
+varying vec3 vSurfN;
+varying float vSurf;
+`;
+
+/** Shared uniforms: every material that uses surfaces sees the same texture and fade. */
+const uniforms = {
+  uSurfTex: { value: null as THREE.DataArrayTexture | null },
+  uSurfOn: { value: 0 },
+  uSurfTile: { value: TILE_M.map((m) => 1 / m) },
+  uSurfBump: { value: BUMP },
+};
+
+let loading: Promise<void> | null = null;
+
+/** Starts loading the textures once (High graphics only). Fades them in when ready. */
+export function loadSurfaces(gl: THREE.WebGLRenderer): Promise<void> {
+  if (loading) return loading;
+  loading = (async () => {
+    const bitmaps = await Promise.all(
+      URLS.map(async (u) => createImageBitmap(await (await fetch(u)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })),
+    );
+    const size = bitmaps[0]!.width;
+    const data = new Uint8Array(size * size * 4 * bitmaps.length);
+    const canvas = new OffscreenCanvas(size, size);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    bitmaps.forEach((bmp, i) => {
+      ctx.clearRect(0, 0, size, size);
+      ctx.drawImage(bmp, 0, 0, size, size);
+      data.set(ctx.getImageData(0, 0, size, size).data, i * size * size * 4);
+      bmp.close();
+    });
+    const tex = new THREE.DataArrayTexture(data, size, size, bitmaps.length);
+    tex.format = THREE.RGBAFormat;
+    tex.type = THREE.UnsignedByteType;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    tex.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.needsUpdate = true;
+    uniforms.uSurfTex.value = tex;
+    // Fade the detail in over half a second so nothing pops.
+    const t0 = performance.now();
+    const fade = (): void => {
+      uniforms.uSurfOn.value = Math.min(1, (performance.now() - t0) / 500);
+      if (uniforms.uSurfOn.value < 1) requestAnimationFrame(fade);
+    };
+    requestAnimationFrame(fade);
+  })().catch(() => {
+    // Without the textures the game still looks as it did before.
+  });
+  return loading;
+}
+
+/** Turns the detail off (Low graphics) or back on. */
+export function setSurfacesOn(on: boolean): void {
+  if (!on) uniforms.uSurfOn.value = 0;
+  else if (uniforms.uSurfTex.value) uniforms.uSurfOn.value = 1;
+}
+
+/** Adds surface detail to a shader in an onBeforeCompile hook. `fixed` picks one surface for the whole material. */
+export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, fixed = -1, strength = 1): void {
+  Object.assign(shader.uniforms, uniforms);
+  shader.uniforms.uSurfFixed = { value: fixed };
+  shader.uniforms.uSurfStrength = { value: strength };
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float surf;\nvarying vec3 vSurfPos;\nvarying vec3 vSurfN;\nvarying float vSurf;')
+    .replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      vSurfPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vSurfN = normalize(mat3(modelMatrix) * objectNormal);
+      vSurf = surf;`,
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\n${GLSL}\nuniform float uSurfStrength;\nvec3 surfW; vec3 surfDet;`)
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      surfDet = vec3(0.0, 0.0, 0.47);
+      if (uSurfOn > 0.0) {
+        int li = int(uSurfFixed >= 0.0 ? uSurfFixed : floor(vSurf + 0.5));
+        float layer = float(li);
+        float tile = uSurfTile[li];
+        vec3 nW = normalize(vSurfN);
+        surfW = pow(abs(nW), vec3(4.0));
+        surfW /= (surfW.x + surfW.y + surfW.z);
+        vec3 p = vSurfPos * tile;
+        vec4 tx = texture(uSurfTex, vec3(p.zy, layer));
+        vec4 ty = texture(uSurfTex, vec3(p.xz, layer));
+        vec4 tz = texture(uSurfTex, vec3(p.xy, layer));
+        float det = tx.b * surfW.x + ty.b * surfW.y + tz.b * surfW.z;
+        float k = uSurfOn * uSurfStrength;
+        diffuseColor.rgb *= mix(1.0, clamp(det / 0.47, 0.55, 1.45), k);
+        // Whiteout blend of the three normal samples, in world space.
+        float bump = uSurfBump[li] * k;
+        vec2 nx = (tx.rg * 2.0 - 1.0) * bump;
+        vec2 ny = (ty.rg * 2.0 - 1.0) * bump;
+        vec2 nz = (tz.rg * 2.0 - 1.0) * bump;
+        vec3 bx = vec3(nW.x, nx.y + nW.y, nx.x + nW.z);
+        vec3 by = vec3(ny.x + nW.x, nW.y, ny.y + nW.z);
+        vec3 bz = vec3(nz.x + nW.x, nz.y + nW.y, nW.z);
+        surfDet = normalize(bx * surfW.x + by * surfW.y + bz * surfW.z);
+      }`,
+    )
+    .replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+      if (uSurfOn > 0.0) normal = normalize((viewMatrix * vec4(surfDet, 0.0)).xyz);`,
+    );
+}
+
+/** Gives a material surface detail; keeps any onBeforeCompile it already has. */
+export function addSurfaces(mat: THREE.Material, fixed = -1, strength = 1): void {
+  const prev = mat.onBeforeCompile.bind(mat);
+  const prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    surfaceShader(shader, fixed, strength);
+  };
+  mat.customProgramCacheKey = () => `${prevKey()}|surf${fixed}:${strength}`;
+}

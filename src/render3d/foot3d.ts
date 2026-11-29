@@ -14,6 +14,7 @@ import { ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
 import { flames } from './outbreak';
 import { addGrime } from './grime';
+import { addSurfaces } from './surfaces';
 import { car, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
 import { Rng } from '../core/rng';
 import { Dog, Figure, LOOKS, wornLook, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
@@ -133,6 +134,7 @@ export class Foot3D {
   private readonly levelMat = (() => {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     addGrime(m, 0.85);
+    addSurfaces(m);
     return m;
   })();
   private level: THREE.Mesh | null = null;

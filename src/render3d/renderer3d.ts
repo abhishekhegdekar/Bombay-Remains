@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { addGrime } from './grime';
+import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
@@ -223,7 +224,9 @@ export class Renderer3D implements GameRenderer {
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshLambertMaterial({ color: '#a99273' }));
+    const groundMat = new THREE.MeshLambertMaterial({ color: '#a99273' });
+    addSurfaces(groundMat, Surf.Generic);
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), groundMat);
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.03;
     this.scene.add(this.ground);
@@ -249,6 +252,8 @@ export class Renderer3D implements GameRenderer {
         );
     };
     addGrime(blockMat, 0.9);
+    addSurfaces(blockMat);
+    addSurfaces(this.propMat, -1, 0.7);
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene);
     this.signMat = new THREE.MeshLambertMaterial({ map: this.atlas.texture, side: THREE.DoubleSide });
@@ -654,6 +659,7 @@ export class Renderer3D implements GameRenderer {
       } else {
         this.roadMats.push(new THREE.MeshLambertMaterial({ map: tex, color: wet }));
       }
+      addSurfaces(this.roadMats[this.roadMats.length - 1]!, Surf.Asphalt, 0.85);
     }
     this.roadGeo.dispose();
     const roadGeo = new THREE.PlaneGeometry(this.roadW, CHUNK_M);
@@ -798,6 +804,9 @@ export class Renderer3D implements GameRenderer {
 
   setQuality(q: GraphicsQuality): void {
     this.quality = q;
+    // Surface textures only on High: they load once, after the first frame, and fade in.
+    if (q === 'high') void loadSurfaces(this.gl).then(() => setSurfacesOn(this.quality === 'high'));
+    setSurfacesOn(q === 'high');
     const shadows = q === 'high';
     this.gl.shadowMap.enabled = shadows;
     this.sun.castShadow = shadows;

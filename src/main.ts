@@ -151,6 +151,7 @@ function boot(): void {
   const sfx = new Sfx();
   sfx.muted = save.muted;
   sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol, save.settings.voiceVol, save.settings.ambVol);
+  el('menuVersion').textContent = `v${__APP_VERSION__.replace(/\.0$/, '')}`;
   // Achievements already earned before v2.0 unlock quietly.
   unlock(save);
   const music = new Music(sfx);
