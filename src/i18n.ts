@@ -41,6 +41,7 @@ const HI: Record<string, string> = {
   'Import': 'इम्पोर्ट',
   'Saves stay on this device. No account, no ads, no tracking.': 'सेव इसी डिवाइस पर रहते हैं। कोई अकाउंट नहीं, कोई विज्ञापन नहीं, कोई ट्रैकिंग नहीं।',
   'Done': 'हो गया',
+  'Back': 'वापस',
   'Reset all progress': 'सारी प्रगति मिटाएँ',
   'On': 'चालू',
   'Off': 'बंद',
