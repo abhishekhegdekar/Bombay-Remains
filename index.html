@@ -76,6 +76,7 @@
       </div>
       <div id="lightning" class="lightning" aria-hidden="true"></div>
       <div id="captions" class="captions" aria-live="polite" hidden></div>
+      <div id="tutorial" class="tutorial" aria-live="polite" hidden><strong></strong><span></span></div>
       <div id="loading" class="loading-card" role="status">
         <div class="lc-inner">
           <p class="lc-title">Pothole<br />Dash</p>
@@ -124,7 +125,7 @@
             </div>
           </nav>
           <p id="menuNote" class="menu-note" aria-live="polite"></p>
-          <p class="menu-version">v1.3</p>
+          <p class="menu-version">v1.4</p>
           <p class="menu-controls">Swipe or tap to steer · hold Boost or Brake · ← → steer, ↑ ↓ boost and brake</p>
         </div>
       </section>
@@ -267,6 +268,10 @@
               <span id="storyNewTag" class="mc-tag">Back to Chapter 1, the night of the siren.</span>
               <span class="mc-foot"><span id="storyNewKeep">Your current story is kept in a save slot</span><span id="storyNewBtn" class="mc-go">Start</span></span>
             </button>
+            <div class="chapter-pick" role="listitem">
+              <p id="chapterHead" class="chapter-head" hidden>Chapters · play any one again</p>
+              <div id="chapterList" class="chapter-list"></div>
+            </div>
             <button id="btnStoryShop" class="map-card" type="button" role="listitem" style="background: linear-gradient(135deg, #2a2418, #6a5530)">
               <span class="mc-cond">Upgrades · Paint</span><span class="mc-name">Tanvi's workshop</span>
               <span class="mc-tag">Spend Free Run points and scrap on the SUV.</span>

@@ -361,6 +361,8 @@ function boot(): void {
     world.reset(newSeed());
     renderer.resetRun();
     if (mode === 'free') save.last = 'free';
+    if (tut.step > 0) endTutorial();
+    if (mode === 'free') startTutorial();
     else if (inCampaign) save.last = 'story';
     if (mode === 'foot') {
       foot.reset(newSeed(), footLevel);
@@ -1015,6 +1017,51 @@ function boot(): void {
   });
   el('btnCredits').addEventListener('click', () => rollCredits([], () => show(ui.over)));
 
+  /**
+   * First Free Run: three short steps (steer, boost and brake, near misses). Nothing can dent the
+   * ride until the player has steered and used the pedals, then the tips get out of the way.
+   */
+  const tutEl = el('tutorial');
+  const tut = { step: 0, t: 0 };
+  const TUT: Array<[string, string]> = [
+    ['1 of 3 · Steer', 'Swipe or tap left and right (or ← →) to change lanes'],
+    ['2 of 3 · Speed', 'Hold Boost to go faster, Brake to slow down (↑ ↓)'],
+    ['3 of 3 · Near misses', 'Pass close to potholes and traffic for bonus points'],
+  ];
+  const showTut = (): void => {
+    const [head, text] = TUT[tut.step - 1]!;
+    tutEl.querySelector('strong')!.textContent = head;
+    tutEl.querySelector('span')!.textContent = text;
+    tutEl.hidden = false;
+    replay(tutEl, 'is-on');
+  };
+  const startTutorial = (): void => {
+    if (save.tips.includes('tutorial') || save.runs > 0) return;
+    tut.step = 1;
+    tut.t = 0;
+    showTut();
+  };
+  const endTutorial = (): void => {
+    tut.step = 0;
+    tutEl.hidden = true;
+    world.invuln = 0;
+    if (!save.tips.includes('tutorial')) save.tips.push('tutorial');
+    store.save(save);
+  };
+  const tutorialStep = (dt: number, steered: boolean, near: boolean): void => {
+    tut.t += dt;
+    if (tut.step < 3) world.invuln = Math.max(world.invuln, 0.5);
+    const next = (): void => {
+      tut.step++;
+      tut.t = 0;
+      if (tut.step > TUT.length) endTutorial();
+      else showTut();
+    };
+    if (tut.step === 1 && steered && tut.t > 0.6) next();
+    else if (tut.step === 2 && ((world.throttle !== 0 && tut.t > 1) || tut.t > 7)) next();
+    else if (tut.step === 3 && (near || tut.t > 6)) next();
+  };
+
   /** Plays whatever the campaign is at now. */
   function runNode(): void {
     const n = node();
@@ -1028,6 +1075,11 @@ function boot(): void {
       return;
     }
     if (mode !== 'story') setMode('story');
+    if (n.chapter) {
+      // Chapter select remembers how far each route has been played.
+      const key = camp() ?? '';
+      if ((save.chapters[key] ?? 0) < n.chapter[0]) save.chapters[key] = n.chapter[0];
+    }
     if (n.kind === 'scene') {
       showRoad(nextDrive());
       const scene = (): void => playScene(n.scene, n.chapter, n.place, advance);
@@ -1110,6 +1162,57 @@ function boot(): void {
     el('btnStoryNew').hidden = !cp.started;
     const free = save.slots.findIndex((x) => x === null);
     el('storyNewKeep').textContent = free >= 0 ? `Your current story is kept in Slot ${free + 1}` : 'All 3 slots are full: save first to keep it';
+    renderChapters();
+  };
+  /** Chapter select: every chapter reached on any route can be played again from its start. */
+  const chapterList = el('chapterList');
+  const renderChapters = (): void => {
+    chapterList.textContent = '';
+    if (save.campaign.started) {
+      // Saves from before chapter select: count the chapter the story is in now.
+      const key = camp() ?? '';
+      save.chapters[key] = Math.max(save.chapters[key] ?? 0, chapterAt(camp(), save.campaign.node)[0]);
+    }
+    const entries: Array<{ camp: CampId | null; num: number; title: string; at: number }> = [];
+    const add = (c: CampId | null, upTo: number, from: number): void => {
+      campaignNodes(c).forEach((n, i) => {
+        if (n.chapter && n.chapter[0] >= from && n.chapter[0] <= upTo) entries.push({ camp: c, num: n.chapter[0], title: n.chapter[1], at: i });
+      });
+    };
+    if ((save.chapters[''] ?? 0) >= 1 || save.campaign.started) add(null, 1, 1);
+    for (const c of CAMP_ORDER) if ((save.chapters[c] ?? 0) >= 2) add(c, save.chapters[c]!, 2);
+    el('chapterHead').hidden = entries.length === 0;
+    for (const e of entries) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chapter-chip';
+      const label = `${e.num} · ${e.title}${e.camp ? ` · ${CAMPS[e.camp].name}` : ''}`;
+      b.textContent = label;
+      let armed = 0;
+      b.addEventListener('click', () => {
+        const free = save.slots.findIndex((x) => x === null);
+        if (performance.now() >= armed) {
+          armed = performance.now() + 3000;
+          b.textContent = save.campaign.started
+            ? free >= 0 ? `Tap again · story so far goes to Slot ${free + 1}` : 'Tap again · slots full, story so far is lost'
+            : 'Tap again to play';
+          sfx.thud();
+          window.setTimeout(() => {
+            if (performance.now() >= armed) b.textContent = label;
+          }, 3100);
+          return;
+        }
+        if (save.campaign.started && free >= 0) save.slots[free] = { at: Date.now(), campaign: structuredClone(save.campaign) };
+        // A replayed chapter starts fresh: a full tank, nobody picked up yet.
+        save.campaign = { ...newCampaign(save.campaign.endings), started: true, camp: e.camp, node: e.at };
+        save.last = 'story';
+        store.save(save);
+        sfx.unlock();
+        renderWallet();
+        runNode();
+      });
+      chapterList.appendChild(b);
+    }
   };
   el('btnStoryGo').addEventListener('click', () => {
     sfx.unlock();
@@ -1953,6 +2056,8 @@ function boot(): void {
 
   const laneCenterX = (): number => (world.lanePos + 0.5) * world.roadWidth / world.laneCount;
   const update = (dt: number): void => {
+    // Leaving a run mid-tutorial (to the menu, a map or the story) ends it.
+    if (tut.step > 0 && (state === 'menu' || mode !== 'free')) endTutorial();
     input.drain(onAction);
     if (state === 'play') save.totals.time += dt;
     world.throttle = state === 'play' ? input.throttle : 0;
@@ -2000,6 +2105,10 @@ function boot(): void {
         renderer.popText(`+${ev.nearMissPoints}`, ev.nearMissX, ev.nearMissY, '#f7f2e7', 18);
       }
       if (ev.milestone > 0) milestone(ev.milestone);
+      if (tut.step > 0) {
+        if (mode === 'free' && state === 'play' && world.alive) tutorialStep(dt, ev.laneChange !== 0, ev.nearMiss > 0);
+        else endTutorial();
+      }
       if (ev.cityEvent) {
         flash(ev.cityEvent, 2600);
         sfx.horn();

@@ -2,9 +2,9 @@
 
 A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, then drive Raj's family 500 km out of a zombie-struck Mumbai.
 
-**Version 1.3**
+**Version 1.4**
 
-- **Free Run:** an endless drive across Mumbai, Thane, Bangalore, New York and London. Each city has its own traffic, weather and music. Coins buy seven vehicles and unlock maps. Points carry over to Story Mode.
+- **Free Run:** an endless drive across Mumbai, Bangalore, New York and London. Each city has its own traffic, weather, music, grip, road events and landmarks. Coins buy seven vehicles and unlock maps. Points carry over to Story Mode.
 - **Story Mode:** Raj (a cab driver), Tanvi (a mechanic), their daughter Lara and Sheru the dog have 72 hours to reach a survivor camp.
   - A 3D opening over the city at 2:47 am, comic scenes, and an on-foot escape from their building.
   - A choice of three camps, each its own road on a route map that shows km to go:
@@ -24,6 +24,13 @@ A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, 
   - Eight kinds of infected outfits, three zombie types, and roads full of the signs of the night: abandoned cars, barrel fires, barricades and dropped belongings.
   - The radio goes silent, the camp gates are under siege, and there are two endings, each with a 3D arrival, an epilogue that names your crew, a stats card and credits.
   - Blood is off by default; turn it on in Settings. With it off, hits throw dust and zombies just fall and fade.
+- **New in 1.4:**
+  - A New game card in Story Mode, and chapter select to play any chapter you have reached again.
+  - A new opening: Raj's flat by torchlight, the watchman's announcement in the courtyard, three floors down the stairwell, the lobby, society office and stilt parking, and the SUV bursting through the gate.
+  - Characters with knees and elbows, blinking faces, and clothes that wear in chapter by chapter.
+  - Riders on real bikes, spoked wheels, glass and glowing headlamps; parked scooters and motorbikes; people on the footpath.
+  - Thane is gone from Free Run. Each city now has its own grip, road event, city card, missions and landmark.
+  - A short tutorial on the first run, auto-Low graphics on slow devices, a loading card, save backup with export and import, text size, colour-blind colours, sound captions, less camera shake, and Hindi menus.
 - **New in 1.3:**
   - Menu with Continue, three Story save slots plus auto-save, Restart and Restart chapter, Stats and Reset all.
   - Shorter drives (about two minutes) with a checkpoint halfway, and coin rushes.
