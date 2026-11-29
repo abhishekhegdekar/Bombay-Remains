@@ -41,6 +41,12 @@ export interface ChoiceOption {
   flag?: string;
   /** The short-cut fork: which road the next drive takes. */
   road?: 'short' | 'safe';
+  /** Moves the family's morale (0..100). */
+  morale?: number;
+  /** Patches every broken part of the SUV. */
+  fix?: boolean;
+  /** Loud: the next drive starts with zombies already drawn in. */
+  noise?: boolean;
 }
 
 export interface Scene {

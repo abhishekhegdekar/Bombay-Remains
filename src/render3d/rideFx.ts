@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { VehicleDef, VehicleId } from '../data/vehicles';
+import { Figure, zombieLook, zombiePose } from './rig';
 
 /**
  * Dressing on the player's ride that changes during a run: indicators that blink in lane
@@ -205,7 +206,39 @@ export class RideDressing {
     this.right.emissiveIntensity = dir > 0 && on ? lit : 0.15;
   }
 
+  /** Zombies hanging on to the SUV: one on each door, then one on the back. Built on first use. */
+  private clingFigs: Figure[] | null = null;
+  setClingers(n: number, time: number): void {
+    if (this.id !== 'rig') return;
+    if (n <= 0 && !this.clingFigs) return;
+    if (!this.clingFigs) {
+      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+      const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+      // Left door, right door, tailgate: feet off the ground, facing the body.
+      const spots: Array<[number, number, number, number]> = [[-1.12, 0.25, -0.2, Math.PI / 2], [1.12, 0.25, 0.5, -Math.PI / 2], [0.2, 0.3, 2.55, Math.PI]];
+      this.clingFigs = spots.map(([x, y, z, ry], i) => {
+        const f = new Figure(zombieLook(i === 1 ? 'runner' : 'walker', 3 + i), mat, glow);
+        f.root.position.set(x, y, z);
+        f.root.rotation.y = ry;
+        f.root.visible = false;
+        this.group.add(f.root);
+        return f;
+      });
+    }
+    this.clingFigs.forEach((f, i) => {
+      f.root.visible = i < n;
+      if (i < n) {
+        // Legs dragging, arms locked on, swinging with the bumps.
+        zombiePose(f, 'walker', time * 6 + i * 2, time, { lunge: 1, stagger: 0, windup: 1 });
+        f.root.rotation.z = Math.sin(time * 7 + i) * 0.08;
+        f.torso.rotation.x = 0.35;
+      }
+    });
+  }
+
   dispose(): void {
+    this.clingFigs?.forEach((f) => f.dispose());
+    this.clingFigs = null;
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) m.geometry.dispose();

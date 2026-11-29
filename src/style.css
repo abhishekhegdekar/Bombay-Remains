@@ -713,3 +713,5 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
   .scene-bg svg, .scene-bg::before, .scene-bg::after { animation: none; }
 }
 .rn-km.is-ticking { color: var(--saffron); }
+.hud-noise .fuel-bar i { background: #b06aff; }
+.hud-noise.is-low .fuel-bar i { background: #ff5a8a; animation: fuelblink 0.6s steps(2) infinite; }

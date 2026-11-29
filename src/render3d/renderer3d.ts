@@ -145,6 +145,8 @@ export class Renderer3D implements GameRenderer {
   private readonly knocked = new Map<object, { t0: number; dir: number }>();
   /** Indicators, damage and armour plates on the ride. */
   private dressing: RideDressing | null = null;
+  /** Headlight strength for this map, before damage. */
+  private headBase = 0;
   private armourLevel = 0;
   /** A ring on the road that shows an ability going off. */
   private abilityRing!: THREE.Mesh;
@@ -684,7 +686,8 @@ export class Renderer3D implements GameRenderer {
     this.glowMat.color.set(L.night ? '#ffffff' : '#c9c4b8');
     this.poolMat.opacity = L.night ? 0.38 : 0;
     for (const c of this.chunks) c.pools.visible = L.night;
-    this.headlight.intensity = L.night ? 140 : 0;
+    this.headBase = L.night ? 140 : 0;
+    this.headlight.intensity = this.headBase;
     this.beam.strength = map.weather === 'rain' ? 0.2 : map.fog < 0.75 ? 0.16 : 0.1;
     this.night = L.night;
     this.applyHeadMat();
@@ -987,7 +990,10 @@ export class Renderer3D implements GameRenderer {
     if (dress) {
       dress.setDamage(mode === 'game' ? damageStage(def, world.dents) : 0);
       dress.indicate(live && Math.abs(steer) > 0.04 ? Math.sign(steer) : 0, this.time, this.night);
-      if (dress.id === 'rig') dress.setArmour(this.armourLevel);
+      if (dress.id === 'rig') {
+        dress.setArmour(this.armourLevel);
+        dress.setClingers(mode === 'game' ? world.clingers : 0, this.time);
+      }
     }
     this.drawAbility(frameDt, cam, px, act);
     this.auto.visible = !(world.invuln > 0 && world.alive && Math.floor(this.time * 14) % 2 === 0);
@@ -1031,6 +1037,11 @@ export class Renderer3D implements GameRenderer {
     (this.tracer.material as THREE.LineBasicMaterial).opacity = this.tracerT / 0.09;
     this.flash.intensity = this.tracerT > 0 ? 40 * (this.tracerT / 0.09) : 0;
 
+    // A smashed headlight: dim, and it cuts out now and then.
+    if (this.headBase > 0) {
+      const broken = mode === 'game' && world.parts.includes('lights');
+      this.headlight.intensity = broken ? this.headBase * (Math.sin(this.time * 17) * Math.sin(this.time * 5.3) > 0.6 ? 0.08 : 0.4) : this.headBase;
+    }
     if (this.headlight.intensity > 0) {
       const yaw = this.auto.rotation.y;
       this.headlight.position.set(px - Math.sin(yaw) * 1.4, 1.0, -cam - 1.4);
