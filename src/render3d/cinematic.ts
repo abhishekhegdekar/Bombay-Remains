@@ -2,17 +2,19 @@ import * as THREE from 'three';
 import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M } from './city';
 import { GeoBuilder } from './geo';
-import { car, playerVehicleGeo } from './props';
+import { car, playerVehicleGeo, twoWheeler } from './props';
+import { Rng } from '../core/rng';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 /**
  * Short 3D scenes that open and close the Story, drawn with the game's own renderer:
  * - opening: the camera drops out of the night sky onto Raj's building as every phone lights up.
+ * - announce: the courtyard wakes up: the watchman on his megaphone, neighbours on every balcony.
  * - arrival: the SUV reaches the dark camp, the crowd pressed against the fence.
  * - gates: the floodlights burst on, the gate opens, and everyone walks in.
  * Each has a few captions; the caller shows them and offers Skip.
  */
-export type CineKind = 'opening' | 'arrival' | 'gates';
+export type CineKind = 'opening' | 'announce' | 'arrival' | 'gates';
 
 export interface Caption {
   from: number;
@@ -51,6 +53,9 @@ export class Cinematic {
   private gateR: THREE.Object3D | null = null;
   private suv: THREE.Group | null = null;
   private torch: THREE.Mesh | null = null;
+  private family: Figure[] = [];
+  private neighbours: Array<{ fig: Figure; phase: number }> = [];
+  private watchman: Figure | null = null;
   private crowd: Walker[] = [];
   private everyone = false;
   private sky = new THREE.Color();
@@ -90,6 +95,9 @@ export class Cinematic {
     this.gateL = this.gateR = null;
     this.suv = null;
     this.torch = null;
+    this.family = [];
+    this.neighbours = [];
+    this.watchman = null;
     this.scene.background = this.sky.copy(this.night);
     this.scene.fog = new THREE.Fog(this.night, 40, 220);
     this.scene.add(new THREE.HemisphereLight('#7f8fc0', '#2a2622', 0.9));
@@ -97,6 +105,7 @@ export class Cinematic {
     moon.position.set(-30, 60, 20);
     this.scene.add(moon);
     if (kind === 'opening') this.buildOpening();
+    else if (kind === 'announce') this.buildAnnounce();
     else this.buildCamp(kind, opts);
   }
 
@@ -304,6 +313,7 @@ export class Cinematic {
     this.t += dt;
     const t = this.t;
     if (this.kind === 'opening') this.stepOpening(t);
+    else if (this.kind === 'announce') this.stepAnnounce(t);
     else this.stepCamp(t, dt);
     // Walkers: shuffle (the infected) or walk (the family).
     for (const w of this.walkers) {
@@ -334,6 +344,167 @@ export class Cinematic {
     this.gl.render(this.scene, this.camera);
     if (t >= this.len) this.active = false;
     return this.active;
+  }
+
+  /**
+   * The courtyard of Raj's building: a U of five floors with balconies, neighbours out on them with their
+   * phones lit, the watchman on his megaphone by the gate, police lights going past in the street.
+   */
+  private buildAnnounce(): void {
+    this.len = 16;
+    this.captions = [
+      { from: 0.4, to: 4.8, text: 'Watchman Shinde, on the megaphone: “Everybody stay inside! Lock your doors!”' },
+      { from: 5.0, to: 8.6, text: 'Society group, 2:58 am. B-204: “Desai aunty bit my husband. No ambulance is coming.”' },
+      { from: 8.8, to: 12.0, text: 'Secretary: “Police say leave the city. The lift is not working. Use the stairs.”' },
+      { from: 12.2, to: 15.8, text: 'On the fourth floor, Raj looks down at the gate. Something is coming through it.' },
+    ];
+    const b = new GeoBuilder();
+    const glow = new GeoBuilder();
+    // Courtyard: paving, a garden bed, parked cars and scooters, the gate at the front.
+    b.box(60, 0.05, 60, 0, -0.03, -6, '#4a4844');
+    for (let x = -10; x <= 10; x += 2) for (let z = -18; z <= 6; z += 2) b.box(1.9, 0.02, 1.9, x, 0.0, z, (x + z) % 4 === 0 ? '#5a5650' : '#56524c');
+    b.box(6, 0.4, 2, 0, 0.2, -8, '#5a3f2a');
+    for (let i = 0; i < 5; i++) b.blob(0.6, -2.4 + i * 1.2, 0.8, -8, '#3f7a3a', 1.1);
+    car(b, -7, -2, '#c0392b', 1, false, 4.2);
+    car(b, 7, -4, '#e8e4da', 1, false, 4.2);
+    const rng = new Rng(77);
+    for (const x of [-4.6, -3.7, -2.8, 4, 4.9]) twoWheeler(b, rng, x, 2, Math.PI + 0.3, 0.1);
+    // Compound wall and the gate.
+    for (const s2 of [-1, 1]) b.box(9, 2, 0.3, s2 * 7.5, 1, 7, '#c9c0a8');
+    for (const s2 of [-1, 1]) b.box(0.5, 2.6, 0.5, s2 * 3, 1.3, 7, '#b8b0a2');
+    b.box(2.8, 1.8, 0.08, 1.6, 0.9, 8.2, '#3a3c42', 0, 0.9, 0);
+    // The building: back block and two wings, five floors, balconies with railings.
+    const wall = '#d9cbb0';
+    const blocks: Array<[number, number, number, number, number]> = [
+      // cx, cz, width (x), depth (z), facing: 0 = toward +z, 1 = toward +x, -1 = toward -x
+      [0, -20, 22, 6, 0],
+      [-12, -10, 6, 16, 1],
+      [12, -10, 6, 16, -1],
+    ];
+    for (const [cx, cz, w, d, face] of blocks) {
+      b.box(w, 16, d, cx, 8, cz, wall);
+      b.box(w + 0.4, 0.4, d + 0.4, cx, 16.2, cz, '#a89c80');
+      for (let f = 0; f < 5; f++) {
+        const y = 0.6 + f * 3.1;
+        b.box(w + 0.1, 0.18, d + 0.1, cx, y + 2.9, cz, '#c2b498');
+        const n = Math.floor((face === 0 ? w : d) / 4.2);
+        for (let k = 0; k < n; k++) {
+          const off = -((face === 0 ? w : d) / 2) + 2.1 + k * 4.2;
+          // Balcony slab and railing out in front of each flat, and the lit window behind it.
+          if (face === 0) {
+            const x = cx + off;
+            const z = cz + d / 2;
+            b.box(3.2, 0.2, 1.2, x, y + 0.2, z + 0.6, '#b8ab90');
+            b.box(3.2, 0.9, 0.06, x, y + 0.75, z + 1.18, '#4a4e58');
+            if ((f * 5 + k * 3) % 4 !== 0) glow.box(2.2, 1.5, 0.05, x, y + 1.4, z + 0.03, (f + k) % 3 ? '#ffe2a8' : '#cfe8ff');
+          } else {
+            const z = cz + off;
+            const x = cx + (face * w) / 2;
+            b.box(1.2, 0.2, 3.2, x + face * 0.6, y + 0.2, z, '#b8ab90');
+            b.box(0.06, 0.9, 3.2, x + face * 1.18, y + 0.75, z, '#4a4e58');
+            if ((f * 3 + k * 5) % 4 !== 1) glow.box(0.05, 1.5, 2.2, x + face * 0.03, y + 1.4, z, (f + k) % 3 ? '#ffe2a8' : '#cfe8ff');
+          }
+        }
+      }
+    }
+    // Water tanks on the roof.
+    for (const x of [-6, 6]) b.cylinder(1.1, 2, x, 17.4, -20, '#2a2c30', 10);
+    this.add(b);
+    this.add(glow, true);
+    // Neighbours out on the balconies, some leaning on the railing, phones glowing.
+    const looks: Look[] = [LOOKS.auntie, LOOKS.student, LOOKS.guard, LOOKS.rider].map((l) => ({ ...(l as Look), rightArm: true }));
+    const spots: Array<[number, number, number, number]> = [
+      [-6.3, 3.7, -15.6, 0], [2.1, 6.8, -15.6, 0], [6.3, 0.6, -15.6, 0], [-2.1, 9.9, -15.6, 0],
+      [-9.6, 6.8, -12.1, Math.PI / 2], [-9.6, 3.7, -3.7, Math.PI / 2], [9.6, 9.9, -7.9, -Math.PI / 2], [9.6, 0.6, -12.1, -Math.PI / 2],
+    ];
+    spots.forEach(([x, y, z, ry], i) => {
+      const fig = new Figure(looks[i % looks.length]!, this.mat, this.glowMat);
+      fig.root.position.set(x, y + 0.3, z);
+      fig.root.rotation.y = ry;
+      fig.root.scale.setScalar(0.95);
+      this.scene.add(fig.root);
+      this.neighbours.push({ fig, phase: i * 1.7 });
+      const phone = new THREE.PointLight('#9fc0ff', 3, 3, 1.5);
+      phone.position.set(x, y + 1.7, z + 0.4);
+      this.scene.add(phone);
+    });
+    // The family on their fourth-floor balcony.
+    const fam: Look[] = [{ ...(LOOKS.raj as Look), rightArm: true }, LOOKS.tanvi as Look, LOOKS.lara as Look];
+    fam.forEach((l, i) => {
+      const fig = new Figure(l, this.mat, this.glowMat);
+      fig.root.position.set(-2.1 + (i - 1) * 0.9, 0.6 + 3 * 3.1 + 0.3, -16.2 + 0.4);
+      this.scene.add(fig.root);
+      this.family.push(fig);
+    });
+    // The watchman by the gate with his megaphone, his torch on the ground.
+    const w = new Figure({ ...(LOOKS.guard as Look), rightArm: true }, this.mat, this.glowMat);
+    w.root.position.set(0.5, 0, 3.5);
+    w.root.rotation.y = Math.PI;
+    this.scene.add(w.root);
+    this.watchman = w;
+    const mega = new GeoBuilder();
+    mega.add(new THREE.CylinderGeometry(0.06, 0.22, 0.45, 10).rotateX(Math.PI / 2), '#e8e4da', 0.1, 1.55, -0.45);
+    const megaMesh = new THREE.Mesh(mega.build(), this.mat);
+    w.root.add(megaMesh);
+    // Someone stumbling in at the gate.
+    const z = new Figure(zombieLook('walker', 5), this.mat, this.glowMat);
+    this.scene.add(z.root);
+    this.walkers.push({ fig: z, dog: null, kind: 'walker', x: 2.2, z: 11, vx: -0.05, vz: -0.55, phase: 0, delay: 9 });
+    z.root.visible = false;
+    // Police lights going past in the street beyond the wall, and the courtyard lamps.
+    for (const [x, col] of [[-6, '#ff3a2a'], [6, '#3a6aff']] as Array<[number, string]>) {
+      const p = new THREE.PointLight(col, 80, 30, 1.4);
+      p.position.set(x, 3, 12);
+      this.scene.add(p);
+      this.sirens.push(p);
+    }
+    for (const [x, z2] of [[-8, -6], [8, -14], [0, 2]] as Array<[number, number]>) {
+      const p = new THREE.PointLight('#ffb36b', 16, 14, 1.6);
+      p.position.set(x, 4, z2);
+      this.scene.add(p);
+    }
+  }
+
+  private stepAnnounce(t: number): void {
+    const c = this.camera;
+    // 0-5 s: low on the watchman shouting. 5-11 s: crane up across the balconies. 11-16 s: onto the family.
+    if (t < 5) {
+      const k = ease(t / 5);
+      c.position.set(lerp(-2.5, -1.5, k), lerp(1.4, 2.2, k), lerp(-0.5, 0.5, k));
+      c.lookAt(0.5, 1.6, 3.5);
+    } else if (t < 11) {
+      const k = ease((t - 5) / 6);
+      c.position.set(lerp(-1.5, 6, k), lerp(2.2, 7, k), lerp(0.5, 4, k));
+      c.lookAt(lerp(0, -2, k), lerp(4, 9, k), lerp(-12, -16, k));
+    } else {
+      const k = ease((t - 11) / 5);
+      // Over the family's shoulders, down at the gate.
+      c.position.set(lerp(6, -2.4, k), lerp(7, 12.7, k), lerp(4, -16.75, k));
+      c.lookAt(lerp(-2, 1.5, k), lerp(9, 0.6, k), lerp(-16, 7.5, k));
+    }
+    // The watchman shouts: arm up, a little bounce.
+    const w = this.watchman;
+    if (w) {
+      w.pose({ phase: 0, stride: 0, time: t });
+      w.armR.rotation.set(-1.4 + Math.sin(t * 6) * 0.08, 0, 0.2);
+      w.torso.rotation.x = Math.sin(t * 6) * 0.04;
+    }
+    for (const n of this.neighbours) {
+      n.fig.pose({ phase: 0, stride: 0, time: t + n.phase });
+      // Phone up to the face, the other hand on the railing.
+      n.fig.armR.rotation.set(-2.2, 0, -0.3);
+      n.fig.head.rotation.x = 0.25 + Math.sin(t * 0.7 + n.phase) * 0.1;
+    }
+    this.family.forEach((f, i) => {
+      f.pose({ phase: 0, stride: 0, time: t + i });
+      // They lean over the railing to look down at the gate.
+      f.torso.rotation.x = t > 12 ? -0.25 : 0;
+      if (i === 2) f.armR.rotation.set(-1.2, 0, 0); // Lara points.
+    });
+    this.sirens.forEach((p, i) => {
+      p.intensity = Math.sin(t * 8 + i * Math.PI) > 0 ? 80 : 4;
+      p.position.x = ((t * 6 + i * 14) % 40) - 20;
+    });
   }
 
   private stepOpening(t: number): void {

@@ -1,8 +1,10 @@
 import { MISSION_KINDS, type Mission } from '../systems/missions';
 
 /** Versioned save data. Reads are validated; old versions are migrated, bad data is reset, never thrown. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 const KEY = 'pothole-dash.save';
+/** Nodes v1.4 put into the Story prologue after the first scene (kept in step with PROLOGUE_INSERTED). */
+export const PROLOGUE_SHIFT = 3;
 
 export type GraphicsQuality = 'high' | 'low';
 
@@ -162,6 +164,17 @@ export function parseSave(raw: string | null): SaveData {
   if (d.v === 4) d.v = 5;
   // v5 had no campaign progress.
   if (d.v === 5) d.v = 6;
+  // v6 had a shorter prologue: three nodes (the flat, the announcement, the stairwell) were put in after node 0.
+  if (d.v === 6) {
+    const shift = (c: unknown): void => {
+      if (typeof c !== 'object' || c === null) return;
+      const cc = c as Record<string, unknown>;
+      if (typeof cc.node === 'number' && cc.node >= 1) cc.node += PROLOGUE_SHIFT;
+    };
+    shift(d.campaign);
+    if (Array.isArray(d.slots)) for (const sl of d.slots) if (typeof sl === 'object' && sl !== null) shift((sl as Record<string, unknown>).campaign);
+    d.v = 7;
+  }
   if (d.v !== SAVE_VERSION) return defaultSave();
 
   const def = defaultSave();

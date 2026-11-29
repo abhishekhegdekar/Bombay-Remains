@@ -418,7 +418,7 @@ function boot(): void {
     ['overFinalLabel', 'overL1', 'overL2', 'overL3'].forEach((id, i) => (el(id).textContent = labels[i]!));
     ui.btnAgain.textContent = mode === 'foot' ? 'Go in again' : 'Drive again';
     if (mode === 'foot') {
-      ui.overDist.textContent = `${foot.found} of ${foot.level.goal} supplies`;
+      ui.overDist.textContent = foot.level.goal ? `${foot.found} of ${foot.level.goal} supplies` : 'On the stairs';
       ui.overScore.textContent = String(foot.kills);
       ui.overNear.textContent = `${Math.round(foot.hp)}%`;
       ui.overCombo.textContent = String(foot.scrap);
@@ -835,7 +835,7 @@ function boot(): void {
     setMode('foot');
     foot3d.paint = paintColour(save.paint);
     foot3d.survivors = save.campaign.helpers;
-    ui.hudLabel.textContent = { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks' }[footLevel.layout];
+    ui.hudLabel.textContent = { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor' }[footLevel.layout];
     start();
     flash(n.goal, 3200);
     tip('foot');
@@ -864,7 +864,7 @@ function boot(): void {
     cineCaption.classList.remove('is-on');
     state = 'menu';
     sfx.setEngine(false, 0);
-    if (kind === 'opening') sfx.setPiece('siren');
+    if (kind === 'opening' || kind === 'announce') sfx.setPiece('siren');
     else if (kind === 'gates') sfx.setPiece('gates');
     show(el('cine'));
   };
@@ -940,8 +940,8 @@ function boot(): void {
     if (n.kind === 'scene') {
       showRoad(nextDrive());
       const scene = (): void => playScene(n.scene, n.chapter, n.place, advance);
-      // The night over the city before the first scene, and the camp in sight before chapter 6.
-      if (save.campaign.node === 0) playCine('opening', scene);
+      // The night over the city before the first scene, the building waking up, and the camp in sight before chapter 6.
+      if (n.cine) playCine(n.cine, scene);
       else if (n.chapter?.[0] === 6) playCine('arrival', scene);
       else scene();
     } else if (n.kind === 'end') {
@@ -1796,12 +1796,13 @@ function boot(): void {
       const name = {
         scrap: `+${ev.lootAmount} scrap`, fuel: 'Fuel can!', med: 'Medkit +35', inhaler: "Lara's inhaler!",
         keys: 'SUV keys!', tools: "Tanvi's toolbox!", part: 'Generator part!', jack: 'Car jack!',
+        phone: 'Your phone', torch: 'Torch!',
       }[ev.loot];
       if (ev.loot === 'scrap') sfx.coin(2);
       else sfx.fuel();
       foot3d?.popText(name, ev.lootX, ev.lootY, ev.loot === 'scrap' ? '#d4d8dc' : '#ffc21a');
       if (ev.loot !== 'scrap' && ev.loot !== 'med' && foot.exitOpen) {
-        flash({ apartment: 'Got them! Back to the stairs', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV' }[foot.level.layout], 1900);
+        flash({ apartment: 'Got them! Back to the stairs', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby' }[foot.level.layout], 1900);
       }
     }
     if (ev.done && state === 'play') gameOver();
@@ -1956,10 +1957,13 @@ function boot(): void {
       foot3d.draw(alpha, state === 'paused' ? 0 : frameDt, foot.weapon);
       ui.hudHpFill.style.transform = `scaleX(${(foot.hp / foot.maxHp).toFixed(3)})`;
       ui.hudHp.classList.toggle('is-low', foot.hp < 30);
-      const sup = foot.found * 1000 + foot.kills;
+      // The stairwell has nothing to find: count the floor instead (4th at the top, ground at the lobby).
+      const stairs = foot.level.layout === 'stairwell';
+      const floor = stairs ? Math.max(0, 3 - Math.floor((foot.y / foot.level.depth) * 3.4)) : 0;
+      const sup = foot.found * 1000 + foot.kills + floor * 100000;
       if (sup !== shownMeters) {
         shownMeters = sup;
-        ui.dist.textContent = `${foot.found} / ${foot.level.goal}`;
+        ui.dist.textContent = stairs ? (floor === 0 ? 'Ground' : `${floor}${['', 'st', 'nd', 'rd'][floor]}`) : `${foot.found} / ${foot.level.goal}`;
         ui.score.textContent = `Zombies ${foot.kills}`;
       }
       if (foot.scrap !== shownCoins) {

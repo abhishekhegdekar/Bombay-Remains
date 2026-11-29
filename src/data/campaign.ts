@@ -62,6 +62,8 @@ export interface DriveNode extends NodeBase {
 export interface SceneNode extends NodeBase {
   kind: 'scene';
   scene: Scene;
+  /** A 3D cut scene that plays before the comic scene. */
+  cine?: 'opening' | 'announce' | 'arrival';
 }
 export interface FootNode extends NodeBase {
   kind: 'foot';
@@ -94,6 +96,17 @@ export interface Camp {
 const MUMBAI: Place = [72.87, 19.04];
 
 // On-foot levels.
+/** Raj's flat: phone, torch and Lara's inhaler, then Desai aunty comes through the door. */
+export const FLAT: FootLevel = {
+  layout: 'flat', width: 12, depth: 18, goal: 3, supplies: ['phone', 'inhaler', 'torch'], zombies: {}, crates: 3,
+  supplySpots: [[6.4, 1.4], [9.4, 5.1], [10.2, 8.0]],
+  start: [6, 3], exitBack: true, ambush: [{ type: 'walker', x: 6, y: 16.6 }],
+};
+/** Down three floors of the stairwell to the lobby. */
+export const STAIRWELL: FootLevel = {
+  layout: 'stairwell', width: 9, depth: 34, goal: 0, supplies: [], zombies: { walker: 3, runner: 1 }, crates: 4,
+  start: [4.5, 1.6], exitBack: true,
+};
 export const APARTMENT: FootLevel = {
   layout: 'apartment', width: 22, depth: 32, goal: 2, supplies: ['keys', 'tools'], zombies: { walker: 7, runner: 1 }, crates: 6,
 };
@@ -134,19 +147,38 @@ export function gatesLevel(helpers: number): FootLevel {
 // Shared opening: the siren night.
 const PROLOGUE: CampaignNode[] = [
   {
-    kind: 'scene', chapter: [1, 'Siren Night'], place: 'Sion, Mumbai', at: MUMBAI,
+    kind: 'scene', chapter: [1, 'Siren Night'], place: 'Sion, Mumbai', at: MUMBAI, cine: 'opening',
     scene: {
       bg: 'night',
       lines: [
         { who: 'narrator', text: 'Mumbai, 2:47 in the morning. Raj drives a kaali-peeli taxi by day. Tonight he is asleep at home in Sion.' },
-        { who: 'narrator', text: 'Then every phone in the building screams at once.' },
         { who: 'alert', text: 'EMERGENCY ALERT. Stay indoors. Do not go near anyone who is sick. Wait for instructions.' },
         { who: 'tanvi', text: 'Raj. Raj! Wake up. Listen to the sirens. That is not one ambulance.' },
-        { who: 'lara', text: 'Papa, Desai aunty is banging on our door. She looks… wrong. She is not talking.' },
-        { who: 'tanvi', text: 'The SUV keys are in the society office downstairs. My toolbox is in the parking. We are not leaving without them.' },
-        { who: 'raj', text: 'Lara, keep your inhaler in your pocket. Both of you wait on the stairs. I will go down first.' },
+        { who: 'lara', text: 'Papa, someone is banging on doors downstairs. And screaming.' },
+        { who: 'raj', text: 'Phone. Torch. Lara, where is your inhaler? Nobody opens the door.' },
       ],
     },
+  },
+  {
+    kind: 'foot', place: 'Sion, Mumbai', at: MUMBAI, level: FLAT,
+    goal: 'Grab your phone, the torch and Lara’s inhaler.',
+  },
+  {
+    kind: 'scene', place: 'Sion, Mumbai', at: MUMBAI, cine: 'announce',
+    scene: {
+      bg: 'building',
+      lines: [
+        { who: 'lara', text: 'That was Desai aunty… Papa, why did she try to bite you?' },
+        { who: 'tanvi', text: 'Don’t look, beta. Hold my hand and don’t let go.' },
+        { who: 'raj', text: 'The watchman says the lift is dead and the police want everyone out. We take the stairs.' },
+        { who: 'tanvi', text: 'The SUV keys are in the society office, and my toolbox is in the parking. We are not leaving without them.' },
+        { who: 'raj', text: 'I go first with the torch. Stay three steps behind me.' },
+      ],
+    },
+  },
+  {
+    kind: 'foot', place: 'Sion, Mumbai', at: MUMBAI, level: STAIRWELL,
+    goal: 'Get down three floors to the lobby. Tanvi and Lara are right behind you.',
   },
   {
     kind: 'foot', place: 'Sion, Mumbai', at: MUMBAI, level: APARTMENT,
@@ -168,6 +200,9 @@ const PROLOGUE: CampaignNode[] = [
   },
   { kind: 'choose', place: 'Sion, Mumbai', at: MUMBAI },
 ];
+
+/** v1.4 put three nodes into the prologue (the flat, the announcement, the stairwell); older saves move along. */
+export const PROLOGUE_INSERTED = 3;
 
 const sheru = (place: string, at: Place, toll: string): CampaignNode => ({
   kind: 'scene', chapter: [2, 'The Road Out'], place, at,
