@@ -69,6 +69,10 @@ export interface SaveData {
   /** Lifetime Free Run metres (for the player level) and the level already rewarded. */
   freeDist: number;
   level: number;
+  /** Today's word hunt: the day and how many letters of its word are found. */
+  hunt: { day: string; found: number };
+  /** Secret goals found (ids from SECRETS). */
+  secrets: string[];
   /** Story Mode: SUV upgrade levels (0..3) by upgrade id, the paint in use, and items owned (weapons, and paints as `paint:<id>`). */
   upgrades: Record<string, number>;
   paint: string;
@@ -159,6 +163,8 @@ export function defaultSave(): SaveData {
     weekly: { week: 0, best: 0, tries: 0 },
     freeDist: 0,
     level: 1,
+    hunt: { day: '', found: 0 },
+    secrets: [],
     selectedVehicle: 'auto',
     bestByMap: {},
     upgrades: {},
@@ -306,6 +312,8 @@ export function parseSave(raw: string | null): SaveData {
     weekly: parseWeekly(d.weekly),
     freeDist: numOr(d.freeDist, 0),
     level: Math.max(1, Math.min(99, Math.floor(numOr(d.level, 1)))),
+    hunt: parseHunt(d.hunt),
+    secrets: ids(d.secrets, []).slice(0, 20),
     upgrades,
     paint: typeof d.paint === 'string' && d.paint.length < 20 ? d.paint : def.paint,
     weapons: ids(d.weapons, def.weapons),
@@ -469,4 +477,9 @@ function parseGhosts(v: unknown): Record<string, { d: number; l: string }> {
 function parseWeekly(v: unknown): { week: number; best: number; tries: number } {
   const o = (v ?? {}) as { week?: unknown; best?: unknown; tries?: unknown };
   return { week: Math.floor(numOr(o.week, 0)), best: Math.floor(numOr(o.best, 0)), tries: Math.floor(numOr(o.tries, 0)) };
+}
+
+function parseHunt(v: unknown): { day: string; found: number } {
+  const o = (v ?? {}) as { day?: unknown; found?: unknown };
+  return { day: typeof o.day === 'string' && o.day.length <= 10 ? o.day : '', found: Math.min(10, Math.floor(numOr(o.found, 0))) };
 }

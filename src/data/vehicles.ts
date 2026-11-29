@@ -137,6 +137,11 @@ export const RIDE_PAINTS: Array<{ id: string; name: string; colour: string | nul
   { id: 'gold', name: 'Mango gold', colour: '#e8a614', price: 400 },
   { id: 'teal', name: 'Peacock', colour: '#14857a', price: 500 },
   { id: 'pink', name: 'Rani pink', colour: '#c2307a', price: 500 },
+  // Secret paints: never sold, each earned by a hidden goal (see SECRETS in systems/freeRun.ts).
+  { id: 'chrome', name: 'Chrome', colour: '#c9ced6', price: -1 },
+  { id: 'saffron', name: 'Saffron', colour: '#ff9933', price: -1 },
+  { id: 'galaxy', name: 'Galaxy', colour: '#3b2a6b', price: -1 },
+  { id: 'candy', name: 'Candy stripe', colour: '#e8455a', price: -1 },
 ];
 
 /** The colour to paint a ride with, or undefined for its stock look. */

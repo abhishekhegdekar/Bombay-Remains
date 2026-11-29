@@ -188,3 +188,43 @@ export function reportCard(r: RunReport): { grade: 'S' | 'A' | 'B' | 'C' | 'D'; 
   else if (r.cleanDist < r.dist * 0.3) notes.push('Tip: brake early when the road gets busy');
   return { grade, notes: notes.slice(0, 3) };
 }
+
+/**
+ * Word hunt: each day has a short word. Every Free Run hides the next missing letter somewhere on
+ * the road; collect them all, over as many runs as it takes, for a prize.
+ */
+export const HUNT_WORDS = ['CHAI', 'AUTO', 'DHOL', 'RAIN', 'MANGO', 'TIFFIN', 'BAZAAR', 'MASALA', 'HORN', 'LASSI', 'TAXI', 'JUGAAD', 'MONSOON', 'SAMOSA'];
+export const HUNT_PRIZE = 150;
+
+/** Today's word from a day key such as "2026-11-29". */
+export function huntWord(day: string): string {
+  let h = 0;
+  for (let i = 0; i < day.length; i++) h = (h * 31 + day.charCodeAt(i)) >>> 0;
+  return HUNT_WORDS[h % HUNT_WORDS.length]!;
+}
+
+/** The next letter to find, or null when the word is complete. */
+export function huntNext(word: string, found: number): string | null {
+  return found < word.length ? word[found]! : null;
+}
+
+/** Secret unlocks: hidden goals that each give a paint nobody can buy. */
+export interface Secret {
+  id: string;
+  /** Shown once it is found. */
+  name: string;
+  hint: string;
+  paint: string;
+  test: (r: { bestCombo: number; fares: number; cleanDist: number; dist: number; abilities: number }) => boolean;
+}
+
+export const SECRETS: Secret[] = [
+  { id: 'shave', name: 'Close shave', hint: 'A ×10 near-miss chain', paint: 'chrome', test: (r) => r.bestCombo >= 10 },
+  { id: 'meter', name: 'Meter running', hint: 'Three fares in one run', paint: 'saffron', test: (r) => r.fares >= 3 },
+  { id: 'clean', name: 'Untouchable', hint: '2 km without a dent', paint: 'galaxy', test: (r) => r.cleanDist >= 2000 },
+  { id: 'tricks', name: 'Show-off', hint: 'Use your ability five times in a run', paint: 'candy', test: (r) => r.abilities >= 5 },
+];
+
+/** Every this many missions done in a row of three completes a set, for a bonus. */
+export const MISSION_SET = 3;
+export const SET_BONUS = 200;

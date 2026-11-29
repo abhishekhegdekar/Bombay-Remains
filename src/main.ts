@@ -34,7 +34,7 @@ import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules 
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
 import { BALANCE as B } from './data/balance';
-import { levelFor, levelReward, packGhost, reportCard, unpackGhost, weekKey, weeklyRoad } from './systems/freeRun';
+import { HUNT_PRIZE, MISSION_SET, SECRETS, SET_BONUS, huntNext, huntWord, levelFor, levelReward, packGhost, reportCard, unpackGhost, weekKey, weeklyRoad } from './systems/freeRun';
 import { formatDistance } from './ui/format';
 
 type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
@@ -149,6 +149,21 @@ function boot(): void {
   let weekly = false;
   /** Cities the weekly road can use: the ones you own, in menu order. */
   const weeklyMaps = (): string[] => MAP_ORDER.filter((id) => save.ownedMaps.includes(id));
+  /** Today's word hunt, reset each day. */
+  const hunt = (): { word: string; found: number } => {
+    const day = dayKey(new Date());
+    if (save.hunt.day !== day) save.hunt = { day, found: 0 };
+    return { word: huntWord(day), found: save.hunt.found };
+  };
+  const huntLetter = (): string | null => {
+    const h = hunt();
+    return huntNext(h.word, h.found);
+  };
+  /** The word with found letters shown and the rest as blanks, e.g. "C H _ _". */
+  const huntShown = (): string => {
+    const h = hunt();
+    return [...h.word].map((ch, i) => (i < h.found ? ch : '_')).join(' ');
+  };
   let map: MapDef = isMapId(save.selectedMap) ? MAPS[save.selectedMap] : MAPS.mumbai;
   let vehicle: VehicleDef = isVehicleId(save.selectedVehicle) && save.ownedVehicles.includes(save.selectedVehicle) ? VEHICLES[save.selectedVehicle] : VEHICLES.auto;
   const world = new World(vehicle, newSeed(), map.laneCount, map.mix);
@@ -396,6 +411,8 @@ function boot(): void {
     window.clearTimeout(bannerTimer);
     ui.banner.hidden = true;
     if (mode !== 'free') weekly = false;
+    // Word hunt: today's next letter hides somewhere on this Free Run.
+    if (mode === 'free') world.rules = { ...world.rules, letter: huntLetter() ?? undefined };
     world.reset(weekly ? weeklyRoad(weekKey(new Date()), weeklyMaps()).seed : newSeed());
     // The ghost of your longest run on this city drives alongside.
     const ghost = mode === 'free' ? save.ghosts[map.id] : undefined;
@@ -459,6 +476,7 @@ function boot(): void {
     state = 'paused';
     ui.count.hidden = true;
     const n = inCampaign ? node() : undefined;
+    el('btnPhoto').hidden = mode === 'foot' || !(renderer instanceof Renderer3D);
     el('btnRestart').textContent = mode === 'foot' ? 'Restart this stop' : inCampaign ? 'Restart this drive' : 'Restart run';
     el('btnRestartChapter').hidden = !inCampaign || chapterStart() === save.campaign.node;
     el('pauseNote').textContent = inCampaign
@@ -542,6 +560,11 @@ function boot(): void {
           pay += m.reward;
           save.missionLevel++;
           done.push(`${missionText(m)} (+${fmt(m.reward)})`);
+          // Every third mission finishes a set, for a bonus.
+          if (save.missionLevel % MISSION_SET === 0) {
+            pay += SET_BONUS;
+            done.push(`Mission set ${save.missionLevel / MISSION_SET} complete (+${fmt(SET_BONUS)})`);
+          }
         }
       }
       const dm = save.daily.mission;
@@ -587,7 +610,7 @@ function boot(): void {
         earned.push(`Level ${save.level}! +${fmt(pay)} coins`);
         // Every fifth level gives the next paint free.
         if (save.level % 5 === 0) {
-          const p = RIDE_PAINTS.find((x) => !save.ridePaints.includes(x.id));
+          const p = RIDE_PAINTS.find((x) => x.price >= 0 && !save.ridePaints.includes(x.id));
           if (p) {
             save.ridePaints.push(p.id);
             earned.push(`${p.name} paint unlocked`);
@@ -595,6 +618,15 @@ function boot(): void {
         }
       }
       if (weekly) earned.push(`Weekly road: try ${save.weekly.tries}, best ${fmt(save.weekly.best)}`);
+      // Secret goals: each found one gives a paint you can't buy.
+      const sr = { bestCombo: world.bestCombo, fares: world.faresDone, cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, dist: d, abilities: world.abilitiesUsed };
+      for (const sec of SECRETS) {
+        if (save.secrets.includes(sec.id) || !sec.test(sr)) continue;
+        save.secrets.push(sec.id);
+        if (!save.ridePaints.includes(sec.paint)) save.ridePaints.push(sec.paint);
+        earned.push(`Secret found: ${sec.name}! ${RIDE_PAINTS.find((x) => x.id === sec.paint)?.name ?? ''} paint unlocked`);
+        sfx.ding(5);
+      }
       store.save(save);
       const card = reportCard({
         dist: d, best: prevBestDist, nearMisses: world.nearMisses, bestCombo: world.bestCombo,
@@ -2072,6 +2104,22 @@ function boot(): void {
       b.className = 'swatch';
       b.style.background = p.colour ?? v.paint!;
       const have = save.ridePaints.includes(p.id);
+      const secret = p.price < 0;
+      if (secret && !have) {
+        // A secret paint: a mystery swatch with a hint, until it is earned.
+        b.classList.add('locked', 'secret');
+        b.style.background = '';
+        b.textContent = '?';
+        const sec = SECRETS.find((x) => x.paint === p.id);
+        b.title = `${t('Secret')}: ${sec ? t(sec.hint) : ''}`;
+        b.setAttribute('aria-label', b.title);
+        b.addEventListener('click', () => {
+          sfx.thud();
+          flash(b.title, 1800);
+        });
+        gcPaints.appendChild(b);
+        continue;
+      }
       b.classList.toggle('locked', !have);
       b.setAttribute('aria-pressed', String(cur === p.id));
       b.title = have ? t(p.name) : `${t(p.name)} · ${fmt(p.price)} coins`;
@@ -2174,6 +2222,90 @@ function boot(): void {
     show(ui.menu);
   };
   ui.btnQuit.addEventListener('click', toMenu);
+  // Photo mode: from the pause menu, orbit the ride, pick a filter and save a picture.
+  const PHOTO_FILTERS: Array<[string, string]> = [
+    ['Normal', ''],
+    ['Warm', 'sepia(0.25) saturate(1.3) brightness(1.05)'],
+    ['Monsoon', 'saturate(0.75) hue-rotate(-12deg) contrast(1.1) brightness(0.95)'],
+    ['Noir', 'grayscale(1) contrast(1.3)'],
+    ['Old film', 'sepia(0.7) contrast(1.1) brightness(0.95)'],
+    ['Neon', 'saturate(1.8) contrast(1.15)'],
+  ];
+  let photoFilter = 0;
+  const photoBar = el('photoBar');
+  const gameCanvas = el<HTMLCanvasElement>('game');
+  const renderFilters = (): void => {
+    const host = el('photoFilters');
+    host.textContent = '';
+    PHOTO_FILTERS.forEach(([name], i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = t(name);
+      b.setAttribute('aria-pressed', String(i === photoFilter));
+      b.addEventListener('click', () => {
+        photoFilter = i;
+        gameCanvas.style.filter = PHOTO_FILTERS[i]![1];
+        renderFilters();
+      });
+      host.appendChild(b);
+    });
+  };
+  const openPhoto = (): void => {
+    if (!(renderer instanceof Renderer3D) || mode === 'foot') return;
+    renderer.photo = { yaw: 0.6, pitch: 0.45, dist: 9 };
+    ui.paused.hidden = true;
+    document.body.classList.add('photo-on');
+    photoBar.hidden = false;
+    renderFilters();
+    gameCanvas.style.filter = PHOTO_FILTERS[photoFilter]![1];
+  };
+  const closePhoto = (): void => {
+    if (!renderer.photo) return;
+    renderer.photo = null;
+    document.body.classList.remove('photo-on');
+    photoBar.hidden = true;
+    gameCanvas.style.filter = '';
+    show(ui.paused);
+  };
+  el('btnPhoto').addEventListener('click', openPhoto);
+  el('btnPhotoDone').addEventListener('click', closePhoto);
+  const zoom = (k: number): void => {
+    if (renderer.photo) renderer.photo.dist = Math.max(4, Math.min(22, renderer.photo.dist * k));
+  };
+  el('btnPhotoIn').addEventListener('click', () => zoom(0.85));
+  el('btnPhotoOut').addEventListener('click', () => zoom(1.18));
+  let dragX = -1;
+  let dragY = 0;
+  gameCanvas.addEventListener('pointerdown', (e) => {
+    if (!renderer.photo) return;
+    dragX = e.clientX;
+    dragY = e.clientY;
+  });
+  window.addEventListener('pointermove', (e) => {
+    const ph = renderer.photo;
+    if (!ph || dragX < 0) return;
+    ph.yaw -= (e.clientX - dragX) * 0.008;
+    ph.pitch = Math.max(0.06, Math.min(1.4, ph.pitch + (e.clientY - dragY) * 0.006));
+    dragX = e.clientX;
+    dragY = e.clientY;
+  });
+  window.addEventListener('pointerup', () => (dragX = -1));
+  gameCanvas.addEventListener('wheel', (e) => {
+    if (!renderer.photo) return;
+    e.preventDefault();
+    zoom(e.deltaY > 0 ? 1.1 : 0.9);
+  }, { passive: false });
+  el('btnPhotoSave').addEventListener('click', () => {
+    const url = renderer.snapshot?.(PHOTO_FILTERS[photoFilter]![1]);
+    if (!url) return;
+    sfx.ding(2);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pothole-dash-${Date.now()}.png`;
+    a.click();
+    flash(t('Photo saved'), 1200);
+  });
+
   el('btnRestart').addEventListener('click', () => {
     if (state !== 'paused') return;
     start();
@@ -2224,7 +2356,9 @@ function boot(): void {
     } else if (state === 'countdown') {
       if (a === Action.Pause) pause();
     } else if (state === 'paused') {
-      if (a === Action.Pause || a === Action.Confirm) resume();
+      if (renderer.photo) {
+        if (a === Action.Pause || a === Action.Confirm) closePhoto();
+      } else if (a === Action.Pause || a === Action.Confirm) resume();
     } else if (state === 'menu') {
       if (!ui.garage.hidden) {
         if (a === Action.Left) step(-1);
@@ -2364,6 +2498,17 @@ function boot(): void {
       if (ev.fork) {
         flash(t(ev.fork === 'market' ? 'Market lane: more coins, more carts' : 'Flyover: faster, fewer coins'), 1800);
         sfx.swish();
+      }
+      if (ev.letter) {
+        const h = hunt();
+        save.hunt.found = Math.min(h.word.length, h.found + 1);
+        sfx.ding(4);
+        renderer.popText(ev.letter, laneCenterX(), world.dist + 2, '#ffc21a', 34);
+        if (save.hunt.found >= h.word.length) {
+          save.coins += HUNT_PRIZE;
+          flash(`${t('Word hunt complete')}: ${h.word}! +${HUNT_PRIZE}`, 2600);
+        } else flash(`${t('Word hunt')}: ${huntShown()}`, 2000);
+        store.save(save);
       }
       if (ev.farePicked) {
         sfx.ding(3);
