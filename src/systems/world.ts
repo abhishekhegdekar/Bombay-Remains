@@ -39,6 +39,8 @@ export interface Coin {
   power: PowerKind | null;
   /** A taxi fare waving at the kerb (1), or the fare's drop-off across the road (2). */
   fare?: 0 | 1 | 2;
+  /** Word hunt: a floating letter to collect. */
+  letter?: string;
 }
 
 /**
@@ -78,6 +80,8 @@ export interface RunRules {
   forks?: boolean;
   /** Free Run: autos and cabs can pick up fares. */
   fares?: boolean;
+  /** Free Run: today's word hunt letter to hide somewhere on this run. */
+  letter?: string;
   /** A city's road event, repeating along the run. */
   event?: { kind: ObstacleKind; every: number; len: number; text: string };
 }
@@ -170,6 +174,8 @@ export interface WorldEvents {
   farePicked: boolean;
   farePaid: number;
   fareLost: boolean;
+  /** Picked up the word hunt letter this step. */
+  letter: string | null;
 }
 
 export type EndReason = 'wreck' | 'fuel' | 'arrived';
@@ -182,7 +188,7 @@ export class World {
     nearMiss: 0, nearMissPoints: 0, nearMissX: 0, nearMissY: 0, milestone: 0, coins: 0, bump: false,
     rams: 0, ramX: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false, power: null, shieldPop: false, cityEvent: null,
     ability: null, abilityReady: false, scrape: false, shoved: 0, ploughed: 0, scattered: 0,
-    district: null, forkAhead: false, fork: null, forkEnd: false, farePicked: false, farePaid: 0, fareLost: false,
+    district: null, forkAhead: false, fork: null, forkEnd: false, farePicked: false, farePaid: 0, fareLost: false, letter: null,
   };
   rules: RunRules = FREE_RULES;
   /** Tank level 0..1 (Story Mode). */
@@ -262,6 +268,8 @@ export class World {
   fare: { dropY: number; timeLeft: number; time: number } | null = null;
   faresDone = 0;
   private nextFareAt = Infinity;
+  /** Where the word hunt letter appears (Infinity once placed or when there is none). */
+  private letterAt = Infinity;
   /** Lane position every GHOST_STEP metres of this run, for the ghost of a best run. */
   readonly track: number[] = [];
 
@@ -329,6 +337,7 @@ export class World {
     this.faresDone = 0;
     this.nextFareAt = this.rules.fares && FARE.rides.includes(this.vehicle.id) ? 220 : Infinity;
     this.track.length = 0;
+    this.letterAt = this.rules.letter ? this.coinRng.range(350, 900) : Infinity;
     this.spawner.specialMul = 1;
     this.runCoinMul = 1;
     this.rng.reset(seed);
@@ -381,6 +390,7 @@ export class World {
     e.fork = null;
     e.forkAhead = e.forkEnd = e.farePicked = e.fareLost = false;
     e.farePaid = 0;
+    e.letter = null;
   }
 
   /** Metres ahead of the player where new rows appear (just off the top of the screen). */
@@ -470,7 +480,7 @@ export class World {
     this.events.farePicked = true;
     this.nextFareAt = Infinity;
     const c = this.coins.find((k) => !k.active);
-    if (c) Object.assign(c, { active: true, x: this.roadWidth / 2, y: dropY, fuel: false, power: null, fare: 2 });
+    if (c) Object.assign(c, { active: true, x: this.roadWidth / 2, y: dropY, fuel: false, power: null, fare: 2, letter: undefined });
   }
 
   /** The ride's ability, if the bar is full. Returns true when it went off. */
@@ -641,6 +651,11 @@ export class World {
         c.active = false;
         if (c.fare === 1) {
           if (!this.fare) this.startFare();
+          continue;
+        }
+        if (c.letter) {
+          this.events.letter = c.letter;
+          c.letter = undefined;
           continue;
         }
         if (c.power) {
@@ -830,12 +845,22 @@ export class World {
 
   /** Lays a short coin trail between two rows, in a lane that is safe at both ends. */
   private layCoins(fromY: number, toY: number, lanes: number): void {
+    if (lanes !== 0 && fromY >= this.letterAt && this.rules.letter) {
+      // The word hunt letter floats in a safe lane, once per run.
+      const c = this.coins.find((k) => !k.active);
+      if (c) {
+        const lane = Math.log2(lanes & -lanes);
+        Object.assign(c, { active: true, x: laneCenter(lane), y: (fromY + toY) / 2, fuel: false, power: null, fare: 0, letter: this.rules.letter });
+        this.letterAt = Infinity;
+        return;
+      }
+    }
     if (lanes !== 0 && !this.fare && fromY >= this.nextFareAt) {
       // A fare waves from the kerb: the outermost safe lane.
       const c = this.coins.find((k) => !k.active);
       if (c) {
         const lane = lanes & (1 << (this.laneCount - 1)) ? this.laneCount - 1 : lanes & 1 ? 0 : Math.log2(lanes & -lanes);
-        Object.assign(c, { active: true, x: laneCenter(lane), y: (fromY + toY) / 2, fuel: false, power: null, fare: 1 });
+        Object.assign(c, { active: true, x: laneCenter(lane), y: (fromY + toY) / 2, fuel: false, power: null, fare: 1, letter: undefined });
         this.nextFareAt = fromY + this.coinRng.range(FARE.gap[0], FARE.gap[1]);
         return;
       }
@@ -853,6 +878,7 @@ export class World {
       c.active = true;
       c.fuel = false;
       c.fare = 0;
+      c.letter = undefined;
       c.power = this.coinRng.chance(0.125) ? 'chest' : kinds[this.coinRng.int(0, kinds.length)]!;
       c.x = laneCenter(lane);
       c.y = (fromY + toY) / 2;
@@ -865,6 +891,7 @@ export class World {
       c.active = true;
       c.fuel = true;
       c.fare = 0;
+      c.letter = undefined;
       c.power = null;
       c.x = laneCenter(lane);
       c.y = (fromY + toY) / 2;
@@ -881,6 +908,7 @@ export class World {
       c.active = true;
       c.fuel = false;
       c.fare = 0;
+      c.letter = undefined;
       c.power = null;
       c.x = x;
       c.y = y0 + i * COIN_GAP;

@@ -767,7 +767,7 @@ export class Renderer3D implements GameRenderer {
       const c = coins[i]!;
       const can = this.canMeshes[i]!;
       // Fares and drop-offs are drawn by FreeRunFx.
-      const show = c.active && !c.fare && c.y < cam + VIEW_AHEAD + 10;
+      const show = c.active && !c.fare && !c.letter && c.y < cam + VIEW_AHEAD + 10;
       can.visible = show && c.fuel;
       if (can.visible) {
         can.position.set(c.x - this.roadW / 2, 0.75 + Math.sin(this.time * 3 + c.y) * 0.12, -c.y);
@@ -1207,8 +1207,45 @@ export class Renderer3D implements GameRenderer {
     ring.visible = false;
   }
 
+  /** Photo mode: an orbit camera around the ride while the game is paused (null when off). */
+  photo: { yaw: number; pitch: number; dist: number } | null = null;
+
+  /** Renders one frame and returns it as a PNG data URL, with a CSS filter baked in. */
+  snapshot(filter: string): string {
+    this.gl.render(this.scene, this.camera);
+    const src = this.gl.domElement;
+    const out = document.createElement('canvas');
+    out.width = src.width;
+    out.height = src.height;
+    const ctx = out.getContext('2d');
+    if (!ctx) return src.toDataURL('image/png');
+    ctx.filter = filter || 'none';
+    ctx.drawImage(src, 0, 0);
+    // A small corner mark.
+    ctx.filter = 'none';
+    const k = out.height / 540;
+    ctx.font = `800 ${Math.round(16 * k)}px system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(255, 194, 26, 0.9)';
+    ctx.textAlign = 'right';
+    ctx.fillText('POTHOLE DASH', out.width - 14 * k, out.height - 14 * k);
+    return out.toDataURL('image/png');
+  }
+
   private placeCamera(cam: number, px: number, mode: ViewMode, dt = 1 / 60): void {
     const c = this.camera;
+    const ph = this.photo;
+    if (ph && mode === 'game') {
+      c.fov = 40;
+      c.updateProjectionMatrix();
+      const tx = this.auto.position.x;
+      const tz = this.auto.position.z;
+      const flat = Math.cos(ph.pitch) * ph.dist;
+      c.position.set(tx + Math.sin(ph.yaw) * flat, 0.6 + Math.sin(ph.pitch) * ph.dist, tz + Math.cos(ph.yaw) * flat);
+      c.lookAt(tx, 0.8, tz);
+      const fog = this.scene.fog as THREE.Fog;
+      this.clipToFog(c, fog);
+      return;
+    }
     if (mode === 'garage') {
       // Slow orbit close around the vehicle, framed in the top half of the screen (the cards sit below).
       c.fov = 34;

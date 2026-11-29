@@ -33,6 +33,9 @@ export interface GameRenderer {
   jolt?(kind: 'bump' | 'hit' | 'ram', dir?: number, n?: number): void;
   /** A ride ability went off (3D view only). */
   ability?(kind: import('../data/vehicles').AbilityKind): void;
+  /** Photo mode orbit camera (3D view only), and a snapshot of the view as a PNG data URL. */
+  photo?: { yaw: number; pitch: number; dist: number } | null;
+  snapshot?(filter: string): string;
   /** Ghost of the best run on this city (3D view only). */
   setGhost?(lanes: number[] | null): void;
   /** Scrap armour plates on Raj's SUV (3D view only). */

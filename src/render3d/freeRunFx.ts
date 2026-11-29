@@ -22,6 +22,11 @@ export class FreeRunFx {
   private readonly gate = new THREE.Group();
   private ghost: THREE.Object3D | null = null;
   private ghostLanes: number[] | null = null;
+  /** The word hunt letter: a glowing disc with the letter on it, drawn on a small canvas. */
+  private readonly letterSprite: THREE.Sprite;
+  private readonly letterCtx: CanvasRenderingContext2D | null;
+  private readonly letterTex: THREE.CanvasTexture;
+  private letterShown = '';
   private readonly ghostMat = new THREE.MeshBasicMaterial({ color: '#bfe4ff', transparent: true, opacity: 0.22, depthWrite: false });
 
   constructor(private readonly scene: THREE.Scene, mat: THREE.Material, roadW: number) {
@@ -35,6 +40,15 @@ export class FreeRunFx {
     scene.add(this.fareRing);
     this.buildGate(roadW);
     scene.add(this.gate);
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    this.letterCtx = cv.getContext('2d');
+    this.letterTex = new THREE.CanvasTexture(cv);
+    this.letterTex.colorSpace = THREE.SRGBColorSpace;
+    this.letterSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.letterTex, depthWrite: false }));
+    this.letterSprite.scale.set(1.3, 1.3, 1);
+    this.letterSprite.visible = false;
+    scene.add(this.letterSprite);
   }
 
   /** The drop-off: two lit posts at the kerbs, a banner between them and a band on the road. */
@@ -105,6 +119,30 @@ export class FreeRunFx {
     }
     this.gate.visible = show && drop !== null;
     if (drop && show) this.gate.position.set(0, 0, -drop.y);
+    // Word hunt letter.
+    const lc = world.coins.find((c) => c.active && c.letter);
+    this.letterSprite.visible = show && lc !== undefined;
+    if (lc && show) {
+      if (lc.letter !== this.letterShown && this.letterCtx) {
+        this.letterShown = lc.letter!;
+        const g = this.letterCtx;
+        g.clearRect(0, 0, 128, 128);
+        g.fillStyle = '#ffc21a';
+        g.beginPath();
+        g.arc(64, 64, 58, 0, Math.PI * 2);
+        g.fill();
+        g.lineWidth = 8;
+        g.strokeStyle = '#fff4c8';
+        g.stroke();
+        g.fillStyle = '#15161a';
+        g.font = '900 78px system-ui, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(this.letterShown, 64, 70);
+        this.letterTex.needsUpdate = true;
+      }
+      this.letterSprite.position.set(lc.x - roadW / 2, 1.1 + Math.sin(time * 3) * 0.15, -lc.y);
+    }
     // Ghost.
     if (this.ghost && this.ghostLanes) {
       const lane = show && world.alive ? ghostLane(this.ghostLanes, cam) : null;

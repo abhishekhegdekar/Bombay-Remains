@@ -243,6 +243,15 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .level-chip { position: relative; overflow: hidden; }
 .level-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--k, 0) * 100%); background: var(--saffron); }
 .fare-chip.is-low { animation: ab-pulse 0.6s ease-in-out infinite; }
+/* Photo mode: the HUD steps aside and a bar of filters sits at the bottom. */
+.photo-on #hud, .photo-on #pedals, .photo-on .popups, .photo-on #fpsMeter, .photo-on #comms, .photo-on #banner, .photo-on #speedfx, .photo-on .vignette, .photo-on #captions { visibility: hidden; }
+.photo-bar { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 18px; background: rgba(21, 22, 26, 0.72); backdrop-filter: blur(6px); z-index: 30; }
+.photo-bar[hidden] { display: none; }
+.photo-hint { margin: 0; font-size: 12px; opacity: 0.7; }
+.photo-filters, .photo-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.photo-filters button { border: 1px solid rgba(255, 255, 255, 0.2); background: transparent; color: var(--chalk); border-radius: 999px; padding: 6px 12px; font: 700 12px/1 var(--body); cursor: pointer; }
+.photo-filters button[aria-pressed='true'] { background: var(--saffron); color: var(--ink); border-color: var(--saffron); }
+.photo-actions .btn { min-height: 40px; padding: 0 16px; }
 .weekly-card { outline: 2px solid rgba(255, 194, 26, 0.55); outline-offset: -2px; }
 
 .popups { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -335,6 +344,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .swatches { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); cursor: pointer; }
 .swatch.locked { border-style: dashed; opacity: 0.75; }
+.swatch.secret { background: repeating-linear-gradient(45deg, #2a2c33 0 6px, #3a3d45 6px 12px); color: var(--chalk); font: 900 14px/1 var(--body); }
 .swatch[aria-pressed='true'] { border-color: var(--saffron); box-shadow: 0 0 0 2px rgba(255, 194, 26, 0.4); }
 
 /* On foot: floating joystick on the left, swing button on the right. */

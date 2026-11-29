@@ -502,12 +502,24 @@
         </div>
       </section>
 
+      <div id="photoBar" class="photo-bar" hidden>
+        <p class="photo-hint">Drag to look around</p>
+        <div id="photoFilters" class="photo-filters" role="group" aria-label="Filter"></div>
+        <div class="photo-actions">
+          <button id="btnPhotoOut" class="icon-btn" type="button" aria-label="Zoom out">−</button>
+          <button id="btnPhotoIn" class="icon-btn" type="button" aria-label="Zoom in">+</button>
+          <button id="btnPhotoSave" class="btn" type="button">Save photo</button>
+          <button id="btnPhotoDone" class="btn btn-ghost" type="button">Done</button>
+        </div>
+      </div>
+
       <section id="paused" class="overlay" hidden>
         <div class="card card-small">
           <h2>Paused</h2>
           <p class="lede">Chai break. Tap to keep driving.</p>
           <button id="btnResume" class="btn" type="button">Resume</button>
           <div class="pause-row">
+            <button id="btnPhoto" class="btn btn-ghost" type="button">Photo mode</button>
             <button id="btnRestart" class="btn btn-ghost" type="button">Restart</button>
             <button id="btnRestartChapter" class="btn btn-ghost" type="button" hidden>Restart chapter</button>
           </div>
