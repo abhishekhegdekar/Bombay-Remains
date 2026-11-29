@@ -62,6 +62,17 @@ interface PotholeMesh {
 }
 
 /** 2.5D isometric view: a low-poly 3D street under an angled camera. */
+/** Where each player vehicle's headlamps sit (nose at -z). */
+const HEADLAMPS: Partial<Record<VehicleId, { xs: number[]; y: number; z: number; w: number; h: number }>> = {
+  scooter: { xs: [0], y: 1.06, z: -0.72, w: 0.18, h: 0.12 },
+  bike: { xs: [0], y: 0.96, z: -0.67, w: 0.16, h: 0.14 },
+  sportsbike: { xs: [-0.09, 0.09], y: 0.84, z: -0.93, w: 0.12, h: 0.08 },
+  hatch: { xs: [-0.55, 0.55], y: 0.7, z: -1.9, w: 0.4, h: 0.13 },
+  cab: { xs: [-0.61, 0.61], y: 0.68, z: -2.1, w: 0.22, h: 0.2 },
+  suv: { xs: [-0.67, 0.67], y: 1.0, z: -2.3, w: 0.4, h: 0.13 },
+  rig: { xs: [-0.67, 0.67], y: 1.0, z: -2.35, w: 0.4, h: 0.13 },
+};
+
 export class Renderer3D implements GameRenderer {
   speedFx = 0;
   private readonly gl: THREE.WebGLRenderer;
@@ -105,6 +116,12 @@ export class Renderer3D implements GameRenderer {
   /** Shared clock for the wind shader. */
   private readonly windTime = { value: 0 };
   private tailMat: THREE.MeshLambertMaterial | null = null;
+  private headMat: THREE.MeshLambertMaterial | null = null;
+  private night = false;
+
+  private applyHeadMat(): void {
+    if (this.headMat) this.headMat.emissiveIntensity = this.night ? 2.2 : 0.35;
+  }
   private pitch = 0;
   private roadW = 9;
   private readonly potholes: PotholeMesh[] = [];
@@ -379,12 +396,26 @@ export class Renderer3D implements GameRenderer {
         lamp.position.set(x, two ? 0.78 : 0.9, def.length / 2 + 0.02);
         g.add(lamp);
       }
+      // Headlamps that glow: brighter at night.
+      const head = new THREE.MeshLambertMaterial({ color: '#d8d0b0', emissive: '#fff1c8', emissiveIntensity: 0.4, name: 'head' });
+      const hl = HEADLAMPS[id];
+      if (hl) {
+        const geo = new THREE.BoxGeometry(hl.w, hl.h, 0.03);
+        for (const x of hl.xs) {
+          const lamp = new THREE.Mesh(geo, head);
+          lamp.position.set(x, hl.y, hl.z);
+          g.add(lamp);
+        }
+      }
     }
     this.tailMat = null;
+    this.headMat = null;
     g.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
       if (m && m.name === 'tail') this.tailMat = m;
+      if (m && m.name === 'head') this.headMat = m;
     });
+    this.applyHeadMat();
     return g;
   }
 
@@ -579,6 +610,8 @@ export class Renderer3D implements GameRenderer {
     this.poolMat.opacity = L.night ? 0.38 : 0;
     for (const c of this.chunks) c.pools.visible = L.night;
     this.headlight.intensity = L.night ? 140 : 0;
+    this.night = L.night;
+    this.applyHeadMat();
     this.ambient.configure(L.night, map.weather === 'rain');
     // Strays on Indian streets (and on the Story roads); pigeons unless it pours.
     this.ambient.setStreetLife(!['newyork', 'london'].includes(map.id), map.weather !== 'rain');
