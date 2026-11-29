@@ -9,6 +9,9 @@ export class FootControls {
   private ox = 0;
   private oy = 0;
   private sx = 0;
+  /** Controller stick, set each frame by the gamepad poll. */
+  padX = 0;
+  padY = 0;
   private sy = 0;
   private attackQueued = false;
   private attackHeld = false;
@@ -103,7 +106,7 @@ export class FootControls {
 
   /** Stick across (-1..1, right is +). */
   get moveX(): number {
-    let x = this.sx;
+    let x = this.sx + this.padX;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) x -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) x += 1;
     return Math.max(-1, Math.min(1, x));
@@ -111,7 +114,7 @@ export class FootControls {
 
   /** Stick forward (-1..1, up the screen is +). */
   get moveY(): number {
-    let y = -this.sy;
+    let y = -this.sy + this.padY;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) y += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) y -= 1;
     return Math.max(-1, Math.min(1, y));
@@ -122,6 +125,12 @@ export class FootControls {
     const a = this.attackQueued || this.attackHeld;
     this.attackQueued = false;
     return a;
+  }
+
+  /** A controller button press. */
+  padPress(which: 'attack' | 'dodge'): void {
+    if (which === 'attack') this.attackQueued = true;
+    else this.dodgeQueued = true;
   }
 
   takeDodge(): boolean {

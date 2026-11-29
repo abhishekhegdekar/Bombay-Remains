@@ -93,6 +93,8 @@ export interface RunRules {
   noise?: number;
   /** Family morale 0..100: changes how fast the ability charges. */
   morale?: number;
+  /** Story assist: the SUV keeps its last dent and its last drop of fuel, so a drive can't be lost. */
+  assist?: boolean;
 }
 
 /** Ride abilities: how long each lasts, and how the bar fills. */
@@ -604,6 +606,7 @@ export class World {
     }
     if (this.rules.fuel) {
       this.fuel -= ((this.speed * dt) / (B.fuelRange * this.rules.tank)) * (this.parts.includes('radiator') ? PART_FX.radiatorFuel : 1);
+      if (this.rules.assist) this.fuel = Math.max(0.04, this.fuel);
       if (this.fuel <= 0) {
         // Out of fuel: coast to a stop.
         this.fuel = 0;
@@ -820,7 +823,7 @@ export class World {
       return;
     }
     if (this.firstDentAt < 0) this.firstDentAt = this.dist;
-    this.dents--;
+    if (!(this.rules.assist && this.dents <= 1)) this.dents--;
     if (this.rules.road) {
       this.noise = addNoise(this.noise, NOISE.dent);
       this.lastDentAt = this.dist;

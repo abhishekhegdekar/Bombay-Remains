@@ -2,7 +2,7 @@
 
 A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, then drive Raj's family 300 km out of a zombie-struck Mumbai.
 
-**Version 1.4**
+**Version 2.0**
 
 - **Free Run:** an endless drive across Mumbai, Bangalore, New York and London. Each city has its own traffic, weather, music, grip, road events and landmarks. Coins buy seven vehicles and unlock maps. Points carry over to Story Mode.
 - **Story Mode:** Raj (a cab driver), Tanvi (a mechanic), their daughter Lara and Sheru the dog have 72 hours to reach a survivor camp.
@@ -24,6 +24,14 @@ A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, 
   - Eight kinds of infected outfits, three zombie types, and roads full of the signs of the night: abandoned cars, barrel fires, barricades and dropped belongings.
   - The radio goes silent, the camp gates are under siege, and there are two endings, each with a 3D arrival, an epilogue that names your crew, a stats card and credits.
   - Blood is off by default; turn it on in Settings. With it off, hits throw dust and zombies just fall and fade.
+- **New in 2.0:**
+  - Scenes are staged in 3D: the family, the survivors and the SUV on a set, with camera cuts, a typewriter reveal, coloured name tags and a log.
+  - Choices that change later scenes and the ending, and a short cut that changes the next drive.
+  - A road trip that pushes back: noise draws zombies, zombies grab the doors, dents break the tyres, lights or radiator, and road events between drives move the family's morale.
+  - Voices for every character, music that dips under talk, groans you can place left or right, footsteps per floor, a hit sound per weapon, and new themes for stops on foot, night drives and the ending. Separate Voices and Ambience sliders.
+  - 30 achievements in Stats, game controller support, a speedometer, a compass on foot that points to the next supply, and a flash on the side a hit came from.
+  - An easy-read font, a high-contrast HUD and Story assist (drives and stops can't be lost) in Settings.
+  - Photo mode, a daily word hunt, mission sets and secret paints in Free Run.
 - **New in 1.5 (launch build):**
   - A How to play guide on first launch, and from the menu any time.
   - A Goal tracker at the top left that always says what to do next.
@@ -65,6 +73,8 @@ npm run dev      # open the printed URL, also works from your phone on the same 
 | Dodge (on foot) | Dodge button | Shift or L |
 | Story scenes | Tap to continue | Enter or → |
 | Pause | Pause button (auto-pauses when the tab is hidden) | P or Esc |
+
+A game controller works too: the stick or d-pad changes lane and walks, RT or A boosts, LT or B brakes, X uses the ride's ability, A swings and B dodges on foot, and Start pauses.
 
 ## Scripts
 

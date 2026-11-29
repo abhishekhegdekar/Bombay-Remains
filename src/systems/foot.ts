@@ -213,12 +213,33 @@ export class FootWorld {
   escaped = false;
   /** Moving this step (for the walk animation). */
   moving = false;
+  /** Story assist: Raj can't go down, and zombies move a little slower. */
+  assist = false;
+  /** Direction (radians, world) of the last zombie that hurt Raj, for the HUD's damage flash. */
+  hurtFrom = 0;
+  private lastHitBy = 0;
   private readonly rng = new Rng(1);
   private waveT = 0;
   private ambushed = false;
 
   constructor(seed = 1, level: FootLevel = MALL_TEST) {
     this.reset(seed, level);
+  }
+
+  /** Where the HUD compass points: the nearest supply still needed, or the way out once the goal is met. */
+  target(): { x: number; y: number } | null {
+    if (this.exitOpen) return { x: this.level.width / 2, y: this.level.exitBack ? this.level.depth : 0 };
+    let best: Crate | null = null;
+    let bd = Infinity;
+    for (const c of this.crates) {
+      if (!c.active || !this.level.supplies.includes(c.kind)) continue;
+      const d = Math.hypot(c.x - this.x, c.y - this.y);
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    return best ? { x: best.x, y: best.y } : null;
   }
 
   get exitOpen(): boolean {
@@ -703,7 +724,10 @@ export class FootWorld {
         z.lunge -= dt;
         if (z.lunge <= 0) {
           // The lunge lands only if Raj is still in reach.
-          if (d < reach + 0.25 && this.invuln <= 0) this.hurt(def.damage);
+          if (d < reach + 0.25 && this.invuln <= 0) {
+            this.lastHitBy = Math.atan2(z.y - this.y, z.x - this.x);
+            this.hurt(def.damage);
+          }
         }
         continue;
       }
@@ -714,7 +738,7 @@ export class FootWorld {
       }
       let vx: number;
       let vy: number;
-      let sp = def.speed;
+      let sp = this.assist ? def.speed * 0.8 : def.speed;
       if (d < def.sight) {
         vx = dx / d;
         vy = dy / d;
@@ -760,7 +784,8 @@ export class FootWorld {
   }
 
   private hurt(damage: number): void {
-    this.hp -= damage;
+    this.hp = this.assist ? Math.max(1, this.hp - damage) : this.hp - damage;
+    this.hurtFrom = this.lastHitBy;
     this.invuln = HURT_INVULN;
     this.events.hurt = true;
     if (this.hp <= 0) {

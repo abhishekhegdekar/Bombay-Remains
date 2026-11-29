@@ -715,3 +715,51 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
 .rn-km.is-ticking { color: var(--saffron); }
 .hud-noise .fuel-bar i { background: #b06aff; }
 .hud-noise.is-low .fuel-bar i { background: #ff5a8a; animation: fuelblink 0.6s steps(2) infinite; }
+
+/* v2.0 UI: menu motion */
+.overlay > .card, .overlay > .menu-panel { animation: cardIn 0.28s cubic-bezier(0.2, 1.2, 0.4, 1); }
+@keyframes cardIn { from { transform: translateY(14px) scale(0.97); opacity: 0; } to { transform: none; opacity: 1; } }
+.btn, .back-btn, .toggle, .seg button { transition: transform 0.08s ease-out, filter 0.12s; }
+.btn:active, .back-btn:active, .toggle:active, .seg button:active { transform: scale(0.95); filter: brightness(0.92); }
+.tick-up { animation: coinpop 0.35s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .overlay > .card, .overlay > .menu-panel, .tick-up { animation: none; }
+}
+
+/* Speedometer */
+.hud-speed { position: absolute; left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 112px); display: flex; align-items: baseline; gap: 4px; padding: 4px 10px; border-radius: 10px; background: rgba(21, 22, 26, 0.55); color: #fff; pointer-events: none; }
+.hud-speed b { font-family: var(--display); font-size: 24px; font-variant-numeric: tabular-nums; }
+.hud-speed span { font-size: 11px; font-weight: 800; opacity: 0.75; text-transform: uppercase; }
+
+/* On-foot compass: points to the next supply, then the way out */
+.foot-compass { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 96px); left: 50%; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: rgba(21, 22, 26, 0.55); border: 2px solid rgba(255, 210, 58, 0.8); pointer-events: none; }
+.foot-compass i { position: absolute; inset: 0; transform: rotate(var(--a, 0deg)); transition: transform 0.15s linear; }
+.foot-compass i::before { content: ''; position: absolute; left: 50%; top: 5px; margin-left: -7px; border: 7px solid transparent; border-bottom: 14px solid #ffd23a; border-top: 0; }
+
+/* Damage direction: a red glow on the side the hit came from */
+.hurt-dir { position: absolute; left: 50%; top: 50%; width: 70vmin; height: 70vmin; margin: -35vmin 0 0 -35vmin; border-radius: 50%; pointer-events: none; opacity: 0; transform: rotate(var(--a, 0deg)); background: radial-gradient(ellipse 40% 12% at 50% 0%, rgba(255, 60, 40, 0.85), transparent 70%); }
+.hurt-dir.is-on { animation: hurtdir 0.7s ease-out; }
+@keyframes hurtdir { from { opacity: 1; } to { opacity: 0; } }
+
+/* Achievement toast */
+.ach-toast { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 12px); transform: translateX(-50%); display: grid; gap: 1px; min-width: 220px; max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 12px; background: rgba(21, 22, 26, 0.9); border: 2px solid #ffd23a; color: #fff; text-align: center; z-index: 40; pointer-events: none; }
+.ach-toast.is-in { animation: cardIn 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.ach-tag { font-size: 10px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: #ffd23a; }
+.ach-toast b { font-size: 15px; }
+.ach-toast span:last-child { font-size: 12px; opacity: 0.8; }
+
+/* Achievements in Stats */
+.ach-head { margin: 14px 0 6px; font-size: 15px; }
+.ach-head span { font-weight: 600; opacity: 0.7; font-size: 13px; }
+.ach-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.ach-list li { display: grid; gap: 2px; padding: 7px 9px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); opacity: 0.5; }
+.ach-list li.is-got { opacity: 1; background: rgba(255, 210, 58, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 210, 58, 0.5); }
+.ach-list b { font-size: 13px; }
+.ach-list span { font-size: 11px; opacity: 0.8; }
+
+/* Accessibility: easy-read font and a high-contrast HUD */
+body.easy-font { --body: Verdana, Tahoma, 'Trebuchet MS', sans-serif; --display: Verdana, Tahoma, sans-serif; letter-spacing: 0.03em; word-spacing: 0.1em; }
+body.easy-font .scene-line, body.easy-font .comms { line-height: 1.55; }
+body.hi-contrast .hud-fuel, body.hi-contrast .hud-coins, body.hi-contrast .hud-speed, body.hi-contrast .hud-quest, body.hi-contrast .comms, body.hi-contrast .foot-compass { background: #000; color: #fff; box-shadow: 0 0 0 2px #fff; }
+body.hi-contrast .hud-dist, body.hi-contrast .hud-sub { text-shadow: 0 0 3px #000, 0 0 3px #000, 0 2px 0 #000; }
+body.hi-contrast .fuel-bar { background: #444; }
