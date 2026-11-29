@@ -26,7 +26,7 @@ A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, 
   - Blood is off by default; turn it on in Settings. With it off, hits throw dust and zombies just fall and fade.
 - **New in 1.4:**
   - A New game card in Story Mode, and chapter select to play any chapter you have reached again.
-  - A new opening: Raj's flat by torchlight, the watchman's announcement in the courtyard, three floors down the stairwell, the lobby, society office and stilt parking, and the SUV bursting through the gate.
+  - A new opening: Raj's flat by torchlight, the watchman's announcement in the courtyard, three floors down the stairwell, the lobby, society office and stilt parking, and Colonel Rathod's armoured SUV bursting out of the government parking gate.
   - Characters with knees and elbows, blinking faces, and clothes that wear in chapter by chapter.
   - Riders on real bikes, spoked wheels, glass and glowing headlamps; parked scooters and motorbikes; people on the footpath.
   - Thane is gone from Free Run. Each city now has its own grip, road event, city card, missions and landmark.
