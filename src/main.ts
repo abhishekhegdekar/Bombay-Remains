@@ -142,6 +142,8 @@ function boot(): void {
   let map: MapDef = isMapId(save.selectedMap) ? MAPS[save.selectedMap] : MAPS.mumbai;
   let vehicle: VehicleDef = isVehicleId(save.selectedVehicle) && save.ownedVehicles.includes(save.selectedVehicle) ? VEHICLES[save.selectedVehicle] : VEHICLES.auto;
   const world = new World(vehicle, newSeed(), map.laneCount, map.mix);
+  // Free Run is the first mode: give the world this city's grip and road event from the start.
+  world.configure(vehicle, map.laneCount, map.mix, freeRules(map));
   let renderer: GameRenderer;
   try {
     renderer = new Renderer3D(canvas, world, save.settings.graphics, map);
