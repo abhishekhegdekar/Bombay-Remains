@@ -561,6 +561,15 @@ export class Figure {
     if (this.lids) this.lids.visible = f >= 1;
   }
 
+  /** Puts every joint back to its rest pose (after a ragdoll took them over). */
+  resetJoints(): void {
+    this.hips.position.set(0, 0, 0);
+    for (const g of [this.hips, this.torso, this.head, this.armL, this.armR, this.legL, this.legR, this.shinL, this.shinR, this.foreL, this.foreR]) {
+      g.quaternion.identity();
+    }
+    this.torso.scale.y = 1;
+  }
+
   dispose(): void {
     for (const m of this.meshes) m.geometry.dispose();
   }
