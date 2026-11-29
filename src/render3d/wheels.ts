@@ -110,7 +110,8 @@ export class WheelRig {
       const steer = new THREE.Group();
       steer.position.set(s.x, s.y, s.z);
       const spin = new THREE.Mesh(s.geo.build(), material);
-      spin.castShadow = true;
+      // The body's shadow already covers the wheels' (they sit under the arches), so skip a shadow draw per wheel.
+      spin.castShadow = false;
       spin.receiveShadow = true;
       steer.add(spin);
       this.group.add(steer);

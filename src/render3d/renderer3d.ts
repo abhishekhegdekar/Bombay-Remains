@@ -117,6 +117,11 @@ export class Renderer3D implements GameRenderer {
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly poolMat: THREE.MeshBasicMaterial;
   private readonly propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  /**
+   * Player cars and vans: lit like the props, but with a clear-coat sheen, so paint and glass catch
+   * the sun, street lamps and headlights (a matte finish read as plastic).
+   */
+  private readonly paintMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, specular: '#3c3c40', shininess: 55 });
   /** Moving traffic: the prop material, with wheels that turn as it drives (see wheels.ts). */
   private readonly trafficMat = trafficMaterial(this.propMat);
   private readonly waterMat = new WaterMaterial();
@@ -268,6 +273,7 @@ export class Renderer3D implements GameRenderer {
     addGrime(blockMat, 0.9);
     addSurfaces(blockMat);
     addSurfaces(this.propMat, -1, 0.7);
+    addSurfaces(this.paintMat, -1, 0.35);
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene);
     this.signMat = new THREE.MeshLambertMaterial({ map: this.atlas.texture, side: THREE.DoubleSide });
@@ -460,7 +466,9 @@ export class Renderer3D implements GameRenderer {
       g = built;
     } else {
       g = new THREE.Group();
-      const body = new THREE.Mesh(built, this.propMat);
+      // Two-wheelers carry their riders in the same mesh, so only enclosed vehicles get the gloss.
+      const glossy = !['scooter', 'bike', 'sportsbike'].includes(id);
+      const body = new THREE.Mesh(built, glossy ? this.paintMat : this.propMat);
       body.castShadow = true;
       g.add(body);
       if (id === 'rig') this.seatFamily(g);
@@ -696,6 +704,8 @@ export class Renderer3D implements GameRenderer {
     for (const c of this.chunks) {
       c.road.geometry = roadGeo;
       c.k = -999;
+      // At night the moon's shadows of people a few pixels tall aren't seen; save their shadow draws.
+      c.crowd.castShadow = !map.light.night;
     }
 
     // Story Mode picks up scrap, not coins: dull steel instead of gold.

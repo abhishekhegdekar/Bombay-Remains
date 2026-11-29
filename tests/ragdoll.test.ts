@@ -35,6 +35,35 @@ describe('ragdoll', () => {
     expect(world(left.fig.legL).x).toBeLessThan(-0.3);
   });
 
+  it('bends knees and elbows only the way they go, and keeps the neck within reach', () => {
+    for (const [dx, dz, k] of [[1, 0, 3.4], [-1, 0.4, 5], [0.2, 1, 6], [0, -1, 4], [0.7, 0.7, 8]] as const) {
+      // Check every frame of the fall, not just where it ends up.
+      const fig = new Figure(zombieLook('walker', 0), mat);
+      new THREE.Scene().add(fig.root);
+      fig.pose({ phase: 0.5, stride: 0.6, time: 0 });
+      const rag = new Ragdoll(fig, null);
+      rag.start(dx, dz, k, dx * 3 + dz);
+      const P = (rag as unknown as { p: Float32Array }).p;
+      const v = (i: number): THREE.Vector3 => new THREE.Vector3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+      for (let t = 0; t < 3; t += 1 / 60) {
+        rag.update(1 / 60);
+        const hip = v(0).add(v(1)).multiplyScalar(0.5);
+        const sh = v(2).add(v(3)).multiplyScalar(0.5);
+        const up = sh.clone().sub(hip).normalize();
+        const right = v(1).sub(v(0));
+        right.addScaledVector(up, -right.dot(up)).normalize();
+        const fwd = new THREE.Vector3().crossVectors(right, up);
+        const bend = (a: number, b: number, c: number): number => v(b).sub(v(a).add(v(c)).multiplyScalar(0.5)).dot(fwd);
+        // A little give for the solver's last iteration against the sticks and the floor.
+        expect(bend(0, 6, 7)).toBeGreaterThan(-0.06);
+        expect(bend(1, 8, 9)).toBeGreaterThan(-0.06);
+        expect(bend(2, 10, 11)).toBeLessThan(0.06);
+        expect(bend(3, 12, 13)).toBeLessThan(0.06);
+        expect(v(5).sub(sh).normalize().dot(up)).toBeGreaterThan(Math.cos(1.25));
+      }
+    }
+  });
+
   it('keeps its limbs attached (joint rotations stay finite)', () => {
     const { fig } = knocked(0.3, -1, 5);
     for (const g of [fig.hips, fig.head, fig.armL, fig.armR, fig.legL, fig.legR, fig.shinL, fig.shinR, fig.foreL, fig.foreR]) {

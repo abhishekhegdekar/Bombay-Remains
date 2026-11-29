@@ -480,7 +480,7 @@ export class Foot3D {
       for (let x = 0; x < W; x += 2) for (let y = 0; y < D; y += 2) {
         b.box(2, 0.05, 2, -W / 2 + x + 1, -0.025, -(y + 1), (x + y) % 4 === 0 ? '#8f897c' : '#7f796d');
       }
-      b.box(W + 1, 4, 0.4, 0, 2, -D - 0.2, '#6a6e78');
+      b.box(W + 1, 4.02, 0.4, 0, 2.01, -D - 0.2, '#6a6e78'); // 2 cm taller than the side walls, so their tops don't meet flush at the corners
       for (const s of [-1, 1]) b.box(0.4, 4, D + 1, s * (W / 2 + 0.2), 2, -D / 2, '#5e626c');
       for (const s of [-1, 1]) {
         b.box(W / 2 - 2, 1.0, 0.3, s * (W / 4 + 1), 0.5, 0.15, '#4a4e58');
