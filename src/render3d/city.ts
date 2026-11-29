@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import type { CityStyle } from '../data/maps';
 import { GeoBuilder } from './geo';
-import { parkedTaxi } from './props';
+import { parkedTaxi, streetPerson, twoWheeler } from './props';
 import { roundedBox } from './cars';
 import { outbreakProps } from './outbreak';
 
@@ -217,19 +217,20 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       }
       if (!india && r < 0.45) {
         streetFurniture(b, glow, rng, style.furniture, px, -pz, side);
-      } else if (india && r < 0.55) {
-        const col = pick(['#c0392b', '#2c6fb0', '#e8e4d8', '#222428', '#d98e04']);
-        b.box(0.45, 0.55, 1.5, px, 0.45, -pz, col, 0, side * 0.3, 0);
-        b.box(0.5, 0.08, 0.1, px, 0.95, -pz + 0.55, '#2a2a2e', 0, side * 0.3, 0);
+      } else if (india && r < 0.38 && pz < CHUNK_M - 4) {
+        // A neat row of scooters and bikes nosed in at the kerb, at an angle, leaning on their stands.
+        const n = rng.int(2, 3);
+        const kx = side * (half + CURB_W + 0.75);
+        for (let i = 0; i < n; i++) twoWheeler(b, rng, kx, -pz - i * 0.85, side * 0.75 + Math.PI * (side > 0 ? 1 : 0) + rng.range(-0.08, 0.08), -side * 0.1);
+        pz += n * 0.85 + 1;
+        continue;
       } else {
-        const shirt = pick(['#e05a47', '#3f7fd0', '#f2c230', '#f4f0e6', '#7a4fb3', '#2f9e74']);
-        b.box(0.45, 0.8, 0.3, px, 0.6 + 0.4, -pz, '#3b3a45');
-        b.box(0.5, 0.65, 0.32, px, 1.4 + 0.32, -pz, shirt);
-        b.box(0.26, 0.28, 0.26, px, 2.2, -pz, '#8a5a3c');
-        b.box(0.28, 0.08, 0.28, px, 2.37, -pz, '#1e1712');
+        const toward = rng.chance(0.5);
+        streetPerson(b, rng, px, -pz, toward ? 0 : Math.PI, india);
         // Some carry umbrellas when it rains in Mumbai.
         if (style.taxis && rng.chance(0.5)) {
-          b.cylinder(0.75, 0.25, px, 2.75, -pz, pick(['#1c1c20', '#2b4a8a', '#7a1f2b']), 8, 0.05);
+          b.cylinder(0.02, 0.9, px + 0.2, 1.75, -pz, '#2a2a2e');
+          b.cylinder(0.7, 0.22, px + 0.2, 2.2, -pz, pick(['#1c1c20', '#2b4a8a', '#7a1f2b']), 8, 0.05);
         }
       }
       pz += rng.range(2.5, 6);
