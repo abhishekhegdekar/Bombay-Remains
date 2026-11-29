@@ -21,6 +21,7 @@
           <div id="hudLabel" class="hud-label">Distance</div>
           <div id="hudDist" class="hud-dist">0 m</div>
           <div class="hud-sub"><span id="hudScore">Score 0</span><span id="hudCombo" class="combo" hidden>Combo ×2</span></div>
+          <div id="hudPowers" class="hud-powers" aria-live="polite"></div>
         </div>
         <div class="hud-right">
           <div id="hudHp" class="hud-fuel hud-hp" hidden aria-label="Health">
@@ -105,6 +106,7 @@
               <span class="mi-sub">Sound, vibration, blood, graphics</span>
             </button>
             <div class="menu-row">
+              <button id="btnMissions" class="menu-mini" type="button">Missions<span id="missionsDot" class="mini-dot" hidden></span></button>
               <button id="btnStats" class="menu-mini" type="button">Stats</button>
               <button id="btnMenuCredits" class="menu-mini" type="button">Credits</button>
             </div>
@@ -252,6 +254,22 @@
           <p class="lede">Your game saves itself at every stop. Slots keep a copy you can go back to.</p>
           <div id="slotList" class="slot-list"></div>
           <button id="btnSlotsDone" class="btn" type="button">Done</button>
+        </div>
+      </section>
+
+      <section id="missions" class="overlay" hidden>
+        <div class="card missions-card">
+          <h2>Missions</h2>
+          <div class="daily">
+            <div class="daily-head"><strong>Daily reward</strong><span id="dailyStreak" class="daily-streak"></span></div>
+            <div id="dailyDays" class="daily-days"></div>
+            <button id="btnClaim" class="btn btn-claim" type="button">Claim</button>
+          </div>
+          <p class="mission-sec">Today's challenge</p>
+          <div id="dailyMission" class="mission-list"></div>
+          <p class="mission-sec">Missions <span class="mission-note">Free Run · coins paid when done</span></p>
+          <div id="missionList" class="mission-list"></div>
+          <button id="btnMissionsDone" class="btn" type="button">Done</button>
         </div>
       </section>
 

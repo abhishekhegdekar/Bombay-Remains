@@ -475,3 +475,34 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .slot-actions button:disabled { opacity: 0.4; cursor: default; }
 .stats-big { grid-template-columns: repeat(2, 1fr); }
 .stats-big dd { font-size: 18px; }
+
+/* Missions, daily reward, power-ups. */
+.menu-row { grid-template-columns: repeat(3, 1fr); }
+.menu-mini { position: relative; }
+.mini-dot { position: absolute; top: 6px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--signal, #e5432f); box-shadow: 0 0 0 2px rgba(21, 22, 26, 0.8); }
+.mini-dot[hidden] { display: none; }
+.missions-card { gap: 10px; width: min(calc(100% - 32px), 460px); max-height: calc(100% - 32px); overflow-y: auto; }
+.daily { width: 100%; display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, rgba(255, 194, 26, 0.16), rgba(255, 194, 26, 0.04)); border: 1px solid rgba(255, 194, 26, 0.35); }
+.daily-head { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--display); }
+.daily-streak { font-size: 12px; color: var(--muted); font-family: var(--body, sans-serif); }
+.daily-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.daily-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: 8px; background: rgba(21, 22, 26, 0.5); font-size: 11px; color: var(--muted); }
+.daily-day b { font-family: var(--display); font-size: 13px; color: var(--chalk); }
+.daily-day.is-done { background: rgba(90, 209, 106, 0.18); }
+.daily-day.is-done b { color: #8fe39b; }
+.daily-day.is-today { outline: 2px solid var(--saffron); }
+.btn-claim { min-width: 0; font-size: 17px; padding: 10px 16px; }
+.btn-claim:disabled { opacity: 0.5; box-shadow: none; cursor: default; }
+.mission-sec { margin: 4px 0 0; width: 100%; text-align: left; font-family: var(--display); font-weight: 900; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--saffron); }
+.mission-note { font-family: var(--body, sans-serif); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); font-size: 12px; }
+.mission-list { width: 100%; display: grid; gap: 6px; }
+.mission { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 10px 12px; border-radius: 12px; background: rgba(247, 242, 231, 0.06); text-align: left; font-size: 14px; }
+.mission.is-done { background: rgba(90, 209, 106, 0.14); }
+.mission-pay { font-family: var(--display); font-weight: 900; color: var(--saffron); white-space: nowrap; }
+.mission-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: rgba(247, 242, 231, 0.12); overflow: hidden; }
+.mission-bar i { display: block; height: 100%; background: var(--saffron); border-radius: 3px; }
+.mission.is-done .mission-bar i { background: #5ad16a; }
+.mission-prog { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+.hud-powers { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.power-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px; border-radius: 999px; font: 800 12px/1.2 var(--display); color: var(--ink); background: var(--c, #ffc21a); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
+.power-chip i { width: 8px; height: 8px; border-radius: 50%; background: rgba(21, 22, 26, 0.6); }
