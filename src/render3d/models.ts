@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
+import { mergeByMaterial } from './merge';
 import { OBSTACLES, ObstacleKind } from '../data/obstacles';
 
 const mat = (colour: THREE.ColorRepresentation, extra: THREE.MeshLambertMaterialParameters = {}): THREE.MeshLambertMaterial =>
@@ -200,7 +201,8 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   g.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) o.receiveShadow = true;
   });
-  return g;
+  // About forty parts become one mesh per material.
+  return mergeByMaterial(g);
 }
 
 /** Pre-made pothole shapes: [kind][variant] → rim, hole and optional puddle geometries, flat on the road. */

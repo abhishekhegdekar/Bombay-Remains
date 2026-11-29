@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GeoBuilder } from './geo';
 
 const LEAVES = 36;
 const BIRDS = 7;
@@ -56,7 +57,8 @@ function strayDog(coat: string): { g: THREE.Group; legs: THREE.Mesh[]; tail: THR
     legs.push(leg);
   }
   g.add(body, head, tail, ...legs);
-  g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+  // Only the body and head cast a shadow: the legs' would be a few pixels and cost a draw each.
+  body.castShadow = head.castShadow = true;
   return { g, legs, tail, head };
 }
 
@@ -65,7 +67,9 @@ function strayDog(coat: string): { g: THREE.Group; legs: THREE.Mesh[]; tail: THR
  * crossing the sky now and then. Cheap: a few dozen tiny meshes, reused.
  */
 export class Ambient {
-  private readonly leaves: THREE.Mesh[] = [];
+  /** Where each leaf is; drawn together as one instanced mesh (see syncLeaves). */
+  private readonly leaves: THREE.Object3D[] = [];
+  private leafMesh!: THREE.InstancedMesh;
   private readonly leafVel: THREE.Vector3[] = [];
   private readonly leafSpin: number[] = [];
   private readonly flock = new THREE.Group();
@@ -95,16 +99,18 @@ export class Ambient {
       this.puffs.push({ s, life: 0, max: 1, vx: 0, vy: 0 });
     }
     const leafGeo = new THREE.PlaneGeometry(0.22, 0.14);
-    const leafMats = LEAF_COLOURS.map((c) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
-    this.leafMats = leafMats;
+    this.leafMesh = new THREE.InstancedMesh(leafGeo, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), LEAVES);
+    this.leafMesh.frustumCulled = false;
+    scene.add(this.leafMesh);
     for (let i = 0; i < LEAVES; i++) {
-      const m = new THREE.Mesh(leafGeo, leafMats[i % leafMats.length]);
+      const m = new THREE.Object3D();
       m.visible = false;
-      scene.add(m);
       this.leaves.push(m);
       this.leafVel.push(new THREE.Vector3());
       this.leafSpin.push(0);
     }
+    this.setAsh(false);
+    this.syncLeaves();
 
     // Birds: a small body and two wings that flap.
     const bodyGeo = new THREE.BoxGeometry(0.16, 0.12, 0.42);
@@ -133,23 +139,24 @@ export class Ambient {
       this.dogs.push({ ...d, speed: 0, nap: false, phase: Math.random() * 6 });
     }
     const pigeonMat = new THREE.MeshLambertMaterial({ color: '#7a8088', flatShading: true });
-    const neckMat = new THREE.MeshLambertMaterial({ color: '#4a6a6a', flatShading: true });
-    const pBody = new THREE.BoxGeometry(0.12, 0.11, 0.22);
-    const pHead = new THREE.BoxGeometry(0.08, 0.08, 0.08);
+    // Body and head in one mesh, the head tinted by vertex colour: two draws a bird instead of four with the wings.
+    const pBody = new GeoBuilder();
+    pBody.box(0.12, 0.11, 0.22, 0, 0, 0, '#7a8088');
+    pBody.box(0.08, 0.08, 0.08, 0, 0.08, -0.1, '#4a6a6a');
+    const bodyGeoP = pBody.build();
+    const bodyMatP = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const pWing = new THREE.BoxGeometry(0.2, 0.02, 0.12);
     pWing.translate(0.1, 0, 0);
     for (let i = 0; i < PIGEONS; i++) {
       const g = new THREE.Group();
-      const b = new THREE.Mesh(pBody, pigeonMat);
+      const b = new THREE.Mesh(bodyGeoP, bodyMatP);
       b.position.y = 0.1;
-      const h = new THREE.Mesh(pHead, neckMat);
-      h.position.set(0, 0.18, -0.1);
       const l = new THREE.Mesh(pWing, pigeonMat);
       const r = new THREE.Mesh(pWing, pigeonMat);
       l.position.set(0.05, 0.13, 0);
       r.position.set(-0.05, 0.13, 0);
       r.scale.x = -1;
-      g.add(b, h, l, r);
+      g.add(b, l, r);
       g.visible = false;
       scene.add(g);
       this.pigeons.push({ g, l, r, vy: 0, vx: 0, flying: false, phase: Math.random() * 6 });
@@ -282,14 +289,29 @@ export class Ambient {
     }
   }
 
-  private leafMats: THREE.MeshLambertMaterial[] = [];
+  private readonly leafCol = new THREE.Color();
+  private static readonly HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
+
+  /** Copies the leaves into the instanced mesh: one draw call for all of them. */
+  private syncLeaves(): void {
+    for (let i = 0; i < LEAVES; i++) {
+      const m = this.leaves[i]!;
+      if (m.visible) {
+        m.updateMatrix();
+        this.leafMesh.setMatrixAt(i, m.matrix);
+      } else this.leafMesh.setMatrixAt(i, Ambient.HIDDEN);
+    }
+    this.leafMesh.instanceMatrix.needsUpdate = true;
+  }
 
   /**
    * Story roads: ash and scraps of paper drift on the wind instead of leaves, and there are
    * more of them. Call after configure().
    */
   setAsh(on: boolean): void {
-    this.leafMats.forEach((m, i) => m.color.set(on ? ASH_COLOURS[i % ASH_COLOURS.length]! : LEAF_COLOURS[i % LEAF_COLOURS.length]!));
+    const pal = on ? ASH_COLOURS : LEAF_COLOURS;
+    for (let i = 0; i < LEAVES; i++) this.leafMesh.setColorAt(i, this.leafCol.set(pal[i % pal.length]!));
+    if (this.leafMesh.instanceColor) this.leafMesh.instanceColor.needsUpdate = true;
     if (on) this.leafCount = Math.min(LEAVES, this.leafCount + 10);
   }
 
@@ -299,6 +321,7 @@ export class Ambient {
     this.nextFlock = night ? Infinity : 2 + Math.random() * 4;
     this.flock.visible = false;
     for (let i = 0; i < LEAVES; i++) this.leaves[i]!.visible = false;
+    this.syncLeaves();
   }
 
   /** cx, cz: where the camera looks (world units). roadHalf: half the road width. */
@@ -325,6 +348,7 @@ export class Ambient {
       m.rotation.x += this.leafSpin[i]! * dt;
       m.rotation.y += this.leafSpin[i]! * 0.7 * dt;
     }
+    this.syncLeaves();
 
     // A flock crosses high above the road every so often.
     if (!this.flock.visible) {
