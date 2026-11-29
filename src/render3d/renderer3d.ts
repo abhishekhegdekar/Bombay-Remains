@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { addGrime } from './grime';
 import { warmScene } from './warm';
 import { VehicleBody } from '../systems/vehicleBody';
+import { ParticleCloud } from './cloud';
+import { LightBeam } from './beam';
+import { SkySmoke } from './skySmoke';
 import { BALANCE as B } from '../data/balance';
 import { laneCenter } from '../systems/collision';
 import type { PowerKind, World } from '../systems/world';
@@ -149,7 +152,12 @@ export class Renderer3D implements GameRenderer {
   private readonly pMax = new Float32Array(PARTICLES);
   private readonly pSize = new Float32Array(PARTICLES);
   private readonly pKind = new Uint8Array(PARTICLES);
-  private readonly sprites: THREE.Sprite[] = [];
+  /** Dust, smoke, exhaust and sparks: one draw call for all of them. */
+  private readonly cloud = new ParticleCloud(PARTICLES);
+  /** The headlight's visible cone at night; stronger in rain and fog. */
+  private readonly beam = new LightBeam();
+  /** Smoke columns over a burning city (Story roads only). */
+  private skySmoke!: SkySmoke;
   private pNext = 0;
   private readonly popEls: HTMLDivElement[] = [];
   private readonly popX = new Float32Array(POPUPS);
@@ -358,18 +366,14 @@ export class Renderer3D implements GameRenderer {
     this.scene.add(this.snow);
 
     this.headlight = new THREE.SpotLight('#fff1c8', 0, 34, 0.55, 0.65, 1.1);
-    this.scene.add(this.headlight, this.headlight.target);
+    this.scene.add(this.headlight, this.headlight.target, this.beam.mesh);
+    this.skySmoke = new SkySmoke(this.scene);
 
     this.auto = this.buildVehicle('auto');
     this.scene.add(this.auto);
     this.setMap(map);
 
-    for (let i = 0; i < PARTICLES; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: '#ffffff', transparent: true, depthWrite: false }));
-      s.visible = false;
-      this.sprites.push(s);
-      this.scene.add(s);
-    }
+    this.scene.add(this.cloud.points);
 
     // Floating text popups are HTML, positioned over the 3D view each frame.
     const layer = document.createElement('div');
@@ -628,12 +632,14 @@ export class Renderer3D implements GameRenderer {
     this.poolMat.opacity = L.night ? 0.38 : 0;
     for (const c of this.chunks) c.pools.visible = L.night;
     this.headlight.intensity = L.night ? 140 : 0;
+    this.beam.strength = map.weather === 'rain' ? 0.2 : map.fog < 0.75 ? 0.16 : 0.1;
     this.night = L.night;
     this.applyHeadMat();
     this.ambient.configure(L.night, map.weather === 'rain');
     // Strays on Indian streets (none on the deserted Story roads); pigeons unless it pours.
     this.ambient.setStreetLife(!map.style.outbreak && !['newyork', 'london'].includes(map.id), map.weather !== 'rain');
     this.ambient.setAsh(!!map.style.outbreak);
+    this.skySmoke?.setOn(!!map.style.outbreak, map.id.length * 7919 + 3);
     this.ambient.setSteam(map.id === 'newyork' ? 'manhole' : map.id === 'london' ? 'none' : 'stall');
     this.rainCount = map.weather === 'rain' ? RAIN_MAX : map.weather === 'drizzle' ? 260 : 0;
     this.baseRain = this.rainCount;
@@ -953,9 +959,15 @@ export class Renderer3D implements GameRenderer {
       this.headlight.position.set(px - Math.sin(yaw) * 1.4, 1.0, -cam - 1.4);
       this.headlight.target.position.set(px - Math.sin(yaw) * 14, 0, -cam - 14);
     }
+    this.beam.mesh.visible = this.headlight.intensity > 0 && mode !== 'garage';
+    if (this.beam.mesh.visible) {
+      this.tmp.copy(this.headlight.position).setY(0.95);
+      this.beam.aim(this.tmp, this.headlight.target.position);
+    }
     this.placeCamera(cam, px, mode, frameDt);
     this.updateRain(frameDt, px, -cam - 10);
     this.ambient.update(frameDt, 0, -cam - 10, this.roadW / 2);
+    this.skySmoke.update(frameDt, -cam, this.roadW / 2, this.camera, this.gl.domElement.height);
     this.placeSun(px, cam);
     if (this.warmNext) {
       this.warmNext = false;
@@ -1157,10 +1169,9 @@ export class Renderer3D implements GameRenderer {
 
   private updateParticles(dt: number): void {
     for (let i = 0; i < PARTICLES; i++) {
-      const s = this.sprites[i]!;
       let life = this.pLife[i]!;
       if (life <= 0) {
-        s.visible = false;
+        this.cloud.hide(i);
         continue;
       }
       life -= dt;
@@ -1175,13 +1186,11 @@ export class Renderer3D implements GameRenderer {
       this.pVy[i] = this.pVy[i]! * 0.96;
       const k = Math.max(0, life / this.pMax[i]!);
       const size = this.pSize[i]! * (rising ? 1 + (1 - k) * 2.5 : 1);
-      s.visible = life > 0;
-      s.position.set(this.pX[i]! - this.roadW / 2, this.pH[i]!, -this.pY[i]!);
-      s.scale.set(size, size, size);
-      const m = s.material;
-      m.color.set(PARTICLE_COLOURS[kind]!);
-      m.opacity = kind === EXHAUST ? k * 0.4 : kind === SMOKE ? k * 0.7 : k;
+      const alpha = life <= 0 ? 0 : kind === EXHAUST ? k * 0.4 : kind === SMOKE ? k * 0.7 : k;
+      // Sprites were squares `size` across; a soft disc reads the same at about 1.3 times.
+      this.cloud.set(i, this.pX[i]! - this.roadW / 2, this.pH[i]!, -this.pY[i]!, PARTICLE_COLOURS[kind]!, size * 1.3, alpha);
     }
+    this.cloud.commit(this.camera, this.gl.domElement.height);
   }
 
   private updatePopups(cam: number, dt: number): void {
