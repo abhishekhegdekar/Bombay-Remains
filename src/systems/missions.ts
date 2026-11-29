@@ -2,7 +2,7 @@
  * Free Run goals: three missions at a time, a daily challenge and a daily reward.
  * Pure data and rules, no DOM, so it can be tested.
  */
-export type MissionKind = 'dist' | 'near' | 'combo' | 'coins' | 'clean' | 'total' | 'runs' | 'power';
+export type MissionKind = 'dist' | 'near' | 'combo' | 'coins' | 'clean' | 'total' | 'runs' | 'power' | 'city';
 
 export interface Mission {
   kind: MissionKind;
@@ -10,6 +10,8 @@ export interface Mission {
   reward: number;
   /** Progress so far. One-run missions keep the best run; `total` and `runs` add up. */
   progress: number;
+  /** City missions: the map they count on. */
+  map?: string;
 }
 
 /** What one Free Run did, for mission progress. */
@@ -22,6 +24,8 @@ export interface RunResult {
   cleanDist: number;
   /** Power-ups picked up. */
   powers: number;
+  /** The map the run was on. */
+  map?: string;
 }
 
 interface Template {
@@ -45,17 +49,23 @@ const T: Record<MissionKind, Template> = {
   total: { base: 3000, step: 600, pay: 80, payStep: 15, round: 500, sum: true },
   runs: { base: 4, step: 1, pay: 50, payStep: 8, round: 1, sum: true },
   power: { base: 2, step: 1, pay: 60, payStep: 10, round: 1, sum: true },
+  city: { base: 1000, step: 250, pay: 80, payStep: 12, round: 50, sum: true },
 };
+
+/** City names for mission text (kept here so this file stays free of map data). */
+const CITY: Record<string, string> = { mumbai: 'Mumbai', bangalore: 'Bangalore', newyork: 'New York', london: 'London' };
 
 export const MISSION_KINDS = Object.keys(T) as MissionKind[];
 
 const roundTo = (x: number, r: number): number => Math.max(r, Math.round(x / r) * r);
 
 /** A mission of this kind at this level (levels rise as missions are finished). */
-export function newMission(kind: MissionKind, level: number): Mission {
+export function newMission(kind: MissionKind, level: number, map?: string): Mission {
   const t = T[kind];
   const lv = Math.min(level, 12);
-  return { kind, target: roundTo(t.base + t.step * lv, t.round), reward: roundTo(t.pay + t.payStep * lv, 5), progress: 0 };
+  const m: Mission = { kind, target: roundTo(t.base + t.step * lv, t.round), reward: roundTo(t.pay + t.payStep * lv, 5), progress: 0 };
+  if (kind === 'city') m.map = map ?? 'mumbai';
+  return m;
 }
 
 const km = (m: number): string => (m >= 1000 ? `${(m / 1000).toLocaleString('en-IN', { maximumFractionDigits: 1 })} km` : `${m} m`);
@@ -71,11 +81,12 @@ export function missionText(m: Mission): string {
     case 'total': return `Drive ${km(m.target)} in total`;
     case 'runs': return `Finish ${m.target} runs`;
     case 'power': return `Pick up ${m.target} power-ups`;
+    case 'city': return `Drive ${km(m.target)} in ${CITY[m.map ?? 'mumbai'] ?? 'Mumbai'}`;
   }
 }
 
-function measure(kind: MissionKind, r: RunResult): number {
-  switch (kind) {
+function measure(m: Mission, r: RunResult): number {
+  switch (m.kind) {
     case 'dist': return Math.floor(r.dist);
     case 'near': return r.nearMisses;
     case 'combo': return r.bestCombo;
@@ -84,13 +95,14 @@ function measure(kind: MissionKind, r: RunResult): number {
     case 'total': return Math.floor(r.dist);
     case 'runs': return 1;
     case 'power': return r.powers;
+    case 'city': return r.map === m.map ? Math.floor(r.dist) : 0;
   }
 }
 
 /** Adds a run to a mission's progress. Returns true when this run finished it. */
 export function addRun(m: Mission, r: RunResult): boolean {
   if (m.progress >= m.target) return false;
-  const v = measure(m.kind, r);
+  const v = measure(m, r);
   m.progress = T[m.kind].sum ? m.progress + v : Math.max(m.progress, v);
   if (m.progress >= m.target) {
     m.progress = m.target;
@@ -99,12 +111,16 @@ export function addRun(m: Mission, r: RunResult): boolean {
   return false;
 }
 
-/** Three missions of different kinds. `pick` chooses among candidates (random in the game, fixed in tests). */
-export function fillMissions(list: Mission[], level: number, pick: (n: number) => number): Mission[] {
+/**
+ * Three missions of different kinds. `pick` chooses among candidates (random in the game, fixed in tests).
+ * City missions pick one of the `maps` the player owns.
+ */
+export function fillMissions(list: Mission[], level: number, pick: (n: number) => number, maps: string[] = ['mumbai']): Mission[] {
   const out = list.filter((m) => m.progress < m.target);
   while (out.length < 3) {
     const free = MISSION_KINDS.filter((k) => !out.some((m) => m.kind === k));
-    out.push(newMission(free[pick(free.length)]!, level));
+    const kind = free[pick(free.length)]!;
+    out.push(newMission(kind, level, kind === 'city' ? maps[pick(maps.length)] ?? 'mumbai' : undefined));
   }
   return out;
 }

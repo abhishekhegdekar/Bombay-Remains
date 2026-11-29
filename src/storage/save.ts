@@ -1,4 +1,5 @@
 import { MISSION_KINDS, type Mission } from '../systems/missions';
+import { isMapId } from '../data/maps';
 
 /** Versioned save data. Reads are validated; old versions are migrated, bad data is reset, never thrown. */
 export const SAVE_VERSION = 7;
@@ -114,7 +115,7 @@ export function defaultSave(): SaveData {
     points: 0,
     scrap: 0,
     settings: { vibration: true, graphics: 'high', musicVol: 0.7, sfxVol: 0.9, blood: false, tilt: false },
-    ownedMaps: ['mumbai', 'thane'],
+    ownedMaps: ['mumbai'],
     selectedMap: 'mumbai',
     ownedVehicles: ['auto'],
     selectedVehicle: 'auto',
@@ -182,7 +183,8 @@ export function parseSave(raw: string | null): SaveData {
     const list = Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string' && v.length < 40) : [];
     return [...new Set([...base, ...list])];
   };
-  const ownedMaps = ids(d.ownedMaps, def.ownedMaps);
+  // Thane left Free Run in v1.4: drop it from what is owned, so a save that picked it starts in Mumbai.
+  const ownedMaps: string[] = ids(d.ownedMaps, def.ownedMaps).filter((m) => isMapId(m));
   const ownedVehicles = ids(d.ownedVehicles, def.ownedVehicles);
   const best: Record<string, number> = {};
   if (typeof d.bestByMap === 'object' && d.bestByMap !== null) {
@@ -246,7 +248,13 @@ function parseMission(x: unknown): Mission | null {
   if (!MISSION_KINDS.includes(o.kind as Mission['kind'])) return null;
   const target = int(o.target);
   if (target <= 0) return null;
-  return { kind: o.kind as Mission['kind'], target, reward: Math.min(5000, int(o.reward)), progress: Math.min(target, int(o.progress)) };
+  const m: Mission = { kind: o.kind as Mission['kind'], target, reward: Math.min(5000, int(o.reward)), progress: Math.min(target, int(o.progress)) };
+  if (m.kind === 'city') {
+    // A city mission for a city that has gone (Thane) is dropped and replaced.
+    if (typeof o.map !== 'string' || !isMapId(o.map)) return null;
+    m.map = o.map;
+  }
+  return m;
 }
 
 function parseDaily(x: unknown): SaveData['daily'] {

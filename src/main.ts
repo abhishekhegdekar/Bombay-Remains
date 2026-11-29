@@ -16,6 +16,9 @@ import { FootControls } from './core/footControls';
 import { Foot3D } from './render3d/foot3d';
 import { VEHICLES, VEHICLE_ORDER, isVehicleId, type VehicleDef } from './data/vehicles';
 import { isMapId, MAP_ORDER, MAPS, type MapDef } from './data/maps';
+
+/** Free Run rules for a city: its grip and its road event. */
+const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event });
 import { Sfx } from './audio/sfx';
 import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
@@ -23,7 +26,7 @@ import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
 import type { GameRenderer } from './render/types';
 import { SaveStore } from './storage/save';
-import { CHEST_COINS, World, type PowerKind } from './systems/world';
+import { CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
 import { ObstacleKind } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
 import { BALANCE as B } from './data/balance';
@@ -247,7 +250,7 @@ function boot(): void {
   // Free Run goals: missions, today's challenge and the daily reward.
   const today = (): string => dayKey(new Date());
   const refreshGoals = (): void => {
-    save.missions = fillMissions(save.missions, save.missionLevel, (n) => Math.floor(Math.random() * n));
+    save.missions = fillMissions(save.missions, save.missionLevel, (n) => Math.floor(Math.random() * n), save.ownedMaps);
     const d = today();
     if (save.daily.day !== d || !save.daily.mission) save.daily = { day: d, mission: dailyChallenge(d), done: false };
   };
@@ -372,7 +375,7 @@ function boot(): void {
     if (mode === 'free') {
       const run = {
         dist: d, nearMisses: world.nearMisses, bestCombo: world.bestCombo, coins: world.coinCount,
-        cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, powers: world.powersTaken,
+        cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, powers: world.powersTaken, map: map.id,
       };
       const done: string[] = [];
       let pay = 0;
@@ -530,6 +533,21 @@ function boot(): void {
       if (next) sayLine(next.line);
       else commsEl.hidden = true;
     }
+  };
+  /** The city card: name, mood and a driving tip, over the first seconds of a Free Run. */
+  let cityCardTimer = 0;
+  const showCityCard = (m: MapDef): void => {
+    const card = el('cityCard');
+    card.querySelector('.cc-name')!.textContent = m.name;
+    card.querySelector('.cc-cond')!.textContent = m.conditions;
+    card.querySelector('.cc-line')!.textContent = m.intro.line;
+    card.querySelector('.cc-tip')!.textContent = m.intro.tip;
+    card.style.setProperty('--cc-a', m.card[0]);
+    card.style.setProperty('--cc-b', m.card[1]);
+    card.hidden = false;
+    replay(card, 'is-on');
+    window.clearTimeout(cityCardTimer);
+    cityCardTimer = window.setTimeout(() => (card.hidden = true), 3400);
   };
   const flash = (text: string, ms = 2200): void => {
     ui.banner.textContent = text;
@@ -1280,7 +1298,7 @@ function boot(): void {
     save.selectedMap = map.id;
     store.save(save);
     road = map;
-    world.configure(vehicle, map.laneCount, map.mix);
+    world.configure(vehicle, map.laneCount, map.mix, freeRules(map));
     world.reset(newSeed());
     renderer.setMap?.(map);
     renderer.resetRun();
@@ -1295,7 +1313,7 @@ function boot(): void {
     if (wasFree !== !story) {
       road = story ? STORY_ROAD : map;
       const v = story ? storyVehicle(save.upgrades) : vehicle;
-      world.configure(v, road.laneCount, road.mix, story ? storyRules(save.upgrades) : undefined);
+      world.configure(v, road.laneCount, road.mix, story ? storyRules(save.upgrades) : freeRules(map));
       world.reset(newSeed());
       renderer.setVehicle?.(v.id, story ? paintColour(save.paint) : undefined);
       renderer.setMap?.(road);
@@ -1351,6 +1369,7 @@ function boot(): void {
         setMode('free');
         useMap(m);
         start();
+        showCityCard(m);
       });
       ui.mapList.appendChild(card);
     }
@@ -1629,7 +1648,7 @@ function boot(): void {
     vehicle = v;
     save.selectedVehicle = v.id;
     store.save(save);
-    world.configure(vehicle, map.laneCount, map.mix);
+    world.configure(vehicle, map.laneCount, map.mix, freeRules(map));
     world.reset(newSeed());
     renderer.resetRun();
     buildDents();
@@ -1862,6 +1881,10 @@ function boot(): void {
         renderer.popText(`+${ev.nearMissPoints}`, ev.nearMissX, ev.nearMissY, '#f7f2e7', 18);
       }
       if (ev.milestone > 0) milestone(ev.milestone);
+      if (ev.cityEvent) {
+        flash(ev.cityEvent, 2600);
+        sfx.horn();
+      }
       if (ev.coins > 0) {
         coinStreak = coinStreakT > 0 ? coinStreak + ev.coins : 0;
         coinStreakT = 0.6;

@@ -20,7 +20,7 @@ export interface CityStyle {
   /** Extra building types mixed into the street. */
   towers: number;
   chawls: number;
-  /** Left side of the road is a lake on some blocks (Thane). */
+  /** Left side of the road is a lake on some blocks (Bangalore, and the story's highway towns). */
   lake: boolean;
   /** Big shady trees close to the road (Bangalore). */
   bigTrees: boolean;
@@ -48,6 +48,8 @@ export interface CityStyle {
   furniture: 'india' | 'ny' | 'london';
   /** Open road outside the city: fields and dhabas, a ghat with cliff and valley, or the Konkan coast. */
   terrain: 'city' | 'highway' | 'ghat' | 'coast';
+  /** The city's landmark, standing on about one block in seven. */
+  landmark?: Landmark;
 }
 
 export interface Lighting {
@@ -65,7 +67,7 @@ export interface Lighting {
 
 export type Weather = 'clear' | 'rain' | 'drizzle' | 'snow';
 
-export type MusicTheme = 'mumbai' | 'thane' | 'bangalore' | 'newyork' | 'london' | 'zombie';
+export type MusicTheme = 'mumbai' | 'bangalore' | 'newyork' | 'london' | 'zombie';
 
 export interface MapDef {
   id: MapId;
@@ -85,11 +87,36 @@ export interface MapDef {
   music: MusicTheme;
   /** Card colours for the map select screen. */
   card: [string, string];
+  /** Road grip: 1 dry; lower is slippery, so lane changes take longer. */
+  grip: number;
+  event: RoadEvent;
+  intro: CityIntro;
 }
 
-export type MapId = 'mumbai' | 'thane' | 'bangalore' | 'newyork' | 'london';
+export type MapId = 'mumbai' | 'bangalore' | 'newyork' | 'london';
 
-const BASE_STYLE: CityStyle = {
+/** A landmark that stands on some blocks of a city. */
+export type Landmark = 'terminus' | 'colonnade' | 'elevated' | 'clocktower';
+
+/** A city's road event: every so often a stretch of road fills up with one kind of trouble. */
+export interface RoadEvent {
+  kind: ObstacleKind;
+  /** Metres between events, and how long each lasts. */
+  every: number;
+  len: number;
+  /** Shown on screen when it starts. */
+  text: string;
+}
+
+/** What the city card says before a Free Run. */
+export interface CityIntro {
+  /** One line on how the city feels. */
+  line: string;
+  /** One driving tip for this city. */
+  tip: string;
+}
+
+export const BASE_STYLE: CityStyle = {
   walls: ['#e7b7a3', '#9fd3c7', '#f1cf7a', '#c9b9e3', '#b7d48f', '#efe3c8', '#e8946a', '#a6c4e6', '#f3f0ea'],
   roofTrim: '#5d5a57',
   window: '#2d3a4a',
@@ -143,6 +170,7 @@ export const MAPS = {
       maxFloors: 8,
       towers: 0.12,
       taxis: true,
+      landmark: 'terminus',
     },
     light: {
       sky: '#1b2236',
@@ -158,46 +186,9 @@ export const MAPS = {
     fog: 1,
     music: 'mumbai',
     card: ['#1b2236', '#3c4f86'],
-  },
-  thane: {
-    id: 'thane',
-    name: 'Thane',
-    tagline: 'Lakeside roads, cows and speed breakers.',
-    conditions: 'Dusk · Clear',
-    price: 0,
-    laneCount: 3,
-    mix: {
-      puddleRate: 0,
-      specialRate: 0.32,
-      specials: { [ObstacleKind.Cow]: 4, [ObstacleKind.SpeedBreaker]: 2, [ObstacleKind.Handcart]: 3 },
-    },
-    style: {
-      ...BASE_STYLE,
-      walls: ['#e9d7b8', '#cfc4a8', '#e3b98c', '#bcd2c0', '#f0e6d2', '#d8c0a0', '#c7d3dd'],
-      litRate: 0.3,
-      footpath: '#c3ad8b',
-      ground: '#9b8a62',
-      minFloors: 2,
-      maxFloors: 5,
-      towers: 0.25,
-      chawls: 0.35,
-      lake: true,
-      hills: true,
-    },
-    light: {
-      sky: '#f0b58a',
-      hemiSky: '#ffd9b0',
-      hemiGround: '#6a5240',
-      hemi: 1.5,
-      sun: '#ffb070',
-      sunIntensity: 2.6,
-      exposure: 1.05,
-      night: false,
-    },
-    weather: 'clear',
-    fog: 1,
-    music: 'thane',
-    card: ['#c86b3c', '#f0b58a'],
+    grip: 0.92,
+    event: { kind: ObstacleKind.Taxi, every: 900, len: 160, text: 'Taxi rush!' },
+    intro: { line: 'Monsoon night in the old city. Neon, rain and taxis.', tip: 'Wet roads: lane changes are a touch slower. Puddles hide holes.' },
   },
   bangalore: {
     id: 'bangalore',
@@ -223,6 +214,8 @@ export const MAPS = {
       towers: 0.3,
       bigTrees: true,
       flyover: true,
+      lake: true,
+      landmark: 'colonnade',
       curbA: '#e8e4da',
       curbB: '#2a2a2e',
     },
@@ -240,6 +233,9 @@ export const MAPS = {
     fog: 0.9,
     music: 'bangalore',
     card: ['#4b3f6e', '#8f7fb8'],
+    grip: 1,
+    event: { kind: ObstacleKind.StoppedCar, every: 800, len: 180, text: 'Traffic jam!' },
+    intro: { line: 'Rain trees, lakes and a flyover that is never finished.', tip: 'Four lanes and dry grip: use the extra lane to weave.' },
   },
 } as Record<MapId, MapDef>;
 
@@ -277,6 +273,7 @@ MAPS.newyork = {
     neon: true,
     signs: 'ny',
     furniture: 'ny',
+    landmark: 'elevated',
   },
   light: {
     sky: '#151a33',
@@ -292,6 +289,9 @@ MAPS.newyork = {
   fog: 0.85,
   music: 'newyork',
   card: ['#151a33', '#b03a7a'],
+  grip: 0.82,
+  event: { kind: ObstacleKind.SteamVent, every: 850, len: 150, text: 'Steam vents!' },
+  intro: { line: 'Snow on the avenues, steam from the street and neon overhead.', tip: 'Snow: you slide between lanes. Steer early.' },
 };
 
 MAPS.london = {
@@ -329,6 +329,7 @@ MAPS.london = {
     busLane: true,
     signs: 'london',
     furniture: 'london',
+    landmark: 'clocktower',
   },
   light: {
     sky: '#b9bec4',
@@ -344,9 +345,12 @@ MAPS.london = {
   fog: 0.55,
   music: 'london',
   card: ['#5b6470', '#c8281f'],
+  grip: 0.95,
+  event: { kind: ObstacleKind.Roadworks, every: 900, len: 170, text: 'Roadworks!' },
+  intro: { line: 'Fog on the river, terraces and red buses.', tip: 'Fog hides what is ahead. Watch the bus lane on the left.' },
 };
 
-export const MAP_ORDER: MapId[] = ['mumbai', 'thane', 'bangalore', 'newyork', 'london'];
+export const MAP_ORDER: MapId[] = ['mumbai', 'bangalore', 'newyork', 'london'];
 
 export function isMapId(x: unknown): x is MapId {
   return typeof x === 'string' && x in MAPS;

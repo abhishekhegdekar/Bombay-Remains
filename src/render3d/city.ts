@@ -45,6 +45,8 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   // On river maps, some blocks are a bridge: water on both sides, stone balustrades.
   const bridge = style.river && rng.chance(0.25);
   const india = style.furniture === 'india';
+  // About one block in seven carries the city's landmark on the right.
+  const landmarkHere = !!style.landmark && !bridge && rng.chance(0.14);
 
   const windowAt = (x: number, y: number, z: number, w: number, h: number, side: number): void => {
     if (rng.chance(style.litRate)) glow.box(0.08, h, w, x, y, z, style.windowLit);
@@ -68,6 +70,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       b.box(40, 0.02, CHUNK_M, side * (lotX + 20), 0.0, -CHUNK_M / 2, style.ground);
       // Buildings, packed along the block.
       let z = 0;
+      if (landmarkHere && side === 1) {
+        if (style.landmark === 'elevated') elevatedTrack(b, glow, half + CURB_W + WALK_W / 2, side);
+        else z = buildLandmark(b, glow, style, lotX, side);
+      }
       while (z < CHUNK_M - 2) {
         const roll = rng.next();
         let acc = style.towers;
@@ -323,7 +329,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   return { main: b.build(), glow: glow.build(), pools: poolGeo, signs: signs.build() };
 }
 
-/** Thane-style lakefront: a promenade railing, benches, and water out to the hills. */
+/** A lakefront: a promenade railing, benches, and water out to the hills. */
 function buildLakeside(b: GeoBuilder, glow: GeoBuilder, rng: Rng, style: CityStyle, lotX: number, pools: number[]): void {
   const side = -1;
   b.box(1.4, 0.16, CHUNK_M, side * (lotX + 0.7), 0.08, -CHUNK_M / 2, style.footpath);
@@ -351,6 +357,163 @@ function buildLakeside(b: GeoBuilder, glow: GeoBuilder, rng: Rng, style: CitySty
     pools.push(tx, -10.5, 2.2, 0);
   }
   void style;
+}
+
+/**
+ * A city's landmark filling one side of the block. Original buildings in each city's style:
+ * a Gothic railway terminus (Mumbai), a granite colonnade with a dome (Bangalore),
+ * a Gothic clock tower (London). Returns the length of block used.
+ */
+function buildLandmark(b: GeoBuilder, glow: GeoBuilder, style: CityStyle, lotX: number, side: number): number {
+  const set = 2.5;
+  const face = side * (lotX + set);
+  const lit = style.windowLit;
+  const L = CHUNK_M;
+  const cz = -L / 2;
+  // A forecourt in front.
+  b.box(set, 0.05, L, side * (lotX + set / 2), 0.03, cz, '#a8a090');
+  if (style.landmark === 'terminus') {
+    const depth = 16;
+    const cx = face + side * (depth / 2);
+    const h = 12;
+    b.box(depth, h, L - 1, cx, h / 2, cz, '#d9c6a0');
+    // Red-brown bands, a cornice, and pointed Gothic windows on three floors.
+    for (const y of [4, 8, h]) b.box(depth + 0.2, 0.35, L - 0.8, cx, y, cz, '#9a4e36');
+    for (let f = 0; f < 3; f++) {
+      for (let i = 0; i < 8; i++) {
+        const wz = -(1.8 + i * ((L - 3.6) / 7));
+        if (Math.abs(wz - cz) < 2.2) continue;
+        const y = f * 4 + 1.7;
+        const win = f === 0 ? '#3a2e28' : style.window;
+        if (f > 0 && (i + f) % 3 === 0) glow.box(0.1, 1.8, 0.9, face - side * 0.02, y, wz, lit);
+        else b.box(0.1, 1.8, 0.9, face - side * 0.02, y, wz, win);
+        b.box(0.12, 0.5, 0.5, face - side * 0.03, y + 1.05, wz, '#9a4e36', Math.PI / 4, 0, 0);
+      }
+    }
+    // Corner turrets with pointed caps.
+    for (const z0 of [-0.8, -(L - 0.8)]) {
+      b.cylinder(1.1, h + 3, face + side * 1, (h + 3) / 2, z0, '#d0bc96', 8);
+      b.cylinder(1.25, 3, face + side * 1, h + 4.5, z0, '#5e6e52', 8, 0.05);
+    }
+    // The central tower, its dome and the clock.
+    b.box(7, h + 8, 7, face + side * 3.6, (h + 8) / 2, cz, '#d4c09a');
+    b.box(7.3, 0.4, 7.3, face + side * 3.6, h + 8, cz, '#9a4e36');
+    b.cylinder(3.2, 2, face + side * 3.6, h + 9, cz, '#d4c09a', 12);
+    const dome = new THREE.SphereGeometry(3.2, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+    b.add(dome, '#5e6e52', face + side * 3.6, h + 10, cz);
+    b.cylinder(0.15, 2.4, face + side * 3.6, h + 14.4, cz, '#c8a040', 6);
+    b.add(new THREE.CylinderGeometry(1.3, 1.3, 0.12, 16), '#efe6cc', face - side * 0.08, h + 5, cz, 0, 0, Math.PI / 2);
+    glow.add(new THREE.CylinderGeometry(1.1, 1.1, 0.14, 16), '#fff2c8', face - side * 0.1, h + 5, cz, 0, 0, Math.PI / 2);
+    b.box(0.08, 0.9, 0.12, face - side * 0.18, h + 5.3, cz, '#2a2420');
+    // Arched entrance.
+    b.box(0.2, 4, 5, face - side * 0.05, 2, cz, '#3a2e28');
+    glow.box(0.12, 3, 4, face - side * 0.12, 1.5, cz, '#ffdca0');
+    return L;
+  }
+  if (style.landmark === 'colonnade') {
+    const depth = 14;
+    const cx = face + side * (2 + depth / 2);
+    const h = 13;
+    const stone = '#c4bcae';
+    // Podium steps, the hall, a row of columns and the pediment over them.
+    for (let i = 0; i < 3; i++) b.box(3 - i * 0.7, 0.35 * (i + 1), L - 4 - i, face + side * (1.5 - i * 0.35), 0.17 * (i + 1), cz, '#b0a898');
+    b.box(depth, h, L - 2, cx, h / 2, cz, stone);
+    b.box(depth + 0.3, 0.5, L - 1.6, cx, h, cz, '#d8d0c2');
+    for (let i = 0; i < 10; i++) {
+      const z0 = -(3 + i * ((L - 6) / 9));
+      b.cylinder(0.42, h - 2, face + side * 1.4, (h - 2) / 2 + 1, z0, '#ddd6c8', 10);
+    }
+    b.box(2.6, 0.6, L - 4, face + side * 1.4, h - 0.7, cz, '#d8d0c2');
+    for (const s2 of [-1, 1]) b.box(2.6, 0.5, (L - 4) / 2 + 0.6, face + side * 1.4, h + 0.9, cz + s2 * ((L - 4) / 4 - 0.2), '#d8d0c2', s2 * 0.24, 0, 0);
+    // Tall windows behind the columns.
+    for (let i = 0; i < 9; i++) {
+      const z0 = -(4 + i * ((L - 8) / 8));
+      if ((i * 7) % 5 === 0) glow.box(0.1, 3.4, 1.2, face + side * 2.95, 5.5, z0, lit);
+      else b.box(0.1, 3.4, 1.2, face + side * 2.95, 5.5, z0, '#3a4048');
+    }
+    // The dome on its drum, a lantern and a flag.
+    b.cylinder(4, 3.5, cx, h + 1.8, cz, stone, 14);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      b.box(0.3, 3, 0.3, cx + Math.cos(a) * 4.05, h + 1.8, cz + Math.sin(a) * 4.05, '#ddd6c8');
+    }
+    b.add(new THREE.SphereGeometry(4, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#b8b0a0', cx, h + 3.5, cz);
+    b.cylinder(0.8, 1.6, cx, h + 8.2, cz, '#ddd6c8', 8);
+    b.cylinder(0.08, 4, cx, h + 10.8, cz, '#8a8e96', 6);
+    b.box(0.04, 1.1, 1.7, cx, h + 12.1, cz - 0.85, '#e07a2a');
+    b.box(0.045, 0.37, 1.7, cx, h + 12.1, cz - 0.85, '#f4f2ee');
+    b.box(0.04, 0.37, 1.7, cx, h + 11.6, cz - 0.85, '#2f8a4a');
+    // Lawns either side of the steps.
+    for (const z0 of [-1.2, -(L - 1.2)]) b.box(2.4, 0.06, 2, side * (lotX + 1.2), 0.04, z0, '#4f8a3e');
+    return L;
+  }
+  // London: a Gothic clock tower beside a long, ribbed hall.
+  const stone = '#cdb98a';
+  const hallD = 12;
+  const hallH = 14;
+  b.box(hallD, hallH, L - 9, face + side * (hallD / 2), hallH / 2, -(9 + (L - 9) / 2), stone);
+  for (let i = 0; i < 9; i++) {
+    const z0 = -(9.6 + i * ((L - 10.6) / 8));
+    b.box(0.35, hallH + 1.2, 0.35, face - side * 0.1, (hallH + 1.2) / 2, z0, '#bba878');
+    for (const y of [3, 7, 11]) {
+      if ((i + y) % 4 === 0) glow.box(0.1, 2.4, 1.1, face - side * 0.02, y, z0 - 0.75, lit);
+      else b.box(0.1, 2.4, 1.1, face - side * 0.02, y, z0 - 0.75, '#3a4048');
+    }
+  }
+  b.box(hallD, 1.4, L - 9, face + side * (hallD / 2), hallH + 0.7, -(9 + (L - 9) / 2), '#5a6068', 0, 0, 0);
+  const tx = face + side * 4;
+  const tz = -4.5;
+  const th = 34;
+  b.box(6, th, 6, tx, th / 2, tz, stone);
+  for (const dx of [-2.6, 2.6]) for (const dz of [-2.6, 2.6]) b.box(0.5, th + 1, 0.5, tx + dx, (th + 1) / 2, tz + dz, '#bba878');
+  for (let y = 6; y < th - 4; y += 7) b.box(6.2, 0.35, 6.2, tx, y, tz, '#bba878');
+  // Tall Gothic panels and lancet windows up every face.
+  for (const [nx, nz] of [[-side, 0], [side, 0], [0, 1], [0, -1]] as const) {
+    for (const k of [-1.6, 0, 1.6]) {
+      const px = tx + nx * 3.02 + (nz ? k : 0);
+      const pz = tz + nz * 3.02 + (nx ? k : 0);
+      b.box(nx ? 0.06 : 0.7, th - 8, nz ? 0.06 : 0.7, px, (th - 8) / 2 + 3, pz, '#a8966a');
+      for (let y = 8; y < th - 4; y += 7) b.box(nx ? 0.08 : 0.35, 2.2, nz ? 0.08 : 0.35, px + nx * 0.02, y + 2.2, pz + nz * 0.02, '#3a4048');
+    }
+  }
+  // The clock stage: a face on every side, lit at night.
+  b.box(7, 7, 7, tx, th + 3.5, tz, '#c8b480');
+  for (const [nx, nz, ry] of [[1, 0, 0], [-1, 0, 0], [0, 1, Math.PI / 2], [0, -1, Math.PI / 2]] as const) {
+    const fx = tx + nx * 3.52;
+    const fz = tz + nz * 3.52;
+    b.add(new THREE.CylinderGeometry(2.6, 2.6, 0.1, 20), '#2a2a2e', fx, th + 3.5, fz, ry === 0 ? 0 : Math.PI / 2, 0, ry === 0 ? Math.PI / 2 : 0);
+    glow.add(new THREE.CylinderGeometry(2.3, 2.3, 0.12, 20), '#fff4d8', fx + nx * 0.02, th + 3.5, fz + nz * 0.02, ry === 0 ? 0 : Math.PI / 2, 0, ry === 0 ? Math.PI / 2 : 0);
+    b.box(nx ? 0.08 : 0.15, 1.8, nz ? 0.08 : 0.15, fx + nx * 0.1, th + 4.1, fz + nz * 0.1, '#1a1a1c');
+    b.box(nx ? 0.08 : 1.3, nx ? 0.15 : 0.15, nz ? 0.08 : 0.15, fx + nx * 0.1, th + 3.5, fz + nz * 0.1, '#1a1a1c');
+  }
+  // Belfry and the tall pointed spire.
+  b.box(6, 4, 6, tx, th + 9, tz, '#bba878');
+  b.add(new THREE.ConeGeometry(4.4, 10, 4, 1).rotateY(Math.PI / 4), '#4a5058', tx, th + 16, tz);
+  b.cylinder(0.12, 3, tx, th + 22, tz, '#c8a040', 6);
+  // Railings and a lamp on the pavement in front.
+  b.box(0.08, 1.1, L - 2, side * (lotX + 0.4), 0.55, -L / 2, '#1e2a24');
+  return L;
+}
+
+/** New York: an elevated railway over the footpath, steel columns and a riveted deck. */
+function elevatedTrack(b: GeoBuilder, glow: GeoBuilder, x: number, side: number): void {
+  const deckY = 7;
+  const steel = '#3e4a44';
+  for (let z = 2; z < CHUNK_M; z += 6) {
+    for (const dx of [-1.4, 1.4]) b.box(0.4, deckY, 0.4, x + dx, deckY / 2, -z, steel);
+    b.box(3.4, 0.5, 0.5, x, deckY - 0.3, -z, steel);
+    // Diagonal braces.
+    for (const dx of [-1, 1]) b.box(0.15, 2, 0.15, x + dx * 1.1, deckY - 1.3, -z, steel, 0, 0, dx * 0.6);
+  }
+  for (const dx of [-1.55, 1.55]) {
+    b.box(0.3, 1.1, CHUNK_M, x + dx, deckY + 0.2, -CHUNK_M / 2, '#4a564f');
+    for (let z = 0.5; z < CHUNK_M; z += 1) b.box(0.05, 0.05, 0.05, x + dx + Math.sign(dx) * 0.17, deckY + 0.5, -z, '#2a3430');
+  }
+  b.box(3.4, 0.25, CHUNK_M, x, deckY + 0.3, -CHUNK_M / 2, '#2e3632');
+  for (const dx of [-0.7, 0.7]) b.box(0.1, 0.1, CHUNK_M, x + dx, deckY + 0.5, -CHUNK_M / 2, '#8a8e96');
+  // Station lamps under the deck.
+  for (let z = 5; z < CHUNK_M; z += 6) glow.box(0.5, 0.12, 0.5, x, deckY - 0.6, -z, '#ffe0a0');
+  void side;
 }
 
 function pick<T>(rng: Rng, arr: T[]): T {

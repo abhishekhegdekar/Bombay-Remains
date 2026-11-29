@@ -1,5 +1,5 @@
 import { ObstacleKind } from './obstacles';
-import { MAPS, type MapDef } from './maps';
+import { BASE_STYLE, MAPS, type MapDef } from './maps';
 import type { RunRules } from '../systems/world';
 import type { Lighting } from './maps';
 import type { Theme, TimeOfDay } from './campaign';
@@ -45,6 +45,33 @@ export const STORY_ROAD: MapDef = {
   music: 'zombie',
 };
 
+/**
+ * The story's open roads out of the city: low-rise towns, chawls and towers by the highway,
+ * hills behind. Its own style, so Free Run cities can change without touching the story.
+ */
+export const HIGHWAY_ROAD: MapDef = {
+  ...MAPS.mumbai,
+  name: 'Highway',
+  tagline: '',
+  conditions: '',
+  mix: { puddleRate: 0, specialRate: 0.32, specials: { [ObstacleKind.Cow]: 4, [ObstacleKind.SpeedBreaker]: 2, [ObstacleKind.Handcart]: 3 } },
+  style: {
+    ...BASE_STYLE,
+    walls: ['#e9d7b8', '#cfc4a8', '#e3b98c', '#bcd2c0', '#f0e6d2', '#d8c0a0', '#c7d3dd'],
+    litRate: 0.3,
+    footpath: '#c3ad8b',
+    ground: '#9b8a62',
+    minFloors: 2,
+    maxFloors: 5,
+    towers: 0.25,
+    chawls: 0.35,
+    hills: true,
+  },
+  weather: 'clear',
+  fog: 1,
+  music: 'zombie',
+};
+
 /** Rules for the test drive: a standard tank, the first ram bar and the first roof gun. */
 export const STORY_TEST_RULES: RunRules = { fuel: true, ram: 1, gun: 1, tank: 1 };
 
@@ -59,7 +86,7 @@ const LIGHT: Record<TimeOfDay, Lighting> = {
 export function legRoad(theme: Theme, time: TimeOfDay, danger: number, name: string): MapDef {
   const d = Math.max(0, Math.min(1, danger));
   const city = theme === 'city';
-  const base = city ? STORY_ROAD : MAPS.thane;
+  const base = city ? STORY_ROAD : HIGHWAY_ROAD;
   const dark = time === 'night' || time === 'dusk';
   return {
     ...base,

@@ -65,6 +65,10 @@ export interface RunRules {
   startFuel?: number;
   /** Power-ups appear on the road (Free Run). */
   powerups?: boolean;
+  /** Road grip, 1 dry; lower stretches lane changes (wet or snowy cities). */
+  grip?: number;
+  /** A city's road event, repeating along the run. */
+  event?: { kind: ObstacleKind; every: number; len: number; text: string };
 }
 
 export const FREE_RULES: RunRules = { fuel: false, ram: 0, gun: 0, tank: 1, powerups: true };
@@ -107,6 +111,8 @@ export interface WorldEvents {
   /** Power-up picked up this step, and the shield breaking. */
   power: PowerKind | null;
   shieldPop: boolean;
+  /** A city road event started this step: its message. */
+  cityEvent: string | null;
 }
 
 export type EndReason = 'wreck' | 'fuel' | 'arrived';
@@ -117,7 +123,7 @@ export class World {
   readonly events: WorldEvents = {
     hit: false, crash: false, laneChange: 0, hitX: 0, hitY: 0,
     nearMiss: 0, nearMissPoints: 0, nearMissX: 0, nearMissY: 0, milestone: 0, coins: 0, bump: false,
-    rams: 0, ramX: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false, power: null, shieldPop: false,
+    rams: 0, ramX: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false, power: null, shieldPop: false, cityEvent: null,
   };
   rules: RunRules = FREE_RULES;
   /** Tank level 0..1 (Story Mode). */
@@ -200,8 +206,17 @@ export class World {
     this.rules = rules;
     this.vehicle = vehicle;
     this.laneCount = laneCount;
-    this.spawner = new Spawner(this.rng, laneCount, vehicle.width, vehicle.laneChangeTime, mix);
+    this.spawner = new Spawner(this.rng, laneCount, vehicle.width, this.laneTime, mix);
   }
+
+  /** Seconds for one lane change on this road: slower when grip is low. */
+  get laneTime(): number {
+    return this.vehicle.laneChangeTime / Math.max(0.5, this.rules.grip ?? 1);
+  }
+
+  /** Metres at which the next city road event starts, and the current one ends. */
+  private nextEventAt = Infinity;
+  private eventEndAt = 0;
 
   /** Road width in metres. */
   get roadWidth(): number {
@@ -255,6 +270,8 @@ export class World {
     this.lastRowY = this.nextRowY - 12;
     this.lastRowMask = 1 << start;
     this.nextMilestoneAt = nextMilestone(0);
+    this.nextEventAt = this.rules.event ? this.rules.event.every : Infinity;
+    this.spawner.surge = null;
     this.clearEvents();
   }
 
@@ -264,6 +281,7 @@ export class World {
     e.laneChange = e.nearMiss = e.nearMissPoints = e.milestone = e.coins = 0;
     e.bump = e.shot = e.fuel = e.arrived = e.shieldPop = false;
     e.power = null;
+    e.cityEvent = null;
     e.rams = 0;
   }
 
@@ -339,13 +357,20 @@ export class World {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) this.combo = 0;
     }
+    const ev = this.rules.event;
+    if (ev && this.dist >= this.nextEventAt) {
+      this.spawner.surge = ev.kind;
+      this.eventEndAt = this.dist + ev.len;
+      this.nextEventAt += ev.every;
+      this.events.cityEvent = ev.text;
+    } else if (this.spawner.surge !== null && this.dist >= this.eventEndAt) this.spawner.surge = null;
     if (this.dist >= this.nextMilestoneAt) {
       this.events.milestone = this.nextMilestoneAt;
       this.nextMilestoneAt = nextMilestone(this.nextMilestoneAt);
     }
 
     // Steering: move toward the target lane at a fixed rate.
-    const step = dt / this.vehicle.laneChangeTime;
+    const step = dt / this.laneTime;
     const d = this.targetLane - this.lanePos;
     this.lanePos = Math.abs(d) <= step ? this.targetLane : this.lanePos + Math.sign(d) * step;
 

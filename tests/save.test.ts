@@ -29,7 +29,7 @@ const sample = (): SaveData => ({
   points: 4500,
   scrap: 7,
   settings: { vibration: false, graphics: 'low', musicVol: 0.25, sfxVol: 1, blood: true, tilt: false },
-  ownedMaps: ['mumbai', 'thane', 'bangalore'],
+  ownedMaps: ['mumbai', 'bangalore'],
   selectedMap: 'bangalore',
   bestByMap: { mumbai: 990, bangalore: 40 },
 });
@@ -40,6 +40,13 @@ describe('save', () => {
     s.save(sample());
     expect(s.load()).toEqual(sample());
   });
+  it('drops Thane from older saves, and moves a player who picked it to Mumbai', () => {
+    const raw = { ...sample(), ownedMaps: ['mumbai', 'thane', 'london'], selectedMap: 'thane' };
+    const s = parseSave(JSON.stringify(raw));
+    expect(s.ownedMaps).toEqual(['mumbai', 'london']);
+    expect(s.selectedMap).toBe('mumbai');
+  });
+
   it('keeps the campaign kill count, and starts it at zero for older saves', () => {
     const s = new SaveStore(new MemStorage());
     const d = sample();
