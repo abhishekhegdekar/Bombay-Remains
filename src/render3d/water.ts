@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+
+/**
+ * Water for the sea, lakes and rivers: one shader that moves. Small waves bend the light, the sky
+ * shows in the surface at a slant, the sun or the moon leaves a glint, and along a shore the
+ * waves wash up and back over the sand with a line of foam.
+ *
+ * Water is built as strips (see waterStrip). Each vertex knows how far it is from the shore, so
+ * the foam and the wash need no extra geometry.
+ */
+
+/** A flat strip of water from x0 to x1 (x0 is the shore side), z0 to z1, at height y. */
+export function waterStrip(x0: number, x1: number, z0: number, z1: number, y: number, colour: THREE.ColorRepresentation, shore: boolean): THREE.BufferGeometry {
+  // A few columns near the shore so the distance (and the foam) is smooth there.
+  const xs = shore ? [0, 0.5, 1, 2, 3.5, 6, 10, 18, 40, 80, 160].filter((d) => d < Math.abs(x1 - x0)).concat([Math.abs(x1 - x0)]) : [0, Math.abs(x1 - x0)];
+  const dir = Math.sign(x1 - x0) || 1;
+  const pos: number[] = [];
+  const dist: number[] = [];
+  const col: number[] = [];
+  const c = new THREE.Color(colour);
+  for (let i = 0; i < xs.length - 1; i++) {
+    const a = x0 + dir * xs[i]!;
+    const b = x0 + dir * xs[i + 1]!;
+    const da = shore ? xs[i]! : 99;
+    const db = shore ? xs[i + 1]! : 99;
+    // Two triangles, facing up whichever way the strip runs.
+    const quad: Array<[number, number, number]> = dir > 0
+      ? [[a, z0, da], [b, z1, db], [b, z0, db], [a, z0, da], [a, z1, da], [b, z1, db]]
+      : [[a, z0, da], [b, z0, db], [b, z1, db], [a, z0, da], [b, z1, db], [a, z1, da]];
+    for (const [x, z, d] of quad) {
+      pos.push(x, y, z);
+      dist.push(d);
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('shoreDist', new THREE.Float32BufferAttribute(dist, 1));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+const VERT = /* glsl */ `
+attribute float shoreDist;
+attribute vec3 color;
+varying vec3 vWorld;
+varying float vShore;
+varying vec3 vCol;
+#include <fog_pars_vertex>
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorld = wp.xyz;
+  vShore = shoreDist;
+  vCol = color;
+  vec4 mvPosition = viewMatrix * wp;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}
+`;
+
+const FRAG = /* glsl */ `
+uniform float uTime;
+uniform vec3 uSky;
+uniform vec3 uSunDir;
+uniform vec3 uSunCol;
+uniform vec3 uAmbient;
+uniform float uDetail;
+varying vec3 vWorld;
+varying float vShore;
+varying vec3 vCol;
+#include <fog_pars_fragment>
+
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// Height of the small waves: a few travelling sines and a little noise.
+float waves(vec2 p, float t) {
+  float h = sin(dot(p, vec2(0.62, 0.21)) * 1.1 + t * 1.3) * 0.5;
+  h += sin(dot(p, vec2(-0.33, 0.74)) * 1.7 + t * 1.7) * 0.3;
+  h += sin(dot(p, vec2(0.91, -0.4)) * 2.9 + t * 2.3) * 0.15;
+  h += (vnoise(p * 1.6 + t * 0.4) - 0.5) * 0.5 * uDetail;
+  return h;
+}
+
+void main() {
+  vec2 p = vWorld.xz;
+  float t = uTime;
+  float e = 0.15;
+  float h = waves(p, t);
+  vec3 n = normalize(vec3(-(waves(p + vec2(e, 0.0), t) - h) / e * 0.22, 1.0, -(waves(p + vec2(0.0, e), t) - h) / e * 0.22));
+  vec3 view = normalize(cameraPosition - vWorld);
+  float fres = pow(1.0 - max(dot(n, view), 0.0), 4.0) * 0.85 + 0.08;
+
+  // Deeper water further from the shore; shallow water shows a lighter, greener colour.
+  float depth = smoothstep(0.0, 14.0, vShore);
+  vec3 shallow = mix(vCol, vec3(0.45, 0.78, 0.74), 0.45);
+  vec3 body = mix(shallow, vCol * 0.8, depth);
+  vec3 lit = body * (uAmbient + uSunCol * max(dot(n, uSunDir), 0.0) * 0.6);
+  vec3 col = mix(lit, uSky, fres);
+  // The glint of the sun or the moon.
+  vec3 hv = normalize(uSunDir + view);
+  col += uSunCol * pow(max(dot(n, hv), 0.0), 180.0) * 1.6;
+
+  // The wash: waves run up the sand and slide back, leaving a line of foam.
+  float alpha = 1.0;
+  if (vShore < 30.0) {
+    float wash = 1.6 + 1.3 * sin(t * 0.9 + p.y * 0.07) + 0.4 * sin(t * 1.7 + p.y * 0.23);
+    float edge = vShore - (2.6 - wash);
+    alpha = smoothstep(0.0, 0.5, edge);
+    float foamN = vnoise(p * vec2(3.0, 1.2) + vec2(t * 0.6, 0.0));
+    float foam = (1.0 - smoothstep(0.0, 0.9 + foamN * 0.6, edge)) * alpha;
+    // Breakers further out, parallel to the shore.
+    float breaker = smoothstep(0.92, 1.0, sin(vShore * 0.45 - t * 1.2 + foamN * 0.8)) * smoothstep(1.5, 3.0, vShore) * (1.0 - smoothstep(6.0, 12.0, vShore));
+    foam = max(foam, breaker * 0.45 * smoothstep(0.35, 0.7, foamN));
+    col = mix(col, (uAmbient + uSunCol * 0.7) * 0.95, clamp(foam, 0.0, 1.0));
+  }
+  gl_FragColor = vec4(col, alpha);
+  #include <fog_fragment>
+}
+`;
+
+export class WaterMaterial extends THREE.ShaderMaterial {
+  constructor() {
+    super({
+      vertexShader: VERT,
+      fragmentShader: FRAG,
+      transparent: true,
+      fog: true,
+      side: THREE.DoubleSide,
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.fog,
+        {
+          uTime: { value: 0 },
+          uSky: { value: new THREE.Color('#9ec8e0') },
+          uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() },
+          uSunCol: { value: new THREE.Color('#ffffff') },
+          uAmbient: { value: new THREE.Color('#6a7a88') },
+          uDetail: { value: 1 },
+        },
+      ]),
+    });
+  }
+
+  /** Follows the scene's light: call once a frame. */
+  sync(time: number, sky: THREE.Color, sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight): void {
+    const u = this.uniforms;
+    u.uTime!.value = time;
+    (u.uSky!.value as THREE.Color).copy(sky);
+    (u.uSunDir!.value as THREE.Vector3).copy(sun.position).sub(sun.target.position).normalize();
+    (u.uSunCol!.value as THREE.Color).copy(sun.color).multiplyScalar(Math.min(1.4, sun.intensity));
+    (u.uAmbient!.value as THREE.Color).copy(hemi.color).multiplyScalar(hemi.intensity * 0.55);
+  }
+}
