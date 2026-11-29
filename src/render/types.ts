@@ -29,6 +29,8 @@ export interface GameRenderer {
   stage?(kind: import('../data/beats').SetPiece): void;
   /** Adaptive resolution, 1 = full. */
   setRenderScale?(scale: number): void;
+  /** Vehicle body reactions. */
+  jolt?(kind: 'bump' | 'hit' | 'ram', dir?: number, n?: number): void;
 }
 
 export type ViewMode = 'menu' | 'game' | 'garage';

@@ -85,6 +85,8 @@ export interface WorldEvents {
   laneChange: number;
   hitX: number;
   hitY: number;
+  /** Side the hit came from: -1 left, 1 right, 0 head-on. */
+  hitFrom: number;
   /** Near miss this step: 0 = none, otherwise the new combo count. */
   nearMiss: number;
   nearMissPoints: number;
@@ -121,7 +123,7 @@ export type EndReason = 'wreck' | 'fuel' | 'arrived';
 export class World {
   readonly obstacles: Obstacle[] = [];
   readonly events: WorldEvents = {
-    hit: false, crash: false, laneChange: 0, hitX: 0, hitY: 0,
+    hit: false, crash: false, laneChange: 0, hitX: 0, hitY: 0, hitFrom: 0,
     nearMiss: 0, nearMissPoints: 0, nearMissX: 0, nearMissY: 0, milestone: 0, coins: 0, bump: false,
     rams: 0, ramX: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false, power: null, shieldPop: false, cityEvent: null,
   };
@@ -484,12 +486,14 @@ export class World {
           continue;
         }
         o.hit = true;
-        this.dent(px);
+        // Mostly-ahead hits count as head-on; a clip from the side shoves the body away.
+        const side = o.x - px;
+        this.dent(px, Math.abs(side) > 0.35 ? Math.sign(side) : 0);
       }
     }
   }
 
-  private dent(px: number): void {
+  private dent(px: number, from = 0): void {
     if (this.shield) {
       this.shield = false;
       this.invuln = B.invulnTime;
@@ -504,6 +508,7 @@ export class World {
     this.combo = 0;
     this.events.hit = true;
     this.events.hitX = px;
+    this.events.hitFrom = from;
     this.events.hitY = this.dist;
     if (this.dents <= 0) {
       this.dents = 0;
