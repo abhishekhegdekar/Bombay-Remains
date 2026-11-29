@@ -3,6 +3,8 @@ import { Rng } from '../core/rng';
 import type { CityStyle } from '../data/maps';
 import { Surf } from './surfaces';
 import { GeoBuilder } from './geo';
+import { waterStrip } from './water';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
 import { roundedBox } from './cars';
 import { outbreakProps } from './outbreak';
@@ -21,12 +23,27 @@ export interface BlockGeometry {
   pools: THREE.BufferGeometry;
   /** Shop boards and billboards, textured from the sign atlas. */
   signs: THREE.BufferGeometry;
+  /** Sea, lake and river, drawn with the moving water shader. */
+  water: THREE.BufferGeometry;
 }
+
+/** Water strips for the block being built (blocks are built one at a time). */
+let waterParts: THREE.BufferGeometry[] = [];
+const takeWater = (): THREE.BufferGeometry => {
+  const parts = waterParts;
+  waterParts = [];
+  if (!parts.length) return new THREE.BufferGeometry();
+  const g = mergeGeometries(parts, false) ?? new THREE.BufferGeometry();
+  for (const p of parts) p.dispose();
+  g.computeBoundingSphere();
+  return g;
+};
 
 type Cell = [number, number, number, number];
 
 /** Builds the static parts of one street block (both roadsides). Road is separate. */
 export function buildBlock(style: CityStyle, seed: number, roadW: number, signCells: Cell[] = []): BlockGeometry {
+  waterParts = [];
   const b = new GeoBuilder();
   const glow = new GeoBuilder();
   const signs = new GeoBuilder();
@@ -335,16 +352,17 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       g.rotateX(-Math.PI / 2);
       quads.add(g, pools[i + 3] ? '#ffcf8a' : '#ffb36b', pools[i]!, 0.2, pools[i + 1]!);
     }
-    return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build() };
+    return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater() };
   }
-  return { main: b.build(), glow: glow.build(), pools: poolGeo, signs: signs.build() };
+  return { main: b.build(), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater() };
 }
 
 /** A lakefront: a promenade railing, benches, and water out to the hills. */
 function buildLakeside(b: GeoBuilder, glow: GeoBuilder, rng: Rng, style: CityStyle, lotX: number, pools: number[]): void {
   const side = -1;
   b.box(1.4, 0.16, CHUNK_M, side * (lotX + 0.7), 0.08, -CHUNK_M / 2, style.footpath);
-  b.box(60, 0.02, CHUNK_M, side * (lotX + 31.4), -0.25, -CHUNK_M / 2, '#4f8597');
+  // The ground plane sits just below 0, so water sits just above it.
+  waterParts.push(waterStrip(side * (lotX + 1.7), side * (lotX + 62), 0, -CHUNK_M, 0.01, '#3f7a8f', false));
   // Low stone edge, then railing posts every 2 m.
   b.box(0.35, 0.5, CHUNK_M, side * (lotX + 1.55), 0.25, -CHUNK_M / 2, '#c9c1ad');
   for (let z = 1; z < CHUNK_M; z += 2) b.box(0.08, 0.9, 0.08, side * (lotX + 1.55), 0.95, -z, '#3d3f44');
@@ -815,7 +833,7 @@ function buildTerrace(
 
 /** Bridge over a river: stone balustrade, ornate lamps, water far below. */
 function buildBridgeSide(b: GeoBuilder, glow: GeoBuilder, rng: Rng, lotX: number, side: number, pools: number[]): void {
-  b.box(70, 0.02, CHUNK_M, side * (lotX + 35), -6, -CHUNK_M / 2, '#4d6470');
+  waterParts.push(waterStrip(side * (lotX + 0.9), side * (lotX + 70), 0, -CHUNK_M, 0.01, '#3d5a68', false));
   b.box(0.6, 1.0, CHUNK_M, side * (lotX - 0.1), 0.5, -CHUNK_M / 2, '#cfc6b2');
   b.box(0.7, 0.15, CHUNK_M, side * (lotX - 0.1), 1.05, -CHUNK_M / 2, '#e2d9c4');
   // Bridge deck edge seen from above, and the pier below.
@@ -830,7 +848,7 @@ function buildBridgeSide(b: GeoBuilder, glow: GeoBuilder, rng: Rng, lotX: number
   // A boat on the water now and then.
   if (rng.chance(0.4)) {
     const bx = side * (lotX + rng.range(10, 30));
-    b.box(2.4, 1, 8, bx, -5.4, -rng.range(6, 18), pick(rng, ['#c8281f', '#202a6e', '#f4f2ee']));
+    b.box(2.4, 0.8, 8, bx, 0.25, -rng.range(6, 18), pick(rng, ['#c8281f', '#202a6e', '#f4f2ee']));
   }
 }
 
@@ -1007,19 +1025,42 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     }
 
     if (sea) {
-      // Beach, the sea and a boat pulled up on the sand.
+      // A narrow beach right off the shoulder, so the sea is in view: wet sand at the water's edge,
+      // the waves washing in, boats pulled up and others out on the water.
+      const shore = edge + 0.9;
       b.surface = Surf.Sand;
-      b.box(7, 0.04, CHUNK_M, side * (edge + 3.5), -0.02, -CHUNK_M / 2, '#dcc794');
+      b.box(4, 0.04, CHUNK_M, side * (edge + 2), -0.02, -CHUNK_M / 2, '#e0cc98');
+      // Darker wet sand where the waves reach.
+      b.box(3.2, 0.03, CHUNK_M, side * (shore + 1.4), -0.015, -CHUNK_M / 2, '#b8a273');
       b.surface = Surf.Generic;
-      b.box(120, 0.02, CHUNK_M, side * (edge + 67), -0.3, -CHUNK_M / 2, '#3f7f9a');
-      for (let i = 0; i < 3; i++) b.box(0.4, 0.03, CHUNK_M, side * (edge + 7.5 + i * 1.4 + rng.range(0, 0.6)), -0.26, -CHUNK_M / 2, '#8cc2d4');
-      if (rng.chance(0.35)) {
+      waterParts.push(waterStrip(side * (shore + 0.4), side * (shore + 180), 0, -CHUNK_M, 0.02, '#2f7590', true));
+      if (rng.chance(0.4)) {
         const bz = -rng.range(4, CHUNK_M - 4);
         const col = pick(rng, ['#2e6fb7', '#d8432f', '#f2c230', '#2f9e74']);
-        roundedBox(b, 1.4, 0.6, 4.2, side * (edge + 4.5), 0.3, bz, col, 0.25);
-        b.box(0.06, 2.4, 0.06, side * (edge + 4.5), 1.6, bz, '#6b4a2f');
+        roundedBox(b, 1.4, 0.6, 4.2, side * (edge + 1.3), 0.3, bz, col, 0.25);
+        b.box(0.06, 2.4, 0.06, side * (edge + 1.3), 1.6, bz, '#6b4a2f');
+        // A net drying on poles on the shoulder beside it.
+        b.box(0.04, 1.1, 0.04, side * (edge - 0.6), 0.55, bz + 2.8, '#6b4a2f');
+        b.box(0.04, 1.1, 0.04, side * (edge - 0.6), 0.55, bz + 5.2, '#6b4a2f');
+        b.box(0.02, 0.8, 2.4, side * (edge - 0.6), 0.65, bz + 4, '#5a6a5a');
       }
-      for (let z = rng.range(2, 6); z < CHUNK_M - 1; z += rng.range(5, 9)) palm(b, rng, side * (edge + rng.range(0.8, 2.5)), -z, side * rng.range(0.1, 0.3));
+      // Fishing boats out on the water, and dark rocks in the surf.
+      if (rng.chance(0.5)) {
+        const bx = side * (shore + rng.range(9, 26));
+        const bz = -rng.range(4, CHUNK_M - 4);
+        roundedBox(b, 1.6, 0.7, 5, bx, 0.05, bz, pick(rng, ['#2e6fb7', '#d8432f', '#f4f2ee']), 0.3);
+        b.box(1.2, 0.8, 1.4, bx, 0.75, bz + 0.8, '#e8e2d0');
+        b.box(0.05, 3, 0.05, bx, 1.9, bz - 0.8, '#6b4a2f');
+      }
+      for (let i = 0; i < 2; i++) {
+        if (!rng.chance(0.45)) continue;
+        const rz = -rng.range(2, CHUNK_M - 2);
+        const rx = side * (shore + rng.range(1.5, 7));
+        b.surface = Surf.Rock;
+        b.blob(rng.range(0.5, 1.1), rx, -0.1, rz, pick(rng, ['#3a3836', '#45413c', '#2e2c2a']), 0.55);
+        b.surface = Surf.Generic;
+      }
+      for (let z = rng.range(2, 6); z < CHUNK_M - 1; z += rng.range(5, 9)) palm(b, rng, side * (edge + rng.range(-0.8, 0.8)), -z, side * rng.range(0.1, 0.3));
       continue;
     }
 
@@ -1113,5 +1154,5 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     g.rotateX(-Math.PI / 2);
     quads.add(g, '#ffcf8a', pools[i]!, 0.2, pools[i + 1]!);
   }
-  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: new GeoBuilder().build() };
+  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: new GeoBuilder().build(), water: takeWater() };
 }

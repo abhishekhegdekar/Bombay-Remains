@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { addGrime } from './grime';
+import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
 import { VehicleBody } from '../systems/vehicleBody';
@@ -60,6 +61,7 @@ interface Chunk {
   pools: THREE.Mesh;
   signs: THREE.Mesh;
   road: THREE.Mesh;
+  water: THREE.Mesh;
 }
 
 interface PotholeMesh {
@@ -107,6 +109,7 @@ export class Renderer3D implements GameRenderer {
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly poolMat: THREE.MeshBasicMaterial;
   private readonly propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private readonly waterMat = new WaterMaterial();
   private obstacleGeos: THREE.BufferGeometry[][] = [];
   private readonly coinMeshes: THREE.Mesh[] = [];
   private readonly canMeshes: THREE.Mesh[] = [];
@@ -274,8 +277,10 @@ export class Renderer3D implements GameRenderer {
       signs.receiveShadow = true;
       const road = new THREE.Mesh(this.roadGeo, blockMat);
       road.receiveShadow = true;
-      this.scene.add(block, glow, pools, signs, road);
-      this.chunks.push({ k: -999, block, glow, pools, signs, road });
+      const water = new THREE.Mesh(empty, this.waterMat);
+      water.renderOrder = 1;
+      this.scene.add(block, glow, pools, signs, road, water);
+      this.chunks.push({ k: -999, block, glow, pools, signs, road, water });
     }
 
     // Obstacles: pothole meshes plus one prop mesh per slot in the world's pool.
@@ -631,6 +636,7 @@ export class Renderer3D implements GameRenderer {
       g.glow.dispose();
       g.pools.dispose();
       g.signs.dispose();
+      g.water.dispose();
     }
     for (const m of this.roadMats) {
       m.map?.dispose();
@@ -948,6 +954,7 @@ export class Renderer3D implements GameRenderer {
     const { world } = this;
     this.time += frameDt;
     this.windTime.value = this.time;
+    this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.sun, this.hemi);
     this.shake = Math.max(0, this.shake - frameDt * 30);
     const cam = world.prevDist + (world.dist - world.prevDist) * alpha;
     const lane = world.prevLanePos + (world.lanePos - world.prevLanePos) * alpha;
@@ -960,7 +967,7 @@ export class Renderer3D implements GameRenderer {
     const street = mode !== 'garage';
     if (this.chunks[0]!.block.visible !== street) {
       for (const c of this.chunks) {
-        c.block.visible = c.glow.visible = c.signs.visible = street;
+        c.block.visible = c.glow.visible = c.signs.visible = c.water.visible = street;
         c.pools.visible = street && this.map.light.night;
       }
     }
@@ -1085,8 +1092,9 @@ export class Renderer3D implements GameRenderer {
       c.glow.geometry = g.glow;
       c.pools.geometry = g.pools;
       c.signs.geometry = g.signs;
+      c.water.geometry = g.water;
       c.road.material = this.roadMats[roadVariant(k)]!;
-      for (const m of [c.block, c.glow, c.pools, c.signs, c.road]) m.position.z = -k * CHUNK_M;
+      for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water]) m.position.z = -k * CHUNK_M;
     }
     this.ground.position.z = -cam;
   }
