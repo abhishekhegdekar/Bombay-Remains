@@ -73,7 +73,7 @@ const RIDE: Record<'scooter' | 'bike' | 'sports', RidePose> = {
 
 /** Bakes a seated rider into `b`, hips at (x, z), facing -z (dir -1) or +z. */
 function rider(b: GeoBuilder, look: Look, pose: RidePose, x: number, z: number, dir: -1 | 1): void {
-  const f = new Figure({ ...look, rightArm: true }, bakeMat);
+  const f = new Figure({ ...look, rightArm: true }, bakeMat, undefined, true);
   f.pose({ phase: 0, stride: 0, time: 0 });
   for (const leg of [f.legL, f.legR]) leg.rotation.x = pose.thigh;
   for (const shin of [f.shinL, f.shinR]) shin.rotation.x = pose.knee;
@@ -459,7 +459,7 @@ const bakeMat = new THREE.MeshBasicMaterial();
 /** A road zombie, posed mid-shamble and baked into the obstacle mesh. */
 function zombie(b: GeoBuilder, x: number, z: number, v: number): void {
   const kind: ZombieKind = v % 5 === 4 ? 'brute' : v % 3 === 2 ? 'runner' : 'walker';
-  const f = new Figure(zombieLook(kind, v), bakeMat);
+  const f = new Figure(zombieLook(kind, v), bakeMat, undefined, true);
   zombiePose(f, kind, 0.9 + v * 1.3, v * 0.7, { lunge: 0, stagger: 0, windup: 1 });
   // Road zombies face the oncoming SUV (+z).
   bakeFigure(f, b, x, z, (v % 3) * 0.25 - 0.25);
@@ -469,7 +469,7 @@ function zombie(b: GeoBuilder, x: number, z: number, v: number): void {
 export function footpathZombie(b: GeoBuilder, rng: Rng, x: number, z: number): void {
   const v = rng.int(0, 11);
   const kind: ZombieKind = v % 4 === 3 ? 'brute' : 'walker';
-  const f = new Figure(zombieLook(kind, v), bakeMat);
+  const f = new Figure(zombieLook(kind, v), bakeMat, undefined, true);
   zombiePose(f, kind, rng.range(0, 6), rng.range(0, 10), { lunge: 0, stagger: 0, windup: 1 });
   bakeFigure(f, b, x, z, rng.range(-Math.PI, Math.PI));
 }
@@ -758,7 +758,7 @@ export function streetPerson(b: GeoBuilder, rng: Rng, x: number, z: number, ry: 
     ] as Extra[],
     longSleeves: !india,
   };
-  const f = new Figure(look, bakeMat);
+  const f = new Figure(look, bakeMat, undefined, true);
   const walking = rng.chance(0.6);
   f.pose({ phase: rng.range(0, 6), stride: walking ? 0.8 : 0, time: rng.range(0, 10) });
   bakeFigure(f, b, x, z, ry);
