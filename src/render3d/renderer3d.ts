@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { addGrime } from './grime';
+import { warmScene } from './warm';
 import { BALANCE as B } from '../data/balance';
 import { laneCenter } from '../systems/collision';
 import type { PowerKind, World } from '../systems/world';
@@ -168,7 +169,8 @@ export class Renderer3D implements GameRenderer {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'high-performance' });
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.05;
-    this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCFSoftShadowMap is gone from three; PCF with a radius gives the same soft edge.
+    this.gl.shadowMap.type = THREE.PCFShadowMap;
     world.viewAhead = VIEW_AHEAD;
 
     this.scene.fog = new THREE.Fog('#000000', 40, 110);
@@ -477,6 +479,7 @@ export class Renderer3D implements GameRenderer {
 
   /** A Story set piece starts now, at the SUV's place on the road. */
   stage(kind: SetPiece): void {
+    this.warmNext = true;
     this.pieces.start(kind, this.world.dist, this.roadW);
   }
 
@@ -530,6 +533,7 @@ export class Renderer3D implements GameRenderer {
   /** Swaps the player's vehicle model. */
   setVehicle(id: VehicleId, paint?: string): void {
     if (id === this.vehicleId && paint === this.vehiclePaint) return;
+    this.warmNext = true;
     const old = this.vehicleId;
     this.vehicleId = id;
     this.vehiclePaint = paint;
@@ -546,6 +550,7 @@ export class Renderer3D implements GameRenderer {
 
   /** Rebuilds the street, lighting and weather for a map. Takes a moment, so call it between runs. */
   setMap(map: MapDef): void {
+    this.warmNext = true;
     this.map = map;
     this.roadW = this.world.roadWidth;
     for (const g of this.blockGeos) {
@@ -733,15 +738,42 @@ export class Renderer3D implements GameRenderer {
       const m = (o as THREE.Mesh).material;
       if (m && !Array.isArray(m)) m.needsUpdate = true;
     });
+    this.warmNext = true;
     this.resize(this.w, this.h, this.dpr);
   }
+
+  /** Adaptive resolution: 1 is full, lower draws fewer pixels when frames run long. */
+  private renderScale = 1;
+
+  setRenderScale(scale: number): void {
+    if (Math.abs(scale - this.renderScale) < 1e-3) return;
+    this.renderScale = scale;
+    this.applyPixelRatio();
+  }
+
+  private applyPixelRatio(): void {
+    const full = Math.min(this.dpr, this.quality === 'high' ? (this.coarse ? 1.75 : 2) : 1);
+    // Never below half a CSS pixel per pixel, so text-like detail (signs, HUD-adjacent art) stays readable.
+    const ratio = Math.max(0.5, full * this.renderScale);
+    if (Math.abs(this.gl.getPixelRatio() - ratio) > 1e-3) this.gl.setPixelRatio(ratio);
+    this.gl.setSize(this.w, this.h, false);
+  }
+
+  /**
+   * Compiles every shader the scene can use, hidden meshes included, so nothing compiles
+   * mid-play (a first zombie or a set piece would otherwise cause a hitch).
+   */
+  warm(): void {
+    this.warmNext = true;
+  }
+
+  private warmNext = true;
 
   resize(wCss: number, hCss: number, devicePixelRatio: number): void {
     this.w = Math.max(1, wCss);
     this.h = Math.max(1, hCss);
     this.dpr = devicePixelRatio || 1;
-    this.gl.setPixelRatio(Math.min(this.dpr, this.quality === 'high' ? (this.coarse ? 1.75 : 2) : 1));
-    this.gl.setSize(this.w, this.h, false);
+    this.applyPixelRatio();
     this.camera.aspect = this.w / this.h;
     this.camera.updateProjectionMatrix();
   }
@@ -899,6 +931,10 @@ export class Renderer3D implements GameRenderer {
     this.updateRain(frameDt, px, -cam - 10);
     this.ambient.update(frameDt, 0, -cam - 10, this.roadW / 2);
     this.placeSun(px, cam);
+    if (this.warmNext) {
+      this.warmNext = false;
+      warmScene(this.gl, this.scene, this.camera);
+    }
     this.gl.render(this.scene, this.camera);
     this.updatePopups(cam, frameDt);
   }
@@ -1008,6 +1044,7 @@ export class Renderer3D implements GameRenderer {
       const fog = this.scene.fog as THREE.Fog;
       fog.near = 30;
       fog.far = 90;
+      this.clipToFog(c, fog);
       return;
     }
     const menu = mode === 'menu';
@@ -1045,8 +1082,20 @@ export class Renderer3D implements GameRenderer {
     const k = this.fogK;
     fog.near = (dist + 18 * f - (1 - f) * 10) * (1 - k) + (dist - 6) * k;
     fog.far = (dist + 75 * f) * (1 - k) + (dist + 16) * k;
+    this.clipToFog(c, fog);
     // Lightning: the whole scene goes white for a moment.
     this.hemi.intensity = this.map.light.hemi * (1 + this.flashK * 2.5);
+  }
+
+  /**
+   * The sky is the fog colour, so anything past the fog's far end draws as plain sky.
+   * Clipping the camera there skips those draws (a chunk or two of buildings) for free.
+   */
+  private clipToFog(c: THREE.PerspectiveCamera, fog: THREE.Fog): void {
+    const far = fog.far + 2;
+    if (Math.abs(c.far - far) < 0.25) return;
+    c.far = far;
+    c.updateProjectionMatrix();
   }
 
   private placeSun(px: number, cam: number): void {

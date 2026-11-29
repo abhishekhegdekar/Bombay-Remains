@@ -27,6 +27,8 @@ export interface GameRenderer {
   /** Lightning flash brightness (0..1) for the screen overlay. */
   readonly lightning?: number;
   stage?(kind: import('../data/beats').SetPiece): void;
+  /** Adaptive resolution, 1 = full. */
+  setRenderScale?(scale: number): void;
 }
 
 export type ViewMode = 'menu' | 'game' | 'garage';

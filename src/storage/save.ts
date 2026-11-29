@@ -32,6 +32,10 @@ export interface Settings {
   autoLow: boolean;
   /** The How to play guide has been shown once. */
   guideSeen: boolean;
+  /** Frame rate cap: 60 (smooth) or 30 (cooler phone, longer battery). */
+  fps: 60 | 30;
+  /** Show a small frames-per-second counter. */
+  showFps: boolean;
 }
 
 export type TextSize = 'm' | 'l' | 'xl';
@@ -134,7 +138,7 @@ export function defaultSave(): SaveData {
     scrap: 0,
     settings: {
       vibration: true, graphics: 'high', musicVol: 0.7, sfxVol: 0.9, blood: false, tilt: false,
-      textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false,
+      textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false, fps: 60, showFps: false,
     },
     ownedMaps: ['mumbai'],
     selectedMap: 'mumbai',
@@ -271,6 +275,8 @@ export function parseSave(raw: string | null): SaveData {
       lang: s.lang === 'hi' ? 'hi' : 'en',
       autoLow: s.autoLow === true,
       guideSeen: s.guideSeen === true,
+      fps: s.fps === 30 ? 30 : 60,
+      showFps: s.showFps === true,
     },
     ownedMaps,
     selectedMap: typeof d.selectedMap === 'string' && ownedMaps.includes(d.selectedMap) ? d.selectedMap : def.selectedMap,

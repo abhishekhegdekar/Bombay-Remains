@@ -21,8 +21,11 @@ export class PerfWatch {
   private slow = 0;
   private fired = false;
 
-  /** Feed one frame. `active` is true while a run is being played. Returns true once, when to drop to Low. */
-  feed(frameDt: number, active: boolean): boolean {
+  /**
+   * Feed one frame. `active` is true while a run is being played; `target` is the frame time
+   * the cap asks for. Returns true once, when to drop to Low.
+   */
+  feed(frameDt: number, active: boolean, target = 1 / 60): boolean {
     if (this.fired) return false;
     if (!active) {
       this.playing = 0;
@@ -32,7 +35,9 @@ export class PerfWatch {
     this.playing += frameDt;
     this.avg += (frameDt - this.avg) * 0.05;
     if (this.playing < PERF_BUDGET.grace) return false;
-    this.slow = this.avg > PERF_BUDGET.slowFrame ? this.slow + frameDt : 0;
+    // At a 30 fps cap the bar moves with it: about 1.45 times the target frame.
+    const slowAt = Math.max(PERF_BUDGET.slowFrame, target * 1.45);
+    this.slow = this.avg > slowAt ? this.slow + frameDt : 0;
     if (this.slow >= PERF_BUDGET.slowFor) {
       this.fired = true;
       return true;

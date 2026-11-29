@@ -28,6 +28,7 @@ import type { GameRenderer } from './render/types';
 import { exportSave, importSave, SaveStore } from './storage/save';
 import { setLang, t, translatePage } from './i18n';
 import { PerfWatch } from './systems/perf';
+import { DynamicResolution, FpsMeter } from './systems/frameRate';
 import { CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
@@ -158,6 +159,11 @@ function boot(): void {
     renderer = new Renderer(fresh, world);
   }
   renderer.setVehicle?.(vehicle.id);
+  // Steady frames: adaptive resolution and the optional FPS counter.
+  const dynRes = new DynamicResolution();
+  const fpsMeter = new FpsMeter();
+  const fpsEl = el('fpsMeter');
+  fpsEl.hidden = !save.settings.showFps;
   // On-foot sections draw with the same WebGL renderer (not available in the 2D fallback).
   const foot = new FootWorld(newSeed());
   const foot3d = renderer instanceof Renderer3D ? new Foot3D(renderer.webgl, foot, app) : null;
@@ -286,6 +292,9 @@ function boot(): void {
     ui.btnGfxHigh.setAttribute('aria-pressed', String(save.settings.graphics === 'high'));
     ui.btnGfxLow.setAttribute('aria-pressed', String(save.settings.graphics === 'low'));
     const st = save.settings;
+    el('btnFps60').setAttribute('aria-pressed', String(st.fps === 60));
+    el('btnFps30').setAttribute('aria-pressed', String(st.fps === 30));
+    toggle(el('btnShowFps'), st.showFps);
     for (const [id, v] of [['btnTextM', 'm'], ['btnTextL', 'l'], ['btnTextXL', 'xl']] as const) el(id).setAttribute('aria-pressed', String(st.textSize === v));
     toggle(el('btnCb'), st.colourBlind);
     toggle(el('btnCaptions'), st.captions);
@@ -1702,6 +1711,8 @@ function boot(): void {
   const setGfx = (q: 'high' | 'low'): void => {
     save.settings.graphics = q;
     store.save(save);
+    dynRes.reset();
+    renderer.setRenderScale?.(1);
     renderer.setQuality(q);
     resize();
     renderSettings();
@@ -1718,6 +1729,21 @@ function boot(): void {
     input.addEventListener('change', () => store.save(save));
   }
   ui.btnGfxHigh.addEventListener('click', () => setGfx('high'));
+  const setFps = (cap: 60 | 30): void => {
+    save.settings.fps = cap;
+    store.save(save);
+    dynRes.reset();
+    renderer.setRenderScale?.(1);
+    renderSettings();
+  };
+  el('btnFps60').addEventListener('click', () => setFps(60));
+  el('btnFps30').addEventListener('click', () => setFps(30));
+  el('btnShowFps').addEventListener('click', () => {
+    save.settings.showFps = !save.settings.showFps;
+    store.save(save);
+    fpsEl.hidden = !save.settings.showFps;
+    renderSettings();
+  });
   // Accessibility and language.
   const setAccess = (change: (st: typeof save.settings) => void): void => {
     change(save.settings);
@@ -2262,7 +2288,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)) };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)) };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
@@ -2394,12 +2420,19 @@ function boot(): void {
   show(ui.menu);
   // A brand-new player gets the How to play guide first.
   if (!save.settings.guideSeen && save.runs === 0) openGuide();
-  // Performance budget: if High graphics clearly cannot keep up on this device, drop to Low once.
+  // Performance: adaptive resolution keeps frames on target; if High graphics still cannot keep up
+  // with the resolution at its floor, drop to Low once.
   const perf = new PerfWatch();
   const watchFrame = (frameDt: number): void => {
+    const target = 1 / save.settings.fps;
+    if (save.settings.showFps && fpsMeter.feed(frameDt)) {
+      fpsEl.textContent = `${fpsMeter.fps} fps · ${fpsMeter.worst} ms · ${Math.round(dynRes.scale * 100)}%`;
+    }
+    const scale = dynRes.feed(frameDt, target, !document.hidden);
+    if (scale !== null) renderer.setRenderScale?.(scale);
     const active = state === 'play' && (mode === 'free' || mode === 'story') && !document.hidden;
-    if (save.settings.graphics !== 'high' || save.settings.autoLow) return;
-    if (perf.feed(frameDt, active)) {
+    if (save.settings.graphics !== 'high' || save.settings.autoLow || !dynRes.atFloor) return;
+    if (perf.feed(frameDt, active, target)) {
       save.settings.autoLow = true;
       setGfx('low');
       flash(t('Graphics set to Low for smoother play'), 2600);
@@ -2408,7 +2441,7 @@ function boot(): void {
   startLoop(update, (alpha, frameDt) => {
     render(alpha, frameDt);
     watchFrame(frameDt);
-  });
+  }, () => save.settings.fps);
   // The loading card goes once the first frames are on screen.
   requestAnimationFrame(() => requestAnimationFrame(() => {
     const card = el('loading');

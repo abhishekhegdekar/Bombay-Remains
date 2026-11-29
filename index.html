@@ -17,6 +17,7 @@
       <canvas id="game" aria-label="Pothole Dash game"></canvas>
       <div class="vignette" aria-hidden="true"></div>
 
+      <div id="fpsMeter" class="fps-meter" aria-hidden="true" hidden></div>
       <div id="hud" class="hud is-hidden">
         <div class="hud-left">
           <div id="hudLabel" class="hud-label">Distance</div>
@@ -161,6 +162,17 @@
               <button id="btnGfxHigh" type="button" aria-pressed="true">High</button>
               <button id="btnGfxLow" type="button" aria-pressed="false">Low</button>
             </div>
+          </div>
+          <div class="setting">
+            <span>Frame rate<small class="setting-note">30 keeps phones cooler and saves battery</small></span>
+            <div class="seg" role="group" aria-label="Frame rate">
+              <button id="btnFps60" type="button" aria-pressed="true">60</button>
+              <button id="btnFps30" type="button" aria-pressed="false">30</button>
+            </div>
+          </div>
+          <div class="setting">
+            <span>Show FPS</span>
+            <button id="btnShowFps" class="toggle" type="button" aria-pressed="false">Off</button>
           </div>
           <div class="setting">
             <span>Text size</span>

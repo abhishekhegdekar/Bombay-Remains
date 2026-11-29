@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { warmScene } from './warm';
 import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M } from './city';
 import { GeoBuilder } from './geo';
@@ -39,6 +40,7 @@ const ROAD_W = 9;
 
 export class Cinematic {
   private scene = new THREE.Scene();
+  private warmNext = false;
   private readonly camera = new THREE.PerspectiveCamera(45, 1, 0.3, 600);
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -86,6 +88,7 @@ export class Cinematic {
   start(kind: CineKind, opts: { paint?: string; crew: number; campName: string; everyone: boolean }): void {
     this.dispose();
     this.scene = new THREE.Scene();
+    this.warmNext = true;
     this.kind = kind;
     this.t = 0;
     this.active = true;
@@ -350,6 +353,10 @@ export class Cinematic {
       w.phase += dt * 3;
       zombiePose(w.fig, w.kind ?? 'walker', w.phase, t, { lunge: 0, stagger: 0, windup: 1 });
       w.fig.root.position.set(w.x, 0, w.z);
+    }
+    if (this.warmNext) {
+      this.warmNext = false;
+      warmScene(this.gl, this.scene, this.camera);
     }
     this.gl.render(this.scene, this.camera);
     if (t >= this.len) this.active = false;

@@ -622,3 +622,18 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
 .guide-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(247, 242, 231, 0.25); }
 .guide-dots i.is-on { background: var(--saffron); }
 .btn-small { padding: 10px 22px; font-size: 16px; }
+
+/* Optional frames-per-second counter (Settings > Show FPS). */
+.fps-meter {
+  position: absolute;
+  left: 50%;
+  top: calc(4px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #b8f5c4;
+  font: 600 11px/1.4 ui-monospace, Menlo, Consolas, monospace;
+  pointer-events: none;
+}
