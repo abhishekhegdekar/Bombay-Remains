@@ -39,7 +39,31 @@ export interface SaveData {
   campaign: CampaignSave;
   /** First-time tips already shown. */
   tips: string[];
+  /** Three story save slots. The live game is `campaign` (auto-saved at every stop); a slot is a copy of it. */
+  slots: Array<StorySlot | null>;
+  /** What the player last played, for the menu's Continue button. */
+  last: 'free' | 'story' | null;
+  /** Lifetime totals for the Stats screen. */
+  totals: Totals;
 }
+
+export interface StorySlot {
+  /** When it was saved (ms since 1970). */
+  at: number;
+  campaign: CampaignSave;
+}
+
+export interface Totals {
+  /** Metres driven, all modes. */
+  dist: number;
+  coins: number;
+  kills: number;
+  nearMisses: number;
+  /** Seconds played. */
+  time: number;
+}
+
+export const SLOT_COUNT = 3;
 
 /** Story campaign progress. `camp` is null until the camp is chosen; `node` indexes the play order. */
 export interface CampaignSave {
@@ -89,6 +113,9 @@ export function defaultSave(): SaveData {
     weapons: ['bat'],
     campaign: newCampaign(),
     tips: [],
+    slots: [null, null, null],
+    last: null,
+    totals: { dist: 0, coins: 0, kills: 0, nearMisses: 0, time: 0 },
   };
 }
 
@@ -167,7 +194,22 @@ export function parseSave(raw: string | null): SaveData {
     weapons: ids(d.weapons, def.weapons),
     campaign: parseCampaign(d.campaign),
     tips: ids(d.tips, []).slice(0, 20),
+    slots: Array.from({ length: SLOT_COUNT }, (_, i) => parseSlot(Array.isArray(d.slots) ? d.slots[i] : null)),
+    last: d.last === 'free' || d.last === 'story' ? d.last : null,
+    totals: parseTotals(d.totals),
   };
+}
+
+function parseSlot(x: unknown): StorySlot | null {
+  if (typeof x !== 'object' || x === null) return null;
+  const o = x as Record<string, unknown>;
+  const campaign = parseCampaign(o.campaign);
+  return campaign.started ? { at: num(o.at), campaign } : null;
+}
+
+function parseTotals(x: unknown): Totals {
+  const o = (typeof x === 'object' && x !== null ? x : {}) as Record<string, unknown>;
+  return { dist: num(o.dist), coins: int(o.coins), kills: int(o.kills), nearMisses: int(o.nearMisses), time: num(o.time) };
 }
 
 function parseCampaign(x: unknown): CampaignSave {

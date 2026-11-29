@@ -50,6 +50,37 @@ describe('save', () => {
     delete old.campaign.kills;
     expect(parseSave(JSON.stringify(old)).campaign.kills).toBe(0);
   });
+  it('keeps story slots, the last mode and lifetime totals', () => {
+    const s = new SaveStore(new MemStorage());
+    const d = sample();
+    d.campaign = { ...d.campaign, started: true, camp: 'south', node: 7 };
+    d.slots = [null, { at: 1700000000000, campaign: d.campaign }, null];
+    d.last = 'story';
+    d.totals = { dist: 12345, coins: 300, kills: 40, nearMisses: 22, time: 900 };
+    s.save(d);
+    const back = s.load();
+    expect(back.slots[1]?.campaign.node).toBe(7);
+    expect(back.slots[0]).toBeNull();
+    expect(back.last).toBe('story');
+    expect(back.totals.dist).toBe(12345);
+  });
+  it('drops broken or empty slots and starts older saves with empty slots and zero totals', () => {
+    const d = JSON.parse(JSON.stringify(sample()));
+    delete d.slots;
+    delete d.totals;
+    delete d.last;
+    const back = parseSave(JSON.stringify(d));
+    expect(back.slots).toEqual([null, null, null]);
+    expect(back.totals.time).toBe(0);
+    expect(back.last).toBeNull();
+    d.slots = ['junk', { at: 5, campaign: { started: false } }, { at: 'x', campaign: { started: true, node: 3 } }, { at: 1 }];
+    const b2 = parseSave(JSON.stringify(d));
+    expect(b2.slots.length).toBe(3);
+    expect(b2.slots[0]).toBeNull();
+    expect(b2.slots[1]).toBeNull();
+    expect(b2.slots[2]?.campaign.node).toBe(3);
+    expect(b2.slots[2]?.at).toBe(0);
+  });
   it('migrates a version 1 save', () => {
     expect(parseSave('{"v":1,"bestDistance":640.4,"runs":3,"muted":true}')).toEqual({
       ...defaultSave(), bestDistance: 640.4, bestScore: 640, runs: 3, muted: true, bestByMap: { mumbai: 640 },

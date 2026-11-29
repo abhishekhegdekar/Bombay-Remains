@@ -441,3 +441,37 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .credits-end { margin: 80px 0 0; font-family: var(--display); font-size: 20px; }
 @keyframes credits-roll { to { transform: translate(-50%, calc(-100% - 100vh)); } }
 @media (prefers-reduced-motion: reduce) { .credits-roll { animation-duration: 40s; } }
+
+/* v1.3 menu: Continue, small Stats and Credits buttons. */
+.menu-item.is-continue .mi-name::after { content: '▶'; font-size: 14px; }
+.menu-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.menu-mini {
+  padding: 9px 12px; border-radius: 12px; font: 800 14px/1 var(--display); letter-spacing: 0.02em; cursor: pointer; color: var(--chalk);
+  background: rgba(21, 22, 26, 0.6); border: 1px solid rgba(247, 242, 231, 0.12); backdrop-filter: blur(8px);
+}
+.menu-mini:hover, .menu-mini:focus-visible { border-color: rgba(255, 194, 26, 0.6); outline: none; }
+@media (max-height: 560px) { .menu-row { grid-column: 1 / -1; } }
+
+/* Pause card: restart buttons. */
+.btn-ghost { background: rgba(247, 242, 231, 0.1); color: var(--chalk); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); font-size: 16px; padding: 10px 16px; min-width: 0; }
+.btn-ghost:active { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
+.pause-row { display: flex; gap: 8px; width: 100%; justify-content: center; flex-wrap: wrap; }
+.pause-row .btn { flex: 1 1 120px; }
+
+/* Settings extras. */
+.settings-controls { text-align: center; }
+.link-btn.danger { color: #ff7a63; }
+
+/* Save slots. */
+.slots-card, .stats-card { gap: 12px; width: min(calc(100% - 32px), 440px); }
+.slot-list { display: grid; gap: 8px; width: 100%; }
+.slot { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(247, 242, 231, 0.06); text-align: left; }
+.slot.is-empty { opacity: 0.75; }
+.slot-name { font-family: var(--display); font-weight: 900; font-size: 15px; }
+.slot-meta { grid-column: 1; font-size: 12px; color: var(--muted); }
+.slot-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; }
+.slot-actions button { padding: 7px 10px; border-radius: 10px; border: 1px solid rgba(247, 242, 231, 0.2); background: rgba(21, 22, 26, 0.6); color: var(--chalk); font: 800 12px/1 var(--body, sans-serif); cursor: pointer; }
+.slot-actions button.is-main { background: var(--saffron); color: var(--ink); border-color: var(--saffron); }
+.slot-actions button:disabled { opacity: 0.4; cursor: default; }
+.stats-big { grid-template-columns: repeat(2, 1fr); }
+.stats-big dd { font-size: 18px; }
