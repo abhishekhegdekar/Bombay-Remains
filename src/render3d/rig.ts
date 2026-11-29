@@ -750,7 +750,7 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
   return { tanvi, survivors };
 }
 
-export type ZombieKind = 'walker' | 'runner' | 'brute';
+export type ZombieKind = 'walker' | 'runner' | 'brute' | 'crawler';
 
 /** Sick green-grey skin, darker and greener than any living person in the game. */
 const ZOMBIE_SKINS = ['#7c9a68', '#86a072', '#6a8a64', '#8e9c74', '#74907e'];
@@ -776,7 +776,7 @@ const ZOMBIE_OUTFITS: Array<Omit<Look, 'skin'>> = [
 
 /** The infected: body by type, clothes by variant. Brutes wear the heavy outfits. */
 export function zombieLook(kind: ZombieKind, variant: number): Look {
-  const pool = kind === 'brute' ? [2, 6, 7, 3] : kind === 'runner' ? [0, 3, 5, 4, 1] : [0, 1, 2, 3, 4, 5, 6, 7];
+  const pool = kind === 'brute' ? [2, 6, 7, 3] : kind === 'runner' ? [0, 3, 5, 4, 1] : kind === 'crawler' ? [0, 2, 4, 6] : [0, 1, 2, 3, 4, 5, 6, 7];
   const o = ZOMBIE_OUTFITS[pool[variant % pool.length]!]!;
   const skin = ZOMBIE_SKINS[variant % ZOMBIE_SKINS.length]!;
   const extras = [...(o.extras ?? [])];
@@ -790,7 +790,7 @@ export function zombieLook(kind: ZombieKind, variant: number): Look {
     skin,
     extras,
     // Walkers glow acid green, runners yellow, brutes red.
-    eyes: kind === 'runner' ? '#ffd23a' : kind === 'brute' ? '#ff4a2a' : '#c8ff5a',
+    eyes: kind === 'runner' ? '#ffd23a' : kind === 'brute' ? '#ff4a2a' : kind === 'crawler' ? '#8affd8' : '#c8ff5a',
     build: kind === 'brute' ? 1.45 : kind === 'runner' ? 0.82 : 1,
     height: kind === 'brute' ? 1.14 : kind === 'runner' ? 0.96 : 1,
     longSleeves: o.topStyle === 'uniform' || o.topStyle === 'jacket',
@@ -825,6 +825,22 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
   if (kind === 'runner') {
     // Low and jerky: snap the head.
     f.head.rotation.z += Math.sin(time * 17) * 0.08;
+  }
+  if (kind === 'crawler') {
+    // Face down on the floor, hauling itself along hand over hand, legs dragging behind.
+    const pull = Math.sin(phase);
+    f.hips.rotation.set(1.42, 0, Math.sin(phase * 0.5) * 0.06);
+    f.hips.position.set(0, 0.2, -0.85);
+    f.torso.rotation.set(-0.08 + (s.lunge > 0 ? -0.35 : 0), pull * 0.1, 0);
+    f.head.rotation.set(-0.9, Math.sin(time * 1.3) * 0.25, 0);
+    f.armL.rotation.set(-2.7 + pull * 0.55, 0, 0.25);
+    f.armR.rotation.set(-2.7 - pull * 0.55, 0, -0.25);
+    f.foreL.rotation.x = -0.4 - Math.max(0, pull) * 0.6;
+    f.foreR.rotation.x = -0.4 - Math.max(0, -pull) * 0.6;
+    f.legL.rotation.set(0.08, 0, 0.12);
+    f.legR.rotation.set(0.04, 0, -0.1);
+    f.shinL.rotation.x = 0.25 + Math.max(0, pull) * 0.2;
+    f.shinR.rotation.x = 0.4;
   }
 }
 

@@ -335,6 +335,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 @media (hover: hover) and (pointer: fine) { .foot-hint { display: none; } }
 .hud-hp .fuel-bar i { background: #5fd07a; }
 .hud-hp.is-low .fuel-bar i { background: var(--signal); }
+.hud-sta .fuel-bar i { background: #8fc4ff; transition: transform 0.12s linear; }
+.hud-sta.is-low .fuel-bar i { background: #c8a0ff; }
 .story-lede { margin: 0; color: var(--muted); }
 
 /* Brake and boost pedals (touch screens) */

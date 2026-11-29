@@ -166,6 +166,8 @@ function boot(): void {
   const gearbox = new Gearbox([8, 12, 16, 21, 28]);
   const fpsMeter = new FpsMeter();
   const fpsEl = el('fpsMeter');
+  const staBar = el('hudSta');
+  const staFill = el('hudStaFill');
   fpsEl.hidden = !save.settings.showFps;
   // On-foot sections draw with the same WebGL renderer (not available in the 2D fallback).
   const foot = new FootWorld(newSeed());
@@ -1574,6 +1576,7 @@ function boot(): void {
     }
     ui.hudFuel.hidden = mode !== 'story';
     ui.hudHp.hidden = mode !== 'foot';
+    staBar.hidden = mode !== 'foot';
     ui.dents.hidden = mode === 'foot';
     ui.hudLabel.textContent = mode === 'foot' ? 'Supplies' : 'Distance';
     ui.hudCoinDot.className = `chip-dot ${story ? 'chip-scrap' : 'chip-coin'}`;
@@ -2140,6 +2143,14 @@ function boot(): void {
       vibrate(15);
     }
     if (ev.kills > 0) foot3d?.popText(`+${ev.kills * 5}`, ev.hitX, ev.hitY, '#c9e08a');
+    if (ev.counter) {
+      foot3d?.popText(t('Counter!'), ev.hitX, ev.hitY + 0.6, '#ffd23a');
+      foot3d?.addShake(5);
+    } else if (ev.combo) foot3d?.popText(t('Heavy cut!'), ev.hitX, ev.hitY + 0.6, '#ffb070');
+    if (ev.tired && performance.now() > tiredAt) {
+      tiredAt = performance.now() + 2500;
+      foot3d?.popText(t('Out of breath'), foot.x, foot.y + 0.8, '#9ab0c8');
+    }
     if (ev.hurt) {
       sfx.thud();
       foot3d?.hurt();
@@ -2163,6 +2174,7 @@ function boot(): void {
     foot.clearEvents();
   };
 
+  let tiredAt = 0;
   const laneCenterX = (): number => (world.lanePos + 0.5) * world.roadWidth / world.laneCount;
   const update = (dt: number): void => {
     // Leaving a run mid-tutorial (to the menu, a map or the story) ends it.
@@ -2348,6 +2360,8 @@ function boot(): void {
       sfx.setEngine(false, 0);
       foot3d.draw(alpha, state === 'paused' ? 0 : frameDt, foot.weapon);
       ui.hudHpFill.style.transform = `scaleX(${(foot.hp / foot.maxHp).toFixed(3)})`;
+      staFill.style.transform = `scaleX(${foot.stamina.toFixed(3)})`;
+      staBar.classList.toggle('is-low', foot.stamina < 0.3);
       ui.hudHp.classList.toggle('is-low', foot.hp < 30);
       // The stairwell has nothing to find: count the floor instead (4th at the top, ground at the lobby).
       const stairs = foot.level.layout === 'stairwell';
