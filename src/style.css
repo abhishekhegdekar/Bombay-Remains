@@ -342,12 +342,26 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 /* Brake and boost pedals (touch screens) */
 .pedals { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; padding: 0 max(14px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 14px) max(14px, env(safe-area-inset-left, 0px)); pointer-events: none; transition: opacity 0.2s; }
 .pedals.is-hidden { opacity: 0; }
-.pedals.is-hidden .pedal { pointer-events: none; }
+.pedals.is-hidden .pedal, .pedals.is-hidden .ability-btn { pointer-events: none; }
 .pedal { pointer-events: auto; touch-action: none; width: 74px; height: 74px; border-radius: 22px; border: 2px solid rgba(255, 255, 255, 0.22); background: rgba(21, 22, 26, 0.5); color: var(--chalk); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 800 11px/1 var(--body); letter-spacing: 0.06em; text-transform: uppercase; backdrop-filter: blur(3px); -webkit-user-select: none; user-select: none; }
 .pedal.is-held { transform: scale(0.94); }
 .pedal-brake.is-held { background: rgba(229, 67, 47, 0.85); border-color: #ff8a78; }
 .pedal-gas.is-held { background: rgba(255, 194, 26, 0.9); color: var(--ink); border-color: #ffe08a; }
 @media (hover: hover) and (pointer: fine) { .pedal { width: 64px; height: 64px; opacity: 0.75; } }
+/* Ride ability: a round button over Boost with a ring that fills as it charges. */
+.ability-btn { --c: 0; --tint: #ffc21a; position: absolute; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); width: 66px; height: 66px; border-radius: 50%; border: 0; padding: 0; background: rgba(21, 22, 26, 0.55); color: var(--chalk); pointer-events: auto; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 800 10px/1 var(--body); letter-spacing: 0.04em; text-transform: uppercase; backdrop-filter: blur(3px); -webkit-user-select: none; user-select: none; }
+.ability-btn .ab-ring { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--tint) calc(var(--c) * 1turn), rgba(255, 255, 255, 0.14) 0); -webkit-mask: radial-gradient(circle, transparent 27px, #000 28px); mask: radial-gradient(circle, transparent 27px, #000 28px); }
+.ability-btn .ab-name, .ability-btn .ab-key { position: relative; }
+.ability-btn .ab-key { font-size: 8px; opacity: 0.6; }
+.ability-btn.is-ready { background: color-mix(in srgb, var(--tint) 30%, rgba(21, 22, 26, 0.6)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tint) 45%, transparent); animation: ab-pulse 1.2s ease-in-out infinite; }
+.ability-btn.is-on { background: var(--tint); color: var(--ink); animation: none; }
+.ability-btn.is-hidden { display: none; }
+@keyframes ab-pulse { 50% { transform: scale(1.06); } }
+.ability-btn.is-denied { animation: ab-shake 0.3s; }
+@keyframes ab-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@media (hover: none) { .ability-btn .ab-key { display: none; } }
+@media (hover: hover) and (pointer: fine) { .ability-btn { width: 58px; height: 58px; bottom: calc(env(safe-area-inset-bottom, 0px) + 90px); opacity: 0.85; } .ability-btn .ab-ring { -webkit-mask: radial-gradient(circle, transparent 23px, #000 24px); mask: radial-gradient(circle, transparent 23px, #000 24px); } }
+@media (prefers-reduced-motion: reduce) { .ability-btn.is-ready { animation: none; } }
 
 /* Story scenes: comic panels over flat art, one line at a time. */
 .scene { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; animation: fade 0.25s ease-out; overflow: hidden; }

@@ -34,17 +34,21 @@ export interface BodyParams {
   /** How much a side hit shoves (m/s) and twists (rad/s). Heavier rides move less. */
   shove: number;
   twist: number;
+  /** Most the body may roll (rad). An auto-rickshaw goes up on two wheels in a sharp swerve. */
+  rollMax: number;
 }
 
 const LIGHT: BodyParams = {
   latHz: 2.6, latZeta: 0.62, roll: 0.012, rollHz: 2.4, rollZeta: 0.5,
   pitchBrake: -0.05, pitchBoost: 0.035, pitchHz: 2.2, pitchZeta: 0.55,
-  heaveHz: 3.2, heaveZeta: 0.42, bumpKick: 1.4, rattle: 0.03, shove: 2.4, twist: 2.6,
+  heaveHz: 3.2, heaveZeta: 0.42, bumpKick: 1.4, rattle: 0.03, shove: 2.4, twist: 2.6, rollMax: 0.1,
 };
 
 export const BODY: Record<VehicleId, BodyParams> = {
   // A three-wheeler: light, tippy, rattles.
-  auto: { ...LIGHT, roll: 0.013, rollZeta: 0.45, rattle: 0.035 },
+  auto: { ...LIGHT, roll: 0.013, rollZeta: 0.45, rattle: 0.035, rollMax: 0.22 },
+  // The electric one is the same shape, quieter and a touch steadier.
+  eauto: { ...LIGHT, roll: 0.012, rollZeta: 0.5, rattle: 0.012, rollMax: 0.2 },
   // Two-wheelers lean into turns instead of rolling out of them.
   scooter: { ...LIGHT, latHz: 3.2, roll: -0.03, rollHz: 3, rollZeta: 0.7, rattle: 0.012, heaveZeta: 0.5 },
   bike: { ...LIGHT, latHz: 3, roll: -0.034, rollHz: 2.8, rollZeta: 0.7, rattle: 0.014, heaveZeta: 0.5 },
@@ -54,11 +58,16 @@ export const BODY: Record<VehicleId, BodyParams> = {
   cab: { ...LIGHT, latHz: 2.8, roll: 0.011, rollHz: 2.5, rollZeta: 0.55, rattle: 0.01, bumpKick: 1.15, shove: 1.9, twist: 2 },
   // SUVs wallow: soft, slow, heavy.
   suv: { ...LIGHT, latHz: 2.1, latZeta: 0.58, roll: 0.014, rollHz: 1.7, rollZeta: 0.38, pitchHz: 1.7, pitchZeta: 0.45, heaveHz: 2.2, heaveZeta: 0.36, bumpKick: 1.1, rattle: 0.006, shove: 1.3, twist: 1.3 },
+  van: { ...LIGHT, latHz: 2.2, latZeta: 0.6, roll: 0.015, rollHz: 1.8, rollZeta: 0.4, pitchHz: 1.8, pitchZeta: 0.45, heaveHz: 2.3, heaveZeta: 0.38, bumpKick: 1.1, rattle: 0.01, shove: 1.4, twist: 1.3 },
+  // The jeep is stiff and bouncy: short springs, lively over bumps.
+  jeep: { ...LIGHT, latHz: 2.7, latZeta: 0.55, roll: 0.012, rollHz: 2.3, rollZeta: 0.45, heaveHz: 2.8, heaveZeta: 0.34, bumpKick: 1.3, rattle: 0.012, shove: 1.6, twist: 1.7 },
   rig: { ...LIGHT, latHz: 2, latZeta: 0.58, roll: 0.015, rollHz: 1.6, rollZeta: 0.36, pitchHz: 1.6, pitchZeta: 0.45, heaveHz: 2.1, heaveZeta: 0.35, bumpKick: 1.1, rattle: 0.006, shove: 1.1, twist: 1.1 },
 };
 
 /** Largest sideways gap between the drawn body and the rules' position, metres. */
 export const MAX_OFFSET = 0.3;
+/** Nose-up pitch held through a wheelie (rad). */
+export const WHEELIE_PITCH = 0.36;
 const STEP = 1 / 120;
 
 /** One damped spring toward a target. */
@@ -100,6 +109,8 @@ export class VehicleBody {
   private acc = 0;
   private t = 0;
   private started = false;
+  /** Front wheel up (a two-wheeler's wheelie). */
+  wheelie = false;
   p: BodyParams = BODY.auto;
 
   setVehicle(id: VehicleId): void {
@@ -116,6 +127,7 @@ export class VehicleBody {
     this.twist = this.tv = 0;
     this.yaw = 0;
     this.acc = 0;
+    this.wheelie = false;
     this.started = true;
   }
 
@@ -160,10 +172,10 @@ export class VehicleBody {
       this.prevVx = this.vx;
       // Roll: cars lean out of the turn (the outside drops), bikes lean into it (negative roll).
       // Positive roll drops the left side, so accelerating left (latAcc < 0) drops the right.
-      const rollWant = input.alive ? Math.max(-0.1, Math.min(0.1, latAcc * p.roll)) : 0;
+      const rollWant = input.alive ? Math.max(-p.rollMax, Math.min(p.rollMax, latAcc * p.roll)) : 0;
       [this.roll, this.rv] = spring(this.roll, this.rv, rollWant, p.rollHz, p.rollZeta, STEP);
       // Pitch: nose down under Brake, up under Boost.
-      const pitchWant = !input.alive ? 0 : input.throttle < 0 ? p.pitchBrake : input.throttle > 0 ? p.pitchBoost : 0;
+      const pitchWant = !input.alive ? 0 : this.wheelie ? WHEELIE_PITCH : input.throttle < 0 ? p.pitchBrake : input.throttle > 0 ? p.pitchBoost : 0;
       [this.pitch, this.pv] = spring(this.pitch, this.pv, pitchWant, p.pitchHz, p.pitchZeta, STEP);
       // Heave: the suspension settles back to rest after a kick.
       [this.heave, this.hv] = spring(this.heave, this.hv, 0, p.heaveHz, p.heaveZeta, STEP);
@@ -174,7 +186,7 @@ export class VehicleBody {
     const fwd = Math.max(6, input.speed);
     this.yaw = input.alive ? -Math.atan2(this.vx, fwd) * 1.6 + this.twist : 0;
     this.heave = Math.max(-0.08, Math.min(0.25, this.heave));
-    this.pitch = Math.max(-0.14, Math.min(0.14, this.pitch));
+    this.pitch = Math.max(-0.14, Math.min(this.wheelie ? WHEELIE_PITCH + 0.06 : 0.14, this.pitch));
   }
 
   /** Engine rattle to add to the heave this frame, metres. */

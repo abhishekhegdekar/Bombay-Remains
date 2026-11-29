@@ -1,6 +1,6 @@
 import { BALANCE as B } from '../data/balance';
 import { ObstacleKind, OBSTACLES, POTHOLE_KINDS, POTHOLES_ONLY, ZOMBIE_KINDS, type ObstacleMix } from '../data/obstacles';
-import type { VehicleDef } from '../data/vehicles';
+import type { AbilityKind, VehicleDef } from '../data/vehicles';
 import { Rng } from '../core/rng';
 import { boxesOverlap, laneCenter, obstacleHalfH, obstacleHalfW } from './collision';
 import { rowIntervalAt, speedAt } from './difficulty';
@@ -24,6 +24,8 @@ export interface Obstacle {
   down: number;
   /** Zombies: which way it fell (-1 left, 1 right). */
   fall: number;
+  /** Moved off the road by an ability: 1 shoved aside, 2 scurried off at a horn blast. */
+  cleared: 0 | 1 | 2;
 }
 
 export interface Coin {
@@ -71,6 +73,31 @@ export interface RunRules {
   event?: { kind: ObstacleKind; every: number; len: number; text: string };
 }
 
+/** Ride abilities: how long each lasts, and how the bar fills. */
+export const ABILITY = {
+  time: { jugaad: 1.6, wheelie: 1.2, shove: 2.4, horn: 0.6 } as Record<AbilityKind, number>,
+  /** Metres of driving that fill the bar. */
+  fillMetres: 320,
+  /** Each near miss tops it up by this much. */
+  nearMiss: 0.06,
+  /** The bar starts a run this full. */
+  start: 0.5,
+  /** How far ahead a horn blast reaches, metres. */
+  hornRange: 38,
+};
+
+/** What a horn blast sends off the road. */
+const HORN_KINDS: ReadonlySet<ObstacleKind> = new Set([ObstacleKind.Jaywalker, ObstacleKind.Cow, ObstacleKind.Cyclist, ObstacleKind.Biker, ObstacleKind.DeliveryBike, ObstacleKind.Handcart]);
+/** What a shove barges aside. */
+const SHOVE_KINDS: ReadonlySet<ObstacleKind> = new Set([
+  ObstacleKind.StoppedCar, ObstacleKind.Wreck, ObstacleKind.Handcart, ObstacleKind.Barricade, ObstacleKind.Roadworks,
+  ObstacleKind.Taxi, ObstacleKind.YellowCab, ObstacleKind.BlackCab, ObstacleKind.Cow,
+]);
+/** Light clutter a heavy ride ploughs through. */
+const PLOUGH_KINDS: ReadonlySet<ObstacleKind> = new Set([ObstacleKind.Handcart, ObstacleKind.Barricade, ObstacleKind.Roadworks]);
+/** What passes under a wheelie. */
+const WHEELIE_KINDS: ReadonlySet<ObstacleKind> = new Set([...POTHOLE_KINDS, ObstacleKind.SteamVent, ObstacleKind.SpeedBreaker]);
+
 export const FREE_RULES: RunRules = { fuel: false, ram: 0, gun: 0, tank: 1, powerups: true };
 
 /** Coins sit 2.2 m apart in a trail. */
@@ -115,6 +142,15 @@ export interface WorldEvents {
   shieldPop: boolean;
   /** A city road event started this step: its message. */
   cityEvent: string | null;
+  /** The ride's ability went off this step. */
+  ability: AbilityKind | null;
+  /** The ability bar just filled. */
+  abilityReady: boolean;
+  /** Jugaad turned a knock into a scrape, and things shoved, ploughed or scattered this step. */
+  scrape: boolean;
+  shoved: number;
+  ploughed: number;
+  scattered: number;
 }
 
 export type EndReason = 'wreck' | 'fuel' | 'arrived';
@@ -126,6 +162,7 @@ export class World {
     hit: false, crash: false, laneChange: 0, hitX: 0, hitY: 0, hitFrom: 0,
     nearMiss: 0, nearMissPoints: 0, nearMissX: 0, nearMissY: 0, milestone: 0, coins: 0, bump: false,
     rams: 0, ramX: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false, power: null, shieldPop: false, cityEvent: null,
+    ability: null, abilityReady: false, scrape: false, shoved: 0, ploughed: 0, scattered: 0,
   };
   rules: RunRules = FREE_RULES;
   /** Tank level 0..1 (Story Mode). */
@@ -190,12 +227,16 @@ export class World {
   firstDentAt = -1;
   /** Metres until the next power-up may appear. */
   private nextPowerAt = 0;
+  /** Ability bar 0..1, and seconds left while it is going. */
+  charge = ABILITY.start;
+  abilityT = 0;
+  abilitiesUsed = 0;
 
   constructor(vehicle: VehicleDef, seed: number, laneCount: number = B.laneCount, mix: ObstacleMix = POTHOLES_ONLY) {
     this.vehicle = vehicle;
     this.laneCount = laneCount;
     for (let i = 0; i < B.obstaclePool; i++) {
-      this.obstacles.push({ active: false, kind: ObstacleKind.SmallPothole, x: 0, y: 0, variant: 0, hit: false, passed: false, motion: 0, down: 0, fall: 1 });
+      this.obstacles.push({ active: false, kind: ObstacleKind.SmallPothole, x: 0, y: 0, variant: 0, hit: false, passed: false, motion: 0, down: 0, fall: 1, cleared: 0 });
     }
     for (let i = 0; i < COIN_POOL; i++) this.coins.push({ active: false, x: 0, y: 0, fuel: false, power: null });
     this.rng = new Rng(seed);
@@ -213,6 +254,7 @@ export class World {
 
   /** Seconds for one lane change on this road: slower when grip is low. */
   get laneTime(): number {
+    if (this.vehicle.allWeather) return this.vehicle.laneChangeTime;
     return this.vehicle.laneChangeTime / Math.max(0.5, this.rules.grip ?? 1);
   }
 
@@ -242,6 +284,9 @@ export class World {
     this.powersTaken = 0;
     this.firstDentAt = -1;
     this.nextPowerAt = 180;
+    this.charge = ABILITY.start;
+    this.abilityT = 0;
+    this.abilitiesUsed = 0;
     this.rng.reset(seed);
     this.coinRng.reset(seed ^ 0x5bd1e995);
     for (const o of this.obstacles) o.active = false;
@@ -285,6 +330,9 @@ export class World {
     e.power = null;
     e.cityEvent = null;
     e.rams = 0;
+    e.ability = null;
+    e.abilityReady = e.scrape = false;
+    e.shoved = e.ploughed = e.scattered = 0;
   }
 
   /** Metres ahead of the player where new rows appear (just off the top of the screen). */
@@ -299,6 +347,42 @@ export class World {
       this.targetLane = next;
       this.events.laneChange = dir;
     }
+  }
+
+  /** The ride's ability, if the bar is full. Returns true when it went off. */
+  useAbility(): boolean {
+    if (!this.alive || this.charge < 1 || this.abilityT > 0) return false;
+    const k = this.vehicle.ability;
+    this.charge = 0;
+    this.abilityT = ABILITY.time[k];
+    this.abilitiesUsed++;
+    this.events.ability = k;
+    if (k === 'horn') this.hornBlast();
+    return true;
+  }
+
+  /** The ability going right now, or null. */
+  get activeAbility(): AbilityKind | null {
+    return this.abilityT > 0 ? this.vehicle.ability : null;
+  }
+
+  /** People, cows, cyclists and carts ahead scurry off the road. */
+  private hornBlast(): void {
+    const range = ABILITY.hornRange;
+    for (const o of this.obstacles) {
+      if (!o.active || o.hit || o.passed || !HORN_KINDS.has(o.kind)) continue;
+      const ahead = o.y - this.dist;
+      if (ahead < 0 || ahead > range) continue;
+      this.clear(o, 2);
+      this.events.scattered++;
+    }
+  }
+
+  /** Takes an obstacle out of play, to be drawn moving off the road. */
+  private clear(o: Obstacle, how: 1 | 2): void {
+    o.hit = true;
+    o.passed = true;
+    o.cleared = how;
   }
 
   /** Slow scroll behind the title screen and countdown. */
@@ -330,6 +414,11 @@ export class World {
     for (const k of ['magnet', 'double', 'nitro'] as const) if (this.powerT[k] > 0) this.powerT[k] = Math.max(0, this.powerT[k] - dt);
     this.speed = base * this.speedMul * this.throttleMul * (this.powerT.nitro > 0 ? 1.35 : 1);
     this.dist += this.speed * dt;
+    if (this.abilityT > 0) this.abilityT = Math.max(0, this.abilityT - dt);
+    else if (this.charge < 1) {
+      this.charge = Math.min(1, this.charge + (this.speed * dt * this.vehicle.chargeMul) / ABILITY.fillMetres);
+      if (this.charge >= 1) this.events.abilityReady = true;
+    }
     if (this.rules.goal && this.dist >= this.rules.goal) {
       // Made it to the end of the leg: brake to a stop.
       this.alive = false;
@@ -402,6 +491,7 @@ export class World {
         o.passed = false;
         o.down = 0;
         o.fall = 1;
+        o.cleared = 0;
       }
       this.layCoins(this.lastRowY, this.nextRowY, this.lastRowMask & this.row.freeMask & ~this.row.blockedMask);
       this.lastRowY = this.nextRowY;
@@ -448,7 +538,12 @@ export class World {
       const ohw = obstacleHalfW(o.kind);
       const ohh = obstacleHalfH(o.kind);
       if (OBSTACLES[o.kind].effect === 'slow') {
-        // Speed breaker: a jolt and a slowdown, never a dent.
+        // Speed breaker: a jolt and a slowdown, never a dent. A wheelie hops it cleanly.
+        if (!o.hit && Math.abs(o.y - this.dist) < ohh + phh * 0.3 && this.activeAbility === 'wheelie') {
+          o.hit = true;
+          o.passed = true;
+          continue;
+        }
         if (!o.hit && Math.abs(o.y - this.dist) < ohh + phh * 0.3) {
           o.hit = true;
           o.passed = true;
@@ -477,6 +572,28 @@ export class World {
           this.events.bump = true;
           continue;
         }
+        const act = this.activeAbility;
+        if (act === 'wheelie' && WHEELIE_KINDS.has(o.kind)) {
+          // Front wheel up: it passes underneath.
+          o.hit = true;
+          o.passed = true;
+          continue;
+        }
+        if (act === 'shove' && SHOVE_KINDS.has(o.kind)) {
+          this.clear(o, 1);
+          this.speedMul = Math.min(this.speedMul, 0.85);
+          this.events.shoved++;
+          this.events.bump = true;
+          continue;
+        }
+        if (this.vehicle.plough && PLOUGH_KINDS.has(o.kind)) {
+          // Heavy rides plough light clutter aside: a jolt and some speed, no dent.
+          this.clear(o, 1);
+          this.speedMul = Math.min(this.speedMul, 0.8);
+          this.events.ploughed++;
+          this.events.bump = true;
+          continue;
+        }
         // Tough vehicles roll through potholes with just a jolt.
         const shrug =
           POTHOLE_KINDS.has(o.kind) && (this.vehicle.shrugAll || (this.vehicle.shrugSmall && o.kind !== ObstacleKind.LargePothole));
@@ -488,6 +605,15 @@ export class World {
         o.hit = true;
         // Mostly-ahead hits count as head-on; a clip from the side shoves the body away.
         const side = o.x - px;
+        if (act === 'jugaad') {
+          // Squeezed through: a scrape and lost speed, no dent.
+          this.speedMul = Math.min(this.speedMul, 0.7);
+          this.events.scrape = true;
+          this.events.hitX = px;
+          this.events.hitY = this.dist;
+          this.events.hitFrom = Math.abs(side) > 0.35 ? Math.sign(side) : 0;
+          continue;
+        }
         this.dent(px, Math.abs(side) > 0.35 ? Math.sign(side) : 0);
       }
     }
@@ -626,13 +752,17 @@ export class World {
       this.coinCount = Math.floor(this.coinRaw * this.vehicle.coinMul);
       this.events.coins += CHEST_COINS;
     } else if (k === 'shield') this.shield = true;
-    else this.powerT[k] = POWER_TIME[k];
+    else this.powerT[k] = POWER_TIME[k] * this.vehicle.powerMul;
   }
 
   private nearMiss(x: number, y: number): void {
     this.combo++;
     this.comboTimer = B.comboWindow;
     this.nearMisses++;
+    if (this.abilityT <= 0 && this.charge < 1) {
+      this.charge = Math.min(1, this.charge + ABILITY.nearMiss * this.vehicle.chargeMul);
+      if (this.charge >= 1) this.events.abilityReady = true;
+    }
     if (this.combo > this.bestCombo) this.bestCombo = this.combo;
     const pts = B.nearMissPoints * this.combo * this.vehicle.nearMissMul;
     this.bonus += pts;

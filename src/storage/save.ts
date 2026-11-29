@@ -59,6 +59,9 @@ export interface SaveData {
   selectedVehicle: string;
   /** Best score on each map. */
   bestByMap: Record<string, number>;
+  /** Free Run paint: the colour picked for each ride (by vehicle id), and the colours bought. */
+  ridePaint: Record<string, string>;
+  ridePaints: string[];
   /** Story Mode: SUV upgrade levels (0..3) by upgrade id, the paint in use, and items owned (weapons, and paints as `paint:<id>`). */
   upgrades: Record<string, number>;
   paint: string;
@@ -143,6 +146,8 @@ export function defaultSave(): SaveData {
     ownedMaps: ['mumbai'],
     selectedMap: 'mumbai',
     ownedVehicles: ['auto'],
+    ridePaint: {},
+    ridePaints: ['stock'],
     selectedVehicle: 'auto',
     bestByMap: {},
     upgrades: {},
@@ -284,6 +289,8 @@ export function parseSave(raw: string | null): SaveData {
     selectedVehicle:
       typeof d.selectedVehicle === 'string' && ownedVehicles.includes(d.selectedVehicle) ? d.selectedVehicle : def.selectedVehicle,
     bestByMap: best,
+    ridePaint: parseRidePaint(d.ridePaint),
+    ridePaints: ids(d.ridePaints, def.ridePaints).slice(0, 20),
     upgrades,
     paint: typeof d.paint === 'string' && d.paint.length < 20 ? d.paint : def.paint,
     weapons: ids(d.weapons, def.weapons),
@@ -421,4 +428,13 @@ export class SaveStore {
       /* memory copy is kept */
     }
   }
+}
+
+function parseRidePaint(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, p] of Object.entries(v as Record<string, unknown>)) {
+    if (k.length < 20 && typeof p === 'string' && p.length < 20) out[k] = p;
+  }
+  return out;
 }

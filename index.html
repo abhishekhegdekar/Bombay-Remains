@@ -65,6 +65,11 @@
           <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 19V5M5 12l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span>Brake</span>
         </button>
+        <button id="btnAbility" class="ability-btn" type="button" aria-label="Ability">
+          <span class="ab-ring" aria-hidden="true"></span>
+          <span id="abilityName" class="ab-name">Jugaad</span>
+          <span class="ab-key" aria-hidden="true">Space</span>
+        </button>
         <button id="pedalGas" class="pedal pedal-gas" type="button" aria-label="Accelerate (hold)">
           <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 5v14M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span>Boost</span>
@@ -265,6 +270,7 @@
             <span>Handling</span><span id="gcHandling" class="gc-bar"></span>
             <span>Dents</span><span id="gcDents" class="gc-bar"></span>
           </div>
+          <div id="gcPaints" class="swatches gc-paints" aria-label="Paint" hidden></div>
           <button id="btnVehAction" class="btn" type="button">Selected</button>
           <div id="gcDots" class="gc-dots" aria-hidden="true"></div>
         </div>

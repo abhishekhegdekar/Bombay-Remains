@@ -14,7 +14,7 @@ import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehi
 import { FootWorld, MALL_TEST, type FootLevel } from './systems/foot';
 import { FootControls } from './core/footControls';
 import { Foot3D } from './render3d/foot3d';
-import { VEHICLES, VEHICLE_ORDER, isVehicleId, type VehicleDef } from './data/vehicles';
+import { RIDE_PAINTS, VEHICLES, VEHICLE_ORDER, isVehicleId, ridePaintColour, type AbilityKind, type VehicleDef } from './data/vehicles';
 import { isMapId, MAP_ORDER, MAPS, type MapDef } from './data/maps';
 
 /** Free Run rules for a city: its grip and its road event. */
@@ -30,7 +30,7 @@ import { setLang, t, translatePage } from './i18n';
 import { PerfWatch } from './systems/perf';
 import { DynamicResolution, FpsMeter } from './systems/frameRate';
 import { Gearbox } from './systems/vehicleBody';
-import { CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
+import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
 import { BALANCE as B } from './data/balance';
@@ -159,7 +159,9 @@ function boot(): void {
     canvas.replaceWith(fresh);
     renderer = new Renderer(fresh, world);
   }
-  renderer.setVehicle?.(vehicle.id);
+  /** A Free Run ride's paint, or undefined for stock. */
+  const freePaint = (v: VehicleDef): string | undefined => ridePaintColour(v, save.ridePaint[v.id]);
+  renderer.setVehicle?.(vehicle.id, freePaint(vehicle));
   // Steady frames: adaptive resolution and the optional FPS counter.
   const dynRes = new DynamicResolution();
   // The engine note climbs through the gears and dips on each shift.
@@ -179,6 +181,18 @@ function boot(): void {
   const input = new Input(el<HTMLCanvasElement>('game'));
   input.bindPedal(el('pedalGas'), 'gas');
   input.bindPedal(el('pedalBrake'), 'brake');
+  const abilityBtn = el('btnAbility');
+  const abilityName = el('abilityName');
+  input.bindButton(abilityBtn, Action.Ability);
+  /** The ride ability's button text, colour and what the player is told it does. */
+  const ABILITY_UI: Record<AbilityKind, { name: string; tint: string; pop: string }> = {
+    jugaad: { name: 'Jugaad', tint: '#ffc21a', pop: 'Jugaad!' },
+    wheelie: { name: 'Wheelie', tint: '#7fe08a', pop: 'Wheelie!' },
+    shove: { name: 'Shove', tint: '#ff8a3a', pop: 'Out of my way!' },
+    horn: { name: 'Horn', tint: '#9fd4ff', pop: 'Make way!' },
+  };
+  let shownCharge = -1;
+  let shownAbility = '';
 
   let state: State = 'menu';
   /** Free Run or the Story Mode test drive. `road` is the map being driven right now. */
@@ -1569,7 +1583,7 @@ function boot(): void {
       const v = story ? storyVehicle(save.upgrades) : vehicle;
       world.configure(v, road.laneCount, road.mix, story ? storyRules(save.upgrades) : freeRules(map));
       world.reset(newSeed());
-      renderer.setVehicle?.(v.id, story ? paintColour(save.paint) : undefined);
+      renderer.setVehicle?.(v.id, story ? paintColour(save.paint) : freePaint(v));
       renderer.setMap?.(road);
       renderer.resetRun();
       buildDents();
@@ -1952,7 +1966,8 @@ function boot(): void {
     ui.gcPerk.textContent = v.perk;
     bar(ui.gcSpeed, v.speedRating, 5);
     bar(ui.gcHandling, v.handlingRating, 5);
-    bar(ui.gcDents, v.dents, 5);
+    bar(ui.gcDents, v.dents, 6);
+    renderPaints(v, owned);
     const btn = ui.btnVehAction;
     const selected = v.id === vehicle.id;
     btn.textContent = selected ? 'Driving this' : owned ? 'Drive this' : `Buy · ${fmt(v.price)} coins`;
@@ -1964,7 +1979,41 @@ function boot(): void {
       if (save.ownedVehicles.includes(id)) d.classList.add('owned');
       ui.gcDots.appendChild(d);
     });
-    renderer.setVehicle?.(v.id);
+    renderer.setVehicle?.(v.id, freePaint(v));
+  };
+  /** Paint swatches for the ride on show. Colours are bought once and work on every ride. */
+  const gcPaints = el('gcPaints');
+  const renderPaints = (v: VehicleDef, owned: boolean): void => {
+    gcPaints.textContent = '';
+    gcPaints.hidden = !owned || v.paint === null;
+    if (gcPaints.hidden) return;
+    const cur = save.ridePaint[v.id] ?? 'stock';
+    for (const p of RIDE_PAINTS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch';
+      b.style.background = p.colour ?? v.paint!;
+      const have = save.ridePaints.includes(p.id);
+      b.classList.toggle('locked', !have);
+      b.setAttribute('aria-pressed', String(cur === p.id));
+      b.title = have ? t(p.name) : `${t(p.name)} · ${fmt(p.price)} coins`;
+      b.setAttribute('aria-label', b.title);
+      b.addEventListener('click', () => {
+        if (!save.ridePaints.includes(p.id)) {
+          if (save.coins < p.price) {
+            sfx.thud();
+            return;
+          }
+          save.coins -= p.price;
+          save.ridePaints.push(p.id);
+          sfx.ding(3);
+        }
+        save.ridePaint[v.id] = p.id;
+        store.save(save);
+        renderGarage();
+      });
+      gcPaints.appendChild(b);
+    }
   };
   const useVehicle = (v: VehicleDef): void => {
     vehicle = v;
@@ -1990,7 +2039,7 @@ function boot(): void {
   };
   const closeGarage = (): void => {
     garageOpen = false;
-    renderer.setVehicle?.(vehicle.id);
+    renderer.setVehicle?.(vehicle.id, freePaint(vehicle));
     renderWallet();
     show(ui.menu);
   };
@@ -2091,6 +2140,9 @@ function boot(): void {
       else if (mode === 'foot') return;
       else if (a === Action.Left) world.steer(-1);
       else if (a === Action.Right) world.steer(1);
+      else if (a === Action.Ability || a === Action.Confirm) {
+        if (!world.useAbility() && world.alive) replay(abilityBtn, 'is-denied');
+      }
     } else if (state === 'countdown') {
       if (a === Action.Pause) pause();
     } else if (state === 'paused') {
@@ -2226,6 +2278,32 @@ function boot(): void {
         renderer.popText(`+${ev.nearMissPoints}`, ev.nearMissX, ev.nearMissY, '#f7f2e7', 18);
       }
       if (ev.milestone > 0) milestone(ev.milestone);
+      if (ev.ability) {
+        const k = ev.ability;
+        if (k === 'horn') sfx.hornBlast(world.vehicle.id === 'van');
+        else if (k === 'shove') sfx.whack();
+        else sfx.swish();
+        renderer.ability?.(k);
+        renderer.popText(t(ABILITY_UI[k].pop), laneCenterX(), world.dist + 2, ABILITY_UI[k].tint, 22);
+        vibrate(25);
+      }
+      if (ev.abilityReady) {
+        sfx.ready();
+        abilityBtn.classList.remove('is-denied');
+      }
+      if (ev.scrape) {
+        sfx.scrape();
+        renderer.burst(ev.hitX, ev.hitY);
+        renderer.jolt?.('hit', -ev.hitFrom * 0.5);
+        renderer.addShake(5);
+        renderer.popText(t('Squeezed through!'), ev.hitX, ev.hitY + 1.5, ABILITY_UI.jugaad.tint, 20);
+        vibrate(20);
+      }
+      if (ev.shoved > 0 || ev.ploughed > 0) {
+        sfx.whack();
+        renderer.addShake(6);
+        if (ev.shoved > 0) renderer.popText(t('Shoved!'), laneCenterX(), world.dist + 3, ABILITY_UI.shove.tint, 20);
+      }
       if (tut.step > 0) {
         if (mode === 'free' && state === 'play' && world.alive) tutorialStep(dt, ev.laneChange !== 0, ev.nearMiss > 0);
         else endTutorial();
@@ -2355,7 +2433,7 @@ function boot(): void {
       return;
     }
     gearbox.update(frameDt, running ? world.speed : 0, running ? world.throttle : 0);
-    sfx.setEngine(running || state === 'countdown', Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3));
+    sfx.setEngine(running || state === 'countdown', Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3), world.vehicle.id === 'eauto');
     if (mode === 'foot' && foot3d && state !== 'menu') {
       sfx.setEngine(false, 0);
       foot3d.draw(alpha, state === 'paused' ? 0 : frameDt, foot.weapon);
@@ -2378,6 +2456,23 @@ function boot(): void {
         ui.hudCoins.textContent = fmt(shownCoins);
       }
       return;
+    }
+    renderer.setArmour?.(lvl(save.upgrades, 'armour'));
+    // The ability button: its ring fills with the charge and lights up when it can be used.
+    const abilityKey = `${world.vehicle.ability}|${world.activeAbility ? 1 : 0}|${world.charge >= 1 ? 1 : 0}`;
+    const charge = Math.round(world.charge * 50) / 50;
+    if (abilityKey !== shownAbility || charge !== shownCharge || world.activeAbility) {
+      const ui2 = ABILITY_UI[world.vehicle.ability];
+      if (abilityKey !== shownAbility) {
+        abilityName.textContent = t(ui2.name);
+        abilityBtn.style.setProperty('--tint', ui2.tint);
+        abilityBtn.setAttribute('aria-label', `${t(ui2.name)} (Space)`);
+        abilityBtn.classList.toggle('is-on', world.activeAbility !== null);
+        abilityBtn.classList.toggle('is-ready', world.charge >= 1 && world.activeAbility === null);
+      }
+      shownAbility = abilityKey;
+      shownCharge = charge;
+      abilityBtn.style.setProperty('--c', world.activeAbility ? (world.abilityT / ABILITY.time[world.activeAbility]).toFixed(2) : charge.toFixed(2));
     }
     const slow = state === 'over' && world.endReason === 'wreck' && world.crashT < SLOWMO_TIME ? SLOWMO_SCALE : 1;
     renderer.draw(alpha, state === 'paused' ? 0 : frameDt * slow, state === 'play', state === 'menu' ? (garageOpen ? 'garage' : 'menu') : 'game');
