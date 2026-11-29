@@ -231,6 +231,19 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .toggle[aria-pressed='true'], .seg button[aria-pressed='true'] { background: var(--saffron); color: var(--ink); border-color: var(--saffron); }
 .seg { display: flex; gap: 4px; }
 .earned { margin: 0; font-weight: 800; color: #6fc3ff; font-variant-numeric: tabular-nums; }
+/* Report card on the game-over screen: a letter grade and a few notes. */
+.grade { margin: 0 0 6px; display: flex; align-items: center; gap: 10px; justify-content: center; text-align: left; }
+.grade[hidden] { display: none; }
+.grade-letter { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font: 900 24px/1 var(--display, inherit); background: #3a3d45; color: var(--chalk); }
+.grade[data-grade='S'] .grade-letter { background: linear-gradient(135deg, #ffc21a, #ff8a3a); color: var(--ink); }
+.grade[data-grade='A'] .grade-letter { background: #3ad17a; color: var(--ink); }
+.grade[data-grade='B'] .grade-letter { background: #6fc3ff; color: var(--ink); }
+.grade-notes { font-size: 13px; opacity: 0.85; max-width: 30ch; }
+/* Player level in the wallet, with a thin progress line. */
+.level-chip { position: relative; overflow: hidden; }
+.level-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--k, 0) * 100%); background: var(--saffron); }
+.fare-chip.is-low { animation: ab-pulse 0.6s ease-in-out infinite; }
+.weekly-card { outline: 2px solid rgba(255, 194, 26, 0.55); outline-offset: -2px; }
 
 .popups { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .popup {

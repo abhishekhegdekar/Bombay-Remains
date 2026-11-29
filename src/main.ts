@@ -18,7 +18,7 @@ import { RIDE_PAINTS, VEHICLES, VEHICLE_ORDER, isVehicleId, ridePaintColour, typ
 import { isMapId, MAP_ORDER, MAPS, type MapDef } from './data/maps';
 
 /** Free Run rules for a city: its grip and its road event. */
-const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event });
+const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event, city: m.id, forks: true, fares: true });
 import { Sfx } from './audio/sfx';
 import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
@@ -34,6 +34,7 @@ import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules 
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
 import { BALANCE as B } from './data/balance';
+import { levelFor, levelReward, packGhost, reportCard, unpackGhost, weekKey, weeklyRoad } from './systems/freeRun';
 import { formatDistance } from './ui/format';
 
 type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
@@ -144,6 +145,10 @@ function boot(): void {
   sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol);
   const music = new Music(sfx);
   const newSeed = (): number => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+  /** This run is the weekly road (a fixed seed for the week). */
+  let weekly = false;
+  /** Cities the weekly road can use: the ones you own, in menu order. */
+  const weeklyMaps = (): string[] => MAP_ORDER.filter((id) => save.ownedMaps.includes(id));
   let map: MapDef = isMapId(save.selectedMap) ? MAPS[save.selectedMap] : MAPS.mumbai;
   let vehicle: VehicleDef = isVehicleId(save.selectedVehicle) && save.ownedVehicles.includes(save.selectedVehicle) ? VEHICLES[save.selectedVehicle] : VEHICLES.auto;
   const world = new World(vehicle, newSeed(), map.laneCount, map.mix);
@@ -332,6 +337,9 @@ function boot(): void {
   let continueSub = (): string | null => null;
   const renderWallet = (): void => {
     ui.walletCoins.textContent = fmt(save.coins);
+    const lv = levelFor(save.freeDist);
+    el('walletLevel').textContent = String(lv.level);
+    el('walletLevelBar').style.setProperty('--k', (lv.into / lv.need).toFixed(3));
     ui.walletPoints.textContent = fmt(save.points);
     ui.mapsCoins.textContent = fmt(save.coins);
     el('menuEyebrow').textContent = `${map.name} · ${map.conditions}`;
@@ -387,7 +395,11 @@ function boot(): void {
     window.clearTimeout(overTimer);
     window.clearTimeout(bannerTimer);
     ui.banner.hidden = true;
-    world.reset(newSeed());
+    if (mode !== 'free') weekly = false;
+    world.reset(weekly ? weeklyRoad(weekKey(new Date()), weeklyMaps()).seed : newSeed());
+    // The ghost of your longest run on this city drives alongside.
+    const ghost = mode === 'free' ? save.ghosts[map.id] : undefined;
+    renderer.setGhost?.(ghost ? unpackGhost(ghost.l) : null);
     renderer.resetRun();
     if (mode === 'free') save.last = 'free';
     if (tut.step > 0) endTutorial();
@@ -482,6 +494,7 @@ function boot(): void {
     // Every Free Run pays something for the distance, so even a short run moves you toward the next ride.
     const distBonus = story ? 0 : Math.floor(d / B.distanceCoinMetres);
     const isBest = !story && score > save.bestScore;
+    const prevBestDist = mode === 'free' ? (save.ghosts[map.id]?.d ?? 0) : 0;
     save.runs++;
     if (isBest) save.bestScore = score;
     const tot = save.totals;
@@ -503,6 +516,13 @@ function boot(): void {
       save.coins += world.coinCount + distBonus;
       save.bestByMap[map.id] = Math.max(save.bestByMap[map.id] ?? 0, score);
       if (d > save.bestDistance) save.bestDistance = d;
+      if (d > prevBestDist && world.track.length > 10) save.ghosts[map.id] = { d, l: packGhost(world.track) };
+      if (weekly) {
+        const wk = weekKey(new Date());
+        if (save.weekly.week !== wk) save.weekly = { week: wk, best: 0, tries: 0 };
+        save.weekly.tries++;
+        save.weekly.best = Math.max(save.weekly.best, score);
+      }
     }
     store.save(save);
     ui.overDist.textContent = formatDistance(d);
@@ -553,6 +573,37 @@ function boot(): void {
     } else {
       if (world.coinCount + distBonus > 0) earned.push(`+${fmt(world.coinCount + distBonus)} coins (${fmt(distBonus)} for distance)`);
       if (score > 0) earned.push(`+${fmt(score)} points for Story Mode`);
+    }
+    // Free Run: the player level, and a report card on the run.
+    const gradeEl = el('overGrade');
+    gradeEl.hidden = mode !== 'free';
+    if (mode === 'free') {
+      save.freeDist += d;
+      const lv = levelFor(save.freeDist).level;
+      while (save.level < lv) {
+        save.level++;
+        const pay = levelReward(save.level);
+        save.coins += pay;
+        earned.push(`Level ${save.level}! +${fmt(pay)} coins`);
+        // Every fifth level gives the next paint free.
+        if (save.level % 5 === 0) {
+          const p = RIDE_PAINTS.find((x) => !save.ridePaints.includes(x.id));
+          if (p) {
+            save.ridePaints.push(p.id);
+            earned.push(`${p.name} paint unlocked`);
+          }
+        }
+      }
+      if (weekly) earned.push(`Weekly road: try ${save.weekly.tries}, best ${fmt(save.weekly.best)}`);
+      store.save(save);
+      const card = reportCard({
+        dist: d, best: prevBestDist, nearMisses: world.nearMisses, bestCombo: world.bestCombo,
+        cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, coins: world.coinCount, fares: world.faresDone, abilities: world.abilitiesUsed,
+      });
+      gradeEl.innerHTML = '<span class="grade-letter"></span><span class="grade-notes"></span>';
+      gradeEl.querySelector('.grade-letter')!.textContent = card.grade;
+      gradeEl.querySelector('.grade-notes')!.textContent = card.notes.map((n) => t(n)).join(' · ');
+      gradeEl.dataset.grade = card.grade;
     }
     ui.overEarned.textContent = earned.join(' · ');
     const labels = mode === 'foot' ? ['You found', 'Zombies', 'Health', 'Scrap'] : ['You drove', 'Score', 'Near misses', 'Best combo'];
@@ -1600,6 +1651,32 @@ function boot(): void {
   };
   const renderMaps = (): void => {
     ui.mapList.textContent = '';
+    // This week's road: the same seed all week, on one of your cities.
+    const wk = weekKey(new Date());
+    const wr = weeklyRoad(wk, weeklyMaps());
+    const wm = MAPS[wr.map as keyof typeof MAPS];
+    const wcard = document.createElement('button');
+    wcard.type = 'button';
+    wcard.className = 'map-card weekly-card';
+    wcard.setAttribute('role', 'listitem');
+    wcard.style.background = `linear-gradient(135deg, #2a1f05, ${wm.card[1]})`;
+    wcard.innerHTML = `
+      <span class="mc-cond"></span><span class="mc-name"></span><span class="mc-tag"></span>
+      <span class="mc-foot"><span class="mc-best"></span><span class="mc-go"></span></span>`;
+    const mine = save.weekly.week === wk ? save.weekly : { best: 0, tries: 0 };
+    wcard.querySelector('.mc-cond')!.textContent = t('Weekly road');
+    wcard.querySelector('.mc-name')!.textContent = wm.name;
+    wcard.querySelector('.mc-tag')!.textContent = t('The same road all week. Learn it, then beat your best.');
+    wcard.querySelector('.mc-best')!.textContent = mine.tries > 0 ? `Best ${fmt(mine.best)} · ${mine.tries} tries` : t('New this week');
+    wcard.querySelector('.mc-go')!.textContent = t('Drive');
+    wcard.addEventListener('click', () => {
+      setMode('free');
+      useMap(wm);
+      weekly = true;
+      start();
+      flash(`${t('Weekly road')}: ${wm.name}`, 2000);
+    });
+    ui.mapList.appendChild(wcard);
     for (const id of MAP_ORDER) {
       const m = MAPS[id];
       const owned = save.ownedMaps.includes(id);
@@ -1637,6 +1714,7 @@ function boot(): void {
         }
         setMode('free');
         useMap(m);
+        weekly = false;
         start();
         showCityCard(m);
       });
@@ -2278,6 +2356,29 @@ function boot(): void {
         renderer.popText(`+${ev.nearMissPoints}`, ev.nearMissX, ev.nearMissY, '#f7f2e7', 18);
       }
       if (ev.milestone > 0) milestone(ev.milestone);
+      if (ev.district && mode === 'free' && state === 'play') flash(ev.district, 1800);
+      if (ev.forkAhead) {
+        flash(t('Fork ahead: left for the market, right for the flyover'), 2600);
+        sfx.beep(false);
+      }
+      if (ev.fork) {
+        flash(t(ev.fork === 'market' ? 'Market lane: more coins, more carts' : 'Flyover: faster, fewer coins'), 1800);
+        sfx.swish();
+      }
+      if (ev.farePicked) {
+        sfx.ding(3);
+        renderer.popText(t('Fare on board!'), laneCenterX(), world.dist + 2, '#3ad17a', 22);
+      }
+      if (ev.farePaid > 0) {
+        sfx.coin(6);
+        sfx.horn();
+        renderer.popText(`+${ev.farePaid} ${t('fare')}`, laneCenterX(), world.dist + 2, '#3ad17a', 24);
+        vibrate(30);
+      }
+      if (ev.fareLost) {
+        sfx.thud();
+        renderer.popText(t('The fare got out'), laneCenterX(), world.dist + 2, '#ff7a63', 20);
+      }
       if (ev.ability) {
         const k = ev.ability;
         if (k === 'horn') sfx.hornBlast(world.vehicle.id === 'van');
@@ -2491,7 +2592,8 @@ function boot(): void {
       ui.hudCoins.textContent = fmt(shownCoins);
     }
     const pw = world.powerT;
-    const powKey = `${world.shield ? 'S' : ''}${Math.ceil(pw.magnet)}|${Math.ceil(pw.double)}|${Math.ceil(pw.nitro)}`;
+    const fare = world.fare;
+    const powKey = `${world.shield ? 'S' : ''}${Math.ceil(pw.magnet)}|${Math.ceil(pw.double)}|${Math.ceil(pw.nitro)}|${fare ? `${Math.ceil(fare.timeLeft)}:${Math.ceil((fare.dropY - world.dist) / 10)}` : ''}|${world.fork ?? ''}`;
     if (powKey !== shownPowers) {
       shownPowers = powKey;
       const chips: string[] = [];
@@ -2500,6 +2602,8 @@ function boot(): void {
       if (pw.magnet > 0) chips.push(chip('magnet', `Magnet ${Math.ceil(pw.magnet)}`));
       if (pw.double > 0) chips.push(chip('double', `×2 coins ${Math.ceil(pw.double)}`));
       if (pw.nitro > 0) chips.push(chip('nitro', `Nitro ${Math.ceil(pw.nitro)}`));
+      if (fare) chips.push(`<span class="power-chip fare-chip${fare.timeLeft < 6 ? ' is-low' : ''}" style="--c:#3ad17a"><i></i>${t('Fare')} ${Math.max(0, Math.ceil(fare.timeLeft))} s · ${Math.max(0, Math.round((fare.dropY - world.dist) / 10) * 10)} m</span>`);
+      if (world.fork) chips.push(`<span class="power-chip" style="--c:${world.fork === 'market' ? '#ffb020' : '#9fd4ff'}"><i></i>${t(world.fork === 'market' ? 'Market lane' : 'Flyover')}</span>`);
       hudPowers.innerHTML = chips.join('');
     }
     if (state !== 'menu' && state !== 'over' && world.score !== shownScore) {

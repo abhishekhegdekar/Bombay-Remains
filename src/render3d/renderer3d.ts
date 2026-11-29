@@ -17,6 +17,7 @@ import { buildAuto, type PotholeShape } from './models';
 import { buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
+import { FreeRunFx } from './freeRunFx';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Ambient } from './ambient';
 import { Figure, LOOKS, seatFamily } from './rig';
@@ -150,6 +151,9 @@ export class Renderer3D implements GameRenderer {
   private ringT = 0;
   private ringKind: AbilityKind = 'horn';
   private bonnetSmoke = 0;
+  /** Fares, drop-off gates and the ghost of a best run. */
+  private freeFx!: FreeRunFx;
+  private ghostLanes: number[] | null = null;
   private roadW = 9;
   private readonly potholes: PotholeMesh[] = [];
   private readonly shapes: PotholeShape[][];
@@ -393,6 +397,7 @@ export class Renderer3D implements GameRenderer {
 
     this.auto = this.buildVehicle('auto');
     this.scene.add(this.auto);
+    this.freeFx = new FreeRunFx(this.scene, this.propMat, this.world.roadWidth);
     this.setMap(map);
 
     this.scene.add(this.cloud.points);
@@ -585,6 +590,13 @@ export class Renderer3D implements GameRenderer {
     }
     this.auto = this.buildVehicle(id, paint);
     this.scene.add(this.auto);
+    if (this.ghostLanes) this.freeFx.setGhost(this.ghostLanes, this.auto);
+  }
+
+  /** Lanes of the best run on this city to show as a ghost, or null for none. */
+  setGhost(lanes: number[] | null): void {
+    this.ghostLanes = lanes;
+    this.freeFx.setGhost(lanes, this.auto);
   }
 
   /** Scrap armour plates on Raj's SUV, one set per armour upgrade (0..3). */
@@ -606,6 +618,7 @@ export class Renderer3D implements GameRenderer {
     this.warmNext = true;
     this.map = map;
     this.roadW = this.world.roadWidth;
+    this.freeFx?.buildGate(this.roadW);
     for (const g of this.blockGeos) {
       g.main.dispose();
       g.glow.dispose();
@@ -753,7 +766,8 @@ export class Renderer3D implements GameRenderer {
     for (let i = 0; i < coins.length; i++) {
       const c = coins[i]!;
       const can = this.canMeshes[i]!;
-      const show = c.active && c.y < cam + VIEW_AHEAD + 10;
+      // Fares and drop-offs are drawn by FreeRunFx.
+      const show = c.active && !c.fare && c.y < cam + VIEW_AHEAD + 10;
       can.visible = show && c.fuel;
       if (can.visible) {
         can.position.set(c.x - this.roadW / 2, 0.75 + Math.sin(this.time * 3 + c.y) * 0.12, -c.y);
@@ -940,6 +954,7 @@ export class Renderer3D implements GameRenderer {
     }
     this.placePotholes(cam);
     this.placeCoins(cam);
+    this.freeFx.update(world, cam, this.time, this.roadW, mode === 'game');
 
     // The auto: steer yaw, body roll, engine bounce, spin-out after the crash.
     const steer = world.targetLane - lane;

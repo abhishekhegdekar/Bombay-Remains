@@ -103,6 +103,7 @@
           <div class="wallet" aria-label="Your wallet">
             <span class="chip"><span class="chip-dot chip-coin" aria-hidden="true"></span><span id="walletCoins">0</span> coins</span>
             <span class="chip"><span class="chip-dot chip-points" aria-hidden="true"></span><span id="walletPoints">0</span> points</span>
+            <span class="chip level-chip" title="Player level: drive Free Run to level up"><span>Lv</span> <span id="walletLevel">1</span><span id="walletLevelBar" class="level-bar" aria-hidden="true"></span></span>
           </div>
         </div>
         <div class="menu-panel">
@@ -531,6 +532,7 @@
             <div class="stats-extra" hidden><dt>Hours to spare</dt><dd id="overHours">0</dd></div>
             <div class="stats-extra" hidden><dt>Kind acts</dt><dd id="overKind">0</dd></div>
           </dl>
+          <p id="overGrade" class="grade" hidden></p>
           <p id="overEarned" class="earned"></p>
           <p id="overBest" class="best"></p>
           <button id="btnAgain" class="btn" type="button">Drive again</button>

@@ -6,6 +6,7 @@ import { boxesOverlap, laneCenter, obstacleHalfH, obstacleHalfW } from './collis
 import { rowIntervalAt, speedAt } from './difficulty';
 import { nextMilestone } from './scoring';
 import { createRow, Spawner } from './spawner';
+import { districtAt, FARE, FORK, GHOST_STEP, type ForkSide } from './freeRun';
 
 export interface Obstacle {
   active: boolean;
@@ -36,6 +37,8 @@ export interface Coin {
   fuel: boolean;
   /** A power-up instead of a coin (Free Run). */
   power: PowerKind | null;
+  /** A taxi fare waving at the kerb (1), or the fare's drop-off across the road (2). */
+  fare?: 0 | 1 | 2;
 }
 
 /**
@@ -69,6 +72,12 @@ export interface RunRules {
   powerups?: boolean;
   /** Road grip, 1 dry; lower stretches lane changes (wet or snowy cities). */
   grip?: number;
+  /** Free Run: the city whose named districts the run passes through. */
+  city?: string;
+  /** Free Run: the road forks now and then into a market lane or a flyover. */
+  forks?: boolean;
+  /** Free Run: autos and cabs can pick up fares. */
+  fares?: boolean;
   /** A city's road event, repeating along the run. */
   event?: { kind: ObstacleKind; every: number; len: number; text: string };
 }
@@ -151,6 +160,16 @@ export interface WorldEvents {
   shoved: number;
   ploughed: number;
   scattered: number;
+  /** Entered a named district this step. */
+  district: string | null;
+  /** A fork is coming up, or the road just split (which way the player went). */
+  forkAhead: boolean;
+  fork: ForkSide | null;
+  forkEnd: boolean;
+  /** Fares: picked one up, dropped one off (coins paid), or ran out of time. */
+  farePicked: boolean;
+  farePaid: number;
+  fareLost: boolean;
 }
 
 export type EndReason = 'wreck' | 'fuel' | 'arrived';
@@ -163,6 +182,7 @@ export class World {
     nearMiss: 0, nearMissPoints: 0, nearMissX: 0, nearMissY: 0, milestone: 0, coins: 0, bump: false,
     rams: 0, ramX: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false, power: null, shieldPop: false, cityEvent: null,
     ability: null, abilityReady: false, scrape: false, shoved: 0, ploughed: 0, scattered: 0,
+    district: null, forkAhead: false, fork: null, forkEnd: false, farePicked: false, farePaid: 0, fareLost: false,
   };
   rules: RunRules = FREE_RULES;
   /** Tank level 0..1 (Story Mode). */
@@ -231,6 +251,19 @@ export class World {
   charge = ABILITY.start;
   abilityT = 0;
   abilitiesUsed = 0;
+  /** The district the run is in (-1 before the first step). */
+  districtIndex = -1;
+  /** The side of a fork the player took, while the road is split. */
+  fork: ForkSide | null = null;
+  private forkAt = Infinity;
+  private forkEndAt = 0;
+  private forkWarned = false;
+  /** The fare on board: where the drop-off is and seconds left on the meter. */
+  fare: { dropY: number; timeLeft: number; time: number } | null = null;
+  faresDone = 0;
+  private nextFareAt = Infinity;
+  /** Lane position every GHOST_STEP metres of this run, for the ghost of a best run. */
+  readonly track: number[] = [];
 
   constructor(vehicle: VehicleDef, seed: number, laneCount: number = B.laneCount, mix: ObstacleMix = POTHOLES_ONLY) {
     this.vehicle = vehicle;
@@ -238,7 +271,7 @@ export class World {
     for (let i = 0; i < B.obstaclePool; i++) {
       this.obstacles.push({ active: false, kind: ObstacleKind.SmallPothole, x: 0, y: 0, variant: 0, hit: false, passed: false, motion: 0, down: 0, fall: 1, cleared: 0 });
     }
-    for (let i = 0; i < COIN_POOL; i++) this.coins.push({ active: false, x: 0, y: 0, fuel: false, power: null });
+    for (let i = 0; i < COIN_POOL; i++) this.coins.push({ active: false, x: 0, y: 0, fuel: false, power: null, fare: 0 });
     this.rng = new Rng(seed);
     this.spawner = new Spawner(this.rng, laneCount, vehicle.width, vehicle.laneChangeTime, mix);
     this.reset(seed);
@@ -287,6 +320,17 @@ export class World {
     this.charge = ABILITY.start;
     this.abilityT = 0;
     this.abilitiesUsed = 0;
+    this.districtIndex = -1;
+    this.fork = null;
+    this.forkAt = this.rules.forks ? FORK.first : Infinity;
+    this.forkEndAt = 0;
+    this.forkWarned = false;
+    this.fare = null;
+    this.faresDone = 0;
+    this.nextFareAt = this.rules.fares && FARE.rides.includes(this.vehicle.id) ? 220 : Infinity;
+    this.track.length = 0;
+    this.spawner.specialMul = 1;
+    this.runCoinMul = 1;
     this.rng.reset(seed);
     this.coinRng.reset(seed ^ 0x5bd1e995);
     for (const o of this.obstacles) o.active = false;
@@ -333,6 +377,10 @@ export class World {
     e.ability = null;
     e.abilityReady = e.scrape = false;
     e.shoved = e.ploughed = e.scattered = 0;
+    e.district = null;
+    e.fork = null;
+    e.forkAhead = e.forkEnd = e.farePicked = e.fareLost = false;
+    e.farePaid = 0;
   }
 
   /** Metres ahead of the player where new rows appear (just off the top of the screen). */
@@ -347,6 +395,82 @@ export class World {
       this.targetLane = next;
       this.events.laneChange = dir;
     }
+  }
+
+  /** Coin trail chance multiplier from the district and the fork. */
+  private runCoinMul = 1;
+
+  /** Districts, forks, fares and the ghost track, once per step. */
+  private runFree(dt: number): void {
+    const r = this.rules;
+    while (this.track.length * GHOST_STEP <= this.dist && this.track.length < 3000) this.track.push(this.lanePos);
+    let busy = 1;
+    let coins = 1;
+    if (r.city) {
+      const d = districtAt(r.city, this.dist);
+      if (d) {
+        if (d.index !== this.districtIndex) {
+          this.districtIndex = d.index;
+          this.events.district = d.district.name;
+        }
+        busy = d.district.busy;
+        coins = d.district.coins;
+      }
+    }
+    if (r.forks) {
+      if (!this.forkWarned && this.dist >= this.forkAt - FORK.warn) {
+        this.forkWarned = true;
+        this.events.forkAhead = true;
+      }
+      if (this.fork === null && this.dist >= this.forkAt) {
+        // Left half of the road takes the market lane, right half the flyover.
+        this.fork = this.lanePos < (this.laneCount - 1) / 2 ? 'market' : 'flyover';
+        this.forkEndAt = this.forkAt + FORK.len;
+        this.forkAt += FORK.every;
+        this.forkWarned = false;
+        this.events.fork = this.fork;
+      } else if (this.fork !== null && this.dist >= this.forkEndAt) {
+        this.fork = null;
+        this.events.forkEnd = true;
+      }
+      if (this.fork) {
+        busy *= FORK[this.fork].busy;
+        coins *= FORK[this.fork].coins;
+      }
+    }
+    this.spawner.specialMul = busy;
+    this.runCoinMul = coins;
+    if (this.fare) {
+      this.fare.timeLeft -= dt;
+      this.fare.time += dt;
+      if (this.dist >= this.fare.dropY) {
+        const pay = FARE.pay + Math.floor(Math.max(0, this.fare.timeLeft) * FARE.perSecond);
+        this.coinRaw += pay;
+        this.coinCount = Math.floor(this.coinRaw * this.vehicle.coinMul);
+        this.events.farePaid = pay;
+        this.faresDone++;
+        this.endFare();
+      } else if (this.fare.timeLeft <= 0) {
+        this.events.fareLost = true;
+        this.endFare();
+      }
+    }
+  }
+
+  private endFare(): void {
+    this.fare = null;
+    for (const c of this.coins) if (c.active && c.fare === 2) c.active = false;
+    this.nextFareAt = this.dist + this.coinRng.range(FARE.gap[0], FARE.gap[1]);
+  }
+
+  private startFare(): void {
+    const trip = this.coinRng.range(FARE.trip[0], FARE.trip[1]);
+    const dropY = this.dist + trip;
+    this.fare = { dropY, timeLeft: trip * FARE.secPerMetre + 4, time: 0 };
+    this.events.farePicked = true;
+    this.nextFareAt = Infinity;
+    const c = this.coins.find((k) => !k.active);
+    if (c) Object.assign(c, { active: true, x: this.roadWidth / 2, y: dropY, fuel: false, power: null, fare: 2 });
   }
 
   /** The ride's ability, if the bar is full. Returns true when it went off. */
@@ -412,8 +536,9 @@ export class World {
     const dm = B.throttleRate * dt;
     this.throttleMul += Math.max(-dm * 1.6, Math.min(dm, want - this.throttleMul));
     for (const k of ['magnet', 'double', 'nitro'] as const) if (this.powerT[k] > 0) this.powerT[k] = Math.max(0, this.powerT[k] - dt);
-    this.speed = base * this.speedMul * this.throttleMul * (this.powerT.nitro > 0 ? 1.35 : 1);
+    this.speed = base * this.speedMul * this.throttleMul * (this.powerT.nitro > 0 ? 1.35 : 1) * (this.fork ? FORK[this.fork].speed : 1);
     this.dist += this.speed * dt;
+    this.runFree(dt);
     if (this.abilityT > 0) this.abilityT = Math.max(0, this.abilityT - dt);
     else if (this.charge < 1) {
       this.charge = Math.min(1, this.charge + (this.speed * dt * this.vehicle.chargeMul) / ABILITY.fillMetres);
@@ -505,6 +630,7 @@ export class World {
     const phh = (this.vehicle.length * B.hitboxScale) / 2;
     for (const c of this.coins) {
       if (!c.active) continue;
+      if (c.fare === 2) continue;
       if (c.y < this.dist - 6) {
         c.active = false;
         continue;
@@ -513,6 +639,10 @@ export class World {
       const reach = (this.rules.magnet ?? 0) + (this.powerT.magnet > 0 && !c.power ? 4 : 0);
       if (boxesOverlap(px, this.dist, phw + 0.15 + reach, phh + reach * 0.5, c.x, c.y, COIN_R, COIN_R)) {
         c.active = false;
+        if (c.fare === 1) {
+          if (!this.fare) this.startFare();
+          continue;
+        }
         if (c.power) {
           this.takePower(c.power);
           continue;
@@ -700,7 +830,17 @@ export class World {
 
   /** Lays a short coin trail between two rows, in a lane that is safe at both ends. */
   private layCoins(fromY: number, toY: number, lanes: number): void {
-    if (lanes === 0 || (this.rushT <= 0 && !this.coinRng.chance(this.coinRate))) return;
+    if (lanes !== 0 && !this.fare && fromY >= this.nextFareAt) {
+      // A fare waves from the kerb: the outermost safe lane.
+      const c = this.coins.find((k) => !k.active);
+      if (c) {
+        const lane = lanes & (1 << (this.laneCount - 1)) ? this.laneCount - 1 : lanes & 1 ? 0 : Math.log2(lanes & -lanes);
+        Object.assign(c, { active: true, x: laneCenter(lane), y: (fromY + toY) / 2, fuel: false, power: null, fare: 1 });
+        this.nextFareAt = fromY + this.coinRng.range(FARE.gap[0], FARE.gap[1]);
+        return;
+      }
+    }
+    if (lanes === 0 || (this.rushT <= 0 && !this.coinRng.chance(Math.min(0.95, this.coinRate * this.runCoinMul)))) return;
     const picks: number[] = [];
     for (let l = 0; l < this.laneCount; l++) if (lanes & (1 << l)) picks.push(l);
     const lane = picks[this.coinRng.int(0, picks.length)]!;
@@ -712,6 +852,7 @@ export class World {
       const kinds: PowerKind[] = ['magnet', 'shield', 'double', 'nitro', 'magnet', 'double', 'shield'];
       c.active = true;
       c.fuel = false;
+      c.fare = 0;
       c.power = this.coinRng.chance(0.125) ? 'chest' : kinds[this.coinRng.int(0, kinds.length)]!;
       c.x = laneCenter(lane);
       c.y = (fromY + toY) / 2;
@@ -723,6 +864,7 @@ export class World {
       if (!c) return;
       c.active = true;
       c.fuel = true;
+      c.fare = 0;
       c.power = null;
       c.x = laneCenter(lane);
       c.y = (fromY + toY) / 2;
@@ -738,6 +880,7 @@ export class World {
       if (!c) return;
       c.active = true;
       c.fuel = false;
+      c.fare = 0;
       c.power = null;
       c.x = x;
       c.y = y0 + i * COIN_GAP;
