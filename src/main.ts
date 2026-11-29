@@ -835,6 +835,8 @@ function boot(): void {
     setMode('foot');
     foot3d.paint = paintColour(save.paint);
     foot3d.survivors = save.campaign.helpers;
+    // Clothes get dustier, then torn, chapter by chapter (6 chapters).
+    foot3d.setWear(Math.min(1, Math.max(0, (chapterAt(camp(), save.campaign.node)[0] - 1) / 5)));
     ui.hudLabel.textContent = { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor' }[footLevel.layout];
     start();
     flash(n.goal, 3200);

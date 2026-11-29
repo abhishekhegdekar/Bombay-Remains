@@ -7,11 +7,11 @@ import { GeoBuilder } from './geo';
  * Every part is one merged mesh with vertex colours; a figure is about 12 draw calls.
  */
 
-export type HairStyle = 'short' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police';
+export type HairStyle = 'short' | 'side' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police';
 export type TopStyle = 'shirt' | 'checked' | 'overalls' | 'tshirt' | 'sari' | 'vest' | 'jacket' | 'uniform' | 'office' | 'kurta' | 'school';
 export type Extra =
   | 'satchel' | 'backpack' | 'toolbelt' | 'moustache' | 'beard' | 'torch' | 'tie' | 'glasses' | 'dupatta' | 'bindi'
-  | 'badge' | 'torn' | 'oneShoe' | 'cross' | 'stripe' | 'reflective' | 'armband';
+  | 'badge' | 'torn' | 'oneShoe' | 'cross' | 'stripe' | 'reflective' | 'armband' | 'stubble' | 'watch';
 
 export interface Look {
   skin: string;
@@ -36,6 +36,20 @@ export interface Look {
   rightArm?: boolean;
   /** Sleeves cover the forearm. */
   longSleeves?: boolean;
+  /** Days on the road, 0 fresh to 1 worn out: dust, sweat, rips and a bandage. */
+  wear?: number;
+}
+
+/** Mixes a colour toward road dust. */
+function dusty(hex: string, k: number): string {
+  const c = new THREE.Color(hex);
+  c.lerp(new THREE.Color('#8a7a62'), k);
+  return `#${c.getHexString()}`;
+}
+
+/** The same look a few days later: `wear` 0..1. */
+export function wornLook(look: Look, wear: number): Look {
+  return wear <= 0 ? look : { ...look, wear };
 }
 
 export function shadeHex(hex: string, k: number): string {
@@ -81,7 +95,15 @@ export class Figure {
   readonly armR = new THREE.Group();
   readonly legL = new THREE.Group();
   readonly legR = new THREE.Group();
+  /** Knees and elbows. */
+  readonly shinL = new THREE.Group();
+  readonly shinR = new THREE.Group();
+  readonly foreL = new THREE.Group();
+  readonly foreR = new THREE.Group();
   private readonly meshes: THREE.Mesh[] = [];
+  /** Eyelids, shown for a blink. */
+  private lids: THREE.Mesh | null = null;
+  private readonly blinkAt = Math.random() * 4;
 
   constructor(readonly look: Look, mat: THREE.Material, glowMat?: THREE.Material) {
     const L = look;
@@ -95,20 +117,40 @@ export class Figure {
     };
     const sari = L.topStyle === 'sari';
     const overalls = L.topStyle === 'overalls';
+    const wear = L.eyes ? 0 : L.wear ?? 0;
 
     // Legs: pivot at the hip joint.
     for (const s of [-1, 1]) {
       const leg = s < 0 ? this.legL : this.legR;
+      const shin = s < 0 ? this.shinL : this.shinR;
       leg.position.set(s * 0.12 * bw, HIP_Y, 0);
       const b = new GeoBuilder();
       const trouser = overalls ? L.top : L.legs;
       b.box(0.19 * bw, 0.44, 0.21, 0, -0.22, 0, trouser);
-      b.box(0.17 * bw, 0.38, 0.19, 0, -0.6, 0, shadeHex(trouser, 0.92));
-      if (ex.has('reflective')) b.box(0.2 * bw, 0.05, 0.22, 0, -0.55, 0, '#d8e04a');
-      const bare = ex.has('oneShoe') && s < 0;
-      b.box(0.2, 0.1, 0.32, 0, -0.79, 0.05, bare ? L.skin : L.shoes);
-      if (!bare) b.box(0.2, 0.03, 0.33, 0, -0.835, 0.05, shadeHex(L.shoes, 0.6));
+      // Side seam and a pocket at the hip.
+      if (!sari) {
+        b.box(0.012, 0.4, 0.05, s * 0.096 * bw, -0.22, 0, shadeHex(trouser, 0.8));
+        b.box(0.07, 0.012, 0.1, s * 0.07 * bw, -0.05, 0.06, shadeHex(trouser, 0.72));
+      }
+      if (wear > 0.2 && !sari) b.box(0.192 * bw, 0.1, 0.05, 0, -0.38, 0.09, dusty(trouser, 0.35 + wear * 0.3));
       add(leg, b);
+      // Knee: the shin hangs from here.
+      shin.position.set(0, -0.42, 0);
+      const sb = new GeoBuilder();
+      sb.box(0.17 * bw, 0.38, 0.19, 0, -0.18, 0, shadeHex(trouser, 0.92));
+      if (!sari) sb.box(0.175 * bw, 0.04, 0.195, 0, -0.35, 0, shadeHex(trouser, 0.78));
+      if (ex.has('reflective')) sb.box(0.2 * bw, 0.05, 0.22, 0, -0.13, 0, '#d8e04a');
+      if (wear > 0.2 && !sari) sb.box(0.172 * bw, 0.14, 0.192, 0, -0.3, 0, dusty(trouser, 0.3 + wear * 0.35));
+      if (wear > 0.7 && s < 0 && !sari) sb.box(0.09, 0.08, 0.02, 0.01, -0.02, 0.1, L.skin);
+      const bare = ex.has('oneShoe') && s < 0;
+      const shoe = bare ? L.skin : wear > 0.4 ? dusty(L.shoes, wear * 0.45) : L.shoes;
+      sb.box(0.2, 0.1, 0.32, 0, -0.37, 0.05, shoe);
+      if (!bare) {
+        sb.box(0.2, 0.03, 0.33, 0, -0.415, 0.05, shadeHex(L.shoes, 0.6));
+        sb.box(0.12, 0.012, 0.12, 0, -0.315, 0.12, shadeHex(shoe, 1.3));
+      }
+      add(shin, sb);
+      leg.add(shin);
       this.hips.add(leg);
     }
 
@@ -129,6 +171,9 @@ export class Figure {
           for (let i = -1; i <= 1; i++) b.box(w + 0.01, 0.035, 0.31, 0, 0.18 + (i + 1) * 0.18, 0, trim);
           for (const x of [-0.12, 0.1]) b.box(0.035, 0.6, 0.31, x * bw, 0.32, 0, trim);
           b.box(0.16, 0.06, 0.02, 0, 0.6, 0.155, shadeHex(top, 1.15));
+          // Collar points and a button line.
+          for (const cs of [-1, 1]) b.box(0.08, 0.05, 0.02, cs * 0.06, 0.6, 0.162, shadeHex(trim, 0.9), 0, 0, cs * 0.5);
+          for (const y of [0.18, 0.32, 0.46]) b.box(0.022, 0.022, 0.012, 0, y, 0.158, '#e8e4d8');
           break;
         case 'shirt':
         case 'office':
@@ -220,6 +265,16 @@ export class Figure {
         b.box(0.1, 0.12, 0.08, -0.2 * bw, -0.02, 0.16, '#6b4a2f');
       }
       if (ex.has('dupatta')) b.box(w + 0.08, 0.1, 0.34, 0, 0.6, 0, L.top2 ?? '#e8c84a', 0.2);
+      if (wear > 0.2) {
+        // Dust streaks, then sweat under the collar and a ripped pocket.
+        b.box(0.16, 0.12, 0.012, 0.1 * bw, 0.14, 0.158, dusty(top, 0.5));
+        b.box(0.22, 0.16, 0.012, -0.04, 0.26, -0.158, dusty(top, 0.45));
+      }
+      if (wear > 0.45) {
+        b.box(w * 0.7, 0.07, 0.312, 0, 0.5, 0, shadeHex(top, 0.78));
+        b.box(0.1, 0.14, 0.012, -0.12 * bw, 0.36, 0.158, dusty(top, 0.55));
+      }
+      if (wear > 0.7) b.box(0.08, 0.12, 0.03, 0.15 * bw, 0.4, 0.165, shadeHex(top, 0.6), 0, 0, 0.4);
       add(this.torso, b);
       if (ex.has('torch') && glowMat) {
         const g = new GeoBuilder();
@@ -259,29 +314,45 @@ export class Figure {
     for (const s of [-1, 1]) {
       if (s > 0 && L.rightArm === false) continue;
       const arm = s < 0 ? this.armL : this.armR;
+      const fa = s < 0 ? this.foreL : this.foreR;
       arm.position.set(s * SHOULDER_X * bw, SHOULDER_Y, 0);
+      fa.position.set(0, -0.36, 0.01);
+      const fb = new GeoBuilder();
       const b = new GeoBuilder();
       const sleeve = L.topStyle === 'vest' || L.topStyle === 'tshirt' ? null : sari ? L.top2 ?? L.top : L.top;
       const upper = sleeve ?? (L.topStyle === 'tshirt' ? L.top : L.skin);
       b.box(0.13, 0.34, 0.15, 0, -0.17, 0, upper);
       if (L.topStyle === 'tshirt') b.box(0.12, 0.12, 0.14, 0, -0.38, 0, L.skin);
       const fore = L.longSleeves && sleeve ? shadeHex(sleeve, 0.95) : L.skin;
-      b.box(0.115, 0.28, 0.135, 0, -0.47, 0.01, L.topStyle === 'tshirt' ? L.skin : fore);
-      if (L.longSleeves && sleeve) b.box(0.125, 0.04, 0.145, 0, -0.6, 0.01, shadeHex(sleeve, 0.8));
+      fb.box(0.115, 0.28, 0.135, 0, -0.11, 0, L.topStyle === 'tshirt' ? L.skin : fore);
+      if (L.longSleeves && sleeve) fb.box(0.125, 0.04, 0.145, 0, -0.24, 0, shadeHex(sleeve, 0.8));
+      // Rolled sleeves on a short-sleeved shirt.
+      else if (sleeve && !sari) b.box(0.14, 0.05, 0.16, 0, -0.32, 0, shadeHex(sleeve, 0.85));
+      if (ex.has('watch') && s < 0) fb.box(0.125, 0.04, 0.145, 0, -0.22, 0, '#2a2a2e');
+      if (wear > 0.45) fb.box(0.117, 0.06, 0.06, 0, -0.08, 0.04, dusty(L.skin, 0.4));
+      if (wear > 0.7 && s < 0) {
+        // A bandage wrapped round the forearm.
+        fb.box(0.13, 0.1, 0.15, 0, -0.12, 0, '#e8e2d4');
+        fb.box(0.04, 0.03, 0.152, 0.02, -0.1, 0, '#b04a3a');
+      }
       if (ex.has('reflective') && sleeve) b.box(0.135, 0.04, 0.155, 0, -0.3, 0, '#d8e04a');
       // Survivors you pick up wear a bright blue band, so they never look like the infected.
       if (ex.has('armband') && s < 0) {
         b.box(0.145, 0.07, 0.165, 0, -0.14, 0, '#2a8ae0');
         b.box(0.146, 0.015, 0.166, 0, -0.14, 0, '#cfeaff');
       }
-      b.box(0.1, 0.12, 0.12, 0, -0.67, 0.02, L.skin);
+      // Hand: palm and a thumb.
+      fb.box(0.1, 0.12, 0.12, 0, -0.31, 0.01, L.skin);
+      fb.box(0.035, 0.07, 0.04, -s * 0.05, -0.29, 0.06, shadeHex(L.skin, 0.94));
       if (L.eyes) {
         // The infected: bruised, rotting patches on the bare skin, and long grey nails.
-        b.box(0.117, 0.07, 0.06, 0, -0.42, 0.05, shadeHex(L.skin, 0.62));
-        b.box(0.06, 0.1, 0.137, s * 0.03, -0.55, 0.01, '#5a4a5e');
-        for (const f of [-0.03, 0, 0.03]) b.box(0.02, 0.06, 0.02, f, -0.75, 0.07, '#b8b0a0');
+        fb.box(0.117, 0.07, 0.06, 0, -0.06, 0.04, shadeHex(L.skin, 0.62));
+        fb.box(0.06, 0.1, 0.137, s * 0.03, -0.19, 0, '#5a4a5e');
+        for (const f of [-0.03, 0, 0.03]) fb.box(0.02, 0.06, 0.02, f, -0.39, 0.06, '#b8b0a0');
       }
       add(arm, b);
+      add(fa, fb);
+      arm.add(fa);
       this.torso.add(arm);
     }
 
@@ -303,7 +374,13 @@ export class Figure {
           b.box(0.03, 0.035, 0.014, s * 0.065, 0.21, 0.139, '#1e140e');
           b.box(0.075, 0.018, 0.02, s * 0.065, 0.25, 0.137, shadeHex(L.hair, 0.9));
         }
+        // Lips, cheeks and the line of the nose.
         b.box(0.08, 0.018, 0.012, 0, 0.085, 0.136, shadeHex(skin, 0.62));
+        b.box(0.06, 0.012, 0.01, 0, 0.07, 0.137, shadeHex(skin, 0.78));
+        for (const s of [-1, 1]) b.box(0.05, 0.035, 0.01, s * 0.085, 0.14, 0.136, shadeHex(skin, 1.06));
+        b.box(0.03, 0.012, 0.012, 0, 0.115, 0.176, shadeHex(skin, 0.75));
+        if (wear > 0.45) b.box(0.06, 0.04, 0.01, -0.08, 0.16, 0.137, dusty(skin, 0.45));
+        if (wear > 0.7) b.box(0.012, 0.05, 0.008, 0.09, 0.25, 0.138, '#9a3a2e');
       } else {
         // Sunken sockets around the glow, a gaping mouth with teeth, dark veins and a rotting cheek.
         for (const s of [-1, 1]) b.box(0.085, 0.07, 0.012, s * 0.065, 0.21, 0.136, shadeHex(skin, 0.4));
@@ -316,6 +393,11 @@ export class Figure {
         b.box(0.08, 0.06, 0.02, -0.06, 0.3, -0.13, shadeHex(skin, 0.55));
       }
       if (ex.has('moustache')) b.box(0.14, 0.03, 0.02, 0, 0.11, 0.14, L.hair);
+      // Stubble grows in on the road.
+      if (ex.has('stubble') || (wear > 0.45 && L.extras?.includes('moustache'))) {
+        b.box(0.22, 0.06, 0.012, 0, 0.05, 0.134, shadeHex(skin, 0.72));
+        for (const s of [-1, 1]) b.box(0.012, 0.1, 0.16, s * 0.131, 0.09, 0.03, shadeHex(skin, 0.72));
+      }
       if (ex.has('beard')) {
         b.box(0.24, 0.1, 0.06, 0, 0.06, 0.12, L.hair);
         b.box(0.14, 0.03, 0.02, 0, 0.11, 0.142, L.hair);
@@ -327,6 +409,16 @@ export class Figure {
       }
       const hair = L.hair;
       switch (L.hairStyle) {
+        case 'side':
+          // Parted on the left, swept over, with a bit of height at the front.
+          b.box(0.28, 0.08, 0.29, 0, 0.35, -0.01, hair);
+          b.box(0.28, 0.16, 0.06, 0, 0.26, -0.125, hair);
+          for (const s of [-1, 1]) b.box(0.03, 0.1, 0.16, s * 0.14, 0.28, -0.04, hair);
+          b.box(0.18, 0.06, 0.1, 0.04, 0.39, 0.08, hair, 0.2, 0, -0.12);
+          b.box(0.01, 0.012, 0.2, -0.07, 0.392, 0.0, shadeHex(skin, 0.9));
+          for (const s of [-1, 1]) b.box(0.025, 0.06, 0.03, s * 0.136, 0.2, 0.08, hair);
+          if (wear > 0.7) b.box(0.08, 0.05, 0.06, 0.06, 0.42, 0.02, hair, 0.5, 0, 0.4);
+          break;
         case 'short':
           b.box(0.28, 0.08, 0.29, 0, 0.35, -0.01, hair);
           b.box(0.28, 0.16, 0.06, 0, 0.26, -0.125, hair);
@@ -375,6 +467,14 @@ export class Figure {
           break;
       }
       add(this.head, b);
+      if (!L.eyes) {
+        const lb = new GeoBuilder();
+        for (const s of [-1, 1]) lb.box(0.065, 0.046, 0.016, s * 0.065, 0.21, 0.142, shadeHex(skin, 0.94));
+        add(this.head, lb);
+        this.lids = this.meshes[this.meshes.length - 1]!;
+        this.lids.visible = false;
+        this.lids.castShadow = false;
+      }
       if (L.eyes && glowMat) {
         const g = new GeoBuilder();
         for (const s of [-1, 1]) {
@@ -411,6 +511,15 @@ export class Figure {
     this.armL.rotation.set(reachX + armSwing + Math.sin(p.time * 1.7) * 0.03 * reach, 0, 0.06 + (p.slump ?? 0) * 0.1);
     this.armR.rotation.set(reachX - armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach, 0, -0.06 - (p.slump ?? 0) * 0.1);
     this.head.rotation.set(-(p.nod ?? 0) - (p.lean ?? 0) * 0.4, sw * -0.08, p.tilt ?? 0);
+    // Knees fold as each leg swings through; elbows stay a little bent and bend more on the forward swing.
+    const c = Math.cos(p.phase);
+    this.shinL.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, -c)) * (1 - limp * 0.7);
+    this.shinR.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, c));
+    const bend = (arm: THREE.Group): number => -(0.14 + p.stride * 0.22 + Math.max(0, -arm.rotation.x) * 0.45) * (1 - reach * 0.8);
+    this.foreL.rotation.x = bend(this.armL);
+    this.foreR.rotation.x = bend(this.armR);
+    // Blink every few seconds.
+    if (this.lids) this.lids.visible = (p.time + this.blinkAt) % 3.7 < 0.12;
   }
 
   dispose(): void {
@@ -512,8 +621,8 @@ export class Dog {
 /** The family and the survivors. Colours match the comic portraits. */
 export const LOOKS = {
   raj: {
-    skin: '#b57d58', hair: '#1e1712', hairStyle: 'short', top: '#2f5f9a', top2: '#24497a', topStyle: 'checked',
-    legs: '#2c3a5a', shoes: '#3a2a1e', extras: ['moustache', 'satchel', 'torch'], rightArm: false, longSleeves: false,
+    skin: '#b57d58', hair: '#1e1712', hairStyle: 'side', top: '#2f5f9a', top2: '#24497a', topStyle: 'checked',
+    legs: '#2c3a5a', shoes: '#3a2a1e', extras: ['moustache', 'satchel', 'torch', 'watch'], rightArm: false, longSleeves: false,
   },
   tanvi: {
     skin: '#c48c66', hair: '#1a1210', hairStyle: 'bun', top: '#3d5a6e', top2: '#e0602a', topStyle: 'overalls',
@@ -552,6 +661,10 @@ export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Gro
   const f = new Figure({ ...look, rightArm: true, extras: (look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch') }, mat);
   f.legL.rotation.x = -1.5;
   f.legR.rotation.x = -1.5;
+  f.shinL.rotation.x = 1.45;
+  f.shinR.rotation.x = 1.45;
+  f.foreL.rotation.x = -0.5;
+  f.foreR.rotation.x = -0.5;
   f.armL.rotation.x = -0.9;
   f.armR.rotation.x = -0.9;
   // Sit: drop the hips to the seat.
@@ -676,7 +789,7 @@ export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: n
   holder.updateMatrixWorld(true);
   f.root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (m.isMesh) b.addBuilt(m.geometry, m.matrixWorld);
+    if (m.isMesh && m.visible) b.addBuilt(m.geometry, m.matrixWorld);
   });
   f.dispose();
 }

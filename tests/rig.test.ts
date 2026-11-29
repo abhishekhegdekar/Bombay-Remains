@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GeoBuilder } from '../src/render3d/geo';
-import { bakeFigure, Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose } from '../src/render3d/rig';
+import { bakeFigure, Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, wornLook, zombieLook, zombiePose } from '../src/render3d/rig';
 
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -9,7 +9,9 @@ describe('Characters', () => {
   it('builds every look with jointed limbs', () => {
     for (const [name, look] of Object.entries(LOOKS)) {
       const f = new Figure(look, mat, mat);
-      expect(f.legL.children.length, name).toBe(1);
+      // Thigh mesh plus the knee joint.
+      expect(f.legL.children, name).toContain(f.shinL);
+      expect(f.legL.children.length, name).toBe(2);
       expect(f.head.children.length, name).toBeGreaterThan(0);
       f.pose({ phase: 1, stride: 1, time: 2, reach: 0.5, limp: 0.5, slump: 0.5 });
       expect(Number.isFinite(f.legL.rotation.x)).toBe(true);
@@ -21,7 +23,47 @@ describe('Characters', () => {
   it('leaves the right arm off when a weapon takes its place', () => {
     const raj = new Figure(LOOKS.raj, mat);
     expect(raj.armR.children.length).toBe(0);
-    expect(raj.armL.children.length).toBe(1);
+    expect(raj.armL.children.length).toBe(2);
+    expect(raj.armL.children).toContain(raj.foreL);
+  });
+
+  it('bends the knees as each leg swings through, and the elbows a little', () => {
+    const f = new Figure(LOOKS.tanvi, mat);
+    f.pose({ phase: Math.PI, stride: 1, time: 0 });
+    expect(f.shinL.rotation.x).toBeGreaterThan(0.8);
+    expect(f.shinR.rotation.x).toBeLessThan(0.3);
+    expect(f.foreL.rotation.x).toBeLessThan(0);
+    f.pose({ phase: 0, stride: 0, time: 0 });
+    expect(f.shinL.rotation.x).toBe(0);
+  });
+
+  it('blinks now and then, and never bakes a shut eye into a statue', () => {
+    const f = new Figure(LOOKS.lara, mat);
+    let shut = 0;
+    for (let i = 0; i < 400; i++) {
+      f.pose({ phase: 0, stride: 0, time: i / 60 });
+      let lids = false;
+      f.head.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.visible) lids = true; });
+      if (!lids) shut++;
+    }
+    expect(shut).toBeGreaterThan(0);
+    expect(shut).toBeLessThan(40);
+    const open = new GeoBuilder();
+    const g = new Figure(LOOKS.lara, mat);
+    bakeFigure(g, open, 0, 0, 0);
+    expect(open.build().getAttribute('position').count).toBeGreaterThan(0);
+  });
+
+  it('wears the road in: a worn look builds more detail than a fresh one', () => {
+    const count = (f: Figure): number => {
+      let n = 0;
+      f.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) n += (o as THREE.Mesh).geometry.getAttribute('position').count; });
+      return n;
+    };
+    const fresh = count(new Figure(LOOKS.raj, mat));
+    const worn = count(new Figure(wornLook(LOOKS.raj, 1), mat));
+    expect(worn).toBeGreaterThan(fresh);
+    expect(wornLook(LOOKS.raj, 0)).toBe(LOOKS.raj);
   });
 
   it('seats the family and hides survivors until they join', () => {
