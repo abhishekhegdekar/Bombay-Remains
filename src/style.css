@@ -182,6 +182,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 }
 
 .settings { gap: 10px; }
+.setting > span { text-align: left; }
+.setting-note { display: block; font-size: 12px; opacity: 0.7; margin-top: 2px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 10px; background: rgba(247, 242, 231, 0.06); font-size: 15px; }
 .setting.is-muted { opacity: 0.65; }
 .toggle, .seg button {

@@ -357,7 +357,14 @@ function pick<T>(rng: Rng, arr: T[]): T {
 }
 
 /** Road surface texture for one block: worn asphalt, patches, lane dashes, edge lines. */
-export function roadTexture(laneCount: number, roadW: number, zebra: boolean, seed: number, busLane = false): HTMLCanvasElement {
+/** A puddle on a road tile, in canvas pixels: centre and radii. */
+export type Puddle = [x: number, y: number, rx: number, ry: number];
+
+/**
+ * One road tile. Worn tar, patch repairs, cracks, oil, faded paint. When `puddles` is given the tile
+ * also gets rain puddles, and their spots are pushed into it so a shine map can match them.
+ */
+export function roadTexture(laneCount: number, roadW: number, zebra: boolean, seed: number, busLane = false, puddles?: Puddle[]): HTMLCanvasElement {
   const pxPerM = 28;
   const c = document.createElement('canvas');
   c.width = Math.round(roadW * pxPerM);
@@ -376,7 +383,55 @@ export function roadTexture(laneCount: number, roadW: number, zebra: boolean, se
     ctx.fillStyle = 'rgba(25,25,30,0.3)';
     ctx.fillRect(rng.range(0, c.width - m(3)), rng.range(0, c.height - m(3)), m(rng.range(1.2, 3.2)), m(rng.range(1, 3)));
   }
+  // Patch repairs: squares of newer, darker tar with a lighter seam.
+  for (let i = 0; i < 2; i++) {
+    if (!rng.chance(0.7)) continue;
+    const pw = m(rng.range(1.2, 2.6));
+    const ph = m(rng.range(1.4, 3.4));
+    const px = rng.range(m(0.6), c.width - pw - m(0.6));
+    const py = rng.range(0, c.height - ph);
+    ctx.fillStyle = 'rgba(30,31,36,0.3)';
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = 'rgba(120,118,112,0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px, py, pw, ph);
+  }
+  // Cracks: thin branching lines.
+  ctx.strokeStyle = 'rgba(18,18,22,0.55)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    let x = rng.range(0, c.width);
+    let y = rng.range(0, c.height);
+    let a = rng.range(0, Math.PI * 2);
+    ctx.lineWidth = rng.range(1, 2.2);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    const steps = rng.int(5, 11);
+    for (let k = 0; k < steps; k++) {
+      a += rng.range(-0.7, 0.7);
+      x += Math.cos(a) * m(0.3);
+      y += Math.sin(a) * m(0.3);
+      ctx.lineTo(x, y);
+      if (rng.chance(0.2)) {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(a + 1.2) * m(0.35), y + Math.sin(a + 1.2) * m(0.35));
+        ctx.moveTo(x, y);
+      }
+    }
+    ctx.stroke();
+  }
+  // Oil stains, darker at the middle of each lane where vehicles drip.
   const laneW = roadW / laneCount;
+  for (let i = 0; i < laneCount * 2; i++) {
+    const ox = m((rng.int(0, laneCount - 1) + 0.5) * laneW + rng.range(-0.4, 0.4));
+    const oy = rng.range(0, c.height);
+    const r = m(rng.range(0.2, 0.55));
+    const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, r);
+    g.addColorStop(0, 'rgba(12,10,16,0.45)');
+    g.addColorStop(1, 'rgba(12,10,16,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(ox - r, oy - r, r * 2, r * 2);
+  }
   if (busLane) {
     // London-style red bus lane on the left, with BUS painted on it.
     ctx.fillStyle = 'rgba(186,58,48,0.6)';
@@ -438,6 +493,42 @@ export function roadTexture(laneCount: number, roadW: number, zebra: boolean, se
   }
   if (zebra) {
     for (let x = m(0.5); x < c.width - m(0.5); x += m(0.9)) ctx.fillRect(x, zebraTop, m(0.5), m(3));
+  }
+  // Faded paint: tar showing through the markings where tyres run over them.
+  for (let i = 0; i < 260 * (roadW / 9); i++) {
+    ctx.fillStyle = 'rgba(74,75,81,0.55)';
+    ctx.fillRect(rng.range(0, c.width), rng.range(0, c.height), rng.range(2, 6), rng.range(2, 5));
+  }
+  if (puddles) {
+    for (let i = 0; i < 4; i++) {
+      const p: Puddle = [rng.range(m(0.8), c.width - m(0.8)), rng.range(m(1), c.height - m(1)), m(rng.range(0.5, 1.3)), m(rng.range(0.35, 0.8))];
+      puddles.push(p);
+      ctx.fillStyle = 'rgba(40,48,64,0.55)';
+      ctx.beginPath();
+      ctx.ellipse(p[0], p[1], p[2], p[3], 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(170,186,210,0.25)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+  return c;
+}
+
+/** Shine map for a wet road tile: damp tar shines a little, puddles shine a lot. */
+export function roadShine(w: number, h: number, puddles: Puddle[]): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w / 4));
+  c.height = Math.max(1, Math.round(h / 4));
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D is not available');
+  ctx.fillStyle = '#4a4a4a';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#ffffff';
+  for (const [x, y, rx, ry] of puddles) {
+    ctx.beginPath();
+    ctx.ellipse(x / 4, y / 4, rx / 4, ry / 4, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
   return c;
 }

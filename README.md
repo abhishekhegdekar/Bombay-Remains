@@ -2,7 +2,7 @@
 
 A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, then drive Raj's family 500 km out of a zombie-struck Mumbai.
 
-**Version 1.2**
+**Version 1.3**
 
 - **Free Run:** an endless drive across Mumbai, Thane, Bangalore, New York and London. Each city has its own traffic, weather and music. Coins buy seven vehicles and unlock maps. Points carry over to Story Mode.
 - **Story Mode:** Raj (a cab driver), Tanvi (a mechanic), their daughter Lara and Sheru the dog have 72 hours to reach a survivor camp.
@@ -24,6 +24,14 @@ A mobile-first browser game in low-poly 3D. Dodge potholes in an auto-rickshaw, 
   - Eight kinds of infected outfits, three zombie types, and roads full of the signs of the night: abandoned cars, barrel fires, barricades and dropped belongings.
   - The radio goes silent, the camp gates are under siege, and there are two endings, each with a 3D arrival, an epilogue that names your crew, a stats card and credits.
   - Blood is off by default; turn it on in Settings. With it off, hits throw dust and zombies just fall and fade.
+- **New in 1.3:**
+  - Menu with Continue, three Story save slots plus auto-save, Restart and Restart chapter, Stats and Reset all.
+  - Shorter drives (about two minutes) with a checkpoint halfway, and coin rushes.
+  - Free Run missions, a daily challenge, a 7-day login reward and five power-ups (magnet, shield, double coins, nitro, coin chest). The first new ride takes about three runs.
+  - Zombies with glowing eyes, grime and rot that set them apart from survivors (who wear a blue armband).
+  - Decorated street cows that turn their heads and swish their tails, calves, stray dogs and pigeons.
+  - Cracked, patched and oil-stained roads, puddles that shine on rainy maps, softer shadows, a smoother camera, and steam and stall smoke on the streets.
+  - Tilt to steer, in Settings (off by default).
 - **Offline:** install the game to your home screen; after the first visit it plays without a network.
 
 ## Play locally
@@ -37,7 +45,7 @@ npm run dev      # open the printed URL, also works from your phone on the same 
 
 | | Phone | Desktop |
 |---|---|---|
-| Change lane | Swipe, or tap the left/right half | ← → or A / D |
+| Change lane | Swipe, tap the left/right half, or tilt (turn on in Settings) | ← → or A / D |
 | Boost / brake | Hold the Boost / Brake pedals | ↑ / ↓ or W / S |
 | Walk (on foot) | Drag anywhere on the left | WASD or arrows |
 | Swing (on foot) | Swing button | Space, J or K |

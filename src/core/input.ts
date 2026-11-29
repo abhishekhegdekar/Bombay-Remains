@@ -5,6 +5,20 @@ export type Action = (typeof Action)[keyof typeof Action];
 const QUEUE_SIZE = 16;
 const SWIPE_PX = 24;
 const TAP_MS = 350;
+/** Tilt past this many degrees to change lane; come back under the lower one to steer again. */
+const TILT_ON = 15;
+const TILT_OFF = 6;
+
+type OrientationCtor = { requestPermission?: () => Promise<'granted' | 'denied'> };
+
+/** Sideways tilt in degrees, whichever way the phone is held. Positive leans right. */
+export function sideTilt(beta: number, gamma: number, angle: number): number {
+  const a = ((angle % 360) + 360) % 360;
+  if (a === 90) return beta;
+  if (a === 270) return -beta;
+  if (a === 180) return -gamma;
+  return gamma;
+}
 
 export class Input {
   private queue = new Uint8Array(QUEUE_SIZE);
@@ -20,6 +34,8 @@ export class Input {
   private brakeKey = false;
   private gasPedal = false;
   private brakePedal = false;
+  private tiltOff: (() => void) | null = null;
+  private tiltArmed = true;
 
   constructor(private readonly surface: HTMLElement) {
     this.on(window, 'keydown', (e) => this.onKey(e as KeyboardEvent));
@@ -52,6 +68,41 @@ export class Input {
     return 0;
   }
 
+  /** Turns tilt steering on or off. Resolves false when the phone will not share its motion. */
+  async setTilt(on: boolean): Promise<boolean> {
+    this.tiltOff?.();
+    this.tiltOff = null;
+    if (!on) return true;
+    if (typeof DeviceOrientationEvent === 'undefined') return false;
+    const ctor = DeviceOrientationEvent as unknown as OrientationCtor;
+    if (typeof ctor.requestPermission === 'function') {
+      try {
+        if ((await ctor.requestPermission()) !== 'granted') return false;
+      } catch {
+        return false;
+      }
+    }
+    const fn = (e: Event): void => {
+      const o = e as DeviceOrientationEvent;
+      if (o.beta === null || o.gamma === null) return;
+      const angle = screen.orientation?.angle ?? 0;
+      this.onTilt(sideTilt(o.beta, o.gamma, angle));
+    };
+    window.addEventListener('deviceorientation', fn);
+    this.tiltOff = () => window.removeEventListener('deviceorientation', fn);
+    return true;
+  }
+
+  /** One lane per lean: steer once past the threshold, then wait for the phone to come back level. */
+  onTilt(deg: number): void {
+    if (this.tiltArmed && Math.abs(deg) > TILT_ON) {
+      this.push(deg < 0 ? Action.Left : Action.Right);
+      this.tiltArmed = false;
+    } else if (!this.tiltArmed && Math.abs(deg) < TILT_OFF) {
+      this.tiltArmed = true;
+    }
+  }
+
   /** Wires an on-screen pedal button: held while a finger or the mouse is on it. */
   bindPedal(el: HTMLElement, which: 'gas' | 'brake'): void {
     const set = (held: boolean): void => {
@@ -79,6 +130,7 @@ export class Input {
   }
 
   destroy(): void {
+    this.tiltOff?.();
     for (const off of this.offs) off();
     this.offs.length = 0;
   }
