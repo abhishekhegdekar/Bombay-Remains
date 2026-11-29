@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import type { CityStyle } from '../data/maps';
+import { Surf } from './surfaces';
 import { GeoBuilder } from './geo';
 import { footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
 import { roundedBox } from './cars';
@@ -56,18 +57,22 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
 
   for (const side of [-1, 1] as const) {
     // Curb: painted stripes, 1 m each.
+    b.surface = Surf.Concrete;
     for (let z = 0; z < CHUNK_M; z++) {
       b.box(CURB_W, 0.22, 1, side * (half + CURB_W / 2), 0.11, -z - 0.5, z % 2 === 0 ? style.curbA : style.curbB);
     }
     // Footpath and the ground behind it.
     b.box(WALK_W, 0.16, CHUNK_M, side * (half + CURB_W + WALK_W / 2), 0.08, -CHUNK_M / 2, style.footpath);
+    b.surface = Surf.Generic;
 
     if (bridge) {
       buildBridgeSide(b, glow, rng, lotX, side, pools);
     } else if (side === -1 && lakeLeft) {
       buildLakeside(b, glow, rng, style, lotX, pools);
     } else {
+      b.surface = Surf.Concrete;
       b.box(40, 0.02, CHUNK_M, side * (lotX + 20), 0.0, -CHUNK_M / 2, style.ground);
+      b.surface = Surf.Generic;
       // Buildings, packed along the block.
       let z = 0;
       if (landmarkHere && side === 1) {
@@ -102,7 +107,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         const cz = -(z + width / 2);
         const face = side * (lotX + setback) - side * 0.02;
         const wall = kind === 'tower' ? pick(['#d9dfe6', '#c3ced8', '#e9e4da', '#9fb3c6']) : pick(style.walls);
+        // Plaster on Indian buildings, brick on old houses elsewhere.
+        b.surface = kind === 'tower' ? Surf.Concrete : india ? Surf.Generic : Surf.Brick;
         b.box(depth, h, width - 0.3, cx, h / 2, cz, wall);
+        b.surface = Surf.Generic;
         b.box(depth + 0.2, 0.35, width - 0.1, cx, h + 0.17, cz, style.roofTrim);
 
         if (kind === 'tower') {
@@ -770,7 +778,9 @@ function buildTerrace(
   const cz = -(z + width / 2);
   const face = side * (lotX + 1.4) - side * 0.02;
   const wall = pick(rng, style.walls);
+  b.surface = Surf.Brick;
   b.box(depth, h, width - 0.08, cx, h / 2, cz, wall);
+  b.surface = Surf.Generic;
   b.box(depth * 0.9, 1.6, width - 0.08, cx, h + 0.7, cz, '#4a4a52', 0, 0, 0);
   // Chimney stack with pots.
   b.box(0.9, 1.6, 0.7, cx - side * 1, h + 1.8, cz + width / 2 - 0.4, '#8c4f3e');
@@ -909,10 +919,13 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
 
   for (const side of [-1, 1] as const) {
     // Edge line, black and white kerb stones, and a dusty shoulder.
+    b.surface = Surf.Concrete;
     for (let z = 0; z < CHUNK_M; z++) {
       b.box(CURB_W, 0.16, 1, side * (half + CURB_W / 2), 0.08, -z - 0.5, z % 2 === 0 ? (t === 'ghat' ? style.curbA : '#e8e4d8') : '#1c1c1f');
     }
+    b.surface = Surf.Sand;
     b.box(SH, 0.06, CHUNK_M, side * (half + CURB_W + SH / 2), 0.03, -CHUNK_M / 2, style.footpath);
+    b.surface = Surf.Generic;
 
     const valley = t === 'ghat' && side === 1;
     const cliff = t === 'ghat' && side === -1;
@@ -926,11 +939,15 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
         const x0 = edge + rng.range(0.2, 1.2);
         const h = rng.range(7, 16);
         const cz = -(z + len / 2);
+        b.surface = Surf.Rock;
         b.box(5, h, len + 0.2, side * (x0 + 2.5), h / 2, cz, pick(rng, ['#7a7064', '#857a6c', '#6e665c', '#8f8474']));
+        b.surface = Surf.Grass;
         b.box(5.4, 0.5, len, side * (x0 + 2.6), h + 0.1, cz, pick(rng, ['#3f6a34', '#4f7a3a', '#5a7f40']));
+        b.surface = Surf.Rock;
         const ledge = rng.range(2, h - 2);
         b.box(0.6, 0.35, len, side * (x0 - 0.1), ledge, cz, '#4f7a3a');
         b.box(8, h + rng.range(6, 14), len + 0.2, side * (x0 + 9), (h + 8) / 2, cz, pick(rng, ['#6e665c', '#7a7064']));
+        b.surface = Surf.Generic;
         // Grass and shrubs on the rock face.
         if (rng.chance(0.7)) b.blob(rng.range(0.6, 1.2), side * (x0 + 0.2), rng.range(1.5, h - 1), cz, pick(rng, ['#4f7a3a', '#5f8a40', '#3f6a34']), 0.7);
         z += len;
@@ -974,8 +991,10 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
         b.box(0.04, 0.04, 0.4, mx + side * 0.05, 0.8, mz - 0.3, '#8a7a68', 0.5, 0, 0);
       }
       // A slope falling away, then the valley far below with trees and fields.
+      b.surface = Surf.Grass;
       b.box(6, 0.4, CHUNK_M, side * (edge + 3.4), -1.5, -CHUNK_M / 2, '#5a6a40', 0, 0, side * 0.5);
       b.box(140, 0.1, CHUNK_M, side * (edge + 74), -26, -CHUNK_M / 2, pick(rng, ['#4f6a3a', '#56703e', '#5f7a44']));
+      b.surface = Surf.Generic;
       for (let i = 0; i < 6; i++) {
         b.blob(rng.range(2, 4), side * (edge + rng.range(10, 60)), -25, -rng.range(0, CHUNK_M), pick(rng, style.leaf), 0.8);
       }
@@ -989,7 +1008,9 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
 
     if (sea) {
       // Beach, the sea and a boat pulled up on the sand.
+      b.surface = Surf.Sand;
       b.box(7, 0.04, CHUNK_M, side * (edge + 3.5), -0.02, -CHUNK_M / 2, '#dcc794');
+      b.surface = Surf.Generic;
       b.box(120, 0.02, CHUNK_M, side * (edge + 67), -0.3, -CHUNK_M / 2, '#3f7f9a');
       for (let i = 0; i < 3; i++) b.box(0.4, 0.03, CHUNK_M, side * (edge + 7.5 + i * 1.4 + rng.range(0, 0.6)), -0.26, -CHUNK_M / 2, '#8cc2d4');
       if (rng.chance(0.35)) {
@@ -1004,7 +1025,9 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
 
     // Fields behind the shoulder, in strips.
     const fieldCol = pick(rng, t === 'coast' ? ['#4f7f3a', '#5f8a40'] : ['#6f8f3e', '#b08a4a', '#7f9a46', '#a08050']);
+    b.surface = Surf.Grass;
     b.box(60, 0.03, CHUNK_M, side * (edge + 30), -0.01, -CHUNK_M / 2, fieldCol);
+    b.surface = Surf.Generic;
     for (let i = 0; i < 8; i++) b.box(0.25, 0.04, CHUNK_M, side * (edge + 3 + i * 2.2), 0.01, -CHUNK_M / 2, '#5f6f38');
 
     if (t === 'coast') {

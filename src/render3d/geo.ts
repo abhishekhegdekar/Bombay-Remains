@@ -13,6 +13,8 @@ export class GeoBuilder {
   private readonly c = new THREE.Color();
   /** Wind sway for parts added from now on (0 = still). Leaves use 1. */
   sway = 0;
+  /** Surface detail for parts added from now on (see Surf in surfaces.ts; 0 = generic). */
+  surface = 0;
 
   box(w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, rx = 0, ry = 0, rz = 0): void {
     this.add(new THREE.BoxGeometry(w, h, d), colour, x, y, z, rx, ry, rz);
@@ -47,6 +49,9 @@ export class GeoBuilder {
     const sw = new Float32Array(n);
     if (this.sway) sw.fill(this.sway);
     g.setAttribute('sway', new THREE.BufferAttribute(sw, 1));
+    const sf = new Float32Array(n);
+    if (this.surface) sf.fill(this.surface);
+    g.setAttribute('surf', new THREE.BufferAttribute(sf, 1));
     if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     this.parts.push(g);
   }
@@ -55,6 +60,12 @@ export class GeoBuilder {
   addBuilt(geo: THREE.BufferGeometry, matrix: THREE.Matrix4): void {
     const g = geo.clone();
     g.applyMatrix4(matrix);
+    if (!g.getAttribute('surf')) {
+      const n = g.getAttribute('position').count;
+      const sf = new Float32Array(n);
+      if (this.surface) sf.fill(this.surface);
+      g.setAttribute('surf', new THREE.BufferAttribute(sf, 1));
+    }
     this.parts.push(g);
   }
 
