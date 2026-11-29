@@ -117,6 +117,24 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 }
 @keyframes pop { from { transform: scale(1.5); } to { transform: scale(1); } }
 
+/* City card: slides in at the start of a Free Run, then fades. */
+.city-card {
+  position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 92px); transform: translateX(-50%);
+  width: min(360px, calc(100% - 32px)); pointer-events: none; display: flex; flex-direction: column; gap: 4px;
+  padding: 14px 18px 16px; border-radius: 16px; border: 3px solid var(--ink); color: #f7f2e7;
+  background: linear-gradient(135deg, var(--cc-a, #1b2236), var(--cc-b, #3c4f86)); box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+}
+.city-card.is-on { animation: citycard 3.4s ease-in-out forwards; }
+.city-card .cc-cond { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.8; }
+.city-card .cc-name { font-family: var(--display); font-weight: 900; font-size: 34px; line-height: 1; }
+.city-card .cc-line { font-size: 14px; line-height: 1.35; }
+.city-card .cc-tip { font-size: 13px; line-height: 1.35; padding-top: 6px; margin-top: 4px; border-top: 1px solid rgba(247, 242, 231, 0.3); font-weight: 700; }
+@keyframes citycard {
+  0% { transform: translate(-50%, 24px); opacity: 0; }
+  10%, 82% { transform: translate(-50%, 0); opacity: 1; }
+  100% { transform: translate(-50%, -12px); opacity: 0; }
+}
+
 .stats { margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
 .stats div { display: flex; flex-direction: column; gap: 2px; padding: 8px 4px; border-radius: 10px; background: rgba(247, 242, 231, 0.06); }
 .stats dt { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 700; }

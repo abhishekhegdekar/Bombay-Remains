@@ -161,18 +161,6 @@ const MENU: Theme = {
   }),
 };
 
-/** Thane: same tune, gentler, up a tone, with bansuri and a lighter dhol. */
-const THANE: Theme = {
-  ...RUN,
-  bpm: 104,
-  transpose: 2,
-  leadVoice: 'bansuri',
-  drums: 'D . . T . . T . D . T . . T . .',
-  perc: '. . . . s . . . . . . . s . . .',
-  levels: (i) => ({ ...RUN.levels(i), drone: 0.35, perc: ramp(i, 0.3, 0.7), lead2: ramp(i, 0.5, 0.9) }),
-  drone: ['A3', 'D4', 'D4', 'D3'].map(midiOf),
-};
-
 /** Bangalore: electronic, four on the floor, a plucked synth riff. */
 const BANGALORE: Theme = {
   ...RUN,
@@ -270,8 +258,8 @@ const ZOMBIE: Theme = {
   levels: (i) => ({ drone: 0.6, pad: 0.45, bass: 0.95, drums: 0.8 + 0.2 * i, hats: ramp(i, 0.3, 0.7), perc: 0.6 + 0.3 * i, lead: ramp(i, 0.2, 0.75), lead2: ramp(i, 0.6, 0.9) }),
 };
 
-export type RunTheme = 'mumbai' | 'thane' | 'bangalore' | 'newyork' | 'london' | 'zombie';
-const RUN_THEMES: Record<RunTheme, Theme> = { mumbai: RUN, thane: THANE, bangalore: BANGALORE, newyork: NEWYORK, london: LONDON, zombie: ZOMBIE };
+export type RunTheme = 'mumbai' | 'bangalore' | 'newyork' | 'london' | 'zombie';
+const RUN_THEMES: Record<RunTheme, Theme> = { mumbai: RUN, bangalore: BANGALORE, newyork: NEWYORK, london: LONDON, zombie: ZOMBIE };
 
 const LOOKAHEAD = 0.25;
 
@@ -485,7 +473,7 @@ export class Music {
     else if (p === 'D') this.dha(L('perc'), tt);
     else if (p === 'T') this.ta(L('perc'), tt, 0.7 + Math.random() * 0.2);
     // A dhol roll into the next phrase at the end of every 4 bars.
-    if ((th === RUN || th === THANE) && bar % 4 === 3 && s >= 12) this.ta(L('perc'), tt, 0.8);
+    if (th === RUN && bar % 4 === 3 && s >= 12) this.ta(L('perc'), tt, 0.8);
 
     // Let the drums and bass play one bar on their own before the tune comes in.
     if (this.played < 16 && th !== MENU) return;

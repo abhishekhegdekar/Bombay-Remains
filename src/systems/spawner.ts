@@ -118,8 +118,14 @@ export class Spawner {
     return this.prevMask;
   }
 
+  /** A city road event: while set, more specials appear and most of them are this kind. */
+  surge: ObstacleKind | null = null;
+
   private pickSpecial(): ObstacleKind | null {
-    if (this.specialTotal <= 0 || !this.rng.chance(this.mix.specialRate)) return null;
+    if (this.surge !== null && this.specialTotal > 0) {
+      if (!this.rng.chance(Math.min(0.85, this.mix.specialRate * 2))) return null;
+      if (this.rng.chance(0.75)) return this.surge;
+    } else if (this.specialTotal <= 0 || !this.rng.chance(this.mix.specialRate)) return null;
     let r = this.rng.range(0, this.specialTotal);
     for (let i = 0; i < this.specialKinds.length; i++) {
       r -= this.specialWeights[i]!;
