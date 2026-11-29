@@ -25,7 +25,9 @@ import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
 import type { GameRenderer } from './render/types';
-import { SaveStore } from './storage/save';
+import { exportSave, importSave, SaveStore } from './storage/save';
+import { setLang, t, translatePage } from './i18n';
+import { PerfWatch } from './systems/perf';
 import { CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
 import { ObstacleKind } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
@@ -214,9 +216,67 @@ function boot(): void {
   window.addEventListener('orientationchange', resize);
 
   const toggle = (b: HTMLElement, on: boolean): void => {
-    b.textContent = on ? 'On' : 'Off';
+    b.textContent = t(on ? 'On' : 'Off');
     b.setAttribute('aria-pressed', String(on));
   };
+  /** Text size, colour-blind colours, shake and language, applied to the page and the views. */
+  const applyAccess = (): void => {
+    const st = save.settings;
+    document.body.classList.toggle('text-l', st.textSize === 'l');
+    document.body.classList.toggle('text-xl', st.textSize === 'xl');
+    document.body.classList.toggle('cb', st.colourBlind);
+    const k = st.reduceShake ? 0.25 : 1;
+    if (renderer instanceof Renderer3D) renderer.shakeScale = k;
+    if (foot3d) foot3d.shakeScale = k;
+    setLang(st.lang);
+    translatePage(app);
+  };
+  /** Sound captions: a short line for each important sound, when the setting is on. */
+  const capEl = el('captions');
+  const caption = (text: string): void => {
+    if (!save.settings.captions) return;
+    capEl.hidden = false;
+    const line = document.createElement('span');
+    line.textContent = text;
+    capEl.appendChild(line);
+    while (capEl.children.length > 3) capEl.firstElementChild!.remove();
+    window.setTimeout(() => line.remove(), 2400);
+  };
+  {
+    // Wrap the sounds that carry meaning so each also shows its caption.
+    const CAPS: Array<[keyof typeof sfx & string, string]> = [
+      ['crash', '[Crash]'], ['horn', '[Horn honks]'], ['bark', '[Sheru barks]'], ['moo', '[A cow moos]'],
+      ['shot', '[Roof gun fires]'], ['whack', '[Thump]'], ['radio', '[Radio crackles]'], ['fuel', '[Fuel can picked up]'],
+    ];
+    const s2 = sfx as unknown as Record<string, (...a: unknown[]) => void>;
+    for (const [name, text] of CAPS) {
+      const orig = s2[name]!.bind(sfx);
+      s2[name] = (...a: unknown[]) => {
+        caption(text);
+        orig(...a);
+      };
+    }
+    const PIECES: Record<string, string> = {
+      rotor: '[Helicopter overhead]', rumble: '[Rumbling]', thunder: '[Thunder]', bells: '[Temple bells]', horn: "[A ship's horn]", siren: '[Sirens wail]',
+    };
+    const piece = sfx.setPiece.bind(sfx);
+    sfx.setPiece = (kind: string) => {
+      if (PIECES[kind]) caption(PIECES[kind]);
+      piece(kind);
+    };
+  }
+  applyAccess();
+  {
+    const TIPS = [
+      'Puddles hide potholes. Watch the ripples.',
+      'Near misses build your combo. Combos pay.',
+      'Hold Brake to slow down when the road gets busy.',
+      'In Story Mode, fuel cans and scrap keep the SUV going.',
+      'Tanvi can fit a ram bar and a roof gun in her workshop.',
+      'Snow in New York: steer a little early.',
+    ];
+    el('loadingTip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)]!;
+  }
   const renderSettings = (): void => {
     toggle(ui.btnMute, !sfx.muted);
     toggle(ui.btnVibe, save.settings.vibration);
@@ -224,6 +284,13 @@ function boot(): void {
     toggle(ui.btnTilt, save.settings.tilt);
     ui.btnGfxHigh.setAttribute('aria-pressed', String(save.settings.graphics === 'high'));
     ui.btnGfxLow.setAttribute('aria-pressed', String(save.settings.graphics === 'low'));
+    const st = save.settings;
+    for (const [id, v] of [['btnTextM', 'm'], ['btnTextL', 'l'], ['btnTextXL', 'xl']] as const) el(id).setAttribute('aria-pressed', String(st.textSize === v));
+    toggle(el('btnCb'), st.colourBlind);
+    toggle(el('btnCaptions'), st.captions);
+    toggle(el('btnShake'), st.reduceShake);
+    el('btnLangEn').setAttribute('aria-pressed', String(st.lang === 'en'));
+    el('btnLangHi').setAttribute('aria-pressed', String(st.lang === 'hi'));
     for (const [input, v] of [[ui.volMusic, save.settings.musicVol], [ui.volSfx, save.settings.sfxVol]] as const) {
       input.value = String(Math.round(v * 100));
       input.style.setProperty('--fill', `${Math.round(v * 100)}%`);
@@ -1480,6 +1547,56 @@ function boot(): void {
     input.addEventListener('change', () => store.save(save));
   }
   ui.btnGfxHigh.addEventListener('click', () => setGfx('high'));
+  // Accessibility and language.
+  const setAccess = (change: (st: typeof save.settings) => void): void => {
+    change(save.settings);
+    store.save(save);
+    applyAccess();
+    renderSettings();
+  };
+  for (const [id, v] of [['btnTextM', 'm'], ['btnTextL', 'l'], ['btnTextXL', 'xl']] as const) el(id).addEventListener('click', () => setAccess((st) => (st.textSize = v)));
+  el('btnCb').addEventListener('click', () => setAccess((st) => (st.colourBlind = !st.colourBlind)));
+  el('btnCaptions').addEventListener('click', () => setAccess((st) => (st.captions = !st.captions)));
+  el('btnShake').addEventListener('click', () => setAccess((st) => (st.reduceShake = !st.reduceShake)));
+  el('btnLangEn').addEventListener('click', () => setAccess((st) => (st.lang = 'en')));
+  el('btnLangHi').addEventListener('click', () => setAccess((st) => (st.lang = 'hi')));
+  // Save backup: export to a file, import from one.
+  const saveNote = el('saveNote');
+  const note = (text: string): void => {
+    saveNote.textContent = text;
+    saveNote.hidden = false;
+  };
+  el('btnExport').addEventListener('click', () => {
+    const blob = new Blob([exportSave(save)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `pothole-dash-save-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    note('Save exported. Keep the file somewhere safe.');
+  });
+  const importFile = el('importFile') as HTMLInputElement;
+  el('btnImport').addEventListener('click', () => importFile.click());
+  importFile.addEventListener('change', () => {
+    const file = importFile.files?.[0];
+    importFile.value = '';
+    if (!file) return;
+    void file.text().then((text) => {
+      const next = importSave(text);
+      if (!next) {
+        note('That file is not a Pothole Dash save.');
+        sfx.thud();
+        return;
+      }
+      // Swap the imported save in place, so anything that saves before the reload keeps it.
+      Object.assign(save, next);
+      store.save(save);
+      note('Save imported. Reloading…');
+      window.setTimeout(() => window.location.reload(), 700);
+    });
+  });
   ui.btnGfxLow.addEventListener('click', () => setGfx('low'));
   // Tanvi's workshop: SUV upgrades, paint and the machete.
   const shop = el('workshop');
@@ -2062,7 +2179,28 @@ function boot(): void {
   buildDents();
 
   show(ui.menu);
-  startLoop(update, render);
+  // Performance budget: if High graphics clearly cannot keep up on this device, drop to Low once.
+  const perf = new PerfWatch();
+  const watchFrame = (frameDt: number): void => {
+    const active = state === 'play' && (mode === 'free' || mode === 'story') && !document.hidden;
+    if (save.settings.graphics !== 'high' || save.settings.autoLow) return;
+    if (perf.feed(frameDt, active)) {
+      save.settings.autoLow = true;
+      setGfx('low');
+      flash(t('Graphics set to Low for smoother play'), 2600);
+    }
+  };
+  startLoop(update, (alpha, frameDt) => {
+    render(alpha, frameDt);
+    watchFrame(frameDt);
+  });
+  // The loading card goes once the first frames are on screen.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const card = el('loading');
+    card.classList.add('is-done');
+    window.setTimeout(() => (card.hidden = true), 400);
+  }));
+  if (store.restored) flash('Your save was damaged. Restored the backup.', 3200);
 }
 
 try {

@@ -1,0 +1,117 @@
+/**
+ * Menu language. English is written in the page; Hindi swaps in for the menus, settings, buttons
+ * and the HUD. Story text stays in English for now.
+ */
+export type Lang = 'en' | 'hi';
+
+const HI: Record<string, string> = {
+  // Main menu.
+  'Continue': 'जारी रखें',
+  'Free Run': 'फ़्री रन',
+  'Endless drive. Earn coins and points.': 'बिना रुके ड्राइव। सिक्के और पॉइंट कमाएँ।',
+  'Story Mode': 'स्टोरी मोड',
+  'Garage': 'गैराज',
+  'Buy and pick your ride': 'अपनी गाड़ी ख़रीदें और चुनें',
+  'Settings': 'सेटिंग्स',
+  'Sound, vibration, tilt, graphics': 'आवाज़, वाइब्रेशन, टिल्ट, ग्राफ़िक्स',
+  'Sound, text size, language, saves': 'आवाज़, अक्षर का आकार, भाषा, सेव',
+  'Missions': 'मिशन',
+  'Stats': 'आँकड़े',
+  'Credits': 'क्रेडिट्स',
+  'coins': 'सिक्के',
+  'points': 'पॉइंट',
+  'Swipe or tap to steer · hold Boost or Brake · ← → steer, ↑ ↓ boost and brake': 'स्टीयर करने के लिए स्वाइप या टैप करें · बूस्ट या ब्रेक दबाए रखें',
+  // Settings.
+  'Sound': 'आवाज़',
+  'Vibration': 'वाइब्रेशन',
+  'Blood': 'ख़ून',
+  'Tilt to steer': 'झुकाकर स्टीयर करें',
+  'Graphics': 'ग्राफ़िक्स',
+  'High': 'हाई',
+  'Low': 'लो',
+  'Music': 'संगीत',
+  'Effects': 'इफ़ेक्ट्स',
+  'Text size': 'अक्षर का आकार',
+  'Colour-blind colours': 'कलर-ब्लाइंड रंग',
+  'Sound captions': 'आवाज़ के कैप्शन',
+  'Less camera shake': 'कैमरा कम हिले',
+  'Language': 'भाषा',
+  'Your save': 'आपका सेव',
+  'Export': 'एक्सपोर्ट',
+  'Import': 'इम्पोर्ट',
+  'Saves stay on this device. No account, no ads, no tracking.': 'सेव इसी डिवाइस पर रहते हैं। कोई अकाउंट नहीं, कोई विज्ञापन नहीं, कोई ट्रैकिंग नहीं।',
+  'Done': 'हो गया',
+  'Reset all progress': 'सारी प्रगति मिटाएँ',
+  'On': 'चालू',
+  'Off': 'बंद',
+  // Overlays and buttons.
+  'Paused': 'रुका हुआ',
+  'Resume': 'फिर शुरू करें',
+  'Restart': 'दोबारा शुरू',
+  'Quit to menu': 'मेनू पर जाएँ',
+  'Main menu': 'मुख्य मेनू',
+  'Drive again': 'फिर से चलाएँ',
+  'Drive': 'चलाएँ',
+  'Pick a city': 'शहर चुनें',
+  'Claim': 'लें',
+  'Selected': 'चुना हुआ',
+  'Your stats': 'आपके आँकड़े',
+  'Save slots': 'सेव स्लॉट',
+  'Restart chapter': 'अध्याय दोबारा शुरू',
+  'Skip scene': 'सीन छोड़ें',
+  'Choose a camp': 'कैंप चुनें',
+  "Tanvi's workshop": 'तन्वी की वर्कशॉप',
+  // HUD and on-foot controls.
+  'Brake': 'ब्रेक',
+  'Boost': 'बूस्ट',
+  'Swing': 'वार',
+  'Dodge': 'बचें',
+  'Drag here to walk': 'चलने के लिए यहाँ खींचें',
+  'Distance': 'दूरी',
+  'Score': 'स्कोर',
+  'Health': 'सेहत',
+  'Skip': 'छोड़ें',
+  'Graphics set to Low for smoother play': 'स्मूथ खेल के लिए ग्राफ़िक्स लो पर किए गए',
+  // Loading.
+  'Loading the streets…': 'सड़कें तैयार हो रही हैं…',
+};
+
+let lang: Lang = 'en';
+
+/** Translates one English string for the current language (unknown strings stay English). */
+export function t(en: string): string {
+  return lang === 'hi' ? HI[en] ?? en : en;
+}
+
+export function setLang(next: Lang): void {
+  lang = next;
+}
+
+export function getLang(): Lang {
+  return lang;
+}
+
+/** English text of each translated text node, so switching back restores it. */
+const originals = new WeakMap<Text, string>();
+
+/**
+ * Applies the language to the page: every text node under `root` whose English text is in the
+ * dictionary is swapped (and swapped back for English).
+ */
+export function translatePage(root: HTMLElement): void {
+  document.documentElement.lang = lang;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+    const raw = n.nodeValue ?? '';
+    const key = raw.trim();
+    if (!key) continue;
+    const en = originals.get(n) ?? (key in HI ? key : null);
+    if (en === null) continue;
+    originals.set(n, en);
+    const out = lang === 'hi' ? HI[en]! : en;
+    if (key !== out) n.nodeValue = raw.replace(key, out);
+  }
+}
+
+/** For tests: how many strings have a Hindi version. */
+export const HINDI_COUNT = Object.keys(HI).length;
