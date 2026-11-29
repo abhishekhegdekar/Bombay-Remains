@@ -8,10 +8,10 @@ import { Rng } from '../core/rng';
 
 export type ZombieType = 'walker' | 'runner' | 'brute';
 export type WeaponId = 'bat' | 'machete' | 'axe';
-export type LootKind = 'scrap' | 'fuel' | 'med' | 'inhaler' | 'keys' | 'tools' | 'part' | 'jack';
+export type LootKind = 'scrap' | 'fuel' | 'med' | 'inhaler' | 'keys' | 'tools' | 'part' | 'jack' | 'phone' | 'torch';
 /** Supplies that count toward a level's goal. */
-export const SUPPLY_KINDS: LootKind[] = ['fuel', 'inhaler', 'keys', 'tools', 'part', 'jack'];
-export type FootLayout = 'mall' | 'apartment' | 'pump' | 'gates' | 'roadblock';
+export const SUPPLY_KINDS: LootKind[] = ['fuel', 'inhaler', 'keys', 'tools', 'part', 'jack', 'phone', 'torch'];
+export type FootLayout = 'mall' | 'apartment' | 'pump' | 'gates' | 'roadblock' | 'flat' | 'stairwell';
 
 export interface ZombieDef {
   speed: number;
@@ -83,7 +83,8 @@ export interface Shelf {
   hh: number;
   /**
    * 0 shelf, 1 counter, 2 pillar, 3 wall, 4 parked car, 5 fuel pump, 6 sandbags, 7 tent,
-   * 8 furniture, 9 kiosk, 10 truck, 11 generator, 12 median.
+   * 8 furniture, 9 kiosk, 10 truck, 11 generator, 12 median, 13 bed, 14 TV unit, 15 kitchen counter,
+   * 16 shoe rack, 17 stair flight (walk-through, drawn only), 18 dining table.
    */
   kind: number;
 }
@@ -116,6 +117,14 @@ export interface FootLevel {
   crates: number;
   /** More zombies keep coming from the far end: one every `every` seconds, up to `cap` on their feet at once. */
   waves?: { every: number; cap: number; pool: number };
+  /** The way out is at the far end (y = depth) instead of the entrance. */
+  exitBack?: boolean;
+  /** Where Raj starts, if not just inside the entrance. */
+  start?: [number, number];
+  /** Fixed spots for the supply crates, in the order of `supplies`. */
+  supplySpots?: Array<[number, number]>;
+  /** Zombies that burst in once every supply is found. */
+  ambush?: Array<{ type: ZombieType; x: number; y: number }>;
 }
 
 export const MALL_TEST: FootLevel = {
@@ -137,6 +146,8 @@ export class FootWorld {
   readonly zombies: Zombie[] = [];
   readonly crates: Crate[] = [];
   readonly shelves: Shelf[] = [];
+  /** Drawn but walk-through: stair flights. */
+  readonly decor: Shelf[] = [];
   readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null, dodge: false };
   level: FootLevel = MALL_TEST;
   weapon: WeaponId = 'bat';
@@ -165,6 +176,7 @@ export class FootWorld {
   moving = false;
   private readonly rng = new Rng(1);
   private waveT = 0;
+  private ambushed = false;
 
   constructor(seed = 1, level: FootLevel = MALL_TEST) {
     this.reset(seed, level);
@@ -185,9 +197,10 @@ export class FootWorld {
     this.invuln = 0;
     this.dodgeT = this.dodgeCd = 0;
     this.swingK = this.swingCd = 0;
-    this.x = this.prevX = level.width / 2;
-    this.y = this.prevY = 1.6;
+    this.x = this.prevX = level.start?.[0] ?? level.width / 2;
+    this.y = this.prevY = level.start?.[1] ?? 1.6;
     this.facing = Math.PI / 2;
+    this.ambushed = false;
     this.buildLayout();
     this.clearEvents();
   }
@@ -262,6 +275,48 @@ export class FootWorld {
     void D;
   }
 
+  /**
+   * Raj's flat on the fourth floor. The bedroom is at the front, then the hall with the TV and the
+   * kitchen, and the front door at the far end. Furniture and walls only; the supplies have fixed spots.
+   */
+  private buildFlat(): void {
+    const { width: W, depth: D } = this.level;
+    // Bedroom wall with a doorway in the middle.
+    this.wall(0, 6, W / 2 - 0.9, 6);
+    this.wall(W / 2 + 0.9, 6, W, 6);
+    this.shelves.push({ x: 3, y: 2.6, hw: 1.1, hh: 1.3, kind: 13 }); // bed
+    this.shelves.push({ x: W - 1, y: 2.2, hw: 0.45, hh: 1.1, kind: 8 }); // wardrobe
+    this.shelves.push({ x: 5, y: 1.1, hw: 0.3, hh: 0.3, kind: 16 }); // bedside table
+    // Hall: TV against the left wall, sofa facing it, dining table.
+    this.shelves.push({ x: 0.5, y: 9.5, hw: 0.3, hh: 1.0, kind: 14 });
+    this.shelves.push({ x: 3.2, y: 9.5, hw: 0.45, hh: 1.1, kind: 8 });
+    this.shelves.push({ x: 5.4, y: 12.6, hw: 0.8, hh: 0.55, kind: 18 });
+    // Kitchen on the right, behind a half wall.
+    this.wall(W - 3.2, 6, W - 3.2, 9.4);
+    this.shelves.push({ x: W - 0.4, y: 9.5, hw: 0.4, hh: 3.2, kind: 15 });
+    // Entry: a wall across with the doorway, shoe rack by the front door.
+    this.wall(0, 14.2, W / 2 - 1, 14.2);
+    this.wall(W / 2 + 1, 14.2, W, 14.2);
+    this.shelves.push({ x: 1.2, y: D - 0.7, hw: 0.8, hh: 0.3, kind: 16 });
+  }
+
+  /** The stairwell: three landings with flats' doors on both sides, stairs between them, the lobby door at the bottom. */
+  private buildStairwell(): void {
+    const { width: W, depth: D } = this.level;
+    const r = this.rng;
+    // Each flight is a narrow passage with walls on both sides; landings open out.
+    for (const [y0, y1] of [[8, 11.5], [19.5, 23], [D - 3.5, D - 0.6]] as Array<[number, number]>) {
+      this.wall(0, (y0 + y1) / 2, W / 2 - 1.6, (y0 + y1) / 2);
+      this.wall(W / 2 + 1.6, (y0 + y1) / 2, W, (y0 + y1) / 2);
+      this.decor.push({ x: W / 2, y: (y0 + y1) / 2, hw: 1.5, hh: (y1 - y0) / 2, kind: 17 });
+    }
+    // Shoe racks and plants outside the flats' doors.
+    for (const y of [3, 6, 14, 17, 26, 29]) {
+      const side = r.chance(0.5) ? 0.5 : W - 0.5;
+      if (r.chance(0.75)) this.shelves.push({ x: side, y, hw: 0.3, hh: 0.55, kind: 16 });
+    }
+  }
+
   /** Highway fuel station at night: pump islands under the canopy, the kiosk, and cars left at the pumps. */
   private buildPump(): void {
     const { width: W } = this.level;
@@ -325,9 +380,12 @@ export class FootWorld {
 
   private buildLayout(): void {
     this.shelves.length = 0;
+    this.decor.length = 0;
     const L = this.level;
     if (L.layout === 'roadblock') this.buildRoadblock();
     else if (L.layout === 'apartment') this.buildApartment();
+    else if (L.layout === 'flat') this.buildFlat();
+    else if (L.layout === 'stairwell') this.buildStairwell();
     else if (L.layout === 'pump') this.buildPump();
     else if (L.layout === 'gates') this.buildGates();
     else this.buildMall();
@@ -345,7 +403,8 @@ export class FootWorld {
     for (let i = 0; i < want; i++) {
       const supply = i < sup.length;
       const kind: LootKind = supply ? sup[i]! : r.chance(0.3) ? 'med' : 'scrap';
-      const p = this.freeSpot(supply ? Math.min(18, D * 0.5) : 9, D - 1.5, 0.5);
+      const fixed = supply ? this.level.supplySpots?.[i] : undefined;
+      const p = fixed ?? this.freeSpot(supply ? Math.min(18, D * 0.5) : Math.min(9, D * 0.4), D - 1.5, 0.5);
       this.crates.push({ active: true, x: p[0], y: p[1], kind, amount: kind === 'scrap' ? r.int(3, 9) : 1, search: 0 });
     }
 
@@ -354,12 +413,19 @@ export class FootWorld {
     let v = 0;
     for (const type of ['walker', 'runner', 'brute'] as ZombieType[]) {
       for (let i = 0; i < (this.level.zombies[type] ?? 0); i++) {
-        const p = this.freeSpot(type === 'walker' ? 9 : 14, D - 1, ZOMBIES[type].radius);
+        const p = this.freeSpot(Math.min(type === 'walker' ? 9 : 14, D * 0.4), D - 1, ZOMBIES[type].radius);
         this.zombies.push({
           active: true, type, x: p[0], y: p[1], hp: ZOMBIES[type].hp, facing: -Math.PI / 2,
           lunge: 0, stagger: 0, down: 0, fall: 1, wanderA: r.range(0, Math.PI * 2), wanderT: r.range(0.5, 2), variant: v++,
         });
       }
+    }
+    // The ambush waits out of sight (hp -1 marks it) until the supplies are found.
+    for (const a of this.level.ambush ?? []) {
+      this.zombies.push({
+        active: false, type: a.type, x: a.x, y: a.y, hp: -1, facing: -Math.PI / 2,
+        lunge: 0, stagger: 0, down: 0, fall: 1, wanderA: -Math.PI / 2, wanderT: 0.2, variant: v++,
+      });
     }
     // Reserve for waves: asleep until called in.
     for (let i = 0; i < (this.level.waves?.pool ?? 0); i++) {
@@ -478,7 +544,17 @@ export class FootWorld {
     this.updateCrates(dt);
 
     // Leaving through the door once the supplies are found.
-    if (this.exitOpen && this.y < 1.4 && Math.abs(this.x - this.level.width / 2) < EXIT_HALF) {
+    // The ambush: the moment the last supply is found, they come through the door.
+    if (!this.ambushed && this.exitOpen && this.level.ambush) {
+      this.ambushed = true;
+      for (const z of this.zombies) if (!z.active && z.hp === -1) {
+        z.active = true;
+        z.hp = ZOMBIES[z.type].hp;
+        z.wanderT = 0.2;
+      }
+    }
+    const atDoor = this.level.exitBack ? this.y > this.level.depth - 1.4 : this.y < 1.4;
+    if (this.exitOpen && atDoor && Math.abs(this.x - this.level.width / 2) < EXIT_HALF) {
       this.escaped = true;
       this.events.done = 'escaped';
     }

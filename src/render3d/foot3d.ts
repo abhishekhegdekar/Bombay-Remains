@@ -8,6 +8,7 @@ const POPUPS = 6;
 const SHELF_GOODS = ['#d8432f', '#f2c230', '#2e6fb7', '#3f9e5a', '#f07a1a', '#8b3fa8', '#e8e4da', '#c8281f', '#4fb0c6'];
 const LOOT_COLOUR: Record<LootKind, string> = {
   scrap: '#9aa2aa', fuel: '#c8281f', med: '#f4f2ee', inhaler: '#2e6fb7', keys: '#ffc21a', tools: '#e0602a', part: '#3fd07a', jack: '#ffc21a',
+  phone: '#4fb0c6', torch: '#f2c230',
 };
 
 /**
@@ -159,11 +160,11 @@ export class Foot3D {
     this.dogX = fw.x - 1;
     this.dogY = fw.y - 0.6;
     const layout = fw.level.layout;
-    const indoor = layout === 'mall' || layout === 'apartment';
+    const indoor = layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
     this.buildFloor(b, g, W, D);
-    for (const sh of fw.shelves) this.buildShelf(b, g, ox + sh.x, -sh.y, sh.hw, sh.hh, sh.kind, sh.x, sh.y);
+    for (const sh of [...fw.shelves, ...fw.decor]) this.buildShelf(b, g, ox + sh.x, -sh.y, sh.hw, sh.hh, sh.kind, sh.x, sh.y);
     // Scattered litter: boxes in the store, bags and bottles outside.
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < (layout === 'flat' ? 0 : 12); i++) {
       const x = ox + ((i * 7.3) % (W - 2)) + 1;
       const y = 8 + ((i * 11.7) % (D - 10));
       if (fw.blocked(x - ox, y, 0.4)) continue;
@@ -219,9 +220,15 @@ export class Foot3D {
     const lights: Array<[number, number, string, number]> =
       layout === 'mall' ? [[-W / 4, 8, '#dfe6ff', 14], [W / 4, 15, '#dfe6ff', 14], [-W / 4, 22, '#dfe6ff', 14], [W / 4, 29, '#dfe6ff', 14]]
       : layout === 'apartment' ? [[0, 3, '#ffe2b0', 12], [-W / 3, 9, '#dfe6ff', 8], [W / 3, 16, '#dfe6ff', 8], [0, 26, '#dfe6ff', 13]]
+      // The flat: the bedside lamp, the TV's cold glow, the kitchen tube, and the hall bulb by the door.
+      : layout === 'flat' ? [[0, 2, '#ffcf8a', 7], [-W / 2 + 1.2, 9.5, '#8fb4ff', 9], [W / 2 - 1.5, 9, '#e8f0ff', 6], [0, D - 1.5, '#ffe2b0', 6]]
+      // The stairwell: one dim tube per landing, the middle one dying.
+      : layout === 'stairwell' ? [[0, 4, '#dfe6ff', 6], [0, 15, '#dfe6ff', 6], [0, 26, '#dfe6ff', 5], [0, D - 0.5, '#ffe2b0', 8]]
       : layout === 'roadblock' ? [[-6, 8, '#ffd9a0', 9], [6, 18, '#ff9a40', 14], [-5, 28, '#ffd9a0', 9], [0, 3, '#fff1c4', 12]]
       : layout === 'pump' ? [[-6, 11, '#f4f8ff', 16], [6, 11, '#f4f8ff', 16], [-5, 21, '#ffd9a0', 10], [6, 25, '#ffd9a0', 6]]
       : [[-W / 2 + 4, 14, '#ff9a40', 22], [W / 2 - 5, 24, '#ff9a40', 22], [0, 4, '#ffd9a0', 16], [-3, 28, '#ff9a40', 18]];
+    // Red and blue from the police cars below, through the flat's windows.
+    if (layout === 'flat') lights.push([W / 2 + 0.3, 4, '#ff3a2a', 0], [W / 2 + 0.3, 11, '#3a6aff', 0]);
     for (const [x, y, col, i] of lights) {
       const l = new THREE.PointLight(col, i, indoor ? 11 : 13, 1.4);
       l.position.set(x, indoor ? 3.6 : 3.2, -y);
@@ -363,6 +370,85 @@ export class Foot3D {
       for (let i = 0; i < 6; i++) b.box(0.35, 0.3, 0.12, -W / 2 + 1.2 + i * 0.4, 1.5, -0.3, i % 2 ? '#3f6aa8' : '#2f5a98');
       b.box(1.6, 1, 0.06, W / 2 - 2, 1.8, -0.32, '#5a3f2a');
       g.box(1.2, 0.35, 0.05, 0, 2.4, -0.05, '#3fd07a');
+      return;
+    }
+    if (layout === 'flat') {
+      // Raj's flat: wooden bedroom floor, marble hall, checked kitchen tiles, the entry by the front door.
+      for (let x = 0; x < W; x += 1) for (let y = 0; y < D; y += 1) {
+        const kitchen = x >= W - 3 && y >= 6 && y < 14;
+        const col = y < 6 ? (x % 2 ? '#7a5a3e' : '#71533a')
+          : kitchen ? ((x + y) % 2 ? '#e6e2da' : '#3a3c42')
+          : y < 14 ? ((x + y) % 2 ? '#d2cab8' : '#c8bfac')
+          : '#b8ae9c';
+        b.box(1, 0.05, 1, -W / 2 + x + 0.5, -0.025, -(y + 0.5), col);
+      }
+      const wall = '#d9cbb0';
+      // Side walls, with windows on the right where the police lights come in.
+      b.box(0.3, 3, D, -W / 2 - 0.15, 1.5, -D / 2, wall);
+      for (const [y0, y1] of [[0, 2.8], [5.2, 9.6], [12.4, D]] as Array<[number, number]>) b.box(0.3, 3, y1 - y0, W / 2 + 0.15, 1.5, -(y0 + y1) / 2, wall);
+      for (const y of [4, 11]) {
+        b.box(0.3, 0.9, 2.4, W / 2 + 0.15, 0.45, -y, wall);
+        b.box(0.3, 0.6, 2.4, W / 2 + 0.15, 2.7, -y, wall);
+        g.box(0.06, 1.4, 2.2, W / 2 + 0.2, 1.6, -y, '#1a2a4a');
+        // Curtains pulled half across.
+        for (const s2 of [-1, 1]) b.box(0.08, 1.6, 0.5, W / 2 - 0.05, 1.6, -y + s2 * 1.0, '#8a3f4a');
+      }
+      // Front wall low, so the camera sees in; the back wall has the front door.
+      b.box(W + 0.6, 1, 0.3, 0, 0.5, 0.15, wall);
+      for (const s2 of [-1, 1]) b.box(W / 2 - 1, 3, 0.3, s2 * (W / 4 + 0.5), 1.5, -D - 0.15, wall);
+      b.box(2, 0.6, 0.3, 0, 2.7, -D - 0.15, wall);
+      // The front door hangs open, a marigold toran over it, the nameplate beside it.
+      b.box(0.08, 2.3, 1.0, -0.5, 1.15, -D + 0.45, '#6a4a32', 0, 0.9, 0);
+      for (let i = 0; i < 9; i++) b.blob(0.07, -0.9 + i * 0.22, 2.35 - Math.sin((i / 8) * Math.PI) * 0.12, -D + 0.05, i % 2 ? '#f2a020' : '#e0701a');
+      b.box(0.5, 0.18, 0.04, 1.4, 1.6, -D + 0.02, '#c8a050');
+      // Rugs, Lara's mattress on the bedroom floor, a fan in the hall, photo frames.
+      b.box(2.6, 0.02, 1.6, 0.6, 0.01, -4.6, '#8a3f4a');
+      b.box(3.2, 0.02, 2.2, -2, 0.01, -9.6, '#3f6a5a');
+      b.box(0.9, 0.16, 1.8, W / 2 - 2.6, 0.08, -4.4, '#e8d8b8');
+      b.box(0.6, 0.06, 0.4, W / 2 - 2.6, 0.18, -3.7, '#f0a0b0');
+      b.cylinder(0.12, 0.1, 0, 2.9, -10, '#6a4a32', 8);
+      for (let i = 0; i < 3; i++) b.box(1.4, 0.03, 0.18, 0, 2.86, -10, '#8a6a4a', 0, (i * Math.PI) / 3, 0);
+      for (let i = 0; i < 3; i++) b.box(0.04, 0.5, 0.4, -W / 2 + 0.02, 1.8, -7.4 - i * 0.6, ['#c8a050', '#8a5a3c', '#3f6aa8'][i]!);
+      g.box(0.6, 0.06, 0.06, 0, 2.95, -2.5, '#fff1c4');
+      g.box(1.2, 0.3, 0.05, 0, 2.4, -D + 0.1, '#3fd07a');
+      return;
+    }
+    if (layout === 'stairwell') {
+      // Concrete landings, painted walls with a dark band at shoulder height, flats' doors on both sides.
+      for (let x = 0; x < W; x += 1) for (let y = 0; y < D; y += 1) {
+        b.box(1, 0.05, 1, -W / 2 + x + 0.5, -0.025, -(y + 0.5), (x * 3 + y * 7) % 5 < 2 ? '#8e8a82' : '#86827a');
+      }
+      for (const s2 of [-1, 1]) {
+        b.box(0.3, 3.2, D, s2 * (W / 2 + 0.15), 1.6, -D / 2, '#c9c0a8');
+        b.box(0.04, 0.9, D, s2 * (W / 2 - 0.01), 0.45, -D / 2, '#5e6a5a');
+      }
+      for (const s2 of [-1, 1]) b.box(W / 2 - 1, 3.2, 0.3, s2 * (W / 4 + 0.5), 1.6, -D - 0.15, '#c9c0a8');
+      b.box(2, 0.7, 0.3, 0, 2.85, -D - 0.15, '#c9c0a8');
+      b.box(W + 0.6, 1, 0.3, 0, 0.5, 0.15, '#c9c0a8');
+      // Doors of the flats on each landing, some left open, nameplates and torans.
+      let k = 0;
+      for (const y of [2.5, 6, 14, 17.5, 26, 29.5]) {
+        for (const s2 of [-1, 1]) {
+          k++;
+          const x = s2 * (W / 2 - 0.05);
+          const open = k % 3 === 0;
+          b.box(0.08, 2.2, 1.0, x - s2 * (open ? 0.4 : 0), 1.1, -y - (open ? 0.4 : 0), k % 2 ? '#6a4a32' : '#7a2f2a', 0, open ? 0.9 : 0, 0);
+          b.box(0.04, 0.12, 0.36, x - s2 * 0.04, 1.75, -y + 0.75, '#c8a050');
+          if (k % 2) for (let i = 0; i < 5; i++) b.blob(0.05, x - s2 * 0.06, 2.25, -y - 0.4 + i * 0.2, i % 2 ? '#f2a020' : '#e0701a');
+          if (open) g.box(0.03, 1.8, 0.5, x + s2 * 0.02, 1.0, -y + 0.1, '#3a4a6a');
+        }
+      }
+      // The lift on the middle landing, taped off.
+      b.box(0.1, 2.4, 1.6, -W / 2 + 0.05, 1.2, -15.5, '#9aa0a8');
+      b.box(0.12, 0.08, 1.8, -W / 2 + 0.06, 1.3, -15.5, '#f2c230', 0.3, 0, 0);
+      b.box(0.12, 0.08, 1.8, -W / 2 + 0.06, 1.3, -15.5, '#1e1712', -0.3, 0, 0);
+      // Floor numbers painted by each flight.
+      for (const [y, n] of [[7.4, 3], [19, 2], [30.2, 1]] as Array<[number, number]>) {
+        for (let i = 0; i < n; i++) b.box(0.04, 0.5, 0.12, W / 2 - 0.02, 2.2, -y + i * 0.2, '#c8281f');
+      }
+      // Patches of damp and peeling paint.
+      for (let i = 0; i < 8; i++) b.box(0.03, 0.4 + (i % 3) * 0.3, 0.6 + (i % 2) * 0.5, (i % 2 ? 1 : -1) * (W / 2 - 0.01), 2.3 - (i % 3) * 0.3, -3 - i * 3.9, '#a89c80');
+      g.box(1.2, 0.3, 0.05, 0, 2.4, -D + 0.1, '#3fd07a');
       return;
     }
     if (layout === 'roadblock') {
@@ -540,6 +626,63 @@ export class Foot3D {
         b.box(hw * 2, 2.0, hh * 2, cx, 1.0, cz, '#8a6a4a');
         b.box(0.04, 1.8, 0.02, cx, 1.0, cz + hh + 0.01, '#5a3f2a');
       }
+    } else if (kind === 13) {
+      // Double bed, the blanket thrown back, two pillows against the wall.
+      b.box(hw * 2 + 0.1, 0.35, hh * 2 + 0.1, cx, 0.18, cz, '#5a3f2a');
+      b.box(hw * 2 + 0.1, 0.9, 0.1, cx, 0.45, cz + hh + 0.05, '#4a3220');
+      b.box(hw * 2 - 0.1, 0.2, hh * 2 - 0.1, cx, 0.45, cz, '#ece6da');
+      for (const s2 of [-1, 1]) b.box(hw * 0.8, 0.14, 0.4, cx + s2 * hw * 0.48, 0.6, cz + hh - 0.35, '#f4f0e6');
+      b.box(hw * 2 - 0.05, 0.12, hh * 1.1, cx, 0.6, cz - hh * 0.4, '#3f6aa8', 0.08, 0, 0);
+      b.box(hw * 1.2, 0.12, 0.3, cx - hw * 0.3, 0.62, cz + hh * 0.15, '#2f5a98', 0, 0.3, 0.1);
+    } else if (kind === 14) {
+      // TV on a low cabinet against the wall, the news still playing.
+      b.box(hw * 2, 0.5, hh * 2, cx, 0.25, cz, '#4a3628');
+      b.box(0.08, 0.75, 1.4, cx - hw + 0.12, 1.0, cz, '#1a1a1c');
+      g.box(0.03, 0.62, 1.26, cx - hw + 0.17, 1.0, cz, '#9fc0ff');
+      g.box(0.032, 0.1, 1.26, cx - hw + 0.18, 0.74, cz, '#c8281f');
+      b.box(0.3, 0.2, 0.3, cx, 0.6, cz + hh - 0.25, '#2a2a2e');
+    } else if (kind === 15) {
+      // Kitchen counter: granite top, gas stove with a pot, the fridge at the far end.
+      b.box(hw * 2, 0.9, hh * 2 - 0.8, cx, 0.45, cz + 0.4, '#d8d2c4');
+      b.box(hw * 2 + 0.04, 0.05, hh * 2 - 0.8, cx, 0.92, cz + 0.4, '#3a3a3e');
+      b.box(0.5, 0.06, 0.8, cx, 0.98, cz + 1, '#1a1a1c');
+      b.cylinder(0.16, 0.22, cx, 1.12, cz + 0.8, '#9aa2aa', 10);
+      b.cylinder(0.1, 0.14, cx, 1.06, cz + 1.3, '#b8bcc4', 10);
+      b.box(0.08, 0.3, 0.06, cx, 1.05, cz - 0.4, '#c8281f');
+      b.box(hw * 2, 1.9, 0.75, cx, 0.95, cz - hh + 0.38, '#e8e8ea');
+      b.box(0.04, 0.5, 0.04, cx - hw - 0.01, 1.2, cz - hh + 0.6, '#9aa0a8');
+    } else if (kind === 16) {
+      // Shoe rack, or a small table with a plant.
+      if (hh > 0.4 || hw > 0.4) {
+        b.box(hw * 2, 0.6, hh * 2, cx, 0.3, cz, '#6a4a32');
+        for (let i = 0; i < 4; i++) b.box(0.14, 0.1, 0.28, cx + (hw > hh ? -hw + 0.25 + i * 0.4 : 0), 0.66, cz + (hw > hh ? 0 : -hh + 0.2 + i * 0.3), SHELF_GOODS[(seed + i) % SHELF_GOODS.length]!);
+        b.cylinder(0.16, 0.3, cx, 0.15, cz + (hw > hh ? 0 : hh + 0.3), '#a0522d', 8);
+        b.blob(0.28, cx, 0.5, cz + (hw > hh ? 0 : hh + 0.3), '#3f7a3a', 1.2);
+      } else {
+        b.box(hw * 2, 0.55, hh * 2, cx, 0.28, cz, '#6a4a32');
+        b.cylinder(0.1, 0.3, cx, 0.7, cz, '#e8d8b8', 8, 0.05);
+      }
+    } else if (kind === 17) {
+      // A flight of stairs, walked straight down: nosing lines and a railing each side.
+      const steps = Math.round((hh * 2) / 0.32);
+      for (let i = 0; i < steps; i++) {
+        const z = cz + hh - (i + 0.5) * ((hh * 2) / steps);
+        b.box(hw * 2, 0.03, 0.08, cx, 0.02, z, i % 2 ? '#6a665e' : '#5e5a52');
+        b.box(hw * 2, 0.01, 0.2, cx, 0.006, z - 0.12, '#7a766e');
+      }
+      for (const s2 of [-1, 1]) {
+        for (let z = cz - hh; z <= cz + hh; z += 0.7) b.box(0.05, 0.9, 0.05, cx + s2 * hw, 0.45, z, '#5a5e66');
+        b.box(0.07, 0.06, hh * 2, cx + s2 * hw, 0.92, cz, '#8a5a3c');
+      }
+    } else if (kind === 18) {
+      // Dining table with four chairs, a plate left out.
+      b.box(hw * 2, 0.06, hh * 2, cx, 0.75, cz, '#6a4a32');
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.06, 0.72, 0.06, cx + sx * (hw - 0.1), 0.36, cz + sz * (hh - 0.1), '#5a3f2a');
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        b.box(0.4, 0.05, 0.4, cx + sx * hw * 0.5, 0.45, cz + sz * (hh + 0.35), '#7a5a3e');
+        b.box(0.4, 0.5, 0.05, cx + sx * hw * 0.5, 0.7, cz + sz * (hh + 0.55), '#7a5a3e');
+      }
+      b.cylinder(0.14, 0.02, cx - 0.2, 0.79, cz, '#f4f0e6', 12);
     } else if (kind === 9) {
       // Kiosk: shop with a shutter half down and a lit fridge inside.
       b.box(hw * 2, 3, hh * 2, cx, 1.5, cz, '#e6e2da');
@@ -645,7 +788,8 @@ export class Foot3D {
     const fz = -Math.sin(fw.facing);
     this.torch.position.set(px + fx * 0.3, 1.5, pz + fz * 0.3);
     this.torch.target.position.set(px + fx * 8, 0, pz + fz * 8);
-    this.torch.intensity = 60 + Math.sin(this.time * 31) * 2;
+    const hasTorch = fw.level.layout !== 'flat' || fw.crates.some((c) => c.kind === 'torch' && !c.active);
+    this.torch.intensity = hasTorch ? 60 + Math.sin(this.time * 31) * 2 : 0;
     for (let i = 0; i < this.tubes.length; i++) {
       // One tube flickers.
       const l = this.tubes[i]!;
@@ -655,6 +799,12 @@ export class Foot3D {
         : i === 1 ? (Math.sin(this.time * 23) > 0.3 || Math.sin(this.time * 3.1) > 0.8 ? base : base * 0.15) : base;
     }
 
+    // Police lights sweep through the flat's windows.
+    if (fw.level.layout === 'flat' && this.tubes.length > 4) {
+      const red = Math.sin(this.time * 7) > 0;
+      this.tubes[4]!.intensity = red ? 10 : 0;
+      this.tubes[5]!.intensity = red ? 0 : 10;
+    }
     // Zombies: each type walks its own way, rears back to lunge, snaps back when hit, falls and fades.
     fw.zombies.forEach((z, i) => {
       let zm = this.zombieMeshes[i];
@@ -710,7 +860,7 @@ export class Foot3D {
     });
 
     // Exit marker: red until the supplies are found, then green and pulsing.
-    this.exit.position.set(0, 0.03, -0.8);
+    this.exit.position.set(0, 0.03, fw.level.exitBack ? -(fw.level.depth - 0.8) : -0.8);
     const gates = fw.level.layout === 'gates';
     this.genLamp.visible = gates && this.genAt !== null;
     if (this.genAt) this.genLamp.position.set(this.genAt[0], 0.9, this.genAt[1]);
@@ -753,6 +903,10 @@ export class Foot3D {
   /** Sheru trots after Raj, keeps out of walls, and barks when a runner comes close. */
   private drawSheru(dt: number): void {
     const fw = this.world;
+    // Sheru only joins the family on the road out of Mumbai.
+    const home = fw.level.layout === 'flat' || fw.level.layout === 'stairwell' || fw.level.layout === 'apartment';
+    this.sheru.root.visible = !home;
+    if (home) return;
     const ox = -fw.level.width / 2;
     // Aim for a spot just behind and to the left of Raj.
     const fx = Math.cos(fw.facing);
