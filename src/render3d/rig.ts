@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder } from './geo';
+import { addSurfaces, Surf } from './surfaces';
 
 /**
  * Jointed low-poly people and a dog. Each figure is a small tree of groups (hips, torso, head,
@@ -88,6 +89,22 @@ export interface PoseInput {
   slump?: number;
 }
 
+/**
+ * Figures share one smooth-shaded copy of each material they are given, with cloth and skin
+ * detail fixed to the body (object space), so rounded limbs look soft and the weave moves with them.
+ */
+const FIG_MATS = new WeakMap<THREE.Material, THREE.Material>();
+export function figureMaterial(mat: THREE.Material): THREE.Material {
+  let m = FIG_MATS.get(mat);
+  if (!m) {
+    m = mat.clone();
+    if ('flatShading' in m) (m as THREE.MeshLambertMaterial).flatShading = false;
+    addSurfaces(m, -1, 0.75, true);
+    FIG_MATS.set(mat, m);
+  }
+  return m;
+}
+
 export class Figure {
   readonly root = new THREE.Group();
   readonly hips = new THREE.Group();
@@ -107,7 +124,22 @@ export class Figure {
   private lids: THREE.Mesh | null = null;
   private readonly blinkAt = Math.random() * 4;
 
-  constructor(readonly look: Look, mat: THREE.Material, glowMat?: THREE.Material) {
+  /**
+   * `low` builds plain boxes with the flat material: for figures baked into the street, riders and
+   * passengers seen through windows, which are small on screen and many.
+   */
+  constructor(readonly look: Look, baseMat: THREE.Material, glowMat?: THREE.Material, low = false) {
+    const mat = low ? baseMat : figureMaterial(baseMat);
+    const wasLow = GeoBuilder.lowDetail;
+    GeoBuilder.lowDetail = low;
+    try {
+      this.build(look, mat, glowMat);
+    } finally {
+      GeoBuilder.lowDetail = wasLow;
+    }
+  }
+
+  private build(look: Look, mat: THREE.Material, glowMat?: THREE.Material): void {
     const L = look;
     const ex = new Set(L.extras ?? []);
     const bw = L.build ?? 1;
@@ -127,8 +159,9 @@ export class Figure {
       const shin = s < 0 ? this.shinL : this.shinR;
       leg.position.set(s * 0.12 * bw, HIP_Y, 0);
       const b = new GeoBuilder();
+      b.surface = Surf.Fabric;
       const trouser = overalls ? L.top : L.legs;
-      b.box(0.19 * bw, 0.44, 0.21, 0, -0.22, 0, trouser);
+      b.rbox(0.19 * bw, 0.46, 0.21, 0, -0.22, 0, trouser, 0.07, 2);
       // Side seam and a pocket at the hip.
       if (!sari) {
         b.box(0.012, 0.4, 0.05, s * 0.096 * bw, -0.22, 0, shadeHex(trouser, 0.8));
@@ -139,14 +172,16 @@ export class Figure {
       // Knee: the shin hangs from here.
       shin.position.set(0, -0.42, 0);
       const sb = new GeoBuilder();
-      sb.box(0.17 * bw, 0.38, 0.19, 0, -0.18, 0, shadeHex(trouser, 0.92));
+      sb.surface = Surf.Fabric;
+      sb.rbox(0.17 * bw, 0.4, 0.19, 0, -0.18, 0, shadeHex(trouser, 0.92), 0.065, 2);
       if (!sari) sb.box(0.175 * bw, 0.04, 0.195, 0, -0.35, 0, shadeHex(trouser, 0.78));
       if (ex.has('reflective')) sb.box(0.2 * bw, 0.05, 0.22, 0, -0.13, 0, '#d8e04a');
       if (wear > 0.2 && !sari) sb.box(0.172 * bw, 0.14, 0.192, 0, -0.3, 0, dusty(trouser, 0.3 + wear * 0.35));
       if (wear > 0.7 && s < 0 && !sari) sb.box(0.09, 0.08, 0.02, 0.01, -0.02, 0.1, L.skin);
       const bare = ex.has('oneShoe') && s < 0;
       const shoe = bare ? L.skin : wear > 0.4 ? dusty(L.shoes, wear * 0.45) : L.shoes;
-      sb.box(0.2, 0.1, 0.32, 0, -0.37, 0.05, shoe);
+      sb.surface = Surf.Generic;
+      sb.rbox(0.2, 0.11, 0.32, 0, -0.37, 0.05, shoe, 0.045, 2);
       if (!bare) {
         sb.box(0.2, 0.03, 0.33, 0, -0.415, 0.05, shadeHex(L.shoes, 0.6));
         sb.box(0.12, 0.012, 0.12, 0, -0.315, 0.12, shadeHex(shoe, 1.3));
@@ -160,12 +195,13 @@ export class Figure {
     this.torso.position.set(0, HIP_Y, 0);
     {
       const b = new GeoBuilder();
+      b.surface = Surf.Fabric;
       const w = 0.5 * bw;
       const top = L.top;
       const trim = L.top2 ?? shadeHex(top, 0.75);
-      b.box(w, 0.64, 0.3, 0, 0.32, 0, top);
-      // Shoulders slightly wider than the waist.
-      b.box(w + 0.04, 0.12, 0.31, 0, 0.58, 0, shadeHex(top, 0.96));
+      b.rbox(w, 0.66, 0.3, 0, 0.32, 0, top, 0.09, 2);
+      // Shoulders slightly wider than the waist, rounded over the top.
+      b.rbox(w + 0.06, 0.16, 0.31, 0, 0.58, 0, shadeHex(top, 0.96), 0.075, 2);
       // Belt line.
       if (!sari) b.box(w + 0.02, 0.06, 0.31, 0, 0.03, 0, overalls ? shadeHex(top, 0.7) : '#2a2420');
       switch (L.topStyle) {
@@ -321,12 +357,13 @@ export class Figure {
       fa.position.set(0, -0.36, 0.01);
       const fb = new GeoBuilder();
       const b = new GeoBuilder();
+      fb.surface = b.surface = Surf.Fabric;
       const sleeve = L.topStyle === 'vest' || L.topStyle === 'tshirt' ? null : sari ? L.top2 ?? L.top : L.top;
       const upper = sleeve ?? (L.topStyle === 'tshirt' ? L.top : L.skin);
-      b.box(0.13, 0.34, 0.15, 0, -0.17, 0, upper);
+      b.rbox(0.13, 0.36, 0.15, 0, -0.17, 0, upper, 0.06, 2);
       if (L.topStyle === 'tshirt') b.box(0.12, 0.12, 0.14, 0, -0.38, 0, L.skin);
       const fore = L.longSleeves && sleeve ? shadeHex(sleeve, 0.95) : L.skin;
-      fb.box(0.115, 0.28, 0.135, 0, -0.11, 0, L.topStyle === 'tshirt' ? L.skin : fore);
+      fb.rbox(0.115, 0.3, 0.135, 0, -0.11, 0, L.topStyle === 'tshirt' ? L.skin : fore, 0.05, 2);
       if (L.longSleeves && sleeve) fb.box(0.125, 0.04, 0.145, 0, -0.24, 0, shadeHex(sleeve, 0.8));
       // Rolled sleeves on a short-sleeved shirt.
       else if (sleeve && !sari) b.box(0.14, 0.05, 0.16, 0, -0.32, 0, shadeHex(sleeve, 0.85));
@@ -344,7 +381,8 @@ export class Figure {
         b.box(0.146, 0.015, 0.166, 0, -0.14, 0, '#cfeaff');
       }
       // Hand: palm and a thumb.
-      fb.box(0.1, 0.12, 0.12, 0, -0.31, 0.01, L.skin);
+      fb.surface = L.eyes ? Surf.Rock : Surf.Generic;
+      fb.rbox(0.1, 0.13, 0.12, 0, -0.31, 0.01, L.skin, 0.04, 2);
       fb.box(0.035, 0.07, 0.04, -s * 0.05, -0.29, 0.06, shadeHex(L.skin, 0.94));
       if (L.eyes) {
         // The infected: bruised, rotting patches on the bare skin, and long grey nails.
@@ -363,17 +401,21 @@ export class Figure {
     this.head.scale.setScalar(L.headScale ?? 1);
     {
       const b = new GeoBuilder();
+      // The infected's skin is cracked and blotched; everyone else's just has a little grain.
+      b.surface = L.eyes ? Surf.Rock : Surf.Generic;
       const skin = L.skin;
-      b.box(0.12, 0.1, 0.12, 0, 0.0, 0, shadeHex(skin, 0.9));
-      b.box(0.26, 0.29, 0.27, 0, 0.18, 0, skin);
+      b.rbox(0.12, 0.12, 0.12, 0, 0.0, 0, shadeHex(skin, 0.9), 0.05, 2);
+      b.rbox(0.26, 0.3, 0.27, 0, 0.18, 0, skin, 0.085, 3);
       // Jaw a touch narrower, ears, nose.
-      b.box(0.22, 0.06, 0.24, 0, 0.04, 0.01, shadeHex(skin, 0.96));
+      b.rbox(0.22, 0.08, 0.24, 0, 0.05, 0.01, shadeHex(skin, 0.96), 0.035, 2);
       for (const s of [-1, 1]) b.box(0.04, 0.08, 0.06, s * 0.14, 0.18, -0.01, shadeHex(skin, 0.9));
-      b.box(0.05, 0.08, 0.05, 0, 0.15, 0.15, shadeHex(skin, 0.92));
+      b.rbox(0.05, 0.08, 0.05, 0, 0.15, 0.15, shadeHex(skin, 0.92), 0.02, 1);
       if (!L.eyes) {
         for (const s of [-1, 1]) {
           b.box(0.06, 0.04, 0.012, s * 0.065, 0.21, 0.136, '#f2ede4');
           b.box(0.03, 0.035, 0.014, s * 0.065, 0.21, 0.139, '#1e140e');
+          // A catch-light in each eye.
+          b.box(0.01, 0.01, 0.004, s * 0.065 + 0.008, 0.218, 0.147, '#ffffff');
           b.box(0.075, 0.018, 0.02, s * 0.065, 0.25, 0.137, shadeHex(L.hair, 0.9));
         }
         // Lips, cheeks and the line of the nose.
@@ -413,7 +455,7 @@ export class Figure {
       switch (L.hairStyle) {
         case 'side':
           // Parted on the left, swept over, with a bit of height at the front.
-          b.box(0.28, 0.08, 0.29, 0, 0.35, -0.01, hair);
+          b.rbox(0.285, 0.1, 0.295, 0, 0.35, -0.01, hair, 0.045, 2);
           b.box(0.28, 0.16, 0.06, 0, 0.26, -0.125, hair);
           for (const s of [-1, 1]) b.box(0.03, 0.1, 0.16, s * 0.14, 0.28, -0.04, hair);
           b.box(0.18, 0.06, 0.1, 0.04, 0.39, 0.08, hair, 0.2, 0, -0.12);
@@ -422,7 +464,7 @@ export class Figure {
           if (wear > 0.7) b.box(0.08, 0.05, 0.06, 0.06, 0.42, 0.02, hair, 0.5, 0, 0.4);
           break;
         case 'short':
-          b.box(0.28, 0.08, 0.29, 0, 0.35, -0.01, hair);
+          b.rbox(0.285, 0.1, 0.295, 0, 0.35, -0.01, hair, 0.045, 2);
           b.box(0.28, 0.16, 0.06, 0, 0.26, -0.125, hair);
           for (const s of [-1, 1]) b.box(0.03, 0.1, 0.16, s * 0.14, 0.28, -0.04, hair);
           b.box(0.24, 0.04, 0.04, 0.02, 0.33, 0.13, hair, 0.3);
@@ -433,21 +475,21 @@ export class Figure {
           b.box(0.1, 0.06, 0.1, 0.08, 0.4, 0.04, hair, 0.4, 0, 0.3);
           break;
         case 'bun':
-          b.box(0.28, 0.08, 0.29, 0, 0.35, -0.01, hair);
+          b.rbox(0.285, 0.1, 0.295, 0, 0.35, -0.01, hair, 0.045, 2);
           b.box(0.28, 0.24, 0.07, 0, 0.22, -0.125, hair);
           for (const s of [-1, 1]) b.box(0.03, 0.16, 0.18, s * 0.14, 0.25, -0.03, hair);
           b.blob(0.09, 0, 0.36, -0.17, hair);
           b.box(0.16, 0.04, 0.02, 0, 0.32, 0.135, hair, 0.5);
           break;
         case 'ponytail':
-          b.box(0.28, 0.08, 0.29, 0, 0.35, -0.01, hair);
+          b.rbox(0.285, 0.1, 0.295, 0, 0.35, -0.01, hair, 0.045, 2);
           b.box(0.28, 0.22, 0.07, 0, 0.23, -0.125, hair);
           for (const s of [-1, 1]) b.box(0.03, 0.16, 0.18, s * 0.14, 0.25, -0.03, hair);
           b.box(0.08, 0.26, 0.08, 0, 0.18, -0.2, hair, -0.35);
           b.box(0.09, 0.04, 0.09, 0, 0.3, -0.18, '#e04a8a');
           break;
         case 'long':
-          b.box(0.28, 0.08, 0.29, 0, 0.35, -0.01, hair);
+          b.rbox(0.285, 0.1, 0.295, 0, 0.35, -0.01, hair, 0.045, 2);
           b.box(0.3, 0.46, 0.08, 0, 0.12, -0.13, hair);
           for (const s of [-1, 1]) b.box(0.04, 0.34, 0.16, s * 0.145, 0.18, -0.04, hair);
           break;
@@ -585,7 +627,8 @@ export class Dog {
   private readonly earR = new THREE.Group();
   private readonly meshes: THREE.Mesh[] = [];
 
-  constructor(mat: THREE.Material, coat = '#c08a4a') {
+  constructor(baseMat: THREE.Material, coat = '#c08a4a') {
+    const mat = figureMaterial(baseMat);
     const add = (parent: THREE.Object3D, b: GeoBuilder): void => {
       const m = new THREE.Mesh(b.build(), mat);
       m.castShadow = true;
@@ -596,19 +639,20 @@ export class Dog {
     const dark = shadeHex(coat, 0.72);
     {
       const b = new GeoBuilder();
-      b.box(0.26, 0.26, 0.62, 0, 0.5, 0, coat);
-      b.box(0.24, 0.2, 0.2, 0, 0.54, 0.24, coat);
-      b.box(0.2, 0.18, 0.2, 0, 0.42, 0.25, light);
-      b.box(0.22, 0.06, 0.5, 0, 0.64, -0.02, dark);
-      b.box(0.2, 0.1, 0.5, 0, 0.38, -0.04, light);
+      // A rounded body: chest deeper than the waist, a darker saddle, a pale belly.
+      b.rbox(0.26, 0.26, 0.62, 0, 0.5, 0, coat, 0.11, 3);
+      b.rbox(0.25, 0.24, 0.22, 0, 0.53, 0.23, coat, 0.1, 3);
+      b.rbox(0.2, 0.18, 0.2, 0, 0.43, 0.26, light, 0.08, 2);
+      b.rbox(0.22, 0.07, 0.48, 0, 0.625, -0.02, dark, 0.03, 2);
+      b.rbox(0.19, 0.1, 0.48, 0, 0.395, -0.04, light, 0.045, 2);
       add(this.root, b);
     }
     for (const [x, z] of [[-0.09, 0.22], [0.09, 0.22], [-0.09, -0.24], [0.09, -0.24]] as Array<[number, number]>) {
       const g = new THREE.Group();
       g.position.set(x, 0.42, z);
       const b = new GeoBuilder();
-      b.box(0.075, 0.4, 0.08, 0, -0.2, 0, z > 0 ? light : coat);
-      b.box(0.08, 0.04, 0.1, 0, -0.4, 0.02, light);
+      b.rbox(0.075, 0.42, 0.08, 0, -0.2, 0, z > 0 ? light : coat, 0.035, 2);
+      b.rbox(0.085, 0.05, 0.11, 0, -0.4, 0.02, light, 0.022, 2);
       add(g, b);
       this.root.add(g);
       this.legs.push(g);
@@ -616,9 +660,9 @@ export class Dog {
     this.head.position.set(0, 0.62, 0.36);
     {
       const b = new GeoBuilder();
-      b.box(0.2, 0.2, 0.2, 0, 0.06, 0.02, coat);
-      b.box(0.12, 0.1, 0.16, 0, 0.0, 0.16, light);
-      b.box(0.06, 0.05, 0.04, 0, 0.04, 0.25, '#1a1412');
+      b.rbox(0.2, 0.2, 0.21, 0, 0.06, 0.02, coat, 0.08, 3);
+      b.rbox(0.12, 0.1, 0.17, 0, 0.0, 0.16, light, 0.045, 2);
+      b.rbox(0.065, 0.05, 0.045, 0, 0.04, 0.25, '#1a1412', 0.02, 2);
       b.box(0.09, 0.02, 0.1, 0, -0.04, 0.16, '#3a2420');
       for (const s of [-1, 1]) {
         b.box(0.035, 0.035, 0.012, s * 0.055, 0.1, 0.122, '#1a1412');
@@ -631,7 +675,7 @@ export class Dog {
     for (const [ear, s] of [[this.earL, -1], [this.earR, 1]] as Array<[THREE.Group, number]>) {
       ear.position.set(s * 0.07, 0.16, -0.02);
       const b = new GeoBuilder();
-      b.box(0.06, 0.1, 0.03, 0, 0.05, 0, dark, 0, 0, s * -0.2);
+      b.rbox(0.065, 0.11, 0.03, 0, 0.05, 0, dark, 0.014, 2, 0, 0, s * -0.2);
       add(ear, b);
       this.head.add(ear);
     }
@@ -639,8 +683,8 @@ export class Dog {
     this.tail.position.set(0, 0.6, -0.3);
     {
       const b = new GeoBuilder();
-      b.box(0.06, 0.06, 0.18, 0, 0.06, -0.06, coat, -0.9);
-      b.box(0.06, 0.06, 0.12, 0, 0.16, -0.06, light, 0.3);
+      b.rbox(0.06, 0.06, 0.18, 0, 0.06, -0.06, coat, 0.028, 2, -0.9);
+      b.rbox(0.06, 0.06, 0.12, 0, 0.16, -0.06, light, 0.028, 2, 0.3);
       add(this.tail, b);
     }
     this.root.add(this.tail);
@@ -706,7 +750,7 @@ export const SURVIVOR_LOOKS: SurvivorLook[] = ['rider', 'auntie', 'student', 'gu
  * `wave` raises the near arm (the caller rotates the returned arm group).
  */
 export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Group; arm: THREE.Group; head: THREE.Group } {
-  const f = new Figure({ ...look, rightArm: true, extras: (look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch') }, mat);
+  const f = new Figure({ ...look, rightArm: true, extras: (look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch') }, mat, undefined, true);
   f.legL.rotation.x = -1.5;
   f.legR.rotation.x = -1.5;
   f.shinL.rotation.x = 1.45;

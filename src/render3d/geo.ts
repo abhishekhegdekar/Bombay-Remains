@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /**
  * Collects many simple shapes, each with a flat colour, into ONE geometry with vertex colours.
  * A whole street block then draws in a single call, which keeps phones fast.
  */
 export class GeoBuilder {
+  /** While true, rounded boxes are built as plain boxes (low-detail figures baked into the street). */
+  static lowDetail = false;
   private readonly parts: THREE.BufferGeometry[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -18,6 +21,16 @@ export class GeoBuilder {
 
   box(w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, rx = 0, ry = 0, rz = 0): void {
     this.add(new THREE.BoxGeometry(w, h, d), colour, x, y, z, rx, ry, rz);
+  }
+
+  /** A box with rounded edges, for bodies and faces. The radius is kept below the smallest side. */
+  rbox(w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, radius: number, segments = 1, rx = 0, ry = 0, rz = 0): void {
+    if (GeoBuilder.lowDetail) {
+      this.box(w, h, d, x, y, z, colour, rx, ry, rz);
+      return;
+    }
+    const r = Math.min(radius, Math.min(w, h, d) * 0.48);
+    this.add(new RoundedBoxGeometry(w, h, d, segments, r), colour, x, y, z, rx, ry, rz);
   }
 
   cylinder(r: number, h: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, segments = 8, rTop = r): void {

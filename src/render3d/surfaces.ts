@@ -94,7 +94,7 @@ export function setSurfacesOn(on: boolean): void {
 }
 
 /** Adds surface detail to a shader in an onBeforeCompile hook. `fixed` picks one surface for the whole material. */
-export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, fixed = -1, strength = 1): void {
+export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, fixed = -1, strength = 1, objectSpace = false): void {
   Object.assign(shader.uniforms, uniforms);
   shader.uniforms.uSurfFixed = { value: fixed };
   shader.uniforms.uSurfStrength = { value: strength };
@@ -103,12 +103,15 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
     .replace(
       '#include <project_vertex>',
       `#include <project_vertex>
-      vSurfPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-      vSurfN = normalize(mat3(modelMatrix) * objectNormal);
+      ${objectSpace
+        ? `vSurfPos = transformed;
+      vSurfN = normalize(objectNormal);`
+        : `vSurfPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vSurfN = normalize(mat3(modelMatrix) * objectNormal);`}
       vSurf = surf;`,
     );
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${GLSL}\nuniform float uSurfStrength;\nvec3 surfW; vec3 surfDet;`)
+    .replace('#include <common>', `#include <common>\n${GLSL}\nuniform float uSurfStrength;\nvec3 surfW; vec3 surfDet;${objectSpace ? '\nuniform mat3 normalMatrix;' : ''}`)
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
@@ -141,17 +144,17 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
     .replace(
       '#include <normal_fragment_maps>',
       `#include <normal_fragment_maps>
-      if (uSurfOn > 0.0) normal = normalize((viewMatrix * vec4(surfDet, 0.0)).xyz);`,
+      if (uSurfOn > 0.0) normal = normalize(${objectSpace ? 'normalMatrix * surfDet' : '(viewMatrix * vec4(surfDet, 0.0)).xyz'});`,
     );
 }
 
 /** Gives a material surface detail; keeps any onBeforeCompile it already has. */
-export function addSurfaces(mat: THREE.Material, fixed = -1, strength = 1): void {
+export function addSurfaces(mat: THREE.Material, fixed = -1, strength = 1, objectSpace = false): void {
   const prev = mat.onBeforeCompile.bind(mat);
   const prevKey = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (shader, renderer) => {
     prev(shader, renderer);
-    surfaceShader(shader, fixed, strength);
+    surfaceShader(shader, fixed, strength, objectSpace);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|surf${fixed}:${strength}`;
+  mat.customProgramCacheKey = () => `${prevKey()}|surf${fixed}:${strength}:${objectSpace}`;
 }
