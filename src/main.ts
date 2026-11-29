@@ -865,6 +865,7 @@ function boot(): void {
     state = 'menu';
     sfx.setEngine(false, 0);
     if (kind === 'opening' || kind === 'announce') sfx.setPiece('siren');
+    else if (kind === 'escape') sfx.setEngine(true, 0.4);
     else if (kind === 'gates') sfx.setPiece('gates');
     show(el('cine'));
   };
@@ -872,6 +873,7 @@ function boot(): void {
     if (!cineDone) return;
     const done = cineDone;
     cineDone = null;
+    sfx.setEngine(false, 0);
     cine?.dispose();
     el('cine').hidden = true;
     done();
@@ -1802,7 +1804,7 @@ function boot(): void {
       else sfx.fuel();
       foot3d?.popText(name, ev.lootX, ev.lootY, ev.loot === 'scrap' ? '#d4d8dc' : '#ffc21a');
       if (ev.loot !== 'scrap' && ev.loot !== 'med' && foot.exitOpen) {
-        flash({ apartment: 'Got them! Back to the stairs', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby' }[foot.level.layout], 1900);
+        flash({ apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby' }[foot.level.layout], 1900);
       }
     }
     if (ev.done && state === 'play') gameOver();
@@ -1927,7 +1929,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)) };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)) };
   const lightningEl = el('lightning');
   const render = (alpha: number, frameDt: number): void => {
     const running = state === 'play' && world.alive;

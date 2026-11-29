@@ -84,7 +84,8 @@ export interface Shelf {
   /**
    * 0 shelf, 1 counter, 2 pillar, 3 wall, 4 parked car, 5 fuel pump, 6 sandbags, 7 tent,
    * 8 furniture, 9 kiosk, 10 truck, 11 generator, 12 median, 13 bed, 14 TV unit, 15 kitchen counter,
-   * 16 shoe rack, 17 stair flight (walk-through, drawn only), 18 dining table.
+   * 16 shoe rack, 17 stair flight (walk-through, drawn only), 18 dining table, 19 parked scooters,
+   * 20 workbench, 21 Raj's SUV.
    */
   kind: number;
 }
@@ -116,7 +117,7 @@ export interface FootLevel {
   /** All crates, supplies included; the rest hold scrap and medkits. */
   crates: number;
   /** More zombies keep coming from the far end: one every `every` seconds, up to `cap` on their feet at once. */
-  waves?: { every: number; cap: number; pool: number };
+  waves?: { every: number; cap: number; pool: number; afterGoal?: boolean };
   /** The way out is at the far end (y = depth) instead of the entrance. */
   exitBack?: boolean;
   /** Where Raj starts, if not just inside the entrance. */
@@ -242,37 +243,39 @@ export class FootWorld {
     this.shelves.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, hw: Math.max(t, Math.abs(x1 - x0) / 2), hh: Math.max(t, Math.abs(y1 - y0) / 2), kind: 3 });
   }
 
-  /** Raj's building, ground floor: a lobby, flats with open doors on both sides, and the parking at the back. */
+  /**
+   * Raj's building, ground floor: the lobby with the watchman's cabin and the society office (the SUV keys
+   * are in its lock box), a shutter, then the stilt parking: pillars, bays of parked cars and scooters,
+   * Tanvi's workbench at the back and the SUV by the gate.
+   */
   private buildApartment(): void {
     const { width: W, depth: D } = this.level;
     const r = this.rng;
-    const c0 = W / 2 - 3;
-    const c1 = W / 2 + 3;
-    // Lobby: the watchman's desk and the lift shaft by the stairs.
-    this.shelves.push({ x: c0 - 1.6, y: 3.2, hw: 1.0, hh: 0.4, kind: 1 });
-    this.shelves.push({ x: c1 + 1.8, y: 2.6, hw: 1.1, hh: 1.1, kind: 2 });
-    // Flats: two on each side of the corridor, a doorway into each from the corridor.
-    for (const [x, edge] of [[c0, 0], [c1, W]] as Array<[number, number]>) {
-      for (const [y0, y1] of [[5, 12], [12, 19]] as Array<[number, number]>) {
-        const door = r.range(y0 + 1.2, y1 - 2.4);
-        this.wall(x, y0, x, door);
-        this.wall(x, door + 1.6, x, y1);
-        this.wall(Math.min(x, edge), y1, Math.max(x, edge), y1);
-        // A sofa or a cupboard inside.
-        const fx = (x + edge) / 2 + r.range(-1, 1);
-        this.shelves.push({ x: fx, y: y0 + 1.6 + r.range(0, 2.5), hw: 1.0, hh: 0.45, kind: 8 });
-      }
-      this.wall(Math.min(x, edge), 5, Math.max(x, edge), 5);
-    }
-    // Parking: rows of cars under the building, pillars between them.
-    for (const y of [23.5, 29.5]) {
-      for (let x = 2.4; x < W - 2; x += 3.6) {
-        if (Math.abs(x - W / 2) < 1.5) continue;
-        if (r.chance(0.75)) this.shelves.push({ x, y, hw: 0.85, hh: 2.0, kind: 4 });
+    // Lobby: watchman's cabin by the stairs, the dead lift on the right.
+    this.shelves.push({ x: 4, y: 3.2, hw: 1.2, hh: 0.5, kind: 1 });
+    this.shelves.push({ x: W - 3.2, y: 2.2, hw: 1.1, hh: 1.1, kind: 2 });
+    // Society office on the left: three walls and a door on its right side.
+    this.wall(0, 5.5, 7, 5.5);
+    this.wall(0, 10, 7, 10);
+    this.wall(7, 5.5, 7, 7);
+    this.wall(7, 8.6, 7, 10);
+    this.shelves.push({ x: 3, y: 8.6, hw: 1.1, hh: 0.4, kind: 1 });
+    this.shelves.push({ x: 0.6, y: 7.2, hw: 0.45, hh: 1.0, kind: 8 });
+    // The rolling shutter between the lobby and the parking, half up in the middle.
+    this.wall(0, 11, W / 2 - 3, 11);
+    this.wall(W / 2 + 3, 11, W, 11);
+    // Parking: pillars in a grid, cars in the bays along both sides, scooters by the pillars.
+    for (const x of [5.6, W - 5.6]) for (const y of [15, 21, 27]) this.shelves.push({ x, y, hw: 0.4, hh: 0.4, kind: 2 });
+    for (const x of [2.2, W - 2.2]) {
+      for (let y = 14.4; y < D - 6; y += 4.8) {
+        if (x > W / 2 && y > D - 11) continue; // Tanvi's bay stays empty.
+        if (r.chance(0.8)) this.shelves.push({ x, y, hw: 0.85, hh: 2.0, kind: 4 });
       }
     }
-    for (let x = 4.2; x < W - 2; x += 7.2) this.shelves.push({ x, y: 26.5, hw: 0.35, hh: 0.35, kind: 2 });
-    void D;
+    for (const y of [18, 24]) for (const x of [5.6, W - 5.6]) this.shelves.push({ x, y, hw: 0.35, hh: 1.1, kind: 19 });
+    // Tanvi's workbench against the back of her bay, and the SUV by the gate.
+    this.shelves.push({ x: W - 0.6, y: D - 7.5, hw: 0.5, hh: 1.4, kind: 20 });
+    this.shelves.push({ x: W / 2 + 4, y: D - 3.2, hw: 1.1, hh: 2.4, kind: 21 });
   }
 
   /**
@@ -440,7 +443,7 @@ export class FootWorld {
   /** Calls in the next zombie of a wave at the far end. */
   private spawnWave(dt: number): void {
     const w = this.level.waves;
-    if (!w) return;
+    if (!w || (w.afterGoal && !this.exitOpen)) return;
     this.waveT -= dt;
     if (this.waveT > 0) return;
     this.waveT = w.every;
