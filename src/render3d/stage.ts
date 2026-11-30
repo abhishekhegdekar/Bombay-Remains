@@ -5,7 +5,7 @@ import { car, playerVehicleGeo } from './props';
 import { addSurfaces, Surf } from './surfaces';
 import { abandonedCar } from './outbreak';
 import { Rng } from '../core/rng';
-import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, type Look } from './rig';
+import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, type Expression, type Look } from './rig';
 import type { SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import type { Mood, Shot } from '../systems/staging';
 
@@ -30,7 +30,6 @@ export interface StageCast {
 interface Actor {
   who: Speaker | 'crew';
   fig: Figure;
-  mouth: THREE.Mesh;
   x: number;
   z: number;
   face: number;
@@ -63,10 +62,8 @@ const MARK: Record<string, [number, number]> = {
 
 /** People met in the camp, dressed for their jobs. */
 const NAMED: Record<string, Look> = {
-  'Major Kavita': {
-    skin: '#a8724e', hair: '#1a1410', hairStyle: 'bun', top: '#556040', top2: '#3e4630', topStyle: 'uniform',
-    legs: '#4a5236', shoes: '#1c1c1e', height: 0.96, build: 0.95, extras: ['badge', 'watch'], longSleeves: true,
-  },
+  'Major Kavita': LOOKS.kavita,
+  'Dr Meera': LOOKS.meera,
   'Havaldar More': {
     skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'short', top: '#5f6a48', top2: '#3e4630', topStyle: 'uniform',
     legs: '#4a5236', shoes: '#1c1c1e', build: 1.05, extras: ['moustache', 'toolbelt'], longSleeves: false,
@@ -93,6 +90,25 @@ const NAMED: Record<string, Look> = {
   },
 };
 
+/**
+ * The face each person pulls for a line: the speaker shows the mood fully; listeners soften it,
+ * and Lara is frightened rather than grim when things are tense.
+ */
+export function faceFor(who: Speaker | 'crew', speaker: Speaker, mood: Mood): Expression {
+  const speaking = who === speaker;
+  switch (mood) {
+    case 'warm':
+      return 'warm';
+    case 'sad':
+      return speaking || who !== 'crew' ? 'sad' : 'neutral';
+    case 'tense':
+      if (who === 'lara') return 'afraid';
+      return speaking ? 'tense' : who === 'crew' ? 'neutral' : 'tense';
+    default:
+      return 'neutral';
+  }
+}
+
 function lookFor(name: string): Look {
   if (NAMED[name]) return NAMED[name]!;
   let h = 0;
@@ -110,7 +126,6 @@ export class StoryStage {
   private moteBase: Float32Array | null = null;
   /** Fire barrels: a flickering light each. */
   private fires: THREE.PointLight[] = [];
-  private readonly mouthMat = new THREE.MeshBasicMaterial({ color: '#3a1e18' });
   private readonly glowLed = new THREE.MeshBasicMaterial({ color: '#ff5a3a' });
   private actors: Actor[] = [];
   /** Raj's handheld radio: up at his face while Major Kavita (or an alert) is talking. */
@@ -198,13 +213,9 @@ export class StoryStage {
     // The people.
     const add = (who: Speaker | 'crew', look: Look, mark: [number, number]): void => {
       const fig = new Figure({ ...look, rightArm: true }, this.mat);
-      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 0.02), this.mouthMat);
-      mouth.position.set(0, 0.085, 0.142);
-      mouth.scale.y = 0.2;
-      fig.head.add(mouth);
       fig.root.position.set(mark[0], 0, mark[1]);
       this.scene.add(fig.root);
-      this.actors.push({ who, fig, mouth, x: mark[0], z: mark[1], face: 0, phase: Math.random() * 6 });
+      this.actors.push({ who, fig, x: mark[0], z: mark[1], face: 0, phase: Math.random() * 6 });
     };
     add('raj', LOOKS.raj, MARK.raj!);
     {
@@ -539,6 +550,7 @@ export class StoryStage {
     this.speaker = who;
     this.mood = mood;
     this.lineT = 0;
+    for (const a of this.actors) a.fig.setExpression(faceFor(a.who, who, mood));
     if (who === 'sheru') this.dogBark = 0.6;
     // Eye height from the figure itself: hips, torso and neck, scaled by the figure's height.
     const head = (a: Actor): THREE.Vector3 => new THREE.Vector3(a.x, 1.72 * (a.fig.look.height ?? 1), a.z);
@@ -669,8 +681,18 @@ export class StoryStage {
       f.root.rotation.y = cur + d * Math.min(1, dt * 5);
       f.pose({ phase: a.phase, stride: 0, time: t + a.phase, slump: this.mood === 'sad' ? 0.6 : 0 });
       const speaking = a.who === this.speaker;
+      // Listeners' eyes go to whoever is talking; the speaker's wander as they think.
+      const sp = speaking ? null : this.actor(this.speaker);
+      if (sp) {
+        let rel = Math.atan2(sp.x - a.x, sp.z - a.z) - f.root.rotation.y;
+        while (rel > Math.PI) rel -= Math.PI * 2;
+        while (rel < -Math.PI) rel += Math.PI * 2;
+        f.gaze = Math.max(-1, Math.min(1, -Math.sin(rel) * 2.2));
+      } else {
+        f.gaze = Number.NaN;
+      }
       if (speaking && talking) {
-        a.mouth.scale.y = 0.3 + Math.abs(Math.sin(t * 15 + Math.sin(t * 6))) * 0.9;
+        f.talk = 0.15 + Math.abs(Math.sin(t * 15 + Math.sin(t * 6))) * 0.55;
         f.head.rotation.x += Math.sin(t * 7) * 0.04;
         // A hand comes up as they talk; higher when it is tense, open when warm.
         const g = Math.min(1, this.lineT * 3) * (tense ? 1 : 0.6);
@@ -679,7 +701,7 @@ export class StoryStage {
         f.foreR.rotation.x = -0.9 * g;
         if (this.mood === 'warm') f.armL.rotation.x = -0.35 * g;
       } else {
-        a.mouth.scale.y = 0.2;
+        f.talk = 0;
       }
       // Raj holds the radio up by his face, leaning in to hear it.
       if (this.radioUp && a.who === 'raj') {
@@ -733,7 +755,7 @@ export class StoryStage {
       const m = o as THREE.Mesh;
       if (m.isMesh || (o as THREE.Points).isPoints) m.geometry.dispose();
       if (o === this.motes) (m.material as THREE.Material).dispose();
-      else if (m.isMesh && m.material instanceof THREE.MeshBasicMaterial && m.material !== this.glowMat && m.material !== this.mouthMat) m.material.dispose();
+      else if (m.isMesh && m.material instanceof THREE.MeshBasicMaterial && m.material !== this.glowMat) m.material.dispose();
     });
     this.motes = null;
     this.moteBase = null;

@@ -22,12 +22,24 @@ function face(skin: string, extra: string, eyes = true): string {
 const body = (colour: string, collar = ''): string =>
   `<path d="M14 100q4-24 36-24t36 24z" fill="${colour}"/>${collar}`;
 
+/** Major Kavita: maroon beret with its badge, olive uniform with rank; a radio headset when on the air. */
+function portraitKavita(radio = true): string {
+  return body('#556040', '<rect x="40" y="80" width="20" height="5" fill="#3e4630"/><rect x="18" y="86" width="12" height="4" fill="#d8b040"/><rect x="70" y="86" width="12" height="4" fill="#d8b040"/>') + face('#a8724e', `
+    <path d="M27 50q-1-20 23-22t23 22q-4-12-23-13q-19 1-23 13z" fill="${HAIR}"/>
+    <path d="M22 40q4-20 30-20t26 14q-2 6-12 6H24z" fill="#7a1f2b"/><rect x="24" y="36" width="50" height="6" rx="3" fill="#4a1a22"/>
+    <rect x="34" y="27" width="7" height="8" rx="1" fill="#d8b040"/>
+    <path d="M42 48l4 1M58 49l4-1" stroke="${HAIR}" stroke-width="1.6" stroke-linecap="round"/>
+    ${radio ? '<path d="M74 52q6 10-6 18" stroke="#2a2a2e" stroke-width="3" fill="none"/><circle cx="66" cy="70" r="3" fill="#2a2a2e"/>' : ''}
+    <path d="M43 68h14" stroke="#7a4436" stroke-width="2.4" stroke-linecap="round"/>`);
+}
+
 /** Portrait SVG for a speaker; survivors pick an outfit from their name. */
 export function portrait(who: Speaker, name = ''): string {
   let art = '';
   switch (who) {
     case 'raj':
-      art = body('#b59a62', '<path d="M40 77l10 10 10-10" fill="#8f7848"/>') + face(SKIN, `
+      // Blue checked shirt and the satchel strap, as in the 3D scenes.
+      art = body('#2f5f9a', '<path d="M30 84h40M26 92h48M42 78v22M58 78v22" stroke="#24497a" stroke-width="2.5"/><path d="M40 77l10 10 10-10" fill="#24497a"/><path d="M30 80l34 20" stroke="#5a3e26" stroke-width="5"/>') + face(SKIN, `
         <path d="M27 46q0-26 23-26t23 26q-4-14-23-14t-23 14z" fill="${HAIR}"/>
         <path d="M40 64q10-5 20 0q-3 4-10 3q-7 1-10-3z" fill="${HAIR}"/>
         <path d="M44 70q6 3 12 0" stroke="#6a3a2a" stroke-width="2" fill="none" stroke-linecap="round"/>`);
@@ -48,11 +60,7 @@ export function portrait(who: Speaker, name = ''): string {
         <path d="M44 67q6 5 12 0" stroke="#8a3a3a" stroke-width="2.4" fill="none" stroke-linecap="round"/>`);
       break;
     case 'kavita':
-      art = body('#5f6a48', '<rect x="40" y="80" width="20" height="5" fill="#3f4a30"/><circle cx="66" cy="86" r="3" fill="#d9a520"/>') + face(SKIN, `
-        <path d="M26 44q0-22 24-22t24 22z" fill="#4f5a3a"/><rect x="24" y="40" width="52" height="7" rx="3" fill="#3f4a30"/>
-        <circle cx="64" cy="33" r="3.5" fill="#d9a520"/>
-        <path d="M74 52q6 10-6 18" stroke="#2a2a2e" stroke-width="3" fill="none"/><circle cx="66" cy="70" r="3" fill="#2a2a2e"/>
-        <path d="M43 68h14" stroke="#6a3a2a" stroke-width="2.4" stroke-linecap="round"/>`);
+      art = portraitKavita();
       break;
     case 'sheru':
       art = `
@@ -78,9 +86,12 @@ export function portrait(who: Speaker, name = ''): string {
       break;
     default: {
       const n = name.toLowerCase();
-      if (n.includes('dr')) {
-        art = body('#f2efe6', '<path d="M38 78q-4 14 6 16M62 78q4 14-6 16" stroke="#3d3f44" stroke-width="2.5" fill="none"/><circle cx="50" cy="94" r="3" fill="#9aa2aa"/>') + face(SKIN_LIGHT, `
-          <path d="M26 54q-2-32 24-32t24 32q-2-18-24-20q-22 2-24 20z" fill="#3a2a22"/>
+      if (n.includes('kavita')) {
+        art = portraitKavita(false);
+      } else if (n.includes('dr')) {
+        art = body('#f2efe6', '<path d="M42 77l8 12 8-12z" fill="#4f86a6"/><path d="M38 78q-4 14 6 16M62 78q4 14-6 16" stroke="#3d3f44" stroke-width="2.5" fill="none"/><circle cx="50" cy="94" r="3" fill="#9aa2aa"/>') + face(SKIN_LIGHT, `
+          <circle cx="50" cy="19" r="8" fill="${HAIR}"/>
+          <path d="M26 54q-2-32 24-32t24 32q-2-18-24-20q-22 2-24 20z" fill="${HAIR}"/>
           <rect x="35" y="47" width="12" height="9" rx="3" fill="none" stroke="#2a2a2e" stroke-width="2"/><rect x="53" y="47" width="12" height="9" rx="3" fill="none" stroke="#2a2a2e" stroke-width="2"/>
           <path d="M44 68q6 3 12 0" stroke="#8a3a3a" stroke-width="2" fill="none"/>`);
       } else if (n.includes('sergeant')) {

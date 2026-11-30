@@ -8,11 +8,13 @@ import { addSurfaces, Surf } from './surfaces';
  * Every part is one merged mesh with vertex colours; a figure is about 12 draw calls.
  */
 
-export type HairStyle = 'short' | 'side' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police';
+export type HairStyle = 'short' | 'side' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police' | 'beret';
 export type TopStyle = 'shirt' | 'checked' | 'overalls' | 'tshirt' | 'sari' | 'vest' | 'jacket' | 'uniform' | 'office' | 'kurta' | 'school';
 export type Extra =
   | 'satchel' | 'backpack' | 'toolbelt' | 'moustache' | 'beard' | 'torch' | 'tie' | 'glasses' | 'dupatta' | 'bindi'
-  | 'badge' | 'torn' | 'oneShoe' | 'cross' | 'stripe' | 'reflective' | 'armband' | 'stubble' | 'watch';
+  | 'badge' | 'torn' | 'oneShoe' | 'cross' | 'stripe' | 'reflective' | 'armband' | 'stubble' | 'watch'
+  // Signature details of the main characters.
+  | 'lashes' | 'pencil' | 'fringe' | 'stethoscope' | 'labcoat' | 'pips' | 'holster';
 
 export interface Look {
   skin: string;
@@ -41,6 +43,84 @@ export interface Look {
   wear?: number;
   /** Helmet shell colour for riders (hairStyle 'helmet'); adds a visor. */
   helmet?: string;
+  /** Iris colour (dark brown by default). */
+  iris?: string;
+  /** Lip colour (a darker shade of the skin by default). */
+  lips?: string;
+}
+
+/**
+ * Faces that full-detail figures can pull. Each is a mix of five shapes: worried
+ * brows (inner ends up), knitted brows (inner ends down), a smile, a frown and an open mouth.
+ */
+export type Expression = 'neutral' | 'warm' | 'sad' | 'tense' | 'afraid' | 'angry';
+/** Shape weights per expression: [browUp, browKnit, smile, frown, open]. */
+export const EXPRESSIONS: Record<Expression, readonly [number, number, number, number, number]> = {
+  neutral: [0, 0, 0.1, 0, 0],
+  warm: [0.25, 0, 0.9, 0, 0.05],
+  sad: [0.9, 0, 0, 0.75, 0],
+  tense: [0.15, 0.75, 0, 0.35, 0],
+  afraid: [1, 0, 0, 0.4, 0.45],
+  angry: [0, 1, 0, 0.6, 0.15],
+};
+/** Morph targets on the face mesh: the five shapes above, then the eyes looking right. */
+const SHAPE_GAZE = 5;
+
+interface FaceParams { bu: number; bk: number; sm: number; fr: number; op: number; gx: number }
+
+/**
+ * The parts of a face that move: irises and pupils, brows, lips and mouth corners. Built with the
+ * same boxes for every parameter set, so each set is one morph target of the same mesh.
+ */
+function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
+  const b = new GeoBuilder();
+  const skin = L.skin;
+  const iris = L.iris ?? '#3a2416';
+  for (const s of [-1, 1]) {
+    const ex = s * 0.065 + f.gx * 0.011;
+    b.box(0.034, 0.036, 0.012, ex, 0.21, 0.139, iris);
+    b.box(0.017, 0.019, 0.012, ex, 0.21, 0.141, '#0c0806');
+    b.box(0.01, 0.01, 0.004, ex + 0.008, 0.219, 0.148, '#ffffff');
+    // Brows: worry lifts the inner ends, a frown of concentration pulls them down and in.
+    const rz = -s * 0.38 * f.bu + s * 0.34 * f.bk;
+    b.box(0.075, 0.019, 0.02, s * (0.065 - 0.006 * f.bk), 0.25 + 0.01 * f.bu - 0.008 * f.bk, 0.137, shadeHex(L.hair, 0.9), 0, 0, rz);
+  }
+  const lip = L.lips ?? shadeHex(skin, 0.62);
+  const smileUp = 0.018 * f.sm - 0.014 * f.fr;
+  // The inside of the mouth and the teeth show as the lips part.
+  b.box(0.066, 0.006 + 0.042 * f.op, 0.008, 0, 0.083 - 0.015 * f.op, 0.134, '#3a1a16');
+  b.box(0.05, 0.012, 0.006, 0, 0.087 - 0.003 * f.op, 0.1355, '#ece6da');
+  b.box(0.08 + 0.012 * f.sm, 0.016, 0.012, 0, 0.088 + 0.002 * f.op + 0.003 * f.sm, 0.137, lip);
+  b.box(0.066 + 0.01 * f.sm, 0.016, 0.012, 0, 0.074 - 0.03 * f.op + 0.004 * f.sm, 0.137, shadeHex(lip, 1.22));
+  for (const s of [-1, 1]) {
+    b.box(0.02, 0.013, 0.012, s * (0.045 + 0.006 * f.sm), 0.081 + smileUp - 0.008 * f.op, 0.1372, lip, 0, 0, s * (0.85 * f.sm - 0.6 * f.fr));
+    // Cheeks lift with a smile.
+    b.box(0.05, 0.035, 0.01, s * 0.085, 0.14 + 0.012 * f.sm, 0.136, shadeHex(skin, 1.06));
+  }
+  return b;
+}
+
+/** One mesh for the moving face: the neutral face plus a morph target per shape. */
+function faceMesh(L: Look, mat: THREE.Material): THREE.Mesh {
+  const zero: FaceParams = { bu: 0, bk: 0, sm: 0, fr: 0, op: 0, gx: 0 };
+  const geo = faceGeometry(L, zero).build();
+  const base = geo.getAttribute('position') as THREE.BufferAttribute;
+  const shapes: Array<Partial<FaceParams>> = [{ bu: 1 }, { bk: 1 }, { sm: 1 }, { fr: 1 }, { op: 1 }, { gx: 1 }];
+  const targets = shapes.map((sh) => {
+    const g = faceGeometry(L, { ...zero, ...sh }).build();
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    const d = new Float32Array(p.count * 3);
+    for (let i = 0; i < d.length; i++) d[i] = (p.array[i] as number) - (base.array[i] as number);
+    g.dispose();
+    return new THREE.Float32BufferAttribute(d, 3);
+  });
+  geo.morphAttributes.position = targets;
+  geo.morphTargetsRelative = true;
+  // Keep the face from being culled while a shape pushes parts past the neutral bounds.
+  geo.boundingSphere!.radius += 0.05;
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = false;
+  return m;
 }
 
 /** Mixes a colour toward road dust. */
@@ -123,6 +203,15 @@ export class Figure {
   /** Eyelids, shown for a blink. */
   private lids: THREE.Mesh | null = null;
   private readonly blinkAt = Math.random() * 4;
+  /** The moving face (full-detail people only): brows, mouth and eyes as morph targets. */
+  face: THREE.Mesh | null = null;
+  /** Shape weights the face is easing towards: browUp, browKnit, smile, frown, open. */
+  private readonly faceWant = [0, 0, 0.1, 0, 0];
+  /** 0..1 extra mouth opening from speech, set each frame by whoever animates the talking. */
+  talk = 0;
+  /** -1..1: where the eyes look, left to right. NaN lets them wander a little on their own. */
+  gaze = Number.NaN;
+  private exprName: Expression = 'neutral';
 
   /**
    * `low` builds plain boxes with the flat material: for figures baked into the street, riders and
@@ -133,13 +222,40 @@ export class Figure {
     const wasLow = GeoBuilder.lowDetail;
     GeoBuilder.lowDetail = low;
     try {
-      this.build(look, mat, glowMat);
+      this.build(look, mat, glowMat, low);
     } finally {
       GeoBuilder.lowDetail = wasLow;
     }
   }
 
-  private build(look: Look, mat: THREE.Material, glowMat?: THREE.Material): void {
+  /** Sets the face this figure pulls; it eases into it over a few frames unless `now`. */
+  setExpression(e: Expression, now = false): void {
+    this.exprName = e;
+    const w = EXPRESSIONS[e];
+    for (let i = 0; i < 5; i++) this.faceWant[i] = w[i]!;
+    const inf = this.face?.morphTargetInfluences;
+    if (now && inf) for (let i = 0; i < 5; i++) inf[i] = w[i]!;
+  }
+
+  get expression(): Expression {
+    return this.exprName;
+  }
+
+  /** Eases the face towards its expression; called from pose(). */
+  private stepFace(time: number): void {
+    const inf = this.face?.morphTargetInfluences;
+    if (!inf) return;
+    for (let i = 0; i < 5; i++) {
+      const want = i === 4 ? Math.min(1, this.faceWant[i]! + this.talk) : this.faceWant[i]!;
+      // Speech moves the mouth fast; the rest of the face settles more slowly.
+      inf[i]! += (want - inf[i]!) * (i === 4 ? 0.6 : 0.12);
+    }
+    // Eyes hold still, then flick to a new spot every second or two.
+    const g = Number.isNaN(this.gaze) ? Math.round(Math.sin(Math.floor((time + this.blinkAt) * 0.7) * 12.9898) * 2) / 3 : this.gaze;
+    inf[SHAPE_GAZE]! += (g - inf[SHAPE_GAZE]!) * 0.5;
+  }
+
+  private build(look: Look, mat: THREE.Material, glowMat: THREE.Material | undefined, low: boolean): void {
     const L = look;
     const ex = new Set(L.extras ?? []);
     const bw = L.build ?? 1;
@@ -203,7 +319,7 @@ export class Figure {
       // Shoulders slightly wider than the waist, rounded over the top.
       b.rbox(w + 0.06, 0.16, 0.31, 0, 0.58, 0, shadeHex(top, 0.96), 0.075, 2);
       // Belt line.
-      if (!sari) b.box(w + 0.02, 0.06, 0.31, 0, 0.03, 0, overalls ? shadeHex(top, 0.7) : '#2a2420');
+      if (!sari && !ex.has('labcoat')) b.box(w + 0.02, 0.06, 0.31, 0, 0.03, 0, overalls ? shadeHex(top, 0.7) : '#2a2420');
       switch (L.topStyle) {
         case 'checked':
           for (let i = -1; i <= 1; i++) b.box(w + 0.01, 0.035, 0.31, 0, 0.18 + (i + 1) * 0.18, 0, trim);
@@ -272,6 +388,38 @@ export class Figure {
         b.box(0.08, 0.06, 0.025, 0, 0.58, 0.16, L.top2 ?? '#8a2a2a');
       }
       if (ex.has('badge')) b.box(0.07, 0.08, 0.02, -0.13 * bw, 0.46, 0.16, '#d8b040');
+      if (ex.has('labcoat')) {
+        // A doctor's coat: scrubs show in the open V, lapels, and tails down to the knee.
+        const coat = '#f6f5f0';
+        b.box(0.14, 0.22, 0.012, 0, 0.5, 0.157, L.top2 ?? '#5a8aa8');
+        for (const s of [-1, 1]) {
+          b.box(0.07, 0.3, 0.016, s * 0.085, 0.5, 0.16, shadeHex(coat, 0.9), 0, 0, s * -0.32);
+          b.box(w * 0.48, 0.5, 0.02, s * w * 0.27, -0.2, 0.165, coat);
+          b.box(0.03, 0.5, 0.31, s * (w / 2 + 0.01), -0.2, 0, coat);
+          b.box(0.1, 0.09, 0.012, s * 0.13 * bw, -0.05, 0.177, shadeHex(coat, 0.86));
+        }
+        b.box(w + 0.02, 0.5, 0.02, 0, -0.2, -0.165, coat);
+        b.box(0.012, 0.6, 0.01, 0, -0.15, 0.177, shadeHex(coat, 0.75));
+      }
+      if (ex.has('stethoscope')) {
+        // Tubing over the neck, hanging down both sides of the chest to the chest piece.
+        const tube = '#25292f';
+        for (const s of [-1, 1]) {
+          b.box(0.022, 0.024, 0.2, s * 0.12, 0.667, 0, tube);
+          b.box(0.022, 0.26, 0.022, s * 0.1, 0.5, 0.168, tube, 0, 0, s * 0.18);
+        }
+        b.box(0.022, 0.1, 0.022, 0.07, 0.33, 0.17, tube);
+        b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 10), '#c0c8d0', 0.07, 0.27, 0.175, Math.PI / 2);
+      }
+      if (ex.has('pips')) {
+        // Rank on the shoulder straps: a major's crest, and a name tape.
+        for (const s of [-1, 1]) b.box(0.06, 0.02, 0.06, s * 0.2 * bw, 0.665, 0.02, '#d8b040');
+        b.box(0.14, 0.035, 0.012, 0.12 * bw, 0.52, 0.157, '#2a2e22');
+      }
+      if (ex.has('holster')) {
+        b.box(0.08, 0.16, 0.08, 0.28 * bw, -0.04, 0.02, '#2a2620');
+        b.box(0.05, 0.06, 0.06, 0.28 * bw, 0.06, 0.02, '#16181c');
+      }
       if (ex.has('cross')) {
         b.box(0.12, 0.035, 0.015, -0.12 * bw, 0.48, 0.156, '#c8281f');
         b.box(0.035, 0.12, 0.015, -0.12 * bw, 0.48, 0.156, '#c8281f');
@@ -408,20 +556,31 @@ export class Figure {
       b.rbox(0.26, 0.3, 0.27, 0, 0.18, 0, skin, 0.085, 3);
       // Jaw a touch narrower, ears, nose.
       b.rbox(0.22, 0.08, 0.24, 0, 0.05, 0.01, shadeHex(skin, 0.96), 0.035, 2);
-      for (const s of [-1, 1]) b.box(0.04, 0.08, 0.06, s * 0.14, 0.18, -0.01, shadeHex(skin, 0.9));
+      for (const s of [-1, 1]) {
+        b.box(0.04, 0.08, 0.06, s * 0.14, 0.18, -0.01, shadeHex(skin, 0.9));
+        if (!low) b.box(0.012, 0.045, 0.03, s * 0.161, 0.18, 0.0, shadeHex(skin, 0.7));
+      }
       b.rbox(0.05, 0.08, 0.05, 0, 0.15, 0.15, shadeHex(skin, 0.92), 0.02, 1);
       if (!L.eyes) {
         for (const s of [-1, 1]) {
           b.box(0.06, 0.04, 0.012, s * 0.065, 0.21, 0.136, '#f2ede4');
-          b.box(0.03, 0.035, 0.014, s * 0.065, 0.21, 0.139, '#1e140e');
-          // A catch-light in each eye.
-          b.box(0.01, 0.01, 0.004, s * 0.065 + 0.008, 0.218, 0.147, '#ffffff');
-          b.box(0.075, 0.018, 0.02, s * 0.065, 0.25, 0.137, shadeHex(L.hair, 0.9));
+          if (low) {
+            b.box(0.03, 0.035, 0.014, s * 0.065, 0.21, 0.139, '#1e140e');
+            b.box(0.075, 0.018, 0.02, s * 0.065, 0.25, 0.137, shadeHex(L.hair, 0.9));
+          } else {
+            // A soft shadow under the brow and a nostril each side.
+            b.box(0.07, 0.012, 0.01, s * 0.065, 0.233, 0.135, shadeHex(skin, 0.84));
+            b.box(0.016, 0.012, 0.01, s * 0.014, 0.117, 0.172, shadeHex(skin, 0.55));
+          }
+          if (ex.has('lashes')) b.box(0.07, 0.011, 0.014, s * 0.066, 0.229, 0.141, '#140e0c', 0, 0, s * -0.12);
         }
-        // Lips, cheeks and the line of the nose.
-        b.box(0.08, 0.018, 0.012, 0, 0.085, 0.136, shadeHex(skin, 0.62));
-        b.box(0.06, 0.012, 0.01, 0, 0.07, 0.137, shadeHex(skin, 0.78));
-        for (const s of [-1, 1]) b.box(0.05, 0.035, 0.01, s * 0.085, 0.14, 0.136, shadeHex(skin, 1.06));
+        if (low) {
+          // Lips and cheeks; full-detail people carry these on their moving face instead.
+          b.box(0.08, 0.018, 0.012, 0, 0.085, 0.136, shadeHex(skin, 0.62));
+          b.box(0.06, 0.012, 0.01, 0, 0.07, 0.137, shadeHex(skin, 0.78));
+          for (const s of [-1, 1]) b.box(0.05, 0.035, 0.01, s * 0.085, 0.14, 0.136, shadeHex(skin, 1.06));
+        }
+        // The line of the nose.
         b.box(0.03, 0.012, 0.012, 0, 0.115, 0.176, shadeHex(skin, 0.75));
         if (wear > 0.45) b.box(0.06, 0.04, 0.01, -0.08, 0.16, 0.137, dusty(skin, 0.45));
         if (wear > 0.7) b.box(0.012, 0.05, 0.008, 0.09, 0.25, 0.138, '#9a3a2e');
@@ -448,10 +607,24 @@ export class Figure {
       }
       if (ex.has('bindi')) b.box(0.02, 0.02, 0.01, 0, 0.27, 0.137, '#c8281f');
       if (ex.has('glasses')) {
-        for (const s of [-1, 1]) b.box(0.08, 0.06, 0.012, s * 0.065, 0.21, 0.145, '#1c1c1e');
-        b.box(0.05, 0.015, 0.012, 0, 0.22, 0.145, '#1c1c1e');
+        if (low) {
+          for (const s of [-1, 1]) b.box(0.08, 0.06, 0.012, s * 0.065, 0.21, 0.145, '#1c1c1e');
+        } else {
+          // Thin rims, so the eyes show through.
+          for (const s of [-1, 1]) {
+            for (const dy of [-1, 1]) b.box(0.082, 0.012, 0.012, s * 0.065, 0.21 + dy * 0.026, 0.152, '#1c1c1e');
+            for (const dx of [-1, 1]) b.box(0.012, 0.064, 0.012, s * 0.065 + dx * 0.035, 0.21, 0.152, '#1c1c1e');
+            b.box(0.012, 0.012, 0.15, s * 0.135, 0.226, 0.08, '#1c1c1e');
+          }
+        }
+        b.box(0.05, 0.015, 0.012, 0, 0.22, 0.152, '#1c1c1e');
       }
       const hair = L.hair;
+      if (ex.has('fringe')) {
+        // A child's fringe, cut straight across the forehead.
+        b.box(0.24, 0.07, 0.04, 0, 0.32, 0.13, hair, 0.25);
+        for (const x of [-0.08, 0, 0.08]) b.box(0.07, 0.035, 0.03, x, 0.29, 0.145, shadeHex(hair, 1.15), 0.3, 0, x * 2);
+      }
       switch (L.hairStyle) {
         case 'side':
           // Parted on the left, swept over, with a bit of height at the front.
@@ -480,6 +653,12 @@ export class Figure {
           for (const s of [-1, 1]) b.box(0.03, 0.16, 0.18, s * 0.14, 0.25, -0.03, hair);
           b.blob(0.09, 0, 0.36, -0.17, hair);
           b.box(0.16, 0.04, 0.02, 0, 0.32, 0.135, hair, 0.5);
+          if (ex.has('pencil')) {
+            // A pencil pushed through the bun: Tanvi keeps one there for marking up wiring.
+            b.add(new THREE.CylinderGeometry(0.012, 0.012, 0.26, 6), '#e8b830', 0.02, 0.38, -0.17, 0.2, 0, 1.2);
+            b.add(new THREE.CylinderGeometry(0.004, 0.012, 0.03, 6), '#e8d0a0', -0.115, 0.43, -0.15, 0.2, 0, 1.2);
+            b.add(new THREE.CylinderGeometry(0.013, 0.013, 0.02, 6), '#d86a7a', 0.14, 0.34, -0.18, 0.2, 0, 1.2);
+          }
           break;
         case 'ponytail':
           b.rbox(0.285, 0.1, 0.295, 0, 0.35, -0.01, hair, 0.045, 2);
@@ -511,6 +690,18 @@ export class Figure {
             b.box(0.34, 0.025, 0.36, 0, 0.31, 0.01, '#e0b020');
           }
           break;
+        case 'beret':
+          // Hair pulled back into a low bun under a maroon beret, pulled down to the right.
+          b.box(0.28, 0.2, 0.07, 0, 0.24, -0.125, hair);
+          for (const s of [-1, 1]) b.box(0.03, 0.12, 0.17, s * 0.14, 0.26, -0.03, hair);
+          b.blob(0.075, 0, 0.17, -0.18, hair);
+          b.rbox(0.3, 0.05, 0.3, 0, 0.33, 0, '#4a1a22', 0.02, 1);
+          b.rbox(0.33, 0.07, 0.33, 0.03, 0.375, -0.01, '#7a1f2b', 0.03, 2, 0, 0, -0.2);
+          b.rbox(0.18, 0.05, 0.16, 0.1, 0.4, -0.02, '#6a1a24', 0.02, 1, 0, 0, -0.35);
+          // The cap badge over the left eye.
+          b.box(0.05, 0.06, 0.012, -0.08, 0.36, 0.158, '#d8b040');
+          b.box(0.026, 0.03, 0.006, -0.08, 0.365, 0.166, '#f2e2a0');
+          break;
         case 'police':
           b.box(0.3, 0.1, 0.31, 0, 0.37, 0, '#2a3450');
           b.box(0.26, 0.025, 0.12, 0, 0.32, 0.19, '#1a1e2a');
@@ -527,6 +718,12 @@ export class Figure {
         this.lids = this.meshes[this.meshes.length - 1]!;
         this.lids.visible = false;
         this.lids.castShadow = false;
+        if (!low) {
+          this.face = faceMesh(L, mat);
+          this.head.add(this.face);
+          this.meshes.push(this.face);
+          this.setExpression('neutral', true);
+        }
       }
       if (L.eyes && glowMat) {
         const g = new GeoBuilder();
@@ -574,6 +771,7 @@ export class Figure {
     this.foreR.rotation.x = bend(this.armR);
     // Blink every few seconds.
     if (this.lids) this.lids.visible = (p.time + this.blinkAt) % 3.7 < 0.12;
+    this.stepFace(p.time);
   }
 
   /**
@@ -716,14 +914,29 @@ export const LOOKS = {
   raj: {
     skin: '#b57d58', hair: '#1e1712', hairStyle: 'side', top: '#2f5f9a', top2: '#24497a', topStyle: 'checked',
     legs: '#2c3a5a', shoes: '#3a2a1e', extras: ['moustache', 'satchel', 'torch', 'watch'], rightArm: false, longSleeves: false,
+    iris: '#2e1c10',
   },
   tanvi: {
     skin: '#c48c66', hair: '#1a1210', hairStyle: 'bun', top: '#3d5a6e', top2: '#e0602a', topStyle: 'overalls',
-    legs: '#3d5a6e', shoes: '#2a2420', height: 0.95, build: 0.92, extras: ['toolbelt', 'bindi'],
+    legs: '#3d5a6e', shoes: '#2a2420', height: 0.95, build: 0.92, extras: ['toolbelt', 'bindi', 'lashes', 'pencil'],
+    iris: '#4a2e18', lips: '#8a4a40',
   },
   lara: {
     skin: '#c99272', hair: '#1e1712', hairStyle: 'ponytail', top: '#f2c230', top2: '#c8281f', topStyle: 'tshirt',
-    legs: '#4a6a9a', shoes: '#e8e4da', height: 0.66, build: 0.9, headScale: 1.28, extras: ['backpack'],
+    legs: '#4a6a9a', shoes: '#e8e4da', height: 0.66, build: 0.9, headScale: 1.28, extras: ['backpack', 'fringe', 'lashes'],
+    iris: '#3a2412', lips: '#a8605a',
+  },
+  /** Major Kavita, who runs the Nashik camp: olive uniform, maroon beret, rank on her shoulders. */
+  kavita: {
+    skin: '#a8724e', hair: '#1a1410', hairStyle: 'beret', top: '#556040', top2: '#3e4630', topStyle: 'uniform',
+    legs: '#4a5236', shoes: '#1c1c1e', height: 0.96, build: 0.95, extras: ['badge', 'watch', 'pips', 'holster', 'lashes'],
+    longSleeves: true, iris: '#2a1a10', lips: '#7a4436',
+  },
+  /** Dr Meera: white coat over blue scrubs, glasses, a stethoscope round her neck. */
+  meera: {
+    skin: '#b98260', hair: '#1a1210', hairStyle: 'bun', top: '#f4f2ee', top2: '#4f86a6', topStyle: 'office',
+    legs: '#3f6f8c', shoes: '#e8e4da', height: 0.95, build: 0.9, extras: ['glasses', 'labcoat', 'stethoscope', 'lashes', 'watch'],
+    longSleeves: true, iris: '#3a2414', lips: '#8a4a42',
   },
   rider: {
     skin: '#a87452', hair: '#1a1410', hairStyle: 'cap', top: '#e0602a', top2: '#2a2a2e', topStyle: 'jacket',
@@ -890,6 +1103,22 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
 }
 
 /** Bakes a posed figure into a static builder (for road obstacles), at (x, z) turned by ry. */
+/** A copy of a morphing face with its current shape weights applied and the targets dropped. */
+export function frozenFace(m: THREE.Mesh): THREE.BufferGeometry {
+  const g = m.geometry.clone();
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const targets = g.morphAttributes.position ?? [];
+  const inf = m.morphTargetInfluences ?? [];
+  targets.forEach((t, k) => {
+    const w = inf[k] ?? 0;
+    if (!w) return;
+    for (let i = 0; i < pos.array.length; i++) (pos.array as Float32Array)[i]! += (t.array[i] as number) * w;
+  });
+  g.morphAttributes = {};
+  g.morphTargetsRelative = false;
+  return g;
+}
+
 export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: number): void {
   const holder = new THREE.Group();
   holder.position.set(x, 0, z);
@@ -898,7 +1127,15 @@ export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: n
   holder.updateMatrixWorld(true);
   f.root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (m.isMesh && m.visible) b.addBuilt(m.geometry, m.matrixWorld);
+    if (!m.isMesh || !m.visible) return;
+    if (m === f.face) {
+      // Freeze the face as it is now: a plain copy with the shapes applied.
+      const g = frozenFace(m);
+      b.addBuilt(g, m.matrixWorld);
+      g.dispose();
+    } else {
+      b.addBuilt(m.geometry, m.matrixWorld);
+    }
   });
   f.dispose();
 }
