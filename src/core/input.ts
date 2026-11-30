@@ -38,9 +38,8 @@ export class Input {
   sensitivity = 1;
   private tiltOff: (() => void) | null = null;
   private tiltArmed = true;
-  /** Controller triggers, set each frame by the gamepad poll. */
-  padGas = false;
-  padBrake = false;
+  /** Controller triggers, -1 (full brake) to 1 (full gas), set each frame by the gamepad poll. */
+  padThrottle = 0;
 
   constructor(private readonly surface: HTMLElement) {
     this.on(window, 'keydown', (e) => this.onKey(e as KeyboardEvent));
@@ -66,11 +65,15 @@ export class Input {
     this.count = 0;
   }
 
-  /** -1 braking, 0 cruising, +1 accelerating. Brake wins if both are held. */
-  get throttle(): -1 | 0 | 1 {
-    if (this.brakeKey || this.brakePedal || this.padBrake) return -1;
-    if (this.gasKey || this.gasPedal || this.padGas) return 1;
-    return 0;
+  /**
+   * -1 braking, 0 cruising, +1 accelerating. Brake wins if both are held. Keys and the on-screen
+   * pedals are all or nothing; a controller's triggers give anything in between.
+   */
+  get throttle(): number {
+    if (this.brakeKey || this.brakePedal) return -1;
+    if (this.padThrottle < 0) return this.padThrottle;
+    if (this.gasKey || this.gasPedal) return 1;
+    return this.padThrottle;
   }
 
   /** Turns tilt steering on or off. Resolves false when the phone will not share its motion. */

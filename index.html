@@ -184,9 +184,9 @@
               <h3>Driving</h3>
               <dl>
                 <dt>Change lane</dt><dd><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> · swipe or tap a side · left stick or d-pad</dd>
-                <dt>Boost</dt><dd><kbd>↑</kbd> or <kbd>W</kbd> · hold Gas · <span class="pad">RT</span> or <span class="pad">A</span></dd>
-                <dt>Brake</dt><dd><kbd>↓</kbd> or <kbd>S</kbd> · hold Brake · <span class="pad">LT</span> or <span class="pad">B</span></dd>
-                <dt>Ability</dt><dd><kbd>E</kbd> or <kbd>Shift</kbd> · the round button · <span class="pad">X</span>, <span class="pad">Y</span> or <span class="pad">RB</span></dd>
+                <dt>Boost</dt><dd><kbd>↑</kbd> or <kbd>W</kbd> · hold Gas · <span class="pad" data-pad="rt">RT</span> (press part way for a gentle boost) or <span class="pad" data-pad="a">A</span></dd>
+                <dt>Brake</dt><dd><kbd>↓</kbd> or <kbd>S</kbd> · hold Brake · <span class="pad" data-pad="lt">LT</span> (as hard as you squeeze) or <span class="pad" data-pad="b">B</span></dd>
+                <dt>Ability</dt><dd><kbd>E</kbd> or <kbd>Shift</kbd> · the round button · <span class="pad" data-pad="x">X</span>, <span class="pad" data-pad="y">Y</span> or <span class="pad" data-pad="rb">RB</span></dd>
                 <dt>Tilt</dt><dd>Lean the phone, if Tilt to steer is on</dd>
               </dl>
             </div>
@@ -194,8 +194,8 @@
               <h3>On foot</h3>
               <dl>
                 <dt>Walk</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows · drag on the left · left stick</dd>
-                <dt>Swing</dt><dd><kbd>Space</kbd>, <kbd>J</kbd> or <kbd>K</kbd> · Swing button · <span class="pad">A</span>, <span class="pad">X</span> or <span class="pad">RB</span></dd>
-                <dt>Dodge</dt><dd><kbd>Shift</kbd> or <kbd>L</kbd> · Dodge button · <span class="pad">B</span> or <span class="pad">LB</span></dd>
+                <dt>Swing</dt><dd><kbd>Space</kbd>, <kbd>J</kbd> or <kbd>K</kbd> · Swing button · <span class="pad" data-pad="a">A</span>, <span class="pad" data-pad="x">X</span> or <span class="pad" data-pad="rb">RB</span></dd>
+                <dt>Dodge</dt><dd><kbd>Shift</kbd> or <kbd>L</kbd> · Dodge button · <span class="pad" data-pad="b">B</span> or <span class="pad" data-pad="lb">LB</span></dd>
                 <dt>Search</dt><dd>Stand inside a glowing ring</dd>
               </dl>
             </div>
@@ -203,8 +203,8 @@
               <h3>Menus</h3>
               <dl>
                 <dt>Move</dt><dd><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>Tab</kbd> · d-pad or left stick</dd>
-                <dt>Choose</dt><dd><kbd>Enter</kbd> · tap · <span class="pad">A</span></dd>
-                <dt>Back</dt><dd><kbd>Esc</kbd> · Back button · <span class="pad">B</span></dd>
+                <dt>Choose</dt><dd><kbd>Enter</kbd> · tap · <span class="pad" data-pad="a">A</span></dd>
+                <dt>Back</dt><dd><kbd>Esc</kbd> · Back button · <span class="pad" data-pad="b">B</span></dd>
                 <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd> · ❚❚ · <span class="pad">Start</span></dd>
                 <dt>Story text</dt><dd>Tap, click or <kbd>Enter</kbd> for the next line</dd>
               </dl>
@@ -327,6 +327,21 @@
               <span>Vibration</span>
               <button id="btnVibe" class="toggle" type="button" aria-pressed="true">On</button>
             </div>
+            <div class="setting">
+              <span>Controller<small id="padStatus" class="setting-note">No controller connected. Plug one in or pair it, then press any button.</small></span>
+            </div>
+            <div class="setting">
+              <span>Button prompts<small class="setting-note">Auto follows the controller you use</small></span>
+              <button id="btnPadGlyphs" class="toggle" type="button">Auto</button>
+            </div>
+            <div class="setting">
+              <span>Controller rumble<small class="setting-note">Only on controllers and browsers that support it</small></span>
+              <button id="btnPadRumble" class="toggle" type="button" aria-pressed="true">On</button>
+            </div>
+            <label class="setting">
+              <span>Stick dead zone<small class="setting-note">Raise it if the car or Raj drifts on their own</small></span>
+              <input id="volPadDead" class="slider" type="range" min="10" max="45" step="5" value="25" />
+            </label>
             <div class="setting">
               <span>Keys and buttons</span>
               <button id="btnSettingsControls" class="toggle" type="button">Show</button>
@@ -493,10 +508,10 @@
           <div id="sceneChoices" class="scene-choices" hidden></div>
           <div class="scene-actions">
             <span class="scene-actions-left">
-              <button id="btnSceneSkip" class="link-btn" type="button">Skip scene</button>
+              <button id="btnSceneSkip" class="link-btn" type="button"><span class="pad-hint" data-pad="y" aria-hidden="true"></span>Skip scene</button>
               <button id="btnSceneLog" class="link-btn" type="button">Log</button>
             </span>
-            <span id="sceneTap" class="scene-tap">Tap to continue</span>
+            <span id="sceneTap" class="scene-tap"><span class="pad-hint" data-pad="a" aria-hidden="true"></span><span class="tap-word">Tap to continue</span></span>
           </div>
         </div>
         <div id="sceneLog" class="scene-log" hidden>
@@ -613,7 +628,7 @@
             <p class="cp-ok">OK</p>
           </div>
         </div>
-        <button id="btnCineSkip" class="cine-skip" type="button">Skip</button>
+        <button id="btnCineSkip" class="cine-skip" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Skip</button>
       </section>
 
       <section id="credits" class="credits" hidden>
@@ -715,7 +730,7 @@
                 <strong id="routeNextName" class="rn-name"></strong>
                 <span id="routeNextGoal" class="rn-goal"></span>
                 <div class="rn-actions">
-                  <button id="btnRouteGo" class="btn" type="button">Drive</button>
+                  <button id="btnRouteGo" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Drive</button>
                   <button id="btnRouteShop" class="link-btn" type="button">Tanvi's workshop</button>
                 </div>
               </div>
@@ -758,7 +773,7 @@
         <div class="card card-small">
           <h2>Paused</h2>
           <p class="lede">Chai break. Tap to keep driving.</p>
-          <button id="btnResume" class="btn" type="button">Resume</button>
+          <button id="btnResume" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Resume</button>
           <div class="pause-row">
             <button id="btnPhoto" class="btn btn-ghost" type="button">Photo mode</button>
             <button id="btnRestart" class="btn btn-ghost" type="button">Restart</button>
@@ -788,7 +803,7 @@
           <p id="overGrade" class="grade" hidden></p>
           <p id="overEarned" class="earned"></p>
           <p id="overBest" class="best"></p>
-          <button id="btnAgain" class="btn" type="button">Drive again</button>
+          <button id="btnAgain" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Drive again</button>
           <button id="btnMenu" class="link-btn" type="button">Main menu</button>
           <button id="btnCredits" class="link-btn" type="button" hidden>Credits</button>
           <p class="hint">Space or Enter also restarts</p>

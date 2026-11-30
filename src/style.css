@@ -843,11 +843,11 @@ body.hi-contrast .fuel-bar { background: #444; }
 .ctl-col dl { margin: 0; display: grid; gap: 8px; }
 .ctl-col dt { font-weight: 800; font-size: 14px; }
 .ctl-col dd { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
-kbd, .pad {
+kbd, span.pad {
   display: inline-block; min-width: 1.7em; padding: 0 6px; border-radius: 5px; font: 800 12px/1.6 var(--body); text-align: center; color: var(--chalk);
   background: rgba(247, 242, 231, 0.1); border: 1px solid rgba(247, 242, 231, 0.25); border-bottom-width: 2px;
 }
-.pad { border-radius: 999px; background: rgba(111, 195, 255, 0.14); border-color: rgba(111, 195, 255, 0.4); }
+span.pad { border-radius: 999px; background: rgba(111, 195, 255, 0.14); border-color: rgba(111, 195, 255, 0.4); }
 
 /* Loading: the title, a status line and a thin bar. */
 .loading-card { background: radial-gradient(ellipse at 50% 40%, #1d2228, #08090c 72%); }
@@ -961,3 +961,18 @@ kbd, .pad {
 
 /* The camp beacon's rings on the route map stay still for players who prefer less motion. */
 @media (prefers-reduced-motion: reduce) { .beacon-ring { display: none; } }
+
+/* Controller prompts: a round button badge beside the action, shown only while a controller is in use. */
+.pad-hint { display: none; }
+body.pad .pad-hint {
+  display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; margin-right: 0.45em; padding: 0 0.3em; border-radius: 999px;
+  font: 800 0.78em/1 var(--body); vertical-align: 0.08em; color: #0d1014; background: var(--chalk); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+body.pad .pad-hint[data-pad="a"] { background: #6ccf6a; }
+body.pad .pad-hint[data-pad="y"] { background: #f2c230; }
+body.pad.pad-ps .pad-hint[data-pad="a"] { background: #8fb6ff; }
+body.pad.pad-ps .pad-hint[data-pad="y"] { background: #5fd8b8; }
+body.pad .scene-tap .tap-word { display: none; }
+body.pad .scene-tap::after { content: 'Continue'; }
+/* Keyboard and controller focus must be easy to see on every screen. */
+body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron); outline-offset: 3px; }
