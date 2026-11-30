@@ -705,7 +705,7 @@ function rigArmour(b: GeoBuilder, body: string): void {
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.box(0.025, 0.18, 0.025, s * 0.67 + (i - 1.5) * 0.08, 0.99, -2.33, '#1e1e20');
   // Spare wheel on the back door, on a bracket.
   const spare = new GeoBuilder();
-  richWheel(spare, 0, 0, 0, 0.4, 0.24, { side: 1, rim: '#3a3e44', tread: 'chunky', fixed: true });
+  richWheel(spare, 0, 0, 0, 0.3, 0.24, { side: 1, rim: '#3a3e44', spokes: 4, fixed: true });
   b.addBuilt(spare.build(), new THREE.Matrix4().compose(new THREE.Vector3(0.2, 1.12, 2.46), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)), new THREE.Vector3(1, 1, 1)));
   b.box(0.5, 0.08, 0.06, 0.2, 1.12, 2.34, '#2a2a2e');
 }
