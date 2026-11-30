@@ -655,6 +655,24 @@
         </div>
       </section>
 
+      <section id="campBoard" class="overlay board" hidden aria-labelledby="boardTitle">
+        <div class="card board-card">
+          <p class="board-kicker" id="boardCamp"></p>
+          <h2 id="boardTitle">Notice board</h2>
+          <div class="board-trust">
+            <span class="board-trust-label">Camp Trust</span>
+            <span class="board-trust-bar" aria-hidden="true"><span id="boardTrustFill" class="board-trust-fill"></span></span>
+            <span id="boardTrust" class="board-trust-num"></span>
+          </div>
+          <div id="questList" class="quest-list"></div>
+          <p id="boardNote" class="hint" aria-live="polite"></p>
+          <div class="board-actions">
+            <button id="btnNight" class="btn" type="button">The final night</button>
+            <button id="btnBoardMenu" class="link-btn" type="button">Main menu</button>
+          </div>
+        </div>
+      </section>
+
       <section id="route" class="overlay route" hidden>
         <div class="route-panel">
           <div class="maps-head">

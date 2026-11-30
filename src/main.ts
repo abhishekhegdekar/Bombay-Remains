@@ -10,6 +10,7 @@ import {
   type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene,
 } from './data/campaign';
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
+import { boardQuests, campTrust, nightReady, questOpen, type Quest } from './data/quests';
 import { routeMapSvg } from './ui/routeMap';
 import { defaultSave, newCampaign, type CampaignSave, type ResSetting } from './storage/save';
 import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
@@ -447,7 +448,7 @@ function boot(): void {
       renderWallet();
       el('missionsDot').hidden = !canClaim();
     }
-    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('finale')]) o.hidden = o !== which;
+    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('finale'), el('campBoard')]) o.hidden = o !== which;
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
     ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over';
@@ -457,7 +458,7 @@ function boot(): void {
    * Keyboard and controller navigation for the menu screens: ↑ ↓ (or the d-pad and stick) move the
    * focus through the visible buttons, Enter (A) chooses, Esc (B) goes back.
    */
-  const navScreens = (): HTMLElement[] => [el('donate'), el('finale'), el('exitAsk'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
+  const navScreens = (): HTMLElement[] => [el('donate'), el('finale'), el('campBoard'), el('exitAsk'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
   const navRoot = (): HTMLElement | null => navScreens().find((x) => !x.hidden && !x.closest('[hidden]')) ?? null;
   const navList = (root: HTMLElement): HTMLElement[] =>
     Array.from(root.querySelectorAll<HTMLElement>('button, a[href], input[type="range"]')).filter((b) => !(b as HTMLButtonElement).disabled && !b.closest('[hidden]') && b.getClientRects().length > 0);
@@ -549,6 +550,8 @@ function boot(): void {
   const questEl = el('hudQuest');
   const questTextEl = el('hudQuestText');
   let questDone = false;
+  /** The camp side quest being played, if any. */
+  let quest: Quest | null = null;
   let questTimer = 0;
   const setQuest = (text: string | null, done = false): void => {
     questEl.hidden = !text;
@@ -564,6 +567,7 @@ function boot(): void {
   const questText = (): string | null => {
     if (mode === 'foot') {
       const n = node();
+      if (quest) return quest.goal;
       return n && n.kind === 'foot' ? n.goal : 'Find the supplies, then get back to the SUV.';
     }
     if (mode === 'story') {
@@ -576,9 +580,11 @@ function boot(): void {
   };
   /** On foot, the line turns green once everything is found. */
   const updateQuest = (): void => {
-    if (mode !== 'foot' || questDone || !foot.level.goal || foot.found < foot.level.goal) return;
+    if (mode !== 'foot' || questDone || (!foot.level.goal && !foot.level.killGoal) || !foot.exitOpen) return;
     questDone = true;
-    setQuest('Got everything. Get back to the SUV!', true);
+    setQuest(quest ? quest.doneFlash : 'Got everything. Get back to the SUV!', true);
+    // A fence held: say so where the fight is, not only in the corner.
+    if (quest && !foot.level.goal) flash(quest.doneFlash, 2200);
   };
 
   const pause = (): void => {
@@ -935,7 +941,9 @@ function boot(): void {
     const ok = mode === 'foot' ? foot.escaped : world.endReason === 'arrived';
     if (!n) return;
     if (ok) {
-      if (n.kind === 'drive') {
+      if (quest) {
+        ui.overTitle.textContent = quest.doneTitle;
+      } else if (n.kind === 'drive') {
         save.campaign.fuel = world.fuel;
         save.campaign.parts = [...world.parts];
         save.scrap += 10;
@@ -999,6 +1007,8 @@ function boot(): void {
   let sceneDone: (() => void) | null = null;
   let sceneLock = 0;
   let staged = false;
+  /** The camp set is drawn behind the notice board. */
+  let boardStaged = false;
   let lastShot: Shot | null = null;
   /** The line being typed: its text and when typing started. */
   let typing: { text: string; at: number } | null = null;
@@ -1364,16 +1374,21 @@ function boot(): void {
       advance();
       return;
     }
+    runFoot(n.level.layout === 'gates' ? gatesLevel(save.campaign.helpers) : scaleLevel(n.level, chapterAt(camp(), save.campaign.node)[0]), n.goal);
+  };
+  /** Raj on foot in `level`, with `goal` as the objective. */
+  const runFoot = (level: FootLevel, goal: string, label?: string): void => {
+    if (!foot3d) return;
     inCampaign = true;
-    footLevel = n.level.layout === 'gates' ? gatesLevel(save.campaign.helpers) : scaleLevel(n.level, chapterAt(camp(), save.campaign.node)[0]);
+    footLevel = level;
     setMode('foot');
     foot3d.paint = paintColour(save.paint);
     foot3d.survivors = save.campaign.helpers;
     // Clothes get dustier, then torn, chapter by chapter (6 chapters).
     foot3d.setWear(Math.min(1, Math.max(0, (chapterAt(camp(), save.campaign.node)[0] - 1) / 5)));
-    ui.hudLabel.textContent = { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor' }[footLevel.layout];
+    ui.hudLabel.textContent = label ?? { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor', camp: 'Found' }[footLevel.layout];
     start();
-    flash(n.goal, 3200);
+    flash(goal, 3200);
     tip('foot');
   };
 
@@ -1574,6 +1589,7 @@ function boot(): void {
   function runNode(): void {
     const n = node();
     inCampaign = false;
+    quest = null;
     save.last = 'story';
     if (!n) {
       // Finished or broken: back to the start.
@@ -1595,31 +1611,148 @@ function boot(): void {
       if (n.cine) playCine(n.cine, scene);
       else if (n.chapter?.[0] === 6) playCine('arrival', scene);
       else scene();
+    } else if (n.kind === 'gate') {
+      // The generator runs, the floodlights come on and the gate opens.
+      const cp = save.campaign;
+      const e = ending(cp.helpers, cp.kindness, camp()!, cp.crew);
+      playCine('gates', () => playScene({ bg: cp.helpers >= 2 ? 'dawn' : 'camp', lines: e.gate }, undefined, n.place, advance));
+    } else if (n.kind === 'hub') {
+      openBoard();
     } else if (n.kind === 'end') {
       const c = camp()!;
       const cp = save.campaign;
-      const e = ending(cp.helpers, cp.kindness, c, cp.crew);
+      const e = ending(cp.helpers, cp.kindness, c, cp.crew, cp.quests, campTrust(cp.quests, cp.flags).trust);
       const crew = [...cp.crew];
       endingMusic = true;
-      playCine('gates', () =>
-        playScene({ bg: cp.helpers >= 2 ? 'dawn' : 'camp', lines: e.lines }, undefined, e.title, () => {
-          finishStory(e.title);
-          // This was just the beginning: the snow mountains, End of Part 1, the credits, then the
-          // family and who made the game.
-          playCine('epilogue', () =>
-            rollCredits(crew, () => {
-              endingMusic = false;
-              showFinale(() => show(ui.over));
-            }),
-          );
-        }),
-      );
+      playScene({ bg: 'camp', lines: e.lines }, undefined, e.title, () => {
+        finishStory(e.title);
+        // This was just the beginning: the snow mountains, End of Part 1, the credits, then the
+        // family and who made the game.
+        playCine('epilogue', () =>
+          rollCredits(crew, () => {
+            endingMusic = false;
+            showFinale(() => show(ui.over));
+          }),
+        );
+      });
     } else {
       showRoad(n.kind === 'drive' ? n : nextDrive());
       pickCamp = null;
       openRoute();
     }
   }
+  /** The camp notice board: side quests, Camp Trust, and the way on to the final night. */
+  function openBoard(): void {
+    const c = camp();
+    if (!c) return;
+    const cp = save.campaign;
+    state = 'menu';
+    if (mode !== 'story') setMode('story');
+    el('boardCamp').textContent = CAMPS[c].name;
+    const { trust, max } = campTrust(cp.quests, cp.flags);
+    el('boardTrust').textContent = `${trust} of ${max}`;
+    el('boardTrustFill').style.transform = `scaleX(${max ? (trust / max).toFixed(3) : '0'})`;
+    const list = el('questList');
+    list.textContent = '';
+    let first: HTMLElement | null = null;
+    for (const q of boardQuests(CAMPS[c].name, cp.flags)) {
+      const done = cp.quests.includes(q.id);
+      const open = questOpen(q, cp.quests);
+      const row = document.createElement('div');
+      row.className = `quest${done ? ' is-done' : ''}${!done && !open ? ' is-locked' : ''}`;
+      const head = document.createElement('div');
+      head.className = 'quest-head';
+      const title = document.createElement('span');
+      title.className = 'quest-title';
+      title.textContent = q.title;
+      head.appendChild(title);
+      if (q.required) {
+        const tag = document.createElement('span');
+        tag.className = 'quest-tag';
+        tag.textContent = 'Needed';
+        head.appendChild(tag);
+      }
+      const giver = document.createElement('span');
+      giver.className = 'quest-giver';
+      giver.textContent = q.giver;
+      const blurb = document.createElement('span');
+      blurb.className = 'quest-blurb';
+      const before = q.after ? boardQuests('', cp.flags).find((x) => x.id === q.after) : undefined;
+      blurb.textContent = !done && !open && before ? `After “${before.title}”. ${q.blurb}` : q.blurb;
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'quest-go';
+      go.disabled = done || !open;
+      go.textContent = done ? 'Done' : open ? 'Help' : 'Later';
+      go.setAttribute('aria-label', `${q.title}: ${go.textContent}`);
+      const reward = document.createElement('span');
+      reward.className = 'quest-reward';
+      reward.textContent = `+${q.trust} trust · +${q.scrap} scrap`;
+      go.addEventListener('click', () => startQuest(q));
+      row.append(head, giver, blurb, reward, go);
+      list.appendChild(row);
+      if (!first && !go.disabled) first = go;
+    }
+    const ready = nightReady(cp.quests);
+    const night = el('btnNight') as HTMLButtonElement;
+    night.disabled = !ready;
+    el('boardNote').textContent = ready
+      ? trust >= max ? 'Everyone in the camp knows your name.' : 'The jobs marked Needed are done. The rest can still help people before the final night.'
+      : 'Do the jobs marked Needed to reach the final night.';
+    store.save(save);
+    // Behind the board, the camp at night: the staged set, held on its wide shot.
+    if (stage && save.settings.graphics === 'high' && !boardStaged) {
+      stage.resize(app.clientWidth, app.clientHeight);
+      stage.build('camp', 'night', { dog: true, survivor: null, crew: cp.helpers, paint: paintColour(save.paint) });
+      stage.speak('narrator', 'calm', 'wide');
+      boardStaged = true;
+    }
+    show(el('campBoard'));
+    (first ?? night).focus({ preventScroll: true });
+  }
+  /** Frees the board's backdrop when leaving it. */
+  const leaveBoard = (): void => {
+    if (!boardStaged) return;
+    boardStaged = false;
+    stage?.dispose();
+  };
+  /** A side quest: its scene, the job on foot, then (from the results card) its payoff. */
+  function startQuest(q: Quest): void {
+    sfx.uiSelect?.();
+    leaveBoard();
+    quest = q;
+    playScene({ bg: q.bg, lines: q.intro }, undefined, q.title, () => {
+      if (!foot3d) {
+        // No WebGL: the job can't be drawn, so it counts as done.
+        finishQuest();
+        return;
+      }
+      quest = q;
+      runFoot(q.level, q.goal, q.label);
+    });
+  }
+  function finishQuest(): void {
+    const q = quest;
+    quest = null;
+    if (!q) return openBoard();
+    const cp = save.campaign;
+    if (!cp.quests.includes(q.id)) {
+      cp.quests.push(q.id);
+      save.scrap += q.scrap;
+      if (q.id === 'note' || q.id === 'chotu' || q.id === 'medicine') cp.kindness = Math.min(10, cp.kindness + 1);
+    }
+    store.save(save);
+    renderWallet();
+    playScene({ bg: q.bg, lines: q.outro }, undefined, q.title, openBoard);
+  }
+  el('btnNight').addEventListener('click', () => {
+    if (!nightReady(save.campaign.quests) || node()?.kind !== 'hub') return;
+    sfx.uiSelect?.();
+    leaveBoard();
+    advance();
+  });
+  el('btnBoardMenu').addEventListener('click', () => toMenu());
+
   function advance(): void {
     const done = node();
     // The road picked at the fork lasts for one drive.
@@ -1694,7 +1827,7 @@ function boot(): void {
     el('storyGoTag').textContent = cp.started
       ? `${node()?.place ?? ''}${camp() ? `. Heading for ${CAMPS[camp()!].name}.` : '.'}`
       : 'Mumbai, 2:47 in the morning. Every phone in the building screams at once.';
-    el('storyGoKm').textContent = camp() ? `${kmLeft()} km to go` : cp.endings.length ? `Endings seen: ${cp.endings.length} of 2` : 'Six chapters, three camps';
+    el('storyGoKm').textContent = camp() ? `${kmLeft()} km to go` : cp.endings.length ? `Endings seen: ${cp.endings.length} of 2` : 'Seven chapters, three camps';
     el('storyGoBtn').textContent = cp.started ? 'Continue' : 'Play';
     el('btnStoryNew').hidden = !cp.started;
     const free = save.slots.findIndex((x) => x === null);
@@ -2246,8 +2379,10 @@ function boot(): void {
       flash('Back at the checkpoint', 1800);
       return;
     }
-    if (overAction === 'continue') advance();
-    else if (overAction === 'restart') runNode();
+    if (overAction === 'continue') {
+      if (quest) finishQuest();
+      else advance();
+    } else if (overAction === 'restart') runNode();
     else {
       const drive = inCampaign && mode === 'story';
       if (drive) {
@@ -2728,6 +2863,7 @@ function boot(): void {
     renderer.resetRun();
     state = 'menu';
     inCampaign = false;
+    leaveBoard();
     setMode('free');
     renderWallet();
     show(ui.menu);
@@ -2903,6 +3039,8 @@ function boot(): void {
         if (a === Action.Pause) el('btnShopBack').click();
       } else if (!el('slots').hidden) {
         if (a === Action.Pause) el('btnSlotsDone').click();
+      } else if (!el('campBoard').hidden) {
+        if (a === Action.Pause) toMenu();
       } else if (!el('missions').hidden) {
         if (a === Action.Pause) show(ui.menu);
       } else if (!el('guide').hidden) {
@@ -2977,7 +3115,7 @@ function boot(): void {
       vibrate(40);
     }
     if (ev.loot) {
-      const name = {
+      const name = foot.level.supplyNames?.[ev.loot] ?? {
         scrap: `+${ev.lootAmount} scrap`, fuel: 'Fuel can!', med: 'Medkit +35', inhaler: "Lara's inhaler!",
         keys: "Colonel's keys!", tools: "Tanvi's toolbox!", part: 'Generator part!', jack: 'Car jack!',
         phone: 'Your phone', torch: 'Torch!',
@@ -2986,7 +3124,7 @@ function boot(): void {
       else sfx.fuel();
       foot3d?.popText(name, ev.lootX, ev.lootY, ev.loot === 'scrap' ? '#d4d8dc' : '#ffc21a');
       if (ev.loot !== 'scrap' && ev.loot !== 'med' && foot.exitOpen) {
-        flash({ apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby' }[foot.level.layout], 1900);
+        flash(quest ? quest.doneFlash : { apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby', camp: 'Got it! Back to the gate' }[foot.level.layout], 1900);
       }
     }
     if (ev.done && state === 'play') gameOver();
@@ -3362,7 +3500,7 @@ function boot(): void {
       else endCine();
       return;
     }
-    if (staged && stage?.active && !el('scene').hidden) {
+    if (stage?.active && ((staged && !el('scene').hidden) || (boardStaged && !el('campBoard').hidden))) {
       sfx.setEngine(false, 0);
       stage.draw(Math.min(frameDt, 0.05));
       return;
@@ -3389,7 +3527,10 @@ function boot(): void {
       const sup = foot.found * 1000 + foot.kills + floor * 100000;
       if (sup !== shownMeters) {
         shownMeters = sup;
-        ui.dist.textContent = stairs ? (floor === 0 ? 'Ground' : `${floor}${['', 'st', 'nd', 'rd'][floor]}`) : `${foot.found} / ${foot.level.goal}`;
+        const kg = foot.level.killGoal ?? 0;
+        ui.dist.textContent = stairs
+          ? (floor === 0 ? 'Ground' : `${floor}${['', 'st', 'nd', 'rd'][floor]}`)
+          : kg && foot.found >= foot.level.goal ? `${Math.min(foot.kills, kg)} / ${kg}` : `${foot.found} / ${foot.level.goal}`;
         updateQuest();
         ui.score.textContent = `Zombies ${foot.kills}`;
       }

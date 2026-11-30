@@ -11,7 +11,7 @@ export type WeaponId = 'bat' | 'machete' | 'axe';
 export type LootKind = 'scrap' | 'fuel' | 'med' | 'inhaler' | 'keys' | 'tools' | 'part' | 'jack' | 'phone' | 'torch';
 /** Supplies that count toward a level's goal. */
 export const SUPPLY_KINDS: LootKind[] = ['fuel', 'inhaler', 'keys', 'tools', 'part', 'jack', 'phone', 'torch'];
-export type FootLayout = 'mall' | 'apartment' | 'pump' | 'gates' | 'roadblock' | 'flat' | 'stairwell';
+export type FootLayout = 'mall' | 'apartment' | 'pump' | 'gates' | 'roadblock' | 'flat' | 'stairwell' | 'camp';
 
 export interface ZombieDef {
   speed: number;
@@ -110,7 +110,8 @@ export interface Shelf {
    * 0 shelf, 1 counter, 2 pillar, 3 wall, 4 parked car, 5 fuel pump, 6 sandbags, 7 tent,
    * 8 furniture, 9 kiosk, 10 truck, 11 generator, 12 median, 13 bed, 14 TV unit, 15 kitchen counter,
    * 16 shoe rack, 17 stair flight (walk-through, drawn only), 18 dining table, 19 parked scooters,
-   * 20 workbench, 21 Raj's SUV.
+   * 20 workbench, 21 Raj's SUV, 22 a survivor standing in the camp, 23 Raj's SUV with the family in it,
+   * 24 an oil-drum fire.
    */
   kind: number;
 }
@@ -156,7 +157,18 @@ export interface FootLevel {
   supplySpots?: Array<[number, number]>;
   /** Zombies that burst in once every supply is found. */
   ambush?: Array<{ type: ZombieType; x: number; y: number }>;
+  /** Zombies Raj must put down before the way out opens (holding a fence). */
+  killGoal?: number;
+  /** What each supply is called when picked up, where it isn't the usual thing (a camp quest's cable, rice or antenna). */
+  supplyNames?: Partial<Record<LootKind, string>>;
+  /** Survivors going about their day in the camp. */
+  people?: number;
 }
+
+/** Where the mess and medical tents stand in the camp (shared with the 3D dressing). */
+export const CAMP_BACK_TENT_Y = (depth: number): number => depth - 6.5;
+/** The camp's oil-drum fires (shared with the 3D lights). */
+export const CAMP_FIRES = (width: number, depth: number): Array<[number, number]> => [[8.5, 13], [width - 8.5, 18.5], [width / 2, depth - 12]];
 
 export const MALL_TEST: FootLevel = {
   layout: 'mall', width: 24, depth: 34, goal: 2, supplies: ['inhaler', 'fuel', 'fuel'], zombies: { walker: 9, runner: 3, brute: 1 }, crates: 9,
@@ -229,6 +241,20 @@ export class FootWorld {
   /** Where the HUD compass points: the nearest supply still needed, or the way out once the goal is met. */
   target(): { x: number; y: number } | null {
     if (this.exitOpen) return { x: this.level.width / 2, y: this.level.exitBack ? this.level.depth : 0 };
+    // Supplies first; once they are all found, the nearest of them still on its feet.
+    if (this.found >= this.level.goal && this.level.killGoal) {
+      let near: Zombie | null = null;
+      let nd = Infinity;
+      for (const z of this.zombies) {
+        if (!z.active || z.down > 0 || z.hp < 0) continue;
+        const d = Math.hypot(z.x - this.x, z.y - this.y);
+        if (d < nd) {
+          nd = d;
+          near = z;
+        }
+      }
+      return near ? { x: near.x, y: near.y } : null;
+    }
     let best: Crate | null = null;
     let bd = Infinity;
     for (const c of this.crates) {
@@ -243,7 +269,7 @@ export class FootWorld {
   }
 
   get exitOpen(): boolean {
-    return this.found >= this.level.goal;
+    return this.found >= this.level.goal && this.kills >= (this.level.killGoal ?? 0);
   }
 
   reset(seed: number, level: FootLevel = this.level): void {
@@ -422,6 +448,38 @@ export class FootWorld {
     this.shelves.push({ x: W / 2 + 4, y: 3, hw: 1.2, hh: 0.8, kind: 11 });
   }
 
+  /**
+   * Inside the camp, the same plan in every camp: the gate and the generator at the front, two rows of
+   * tents down the sides with a lane between, sandbags round the generator, the mess tent and the
+   * medical tent at the back, the radio mast in the far left corner and the motor pool on the right
+   * with Raj's SUV. Survivors stand about wherever there is room.
+   */
+  private buildCamp(): void {
+    const { width: W, depth: D } = this.level;
+    const r = this.rng;
+    this.shelves.push({ x: W / 2 + 4, y: 3, hw: 1.2, hh: 0.8, kind: 11 });
+    for (const x of [W / 2 + 1.6, W / 2 + 6.4]) this.shelves.push({ x, y: 5.2, hw: 1.0, hh: 0.4, kind: 6 });
+    for (const x of [4.2, W - 4.2]) for (const y of [10, 15.5, 21]) this.shelves.push({ x, y, hw: 1.6, hh: 1.6, kind: 7 });
+    // Mess tent and medical tent at the back, either side of the lane.
+    for (const x of [W / 2 - 6, W / 2 + 6]) this.shelves.push({ x, y: CAMP_BACK_TENT_Y(D), hw: 2.6, hh: 2.0, kind: 7 });
+    // Radio mast footing, an army truck by it, and the SUV in the motor pool.
+    this.shelves.push({ x: 2.4, y: D - 2.4, hw: 0.8, hh: 0.8, kind: 2 });
+    this.shelves.push({ x: 2.4, y: D - 8.5, hw: 1.1, hh: 2.6, kind: 10 });
+    // Oil-drum fires along the lane.
+    for (const [x, y] of CAMP_FIRES(W, D)) this.shelves.push({ x, y, hw: 0.45, hh: 0.45, kind: 24 });
+    this.shelves.push({ x: W - 2.6, y: D - 4, hw: 1.1, hh: 2.4, kind: 23 });
+    this.shelves.push({ x: W - 0.6, y: D - 9.5, hw: 0.5, hh: 1.4, kind: 20 });
+    // Survivors: by the tents, in the lane, near the fires. They stand still and get out of no one's way.
+    const n = this.level.people ?? 0;
+    for (let i = 0, tries = 0; i < n && tries < 80; tries++) {
+      const x = r.range(2, W - 2);
+      const y = r.range(7, D - 2);
+      if (this.blocked(x, y, 0.9) || Math.abs(x - W / 2) < 1.2) continue;
+      this.shelves.push({ x, y, hw: 0.28, hh: 0.28, kind: 22 });
+      i++;
+    }
+  }
+
   /** A jammed highway: lanes of abandoned cars and trucks, a median, and three cars in the way. */
   private buildRoadblock(): void {
     const { width: W, depth: D } = this.level;
@@ -454,6 +512,7 @@ export class FootWorld {
     else if (L.layout === 'stairwell') this.buildStairwell();
     else if (L.layout === 'pump') this.buildPump();
     else if (L.layout === 'gates') this.buildGates();
+    else if (L.layout === 'camp') this.buildCamp();
     else this.buildMall();
     this.placeThings();
   }

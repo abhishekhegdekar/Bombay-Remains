@@ -918,3 +918,30 @@ kbd, .pad {
 .fn-links a { font: inherit; font-size: 13px; font-weight: 800; color: var(--chalk); text-decoration: none; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(247, 242, 231, 0.22); }
 .fn-links a:hover, .fn-links a:focus-visible { border-color: var(--saffron); outline: none; }
 .fn-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 8px; }
+
+/* Camp notice board. */
+.board { background: linear-gradient(180deg, rgba(10, 11, 14, 0.35), rgba(10, 11, 14, 0.72)); }
+.board-card { width: min(100%, 640px); max-height: calc(100dvh - 32px); overflow-y: auto; touch-action: pan-y; gap: 10px; background: rgba(24, 22, 18, 0.9); border: 2px solid rgba(214, 170, 92, 0.45); }
+.board-kicker { margin: 0; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--saffron); }
+.board-card h2 { margin: 0; }
+.board-trust { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; width: 100%; font-size: 13px; }
+.board-trust-label { font-weight: 800; }
+.board-trust-bar { height: 8px; border-radius: 4px; background: rgba(247, 242, 231, 0.12); overflow: hidden; }
+.board-trust-fill { display: block; height: 100%; background: linear-gradient(90deg, #d68a2a, #ffc21a); transform-origin: left; transform: scaleX(0); transition: transform 0.6s ease; }
+.board-trust-num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.quest-list { display: grid; gap: 8px; width: 100%; }
+.quest { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(247, 242, 231, 0.06); border: 1px solid rgba(247, 242, 231, 0.08); text-align: left; }
+.quest-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.quest-title { font-family: var(--display); font-weight: 900; font-size: 15px; }
+.quest-tag { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; background: rgba(200, 40, 31, 0.85); color: #fff; }
+.quest-giver { grid-column: 1; font-size: 12px; color: var(--saffron); }
+.quest-blurb { grid-column: 1; font-size: 13px; color: var(--chalk); opacity: 0.85; line-height: 1.35; }
+.quest-reward { grid-column: 1; font-size: 11px; color: var(--muted); }
+.quest-go { grid-column: 2; grid-row: 1 / span 4; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--saffron); background: var(--saffron); color: var(--ink); font: 800 13px/1 var(--body, sans-serif); cursor: pointer; }
+.quest-go:disabled { background: transparent; color: var(--muted); border-color: rgba(247, 242, 231, 0.2); cursor: default; }
+.quest-go:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.quest.is-done { opacity: 0.6; }
+.quest.is-done .quest-title::after { content: ' ✓'; color: #8fd18a; }
+.quest.is-locked .quest-blurb { opacity: 0.6; }
+.board-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+#btnNight:disabled { opacity: 0.45; cursor: default; }
