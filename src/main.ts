@@ -447,7 +447,7 @@ function boot(): void {
       renderWallet();
       el('missionsDot').hidden = !canClaim();
     }
-    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk')]) o.hidden = o !== which;
+    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('finale')]) o.hidden = o !== which;
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
     ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over';
@@ -457,7 +457,7 @@ function boot(): void {
    * Keyboard and controller navigation for the menu screens: ↑ ↓ (or the d-pad and stick) move the
    * focus through the visible buttons, Enter (A) chooses, Esc (B) goes back.
    */
-  const navScreens = (): HTMLElement[] => [el('donate'), el('exitAsk'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
+  const navScreens = (): HTMLElement[] => [el('donate'), el('finale'), el('exitAsk'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
   const navRoot = (): HTMLElement | null => navScreens().find((x) => !x.hidden && !x.closest('[hidden]')) ?? null;
   const navList = (root: HTMLElement): HTMLElement[] =>
     Array.from(root.querySelectorAll<HTMLElement>('button, a[href], input[type="range"]')).filter((b) => !(b as HTMLButtonElement).disabled && !b.closest('[hidden]') && b.getClientRects().length > 0);
@@ -1455,11 +1455,45 @@ function boot(): void {
     cineCap = i;
     cineCaption.classList.remove('is-on');
     if (i >= 0) {
-      cineCaption.textContent = cine.captions[i]!.text;
+      const text = cine.captions[i]!.text;
+      // A caption starting with # is a title card: bigger, centred on the screen.
+      cineCaption.classList.toggle('is-title', text.startsWith('#'));
+      cineCaption.textContent = text.replace(/^#/, '');
       void cineCaption.offsetWidth;
       cineCaption.classList.add('is-on');
     }
   };
+
+  /** The last screen of Part 1: the family together, the title, and who made it. */
+  let finaleDone: (() => void) | null = null;
+  const showFinale = (done: () => void): void => {
+    finaleDone = done;
+    const row = el('finaleCast');
+    row.textContent = '';
+    for (const who of ['raj', 'tanvi', 'lara', 'sheru'] as const) {
+      const fig = document.createElement('figure');
+      fig.className = 'fn-face';
+      fig.innerHTML = portrait(who);
+      const cap = document.createElement('figcaption');
+      cap.textContent = SPEAKER_NAMES[who];
+      fig.appendChild(cap);
+      row.appendChild(fig);
+    }
+    state = 'menu';
+    show(el('finale'));
+    el('btnFinaleOn').focus();
+  };
+  el('btnFinaleOn').addEventListener('click', () => {
+    const d = finaleDone;
+    finaleDone = null;
+    d?.();
+  });
+  el('btnFinaleMenu').addEventListener('click', () => {
+    finaleDone = null;
+    toMenu();
+  });
+  el('btnFinaleDonate').addEventListener('click', () => window.open(DONATE_URL, '_blank', 'noopener'));
+  el('btnFinaleDonate').hidden = !DONATE_URL;
 
   // End credits, then the stats card.
   let creditsDone: (() => void) | null = null;
@@ -1570,10 +1604,14 @@ function boot(): void {
       playCine('gates', () =>
         playScene({ bg: cp.helpers >= 2 ? 'dawn' : 'camp', lines: e.lines }, undefined, e.title, () => {
           finishStory(e.title);
-          rollCredits(crew, () => {
-            endingMusic = false;
-            show(ui.over);
-          });
+          // This was just the beginning: the snow mountains, End of Part 1, the credits, then the
+          // family and who made the game.
+          playCine('epilogue', () =>
+            rollCredits(crew, () => {
+              endingMusic = false;
+              showFinale(() => show(ui.over));
+            }),
+          );
         }),
       );
     } else {
@@ -3249,7 +3287,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, storyStage: stage };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
