@@ -79,11 +79,60 @@ describe('FootWorld', () => {
   it('runners close the distance faster than walkers', () => {
     const dist = (type: 'walker' | 'runner'): number => {
       const w = duel(type, 6);
-      for (let i = 0; i < 60; i++) w.update(STEP, 0, 0, false);
+      // Two seconds: a runner loses a beat to its shriek and still gets there first.
+      for (let i = 0; i < 120; i++) w.update(STEP, 0, 0, false);
       const z = w.zombies[0]!;
       return Math.hypot(z.x - w.x, z.y - w.y);
     };
     expect(dist('runner')).toBeLessThan(dist('walker') - 1.5);
+  });
+
+  it('a runner shrieks once, the first time it sees Raj', () => {
+    const w = duel('runner', 5);
+    let shrieks = 0;
+    for (let i = 0; i < 90; i++) {
+      w.update(STEP, 0, 0, false);
+      if (w.events.shriek) shrieks++;
+      w.clearEvents();
+    }
+    expect(shrieks).toBe(1);
+  });
+
+  it('a fight is heard: a zombie out of sight comes to the noise', () => {
+    const w = duel('walker', 1);
+    const far = w.zombies[1]!;
+    // Behind Raj, beyond its sight but within earshot of a swing.
+    Object.assign(far, { active: true, type: 'walker', x: w.x, y: Math.max(0.6, w.y - 0.6), hp: 2, down: 0, lunge: 0, stagger: 0, hunt: 0 });
+    far.x = Math.min(w.level.width - 1, w.x + 6.5);
+    expect(Math.hypot(far.x - w.x, far.y - w.y)).toBeLessThan(7);
+    w.noise(w.x, w.y, 7);
+    expect(far.hunt).toBeGreaterThan(0);
+    const before = Math.hypot(far.x - w.x, far.y - w.y);
+    for (let i = 0; i < 60; i++) w.update(STEP, 0, 0, false);
+    expect(Math.hypot(far.x - w.x, far.y - w.y)).toBeLessThan(before - 0.5);
+  });
+
+  it('walls and shelves block sight, counters do not', () => {
+    const w = new FootWorld(3);
+    const tall = w.shelves.find((s) => s.kind === 0)!;
+    expect(w.clearLine(tall.x - tall.hw - 1, tall.y, tall.x + tall.hw + 1, tall.y)).toBe(false);
+    const low = w.shelves.find((s) => s.kind === 1)!;
+    expect(w.clearLine(low.x, low.y - low.hh - 1, low.x, low.y + low.hh + 1)).toBe(true);
+  });
+
+  it('a pack spreads round Raj instead of queueing in a line', () => {
+    const w = new FootWorld(1);
+    for (const z of w.zombies) z.active = false;
+    w.assist = true;
+    for (let k = 0; k < 4; k++) {
+      Object.assign(w.zombies[k]!, { active: true, type: 'walker', x: w.x + (k - 1.5) * 0.2, y: w.y + 3, hp: 2, down: 0, lunge: 0, stagger: 0, variant: k, seen: true });
+    }
+    for (let i = 0; i < 90; i++) {
+      w.update(STEP, 0, 0, false);
+      w.hp = w.maxHp;
+    }
+    const angles = w.zombies.slice(0, 4).map((z) => Math.atan2(z.y - w.y, z.x - w.x));
+    expect(Math.max(...angles) - Math.min(...angles)).toBeGreaterThan(0.6);
   });
 
   it('Raj cannot walk through shelves', () => {

@@ -505,6 +505,39 @@ export class Sfx {
    * A zombie groan placed in the world: `pan` from -1 (left) to 1 (right), `near` from 0 (far)
    * to 1 (close), which sets the level and how bright it sounds.
    */
+  /** A runner spotting Raj: a rising, rasping shriek, panned to where it stands. */
+  shriek(pan: number): void {
+    this.playOn(this.ambBus, (c, t, out) => {
+      const p = c.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      p.connect(out);
+      const dur = 0.55;
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(380, t);
+      o.frequency.exponentialRampToValueAtTime(1150, t + 0.18);
+      o.frequency.exponentialRampToValueAtTime(700, t + dur);
+      const wob = c.createOscillator();
+      wob.frequency.value = 23;
+      const wg = c.createGain();
+      wg.gain.value = 60;
+      wob.connect(wg).connect(o.frequency);
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1500;
+      bp.Q.value = 1.4;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(bp).connect(g).connect(p);
+      o.start(t);
+      wob.start(t);
+      o.stop(t + dur + 0.05);
+      wob.stop(t + dur + 0.05);
+    });
+  }
+
   groan(pan: number, near: number): void {
     this.playOn(this.ambBus, (c, t, out) => {
       const p = c.createStereoPanner();

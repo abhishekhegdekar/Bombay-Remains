@@ -3072,6 +3072,10 @@ function boot(): void {
     foot.update(dt, play ? footIn.moveX : 0, play ? footIn.moveY : 0, play && footIn.takeAttack(), play && footIn.takeDodge());
     const ev = foot.events;
     if (ev.swing || ev.dodge) sfx.swish();
+    if (ev.shriek) {
+      sfx.shriek(Math.max(-1, Math.min(1, (ev.shriekX - foot.x) / 8)));
+      foot3d?.popText('!', ev.shriekX, ev.shriekY, '#ff5a3a');
+    }
     if (play && foot.moving) {
       stepT -= dt;
       if (stepT <= 0) {
