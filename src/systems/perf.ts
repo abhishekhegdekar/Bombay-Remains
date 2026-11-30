@@ -1,7 +1,7 @@
 /**
  * Performance budget: the game aims for 60 fps and must hold at least 40 on a mid-range phone.
  * PerfWatch watches frame times during play, and says once when the device clearly cannot keep up
- * on High graphics, so the game can drop to Low by itself.
+ * on its graphics level, so the game can step down (High, then Medium, then Low) by itself.
  */
 export const PERF_BUDGET = {
   /** Slowest acceptable average frame, seconds (about 38 fps). */
