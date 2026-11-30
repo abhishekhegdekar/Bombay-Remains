@@ -4,6 +4,8 @@ import { questsFor } from '../src/data/quests';
 import { ROAD_EVENTS } from '../src/systems/roadTrip';
 import { namedLook, VOICES } from '../src/render3d/stage';
 import { portrait, portraitKey } from '../src/ui/portraits';
+import * as THREE from 'three';
+import { Figure, LOOKS, sexOf } from '../src/render3d/rig';
 
 /** Every name a survivor line is spoken under, anywhere in the story. */
 function speakers(): Set<string> {
@@ -59,5 +61,26 @@ describe('named people', () => {
       expect(sig.get(s), `${n} dressed like ${sig.get(s)}`).toBeUndefined();
       sig.set(s, n);
     }
+  });
+});
+
+describe('men and women', () => {
+  const F = ['Sister Agnes', 'Sunita', 'Dr. Farah', 'Dr Meera', 'Major Kavita'];
+  const M = ['Anwar', 'Mr Pinto', 'Sergeant Bhosale', 'Ganpat the fisherman', 'Sewadar ji', 'The father', 'Havaldar More', 'Naik Pawar', 'Bhau', 'Joseph'];
+  it('every named person has the right body shape', () => {
+    for (const n of F) expect(sexOf(namedLook(n)!), n).toBe('f');
+    for (const n of M) expect(sexOf(namedLook(n)!), n).toBe('m');
+    expect(sexOf(LOOKS.tanvi)).toBe('f');
+    expect(sexOf(LOOKS.raj)).toBe('m');
+  });
+
+  it('a woman is built narrower at the shoulders than a man in the same clothes', () => {
+    const mat = new THREE.MeshLambertMaterial();
+    const width = (sex: 'f' | 'm'): number => {
+      const f = new Figure({ ...LOOKS.student, sex, rightArm: true }, mat);
+      f.root.updateMatrixWorld(true);
+      return Math.abs(f.armR.getWorldPosition(new THREE.Vector3()).x - f.armL.getWorldPosition(new THREE.Vector3()).x);
+    };
+    expect(width('f')).toBeLessThan(width('m') * 0.92);
   });
 });

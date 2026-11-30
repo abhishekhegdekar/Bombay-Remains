@@ -52,6 +52,18 @@ export interface Look {
   lips?: string;
   /** Colour of a beret, police cap, turban, headcloth or veil, where the style has a default. */
   cap?: string;
+  /** Body shape: a woman's (narrower shoulders, waist, hips, softer jaw) or a man's. Guessed when unset. */
+  sex?: 'f' | 'm';
+}
+
+const FEMININE_HAIR: ReadonlySet<HairStyle> = new Set(['bun', 'ponytail', 'long', 'veil']);
+/** A look's body shape: as set, or read from the clothes, hair and details. */
+export function sexOf(L: Look): 'f' | 'm' {
+  if (L.sex) return L.sex;
+  const ex = L.extras ?? [];
+  if (L.topStyle === 'sari' || L.topStyle === 'habit' || ex.includes('bindi') || ex.includes('lashes') || ex.includes('dupatta')) return 'f';
+  if (ex.includes('moustache') || ex.includes('beard') || ex.includes('stubble')) return 'm';
+  return FEMININE_HAIR.has(L.hairStyle) ? 'f' : 'm';
 }
 
 /**
@@ -90,7 +102,8 @@ function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
     const rz = -s * 0.38 * f.bu + s * 0.34 * f.bk;
     b.box(0.075, 0.019, 0.02, s * (0.065 - 0.006 * f.bk), 0.25 + 0.01 * f.bu - 0.008 * f.bk, 0.137, shadeHex(L.hair, 0.9), 0, 0, rz);
   }
-  const lip = L.lips ?? shadeHex(skin, 0.62);
+  // Women's lips a little rosier than the skin; men's just a darker shade of it.
+  const lip = L.lips ?? (sexOf(L) === 'f' && !L.eyes ? mixHex(shadeHex(skin, 0.66), '#a0404a', 0.35) : shadeHex(skin, 0.62));
   const smileUp = 0.018 * f.sm - 0.014 * f.fr;
   // The inside of the mouth and the teeth show as the lips part.
   b.box(0.066, 0.006 + 0.042 * f.op, 0.008, 0, 0.083 - 0.015 * f.op, 0.134, '#3a1a16');
@@ -146,6 +159,11 @@ export function shadeHex(hex: string, k: number): string {
   c.g = Math.min(1, c.g * k);
   c.b = Math.min(1, c.b * k);
   return `#${c.getHexString()}`;
+}
+
+/** Blends two colours: `k` 0 is all `a`, 1 is all `b`. */
+export function mixHex(a: string, b: string, k: number): string {
+  return `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
 }
 
 /** Where the right shoulder sits in torso space, for weapon arms. */
@@ -321,6 +339,11 @@ export class Figure {
     const L = look;
     const ex = new Set(L.extras ?? []);
     const bw = L.build ?? 1;
+    // A child (small, big head) keeps a child's straight build either way.
+    const child = (L.height ?? 1) < 0.8;
+    const fem = sexOf(L) === 'f' && !child;
+    const masc = !fem && !child;
+    if (fem && !L.eyes && !low) ex.add('lashes');
     const add = (parent: THREE.Object3D, b: GeoBuilder, m: THREE.Material = mat): void => {
       const mesh = new THREE.Mesh(b.build(), m);
       mesh.castShadow = true;
@@ -378,9 +401,18 @@ export class Figure {
       const w = 0.5 * bw;
       const top = L.top;
       const trim = L.top2 ?? shadeHex(top, 0.75);
-      b.rbox(w, 0.66, 0.3, 0, 0.32, 0, top, 0.09, 2);
-      // Shoulders slightly wider than the waist, rounded over the top.
-      b.rbox(w + 0.06, 0.16, 0.31, 0, 0.58, 0, shadeHex(top, 0.96), 0.075, 2);
+      if (fem) {
+        // A woman's line: a narrower waist, the bust, hips wider than the waist, shoulders narrow.
+        b.rbox(w * 0.88, 0.66, 0.28, 0, 0.32, 0, top, 0.09, 2);
+        b.rbox(w * 0.98, 0.2, 0.3, 0, 0.08, 0, top, 0.08, 2);
+        for (const cs of [-1, 1]) b.rbox(0.15, 0.13, 0.08, cs * 0.075 * bw, 0.43, 0.12, shadeHex(top, 1.03), 0.05, 2);
+        b.rbox(w * 0.94, 0.15, 0.29, 0, 0.58, 0, shadeHex(top, 0.96), 0.07, 2);
+      } else {
+        b.rbox(w, 0.66, 0.3, 0, 0.32, 0, top, 0.09, 2);
+        // A man's shoulders: square and wider than the waist, rounded over the top.
+        b.rbox(w + (masc ? 0.1 : 0.04), 0.17, 0.32, 0, 0.58, 0, shadeHex(top, 0.96), 0.075, 2);
+        if (masc) b.rbox(w * 0.9, 0.22, 0.05, 0, 0.44, 0.13, shadeHex(top, 1.02), 0.025, 1);
+      }
       // Belt line.
       if (!sari && !ex.has('labcoat')) b.box(w + 0.02, 0.06, 0.31, 0, 0.03, 0, overalls ? shadeHex(top, 0.7) : '#2a2420');
       switch (L.topStyle) {
@@ -584,14 +616,15 @@ export class Figure {
       if (s > 0 && L.rightArm === false) continue;
       const arm = s < 0 ? this.armL : this.armR;
       const fa = s < 0 ? this.foreL : this.foreR;
-      arm.position.set(s * SHOULDER_X * bw, SHOULDER_Y, 0);
+      arm.position.set(s * SHOULDER_X * bw * (fem ? 0.88 : 1), SHOULDER_Y, 0);
       fa.position.set(0, -0.36, 0.01);
       const fb = new GeoBuilder();
       const b = new GeoBuilder();
       fb.surface = b.surface = Surf.Fabric;
       const sleeve = L.topStyle === 'vest' || L.topStyle === 'tshirt' ? null : sari ? L.top2 ?? L.top : L.top;
       const upper = sleeve ?? (L.topStyle === 'tshirt' ? L.top : L.skin);
-      b.rbox(0.13, 0.36, 0.15, 0, -0.17, 0, upper, 0.06, 2);
+      const thick = fem ? 0.88 : masc ? 1.08 : 1;
+      b.rbox(0.13 * thick, 0.36, 0.15 * thick, 0, -0.17, 0, upper, 0.06, 2);
       if (L.topStyle === 'tshirt') b.box(0.12, 0.12, 0.14, 0, -0.38, 0, L.skin);
       const fore = L.longSleeves && sleeve ? shadeHex(sleeve, 0.95) : L.skin;
       fb.rbox(0.115, 0.3, 0.135, 0, -0.11, 0, L.topStyle === 'tshirt' ? L.skin : fore, 0.05, 2);
@@ -613,7 +646,7 @@ export class Figure {
       }
       // Hand: palm and a thumb.
       fb.surface = L.eyes ? Surf.Rock : Surf.Generic;
-      fb.rbox(0.1, 0.13, 0.12, 0, -0.31, 0.01, L.skin, 0.04, 2);
+      fb.rbox(0.1 * thick, 0.13 * (fem ? 0.92 : 1), 0.12 * thick, 0, -0.31, 0.01, L.skin, 0.04, 2);
       fb.box(0.035, 0.07, 0.04, -s * 0.05, -0.29, 0.06, shadeHex(L.skin, 0.94));
       if (L.eyes) {
         // The infected: bruised, rotting patches on the bare skin, and long grey nails.
@@ -635,10 +668,13 @@ export class Figure {
       // The infected's skin is cracked and blotched; everyone else's just has a little grain.
       b.surface = L.eyes ? Surf.Rock : Surf.Generic;
       const skin = L.skin;
-      b.rbox(0.12, 0.12, 0.12, 0, 0.0, 0, shadeHex(skin, 0.9), 0.05, 2);
-      b.rbox(0.26, 0.3, 0.27, 0, 0.18, 0, skin, 0.085, 3);
-      // Jaw a touch narrower, ears, nose.
-      b.rbox(0.22, 0.08, 0.24, 0, 0.05, 0.01, shadeHex(skin, 0.96), 0.035, 2);
+      const neck = fem ? 0.1 : masc ? 0.14 : 0.12;
+      b.rbox(neck, 0.12, neck, 0, 0.0, 0, shadeHex(skin, 0.9), 0.05, 2);
+      b.rbox(fem ? 0.25 : 0.26, 0.3, 0.27, 0, 0.18, 0, skin, fem ? 0.095 : 0.085, 3);
+      // Jaw: a woman's narrows to a soft chin; a man's is square, with a heavier brow.
+      if (fem) b.rbox(0.19, 0.07, 0.22, 0, 0.055, 0.015, shadeHex(skin, 0.97), 0.035, 2);
+      else b.rbox(masc ? 0.24 : 0.22, 0.09, 0.245, 0, 0.05, 0.01, shadeHex(skin, 0.96), 0.03, 2);
+      if (masc && !L.eyes) b.box(0.22, 0.03, 0.03, 0, 0.245, 0.125, shadeHex(skin, 0.93));
       for (const s of [-1, 1]) {
         b.box(0.04, 0.08, 0.06, s * 0.14, 0.18, -0.01, shadeHex(skin, 0.9));
         if (!low) b.box(0.012, 0.045, 0.03, s * 0.161, 0.18, 0.0, shadeHex(skin, 0.7));
