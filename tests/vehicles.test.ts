@@ -6,11 +6,13 @@ import { shapedCar, type CarStyle } from '../src/render3d/cars';
 const tris = (g: { getAttribute(n: string): { count: number } }): number => g.getAttribute('position').count / 3;
 
 describe('Vehicles', () => {
-  it('keeps every ride within the 3k triangle budget', () => {
+  // One player ride is a single draw, so triangles are cheap next to draw calls: the budget leaves
+  // room for detailed wheels, plates, armour and trim. Traffic shares one geometry per style.
+  it('keeps every ride within the 6.5k triangle budget', () => {
     for (const id of ['scooter', 'bike', 'sportsbike', 'hatch', 'suv', 'cab', 'rig']) {
       const n = tris(playerVehicleGeo(id));
       expect(n, id).toBeGreaterThan(500);
-      expect(n, id).toBeLessThanOrEqual(3000);
+      expect(n, id).toBeLessThanOrEqual(6500);
     }
   });
 
@@ -18,7 +20,7 @@ describe('Vehicles', () => {
     for (const style of ['classic', 'sedan', 'hatch', 'suv', 'london'] as CarStyle[]) {
       const b = new GeoBuilder();
       shapedCar(b, 0, 0, { style, len: 4, body: '#c0392b' });
-      expect(tris(b.build()), style).toBeLessThanOrEqual(3000);
+      expect(tris(b.build()), style).toBeLessThanOrEqual(4500);
     }
   });
 

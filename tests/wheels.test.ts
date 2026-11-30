@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { VEHICLES, type VehicleId } from '../src/data/vehicles';
 import { buildAuto } from '../src/render3d/models';
 import { playerVehicleGeo } from '../src/render3d/props';
-import { captureWheels, WheelRig, wheelTravel } from '../src/render3d/wheels';
+import { BLUR_FROM, BLUR_FULL, captureWheels, WheelRig, wheelTravel } from '../src/render3d/wheels';
 
 const IDS = Object.keys(VEHICLES) as VehicleId[];
 const build = (id: VehicleId) => captureWheels(() => (id === 'auto' || id === 'eauto' ? buildAuto({ electric: id === 'eauto' }) : playerVehicleGeo(id)));
@@ -36,6 +36,35 @@ describe('player vehicle wheels', () => {
     const rig30 = new WheelRig(build('hatch').wheels, new THREE.MeshBasicMaterial(), 0.07);
     for (let i = 0; i < 30; i++) rig30.update(1 / 30, 10, 0, rest);
     expect(rig30.spins()[0]).toBeCloseTo(-10 / r, 3);
+  });
+
+  it('blur the rims smoothly at speed, and show the spokes again when slow', () => {
+    const { wheels } = build('hatch');
+    const r = wheels[0]!.r;
+    const rig = new WheelRig(wheels, new THREE.MeshBasicMaterial(), wheelTravel('hatch'));
+    const discs = (): THREE.Object3D[] => rig.group.children.flatMap((c) => c.children.filter((d) => (d as THREE.Mesh).geometry?.type === 'CircleGeometry'));
+    // Each car wheel shows one face, so one disc each.
+    expect(discs().length).toBe(4);
+    for (let i = 0; i < 60; i++) rig.update(1 / 60, (BLUR_FROM - 2) * r, 0, rest);
+    expect(rig.blurAmount).toBe(0);
+    expect(discs().every((d) => !d.visible)).toBe(true);
+    // It eases in over a few frames, never in one jump.
+    rig.update(1 / 60, (BLUR_FULL + 5) * r, 0, rest);
+    expect(rig.blurAmount).toBeGreaterThan(0);
+    expect(rig.blurAmount).toBeLessThan(0.3);
+    for (let i = 0; i < 60; i++) rig.update(1 / 60, (BLUR_FULL + 5) * r, 0, rest);
+    expect(rig.blurAmount).toBeGreaterThan(0.9);
+    expect(discs().every((d) => d.visible)).toBe(true);
+    // The real wheel still turns under the blur.
+    expect(Math.abs(rig.spins()[0]!)).toBeGreaterThan(30);
+    for (let i = 0; i < 120; i++) rig.update(1 / 60, 0, 0, rest);
+    expect(rig.blurAmount).toBeLessThan(0.02);
+  });
+
+  it('show both rim faces on bikes and the auto, which are seen from either side', () => {
+    const rig = new WheelRig(build('scooter').wheels, new THREE.MeshBasicMaterial(), wheelTravel('scooter'));
+    const n = rig.group.children.reduce((k, c) => k + c.children.filter((d) => (d as THREE.Mesh).geometry?.type === 'CircleGeometry').length, 0);
+    expect(n).toBe(4);
   });
 
   it('steer the front wheels into a turn, and only the front ones', () => {

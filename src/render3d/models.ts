@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { mergeByMaterial } from './merge';
 import { GeoBuilder } from './geo';
-import { capturingWheels, wheelNuts, wheelTarget } from './wheels';
+import { richWheel } from './wheels';
 import { OBSTACLES, ObstacleKind } from '../data/obstacles';
 
 const mat = (colour: THREE.ColorRepresentation, extra: THREE.MeshLambertMaterialParameters = {}): THREE.MeshLambertMaterial =>
@@ -61,7 +61,6 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   const yellow = new THREE.MeshLambertMaterial({ color: roofHex });
   const yellowDark = mat(darker(roofHex, 0.86));
   const black = mat('#18181c');
-  const rubber = mat('#111114');
   const steel = mat('#9aa0a8');
   const chrome = mat('#d8dce2');
   const glass = new THREE.MeshLambertMaterial({ color: '#34506b', transparent: true, opacity: 0.72 });
@@ -75,6 +74,8 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   const tail = mat('#e8412c', { emissive: '#b01d10', emissiveIntensity: 0.7 });
   tail.name = 'tail';
   const amber = mat('#ff9d1c', { emissive: '#c25e00', emissiveIntensity: 0.5 });
+  /** Small painted and trim parts, in vertex colours so they all draw together. */
+  const deco = new GeoBuilder();
 
   // Rear tub: the wide passenger section with a rounded back.
   const tub = sideExtrude(
@@ -145,12 +146,36 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   backGeo.translate(0, 0, 1.18);
   g.add(part(backGeo, canvas, 0, 0, 0));
   g.add(part(new THREE.BoxGeometry(0.7, 0.26, 0.02), glass, 0, 1.44, 1.24));
+  // Hand-painted flowers on the back panel: a marigold, a pink lotus, a vine and dots.
+  const petal = (c: string, cx: number, cy: number, r: number, n: number): void => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      deco.add(new THREE.CircleGeometry(r * 0.55, 8), c, cx + Math.cos(a) * r * 0.7, cy + Math.sin(a) * r * 0.7, 1.236);
+    }
+    deco.add(new THREE.CircleGeometry(r * 0.5, 10), '#ffe066', cx, cy, 1.238);
+  };
+  petal('#ff8a1c', -0.42, 1.06, 0.1, 7);
+  petal('#ff6fa8', 0.42, 1.06, 0.1, 6);
+  petal('#ffffff', 0, 1.0, 0.06, 6);
+  for (let i = 0; i < 7; i++) deco.add(new THREE.CircleGeometry(0.018, 6), '#7fe0b0', -0.3 + i * 0.1, 0.94 + Math.sin(i) * 0.02, 1.237);
   g.add(part(new THREE.BoxGeometry(1.36, 0.05, 0.04), yellowDark, 0, 1.25, 1.24));
   // Rear side panels over the passenger bench (the front is open for the driver).
   for (const sx of [-0.69, 0.69]) g.add(part(new THREE.BoxGeometry(0.04, 0.58, 0.72), yellow, sx, 1.15, 0.82));
   // Grab rails and posts from tub to hood.
   const post = new THREE.CylinderGeometry(0.025, 0.025, 0.62, 6);
   for (const [px, pz] of [[-0.66, -0.5], [0.66, -0.5], [-0.66, 0.42], [0.66, 0.42]] as const) g.add(part(post, black, px, 1.15, pz));
+
+  // Fringe of tassels hanging along the front edge of the hood, in festival colours.
+  const tColours = ['#e8412c', '#ffd21c', '#2fb06a', '#ff6fa8'];
+  for (let i = 0; i < 11; i++) {
+    const tx = -0.6 + i * 0.12;
+    const ty = 1.3 + 0.56 * Math.sqrt(Math.max(0, 1 - (tx / 0.72) ** 2)) - 0.07;
+    deco.add(new THREE.ConeGeometry(0.025, 0.09, 5), tColours[i % 4]!, tx, ty, -0.63, Math.PI, 0, 0);
+  }
+  // The fare meter by the driver's left hand, with its red flag.
+  deco.box(0.14, 0.12, 0.08, -0.38, 1.12, -0.42, '#18181c');
+  deco.box(0.08, 0.04, 0.01, -0.38, 1.14, -0.465, '#c8f0a0');
+  deco.box(0.02, 0.1, 0.07, -0.46, 1.22, -0.42, '#d8321f');
 
   // Windscreen, wiper and mirrors.
   g.add(part(new THREE.BoxGeometry(1.0, 0.56, 0.03), glass, 0, 1.32, -0.6, -0.12));
@@ -178,36 +203,33 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   g.add(part(new THREE.BoxGeometry(0.34, 0.03, 0.035), black, 0, 0.52, 1.292));
   g.add(part(new THREE.CylinderGeometry(0.025, 0.025, 1.2, 6), steel, 0, 0.36, 1.33, 0, 0, Math.PI / 2));
 
-  // Wheels with hubs: one at the front under a mudguard, two at the back.
-  const tyre = new THREE.CylinderGeometry(0.25, 0.25, 0.16, 16);
-  const hub = new THREE.CylinderGeometry(0.12, 0.12, 0.17, 10);
+  // Wheels: one at the front under a mudguard, two at the back. When the player's auto is built
+  // they go apart so they can roll and steer (see wheels.ts); otherwise into one mesh here.
   const wheel = (x: number, z: number): void => {
-    if (capturingWheels()) {
-      // The player's auto: the wheel is built apart so it can roll and steer (see wheels.ts).
-      const t = wheelTarget(new GeoBuilder(), x, 0.25, z, 0.25);
-      t.b.add(tyre.clone(), '#111114', t.x, t.y, t.z, 0, 0, Math.PI / 2);
-      t.b.add(hub.clone(), '#9aa0a8', t.x, t.y, t.z, 0, 0, Math.PI / 2);
-      wheelNuts(t, 0.25, 0.17);
-      return;
-    }
-    g.add(part(tyre, rubber, x, 0.25, z, 0, 0, Math.PI / 2));
-    g.add(part(hub, steel, x, 0.25, z, 0, 0, Math.PI / 2));
+    richWheel(deco, x, 0.25, z, 0.25, 0.16, { side: x > 0 ? 1 : x < 0 ? -1 : 0, rim: '#d0d5db' });
   };
   wheel(0, -1.06);
   wheel(-0.6, 0.78);
   wheel(0.6, 0.78);
+
   const guard = new THREE.CylinderGeometry(0.3, 0.3, 0.2, 12, 1, true, -Math.PI / 2, Math.PI);
   g.add(part(guard, black, 0, 0.27, -1.06, 0, 0, Math.PI / 2));
   for (const sx of [-0.62, 0.62]) g.add(part(guard, black, sx, 0.27, 0.78, 0, 0, Math.PI / 2));
   if (opts.electric) {
-    // Battery pack under the bench and a green charging port on the flank.
+    // Battery pack under the bench, a glowing blue charging port with its flap, and blue accent stripes.
     g.add(part(new THREE.BoxGeometry(1.0, 0.16, 0.5), black, 0, 0.36, 0.7));
-    g.add(part(new THREE.BoxGeometry(0.03, 0.1, 0.14), mat('#3ad17a', { emissive: '#1a8a4a', emissiveIntensity: 0.6 }), 0.69, 0.66, 0.95));
+    const blue = '#3aaeff';
+    deco.add(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 12), blue, 0.69, 0.66, 0.95, 0, 0, Math.PI / 2);
+    deco.box(0.02, 0.15, 0.15, 0.705, 0.66, 1.06, '#d8dce2', 0, 0.6, 0);
+    for (const sx of [-0.695, 0.695]) deco.box(0.02, 0.04, 1.2, sx, 0.56, 0.45, blue);
+    deco.box(0.6, 0.04, 0.02, 0, 0.6, -1.39, blue);
   } else {
     // Spare-fuel style side box under the bench.
     g.add(part(new THREE.BoxGeometry(0.2, 0.14, 0.4), greenDark, 0.72, 0.42, 0.25));
   }
 
+  // Paintwork, fringe, meter (and the wheels, unless they were built apart): one vertex-coloured mesh.
+  g.add(part(deco.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), 0, 0, 0));
   g.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) o.receiveShadow = true;
   });

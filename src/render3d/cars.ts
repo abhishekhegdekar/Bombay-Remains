@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { wheelTarget } from './wheels';
+import { richWheel } from './wheels';
 import { GeoBuilder } from './geo';
 
 /**
@@ -8,8 +8,6 @@ import { GeoBuilder } from './geo';
  * a second, narrower profile on top. Noses point to -z when `dir` is -1.
  */
 
-const TYRE = '#18181b';
-const HUB = '#b4bac2';
 const GLASS = '#2a3e52';
 const CHROME = '#d4d8dc';
 const HEAD = '#fff3c4';
@@ -64,6 +62,10 @@ function extrude(raw: Array<[number, number]>, width: number, bevel: number): TH
   return g;
 }
 
+function shadeK(hex: string, k: number): string {
+  return `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
+}
+
 /** Points along a quadratic curve, for rounded bonnets and boots. */
 function curve(a: [number, number], c: [number, number], b: [number, number], n = 3): Array<[number, number]> {
   const out: Array<[number, number]> = [];
@@ -80,28 +82,9 @@ function curve(a: [number, number], c: [number, number], b: [number, number], n 
  * a dished rim with five spokes and a centre cap.
  */
 function wheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r: number, w: number, chrome: boolean, side = 1): void {
-  const t = wheelTarget(b0, x0, y0, z0, r);
-  const { b, x, y, z } = t;
-  const rot = [0, 0, Math.PI / 2] as const;
-  b.add(new THREE.CylinderGeometry(r, r, w * 0.8, 14), TYRE, x, y, z, ...rot);
-  // Shoulders of the tyre, a touch smaller, so the tread looks rounded.
-  b.add(new THREE.CylinderGeometry(r * 0.93, r * 0.93, w, 14), '#222226', x, y, z, ...rot);
-  const face = x + side * (w / 2 + 0.005);
-  const rim = chrome ? CHROME : '#8e949c';
-  b.add(new THREE.CylinderGeometry(r * 0.64, r * 0.64, 0.02, 12), '#2a2c30', face, y, z, ...rot);
-  b.add(new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.025, 12), shadeRim(rim), face - side * 0.01, y, z, ...rot);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    b.box(0.03, r * 0.5, r * 0.14, face + side * 0.008, y + Math.cos(a) * r * 0.3, z + Math.sin(a) * r * 0.3, rim, -a, 0, 0);
-  }
-  b.add(new THREE.CylinderGeometry(r * 0.16, r * 0.18, 0.05, 8), HUB, face + side * 0.015, y, z, ...rot);
+  richWheel(b0, x0, y0, z0, r, w, { side: side < 0 ? -1 : 1, rim: chrome ? '#eceff2' : '#d3d8de' });
 }
 
-function shadeRim(hex: string): string {
-  const c = new THREE.Color(hex);
-  c.multiplyScalar(0.55);
-  return `#${c.getHexString()}`;
-}
 
 export interface CarOptions {
   style: CarStyle;
@@ -115,6 +98,19 @@ export interface CarOptions {
   roofSign?: string | null;
   /** Luggage carrier on the roof. */
   carrier?: boolean;
+  /** Road dirt: 0 clean, 1 mud up the sills and arches with scratches in the paint (the rig). */
+  grime?: number;
+  /** Wheels pushed out under fender flares (off-roaders), metres; they show from the high camera. */
+  track?: number;
+}
+
+/** Made-up registration characters on a plate: dark marks, too small to read as a real number. */
+function plateText(b: GeoBuilder, x: number, y: number, z: number, faceZ: number, w: number): void {
+  const marks = [0.6, 1, 1, 0.6, 1, 1, 1, 1];
+  const step = (w * 0.84) / marks.length;
+  for (let i = 0; i < marks.length; i++) {
+    b.box(step * 0.6, 0.065 * marks[i]!, 0.012, x - w * 0.42 + step * (i + 0.5), y, z + faceZ, '#22252b');
+  }
 }
 
 /** Builds one rounded car at (x, z). */
@@ -204,7 +200,15 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   for (const s of [-1, 1]) for (const a of [axle, -axle * 0.95]) {
     b.add(new THREE.CylinderGeometry(p.wheelR + 0.07, p.wheelR + 0.07, 0.04, 14, 1, false, 0, Math.PI), TRIM, x + s * (W / 2 + 0.005), p.wheelR, z + dir * a, 0, 0, Math.PI / 2);
     // The tyre stands 1 cm proud of the body side: flush, its face would z-fight with the panel.
-    wheel(b, x + s * (W / 2 - 0.11), p.wheelR, z + dir * a, p.wheelR, 0.24, !!o.vintage, s);
+    const out = o.track ?? 0;
+    wheel(b, x + s * (W / 2 - 0.11 + out), p.wheelR, z + dir * a, p.wheelR, 0.24 + out * 0.5, !!o.vintage, s);
+    if (out > 0) {
+      // Black fender flares over the pushed-out wheels.
+      for (let k = 0; k < 5; k++) {
+        const ang = Math.PI * (0.12 + k * 0.19);
+        b.box(out + 0.1, 0.05, 0.24, x + s * (W / 2 + out / 2 - 0.02), p.wheelR + Math.sin(ang) * (p.wheelR + 0.09), z + dir * a + Math.cos(ang) * (p.wheelR + 0.09), TRIM, ang);
+      }
+    }
   }
 
   // Nose and tail: bumpers, grille, lights, number plates.
@@ -231,6 +235,38 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   }
   b.box(0.5, 0.12, 0.03, x, p.base + 0.26, fz + dir * 0.03, '#f4f2ea');
   b.box(0.5, 0.12, 0.03, x, p.base + 0.3, rz - dir * 0.03, o.vintage ? '#f2c230' : '#f4f2ea');
+  plateText(b, x, p.base + 0.26, fz, dir * 0.05, 0.5);
+  plateText(b, x, p.base + 0.3, rz, -dir * 0.05, 0.5);
+  // Lamp detail: a bright bulb inside each headlamp, a darker band across each tail light.
+  for (const s of [-1, 1]) {
+    if (!o.vintage) {
+      b.box(0.12, 0.08, 0.02, x + s * (W / 2 - 0.4), p.belt - 0.18, fz + dir * 0.03, '#ffffff');
+      b.box(0.3, 0.03, 0.02, x + s * (W / 2 - 0.24), p.belt - 0.2, rz - dir * 0.03, '#7a1410');
+    }
+    // Drip rails along the roof edge, and a fuel flap on the rear quarter.
+    b.box(0.03, 0.03, (gFront - p.rakeF) - (gRear + p.rakeR), x + s * (W / 2 - 0.08), p.roof - 0.02, z + dir * ((gFront - p.rakeF + gRear + p.rakeR) / 2), TRIM);
+  }
+  b.add(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 10), shadeK(o.body, 0.8), x + (W / 2 + 0.008), p.belt - 0.22, z - dir * L * 0.3, 0, 0, Math.PI / 2);
+  if (o.grime) {
+    // Mud thrown up the sills and round the arches, thickest low down, and pale scratches in the paint.
+    const mud = '#5a4632';
+    const dust = '#7d6a52';
+    for (const s of [-1, 1]) {
+      const sx = x + s * (W / 2 + 0.012);
+      b.box(0.012, 0.16, L * 0.86, sx, p.base + 0.1, z, mud);
+      b.box(0.012, 0.1, L * 0.7, sx, p.base + 0.24, z, dust);
+      for (const a of [axle, -axle * 0.95]) {
+        for (let k = 0; k < 5; k++) {
+          const ang = Math.PI * (0.15 + k * 0.17);
+          b.box(0.014, 0.08, 0.16, sx, p.wheelR + Math.sin(ang) * (p.wheelR + 0.12), z + dir * a + Math.cos(ang) * (p.wheelR + 0.12), k % 2 ? mud : dust, ang);
+        }
+      }
+      for (let k = 0; k < 4; k++) {
+        b.box(0.014, 0.012, 0.3 + k * 0.08, sx + s * 0.002, p.base + 0.4 + k * 0.09, z + dir * (k * 0.35 - 0.6), '#b8b4a8', 0.05 * (k - 2));
+      }
+    }
+    b.box(W * 0.9, 0.012, 0.3, x, p.base + 0.02, rz - dir * 0.02, mud);
+  }
 
   if (o.carrier) {
     // Roof carrier: two rails on short legs with cross bars.

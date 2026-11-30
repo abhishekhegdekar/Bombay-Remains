@@ -66,6 +66,77 @@ export function wheelNuts(t: { b: GeoBuilder; x: number; y: number; z: number },
   }
 }
 
+export interface WheelLook {
+  /** Which face shows: +1 right, -1 left, 0 both (bikes, the auto's lone front wheel). */
+  side?: -1 | 0 | 1;
+  /** Rim colour: light metal by default, chrome on older cars, black on the rig. */
+  rim?: string;
+  /** Spokes on the rim; 0 for a plain steel wheel with holes. */
+  spokes?: number;
+  /** Chunky tread blocks round the tyre (off-road and bike tyres stand out more). */
+  tread?: 'road' | 'chunky';
+  /** A wheel that never turns (a spare on a door): drawn straight into the builder, never captured. */
+  fixed?: boolean;
+}
+
+const TYRE_C = '#17171a';
+const WALL_C = '#34363b';
+const WELL_C = '#3c4047';
+
+/**
+ * A wheel built to be read from the driving camera: a rounded tyre with tread blocks round it and a
+ * lighter sidewall ring, a dished rim with bold light spokes on a dark well, a hub cap, nuts and a
+ * valve. The contrast between the spokes and the well is what makes the turn visible. Goes into
+ * its own builder when the vehicle's wheels are being captured (see wheelTarget).
+ */
+export function richWheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r: number, w: number, look: WheelLook = {}): void {
+  const { b, x, y, z } = look.fixed ? { b: b0, x: x0, y: y0, z: z0 } : wheelTarget(b0, x0, y0, z0, r);
+  const side = look.side ?? 0;
+  const rim = look.rim ?? '#d3d8de';
+  const spokes = look.spokes ?? 5;
+  const rot = [0, 0, Math.PI / 2] as const;
+  b.add(new THREE.CylinderGeometry(r * 0.97, r * 0.97, w * 0.86, 16), TYRE_C, x, y, z, ...rot);
+  b.add(new THREE.CylinderGeometry(r * 0.9, r * 0.9, w, 16, 1, true), '#1d1d21', x, y, z, ...rot);
+  // Tread blocks round the tyre, staggered so the edge reads as rubber, not a smooth drum.
+  const n = r > 0.3 ? 16 : 12;
+  const chunky = look.tread === 'chunky';
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const off = (i % 2 ? 1 : -1) * w * 0.14;
+    const bw = w * (chunky ? 0.5 : 0.42);
+    const bh = r * (chunky ? 0.09 : 0.06);
+    b.box(bw, bh, r * 0.17, x + off, y + Math.cos(a) * (r * 0.97), z + Math.sin(a) * (r * 0.97), TYRE_C, -a, 0, 0);
+  }
+  const faces = side === 0 ? [-1, 1] : [side];
+  for (const s of faces) {
+    const f = x + s * (w / 2);
+    // Sidewall ring, then the rim lip, the dark well and the spokes on top.
+    b.add(new THREE.CylinderGeometry(r * 0.86, r * 0.86, 0.012, 16, 1, false), WALL_C, f + s * 0.004, y, z, ...rot);
+    b.add(new THREE.CylinderGeometry(r * 0.66, r * 0.66, 0.016, 16), rim, f + s * 0.01, y, z, ...rot);
+    b.add(new THREE.CylinderGeometry(r * 0.58, r * 0.58, 0.014, 16), WELL_C, f + s * 0.016, y, z, ...rot);
+    if (spokes > 0) {
+      for (let i = 0; i < spokes; i++) {
+        const a = (i / spokes) * Math.PI * 2;
+        b.box(0.026, r * 0.46, r * 0.17, f + s * 0.024, y + Math.cos(a) * r * 0.32, z + Math.sin(a) * r * 0.32, rim, -a, 0, 0);
+      }
+    } else {
+      // A plain steel wheel: a light disc with dark holes round it.
+      b.add(new THREE.CylinderGeometry(r * 0.56, r * 0.56, 0.012, 16), rim, f + s * 0.02, y, z, ...rot);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        b.add(new THREE.CylinderGeometry(r * 0.08, r * 0.08, 0.012, 8), WELL_C, f + s * 0.026, y + Math.cos(a) * r * 0.36, z + Math.sin(a) * r * 0.36, ...rot);
+      }
+    }
+    b.add(new THREE.CylinderGeometry(r * 0.17, r * 0.19, 0.03, 10), '#e9ecef', f + s * 0.03, y, z, ...rot);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + Math.PI / 5;
+      b.box(0.012, r * 0.05, r * 0.05, f + s * 0.046, y + Math.cos(a) * r * 0.11, z + Math.sin(a) * r * 0.11, '#4a4e56', a);
+    }
+    // A valve stem near the rim: one mark that sweeps round.
+    b.box(0.014, r * 0.1, r * 0.05, f + s * 0.022, y + r * 0.62, z, '#e8a33a');
+  }
+}
+
 /** How far each kind of suspension can droop or compress, metres. */
 export function wheelTravel(id: string): number {
   if (id === 'scooter' || id === 'bike' || id === 'sportsbike') return 0.05;
@@ -76,6 +147,8 @@ export function wheelTravel(id: string): number {
 interface Wheel {
   steer: THREE.Group;
   spin: THREE.Mesh;
+  /** Speed blur over the rim faces (see WheelRig.blur). */
+  blur: THREE.Mesh[];
   x: number;
   y: number;
   z: number;
@@ -90,8 +163,50 @@ export interface BodyPose {
   roll: number;
 }
 
+/** Angular speeds (rad/s) between which the spokes give way to the blurred rim. */
+export const BLUR_FROM = 13;
+export const BLUR_FULL = 30;
+
+let blurTexture: THREE.CanvasTexture | null = null;
+
+/**
+ * What a five-spoke rim looks like turning fast: a light hub, a grey blur where the spokes and the
+ * dark well average out, faint rings from the spoke edges, and the bright rim lip at the edge.
+ */
+function blurTex(): THREE.CanvasTexture | null {
+  if (blurTexture) return blurTexture;
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grd.addColorStop(0, 'rgba(236,238,241,1)');
+  grd.addColorStop(0.24, 'rgba(214,218,223,1)');
+  grd.addColorStop(0.3, 'rgba(122,127,135,1)');
+  grd.addColorStop(0.78, 'rgba(112,117,125,1)');
+  grd.addColorStop(0.86, 'rgba(206,211,217,1)');
+  grd.addColorStop(0.96, 'rgba(196,201,207,1)');
+  grd.addColorStop(1, 'rgba(196,201,207,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  g.globalAlpha = 0.18;
+  g.strokeStyle = '#e4e7eb';
+  for (const rr of [26, 34, 41, 47]) {
+    g.beginPath();
+    g.arc(64, 64, rr, 0, Math.PI * 2);
+    g.lineWidth = 1.2;
+    g.stroke();
+  }
+  blurTexture = new THREE.CanvasTexture(c);
+  blurTexture.colorSpace = THREE.SRGBColorSpace;
+  return blurTexture;
+}
+
 export class WheelRig {
   readonly group = new THREE.Group();
+  private readonly blurMat: THREE.MeshBasicMaterial;
+  private blurNow = 0;
   private readonly wheels: Wheel[] = [];
   /** Distance between the front and rear axles, metres. */
   readonly wheelbase: number;
@@ -102,7 +217,12 @@ export class WheelRig {
     spots: WheelSpot[],
     material: THREE.Material,
     private readonly travel: number,
+    blurTint: THREE.ColorRepresentation = '#ffffff',
   ) {
+    this.blurMat = new THREE.MeshBasicMaterial({
+      map: blurTex(), color: blurTint, transparent: true, opacity: 0, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
     const minZ = Math.min(...spots.map((s) => s.z));
     const maxZ = Math.max(...spots.map((s) => s.z));
     this.wheelbase = Math.max(0.5, maxZ - minZ);
@@ -114,10 +234,25 @@ export class WheelRig {
       spin.castShadow = false;
       spin.receiveShadow = true;
       steer.add(spin);
+      // Blur discs just outside each rim face that shows (both faces when the wheel is centred).
+      spin.geometry.computeBoundingBox();
+      const bb = spin.geometry.boundingBox!;
+      const faces = Math.abs(bb.max.x + bb.min.x) < 0.03 ? [-1, 1] : [bb.max.x + bb.min.x > 0 ? 1 : -1];
+      const blur: THREE.Mesh[] = [];
+      for (const f of faces) {
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(s.r * 0.7, 28), this.blurMat);
+        disc.rotation.y = (f * Math.PI) / 2;
+        disc.position.x = (f > 0 ? bb.max.x : bb.min.x) + f * 0.004;
+        disc.visible = false;
+        disc.renderOrder = 2;
+        steer.add(disc);
+        blur.push(disc);
+      }
       this.group.add(steer);
       this.wheels.push({
         steer,
         spin,
+        blur,
         x: s.x,
         y: s.y,
         z: s.z,
@@ -147,7 +282,18 @@ export class WheelRig {
     const want = Math.abs(speed) < 0.3 ? 0 : Math.max(-0.5, Math.min(0.5, Math.atan((this.wheelbase * rate) / v)));
     // A steering rack can't snap: follow the wanted angle quickly but smoothly.
     if (dt > 0) this.steerAngle += (want - this.steerAngle) * (1 - Math.exp(-dt * 16));
+    // Speed blur, eased so it never pops: by BLUR_FULL the spokes are a smooth grey disc.
+    const omega = this.wheels.length ? Math.abs(speed) / this.wheels[0]!.r : 0;
+    const k = Math.max(0, Math.min(1, (omega - BLUR_FROM) / (BLUR_FULL - BLUR_FROM)));
+    const blurWant = k * k * (3 - 2 * k) * 0.94;
+    if (dt > 0) this.blurNow += (blurWant - this.blurNow) * (1 - Math.exp(-dt * 10));
+    this.blurMat.opacity = this.blurNow;
     for (const w of this.wheels) {
+      for (const d of w.blur) {
+        d.visible = this.blurNow > 0.02;
+        // The blur turns a little, so the rings shimmer like a real spinning rim.
+        d.rotation.x -= (speed / w.r) * dt * 0.05;
+      }
       w.spin.rotation.x -= (speed / w.r) * dt;
       // Keep the angle small so it doesn't lose precision over a long run.
       if (Math.abs(w.spin.rotation.x) > 1000) w.spin.rotation.x %= Math.PI * 2;
@@ -163,13 +309,22 @@ export class WheelRig {
     return this.steerAngle;
   }
 
+  /** How strongly the rims are blurred now (0 to about 1), for tests. */
+  get blurAmount(): number {
+    return this.blurNow;
+  }
+
   /** How far each wheel spun so far (rad), for tests. */
   spins(): number[] {
     return this.wheels.map((w) => w.spin.rotation.x);
   }
 
   dispose(): void {
-    for (const w of this.wheels) w.spin.geometry.dispose();
+    for (const w of this.wheels) {
+      w.spin.geometry.dispose();
+      for (const d of w.blur) d.geometry.dispose();
+    }
+    this.blurMat.dispose();
   }
 }
 
