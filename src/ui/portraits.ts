@@ -33,7 +33,74 @@ function portraitKavita(radio = true): string {
     <path d="M43 68h14" stroke="#7a4436" stroke-width="2.4" stroke-linecap="round"/>`);
 }
 
-/** Portrait SVG for a speaker; survivors pick an outfit from their name. */
+const GREY = '#c8c4bc';
+const mouth = (c = '#8a3a3a'): string => `<path d="M44 68q6 3 12 0" stroke="${c}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+const specs = '<rect x="35" y="47" width="12" height="9" rx="3" fill="none" stroke="#2a2a2e" stroke-width="2"/><rect x="53" y="47" width="12" height="9" rx="3" fill="none" stroke="#2a2a2e" stroke-width="2"/><path d="M47 51h6" stroke="#2a2a2e" stroke-width="2"/>';
+const tash = (c: string, w = 4): string => `<path d="M40 63q10-5 20 0" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+const beard = (c: string): string => `<path d="M29 56q2 22 21 24q19-2 21-24q-6 10-21 10t-21-10z" fill="${c}"/>`;
+const shortHair = (c: string): string => `<path d="M27 46q0-26 23-26t23 26q-4-14-23-14t-23 14z" fill="${c}"/>`;
+
+/** Portraits for everyone met by name, so no two people share a face. */
+const PEOPLE: Record<string, () => string> = {
+  kavita: () => portraitKavita(false),
+  meera: () => body('#f2efe6', '<path d="M42 77l8 12 8-12z" fill="#4f86a6"/><path d="M38 78q-4 14 6 16M62 78q4 14-6 16" stroke="#3d3f44" stroke-width="2.5" fill="none"/><circle cx="50" cy="94" r="3" fill="#9aa2aa"/>') + face(SKIN_LIGHT, `
+    <circle cx="50" cy="19" r="8" fill="${HAIR}"/>
+    <path d="M26 54q-2-32 24-32t24 32q-2-18-24-20q-22 2-24 20z" fill="${HAIR}"/>${specs}${mouth()}`),
+  farah: () => body('#f2f0ea', '<path d="M42 77l8 10 8-10z" fill="#2e6fb7"/>') + face('#c08866', `
+    <path d="M24 70q-4-50 26-50t26 50q-6-30-26-34q-20 4-26 34z" fill="#1a1210"/>${specs}${mouth()}`),
+  anwar: () => body('#9a9a92', '<path d="M46 78v16" stroke="#6a6a64" stroke-width="2"/>') + face('#a06e4c', `
+    <path d="M27 40q2-18 23-18t23 18q-10-5-23-5t-23 5z" fill="#f2efe6"/><path d="M28 38q22-7 44 0" stroke="#d8d2c4" stroke-width="1.5" fill="none"/>
+    ${beard('#1a1410')}<path d="M44 68q6 2 12 0" stroke="#5a3a2a" stroke-width="2" fill="none"/>`),
+  pinto: () => body('#e8dcc0', '<path d="M30 84h40M28 92h44M42 78v22M58 78v22" stroke="#8a5a3a" stroke-width="2"/><path d="M40 77l10 9 10-9" fill="#d8ccb0"/>') + face('#c99a76', `
+    <path d="M27 48q0-24 23-24t23 24q-4-10-14-12q-9 4-32 12z" fill="${GREY}"/>${specs}${tash(GREY, 4.5)}
+    <path d="M34 58q3 2 6 0M60 58q3 2 6 0" stroke="#a87a5a" stroke-width="1.2" fill="none"/>`),
+  bhosale: () => body('#b49a62', '<rect x="40" y="80" width="20" height="5" fill="#8a7444"/><rect x="62" y="84" width="10" height="8" rx="1" fill="#d8b040"/><path d="M20 96l14-20" stroke="#b08a4a" stroke-width="4"/>') + face('#8f6244', `
+    <path d="M22 42q4-20 30-20t26 14q-2 6-12 6H24z" fill="#1e2a4a"/><rect x="24" y="38" width="50" height="6" rx="3" fill="#121a30"/>
+    <rect x="34" y="29" width="7" height="8" rx="1" fill="#d8b040"/>${tash(HAIR, 5.5)}`),
+  ganpat: () => body('#ece8dc', '<path d="M36 78q14 10 28 0" stroke="#d8d2c4" stroke-width="3" fill="none"/><path d="M14 92q10-14 22-12" stroke="#8a8a6a" stroke-width="7" fill="none"/>') + face('#8a5a3a', `
+    <path d="M26 44q2-22 24-22t24 22q-24-8-48 0z" fill="#c8281f"/><path d="M26 44q24-8 48 0" stroke="#8a1a14" stroke-width="2.5" fill="none"/>
+    <path d="M72 40q8 4 6 12" stroke="#c8281f" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M30 60q4 16 20 18q16-2 20-18" stroke="${GREY}" stroke-width="2" stroke-dasharray="1 2.5" fill="none"/>${mouth('#5a3a2a')}`),
+  agnes: () => `<path d="M18 100q-2-82 32-82t32 82z" fill="#3a4a6a"/>` + body('#8a96a8', '<path d="M50 80v10M46 84h8" stroke="#8a6a3a" stroke-width="2.5"/>') + face('#c99a76', `
+    <path d="M27 42q23-10 46 0v5q-23-8-46 0z" fill="#f2efe6"/>${specs}${mouth()}`),
+  more: () => body('#5f6a48', '<rect x="40" y="80" width="20" height="5" fill="#3e4630"/>') + face('#9a6a4a', `${shortHair(HAIR)}${tash(HAIR, 5)}`),
+  pawar: () => body('#5f6a48', '<rect x="40" y="80" width="20" height="5" fill="#3e4630"/>') + face('#9a6a4a', `
+    <path d="M24 46q0-24 26-24t26 24z" fill="#4f5a3a"/><rect x="40" y="40" width="34" height="6" rx="2" fill="#3e4630"/>${tash(HAIR, 4)}`),
+  bhau: () => body('#e8e4da', '<path d="M30 78q20 8 40 0" stroke="#c8681f" stroke-width="3" fill="none"/>') + face('#a87452', `
+    <ellipse cx="50" cy="32" rx="20" ry="7" fill="#c08a62"/>${tash('#3a3430', 6)}`),
+  joseph: () => body('#3d5a6e', '<path d="M40 77l10 9 10-9" fill="#2e4658"/>') + face('#9a6a4a', `
+    <path d="M27 46q0-26 23-26t23 26q-8-16-26-12q-10 2-20 12z" fill="#1a1410"/>${beard('#1a1410')}${specs}`),
+  sunita: () => body('#8a2a5a', '<path d="M38 78q12 10 24 0" stroke="#d8a530" stroke-width="3" fill="none"/><path d="M62 78q10 6 16 22" stroke="#d8a530" stroke-width="5" fill="none"/>') + face('#c08866', `
+    <path d="M25 52q-2-32 25-32t25 32q-3-18-25-20q-22 2-25 20z" fill="#1a1210"/><circle cx="50" cy="17" r="9" fill="#1a1210"/>
+    <circle cx="50" cy="41" r="2.4" fill="#c8281f"/>${mouth('#8a3a3a')}`),
+  sewadar: () => body('#f2efe6') + face('#b07a54', `
+    <path d="M24 46q-2-28 26-30t26 30q-8-10-26-10t-26 10z" fill="#e07a1f"/><path d="M50 18l-8 20h16z" fill="#c8681a"/>
+    ${beard('#e8e4dc')}${tash('#e8e4dc', 5)}`),
+  father: () => body('#6a7a5a', '<path d="M40 77l10 8 10-8" fill="#56644a"/><path d="M30 80l6 20M70 80l-6 20" stroke="#3a3a42" stroke-width="4"/>') + face('#a87452', `
+    <path d="M27 46q0-26 23-26t23 26q-2-6-8-10q-6 6-14 2q-8 6-18 4z" fill="#1a1410"/>
+    <path d="M32 60q4 16 18 18q14-2 18-18" stroke="#3a2a1e" stroke-width="2" stroke-dasharray="1 2" fill="none"/>
+    <path d="M44 70q6-2 12 0" stroke="#6a3a2a" stroke-width="2" fill="none"/>`),
+  radio: () => `<rect x="24" y="30" width="52" height="40" rx="6" fill="#2a2e36" stroke="#5a5e66" stroke-width="3"/>
+    <path d="M30 30L58 12" stroke="#5a5e66" stroke-width="3"/><circle cx="40" cy="50" r="10" fill="#1a1c22"/><circle cx="40" cy="50" r="6" fill="#3a3e46"/>
+    <rect x="56" y="40" width="14" height="6" rx="1" fill="#7ad08a"/><circle cx="60" cy="58" r="3" fill="#9aa2aa"/><circle cx="68" cy="58" r="3" fill="#9aa2aa"/>`,
+  stranger: () => body('#8a4a3a', '<path d="M40 78l10 8 10-8" fill="#6a3a2a"/>') + face(SKIN, `
+    <path d="M26 44q0-24 24-24t24 24q-2-10-24-12q-22 2-24 12z" fill="${HAIR}"/>
+    <rect x="26" y="30" width="48" height="10" rx="4" fill="#d9a520"/>${tash(HAIR)}`),
+};
+
+/** Which portrait a named speaker gets ('stranger' for someone unnamed). */
+export function portraitKey(name: string): string {
+  const n = name.toLowerCase();
+  const keys: Array<[string, string]> = [
+    ['kavita', 'kavita'], ['meera', 'meera'], ['farah', 'farah'], ['anwar', 'anwar'], ['pinto', 'pinto'], ['bhosale', 'bhosale'],
+    ['ganpat', 'ganpat'], ['agnes', 'agnes'], ['havaldar more', 'more'], ['pawar', 'pawar'], ['bhau', 'bhau'], ['joseph', 'joseph'],
+    ['sunita', 'sunita'], ['sewadar', 'sewadar'], ['father', 'father'], ['radio', 'radio'],
+  ];
+  for (const [k, v] of keys) if (n.includes(k)) return v;
+  return 'stranger';
+}
+
+/** Portrait SVG for a speaker; named survivors each have their own. */
 export function portrait(who: Speaker, name = ''): string {
   let art = '';
   switch (who) {
@@ -84,39 +151,8 @@ export function portrait(who: Speaker, name = ''): string {
     case 'narrator':
       art = '';
       break;
-    default: {
-      const n = name.toLowerCase();
-      if (n.includes('kavita')) {
-        art = portraitKavita(false);
-      } else if (n.includes('dr')) {
-        art = body('#f2efe6', '<path d="M42 77l8 12 8-12z" fill="#4f86a6"/><path d="M38 78q-4 14 6 16M62 78q4 14-6 16" stroke="#3d3f44" stroke-width="2.5" fill="none"/><circle cx="50" cy="94" r="3" fill="#9aa2aa"/>') + face(SKIN_LIGHT, `
-          <circle cx="50" cy="19" r="8" fill="${HAIR}"/>
-          <path d="M26 54q-2-32 24-32t24 32q-2-18-24-20q-22 2-24 20z" fill="${HAIR}"/>
-          <rect x="35" y="47" width="12" height="9" rx="3" fill="none" stroke="#2a2a2e" stroke-width="2"/><rect x="53" y="47" width="12" height="9" rx="3" fill="none" stroke="#2a2a2e" stroke-width="2"/>
-          <path d="M44 68q6 3 12 0" stroke="#8a3a3a" stroke-width="2" fill="none"/>`);
-      } else if (n.includes('sergeant')) {
-        art = body('#5f6a48') + face(SKIN, `
-          <path d="M24 48q0-28 26-28t26 28z" fill="#4f5a3a"/><rect x="22" y="44" width="56" height="6" rx="3" fill="#3f4a30"/>
-          <path d="M40 64q10-4 20 0" stroke="${HAIR}" stroke-width="4" fill="none"/>`);
-      } else if (n.includes('sister')) {
-        art = body('#e8e4d8') + `<path d="M20 100q-2-80 30-80t30 80z" fill="#2a3e6a"/>` + face(SKIN_LIGHT, `
-          <path d="M28 40q22-10 44 0v4q-22-8-44 0z" fill="#f2efe6"/>
-          <path d="M44 68q6 3 12 0" stroke="#8a3a3a" stroke-width="2" fill="none"/>`);
-      } else if (n.includes('ganpat')) {
-        art = body('#3f7fd0', '<path d="M40 78l10 8 10-8" fill="#e8e4d8"/>') + face('#a87250', `
-          <path d="M26 42q24-14 48 0q-4-20-24-20t-24 20z" fill="#e8e4d8"/>
-          <path d="M38 62q12-6 24 0q-4 10-12 10t-12-10z" fill="#d9d4cc"/>`);
-      } else if (n.includes('pinto')) {
-        art = body('#3d5872') + face(SKIN_LIGHT, `
-          <path d="M28 44q0-22 22-22t22 22q-6-10-22-10t-22 10z" fill="#5a4a3a"/>
-          <path d="M42 64q8-4 16 0" stroke="#5a4a3a" stroke-width="4" fill="none"/>`);
-      } else {
-        art = body('#8a4a3a', '<path d="M40 78l10 8 10-8" fill="#6a3a2a"/>') + face(SKIN, `
-          <path d="M26 44q0-24 24-24t24 24q-2-10-24-12q-22 2-24 12z" fill="${HAIR}"/>
-          <rect x="26" y="30" width="48" height="10" rx="4" fill="#d9a520"/>
-          <path d="M40 64q10-5 20 0" stroke="${HAIR}" stroke-width="4" fill="none"/>`);
-      }
-    }
+    default:
+      art = (PEOPLE[portraitKey(name)] ?? PEOPLE.stranger!)();
   }
   return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">${art}</svg>`;
 }

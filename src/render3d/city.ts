@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
 import { CrowdBuilder } from './crowd';
 import { outbreakProps } from './outbreak';
+import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
 import { canopyTree, palm, shrub, verge } from './flora';
 
@@ -47,6 +48,8 @@ type Cell = [number, number, number, number];
 
 /** Builds the static parts of one street block (both roadsides). Road is separate. */
 export function buildBlock(style: CityStyle, seed: number, roadW: number, signCells: Cell[] = []): BlockGeometry {
+  /** Big things on the kerb (parked taxis, scooter rows) claim their ground, so wrecks land elsewhere. */
+  const placer = new Placer();
   waterParts = [];
   const b = new GeoBuilder();
   const glow = new GeoBuilder();
@@ -241,6 +244,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       const r = rng.next();
       if (style.taxis && r < 0.18 && pz < CHUNK_M - 5) {
         parkedTaxi(b, side * (half + CURB_W + 1.1), -pz - 2, side);
+        placer.reserve({ x: side * (half + CURB_W + 1.1), z: -pz - 2, hw: 0.95, hl: 2.15, yaw: 0 }, 'taxi');
         pz += 6;
         continue;
       }
@@ -251,6 +255,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         const n = rng.int(2, 3);
         const kx = side * (half + CURB_W + 0.75);
         for (let i = 0; i < n; i++) twoWheeler(b, rng, kx, -pz - i * 0.85, side * 0.75 + Math.PI * (side > 0 ? 1 : 0) + rng.range(-0.08, 0.08), -side * 0.1);
+        placer.reserve({ x: kx, z: -pz - (n - 1) * 0.425, hw: 0.9, hl: n * 0.425 + 0.3, yaw: 0 }, 'scooters');
         pz += n * 0.85 + 1;
         continue;
       } else if (style.outbreak) {
@@ -341,7 +346,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     }
   }
 
-  if (style.outbreak) outbreakProps(b, glow, rng, 'city', half + CURB_W, half + CURB_W + WALK_W, style.litRate < 0.3, pools);
+  if (style.outbreak) outbreakProps(b, glow, rng, 'city', half + CURB_W, half + CURB_W + WALK_W, style.litRate < 0.3, pools, placer);
 
   const poolGeo = new THREE.BufferGeometry();
   if (pools.length) {
@@ -901,6 +906,8 @@ function streetFurniture(b: GeoBuilder, glow: GeoBuilder, rng: Rng, kind: 'india
  * the right. Coast: beach, sea and palms on the left, Konkan houses on the right.
  */
 function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeometry {
+  /** Roadside buildings and boats claim their ground, so wrecks never land inside them. */
+  const placer = new Placer();
   const b = new GeoBuilder();
   const glow = new GeoBuilder();
   const rng = new Rng(seed);
@@ -1016,6 +1023,8 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
         const col = pick(rng, ['#2e6fb7', '#d8432f', '#f2c230', '#2f9e74']);
         // A hodi pulled up on the sand, leaning on its keel, a log under the bow.
         addBoat(b, rng, { kind: 'canoe', paint: col, trim: '#f4f2ee', len: rng.range(4.6, 5.6), afloat: false }, side * (edge + 1.6), 0, bz, rng.range(-0.15, 0.15), side * 0.12);
+        placer.reserve({ x: side * (edge + 1.6), z: bz - 0.4, hw: 1.0, hl: 3.4, yaw: 0 }, 'boat');
+        placer.reserve({ x: side * (edge - 0.6), z: bz + 4, hw: 0.3, hl: 1.4, yaw: 0 }, 'net');
         b.add(new THREE.CylinderGeometry(0.1, 0.1, 1.3, 6).rotateZ(Math.PI / 2), '#6b5434', side * (edge + 1.6), 0.08, bz - 2);
         // A net drying on poles on the shoulder beside it.
         b.box(0.04, 1.1, 0.04, side * (edge - 0.6), 0.55, bz + 2.8, '#6b4a2f');
@@ -1081,6 +1090,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       if (rng.chance(0.22)) {
         const dz = -rng.range(7, CHUNK_M - 7);
         const dx = side * (edge + 5);
+        placer.reserve({ x: side * (edge + 4.25), z: dz, hw: 3.3, hl: 4.3, yaw: 0 }, 'dhaba');
         b.box(5, 2.5, 7, dx, 1.25, dz, pick(rng, ['#e6d6b0', '#d9a48f', '#9fd3c7']));
         b.box(6.5, 0.12, 8.5, dx - side * 0.6, 2.8, dz, '#9aa0a6', 0, 0, side * 0.12);
         b.box(5.2, 0.9, 0.12, dx - side * 0.2, 3.4, dz + 3.6, pick(rng, ['#d8432f', '#1f8a4f', '#f0a020']));
@@ -1128,7 +1138,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     }
   }
 
-  if (style.outbreak && (t === 'highway' || t === 'ghat' || t === 'coast')) outbreakProps(b, glow, rng, t, half + CURB_W, edge, night, pools);
+  if (style.outbreak && (t === 'highway' || t === 'ghat' || t === 'coast')) outbreakProps(b, glow, rng, t, half + CURB_W, edge, night, pools, placer);
 
   const quads = new GeoBuilder();
   for (let i = 0; i < pools.length; i += 4) {

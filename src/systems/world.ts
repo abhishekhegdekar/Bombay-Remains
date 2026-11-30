@@ -127,6 +127,8 @@ export const FREE_RULES: RunRules = { fuel: false, ram: 0, gun: 0, tank: 1, powe
 /** Coins sit 2.2 m apart in a trail. */
 const COIN_GAP = 2.2;
 const COIN_POOL = 40;
+/** Metres behind the ride an obstacle is kept before it is recycled. */
+export const BEHIND_KEEP = 20;
 const COIN_R = 0.45;
 
 /** Things that happened during the last update, for sound and effects. Cleared by the reader. */
@@ -723,7 +725,9 @@ export class World {
     if (this.rules.gun > 0) this.fireGun(dt, px);
     for (const o of this.obstacles) {
       if (!o.active) continue;
-      if (o.y < this.dist - 12) {
+      // Kept until well behind the ride, so people knocked down or scattered stay in view while
+      // they are on screen (portrait phones see the most road behind).
+      if (o.y < this.dist - BEHIND_KEEP) {
         o.active = false;
         continue;
       }

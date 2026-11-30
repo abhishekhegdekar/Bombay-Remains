@@ -8,13 +8,15 @@ import { addSurfaces, Surf } from './surfaces';
  * Every part is one merged mesh with vertex colours; a figure is about 12 draw calls.
  */
 
-export type HairStyle = 'short' | 'side' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police' | 'beret';
-export type TopStyle = 'shirt' | 'checked' | 'overalls' | 'tshirt' | 'sari' | 'vest' | 'jacket' | 'uniform' | 'office' | 'kurta' | 'school';
+export type HairStyle = 'short' | 'side' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police' | 'beret' | 'veil' | 'topi' | 'turban' | 'headcloth';
+export type TopStyle = 'shirt' | 'checked' | 'overalls' | 'tshirt' | 'sari' | 'vest' | 'jacket' | 'uniform' | 'office' | 'kurta' | 'school' | 'habit';
 export type Extra =
   | 'satchel' | 'backpack' | 'toolbelt' | 'moustache' | 'beard' | 'torch' | 'tie' | 'glasses' | 'dupatta' | 'bindi'
   | 'badge' | 'torn' | 'oneShoe' | 'cross' | 'stripe' | 'reflective' | 'armband' | 'stubble' | 'watch'
   // Signature details of the main characters.
-  | 'lashes' | 'pencil' | 'fringe' | 'stethoscope' | 'labcoat' | 'pips' | 'holster';
+  | 'lashes' | 'pencil' | 'fringe' | 'stethoscope' | 'labcoat' | 'pips' | 'holster'
+  // Trades of the people met on the road.
+  | 'crucifix' | 'net' | 'lathi';
 
 export interface Look {
   skin: string;
@@ -47,6 +49,8 @@ export interface Look {
   iris?: string;
   /** Lip colour (a darker shade of the skin by default). */
   lips?: string;
+  /** Colour of a beret, police cap, turban, headcloth or veil, where the style has a default. */
+  cap?: string;
 }
 
 /**
@@ -265,7 +269,8 @@ export class Figure {
       parent.add(mesh);
       this.meshes.push(mesh);
     };
-    const sari = L.topStyle === 'sari';
+    // A sari and a nun's habit both hang to the ankles and hide the legs.
+    const sari = L.topStyle === 'sari' || L.topStyle === 'habit';
     const overalls = L.topStyle === 'overalls';
     const wear = L.eyes ? 0 : L.wear ?? 0;
 
@@ -341,6 +346,11 @@ export class Figure {
           for (const x of [-0.13, 0.13]) b.box(0.06, 0.34, 0.01, x * bw, 0.46, 0.153, shadeHex(top, 0.7));
           b.box(0.12, 0.08, 0.012, 0, 0.36, 0.154, shadeHex(top, 0.8));
           b.box(w * 0.98, 0.18, 0.305, 0, 0.56, 0, trim);
+          break;
+        case 'habit':
+          // A plain habit: high collar, a belt cord, the long skirt below (drawn with the sari's).
+          b.box(0.2, 0.07, 0.03, 0, 0.6, 0.15, shadeHex(top, 0.86));
+          b.box(w + 0.02, 0.04, 0.31, 0, 0.04, 0, shadeHex(top, 0.7));
           break;
         case 'sari':
           // Blouse up top, the pleated drape crossing from the left hip to the right shoulder.
@@ -419,6 +429,21 @@ export class Figure {
       if (ex.has('holster')) {
         b.box(0.08, 0.16, 0.08, 0.28 * bw, -0.04, 0.02, '#2a2620');
         b.box(0.05, 0.06, 0.06, 0.28 * bw, 0.06, 0.02, '#16181c');
+      }
+      if (ex.has('crucifix')) {
+        // A small wooden cross on a cord.
+        b.box(0.012, 0.2, 0.01, 0, 0.5, 0.156, '#3a2a1e', 0, 0, 0.0);
+        b.box(0.03, 0.08, 0.015, 0, 0.38, 0.16, '#8a6a3a');
+        b.box(0.06, 0.02, 0.015, 0, 0.395, 0.161, '#8a6a3a');
+      }
+      if (ex.has('net')) {
+        // A folded fishing net over the left shoulder, floats along its edge.
+        b.box(0.1, 0.42, 0.26, -0.21 * bw, 0.44, 0, '#7a7a5c', 0, 0, 0.25);
+        for (const z of [-0.12, 0, 0.12]) b.box(0.07, 0.07, 0.07, -0.3 * bw, 0.22, z, '#e0602a');
+      }
+      if (ex.has('lathi')) {
+        // The constable's bamboo cane, slung at the hip.
+        b.add(new THREE.CylinderGeometry(0.018, 0.018, 1.0, 6), '#b08a4a', 0.24 * bw, 0.05, 0.08, 0.35, 0, 0.12);
       }
       if (ex.has('cross')) {
         b.box(0.12, 0.035, 0.015, -0.12 * bw, 0.48, 0.156, '#c8281f');
@@ -690,14 +715,51 @@ export class Figure {
             b.box(0.34, 0.025, 0.36, 0, 0.31, 0.01, '#e0b020');
           }
           break;
+        case 'veil': {
+          // A nun's veil: a white band across the brow, the cloth over the crown and down to the shoulders.
+          const v = L.cap ?? '#2a3e6a';
+          b.rbox(0.31, 0.12, 0.31, 0, 0.36, -0.01, v, 0.05, 2);
+          b.box(0.3, 0.05, 0.04, 0, 0.31, 0.14, '#f2efe6');
+          for (const s of [-1, 1]) b.box(0.04, 0.4, 0.22, s * 0.16, 0.15, -0.05, v);
+          b.box(0.34, 0.5, 0.08, 0, 0.1, -0.15, v);
+          b.box(0.36, 0.06, 0.12, 0, -0.14, -0.13, shadeHex(v, 0.85));
+          break;
+        }
+        case 'topi':
+          // Short hair under a white knitted skullcap.
+          b.box(0.28, 0.14, 0.06, 0, 0.27, -0.125, hair);
+          for (const s of [-1, 1]) b.box(0.03, 0.08, 0.14, s * 0.14, 0.27, -0.04, hair);
+          b.rbox(0.29, 0.09, 0.29, 0, 0.37, -0.01, L.cap ?? '#f2efe6', 0.04, 2);
+          b.box(0.29, 0.015, 0.29, 0, 0.33, -0.01, shadeHex(L.cap ?? '#f2efe6', 0.85));
+          break;
+        case 'turban': {
+          // A tied turban, rising to a peak over the brow.
+          const t = L.cap ?? '#e07a1f';
+          b.rbox(0.31, 0.16, 0.32, 0, 0.36, -0.01, t, 0.06, 2);
+          b.rbox(0.25, 0.1, 0.26, 0, 0.46, -0.02, shadeHex(t, 1.06), 0.05, 2);
+          b.box(0.1, 0.18, 0.03, 0, 0.4, 0.15, shadeHex(t, 0.88), -0.2);
+          break;
+        }
+        case 'headcloth': {
+          // A cotton cloth knotted round the head, the tail hanging at the back; grey hair below.
+          const t = L.cap ?? '#c8281f';
+          b.box(0.28, 0.14, 0.06, 0, 0.26, -0.125, hair);
+          b.rbox(0.3, 0.08, 0.31, 0, 0.36, -0.01, t, 0.03, 2);
+          b.rbox(0.31, 0.05, 0.32, 0, 0.31, -0.01, shadeHex(t, 0.82), 0.02, 1);
+          b.box(0.06, 0.14, 0.03, 0.06, 0.24, -0.17, t, 0.2);
+          break;
+        }
         case 'beret':
           // Hair pulled back into a low bun under a maroon beret, pulled down to the right.
           b.box(0.28, 0.2, 0.07, 0, 0.24, -0.125, hair);
           for (const s of [-1, 1]) b.box(0.03, 0.12, 0.17, s * 0.14, 0.26, -0.03, hair);
           b.blob(0.075, 0, 0.17, -0.18, hair);
-          b.rbox(0.3, 0.05, 0.3, 0, 0.33, 0, '#4a1a22', 0.02, 1);
-          b.rbox(0.33, 0.07, 0.33, 0.03, 0.375, -0.01, '#7a1f2b', 0.03, 2, 0, 0, -0.2);
-          b.rbox(0.18, 0.05, 0.16, 0.1, 0.4, -0.02, '#6a1a24', 0.02, 1, 0, 0, -0.35);
+          {
+            const c = L.cap ?? '#7a1f2b';
+            b.rbox(0.3, 0.05, 0.3, 0, 0.33, 0, shadeHex(c, 0.6), 0.02, 1);
+            b.rbox(0.33, 0.07, 0.33, 0.03, 0.375, -0.01, c, 0.03, 2, 0, 0, -0.2);
+            b.rbox(0.18, 0.05, 0.16, 0.1, 0.4, -0.02, shadeHex(c, 0.87), 0.02, 1, 0, 0, -0.35);
+          }
           // The cap badge over the left eye.
           b.box(0.05, 0.06, 0.012, -0.08, 0.36, 0.158, '#d8b040');
           b.box(0.026, 0.03, 0.006, -0.08, 0.365, 0.166, '#f2e2a0');

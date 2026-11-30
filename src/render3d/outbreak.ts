@@ -2,6 +2,8 @@ import { addBoat, konkanLook } from './boats';
 import type { Rng } from '../core/rng';
 import type { GeoBuilder } from './geo';
 import { CHUNK_M } from './city';
+import { addWreck, wreckSize, type WreckStyle } from './wrecks';
+import { Placer, type Footprint } from './placement';
 
 /**
  * Signs of the emergency along Story roads: cars left with their doors open, burning barrels,
@@ -11,27 +13,19 @@ import { CHUNK_M } from './city';
  */
 export type OutbreakTerrain = 'city' | 'highway' | 'ghat' | 'coast';
 
-const CAR_PAINT = ['#c0392b', '#e8e4d8', '#2c6fb0', '#3d3f44', '#d98e04', '#6a7a5a', '#8a8f96'];
 const BAG = ['#c8281f', '#2e6fb7', '#f2c230', '#3f9e5a', '#8b3fa8', '#e0602a', '#5a3e26'];
 
 function pick<T>(rng: Rng, arr: T[]): T {
   return arr[rng.int(0, arr.length)]!;
 }
 
-/** A small car with a door hanging open and its hazards blinking (a glow block). */
-export function abandonedCar(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number, side: number, night: boolean): void {
-  const paint = pick(rng, CAR_PAINT);
-  const yaw = rng.range(-0.35, 0.35);
-  b.box(1.7, 0.6, 3.8, x, 0.55, z, paint, 0, yaw, 0);
-  b.box(1.5, 0.5, 2.0, x, 1.1, z + 0.2, paint, 0, yaw, 0);
-  b.box(1.4, 0.42, 0.05, x, 1.1, z - 0.82, '#2a3440', 0.35, yaw, 0);
-  // Open door, swung out towards the road.
-  b.box(0.06, 0.9, 1.0, x - side * 1.15, 0.75, z - 0.2, paint, 0, yaw - side * 0.9, 0);
-  for (const sx of [-0.75, 0.75]) for (const sz of [-1.25, 1.25]) b.cylinder(0.32, 0.22, x + sx, 0.32, z + sz, '#18181b', 8);
-  // Suitcase spilled beside it.
-  b.box(0.5, 0.35, 0.7, x - side * 1.6, 0.18, z + 0.9, pick(rng, BAG), 0, rng.range(0, 3), 0);
-  if (night) for (const sx of [-0.7, 0.7]) glow.box(0.18, 0.1, 0.05, x + sx, 0.75, z - 1.92, '#ffb020');
-  else for (const sx of [-0.7, 0.7]) b.box(0.18, 0.1, 0.05, x + sx, 0.75, z - 1.92, '#c8801a');
+/**
+ * A car left where its people got out and ran: a real car model with its door hanging open toward
+ * `-side`, glass gone, a bag dropped beside it. `style` picks the vehicle (random when left out).
+ */
+export function abandonedCar(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number, side: number, night: boolean, style?: WreckStyle): Footprint {
+  const st: WreckStyle = style ?? (['hatch', 'sedan', 'taxi', 'sedan', 'hatch', 'van'] as const)[rng.int(0, 6)]!;
+  return addWreck(b, glow, rng, x, z, { style: st, pose: 'parked', yaw: rng.range(-0.3, 0.3), door: side > 0 ? -1 : 1, night });
 }
 
 /**
@@ -135,37 +129,15 @@ function chevrons(b: GeoBuilder, x: number, z: number): void {
   }
 }
 
-/** A car that burned out: black shell, no glass, rims on the ground, embers still glowing inside. */
-export function burntCar(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number, night: boolean): void {
-  const yaw = rng.range(-0.5, 0.5);
-  b.box(1.7, 0.5, 3.8, x, 0.42, z, '#26211e', 0, yaw, 0.04);
-  b.box(1.5, 0.08, 2.0, x, 1.12, z + 0.2, '#2e2824', 0, yaw, 0.04);
-  for (const sx of [-0.7, 0.7]) for (const sz of [-0.7, 1.1]) b.box(0.08, 0.5, 0.08, x + sx, 0.88, z + sz, '#1c1816', 0, yaw, 0);
-  // Rust coming through on the bonnet, and the rims sitting on the road.
-  b.box(1.2, 0.02, 0.9, x, 0.68, z - 1.3, '#6a3a22', 0, yaw, 0);
-  for (const sx of [-0.75, 0.75]) for (const sz of [-1.25, 1.25]) b.cylinder(0.22, 0.18, x + sx, 0.22, z + sz, '#3a3632', 8);
-  // Soot on the ground round it.
-  b.box(2.6, 0.01, 4.6, x, 0.008, z, '#1e1c1a', 0, yaw, 0);
-  if (night) {
-    glow.box(0.9, 0.06, 1.2, x, 0.6, z + 0.2, '#c8401a', 0, yaw, 0);
-    flames(glow, x + 0.2, 0.6, z + 0.4, 0.55);
-  }
+/** A car that burned out: soot-black shell, glass gone, sitting on its rims, embers glowing after dark. */
+export function burntCar(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number, night: boolean): Footprint {
+  return addWreck(b, glow, rng, x, z, { style: rng.chance(0.5) ? 'sedan' : 'hatch', pose: 'burnt', yaw: rng.range(-0.5, 0.5), door: 0, night });
 }
 
-/** A car on its roof, wheels in the air. */
-export function overturnedCar(b: GeoBuilder, rng: Rng, x: number, z: number): void {
-  const paint = pick(rng, CAR_PAINT);
-  const yaw = rng.range(-0.8, 0.8);
-  b.box(1.4, 0.42, 1.9, x, 0.21, z + 0.2, paint, 0, yaw, 0);
-  b.box(1.7, 0.6, 3.8, x, 0.72, z, paint, 0, yaw, 0);
-  b.box(1.66, 0.05, 3.7, x, 1.03, z, '#2a2a2e', 0, yaw, 0);
-  for (const sx of [-0.75, 0.75]) for (const sz of [-1.25, 1.25]) {
-    const c = Math.cos(yaw);
-    const sn = Math.sin(yaw);
-    b.cylinder(0.32, 0.22, x + sx * c + sz * sn, 1.25, z - sx * sn + sz * c, '#18181b', 8);
-  }
-  // Glass all round it.
-  for (let i = 0; i < 6; i++) b.box(0.2, 0.01, 0.15, x + rng.range(-1.5, 1.5), 0.01, z + rng.range(-2.4, 2.4), '#9fb4c4', 0, rng.range(0, 3), 0);
+/** A car on its roof, wheels in the air, glass all round it. */
+export function overturnedCar(b: GeoBuilder, rng: Rng, x: number, z: number, glow?: GeoBuilder): Footprint {
+  const g = glow ?? b;
+  return addWreck(b, g, rng, x, z, { style: rng.chance(0.5) ? 'sedan' : 'hatch', pose: 'roof', yaw: rng.range(-0.8, 0.8), door: 0, night: false });
 }
 
 /** An ambulance left with its back doors open, a stretcher on the road, lights still turning. */
@@ -253,13 +225,28 @@ export function beachedBoat(b: GeoBuilder, rng: Rng, x: number, z: number): void
  */
 export function outbreakProps(
   b: GeoBuilder, glow: GeoBuilder, rng: Rng, terrain: OutbreakTerrain, kerb: number, outer: number, night: boolean, pools: number[],
+  placer: Placer = new Placer(),
 ): void {
   const city = terrain === 'city';
   const midSide = (): -1 | 1 => (rng.chance(0.5) ? -1 : 1);
+  /**
+   * Asks the placer for room for something big (hw, hl: half size; turned by up to `turn`), slid
+   * along the roadside if it has to be, never out of this chunk; builds it there if it fits.
+   */
+  const room = (x: number, z: number, hw: number, hl: number, turn: number, build: (x: number, z: number) => void): void => {
+    const c = Math.cos(turn);
+    const sn = Math.sin(turn);
+    const f = { x, z, hw: hw * c + hl * sn, hl: hl * c + hw * sn, yaw: 0 };
+    const spot = placer.place(f, 'wreck', { dx: 0, dz: 2, steps: 3 });
+    if (!spot) return;
+    if (spot.z - f.hl < -CHUNK_M || spot.z + f.hl > 0) return;
+    build(spot.x, spot.z);
+  };
+  const car = wreckSize('van', 'parked');
   // A car left on the kerb, half on the road.
   if (rng.chance(city ? 0.5 : 0.35)) {
     const side = terrain === 'ghat' || terrain === 'coast' ? 1 : midSide();
-    abandonedCar(b, glow, rng, side * (kerb + (city ? 0.9 : 1.1)), -rng.range(5, CHUNK_M - 5), side, night);
+    room(side * (kerb + (city ? 0.9 : 1.1)), -rng.range(5, CHUNK_M - 5), car.hw + 0.9, car.hl, 0.3, (x, z) => abandonedCar(b, glow, rng, x, z, side, night));
   }
   // Burning barrels and police barricades on the footpath or shoulder.
   if (rng.chance(city ? 0.4 : 0.2)) barrelFire(b, glow, midSide() * rng.range(kerb + 0.6, outer - 0.4), -rng.range(2, CHUNK_M - 2), pools);
@@ -272,9 +259,13 @@ export function outbreakProps(
   }
   // Wrecks: burnt out, on their roof, an ambulance that never left.
   const wreck = rng.next();
-  if (wreck < (city ? 0.22 : 0.14)) burntCar(b, glow, rng, midSide() * (kerb + (city ? 1.0 : 1.4)), -rng.range(5, CHUNK_M - 5), night);
-  else if (wreck < (city ? 0.34 : 0.24)) overturnedCar(b, rng, midSide() * (outer - (city ? 1.0 : 0.2) + (city ? 0 : 2)), -rng.range(5, CHUNK_M - 5));
-  else if (wreck < (city ? 0.4 : 0.27)) ambulance(b, glow, midSide() * (kerb + 1.2), -rng.range(7, CHUNK_M - 7), 1, night);
+  const sedan = wreckSize('sedan', 'parked');
+  if (wreck < (city ? 0.22 : 0.14)) room(midSide() * (kerb + (city ? 1.0 : 1.4)), -rng.range(5, CHUNK_M - 5), sedan.hw + 0.5, sedan.hl + 0.4, 0.5, (x, z) => burntCar(b, glow, rng, x, z, night));
+  else if (wreck < (city ? 0.34 : 0.24)) room(midSide() * (outer - (city ? 1.0 : 0.2) + (city ? 0 : 2)), -rng.range(5, CHUNK_M - 5), sedan.hw, sedan.hl, 0.8, (x, z) => overturnedCar(b, rng, x, z, glow));
+  else if (wreck < (city ? 0.4 : 0.27)) {
+    const side = midSide();
+    room(side * (kerb + 1.2), -rng.range(7, CHUNK_M - 7), 1.6, 3.9, 0, (x, z) => ambulance(b, glow, x, z, 1, night));
+  }
   if (city) {
     if (rng.chance(0.55)) saggingWires(b, kerb + 1.6, -rng.range(4, CHUNK_M - 4));
     if (rng.chance(0.25)) tippedCart(b, rng, midSide() * rng.range(kerb + 0.6, outer - 0.6), -rng.range(3, CHUNK_M - 3));
@@ -286,9 +277,9 @@ export function outbreakProps(
     return;
   }
   if (terrain === 'highway') {
-    if (rng.chance(0.18)) brokenTruck(b, (outer + 1.4), -rng.range(8, CHUNK_M - 8), 1);
-    else if (rng.chance(0.08)) tollBooth(b, glow, -(outer + 1.2), -rng.range(6, CHUNK_M - 6), -1, night);
-    else if (rng.chance(0.07)) checkpoint(b, glow, -(outer + 2.4), -rng.range(7, CHUNK_M - 7), -1, night);
+    if (rng.chance(0.18)) room(outer + 1.4, -rng.range(8, CHUNK_M - 8) + 0.6, 1.7, 4.4, 0, (x, z) => brokenTruck(b, x, z - 0.6, 1));
+    else if (rng.chance(0.08)) room(-(outer + 1.2) + 1.5, -rng.range(6, CHUNK_M - 6), 2.3, 1.8, 0, (x, z) => tollBooth(b, glow, x - 1.5, z, -1, night));
+    else if (rng.chance(0.07)) room(-(outer + 4.9), -rng.range(7, CHUNK_M - 7) + 0.5, 3.6, 5.3, 0, (x, z) => checkpoint(b, glow, x + 2.5, z - 0.5, -1, night));
   }
   if (terrain === 'coast' && rng.chance(0.18)) beachedBoat(b, rng, -(outer + rng.range(4, 10)), -rng.range(5, CHUNK_M - 5));
   if (terrain === 'ghat' && rng.chance(0.3)) chevrons(b, outer + 0.25, -rng.range(6, CHUNK_M - 2));

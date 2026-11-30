@@ -196,3 +196,20 @@ describe('World', () => {
     });
   });
 });
+
+describe('people left behind', () => {
+  it('stay on the road (and on screen) until well behind the ride', () => {
+    const w = new World(VEHICLES.auto, 3);
+    for (let i = 0; i < 60 * 3; i++) w.update(STEP);
+    const o = w.obstacles.find((q) => !q.active)!;
+    Object.assign(o, { active: true, kind: ObstacleKind.Jaywalker, x: 0.5, y: w.dist - 1, hit: true, passed: true, down: 0, cleared: 2 });
+    // Behind the ride but still in the bottom of the picture: kept.
+    for (let i = 0; i < 60 * 10 && w.dist - o.y < 16; i++) w.update(STEP);
+    expect(w.dist - o.y).toBeGreaterThan(15);
+    expect(o.active).toBe(true);
+    // Far enough back to be off every screen shape: recycled.
+    for (let i = 0; i < 60 * 10 && w.dist - o.y < 21; i++) w.update(STEP);
+    expect(w.dist - o.y).toBeGreaterThan(20);
+    expect(o.active).toBe(false);
+  });
+});
