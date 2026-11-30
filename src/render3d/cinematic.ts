@@ -90,6 +90,15 @@ export class Cinematic {
     addSurfaces(this.mat);
   }
 
+  /**
+   * Which government alert is on the phone screen in the opening: 0 none, 1 the first (stay
+   * inside), 2 the second (leave the city).
+   */
+  get alert(): number {
+    if (this.kind !== 'opening' || !this.active) return 0;
+    return this.t >= 26.6 ? 2 : this.t >= 20.4 ? 1 : 0;
+  }
+
   /** Seconds since the scene started. */
   get time(): number {
     return this.t;
@@ -151,12 +160,12 @@ export class Cinematic {
   }
 
   private buildOpening(): void {
-    this.len = 24;
+    this.len = 31;
     this.captions = [
       { from: 0.5, to: 6.5, text: 'Mumbai · 2:47 in the morning' },
       { from: 9.5, to: 15, text: 'The streets are not empty tonight.' },
       { from: 16, to: 19.3, text: 'On the fourth floor, Raj, Tanvi and Lara are asleep.' },
-      { from: 19.8, to: 23.5, text: 'Then every phone in the building screams at once.' },
+      { from: 19.8, to: 23.2, text: 'Then every phone in the building screams at once.' },
     ];
     // Night street: blocks of the Story city along the road.
     const style = { ...STORY_ROAD.style, litRate: 0.05 };
@@ -211,6 +220,27 @@ export class Cinematic {
     b.box(13, 0.6, 15, bx, 22.3, bz, '#8a7a64');
     for (const dz of [-4, 3]) b.cylinder(1.1, 2, bx + 2, 23.6, bz + dz, '#2a2c30', 10);
     this.add(b);
+    // Window frames, a cross bar and a sill on every window, and curtains half drawn, so a lit
+    // window reads as a room and not a white square.
+    const fr = new GeoBuilder();
+    for (let f = 0; f < 7; f++) {
+      for (let k = 0; k < 4; k++) {
+        const y = 1.8 + f * 3 + 0.2;
+        const z = bz - 4.5 + k * 3;
+        const x = bx - 6.1;
+        fr.box(0.08, 0.1, 1.6, x, y + 0.75, z, '#5a4e40');
+        fr.box(0.14, 0.12, 1.7, x - 0.04, y - 0.76, z, '#6e6252');
+        for (const dz of [-0.75, 0.75]) fr.box(0.08, 1.6, 0.1, x, y, z + dz, '#5a4e40');
+        fr.box(0.06, 0.06, 1.4, x - 0.01, y + 0.1, z, '#3a3228');
+        fr.box(0.06, 1.4, 0.06, x - 0.01, y, z, '#3a3228');
+        // Curtains: one side or both, in a few colours.
+        const col = ['#7a3a2a', '#3a5a6a', '#6a5a2a', '#4a3a5a'][(f + k) % 4]!;
+        const n = (f * 3 + k) % 3;
+        if (n !== 2) fr.box(0.03, 1.3, 0.38, x + 0.03, y, z - 0.5, col);
+        if (n !== 1) fr.box(0.03, 1.3, 0.38, x + 0.03, y, z + 0.5, col);
+      }
+    }
+    this.add(fr);
     // Windows facing the street: they light up one by one, the phones going off.
     const winGeo = new THREE.PlaneGeometry(1.4, 1.4);
     for (let f = 0; f < 7; f++) {
@@ -220,7 +250,10 @@ export class Cinematic {
         w.rotation.y = -Math.PI / 2;
         w.userData.on = 19.3 + ((f * 7 + k * 5) % 13) * 0.12 + Math.random() * 0.3;
         // Raj's window: fourth floor, second from the left, lights up last.
-        if (f === 3 && k === 1) w.userData.on = 20.6;
+        if (f === 3 && k === 1) {
+          w.userData.on = 20.6;
+          w.userData.raj = true;
+        }
         this.scene.add(w);
         this.windows.push(w);
       }
@@ -942,23 +975,29 @@ export class Cinematic {
     // 16-24 s: rise up the face of the building to Raj's window.
     if (t < 9) {
       const k = ease(t / 9);
-      c.position.set(lerp(-30, -6, k), lerp(90, 14, k), lerp(70, 14, k));
-      c.lookAt(lerp(0, 2, k), 0, lerp(-50, -20, k));
+      // Straight down the line of the street, so the drop never passes through a building.
+      c.position.set(lerp(-1.5, -1.2, k), lerp(90, 14, k), lerp(80, 14, k));
+      c.lookAt(lerp(0, 1, k), 0, lerp(-50, -20, k));
     } else if (t < 16) {
       const k = ease((t - 9) / 7);
       const w = this.walkers[0]!;
-      c.position.set(lerp(-6, -3, k), lerp(14, 2.2, k), lerp(14, w.z + 7, k));
+      c.position.set(lerp(-1.2, -2.4, k), lerp(14, 2.2, k), lerp(14, w.z + 7, k));
       c.lookAt(w.x + 1, 1.4, w.z - 6);
     } else {
+      // Up the face of the building from across the road (never further out than the far kerb),
+      // then a slow push towards Raj's lit window while the alerts come in.
       const k = ease((t - 16) / 7);
-      c.position.set(bx - 6 - lerp(14, 6, k), lerp(4, 11.4, k), bz - 1.5 + lerp(10, 2, k));
+      const hold = Math.max(0, t - 23) / 8;
+      c.position.set(bx - 6 - lerp(12, 9.5, k) + hold * 1.6, lerp(4, 11.4, k), bz - 1.5 + lerp(10, 2, k) - hold * 0.4);
       c.lookAt(bx - 6, lerp(6, 11.2, k), bz - 1.5);
     }
     for (const w of this.windows) {
       const on = t > (w.userData.on as number);
       const m = w.material as THREE.MeshBasicMaterial;
       // Phone glow: a cold blue flicker as the alert goes off.
-      m.color.set(on ? (Math.sin(t * 9 + w.position.y) > -0.2 ? '#cfe8ff' : '#7fa0d8') : '#232838');
+      // Raj's room: the bedside lamp comes on behind him, warm, steady.
+      if (w.userData.raj) m.color.set(on ? '#ffd9a0' : '#232838');
+      else m.color.set(on ? (Math.sin(t * 9 + w.position.y) > -0.2 ? '#cfe8ff' : '#7fa0d8') : '#232838');
     }
     this.sirens.forEach((p, i) => (p.intensity = Math.sin(t * 9 + i * Math.PI) > 0 ? 60 : 4));
     this.stepRain(t);

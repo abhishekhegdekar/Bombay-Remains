@@ -868,3 +868,26 @@ kbd, .pad {
 .settings .seg { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 
 .donate .card { background: #15161a; }
+
+/* The opening's government alert, on a phone held up in the dark: an original design, no real emblem. */
+.cine-phone {
+  position: absolute; z-index: 3; right: max(6vw, 16px); top: 50%; width: min(300px, 78vw); padding: 10px 10px 14px; border-radius: 30px;
+  background: #07080b; border: 3px solid #2a2d33; box-shadow: 0 0 0 1px #000, 0 0 70px rgba(150, 190, 255, 0.35), 0 30px 60px rgba(0, 0, 0, 0.7);
+  transform: translateY(-50%); animation: phone-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.cine-phone[hidden] { display: none; }
+.cine-phone.is-buzz { animation: phone-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both, phone-buzz 0.09s linear 0.5s 8; }
+@keyframes phone-in { from { opacity: 0; transform: translateY(-38%) scale(0.92) rotate(3deg); } to { opacity: 1; transform: translateY(-50%) scale(1) rotate(0); } }
+@keyframes phone-buzz { 0%, 100% { translate: 0 0; } 50% { translate: 3px 0; } }
+.cp-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px 14px 8px; font: 700 12px/1 var(--body); color: #e8edf5; }
+.cp-sig { display: flex; gap: 2px; align-items: flex-end; height: 10px; }
+.cp-sig i { width: 3px; background: #e8edf5; border-radius: 1px; }
+.cp-sig i:nth-child(1) { height: 3px; } .cp-sig i:nth-child(2) { height: 5px; } .cp-sig i:nth-child(3) { height: 7px; } .cp-sig i:nth-child(4) { height: 10px; opacity: 0.35; }
+.cp-alert { border-radius: 20px; overflow: hidden; background: linear-gradient(180deg, #2a0c0c, #160809 60%); border: 1px solid rgba(255, 90, 70, 0.4); text-align: left; }
+.cp-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: #b3150f; color: #fff; font: 900 14px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; animation: alert-pulse 1s steps(2) infinite; }
+@keyframes alert-pulse { 50% { background: #7a0e0a; } }
+.cp-from { margin: 10px 14px 0; font-size: 11px; font-weight: 700; color: #ffb0a4; letter-spacing: 0.04em; }
+.cp-text { margin: 6px 14px 10px; font-size: 14.5px; line-height: 1.42; color: #fff3f0; }
+.cp-ok { margin: 0; padding: 10px; text-align: center; font-weight: 800; color: #ffd4cc; border-top: 1px solid rgba(255, 90, 70, 0.25); }
+@media (max-width: 640px) { .cine-phone { left: 0; right: 0; margin-inline: auto; top: 42%; } }
+@media (prefers-reduced-motion: reduce) { .cine-phone, .cine-phone.is-buzz, .cp-head { animation: none; } }

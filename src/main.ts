@@ -27,8 +27,8 @@ import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
 
-/** Where the credits' Support Part 2 button sends people. Empty until a donation page is set up. */
-const DONATE_URL = '';
+/** Where the credits' Support Part 2 button sends people (Razorpay). */
+const DONATE_URL = 'https://razorpay.me/@abhishekpravinhegdekar';
 import { StoryStage } from './render3d/stage';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY } from './audio/mix';
@@ -1406,7 +1406,33 @@ function boot(): void {
     else if (kind === 'gates') sfx.setPiece('gates');
     show(el('cine'));
   };
+  /**
+   * The government alerts on the phone in the opening. Written for this story; the sender is a
+   * made-up state alert system, with no real emblem or agency name.
+   */
+  const ALERTS: Array<[string, string]> = [
+    ['Extreme alert', 'Serious public health emergency in Mumbai. Stay inside and lock your doors. Do not open them to anyone who is injured or acting violently. Do not go to hospitals.'],
+    ['Evacuation order', 'Leave the city now by road, with water and fuel. Survivor camps are being set up outside Mumbai. Keep your radio on for directions. Do not stop for anyone on the road.'],
+  ];
+  let phoneShown = 0;
+  const phoneEl = el('cinePhone');
+  const cinePhone = (n: number): void => {
+    if (n === phoneShown) return;
+    phoneShown = n;
+    phoneEl.hidden = n === 0;
+    if (!n) return;
+    const [kind, text] = ALERTS[n - 1]!;
+    el('cpKind').textContent = kind;
+    el('cpText').textContent = text;
+    el('cpFrom').textContent = n === 1 ? 'State Emergency Alert System · Mumbai region' : 'State Emergency Alert System · all districts';
+    phoneEl.classList.remove('is-buzz');
+    void phoneEl.offsetWidth;
+    phoneEl.classList.add('is-buzz');
+    sfx.alarm();
+    if (save.settings.vibration) vibrate(900);
+  };
   const endCine = (): void => {
+    cinePhone(0);
     if (!cineDone) return;
     const done = cineDone;
     cineDone = null;
@@ -3223,7 +3249,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, storyStage: stage };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
@@ -3293,6 +3319,7 @@ function boot(): void {
     if (cineDone && cine) {
       sfx.setEngine(false, 0);
       if (cine.draw(Math.min(frameDt, 0.05))) cineCaptions();
+      cinePhone(cine.alert);
       if (import.meta.env.DEV) (window as unknown as { __cineT: number }).__cineT = cine.time;
       else endCine();
       return;
