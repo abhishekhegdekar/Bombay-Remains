@@ -7,7 +7,7 @@ import { STORY_ROAD, legRoad } from './data/story';
 import { driveBeats, hoursUsed, type Beat } from './data/beats';
 import {
   CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, scaleLevel, isCampId, kmDone, legMetres, routeKm, CHECKPOINT_MIN,
-  type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene,
+  type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene, type SceneBg,
 } from './data/campaign';
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
 import { boardQuests, campTrust, nightReady, questOpen, type Quest } from './data/quests';
@@ -23,6 +23,7 @@ import { isMapId, MAP_ORDER, MAPS, type MapDef } from './data/maps';
 /** Free Run rules for a city: its grip and its road event. */
 const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event, city: m.id, forks: true, fares: true });
 import { Sfx } from './audio/sfx';
+import { Ambience, type AmbienceMix } from './audio/ambience';
 import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
@@ -159,6 +160,9 @@ function boot(): void {
   // Achievements already earned before v2.0 unlock quietly.
   unlock(save);
   const music = new Music(sfx);
+  const ambience = new Ambience(sfx);
+  /** The backdrop of the scene on screen, for its background sound. */
+  let sceneBgNow: SceneBg | null = null;
   const newSeed = (): number => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
   /** This run is the weekly road (a fixed seed for the week). */
   let weekly = false;
@@ -1072,6 +1076,7 @@ function boot(): void {
     staged = !!stage && save.settings.graphics === 'high' && c !== null && scene.bg !== 'building';
     sc.root.classList.toggle('is-staged', staged);
     sc.bg.className = `scene-bg live-${scene.bg}`;
+    sceneBgNow = scene.bg;
     if (staged && stage) {
       sc.bg.innerHTML = '';
       const list = nodes();
@@ -3429,7 +3434,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, storyStage: stage };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
@@ -3646,8 +3651,37 @@ function boot(): void {
       flash(t('Graphics set to Low for smoother play'), 2600);
     }
   };
+  /** The background bed for what is on screen: rain, wind, surf or the camp. */
+  const roadBed = (r: MapDef): AmbienceMix => {
+    const t = r.style.terrain;
+    return {
+      rain: r.weather === 'rain' ? 1 : r.weather === 'drizzle' ? 0.45 : 0,
+      wind: r.weather === 'snow' ? 0.9 : t === 'highway' || t === 'ghat' ? 0.6 : 0.25,
+      sea: t === 'coast' || r.style.lake ? 0.7 : 0,
+    };
+  };
+  const updateAmbience = (): void => {
+    let mix: AmbienceMix = {};
+    if (cine && !el('cine').hidden) {
+      const k = cine.current;
+      mix = k === 'epilogue' ? { wind: 1 } : k === 'arrival' || k === 'gates' ? { wind: 0.4, camp: 0.5 } : { rain: k === 'escape' ? 0.5 : 0.8, wind: 0.2 };
+    } else if (!el('scene').hidden || !el('campBoard').hidden) {
+      const bg = el('campBoard').hidden ? sceneBgNow : 'camp';
+      mix = bg === 'camp' ? { camp: 0.9, wind: 0.2 } : bg === 'dawn' ? { wind: 0.4, camp: 0.3 } : bg === 'garage' || bg === 'building' ? { rain: 0.3 } : roadBed(road);
+    } else if (state === 'menu') {
+      // The rainy street behind the main menu.
+      mix = !ui.menu.hidden && menuBg?.active ? { rain: 0.7, wind: 0.2 } : {};
+    } else if (mode === 'foot') {
+      const lay = foot.level.layout;
+      mix = lay === 'camp' ? { camp: 1, wind: 0.2 } : lay === 'gates' ? { wind: 0.5, camp: 0.3 } : lay === 'pump' || lay === 'roadblock' ? { wind: 0.6 } : { rain: 0.25 };
+    } else {
+      mix = roadBed(road);
+    }
+    ambience.set(mix);
+  };
   startLoop(update, (alpha, frameDt) => {
     render(alpha, frameDt);
+    updateAmbience();
     watchFrame(frameDt);
   }, () => save.settings.fps);
   // The loading card goes once the first frames are on screen.

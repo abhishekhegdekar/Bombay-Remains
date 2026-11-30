@@ -41,6 +41,11 @@ export class Sfx {
     return this.musicBus;
   }
 
+  /** Where background beds (rain, wind, surf, the camp) connect: the Background slider. */
+  get ambOut(): AudioNode | null {
+    return this.ambBus;
+  }
+
   /** Shared white noise, 0.6 s long. */
   get noiseBuffer(): AudioBuffer | null {
     return this.noise;
