@@ -22,6 +22,7 @@ import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
 import { FreeRunFx } from './freeRunFx';
 import { createSignAtlas, type SignAtlas } from './signs';
+import { Beacon } from './beacon';
 import { LightMotes, MOTES_HIGH, MOTES_MEDIUM } from './motes';
 import { Ambient } from './ambient';
 import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } from './wheels';
@@ -158,6 +159,9 @@ export class Renderer3D implements GameRenderer {
   /** Pollen by day and fireflies by night over the verges (Medium and High). */
   private readonly motes: LightMotes;
   private motesWanted = 0;
+  /** The camp's lighthouse beam on the final drives. */
+  private readonly beacon: Beacon;
+  private beaconGoal = 0;
   /** Inner glow of leaves (see blockMat); set per map and graphics preset. */
   private readonly leafGlow = { value: new THREE.Color(0, 0, 0) };
   private leafGlowBase = new THREE.Color(0, 0, 0);
@@ -303,6 +307,7 @@ export class Renderer3D implements GameRenderer {
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene);
     this.motes = new LightMotes(this.scene);
+    this.beacon = new Beacon(this.scene);
     this.signMat = new THREE.MeshLambertMaterial({ map: this.atlas.texture, side: THREE.DoubleSide });
     this.poolMat = new THREE.MeshBasicMaterial({
       map: poolTexture(), vertexColors: true, transparent: true, opacity: 0.5,
@@ -720,6 +725,7 @@ export class Renderer3D implements GameRenderer {
 
   /** Rebuilds the street, lighting and weather for a map. Takes a moment, so call it between runs. */
   setMap(map: MapDef): void {
+    this.beacon.set(false, false);
     this.warmNext = true;
     this.map = map;
     this.roadW = this.world.roadWidth;
@@ -934,6 +940,17 @@ export class Renderer3D implements GameRenderer {
     });
     this.warmNext = true;
     this.resize(this.w, this.h, this.dpr);
+  }
+
+  /** The camp's beacon sweeps over the road on the last drives; `goal` is the drive's length in metres. */
+  setBeacon(on: boolean, goal: number): void {
+    this.beaconGoal = goal;
+    this.beacon.set(on, this.night);
+  }
+
+  /** 0..1, how squarely the beacon's beam points at the player (0 when it is off). */
+  get beaconFacing(): number {
+    return this.beacon.active ? this.beacon.facing : 0;
   }
 
   private applyMotes(): void {
@@ -1199,6 +1216,11 @@ export class Renderer3D implements GameRenderer {
     this.placeCamera(cam, px, mode, frameDt);
     this.updateRain(frameDt, px, -cam - 10);
     this.ambient.update(frameDt, 0, -cam - 10, this.roadW / 2);
+    if (this.beacon.active) {
+      const show = mode === 'game';
+      this.beacon.group.visible = show;
+      if (show) this.beacon.update(frameDt, -cam, this.beaconGoal - cam, this.roadW / 2 + 14);
+    }
     if (this.motes.visibleCount > 0) {
       this.motes.points.visible = mode !== 'garage';
       this.motes.update(this.time, -cam - 10, this.roadW / 2 + 0.6, this.gl.domElement.height, this.camera.fov, (this.scene.fog as THREE.Fog).far);
