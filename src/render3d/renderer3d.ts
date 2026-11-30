@@ -284,6 +284,12 @@ export class Renderer3D implements GameRenderer {
             transformed.x += sway * gust * (sin(ph) * 0.16 + sin(ph * 2.3) * 0.05);
             transformed.z += sway * gust * cos(ph * 0.8) * 0.09;
             transformed.y += sway * gust * sin(ph * 1.3) * 0.04;
+          } else if (sway < 0.0) {
+            // Afloat: the swell lifts and drops the boat, and a shorter wave across it rolls it.
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            float heave = sin(uTime * 1.1 + wp.z * 0.18 + wp.x * 0.05) * 0.12;
+            float roll = sin(uTime * 1.5 + wp.z * 0.09 + wp.x * 0.7) * 0.06;
+            transformed.y += -sway * (heave + roll);
           }`,
         );
       // Leaves glow softly from within: a little light of their own, strongest at the edges

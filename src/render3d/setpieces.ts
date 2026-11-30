@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { flames as flamesAt } from './outbreak';
 import type { SetPiece } from '../data/beats';
 import { GeoBuilder } from './geo';
+import { boatGeometry } from './boats';
+import { Rng } from '../core/rng';
 import { Figure, LOOKS, SURVIVOR_LOOKS } from './rig';
 
 /**
@@ -183,20 +185,23 @@ export class SetPieces {
       }
       case 'village': {
         // Fishing boats just off the beach, with people waving.
-        const b = new GeoBuilder();
-        for (let i = 0; i < 3; i++) {
-          const z = i * 7 - 7;
-          b.box(1.6, 0.7, 5, -2 - i * 2.2, 0.0, z, ['#2e6fb7', '#d8432f', '#2f9e74'][i]!);
-          b.box(0.08, 3, 0.08, -2 - i * 2.2, 1.6, z, '#6b4a2f');
-        }
-        mesh(b);
+        // Each boat rides the swell with its people on deck (a group per boat, rocked in update).
+        const rng = new Rng(7);
         const looks = [LOOKS[SURVIVOR_LOOKS[0]!], LOOKS[SURVIVOR_LOOKS[1]!], { ...LOOKS.student, height: 0.7, headScale: 1.25 }];
         looks.forEach((look, i) => {
+          const boat = new THREE.Group();
+          boat.name = 'boat';
+          boat.position.set(-2 - i * 2.4, -0.25, i * 7 - 7);
+          const paint = ['#2e6fb7', '#d8432f', '#2f9e74'][i]!;
+          const hull = new THREE.Mesh(boatGeometry(rng, { kind: 'trawler', paint, trim: '#f4f2ee', len: 6.5, afloat: false }), this.mat);
+          hull.castShadow = true;
+          boat.add(hull);
           const f = new Figure({ ...look, rightArm: true }, this.mat);
-          f.root.position.set(-2 - i * 2.2, 0.35, i * 7 - 7);
+          f.root.position.set(0, 0.62, -1.2);
           f.root.rotation.y = Math.PI / 2;
-          g.add(f.root);
+          boat.add(f.root);
           l.people.push(f);
+          g.add(boat);
         });
         g.position.set(-half - 3.5, 0, -(cam + 55));
         break;
@@ -297,6 +302,14 @@ export class SetPieces {
       }
       if (l.kind === 'checkpoint') l.lights.forEach((p, k) => (p.intensity = Math.sin(time * 8 + k * Math.PI) > 0 ? (p.userData.base as number) : 0));
       if (l.kind === 'village') {
+        let k = 0;
+        g?.children.forEach((c) => {
+          if (c.name !== 'boat') return;
+          c.position.y = -0.25 + Math.sin(time * 1.1 + k * 1.7) * 0.1;
+          c.rotation.z = Math.sin(time * 1.4 + k * 2.3) * 0.05;
+          c.rotation.x = Math.sin(time * 0.9 + k) * 0.02;
+          k++;
+        });
         l.people.forEach((p, k) => {
           p.pose({ phase: 0, stride: 0, time });
           p.armR.rotation.set(-2.8 + Math.sin(time * 7 + k) * 0.35, 0, -0.3);

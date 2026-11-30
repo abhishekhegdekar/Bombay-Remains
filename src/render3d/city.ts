@@ -7,8 +7,8 @@ import { waterStrip } from './water';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
 import { CrowdBuilder } from './crowd';
-import { roundedBox } from './cars';
 import { outbreakProps } from './outbreak';
+import { addBoat, konkanLook } from './boats';
 import { canopyTree, palm, shrub, verge } from './flora';
 
 /** Length of one street block along the road, metres. Lane dashes repeat every 6 m, so this is a multiple of 6. */
@@ -851,7 +851,7 @@ function buildBridgeSide(b: GeoBuilder, glow: GeoBuilder, rng: Rng, lotX: number
   // A boat on the water now and then.
   if (rng.chance(0.4)) {
     const bx = side * (lotX + rng.range(10, 30));
-    b.box(2.4, 0.8, 8, bx, 0.25, -rng.range(6, 18), pick(rng, ['#c8281f', '#202a6e', '#f4f2ee']));
+    addBoat(b, rng, konkanLook(rng), bx, 0.01, -rng.range(6, 18), rng.range(-0.6, 0.6));
   }
 }
 
@@ -1014,8 +1014,9 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       if (rng.chance(0.4)) {
         const bz = -rng.range(4, CHUNK_M - 4);
         const col = pick(rng, ['#2e6fb7', '#d8432f', '#f2c230', '#2f9e74']);
-        roundedBox(b, 1.4, 0.6, 4.2, side * (edge + 1.3), 0.3, bz, col, 0.25);
-        b.box(0.06, 2.4, 0.06, side * (edge + 1.3), 1.6, bz, '#6b4a2f');
+        // A hodi pulled up on the sand, leaning on its keel, a log under the bow.
+        addBoat(b, rng, { kind: 'canoe', paint: col, trim: '#f4f2ee', len: rng.range(4.6, 5.6), afloat: false }, side * (edge + 1.6), 0, bz, rng.range(-0.15, 0.15), side * 0.12);
+        b.add(new THREE.CylinderGeometry(0.1, 0.1, 1.3, 6).rotateZ(Math.PI / 2), '#6b5434', side * (edge + 1.6), 0.08, bz - 2);
         // A net drying on poles on the shoulder beside it.
         b.box(0.04, 1.1, 0.04, side * (edge - 0.6), 0.55, bz + 2.8, '#6b4a2f');
         b.box(0.04, 1.1, 0.04, side * (edge - 0.6), 0.55, bz + 5.2, '#6b4a2f');
@@ -1023,11 +1024,13 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       }
       // Fishing boats out on the water, and dark rocks in the surf.
       if (rng.chance(0.5)) {
-        const bx = side * (shore + rng.range(9, 26));
+        const bx = side * (shore + rng.range(4.5, 12));
         const bz = -rng.range(4, CHUNK_M - 4);
-        roundedBox(b, 1.6, 0.7, 5, bx, 0.05, bz, pick(rng, ['#2e6fb7', '#d8432f', '#f4f2ee']), 0.3);
-        b.box(1.2, 0.8, 1.4, bx, 0.75, bz + 0.8, '#e8e2d0');
-        b.box(0.05, 3, 0.05, bx, 1.9, bz - 0.8, '#6b4a2f');
+        addBoat(b, rng, konkanLook(rng), bx, 0.02, bz, rng.range(-0.5, 0.5) + (rng.chance(0.5) ? Math.PI : 0));
+      }
+      // Further out on the story roads, now and then, a grey navy patrol boat holding station.
+      if (style.outbreak && rng.chance(0.12)) {
+        addBoat(b, rng, { kind: 'navy', paint: '#8a9096', trim: '#6a7076', len: rng.range(18, 22), afloat: true }, side * (shore + rng.range(13, 20)), 0.02, -CHUNK_M / 2, rng.range(-0.15, 0.15));
       }
       for (let i = 0; i < 2; i++) {
         if (!rng.chance(0.45)) continue;
