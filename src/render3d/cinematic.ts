@@ -6,7 +6,7 @@ import { crowdClock, crowdMesh } from './crowd';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
 import { car, playerVehicleGeo, twoWheeler } from './props';
-import { abandonedCar, barrelFire, barricade, brokenTruck, droppedThings, saggingWires } from './outbreak';
+import { abandonedCar, barrelFire, barricade, brokenTruck, droppedThings, overturnedCar, saggingWires } from './outbreak';
 import { Rng } from '../core/rng';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
@@ -456,8 +456,7 @@ export class Cinematic {
     ];
     for (const [x, z, side] of cars) abandonedCar(b, glow, rng, x, z, side, true);
     // One on its roof, nose in the kerb.
-    b.box(1.7, 0.6, 3.8, 3.4, 0.3, -46, '#8a8f96', 0, 0.5, Math.PI);
-    b.box(1.5, 0.45, 2.0, 3.4, 0.82, -45.8, '#6f747a', 0, 0.5, Math.PI);
+    overturnedCar(b, rng, 3.4, -46, glow);
     brokenTruck(b, -1.6, -28, 1);
     barricade(b, glow, 0.8, -52, true);
     barricade(b, glow, -1.6, -53, true);

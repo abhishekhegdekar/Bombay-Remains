@@ -1093,7 +1093,7 @@ function boot(): void {
       const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
       stage.resize(app.clientWidth, app.clientHeight);
       dip();
-      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, paint: paintColour(save.paint) });
+      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint) });
     } else {
       sc.bg.innerHTML = sceneArt(scene.bg);
     }
@@ -1729,7 +1729,7 @@ function boot(): void {
     // Behind the board, the camp at night: the staged set, held on its wide shot.
     if (stage && save.settings.graphics !== 'low' && !boardStaged) {
       stage.resize(app.clientWidth, app.clientHeight);
-      stage.build('camp', 'night', { dog: true, survivor: null, crew: cp.helpers, paint: paintColour(save.paint) });
+      stage.build('camp', 'night', { dog: true, survivor: null, crew: cp.helpers, crewNames: cp.crew, paint: paintColour(save.paint) });
       stage.speak('narrator', 'calm', 'wide');
       boardStaged = true;
     }

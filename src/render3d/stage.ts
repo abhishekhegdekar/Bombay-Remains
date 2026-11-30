@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { warmScene } from './warm';
 import { GeoBuilder } from './geo';
-import { car, playerVehicleGeo } from './props';
+import { playerVehicleGeo } from './props';
 import { addSurfaces, Surf } from './surfaces';
-import { abandonedCar } from './outbreak';
+import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
+import { Placer, grow, type Footprint } from './placement';
 import { Rng } from '../core/rng';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, type Expression, type Look } from './rig';
 import type { SceneBg, Speaker, TimeOfDay } from '../data/campaign';
@@ -24,6 +25,8 @@ export interface StageCast {
   survivor: string | null;
   /** Survivors already riding along (up to two stand by the SUV). */
   crew: number;
+  /** Their names, so each wears their own clothes. */
+  crewNames?: readonly string[];
   paint?: string;
 }
 
@@ -49,6 +52,17 @@ const LIGHT: Record<TimeOfDay, { sky: string; hemiSky: string; hemiGround: strin
  */
 const SUV_X = -10.5;
 const SUV_Z = -5.2;
+const SUV_YAW = Math.PI / 2 + 0.12;
+/**
+ * Ground every set keeps clear: the SUV with room round it (so nothing parks against it or
+ * stands right behind it in the wide shot), the people, and the space in front of them where the
+ * camera moves.
+ */
+export const STAGE_CLEAR: ReadonlyArray<{ f: Footprint; tag: string }> = [
+  { f: grow({ x: SUV_X, z: SUV_Z, hw: 1.15, hl: 2.6, yaw: SUV_YAW }, 1.6), tag: 'suv' },
+  { f: { x: 1.6, z: 2.3, hw: 3.6, hl: 2.6, yaw: 0 }, tag: 'cast' },
+  { f: { x: 3.4, z: 9.5, hw: 6.5, hl: 4.8, yaw: 0 }, tag: 'camera' },
+];
 /** Where each person stands. */
 const MARK: Record<string, [number, number]> = {
   raj: [1.9, 0.9],
@@ -88,7 +102,59 @@ const NAMED: Record<string, Look> = {
     skin: '#c08866', hair: '#1a1210', hairStyle: 'bun', top: '#8a2a5a', top2: '#d8a530', topStyle: 'sari',
     legs: '#8a2a5a', shoes: '#6b4a2f', height: 0.92, extras: ['bindi', 'dupatta'],
   },
+  // The people met on the road, each dressed for who they were before.
+  /** A loom worker from Bhiwandi: white skullcap, trimmed beard, a grey kurta dusty from the mill. */
+  Anwar: {
+    skin: '#a06e4c', hair: '#1a1410', hairStyle: 'topi', top: '#9a9a92', top2: '#6a6a64', topStyle: 'kurta',
+    legs: '#e8e4da', shoes: '#4a3a2a', build: 0.92, extras: ['beard', 'watch'], longSleeves: true, wear: 0.3,
+  },
+  /** An older Goan gentleman: grey hair, spectacles, moustache, a pressed checked shirt. */
+  'Mr Pinto': {
+    skin: '#c99a76', hair: '#c8c4bc', hairStyle: 'side', top: '#e8dcc0', top2: '#8a5a3a', topStyle: 'checked',
+    legs: '#4a4a52', shoes: '#3a2a1e', height: 0.96, build: 1.02, extras: ['glasses', 'moustache', 'watch'], longSleeves: true,
+  },
+  /** A Maharashtra police sergeant: khaki uniform, dark beret, the bamboo lathi at his hip. */
+  'Sergeant Bhosale': {
+    skin: '#8f6244', hair: '#1a1410', hairStyle: 'beret', cap: '#1e2a4a', top: '#b49a62', top2: '#8a7444', topStyle: 'uniform',
+    legs: '#a48a58', shoes: '#2a1e16', build: 1.12, extras: ['moustache', 'badge', 'lathi', 'watch'], longSleeves: false,
+  },
+  /** An old Koli fisherman: red headcloth, white vest, checked lungi, the net over his shoulder. */
+  'Ganpat the fisherman': {
+    skin: '#8a5a3a', hair: '#bcb8b0', hairStyle: 'headcloth', cap: '#c8281f', top: '#ece8dc', topStyle: 'vest',
+    legs: '#3a6a9a', shoes: '#5a4030', height: 0.94, build: 0.95, extras: ['stubble', 'net'], wear: 0.25,
+  },
+  /** A teaching sister: blue-grey veil and habit with a white band, a wooden cross. */
+  'Sister Agnes': {
+    skin: '#c99a76', hair: '#2a2420', hairStyle: 'veil', cap: '#3a4a6a', top: '#8a96a8', top2: '#6a7488', topStyle: 'habit',
+    legs: '#8a96a8', shoes: '#2a2420', height: 0.9, build: 0.88, extras: ['crucifix', 'glasses', 'lashes'], longSleeves: true,
+  },
+  /** The gurudwara's sewadar: saffron turban, white beard, a plain white kurta. */
+  'Sewadar ji': {
+    skin: '#b07a54', hair: '#e8e4dc', hairStyle: 'turban', cap: '#e07a1f', top: '#f2efe6', top2: '#d8d2c4', topStyle: 'kurta',
+    legs: '#f2efe6', shoes: '#4a3a2a', build: 1.05, extras: ['beard', 'moustache'], longSleeves: true,
+  },
+  /** A father on the road with his family: rumpled shirt, stubble, tired. */
+  'The father': {
+    skin: '#a87452', hair: '#1a1410', hairStyle: 'messy', top: '#6a7a5a', topStyle: 'shirt',
+    legs: '#3a3a42', shoes: '#2a2420', build: 0.98, extras: ['stubble', 'backpack'], wear: 0.6,
+  },
 };
+
+/** Speakers heard but not seen: nobody stands on the set for them. */
+export const VOICES: ReadonlySet<string> = new Set(['Radio voice']);
+
+/** School children who came with Sister Agnes. */
+const SCHOOLKIDS: Look[] = [
+  { skin: '#b98260', hair: '#1a1410', hairStyle: 'short', top: '#f2f0ea', top2: '#2a3a6a', topStyle: 'school', legs: '#2a3a6a', shoes: '#1c1c1e', height: 0.6, build: 0.85, headScale: 1.3, extras: ['backpack'] },
+  { skin: '#c99272', hair: '#1a1410', hairStyle: 'ponytail', top: '#f2f0ea', top2: '#2a3a6a', topStyle: 'school', legs: '#2a3a6a', shoes: '#1c1c1e', height: 0.56, build: 0.82, headScale: 1.32, extras: ['fringe', 'lashes'] },
+  { skin: '#a87452', hair: '#1a1410', hairStyle: 'messy', top: '#f2f0ea', top2: '#2a3a6a', topStyle: 'school', legs: '#2a3a6a', shoes: '#1c1c1e', height: 0.52, build: 0.8, headScale: 1.34, extras: [] },
+];
+const KID_MARKS: Array<[number, number]> = [[4.5, 2.6], [4.4, 1.5], [3.9, 3.2]];
+
+/** The 3D look for a named person, or null when they would get a generic survivor. */
+export function namedLook(name: string): Look | null {
+  return NAMED[name] ?? null;
+}
 
 /**
  * The face each person pulls for a line: the speaker shows the mood fully; listeners soften it,
@@ -117,7 +183,8 @@ function lookFor(name: string): Look {
 }
 
 export class StoryStage {
-  private scene = new THREE.Scene();
+  /** Public for tests and the dev hook. */
+  scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.2, 400);
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -136,6 +203,8 @@ export class StoryStage {
   private lamps: THREE.PointLight[] = [];
   private shamblers: Array<{ fig: Figure; x: number; z: number; phase: number }> = [];
   private warmNext = false;
+  /** Room on the set: what is reserved and what has been parked so far. */
+  placer = new Placer();
   private t = 0;
   private lineT = 0;
   private speaker: Speaker = 'narrator';
@@ -193,13 +262,15 @@ export class StoryStage {
     rim.position.set(6, 9, -22);
     this.scene.add(rim);
     const dark = time === 'night' || time === 'dusk';
+    this.placer = new Placer();
+    for (const c of STAGE_CLEAR) this.placer.reserve(c.f, c.tag);
     this.buildSet(bg, dark);
     this.backdrop(bg, L, dark);
     this.addMotes(dark);
     // The SUV, parked with its headlights on after dark.
     const suv = new THREE.Group();
     suv.add(new THREE.Mesh(playerVehicleGeo('rig', cast.paint), this.mat));
-    suv.rotation.y = Math.PI / 2 + 0.12;
+    suv.rotation.y = SUV_YAW;
     suv.position.set(SUV_X, 0, SUV_Z);
     this.scene.add(suv);
     if (dark) {
@@ -234,8 +305,12 @@ export class StoryStage {
     }
     add('tanvi', LOOKS.tanvi, MARK.tanvi!);
     add('lara', LOOKS.lara, MARK.lara!);
-    if (cast.survivor) add('survivor', lookFor(cast.survivor), MARK.survivor!);
-    for (let i = 0; i < Math.min(2, cast.crew); i++) add('crew', LOOKS[SURVIVOR_LOOKS[i % SURVIVOR_LOOKS.length]!], MARK[`crew${i}`]!);
+    if (cast.survivor && !VOICES.has(cast.survivor)) add('survivor', lookFor(cast.survivor), MARK.survivor!);
+    if (cast.survivor === 'Sister Agnes') SCHOOLKIDS.forEach((k, i) => add('crew', k, KID_MARKS[i]!));
+    for (let i = 0; i < Math.min(2, cast.crew); i++) {
+      const name = cast.crewNames?.[cast.crewNames.length - 1 - i];
+      add('crew', name ? lookFor(name) : LOOKS[SURVIVOR_LOOKS[i % SURVIVOR_LOOKS.length]!], MARK[`crew${i}`]!);
+    }
     if (cast.dog) {
       const d = new Dog(this.mat);
       d.root.position.set(MARK.dog![0], 0, MARK.dog![1]);
@@ -265,6 +340,17 @@ export class StoryStage {
     p.position.set(x, y, z);
     this.scene.add(p);
     this.lamps.push(p);
+  }
+
+  /**
+   * Parks a wreck on the set if there is room for it: slid along the road a few metres if it would
+   * touch the SUV, the people, the camera's space or another car; left out if there is no room.
+   */
+  private park(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, o: WreckOptions, seed: number): Footprint | null {
+    const size = wreckSize(o.style, o.pose);
+    const spot = this.placer.place({ x, z, hw: size.hw + (o.door ? 0.9 : 0), hl: size.hl, yaw: o.yaw }, 'wreck', { dx: 3, dz: 0, steps: 4 }, 0.5);
+    if (!spot) return null;
+    return addWreck(b, glow, new Rng(seed), spot.x, spot.z, o);
   }
 
   private add(b: GeoBuilder, glow = false): void {
@@ -332,8 +418,7 @@ export class StoryStage {
         b.box(0.45, 0.45, 0.45, x + 0.7, 0.22, z, '#d03a2a');
       }
       for (let i = 0; i < 9; i++) glow.box(0.12, 0.12, 0.12, -9.6 + i * 0.9, 2.55 - Math.sin((i / 8) * Math.PI) * 0.3, 4.2, i % 2 ? '#ffd36a' : '#ff8a5a');
-      car(b, 9, -6.5, '#2f6b8a', 1, false, 5.2);
-      b.box(1.2, 0.5, 1.2, 9, 0.25, -3.8, '#1c1c1e');
+      this.park(b, glow, 9, -6.5, { style: 'van', pose: 'parked', yaw: 0.2, door: 1, night: dark, paint: '#2f6b8a' }, 7);
       tree(-14, 9);
       tree(12, 8, 1.2);
       if (dark) this.lamp(-6, 2.4, 3.6, '#ffb36b', 22);
@@ -406,7 +491,7 @@ export class StoryStage {
       }
       glow.box(0.5, 0.1, 0.25, 6.4, 5.92, 0.6, '#ffb36b');
       this.lamp(6.4, 5.6, 0.8, '#ffb36b', 30);
-      car(b, -12, -5.5, '#6a6f76', 1, false, 4.2);
+      this.park(b, glow, -16, -6.2, { ...randomWreck(new Rng(bg.length * 17 + 3), dark), yaw: -0.3, door: -1 }, 7);
       fireBarrel(-6.5, 2.6);
       b.box(2.8, 1.6, 0.1, -5, 2.4, -9, '#2f7a4a');
       b.box(0.12, 2.4, 0.12, -6.2, 1.2, -9, '#8a8478');
@@ -446,7 +531,9 @@ export class StoryStage {
       }
     }
     // Cars left on the road where they stopped, doors open.
-    for (const [x, z, side] of [[14, -2.6, 1], [-22, -5.2, -1], [26, -5.6, 1]] as Array<[number, number, number]>) abandonedCar(b, glow, rng, x, z, side, dark);
+    for (const [x, z, side] of [[14, -2.6, 1], [-22, -5.2, -1], [26, -5.6, 1]] as Array<[number, number, number]>) {
+      this.park(b, glow, x, z, { ...randomWreck(rng, dark), yaw: side * 1.45 + rng.range(-0.25, 0.25), door: side > 0 ? -1 : 1 }, rng.int(0, 1000));
+    }
     // A shuttered stall on the far verge: tin roof, rolling shutter, a bench, crates.
     const sx = 9;
     const sz = -13;
@@ -752,6 +839,8 @@ export class StoryStage {
 
   dispose(): void {
     this.scene.traverse((o) => {
+      // A light that cast shadows owns a shadow map on the GPU; a new set brings new lights.
+      if ((o as THREE.Light).isLight) (o as THREE.Light).dispose();
       const m = o as THREE.Mesh;
       if (m.isMesh || (o as THREE.Points).isPoints) m.geometry.dispose();
       if (o === this.motes) (m.material as THREE.Material).dispose();

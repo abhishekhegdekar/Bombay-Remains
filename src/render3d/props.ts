@@ -369,7 +369,7 @@ function steamVent(b: GeoBuilder, variant: number): void {
   }
 }
 
-function deliveryTruck(b: GeoBuilder, variant: number): void {
+export function deliveryTruck(b: GeoBuilder, variant: number): void {
   const box = ['#f4f2ee', '#d9d4c8', '#c9d6df'][variant]!;
   const cab = ['#2b4a8a', '#c8281f', '#3a3a3e'][variant]!;
   roundedBox(b, 2.3, 2.6, 4.6, 0, 1.75, 0.9, box, 0.08);
@@ -619,7 +619,7 @@ function shade(hex: string, k: number): string {
 
 /** Player vehicles other than the auto, as one geometry each (nose to -z, wheels on y = 0). */
 /** A boxy delivery van, nose to -z: short bonnet, tall cargo body, sliding door line. */
-function deliveryVan(b: GeoBuilder, body: string): void {
+export function deliveryVan(b: GeoBuilder, body: string): void {
   roundedBox(b, 1.9, 1.78, 3.5, 0, 1.31, 0.62, body, 0.14);
   roundedBox(b, 1.86, 0.78, 1.0, 0, 0.82, -1.82, body, 0.16);
   // Sloped windscreen between the bonnet and the roof, and cab side windows.

@@ -29,6 +29,7 @@ import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } f
 import { crowdClock, crowdDepthMaterial, crowdMaterial, crowdMesh } from './crowd';
 import { Figure, LOOKS, seatFamily } from './rig';
 import { SetPieces } from './setpieces';
+import { buildShowroom, TABLE_H } from './showroom';
 import type { SetPiece } from '../data/beats';
 
 const BLOCK_VARIANTS = 6;
@@ -101,7 +102,8 @@ const SUN_OFFSET = new THREE.Vector3(-14, 26, 12);
 
 /** Ability glow colours: the ring under the ride, and the horn's wave. */
 /** Height of the garage's display plinth, metres. */
-const PLINTH_H = 0.08;
+/** Height of the garage turntable the ride stands on, metres. */
+const PLINTH_H = TABLE_H;
 
 const ABILITY_COLOUR: Record<AbilityKind, string> = { jugaad: '#ffc21a', wheelie: '#7fe08a', shove: '#ff8a3a', horn: '#9fd4ff' };
 
@@ -194,7 +196,13 @@ export class Renderer3D implements GameRenderer {
   private readonly shapes: PotholeShape[][];
   private auto: THREE.Group;
   private wheelRig: WheelRig | null = null;
-  private plinth: THREE.Group | null = null;
+  /** Tanvi's workshop, shown instead of the road in the garage (built the first time it opens). */
+  private showroom: THREE.Group | null = null;
+  /** True while the garage is open: the road, its traffic and its coins are hidden. */
+  private inGarage = false;
+  /** Whether the garage's own light is on (swapped back to the map's when the garage closes). */
+  private garageLit = false;
+  private blockMat!: THREE.MeshLambertMaterial;
   private vehicleId: VehicleId = 'auto';
   private vehiclePaint: string | undefined;
   private readonly pX = new Float32Array(PARTICLES);
@@ -267,6 +275,7 @@ export class Renderer3D implements GameRenderer {
 
     // Street blocks: a few designs per map, reused as the road scrolls.
     const blockMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    this.blockMat = blockMat;
     // Breeze: leaves and bunting carry a 'sway' weight and move with a gentle, uneven wind.
     blockMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.windTime;
@@ -484,41 +493,66 @@ export class Renderer3D implements GameRenderer {
     this.setQuality(quality);
   }
 
+  /** The map's own sky, fog colour, sun and fill light (the garage swaps them for its lamps). */
+  private applyMapLight(): void {
+    const L = this.map.light;
+    const sky = new THREE.Color(L.sky);
+    this.scene.background = sky;
+    (this.scene.fog as THREE.Fog).color.copy(sky);
+    this.hemi.color.set(L.hemiSky);
+    this.hemi.groundColor.set(L.hemiGround);
+    this.hemi.intensity = L.hemi;
+    this.sun.color.set(L.sun);
+    this.sun.intensity = L.sunIntensity;
+    this.gl.toneMappingExposure = L.exposure;
+  }
+
+  /** Warm workshop light: lamps overhead, a dark roof, whatever the weather outside. */
+  private applyGarageLight(): void {
+    const dark = new THREE.Color('#231d18');
+    this.scene.background = dark;
+    (this.scene.fog as THREE.Fog).color.copy(dark);
+    this.hemi.color.set('#ffe6c4');
+    this.hemi.groundColor.set('#4a3a2c');
+    this.hemi.intensity = 1.35;
+    this.sun.color.set('#ffd9a8');
+    this.sun.intensity = 1.5;
+    this.gl.toneMappingExposure = 1.0;
+  }
+
   /**
-   * The garage's display plinth: a dark disc with a warm lit rim and two soft light rings that turn
-   * slowly under the ride, so the showroom reads as a stage, not the bare road.
+   * The garage: Tanvi's workshop round the ride (see showroom.ts) in place of the road. Built the
+   * first time the garage opens and kept for later visits; it sits wherever the ride is.
    */
-  private showPlinth(on: boolean, px: number, cam: number): void {
+  private showGarage(on: boolean, px: number, cam: number): void {
+    if (on !== this.garageLit) {
+      this.garageLit = on;
+      if (on) this.applyGarageLight();
+      else this.applyMapLight();
+    }
     if (!on) {
-      if (this.plinth) this.plinth.visible = false;
+      if (this.showroom) this.showroom.visible = false;
       return;
     }
-    if (!this.plinth) {
+    if (!this.showroom) {
+      const geo = buildShowroom();
       const g = new THREE.Group();
-      const r = 3.1;
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.08, PLINTH_H, 48), new THREE.MeshLambertMaterial({ color: '#202329' }));
-      disc.position.y = PLINTH_H / 2;
-      disc.receiveShadow = true;
-      g.add(disc);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(r + 0.04, 0.025, 6, 64), new THREE.MeshBasicMaterial({ color: '#ffc21a' }));
-      rim.rotation.x = Math.PI / 2;
-      rim.position.y = PLINTH_H;
-      g.add(rim);
-      const rings = new THREE.Group();
-      for (const rr of [r * 0.82, r * 0.6]) {
-        const ring = new THREE.Mesh(new THREE.RingGeometry(rr - 0.015, rr + 0.015, 64, 1, 0, Math.PI * 1.6), new THREE.MeshBasicMaterial({ color: '#ffe3a0', transparent: true, opacity: 0.35, depthWrite: false }));
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.y = PLINTH_H + 0.004;
-        rings.add(ring);
-      }
-      g.add(rings);
-      g.userData.rings = rings;
+      const main = new THREE.Mesh(geo.main, this.blockMat);
+      main.receiveShadow = true;
+      const table = new THREE.Mesh(geo.table, this.blockMat);
+      table.castShadow = true;
+      table.receiveShadow = true;
+      const glow = new THREE.Mesh(geo.glow, this.glowMat);
+      const glass = new THREE.Mesh(geo.glass, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false }));
+      glass.renderOrder = 3;
+      g.add(main, table, glow, glass);
       this.scene.add(g);
-      this.plinth = g;
+      this.showroom = g;
+      // Compile the room's shaders now, before its first frame, so opening the garage never hitches.
+      this.warmNext = true;
     }
-    this.plinth.visible = true;
-    this.plinth.position.set(px, 0, -cam);
-    (this.plinth.userData.rings as THREE.Group).rotation.y = this.time * 0.25;
+    this.showroom.visible = true;
+    this.showroom.position.set(px, 0, -cam);
   }
 
   /** The shared WebGL renderer, for other views such as the on-foot sections. */
@@ -793,15 +827,8 @@ export class Renderer3D implements GameRenderer {
 
     // Light and mood.
     const L = map.light;
-    const sky = new THREE.Color(L.sky);
-    this.scene.background = sky;
-    (this.scene.fog as THREE.Fog).color.copy(sky);
-    this.hemi.color.set(L.hemiSky);
-    this.hemi.groundColor.set(L.hemiGround);
-    this.hemi.intensity = L.hemi;
-    this.sun.color.set(L.sun);
-    this.sun.intensity = L.sunIntensity;
-    this.gl.toneMappingExposure = L.exposure;
+    if (this.garageLit) this.applyGarageLight();
+    else this.applyMapLight();
     // Leaves: a warm sunlit glow by day, a cool luminous teal by night.
     if (L.night) this.leafGlowBase.set('#58d8c0').multiplyScalar(0.42);
     else this.leafGlowBase.set(L.sun).lerp(new THREE.Color('#fff0b0'), 0.5).multiplyScalar(0.16);
@@ -899,7 +926,7 @@ export class Renderer3D implements GameRenderer {
       const c = coins[i]!;
       const can = this.canMeshes[i]!;
       // Fares and drop-offs are drawn by FreeRunFx.
-      const show = c.active && !c.fare && !c.letter && c.y < cam + VIEW_AHEAD + 10;
+      const show = !this.inGarage && c.active && !c.fare && !c.letter && c.y < cam + VIEW_AHEAD + 10;
       can.visible = show && c.fuel;
       if (can.visible) {
         can.position.set(c.x - this.roadW / 2, 0.75 + Math.sin(this.time * 3 + c.y) * 0.12, -c.y);
@@ -1107,12 +1134,14 @@ export class Renderer3D implements GameRenderer {
     this.placeChunks(cam);
     // The garage is a clean showroom on the road: the buildings step away so the orbiting camera never clips them.
     const street = mode !== 'garage';
-    this.showPlinth(!street, px, cam);
+    this.inGarage = !street;
+    this.showGarage(!street, px, cam);
     if (this.chunks[0]!.block.visible !== street) {
       for (const c of this.chunks) {
-        c.block.visible = c.glow.visible = c.signs.visible = c.water.visible = c.crowd.visible = street;
+        c.block.visible = c.glow.visible = c.signs.visible = c.water.visible = c.crowd.visible = c.road.visible = street;
         c.pools.visible = street && this.map.light.night;
       }
+      this.ground.visible = street;
     }
     this.placePotholes(cam);
     this.placeCoins(cam);
@@ -1207,7 +1236,7 @@ export class Renderer3D implements GameRenderer {
     // A smashed headlight: dim, and it cuts out now and then.
     if (this.headBase > 0) {
       const broken = mode === 'game' && world.parts.includes('lights');
-      this.headlight.intensity = broken ? this.headBase * (Math.sin(this.time * 17) * Math.sin(this.time * 5.3) > 0.6 ? 0.08 : 0.4) : this.headBase;
+      this.headlight.intensity = mode === 'garage' ? 0 : broken ? this.headBase * (Math.sin(this.time * 17) * Math.sin(this.time * 5.3) > 0.6 ? 0.08 : 0.4) : this.headBase;
     }
     if (this.headlight.intensity > 0) {
       const yaw = this.auto.rotation.y;
@@ -1220,8 +1249,12 @@ export class Renderer3D implements GameRenderer {
       this.beam.aim(this.tmp, this.headlight.target.position);
     }
     this.placeCamera(cam, px, mode, frameDt);
+    // Indoors in the garage: no rain or snow.
+    this.rain.visible = !this.inGarage && this.rainCount > 0;
+    this.snow.visible = !this.inGarage && this.map.weather === 'snow';
     this.updateRain(frameDt, px, -cam - 10);
-    this.ambient.update(frameDt, 0, -cam - 10, this.roadW / 2);
+    this.ambient.root.visible = !this.inGarage;
+    if (!this.inGarage) this.ambient.update(frameDt, 0, -cam - 10, this.roadW / 2);
     if (this.beacon.active) {
       const show = mode === 'game';
       this.beacon.group.visible = show;
@@ -1265,7 +1298,7 @@ export class Renderer3D implements GameRenderer {
     for (let i = 0; i < obs.length; i++) {
       const o = obs[i]!;
       const m = this.potholes[i]!;
-      const show = o.active && o.y > cam - 30 && o.y < cam + VIEW_AHEAD + 10;
+      const show = !this.inGarage && o.active && o.y > cam - 30 && o.y < cam + VIEW_AHEAD + 10;
       m.group.visible = show;
       if (!show) continue;
       const shape = this.shapes[o.kind]?.[o.variant];
@@ -1315,8 +1348,8 @@ export class Renderer3D implements GameRenderer {
           this.splat(o.x - this.roadW / 2, -o.y);
         }
         if (o.down > 0) {
-          // Rammed: thrown up and ahead of the bumper, tumbling, then it lands flat, slides to rest,
-          // and sinks into the road (blood only with the setting on).
+          // Rammed: thrown up and ahead of the bumper, tumbling, then it lands flat and slides to
+          // rest, and stays down until the road behind takes it off screen (blood only with the setting on).
           const t = o.down;
           const air = Math.min(t, ZOMBIE_AIR);
           const landed = t >= ZOMBIE_AIR;
@@ -1326,9 +1359,8 @@ export class Renderer3D implements GameRenderer {
           ry = o.fall * k * 0.5;
           const slide = 1 - Math.exp(-t * 3.2);
           m.group.position.x += o.fall * slide * 1.5;
-          m.group.position.y = (landed ? 0 : 3.4 * air - 7.4 * air * air) - Math.max(0, t - 1.4) * 0.9;
+          m.group.position.y = landed ? 0 : 3.4 * air - 7.4 * air * air;
           m.group.position.z -= slide * 3.2;
-          if (t > 2.6) m.group.visible = false;
         } else {
           // Staggering shuffle: the legs and lolling heads are in the crowd shader; the group drifts
           // and turns a little as it lurches about.
@@ -1347,11 +1379,25 @@ export class Renderer3D implements GameRenderer {
           kn = { t0: this.time, dir: o.x < this.roadW / 2 ? -1 : 1 };
           this.knocked.set(o, kn);
         }
-        const t = Math.min(1.4, this.time - kn.t0);
+        const all = this.time - kn.t0;
+        const t = Math.min(1.4, all);
         const edge = kn.dir < 0 ? -0.6 - o.x : this.roadW + 0.6 - o.x;
         m.group.position.x += edge * (1 - Math.pow(1 - t / 1.4, 2));
-        ry += kn.dir * Math.min(1, t * 3) * 1.3;
-        if (o.kind !== ObstacleKind.Cow) m.group.position.y += Math.abs(Math.sin(t * 14)) * 0.06;
+        if (all < 1.4 || o.kind !== ObstacleKind.Jaywalker) {
+          ry += kn.dir * Math.min(1, t * 3) * 1.3;
+          if (o.kind !== ObstacleKind.Cow) m.group.position.y += Math.abs(Math.sin(t * 14)) * 0.06;
+        } else {
+          // On the footpath: walk on up the road, glancing back at the ride now and then.
+          const w = all - 1.4;
+          m.group.position.x += kn.dir * Math.min(0.5, w * 0.8);
+          m.group.position.z -= w * 1.25;
+          // Baked facing: even variants look up the road, odd ones back down it.
+          const turn = Math.min(1, w * 2.5);
+          const along = o.variant % 2 ? Math.PI : 0;
+          const glance = Math.max(0, Math.sin(w * 1.7 + o.y)) ** 6 * 1.2 * kn.dir;
+          ry += kn.dir * 1.3 * (1 - turn) + (along + glance) * turn;
+          m.group.position.y += Math.abs(Math.sin(w * 7)) * 0.03;
+        }
       } else if (KNOCKABLE.has(o.kind) || o.cleared === 1) {
         if (!o.hit) this.knocked.delete(o);
         else {

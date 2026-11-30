@@ -90,7 +90,12 @@ export class Ambient {
   private steam: SteamKind = 'none';
   private puffNext = 0;
 
-  constructor(scene: THREE.Scene) {
+  /** Everything this adds to the scene, so it can all be hidden at once (indoors, in the garage). */
+  readonly root = new THREE.Group();
+
+  constructor(world: THREE.Scene) {
+    world.add(this.root);
+    const scene = this.root;
     const puffTex = puffTexture();
     for (let i = 0; i < PUFFS; i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0 }));

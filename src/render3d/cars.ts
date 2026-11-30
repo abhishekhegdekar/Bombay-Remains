@@ -16,7 +16,7 @@ const TRIM = '#232327';
 
 export type CarStyle = 'classic' | 'sedan' | 'hatch' | 'suv' | 'london';
 
-interface Profile {
+export interface Profile {
   /** Height of the body's bottom edge, beltline and roof. */
   base: number;
   belt: number;
@@ -102,6 +102,27 @@ export interface CarOptions {
   grime?: number;
   /** Wheels pushed out under fender flares (off-roaders), metres; they show from the high camera. */
   track?: number;
+  /** Window colour: smashed-out or soot-black glass on wrecks. */
+  glass?: string;
+}
+
+/** The measurements of a body style, for things that dress a car after it is built (wreck damage). */
+export function carProfile(style: CarStyle): Readonly<Profile> {
+  return PROFILES[style];
+}
+
+/**
+ * Where the glasshouse and the doors sit along a car of this style and length, in the car's own
+ * frame (front at +x of the profile, which is -z in the world when `dir` is -1).
+ */
+export function carStations(style: CarStyle, len: number): { hoodEnd: number; bootEnd: number; gFront: number; gRear: number; mid: number } {
+  const p = PROFILES[style];
+  const h = len / 2;
+  const hoodEnd = h - p.bevel - len * p.hood;
+  const bootEnd = -h + p.bevel + len * p.boot;
+  const gFront = hoodEnd - 0.02;
+  const gRear = bootEnd + 0.02;
+  return { hoodEnd, bootEnd, gFront, gRear, mid: (gFront + gRear) / 2 };
 }
 
 /** Made-up registration characters on a plate: dark marks, too small to read as a real number. */
@@ -122,6 +143,7 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   const ry = dir < 0 ? Math.PI / 2 : -Math.PI / 2;
   const roof = o.roof ?? o.body;
   const W = p.width;
+  const glassC = o.glass ?? GLASS;
 
   // Lower body: flat bottom, rounded nose and tail, bonnet and boot curving into the beltline.
   const front = h - p.bevel;
@@ -151,13 +173,13 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     [gRear + inset + 0.1, p.belt + 0.05], [gFront - inset - 0.1, p.belt + 0.05],
     [gFront - p.rakeF - inset * 0.5, top - 0.07], [gRear + p.rakeR + inset * 0.5, top - 0.07],
   ];
-  b.add(extrude(sidePts, W - 0.13, 0.02), GLASS, x, 0, z, 0, ry);
+  b.add(extrude(sidePts, W - 0.13, 0.02), glassC, x, 0, z, 0, ry);
   const k = 0.05;
   const endPts: Array<[number, number]> = [
     [gRear - k, p.belt + 0.05], [gFront + k, p.belt + 0.05],
     [gFront - p.rakeF + k, top - 0.05], [gRear + p.rakeR - k, top - 0.05],
   ];
-  b.add(extrude(endPts, W - 0.4, 0.02), GLASS, x, 0, z, 0, ry);
+  b.add(extrude(endPts, W - 0.4, 0.02), glassC, x, 0, z, 0, ry);
   const roofPts: Array<[number, number]> = [
     [gRear + p.rakeR - 0.04, top - 0.02], [gFront - p.rakeF + 0.04, top - 0.02], [gFront - p.rakeF - 0.02, p.roof], [gRear + p.rakeR + 0.02, p.roof],
   ];
@@ -165,11 +187,11 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
 
   // Sky caught in the glass: a pale streak across each side and the windscreen.
   const gl = gFront - gRear;
-  for (const s of [-1, 1]) {
+  if (!o.glass) for (const s of [-1, 1]) {
     b.box(0.012, 0.07, gl * 0.34, x + s * (W / 2 - 0.055), p.belt + (top - p.belt) * 0.62, z + dir * (gRear + gl * 0.58), '#6e8aa4', s * 0.0, 0, 0);
     b.box(0.012, 0.035, gl * 0.2, x + s * (W / 2 - 0.055), p.belt + (top - p.belt) * 0.42, z + dir * (gRear + gl * 0.3), '#5a7690');
   }
-  {
+  if (!o.glass) {
     const wy = (p.belt + top) / 2;
     const wz = gFront - p.rakeF / 2 + 0.03;
     const tilt = Math.atan2(p.rakeF, top - p.belt);

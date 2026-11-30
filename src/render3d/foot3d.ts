@@ -18,6 +18,7 @@ import { followShadow } from './shadows';
 import { addSurfaces } from './surfaces';
 import { car, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
 import { Rng } from '../core/rng';
+import { Companion } from '../systems/companion';
 import { Dog, Figure, LOOKS, bakeFigure, wornLook, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 const POPUPS = 6;
@@ -153,8 +154,12 @@ export class Foot3D {
   /** Tanvi and Lara, following Raj down through the building. */
   private readonly followers: Array<{ fig: Figure; x: number; y: number; face: number; phase: number; stride: number; gap: number }> = [];
   private trail: Array<[number, number]> = [];
-  private dogX = 0;
-  private dogY = 0;
+  /** Sheru's walking brain: follows Raj's trail, keeps his distance, never jumps in view. */
+  private readonly dog = new Companion();
+  private readonly dogWorld = { blocked: (x: number, y: number, r: number) => this.world.blocked(x, y, r), width: 1, depth: 1 };
+  private readonly dogNear: Array<{ x: number; y: number }> = [];
+  private readonly ndc = new THREE.Vector3();
+  private readonly dogSeen = (x: number, y: number): boolean => this.onScreen(x - this.world.level.width / 2, -y);
   private dogFace = 0;
   private dogPhase = 0;
   private dogStride = 0;
@@ -302,8 +307,9 @@ export class Foot3D {
     this.genAt = null;
     this.trail = [];
     if (this.rig) this.rig.visible = false;
-    this.dogX = fw.x - 1;
-    this.dogY = fw.y - 0.6;
+    this.dogWorld.width = fw.level.width;
+    this.dogWorld.depth = fw.level.depth;
+    this.dog.reset(this.dogWorld, fw, fw.facing);
     const layout = fw.level.layout;
     const indoor = layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
     this.buildFloor(b, g, W, D);
@@ -1321,30 +1327,13 @@ export class Foot3D {
     this.sheru.root.visible = !home;
     if (home) return;
     const ox = -fw.level.width / 2;
-    // Aim for a spot just behind and to the left of Raj.
-    const fx = Math.cos(fw.facing);
-    const fy = Math.sin(fw.facing);
-    const tx = fw.x - fx * 1.1 - fy * 0.7;
-    const ty = fw.y - fy * 1.1 + fx * 0.7;
-    let dx = tx - this.dogX;
-    let dy = ty - this.dogY;
-    const d = Math.hypot(dx, dy);
-    // Too far behind (a wall in the way): catch up by appearing at Raj's heels.
-    if (d > 7) {
-      this.dogX = fw.x - fx * 0.8;
-      this.dogY = fw.y - fy * 0.8;
-      dx = dy = 0;
-    }
-    const want = d > 0.6 && fw.alive ? Math.min(6.5, d * 3) : 0;
-    let moved = 0;
-    if (want > 0) {
-      const sx = (dx / d) * want * dt;
-      const sy = (dy / d) * want * dt;
-      if (!fw.blocked(this.dogX + sx, this.dogY, 0.25)) this.dogX += sx;
-      if (!fw.blocked(this.dogX, this.dogY + sy, 0.25)) this.dogY += sy;
-      moved = want;
-      this.dogFace = Math.atan2(dx, -dy);
-    } else this.dogFace = Math.atan2(Math.cos(fw.facing), -Math.sin(fw.facing));
+    // He steps round zombies; everything else he can't walk through is a shelf already.
+    this.dogNear.length = 0;
+    for (const z of fw.zombies) if (z.active && z.down === 0) this.dogNear.push(z);
+    this.dog.update(dt, this.dogWorld, fw, this.dogNear, this.dogSeen);
+    const moved = this.dog.speed;
+    // Turn to where he walks, or to Raj when he waits.
+    this.dogFace = Math.atan2(Math.cos(this.dog.heading), -Math.sin(this.dog.heading));
     // Bark at the nearest runner, or anything about to lunge.
     this.barkCd = Math.max(0, this.barkCd - dt);
     this.bark = Math.max(0, this.bark - dt);
@@ -1355,7 +1344,7 @@ export class Foot3D {
       if ((z.type === 'runner' && near < 8) || z.lunge > 0) threat = z;
     }
     if (threat) {
-      this.dogFace = Math.atan2(threat.x - this.dogX, -(threat.y - this.dogY));
+      this.dogFace = Math.atan2(threat.x - this.dog.x, -(threat.y - this.dog.y));
       if (this.barkCd <= 0) {
         this.bark = 0.5;
         this.barkCd = 2.2;
@@ -1366,11 +1355,17 @@ export class Foot3D {
     this.dogStride += (stride - this.dogStride) * Math.min(1, dt * 8);
     this.dogPhase += dt * 14 * (0.2 + this.dogStride);
     const dog = this.sheru.root;
-    dog.position.set(ox + this.dogX, 0, -this.dogY);
+    dog.position.set(ox + this.dog.x, 0, -this.dog.y);
     let a = this.dogFace - dog.rotation.y;
     a = Math.atan2(Math.sin(a), Math.cos(a));
     dog.rotation.y += a * Math.min(1, dt * 10);
     this.sheru.pose(this.dogPhase, this.dogStride, this.time, this.bark, threat ? 0.2 : 1);
+  }
+
+  /** Whether a ground point (scene coordinates) is in the camera's view, with a margin. */
+  private onScreen(x: number, z: number): boolean {
+    const p = this.ndc.set(x, 0.3, z).project(this.camera);
+    return p.z < 1 && Math.abs(p.x) < 1.15 && Math.abs(p.y) < 1.15;
   }
 
   private updatePopups(dt: number): void {
