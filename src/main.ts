@@ -262,6 +262,9 @@ function boot(): void {
   let garageOpen = false;
   /** The current run is a campaign drive or stop (not the endless zombie run). */
   let inCampaign = false;
+  /** The camp's beacon is showing on this drive (the last two drives of a campaign). */
+  let beaconOn = false;
+  let shownBeacon = -1;
   let footLevel: FootLevel = MALL_TEST;
   /** What the game-over card's main button does. */
   let overAction: 'again' | 'continue' | 'restart' | 'checkpoint' = 'again';
@@ -550,6 +553,7 @@ function boot(): void {
   };
 
   // Quest tracker: one line at the top left that always says what to do now.
+  const beaconEl = el('hudBeacon');
   const questEl = el('hudQuest');
   const questTextEl = el('hudQuestText');
   let questDone = false;
@@ -1352,6 +1356,11 @@ function boot(): void {
       road: true, parts: cpg.parts, noise: cpg.noisy ? 0.6 : 0, morale: cpg.morale, assist: save.settings.assist,
     });
     cpg.noisy = false;
+    // The last two drives: the camp's beacon turns on the horizon, its beam sweeping over the road.
+    const drives = nodes().filter((x) => x.kind === 'drive') as DriveNode[];
+    const di = drives.findIndex((x) => x.place === picked.place);
+    beaconOn = di >= 0 && di >= drives.length - 2;
+    renderer.setBeacon?.(beaconOn, goal);
     roadBarks = 0;
     if (cpg.parts.length) flash(`Still broken: ${cpg.parts.map((p) => PART_NAMES[p]).join(', ')}`, 2600);
     buildDents();
@@ -3606,6 +3615,16 @@ function boot(): void {
     if (state !== 'menu' && state !== 'over' && meters !== shownMeters) {
       shownMeters = meters;
       ui.dist.textContent = inCampaign ? `${kmLeft()} km` : formatDistance(world.dist);
+    }
+    const beaconShow = beaconOn && inCampaign && state === 'play';
+    if (beaconEl.hidden === beaconShow) beaconEl.hidden = !beaconShow;
+    if (beaconShow) {
+      // The HUD light brightens each time the beam swings round to face the SUV.
+      const f = Math.round(((renderer as { beaconFacing?: number }).beaconFacing ?? 0) * 20) / 20;
+      if (f !== shownBeacon) {
+        shownBeacon = f;
+        beaconEl.style.setProperty('--beam', String(f));
+      }
     }
     if (world.coinCount !== shownCoins) {
       shownCoins = world.coinCount;

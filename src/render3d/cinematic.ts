@@ -61,6 +61,9 @@ export class Cinematic {
   private gateR: THREE.Object3D | null = null;
   private suv: THREE.Group | null = null;
   private torch: THREE.Mesh | null = null;
+  /** The camp's beacon: a battery lamp turning on the radio mast, seen for the last 200 km. */
+  private mastBeam: THREE.Group | null = null;
+  private readonly beamMat = new THREE.MeshBasicMaterial({ color: '#dff4ff', vertexColors: true, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
   private family: Figure[] = [];
   private neighbours: Array<{ fig: Figure; phase: number }> = [];
   private watchman: Figure | null = null;
@@ -140,6 +143,7 @@ export class Cinematic {
     this.gateL = this.gateR = null;
     this.suv = null;
     this.torch = null;
+    this.mastBeam = null;
     this.family = [];
     this.neighbours = [];
     this.watchman = null;
@@ -754,6 +758,40 @@ export class Cinematic {
       this.scene.add(lens);
       this.floodGlow.push(lens);
     }
+    // The radio mast behind the gate, with the beacon lamp that has turned since they left
+    // the coast road: it runs off batteries, so it still turns while the floodlights are dark.
+    const mast = new GeoBuilder();
+    const mx = 12;
+    const mz = gz - 14;
+    const H = 13.5;
+    for (const [dx, dz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]] as const) mast.box(0.16, H, 0.16, mx + dx * 0.6, H / 2, mz + dz * 0.6, '#6a6458');
+    for (let y = 2; y < H; y += 2.2) {
+      mast.box(1.3, 0.08, 0.08, mx, y, mz - 0.55, '#6a6458', 0, 0, (y % 4.4 < 2.2 ? 1 : -1) * 0.9);
+      mast.box(1.3, 0.08, 0.08, mx, y, mz + 0.55, '#6a6458', 0, 0, (y % 4.4 < 2.2 ? -1 : 1) * 0.9);
+    }
+    mast.box(1.6, 0.2, 1.6, mx, H, mz, '#4a4438');
+    mast.cylinder(0.45, 0.8, mx, H + 0.5, mz, '#2a2a2e', 10);
+    this.add(mast);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), new THREE.MeshBasicMaterial({ color: '#f4fbff', fog: false }));
+    lamp.position.set(mx, H + 0.6, mz);
+    this.scene.add(lamp);
+    const pivot = new THREE.Group();
+    pivot.position.copy(lamp.position);
+    const cone = new THREE.ConeGeometry(4.5, 80, 18, 1, true);
+    // Apex at the lamp, opening outwards along +x and dipping slightly.
+    cone.translate(0, -40, 0);
+    cone.rotateZ(Math.PI / 2 - 0.1);
+    // Fade along the beam (black adds nothing), so it thins out into the night instead of ending.
+    const cp = cone.getAttribute('position');
+    const cc = new Float32Array(cp.count * 3);
+    for (let i = 0; i < cp.count; i++) {
+      const k = Math.max(0, 1 - Math.hypot(cp.getX(i), cp.getY(i), cp.getZ(i)) / 80) ** 1.6;
+      cc[i * 3] = cc[i * 3 + 1] = cc[i * 3 + 2] = k;
+    }
+    cone.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+    pivot.add(new THREE.Mesh(cone, this.beamMat));
+    this.scene.add(pivot);
+    this.mastBeam = pivot;
     // Kavita's torch blinking from the left tower.
     this.torch = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff4c4' }));
     this.torch.position.set(-7, 10.2, gz - 0.4);
@@ -1175,6 +1213,7 @@ export class Cinematic {
     const c = this.camera;
     const gz = -70;
     const suv = this.suv!;
+    if (this.mastBeam) this.mastBeam.rotation.y = t * 0.75;
     if (this.kind === 'arrival') {
       // The SUV rolls up the road and stops short of the crowd; the camera cranes up over it.
       const k = Math.min(1, t / 9);
