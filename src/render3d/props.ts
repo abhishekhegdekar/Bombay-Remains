@@ -75,6 +75,11 @@ const RIDE: Record<'scooter' | 'bike' | 'sports', RidePose> = {
 function rider(b: GeoBuilder, look: Look, pose: RidePose, x: number, z: number, dir: -1 | 1): void {
   const f = new Figure({ ...look, rightArm: true }, bakeMat, undefined, true);
   f.pose({ phase: 0, stride: 0, time: 0 });
+  // Seated square on the saddle: none of the standing weight shift.
+  f.hips.position.x = 0;
+  f.hips.rotation.set(0, 0, 0);
+  f.torso.rotation.set(0, 0, 0);
+  f.head.rotation.set(0, 0, 0);
   for (const leg of [f.legL, f.legR]) leg.rotation.x = pose.thigh;
   for (const shin of [f.shinL, f.shinR]) shin.rotation.x = pose.knee;
   f.legL.rotation.z = 0.12;

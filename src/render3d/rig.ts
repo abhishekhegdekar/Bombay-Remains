@@ -226,6 +226,10 @@ export class Figure {
   /** Eyelids, shown for a blink. */
   private lids: THREE.Mesh | null = null;
   private readonly blinkAt = Math.random() * 4;
+  /** Each person's own idle rhythm, so a crowd never sways in step. */
+  private readonly idleRate = 0.75 + Math.random() * 0.5;
+  /** Women's hips roll a little more as they walk; children bounce more. */
+  private sway = 0;
   /** The moving face (full-detail people only): brows, mouth and eyes as morph targets. */
   face: THREE.Mesh | null = null;
   /** Shape weights the face is easing towards: browUp, browKnit, smile, frown, open. */
@@ -343,6 +347,7 @@ export class Figure {
     const child = (L.height ?? 1) < 0.8;
     const fem = sexOf(L) === 'f' && !child;
     const masc = !fem && !child;
+    this.sway = fem ? 1 : child ? 0.6 : 0.4;
     if (fem && !L.eyes && !low) ex.add('lashes');
     const add = (parent: THREE.Object3D, b: GeoBuilder, m: THREE.Material = mat): void => {
       const mesh = new THREE.Mesh(b.build(), m);
@@ -903,31 +908,88 @@ export class Figure {
     const sw = Math.sin(p.phase) * p.stride;
     const limp = p.limp ?? 0;
     const reach = p.reach ?? 0;
-    this.legL.rotation.x = sw * 0.7 * (1 - limp * 0.6);
-    this.legR.rotation.x = -sw * 0.7;
-    // Hips bob twice per cycle; a limp dips on one side.
-    this.hips.position.y = Math.abs(Math.cos(p.phase)) * 0.05 * p.stride - Math.max(0, -Math.sin(p.phase)) * limp * 0.06;
-    this.hips.rotation.z = limp * Math.sin(p.phase) * 0.06;
+    // Standing still (no stride): weight shifts from foot to foot every few seconds, the head drifts.
+    const idle = Math.max(0, 1 - p.stride * 3) * (1 - reach);
+    const it = p.time * this.idleRate + this.blinkAt;
+    const shift = (Math.sin(it * 0.55) + Math.sin(it * 0.23 + 1.3) * 0.5) * idle;
+    this.legL.rotation.set(sw * 0.7 * (1 - limp * 0.6), 0, 0.02 * shift);
+    this.legR.rotation.set(-sw * 0.7, 0, 0.02 * shift);
+    // Hips bob twice per cycle and roll with each step; a limp dips on one side.
+    this.hips.position.y = Math.abs(Math.cos(p.phase)) * 0.05 * p.stride - Math.max(0, -Math.sin(p.phase)) * limp * 0.06 - Math.abs(shift) * 0.008;
+    this.hips.position.x = shift * 0.025;
+    this.hips.rotation.set(0, -sw * 0.1 * (0.6 + this.sway * 0.4), limp * Math.sin(p.phase) * 0.06 + sw * 0.05 * this.sway - shift * 0.05);
     const breathe = Math.sin(p.time * 2.2) * 0.012;
     this.torso.rotation.x = (p.lean ?? 0) + p.stride * 0.06 + (p.slump ?? 0) * 0.2;
-    this.torso.rotation.y = sw * 0.12;
+    // Shoulders turn against the hips; standing, the torso leans back over the planted foot.
+    this.torso.rotation.y = sw * 0.12 + 0.04 * Math.sin(it * 0.31) * idle;
+    this.torso.rotation.z = -this.hips.rotation.z * 0.7;
     this.torso.scale.y = 1 + breathe;
     // Each arm swings against the leg on its own side (left arm forward as the left leg goes back).
     const armSwing = sw * 0.6 * (1 - reach);
     const reachX = -reach * 1.45;
-    this.armL.rotation.set(reachX - armSwing + Math.sin(p.time * 1.7) * 0.03 * reach, 0, 0.06 + (p.slump ?? 0) * 0.1);
-    this.armR.rotation.set(reachX + armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach, 0, -0.06 - (p.slump ?? 0) * 0.1);
-    this.head.rotation.set(-(p.nod ?? 0) - (p.lean ?? 0) * 0.4, sw * -0.08, p.tilt ?? 0);
-    // Knees fold as each leg swings through; elbows stay a little bent and bend more on the forward swing.
+    const hang = Math.sin(it * 0.9) * 0.025 * idle;
+    this.armL.rotation.set(reachX - armSwing + Math.sin(p.time * 1.7) * 0.03 * reach + hang, 0, 0.06 + (p.slump ?? 0) * 0.1 + p.stride * 0.04);
+    this.armR.rotation.set(reachX + armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach - hang, 0, -0.06 - (p.slump ?? 0) * 0.1 - p.stride * 0.04);
+    // The head stays level over the step (it counters the torso) and, standing, looks about now and then.
+    const look = idle * (Math.sin(it * 0.37) * 0.22 + Math.sin(it * 0.13 + 2) * 0.12);
+    this.head.rotation.set(-(p.nod ?? 0) - (p.lean ?? 0) * 0.4 + Math.sin(it * 0.29) * 0.03 * idle, sw * -0.08 - this.torso.rotation.y * 0.6 + look, (p.tilt ?? 0) - this.torso.rotation.z * 0.8);
+    // Knees fold as each leg swings through; standing, the unweighted knee relaxes.
     const c = Math.cos(p.phase);
-    this.shinL.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, -c)) * (1 - limp * 0.7);
-    this.shinR.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, c));
+    this.shinL.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, -c)) * (1 - limp * 0.7) + Math.max(0, -shift) * 0.12;
+    this.shinR.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, c)) + Math.max(0, shift) * 0.12;
     const bend = (arm: THREE.Group): number => -(0.14 + p.stride * 0.22 + Math.max(0, -arm.rotation.x) * 0.45) * (1 - reach * 0.8);
     this.foreL.rotation.x = bend(this.armL);
     this.foreR.rotation.x = bend(this.armR);
     // Blink every few seconds.
     if (this.lids) this.lids.visible = (p.time + this.blinkAt) % 3.7 < 0.12;
     this.stepFace(p.time);
+  }
+
+  /**
+   * Talking with the hands, layered on top of pose(). Speech comes in beats: every 0.6 to 1.1 s a
+   * new phrase starts and picks which hand (or both) comes up and how far, so no two lines look
+   * alike. The head nods on each beat. `k` scales it (0 none, 1 animated), `seed` varies the person.
+   */
+  gesture(time: number, k: number, seed = 0): void {
+    if (k <= 0) return;
+    const len = 0.85;
+    const beat = Math.floor(time / len + seed);
+    const u = (time / len + seed) % 1;
+    const r = (n: number): number => {
+      const v = Math.sin((beat + seed * 7.13) * 12.9898 + n * 78.233) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    // Rise into the phrase, hold, ease off towards the next.
+    const env = Math.sin(Math.min(1, u * 1.6) * Math.PI * 0.5) * (1 - Math.max(0, u - 0.75) * 1.6);
+    const which = r(1);
+    const both = which > 0.72;
+    const right = both || which > 0.3;
+    const left = both || !right;
+    const up = (0.35 + r(2) * 0.45) * env * k;
+    const open = (r(3) - 0.3) * 0.5 * env * k;
+    const beatNod = Math.max(0, Math.sin(u * Math.PI * 2)) * 0.07 * k;
+    if (right) {
+      this.armR.rotation.x -= up;
+      this.armR.rotation.z -= 0.15 * up + open * 0.4;
+      this.foreR.rotation.x -= 0.6 * up + Math.sin(time * 9 + seed) * 0.08 * up;
+    }
+    if (left) {
+      this.armL.rotation.x -= up * (both ? 0.8 : 1);
+      this.armL.rotation.z += 0.15 * up + open * 0.4;
+      this.foreL.rotation.x -= 0.6 * up + Math.sin(time * 8 + seed + 1) * 0.08 * up;
+    }
+    this.head.rotation.x += beatNod - 0.03 * k;
+    this.head.rotation.z += (r(4) - 0.5) * 0.12 * env * k;
+    this.torso.rotation.y += (right && !left ? -1 : left && !right ? 1 : 0) * 0.06 * env * k;
+  }
+
+  /** A listener's small nods and head tilt while someone else talks. */
+  listen(time: number, k: number, seed = 0): void {
+    if (k <= 0) return;
+    const t = time + seed * 3.1;
+    const nodAt = (t * 0.45) % 1;
+    this.head.rotation.x += (nodAt < 0.12 ? Math.sin((nodAt / 0.12) * Math.PI) * 0.1 : 0) * k;
+    this.head.rotation.z += Math.sin(t * 0.4) * 0.06 * k;
   }
 
   /**
