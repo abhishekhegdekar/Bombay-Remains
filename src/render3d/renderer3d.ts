@@ -98,6 +98,9 @@ const HEADLAMPS: Partial<Record<VehicleId, { xs: number[]; y: number; z: number;
 const SUN_OFFSET = new THREE.Vector3(-14, 26, 12);
 
 /** Ability glow colours: the ring under the ride, and the horn's wave. */
+/** Height of the garage's display plinth, metres. */
+const PLINTH_H = 0.08;
+
 const ABILITY_COLOUR: Record<AbilityKind, string> = { jugaad: '#ffc21a', wheelie: '#7fe08a', shove: '#ff8a3a', horn: '#9fd4ff' };
 
 export class Renderer3D implements GameRenderer {
@@ -180,6 +183,7 @@ export class Renderer3D implements GameRenderer {
   private readonly shapes: PotholeShape[][];
   private auto: THREE.Group;
   private wheelRig: WheelRig | null = null;
+  private plinth: THREE.Group | null = null;
   private vehicleId: VehicleId = 'auto';
   private vehiclePaint: string | undefined;
   private readonly pX = new Float32Array(PARTICLES);
@@ -444,6 +448,43 @@ export class Renderer3D implements GameRenderer {
       this.popEls.push(el);
     }
     this.setQuality(quality);
+  }
+
+  /**
+   * The garage's display plinth: a dark disc with a warm lit rim and two soft light rings that turn
+   * slowly under the ride, so the showroom reads as a stage, not the bare road.
+   */
+  private showPlinth(on: boolean, px: number, cam: number): void {
+    if (!on) {
+      if (this.plinth) this.plinth.visible = false;
+      return;
+    }
+    if (!this.plinth) {
+      const g = new THREE.Group();
+      const r = 3.1;
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.08, PLINTH_H, 48), new THREE.MeshLambertMaterial({ color: '#202329' }));
+      disc.position.y = PLINTH_H / 2;
+      disc.receiveShadow = true;
+      g.add(disc);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(r + 0.04, 0.025, 6, 64), new THREE.MeshBasicMaterial({ color: '#ffc21a' }));
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = PLINTH_H;
+      g.add(rim);
+      const rings = new THREE.Group();
+      for (const rr of [r * 0.82, r * 0.6]) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(rr - 0.015, rr + 0.015, 64, 1, 0, Math.PI * 1.6), new THREE.MeshBasicMaterial({ color: '#ffe3a0', transparent: true, opacity: 0.35, depthWrite: false }));
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = PLINTH_H + 0.004;
+        rings.add(ring);
+      }
+      g.add(rings);
+      g.userData.rings = rings;
+      this.scene.add(g);
+      this.plinth = g;
+    }
+    this.plinth.visible = true;
+    this.plinth.position.set(px, 0, -cam);
+    (this.plinth.userData.rings as THREE.Group).rotation.y = this.time * 0.25;
   }
 
   /** The shared WebGL renderer, for other views such as the on-foot sections. */
@@ -1000,6 +1041,7 @@ export class Renderer3D implements GameRenderer {
     this.placeChunks(cam);
     // The garage is a clean showroom on the road: the buildings step away so the orbiting camera never clips them.
     const street = mode !== 'garage';
+    this.showPlinth(!street, px, cam);
     if (this.chunks[0]!.block.visible !== street) {
       for (const c of this.chunks) {
         c.block.visible = c.glow.visible = c.signs.visible = c.water.visible = c.crowd.visible = street;
@@ -1030,7 +1072,9 @@ export class Renderer3D implements GameRenderer {
     let lift = live ? Math.max(0, body.heave + body.rattle(this.time, world.speed, running)) : 0;
     if (live && body.pitch > 0.08) lift += Math.sin(body.pitch) * def.length * 0.42;
     if (live && body.p.rollMax > 0.15) lift += Math.sin(Math.abs(body.roll)) * def.width * 0.5;
-    this.auto.position.set(bx, lift, -cam);
+    // In the garage the ride stands on a low display plinth.
+    const plinthH = mode === 'garage' ? PLINTH_H : 0;
+    this.auto.position.set(bx, lift + plinthH, -cam);
     this.auto.rotation.set(
       live ? body.pitch : 0,
       world.alive ? (live ? body.yaw - steer * 0.12 : -steer * 0.4) : crashK * 2.7 * this.crashDir,
@@ -1038,7 +1082,7 @@ export class Renderer3D implements GameRenderer {
     );
     // Wheels roll with the road speed, steer into lane changes and stay on the road under the body.
     this.wheelRig?.update(frameDt, mode === 'garage' ? 0 : world.speed, live ? this.auto.rotation.y : 0, {
-      lift: this.auto.position.y,
+      lift: this.auto.position.y - plinthH,
       pitch: this.auto.rotation.x,
       roll: this.auto.rotation.z,
     });

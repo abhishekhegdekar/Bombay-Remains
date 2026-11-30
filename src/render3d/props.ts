@@ -5,26 +5,22 @@ import { GeoBuilder } from './geo';
 import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { kaaliPeeli, roundedBox, shapedCar, type CarStyle } from './cars';
 import { CrowdBuilder, CrowdMode } from './crowd';
-import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, wheelNuts, wheelTarget } from './wheels';
+import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, richWheel, wheelTarget, type WheelLook } from './wheels';
 
 /**
  * Low-poly obstacles and roadside vehicles, each built as one vertex-coloured geometry.
  * Vehicles point their nose to -z (the way the player drives) unless `dir` is +1.
  */
 
-const TYRE = '#18181b';
-const HUB = '#9aa0a8';
 const GLASS = '#2f4458';
 const HEAD = '#fff3c4';
 const TAIL = '#d8321f';
 
 const CHROME_P = '#c9ced4';
 
-function wheel(b: GeoBuilder, x: number, y: number, z: number, r: number, w: number): void {
-  const t = wheelTarget(b, x, y, z, r);
-  t.b.add(new THREE.CylinderGeometry(r, r, w, 12), TYRE, t.x, t.y, t.z, 0, 0, Math.PI / 2);
-  t.b.add(new THREE.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 8), HUB, t.x, t.y, t.z, 0, 0, Math.PI / 2);
-  wheelNuts(t, r, w + 0.02);
+/** A wheel on the outside of a body at x (or centred, for bikes). `look` picks the rim and tread. */
+function wheel(b: GeoBuilder, x: number, y: number, z: number, r: number, w: number, look: WheelLook = {}): void {
+  richWheel(b, x, y, z, r, w, { side: x > 0.05 ? 1 : x < -0.05 ? -1 : 0, ...look });
 }
 
 /** A car in traffic. With `taxi`, Mumbai's black-and-yellow taxi. */
@@ -57,7 +53,7 @@ function bus(b: GeoBuilder, variant: number): void {
     b.box(0.25, 0.3, 0.06, s * 1.0, 1.0, 4.48, TAIL);
   }
   b.box(2.3, 0.15, 7.5, 0, 2.95, 0.3, '#d4d0c6');
-  for (const s of [-1, 1]) for (const zz of [-3, 2.6]) wheel(b, s * 1.05, 0.5, zz, 0.5, 0.35);
+  for (const s of [-1, 1]) for (const zz of [-3, 2.6]) wheel(b, s * 1.05, 0.5, zz, 0.5, 0.35, { spokes: 0, rim: '#c9ccd0' });
 }
 
 /** How a rider sits: thighs, knees, torso lean, arms to the bars. */
@@ -387,7 +383,7 @@ function deliveryTruck(b: GeoBuilder, variant: number): void {
   }
   // Hazard lights on: it is double-parked.
   b.box(0.18, 0.12, 0.05, -0.85, 1.2, 3.22, '#ffb020');
-  for (const s of [-1, 1]) for (const zz of [-2.3, 1.6, 2.5]) wheel(b, s * 1.0, 0.45, zz, 0.45, 0.3);
+  for (const s of [-1, 1]) for (const zz of [-2.3, 1.6, 2.5]) wheel(b, s * 1.0, 0.45, zz, 0.45, 0.3, { spokes: 0, rim: '#c9ccd0' });
 }
 
 /** Someone standing in the road: half of them looking at a phone, the rest looking about. */
@@ -417,7 +413,7 @@ function doubleDecker(b: GeoBuilder): void {
     b.box(0.3, 0.18, 0.06, s * 0.9, 0.85, -4.93, HEAD);
     b.box(0.25, 0.35, 0.06, s * 1.0, 1.0, 4.93, TAIL);
   }
-  for (const s of [-1, 1]) for (const zz of [-3.4, 3.0]) wheel(b, s * 1.05, 0.5, zz, 0.5, 0.35);
+  for (const s of [-1, 1]) for (const zz of [-3.4, 3.0]) wheel(b, s * 1.05, 0.5, zz, 0.5, 0.35, { spokes: 0, rim: '#c9ccd0' });
 }
 
 /** Bicycle with a rider; same way as the player. */
@@ -517,7 +513,7 @@ function wreck(b: GeoBuilder, v: number): void {
   b.box(1.6, 0.06, 1.0, 0, 0.98, -1.55, shade(paint, 1.1), -0.35);
   for (const sx of [-1, 1]) for (const zz of [1.3, -1.3]) {
     const flat = sx === 1 && zz > 0;
-    wheel(b, sx * 0.82, flat ? 0.26 : 0.34, zz, 0.34, 0.24);
+    wheel(b, sx * 0.82, flat ? 0.26 : 0.34, zz, 0.34, 0.24, { rim: '#7a6a5c' });
   }
   if (v === 2) b.box(0.4, 0.3, 0.4, -1.2, 0.15, 1.6, '#5a5048');
 }
@@ -637,15 +633,26 @@ function deliveryVan(b: GeoBuilder, body: string): void {
   b.box(1.96, 0.24, 0.16, 0, 0.44, 2.4, '#2a2a2e');
   b.box(1.2, 0.18, 0.04, 0, 0.82, -2.33, '#1c1c20');
   for (const s of [-1, 1]) b.box(0.32, 0.16, 0.05, s * 0.66, 1.02, -2.33, HEAD);
-  // Rear doors and a roof vent.
+  // Rear doors with their windows, handles and lights, a step, a roof vent and a livery stripe.
   b.box(0.02, 1.4, 0.02, 0, 1.24, 2.38, shade(body, 0.7));
+  for (const s2 of [-1, 1]) {
+    b.box(0.6, 0.36, 0.03, s2 * 0.45, 1.78, 2.385, GLASS);
+    b.box(0.05, 0.14, 0.04, s2 * 0.1, 1.24, 2.4, '#2a2a2e');
+    b.box(0.14, 0.3, 0.04, s2 * 0.86, 1.0, 2.39, TAIL);
+    b.box(0.03, 0.16, 3.3, s2 * 0.955, 1.42, 0.65, '#d8432f');
+    b.box(0.03, 0.05, 3.3, s2 * 0.955, 1.28, 0.65, '#f2a01a');
+  }
+  b.box(1.2, 0.06, 0.24, 0, 0.36, 2.5, '#3a3c42');
   b.box(0.5, 0.1, 0.5, 0, 2.24, 0.8, shade(body, 0.85));
   for (const s of [-1, 1]) for (const zz of [-1.55, 1.6]) wheel(b, s * 0.86, 0.36, zz, 0.36, 0.26);
+  for (const dy of [-0.05, 0.03]) b.box(1.1, 0.025, 0.03, 0, 0.82 + dy, -2.355, '#3a3c42');
+  for (const s of [-1, 1]) b.box(0.05, 0.08, 0.16, s * 0.975, 0.92, -1.6, '#ff9d1c');
+  rideFittings(b, 1.9, 1.62, -1.15, 1.28, -1.32, [0.5, -2.43], [0.5, 2.49]);
 }
 
 /** An open-top jeep, nose to -z: flat bonnet, roll bar, two seats, a spare wheel on the back. */
 function openJeep(b: GeoBuilder, body: string): void {
-  for (const s of [-1, 1]) for (const zz of [-1.25, 1.2]) wheel(b, s * 0.78, 0.38, zz, 0.38, 0.28);
+  for (const s of [-1, 1]) for (const zz of [-1.25, 1.2]) wheel(b, s * 0.78, 0.38, zz, 0.38, 0.28, { tread: 'chunky', spokes: 0, rim: '#d8d4c8' });
   roundedBox(b, 1.7, 0.7, 3.7, 0, 0.78, 0, body, 0.1);
   roundedBox(b, 1.5, 0.24, 1.25, 0, 1.18, -1.15, body, 0.08);
   b.box(1.2, 0.46, 0.05, 0, 0.86, -1.87, '#1c1c20');
@@ -669,8 +676,52 @@ function openJeep(b: GeoBuilder, body: string): void {
   b.add(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 10), '#1c1c20', 0.4, 1.5, -0.32, Math.PI / 2 - 0.5, 0, 0);
   b.box(1.82, 0.16, 0.14, 0, 0.45, -1.93, '#2a2a2e');
   b.box(1.82, 0.16, 0.14, 0, 0.45, 1.9, '#2a2a2e');
-  b.add(new THREE.CylinderGeometry(0.34, 0.34, 0.2, 12), '#18181b', 0, 1.05, 1.96, Math.PI / 2, 0, 0);
-  b.add(new THREE.CylinderGeometry(0.18, 0.18, 0.21, 8), '#8e949c', 0, 1.05, 1.96, Math.PI / 2, 0, 0);
+  const spare = new GeoBuilder();
+  richWheel(spare, 0, 0, 0, 0.34, 0.2, { side: 1, rim: '#d8d4c8', spokes: 0, tread: 'chunky', fixed: true });
+  b.addBuilt(spare.build(), new THREE.Matrix4().compose(new THREE.Vector3(0, 1.05, 1.96), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)), new THREE.Vector3(1, 1, 1)));
+  // The canvas top, rolled up and strapped behind the roll bar.
+  b.add(new THREE.CylinderGeometry(0.14, 0.14, 1.5, 12), '#8a7d5a', 0, 1.98, 0.78, 0, 0, Math.PI / 2);
+  for (const xx of [-0.45, 0.45]) b.add(new THREE.TorusGeometry(0.15, 0.02, 4, 10), '#3a3428', xx, 1.98, 0.78, 0, Math.PI / 2, 0);
+  rideFittings(b, 1.7, 1.42, -0.62, 1.27, -0.6, [0.62, -1.99], [0.62, 1.94]);
+}
+
+/**
+ * Raj's SUV, field-armoured: steel plates welded over the doors with rivets and weld beads, mesh
+ * over the headlamps, and the spare wheel on its back door.
+ */
+function rigArmour(b: GeoBuilder, body: string): void {
+  const plate = shade(body, 0.74);
+  const weld = '#8a8678';
+  for (const s of [-1, 1]) {
+    const x = s * 0.985;
+    for (const [z, d] of [[-0.48, 0.95], [0.62, 0.95]] as const) {
+      b.box(0.03, 0.42, d, x, 0.82, z, plate);
+      b.box(0.034, 0.025, d, x, 1.03, z, weld);
+      b.box(0.034, 0.025, d, x, 0.61, z, weld);
+      for (const dz of [-0.4, -0.13, 0.13, 0.4]) for (const yy of [0.68, 0.96]) b.box(0.04, 0.035, 0.035, x + s * 0.004, yy, z + dz * (d / 0.95), '#3e4038');
+    }
+  }
+  // Mesh guards over the headlamps.
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.box(0.025, 0.18, 0.025, s * 0.67 + (i - 1.5) * 0.08, 0.99, -2.33, '#1e1e20');
+  // Spare wheel on the back door, on a bracket.
+  const spare = new GeoBuilder();
+  richWheel(spare, 0, 0, 0, 0.3, 0.24, { side: 1, rim: '#3a3e44', spokes: 4, fixed: true });
+  b.addBuilt(spare.build(), new THREE.Matrix4().compose(new THREE.Vector3(0.2, 1.12, 2.46), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)), new THREE.Vector3(1, 1, 1)));
+  b.box(0.5, 0.08, 0.06, 0.2, 1.12, 2.34, '#2a2a2e');
+}
+
+/** Side mirrors, wipers and plates for the boxy rides that don't come from shapedCar. */
+function rideFittings(b: GeoBuilder, w: number, mirrorY: number, mirrorZ: number, wiperY: number, wiperZ: number, plateFront: [number, number], plateRear: [number, number]): void {
+  for (const s of [-1, 1]) {
+    b.box(0.03, 0.03, 0.14, s * (w / 2 + 0.05), mirrorY - 0.02, mirrorZ, '#2a2a2e');
+    roundedBox(b, 0.08, 0.13, 0.17, s * (w / 2 + 0.12), mirrorY, mirrorZ, '#232327', 0.03);
+    b.box(0.012, 0.1, 0.13, s * (w / 2 + 0.12) + s * 0.04, mirrorY, mirrorZ, '#7e98b0');
+  }
+  for (const sx of [-0.3, 0.25]) b.box(0.5, 0.025, 0.025, sx, wiperY, wiperZ, '#1a1a1c', 0, 0, 0.12);
+  for (const [y, z, f] of [[plateFront[0], plateFront[1], -1], [plateRear[0], plateRear[1], 1]] as const) {
+    b.box(0.5, 0.12, 0.03, 0, y, z, '#f4f2ea');
+    for (let i = 0; i < 8; i++) b.box(0.032, i % 3 === 0 ? 0.04 : 0.065, 0.012, -0.2 + i * 0.057, y, z + f * 0.02, '#22252b');
+  }
 }
 
 /** The colour a ride is painted, or its stock colour. */
@@ -701,7 +752,12 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
         b.box(0.04, 0.16, 0.04, sx * 0.24, 1.22, -0.6, '#2a2a2e');
         b.box(0.1, 0.06, 0.03, sx * 0.26, 1.31, -0.6, '#9aa2aa');
       }
-      b.box(0.18, 0.12, 0.05, 0, 1.06, -0.69, HEAD);
+      b.add(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 14), CHROME_P, 0, 1.06, -0.69, Math.PI / 2, 0, 0);
+      b.add(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 14), HEAD, 0, 1.06, -0.71, Math.PI / 2, 0, 0);
+      // Rear shock absorber with its spring, and a chrome trim strip along the side panels.
+      b.add(new THREE.CylinderGeometry(0.03, 0.03, 0.34, 6), CHROME_P, -0.2, 0.42, 0.52, -0.35, 0, 0);
+      for (let k = 0; k < 4; k++) b.add(new THREE.TorusGeometry(0.045, 0.012, 4, 8), '#c8281f', -0.2, 0.32 + k * 0.06, 0.48 + k * 0.022, Math.PI / 2 - 0.35, 0, 0);
+      for (const sx of [-1, 1]) b.box(0.012, 0.03, 0.7, sx * 0.265, 0.5, 0.3, CHROME_P);
       b.box(0.24, 0.08, 0.05, 0, 0.66, 0.72, TAIL);
       b.add(new THREE.CylinderGeometry(0.04, 0.05, 0.4, 6), '#55585e', 0.18, 0.32, 0.45, Math.PI / 2, 0, 0);
       // Rider in a white kurta and a red helmet, feet on the board, hands on the bars.
@@ -724,6 +780,11 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       roundedBox(b, 0.3, 0.14, 0.5, 0, 0.92, 0.34, '#1c1c20', 0.06);
       roundedBox(b, 0.3, 0.18, 0.36, 0, 0.96, 0.6, sp, 0.08);
       b.box(0.36, 0.06, 0.6, 0, 0.5, -0.1, '#e8e4d8');
+      // Engine under the fairing, the chain run to the rear sprocket, and the swingarm.
+      b.box(0.26, 0.24, 0.4, 0, 0.42, 0.02, '#2e3036');
+      b.add(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 14), '#6a6e76', -0.1, 0.32, 0.72, 0, 0, Math.PI / 2);
+      for (const yy of [0.41, 0.24]) b.box(0.02, 0.02, 0.62, -0.1, yy, 0.42, '#1e1e22');
+      for (const sx of [-1, 1]) b.box(0.04, 0.06, 0.6, sx * 0.12, 0.34, 0.45, '#3a3c42', 0.08);
       for (const sx of [-1, 1]) b.box(0.12, 0.08, 0.05, sx * 0.09, 0.84, -0.9, HEAD);
       b.box(0.18, 0.06, 0.05, 0, 1.0, 0.79, TAIL);
       b.add(new THREE.CylinderGeometry(0.06, 0.07, 0.5, 8), CHROME_P, 0.16, 0.58, 0.45, Math.PI / 2 - 0.25, 0, 0);
@@ -735,7 +796,7 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       shapedCar(b, 0, 0, { style: 'hatch', len: 3.7, body: paintOr(paint, '#d8432f') });
       break;
     case 'suv': {
-      shapedCar(b, 0, 0, { style: 'suv', len: 4.5, body: paintOr(paint, '#e8e4da') });
+      shapedCar(b, 0, 0, { style: 'suv', len: 4.5, body: paintOr(paint, '#e8e4da'), track: 0.06 });
       for (const s2 of [-1, 1]) b.box(0.06, 0.08, 2.2, s2 * 0.72, 1.92, 0.3, '#2a2a2e');
       b.box(1.9, 0.22, 0.16, 0, 0.62, -2.3, '#2a2a2e');
       break;
@@ -746,7 +807,8 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
     case 'rig': {
       // Raj's SUV: dark olive, mesh over the windows, ram bar, roof gun and spare cans.
       const body = paint ?? '#5f6a4c';
-      shapedCar(b, 0, 0, { style: 'suv', len: 4.6, body });
+      shapedCar(b, 0, 0, { style: 'suv', len: 4.6, body, grime: 1, track: 0.1 });
+      rigArmour(b, body);
       // Wire mesh over the side windows.
       for (const s2 of [-1, 1]) for (const zz of [-0.7, -0.2, 0.3, 0.8, 1.3]) b.box(0.03, 0.56, 0.03, s2 * 0.91, 1.5, zz, '#1e1e20');
       // Ram bar: thick pipes across the front.
@@ -755,11 +817,24 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       b.box(1.2, 0.2, 0.3, 0, 0.4, -2.38, '#2a2a2e');
       // Roof rack, spare cans and the gun turret.
       for (const s2 of [-1, 1]) b.box(0.06, 0.08, 2.4, s2 * 0.72, 1.96, 0.35, '#2a2a2e');
-      b.box(0.3, 0.42, 0.5, -0.5, 2.18, 1.15, '#c8281f');
-      b.box(0.3, 0.42, 0.5, -0.16, 2.18, 1.15, '#c8281f');
-      b.cylinder(0.3, 0.2, 0.35, 2.02, 0.05, '#2e3030', 10);
-      b.box(0.36, 0.28, 0.5, 0.35, 2.24, 0.0, '#3a3c3c');
-      b.box(0.08, 0.08, 0.9, 0.35, 2.28, -0.65, '#1a1a1c');
+      for (const zz of [-0.55, 0.0, 0.55, 1.1]) b.box(1.5, 0.05, 0.05, 0, 2.0, zz, '#2a2a2e');
+      for (const xx of [-0.5, -0.16]) {
+        roundedBox(b, 0.3, 0.42, 0.5, xx, 2.24, 1.15, '#a8261c', 0.04);
+        b.box(0.08, 0.06, 0.1, xx, 2.48, 1.0, '#1e1e20');
+      }
+      // A rolled tarp strapped across the rack.
+      b.add(new THREE.CylinderGeometry(0.13, 0.13, 1.1, 10), '#6f6a4e', -0.25, 2.16, 0.55, 0, 0, Math.PI / 2);
+      for (const xx of [-0.6, 0.1]) b.box(0.04, 0.28, 0.3, xx, 2.16, 0.55, '#2a2a2e');
+      // The roof gun: a ring mount, the receiver, a barrel with a flash hider, and a raked shield.
+      b.cylinder(0.32, 0.12, 0.35, 2.06, 0.05, '#2e3030', 14);
+      b.cylinder(0.2, 0.18, 0.35, 2.2, 0.05, '#3a3d3c', 10);
+      roundedBox(b, 0.3, 0.24, 0.56, 0.35, 2.36, 0.02, '#3c403c', 0.05);
+      b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.95, 8), '#1a1a1c', 0.35, 2.38, -0.72, Math.PI / 2, 0, 0);
+      b.add(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), '#141416', 0.35, 2.38, -1.2, Math.PI / 2, 0, 0);
+      b.box(0.08, 0.16, 0.22, 0.47, 2.3, 0.05, '#232526');
+      b.box(0.62, 0.42, 0.04, 0.35, 2.42, -0.36, '#4c5248', -0.25);
+      for (const sx of [-1, 1]) b.box(0.04, 0.42, 0.18, 0.35 + sx * 0.31, 2.42, -0.28, '#4c5248', -0.25, sx * 0.5);
+      b.box(0.12, 0.1, 0.05, 0.35, 2.5, -0.39, '#1a1a1c', -0.25);
       break;
     }
     default:
@@ -823,7 +898,6 @@ export function streetPerson(crowd: CrowdBuilder, rng: Rng, x: number, z: number
 
 
 
-const wheelGeo = (r: number, w: number): THREE.BufferGeometry => new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2);
 const twoWheelCache = new Map<string, THREE.BufferGeometry>();
 
 /**
@@ -837,16 +911,10 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
   const hit = capture ? undefined : twoWheelCache.get(key);
   if (hit) return hit;
   const g = new GeoBuilder();
-  const tyre = '#1a1a1c';
   const chrome = '#b8bcc4';
   const dark = '#2a2a2e';
   if (kind === 'scooter') {
-    for (const z of [-0.52, 0.5]) {
-      const t = wheelTarget(g, 0, 0.2, z, 0.2);
-      t.b.add(wheelGeo(0.2, 0.11), tyre, t.x, t.y, t.z);
-      t.b.add(wheelGeo(0.1, 0.12), '#8a8e96', t.x, t.y, t.z);
-      wheelNuts(t, 0.2, 0.12);
-    }
+    for (const z of [-0.52, 0.5]) richWheel(g, 0, 0.2, z, 0.2, 0.12, { side: 0, rim: '#c4c9d0' });
     g.box(0.3, 0.07, 0.56, 0, 0.3, 0.02, dark); // floorboard
     roundedBox(g, 0.4, 0.34, 0.66, 0, 0.52, 0.3, colour, 0.12); // rear body
     g.box(0.32, 0.09, 0.56, 0, 0.74, 0.28, '#1e1712'); // seat
@@ -864,13 +932,13 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
       g.box(0.08, 0.06, 0.07, s * 0.33, 1.18, -0.42, '#1e1712'); // grips
     }
   } else {
-    for (const z of [-0.62, 0.6]) {
-      const t = wheelTarget(g, 0, 0.29, z, 0.29);
-      t.b.add(wheelGeo(0.29, 0.12), tyre, t.x, t.y, t.z);
-      t.b.add(wheelGeo(0.17, 0.13), chrome, t.x, t.y, t.z);
-      wheelNuts(t, 0.29, 0.13, '#5a5e66');
-    }
+    for (const z of [-0.62, 0.6]) richWheel(g, 0, 0.29, z, 0.29, 0.13, { side: 0, rim: '#d8dce2', tread: 'chunky' });
     g.box(0.24, 0.26, 0.42, 0, 0.5, -0.02, '#3a3c42'); // engine
+    for (let k = 0; k < 4; k++) g.box(0.3, 0.025, 0.3, 0, 0.6 + k * 0.05, -0.12, '#6a6e76', -0.35); // cylinder fins
+    g.add(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 12).rotateZ(Math.PI / 2), '#8a8e96', -0.13, 0.42, 0.1); // clutch cover
+    // Chain from the front sprocket to the rear one, on the left.
+    g.add(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 14).rotateZ(Math.PI / 2), '#5a5e66', -0.09, 0.29, 0.6);
+    for (const yy of [0.37, 0.21]) g.box(0.02, 0.02, 0.62, -0.09, yy + (yy > 0.3 ? 0.02 : 0.03), 0.3, '#2a2a2e', yy > 0.3 ? -0.06 : 0.02);
     roundedBox(g, 0.3, 0.2, 0.46, 0, 0.84, -0.16, colour, 0.08); // tank
     g.box(0.28, 0.09, 0.56, 0, 0.84, 0.32, '#1e1712'); // seat
     g.box(0.22, 0.16, 0.34, 0, 0.66, 0.3, colour); // side panel

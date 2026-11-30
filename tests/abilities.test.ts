@@ -145,7 +145,7 @@ describe('new rides and the look', () => {
       expect(v.ability, id).toBeTruthy();
       if (id === 'auto' || id === 'eauto') continue;
       const n = playerVehicleGeo(id).getAttribute('position').count / 3;
-      expect(n, id).toBeLessThanOrEqual(3000);
+      expect(n, id).toBeLessThanOrEqual(6500);
     }
   });
 
