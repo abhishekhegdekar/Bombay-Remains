@@ -1213,11 +1213,21 @@ const ZOMBIE_OUTFITS: Array<Omit<Look, 'skin'>> = [
   { hair: '#1e1712', hairStyle: 'messy', top: '#e8ecf0', top2: '#2a3a6a', topStyle: 'school', legs: '#2a3a6a', shoes: '#1c1c1e', extras: ['backpack', 'oneShoe'] },
   { hair: '#2a2420', hairStyle: 'police', top: '#b8a070', top2: '#5a4a30', topStyle: 'uniform', legs: '#b8a070', shoes: '#1c1c1e', extras: ['badge', 'torn'] },
   { hair: '#2a2420', hairStyle: 'helmet', top: '#4a5a7a', topStyle: 'tshirt', legs: '#3a3a3e', shoes: '#5a3e26', extras: ['reflective', 'torn'] },
+  // 8 on: more of the city that was. A woman in a kurta, a fisherman, an office woman, an auto
+  // driver in khaki, an old man in white, a girl in a salwar suit, a woman in a nightie, a cook.
+  { hair: '#1a1410', hairStyle: 'long', top: '#2e7d6b', top2: '#d8a530', topStyle: 'kurta', legs: '#e8e0d0', shoes: '#4a3a2a', extras: ['dupatta', 'torn'], sex: 'f' },
+  { hair: '#8a8478', hairStyle: 'headcloth', cap: '#b03a2e', top: '#e8e4dc', topStyle: 'vest', legs: '#3a6a9a', shoes: '#5a4030', extras: ['oneShoe', 'stubble'], sex: 'm' },
+  { hair: '#1a1410', hairStyle: 'ponytail', top: '#f0eee8', top2: '#2a3450', topStyle: 'office', legs: '#2a3450', shoes: '#1c1c1e', extras: ['torn', 'watch'], sex: 'f' },
+  { hair: '#1a1410', hairStyle: 'short', top: '#b49a62', topStyle: 'shirt', legs: '#b49a62', shoes: '#3a2a1e', extras: ['moustache', 'torn'], sex: 'm' },
+  { hair: '#d0ccc4', hairStyle: 'bald', top: '#f2efe6', topStyle: 'kurta', legs: '#f2efe6', shoes: '#4a3a2a', extras: ['glasses', 'oneShoe'], sex: 'm' },
+  { hair: '#1e1712', hairStyle: 'ponytail', top: '#d84a7a', top2: '#f2c230', topStyle: 'kurta', legs: '#d84a7a', shoes: '#e8e4da', extras: ['dupatta'], sex: 'f' },
+  { hair: '#2a2420', hairStyle: 'bun', top: '#7a8ac0', topStyle: 'sari', legs: '#7a8ac0', shoes: '#6b4a2f', extras: ['torn'], sex: 'f' },
+  { hair: '#1a1410', hairStyle: 'cap', top2: '#f2efe6', top: '#f2efe6', topStyle: 'jacket', legs: '#2c3140', shoes: '#1c1c1e', extras: ['torn', 'stubble'], sex: 'm' },
 ];
 
 /** The infected: body by type, clothes by variant. Brutes wear the heavy outfits. */
 export function zombieLook(kind: ZombieKind, variant: number): Look {
-  const pool = kind === 'brute' ? [2, 6, 7, 3] : kind === 'runner' ? [0, 3, 5, 4, 1] : kind === 'crawler' ? [0, 2, 4, 6] : [0, 1, 2, 3, 4, 5, 6, 7];
+  const pool = kind === 'brute' ? [2, 6, 7, 3, 9, 11, 15] : kind === 'runner' ? [0, 3, 5, 4, 1, 8, 10, 13] : kind === 'crawler' ? [0, 2, 4, 6, 12, 14] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
   const o = ZOMBIE_OUTFITS[pool[variant % pool.length]!]!;
   const skin = ZOMBIE_SKINS[variant % ZOMBIE_SKINS.length]!;
   const extras = [...(o.extras ?? [])];
@@ -1232,8 +1242,9 @@ export function zombieLook(kind: ZombieKind, variant: number): Look {
     extras,
     // Walkers glow acid green, runners yellow, brutes red.
     eyes: kind === 'runner' ? '#ffd23a' : kind === 'brute' ? '#ff4a2a' : kind === 'crawler' ? '#8affd8' : '#c8ff5a',
-    build: kind === 'brute' ? 1.45 : kind === 'runner' ? 0.82 : 1,
-    height: kind === 'brute' ? 1.14 : kind === 'runner' ? 0.96 : 1,
+    // No two of a kind quite the same size.
+    build: (kind === 'brute' ? 1.45 : kind === 'runner' ? 0.82 : 1) * (0.92 + ((variant * 37) % 17) / 100),
+    height: (kind === 'brute' ? 1.14 : kind === 'runner' ? 0.96 : 1) * ((o.sex ?? sexOf({ ...o, skin } as Look)) === 'f' ? 0.94 : 1) * (0.97 + ((variant * 53) % 7) / 100),
     longSleeves: o.topStyle === 'uniform' || o.topStyle === 'jacket',
   };
 }

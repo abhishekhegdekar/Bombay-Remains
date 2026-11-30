@@ -123,6 +123,12 @@ export class CrowdBuilder {
 
 /** Shared clock for every crowd material (seconds). */
 export const crowdClock = { value: 0 };
+/**
+ * The ride, for people to react to: world x and z, and how strongly (0 when there is no ride on the
+ * road, up to 1 at speed). People near it turn to look, lean away, and step back from the kerb;
+ * close by they flinch, hands up.
+ */
+export const crowdRide = { value: new THREE.Vector4(0, 0, 0, 0) };
 
 const GLSL = /* glsl */ `
 attribute float aJoint;
@@ -131,6 +137,7 @@ attribute vec3 aPivotB;
 attribute vec4 aBody;
 attribute vec4 aAnim;
 uniform float uCrowdTime;
+uniform vec4 uCrowdRide;
 
 mat3 crRotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
 mat3 crRotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
@@ -302,6 +309,33 @@ void crowdPose(inout vec3 p, inout vec3 n) {
     }
   }
 
+  // The living notice the ride: they turn to look as it comes, lean back from it, step away from
+  // the kerb, and close by they flinch with their hands up. Walkers keep walking.
+  if (!zombie && uCrowdRide.w > 0.001) {
+    float a0 = aBody.z;
+    vec3 wp = (modelMatrix * vec4(aBody.x + sin(a0) * dist, 0.0, aBody.y + cos(a0) * dist, 1.0)).xyz;
+    vec2 d = uCrowdRide.xy - wp.xz;
+    float far = length(d);
+    float near = smoothstep(16.0, 5.0, far) * uCrowdRide.w;
+    if (near > 0.001) {
+      float a = a0 + turn;
+      float h = atan(d.x, d.y) - a;
+      h = atan(sin(h), cos(h));
+      // Each person reacts a beat apart.
+      near *= 0.6 + 0.4 * fract(seed * 13.7);
+      headY = mix(headY, clamp(h, -1.25, 1.25), near);
+      headX = mix(headX, -0.06, near);
+      lean = mix(lean, lean - 0.1, near);
+      float flinch = smoothstep(7.5, 3.0, far) * uCrowdRide.w * step(0.35, fract(seed * 4.1));
+      armL = mix(armL, -0.6, flinch); elbL = mix(elbL, -1.5, flinch);
+      armR = mix(armR, -0.5, flinch); elbR = mix(elbR, -1.6, flinch);
+      armOutL = mix(armOutL, 0.3, flinch); armOutR = mix(armOutR, -0.3, flinch);
+      // Back from the road: away from the middle (x = 0), turned into this person's own frame.
+      float away = sign(wp.x) * 0.28 * flinch;
+      shift += crRotY(-a) * vec3(away, 0.0, 0.0);
+    }
+  }
+
   // Limbs: a knee or elbow first, then the hip or shoulder above it (which carries the lower part).
   if (j > 6.5) {
     bool left = j < 8.5;
@@ -348,6 +382,7 @@ void crowdPose(inout vec3 p, inout vec3 n) {
 
 function inject(shader: THREE.WebGLProgramParametersWithUniforms, depth: boolean): void {
   shader.uniforms.uCrowdTime = crowdClock;
+  shader.uniforms.uCrowdRide = crowdRide;
   shader.vertexShader = shader.vertexShader.replace('void main() {', `${GLSL}\nvoid main() {`);
   if (depth) {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = vec3(position);\nvec3 crN = vec3(0.0, 1.0, 0.0);\ncrowdPose(transformed, crN);');
