@@ -891,3 +891,30 @@ kbd, .pad {
 .cp-ok { margin: 0; padding: 10px; text-align: center; font-weight: 800; color: #ffd4cc; border-top: 1px solid rgba(255, 90, 70, 0.25); }
 @media (max-width: 640px) { .cine-phone { left: 0; right: 0; margin-inline: auto; top: 42%; } }
 @media (prefers-reduced-motion: reduce) { .cine-phone, .cine-phone.is-buzz, .cp-head { animation: none; } }
+
+/* Title cards in cut scenes (End of Part 1): big, spaced, in the middle of the screen. */
+.cine-caption.is-title { bottom: auto; top: 50%; transform: translate(-50%, -50%); font-size: clamp(26px, 7vw, 46px); letter-spacing: 0.24em; text-transform: uppercase; color: var(--saffron); }
+
+/* The last screen of Part 1. */
+.finale {
+  position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; overflow-y: auto; padding: 24px 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  background: radial-gradient(ellipse at 50% 30%, #2a3442 0%, #0b0d12 70%); animation: fade 1.2s ease-out;
+}
+.finale[hidden] { display: none; }
+.fn-inner { width: min(100%, 640px); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.fn-part { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase; color: var(--muted); }
+.fn-title { margin: 0; font-family: var(--display); font-size: clamp(34px, 9vw, 56px); letter-spacing: 0.05em; text-transform: uppercase; color: var(--chalk); }
+.fn-title span { color: var(--saffron); }
+.fn-sub { margin: -4px 0 8px; font-size: 13px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted); }
+.fn-cast { display: flex; justify-content: center; gap: clamp(8px, 3vw, 22px); flex-wrap: wrap; }
+.fn-face { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; animation: fn-rise 0.8s ease-out both; }
+.fn-face:nth-child(2) { animation-delay: 0.15s; } .fn-face:nth-child(3) { animation-delay: 0.3s; } .fn-face:nth-child(4) { animation-delay: 0.45s; }
+.fn-face svg { width: clamp(64px, 18vw, 104px); height: auto; border-radius: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); border: 2px solid rgba(255, 194, 26, 0.35); }
+.fn-face figcaption { font-family: var(--display); font-size: 14px; }
+@keyframes fn-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.fn-line { margin: 10px 0 0; font-size: 15px; color: var(--chalk); font-style: italic; }
+.fn-maker { margin: 14px 0 6px; }
+.fn-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.fn-links a { font: inherit; font-size: 13px; font-weight: 800; color: var(--chalk); text-decoration: none; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(247, 242, 231, 0.22); }
+.fn-links a:hover, .fn-links a:focus-visible { border-color: var(--saffron); outline: none; }
+.fn-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 8px; }

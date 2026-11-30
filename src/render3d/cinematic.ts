@@ -17,10 +17,11 @@ import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose,
  * - escape: the SUV starts in the dark parking, headlights on, and smashes out through the barrier.
  * - arrival: the SUV reaches the dark camp, the crowd pressed against the fence.
  * - gates: the floodlights burst on, the gate opens, and everyone walks in.
+ * - epilogue: after the ending, out of the dark into snow mountains, the SUV on the road on.
  * - menu: behind the main menu, a slow drift down an abandoned street in the rain, endlessly.
  * Each has a few captions; the caller shows them and offers Skip.
  */
-export type CineKind = 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu';
+export type CineKind = 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue';
 
 export interface Caption {
   from: number;
@@ -79,6 +80,11 @@ export class Cinematic {
   private boltAt = 0;
   private bolt = 0;
   private wetMat: THREE.MeshPhongMaterial | null = null;
+  /** Epilogue: falling snow, the sun that lights it, and the road the SUV follows. */
+  private snow: THREE.Points | null = null;
+  private sun: THREE.DirectionalLight | null = null;
+  private moon: THREE.DirectionalLight | null = null;
+  private roadPath: THREE.CatmullRomCurve3 | null = null;
   private sky = new THREE.Color();
   private dawn = new THREE.Color('#d99a86');
   private readonly lightning = new THREE.Color('#9aa8c8');
@@ -137,6 +143,9 @@ export class Cinematic {
     this.boom = null;
     this.rain = null;
     this.patrol = null;
+    // The menu and the epilogue change these; every other scene starts from the usual night and dawn.
+    this.night.set('#0d0f1a');
+    this.dawn.set('#d99a86');
     this.scene.background = this.sky.copy(this.night);
     this.scene.fog = new THREE.Fog(this.night, 40, 220);
     this.hemi = new THREE.HemisphereLight('#7f8fc0', '#2a2622', 0.9);
@@ -146,7 +155,12 @@ export class Cinematic {
     const moon = new THREE.DirectionalLight('#a9bcff', 0.9);
     moon.position.set(-30, 60, 20);
     this.scene.add(moon);
+    this.moon = moon;
+    this.snow = null;
+    this.sun = null;
+    this.roadPath = null;
     if (kind === 'menu') this.buildMenu();
+    else if (kind === 'epilogue') this.buildEpilogue(opts.paint);
     else if (kind === 'opening') this.buildOpening();
     else if (kind === 'announce') this.buildAnnounce();
     else if (kind === 'escape') this.buildEscape(opts.paint);
@@ -404,6 +418,145 @@ export class Cinematic {
     }
   }
 
+  /**
+   * The epilogue. Black first, while the words come: this was just the beginning. Then light comes
+   * up on a range of snow mountains, cold and enormous, and far below on a winding road the SUV
+   * keeps going, headlights on, snow falling. End of Part 1.
+   */
+  private buildEpilogue(paint?: string): void {
+    this.len = 31;
+    this.captions = [
+      { from: 1.0, to: 5.6, text: 'This was just the beginning.' },
+      { from: 6.0, to: 10.8, text: 'Survival is still a long way to go.' },
+      { from: 12.5, to: 17.8, text: 'We don’t know where our next path takes us.' },
+      { from: 18.4, to: 24.6, text: 'But wherever it is, we will not stop surviving this apocalypse.' },
+      { from: 25.6, to: 31, text: '#End of Part 1' },
+    ];
+    this.night.set('#000000');
+    this.dawn.set('#b9c9d8');
+    this.scene.background = this.sky.set('#000000');
+    this.scene.fog = new THREE.Fog('#000000', 140, 1150);
+    this.hemi!.color.set('#cfe0f0');
+    this.hemi!.groundColor.set('#6a7280');
+    this.hemi!.intensity = 0;
+    this.moon!.intensity = 0;
+    const sun = new THREE.DirectionalLight('#ffd8b0', 0);
+    sun.position.set(80, 60, -200);
+    this.scene.add(sun);
+    this.sun = sun;
+    const rng = new Rng(9901);
+    const b = new GeoBuilder();
+    // Snowfield, and the road winding away towards the range.
+    b.surface = Surf.Sand;
+    b.box(1400, 0.05, 1400, 0, -0.05, -300, '#e8eef4');
+    b.surface = Surf.Generic;
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 14; i++) pts.push(new THREE.Vector3(Math.sin(i * 0.7) * (10 + i * 2.5), 0, 20 - i * 30));
+    this.roadPath = new THREE.CatmullRomCurve3(pts);
+    const n = 160;
+    for (let i = 0; i < n; i++) {
+      const a = this.roadPath.getPoint(i / n);
+      const c = this.roadPath.getPoint((i + 1) / n);
+      const len = a.distanceTo(c) + 0.3;
+      const yaw = Math.atan2(c.x - a.x, c.z - a.z);
+      b.box(6, 0.04, len, (a.x + c.x) / 2, 0.01, (a.z + c.z) / 2, '#5a5652', 0, yaw, 0);
+      b.box(0.5, 0.06, len, (a.x + c.x) / 2 + Math.cos(yaw) * 3.1, 0.02, (a.z + c.z) / 2 - Math.sin(yaw) * 3.1, '#f2f6fa', 0, yaw, 0);
+      b.box(0.5, 0.06, len, (a.x + c.x) / 2 - Math.cos(yaw) * 3.1, 0.02, (a.z + c.z) / 2 + Math.sin(yaw) * 3.1, '#f2f6fa', 0, yaw, 0);
+      if (i % 4 === 0) b.box(0.14, 0.05, len * 0.5, (a.x + c.x) / 2, 0.03, (a.z + c.z) / 2, '#c8b878', 0, yaw, 0);
+    }
+    // Pines in snow, thick near the road.
+    for (let i = 0; i < 260; i++) {
+      const x = rng.range(-220, 220);
+      const z = rng.range(-380, 40);
+      const near = this.roadPath.getPoint(Math.min(1, Math.max(0, (20 - z) / 420)));
+      if (Math.abs(x - near.x) < 8) continue;
+      const h = rng.range(4, 11);
+      b.cylinder(0.25, h * 0.3, x, h * 0.15, z, '#4a3626', 5);
+      for (let k = 0; k < 3; k++) {
+        const r = h * (0.34 - k * 0.09);
+        b.cylinder(r, h * 0.36, x, h * (0.32 + k * 0.22), z, k === 2 ? '#e8eef4' : '#1f3a2e', 7, 0.05);
+      }
+    }
+    // The range: three rows of peaks, the far ones paler, each a main summit with a shoulder or two
+    // beside it, and snow from the summit down past half way.
+    for (let row = 0; row < 3; row++) {
+      const z = -460 - row * 150;
+      const rock = new THREE.Color('#4e5664').lerp(new THREE.Color('#9fb0c2'), row * 0.32);
+      const snowCol = new THREE.Color('#f4f8fc').lerp(new THREE.Color('#d6e2ee'), row * 0.3);
+      for (let i = 0; i < 11; i++) {
+        const x = -700 + i * 135 + rng.range(-45, 45) + row * 55;
+        const h = rng.range(190, 340) + row * 70;
+        const peak = (px: number, ph: number, pr: number, pz: number): void => {
+          b.cylinder(pr, ph, px, ph / 2 - 8, pz, rock, 6, 1.5);
+          b.cylinder(pr * 0.55 + 2.5, ph * 0.52, px, ph * 0.74 - 8, pz, snowCol, 6, 2);
+        };
+        peak(x, h, h * rng.range(0.45, 0.6), z);
+        peak(x + rng.range(40, 70), h * 0.62, h * 0.4, z + 30);
+        if (rng.chance(0.5)) peak(x - rng.range(40, 70), h * 0.5, h * 0.36, z + 40);
+      }
+    }
+    this.add(b);
+    // The SUV, still going.
+    this.suv = new THREE.Group();
+    this.suv.add(new THREE.Mesh(playerVehicleGeo('rig', paint), this.mat));
+    for (const sx of [-0.6, 0.6]) {
+      const head = new THREE.SpotLight('#fff1c8', 60, 50, 0.45, 0.6, 1.2);
+      head.position.set(sx, 1, -2.4);
+      head.target.position.set(sx, 0, -20);
+      this.suv.add(head, head.target);
+    }
+    this.scene.add(this.suv);
+    // Snow: one draw call of points drifting down around the camera.
+    const sn = 1400;
+    const pos = new Float32Array(sn * 3);
+    for (let i = 0; i < sn; i++) {
+      pos[i * 3] = rng.range(-60, 60);
+      pos[i * 3 + 1] = rng.range(0, 40);
+      pos[i * 3 + 2] = rng.range(-60, 60);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.userData.base = pos.slice();
+    this.snow = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffffff', size: 0.18, transparent: true, opacity: 0.9, depthWrite: false, fog: true }));
+    this.snow.frustumCulled = false;
+    this.scene.add(this.snow);
+  }
+
+  private stepEpilogue(t: number): void {
+    // Out of black: the light comes up from 10 s to 16 s.
+    const up = ease((t - 10) / 6);
+    this.sky.copy(this.night).lerp(this.dawn, up);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(this.sky);
+    this.hemi!.intensity = 1.1 * up;
+    this.sun!.intensity = 1.6 * up;
+    this.moon!.intensity = 0.3 * up;
+    // The SUV drives on up the road.
+    const path = this.roadPath!;
+    const k = Math.min(0.98, 0.03 + t * 0.0062);
+    const p = path.getPoint(k);
+    const ahead = path.getPoint(Math.min(1, k + 0.01));
+    this.suv!.position.copy(p);
+    this.suv!.rotation.y = Math.atan2(-(ahead.x - p.x), -(ahead.z - p.z));
+    // Camera: low behind the SUV, then craning up and back to the whole range.
+    const c = this.camera;
+    const crane = ease((t - 11) / 13);
+    const back = path.getPoint(Math.max(0, k - 0.03));
+    c.position.set(lerp(back.x + 3, p.x + 14, crane), lerp(2.2, 26, crane), lerp(back.z + 6, p.z + 70, crane));
+    c.lookAt(lerp(p.x, p.x * 0.5, crane), lerp(1.2, 60, crane), lerp(p.z - 10, -500, crane));
+    // Snow drifting down and across.
+    const s = this.snow!;
+    const a = s.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const arr = a.array as Float32Array;
+    const base = s.geometry.userData.base as Float32Array;
+    for (let i = 0; i < arr.length; i += 3) {
+      arr[i] = c.position.x + ((((base[i]! + Math.sin(t * 0.5 + i) * 1.5 + t * 1.2 - c.position.x) % 120) + 120) % 120) - 60;
+      arr[i + 1] = c.position.y + ((((base[i + 1]! - t * 2.2 - c.position.y) % 40) + 40) % 40) - 20;
+      arr[i + 2] = c.position.z + ((((base[i + 2]! - c.position.z) % 120) + 120) % 120) - 60;
+    }
+    a.needsUpdate = true;
+  }
+
   private stepMenu(t: number): void {
     // Drift along the street and back, slowly, never quite still.
     const z = 16 + Math.sin(t * 0.045) * 11;
@@ -650,6 +803,7 @@ export class Cinematic {
     crowdClock.value = this.t;
     const t = this.t;
     if (this.kind === 'menu') this.stepMenu(t);
+    else if (this.kind === 'epilogue') this.stepEpilogue(t);
     else if (this.kind === 'opening') this.stepOpening(t);
     else if (this.kind === 'announce') this.stepAnnounce(t);
     else if (this.kind === 'escape') this.stepEscape(t);
@@ -1085,6 +1239,11 @@ export class Cinematic {
     this.windows = [];
     this.wetMat?.dispose();
     this.wetMat = null;
+    if (this.snow) {
+      this.snow.geometry.dispose();
+      (this.snow.material as THREE.Material).dispose();
+      this.snow = null;
+    }
     this.active = false;
   }
 }
