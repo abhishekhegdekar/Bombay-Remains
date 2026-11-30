@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PerfWatch, PERF_BUDGET } from '../src/systems/perf';
-import { HINDI_COUNT, setLang, t } from '../src/i18n';
+import { t } from '../src/i18n';
 import { defaultSave, exportSave, importSave, parseSave, SaveStore, type StorageLike } from '../src/storage/save';
 
 class Mem implements StorageLike {
@@ -28,22 +28,16 @@ describe('Release basics', () => {
     for (let i = 0; i < 30 * 30; i++) expect(idle.feed(1 / 20, false)).toBe(false);
   });
 
-  it('translates menus to Hindi and falls back to English for unknown text', () => {
-    expect(HINDI_COUNT).toBeGreaterThan(50);
-    setLang('hi');
-    expect(t('Free Run')).not.toBe('Free Run');
-    expect(t('Something new')).toBe('Something new');
-    setLang('en');
+  it('keeps every menu string in English', () => {
     expect(t('Free Run')).toBe('Free Run');
   });
 
   it('exports and imports a save, and rejects files that are not saves', () => {
     const s = defaultSave();
     s.coins = 4321;
-    s.settings.lang = 'hi';
     const back = importSave(exportSave(s));
     expect(back?.coins).toBe(4321);
-    expect(back?.settings.lang).toBe('hi');
+    expect(back?.settings.lang).toBe('en');
     expect(importSave('{"hello":1}')).toBeNull();
     expect(importSave('not json')).toBeNull();
   });

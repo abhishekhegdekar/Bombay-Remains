@@ -153,6 +153,10 @@
               <span class="mi-name">Credits</span>
               <span class="mi-sub">Who made this, and how to support Part 2</span>
             </button>
+            <button id="btnSupport" class="menu-item is-support" type="button">
+              <span class="mi-name">Support the Game <span class="mi-heart" aria-hidden="true">&#10084;</span></span>
+              <span class="mi-sub">Free, with no ads. Help fund Part 2</span>
+            </button>
             <button id="btnExit" class="menu-item" type="button" hidden>
               <span class="mi-name">Exit Game</span>
               <span class="mi-sub">Close the app. Your game is saved.</span>
@@ -215,6 +219,24 @@
           <p class="lede">Your game is saved at every stop.</p>
           <button id="btnExitYes" class="btn" type="button">Exit game</button>
           <button id="btnExitNo" class="link-btn" type="button">Stay</button>
+        </div>
+      </section>
+
+      <section id="support" class="overlay" hidden>
+        <div class="card card-small support-card">
+          <h2>Support the development of Bombay Remains <span class="mi-heart" aria-hidden="true">&#10084;</span></h2>
+          <p class="lede">Bombay Remains is free, with no ads. Contributions help fund future development: Part 2, new roads and more of the story.</p>
+          <button id="btnSupportGo" class="btn" type="button" hidden>Continue to Razorpay</button>
+          <p class="hint">Opens Razorpay's secure page in your browser. The game never sees your payment details.</p>
+          <p id="supportNote" class="hint support-note" aria-live="polite" hidden></p>
+          <p id="supportSoon" class="hint">Donations open soon. Follow on GitHub or LinkedIn to hear when Part 2 is on the way.</p>
+          <p class="support-links">
+            <a data-link="linkedin" href="#" target="_blank" rel="noopener">LinkedIn</a>
+            <a data-link="github" href="#" target="_blank" rel="noopener">GitHub</a>
+          </p>
+          <p class="support-thanks">Thank you for playing, and for helping the road go on.</p>
+          <p class="hint">Game built and story by Abhishek Hegdekar.</p>
+          <button id="btnSupportBack" class="link-btn" type="button">Back</button>
         </div>
       </section>
 
@@ -320,13 +342,6 @@
             <div class="setting">
               <span>Speedometer</span>
               <button id="btnSpeedo" class="toggle" type="button" aria-pressed="false">Off</button>
-            </div>
-            <div class="setting">
-              <span>Language</span>
-              <div class="seg" role="group" aria-label="Language">
-                <button id="btnLangEn" type="button" aria-pressed="true" lang="en">English</button>
-                <button id="btnLangHi" type="button" aria-pressed="false" lang="hi">हिन्दी</button>
-              </div>
             </div>
             <div class="setting">
               <span>Your save</span>
@@ -565,7 +580,7 @@
                 <li>Free Run points buy SUV upgrades at Tanvi's workshop in Story Mode. Scrap from crates helps too.</li>
                 <li>Daily missions pay extra coins.</li>
                 <li>Pause any time with the ❚❚ button, Esc or P.</li>
-                <li>In Settings you can change the text size and language, and turn on sound captions or less camera shake.</li>
+                <li>In Settings you can change the text size, and turn on sound captions or less camera shake.</li>
               </ul>
             </article>
           </div>
@@ -615,8 +630,8 @@
           <p class="credits-end">The road goes on.</p>
         </div>
         <div id="creditsLinks" class="cr-links">
-          <a href="https://www.linkedin.com/in/abhishek-hegdekar/" target="_blank" rel="noopener">LinkedIn</a>
-          <a href="https://github.com/abhishekhegdekar" target="_blank" rel="noopener">GitHub</a>
+          <a data-link="linkedin" href="#" target="_blank" rel="noopener">LinkedIn</a>
+          <a data-link="github" href="#" target="_blank" rel="noopener">GitHub</a>
           <a id="creditsMail" href="#" rel="noopener">Email</a>
           <button id="btnDonate" type="button" class="cr-donate">Support Part 2</button>
         </div>
@@ -643,8 +658,8 @@
             <p class="cr-role">Game built, story by</p>
             <p class="cr-name">Abhishek Hegdekar</p>
             <div class="fn-links">
-              <a href="https://www.linkedin.com/in/abhishek-hegdekar/" target="_blank" rel="noopener">LinkedIn</a>
-              <a href="https://github.com/abhishekhegdekar" target="_blank" rel="noopener">GitHub</a>
+              <a data-link="linkedin" href="#" target="_blank" rel="noopener">LinkedIn</a>
+              <a data-link="github" href="#" target="_blank" rel="noopener">GitHub</a>
               <button id="btnFinaleDonate" type="button" class="cr-donate">Support Part 2</button>
             </div>
           </div>
