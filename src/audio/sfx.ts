@@ -269,6 +269,18 @@ export class Sfx {
     });
   }
 
+  /** A phone's emergency alert: three harsh, pulsing two-tone blasts. */
+  alarm(): void {
+    this.play((c, t, out) => {
+      for (let i = 0; i < 3; i++) {
+        const at = t + i * 0.62;
+        this.tone(c, at, out, 'square', 1020, 1020, 0.26, 0.07);
+        this.tone(c, at, out, 'sine', 1520, 1520, 0.26, 0.09);
+        this.tone(c, at + 0.28, out, 'square', 880, 880, 0.24, 0.06);
+      }
+    });
+  }
+
   /** Menu focus moving: a soft, dull tick, like a switch on a dead radio. */
   uiMove(): void {
     this.play((c, t, out) => {
