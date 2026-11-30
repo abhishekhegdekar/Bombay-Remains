@@ -55,7 +55,8 @@ export interface Settings {
 export type ResSetting = 'auto' | 100 | 75 | 50;
 
 export type TextSize = 'm' | 'l' | 'xl';
-export type Lang = 'en' | 'hi';
+/** The game is English only; the field stays so older saves still load. */
+export type Lang = 'en';
 
 export interface SaveData {
   v: typeof SAVE_VERSION;
@@ -328,7 +329,7 @@ export function parseSave(raw: string | null): SaveData {
       colourBlind: s.colourBlind === true,
       captions: s.captions === true,
       reduceShake: s.reduceShake === true,
-      lang: s.lang === 'hi' ? 'hi' : 'en',
+      lang: 'en',
       autoLow: s.autoLow === true,
       guideSeen: s.guideSeen === true,
       fps: s.fps === 30 ? 30 : 60,

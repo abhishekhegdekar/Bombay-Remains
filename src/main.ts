@@ -29,15 +29,16 @@ import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
 
-/** Where the credits' Support Part 2 button sends people (Razorpay). */
-const DONATE_URL = 'https://razorpay.me/@abhishekpravinhegdekar';
+import { LINKS, openExternal } from './config';
+/** Where every Donate button sends people (Razorpay), from config.ts. */
+const DONATE_URL: string = LINKS.donate;
 import { StoryStage } from './render3d/stage';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY } from './audio/mix';
 import { forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
 import type { GameRenderer } from './render/types';
 import { exportSave, importSave, SaveStore } from './storage/save';
-import { setLang, t, translatePage } from './i18n';
+import { t } from './i18n';
 import { PerfWatch } from './systems/perf';
 import { DynamicResolution, FpsMeter } from './systems/frameRate';
 import { Gearbox } from './systems/vehicleBody';
@@ -305,7 +306,7 @@ function boot(): void {
     b.textContent = t(on ? 'On' : 'Off');
     b.setAttribute('aria-pressed', String(on));
   };
-  /** Text size, colour-blind colours, shake and language, applied to the page and the views. */
+  /** Text size, colour-blind colours and shake, applied to the page and the views. */
   const applyAccess = (): void => {
     const st = save.settings;
     document.body.classList.toggle('text-l', st.textSize === 'l');
@@ -316,8 +317,6 @@ function boot(): void {
     const k = st.reduceShake ? 0.25 : 1;
     if (renderer instanceof Renderer3D) renderer.shakeScale = k;
     if (foot3d) foot3d.shakeScale = k;
-    setLang(st.lang);
-    translatePage(app);
   };
   /** Sound captions: a short line for each important sound, when the setting is on. */
   const capEl = el('captions');
@@ -389,8 +388,6 @@ function boot(): void {
     toggle(el('btnSpeedo'), st.speedo);
     toggle(el('btnAssist'), st.assist);
     toggle(el('btnShake'), st.reduceShake);
-    el('btnLangEn').setAttribute('aria-pressed', String(st.lang === 'en'));
-    el('btnLangHi').setAttribute('aria-pressed', String(st.lang === 'hi'));
     for (const [input, v] of [[ui.volMusic, save.settings.musicVol], [ui.volSfx, save.settings.sfxVol], [ui.volVoice, save.settings.voiceVol], [ui.volAmb, save.settings.ambVol]] as const) {
       input.value = String(Math.round(v * 100));
       input.style.setProperty('--fill', `${Math.round(v * 100)}%`);
@@ -452,7 +449,7 @@ function boot(): void {
       renderWallet();
       el('missionsDot').hidden = !canClaim();
     }
-    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('finale'), el('campBoard')]) o.hidden = o !== which;
+    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('support'), el('finale'), el('campBoard')]) o.hidden = o !== which;
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
     ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over';
@@ -462,7 +459,7 @@ function boot(): void {
    * Keyboard and controller navigation for the menu screens: ↑ ↓ (or the d-pad and stick) move the
    * focus through the visible buttons, Enter (A) chooses, Esc (B) goes back.
    */
-  const navScreens = (): HTMLElement[] => [el('donate'), el('finale'), el('campBoard'), el('exitAsk'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
+  const navScreens = (): HTMLElement[] => [el('donate'), el('finale'), el('campBoard'), el('exitAsk'), el('support'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
   const navRoot = (): HTMLElement | null => navScreens().find((x) => !x.hidden && !x.closest('[hidden]')) ?? null;
   const navList = (root: HTMLElement): HTMLElement[] =>
     Array.from(root.querySelectorAll<HTMLElement>('button, a[href], input[type="range"]')).filter((b) => !(b as HTMLButtonElement).disabled && !b.closest('[hidden]') && b.getClientRects().length > 0);
@@ -1512,7 +1509,9 @@ function boot(): void {
     finaleDone = null;
     toMenu();
   });
-  el('btnFinaleDonate').addEventListener('click', () => window.open(DONATE_URL, '_blank', 'noopener'));
+  el('btnFinaleDonate').addEventListener('click', () => {
+    if (!openExternal(DONATE_URL)) window.location.href = DONATE_URL;
+  });
   el('btnFinaleDonate').hidden = !DONATE_URL;
 
   // End credits, then the stats card.
@@ -2234,6 +2233,34 @@ function boot(): void {
     donateLink.hidden = false;
     el('donateSoon').hidden = true;
   }
+  // Support the game, from the home page.
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-link]')) a.href = LINKS[a.dataset.link as 'linkedin' | 'github'];
+  const supportGo = el<HTMLButtonElement>('btnSupportGo');
+  const supportNote = el('supportNote');
+  if (DONATE_URL) {
+    supportGo.hidden = false;
+    el('supportSoon').hidden = true;
+  }
+  supportGo.addEventListener('click', () => {
+    const offline = navigator.onLine === false;
+    const opened = openExternal(DONATE_URL);
+    supportNote.hidden = false;
+    // Opening the page is all the game knows: it never says that a payment went through.
+    supportNote.textContent = !opened
+      ? `Your browser blocked the page. Open this link yourself: ${DONATE_URL}`
+      : offline
+        ? 'You seem to be offline. The page will load once you are back online.'
+        : 'Razorpay opened in your browser. Thank you for thinking of us.';
+  });
+  el('btnSupport').addEventListener('click', () => {
+    supportNote.hidden = true;
+    show(el('support'));
+    (DONATE_URL ? supportGo : el('btnSupportBack')).focus();
+  });
+  el('btnSupportBack').addEventListener('click', () => {
+    show(ui.menu);
+    el('btnSupport').focus();
+  });
   el('btnDonate').addEventListener('click', (e) => {
     e.stopPropagation();
     // Hold the roll while the panel is open.
@@ -2520,7 +2547,7 @@ function boot(): void {
     for (const g of Array.from(ui.settings.querySelectorAll<HTMLElement>('.set-group'))) g.hidden = g.dataset.tab !== name;
   };
   for (const b of setTabs) b.addEventListener('click', () => openTab(b.dataset.tab!));
-  // Accessibility and language.
+  // Accessibility.
   const setAccess = (change: (st: typeof save.settings) => void): void => {
     change(save.settings);
     store.save(save);
@@ -2535,8 +2562,6 @@ function boot(): void {
   el('btnSpeedo').addEventListener('click', () => setAccess((st) => (st.speedo = !st.speedo)));
   el('btnAssist').addEventListener('click', () => setAccess((st) => (st.assist = !st.assist)));
   el('btnShake').addEventListener('click', () => setAccess((st) => (st.reduceShake = !st.reduceShake)));
-  el('btnLangEn').addEventListener('click', () => setAccess((st) => (st.lang = 'en')));
-  el('btnLangHi').addEventListener('click', () => setAccess((st) => (st.lang = 'hi')));
   // Save backup: export to a file, import from one.
   const saveNote = el('saveNote');
   const note = (text: string): void => {
@@ -3015,6 +3040,7 @@ function boot(): void {
       // Screens that are just buttons: Enter / A chooses what has focus, Esc / B goes back.
       const navBack: Array<[HTMLElement, () => void]> = [
         [el('exitAsk'), () => show(ui.menu)],
+        [el('support'), () => show(ui.menu)],
         [el('controls'), () => show(controlsFrom)],
         [ui.settings, () => show(ui.menu)],
       ];
@@ -3460,7 +3486,7 @@ function boot(): void {
     return Math.min(1, t);
   };
   /** Menu screens drawn over the rainy-street backdrop rather than the live road. */
-  const menuBgScreens = [ui.menu, ui.settings, el('controls'), el('exitAsk'), el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick];
+  const menuBgScreens = [ui.menu, ui.settings, el('controls'), el('exitAsk'), el('support'), el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick];
   const menuBgOn = (): boolean => !!menuBg && state === 'menu' && save.settings.graphics === 'high' && menuBgScreens.some((x) => !x.hidden);
   let menuBgW = 0;
   let menuBgH = 0;
