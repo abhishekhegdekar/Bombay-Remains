@@ -118,7 +118,8 @@ export function legRoad(theme: Theme, time: TimeOfDay, danger: number, name: str
       leaf: theme === 'ghat' ? ['#2f6b34', '#3f7d3a', '#37713a'] : base.style.leaf,
     },
     light: LIGHT[time],
-    weather: theme === 'ghat' ? 'drizzle' : 'clear',
+    // Monsoon: rain over the city at night, drizzle in the ghats and over the city by day.
+    weather: city ? (dark ? 'rain' : 'drizzle') : theme === 'ghat' ? 'drizzle' : 'clear',
     fog: theme === 'ghat' ? 0.4 : dark ? 0.75 : 1,
     music: 'zombie',
   };
