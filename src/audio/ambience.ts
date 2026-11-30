@@ -1,0 +1,162 @@
+import type { Sfx } from './sfx';
+
+/**
+ * Background beds that run under everything else, made in code like the rest of the audio:
+ * monsoon rain on the city, wind on the open road and the mountains, surf on the coast, and the
+ * camp (people talking low, a generator, fires crackling). Each bed is a looped noise source
+ * through its own filters, faded in and out; `set` picks the mix and the change is smoothed.
+ */
+export interface AmbienceMix {
+  rain?: number;
+  wind?: number;
+  sea?: number;
+  camp?: number;
+}
+
+type Bed = keyof AmbienceMix;
+const BEDS: Bed[] = ['rain', 'wind', 'sea', 'camp'];
+
+/** Loudness of each bed at 1, before the Background slider. */
+const LEVEL: Record<Bed, number> = { rain: 0.16, wind: 0.09, sea: 0.12, camp: 0.16 };
+
+export class Ambience {
+  private gains: Partial<Record<Bed, GainNode>> = {};
+  private key = '';
+  /** The mix last set, for tests. */
+  get mixKey(): string {
+    return this.key;
+  }
+  private started = false;
+
+  constructor(private readonly sfx: Sfx) {}
+
+  /** Fades to this mix (0..1 per bed; missing beds fade out). Cheap to call every frame. */
+  set(mix: AmbienceMix): void {
+    const key = BEDS.map((b) => (mix[b] ?? 0).toFixed(2)).join(',');
+    if (key === this.key) return;
+    const c = this.sfx.context;
+    const out = this.sfx.ambOut;
+    if (!c || !out) return;
+    try {
+      if (!this.started) this.build(c, out);
+      this.key = key;
+      const t = c.currentTime;
+      for (const b of BEDS) this.gains[b]?.gain.setTargetAtTime((mix[b] ?? 0) * LEVEL[b], t, 0.8);
+    } catch {
+      /* audio never breaks the game */
+    }
+  }
+
+  private build(c: AudioContext, out: AudioNode): void {
+    this.started = true;
+    const sr = c.sampleRate;
+    // Four seconds of noise, so the loop never sounds like a loop.
+    const len = Math.floor(sr * 4);
+    const white = c.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = white.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    // Brown noise for wind and surf: a slow random walk.
+    const brown = c.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = brown.getChannelData(ch);
+      let v = 0;
+      for (let i = 0; i < len; i++) {
+        v = (v + (Math.random() * 2 - 1) * 0.02) * 0.998;
+        d[i] = v * 3.5;
+      }
+    }
+    // Fire crackle: silence with sparse sharp pops.
+    const crackle = c.createBuffer(1, len, sr);
+    {
+      const d = crackle.getChannelData(0);
+      for (let k = 0; k < 90; k++) {
+        const at = Math.floor(Math.random() * (len - 400));
+        const n = 40 + Math.floor(Math.random() * 300);
+        const amp = 0.3 + Math.random() * 0.7;
+        for (let i = 0; i < n; i++) d[at + i] = (Math.random() * 2 - 1) * amp * Math.pow(1 - i / n, 3);
+      }
+    }
+    const loop = (buf: AudioBuffer): AudioBufferSourceNode => {
+      const s = c.createBufferSource();
+      s.buffer = buf;
+      s.loop = true;
+      s.loopStart = 0;
+      s.start(c.currentTime + Math.random() * 0.05, Math.random() * 3);
+      return s;
+    };
+    const filter = (type: BiquadFilterType, f: number, q = 0.7): BiquadFilterNode => {
+      const n = c.createBiquadFilter();
+      n.type = type;
+      n.frequency.value = f;
+      n.Q.value = q;
+      return n;
+    };
+    const lfo = (rate: number, depth: number, target: AudioParam): void => {
+      const o = c.createOscillator();
+      o.frequency.value = rate;
+      const g = c.createGain();
+      g.gain.value = depth;
+      o.connect(g).connect(target);
+      o.start();
+    };
+    const bed = (b: Bed): GainNode => {
+      const g = c.createGain();
+      g.gain.value = 0;
+      g.connect(out);
+      this.gains[b] = g;
+      return g;
+    };
+
+    // Rain: a hiss of drops, a softer roar under it, and the patter on metal and leaves.
+    const rain = bed('rain');
+    loop(white).connect(filter('highpass', 900)).connect(filter('lowpass', 7000)).connect(rain);
+    const roar = c.createGain();
+    roar.gain.value = 0.6;
+    loop(brown).connect(filter('lowpass', 500)).connect(roar).connect(rain);
+    const patter = c.createGain();
+    patter.gain.value = 0.5;
+    loop(crackle).connect(filter('bandpass', 3200, 0.8)).connect(patter).connect(rain);
+
+    // Wind: brown noise through a band that drifts, gusting slowly.
+    const wind = bed('wind');
+    const wf = filter('bandpass', 420, 0.9);
+    lfo(0.07, 160, wf.frequency);
+    const gust = c.createGain();
+    gust.gain.value = 0.7;
+    lfo(0.11, 0.3, gust.gain);
+    loop(brown).connect(wf).connect(gust).connect(wind);
+
+    // Surf: low swells every seven seconds or so, with a wash of foam on top.
+    const sea = bed('sea');
+    const swell = c.createGain();
+    swell.gain.value = 0.55;
+    lfo(0.14, 0.45, swell.gain);
+    loop(brown).connect(filter('lowpass', 700)).connect(swell).connect(sea);
+    const foam = c.createGain();
+    foam.gain.value = 0.18;
+    lfo(0.14, 0.16, foam.gain);
+    loop(white).connect(filter('bandpass', 2400, 0.6)).connect(foam).connect(sea);
+
+    // The camp: people talking low (noise through a voice band that wanders), the generator's hum,
+    // and fires crackling.
+    const camp = bed('camp');
+    const talk = filter('bandpass', 520, 3);
+    lfo(0.9, 140, talk.frequency);
+    const talkG = c.createGain();
+    talkG.gain.value = 0.7;
+    lfo(2.3, 0.35, talkG.gain);
+    loop(white).connect(talk).connect(talkG).connect(camp);
+    const hum = c.createOscillator();
+    hum.type = 'sawtooth';
+    hum.frequency.value = 50;
+    const humG = c.createGain();
+    humG.gain.value = 0.08;
+    hum.connect(filter('lowpass', 180)).connect(humG).connect(camp);
+    hum.start();
+    const fire = c.createGain();
+    fire.gain.value = 0.6;
+    loop(crackle).connect(filter('highpass', 600)).connect(fire).connect(camp);
+  }
+}
