@@ -23,6 +23,8 @@ export interface GameRenderer {
   /** Swaps the player's vehicle model. */
   setVehicle?(id: VehicleId, paint?: string): void;
   setPassengers?(survivors: number): void;
+  /** The camp's beacon on the final drives (3D view only). `goal` is the drive's length in metres. */
+  setBeacon?(on: boolean, goal: number): void;
   setBlood?(on: boolean): void;
   /** Lightning flash brightness (0..1) for the screen overlay. */
   readonly lightning?: number;

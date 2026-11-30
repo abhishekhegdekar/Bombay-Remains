@@ -57,6 +57,12 @@ export function routeMapSvg(camp: CampId | null, node: number, highlight: CampId
     const dim = !camp && highlight && highlight !== id;
     out += `<path d="M${pts.map(pt).join(' L')}" fill="none" stroke="${col}" stroke-width="${dim ? 2 : 3}" stroke-dasharray="${camp ? '0' : '6 4'}" stroke-linejoin="round" stroke-linecap="round" opacity="${dim ? 0.35 : 0.95}"/>`;
     const [cx, cy] = px(CAMPS[id].at);
+    // The camp's beacon: rings pulse out from the camp on the chosen route.
+    if (camp) {
+      for (const delay of [0, 1.2]) {
+        out += `<circle class="beacon-ring" cx="${cx}" cy="${cy}" r="8" fill="none" stroke="${col}" stroke-width="2" opacity="0"><animate attributeName="r" values="8;34" dur="2.4s" begin="${delay}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0" dur="2.4s" begin="${delay}s" repeatCount="indefinite"/></circle>`;
+      }
+    }
     out += `<rect x="${cx - 6}" y="${cy - 6}" width="12" height="12" rx="2" fill="${col}" stroke="#15161a" stroke-width="2"/>
       <text x="${cx + (id === 'north' ? -60 : 9)}" y="${cy + (id === 'north' ? -10 : 4)}" fill="${col}" font-size="11" font-weight="800" font-family="system-ui">${CAMPS[id].name}</text>`;
   }

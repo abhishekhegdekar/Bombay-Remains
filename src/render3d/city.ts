@@ -7,8 +7,9 @@ import { waterStrip } from './water';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
 import { CrowdBuilder } from './crowd';
-import { roundedBox } from './cars';
 import { outbreakProps } from './outbreak';
+import { addBoat, konkanLook } from './boats';
+import { canopyTree, palm, shrub, verge } from './flora';
 
 /** Length of one street block along the road, metres. Lane dashes repeat every 6 m, so this is a multiple of 6. */
 export const CHUNK_M = 24;
@@ -218,20 +219,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     while (tz < CHUNK_M - 1) {
       const tx = side * (half + CURB_W + WALK_W - 0.7);
       if (style.bigTrees) {
-        b.cylinder(0.32, 4.6, tx, 2.3, -tz, style.trunk, 7);
-        b.sway = 1;
-        b.blob(2.7, tx - side * 0.8, 6.2, -tz, pick(style.leaf), 0.6);
-        b.blob(2.0, tx + side * 0.6, 6.8, -tz + 1.2, pick(style.leaf), 0.65);
-        b.blob(1.8, tx - side * 1.8, 5.8, -tz - 1.1, pick(style.leaf), 0.6);
-        b.sway = 0;
+        canopyTree(b, rng, style.leaf, style.trunk, tx - side * 0.6, -tz, side, 1.2, india && rng.chance(0.3) ? 0.8 : 0);
         tz += rng.range(5, 8);
       } else {
-        b.cylinder(0.18, 2.4, tx, 1.3, -tz, style.trunk, 6);
-        b.sway = 0.7;
-        b.blob(1.5, tx, 3.6, -tz, pick(style.leaf), 0.85);
-        b.sway = 1;
-        b.blob(1.0, tx - side * 0.6, 4.3, -tz + 0.4, pick(style.leaf), 0.9);
-        b.sway = 0;
+        canopyTree(b, rng, style.leaf, style.trunk, tx, -tz, side, 0.62, rng.chance(0.2) ? 0.5 : 0);
         tz += rng.range(7, 12);
       }
     }
@@ -860,7 +851,7 @@ function buildBridgeSide(b: GeoBuilder, glow: GeoBuilder, rng: Rng, lotX: number
   // A boat on the water now and then.
   if (rng.chance(0.4)) {
     const bx = side * (lotX + rng.range(10, 30));
-    b.box(2.4, 0.8, 8, bx, 0.25, -rng.range(6, 18), pick(rng, ['#c8281f', '#202a6e', '#f4f2ee']));
+    addBoat(b, rng, konkanLook(rng), bx, 0.01, -rng.range(6, 18), rng.range(-0.6, 0.6));
   }
 }
 
@@ -902,33 +893,6 @@ function streetFurniture(b: GeoBuilder, glow: GeoBuilder, rng: Rng, kind: 'india
     }
   }
   void side;
-}
-
-/** A leaning coconut palm. */
-function palm(b: GeoBuilder, rng: Rng, x: number, z: number, lean: number): void {
-  const h = rng.range(6, 9);
-  const trunk = new THREE.CylinderGeometry(0.14, 0.22, h, 6);
-  trunk.translate(0, h / 2, 0);
-  trunk.rotateZ(lean);
-  b.add(trunk, '#7a6248', x, 0, z);
-  const tx = x - Math.sin(lean) * h;
-  const ty = Math.cos(lean) * h;
-  b.sway = 1;
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + rng.range(0, 0.4);
-    b.box(2.6, 0.06, 0.5, tx + Math.cos(a) * 1.2, ty - 0.35, z + Math.sin(a) * 1.2, i % 2 ? '#3f7d3a' : '#4f9444', 0, -a, -0.45);
-  }
-  b.sway = 0;
-  b.blob(0.3, tx, ty - 0.2, z, '#6b4a2f');
-}
-
-/** A big shady roadside tree. */
-function bigTree(b: GeoBuilder, rng: Rng, style: CityStyle, x: number, z: number, side: number): void {
-  b.cylinder(0.3, 3.6, x, 1.8, z, style.trunk, 7);
-  b.sway = 1;
-  b.blob(2.4, x, 5.0, z, pick(rng, style.leaf), 0.6);
-  b.blob(1.7, x - side * 1.2, 5.4, z + 1, pick(rng, style.leaf), 0.65);
-  b.sway = 0;
 }
 
 /**
@@ -1050,8 +1014,9 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       if (rng.chance(0.4)) {
         const bz = -rng.range(4, CHUNK_M - 4);
         const col = pick(rng, ['#2e6fb7', '#d8432f', '#f2c230', '#2f9e74']);
-        roundedBox(b, 1.4, 0.6, 4.2, side * (edge + 1.3), 0.3, bz, col, 0.25);
-        b.box(0.06, 2.4, 0.06, side * (edge + 1.3), 1.6, bz, '#6b4a2f');
+        // A hodi pulled up on the sand, leaning on its keel, a log under the bow.
+        addBoat(b, rng, { kind: 'canoe', paint: col, trim: '#f4f2ee', len: rng.range(4.6, 5.6), afloat: false }, side * (edge + 1.6), 0, bz, rng.range(-0.15, 0.15), side * 0.12);
+        b.add(new THREE.CylinderGeometry(0.1, 0.1, 1.3, 6).rotateZ(Math.PI / 2), '#6b5434', side * (edge + 1.6), 0.08, bz - 2);
         // A net drying on poles on the shoulder beside it.
         b.box(0.04, 1.1, 0.04, side * (edge - 0.6), 0.55, bz + 2.8, '#6b4a2f');
         b.box(0.04, 1.1, 0.04, side * (edge - 0.6), 0.55, bz + 5.2, '#6b4a2f');
@@ -1059,11 +1024,13 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       }
       // Fishing boats out on the water, and dark rocks in the surf.
       if (rng.chance(0.5)) {
-        const bx = side * (shore + rng.range(9, 26));
+        const bx = side * (shore + rng.range(4.5, 12));
         const bz = -rng.range(4, CHUNK_M - 4);
-        roundedBox(b, 1.6, 0.7, 5, bx, 0.05, bz, pick(rng, ['#2e6fb7', '#d8432f', '#f4f2ee']), 0.3);
-        b.box(1.2, 0.8, 1.4, bx, 0.75, bz + 0.8, '#e8e2d0');
-        b.box(0.05, 3, 0.05, bx, 1.9, bz - 0.8, '#6b4a2f');
+        addBoat(b, rng, konkanLook(rng), bx, 0.02, bz, rng.range(-0.5, 0.5) + (rng.chance(0.5) ? Math.PI : 0));
+      }
+      // Further out on the story roads, now and then, a grey navy patrol boat holding station.
+      if (style.outbreak && rng.chance(0.12)) {
+        addBoat(b, rng, { kind: 'navy', paint: '#8a9096', trim: '#6a7076', len: rng.range(18, 22), afloat: true }, side * (shore + rng.range(13, 20)), 0.02, -CHUNK_M / 2, rng.range(-0.15, 0.15));
       }
       for (let i = 0; i < 2; i++) {
         if (!rng.chance(0.45)) continue;
@@ -1083,6 +1050,9 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     b.box(60, 0.03, CHUNK_M, side * (edge + 30), -0.01, -CHUNK_M / 2, fieldCol);
     b.surface = Surf.Generic;
     for (let i = 0; i < 8; i++) b.box(0.25, 0.04, CHUNK_M, side * (edge + 3 + i * 2.2), 0.01, -CHUNK_M / 2, '#5f6f38');
+    // Wild grass and flowers along the verge, and the odd flowering shrub.
+    verge(b, rng, side * (edge + 0.2), side * (edge + 5), 0, -CHUNK_M, 34, t !== 'coast' && fieldCol !== '#6f8f3e' && fieldCol !== '#7f9a46', night ? glow : undefined);
+    for (let z = rng.range(3, 9); z < CHUNK_M - 2; z += rng.range(7, 13)) shrub(b, rng, side * (edge + rng.range(0.6, 2.4)), -z, rng.range(0.8, 1.2), night ? glow : undefined);
 
     if (t === 'coast') {
       // Konkan house: laterite walls and a red tiled roof, a mango tree beside it.
@@ -1097,13 +1067,13 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       }
       for (let z = rng.range(2, 6); z < CHUNK_M - 1; z += rng.range(6, 10)) {
         if (rng.chance(0.5)) palm(b, rng, side * (edge + rng.range(1, 3)), -z, -side * rng.range(0.05, 0.2));
-        else bigTree(b, rng, style, side * (edge + rng.range(1.5, 3)), -z, side);
+        else canopyTree(b, rng, style.leaf, style.trunk, side * (edge + rng.range(1.5, 3)), -z, side, rng.range(0.85, 1.1), rng.chance(0.3) ? 0.7 : 0);
       }
     } else {
       // Neem trees along the highway, trunks painted white and red.
       for (let z = rng.range(2, 8); z < CHUNK_M - 1; z += rng.range(8, 14)) {
         const tx = side * (edge + 0.9);
-        bigTree(b, rng, style, tx, -z, side);
+        canopyTree(b, rng, style.leaf, style.trunk, tx, -z, side, rng.range(0.95, 1.15));
         b.cylinder(0.32, 0.6, tx, 0.3, -z, '#e8e4d8', 7);
         b.cylinder(0.32, 0.2, tx, 0.7, -z, '#c0392b', 7);
       }

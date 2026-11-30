@@ -1,3 +1,4 @@
+import { addBoat, konkanLook } from './boats';
 import type { Rng } from '../core/rng';
 import type { GeoBuilder } from './geo';
 import { CHUNK_M } from './city';
@@ -242,12 +243,8 @@ export function checkpoint(b: GeoBuilder, glow: GeoBuilder, x: number, z: number
 /** A fishing boat dragged up the beach and left, nets heaped in it. */
 export function beachedBoat(b: GeoBuilder, rng: Rng, x: number, z: number): void {
   const yaw = rng.range(-0.6, 0.6);
-  const paint = pick(rng, ['#2e6fb7', '#c8281f', '#3f9e5a', '#f2c230']);
-  b.box(1.6, 0.7, 6, x, 0.45, z, paint, 0, yaw, 0.15);
-  b.box(1.2, 0.2, 5.4, x, 0.75, z, '#5a3e26', 0, yaw, 0.15);
-  b.box(0.5, 0.5, 1.2, x, 0.5, z - 3.1, paint, 0.5, yaw, 0.15);
-  b.blob(0.5, x, 0.9, z + 1, '#4a6a5a', 0.6);
-  b.box(0.1, 2.2, 0.1, x, 1.8, z - 0.8, '#6b5434', 0, yaw, 0.15);
+  // Left on its side on the sand, a heap of net still in it.
+  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'trawler', len: rng.range(6.5, 8) }, x, 0, z, yaw, rng.range(0.15, 0.3) * (rng.chance(0.5) ? 1 : -1));
 }
 
 /**

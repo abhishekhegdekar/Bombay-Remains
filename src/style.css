@@ -89,6 +89,10 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 /* Quest tracker: what to do right now, under the counter at the top left. */
 .hud-quest { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; max-width: min(300px, 46vw); padding: 7px 10px; border-radius: 10px; background: rgba(14, 15, 19, 0.55); border-left: 3px solid var(--saffron); font-size: 12.5px; line-height: 1.35; font-weight: 600; color: var(--chalk); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .hud-quest[hidden] { display: none; }
+/* The camp's beacon on the last drives: a small lamp that flares as the beam swings past. */
+.hud-beacon { --beam: 0; display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(14, 15, 19, 0.5); color: #dff4ff; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.hud-beacon[hidden] { display: none; }
+.hb-dot { width: 9px; height: 9px; border-radius: 50%; background: #dff4ff; opacity: calc(0.45 + var(--beam) * 0.55); box-shadow: 0 0 calc(4px + var(--beam) * 14px) calc(var(--beam) * 4px) rgba(190, 235, 255, 0.85); }
 .hud-quest { transition: opacity 0.4s; }
 .hud-quest.is-quiet { opacity: 0.7; }
 .hud-quest.is-quiet #hudQuestText { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -954,3 +958,6 @@ kbd, .pad {
 .quest.is-locked .quest-blurb { opacity: 0.6; }
 .board-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
 #btnNight:disabled { opacity: 0.45; cursor: default; }
+
+/* The camp beacon's rings on the route map stay still for players who prefer less motion. */
+@media (prefers-reduced-motion: reduce) { .beacon-ring { display: none; } }
