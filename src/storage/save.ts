@@ -51,6 +51,10 @@ export interface Settings {
   res: ResSetting;
   /** Steering and stick sensitivity, 0.5 to 1.5. */
   sens: number;
+  /** Controller: button prompt style, rumble, and the stick dead zone (0.1 to 0.45). */
+  padGlyphs: 'auto' | 'xbox' | 'playstation';
+  padRumble: boolean;
+  padDead: number;
 }
 
 export type ResSetting = 'auto' | 100 | 75 | 50;
@@ -98,6 +102,8 @@ export interface SaveData {
   campaign: CampaignSave;
   /** First-time tips already shown. */
   tips: string[];
+  /** The "Three Days Before" prologue has played once (it can still be skipped or rewatched). */
+  prologueSeen: boolean;
   /** Furthest chapter reached on each camp's route ('' is the prologue), for chapter select. */
   chapters: Record<string, number>;
   /** Three story save slots. The live game is `campaign` (auto-saved at every stop); a slot is a copy of it. */
@@ -186,6 +192,7 @@ export function defaultSave(): SaveData {
       vibration: true, graphics: 'high', musicVol: 0.7, sfxVol: 0.9, voiceVol: 0.8, ambVol: 0.8, blood: false, tilt: false,
       textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false, fps: 60, showFps: false,
       easyFont: false, contrast: false, assist: false, speedo: false, res: 'auto', sens: 1,
+      padGlyphs: 'auto', padRumble: true, padDead: 0.25,
     },
     ownedMaps: ['mumbai'],
     selectedMap: 'mumbai',
@@ -205,6 +212,7 @@ export function defaultSave(): SaveData {
     weapons: ['bat'],
     campaign: newCampaign(),
     tips: [],
+    prologueSeen: false,
     chapters: {},
     slots: [null, null, null],
     last: null,
@@ -341,6 +349,9 @@ export function parseSave(raw: string | null): SaveData {
       speedo: s.speedo === true,
       res: s.res === 100 || s.res === 75 || s.res === 50 ? s.res : 'auto',
       sens: typeof s.sens === 'number' && Number.isFinite(s.sens) ? Math.max(0.5, Math.min(1.5, s.sens)) : 1,
+      padGlyphs: s.padGlyphs === 'xbox' || s.padGlyphs === 'playstation' ? s.padGlyphs : 'auto',
+      padRumble: s.padRumble !== false,
+      padDead: typeof s.padDead === 'number' && Number.isFinite(s.padDead) ? Math.max(0.1, Math.min(0.45, s.padDead)) : 0.25,
     },
     ownedMaps,
     selectedMap: typeof d.selectedMap === 'string' && ownedMaps.includes(d.selectedMap) ? d.selectedMap : def.selectedMap,
@@ -361,6 +372,7 @@ export function parseSave(raw: string | null): SaveData {
     weapons: ids(d.weapons, def.weapons),
     campaign: parseCampaign(d.campaign),
     tips: ids(d.tips, []).slice(0, 20),
+    prologueSeen: d.prologueSeen === true,
     chapters: parseChapters(d.chapters),
     slots: Array.from({ length: SLOT_COUNT }, (_, i) => parseSlot(Array.isArray(d.slots) ? d.slots[i] : null)),
     last: d.last === 'free' || d.last === 'story' ? d.last : null,

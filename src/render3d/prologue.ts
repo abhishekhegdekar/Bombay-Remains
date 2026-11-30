@@ -1,0 +1,296 @@
+import * as THREE from 'three';
+import { GeoBuilder } from './geo';
+import { Surf } from './surfaces';
+import { Rng } from '../core/rng';
+import { car } from './props';
+import type { Caption } from './cinematic';
+
+/**
+ * "Three Days Before": the prologue that shows how the outbreak reached Mumbai, before the siren
+ * night of the opening. Five short shots, each on its own small set, far enough apart that the
+ * fog hides one from the next:
+ *   1. the docks at night, a cargo ship nobody expected, a container with its seal broken;
+ *   2. Raj's kaali-peeli taxi with his last fare of the night, a dock worker burning with fever;
+ *   3. the hospital next morning, ambulances queued, and Dr Meera at the casualty door;
+ *   4. day two, a railway platform, and the first attack in a crowd;
+ *   5. day three, 2:40 am, the city's lights going out block by block.
+ * Everything here is made up: the ship, the hospital and the station carry no real names.
+ */
+
+export const PROLOGUE_LEN = 46;
+
+/** Where each shot's set stands (x offset), so the camera can cut between them. */
+export const SET_X: readonly number[] = [0, 400, 800, 1200, 1600];
+/** When each shot starts, seconds. */
+export const SHOT_AT: readonly number[] = [0, 9.5, 18, 27, 36];
+
+export const PROLOGUE_CAPTIONS: Caption[] = [
+  { from: 0.6, to: 4.4, text: 'Three days before' },
+  { from: 4.8, to: 9.2, text: 'Mumbai docks, after midnight. A cargo ship nobody was expecting comes in.' },
+  { from: 10.2, to: 13.9, text: 'Raj takes one last fare: a dock worker, shivering and burning up.' },
+  { from: 14.3, to: 17.8, text: 'He drops him at the hospital, and drives home to sleep.' },
+  { from: 18.6, to: 22.3, text: 'By morning the casualty ward is full.' },
+  { from: 22.7, to: 26.8, text: 'Dr Meera: “They are not getting better. They are getting up.”' },
+  { from: 27.6, to: 31.4, text: 'Day two. It reaches the trains.' },
+  { from: 31.8, to: 35.6, text: 'Nobody on the news will say what it is.' },
+  { from: 36.6, to: 40.4, text: 'Day three. 2:40 in the morning.' },
+  { from: 40.8, to: 45.6, text: 'The lights go out across the city.' },
+];
+
+export interface PrologueSets {
+  /** Glow meshes of the skyline, switched off one after another in the blackout. */
+  blackout: THREE.Mesh[];
+  /** Ambulance and train lights that blink. */
+  blinkers: THREE.PointLight[];
+  /** Raj's taxi, which drives through shot 2. */
+  taxi: THREE.Group;
+  /** The broken container door in shot 1, which swings. */
+  door: THREE.Mesh;
+}
+
+const CONTAINER = ['#b5361d', '#2e6fb7', '#2f8a6a', '#d8a530', '#8a8f96', '#6a3f8a', '#c86a2a'];
+
+/** Container: a ribbed steel box. */
+function container(b: GeoBuilder, x: number, y: number, z: number, col: string, ry = 0): void {
+  b.box(2.4, 2.6, 6, x, y + 1.3, z, col, 0, ry, 0);
+  const c = new THREE.Color(col).multiplyScalar(0.8).getStyle();
+  for (const s of [-1, 1]) b.box(0.06, 2.4, 5.6, x + s * 1.22, y + 1.3, z, c, 0, ry, 0);
+}
+
+export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowMat: THREE.Material): PrologueSets {
+  const rng = new Rng(3301);
+  const blinkers: THREE.PointLight[] = [];
+  const add = (b: GeoBuilder, glow = false): THREE.Mesh => {
+    const m = new THREE.Mesh(b.build(), glow ? glowMat : mat);
+    scene.add(m);
+    return m;
+  };
+  const lamp = (col: string, i: number, d: number, x: number, y: number, z: number): THREE.PointLight => {
+    const p = new THREE.PointLight(col, i, d, 1.5);
+    p.position.set(x, y, z);
+    scene.add(p);
+    return p;
+  };
+
+  let door!: THREE.Mesh;
+  // 1. The docks.
+  {
+    const X = SET_X[0]!;
+    const b = new GeoBuilder();
+    const glow = new GeoBuilder();
+    b.surface = Surf.Concrete;
+    b.box(120, 0.4, 220, X + 40, -0.2, -40, '#3a3c40');
+    b.surface = Surf.Generic;
+    b.box(200, 0.2, 260, X - 90, -1.4, -40, '#14202c');
+    // Quay edge with bollards.
+    b.box(1.2, 0.5, 220, X - 20, 0.05, -40, '#55585e');
+    for (let z = 40; z > -140; z -= 12) b.cylinder(0.3, 0.7, X - 19.6, 0.35, z, '#2a2a2e', 8);
+    // The ship: a long black hull, a red band at the waterline, containers stacked on deck.
+    const sx = X - 30;
+    b.box(16, 9, 100, sx, 3, -60, '#2c3038');
+    b.box(16.1, 1.6, 100.1, sx, -0.6, -60, '#7a2a22');
+    b.add(new THREE.CylinderGeometry(8, 8, 9, 3, 1).rotateY(Math.PI / 6), '#2c3038', sx, 3, -112);
+    b.box(16.2, 0.4, 100.2, sx, 7.6, -60, '#d8d4c8');
+    // Deck lamps along the side towards the quay, and the ship's name board left dark.
+    for (let z = -12; z > -108; z -= 8) glow.box(0.3, 0.3, 0.3, sx + 8.2, 8.2, z, '#ffd9a0');
+    lamp('#ffd9a0', 120, 40, sx + 9, 10, -30);
+    for (let r = 0; r < 12; r++) {
+      for (let c = -2; c <= 2; c++) {
+        const h = rng.int(1, 4);
+        for (let k = 0; k < h; k++) container(b, sx + c * 2.6, 7.8 + k * 2.65, -22 - r * 6.4, CONTAINER[rng.int(0, CONTAINER.length)]!);
+      }
+    }
+    // Bridge at the stern, with a band of lit windows.
+    b.box(14, 12, 9, sx, 13.5, -4, '#e8e4da');
+    b.box(15, 0.5, 10, sx, 19.7, -4, '#c8c4b8');
+    glow.box(14.1, 1.2, 9.1, sx, 17.5, -4, '#ffe2a8');
+    b.box(1.2, 6, 1.2, sx, 23, -2, '#c8281f');
+    // Two gantry cranes over the quay, booms out over the ship.
+    for (const cz of [-30, -70]) {
+      for (const lx of [-16, -2]) for (const lz of [-5, 5]) b.box(1, 26, 1, X + lx, 13, cz + lz, '#d8a530');
+      b.box(16, 1.6, 12, X - 9, 26, cz, '#d8a530');
+      b.box(2.2, 1.6, 40, X - 9, 27.4, cz, '#c8901e', 0, Math.PI / 2, 0);
+      b.box(3, 2.4, 3, X - 26, 25.4, cz, '#3a3c42');
+      glow.box(0.5, 0.5, 0.5, X - 9, 28.6, cz, '#ff4a3a');
+    }
+    // Container stacks on the quay.
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 4; c++) {
+        const h = rng.int(1, 4);
+        for (let k = 0; k < h; k++) container(b, X + 4 + c * 2.6, k * 2.65, -16 - r * 7, CONTAINER[rng.int(0, CONTAINER.length)]!);
+      }
+    }
+    // The open container: seal tape cut, hazard stripes, a dark inside.
+    const ox = X - 6;
+    const oz = -6;
+    container(b, ox, 0, oz, '#5a6a56');
+    b.box(2.2, 2.4, 0.1, ox, 1.3, oz - 3.02, '#0c0c0e');
+    for (let i = 0; i < 6; i++) b.box(0.42, 0.18, 0.08, ox - 1 + i * 0.4, 2.2, oz - 3.08, i % 2 ? '#f2c230' : '#1c1c1e', 0, 0, 0.5);
+    b.box(0.6, 0.02, 0.3, ox + 0.6, 0.02, oz - 3.6, '#d8432f');
+    // Dock lights on masts.
+    for (const [lx, lz] of [[X - 12, 10], [X - 12, -40], [X + 2, -12]] as Array<[number, number]>) {
+      b.box(0.4, 14, 0.4, lx, 7, lz, '#55585e');
+      b.box(2, 0.5, 1, lx, 14.2, lz, '#2a2a2e');
+      glow.box(1.8, 0.1, 0.8, lx, 13.9, lz, '#fff0c8');
+      lamp('#ffd9a0', 160, 40, lx, 13, lz);
+    }
+    const doorB = new GeoBuilder();
+    doorB.box(1.1, 2.4, 0.08, 0.55, 1.3, 0, '#5a6a56');
+    door = new THREE.Mesh(doorB.build(), mat);
+    door.position.set(ox - 1.1, 0, oz - 3.05);
+    scene.add(door);
+    add(b);
+    add(glow, true);
+
+    // 2. A street at night for the taxi (built below, shared builder for its lamps).
+    const X2 = SET_X[1]!;
+    const s = new GeoBuilder();
+    const sg = new GeoBuilder();
+    s.surface = Surf.Asphalt;
+    s.box(9, 0.02, 220, X2, 0, -60, '#222327');
+    s.surface = Surf.Generic;
+    for (let z = 40; z > -160; z -= 6) s.box(0.15, 0.03, 3, X2, 0.01, z, '#cfcac0');
+    s.box(300, 0.02, 300, X2, -0.2, -60, '#1e2024');
+    for (const side of [-1, 1]) {
+      s.box(3, 0.18, 220, X2 + side * 6, 0.09, -60, '#6a6660');
+      for (let z = 30; z > -150; z -= rng.range(9, 15)) {
+        const h = rng.range(9, 22);
+        const w = rng.range(8, 13);
+        s.box(8, h, w, X2 + side * 12, h / 2, z, ['#6a5a4a', '#5a5a62', '#6a6250', '#4f5a5a'][rng.int(0, 4)]!);
+        // Shutters down on the shops; a few windows lit upstairs.
+        s.box(0.1, 2.6, w - 1.5, X2 + side * 7.95, 1.4, z, '#7a7a80');
+        for (let f = 1; f < h / 3.2; f++) if (rng.chance(0.25)) sg.box(0.08, 1.2, 1.2, X2 + side * 7.95, f * 3.2 + 1, z + rng.range(-w / 3, w / 3), '#ffd08a');
+      }
+      for (let z = 20; z > -140; z -= 24) {
+        s.box(0.16, 6, 0.16, X2 + side * 5, 3, z, '#2a2c30');
+        sg.box(0.5, 0.15, 0.3, X2 + side * 4.6, 6, z, '#fff0c4');
+      }
+    }
+    for (let z = 20; z > -140; z -= 48) lamp('#ffb36b', 26, 18, X2 - 4.6, 5.6, z);
+    add(s);
+    add(sg, true);
+  }
+  const tb = new GeoBuilder();
+  car(tb, 0, 0, '#1d1d21', 1, true);
+  const taxi = new THREE.Group();
+  taxi.add(new THREE.Mesh(tb.build(), mat));
+  // Headlights pooled on the road ahead of it.
+  const head = new THREE.SpotLight('#fff2d8', 90, 30, 0.5, 0.6, 1.2);
+  head.position.set(0, 0.8, 1.8);
+  head.target.position.set(0, 0, 12);
+  taxi.add(head, head.target);
+  taxi.position.set(SET_X[1]! + 2, 0, -120);
+  scene.add(taxi);
+
+  // 3. The hospital, the next morning: a long block, a canopy over the casualty door, ambulances.
+  {
+    const X = SET_X[2]!;
+    const b = new GeoBuilder();
+    const glow = new GeoBuilder();
+    b.surface = Surf.Concrete;
+    b.box(200, 0.2, 200, X, -0.1, -40, '#5a5c60');
+    b.surface = Surf.Generic;
+    b.box(60, 18, 16, X, 9, -36, '#e4e0d4');
+    for (let f = 0; f < 5; f++) {
+      b.box(60.2, 0.3, 16.2, X, 3.4 + f * 3.4, -36, '#c8c4b8');
+      for (let k = -9; k <= 9; k++) {
+        if (f === 0 && Math.abs(k) < 3) continue;
+        glow.box(2, 1.6, 0.1, X + k * 3.1, 1.9 + f * 3.4, -27.95, rng.chance(0.6) ? '#e8f4ff' : '#bcd0dc');
+      }
+    }
+    // The casualty entrance: canopy, doors, a ramp.
+    b.box(14, 0.4, 8, X, 4, -24, '#f4f2ee');
+    for (const s of [-1, 1]) b.box(0.3, 4, 0.3, X + s * 6.5, 2, -20.5, '#c8c4b8');
+    glow.box(6, 3, 0.1, X, 1.6, -27.9, '#d8f0ff');
+    b.box(8, 0.12, 8, X, 0.06, -24, '#8a8c90');
+    // Sign on the roof: white plus on blue (a plain sign, not any organisation's emblem).
+    b.box(8, 3, 0.4, X, 19.6, -28.3, '#1f5fa8');
+    glow.box(0.6, 2, 0.1, X - 2.6, 19.6, -28.05, '#ffffff');
+    glow.box(2, 0.6, 0.1, X - 2.6, 19.6, -28.05, '#ffffff');
+    for (let i = 0; i < 4; i++) glow.box(0.5, 1.4, 0.1, X - 0.6 + i * 0.9, 19.6, -28.05, '#ffffff');
+    // Ambulances queued, white with red stripes and light bars.
+    for (let i = 0; i < 4; i++) {
+      const ax = X - 14 + i * 5.5;
+      const az = -12 + (i % 2) * 2;
+      car(b, ax, az, '#f4f2ee', -1, false, 4.6, null, 'suv');
+      b.box(2.05, 0.25, 4.62, ax, 1.05, az, '#c8281f');
+      glow.box(1.2, 0.2, 0.4, ax, 2.4, az + 1.2, i % 2 ? '#ff3a2a' : '#3a6aff');
+      blinkers.push(lamp(i % 2 ? '#ff3a2a' : '#3a6aff', 40, 18, ax, 3, az + 1.2));
+    }
+    add(b);
+    add(glow, true);
+    lamp('#e8f0ff', 90, 30, X, 5, -18);
+  }
+
+  // 4. The railway platform: a long canopy, a stopped local train, signboards.
+  {
+    const X = SET_X[3]!;
+    const b = new GeoBuilder();
+    const glow = new GeoBuilder();
+    b.surface = Surf.Concrete;
+    b.box(10, 1, 200, X, 0.5, -60, '#8a8478');
+    b.box(0.4, 0.05, 200, X + 4.8, 1.02, -60, '#f2c230');
+    b.surface = Surf.Generic;
+    b.box(60, 0.1, 220, X, -0.05, -60, '#3a3630');
+    for (const rx of [X + 7, X + 8.4]) b.box(0.12, 0.16, 220, rx, 0.1, -60, '#8a8c90');
+    for (let z = 30; z > -150; z -= 8) {
+      b.box(0.3, 4.2, 0.3, X, 3, z, '#3f6a5a');
+    }
+    b.box(11, 0.25, 200, X + 0.5, 5.2, -60, '#5a6a64', 0, 0, -0.06);
+    for (let z = 20; z > -140; z -= 32) {
+      b.box(0.1, 0.8, 3.6, X - 0.1, 4.2, z, '#1f3a6a');
+      glow.box(0.12, 0.5, 3.2, X - 0.12, 4.2, z, '#f4f2ee');
+    }
+    // The local train: nine coaches with open doors and a window band.
+    for (let i = 0; i < 9; i++) {
+      const z = 20 - i * 21;
+      b.box(3.6, 3.6, 20.4, X + 7.7, 2.3, z, '#8a2f3a');
+      b.box(3.62, 0.5, 20.42, X + 7.7, 3.2, z, '#f2c230');
+      glow.box(3.64, 0.9, 18, X + 7.7, 2.6, z, '#ffe8b0');
+      for (const dz of [-6, 6]) b.box(3.66, 2.6, 1.4, X + 7.7, 1.9, z + dz, '#1c1c1e');
+      b.box(3.4, 0.3, 20.2, X + 7.7, 4.25, z, '#6a6a70');
+    }
+    add(b);
+    add(glow, true);
+    for (let z = 10; z > -120; z -= 40) blinkers.push(lamp('#fff0d8', 50, 24, X, 4.6, z));
+  }
+
+  // 5. The skyline from a rooftop, split into blocks whose windows go dark one after another.
+  const blackout: THREE.Mesh[] = [];
+  {
+    const X = SET_X[4]!;
+    const b = new GeoBuilder();
+    b.surface = Surf.Concrete;
+    b.box(16, 0.3, 12, X, 18, 10, '#4a4c50');
+    b.box(16, 1, 0.3, X, 18.6, 4.2, '#5a5c60');
+    b.surface = Surf.Generic;
+    b.box(800, 0.2, 800, X, -0.1, -200, '#14161a');
+    const walls = ['#2e323c', '#363238', '#30363a', '#3a3630', '#2c303a'];
+    const blocks = 9;
+    const glows: GeoBuilder[] = Array.from({ length: blocks }, () => new GeoBuilder());
+    for (let gx = -220; gx <= 220; gx += 14) {
+      for (let gz = -20; gz >= -360; gz -= 14) {
+        if (rng.chance(0.15)) continue;
+        const w = rng.range(7, 11);
+        const d = rng.range(7, 11);
+        const far = -gz / 360;
+        const h = rng.chance(0.1) ? rng.range(40, 70) : rng.range(10, 30) + far * 10;
+        const x = X + gx + rng.range(-2, 2);
+        const z = gz + rng.range(-2, 2);
+        b.box(w, h, d, x, h / 2, z, walls[rng.int(0, walls.length)]!);
+        // Lit windows on the face towards the camera; which block of the grid decides when they go.
+        const g = glows[Math.min(blocks - 1, Math.floor(((gx + 220) / 440) * blocks))]!;
+        const floors = Math.floor(h / 3);
+        for (let f = 0; f < floors; f++) {
+          for (let k = -1; k <= 1; k++) {
+            if (!rng.chance(0.55)) continue;
+            g.box(1.2, 1.1, 0.1, x + k * (w / 3), 1.8 + f * 3, z + d / 2 + 0.06, rng.chance(0.6) ? '#ffd08a' : '#ffe8c0');
+          }
+        }
+      }
+    }
+    add(b);
+    for (const g of glows) blackout.push(add(g, true));
+  }
+  return { blackout, blinkers, taxi, door };
+}

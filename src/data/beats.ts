@@ -128,6 +128,8 @@ const RADIO: string[] = [
   'If you have room in your vehicle, take people with you.',
   'Fuel pumps have no power. Look for cans at the stations.',
   'Do not stop for anyone lying on the road.',
+  'The eastern docks are sealed. Stay away from the port.',
+  'Anyone who worked at the port last week: report to a camp medical tent.',
 ];
 
 const FAMILY: Record<Theme, Line[]> = {

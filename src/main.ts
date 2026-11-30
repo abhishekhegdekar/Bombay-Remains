@@ -1,6 +1,6 @@
 import './style.css';
 import { Action, Input } from './core/input';
-import { Gamepad } from './core/gamepad';
+import { GLYPHS, Gamepad, padThrottle, type PadButton, type PadFamily } from './core/gamepad';
 import { ACHIEVEMENTS, unlock, type Feat } from './systems/achievements';
 import { startLoop } from './core/loop';
 import { STORY_ROAD, legRoad } from './data/story';
@@ -385,6 +385,11 @@ function boot(): void {
     const sens = el<HTMLInputElement>('volSens');
     sens.value = String(Math.round(st.sens * 100));
     sens.style.setProperty('--fill', `${Math.round((st.sens - 0.5) * 100)}%`);
+    el('btnPadGlyphs').textContent = st.padGlyphs === 'auto' ? 'Auto' : st.padGlyphs === 'xbox' ? 'Xbox' : 'PlayStation';
+    toggle(el('btnPadRumble'), st.padRumble);
+    const dead = el<HTMLInputElement>('volPadDead');
+    dead.value = String(Math.round(st.padDead * 100));
+    dead.style.setProperty('--fill', `${Math.round(((st.padDead - 0.1) / 0.35) * 100)}%`);
     for (const [id, v] of [['btnTextM', 'm'], ['btnTextL', 'l'], ['btnTextXL', 'xl']] as const) el(id).setAttribute('aria-pressed', String(st.textSize === v));
     toggle(el('btnCb'), st.colourBlind);
     toggle(el('btnCaptions'), st.captions);
@@ -464,7 +469,7 @@ function boot(): void {
    * Keyboard and controller navigation for the menu screens: ↑ ↓ (or the d-pad and stick) move the
    * focus through the visible buttons, Enter (A) chooses, Esc (B) goes back.
    */
-  const navScreens = (): HTMLElement[] => [el('donate'), el('finale'), el('campBoard'), el('exitAsk'), el('support'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
+  const navScreens = (): HTMLElement[] => [el('sceneChoices'), el('donate'), el('finale'), el('campBoard'), el('exitAsk'), el('support'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
   const navRoot = (): HTMLElement | null => navScreens().find((x) => !x.hidden && !x.closest('[hidden]')) ?? null;
   const navList = (root: HTMLElement): HTMLElement[] =>
     Array.from(root.querySelectorAll<HTMLElement>('button, a[href], input[type="range"]')).filter((b) => !(b as HTMLButtonElement).disabled && !b.closest('[hidden]') && b.getClientRects().length > 0);
@@ -1429,7 +1434,8 @@ function boot(): void {
     cineCaption.classList.remove('is-on');
     state = 'menu';
     sfx.setEngine(false, 0);
-    if (kind === 'opening' || kind === 'announce') sfx.setPiece('siren');
+    if (kind === 'prologue') sfx.setPiece('horn');
+    else if (kind === 'opening' || kind === 'announce') sfx.setPiece('siren');
     else if (kind === 'escape') sfx.setEngine(true, 0.4);
     else if (kind === 'gates') sfx.setPiece('gates');
     show(el('cine'));
@@ -1623,7 +1629,12 @@ function boot(): void {
       showRoad(nextDrive());
       const scene = (): void => playScene(n.scene, n.chapter, n.place, advance);
       // The night over the city before the first scene, the building waking up, and the camp in sight before chapter 6.
-      if (n.cine) playCine(n.cine, scene);
+      // A new game first shows how it began: "Three Days Before", once (Skip works as for any scene).
+      if (n.cine === 'opening' && !save.prologueSeen) {
+        save.prologueSeen = true;
+        store.save(save);
+        playCine('prologue', () => playCine('opening', scene));
+      } else if (n.cine) playCine(n.cine, scene);
       else if (n.chapter?.[0] === 6) playCine('arrival', scene);
       else scene();
     } else if (n.kind === 'gate') {
@@ -1845,6 +1856,7 @@ function boot(): void {
     el('storyGoKm').textContent = camp() ? `${kmLeft()} km to go` : cp.endings.length ? `Endings seen: ${cp.endings.length} of 2` : 'Seven chapters, three camps';
     el('storyGoBtn').textContent = cp.started ? 'Continue' : 'Play';
     el('btnStoryNew').hidden = !cp.started;
+    el('btnProlog').hidden = !save.prologueSeen;
     const free = save.slots.findIndex((x) => x === null);
     el('storyNewKeep').textContent = free >= 0 ? `Your current story is kept in Slot ${free + 1}` : 'All 3 slots are full: save first to keep it';
     renderChapters();
@@ -1924,6 +1936,10 @@ function boot(): void {
   // New game: back to Chapter 1. The story so far goes into an empty slot so it is never lost by accident.
   const newGameBtn = el('storyNewBtn');
   let newArmed = 0;
+  el('btnProlog').addEventListener('click', () => {
+    const back = el('storyPick');
+    playCine('prologue', () => show(back));
+  });
   el('btnStoryNew').addEventListener('click', () => {
     const free = save.slots.findIndex((x) => x === null);
     if (performance.now() >= newArmed) {
@@ -2551,6 +2567,27 @@ function boot(): void {
     sensInput.style.setProperty('--fill', `${Math.round((save.settings.sens - 0.5) * 100)}%`);
   });
   sensInput.addEventListener('change', () => store.save(save));
+  // Controller settings.
+  el('btnPadGlyphs').addEventListener('click', () => {
+    const order = ['auto', 'xbox', 'playstation'] as const;
+    save.settings.padGlyphs = order[(order.indexOf(save.settings.padGlyphs) + 1) % order.length]!;
+    store.save(save);
+    renderSettings();
+    applyGlyphs();
+  });
+  el('btnPadRumble').addEventListener('click', () => {
+    save.settings.padRumble = !save.settings.padRumble;
+    store.save(save);
+    renderSettings();
+    padRumble(200, 0.6, 0.6);
+  });
+  const deadInput = el<HTMLInputElement>('volPadDead');
+  deadInput.addEventListener('input', () => {
+    save.settings.padDead = Math.max(0.1, Math.min(0.45, Number(deadInput.value) / 100));
+    pad.dead = save.settings.padDead;
+    deadInput.style.setProperty('--fill', `${Math.round(((save.settings.padDead - 0.1) / 0.35) * 100)}%`);
+  });
+  deadInput.addEventListener('change', () => store.save(save));
   // Settings tabs.
   const setTabs = Array.from(el('setTabs').querySelectorAll<HTMLButtonElement>('[role="tab"]'));
   const openTab = (name: string): void => {
@@ -3024,7 +3061,14 @@ function boot(): void {
   });
   window.addEventListener('blur', pause);
 
+  /** Controller rumble, when the pad and the browser support it and it is on in Settings. */
+  function padRumble(ms: number, strong: number, weak: number): void {
+    if (padOn && save.settings.padRumble) pad.rumble(ms, strong, weak);
+  }
+
   function vibrate(ms: number): void {
+    // Short taps are light bumps on a controller; long ones (crashes) use the heavy motor.
+    padRumble(Math.max(60, ms * 1.5), ms >= 80 ? 0.9 : ms >= 35 ? 0.35 : 0.1, ms >= 35 ? 0.6 : 0.4);
     if (!save.settings.vibration) return;
     try {
       navigator.vibrate?.(ms);
@@ -3073,6 +3117,8 @@ function boot(): void {
         if (a === Action.Confirm && !navChoose()) navMove(1);
         return;
       }
+      // On any other screen, A (Enter) chooses the button the d-pad has focused.
+      if (a === Action.Confirm && navRoot() !== ui.garage && navChoose()) return;
       if (!ui.garage.hidden) {
         if (a === Action.Left) step(-1);
         else if (a === Action.Right) step(1);
@@ -3097,6 +3143,11 @@ function boot(): void {
       } else if (!el('credits').hidden) {
         if (a === Action.Confirm || a === Action.Pause) endCredits();
       } else if (!el('scene').hidden) {
+        if (!el('sceneChoices').hidden) {
+          // Choices: up and down pick one, A takes it.
+          if (a === Action.Confirm && !navChoose()) navMove(1);
+          return;
+        }
         if (a === Action.Confirm || a === Action.Right) nextLine();
         else if (a === Action.Pause) toMenu();
       } else if (!el('route').hidden) {
@@ -3104,6 +3155,18 @@ function boot(): void {
         else if (a === Action.Pause) toMenu();
       } else if (!ui.storyPick.hidden) {
         if (a === Action.Pause) show(ui.menu);
+        else if (a === Action.Confirm) navMove(1);
+      } else {
+        // Every other screen: B (Esc) presses its Back button; A with nothing focused finds the first button.
+        const root = navRoot();
+        if (!root) return;
+        if (a === Action.Pause) {
+          const back = root.querySelector<HTMLElement>('[aria-label="Back"], .back-btn');
+          if (back) {
+            sfx.uiBack();
+            back.click();
+          }
+        } else if (a === Action.Confirm) navMove(1);
       }
     } else if (state === 'over' && overReady && a === Action.Confirm) {
       again();
@@ -3180,21 +3243,60 @@ function boot(): void {
 
   let tiredAt = 0;
   const laneCenterX = (): number => (world.lanePos + 0.5) * world.roadWidth / world.laneCount;
-  // Game controller: the stick or d-pad steers, triggers drive and brake, A/X swing or use the ability, B dodges, Start pauses.
+  // Game controller: the stick or d-pad steers, triggers drive and brake (as far as they are
+  // pressed), A/X swing or use the ability, B dodges, Start pauses. Every menu, scene, map and
+  // cinematic takes the d-pad or stick to move, A to choose and B to go back.
   const pad = new Gamepad();
+  pad.dead = save.settings.padDead;
   let padOn = false;
   let padStick = 0;
+  let padSide = 0;
   let padRepeat = 0;
+  let padFam: PadFamily = 'xbox';
+  /** The prompt family on screen: the Settings choice, or the controller's own. */
+  const glyphFamily = (): PadFamily => (save.settings.padGlyphs === 'auto' ? padFam : save.settings.padGlyphs);
+  const applyGlyphs = (): void => {
+    const fam = glyphFamily();
+    const names = GLYPHS[fam];
+    document.body.classList.toggle('pad-ps', fam === 'playstation');
+    for (const n of Array.from(document.querySelectorAll<HTMLElement>('[data-pad]'))) n.textContent = names[n.dataset.pad as PadButton] ?? n.textContent;
+    el('btnAbility').querySelector('.ab-key')!.textContent = padOn ? names.x : 'Space';
+    el('padStatus').textContent = padOn
+      ? `${fam === 'playstation' ? 'PlayStation' : 'Xbox-style'} controller connected.`
+      : 'No controller connected. Plug one in or pair it, then press any button.';
+  };
+  /** Left and right on a focused slider move it a step, as the arrow keys do. */
+  const nudgeSlider = (dir: number): boolean => {
+    const a = document.activeElement as HTMLInputElement | null;
+    if (!a || a.tagName !== 'INPUT' || a.type !== 'range') return false;
+    if (dir > 0) a.stepUp();
+    else a.stepDown();
+    a.dispatchEvent(new Event('input', { bubbles: true }));
+    a.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  };
   const readPad = (): void => {
     const p = pad.poll();
-    if (p.connected !== padOn) {
+    if (p.connected !== padOn || (p.connected && p.family !== padFam)) {
+      const was = padOn;
       padOn = p.connected;
+      padFam = p.family;
       document.body.classList.toggle('pad', padOn);
-      el('btnAbility').querySelector('.ab-key')!.textContent = padOn ? 'X' : 'Space';
-      if (padOn) flash('Controller connected', 1600);
+      applyGlyphs();
+      if (padOn && !was) {
+        flash(`${padFam === 'playstation' ? 'PlayStation' : 'Xbox'} controller connected`, 1600);
+        padRumble(120, 0.2, 0.5);
+      } else if (!padOn && was && (state === 'play' || state === 'countdown')) {
+        // Never leave the player driving blind: a lost controller pauses the game.
+        pause();
+        flash('Controller disconnected', 2000);
+      }
     }
-    if (!padOn) return;
-    const has = (b: Parameters<typeof p.pressed.has>[0]): boolean => p.pressed.has(b);
+    if (!padOn) {
+      input.padThrottle = 0;
+      return;
+    }
+    const has = (b: PadButton): boolean => p.pressed.has(b);
     if (has('start')) input.feed(Action.Pause);
     if (mode === 'foot' && state === 'play') {
       footIn.padX = p.x + (p.held.has('right') ? 1 : 0) - (p.held.has('left') ? 1 : 0);
@@ -3208,12 +3310,16 @@ function boot(): void {
       if (pad.flick < 0 || has('left')) input.feed(Action.Left);
       if (pad.flick > 0 || has('right')) input.feed(Action.Right);
       if (has('x') || has('y') || has('rb')) input.feed(Action.Ability);
-      input.padGas = p.held.has('rt') || p.held.has('a');
-      input.padBrake = p.held.has('lt') || p.held.has('b');
+      input.padThrottle = padThrottle(p);
     } else {
-      input.padGas = input.padBrake = false;
+      input.padThrottle = 0;
       if (has('a')) input.feed(Action.Confirm);
       if (has('b')) input.feed(Action.Pause);
+      // Y skips a story scene or a cinematic.
+      if (has('y')) {
+        if (!el('scene').hidden) el('btnSceneSkip').click();
+        else if (!el('cine').hidden) input.feed(Action.Confirm);
+      }
       // Menus: d-pad or stick up and down move the focus, repeating while held.
       const dir = has('up') ? -1 : has('down') ? 1 : 0;
       const stick = p.y > 0.6 ? -1 : p.y < -0.6 ? 1 : 0;
@@ -3224,6 +3330,20 @@ function boot(): void {
         padRepeat = now + (stick !== padStick ? 380 : 160);
       }
       padStick = stick;
+      // Left and right: sliders step, and screens that page sideways (garage, guide) turn.
+      const side = has('left') ? -1 : has('right') ? 1 : 0;
+      const sideStick = p.x < -0.6 ? -1 : p.x > 0.6 ? 1 : 0;
+      const sd = side || (sideStick !== padSide ? sideStick : 0);
+      padSide = sideStick;
+      if (sd && !nudgeSlider(sd)) input.feed(sd < 0 ? Action.Left : Action.Right);
+      // Bumpers switch the Settings tabs.
+      if (!ui.settings.hidden && (has('lb') || has('rb'))) {
+        const tabs = Array.from(el('setTabs').querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+        const cur = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+        const next = tabs[(cur + (has('rb') ? 1 : -1) + tabs.length) % tabs.length];
+        next?.click();
+        next?.focus();
+      }
     }
   };
   const speedEl = el('hudSpeed');
