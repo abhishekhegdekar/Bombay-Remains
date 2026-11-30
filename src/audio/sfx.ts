@@ -269,6 +269,27 @@ export class Sfx {
     });
   }
 
+  /** Menu focus moving: a soft, dull tick, like a switch on a dead radio. */
+  uiMove(): void {
+    this.play((c, t, out) => {
+      this.tone(c, t, out, 'triangle', 620, 560, 0.05, 0.05);
+      this.noiseBurst(c, t, out, 0.03, 3200, 0.03);
+    });
+  }
+
+  /** Menu choice: a low thump and a rising metallic ping. */
+  uiSelect(): void {
+    this.play((c, t, out) => {
+      this.tone(c, t, out, 'sine', 180, 90, 0.12, 0.18);
+      this.tone(c, t + 0.02, out, 'triangle', 740, 980, 0.14, 0.06);
+    });
+  }
+
+  /** Menu back: the same ping, falling. */
+  uiBack(): void {
+    this.play((c, t, out) => this.tone(c, t, out, 'triangle', 820, 520, 0.12, 0.05));
+  }
+
   swish(): void {
     this.play((c, t, out) => this.noiseBurst(c, t, out, 0.09, 2400, 0.12));
   }

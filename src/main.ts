@@ -11,7 +11,7 @@ import {
 } from './data/campaign';
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
 import { routeMapSvg } from './ui/routeMap';
-import { defaultSave, newCampaign, type CampaignSave } from './storage/save';
+import { defaultSave, newCampaign, type CampaignSave, type ResSetting } from './storage/save';
 import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
 import { FootWorld, MALL_TEST, type FootLevel } from './systems/foot';
 import { FootControls } from './core/footControls';
@@ -26,6 +26,9 @@ import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
+
+/** Where the credits' Support Part 2 button sends people. Empty until a donation page is set up. */
+const DONATE_URL = '';
 import { StoryStage } from './render3d/stage';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY } from './audio/mix';
@@ -151,7 +154,7 @@ function boot(): void {
   const sfx = new Sfx();
   sfx.muted = save.muted;
   sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol, save.settings.voiceVol, save.settings.ambVol);
-  el('menuVersion').textContent = `v${__APP_VERSION__.replace(/\.0$/, '')}`;
+  el('menuVersion').textContent = `Part 1 · v${__APP_VERSION__.replace(/\.0$/, '')}`;
   // Achievements already earned before v2.0 unlock quietly.
   unlock(save);
   const music = new Music(sfx);
@@ -209,6 +212,8 @@ function boot(): void {
   /** The 3D cut scenes: the opening over the city, the arrival at the camp, and the gates opening. */
   const cine = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
   const stage = renderer instanceof Renderer3D ? new StoryStage(renderer.webgl) : null;
+  /** The main menu's backdrop: an abandoned street in the rain, built when the menu first shows. */
+  const menuBg = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
   /** A short dip from black when the 3D view cuts to a new place, so cuts never pop. */
   const curtain = document.createElement('div');
   curtain.className = 'curtain';
@@ -220,6 +225,7 @@ function boot(): void {
   };
   const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'));
   const input = new Input(el<HTMLCanvasElement>('game'));
+  input.sensitivity = footIn.sensitivity = save.settings.sens;
   input.bindPedal(el('pedalGas'), 'gas');
   input.bindPedal(el('pedalBrake'), 'brake');
   const abilityBtn = el('btnAbility');
@@ -365,6 +371,11 @@ function boot(): void {
     el('btnFps60').setAttribute('aria-pressed', String(st.fps === 60));
     el('btnFps30').setAttribute('aria-pressed', String(st.fps === 30));
     toggle(el('btnShowFps'), st.showFps);
+    for (const [id, v] of [['btnResAuto', 'auto'], ['btnRes100', 100], ['btnRes75', 75], ['btnRes50', 50]] as const) el(id).setAttribute('aria-pressed', String(st.res === v));
+    toggle(el('btnFullscreen'), !!document.fullscreenElement);
+    const sens = el<HTMLInputElement>('volSens');
+    sens.value = String(Math.round(st.sens * 100));
+    sens.style.setProperty('--fill', `${Math.round((st.sens - 0.5) * 100)}%`);
     for (const [id, v] of [['btnTextM', 'm'], ['btnTextL', 'l'], ['btnTextXL', 'xl']] as const) el(id).setAttribute('aria-pressed', String(st.textSize === v));
     toggle(el('btnCb'), st.colourBlind);
     toggle(el('btnCaptions'), st.captions);
@@ -416,7 +427,7 @@ function boot(): void {
     const cont = continueSub();
     el('btnContinue').hidden = cont === null;
     el('menuContinueSub').textContent = cont ?? '';
-    ui.btnStart.classList.toggle('is-primary', cont === null);
+    ui.btnStory.classList.toggle('is-continue', cont === null && !save.campaign.started);
   };
   renderSettings();
   renderWallet();
@@ -436,11 +447,56 @@ function boot(): void {
       renderWallet();
       el('missionsDot').hidden = !canClaim();
     }
-    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide')]) o.hidden = o !== which;
+    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk')]) o.hidden = o !== which;
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
     ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over';
   };
+
+  /**
+   * Keyboard and controller navigation for the menu screens: ↑ ↓ (or the d-pad and stick) move the
+   * focus through the visible buttons, Enter (A) chooses, Esc (B) goes back.
+   */
+  const navScreens = (): HTMLElement[] => [el('donate'), el('exitAsk'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
+  const navRoot = (): HTMLElement | null => navScreens().find((x) => !x.hidden && !x.closest('[hidden]')) ?? null;
+  const navList = (root: HTMLElement): HTMLElement[] =>
+    Array.from(root.querySelectorAll<HTMLElement>('button, a[href], input[type="range"]')).filter((b) => !(b as HTMLButtonElement).disabled && !b.closest('[hidden]') && b.getClientRects().length > 0);
+  const navMove = (dir: number): void => {
+    const root = navRoot();
+    if (!root) return;
+    const list = navList(root);
+    if (!list.length) return;
+    const i = list.indexOf(document.activeElement as HTMLElement);
+    const next = list[i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length]!;
+    next.focus();
+    next.scrollIntoView({ block: 'nearest' });
+    sfx.uiMove();
+  };
+  const navChoose = (): boolean => {
+    const root = navRoot();
+    const a = document.activeElement as HTMLElement | null;
+    if (!root || !a || !root.contains(a) || a.tagName === 'INPUT') return false;
+    a.click();
+    return true;
+  };
+  window.addEventListener('keydown', (e) => {
+    if (state === 'play' || state === 'countdown') return;
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    const root = navRoot();
+    if (!root || root === ui.garage) return;
+    e.preventDefault();
+    navMove(e.key === 'ArrowUp' ? -1 : 1);
+  });
+  // Every menu button answers with a sound: a tick when the mouse finds it, a thump when chosen.
+  document.addEventListener('pointerover', (e) => {
+    const b = (e.target as HTMLElement).closest?.('.menu-item, .set-tabs button');
+    if (b && b !== lastHover && e.pointerType === 'mouse') sfx.uiMove();
+    lastHover = b;
+  });
+  let lastHover: Element | null = null;
+  document.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest?.('.menu-item, .set-tabs button')) sfx.uiSelect();
+  });
 
   const showBeat = (beat: number): void => {
     const go = beat >= 3;
@@ -1390,6 +1446,8 @@ function boot(): void {
     roll.style.animation = '';
     creditsDone = done;
     state = 'menu';
+    el('donate').hidden = true;
+    roll.style.animationPlayState = '';
     show(el('credits'));
     window.clearTimeout(creditsTimer);
     creditsTimer = window.setTimeout(endCredits, 26500);
@@ -1761,11 +1819,17 @@ function boot(): void {
     const used = save.slots.filter(Boolean).length;
     el('storySlotsCount').textContent = used ? `${used} of 3 used` : '3 slots';
   };
+  let slotsFrom: HTMLElement = ui.storyPick;
   el('btnStorySlots').addEventListener('click', () => {
+    slotsFrom = ui.storyPick;
     renderSlots();
     show(el('slots'));
   });
   el('btnSlotsDone').addEventListener('click', () => {
+    if (slotsFrom === ui.menu) {
+      show(ui.menu);
+      return;
+    }
     renderStoryPick();
     show(ui.storyPick);
   });
@@ -1922,6 +1986,65 @@ function boot(): void {
   el('btnMenuCredits').addEventListener('click', () => {
     sfx.unlock();
     rollCredits([], () => show(ui.menu));
+  });
+  // Load: the story's save slots, or a save file.
+  el('btnLoad').addEventListener('click', () => {
+    sfx.unlock();
+    slotsFrom = ui.menu;
+    renderSlots();
+    show(el('slots'));
+  });
+  el('btnSlotsFile').addEventListener('click', () => el('importFile').click());
+  // Controls: from the menu or from Settings, and back to wherever it was opened from.
+  let controlsFrom: HTMLElement = ui.menu;
+  const openControls = (from: HTMLElement): void => {
+    controlsFrom = from;
+    show(el('controls'));
+  };
+  el('btnControls').addEventListener('click', () => openControls(ui.menu));
+  el('btnSettingsControls').addEventListener('click', () => openControls(ui.settings));
+  for (const id of ['btnControlsBack', 'btnControlsDone']) el(id).addEventListener('click', () => show(controlsFrom));
+  // Exit: only an installed app can close itself, so the button only shows there.
+  // The installed app opens full screen (see the manifest); a browser tab made full screen by the page doesn't count.
+  const mm = (q: string): boolean => window.matchMedia?.(q).matches === true;
+  const installed = mm('(display-mode: standalone)') || (mm('(display-mode: fullscreen)') && !document.fullscreenElement) || (navigator as { standalone?: boolean }).standalone === true;
+  el('btnExit').hidden = !installed;
+  el('btnExit').addEventListener('click', () => show(el('exitAsk')));
+  el('btnExitNo').addEventListener('click', () => show(ui.menu));
+  el('btnExitYes').addEventListener('click', () => {
+    store.save(save);
+    window.close();
+    // Some systems don't let an app close itself: say how instead.
+    window.setTimeout(() => {
+      show(ui.menu);
+      el('menuNote').textContent = t('Your game is saved. Use your device\u2019s Home or Back to leave.');
+    }, 400);
+  });
+  // Credits: the maker's links, and the donate panel.
+  const mail = ['abhishekhegdekar', 'gmail.com'].join('@');
+  const mailLink = el<HTMLAnchorElement>('creditsMail');
+  mailLink.textContent = mail;
+  mailLink.href = `mailto:${mail}`;
+  const donate = el('donate');
+  const donateLink = el<HTMLAnchorElement>('donateLink');
+  if (DONATE_URL) {
+    donateLink.href = DONATE_URL;
+    donateLink.hidden = false;
+    el('donateSoon').hidden = true;
+  }
+  el('btnDonate').addEventListener('click', (e) => {
+    e.stopPropagation();
+    // Hold the roll while the panel is open.
+    window.clearTimeout(creditsTimer);
+    el('creditsRoll').style.animationPlayState = 'paused';
+    donate.hidden = false;
+    el('btnDonateClose').focus();
+  });
+  el('btnDonateClose').addEventListener('click', (e) => {
+    e.stopPropagation();
+    donate.hidden = true;
+    el('creditsRoll').style.animationPlayState = '';
+    creditsTimer = window.setTimeout(endCredits, 9000);
   });
 
   // Map select.
@@ -2159,6 +2282,40 @@ function boot(): void {
     fpsEl.hidden = !save.settings.showFps;
     renderSettings();
   });
+  // Resolution: Auto lets the adaptive scaler work; a fixed value holds it there.
+  const setRes = (r: ResSetting): void => {
+    save.settings.res = r;
+    store.save(save);
+    dynRes.reset();
+    renderer.setRenderScale?.(r === 'auto' ? 1 : r / 100);
+    renderSettings();
+  };
+  for (const [id, v] of [['btnResAuto', 'auto'], ['btnRes100', 100], ['btnRes75', 75], ['btnRes50', 50]] as const) el(id).addEventListener('click', () => setRes(v));
+  // Full screen, where the browser allows it (not on iPhone, where only installed apps fill the screen).
+  const canFull = !!document.documentElement.requestFullscreen && document.fullscreenEnabled !== false;
+  el('rowFullscreen').hidden = !canFull;
+  el('btnFullscreen').addEventListener('click', () => {
+    const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    void p?.catch(() => undefined).finally(() => renderSettings());
+  });
+  document.addEventListener('fullscreenchange', () => {
+    renderSettings();
+    window.setTimeout(resize, 60);
+  });
+  const sensInput = el<HTMLInputElement>('volSens');
+  sensInput.addEventListener('input', () => {
+    save.settings.sens = Math.max(0.5, Math.min(1.5, Number(sensInput.value) / 100));
+    input.sensitivity = footIn.sensitivity = save.settings.sens;
+    sensInput.style.setProperty('--fill', `${Math.round((save.settings.sens - 0.5) * 100)}%`);
+  });
+  sensInput.addEventListener('change', () => store.save(save));
+  // Settings tabs.
+  const setTabs = Array.from(el('setTabs').querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const openTab = (name: string): void => {
+    for (const b of setTabs) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+    for (const g of Array.from(ui.settings.querySelectorAll<HTMLElement>('.set-group'))) g.hidden = g.dataset.tab !== name;
+  };
+  for (const b of setTabs) b.addEventListener('click', () => openTab(b.dataset.tab!));
   // Accessibility and language.
   const setAccess = (change: (st: typeof save.settings) => void): void => {
     change(save.settings);
@@ -2181,12 +2338,13 @@ function boot(): void {
   const note = (text: string): void => {
     saveNote.textContent = text;
     saveNote.hidden = false;
+    el('slotsNote').textContent = text;
   };
   el('btnExport').addEventListener('click', () => {
     const blob = new Blob([exportSave(save)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `pothole-dash-save-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `bombay-remains-save-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -2202,7 +2360,7 @@ function boot(): void {
     void file.text().then((text) => {
       const next = importSave(text);
       if (!next) {
-        note('That file is not a Pothole Dash save.');
+        note('That file is not a Bombay Remains save.');
         sfx.thud();
         return;
       }
@@ -2649,6 +2807,29 @@ function boot(): void {
         if (a === Action.Pause || a === Action.Confirm) closePhoto();
       } else if (a === Action.Pause || a === Action.Confirm) resume();
     } else if (state === 'menu') {
+      // Screens that are just buttons: Enter / A chooses what has focus, Esc / B goes back.
+      const navBack: Array<[HTMLElement, () => void]> = [
+        [el('exitAsk'), () => show(ui.menu)],
+        [el('controls'), () => show(controlsFrom)],
+        [ui.settings, () => show(ui.menu)],
+      ];
+      for (const [scr, back] of navBack) {
+        if (scr.hidden) continue;
+        if (a === Action.Pause) {
+          sfx.uiBack();
+          back();
+        } else if (a === Action.Confirm) navChoose();
+        return;
+      }
+      if (!el('credits').hidden && !el('donate').hidden) {
+        if (a === Action.Pause) el('btnDonateClose').click();
+        else if (a === Action.Confirm) navChoose();
+        return;
+      }
+      if (!ui.menu.hidden) {
+        if (a === Action.Confirm && !navChoose()) navMove(1);
+        return;
+      }
       if (!ui.garage.hidden) {
         if (a === Action.Left) step(-1);
         else if (a === Action.Right) step(1);
@@ -2678,7 +2859,7 @@ function boot(): void {
         else if (a === Action.Pause) toMenu();
       } else if (!ui.storyPick.hidden) {
         if (a === Action.Pause) show(ui.menu);
-      } else if (a === Action.Confirm && ui.settings.hidden && ui.maps.hidden) openMaps();
+      }
     } else if (state === 'over' && overReady && a === Action.Confirm) {
       again();
     }
@@ -2753,6 +2934,8 @@ function boot(): void {
   // Game controller: the stick or d-pad steers, triggers drive and brake, A/X swing or use the ability, B dodges, Start pauses.
   const pad = new Gamepad();
   let padOn = false;
+  let padStick = 0;
+  let padRepeat = 0;
   const readPad = (): void => {
     const p = pad.poll();
     if (p.connected !== padOn) {
@@ -2781,6 +2964,17 @@ function boot(): void {
     } else {
       input.padGas = input.padBrake = false;
       if (has('a')) input.feed(Action.Confirm);
+      if (has('b')) input.feed(Action.Pause);
+      // Menus: d-pad or stick up and down move the focus, repeating while held.
+      const dir = has('up') ? -1 : has('down') ? 1 : 0;
+      const stick = p.y > 0.6 ? -1 : p.y < -0.6 ? 1 : 0;
+      const now = performance.now();
+      if (dir) navMove(dir);
+      else if (stick && (stick !== padStick || now > padRepeat)) {
+        navMove(stick);
+        padRepeat = now + (stick !== padStick ? 380 : 160);
+      }
+      padStick = stick;
     }
   };
   const speedEl = el('hudSpeed');
@@ -3029,7 +3223,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, storyStage: stage };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
@@ -3053,6 +3247,26 @@ function boot(): void {
       if (world.fuel < 0.15) t += 0.15;
     }
     return Math.min(1, t);
+  };
+  /** Menu screens drawn over the rainy-street backdrop rather than the live road. */
+  const menuBgScreens = [ui.menu, ui.settings, el('controls'), el('exitAsk'), el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick];
+  const menuBgOn = (): boolean => !!menuBg && state === 'menu' && save.settings.graphics === 'high' && menuBgScreens.some((x) => !x.hidden);
+  let menuBgW = 0;
+  let menuBgH = 0;
+  const drawMenuBg = (frameDt: number): void => {
+    if (!menuBg) return;
+    if (!menuBg.active) {
+      menuBg.start('menu', { crew: 0, campName: '', everyone: false });
+      menuBgW = 0;
+    }
+    if (app.clientWidth !== menuBgW || app.clientHeight !== menuBgH) {
+      menuBgW = app.clientWidth;
+      menuBgH = app.clientHeight;
+      menuBg.resize(menuBgW, menuBgH);
+    }
+    menuBg.draw(Math.min(frameDt, 0.05));
+    const bolt = menuBg.flashLevel;
+    lightningEl.style.opacity = bolt > 0.6 ? ((bolt - 0.6) * 0.5).toFixed(2) : '0';
   };
   const render = (alpha: number, frameDt: number): void => {
     const running = state === 'play' && world.alive;
@@ -3088,6 +3302,13 @@ function boot(): void {
       stage.draw(Math.min(frameDt, 0.05));
       return;
     }
+    if (menuBgOn()) {
+      sfx.setEngine(false, 0);
+      drawMenuBg(frameDt);
+      return;
+    }
+    // Leaving the menus for a drive frees the backdrop.
+    if (menuBg?.active && state !== 'menu') menuBg.dispose();
     gearbox.update(frameDt, running ? world.speed : 0, running ? world.throttle : 0);
     sfx.setEngine(running || state === 'countdown', Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3), world.vehicle.id === 'eauto');
     if (mode === 'foot' && foot3d && state !== 'menu') {
@@ -3204,6 +3425,7 @@ function boot(): void {
     if (save.settings.showFps && fpsMeter.feed(frameDt)) {
       fpsEl.textContent = `${fpsMeter.fps} fps · ${fpsMeter.worst} ms · ${Math.round(dynRes.scale * 100)}%`;
     }
+    if (save.settings.res !== 'auto') return;
     const scale = dynRes.feed(frameDt, target, !document.hidden);
     if (scale !== null) renderer.setRenderScale?.(scale);
     const active = state === 'play' && (mode === 'free' || mode === 'story') && !document.hidden;

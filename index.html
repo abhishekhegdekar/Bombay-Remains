@@ -3,18 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#15161a" />
-    <meta name="description" content="Dodge potholes in an auto-rickshaw, then drive Raj's family 300 km to safety." />
+    <meta name="theme-color" content="#0c0e12" />
+    <meta name="description" content="Bombay Remains: get Raj's family out of a fallen Mumbai and 300 km to safety. Part 1 of a survival story." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
-    <title>Pothole Dash</title>
+    <title>Bombay Remains</title>
   </head>
   <body>
     <div id="app">
-      <canvas id="game" aria-label="Pothole Dash game"></canvas>
+      <canvas id="game" aria-label="Bombay Remains game"></canvas>
       <div class="vignette" aria-hidden="true"></div>
 
       <div id="fpsMeter" class="fps-meter" aria-hidden="true" hidden></div>
@@ -99,14 +99,15 @@
       <div id="tutorial" class="tutorial" aria-live="polite" hidden><strong></strong><span></span></div>
       <div id="loading" class="loading-card" role="status">
         <div class="lc-inner">
-          <p class="lc-title">Pothole<br />Dash</p>
-          <p class="lc-status">Loading the streets…</p>
+          <p class="lc-title">Bombay<br /><span>Remains</span></p>
+          <p class="lc-status">Loading the city…</p>
           <p id="loadingTip" class="lc-tip"></p>
           <div class="lc-bar" aria-hidden="true"><i></i></div>
         </div>
       </div>
 
       <section id="menu" class="menu">
+        <div class="menu-grain" aria-hidden="true"></div>
         <div class="menu-top">
           <div class="wallet" aria-label="Your wallet">
             <span class="chip"><span class="chip-dot chip-coin" aria-hidden="true"></span><span id="walletCoins">0</span> coins</span>
@@ -115,21 +116,26 @@
           </div>
         </div>
         <div class="menu-panel">
-          <p id="menuEyebrow" class="menu-eyebrow">Mumbai · after dark</p>
-          <h1 class="menu-title">Pothole<br />Dash</h1>
+          <p id="menuEyebrow" class="menu-eyebrow">Mumbai · after the siren</p>
+          <h1 class="menu-title"><span class="mt-a">Bombay</span><span class="mt-b">Remains</span></h1>
+          <p class="menu-part">Part 1 · The Long Road</p>
           <p id="menuBest" class="best"></p>
-          <nav class="menu-list" aria-label="Main menu">
-            <button id="btnContinue" class="menu-item is-primary is-continue" type="button" hidden>
+          <nav id="menuList" class="menu-list" aria-label="Main menu">
+            <button id="btnContinue" class="menu-item is-continue" type="button" hidden>
               <span class="mi-name">Continue</span>
               <span id="menuContinueSub" class="mi-sub"></span>
             </button>
-            <button id="btnStart" class="menu-item is-primary" type="button">
-              <span class="mi-name">Free Run</span>
-              <span class="mi-sub">Endless drive. Earn coins and points.</span>
-            </button>
             <button id="btnStory" class="menu-item" type="button">
-              <span class="mi-name">Story Mode</span>
+              <span class="mi-name">New Game</span>
               <span id="menuStorySub" class="mi-sub">The night of the siren. Get out of Mumbai.</span>
+            </button>
+            <button id="btnStart" class="menu-item" type="button">
+              <span class="mi-name">Free Run</span>
+              <span class="mi-sub">Pothole Dash: endless drive for coins and points</span>
+            </button>
+            <button id="btnLoad" class="menu-item" type="button">
+              <span class="mi-name">Load</span>
+              <span id="menuLoadSub" class="mi-sub">Save slots, or a save file</span>
             </button>
             <button id="btnGarage" class="menu-item" type="button">
               <span class="mi-name">Garage</span>
@@ -137,18 +143,78 @@
             </button>
             <button id="btnSettings" class="menu-item" type="button">
               <span class="mi-name">Settings</span>
-              <span class="mi-sub">Sound, text size, language, saves</span>
+              <span class="mi-sub">Graphics, audio, controls, gameplay</span>
+            </button>
+            <button id="btnControls" class="menu-item" type="button">
+              <span class="mi-name">Controls</span>
+              <span class="mi-sub">Touch, keyboard and controller</span>
+            </button>
+            <button id="btnMenuCredits" class="menu-item" type="button">
+              <span class="mi-name">Credits</span>
+              <span class="mi-sub">Who made this, and how to support Part 2</span>
+            </button>
+            <button id="btnExit" class="menu-item" type="button" hidden>
+              <span class="mi-name">Exit Game</span>
+              <span class="mi-sub">Close the app. Your game is saved.</span>
             </button>
             <div class="menu-row">
               <button id="btnMissions" class="menu-mini" type="button">Missions<span id="missionsDot" class="mini-dot" hidden></span></button>
               <button id="btnStats" class="menu-mini" type="button">Stats</button>
-              <button id="btnMenuCredits" class="menu-mini" type="button">Credits</button>
               <button id="btnGuide" class="menu-mini" type="button">How to play</button>
             </div>
           </nav>
           <p id="menuNote" class="menu-note" aria-live="polite"></p>
-          <p id="menuVersion" class="menu-version">v2.0</p>
-          <p class="menu-controls">Swipe or tap to steer · hold Boost or Brake · ← → steer, ↑ ↓ boost and brake</p>
+        </div>
+        <p id="menuVersion" class="menu-version">Bombay Remains · Part 1 · v3.0</p>
+      </section>
+
+      <section id="controls" class="overlay" hidden>
+        <div class="card controls-card">
+          <div class="card-head">
+            <button id="btnControlsBack" class="back-btn" type="button" aria-label="Back">‹ <span>Back</span></button>
+            <h2>Controls</h2>
+          </div>
+          <div class="ctl-grid">
+            <div class="ctl-col">
+              <h3>Driving</h3>
+              <dl>
+                <dt>Change lane</dt><dd><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> · swipe or tap a side · left stick or d-pad</dd>
+                <dt>Boost</dt><dd><kbd>↑</kbd> or <kbd>W</kbd> · hold Gas · <span class="pad">RT</span> or <span class="pad">A</span></dd>
+                <dt>Brake</dt><dd><kbd>↓</kbd> or <kbd>S</kbd> · hold Brake · <span class="pad">LT</span> or <span class="pad">B</span></dd>
+                <dt>Ability</dt><dd><kbd>E</kbd> or <kbd>Shift</kbd> · the round button · <span class="pad">X</span>, <span class="pad">Y</span> or <span class="pad">RB</span></dd>
+                <dt>Tilt</dt><dd>Lean the phone, if Tilt to steer is on</dd>
+              </dl>
+            </div>
+            <div class="ctl-col">
+              <h3>On foot</h3>
+              <dl>
+                <dt>Walk</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows · drag on the left · left stick</dd>
+                <dt>Swing</dt><dd><kbd>Space</kbd>, <kbd>J</kbd> or <kbd>K</kbd> · Swing button · <span class="pad">A</span>, <span class="pad">X</span> or <span class="pad">RB</span></dd>
+                <dt>Dodge</dt><dd><kbd>Shift</kbd> or <kbd>L</kbd> · Dodge button · <span class="pad">B</span> or <span class="pad">LB</span></dd>
+                <dt>Search</dt><dd>Stand inside a glowing ring</dd>
+              </dl>
+            </div>
+            <div class="ctl-col">
+              <h3>Menus</h3>
+              <dl>
+                <dt>Move</dt><dd><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>Tab</kbd> · d-pad or left stick</dd>
+                <dt>Choose</dt><dd><kbd>Enter</kbd> · tap · <span class="pad">A</span></dd>
+                <dt>Back</dt><dd><kbd>Esc</kbd> · Back button · <span class="pad">B</span></dd>
+                <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd> · ❚❚ · <span class="pad">Start</span></dd>
+                <dt>Story text</dt><dd>Tap, click or <kbd>Enter</kbd> for the next line</dd>
+              </dl>
+            </div>
+          </div>
+          <button id="btnControlsDone" class="btn" type="button">Done</button>
+        </div>
+      </section>
+
+      <section id="exitAsk" class="overlay" hidden>
+        <div class="card card-small">
+          <h2>Leave the city?</h2>
+          <p class="lede">Your game is saved at every stop.</p>
+          <button id="btnExitYes" class="btn" type="button">Exit game</button>
+          <button id="btnExitNo" class="link-btn" type="button">Stay</button>
         </div>
       </section>
 
@@ -158,110 +224,147 @@
             <button id="btnSettingsBack" class="back-btn" type="button" aria-label="Back to menu">‹ <span>Back</span></button>
             <h2>Settings</h2>
           </div>
-          <div class="setting">
-            <span>Sound</span>
-            <button id="btnMute" class="toggle" type="button" aria-pressed="true">On</button>
+          <div id="setTabs" class="set-tabs" role="tablist" aria-label="Settings">
+            <button type="button" role="tab" data-tab="graphics" aria-selected="true">Graphics</button>
+            <button type="button" role="tab" data-tab="audio" aria-selected="false">Audio</button>
+            <button type="button" role="tab" data-tab="controls" aria-selected="false">Controls</button>
+            <button type="button" role="tab" data-tab="gameplay" aria-selected="false">Gameplay</button>
+            <button type="button" role="tab" data-tab="access" aria-selected="false">Accessibility</button>
           </div>
-          <div class="setting">
-            <span>Vibration</span>
-            <button id="btnVibe" class="toggle" type="button" aria-pressed="true">On</button>
-          </div>
-          <div class="setting">
-            <span>Blood</span>
-            <button id="btnBlood" class="toggle" type="button" aria-pressed="false">Off</button>
-          </div>
-          <div class="setting">
-            <span>Tilt to steer<small id="tiltNote" class="setting-note" hidden></small></span>
-            <button id="btnTilt" class="toggle" type="button" aria-pressed="false">Off</button>
-          </div>
-          <div class="setting">
-            <span>Graphics</span>
-            <div class="seg" role="group" aria-label="Graphics quality">
-              <button id="btnGfxHigh" type="button" aria-pressed="true">High</button>
-              <button id="btnGfxLow" type="button" aria-pressed="false">Low</button>
+          <div class="set-group" data-tab="graphics" role="tabpanel">
+            <div class="setting">
+              <span>Graphics</span>
+              <div class="seg" role="group" aria-label="Graphics quality">
+                <button id="btnGfxHigh" type="button" aria-pressed="true">High</button>
+                <button id="btnGfxLow" type="button" aria-pressed="false">Low</button>
+              </div>
+            </div>
+            <div class="setting">
+              <span>Resolution<small class="setting-note">Auto lowers it for a moment when frames run slow</small></span>
+              <div class="seg" role="group" aria-label="Resolution">
+                <button id="btnResAuto" type="button" aria-pressed="true">Auto</button>
+                <button id="btnRes100" type="button" aria-pressed="false">100%</button>
+                <button id="btnRes75" type="button" aria-pressed="false">75%</button>
+                <button id="btnRes50" type="button" aria-pressed="false">50%</button>
+              </div>
+            </div>
+            <div id="rowFullscreen" class="setting">
+              <span>Full screen</span>
+              <button id="btnFullscreen" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
+            <div class="setting">
+              <span>Frame rate<small class="setting-note">30 keeps phones cooler and saves battery</small></span>
+              <div class="seg" role="group" aria-label="Frame rate">
+                <button id="btnFps60" type="button" aria-pressed="true">60</button>
+                <button id="btnFps30" type="button" aria-pressed="false">30</button>
+              </div>
+            </div>
+            <div class="setting">
+              <span>Show FPS</span>
+              <button id="btnShowFps" class="toggle" type="button" aria-pressed="false">Off</button>
             </div>
           </div>
-          <div class="setting">
-            <span>Frame rate<small class="setting-note">30 keeps phones cooler and saves battery</small></span>
-            <div class="seg" role="group" aria-label="Frame rate">
-              <button id="btnFps60" type="button" aria-pressed="true">60</button>
-              <button id="btnFps30" type="button" aria-pressed="false">30</button>
+          <div class="set-group" data-tab="audio" role="tabpanel" hidden>
+            <div class="setting">
+              <span>Sound</span>
+              <button id="btnMute" class="toggle" type="button" aria-pressed="true">On</button>
+            </div>
+            <label class="setting">
+              <span>Music</span>
+              <input id="volMusic" class="slider" type="range" min="0" max="100" step="5" value="70" />
+            </label>
+            <label class="setting">
+              <span>Effects</span>
+              <input id="volSfx" class="slider" type="range" min="0" max="100" step="5" value="90" />
+            </label>
+            <label class="setting">
+              <span>Voices</span>
+              <input id="volVoice" class="slider" type="range" min="0" max="100" step="5" value="80" />
+            </label>
+            <label class="setting">
+              <span>Ambience</span>
+              <input id="volAmb" class="slider" type="range" min="0" max="100" step="5" value="80" />
+            </label>
+            <div class="setting">
+              <span>Sound captions</span>
+              <button id="btnCaptions" class="toggle" type="button" aria-pressed="false">Off</button>
             </div>
           </div>
-          <div class="setting">
-            <span>Show FPS</span>
-            <button id="btnShowFps" class="toggle" type="button" aria-pressed="false">Off</button>
-          </div>
-          <div class="setting">
-            <span>Text size</span>
-            <div class="seg" role="group" aria-label="Text size">
-              <button id="btnTextM" type="button" aria-pressed="true">A</button>
-              <button id="btnTextL" type="button" aria-pressed="false" class="seg-l">A</button>
-              <button id="btnTextXL" type="button" aria-pressed="false" class="seg-xl">A</button>
+          <div class="set-group" data-tab="controls" role="tabpanel" hidden>
+            <label class="setting">
+              <span>Steering sensitivity<small class="setting-note">Swipe length, tilt angle and the on-foot stick</small></span>
+              <input id="volSens" class="slider" type="range" min="50" max="150" step="10" value="100" />
+            </label>
+            <div class="setting">
+              <span>Tilt to steer<small id="tiltNote" class="setting-note" hidden></small></span>
+              <button id="btnTilt" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
+            <div class="setting">
+              <span>Vibration</span>
+              <button id="btnVibe" class="toggle" type="button" aria-pressed="true">On</button>
+            </div>
+            <div class="setting">
+              <span>Keys and buttons</span>
+              <button id="btnSettingsControls" class="toggle" type="button">Show</button>
             </div>
           </div>
-          <div class="setting">
-            <span>Colour-blind colours</span>
-            <button id="btnCb" class="toggle" type="button" aria-pressed="false">Off</button>
-          </div>
-          <div class="setting">
-            <span>Sound captions</span>
-            <button id="btnCaptions" class="toggle" type="button" aria-pressed="false">Off</button>
-          </div>
-          <div class="setting">
-            <span>Less camera shake</span>
-            <button id="btnShake" class="toggle" type="button" aria-pressed="false">Off</button>
-          </div>
-          <div class="setting">
-            <span>Easy-read font</span>
-            <button id="btnEasyFont" class="toggle" type="button" aria-pressed="false">Off</button>
-          </div>
-          <div class="setting">
-            <span>High-contrast HUD</span>
-            <button id="btnContrast" class="toggle" type="button" aria-pressed="false">Off</button>
-          </div>
-          <div class="setting">
-            <span>Speedometer</span>
-            <button id="btnSpeedo" class="toggle" type="button" aria-pressed="false">Off</button>
-          </div>
-          <div class="setting">
-            <span>Story assist<small class="setting-note">Drives and stops can't be lost, and zombies on foot are slower</small></span>
-            <button id="btnAssist" class="toggle" type="button" aria-pressed="false">Off</button>
-          </div>
-          <div class="setting">
-            <span>Language</span>
-            <div class="seg" role="group" aria-label="Language">
-              <button id="btnLangEn" type="button" aria-pressed="true" lang="en">English</button>
-              <button id="btnLangHi" type="button" aria-pressed="false" lang="hi">हिन्दी</button>
+          <div class="set-group" data-tab="gameplay" role="tabpanel" hidden>
+            <div class="setting">
+              <span>Story assist<small class="setting-note">Drives and stops can't be lost, and zombies on foot are slower</small></span>
+              <button id="btnAssist" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
+            <div class="setting">
+              <span>Blood</span>
+              <button id="btnBlood" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
+            <div class="setting">
+              <span>Speedometer</span>
+              <button id="btnSpeedo" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
+            <div class="setting">
+              <span>Language</span>
+              <div class="seg" role="group" aria-label="Language">
+                <button id="btnLangEn" type="button" aria-pressed="true" lang="en">English</button>
+                <button id="btnLangHi" type="button" aria-pressed="false" lang="hi">हिन्दी</button>
+              </div>
+            </div>
+            <div class="setting">
+              <span>Your save</span>
+              <div class="seg" role="group" aria-label="Your save">
+                <button id="btnExport" type="button" aria-pressed="false">Export</button>
+                <button id="btnImport" type="button" aria-pressed="false">Import</button>
+              </div>
+              <input id="importFile" type="file" accept="application/json,.json" hidden />
             </div>
           </div>
-          <label class="setting">
-            <span>Music</span>
-            <input id="volMusic" class="slider" type="range" min="0" max="100" step="5" value="70" />
-          </label>
-          <label class="setting">
-            <span>Effects</span>
-            <input id="volSfx" class="slider" type="range" min="0" max="100" step="5" value="90" />
-          </label>
-          <label class="setting">
-            <span>Voices</span>
-            <input id="volVoice" class="slider" type="range" min="0" max="100" step="5" value="80" />
-          </label>
-          <label class="setting">
-            <span>Ambience</span>
-            <input id="volAmb" class="slider" type="range" min="0" max="100" step="5" value="80" />
-          </label>
-          <div class="setting">
-            <span>Your save</span>
-            <div class="seg" role="group" aria-label="Your save">
-              <button id="btnExport" type="button" aria-pressed="false">Export</button>
-              <button id="btnImport" type="button" aria-pressed="false">Import</button>
+          <div class="set-group" data-tab="access" role="tabpanel" hidden>
+            <div class="setting">
+              <span>Text size</span>
+              <div class="seg" role="group" aria-label="Text size">
+                <button id="btnTextM" type="button" aria-pressed="true">A</button>
+                <button id="btnTextL" type="button" aria-pressed="false" class="seg-l">A</button>
+                <button id="btnTextXL" type="button" aria-pressed="false" class="seg-xl">A</button>
+              </div>
             </div>
-            <input id="importFile" type="file" accept="application/json,.json" hidden />
+            <div class="setting">
+              <span>Colour-blind colours</span>
+              <button id="btnCb" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
+            <div class="setting">
+              <span>Less camera shake</span>
+              <button id="btnShake" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
+            <div class="setting">
+              <span>Easy-read font</span>
+              <button id="btnEasyFont" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
+            <div class="setting">
+              <span>High-contrast HUD</span>
+              <button id="btnContrast" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
           </div>
           <p id="saveNote" class="setting-note save-note" aria-live="polite" hidden></p>
-          <p class="privacy-note">Saves stay on this device. No account, no ads, no tracking. <a href="./privacy.html" target="_blank" rel="noopener">Privacy</a></p>
-          <p class="menu-controls settings-controls">Swipe or tap to steer · hold Boost or Brake · ← → steer, ↑ ↓ boost and brake · Esc pauses</p>
+          <p class="privacy-note">Settings and saves stay on this device. No account, no ads, no tracking. <a href="./privacy.html" target="_blank" rel="noopener">Privacy</a></p>
           <button id="btnSettingsDone" class="btn" type="button">Done</button>
           <button id="btnResetAll" class="link-btn danger" type="button">Reset all progress</button>
         </div>
@@ -384,6 +487,8 @@
           <h2>Save slots</h2>
           <p class="lede">Your game saves itself at every stop. Slots keep a copy you can go back to.</p>
           <div id="slotList" class="slot-list"></div>
+          <button id="btnSlotsFile" class="link-btn" type="button">Load a save file</button>
+          <p id="slotsNote" class="hint" aria-live="polite"></p>
           <button id="btnSlotsDone" class="btn" type="button">Done</button>
         </div>
       </section>
@@ -479,8 +584,8 @@
 
       <section id="credits" class="credits" hidden>
         <div id="creditsRoll" class="credits-roll">
-          <h2>Pothole Dash</h2>
-          <p class="credits-sub">The Long Road</p>
+          <h2 class="cr-title">Bombay <span>Remains</span></h2>
+          <p class="credits-sub">Part 1 · The Long Road</p>
           <dl>
             <dt>Raj</dt><dd>the driver</dd>
             <dt>Tanvi</dt><dd>the mechanic</dd>
@@ -489,9 +594,28 @@
             <dt>Major Kavita</dt><dd>the voice on the radio</dd>
           </dl>
           <p id="creditsCrew" class="credits-crew"></p>
-          <p class="credits-sub">Made with TypeScript, Three.js and Vite</p>
-          <p class="credits-sub">Thank you for driving</p>
-          <p class="credits-end">Drive safe. Watch for potholes.</p>
+          <div class="cr-maker">
+            <p class="cr-role">Game built, story by</p>
+            <p class="cr-name">Abhishek Hegdekar</p>
+          </div>
+          <p class="credits-sub">Made with TypeScript, Three.js and Vite. Every model, sound and song is made in code for this game.</p>
+          <p class="credits-sub">Thank you for playing</p>
+          <p class="credits-end">The road goes on.</p>
+        </div>
+        <div id="creditsLinks" class="cr-links">
+          <a href="https://www.linkedin.com/in/abhishek-hegdekar/" target="_blank" rel="noopener">LinkedIn</a>
+          <a href="https://github.com/abhishekhegdekar" target="_blank" rel="noopener">GitHub</a>
+          <a id="creditsMail" href="#" rel="noopener">Email</a>
+          <button id="btnDonate" type="button" class="cr-donate">Support Part 2</button>
+        </div>
+        <div id="donate" class="donate" hidden>
+          <div class="card card-small">
+            <h2>Support Part 2</h2>
+            <p class="lede">Bombay Remains is free, with no ads. If you enjoyed Part 1 and want the story to go on, you can chip in towards the next build.</p>
+            <a id="donateLink" class="btn" href="#" target="_blank" rel="noopener" hidden>Donate</a>
+            <p id="donateSoon" class="hint">Donations open soon. Follow on GitHub or LinkedIn to hear when Part 2 is on the way.</p>
+            <button id="btnDonateClose" class="link-btn" type="button">Close</button>
+          </div>
         </div>
         <button id="btnCreditsSkip" class="cine-skip" type="button">Skip</button>
       </section>

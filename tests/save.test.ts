@@ -28,7 +28,7 @@ const sample = (): SaveData => ({
   coins: 120,
   points: 4500,
   scrap: 7,
-  settings: { vibration: false, graphics: 'low', musicVol: 0.25, sfxVol: 1, voiceVol: 0.5, ambVol: 0.3, blood: true, tilt: false, textSize: 'l', colourBlind: true, captions: true, reduceShake: true, lang: 'hi', autoLow: false, guideSeen: true, fps: 30, showFps: true, easyFont: true, contrast: true, assist: true, speedo: true },
+  settings: { vibration: false, graphics: 'low', musicVol: 0.25, sfxVol: 1, voiceVol: 0.5, ambVol: 0.3, blood: true, tilt: false, textSize: 'l', colourBlind: true, captions: true, reduceShake: true, lang: 'hi', autoLow: false, guideSeen: true, fps: 30, showFps: true, easyFont: true, contrast: true, assist: true, speedo: true, res: 75, sens: 1.3 },
   ownedMaps: ['mumbai', 'bangalore'],
   selectedMap: 'bangalore',
   bestByMap: { mumbai: 990, bangalore: 40 },
@@ -119,5 +119,22 @@ describe('Blood setting', () => {
   it('is off unless the player turns it on', () => {
     expect(parseSave(JSON.stringify({ v: 6 })).settings.blood).toBe(false);
     expect(parseSave(JSON.stringify({ v: 6, settings: { blood: true } })).settings.blood).toBe(true);
+  });
+});
+
+describe('display and control settings', () => {
+  it('keeps a fixed resolution and clamps sensitivity', () => {
+    const d = defaultSave();
+    const raw = { ...d, settings: { ...d.settings, res: 50, sens: 9 } };
+    const s = parseSave(JSON.stringify(raw)).settings;
+    expect(s.res).toBe(50);
+    expect(s.sens).toBe(1.5);
+  });
+  it('falls back to Auto and 1 for anything unknown', () => {
+    const d = defaultSave();
+    const raw = { ...d, settings: { ...d.settings, res: 33, sens: 'fast' } };
+    const s = parseSave(JSON.stringify(raw)).settings;
+    expect(s.res).toBe('auto');
+    expect(s.sens).toBe(1);
   });
 });

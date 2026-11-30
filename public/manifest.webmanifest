@@ -1,13 +1,13 @@
 {
-  "name": "Pothole Dash",
-  "short_name": "Pothole Dash",
-  "description": "Dodge potholes across Mumbai, Bangalore, New York and London, then drive Raj's family 500 km to safety in Story Mode.",
+  "name": "Bombay Remains",
+  "short_name": "Bombay Remains",
+  "description": "Get Raj's family out of a fallen Mumbai and 300 km to safety, or drive Free Run for coins. Part 1 of a survival story.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "any",
-  "background_color": "#15161a",
-  "theme_color": "#15161a",
+  "background_color": "#0c0e12",
+  "theme_color": "#0c0e12",
   "icons": [
     {
       "src": "icons/icon-192.png",
