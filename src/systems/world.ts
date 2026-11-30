@@ -246,7 +246,7 @@ export class World {
 
   private speedMul = 1;
   /** Set by the player: -1 brake, 0 cruise, +1 accelerate. */
-  throttle: -1 | 0 | 1 = 0;
+  throttle = 0;
   /** Current throttle multiplier, easing toward the target. */
   throttleMul = 1;
   private boostAcc = 0;
@@ -585,7 +585,9 @@ export class World {
     if (this.rushT > 0) this.rushT -= dt;
     if (this.speedMul < 1) this.speedMul = Math.min(1, this.speedMul + ((1 - B.hitSlowdown) * dt) / B.hitRecoverTime);
     const base = speedAt(this.t) * this.vehicle.speedMul;
-    const want = this.throttle > 0 ? B.boostMul : this.throttle < 0 ? B.brakeMul * (this.rules.brake ?? 1) : 1;
+    // Analog: a half-pressed trigger gives half the boost or half the braking.
+    const th = Math.max(-1, Math.min(1, this.throttle));
+    const want = th > 0 ? 1 + (B.boostMul - 1) * th : th < 0 ? 1 + (B.brakeMul * (this.rules.brake ?? 1) - 1) * -th : 1;
     const dm = B.throttleRate * dt;
     this.throttleMul += Math.max(-dm * 1.6, Math.min(dm, want - this.throttleMul));
     for (const k of ['magnet', 'double', 'nitro'] as const) if (this.powerT[k] > 0) this.powerT[k] = Math.max(0, this.powerT[k] - dt);
