@@ -3,6 +3,8 @@ import { warmScene } from './warm';
 import { GeoBuilder } from './geo';
 import { car, playerVehicleGeo } from './props';
 import { addSurfaces, Surf } from './surfaces';
+import { abandonedCar } from './outbreak';
+import { Rng } from '../core/rng';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, type Look } from './rig';
 import type { SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import type { Mood, Shot } from '../systems/staging';
@@ -42,9 +44,12 @@ const LIGHT: Record<TimeOfDay, { sky: string; hemiSky: string; hemiGround: strin
   dusk: { sky: '#6a4660', hemiSky: '#f0b0a0', hemiGround: '#3a2a30', hemi: 1.2, sun: '#ff8a5a', sunI: 1.2, fog: [25, 100] },
 };
 
-/** The SUV is parked behind the group, nose to -z; people stand in front of its tail. */
-const SUV_X = -2.5;
-const SUV_Z = -3.2;
+/**
+ * The SUV is pulled over on the road behind and to the left of the group, side-on, so it sets the
+ * scene in the wide shot and stays out of the people's shots.
+ */
+const SUV_X = -10.5;
+const SUV_Z = -5.2;
 /** Where each person stands. */
 const MARK: Record<string, [number, number]> = {
   raj: [1.9, 0.9],
@@ -73,7 +78,11 @@ export class StoryStage {
   /** Fire barrels: a flickering light each. */
   private fires: THREE.PointLight[] = [];
   private readonly mouthMat = new THREE.MeshBasicMaterial({ color: '#3a1e18' });
+  private readonly glowLed = new THREE.MeshBasicMaterial({ color: '#ff5a3a' });
   private actors: Actor[] = [];
+  /** Raj's handheld radio: up at his face while Major Kavita (or an alert) is talking. */
+  private radio: THREE.Mesh | null = null;
+  private radioUp = false;
   private dog: Dog | null = null;
   private dogBark = 0;
   private lamps: THREE.PointLight[] = [];
@@ -142,7 +151,7 @@ export class StoryStage {
     // The SUV, parked with its headlights on after dark.
     const suv = new THREE.Group();
     suv.add(new THREE.Mesh(playerVehicleGeo('rig', cast.paint), this.mat));
-    suv.rotation.y = 0.25;
+    suv.rotation.y = Math.PI / 2 + 0.12;
     suv.position.set(SUV_X, 0, SUV_Z);
     this.scene.add(suv);
     if (dark) {
@@ -165,6 +174,20 @@ export class StoryStage {
       this.actors.push({ who, fig, mouth, x: mark[0], z: mark[1], face: 0, phase: Math.random() * 6 });
     };
     add('raj', LOOKS.raj, MARK.raj!);
+    {
+      const rb = new GeoBuilder();
+      rb.box(0.09, 0.2, 0.05, 0, 0, 0, '#22252a');
+      rb.box(0.07, 0.06, 0.005, 0, 0.04, 0.027, '#5a6a5a');
+      rb.box(0.018, 0.13, 0.018, 0.028, 0.16, 0, '#16181c');
+      const radio = new THREE.Mesh(rb.build(), this.mat);
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.006), this.glowLed);
+      led.position.set(-0.025, 0.085, 0.027);
+      radio.add(led);
+      radio.position.set(0, -0.28, 0.06);
+      radio.visible = false;
+      this.actors[0]!.fig.foreR.add(radio);
+      this.radio = radio;
+    }
     add('tanvi', LOOKS.tanvi, MARK.tanvi!);
     add('lara', LOOKS.lara, MARK.lara!);
     if (cast.survivor) add('survivor', lookFor(cast.survivor), MARK.survivor!);
@@ -350,8 +373,61 @@ export class StoryStage {
       tree(-10, -10);
       tree(10, -10);
     }
+    if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && bg !== 'garage') this.dressRoadside(b, glow, bg, dark);
     this.add(b);
     this.add(glow, true);
+  }
+
+  /**
+   * What every roadside stop has, so no set is a bare plain: electricity poles and their wires
+   * along the far side, cars left on the road, a shuttered roadside stall, a hoarding, scrub and
+   * rubbish. Kept behind the road and off to the sides, so it fills the backgrounds of the
+   * close shots without crowding the people.
+   */
+  private dressRoadside(b: GeoBuilder, glow: GeoBuilder, bg: SceneBg, dark: boolean): void {
+    const rng = new Rng(bg.length * 131 + 7);
+    // Poles every 14 m on the far verge, wires between them.
+    for (let x = -42; x <= 42; x += 14) {
+      b.box(0.22, 8, 0.22, x, 4, -9.5, '#6f6a62');
+      b.box(1.6, 0.14, 0.14, x, 7.6, -9.5, '#5a5650');
+      for (const dz of [-0.6, 0, 0.6]) {
+        for (let i = 0; i < 6; i++) {
+          const t0 = i / 6;
+          const t1 = (i + 1) / 6;
+          const ya = 7.6 - 0.9 * 4 * t0 * (1 - t0);
+          const yb = 7.6 - 0.9 * 4 * t1 * (1 - t1);
+          const len = Math.hypot(14 / 6, yb - ya);
+          b.box(len, 0.03, 0.03, x + 14 * (t0 + t1) / 2, (ya + yb) / 2, -9.5 + dz * 0.3, '#1c1c1f', 0, 0, Math.atan2(yb - ya, 14 / 6));
+        }
+      }
+    }
+    // Cars left on the road where they stopped, doors open.
+    for (const [x, z, side] of [[14, -2.6, 1], [-22, -5.2, -1], [26, -5.6, 1]] as Array<[number, number, number]>) abandonedCar(b, glow, rng, x, z, side, dark);
+    // A shuttered stall on the far verge: tin roof, rolling shutter, a bench, crates.
+    const sx = 9;
+    const sz = -13;
+    b.box(5, 2.8, 3, sx, 1.4, sz, '#b8a88a');
+    b.box(5.6, 0.12, 3.8, sx, 2.9, sz + 0.3, '#7a8088', 0.12);
+    b.box(4.2, 2.2, 0.06, sx, 1.15, sz + 1.53, '#8a8f96');
+    for (let i = 0; i < 10; i++) b.box(4.2, 0.03, 0.07, sx, 0.2 + i * 0.21, sz + 1.56, '#6f747a');
+    b.box(2, 0.08, 0.5, sx - 3.6, 0.45, sz + 1.2, '#6a4a2a');
+    for (let i = 0; i < 3; i++) b.box(0.6, 0.4, 0.5, sx + 3.2 + (i % 2) * 0.3, 0.2 + Math.floor(i / 2) * 0.4, sz + 1.4, '#9a6a3a');
+    // A weathered hoarding: the poster peeled half away.
+    const hx = -13;
+    b.box(0.2, 5, 0.2, hx - 2.6, 2.5, -14, '#5a5e66');
+    b.box(0.2, 5, 0.2, hx + 2.6, 2.5, -14, '#5a5e66');
+    b.box(6.2, 3, 0.15, hx, 5.2, -14, '#d8d0bc');
+    b.box(3.4, 2.6, 0.02, hx - 1.2, 5.2, -13.9, '#3a6a9a');
+    b.box(1.6, 1.2, 0.02, hx + 1.8, 4.4, -13.9, '#c8582a');
+    // Scrub along the verges, and rubbish blown against it.
+    for (let i = 0; i < 16; i++) {
+      const x = rng.range(-30, 30);
+      const z = rng.chance(0.5) ? rng.range(-12, -8.5) : rng.range(6, 12);
+      if (Math.abs(x - 1.5) < 6 && z > 0) continue;
+      b.blob(rng.range(0.4, 0.9), x, 0.2, z, rng.chance(0.5) ? '#5a6a3a' : '#6a6a3e', 0.6);
+    }
+    for (let i = 0; i < 10; i++) b.box(rng.range(0.2, 0.5), 0.02, rng.range(0.2, 0.4), rng.range(-20, 20), 0.03, rng.range(-8.5, -0.6), ['#e8e4da', '#3a6aa8', '#c8281f'][i % 3]!, 0, rng.range(0, 3), 0);
+    if (dark) glow.box(0.3, 0.12, 0.3, sx - 1.8, 2.6, sz + 1.6, '#ffb36b');
   }
 
   /**
@@ -442,11 +518,19 @@ export class StoryStage {
     const wideBack = this.portrait ? 1.35 : 1;
     // The dialogue box covers the lower third, so faces sit high in the frame: aim a little below them.
     const low = (v: THREE.Vector3, d: number): THREE.Vector3 => v.clone().setY(v.y - d);
-    if (shot === 'radio' || (!sp && who !== 'sheru' && shot !== 'wide')) {
-      // Held on the SUV: the dashboard radio is talking.
-      this.lookAt.set(SUV_X + 0.2, 0.8, SUV_Z - 0.6);
-      this.camFrom.set(SUV_X + 2.8, 1.8, SUV_Z - 3.8);
-      this.camTo.set(SUV_X + 2.4, 1.7, SUV_Z - 3.2);
+    this.radioUp = shot === 'radio' || who === 'kavita' || who === 'alert';
+    if (this.radio) this.radio.visible = this.radioUp;
+    if (this.radioUp || (!sp && who !== 'sheru' && shot !== 'wide')) {
+      // The radio is talking: Raj holds it up and the family crowd in to listen. The camera is on
+      // their faces, not on the car.
+      const raj = this.actor('raj')!;
+      const rh = head(raj);
+      const tv = this.actor('tanvi');
+      const mid = tv ? rh.clone().lerp(head(tv), 0.4) : rh;
+      const front = new THREE.Vector3(c.x + 2.5, 0, c.z + 8).sub(mid).setY(0).normalize();
+      this.lookAt.copy(low(mid, 0.3));
+      this.camFrom.copy(mid).addScaledVector(front, 3.6 * wideBack).setY(mid.y + 0.2);
+      this.camTo.copy(mid).addScaledVector(front, 3.0 * wideBack).setY(mid.y + 0.1);
     } else if (shot === 'wide' || !sp || !other) {
       this.lookAt.copy(groupHead).add(new THREE.Vector3(-0.6, -0.9, -0.8));
       this.camFrom.set(c.x + 3.5 * wideBack, 3.0, c.z + 9.5 * wideBack);
@@ -507,7 +591,8 @@ export class StoryStage {
       if (along > 0 && along < len - 0.3 && off < 0.6) a.fig.root.visible = false;
     }
     // Everyone turns to the speaker.
-    const target = sp ? new THREE.Vector3(sp.x, 0, sp.z) : who === 'sheru' && this.dog ? this.dog.root.position.clone() : who === 'kavita' || who === 'alert' ? new THREE.Vector3(SUV_X, 0, SUV_Z) : null;
+    const rajA = this.actor('raj');
+    const target = sp ? new THREE.Vector3(sp.x, 0, sp.z) : who === 'sheru' && this.dog ? this.dog.root.position.clone() : this.radioUp && rajA ? new THREE.Vector3(rajA.x, 0, rajA.z) : null;
     for (const a of this.actors) {
       if (target && a !== sp) a.face = Math.atan2(target.x - a.x, target.z - a.z);
       else if (a === sp) {
@@ -563,6 +648,14 @@ export class StoryStage {
       } else {
         a.mouth.scale.y = 0.2;
       }
+      // Raj holds the radio up by his face, leaning in to hear it.
+      if (this.radioUp && a.who === 'raj') {
+        const g = Math.min(1, this.lineT * 2.5);
+        f.armR.rotation.x = -0.85 * g;
+        f.armR.rotation.z = 0.3 * g;
+        f.foreR.rotation.x = -1.75 * g;
+        f.head.rotation.z = 0.12 * g;
+      }
     }
     if (this.dog) {
       this.dogBark = Math.max(0, this.dogBark - dt);
@@ -611,6 +704,8 @@ export class StoryStage {
     });
     this.motes = null;
     this.moteBase = null;
+    this.radio = null;
+    this.radioUp = false;
     this.fires = [];
     this.actors = [];
     this.dog = null;
