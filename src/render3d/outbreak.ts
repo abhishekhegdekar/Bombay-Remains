@@ -18,7 +18,7 @@ function pick<T>(rng: Rng, arr: T[]): T {
 }
 
 /** A small car with a door hanging open and its hazards blinking (a glow block). */
-function abandonedCar(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number, side: number, night: boolean): void {
+export function abandonedCar(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number, side: number, night: boolean): void {
   const paint = pick(rng, CAR_PAINT);
   const yaw = rng.range(-0.35, 0.35);
   b.box(1.7, 0.6, 3.8, x, 0.55, z, paint, 0, yaw, 0);
@@ -44,7 +44,7 @@ export function flames(glow: GeoBuilder, x: number, y: number, z: number, s = 1)
   for (const [dx, dz, r, h, col] of tongues) glow.cylinder(r * s, h * s, x + dx * s, y + (h * s) / 2, z + dz * s, col, 5, 0.01);
 }
 
-function barrelFire(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, pools: number[]): void {
+export function barrelFire(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, pools: number[]): void {
   b.cylinder(0.32, 0.85, x, 0.43, z, '#3d4a3a', 9);
   b.cylinder(0.33, 0.05, x, 0.86, z, '#2a3028', 9);
   flames(glow, x, 0.86, z);
@@ -52,7 +52,7 @@ function barrelFire(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, pools
 }
 
 /** Wooden police barricade, striped, with a red and blue light on top. */
-function barricade(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, night: boolean): void {
+export function barricade(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, night: boolean): void {
   for (const dz of [-0.9, 0.9]) b.box(0.08, 1.0, 0.08, x, 0.5, z + dz, '#5a4a38');
   for (let i = 0; i < 5; i++) b.box(0.1, 0.3, 0.4, x, 0.85, z - 0.8 + i * 0.4, i % 2 ? '#f2efe6' : '#c8281f');
   const L = night ? glow : b;
@@ -61,7 +61,7 @@ function barricade(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, night:
 }
 
 /** Belongings dropped by people who left on foot: bags, a bedroll, clothes, paper. */
-function droppedThings(b: GeoBuilder, rng: Rng, x0: number, x1: number): void {
+export function droppedThings(b: GeoBuilder, rng: Rng, x0: number, x1: number): void {
   const n = rng.int(3, 8);
   for (let i = 0; i < n; i++) {
     const x = rng.range(x0, x1);
@@ -75,7 +75,7 @@ function droppedThings(b: GeoBuilder, rng: Rng, x0: number, x1: number): void {
 }
 
 /** Wires sagging across the street between two poles. */
-function saggingWires(b: GeoBuilder, x: number, z: number): void {
+export function saggingWires(b: GeoBuilder, x: number, z: number): void {
   for (const s of [-1, 1]) b.cylinder(0.12, 8, s * x, 4, z, '#6f6a62', 6, 0.09);
   for (const [dz, sag] of [[-0.3, 1.2], [0, 1.6], [0.35, 0.9]] as Array<[number, number]>) {
     const n = 8;
@@ -92,7 +92,7 @@ function saggingWires(b: GeoBuilder, x: number, z: number): void {
   }
 }
 
-function brokenTruck(b: GeoBuilder, x: number, z: number, side: number): void {
+export function brokenTruck(b: GeoBuilder, x: number, z: number, side: number): void {
   const tilt = side * 0.08;
   b.box(2.2, 1.9, 1.8, x, 1.35, z - 2.8, '#d8822a', 0, 0, tilt);
   b.box(2.0, 0.6, 0.06, x, 1.8, z - 3.71, '#2a3e52', 0, 0, tilt);

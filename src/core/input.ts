@@ -34,6 +34,8 @@ export class Input {
   private brakeKey = false;
   private gasPedal = false;
   private brakePedal = false;
+  /** Steering sensitivity from Settings (0.5 to 1.5): a shorter swipe or a smaller lean steers when it is higher. */
+  sensitivity = 1;
   private tiltOff: (() => void) | null = null;
   private tiltArmed = true;
   /** Controller triggers, set each frame by the gamepad poll. */
@@ -98,10 +100,10 @@ export class Input {
 
   /** One lane per lean: steer once past the threshold, then wait for the phone to come back level. */
   onTilt(deg: number): void {
-    if (this.tiltArmed && Math.abs(deg) > TILT_ON) {
+    if (this.tiltArmed && Math.abs(deg) > TILT_ON / this.sensitivity) {
       this.push(deg < 0 ? Action.Left : Action.Right);
       this.tiltArmed = false;
-    } else if (!this.tiltArmed && Math.abs(deg) < TILT_OFF) {
+    } else if (!this.tiltArmed && Math.abs(deg) < TILT_OFF / this.sensitivity) {
       this.tiltArmed = true;
     }
   }
@@ -218,7 +220,7 @@ export class Input {
     if (e.pointerId !== this.pointerId || this.swiped) return;
     const dx = e.clientX - this.downX;
     const dy = e.clientY - this.downY;
-    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
+    if (Math.abs(dx) > SWIPE_PX / this.sensitivity && Math.abs(dx) > Math.abs(dy)) {
       this.push(dx < 0 ? Action.Left : Action.Right);
       this.swiped = true;
     }

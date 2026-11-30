@@ -46,7 +46,13 @@ export interface Settings {
   assist: boolean;
   /** Show a speedometer while driving. */
   speedo: boolean;
+  /** Rendering resolution: 'auto' adapts to keep frames smooth, a number fixes it (percent). */
+  res: ResSetting;
+  /** Steering and stick sensitivity, 0.5 to 1.5. */
+  sens: number;
 }
+
+export type ResSetting = 'auto' | 100 | 75 | 50;
 
 export type TextSize = 'm' | 'l' | 'xl';
 export type Lang = 'en' | 'hi';
@@ -175,7 +181,7 @@ export function defaultSave(): SaveData {
     settings: {
       vibration: true, graphics: 'high', musicVol: 0.7, sfxVol: 0.9, voiceVol: 0.8, ambVol: 0.8, blood: false, tilt: false,
       textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false, fps: 60, showFps: false,
-      easyFont: false, contrast: false, assist: false, speedo: false,
+      easyFont: false, contrast: false, assist: false, speedo: false, res: 'auto', sens: 1,
     },
     ownedMaps: ['mumbai'],
     selectedMap: 'mumbai',
@@ -329,6 +335,8 @@ export function parseSave(raw: string | null): SaveData {
       contrast: s.contrast === true,
       assist: s.assist === true,
       speedo: s.speedo === true,
+      res: s.res === 100 || s.res === 75 || s.res === 50 ? s.res : 'auto',
+      sens: typeof s.sens === 'number' && Number.isFinite(s.sens) ? Math.max(0.5, Math.min(1.5, s.sens)) : 1,
     },
     ownedMaps,
     selectedMap: typeof d.selectedMap === 'string' && ownedMaps.includes(d.selectedMap) ? d.selectedMap : def.selectedMap,

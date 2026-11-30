@@ -6,6 +6,8 @@
 export class FootControls {
   private readonly keys = new Set<string>();
   private stickId = -1;
+  /** Stick sensitivity from Settings (0.5 to 1.5): higher reaches full speed with a shorter drag. */
+  sensitivity = 1;
   private ox = 0;
   private oy = 0;
   private sx = 0;
@@ -57,7 +59,7 @@ export class FootControls {
     });
     pad.addEventListener('pointermove', (e) => {
       if (e.pointerId !== this.stickId) return;
-      const max = 46;
+      const max = 46 / this.sensitivity;
       let dx = e.clientX - this.ox;
       let dy = e.clientY - this.oy;
       const d = Math.hypot(dx, dy);
