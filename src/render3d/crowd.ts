@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Figure } from './rig';
+import { frozenFace, type Figure } from './rig';
 
 /**
  * Street crowds that move without costing a draw call each: people and footpath zombies are baked
@@ -81,7 +81,9 @@ export class CrowdBuilder {
         a = hit[2] ? pivot(hit[2]) : b.clone();
         break;
       }
-      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      const src = m === f.face ? frozenFace(m) : m.geometry;
+      const g = src.index ? src.toNonIndexed() : src.clone();
+      if (src !== m.geometry) src.dispose();
       g.applyMatrix4(m.matrixWorld);
       for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
       if (!g.getAttribute('color')) {

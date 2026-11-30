@@ -41,6 +41,8 @@ interface Walker {
   vz: number;
   phase: number;
   delay: number;
+  /** Holding hands: -1 the left hand out, 1 the right, 2 both (Lara between her parents). */
+  hold?: number;
 }
 
 const ROAD_W = 9;
@@ -210,10 +212,8 @@ export class Cinematic {
     const X2 = SET_X[2]!;
     const crowd = [LOOKS.auntie, LOOKS.student, LOOKS.guard, LOOKS.rider, LOOKS.auntie, LOOKS.student];
     crowd.forEach((look, i) => human(look, X2 - 1 + i * 1.6 + Math.sin(i) * 0.6, -15 - (i % 3) * 1.4, -0.05, -0.18, 18 - 0.01));
-    const meera = new Figure({
-      skin: '#b98260', hair: '#1a1210', hairStyle: 'bun', top: '#f4f2ee', top2: '#5a8aa8', topStyle: 'office',
-      legs: '#3a4a6a', shoes: '#2a2420', height: 0.95, build: 0.9, extras: ['glasses', 'badge'], longSleeves: true,
-    }, this.mat, this.glowMat);
+    const meera = new Figure({ ...(LOOKS.meera as Look), wear: 0.3 }, this.mat, this.glowMat);
+    meera.setExpression('tense', true);
     meera.root.position.set(X2 - 2.2, 0.12, -21.5);
     meera.root.rotation.y = 0.35;
     meera.pose({ phase: 0, stride: 0, time: 0 });
@@ -912,13 +912,21 @@ export class Cinematic {
       const looks: Look[] = [LOOKS.raj, LOOKS.tanvi, LOOKS.lara];
       const n = opts.everyone ? Math.max(0, opts.crew) : 0;
       for (let i = 0; i < n; i++) looks.push(LOOKS[SURVIVOR_LOOKS[i % SURVIVOR_LOOKS.length]!]);
+      // The family walk in together, in step, Lara between her parents holding both their hands.
+      const famX = [-0.75, 0.75, 0];
+      const famHold = [-1, 1, 2];
       looks.forEach((look, i) => {
         // They walk in after six chapters on the road.
-        const fig = new Figure({ ...look, rightArm: true, wear: i < 3 ? 1 : 0.6 }, this.mat);
-        fig.root.position.set(-1.5 + (i % 3) * 1.2, 0, gz + 9 + Math.floor(i / 3) * 1.5);
+        const fam = i < 3;
+        const fig = new Figure({ ...look, rightArm: true, wear: fam ? 1 : 0.6 }, this.mat);
+        fig.setExpression(fam ? 'warm' : 'neutral');
+        fig.root.position.set(fam ? famX[i]! : -1.5 + (i % 3) * 1.2, 0, gz + 9 + (fam ? 0 : 1.5 + Math.floor((i - 3) / 3) * 1.5));
         fig.root.visible = false;
         this.scene.add(fig.root);
-        this.walkers.push({ fig, dog: null, x: fig.root.position.x, z: fig.root.position.z, vx: 0, vz: -1.4, phase: i, delay: 12.5 + i * 0.35 });
+        this.walkers.push({
+          fig, dog: null, x: fig.root.position.x, z: fig.root.position.z, vx: 0, vz: -1.4,
+          phase: fam ? 0 : i, delay: fam ? 12.5 : 13.4 + (i - 3) * 0.35, hold: fam ? famHold[i] : undefined,
+        });
       });
       const dog = new Dog(this.mat);
       dog.root.visible = false;
@@ -953,6 +961,13 @@ export class Cinematic {
         w.fig.root.rotation.y = Math.atan2(w.vx, w.vz);
         if (w.kind) zombiePose(w.fig, w.kind, w.phase, t, { lunge: 0, stagger: 0, windup: 1 });
         else w.fig.pose({ phase: w.phase, stride: 1, time: t });
+        if (w.hold) {
+          // Arms held out to the side, swinging only a little, hand in hand.
+          const out = w.hold === 2 ? 0.55 : 0.32;
+          const swing = Math.sin(w.phase) * 0.12;
+          if (w.hold === -1 || w.hold === 2) w.fig.armL.rotation.set(-0.15 + swing, 0, -out);
+          if (w.hold === 1 || w.hold === 2) w.fig.armR.rotation.set(-0.15 - swing, 0, out);
+        }
       }
       if (w.dog) {
         w.dog.root.position.set(w.x, 0, w.z);
@@ -1061,6 +1076,7 @@ export class Cinematic {
     const fam: Look[] = [{ ...(LOOKS.raj as Look), rightArm: true }, LOOKS.tanvi as Look, LOOKS.lara as Look];
     fam.forEach((l, i) => {
       const fig = new Figure(l, this.mat, this.glowMat);
+      fig.setExpression(i === 2 ? 'afraid' : 'tense');
       fig.root.position.set(-2.1 + (i - 1) * 0.9, 0.6 + 3 * 3.1 + 0.3, -16.2 + 0.4);
       this.scene.add(fig.root);
       this.family.push(fig);
