@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
 
@@ -230,6 +231,63 @@ export class Figure {
     } finally {
       GeoBuilder.lowDetail = wasLow;
     }
+    if (!low) this.skin(mat);
+  }
+
+  /** The whole body as one skinned mesh (null for low-detail figures, which get baked). */
+  body: THREE.SkinnedMesh | null = null;
+
+  /**
+   * Folds every body part into one skinned mesh whose bones are the joint groups, so a person is
+   * one draw call (and one shadow draw) instead of a dozen, and still bends at every joint. The
+   * face (it has morph targets), the eyelids (shown for a blink) and glowing parts stay separate.
+   */
+  private skin(mat: THREE.Material): void {
+    const parts = this.meshes.filter((m) => m.material === mat && m !== this.face && m !== this.lids && m.parent);
+    if (parts.length < 2) return;
+    this.root.updateMatrixWorld(true);
+    const bones: THREE.Object3D[] = [];
+    const geos: THREE.BufferGeometry[] = [];
+    for (const m of parts) {
+      const bone = m.parent!;
+      let bi = bones.indexOf(bone);
+      if (bi < 0) bi = bones.push(bone) - 1;
+      const g = m.geometry.clone();
+      g.morphAttributes = {};
+      g.applyMatrix4(m.matrixWorld);
+      const n = g.getAttribute('position').count;
+      const idx = new Uint16Array(n * 4);
+      const wt = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) {
+        idx[i * 4] = bi;
+        wt[i * 4] = 1;
+      }
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wt, 4));
+      geos.push(g);
+    }
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!merged) return;
+    const body = new THREE.SkinnedMesh(merged, mat);
+    body.castShadow = true;
+    // The joints move every frame; the bounds come from the rest pose, padded for a swing.
+    merged.computeBoundingSphere();
+    if (merged.boundingSphere) merged.boundingSphere.radius += 0.6;
+    // Bones are the existing joint groups: anything that animates them moves the skin.
+    const skeleton = new THREE.Skeleton(bones as THREE.Bone[]);
+    // The skeleton holds a small bone texture on the GPU: free it with the body, whoever disposes it.
+    merged.addEventListener('dispose', () => skeleton.dispose());
+    this.root.add(body);
+    body.bind(skeleton, new THREE.Matrix4());
+    for (const m of parts) {
+      m.parent!.remove(m);
+      m.geometry.dispose();
+    }
+    const keep = this.meshes.filter((m) => !parts.includes(m));
+    this.meshes.length = 0;
+    this.meshes.push(...keep, body);
+    this.body = body;
   }
 
   /** Sets the face this figure pulls; it eases into it over a few frames unless `now`. */
@@ -1208,6 +1266,33 @@ export function frozenFace(m: THREE.Mesh): THREE.BufferGeometry {
   return g;
 }
 
+/** A plain copy of a skinned body (one bone per vertex) as it is posed right now. */
+function posedBody(body: THREE.SkinnedMesh): THREE.BufferGeometry {
+  const src = body.geometry;
+  const g = src.clone();
+  g.deleteAttribute('skinIndex');
+  g.deleteAttribute('skinWeight');
+  body.skeleton.update();
+  const mats = body.skeleton.bones.map((bone, i) =>
+    new THREE.Matrix4().multiplyMatrices(body.bindMatrixInverse, bone.matrixWorld).multiply(body.skeleton.boneInverses[i]!).multiply(body.bindMatrix),
+  );
+  const nmats = mats.map((m) => new THREE.Matrix3().getNormalMatrix(m));
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const nor = g.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  const idx = src.getAttribute('skinIndex');
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const bi = idx.getX(i);
+    v.fromBufferAttribute(pos, i).applyMatrix4(mats[bi]!);
+    pos.setXYZ(i, v.x, v.y, v.z);
+    if (nor) {
+      v.fromBufferAttribute(nor, i).applyMatrix3(nmats[bi]!).normalize();
+      nor.setXYZ(i, v.x, v.y, v.z);
+    }
+  }
+  return g;
+}
+
 export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: number): void {
   const holder = new THREE.Group();
   holder.position.set(x, 0, z);
@@ -1217,7 +1302,12 @@ export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: n
   f.root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || !m.visible) return;
-    if (m === f.face) {
+    if (m === f.body) {
+      // The skin is stored in its rest pose: bake each part where its joint has it now.
+      const g = posedBody(f.body);
+      b.addBuilt(g, m.matrixWorld);
+      g.dispose();
+    } else if (m === f.face) {
       // Freeze the face as it is now: a plain copy with the shapes applied.
       const g = frozenFace(m);
       b.addBuilt(g, m.matrixWorld);
@@ -1228,3 +1318,4 @@ export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: n
   });
   f.dispose();
 }
+

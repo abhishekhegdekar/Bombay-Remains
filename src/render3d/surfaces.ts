@@ -104,14 +104,14 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
       '#include <project_vertex>',
       `#include <project_vertex>
       ${objectSpace
-        ? `vSurfPos = transformed;
-      vSurfN = normalize(objectNormal);`
+        ? `vSurfPos = position;
+      vSurfN = normalize(normal);`
         : `vSurfPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
       vSurfN = normalize(mat3(modelMatrix) * objectNormal);`}
       vSurf = surf;`,
     );
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${GLSL}\nuniform float uSurfStrength;\nvec3 surfW; vec3 surfDet;${objectSpace ? '\nuniform mat3 normalMatrix;' : ''}`)
+    .replace('#include <common>', `#include <common>\n${GLSL}\nuniform float uSurfStrength;\nvec3 surfW; vec3 surfDet; vec3 surfN0;${objectSpace ? '\nuniform mat3 normalMatrix;' : ''}`)
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
@@ -121,6 +121,7 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
         float layer = float(li);
         float tile = uSurfTile[li];
         vec3 nW = normalize(vSurfN);
+        surfN0 = nW;
         surfW = pow(abs(nW), vec3(4.0));
         surfW /= (surfW.x + surfW.y + surfW.z);
         vec3 p = vSurfPos * tile;
@@ -144,7 +145,11 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
     .replace(
       '#include <normal_fragment_maps>',
       `#include <normal_fragment_maps>
-      if (uSurfOn > 0.0) normal = normalize(${objectSpace ? 'normalMatrix * surfDet' : '(viewMatrix * vec4(surfDet, 0.0)).xyz'});`,
+      if (uSurfOn > 0.0) normal = normalize(${objectSpace
+        // Object space: the texture is pinned to the rest pose (so it doesn't swim on a bending
+        // limb); its bump is added to the posed normal so the light still follows the joints.
+        ? 'normal + normalMatrix * (surfDet - surfN0)'
+        : '(viewMatrix * vec4(surfDet, 0.0)).xyz'});`,
     );
 }
 
