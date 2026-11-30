@@ -12,7 +12,7 @@ import {
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
 import { boardQuests, campTrust, nightReady, questOpen, type Quest } from './data/quests';
 import { routeMapSvg } from './ui/routeMap';
-import { defaultSave, newCampaign, type CampaignSave, type ResSetting } from './storage/save';
+import { defaultSave, newCampaign, type CampaignSave, type GraphicsQuality, type ResSetting } from './storage/save';
 import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
 import { FootWorld, MALL_TEST, type FootLevel } from './systems/foot';
 import { FootControls } from './core/footControls';
@@ -114,6 +114,7 @@ function boot(): void {
     btnTilt: el('btnTilt'),
     tiltNote: el('tiltNote'),
     btnGfxHigh: el('btnGfxHigh'),
+    btnGfxMed: el('btnGfxMed'),
     btnGfxLow: el('btnGfxLow'),
     btnQuit: el('btnQuit'),
     btnMenu: el('btnMenu'),
@@ -370,6 +371,7 @@ function boot(): void {
     toggle(ui.btnBlood, save.settings.blood);
     toggle(ui.btnTilt, save.settings.tilt);
     ui.btnGfxHigh.setAttribute('aria-pressed', String(save.settings.graphics === 'high'));
+    ui.btnGfxMed.setAttribute('aria-pressed', String(save.settings.graphics === 'medium'));
     ui.btnGfxLow.setAttribute('aria-pressed', String(save.settings.graphics === 'low'));
     const st = save.settings;
     el('btnFps60').setAttribute('aria-pressed', String(st.fps === 60));
@@ -1070,7 +1072,7 @@ function boot(): void {
   const playScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
     const flags = save.campaign.flags;
     const c = camp();
-    staged = !!stage && save.settings.graphics === 'high' && c !== null && scene.bg !== 'building';
+    staged = !!stage && save.settings.graphics !== 'low' && c !== null && scene.bg !== 'building';
     sc.root.classList.toggle('is-staged', staged);
     sc.bg.className = `scene-bg live-${scene.bg}`;
     sceneBgNow = scene.bg;
@@ -1705,7 +1707,7 @@ function boot(): void {
       : 'Do the jobs marked Needed to reach the final night.';
     store.save(save);
     // Behind the board, the camp at night: the staged set, held on its wide shot.
-    if (stage && save.settings.graphics === 'high' && !boardStaged) {
+    if (stage && save.settings.graphics !== 'low' && !boardStaged) {
       stage.resize(app.clientWidth, app.clientHeight);
       stage.build('camp', 'night', { dog: true, survivor: null, crew: cp.helpers, paint: paintColour(save.paint) });
       stage.speak('narrator', 'calm', 'wide');
@@ -2475,7 +2477,7 @@ function boot(): void {
     renderSettings();
     if (save.settings.vibration) vibrate(30);
   });
-  const setGfx = (q: 'high' | 'low'): void => {
+  const setGfx = (q: GraphicsQuality): void => {
     save.settings.graphics = q;
     store.save(save);
     dynRes.reset();
@@ -2600,6 +2602,7 @@ function boot(): void {
       window.setTimeout(() => window.location.reload(), 700);
     });
   });
+  ui.btnGfxMed.addEventListener('click', () => setGfx('medium'));
   ui.btnGfxLow.addEventListener('click', () => setGfx('low'));
   // Tanvi's workshop: SUV upgrades, paint and the machete.
   const shop = el('workshop');
@@ -3487,7 +3490,7 @@ function boot(): void {
   };
   /** Menu screens drawn over the rainy-street backdrop rather than the live road. */
   const menuBgScreens = [ui.menu, ui.settings, el('controls'), el('exitAsk'), el('support'), el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick];
-  const menuBgOn = (): boolean => !!menuBg && state === 'menu' && save.settings.graphics === 'high' && menuBgScreens.some((x) => !x.hidden);
+  const menuBgOn = (): boolean => !!menuBg && state === 'menu' && save.settings.graphics !== 'low' && menuBgScreens.some((x) => !x.hidden);
   let menuBgW = 0;
   let menuBgH = 0;
   const drawMenuBg = (frameDt: number): void => {
@@ -3660,7 +3663,7 @@ function boot(): void {
   if (!save.settings.guideSeen && save.runs === 0) openGuide();
   // Performance: adaptive resolution keeps frames on target; if High graphics still cannot keep up
   // with the resolution at its floor, drop to Low once.
-  const perf = new PerfWatch();
+  let perf = new PerfWatch();
   const watchFrame = (frameDt: number): void => {
     const target = 1 / save.settings.fps;
     if (save.settings.showFps && fpsMeter.feed(frameDt)) {
@@ -3670,11 +3673,14 @@ function boot(): void {
     const scale = dynRes.feed(frameDt, target, !document.hidden);
     if (scale !== null) renderer.setRenderScale?.(scale);
     const active = state === 'play' && (mode === 'free' || mode === 'story') && !document.hidden;
-    if (save.settings.graphics !== 'high' || save.settings.autoLow || !dynRes.atFloor) return;
+    if (save.settings.graphics === 'low' || save.settings.autoLow || !dynRes.atFloor) return;
     if (perf.feed(frameDt, active, target)) {
-      save.settings.autoLow = true;
-      setGfx('low');
-      flash(t('Graphics set to Low for smoother play'), 2600);
+      // One step at a time: High drops to Medium first, and only then to Low.
+      const next = save.settings.graphics === 'high' ? 'medium' : 'low';
+      if (next === 'low') save.settings.autoLow = true;
+      else perf = new PerfWatch();
+      setGfx(next);
+      flash(next === 'low' ? t('Graphics set to Low for smoother play') : t('Graphics set to Medium for smoother play'), 2600);
     }
   };
   /** The background bed for what is on screen: rain, wind, surf or the camp. */

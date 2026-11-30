@@ -7,7 +7,8 @@ const KEY = 'pothole-dash.save';
 /** Nodes v1.4 put into the Story prologue after the first scene (kept in step with PROLOGUE_INSERTED). */
 export const PROLOGUE_SHIFT = 3;
 
-export type GraphicsQuality = 'high' | 'low';
+/** High: shadows, antialiasing, full motes. Medium: textures, leaf glow, half the motes, no shadows. Low: flat and fast. */
+export type GraphicsQuality = 'high' | 'medium' | 'low';
 
 export interface Settings {
   vibration: boolean;
@@ -318,7 +319,7 @@ export function parseSave(raw: string | null): SaveData {
     scrap: int(d.scrap),
     settings: {
       vibration: s.vibration !== false,
-      graphics: s.graphics === 'low' ? 'low' : 'high',
+      graphics: s.graphics === 'low' || s.graphics === 'medium' ? s.graphics : 'high',
       musicVol: vol(s.musicVol, 0.7),
       sfxVol: vol(s.sfxVol, 0.9),
       voiceVol: vol(s.voiceVol, 0.8),

@@ -22,6 +22,7 @@ import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
 import { FreeRunFx } from './freeRunFx';
 import { createSignAtlas, type SignAtlas } from './signs';
+import { LightMotes, MOTES_HIGH, MOTES_MEDIUM } from './motes';
 import { Ambient } from './ambient';
 import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } from './wheels';
 import { crowdClock, crowdDepthMaterial, crowdMaterial, crowdMesh } from './crowd';
@@ -154,6 +155,12 @@ export class Renderer3D implements GameRenderer {
   private readonly signMat: THREE.MeshLambertMaterial;
   /** Shared clock for the wind shader. */
   private readonly windTime = { value: 0 };
+  /** Pollen by day and fireflies by night over the verges (Medium and High). */
+  private readonly motes: LightMotes;
+  private motesWanted = 0;
+  /** Inner glow of leaves (see blockMat); set per map and graphics preset. */
+  private readonly leafGlow = { value: new THREE.Color(0, 0, 0) };
+  private leafGlowBase = new THREE.Color(0, 0, 0);
   private tailMat: THREE.MeshLambertMaterial | null = null;
   private headMat: THREE.MeshLambertMaterial | null = null;
   private night = false;
@@ -259,11 +266,13 @@ export class Renderer3D implements GameRenderer {
     // Breeze: leaves and bunting carry a 'sway' weight and move with a gentle, uneven wind.
     blockMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.windTime;
+      shader.uniforms.uLeafGlow = this.leafGlow;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float sway;\nuniform float uTime;')
+        .replace('#include <common>', '#include <common>\nattribute float sway;\nuniform float uTime;\nvarying float vSway;')
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
+          vSway = sway;
           if (sway > 0.0) {
             vec4 wp = modelMatrix * vec4(position, 1.0);
             float gust = 0.6 + 0.4 * sin(uTime * 0.35 + wp.z * 0.02);
@@ -273,6 +282,19 @@ export class Renderer3D implements GameRenderer {
             transformed.y += sway * gust * sin(ph * 1.3) * 0.04;
           }`,
         );
+      // Leaves glow softly from within: a little light of their own, strongest at the edges
+      // where light would pass through a leaf, so canopies read as luminous at dusk and night.
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vSway;\nuniform vec3 uLeafGlow;')
+        .replace(
+          '#include <opaque_fragment>',
+          `if (vSway > 0.01) {
+            float rim = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
+            float k = min(vSway, 1.0) * (0.35 + 0.9 * rim * rim);
+            outgoingLight += diffuseColor.rgb * uLeafGlow * k + uLeafGlow * 0.12 * k;
+          }
+          #include <opaque_fragment>`,
+        );
     };
     addGrime(blockMat, 0.9);
     addSurfaces(blockMat);
@@ -280,6 +302,7 @@ export class Renderer3D implements GameRenderer {
     addSurfaces(this.paintMat, -1, 0.35);
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene);
+    this.motes = new LightMotes(this.scene);
     this.signMat = new THREE.MeshLambertMaterial({ map: this.atlas.texture, side: THREE.DoubleSide });
     this.poolMat = new THREE.MeshBasicMaterial({
       map: poolTexture(), vertexColors: true, transparent: true, opacity: 0.5,
@@ -767,6 +790,10 @@ export class Renderer3D implements GameRenderer {
     this.sun.color.set(L.sun);
     this.sun.intensity = L.sunIntensity;
     this.gl.toneMappingExposure = L.exposure;
+    // Leaves: a warm sunlit glow by day, a cool luminous teal by night.
+    if (L.night) this.leafGlowBase.set('#58d8c0').multiplyScalar(0.42);
+    else this.leafGlowBase.set(L.sun).lerp(new THREE.Color('#fff0b0'), 0.5).multiplyScalar(0.16);
+    this.applyLeafGlow();
     (this.ground.material as THREE.MeshLambertMaterial).color.set(map.style.ground);
     this.glowMat.color.set(L.night ? '#ffffff' : '#c9c4b8');
     this.poolMat.opacity = L.night ? 0.38 : 0;
@@ -788,6 +815,11 @@ export class Renderer3D implements GameRenderer {
     this.rain.geometry.setDrawRange(0, this.rainCount * 2);
     for (let i = 0; i < this.rainCount; i++) this.resetDrop(i, Math.random() * 18);
     this.snow.visible = map.weather === 'snow';
+    // Motes of light: none in snow (the flakes fill that role), fewer in the city than on open road.
+    const damp = map.weather === 'rain' || map.weather === 'drizzle';
+    this.motes.setMood(L.night, damp);
+    this.motesWanted = map.weather === 'snow' ? 0 : map.style.terrain === 'city' ? 0.55 : 1;
+    this.applyMotes();
     if (this.snow.visible) for (let i = 0; i < SNOW_MAX; i++) this.resetFlake(i, Math.random() * 16);
   }
 
@@ -883,9 +915,11 @@ export class Renderer3D implements GameRenderer {
 
   setQuality(q: GraphicsQuality): void {
     this.quality = q;
-    // Surface textures only on High: they load once, after the first frame, and fade in.
-    if (q === 'high') void loadSurfaces(this.gl).then(() => setSurfacesOn(this.quality === 'high'));
-    setSurfacesOn(q === 'high');
+    this.applyLeafGlow();
+    this.applyMotes();
+    // Surface textures on Medium and High: they load once, after the first frame, and fade in.
+    if (q !== 'low') void loadSurfaces(this.gl).then(() => setSurfacesOn(this.quality !== 'low'));
+    setSurfacesOn(q !== 'low');
     const shadows = q === 'high';
     this.gl.shadowMap.enabled = shadows;
     this.sun.castShadow = shadows;
@@ -902,6 +936,15 @@ export class Renderer3D implements GameRenderer {
     this.resize(this.w, this.h, this.dpr);
   }
 
+  private applyMotes(): void {
+    const per = this.quality === 'high' ? MOTES_HIGH : this.quality === 'medium' ? MOTES_MEDIUM : 0;
+    this.motes.setCount(Math.round(per * this.motesWanted));
+  }
+
+  private applyLeafGlow(): void {
+    this.leafGlow.value.copy(this.leafGlowBase).multiplyScalar(this.quality === 'low' ? 0 : 1);
+  }
+
   /** Adaptive resolution: 1 is full, lower draws fewer pixels when frames run long. */
   private renderScale = 1;
 
@@ -912,7 +955,7 @@ export class Renderer3D implements GameRenderer {
   }
 
   private applyPixelRatio(): void {
-    const full = Math.min(this.dpr, this.quality === 'high' ? (this.coarse ? 1.75 : 2) : 1);
+    const full = Math.min(this.dpr, this.quality === 'high' ? (this.coarse ? 1.75 : 2) : this.quality === 'medium' ? (this.coarse ? 1.25 : 1.5) : 1);
     // Never below half a CSS pixel per pixel, so text-like detail (signs, HUD-adjacent art) stays readable.
     const ratio = Math.max(0.5, full * this.renderScale);
     if (Math.abs(this.gl.getPixelRatio() - ratio) > 1e-3) this.gl.setPixelRatio(ratio);
@@ -1156,6 +1199,10 @@ export class Renderer3D implements GameRenderer {
     this.placeCamera(cam, px, mode, frameDt);
     this.updateRain(frameDt, px, -cam - 10);
     this.ambient.update(frameDt, 0, -cam - 10, this.roadW / 2);
+    if (this.motes.visibleCount > 0) {
+      this.motes.points.visible = mode !== 'garage';
+      this.motes.update(this.time, -cam - 10, this.roadW / 2 + 0.6, this.gl.domElement.height, this.camera.fov, (this.scene.fog as THREE.Fog).far);
+    }
     this.skySmoke.update(frameDt, -cam, this.roadW / 2, this.camera, this.gl.domElement.height);
     this.placeSun(px, cam);
     if (this.warmNext) {
