@@ -1,4 +1,5 @@
 import type { FootLevel } from '../systems/foot';
+import { TRUST_HIGH } from './quests';
 
 /**
  * The Story campaign: the siren night in Mumbai, the choice of survival camp, and the road
@@ -80,6 +81,14 @@ export interface SceneNode extends NodeBase {
   /** A 3D cut scene that plays before the comic scene. */
   cine?: 'opening' | 'announce' | 'escape' | 'arrival';
 }
+/** The gate opens after the generator runs: the gates cut scene and the first half of the ending. */
+export interface GateNode extends NodeBase {
+  kind: 'gate';
+}
+/** Inside the camp: the notice board of side quests, until the final night. */
+export interface HubNode extends NodeBase {
+  kind: 'hub';
+}
 export interface FootNode extends NodeBase {
   kind: 'foot';
   level: FootLevel;
@@ -95,7 +104,7 @@ export interface ChooseNode extends NodeBase {
 export interface EndNode extends NodeBase {
   kind: 'end';
 }
-export type CampaignNode = DriveNode | SceneNode | FootNode | GarageNode | ChooseNode | EndNode;
+export type CampaignNode = DriveNode | SceneNode | FootNode | GarageNode | ChooseNode | GateNode | HubNode | EndNode;
 
 export interface Camp {
   id: CampId;
@@ -302,9 +311,27 @@ const arrival = (camp: string, place: string, at: Place): CampaignNode => ({
   },
 });
 
+/** The first morning inside: Kavita in person, and the notice board. */
+const inside = (camp: string, place: string, at: Place): CampaignNode => ({
+  kind: 'scene', chapter: [7, 'Inside the Wire'], place, at,
+  scene: {
+    bg: 'camp',
+    lines: [
+      { who: 'narrator', text: `Morning at ${camp}. Rows of tents, smoke from the mess, children queueing for milk. Outside the wire, the dead still stand and wait.` },
+      { who: 'survivor', name: 'Major Kavita', text: 'Raj. Finally a face to go with the voice. Sleep, eat, and then come to the notice board by the mess tent.' },
+      { who: 'survivor', name: 'Major Kavita', text: 'Everyone inside this fence works. Two jobs cannot wait: the fence lights, and the north fence after that.' },
+      { who: 'tanvi', text: 'And the rest of the board? Half the camp needs help with something.' },
+      { who: 'raj', text: 'Then we help. We are not going anywhere tonight.', mood: 'warm' },
+    ],
+  },
+});
+
 const finale = (camp: string, place: string, at: Place): CampaignNode[] => [
   arrival(camp, place, at),
   { kind: 'foot', place, at, level: GATES, goal: 'Find three generator parts in the yard and bring them to the gate.' },
+  { kind: 'gate', place, at },
+  inside(camp, place, at),
+  { kind: 'hub', place, at },
   { kind: 'end', place, at },
 ];
 
@@ -600,50 +627,87 @@ export function chapterAt(camp: CampId | null, index: number): [number, string] 
 
 export interface Ending {
   title: string;
+  /** At the gate, as it opens. */
+  gate: Line[];
+  /** The final night in the camp, after the side quests. */
   lines: Line[];
 }
 
-/** Two endings: everyone gets in if Raj brought people along, otherwise the gate closes behind the family. */
 /** "A", "A and B", "A, B and C". */
 function names(list: string[]): string {
   return list.length <= 1 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
 }
 
-export function ending(helpers: number, kindness: number, camp: CampId, crew: string[] = []): Ending {
+/**
+ * Two endings, picked by the survivors Raj brought along: everyone runs in together, or the gate
+ * closes behind the family. The gate half plays as it opens; the final night plays after the camp,
+ * shaped by the side quests done there and the Camp Trust they earned.
+ */
+export function ending(helpers: number, kindness: number, camp: CampId, crew: string[] = [], quests: readonly string[] = [], trust = 0): Ending {
   const name = CAMPS[camp].name;
+  const did = (q: string): boolean => quests.includes(q);
+  const crewLine: Line[] = crew.length
+    ? [{ who: 'narrator', text: `${names(crew)} ${crew.length > 1 ? 'have bunks in the same tent' : 'has a bunk near the gate'} now. ${crew[0]} has been helping in the camp kitchen since the first morning.` }]
+    : [];
+  // The family who found Lara's note: met at the fence in a quest, or arriving on their own.
+  const noteLine: Line[] = did('note')
+    ? [{ who: 'narrator', text: 'The family who found Lara’s note have a tent two rows down. Their boys follow Sheru everywhere.', if: 'note' }]
+    : [{ who: 'narrator', text: 'Before noon one day, a dusty car pulls up at the gate. The family inside still has Lara’s note on the windscreen.', if: 'note' }];
+  const night: Line[] = [
+    { who: 'narrator', text: `The last night of the week at ${name}. The fence lights hum${did('lights') ? ', every one of them burning' : ''}.` },
+    ...(trust >= TRUST_HIGH
+      ? [{ who: 'narrator' as const, text: 'Half the camp comes to sit by the family’s fire. People Raj helped bring chai, a blanket, biscuits for Sheru.' }]
+      : []),
+    ...(did('chotu') ? [{ who: 'lara' as const, text: 'Chotu taught me to bowl, Papa. I got him out twice.', mood: 'warm' as const }] : []),
+    ...(did('medicine') ? [{ who: 'tanvi' as const, text: 'Dr. Farah says Lara’s chest is the clearest it has been in a year.', mood: 'warm' as const }] : []),
+  ];
+  const offer: Line[] = did('signal')
+    ? [
+        { who: 'kavita', text: 'Joseph played me the message again. Another camp, north, past the mountains. They have a way through.' },
+        { who: 'kavita', text: 'I need someone to drive there and come back. Someone who does not leave people behind.' },
+      ]
+    : [{ who: 'kavita', text: 'There are more families out on that road. I need drivers who do not leave people behind. Interested?' }];
+  const ready: Line[] = did('road')
+    ? [{ who: 'raj', text: 'The car is ready. Tanvi made sure of that. We go together, all of us.' }]
+    : [{ who: 'raj', text: 'Give me a full tank and a map.' }];
   if (helpers >= 2) {
     return {
       title: 'Ending: Everyone Gets In',
-      lines: [
+      gate: [
         { who: 'narrator', text: 'The floodlights burst on. The gate grinds open, and everyone who rode in the SUV runs through it together.' },
         { who: 'kavita', text: `Raj. You did not just save your family. You brought people who will keep ${name} alive.` },
         { who: 'tanvi', text: 'We made it. All of us.' },
         { who: 'lara', text: 'Sheru too!' },
-        { who: 'kavita', text: 'There are more families out on that road. I need drivers who do not leave people behind. Interested?' },
-        { who: 'raj', text: 'Give me a full tank and a map.' },
-        ...(crew.length
-          ? [{ who: 'narrator' as const, text: `${names(crew)} ${crew.length > 1 ? 'get bunks in the same tent' : 'gets a bunk near the gate'}. By morning, ${crew[0]} is already helping in the camp kitchen.` }]
-          : []),
-        { who: 'narrator', text: 'Before noon, a dusty car pulls up at the gate. The family inside still has Lara’s note on the windscreen.', if: 'note' },
+      ],
+      lines: [
+        ...crewLine,
+        ...noteLine,
+        ...night,
+        ...offer,
+        ...ready,
         { who: 'narrator', text: 'Three weeks later, a battered SUV rolls out of the camp at dawn, heading back down the road. Raj is driving. Tanvi has the map. Sheru has the window.' },
       ],
     };
   }
   return {
     title: 'Ending: The Gate Closes',
-    lines: [
+    gate: [
       { who: 'narrator', text: `The floodlights burst on. The gate opens just wide enough for the SUV, and slams shut behind it.` },
       { who: 'kavita', text: `Welcome to ${name}. You are safe now. All three of you.` },
       { who: 'lara', text: 'And Sheru.' },
       { who: 'raj', text: 'Safe…' },
+    ],
+    lines: [
+      ...night,
       {
         who: 'narrator',
         text: kindness > 0
           ? 'That night Raj sits by the fence, thinking of the people he helped and the ones he could not bring. Maybe next time.'
           : 'That night Raj sits by the fence, looking at the dark road. He thinks of every car he did not stop for.',
       },
-      ...(crew.length ? [{ who: 'narrator' as const, text: `An hour later the doctors let ${names(crew)} in by the side gate. Raj keeps the radio on, every night, for the ones still out there.` }] : []),
-      { who: 'narrator', text: 'Before noon, a dusty car pulls up at the gate. The family inside still has Lara’s note on the windscreen.', if: 'note' },
+      ...(crew.length ? [{ who: 'narrator' as const, text: `The doctors let ${names(crew)} in by the side gate that first night. Raj keeps the radio on, every night, for the ones still out there.` }] : []),
+      ...noteLine,
+      ...(did('signal') ? offer : []),
       { who: 'narrator', text: 'A month later, Lara pins a drawing to the camp wall: the city, the ghats, the long road, and a small dog in the back seat.' },
     ],
   };

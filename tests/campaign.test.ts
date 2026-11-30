@@ -23,9 +23,11 @@ describe('Campaign', () => {
       expect(nodes.some((n) => n.kind === 'foot' && n.level.layout === 'roadblock')).toBe(true);
       expect(nodes.filter((n) => n.kind === 'drive').length).toBeGreaterThanOrEqual(8);
       const chapters = nodes.filter((n) => n.chapter).map((n) => n.chapter![0]);
-      expect(chapters).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(chapters).toEqual([1, 2, 3, 4, 5, 6, 7]);
       expect(kmDone(id, nodes.length)).toBe(km);
-      expect(chapterAt(id, nodes.length - 1)[0]).toBe(6);
+      expect(chapterAt(id, nodes.length - 1)[0]).toBe(7);
+      // The gate opens, then the camp and its notice board, then the final night.
+      expect(kinds.slice(-4)).toEqual(['gate', 'scene', 'hub', 'end']);
       expect(CAMPS[id].name.length).toBeGreaterThan(3);
     }
   });

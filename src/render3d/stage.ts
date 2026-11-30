@@ -61,7 +61,40 @@ const MARK: Record<string, [number, number]> = {
   dog: [2.0, 3.0],
 };
 
+/** People met in the camp, dressed for their jobs. */
+const NAMED: Record<string, Look> = {
+  'Major Kavita': {
+    skin: '#a8724e', hair: '#1a1410', hairStyle: 'bun', top: '#556040', top2: '#3e4630', topStyle: 'uniform',
+    legs: '#4a5236', shoes: '#1c1c1e', height: 0.96, build: 0.95, extras: ['badge', 'watch'], longSleeves: true,
+  },
+  'Havaldar More': {
+    skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'short', top: '#5f6a48', top2: '#3e4630', topStyle: 'uniform',
+    legs: '#4a5236', shoes: '#1c1c1e', build: 1.05, extras: ['moustache', 'toolbelt'], longSleeves: false,
+  },
+  'Naik Pawar': {
+    skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'cap', top: '#5f6a48', top2: '#3e4630', topStyle: 'uniform',
+    legs: '#4a5236', shoes: '#1c1c1e', build: 1.08, extras: ['moustache', 'torch'], longSleeves: true,
+  },
+  'Dr. Farah': {
+    skin: '#c08866', hair: '#1a1210', hairStyle: 'long', top: '#f2f0ea', top2: '#2e6fb7', topStyle: 'office',
+    legs: '#3a4a6a', shoes: '#2a2420', height: 0.95, build: 0.9, extras: ['glasses', 'watch'], longSleeves: true,
+  },
+  Bhau: {
+    skin: '#a87452', hair: '#3a3430', hairStyle: 'bald', top: '#e8e4da', top2: '#c8681f', topStyle: 'vest',
+    legs: '#6a5a44', shoes: '#4a3a2a', build: 1.2, extras: ['moustache'],
+  },
+  Joseph: {
+    skin: '#9a6a4a', hair: '#1a1410', hairStyle: 'side', top: '#3d5a6e', topStyle: 'shirt',
+    legs: '#2a2e38', shoes: '#1c1c1e', build: 0.95, extras: ['glasses', 'watch', 'beard'],
+  },
+  Sunita: {
+    skin: '#c08866', hair: '#1a1210', hairStyle: 'bun', top: '#8a2a5a', top2: '#d8a530', topStyle: 'sari',
+    legs: '#8a2a5a', shoes: '#6b4a2f', height: 0.92, extras: ['bindi', 'dupatta'],
+  },
+};
+
 function lookFor(name: string): Look {
+  if (NAMED[name]) return NAMED[name]!;
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
   return LOOKS[SURVIVOR_LOOKS[h % SURVIVOR_LOOKS.length]!];

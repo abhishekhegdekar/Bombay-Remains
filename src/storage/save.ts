@@ -157,10 +157,12 @@ export interface CampaignSave {
   parts: Array<'tyre' | 'lights' | 'radiator'>;
   /** The last stop was loud: the next drive starts with noise. */
   noisy: boolean;
+  /** Camp side quests done, by id. */
+  quests: string[];
 }
 
 export function newCampaign(endings: string[] = []): CampaignSave {
-  return { started: false, camp: null, node: 0, fuel: 1, helpers: 0, kindness: 0, crew: [], kills: 0, endings, flags: [], road: null, morale: 60, parts: [], noisy: false };
+  return { started: false, camp: null, node: 0, fuel: 1, helpers: 0, kindness: 0, crew: [], kills: 0, endings, flags: [], road: null, morale: 60, parts: [], noisy: false, quests: [] };
 }
 
 export interface StorageLike {
@@ -434,6 +436,7 @@ function parseCampaign(x: unknown): CampaignSave {
     morale: typeof c.morale === 'number' && Number.isFinite(c.morale) ? Math.max(0, Math.min(100, Math.round(c.morale))) : 60,
     parts: Array.isArray(c.parts) ? [...new Set(c.parts.filter((p): p is 'tyre' | 'lights' | 'radiator' => p === 'tyre' || p === 'lights' || p === 'radiator'))] : [],
     noisy: c.noisy === true,
+    quests: Array.isArray(c.quests) ? [...new Set(c.quests.filter((e): e is string => typeof e === 'string' && e.length < 16))].slice(0, 12) : [],
   };
 }
 
