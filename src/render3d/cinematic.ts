@@ -118,6 +118,11 @@ export class Cinematic {
   }
 
   /** Builds and starts a scene. `crew` is how many survivors ride along; `campName` labels the camp. */
+  /** The cut scene playing (or last played). */
+  get current(): CineKind {
+    return this.kind;
+  }
+
   start(kind: CineKind, opts: { paint?: string; crew: number; campName: string; everyone: boolean }): void {
     this.dispose();
     this.scene = new THREE.Scene();
