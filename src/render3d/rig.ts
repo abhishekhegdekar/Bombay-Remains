@@ -981,8 +981,34 @@ export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Gro
 }
 
 /** Seats the family (and up to 3 survivors, hidden at first) in the SUV, which faces -z. */
+/**
+ * Merges everything under `obj` into one mesh (one draw call), in `obj`'s own space. For people
+ * who never move a limb, like passengers. They sit under the roof, so they cast no shadow.
+ */
+function bakeStill(obj: THREE.Object3D, mat: THREE.Material): THREE.Group {
+  const holder = new THREE.Group();
+  holder.add(obj);
+  holder.updateMatrixWorld(true);
+  const b = new GeoBuilder();
+  obj.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.visible) b.addBuilt(m.geometry, m.matrixWorld);
+  });
+  obj.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) m.geometry.dispose();
+  });
+  const out = new THREE.Group();
+  const mesh = new THREE.Mesh(b.build(), mat);
+  mesh.castShadow = false;
+  out.add(mesh);
+  return out;
+}
+
 export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[] } {
-  const seat = (root: THREE.Group, x: number, y: number, z: number): THREE.Group => {
+  // Each passenger is baked into a single mesh: six people and a dog cost seven draw calls, not ninety.
+  const seat = (raw: THREE.Group, x: number, y: number, z: number): THREE.Group => {
+    const root = bakeStill(raw, mat);
     root.position.set(x, y, z);
     root.rotation.y = Math.PI;
     g.add(root);
@@ -1001,6 +1027,7 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
   // Sheru between the back seats, head up at the window.
   const dog = new THREE.Group();
   const sheru = new Dog(mat);
+  sheru.pose(0, 0, 0, 0);
   sheru.root.scale.setScalar(0.9);
   sheru.root.rotation.y = Math.PI / 2;
   dog.add(sheru.root);
