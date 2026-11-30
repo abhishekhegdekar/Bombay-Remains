@@ -27,8 +27,8 @@ import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
 
-/** Where the credits' Support Part 2 button sends people. Empty until a donation page is set up. */
-const DONATE_URL = '';
+/** Where the credits' Support Part 2 button sends people (Razorpay). */
+const DONATE_URL = 'https://razorpay.me/@abhishekpravinhegdekar';
 import { StoryStage } from './render3d/stage';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY } from './audio/mix';
