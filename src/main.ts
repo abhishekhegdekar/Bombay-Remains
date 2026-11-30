@@ -1429,7 +1429,8 @@ function boot(): void {
     cineCaption.classList.remove('is-on');
     state = 'menu';
     sfx.setEngine(false, 0);
-    if (kind === 'opening' || kind === 'announce') sfx.setPiece('siren');
+    if (kind === 'prologue') sfx.setPiece('horn');
+    else if (kind === 'opening' || kind === 'announce') sfx.setPiece('siren');
     else if (kind === 'escape') sfx.setEngine(true, 0.4);
     else if (kind === 'gates') sfx.setPiece('gates');
     show(el('cine'));
@@ -1623,7 +1624,12 @@ function boot(): void {
       showRoad(nextDrive());
       const scene = (): void => playScene(n.scene, n.chapter, n.place, advance);
       // The night over the city before the first scene, the building waking up, and the camp in sight before chapter 6.
-      if (n.cine) playCine(n.cine, scene);
+      // A new game first shows how it began: "Three Days Before", once (Skip works as for any scene).
+      if (n.cine === 'opening' && !save.prologueSeen) {
+        save.prologueSeen = true;
+        store.save(save);
+        playCine('prologue', () => playCine('opening', scene));
+      } else if (n.cine) playCine(n.cine, scene);
       else if (n.chapter?.[0] === 6) playCine('arrival', scene);
       else scene();
     } else if (n.kind === 'gate') {
@@ -1845,6 +1851,7 @@ function boot(): void {
     el('storyGoKm').textContent = camp() ? `${kmLeft()} km to go` : cp.endings.length ? `Endings seen: ${cp.endings.length} of 2` : 'Seven chapters, three camps';
     el('storyGoBtn').textContent = cp.started ? 'Continue' : 'Play';
     el('btnStoryNew').hidden = !cp.started;
+    el('btnProlog').hidden = !save.prologueSeen;
     const free = save.slots.findIndex((x) => x === null);
     el('storyNewKeep').textContent = free >= 0 ? `Your current story is kept in Slot ${free + 1}` : 'All 3 slots are full: save first to keep it';
     renderChapters();
@@ -1924,6 +1931,10 @@ function boot(): void {
   // New game: back to Chapter 1. The story so far goes into an empty slot so it is never lost by accident.
   const newGameBtn = el('storyNewBtn');
   let newArmed = 0;
+  el('btnProlog').addEventListener('click', () => {
+    const back = el('storyPick');
+    playCine('prologue', () => show(back));
+  });
   el('btnStoryNew').addEventListener('click', () => {
     const free = save.slots.findIndex((x) => x === null);
     if (performance.now() >= newArmed) {

@@ -8,10 +8,12 @@ import { addSurfaces, Surf } from './surfaces';
 import { car, playerVehicleGeo, twoWheeler } from './props';
 import { abandonedCar, barrelFire, barricade, brokenTruck, droppedThings, saggingWires } from './outbreak';
 import { Rng } from '../core/rng';
+import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 /**
  * Short 3D scenes that open and close the Story, drawn with the game's own renderer:
+ * - prologue: "Three Days Before", five shots of how the outbreak reached Mumbai (see prologue.ts).
  * - opening: the camera drops out of the night sky onto Raj's building as every phone lights up.
  * - announce: the courtyard wakes up: the watchman on his megaphone, neighbours on every balcony.
  * - escape: the SUV starts in the dark parking, headlights on, and smashes out through the barrier.
@@ -21,7 +23,7 @@ import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose,
  * - menu: behind the main menu, a slow drift down an abandoned street in the rain, endlessly.
  * Each has a few captions; the caller shows them and offers Skip.
  */
-export type CineKind = 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue';
+export type CineKind = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue';
 
 export interface Caption {
   from: number;
@@ -61,6 +63,7 @@ export class Cinematic {
   private gateR: THREE.Object3D | null = null;
   private suv: THREE.Group | null = null;
   private torch: THREE.Mesh | null = null;
+  private pro: PrologueSets | null = null;
   /** The camp's beacon: a battery lamp turning on the radio mast, seen for the last 200 km. */
   private mastBeam: THREE.Group | null = null;
   private readonly beamMat = new THREE.MeshBasicMaterial({ color: '#dff4ff', vertexColors: true, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
@@ -143,6 +146,7 @@ export class Cinematic {
     this.gateL = this.gateR = null;
     this.suv = null;
     this.torch = null;
+    this.pro = null;
     this.mastBeam = null;
     this.family = [];
     this.neighbours = [];
@@ -168,7 +172,8 @@ export class Cinematic {
     this.snow = null;
     this.sun = null;
     this.roadPath = null;
-    if (kind === 'menu') this.buildMenu();
+    if (kind === 'prologue') this.buildPrologue();
+    else if (kind === 'menu') this.buildMenu();
     else if (kind === 'epilogue') this.buildEpilogue(opts.paint);
     else if (kind === 'opening') this.buildOpening();
     else if (kind === 'announce') this.buildAnnounce();
@@ -180,6 +185,89 @@ export class Cinematic {
     const m = new THREE.Mesh(b.build(), glow ? this.glowMat : this.mat);
     this.scene.add(m);
     return m;
+  }
+
+  private buildPrologue(): void {
+    this.len = PROLOGUE_LEN;
+    this.captions = PROLOGUE_CAPTIONS;
+    this.pro = buildPrologueSets(this.scene, this.mat, this.glowMat);
+    const human = (look: Look, x: number, z: number, vx: number, vz: number, delay: number, kind?: ZombieKind): void => {
+      const fig = new Figure(look, this.mat, this.glowMat);
+      fig.root.position.set(x, 0, z);
+      fig.root.visible = delay <= 0;
+      this.scene.add(fig.root);
+      this.walkers.push({ fig, dog: null, kind, x, z, vx, vz, phase: Math.random() * 6, delay });
+    };
+    const docker: Look = {
+      skin: '#8a5a3e', hair: '#1a1410', hairStyle: 'cap', top: '#e0702a', top2: '#f2c230', topStyle: 'jacket',
+      legs: '#2a3450', shoes: '#1c1c1e', extras: ['reflective', 'stubble'], longSleeves: true,
+    };
+    // 1. The docker stumbling out of the container (he walks like the sick do); his mate comes to help.
+    const X0 = SET_X[0]!;
+    human({ ...docker, wear: 0.4 }, X0 - 6, -9.4, 0.02, -0.45, 0, 'walker');
+    human({ ...docker, top: '#f2c230', hairStyle: 'short', extras: ['reflective', 'torch', 'moustache'] }, X0 - 2, -22, -0.25, 0.9, 1.2);
+    // 3. Families at the casualty door; Dr Meera in her white coat in the doorway.
+    const X2 = SET_X[2]!;
+    const crowd = [LOOKS.auntie, LOOKS.student, LOOKS.guard, LOOKS.rider, LOOKS.auntie, LOOKS.student];
+    crowd.forEach((look, i) => human(look, X2 - 1 + i * 1.6 + Math.sin(i) * 0.6, -15 - (i % 3) * 1.4, -0.05, -0.18, 18 - 0.01));
+    const meera = new Figure({
+      skin: '#b98260', hair: '#1a1210', hairStyle: 'bun', top: '#f4f2ee', top2: '#5a8aa8', topStyle: 'office',
+      legs: '#3a4a6a', shoes: '#2a2420', height: 0.95, build: 0.9, extras: ['glasses', 'badge'], longSleeves: true,
+    }, this.mat, this.glowMat);
+    meera.root.position.set(X2 - 2.2, 0.12, -21.5);
+    meera.root.rotation.y = 0.35;
+    meera.pose({ phase: 0, stride: 0, time: 0 });
+    this.scene.add(meera.root);
+    // 4. Commuters running down the platform towards the camera, the infected behind them.
+    const X3 = SET_X[3]!;
+    const commuters = [LOOKS.student, LOOKS.rider, LOOKS.auntie, LOOKS.guard, LOOKS.student, LOOKS.rider, LOOKS.auntie];
+    commuters.forEach((look, i) => human(look, X3 - 3 + (i % 4) * 1.6, -22 - i * 2.2, 0, 3.6 + (i % 3) * 0.4, SHOT_AT[3]!));
+    for (let i = 0; i < 4; i++) human(zombieLook('runner', i), X3 - 2.5 + i * 1.5, -40 - i * 3, 0, 4.4, SHOT_AT[3]!, 'runner');
+  }
+
+  private stepPrologue(t: number): void {
+    const p = this.pro;
+    if (!p) return;
+    const c = this.camera;
+    let shot = 0;
+    SHOT_AT.forEach((at, i) => { if (t >= at) shot = i; });
+    const local = t - SHOT_AT[shot]!;
+    // Night for the docks, the taxi and the blackout; a grey morning and day between.
+    const day = shot === 2 ? 0.7 : shot === 3 ? 1 : 0;
+    this.sky.copy(this.night).lerp(new THREE.Color('#9aa4ae'), day);
+    (this.scene.fog as THREE.Fog).color.copy(this.sky);
+    if (this.hemi) this.hemi.intensity = (shot === 0 ? 1.5 : 0.9) + day * 1.2;
+    if (this.moon) this.moon.intensity = 0.9 + day * 1.4;
+    const X = SET_X[shot]!;
+    if (shot === 0) {
+      // Slow push along the quay towards the open container.
+      // Wide on the quay, the ship and its cranes behind, then down to the open container.
+      const k = Math.min(1, local / 9.5);
+      const e = k * k * (3 - 2 * k);
+      c.position.set(X - 13 + e * 5, 8 - e * 5.4, -40 + e * 22);
+      c.lookAt(X - 8 + e * 2, 4 - e * 2.6, 0 - e * 7);
+      p.door.rotation.y = -0.9 - Math.sin(t * 1.3) * 0.08;
+    } else if (shot === 1) {
+      // The taxi comes down the empty street; the camera rides alongside, then lets it go.
+      p.taxi.position.z = -110 + local * 11;
+      const z = p.taxi.position.z;
+      c.position.set(X - 2.6, 1.5, Math.min(z + 7, -20));
+      c.lookAt(X + 2, 1, z);
+    } else if (shot === 2) {
+      const k = Math.min(1, local / 9);
+      c.position.set(X + 3 - k * 3, 3.5 - k * 1.2, 10 - k * 14);
+      c.lookAt(X, 2.6, -24);
+    } else if (shot === 3) {
+      c.position.set(X + 1.2, 2.6, 6 - local * 0.6);
+      c.lookAt(X - 0.5, 1.6, -40);
+    } else {
+      const k = Math.min(1, local / 10);
+      c.position.set(X, 21, 9 - k * 3);
+      c.lookAt(X + k * 6, 16, -150);
+      // Block by block, from one side of the city to the other, the windows go dark.
+      p.blackout.forEach((m, i) => (m.visible = local < 4.6 + i * 0.32));
+    }
+    p.blinkers.forEach((l, i) => (l.intensity = Math.sin(t * 9 + i * Math.PI) > 0 ? 40 : 4));
   }
 
   private buildOpening(): void {
@@ -845,7 +933,8 @@ export class Cinematic {
     this.t += dt;
     crowdClock.value = this.t;
     const t = this.t;
-    if (this.kind === 'menu') this.stepMenu(t);
+    if (this.kind === 'prologue') this.stepPrologue(t);
+    else if (this.kind === 'menu') this.stepMenu(t);
     else if (this.kind === 'epilogue') this.stepEpilogue(t);
     else if (this.kind === 'opening') this.stepOpening(t);
     else if (this.kind === 'announce') this.stepAnnounce(t);

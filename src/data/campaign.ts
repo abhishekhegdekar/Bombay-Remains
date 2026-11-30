@@ -319,6 +319,9 @@ const inside = (camp: string, place: string, at: Place): CampaignNode => ({
     lines: [
       { who: 'narrator', text: `Morning at ${camp}. Rows of tents, smoke from the mess, children queueing for milk. Outside the wire, the dead still stand and wait.` },
       { who: 'survivor', name: 'Major Kavita', text: 'Raj. Finally a face to go with the voice. Sleep, eat, and then come to the notice board by the mess tent.' },
+      { who: 'raj', text: 'Major, three nights before the sirens I drove a dock worker to hospital. He was burning up. Was it the ship?' },
+      { who: 'survivor', name: 'Major Kavita', text: 'You saw it too. A cargo ship came in that night. We sealed the port three days too late.' },
+      { who: 'survivor', name: 'Major Kavita', text: 'Its papers say it sailed from a port that stopped answering the radio a month ago. Somebody knew, Raj. One day we find out who.', mood: 'tense' },
       { who: 'survivor', name: 'Major Kavita', text: 'Everyone inside this fence works. Two jobs cannot wait: the fence lights, and the north fence after that.' },
       { who: 'tanvi', text: 'And the rest of the board? Half the camp needs help with something.' },
       { who: 'raj', text: 'Then we help. We are not going anywhere tonight.', mood: 'warm' },
@@ -441,7 +444,7 @@ export const CAMPS: Record<CampId, Camp> = {
       { kind: 'drive', place: 'Chandwad to Malegaon', at: [74.53, 20.55], km: 40, theme: 'highway', time: 'day', danger: 0.6 },
       { kind: 'foot', place: 'Malegaon supermarket', at: [74.53, 20.55], level: MALL, goal: 'Find Lara’s inhaler and a fuel can, then get out.' },
       survivor(undefined, 'Malegaon', [74.53, 20.55], 'road', 'Dr Meera', [
-        'Please! I am a doctor. My two nursing students are with me. We ran out of fuel.',
+        'Please! I am a doctor. I was on duty when the first ones came in from the docks. My two nursing students are with me. We ran out of fuel.',
         'Where are you headed?',
         'Camp Tapi. They will need doctors there more than anywhere.',
       ], 'A doctor. Lara, you sit on my lap. Everyone in.', 'Thank you. We will walk to the next town and find a car.', 'Mumma, what if Lara needs a doctor?'),
