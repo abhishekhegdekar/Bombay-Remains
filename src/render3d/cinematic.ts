@@ -1375,10 +1375,15 @@ export class Cinematic {
   }
 
   dispose(): void {
+    // Free the shader programs too: the menu backdrop otherwise keeps its own set compiled while
+    // the game compiles another. A material used again later simply compiles again.
+    const mats = new Set<THREE.Material>();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) m.geometry.dispose();
+      if (m.isMesh || (o as THREE.Points).isPoints) for (const mm of Array.isArray(m.material) ? m.material : [m.material]) if (mm) mats.add(mm);
     });
+    for (const mm of mats) mm.dispose();
     if (this.rain) {
       this.rain.geometry.dispose();
       (this.rain.material as THREE.Material).dispose();
