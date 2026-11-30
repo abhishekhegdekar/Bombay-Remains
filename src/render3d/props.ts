@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { ALL_KINDS, ObstacleKind, OBSTACLES } from '../data/obstacles';
 import { GeoBuilder } from './geo';
-import { bakeFigure, Figure, zombieLook, zombiePose, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
+import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { kaaliPeeli, roundedBox, shapedCar, type CarStyle } from './cars';
+import { CrowdBuilder, CrowdMode } from './crowd';
+import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, wheelNuts, wheelTarget } from './wheels';
 
 /**
  * Low-poly obstacles and roadside vehicles, each built as one vertex-coloured geometry.
@@ -19,8 +21,10 @@ const TAIL = '#d8321f';
 const CHROME_P = '#c9ced4';
 
 function wheel(b: GeoBuilder, x: number, y: number, z: number, r: number, w: number): void {
-  b.add(new THREE.CylinderGeometry(r, r, w, 12), TYRE, x, y, z, 0, 0, Math.PI / 2);
-  b.add(new THREE.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 8), HUB, x, y, z, 0, 0, Math.PI / 2);
+  const t = wheelTarget(b, x, y, z, r);
+  t.b.add(new THREE.CylinderGeometry(r, r, w, 12), TYRE, t.x, t.y, t.z, 0, 0, Math.PI / 2);
+  t.b.add(new THREE.CylinderGeometry(r * 0.5, r * 0.5, w + 0.02, 8), HUB, t.x, t.y, t.z, 0, 0, Math.PI / 2);
+  wheelNuts(t, r, w + 0.02);
 }
 
 /** A car in traffic. With `taxi`, Mumbai's black-and-yellow taxi. */
@@ -98,7 +102,18 @@ const riderLook = (top: string, helmet: string, topStyle: TopStyle = 'jacket'): 
 function motorbike(b: GeoBuilder, dir: -1 | 1, shirt: string, bike: string, box: string | null): void {
   const f = dir;
   const m = new THREE.Matrix4().makeRotationY(dir < 0 ? 0 : Math.PI);
-  b.addBuilt(twoWheelerGeo('bike', bike, 0), m);
+  if (capturingWheels()) {
+    // The bike is built facing -z and turned round: turn its wheels' axles round with it.
+    const { result, wheels } = captureWheels(() => twoWheelerGeo('bike', bike, 0));
+    b.addBuilt(result, m);
+    result.dispose();
+    for (const w of wheels) {
+      const at = new THREE.Vector3(w.x, w.y, w.z).applyMatrix4(m);
+      pushWheel({ ...w, x: at.x, y: at.y, z: at.z });
+    }
+  } else {
+    b.addBuilt(twoWheelerGeo('bike', bike, 0), m);
+  }
   rider(b, riderLook(shirt, ['#2a2c33', '#c8281f', '#e8e4d8', '#2c6fb0'][(shirt.charCodeAt(2) ?? 0) % 4]!), RIDE.bike, 0, -f * 0.18, dir);
   if (box) {
     b.box(0.55, 0.5, 0.5, 0, 1.15, -f * 0.62, box);
@@ -375,24 +390,15 @@ function deliveryTruck(b: GeoBuilder, variant: number): void {
   for (const s of [-1, 1]) for (const zz of [-2.3, 1.6, 2.5]) wheel(b, s * 1.0, 0.45, zz, 0.45, 0.3);
 }
 
-function person(b: GeoBuilder, x: number, z: number, shirt: string, legs: string, facing: number, phone: boolean): void {
-  b.box(0.18, 0.8, 0.2, x - 0.12, 0.4, z, legs);
-  b.box(0.18, 0.8, 0.2, x + 0.12, 0.4, z + facing * 0.12, legs);
-  b.box(0.5, 0.66, 0.3, x, 1.13, z, shirt);
-  b.box(0.26, 0.28, 0.26, x, 1.62, z, '#c28e6a');
-  b.box(0.28, 0.1, 0.28, x, 1.8, z, '#2a1d14');
-  if (phone) {
-    b.box(0.1, 0.12, 0.3, x + 0.2, 1.35, z - facing * 0.18, shirt, -0.6);
-    b.box(0.08, 0.14, 0.02, x + 0.2, 1.47, z - facing * 0.32, '#9ad0ff');
-  } else {
-    for (const s of [-1, 1]) b.box(0.12, 0.6, 0.14, x + s * 0.32, 1.1, z, shirt);
-  }
-}
-
-function jaywalker(b: GeoBuilder, variant: number): void {
+/** Someone standing in the road: half of them looking at a phone, the rest looking about. */
+function jaywalker(crowd: CrowdBuilder, variant: number): void {
   const shirts = ['#c8281f', '#2b4a8a', '#e8e4da', '#2f9e74'];
-  person(b, 0, 0, shirts[variant]!, '#2c3140', variant % 2 ? 1 : -1, variant % 2 === 0);
-  if (variant === 3) b.blob(0.18, 0.3, 1.5, 0, '#7a1f2b', 1);
+  const look = passerbyLook(new Rng(4100 + variant * 31), true);
+  look.top = shirts[variant]!;
+  look.legs = '#2c3140';
+  if (variant === 3) look.extras = [...(look.extras ?? []).filter((e) => e !== 'satchel'), 'backpack'];
+  const f = new Figure(look, bakeMat, undefined, true);
+  crowd.add(f, 0, 0, variant % 2 ? 0 : Math.PI, { mode: variant % 2 === 0 ? CrowdMode.Phone : CrowdMode.Idle, seed: 0.2 + variant * 0.21 });
 }
 
 function doubleDecker(b: GeoBuilder): void {
@@ -418,7 +424,13 @@ function doubleDecker(b: GeoBuilder): void {
 function cyclist(b: GeoBuilder, variant: number): void {
   const frame = ['#2f9e74', '#c8281f', '#202226', '#3f7fd0'][variant]!;
   const jacket = ['#f2c230', '#e8e4da', '#3f7fd0', '#f07a1a'][variant]!;
-  for (const zz of [-0.55, 0.55]) b.add(new THREE.TorusGeometry(0.33, 0.035, 6, 16), '#18181b', 0, 0.36, zz, 0, Math.PI / 2, 0);
+  for (const zz of [-0.55, 0.55]) {
+    const t = wheelTarget(b, 0, 0.36, zz, 0.36);
+    t.b.add(new THREE.TorusGeometry(0.33, 0.035, 6, 16), '#18181b', t.x, t.y, t.z, 0, Math.PI / 2, 0);
+    // Spokes and hub, so you can see the wheels go round.
+    for (let k = 0; k < 3; k++) t.b.box(0.012, 0.62, 0.012, t.x, t.y, t.z, '#b8bec4', (k * Math.PI) / 3);
+    t.b.box(0.05, 0.06, 0.06, t.x, t.y, t.z, '#8a8e96');
+  }
   b.box(0.05, 0.05, 1.1, 0, 0.6, 0, frame, 0.25);
   b.box(0.05, 0.55, 0.05, 0, 0.62, 0.15, frame);
   b.box(0.5, 0.04, 0.04, 0, 1.0, -0.5, '#2a2a2e');
@@ -457,27 +469,37 @@ const DELIVERY = ['#f07a1a', '#2f9e74', '#d8432f'];
 const bakeMat = new THREE.MeshBasicMaterial();
 
 /** A road zombie, posed mid-shamble and baked into the obstacle mesh. */
-function zombie(b: GeoBuilder, x: number, z: number, v: number): void {
+function zombie(crowd: CrowdBuilder, x: number, z: number, v: number): void {
   const kind: ZombieKind = v % 5 === 4 ? 'brute' : v % 3 === 2 ? 'runner' : 'walker';
   const f = new Figure(zombieLook(kind, v), bakeMat, undefined, true);
-  zombiePose(f, kind, 0.9 + v * 1.3, v * 0.7, { lunge: 0, stagger: 0, windup: 1 });
-  // Road zombies face the oncoming SUV (+z).
-  bakeFigure(f, b, x, z, (v % 3) * 0.25 - 0.25);
+  // Road zombies face the oncoming SUV (+z) and shuffle on the spot towards it.
+  crowd.add(f, x, z, (v % 3) * 0.25 - 0.25, { mode: CrowdMode.ZombieShuffle, seed: (v * 0.618 + 0.13) % 1 });
 }
 
-/** A zombie loitering on a Story footpath, facing a random way. */
-export function footpathZombie(b: GeoBuilder, rng: Rng, x: number, z: number): void {
+/**
+ * A zombie on a Story footpath: most stand swaying, facing a random way; some shamble up and down
+ * a few metres of footpath, from `z` towards smaller z. Returns how much footpath that takes.
+ */
+export function footpathZombie(crowd: CrowdBuilder, rng: Rng, x: number, z: number, room: number): number {
   const v = rng.int(0, 11);
   const kind: ZombieKind = v % 4 === 3 ? 'brute' : 'walker';
   const f = new Figure(zombieLook(kind, v), bakeMat, undefined, true);
-  zombiePose(f, kind, rng.range(0, 6), rng.range(0, 10), { lunge: 0, stagger: 0, windup: 1 });
-  bakeFigure(f, b, x, z, rng.range(-Math.PI, Math.PI));
+  const seed = rng.range(0, 6) / 6;
+  rng.range(0, 10);
+  const ry = rng.range(-Math.PI, Math.PI);
+  const range = v % 3 === 0 ? Math.min(room, 1.5 + seed * 2) : 0;
+  if (range >= 1.2) {
+    crowd.add(f, x, z - range, 0, { mode: CrowdMode.ZombieWalk, seed, speed: 0.32 + seed * 0.2, range });
+    return range;
+  }
+  crowd.add(f, x, z, ry, { mode: CrowdMode.ZombieIdle, seed });
+  return 0;
 }
 
-function horde(b: GeoBuilder, v: number): void {
-  zombie(b, -1.15, 0.15, v);
-  zombie(b, 0.05, -0.3, v + 2);
-  zombie(b, 1.15, 0.25, v + 4);
+function horde(crowd: CrowdBuilder, v: number): void {
+  zombie(crowd, -1.15, 0.15, v);
+  zombie(crowd, 0.05, -0.3, v + 2);
+  zombie(crowd, 1.15, 0.25, v + 4);
 }
 
 /** Burnt-out car: scorched paint, rust, broken glass, a flat tyre. */
@@ -535,39 +557,58 @@ export function fuelCanGeo(): THREE.BufferGeometry {
   return b.build();
 }
 
+/** Obstacles that are people or zombies: their geometry is a crowd, drawn with the animated crowd material. */
+export const ANIMATED_KINDS: ReadonlySet<ObstacleKind> = new Set([ObstacleKind.Zombie, ObstacleKind.Horde, ObstacleKind.Jaywalker]);
+/** Obstacles that drive along the road: drawn with the traffic material, which turns their wheels. */
+export const TRAFFIC_KINDS: ReadonlySet<ObstacleKind> = new Set(ALL_KINDS.filter((k) => OBSTACLES[k].motion !== 0));
+
 export function buildObstacleGeos(roadW: number): THREE.BufferGeometry[][] {
   const out: THREE.BufferGeometry[][] = [];
   for (const kind of ALL_KINDS) {
     const list: THREE.BufferGeometry[] = [];
     for (let v = 0; v < OBSTACLES[kind].variants; v++) {
       const b = new GeoBuilder();
-      switch (kind) {
-        case ObstacleKind.SmallPothole: pothole(b, false, v); break;
-        case ObstacleKind.LargePothole: pothole(b, true, v); break;
-        case ObstacleKind.Puddle: puddle(b, v); break;
-        case ObstacleKind.Cow: cow(b, v); break;
-        case ObstacleKind.Handcart: handcart(b, v); break;
-        case ObstacleKind.SpeedBreaker: speedBreaker(b, roadW); break;
-        case ObstacleKind.Barricade: barricade(b, v); break;
-        case ObstacleKind.Biker: motorbike(b, 1, SHIRTS[v % SHIRTS.length]!, BIKES[v % BIKES.length]!, null); break;
-        case ObstacleKind.Bus: bus(b, v); break;
-        case ObstacleKind.Taxi: car(b, 0, 0, '#1d1d21', -1, true); break;
-        case ObstacleKind.DeliveryBike: motorbike(b, -1, SHIRTS[(v + 2) % SHIRTS.length]!, '#2a2c30', DELIVERY[v % DELIVERY.length]!); break;
-        case ObstacleKind.StoppedCar: car(b, 0, 0, CAR_COLOURS[v % CAR_COLOURS.length]!, -1, false, v % 2 ? 3.7 : 4.1, null, v % 2 ? 'hatch' : 'sedan'); break;
-        case ObstacleKind.SteamVent: steamVent(b, v); break;
-        case ObstacleKind.DeliveryTruck: deliveryTruck(b, v); break;
-        case ObstacleKind.Jaywalker: jaywalker(b, v); break;
-        case ObstacleKind.YellowCab: car(b, 0, 0, v ? '#f2b705' : '#f6c21a', -1, false, 4.6, '#f4f2ee'); break;
-        case ObstacleKind.Cyclist: cyclist(b, v); break;
-        case ObstacleKind.DoubleDecker: doubleDecker(b); break;
-        case ObstacleKind.Roadworks: roadworks(b, v); break;
-        case ObstacleKind.BlackCab: shapedCar(b, 0, 0, { style: 'london', len: 4.4, body: '#141416', roofSign: '#ffb020', vintage: true }); break;
-        case ObstacleKind.Zombie: zombie(b, 0, 0, v); break;
-        case ObstacleKind.Horde: horde(b, v); break;
-        case ObstacleKind.Wreck: wreck(b, v); break;
-        default: break;
+      const crowd = new CrowdBuilder();
+      const draw = (): void => {
+        switch (kind) {
+          case ObstacleKind.SmallPothole: pothole(b, false, v); break;
+          case ObstacleKind.LargePothole: pothole(b, true, v); break;
+          case ObstacleKind.Puddle: puddle(b, v); break;
+          case ObstacleKind.Cow: cow(b, v); break;
+          case ObstacleKind.Handcart: handcart(b, v); break;
+          case ObstacleKind.SpeedBreaker: speedBreaker(b, roadW); break;
+          case ObstacleKind.Barricade: barricade(b, v); break;
+          case ObstacleKind.Biker: motorbike(b, 1, SHIRTS[v % SHIRTS.length]!, BIKES[v % BIKES.length]!, null); break;
+          case ObstacleKind.Bus: bus(b, v); break;
+          case ObstacleKind.Taxi: car(b, 0, 0, '#1d1d21', -1, true); break;
+          case ObstacleKind.DeliveryBike: motorbike(b, -1, SHIRTS[(v + 2) % SHIRTS.length]!, '#2a2c30', DELIVERY[v % DELIVERY.length]!); break;
+          case ObstacleKind.StoppedCar: car(b, 0, 0, CAR_COLOURS[v % CAR_COLOURS.length]!, -1, false, v % 2 ? 3.7 : 4.1, null, v % 2 ? 'hatch' : 'sedan'); break;
+          case ObstacleKind.SteamVent: steamVent(b, v); break;
+          case ObstacleKind.DeliveryTruck: deliveryTruck(b, v); break;
+          case ObstacleKind.Jaywalker: jaywalker(crowd, v); break;
+          case ObstacleKind.YellowCab: car(b, 0, 0, v ? '#f2b705' : '#f6c21a', -1, false, 4.6, '#f4f2ee'); break;
+          case ObstacleKind.Cyclist: cyclist(b, v); break;
+          case ObstacleKind.DoubleDecker: doubleDecker(b); break;
+          case ObstacleKind.Roadworks: roadworks(b, v); break;
+          case ObstacleKind.BlackCab: shapedCar(b, 0, 0, { style: 'london', len: 4.4, body: '#141416', roofSign: '#ffb020', vintage: true }); break;
+          case ObstacleKind.Zombie: zombie(crowd, 0, 0, v); break;
+          case ObstacleKind.Horde: horde(crowd, v); break;
+          case ObstacleKind.Wreck: wreck(b, v); break;
+          default: break;
+        }
+      };
+      const motion = OBSTACLES[kind].motion;
+      if (ANIMATED_KINDS.has(kind)) {
+        draw();
+        list.push(crowd.build());
+      } else if (motion !== 0) {
+        // Moving traffic: wheels turn with the distance it covers (see wheels.ts).
+        const { wheels } = captureWheels(draw);
+        list.push(bakeSpinningWheels(b.build(), wheels, motion));
+      } else {
+        draw();
+        list.push(b.build());
       }
-      list.push(b.build());
     }
     out[kind] = list;
   }
@@ -729,8 +770,8 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
 
 const SKINS = ['#8a5a3c', '#a06a48', '#6e4630', '#c08a64', '#5a3a26'];
 
-/** A passer-by on the footpath: a real figure, posed mid-step or standing, baked into the street block. */
-export function streetPerson(b: GeoBuilder, rng: Rng, x: number, z: number, ry: number, india: boolean): void {
+/** What a passer-by wears and looks like. */
+function passerbyLook(rng: Rng, india: boolean): Look {
   const pick = <T>(a: readonly T[]): T => a[rng.int(0, a.length - 1)]!;
   const woman = rng.chance(0.45);
   const tops: Array<[string, TopStyle]> = india
@@ -739,7 +780,7 @@ export function streetPerson(b: GeoBuilder, rng: Rng, x: number, z: number, ry: 
       : [['#f4f0e6', 'shirt'], ['#3f7fd0', 'checked'], ['#e05a47', 'tshirt'], ['#dcd2b8', 'kurta'], ['#2f3e5a', 'office']]
     : [['#2b2f3a', 'jacket'], ['#7a2f2f', 'jacket'], ['#d9d4c7', 'office'], ['#3f7fd0', 'tshirt'], ['#4a5a3a', 'jacket']];
   const [top, topStyle] = pick(tops);
-  const look: Look = {
+  return {
     skin: india ? pick(SKINS) : pick(['#e0b89a', '#c08a64', '#8a5a3c', '#f0cdb0']),
     hair: pick(['#1e1712', '#2a1d14', '#3a2a1a', '#5a4a3a', '#8a8070']),
     hairStyle: woman ? pick(['bun', 'ponytail', 'long'] as const) : pick(['short', 'short', 'messy', 'cap', 'bald'] as const),
@@ -758,11 +799,29 @@ export function streetPerson(b: GeoBuilder, rng: Rng, x: number, z: number, ry: 
     ] as Extra[],
     longSleeves: !india,
   };
-  const f = new Figure(look, bakeMat, undefined, true);
-  const walking = rng.chance(0.6);
-  f.pose({ phase: rng.range(0, 6), stride: walking ? 0.8 : 0, time: rng.range(0, 10) });
-  bakeFigure(f, b, x, z, ry);
 }
+
+/**
+ * A passer-by on the footpath. Most walk up and down a stretch of footpath from `z` towards smaller
+ * z (no more than `room` metres); the rest stand about, some on their phones. `toward` picks which
+ * way a walker sets off. Returns how much footpath the walk takes (0 for someone standing).
+ */
+export function streetPerson(crowd: CrowdBuilder, rng: Rng, x: number, z: number, toward: boolean, india: boolean, room: number): number {
+  const f = new Figure(passerbyLook(rng, india), bakeMat, undefined, true);
+  const walking = rng.chance(0.6);
+  const seed = rng.range(0, 6) / 6;
+  rng.range(0, 10);
+  const range = walking ? Math.min(room, 2.5 + seed * 3.5) : 0;
+  if (range >= 1.5) {
+    // Setting off towards +z starts from the far end of the stretch.
+    crowd.add(f, x, toward ? z - range : z, toward ? 0 : Math.PI, { mode: CrowdMode.Walk, seed, speed: 1.05 + ((seed * 13) % 1) * 0.4, range });
+    return range;
+  }
+  crowd.add(f, x, z, toward ? 0 : Math.PI, { mode: CrowdMode.Idle, seed });
+  return 0;
+}
+
+
 
 const wheelGeo = (r: number, w: number): THREE.BufferGeometry => new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2);
 const twoWheelCache = new Map<string, THREE.BufferGeometry>();
@@ -773,7 +832,9 @@ const twoWheelCache = new Map<string, THREE.BufferGeometry>();
  */
 function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number): THREE.BufferGeometry {
   const key = `${kind}|${colour}|${extra}`;
-  const hit = twoWheelCache.get(key);
+  // A player's bike is built with its wheels apart (to turn them), so it can't share the cache.
+  const capture = capturingWheels();
+  const hit = capture ? undefined : twoWheelCache.get(key);
   if (hit) return hit;
   const g = new GeoBuilder();
   const tyre = '#1a1a1c';
@@ -781,8 +842,10 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
   const dark = '#2a2a2e';
   if (kind === 'scooter') {
     for (const z of [-0.52, 0.5]) {
-      g.add(wheelGeo(0.2, 0.11), tyre, 0, 0.2, z);
-      g.add(wheelGeo(0.1, 0.12), '#8a8e96', 0, 0.2, z);
+      const t = wheelTarget(g, 0, 0.2, z, 0.2);
+      t.b.add(wheelGeo(0.2, 0.11), tyre, t.x, t.y, t.z);
+      t.b.add(wheelGeo(0.1, 0.12), '#8a8e96', t.x, t.y, t.z);
+      wheelNuts(t, 0.2, 0.12);
     }
     g.box(0.3, 0.07, 0.56, 0, 0.3, 0.02, dark); // floorboard
     roundedBox(g, 0.4, 0.34, 0.66, 0, 0.52, 0.3, colour, 0.12); // rear body
@@ -802,8 +865,10 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
     }
   } else {
     for (const z of [-0.62, 0.6]) {
-      g.add(wheelGeo(0.29, 0.12), tyre, 0, 0.29, z);
-      g.add(wheelGeo(0.17, 0.13), chrome, 0, 0.29, z);
+      const t = wheelTarget(g, 0, 0.29, z, 0.29);
+      t.b.add(wheelGeo(0.29, 0.12), tyre, t.x, t.y, t.z);
+      t.b.add(wheelGeo(0.17, 0.13), chrome, t.x, t.y, t.z);
+      wheelNuts(t, 0.29, 0.13, '#5a5e66');
     }
     g.box(0.24, 0.26, 0.42, 0, 0.5, -0.02, '#3a3c42'); // engine
     roundedBox(g, 0.3, 0.2, 0.46, 0, 0.84, -0.16, colour, 0.08); // tank
@@ -829,7 +894,7 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
     g.box(0.44, 0.22, 0.78, 0, 0.8, 0.26, '#6a6e66');
   }
   const geo = g.build();
-  twoWheelCache.set(key, geo);
+  if (!capture) twoWheelCache.set(key, geo);
   return geo;
 }
 

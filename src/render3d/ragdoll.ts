@@ -34,6 +34,10 @@ const _qi = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
+/** The neck bends at most this far from the line of the spine. */
+const NECK_COS = Math.cos(1.0);
+/** Scratch vectors for the joint limits. */
+const L = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), up: new THREE.Vector3(), right: new THREE.Vector3(), fwd: new THREE.Vector3() };
 /** Scratch vectors for apply(), so a frame of ragdolls allocates nothing. */
 const T = {
   hipL: new THREE.Vector3(), hipR: new THREE.Vector3(), hipMid: new THREE.Vector3(), shMid: new THREE.Vector3(),
@@ -196,6 +200,7 @@ export class Ragdoll {
         p[b + 1] = p[b + 1]! - dy * k;
         p[b + 2] = p[b + 2]! - dz * k;
       }
+      this.limitJoints();
       for (let i = 0; i < N; i++) {
         const k = i * 3;
         if (p[k + 1]! < FLOOR) {
@@ -217,6 +222,52 @@ export class Ragdoll {
     // Sleep once it has lain still for a moment (saves the work, and stops jitter).
     this.still = motion < 0.002 * N ? this.still + STEP : 0;
     if (this.still > 0.4 && this.t > 0.6) this.asleep = true;
+  }
+
+  /**
+   * Joint limits. Sticks alone let a knee bend backwards or an elbow fold the wrong way, and the
+   * head flop past the shoulders; real joints are hinges and the neck only bends so far. Knees must
+   * point forward of the hip-to-foot line, elbows behind the shoulder-to-hand line, and the head
+   * stays within NECK_MAX of the spine.
+   */
+  private limitJoints(): void {
+    const p = this.p;
+    const hipMid = this.pt(0, L.a).add(this.pt(1, L.b)).multiplyScalar(0.5);
+    const shMid = this.pt(2, L.c).add(this.pt(3, L.b)).multiplyScalar(0.5);
+    const up = L.up.copy(shMid).sub(hipMid);
+    if (up.lengthSq() < 1e-8) return;
+    up.normalize();
+    const right = this.pt(1, L.right).sub(this.pt(0, L.b));
+    right.addScaledVector(up, -right.dot(up));
+    if (right.lengthSq() < 1e-8) return;
+    right.normalize();
+    const fwd = L.fwd.crossVectors(right, up);
+    // side +1: the middle joint must sit forward of the line (knees); -1: behind it (elbows).
+    const hinge = (a: number, b: number, c: number, side: number): void => {
+      const m = this.pt(a, L.b).add(this.pt(c, L.d)).multiplyScalar(0.5);
+      const k = (p[b * 3]! - m.x) * fwd.x + (p[b * 3 + 1]! - m.y) * fwd.y + (p[b * 3 + 2]! - m.z) * fwd.z;
+      const wrong = side > 0 ? Math.min(0, k - 0.02) : Math.max(0, k + 0.02);
+      if (wrong === 0) return;
+      p[b * 3] = p[b * 3]! - fwd.x * wrong;
+      p[b * 3 + 1] = p[b * 3 + 1]! - fwd.y * wrong;
+      p[b * 3 + 2] = p[b * 3 + 2]! - fwd.z * wrong;
+    };
+    hinge(0, 6, 7, 1);
+    hinge(1, 8, 9, 1);
+    hinge(2, 10, 11, -1);
+    hinge(3, 12, 13, -1);
+    // Neck: pull the head back inside a cone round the spine, keeping the neck's length.
+    const v = this.pt(5, L.d).sub(shMid);
+    const len = v.length();
+    if (len < 1e-6) return;
+    v.divideScalar(len);
+    const cos = v.dot(up);
+    if (cos < NECK_COS) {
+      v.addScaledVector(up, (NECK_COS - cos) * 1.2).normalize().multiplyScalar(len).add(shMid);
+      p[15] = v.x;
+      p[16] = v.y;
+      p[17] = v.z;
+    }
   }
 
   private pt(i: number, out: THREE.Vector3): THREE.Vector3 {

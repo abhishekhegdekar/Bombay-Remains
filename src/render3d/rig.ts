@@ -559,10 +559,11 @@ export class Figure {
     this.torso.rotation.x = (p.lean ?? 0) + p.stride * 0.06 + (p.slump ?? 0) * 0.2;
     this.torso.rotation.y = sw * 0.12;
     this.torso.scale.y = 1 + breathe;
+    // Each arm swings against the leg on its own side (left arm forward as the left leg goes back).
     const armSwing = sw * 0.6 * (1 - reach);
     const reachX = -reach * 1.45;
-    this.armL.rotation.set(reachX + armSwing + Math.sin(p.time * 1.7) * 0.03 * reach, 0, 0.06 + (p.slump ?? 0) * 0.1);
-    this.armR.rotation.set(reachX - armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach, 0, -0.06 - (p.slump ?? 0) * 0.1);
+    this.armL.rotation.set(reachX - armSwing + Math.sin(p.time * 1.7) * 0.03 * reach, 0, 0.06 + (p.slump ?? 0) * 0.1);
+    this.armR.rotation.set(reachX + armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach, 0, -0.06 - (p.slump ?? 0) * 0.1);
     this.head.rotation.set(-(p.nod ?? 0) - (p.lean ?? 0) * 0.4, sw * -0.08, p.tilt ?? 0);
     // Knees fold as each leg swings through; elbows stay a little bent and bend more on the forward swing.
     const c = Math.cos(p.phase);

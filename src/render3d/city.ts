@@ -6,6 +6,7 @@ import { GeoBuilder } from './geo';
 import { waterStrip } from './water';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
+import { CrowdBuilder } from './crowd';
 import { roundedBox } from './cars';
 import { outbreakProps } from './outbreak';
 
@@ -25,6 +26,8 @@ export interface BlockGeometry {
   signs: THREE.BufferGeometry;
   /** Sea, lake and river, drawn with the moving water shader. */
   water: THREE.BufferGeometry;
+  /** People and footpath zombies, animated by the crowd shader. */
+  crowd: THREE.BufferGeometry;
 }
 
 /** Water strips for the block being built (blocks are built one at a time). */
@@ -47,6 +50,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   const b = new GeoBuilder();
   const glow = new GeoBuilder();
   const signs = new GeoBuilder();
+  const crowd = new CrowdBuilder();
   const sign = (w: number, h: number, x: number, y: number, z: number, side: number): void => {
     if (!signCells.length) return;
     const cell = signCells[rng.int(0, signCells.length)]!;
@@ -160,8 +164,11 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         } else {
           // Ordinary building: black water tanks and a stair box on the roof.
           const tanks = rng.int(0, 3);
+          // In a row on the back half of the roof, clear of each other and of the stair box: tanks
+          // dropped anywhere used to overlap, and their tops (all at one height) z-fought.
           for (let i = 0; i < tanks; i++) {
-            b.cylinder(0.55, 1.1, cx + rng.range(-depth / 3, depth / 3), h + 0.9, cz + rng.range(-width / 4, width / 4), '#1d1e22', 10);
+            const tz = cz + (i - (tanks - 1) / 2) * 1.3 + rng.range(-0.1, 0.1);
+            b.cylinder(0.55, 1.1, cx - side * depth * 0.18 + rng.range(-0.3, 0.3), h + 0.9, tz, '#1d1e22', 10);
           }
           if (rng.chance(0.5)) b.box(1.6, 1.6, 1.8, cx + side * depth * 0.25, h + 0.8, cz, '#d9d4cc');
           const cols = Math.max(1, Math.floor((width - 1) / 1.7));
@@ -257,12 +264,14 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         continue;
       } else if (style.outbreak) {
         // Nobody walks these streets any more: now and then a zombie shuffles on the footpath.
-        if (rng.chance(0.3)) footpathZombie(b, rng, px, -pz);
+        if (rng.chance(0.3)) pz += footpathZombie(crowd, rng, px, -pz, CHUNK_M - 1.5 - pz);
       } else {
         const toward = rng.chance(0.5);
-        streetPerson(b, rng, px, -pz, toward ? 0 : Math.PI, india);
-        // Some carry umbrellas when it rains in Mumbai.
-        if (style.taxis && rng.chance(0.5)) {
+        // Walkers keep the stretch of footpath they pace up and down clear of the next thing placed.
+        const walk = streetPerson(crowd, rng, px, -pz, toward, india, CHUNK_M - 1.5 - pz);
+        pz += walk;
+        // Some stand under umbrellas when it rains in Mumbai.
+        if (style.taxis && rng.chance(0.5) && walk === 0) {
           b.cylinder(0.02, 0.9, px + 0.2, 1.75, -pz, '#2a2a2e');
           b.cylinder(0.7, 0.22, px + 0.2, 2.2, -pz, pick(['#1c1c20', '#2b4a8a', '#7a1f2b']), 8, 0.05);
         }
@@ -352,9 +361,9 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       g.rotateX(-Math.PI / 2);
       quads.add(g, pools[i + 3] ? '#ffcf8a' : '#ffb36b', pools[i]!, 0.2, pools[i + 1]!);
     }
-    return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater() };
+    return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
   }
-  return { main: b.build(), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater() };
+  return { main: b.build(), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater(), crowd: crowd.build() };
 }
 
 /** A lakefront: a promenade railing, benches, and water out to the hills. */
@@ -761,7 +770,9 @@ function buildSkyscraper(
   // Setback crown on top.
   b.box(depth * 0.7, fh * 2, (width - 0.3) * 0.7, cx + side * 1, h + fh, cz, glass ? '#5a7894' : wall);
   b.box(depth + 0.3, 0.5, width, cx, 3.6, cz, glass ? '#2a3440' : '#cfc6b6');
-  const cols = Math.max(2, Math.floor((width - 1) / 1.5));
+  // At least 1.5 m per window column: a narrow lot at the end of a block used to get two columns
+  // that overlapped, and the overlapping panes z-fought.
+  const cols = Math.max(1, Math.floor((width - 1) / 1.5));
   for (let f = 2; f < floors; f++) {
     for (let c = 0; c < cols; c++) {
       const wz = -(z + 0.9 + c * ((width - 1.4) / cols) + 0.35);
@@ -799,7 +810,8 @@ function buildTerrace(
   b.surface = Surf.Brick;
   b.box(depth, h, width - 0.08, cx, h / 2, cz, wall);
   b.surface = Surf.Generic;
-  b.box(depth * 0.9, 1.6, width - 0.08, cx, h + 0.7, cz, '#4a4a52', 0, 0, 0);
+  // The roof sits on the wall and is a little narrower, so no face of it shares the wall's plane.
+  b.box(depth * 0.9, 1.6, width - 0.12, cx, h + 0.8, cz, '#4a4a52', 0, 0, 0);
   // Chimney stack with pots.
   b.box(0.9, 1.6, 0.7, cx - side * 1, h + 1.8, cz + width / 2 - 0.4, '#8c4f3e');
   for (const dz of [-0.15, 0.15]) b.cylinder(0.1, 0.4, cx - side * 1, h + 2.8, cz + width / 2 - 0.4 + dz, '#b06a4e', 6);
@@ -1031,7 +1043,8 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       b.surface = Surf.Sand;
       b.box(4, 0.04, CHUNK_M, side * (edge + 2), -0.02, -CHUNK_M / 2, '#e0cc98');
       // Darker wet sand where the waves reach.
-      b.box(3.2, 0.03, CHUNK_M, side * (shore + 1.4), -0.015, -CHUNK_M / 2, '#b8a273');
+      // Its top sits 1.2 cm above the dry sand: a shared plane would z-fight and flicker.
+      b.box(3.2, 0.03, CHUNK_M, side * (shore + 1.4), -0.003, -CHUNK_M / 2, '#b8a273');
       b.surface = Surf.Generic;
       waterParts.push(waterStrip(side * (shore + 0.4), side * (shore + 180), 0, -CHUNK_M, 0.02, '#2f7590', true));
       if (rng.chance(0.4)) {
@@ -1154,5 +1167,5 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     g.rotateX(-Math.PI / 2);
     quads.add(g, '#ffcf8a', pools[i]!, 0.2, pools[i + 1]!);
   }
-  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: new GeoBuilder().build(), water: takeWater() };
+  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: new GeoBuilder().build(), water: takeWater(), crowd: new THREE.BufferGeometry() };
 }

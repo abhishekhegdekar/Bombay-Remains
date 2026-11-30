@@ -3,6 +3,7 @@ import { addGrime } from './grime';
 import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
+import { followShadow } from './shadows';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
 import { LightBeam } from './beam';
@@ -16,12 +17,14 @@ import { MAPS, type MapDef } from '../data/maps';
 import { ObstacleKind } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
 import { buildAuto, type PotholeShape } from './models';
-import { buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
+import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
 import { FreeRunFx } from './freeRunFx';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Ambient } from './ambient';
+import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } from './wheels';
+import { crowdClock, crowdDepthMaterial, crowdMaterial, crowdMesh } from './crowd';
 import { Figure, LOOKS, seatFamily } from './rig';
 import { SetPieces } from './setpieces';
 import type { SetPiece } from '../data/beats';
@@ -62,6 +65,7 @@ interface Chunk {
   signs: THREE.Mesh;
   road: THREE.Mesh;
   water: THREE.Mesh;
+  crowd: THREE.Mesh;
 }
 
 interface PotholeMesh {
@@ -90,6 +94,9 @@ const HEADLAMPS: Partial<Record<VehicleId, { xs: number[]; y: number; z: number;
   jeep: { xs: [-0.5, 0.5], y: 0.95, z: -1.9, w: 0.2, h: 0.2 },
 };
 
+/** Where the sun sits relative to the point it aims at. */
+const SUN_OFFSET = new THREE.Vector3(-14, 26, 12);
+
 /** Ability glow colours: the ring under the ride, and the horn's wave. */
 const ABILITY_COLOUR: Record<AbilityKind, string> = { jugaad: '#ffc21a', wheelie: '#7fe08a', shove: '#ff8a3a', horn: '#9fd4ff' };
 
@@ -98,6 +105,7 @@ export class Renderer3D implements GameRenderer {
   private readonly gl: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
+  private readonly sunAim = new THREE.Vector3();
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
   private readonly headlight: THREE.SpotLight;
@@ -109,6 +117,13 @@ export class Renderer3D implements GameRenderer {
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly poolMat: THREE.MeshBasicMaterial;
   private readonly propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  /**
+   * Player cars and vans: lit like the props, but with a clear-coat sheen, so paint and glass catch
+   * the sun, street lamps and headlights (a matte finish read as plastic).
+   */
+  private readonly paintMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, specular: '#3c3c40', shininess: 55 });
+  /** Moving traffic: the prop material, with wheels that turn as it drives (see wheels.ts). */
+  private readonly trafficMat = trafficMaterial(this.propMat);
   private readonly waterMat = new WaterMaterial();
   private obstacleGeos: THREE.BufferGeometry[][] = [];
   private readonly coinMeshes: THREE.Mesh[] = [];
@@ -164,6 +179,7 @@ export class Renderer3D implements GameRenderer {
   private readonly potholes: PotholeMesh[] = [];
   private readonly shapes: PotholeShape[][];
   private auto: THREE.Group;
+  private wheelRig: WheelRig | null = null;
   private vehicleId: VehicleId = 'auto';
   private vehiclePaint: string | undefined;
   private readonly pX = new Float32Array(PARTICLES);
@@ -257,6 +273,7 @@ export class Renderer3D implements GameRenderer {
     addGrime(blockMat, 0.9);
     addSurfaces(blockMat);
     addSurfaces(this.propMat, -1, 0.7);
+    addSurfaces(this.paintMat, -1, 0.35);
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene);
     this.signMat = new THREE.MeshLambertMaterial({ map: this.atlas.texture, side: THREE.DoubleSide });
@@ -279,8 +296,9 @@ export class Renderer3D implements GameRenderer {
       road.receiveShadow = true;
       const water = new THREE.Mesh(empty, this.waterMat);
       water.renderOrder = 1;
-      this.scene.add(block, glow, pools, signs, road, water);
-      this.chunks.push({ k: -999, block, glow, pools, signs, road, water });
+      const crowd = crowdMesh(empty);
+      this.scene.add(block, glow, pools, signs, road, water, crowd);
+      this.chunks.push({ k: -999, block, glow, pools, signs, road, water, crowd });
     }
 
     // Obstacles: pothole meshes plus one prop mesh per slot in the world's pool.
@@ -436,11 +454,21 @@ export class Renderer3D implements GameRenderer {
   /** Builds the player's vehicle: the detailed auto, or a merged low-poly model with brake lights. */
   private buildVehicle(id: VehicleId, paint?: string): THREE.Group {
     let g: THREE.Group;
-    if (id === 'auto' || id === 'eauto') {
-      g = id === 'eauto' ? buildAuto({ body: paint ?? VEHICLES.eauto.paint!, roof: '#ecebe4', electric: true }) : buildAuto({ body: paint });
+    // The wheels are built apart from the body so they can roll, steer and ride the suspension.
+    const { result: built, wheels } = captureWheels(() =>
+      id === 'auto' || id === 'eauto'
+        ? id === 'eauto' ? buildAuto({ body: paint ?? VEHICLES.eauto.paint!, roof: '#ecebe4', electric: true }) : buildAuto({ body: paint })
+        : playerVehicleGeo(id, paint),
+    );
+    this.wheelRig?.dispose();
+    this.wheelRig = new WheelRig(wheels, this.propMat, wheelTravel(id));
+    if (built instanceof THREE.Group) {
+      g = built;
     } else {
       g = new THREE.Group();
-      const body = new THREE.Mesh(playerVehicleGeo(id, paint), this.propMat);
+      // Two-wheelers carry their riders in the same mesh, so only enclosed vehicles get the gloss.
+      const glossy = !['scooter', 'bike', 'sportsbike'].includes(id);
+      const body = new THREE.Mesh(built, glossy ? this.paintMat : this.propMat);
       body.castShadow = true;
       g.add(body);
       if (id === 'rig') this.seatFamily(g);
@@ -465,6 +493,7 @@ export class Renderer3D implements GameRenderer {
         }
       }
     }
+    g.add(this.wheelRig.group);
     this.dressing?.dispose();
     this.dressing = new RideDressing(id, VEHICLES[id]);
     this.dressing.setArmour(id === 'rig' ? this.armourLevel : 0);
@@ -594,12 +623,12 @@ export class Renderer3D implements GameRenderer {
     this.body.setVehicle(id);
     this.vehiclePaint = paint;
     this.scene.remove(this.auto);
-    if (old !== 'auto' && old !== 'eauto') {
-      this.auto.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (mesh.isMesh) mesh.geometry.dispose();
-      });
-    }
+    // Every build makes its own geometry (the autos too), so free it all.
+    void old;
+    this.auto.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) mesh.geometry.dispose();
+    });
     this.auto = this.buildVehicle(id, paint);
     this.scene.add(this.auto);
     if (this.ghostLanes) this.freeFx.setGhost(this.ghostLanes, this.auto);
@@ -637,6 +666,7 @@ export class Renderer3D implements GameRenderer {
       g.pools.dispose();
       g.signs.dispose();
       g.water.dispose();
+      g.crowd.dispose();
     }
     for (const m of this.roadMats) {
       m.map?.dispose();
@@ -674,6 +704,8 @@ export class Renderer3D implements GameRenderer {
     for (const c of this.chunks) {
       c.road.geometry = roadGeo;
       c.k = -999;
+      // At night the moon's shadows of people a few pixels tall aren't seen; save their shadow draws.
+      c.crowd.castShadow = !map.light.night;
     }
 
     // Story Mode picks up scrap, not coins: dull steel instead of gold.
@@ -953,6 +985,9 @@ export class Renderer3D implements GameRenderer {
   draw(alpha: number, frameDt: number, running: boolean, mode: ViewMode = 'game'): void {
     const { world } = this;
     this.time += frameDt;
+    crowdClock.value = this.time;
+    // Traffic drives at a fixed share of the player's speed, so the distance the player covers turns its wheels.
+    if (mode !== 'garage') roadDistance.value += world.speed * frameDt;
     this.windTime.value = this.time;
     this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.sun, this.hemi);
     this.shake = Math.max(0, this.shake - frameDt * 30);
@@ -967,7 +1002,7 @@ export class Renderer3D implements GameRenderer {
     const street = mode !== 'garage';
     if (this.chunks[0]!.block.visible !== street) {
       for (const c of this.chunks) {
-        c.block.visible = c.glow.visible = c.signs.visible = c.water.visible = street;
+        c.block.visible = c.glow.visible = c.signs.visible = c.water.visible = c.crowd.visible = street;
         c.pools.visible = street && this.map.light.night;
       }
     }
@@ -1001,6 +1036,12 @@ export class Renderer3D implements GameRenderer {
       world.alive ? (live ? body.yaw - steer * 0.12 : -steer * 0.4) : crashK * 2.7 * this.crashDir,
       live ? body.roll : 0,
     );
+    // Wheels roll with the road speed, steer into lane changes and stay on the road under the body.
+    this.wheelRig?.update(frameDt, mode === 'garage' ? 0 : world.speed, live ? this.auto.rotation.y : 0, {
+      lift: this.auto.position.y,
+      pitch: this.auto.rotation.x,
+      roll: this.auto.rotation.z,
+    });
     if (this.tailMat) this.tailMat.emissiveIntensity = world.throttle < 0 && world.alive ? 3 : 0.7;
     const dress = this.dressing;
     if (dress) {
@@ -1093,8 +1134,9 @@ export class Renderer3D implements GameRenderer {
       c.pools.geometry = g.pools;
       c.signs.geometry = g.signs;
       c.water.geometry = g.water;
+      c.crowd.geometry = g.crowd;
       c.road.material = this.roadMats[roadVariant(k)]!;
-      for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water]) m.position.z = -k * CHUNK_M;
+      for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water, c.crowd]) m.position.z = -k * CHUNK_M;
     }
     this.ground.position.z = -cam;
   }
@@ -1119,6 +1161,10 @@ export class Renderer3D implements GameRenderer {
         if (shape.water) m.water.geometry = shape.water;
       } else {
         m.prop.geometry = this.obstacleGeos[o.kind]?.[o.variant] ?? m.prop.geometry;
+        // People and zombies are crowds: the shader moves their limbs, and their shadows with them.
+        const animated = ANIMATED_KINDS.has(o.kind);
+        m.prop.material = animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.propMat;
+        m.prop.customDepthMaterial = animated ? crowdDepthMaterial() : undefined;
       }
       m.group.position.set(o.x - this.roadW / 2, 0, -o.y);
       // Cows stand at an angle; bikes wobble a little.
@@ -1165,9 +1211,10 @@ export class Renderer3D implements GameRenderer {
           m.group.position.z -= slide * 3.2;
           if (t > 2.6) m.group.visible = false;
         } else {
-          // Staggering shuffle.
+          // Staggering shuffle: the legs and lolling heads are in the crowd shader; the group drifts
+          // and turns a little as it lurches about.
           const ph = this.time * 2.2 + o.y;
-          rz = Math.sin(ph) * 0.09;
+          rz = Math.sin(ph) * 0.03;
           ry = Math.sin(ph * 0.5) * 0.2;
           m.group.position.x += Math.sin(ph * 0.5) * 0.12;
         }
@@ -1345,9 +1392,9 @@ export class Renderer3D implements GameRenderer {
     c.updateProjectionMatrix();
   }
 
+  /** The sun follows the player so its shadow map covers the screen, snapped so shadows don't shimmer. */
   private placeSun(px: number, cam: number): void {
-    this.sun.position.set(px - 14, 26, -cam - 2);
-    this.sun.target.position.set(px, 0, -cam - 14);
+    followShadow(this.sun, this.sunAim.set(px, 0, -cam - 14), SUN_OFFSET);
   }
 
   private updateParticles(dt: number): void {

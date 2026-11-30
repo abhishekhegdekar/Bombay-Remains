@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wheelTarget } from './wheels';
 import { GeoBuilder } from './geo';
 
 /**
@@ -44,7 +45,13 @@ const PROFILES: Record<CarStyle, Profile> = {
 };
 
 /** Extrudes a side profile (x = along the car, front at +x; y = up) across `width`. */
-function extrude(points: Array<[number, number]>, width: number, bevel: number): THREE.BufferGeometry {
+function extrude(raw: Array<[number, number]>, width: number, bevel: number): THREE.BufferGeometry {
+  // Repeated points (a curve starting where the last segment ended) make the cap's triangulation
+  // fold over itself, and the overlapping triangles z-fight. Drop them.
+  const points = raw.filter((p, i) => {
+    const q = raw[(i + raw.length - 1) % raw.length]!;
+    return Math.abs(p[0] - q[0]) > 1e-4 || Math.abs(p[1] - q[1]) > 1e-4;
+  });
   const shape = new THREE.Shape();
   shape.moveTo(points[0]![0], points[0]![1]);
   for (let i = 1; i < points.length; i++) shape.lineTo(points[i]![0], points[i]![1]);
@@ -72,7 +79,9 @@ function curve(a: [number, number], c: [number, number], b: [number, number], n 
  * A wheel seen from outside `side` (+1 right, -1 left): a rounded tyre with a lighter sidewall,
  * a dished rim with five spokes and a centre cap.
  */
-function wheel(b: GeoBuilder, x: number, y: number, z: number, r: number, w: number, chrome: boolean, side = 1): void {
+function wheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r: number, w: number, chrome: boolean, side = 1): void {
+  const t = wheelTarget(b0, x0, y0, z0, r);
+  const { b, x, y, z } = t;
   const rot = [0, 0, Math.PI / 2] as const;
   b.add(new THREE.CylinderGeometry(r, r, w * 0.8, 14), TYRE, x, y, z, ...rot);
   // Shoulders of the tyre, a touch smaller, so the tread looks rounded.
@@ -194,7 +203,8 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   const axle = L * 0.33;
   for (const s of [-1, 1]) for (const a of [axle, -axle * 0.95]) {
     b.add(new THREE.CylinderGeometry(p.wheelR + 0.07, p.wheelR + 0.07, 0.04, 14, 1, false, 0, Math.PI), TRIM, x + s * (W / 2 + 0.005), p.wheelR, z + dir * a, 0, 0, Math.PI / 2);
-    wheel(b, x + s * (W / 2 - 0.12), p.wheelR, z + dir * a, p.wheelR, 0.24, !!o.vintage, s);
+    // The tyre stands 1 cm proud of the body side: flush, its face would z-fight with the panel.
+    wheel(b, x + s * (W / 2 - 0.11), p.wheelR, z + dir * a, p.wheelR, 0.24, !!o.vintage, s);
   }
 
   // Nose and tail: bumpers, grille, lights, number plates.
