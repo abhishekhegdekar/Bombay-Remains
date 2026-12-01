@@ -13,7 +13,7 @@ function face(skin: string, extra: string, eyes = true): string {
   return `
     <ellipse cx="50" cy="52" rx="23" ry="26" fill="${skin}"/>
     <ellipse cx="27" cy="54" rx="4" ry="6" fill="${skin}"/><ellipse cx="73" cy="54" rx="4" ry="6" fill="${skin}"/>
-    ${eyes ? `<ellipse cx="41" cy="52" rx="2.6" ry="3.2" fill="${HAIR}"/><ellipse cx="59" cy="52" rx="2.6" ry="3.2" fill="${HAIR}"/>
+    ${eyes ? `${[41, 59].map((x) => `<ellipse cx="${x}" cy="52" rx="4.6" ry="3.4" fill="#f1e8dc"/><circle cx="${x}" cy="52.3" r="2.9" fill="#4a2c1a"/><circle cx="${x}" cy="52.3" r="1.4" fill="#140c08"/><circle cx="${x + 1.1}" cy="51.1" r="0.8" fill="#fffaf0"/><path d="M${x - 4.8} 50.4q4.8-3.4 9.6 0" stroke="#1a120e" stroke-width="1.3" fill="none" stroke-linecap="round"/>`).join('')}
     <path d="M35 45q6-4 11 0M54 45q6-4 11 0" stroke="${HAIR}" stroke-width="2.4" fill="none" stroke-linecap="round"/>` : ''}
     <path d="M50 55q-3 7 0 9" stroke="#8a5a3c" stroke-width="2" fill="none" stroke-linecap="round"/>
     ${extra}`;

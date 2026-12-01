@@ -86,34 +86,89 @@ const SHAPE_GAZE = 5;
 interface FaceParams { bu: number; bk: number; sm: number; fr: number; op: number; gx: number }
 
 /**
+ * The rounded head: one smooth ellipsoid (centre height `cy`, radii rx, ry, rz) whose lower half
+ * narrows toward the chin by `taper`, so the jaw grows out of the skull with no seam.
+ */
+export interface HeadShape { cy: number; rx: number; ry: number; rz: number; taper: number }
+
+export function headShape(L: Look): HeadShape {
+  const child = (L.height ?? 1) < 0.8;
+  const fem = sexOf(L) === 'f' && !child;
+  const masc = !fem && !child;
+  // A woman's jaw narrows to a soft chin; a man's stays broader and squarer.
+  return { cy: 0.17, rx: fem ? 0.122 : 0.128, ry: 0.176, rz: 0.146, taper: fem ? 0.5 : masc ? 0.34 : 0.4 };
+}
+
+/** Width and depth factors of the head at normalised height Y (-1 chin to 1 crown). */
+function headScaleAt(H: HeadShape, Y: number): [number, number] {
+  return Y >= 0 ? [1, 1] : [1 - H.taper * Y * Y, 1 - 0.18 * Y * Y];
+}
+
+/** The head as one smooth mesh, built from the same shape `faceZ` reads. */
+function headGeometry(H: HeadShape): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(1, 20, 16);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const Y = p.getY(i);
+    const [kx, kz] = headScaleAt(H, Y);
+    p.setXYZ(i, p.getX(i) * H.rx * kx, H.cy + Y * H.ry, p.getZ(i) * H.rz * kz);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** How far forward the face is at (x, y): where a feature drawn on the skin should sit. */
+export function faceZ(H: HeadShape, x: number, y: number): number {
+  const Y = (y - H.cy) / H.ry;
+  const [kx, kz] = headScaleAt(H, Y);
+  const X = x / (H.rx * kx);
+  const k = 1 - Y * Y - X * X;
+  return k <= 0 ? 0 : H.rz * kz * Math.sqrt(k);
+}
+
+/** Where the eyes sit, either side of the nose. */
+const EYE_X = 0.058;
+const EYE_Y = 0.205;
+
+/**
  * The parts of a face that move: irises and pupils, brows, lips and mouth corners. Built with the
- * same boxes for every parameter set, so each set is one morph target of the same mesh.
+ * same shapes for every parameter set, so each set is one morph target of the same mesh. Every
+ * part sits on the curve of the head.
  */
 function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
   const b = new GeoBuilder();
+  const H = headShape(L);
   const skin = L.skin;
   const iris = L.iris ?? '#3a2416';
   for (const s of [-1, 1]) {
-    const ex = s * 0.065 + f.gx * 0.011;
-    b.box(0.034, 0.036, 0.012, ex, 0.21, 0.139, iris);
-    b.box(0.017, 0.019, 0.012, ex, 0.21, 0.141, '#0c0806');
-    b.box(0.01, 0.01, 0.004, ex + 0.008, 0.219, 0.148, '#ffffff');
+    const ex = s * EYE_X + f.gx * 0.009;
+    const ez = faceZ(H, s * EYE_X, EYE_Y);
+    // A large soft iris, a pupil and a catch-light: friendly rather than staring.
+    b.ellipsoid(0.018, 0.019, 0.006, ex, EYE_Y, ez + 0.006, iris, 10);
+    b.ellipsoid(0.0085, 0.009, 0.004, ex, EYE_Y, ez + 0.0095, '#120c08', 8);
+    b.ellipsoid(0.0042, 0.0042, 0.003, ex + 0.006, EYE_Y + 0.007, ez + 0.0125, '#fffaf0', 6);
     // Brows: worry lifts the inner ends, a frown of concentration pulls them down and in.
     const rz = -s * 0.38 * f.bu + s * 0.34 * f.bk;
-    b.box(0.075, 0.019, 0.02, s * (0.065 - 0.006 * f.bk), 0.25 + 0.01 * f.bu - 0.008 * f.bk, 0.137, shadeHex(L.hair, 0.9), 0, 0, rz);
+    const bx = s * (0.06 - 0.006 * f.bk);
+    const by = 0.245 + 0.01 * f.bu - 0.008 * f.bk;
+    b.ellipsoid(0.034, 0.0085, 0.008, bx, by, faceZ(H, bx, 0.245) + 0.002, shadeHex(L.hair, 0.9), 8, 0, -s * 0.25, rz);
   }
   // Women's lips a little rosier than the skin; men's just a darker shade of it.
-  const lip = L.lips ?? (sexOf(L) === 'f' && !L.eyes ? mixHex(shadeHex(skin, 0.66), '#a0404a', 0.35) : shadeHex(skin, 0.62));
-  const smileUp = 0.018 * f.sm - 0.014 * f.fr;
+  const lip = L.lips ?? (sexOf(L) === 'f' && !L.eyes ? mixHex(shadeHex(skin, 0.7), '#b0505a', 0.38) : shadeHex(skin, 0.66));
+  const smileUp = 0.016 * f.sm - 0.012 * f.fr;
+  const mz = faceZ(H, 0, 0.082);
   // The inside of the mouth and the teeth show as the lips part.
-  b.box(0.066, 0.006 + 0.042 * f.op, 0.008, 0, 0.083 - 0.015 * f.op, 0.134, '#3a1a16');
-  b.box(0.05, 0.012, 0.006, 0, 0.087 - 0.003 * f.op, 0.1355, '#ece6da');
-  b.box(0.08 + 0.012 * f.sm, 0.016, 0.012, 0, 0.088 + 0.002 * f.op + 0.003 * f.sm, 0.137, lip);
-  b.box(0.066 + 0.01 * f.sm, 0.016, 0.012, 0, 0.074 - 0.03 * f.op + 0.004 * f.sm, 0.137, shadeHex(lip, 1.22));
+  b.ellipsoid(0.03, 0.003 + 0.02 * f.op, 0.004, 0, 0.081 - 0.014 * f.op, mz - 0.001, '#4a2420', 8);
+  b.ellipsoid(0.023, 0.006, 0.003, 0, 0.086 - 0.003 * f.op, mz, '#ece6da', 8);
+  b.ellipsoid(0.03 + 0.006 * f.sm, 0.007, 0.006, 0, 0.088 + 0.002 * f.op + 0.003 * f.sm, mz + 0.001, lip, 10);
+  b.ellipsoid(0.026 + 0.005 * f.sm, 0.008, 0.007, 0, 0.076 - 0.026 * f.op + 0.004 * f.sm, mz, shadeHex(lip, 1.12), 10);
   for (const s of [-1, 1]) {
-    b.box(0.02, 0.013, 0.012, s * (0.045 + 0.006 * f.sm), 0.081 + smileUp - 0.008 * f.op, 0.1372, lip, 0, 0, s * (0.85 * f.sm - 0.6 * f.fr));
-    // Cheeks lift with a smile.
-    b.box(0.05, 0.035, 0.01, s * 0.085, 0.14 + 0.012 * f.sm, 0.136, shadeHex(skin, 1.06));
+    const cx = s * (0.038 + 0.006 * f.sm);
+    b.ellipsoid(0.009, 0.006, 0.006, cx, 0.081 + smileUp - 0.008 * f.op, faceZ(H, cx, 0.081) + 0.002, lip, 6, 0, 0, s * (0.85 * f.sm - 0.6 * f.fr));
+    // Cheeks lift and warm with a smile.
+    const kx = s * 0.074;
+    const ky = 0.135 + 0.01 * f.sm;
+    b.ellipsoid(0.026, 0.018, 0.008, kx, ky, faceZ(H, kx, 0.135) - 0.013 + 0.006 * f.sm, skin, 8);
   }
   return b;
 }
@@ -247,11 +302,14 @@ export class Figure {
   constructor(readonly look: Look, baseMat: THREE.Material, glowMat?: THREE.Material, low = false) {
     const mat = low ? baseMat : figureMaterial(baseMat);
     const wasLow = GeoBuilder.lowDetail;
+    const wasSoft = GeoBuilder.soft;
     GeoBuilder.lowDetail = low;
+    GeoBuilder.soft = !low;
     try {
       this.build(look, mat, glowMat, low);
     } finally {
       GeoBuilder.lowDetail = wasLow;
+      GeoBuilder.soft = wasSoft;
     }
     if (!low) this.skin(mat);
   }
@@ -360,7 +418,7 @@ export class Figure {
     const overalls = L.topStyle === 'overalls';
     const wear = L.eyes ? 0 : L.wear ?? 0;
 
-    // Legs: pivot at the hip joint.
+    // Legs: pivot at the hip joint. Thigh and shin taper; the shoe has a toe and a sole.
     for (const s of [-1, 1]) {
       const leg = s < 0 ? this.legL : this.legR;
       const shin = s < 0 ? this.shinL : this.shinR;
@@ -368,30 +426,31 @@ export class Figure {
       const b = new GeoBuilder();
       b.surface = Surf.Fabric;
       const trouser = overalls ? L.top : L.legs;
-      b.rbox(0.19 * bw, 0.46, 0.21, 0, -0.22, 0, trouser, 0.07, 2);
+      const tr = (fem ? 0.1 : 0.098) * bw;
+      b.limb(tr, 0.078, 0.48, 0, -0.215, 0, trouser, 1.02, 12);
       // Side seam and a pocket at the hip.
       if (!sari) {
-        b.box(0.012, 0.4, 0.05, s * 0.096 * bw, -0.22, 0, shadeHex(trouser, 0.8));
-        b.box(0.07, 0.012, 0.1, s * 0.07 * bw, -0.05, 0.06, shadeHex(trouser, 0.72));
+        b.box(0.008, 0.38, 0.03, s * (tr - 0.004), -0.22, 0, shadeHex(trouser, 0.8));
+        b.box(0.05, 0.01, 0.06, s * 0.05 * bw, -0.05, tr * 0.8, shadeHex(trouser, 0.72));
       }
-      if (wear > 0.2 && !sari) b.box(0.192 * bw, 0.1, 0.05, 0, -0.38, 0.09, dusty(trouser, 0.35 + wear * 0.3));
+      if (wear > 0.2 && !sari) b.ellipsoid(0.06, 0.05, 0.03, 0, -0.38, 0.062, dusty(trouser, 0.35 + wear * 0.3), 8);
       add(leg, b);
       // Knee: the shin hangs from here.
       shin.position.set(0, -0.42, 0);
       const sb = new GeoBuilder();
       sb.surface = Surf.Fabric;
-      sb.rbox(0.17 * bw, 0.4, 0.19, 0, -0.18, 0, shadeHex(trouser, 0.92), 0.065, 2);
-      if (!sari) sb.box(0.175 * bw, 0.04, 0.195, 0, -0.35, 0, shadeHex(trouser, 0.78));
-      if (ex.has('reflective')) sb.box(0.2 * bw, 0.05, 0.22, 0, -0.13, 0, '#d8e04a');
-      if (wear > 0.2 && !sari) sb.box(0.172 * bw, 0.14, 0.192, 0, -0.3, 0, dusty(trouser, 0.3 + wear * 0.35));
-      if (wear > 0.7 && s < 0 && !sari) sb.box(0.09, 0.08, 0.02, 0.01, -0.02, 0.1, L.skin);
+      sb.limb(0.08, 0.06, 0.42, 0, -0.17, 0, shadeHex(trouser, 0.94), 1.04, 12);
+      if (!sari) sb.ring(0.066, 0.068, 0.035, 0, -0.34, 0, shadeHex(trouser, 0.78), 12);
+      if (ex.has('reflective')) sb.ring(0.078, 0.08, 0.045, 0, -0.13, 0, '#d8e04a', 12);
+      if (wear > 0.2 && !sari) sb.ring(0.071, 0.073, 0.12, 0, -0.27, 0, dusty(trouser, 0.3 + wear * 0.35), 12);
+      if (wear > 0.7 && s < 0 && !sari) sb.ellipsoid(0.04, 0.035, 0.015, 0.01, -0.02, 0.068, L.skin, 8);
       const bare = ex.has('oneShoe') && s < 0;
       const shoe = bare ? L.skin : wear > 0.4 ? dusty(L.shoes, wear * 0.45) : L.shoes;
       sb.surface = Surf.Generic;
-      sb.rbox(0.2, 0.11, 0.32, 0, -0.37, 0.05, shoe, 0.045, 2);
+      sb.ellipsoid(0.074, 0.055, 0.15, 0, -0.37, 0.05, shoe, 12);
       if (!bare) {
-        sb.box(0.2, 0.03, 0.33, 0, -0.415, 0.05, shadeHex(L.shoes, 0.6));
-        sb.box(0.12, 0.012, 0.12, 0, -0.315, 0.12, shadeHex(shoe, 1.3));
+        sb.ellipsoid(0.08, 0.016, 0.158, 0, -0.415, 0.05, shadeHex(L.shoes, 0.6), 12);
+        sb.ellipsoid(0.04, 0.008, 0.05, 0, -0.32, 0.1, shadeHex(shoe, 1.3), 8, 0.4);
       }
       add(shin, sb);
       leg.add(shin);
@@ -406,24 +465,49 @@ export class Figure {
       const w = 0.5 * bw;
       const top = L.top;
       const trim = L.top2 ?? shadeHex(top, 0.75);
-      if (fem) {
-        // A woman's line: a narrower waist, the bust, hips wider than the waist, shoulders narrow.
-        b.rbox(w * 0.88, 0.66, 0.28, 0, 0.32, 0, top, 0.09, 2);
-        b.rbox(w * 0.98, 0.2, 0.3, 0, 0.08, 0, top, 0.08, 2);
-        for (const cs of [-1, 1]) b.rbox(0.15, 0.13, 0.08, cs * 0.075 * bw, 0.43, 0.12, shadeHex(top, 1.03), 0.05, 2);
-        b.rbox(w * 0.94, 0.15, 0.29, 0, 0.58, 0, shadeHex(top, 0.96), 0.07, 2);
-      } else {
-        b.rbox(w, 0.66, 0.3, 0, 0.32, 0, top, 0.09, 2);
-        // A man's shoulders: square and wider than the waist, rounded over the top.
-        b.rbox(w + (masc ? 0.1 : 0.04), 0.17, 0.32, 0, 0.58, 0, shadeHex(top, 0.96), 0.075, 2);
-        if (masc) b.rbox(w * 0.9, 0.22, 0.05, 0, 0.44, 0.13, shadeHex(top, 1.02), 0.025, 1);
-      }
+      // The body is turned from a profile: a woman's waist narrower than her hips and bust, a
+      // man's shoulders broader than his waist. Flattened front to back like a real chest.
+      const hw = w / 2;
+      const dep = fem ? 0.64 : 0.62;
+      const shape: Array<[number, number]> = fem
+        ? [[0, -0.05], [0.85, -0.04], [1.0, 0.04], [0.97, 0.14], [0.84, 0.27], [0.88, 0.38], [0.94, 0.48], [0.96, 0.56], [0.9, 0.62], [0.72, 0.67], [0.45, 0.7], [0.2, 0.715], [0, 0.72]]
+        : [[0, -0.05], [0.8, -0.04], [0.94, 0.02], [0.95, 0.12], [0.93, 0.24], [0.97, 0.38], [1.04, 0.5], [masc ? 1.12 : 1.04, 0.56], [1.02, 0.62], [0.82, 0.675], [0.5, 0.705], [0.22, 0.72], [0, 0.725]];
+      const prof = shape.map(([r, y]): [number, number] => [r * hw, y]);
+      const rAt = (y: number): number => {
+        for (let i = 1; i < prof.length; i++) {
+          const [r1, y1] = prof[i]!;
+          const [r0, y0] = prof[i - 1]!;
+          if (y <= y1) return r0 + ((r1 - r0) * (y - y0)) / Math.max(1e-6, y1 - y0);
+        }
+        return 0;
+      };
+      /** How far forward the chest is at (x, y), for things worn on the front. */
+      const front = (x: number, y: number): number => {
+        const r = rAt(y);
+        return dep * Math.sqrt(Math.max(0, r * r - x * x));
+      };
+      /** A band right round the body at height y. */
+      const wrap = (y: number, h: number, col: string, out = 0.008): void => {
+        // Follows the body's taper: as wide as the chest at its top edge and at its bottom edge.
+        const top = rAt(y + h / 2) + out;
+        const bot = rAt(y - h / 2) + out;
+        b.ring(top, rAt(y + h / 2) * dep + out, h, 0, y, 0, col, 16, bot / top - 1);
+      };
+      // A shirt under overalls or a sari's blouse shows above the line; the rest is the outer layer.
+      const split = overalls ? 0.47 : L.topStyle === 'sari' ? 0.43 : L.topStyle === 'vest' ? 0.52 : 0;
+      if (split) {
+        const cut: [number, number] = [rAt(split), split];
+        const upperCol = L.topStyle === 'vest' ? L.skin : trim;
+        b.lathe([...prof.filter(([, y]) => y < split), cut], 0, 0, 0, top, dep, 18);
+        b.lathe([cut, ...prof.filter(([, y]) => y > split)], 0, 0, 0, upperCol, dep, 18);
+      } else b.lathe(prof, 0, 0, 0, top, dep, 18);
+      if (fem && L.topStyle !== 'habit') for (const cs of [-1, 1]) b.ellipsoid(0.062, 0.055, 0.04, cs * 0.07 * bw, 0.44, front(cs * 0.07 * bw, 0.44) - 0.022, shadeHex(top, 1.03), 10);
       // Belt line.
-      if (!sari && !ex.has('labcoat')) b.box(w + 0.02, 0.06, 0.31, 0, 0.03, 0, overalls ? shadeHex(top, 0.7) : '#2a2420');
+      if (!sari && !ex.has('labcoat')) wrap(0.03, 0.05, overalls ? shadeHex(top, 0.7) : '#2a2420');
       switch (L.topStyle) {
         case 'checked':
-          for (let i = -1; i <= 1; i++) b.box(w + 0.01, 0.035, 0.31, 0, 0.18 + (i + 1) * 0.18, 0, trim);
-          for (const x of [-0.12, 0.1]) b.box(0.035, 0.6, 0.31, x * bw, 0.32, 0, trim);
+          for (let i = -1; i <= 1; i++) wrap(0.18 + (i + 1) * 0.18, 0.03, trim, 0.004);
+          for (const x of [-0.12, 0.1]) for (const zs of [-1, 1]) b.box(0.03, 0.56, 0.008, x * bw, 0.32, zs * (front(x * bw, 0.32) + 0.002), trim);
           b.box(0.16, 0.06, 0.02, 0, 0.6, 0.155, shadeHex(top, 1.15));
           // Collar points and a button line.
           for (const cs of [-1, 1]) b.box(0.08, 0.05, 0.02, cs * 0.06, 0.6, 0.162, shadeHex(trim, 0.9), 0, 0, cs * 0.5);
@@ -440,30 +524,25 @@ export class Figure {
           b.box(w * 0.7, 0.3, 0.01, 0, 0.3, 0.152, shadeHex(top, 1.08));
           for (const x of [-0.13, 0.13]) b.box(0.06, 0.34, 0.01, x * bw, 0.46, 0.153, shadeHex(top, 0.7));
           b.box(0.12, 0.08, 0.012, 0, 0.36, 0.154, shadeHex(top, 0.8));
-          b.box(w * 0.98, 0.18, 0.305, 0, 0.56, 0, trim);
           break;
         case 'habit':
           // A plain habit: high collar, a belt cord, the long skirt below (drawn with the sari's).
           b.box(0.2, 0.07, 0.03, 0, 0.6, 0.15, shadeHex(top, 0.86));
-          b.box(w + 0.02, 0.04, 0.31, 0, 0.04, 0, shadeHex(top, 0.7));
+          wrap(0.04, 0.04, shadeHex(top, 0.7));
           break;
         case 'sari':
           // Blouse up top, the pleated drape crossing from the left hip to the right shoulder.
-          b.box(w + 0.01, 0.2, 0.305, 0, 0.53, 0, trim);
           b.box(0.18, 0.78, 0.04, 0.02, 0.32, 0.16, top, 0, 0, -0.55);
           b.box(0.05, 0.78, 0.045, -0.06, 0.3, 0.165, L.top2 ?? '#d8a530', 0, 0, -0.55);
           b.box(0.2, 0.5, 0.04, 0.14 * bw, 0.4, -0.16, top, 0, 0, 0.2);
           break;
         case 'vest':
-          b.box(w * 0.72, 0.58, 0.305, 0, 0.3, 0, shadeHex(top, 1.0));
-          b.box(w * 0.98, 0.14, 0.3, 0, 0.59, 0, L.skin);
-          b.box(0.16, 0.1, 0.31, 0, 0.6, 0, L.skin);
           break;
         case 'jacket':
-          b.box(0.05, 0.62, 0.312, 0, 0.32, 0, trim);
-          b.box(w + 0.02, 0.06, 0.31, 0, 0.62, 0, trim);
-          if (ex.has('stripe')) b.box(w + 0.02, 0.07, 0.31, 0, 0.28, 0, '#e8ecf0');
-          b.box(0.34, 0.4, 0.08, 0, 0.34, -0.19, trim);
+          b.box(0.04, 0.6, 0.01, 0, 0.32, front(0, 0.32) + 0.004, trim);
+          wrap(0.62, 0.06, trim);
+          if (ex.has('stripe')) wrap(0.28, 0.07, '#e8ecf0');
+          b.box(0.3, 0.36, 0.01, 0, 0.34, -front(0, 0.34) - 0.004, trim);
           break;
         case 'uniform':
           b.box(0.03, 0.6, 0.01, 0, 0.32, 0.152, shadeHex(top, 0.8));
@@ -472,21 +551,21 @@ export class Figure {
           break;
         case 'kurta':
           // A long tunic over the trousers, with a neckline slit.
-          b.box(w + 0.02, 0.24, 0.32, 0, -0.1, 0, top);
+          b.ring(rAt(0) + 0.012, rAt(0) * dep + 0.012, 0.26, 0, -0.1, 0, top, 16, 0.12);
           b.box(0.04, 0.2, 0.01, 0, 0.52, 0.152, trim);
           break;
         case 'school':
           b.box(0.16, 0.06, 0.03, 0, 0.6, 0.15, '#f0f0f0');
           b.box(0.03, 0.6, 0.01, 0, 0.32, 0.152, shadeHex(top, 0.85));
-          b.box(w + 0.02, 0.22, 0.31, 0, -0.06, 0, L.top2 ?? '#2a3a6a');
+          b.ring(rAt(0) + 0.012, rAt(0) * dep + 0.012, 0.22, 0, -0.07, 0, L.top2 ?? '#2a3a6a', 16, 0.1);
           break;
         default:
           b.box(0.16, 0.05, 0.02, 0, 0.61, 0.15, shadeHex(top, 0.8));
       }
       if (sari) {
         // The long skirt hangs from the waist and hides the legs.
-        b.add(new THREE.CylinderGeometry(0.24 * bw, 0.31 * bw, 0.78, 8), top, 0, -0.38, 0);
-        b.add(new THREE.CylinderGeometry(0.315 * bw, 0.32 * bw, 0.06, 8), L.top2 ?? '#d8a530', 0, -0.74, 0);
+        b.add(new THREE.CylinderGeometry(0.24 * bw, 0.31 * bw, 0.78, 16), top, 0, -0.38, 0);
+        b.add(new THREE.CylinderGeometry(0.315 * bw, 0.32 * bw, 0.06, 16), L.top2 ?? '#d8a530', 0, -0.74, 0);
       }
       if (ex.has('tie')) {
         b.box(0.06, 0.32, 0.02, 0, 0.42, 0.16, L.top2 ?? '#8a2a2a');
@@ -499,12 +578,11 @@ export class Figure {
         b.box(0.14, 0.22, 0.012, 0, 0.5, 0.157, L.top2 ?? '#5a8aa8');
         for (const s of [-1, 1]) {
           b.box(0.07, 0.3, 0.016, s * 0.085, 0.5, 0.16, shadeHex(coat, 0.9), 0, 0, s * -0.32);
-          b.box(w * 0.48, 0.5, 0.02, s * w * 0.27, -0.2, 0.165, coat);
-          b.box(0.03, 0.5, 0.31, s * (w / 2 + 0.01), -0.2, 0, coat);
-          b.box(0.1, 0.09, 0.012, s * 0.13 * bw, -0.05, 0.177, shadeHex(coat, 0.86));
+          b.box(0.09, 0.08, 0.01, s * 0.12 * bw, -0.05, rAt(0) * dep + 0.03, shadeHex(coat, 0.86));
         }
-        b.box(w + 0.02, 0.5, 0.02, 0, -0.2, -0.165, coat);
-        b.box(0.012, 0.6, 0.01, 0, -0.15, 0.177, shadeHex(coat, 0.75));
+        // The coat's tails, down to the knee, flaring a little.
+        b.ring(rAt(0) + 0.018, rAt(0) * dep + 0.018, 0.5, 0, -0.2, 0, coat, 16, 0.14);
+        b.box(0.01, 0.5, 0.01, 0, -0.2, rAt(0) * dep + 0.03, shadeHex(coat, 0.75));
       }
       if (ex.has('stethoscope')) {
         // Tubing over the neck, hanging down both sides of the chest to the chest piece.
@@ -545,13 +623,13 @@ export class Figure {
         b.box(0.035, 0.12, 0.015, -0.12 * bw, 0.48, 0.156, '#c8281f');
       }
       if (ex.has('reflective')) {
-        for (const y of [0.22, 0.42]) b.box(w + 0.02, 0.05, 0.31, 0, y, 0, '#d8e04a');
+        for (const y of [0.22, 0.42]) wrap(y, 0.05, '#d8e04a');
       }
       if (ex.has('torn')) {
         // Ripped hem and a hanging flap.
         b.box(0.16, 0.14, 0.035, 0.12 * bw, 0.04, 0.16, shadeHex(top, 0.65), 0.3, 0, 0.2);
         b.box(0.1, 0.2, 0.035, -0.15 * bw, 0.08, 0.155, L.skin, 0, 0, -0.1);
-        b.box(0.14, 0.1, 0.3, 0.2 * bw, 0.35, -0.02, shadeHex(top, 0.55));
+        b.ellipsoid(0.07, 0.05, 0.04, 0.18 * bw, 0.35, front(0.18 * bw, 0.35) - 0.02, shadeHex(top, 0.55), 8);
       }
       if (ex.has('satchel')) {
         b.box(0.08, 0.7, 0.03, 0, 0.32, 0.16, '#5a3e26', 0, 0, 0.62);
@@ -565,19 +643,19 @@ export class Figure {
         for (const x of [-0.14, 0.14]) b.box(0.05, 0.5, 0.02, x * bw, 0.36, 0.16, '#2a2a2e');
       }
       if (ex.has('toolbelt')) {
-        b.box(w + 0.06, 0.08, 0.34, 0, 0.04, 0, '#5a3e26');
+        wrap(0.04, 0.08, '#5a3e26', 0.02);
         b.box(0.12, 0.16, 0.08, 0.2 * bw, -0.04, 0.16, '#6b4a2f');
         b.box(0.03, 0.22, 0.03, 0.22 * bw, 0.0, 0.2, '#9aa2aa');
         b.box(0.1, 0.12, 0.08, -0.2 * bw, -0.02, 0.16, '#6b4a2f');
       }
-      if (ex.has('dupatta')) b.box(w + 0.08, 0.1, 0.34, 0, 0.6, 0, L.top2 ?? '#e8c84a', 0.2);
+      if (ex.has('dupatta')) wrap(0.6, 0.1, L.top2 ?? '#e8c84a', 0.025);
       if (wear > 0.2) {
         // Dust streaks, then sweat under the collar and a ripped pocket.
         b.box(0.16, 0.12, 0.012, 0.1 * bw, 0.14, 0.158, dusty(top, 0.5));
         b.box(0.22, 0.16, 0.012, -0.04, 0.26, -0.158, dusty(top, 0.45));
       }
       if (wear > 0.45) {
-        b.box(w * 0.7, 0.07, 0.312, 0, 0.5, 0, shadeHex(top, 0.78));
+        b.box(w * 0.5, 0.07, 0.008, 0, 0.5, front(0, 0.5) + 0.002, shadeHex(top, 0.78));
         b.box(0.1, 0.14, 0.012, -0.12 * bw, 0.36, 0.158, dusty(top, 0.55));
       }
       if (wear > 0.7) b.box(0.08, 0.12, 0.03, 0.15 * bw, 0.4, 0.165, shadeHex(top, 0.6), 0, 0, 0.4);
@@ -596,14 +674,15 @@ export class Figure {
       // Grime and dark stains soaked into the clothes, front and back, and on the trousers.
       const g = new GeoBuilder();
       const w = 0.5 * bw;
-      g.box(0.2, 0.22, 0.012, -0.08 * bw, 0.38, 0.162, '#3a3226');
-      g.box(0.12, 0.12, 0.012, 0.13 * bw, 0.18, 0.162, '#2e2a1e');
-      g.box(0.24, 0.18, 0.012, 0.04, 0.3, -0.162, '#3a3226');
-      g.box(w * 0.6, 0.05, 0.012, 0.05, 0.02, 0.163, '#24201a');
+      // Soaked-in stains, soft-edged and lying on the curve of the chest and back.
+      g.ellipsoid(0.1, 0.11, 0.02, -0.07 * bw, 0.38, 0.13, '#3a3226', 10);
+      g.ellipsoid(0.06, 0.06, 0.02, 0.12 * bw, 0.18, 0.125, '#2e2a1e', 8);
+      g.ellipsoid(0.12, 0.09, 0.02, 0.04, 0.3, -0.13, '#3a3226', 10);
+      g.ellipsoid(w * 0.3, 0.025, 0.02, 0.05, 0.03, 0.13, '#24201a', 10);
       add(this.torso, g);
       for (const leg of [this.legL, this.legR]) {
         const lg = new GeoBuilder();
-        lg.box(0.192 * bw, 0.14, 0.212, 0, -0.68, 0, '#3a3226');
+        lg.ring(0.075, 0.077, 0.14, 0, -0.68, 0, '#3a3226', 12);
         add(leg, lg);
       }
       // A dark, oily puddle of shadow at the feet, so they read as infected from far away.
@@ -616,7 +695,7 @@ export class Figure {
       this.meshes.push(m);
     }
 
-    // Arms: pivot at the shoulder, hanging down.
+    // Arms: pivot at the shoulder, hanging down. A rounded shoulder, a tapered upper arm and forearm.
     for (const s of [-1, 1]) {
       if (s > 0 && L.rightArm === false) continue;
       const arm = s < 0 ? this.armL : this.armR;
@@ -628,36 +707,40 @@ export class Figure {
       fb.surface = b.surface = Surf.Fabric;
       const sleeve = L.topStyle === 'vest' || L.topStyle === 'tshirt' ? null : sari ? L.top2 ?? L.top : L.top;
       const upper = sleeve ?? (L.topStyle === 'tshirt' ? L.top : L.skin);
-      const thick = fem ? 0.88 : masc ? 1.08 : 1;
-      b.rbox(0.13 * thick, 0.36, 0.15 * thick, 0, -0.17, 0, upper, 0.06, 2);
-      if (L.topStyle === 'tshirt') b.box(0.12, 0.12, 0.14, 0, -0.38, 0, L.skin);
+      const thick = fem ? 0.86 : masc ? 1.08 : 1;
+      const ra = 0.068 * thick;
+      if (L.topStyle === 'tshirt') {
+        b.limb(ra + 0.004, ra - 0.002, 0.2, 0, -0.1, 0, L.top, 1, 10);
+        b.limb(ra - 0.008, ra - 0.014, 0.22, 0, -0.25, 0, L.skin, 1, 10);
+      } else b.limb(ra, ra - 0.012, 0.4, 0, -0.17, 0, upper, 1, 10);
       const fore = L.longSleeves && sleeve ? shadeHex(sleeve, 0.95) : L.skin;
-      fb.rbox(0.115, 0.3, 0.135, 0, -0.11, 0, L.topStyle === 'tshirt' ? L.skin : fore, 0.05, 2);
-      if (L.longSleeves && sleeve) fb.box(0.125, 0.04, 0.145, 0, -0.24, 0, shadeHex(sleeve, 0.8));
+      const rf = 0.054 * thick;
+      fb.limb(rf, rf - 0.012, 0.32, 0, -0.11, 0, L.topStyle === 'tshirt' ? L.skin : fore, 1.08, 10);
+      if (L.longSleeves && sleeve) fb.ring(rf - 0.008, rf - 0.005, 0.04, 0, -0.24, 0, shadeHex(sleeve, 0.8), 10);
       // Rolled sleeves on a short-sleeved shirt.
-      else if (sleeve && !sari) b.box(0.14, 0.05, 0.16, 0, -0.32, 0, shadeHex(sleeve, 0.85));
-      if (ex.has('watch') && s < 0) fb.box(0.125, 0.04, 0.145, 0, -0.22, 0, '#2a2a2e');
-      if (wear > 0.45) fb.box(0.117, 0.06, 0.06, 0, -0.08, 0.04, dusty(L.skin, 0.4));
+      else if (sleeve && !sari) b.ring(ra - 0.006, ra - 0.004, 0.05, 0, -0.33, 0, shadeHex(sleeve, 0.85), 10);
+      if (ex.has('watch') && s < 0) fb.ring(rf - 0.009, rf - 0.006, 0.03, 0, -0.22, 0, '#2a2a2e', 10);
+      if (wear > 0.45) fb.ellipsoid(0.035, 0.03, 0.015, 0, -0.08, rf - 0.004, dusty(L.skin, 0.4), 6);
       if (wear > 0.7 && s < 0) {
         // A bandage wrapped round the forearm.
-        fb.box(0.13, 0.1, 0.15, 0, -0.12, 0, '#e8e2d4');
-        fb.box(0.04, 0.03, 0.152, 0.02, -0.1, 0, '#b04a3a');
+        fb.ring(rf - 0.002, rf + 0.002, 0.09, 0, -0.12, 0, '#e8e2d4', 10);
+        fb.ellipsoid(0.014, 0.012, 0.005, 0.02, -0.1, rf + 0.004, '#b04a3a', 6);
       }
-      if (ex.has('reflective') && sleeve) b.box(0.135, 0.04, 0.155, 0, -0.3, 0, '#d8e04a');
+      if (ex.has('reflective') && sleeve) b.ring(ra + 0.003, ra + 0.005, 0.04, 0, -0.3, 0, '#d8e04a', 10);
       // Survivors you pick up wear a bright blue band, so they never look like the infected.
       if (ex.has('armband') && s < 0) {
-        b.box(0.145, 0.07, 0.165, 0, -0.14, 0, '#2a8ae0');
-        b.box(0.146, 0.015, 0.166, 0, -0.14, 0, '#cfeaff');
+        b.ring(ra + 0.006, ra + 0.008, 0.07, 0, -0.14, 0, '#2a8ae0', 10);
+        b.ring(ra + 0.008, ra + 0.01, 0.015, 0, -0.14, 0, '#cfeaff', 10);
       }
-      // Hand: palm and a thumb.
+      // Hand: a rounded palm and a thumb.
       fb.surface = L.eyes ? Surf.Rock : Surf.Generic;
-      fb.rbox(0.1 * thick, 0.13 * (fem ? 0.92 : 1), 0.12 * thick, 0, -0.31, 0.01, L.skin, 0.04, 2);
-      fb.box(0.035, 0.07, 0.04, -s * 0.05, -0.29, 0.06, shadeHex(L.skin, 0.94));
+      fb.ellipsoid(0.044 * thick, 0.064 * (fem ? 0.92 : 1), 0.05 * thick, 0, -0.32, 0.008, L.skin, 10);
+      fb.ellipsoid(0.017, 0.034, 0.019, -s * 0.038, -0.3, 0.04, shadeHex(L.skin, 0.95), 8, 0, 0, s * 0.35);
       if (L.eyes) {
         // The infected: bruised, rotting patches on the bare skin, and long grey nails.
-        fb.box(0.117, 0.07, 0.06, 0, -0.06, 0.04, shadeHex(L.skin, 0.62));
-        fb.box(0.06, 0.1, 0.137, s * 0.03, -0.19, 0, '#5a4a5e');
-        for (const f of [-0.03, 0, 0.03]) fb.box(0.02, 0.06, 0.02, f, -0.39, 0.06, '#b8b0a0');
+        fb.ellipsoid(0.035, 0.035, 0.015, 0, -0.06, rf - 0.004, shadeHex(L.skin, 0.62), 6);
+        fb.ellipsoid(0.03, 0.05, 0.03, s * 0.02, -0.19, 0, '#5a4a5e', 6);
+        for (const f of [-0.025, 0, 0.025]) fb.box(0.016, 0.05, 0.016, f, -0.39, 0.05, '#b8b0a0');
       }
       add(arm, b);
       add(fa, fb);
@@ -667,206 +750,196 @@ export class Figure {
 
     // Head: pivot at the neck.
     this.head.position.set(0, 0.66, 0);
-    this.head.scale.setScalar(L.headScale ?? 1);
+    // A touch larger than life, so faces read at the distance the camera keeps.
+    this.head.scale.setScalar((L.headScale ?? 1) * 1.08);
     {
       const b = new GeoBuilder();
       // The infected's skin is cracked and blotched; everyone else's just has a little grain.
       b.surface = L.eyes ? Surf.Rock : Surf.Generic;
       const skin = L.skin;
-      const neck = fem ? 0.1 : masc ? 0.14 : 0.12;
-      b.rbox(neck, 0.12, neck, 0, 0.0, 0, shadeHex(skin, 0.9), 0.05, 2);
-      b.rbox(fem ? 0.25 : 0.26, 0.3, 0.27, 0, 0.18, 0, skin, fem ? 0.095 : 0.085, 3);
-      // Jaw: a woman's narrows to a soft chin; a man's is square, with a heavier brow.
-      if (fem) b.rbox(0.19, 0.07, 0.22, 0, 0.055, 0.015, shadeHex(skin, 0.97), 0.035, 2);
-      else b.rbox(masc ? 0.24 : 0.22, 0.09, 0.245, 0, 0.05, 0.01, shadeHex(skin, 0.96), 0.03, 2);
-      if (masc && !L.eyes) b.box(0.22, 0.03, 0.03, 0, 0.245, 0.125, shadeHex(skin, 0.93));
+      const H = headShape(L);
+      const fz = (x: number, y: number): number => faceZ(H, x, y);
+      const srx = H.rx;
+      const sry = H.ry * 0.86;
+      const srz = H.rz;
+      const sx = 0;
+      const sy = 0.19;
+      const sz = 0;
+      const neck = fem ? 0.05 : masc ? 0.068 : 0.058;
+      b.limb(neck, neck * 1.08, 0.16, 0, 0.0, -0.01, shadeHex(skin, 0.92), 1, 10);
+      if (low) b.ellipsoid(H.rx, H.ry, H.rz, 0, H.cy, 0, skin);
+      else b.add(headGeometry(H), skin, 0, 0, 0);
       for (const s of [-1, 1]) {
-        b.box(0.04, 0.08, 0.06, s * 0.14, 0.18, -0.01, shadeHex(skin, 0.9));
-        if (!low) b.box(0.012, 0.045, 0.03, s * 0.161, 0.18, 0.0, shadeHex(skin, 0.7));
+        // Ears sit flush against the side of the head.
+        b.ellipsoid(0.02, 0.04, 0.03, s * (srx - 0.004), 0.185, -0.012, shadeHex(skin, 0.95), 8, 0, s * 0.3, 0);
+        if (!low) b.ellipsoid(0.008, 0.024, 0.016, s * (srx + 0.01), 0.185, -0.006, shadeHex(skin, 0.78), 6);
       }
-      b.rbox(0.05, 0.08, 0.05, 0, 0.15, 0.15, shadeHex(skin, 0.92), 0.02, 1);
+      // The nose: a soft bridge and a rounded tip.
+      b.ellipsoid(0.013, 0.034, 0.014, 0, 0.152, fz(0, 0.152) - 0.004, shadeHex(skin, 0.98), 8);
+      b.ellipsoid(0.02, 0.015, 0.016, 0, 0.124, fz(0, 0.124) + 0.002, shadeHex(skin, 0.97), 8);
       if (!L.eyes) {
         for (const s of [-1, 1]) {
-          b.box(0.06, 0.04, 0.012, s * 0.065, 0.21, 0.136, '#f2ede4');
+          const eyeX = s * EYE_X;
+          const ez = fz(eyeX, EYE_Y);
+          // A warm off-white, not a stark white, set into the curve of the face.
+          b.ellipsoid(0.03, 0.02, 0.008, eyeX, EYE_Y, ez - 0.001, '#ece2d6', 10);
           if (low) {
-            b.box(0.03, 0.035, 0.014, s * 0.065, 0.21, 0.139, '#1e140e');
-            b.box(0.075, 0.018, 0.02, s * 0.065, 0.25, 0.137, shadeHex(L.hair, 0.9));
+            b.ellipsoid(0.015, 0.016, 0.006, eyeX, EYE_Y, ez + 0.005, '#2a1a10', 6);
+            b.ellipsoid(0.033, 0.008, 0.008, eyeX, 0.245, fz(eyeX, 0.245), shadeHex(L.hair, 0.9), 6);
           } else {
-            // A soft shadow under the brow and a nostril each side.
-            b.box(0.07, 0.012, 0.01, s * 0.065, 0.233, 0.135, shadeHex(skin, 0.84));
-            b.box(0.016, 0.012, 0.01, s * 0.014, 0.117, 0.172, shadeHex(skin, 0.55));
+            // The upper lid line and a soft shadow under the brow.
+            b.ellipsoid(0.03, 0.005, 0.008, eyeX, EYE_Y + 0.016, ez + 0.002, fem ? '#1a120e' : shadeHex(skin, 0.6), 8);
+            b.ellipsoid(0.032, 0.012, 0.006, eyeX, 0.232, fz(eyeX, 0.232) - 0.002, shadeHex(skin, 0.9), 8);
+            b.ellipsoid(0.006, 0.004, 0.004, s * 0.012, 0.112, fz(s * 0.012, 0.112) + 0.002, shadeHex(skin, 0.55), 6);
           }
-          if (ex.has('lashes')) b.box(0.07, 0.011, 0.014, s * 0.066, 0.229, 0.141, '#140e0c', 0, 0, s * -0.12);
+          if (ex.has('lashes')) b.ellipsoid(0.031, 0.004, 0.006, eyeX + s * 0.004, EYE_Y + 0.019, ez + 0.004, '#140e0c', 8, 0, 0, s * -0.15);
         }
         if (low) {
           // Lips and cheeks; full-detail people carry these on their moving face instead.
-          b.box(0.08, 0.018, 0.012, 0, 0.085, 0.136, shadeHex(skin, 0.62));
-          b.box(0.06, 0.012, 0.01, 0, 0.07, 0.137, shadeHex(skin, 0.78));
-          for (const s of [-1, 1]) b.box(0.05, 0.035, 0.01, s * 0.085, 0.14, 0.136, shadeHex(skin, 1.06));
+          b.ellipsoid(0.034, 0.009, 0.006, 0, 0.084, fz(0, 0.084) + 0.002, shadeHex(skin, 0.66), 6);
+          for (const s of [-1, 1]) b.ellipsoid(0.026, 0.018, 0.006, s * 0.074, 0.135, fz(s * 0.074, 0.135) - 0.002, shadeHex(skin, 1.06), 6);
         }
-        // The line of the nose.
-        b.box(0.03, 0.012, 0.012, 0, 0.115, 0.176, shadeHex(skin, 0.75));
-        if (wear > 0.45) b.box(0.06, 0.04, 0.01, -0.08, 0.16, 0.137, dusty(skin, 0.45));
-        if (wear > 0.7) b.box(0.012, 0.05, 0.008, 0.09, 0.25, 0.138, '#9a3a2e');
+        if (wear > 0.45) b.ellipsoid(0.03, 0.02, 0.006, -0.075, 0.16, fz(-0.075, 0.16), dusty(skin, 0.45), 6);
+        if (wear > 0.7) b.box(0.01, 0.045, 0.006, 0.085, 0.25, fz(0.085, 0.25) + 0.002, '#9a3a2e');
       } else {
         // Sunken sockets around the glow, a gaping mouth with teeth, dark veins and a rotting cheek.
-        for (const s of [-1, 1]) b.box(0.085, 0.07, 0.012, s * 0.065, 0.21, 0.136, shadeHex(skin, 0.4));
-        b.box(0.12, 0.07, 0.012, 0, 0.075, 0.136, '#1a1010');
-        for (const x of [-0.035, 0, 0.035]) b.box(0.022, 0.02, 0.008, x, 0.1, 0.143, '#d8d0b0');
-        b.box(0.05, 0.08, 0.01, 0.1, 0.12, 0.137, shadeHex(skin, 0.6));
-        b.box(0.012, 0.1, 0.006, -0.11, 0.2, 0.138, '#3a4a5a');
-        b.box(0.07, 0.012, 0.006, -0.07, 0.29, 0.138, '#3a4a5a');
-        b.box(0.012, 0.08, 0.006, 0.12, 0.27, 0.138, '#3a4a5a');
-        b.box(0.08, 0.06, 0.02, -0.06, 0.3, -0.13, shadeHex(skin, 0.55));
+        for (const s of [-1, 1]) b.ellipsoid(0.036, 0.03, 0.008, s * EYE_X, EYE_Y, fz(s * EYE_X, EYE_Y) - 0.002, shadeHex(skin, 0.4), 8);
+        b.ellipsoid(0.05, 0.03, 0.01, 0, 0.078, fz(0, 0.078) - 0.002, '#1a1010', 8);
+        for (const x of [-0.03, 0, 0.03]) b.box(0.02, 0.018, 0.008, x, 0.098, fz(x, 0.098) + 0.001, '#d8d0b0');
+        b.ellipsoid(0.024, 0.038, 0.008, 0.09, 0.12, fz(0.09, 0.12) - 0.002, shadeHex(skin, 0.6), 6);
+        b.box(0.01, 0.09, 0.006, -0.1, 0.2, fz(-0.1, 0.2) + 0.001, '#3a4a5a');
+        b.box(0.06, 0.01, 0.006, -0.06, 0.285, fz(-0.06, 0.285) + 0.001, '#3a4a5a');
+        b.ellipsoid(0.045, 0.035, 0.02, -0.06, 0.29, -0.12, shadeHex(skin, 0.55), 8);
       }
-      if (ex.has('moustache')) b.box(0.14, 0.03, 0.02, 0, 0.11, 0.14, L.hair);
+      if (ex.has('moustache')) b.ellipsoid(0.05, 0.011, 0.01, 0, 0.104, fz(0, 0.104) + 0.003, L.hair, 8);
       // Stubble grows in on the road.
       if (ex.has('stubble') || (wear > 0.45 && L.extras?.includes('moustache'))) {
-        b.box(0.22, 0.06, 0.012, 0, 0.05, 0.134, shadeHex(skin, 0.72));
-        for (const s of [-1, 1]) b.box(0.012, 0.1, 0.16, s * 0.131, 0.09, 0.03, shadeHex(skin, 0.72));
+        b.ellipsoid(H.rx * 0.8, 0.055, 0.09, 0, 0.06, fz(0, 0.06) - 0.086, mixHex(skin, '#2a2420', 0.28), 12);
       }
       if (ex.has('beard')) {
-        b.box(0.24, 0.1, 0.06, 0, 0.06, 0.12, L.hair);
-        b.box(0.14, 0.03, 0.02, 0, 0.11, 0.142, L.hair);
+        b.ellipsoid(H.rx * 0.84, 0.06, 0.095, 0, 0.045, fz(0, 0.045) - 0.086, L.hair, 12);
+        b.ellipsoid(0.05, 0.011, 0.01, 0, 0.104, fz(0, 0.104) + 0.003, L.hair, 8);
       }
-      if (ex.has('bindi')) b.box(0.02, 0.02, 0.01, 0, 0.27, 0.137, '#c8281f');
+      if (ex.has('bindi')) b.ellipsoid(0.008, 0.008, 0.004, 0, 0.262, fz(0, 0.262) + 0.001, '#c8281f', 6);
       if (ex.has('glasses')) {
+        const gz = fz(EYE_X, EYE_Y) + 0.018;
         if (low) {
-          for (const s of [-1, 1]) b.box(0.08, 0.06, 0.012, s * 0.065, 0.21, 0.145, '#1c1c1e');
+          for (const s of [-1, 1]) b.box(0.07, 0.05, 0.01, s * EYE_X, EYE_Y, gz, '#1c1c1e');
         } else {
-          // Thin rims, so the eyes show through.
+          // Thin round rims, so the eyes show through.
           for (const s of [-1, 1]) {
-            for (const dy of [-1, 1]) b.box(0.082, 0.012, 0.012, s * 0.065, 0.21 + dy * 0.026, 0.152, '#1c1c1e');
-            for (const dx of [-1, 1]) b.box(0.012, 0.064, 0.012, s * 0.065 + dx * 0.035, 0.21, 0.152, '#1c1c1e');
-            b.box(0.012, 0.012, 0.15, s * 0.135, 0.226, 0.08, '#1c1c1e');
+            b.add(new THREE.TorusGeometry(0.03, 0.0045, 4, 14), '#1c1c1e', s * EYE_X, EYE_Y, gz);
+            b.box(0.008, 0.008, 0.14, s * (srx + 0.004), 0.215, gz - 0.07, '#1c1c1e');
           }
         }
-        b.box(0.05, 0.015, 0.012, 0, 0.22, 0.152, '#1c1c1e');
+        b.box(0.04, 0.008, 0.008, 0, EYE_Y + 0.008, gz, '#1c1c1e');
       }
       const hair = L.hair;
+      // A crown of hair over the skull: it rides low at the back and leaves the face clear.
+      const crown = (lift = 0, theta = 1.75, tilt = 0.55): void => b.shell(srx + 0.014, sry + 0.012 + lift, srz + 0.014, theta, tilt, sx, sy + 0.006, sz - 0.004, hair, 16);
       if (ex.has('fringe')) {
         // A child's fringe, cut straight across the forehead.
-        b.box(0.24, 0.07, 0.04, 0, 0.32, 0.13, hair, 0.25);
-        for (const x of [-0.08, 0, 0.08]) b.box(0.07, 0.035, 0.03, x, 0.29, 0.145, shadeHex(hair, 1.15), 0.3, 0, x * 2);
+        for (const x of [-0.07, -0.025, 0.025, 0.07]) b.ellipsoid(0.034, 0.026, 0.02, x, 0.29, fz(x, 0.29) - 0.004, x === -0.025 ? shadeHex(hair, 1.12) : hair, 8);
       }
       switch (L.hairStyle) {
         case 'side':
           // Parted on the left, swept over, with a bit of height at the front.
-          b.rbox(0.285, 0.1, 0.295, 0, 0.35, -0.01, hair, 0.045, 2);
-          b.box(0.28, 0.16, 0.06, 0, 0.26, -0.125, hair);
-          for (const s of [-1, 1]) b.box(0.03, 0.1, 0.16, s * 0.14, 0.28, -0.04, hair);
-          b.box(0.18, 0.06, 0.1, 0.04, 0.39, 0.08, hair, 0.2, 0, -0.12);
-          b.box(0.01, 0.012, 0.2, -0.07, 0.392, 0.0, shadeHex(skin, 0.9));
-          for (const s of [-1, 1]) b.box(0.025, 0.06, 0.03, s * 0.136, 0.2, 0.08, hair);
-          if (wear > 0.7) b.box(0.08, 0.05, 0.06, 0.06, 0.42, 0.02, hair, 0.5, 0, 0.4);
+          crown();
+          b.ellipsoid(0.085, 0.024, 0.06, 0.02, 0.322, 0.06, hair, 10, 0.25, 0, -0.15);
+          for (const s of [-1, 1]) b.ellipsoid(0.012, 0.03, 0.016, s * (srx - 0.002), 0.2, 0.06, hair, 6);
+          if (wear > 0.7) b.ellipsoid(0.04, 0.025, 0.03, 0.06, 0.34, 0.02, hair, 6, 0.5, 0, 0.4);
           break;
         case 'short':
-          b.rbox(0.285, 0.1, 0.295, 0, 0.35, -0.01, hair, 0.045, 2);
-          b.box(0.28, 0.16, 0.06, 0, 0.26, -0.125, hair);
-          for (const s of [-1, 1]) b.box(0.03, 0.1, 0.16, s * 0.14, 0.28, -0.04, hair);
-          b.box(0.24, 0.04, 0.04, 0.02, 0.33, 0.13, hair, 0.3);
+          crown();
+          b.ellipsoid(0.08, 0.022, 0.05, 0.01, 0.315, 0.09, hair, 10, 0.3);
           break;
         case 'messy':
-          b.box(0.29, 0.09, 0.3, 0.01, 0.35, -0.01, hair, 0.1, 0.2, 0.08);
-          b.box(0.28, 0.2, 0.07, 0, 0.24, -0.13, hair);
-          b.box(0.1, 0.06, 0.1, 0.08, 0.4, 0.04, hair, 0.4, 0, 0.3);
+          crown(0.01);
+          for (const [x, z, r] of [[0.06, 0.06, 0.4], [-0.05, 0.05, -0.3], [0.0, -0.06, 0.1], [0.08, -0.02, 0.6]] as const) b.ellipsoid(0.045, 0.03, 0.04, x, 0.33, z, hair, 8, 0.3, 0, r);
           break;
         case 'bun':
-          b.rbox(0.285, 0.1, 0.295, 0, 0.35, -0.01, hair, 0.045, 2);
-          b.box(0.28, 0.24, 0.07, 0, 0.22, -0.125, hair);
-          for (const s of [-1, 1]) b.box(0.03, 0.16, 0.18, s * 0.14, 0.25, -0.03, hair);
-          b.blob(0.09, 0, 0.36, -0.17, hair);
-          b.box(0.16, 0.04, 0.02, 0, 0.32, 0.135, hair, 0.5);
+          crown(0, 1.85, 0.5);
+          b.ellipsoid(0.062, 0.058, 0.055, 0, 0.29, -0.165, hair, 12);
           if (ex.has('pencil')) {
             // A pencil pushed through the bun: Tanvi keeps one there for marking up wiring.
-            b.add(new THREE.CylinderGeometry(0.012, 0.012, 0.26, 6), '#e8b830', 0.02, 0.38, -0.17, 0.2, 0, 1.2);
-            b.add(new THREE.CylinderGeometry(0.004, 0.012, 0.03, 6), '#e8d0a0', -0.115, 0.43, -0.15, 0.2, 0, 1.2);
-            b.add(new THREE.CylinderGeometry(0.013, 0.013, 0.02, 6), '#d86a7a', 0.14, 0.34, -0.18, 0.2, 0, 1.2);
+            b.add(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 6), '#e8b830', 0.02, 0.3, -0.17, 0.2, 0, 1.2);
+            b.add(new THREE.CylinderGeometry(0.003, 0.009, 0.025, 6), '#e8d0a0', -0.1, 0.35, -0.15, 0.2, 0, 1.2);
           }
           break;
         case 'ponytail':
-          b.rbox(0.285, 0.1, 0.295, 0, 0.35, -0.01, hair, 0.045, 2);
-          b.box(0.28, 0.22, 0.07, 0, 0.23, -0.125, hair);
-          for (const s of [-1, 1]) b.box(0.03, 0.16, 0.18, s * 0.14, 0.25, -0.03, hair);
-          b.box(0.08, 0.26, 0.08, 0, 0.18, -0.2, hair, -0.35);
-          b.box(0.09, 0.04, 0.09, 0, 0.3, -0.18, '#e04a8a');
+          crown(0, 1.85, 0.5);
+          b.ellipsoid(0.022, 0.022, 0.022, 0, 0.27, -0.165, '#e04a8a', 8);
+          b.ellipsoid(0.045, 0.13, 0.05, 0, 0.16, -0.2, hair, 10, -0.3);
           break;
         case 'long':
-          b.rbox(0.285, 0.1, 0.295, 0, 0.35, -0.01, hair, 0.045, 2);
-          b.box(0.3, 0.46, 0.08, 0, 0.12, -0.13, hair);
-          for (const s of [-1, 1]) b.box(0.04, 0.34, 0.16, s * 0.145, 0.18, -0.04, hair);
+          crown(0, 1.95, 0.45);
+          b.ellipsoid(0.13, 0.2, 0.06, 0, 0.1, -0.1, hair, 12);
+          for (const s of [-1, 1]) b.ellipsoid(0.03, 0.15, 0.06, s * 0.12, 0.13, -0.01, hair, 8);
           break;
         case 'cap':
-          b.box(0.29, 0.1, 0.3, 0, 0.36, -0.01, L.top2 ?? '#c8281f');
-          b.box(0.24, 0.025, 0.14, 0, 0.32, 0.2, L.top2 ?? '#c8281f');
-          b.box(0.28, 0.12, 0.05, 0, 0.24, -0.13, hair);
+          crown(-0.01, 1.6, 0.4);
+          b.shell(srx + 0.02, sry * 0.75, srz + 0.02, 1.45, 0.12, sx, sy + 0.075, sz, L.top2 ?? '#c8281f', 14);
+          b.ellipsoid(0.11, 0.008, 0.075, 0, 0.27, 0.15, L.top2 ?? '#c8281f', 12, -0.15);
           break;
         case 'helmet':
           if (L.helmet) {
-            // A rider's full helmet: shell, chin guard and a dark visor.
-            b.box(0.34, 0.3, 0.34, 0, 0.24, -0.01, L.helmet);
-            b.box(0.3, 0.12, 0.33, 0, 0.4, -0.01, shadeHex(L.helmet, 1.08));
-            b.box(0.3, 0.1, 0.04, 0, 0.21, 0.16, '#1c2430');
-            b.box(0.3, 0.07, 0.05, 0, 0.08, 0.15, shadeHex(L.helmet, 0.8));
-            b.box(0.36, 0.02, 0.36, 0, 0.11, -0.01, shadeHex(L.helmet, 0.7));
+            // A rider's full helmet: a round shell, a chin guard and a dark visor.
+            b.ellipsoid(0.17, 0.19, 0.18, 0, 0.21, -0.01, L.helmet, 16);
+            b.ellipsoid(0.12, 0.05, 0.03, 0, 0.21, 0.158, '#1c2430', 12);
+            b.ring(0.172, 0.182, 0.015, 0, 0.12, -0.01, shadeHex(L.helmet, 0.7), 16);
           } else {
-            b.box(0.31, 0.12, 0.32, 0, 0.37, 0, '#f2c230');
-            b.box(0.34, 0.025, 0.36, 0, 0.31, 0.01, '#e0b020');
+            b.shell(0.155, 0.12, 0.165, 1.5, 0, 0, 0.29, 0, '#f2c230', 14);
+            b.ring(0.17, 0.18, 0.012, 0, 0.29, 0.005, '#e0b020', 16, 0.1);
           }
           break;
         case 'veil': {
           // A nun's veil: a white band across the brow, the cloth over the crown and down to the shoulders.
           const v = L.cap ?? '#2a3e6a';
-          b.rbox(0.31, 0.12, 0.31, 0, 0.36, -0.01, v, 0.05, 2);
-          b.box(0.3, 0.05, 0.04, 0, 0.31, 0.14, '#f2efe6');
-          for (const s of [-1, 1]) b.box(0.04, 0.4, 0.22, s * 0.16, 0.15, -0.05, v);
-          b.box(0.34, 0.5, 0.08, 0, 0.1, -0.15, v);
-          b.box(0.36, 0.06, 0.12, 0, -0.14, -0.13, shadeHex(v, 0.85));
+          b.shell(srx + 0.025, sry + 0.02, srz + 0.022, 1.9, 0.35, sx, sy + 0.005, sz - 0.01, v, 16);
+          b.ring(srx + 0.02, srz + 0.016, 0.03, 0, 0.29, 0, '#f2efe6', 16);
+          for (const s of [-1, 1]) b.ellipsoid(0.03, 0.2, 0.1, s * 0.15, 0.12, -0.05, v, 10);
+          b.ellipsoid(0.16, 0.24, 0.06, 0, 0.07, -0.13, v, 12);
           break;
         }
         case 'topi':
           // Short hair under a white knitted skullcap.
-          b.box(0.28, 0.14, 0.06, 0, 0.27, -0.125, hair);
-          for (const s of [-1, 1]) b.box(0.03, 0.08, 0.14, s * 0.14, 0.27, -0.04, hair);
-          b.rbox(0.29, 0.09, 0.29, 0, 0.37, -0.01, L.cap ?? '#f2efe6', 0.04, 2);
-          b.box(0.29, 0.015, 0.29, 0, 0.33, -0.01, shadeHex(L.cap ?? '#f2efe6', 0.85));
+          crown(-0.01, 1.7, 0.5);
+          b.shell(srx + 0.018, sry * 0.6, srz + 0.018, 1.35, 0.05, sx, sy + 0.1, sz - 0.005, L.cap ?? '#f2efe6', 14);
           break;
         case 'turban': {
           // A tied turban, rising to a peak over the brow.
           const t = L.cap ?? '#e07a1f';
-          b.rbox(0.31, 0.16, 0.32, 0, 0.36, -0.01, t, 0.06, 2);
-          b.rbox(0.25, 0.1, 0.26, 0, 0.46, -0.02, shadeHex(t, 1.06), 0.05, 2);
-          b.box(0.1, 0.18, 0.03, 0, 0.4, 0.15, shadeHex(t, 0.88), -0.2);
+          b.ellipsoid(0.158, 0.1, 0.165, 0, 0.34, -0.01, t, 16);
+          b.ellipsoid(0.12, 0.075, 0.13, 0, 0.42, -0.02, shadeHex(t, 1.06), 14);
+          b.ellipsoid(0.05, 0.08, 0.02, 0, 0.38, 0.15, shadeHex(t, 0.88), 8, -0.2);
           break;
         }
         case 'headcloth': {
           // A cotton cloth knotted round the head, the tail hanging at the back; grey hair below.
           const t = L.cap ?? '#c8281f';
-          b.box(0.28, 0.14, 0.06, 0, 0.26, -0.125, hair);
-          b.rbox(0.3, 0.08, 0.31, 0, 0.36, -0.01, t, 0.03, 2);
-          b.rbox(0.31, 0.05, 0.32, 0, 0.31, -0.01, shadeHex(t, 0.82), 0.02, 1);
-          b.box(0.06, 0.14, 0.03, 0.06, 0.24, -0.17, t, 0.2);
+          crown(-0.01, 1.75, 0.55);
+          b.shell(srx + 0.022, sry * 0.6, srz + 0.022, 1.25, 0.05, sx, sy + 0.1, sz, t, 14);
+          b.ring(srx + 0.024, srz + 0.024, 0.04, 0, 0.29, 0, shadeHex(t, 0.82), 16);
+          b.ellipsoid(0.03, 0.07, 0.015, 0.05, 0.23, -0.16, t, 8, 0.2);
           break;
         }
         case 'beret':
           // Hair pulled back into a low bun under a maroon beret, pulled down to the right.
-          b.box(0.28, 0.2, 0.07, 0, 0.24, -0.125, hair);
-          for (const s of [-1, 1]) b.box(0.03, 0.12, 0.17, s * 0.14, 0.26, -0.03, hair);
-          b.blob(0.075, 0, 0.17, -0.18, hair);
+          crown(0, 1.85, 0.5);
+          b.ellipsoid(0.055, 0.05, 0.05, 0, 0.17, -0.16, hair, 10);
           {
             const c = L.cap ?? '#7a1f2b';
-            b.rbox(0.3, 0.05, 0.3, 0, 0.33, 0, shadeHex(c, 0.6), 0.02, 1);
-            b.rbox(0.33, 0.07, 0.33, 0.03, 0.375, -0.01, c, 0.03, 2, 0, 0, -0.2);
-            b.rbox(0.18, 0.05, 0.16, 0.1, 0.4, -0.02, shadeHex(c, 0.87), 0.02, 1, 0, 0, -0.35);
+            b.ring(srx + 0.016, srz + 0.016, 0.03, 0, 0.3, 0, shadeHex(c, 0.6), 16);
+            b.ellipsoid(0.17, 0.045, 0.165, 0.025, 0.345, -0.01, c, 16, 0, 0, -0.2);
           }
           // The cap badge over the left eye.
-          b.box(0.05, 0.06, 0.012, -0.08, 0.36, 0.158, '#d8b040');
-          b.box(0.026, 0.03, 0.006, -0.08, 0.365, 0.166, '#f2e2a0');
+          b.ellipsoid(0.022, 0.026, 0.006, -0.07, 0.325, 0.148, '#d8b040', 8);
           break;
         case 'police':
-          b.box(0.3, 0.1, 0.31, 0, 0.37, 0, '#2a3450');
-          b.box(0.26, 0.025, 0.12, 0, 0.32, 0.19, '#1a1e2a');
-          b.box(0.06, 0.05, 0.012, 0, 0.38, 0.157, '#d8b040');
+          crown(-0.01, 1.6, 0.45);
+          b.ellipsoid(0.15, 0.055, 0.16, 0, 0.33, 0, '#2a3450', 14);
+          b.ellipsoid(0.11, 0.008, 0.07, 0, 0.29, 0.16, '#1a1e2a', 10, -0.15);
+          b.ellipsoid(0.022, 0.02, 0.006, 0, 0.33, 0.158, '#d8b040', 8);
           break;
         default:
           break;
@@ -874,7 +947,7 @@ export class Figure {
       add(this.head, b);
       if (!L.eyes) {
         const lb = new GeoBuilder();
-        for (const s of [-1, 1]) lb.box(0.065, 0.046, 0.016, s * 0.065, 0.21, 0.142, shadeHex(skin, 0.94));
+        for (const s of [-1, 1]) lb.ellipsoid(0.031, 0.021, 0.011, s * EYE_X, EYE_Y, fz(s * EYE_X, EYE_Y) + 0.004, shadeHex(skin, 0.94), 10);
         add(this.head, lb);
         this.lids = this.meshes[this.meshes.length - 1]!;
         this.lids.visible = false;
@@ -889,8 +962,9 @@ export class Figure {
       if (L.eyes && glowMat) {
         const g = new GeoBuilder();
         for (const s of [-1, 1]) {
-          g.box(0.05, 0.036, 0.012, s * 0.065, 0.21, 0.142, L.eyes);
-          g.box(0.018, 0.018, 0.006, s * 0.065, 0.21, 0.15, '#ffffff');
+          const ez = fz(s * EYE_X, EYE_Y);
+          g.ellipsoid(0.022, 0.015, 0.006, s * EYE_X, EYE_Y, ez + 0.002, L.eyes, 8);
+          g.ellipsoid(0.007, 0.007, 0.004, s * EYE_X, EYE_Y, ez + 0.006, '#ffffff', 6);
         }
         add(this.head, g, glowMat);
       }
@@ -1054,22 +1128,25 @@ export class Dog {
     };
     const light = '#ecdcc4';
     const dark = shadeHex(coat, 0.72);
+    const wasSoft = GeoBuilder.soft;
+    GeoBuilder.soft = true;
     {
       const b = new GeoBuilder();
       // A rounded body: chest deeper than the waist, a darker saddle, a pale belly.
-      b.rbox(0.26, 0.26, 0.62, 0, 0.5, 0, coat, 0.11, 3);
-      b.rbox(0.25, 0.24, 0.22, 0, 0.53, 0.23, coat, 0.1, 3);
-      b.rbox(0.2, 0.18, 0.2, 0, 0.43, 0.26, light, 0.08, 2);
-      b.rbox(0.22, 0.07, 0.48, 0, 0.625, -0.02, dark, 0.03, 2);
-      b.rbox(0.19, 0.1, 0.48, 0, 0.395, -0.04, light, 0.045, 2);
+      b.ellipsoid(0.135, 0.13, 0.32, 0, 0.5, -0.01, coat, 16);
+      b.ellipsoid(0.13, 0.14, 0.13, 0, 0.52, 0.22, coat, 14);
+      b.ellipsoid(0.1, 0.1, 0.1, 0, 0.45, 0.27, light, 12);
+      b.ellipsoid(0.11, 0.05, 0.24, 0, 0.592, -0.03, dark, 14);
+      b.ellipsoid(0.095, 0.07, 0.25, 0, 0.42, -0.04, light, 12);
       add(this.root, b);
     }
-    for (const [x, z] of [[-0.09, 0.22], [0.09, 0.22], [-0.09, -0.24], [0.09, -0.24]] as Array<[number, number]>) {
+    for (const [x, z] of [[-0.085, 0.22], [0.085, 0.22], [-0.085, -0.24], [0.085, -0.24]] as Array<[number, number]>) {
       const g = new THREE.Group();
       g.position.set(x, 0.42, z);
       const b = new GeoBuilder();
-      b.rbox(0.075, 0.42, 0.08, 0, -0.2, 0, z > 0 ? light : coat, 0.035, 2);
-      b.rbox(0.085, 0.05, 0.11, 0, -0.4, 0.02, light, 0.022, 2);
+      // Hind legs thicker at the thigh.
+      b.limb(z > 0 ? 0.042 : 0.055, 0.03, 0.42, 0, -0.19, 0, z > 0 ? light : coat, 1.1, 10);
+      b.ellipsoid(0.042, 0.026, 0.055, 0, -0.395, 0.02, light, 10);
       add(g, b);
       this.root.add(g);
       this.legs.push(g);
@@ -1077,22 +1154,24 @@ export class Dog {
     this.head.position.set(0, 0.62, 0.36);
     {
       const b = new GeoBuilder();
-      b.rbox(0.2, 0.2, 0.21, 0, 0.06, 0.02, coat, 0.08, 3);
-      b.rbox(0.12, 0.1, 0.17, 0, 0.0, 0.16, light, 0.045, 2);
-      b.rbox(0.065, 0.05, 0.045, 0, 0.04, 0.25, '#1a1412', 0.02, 2);
-      b.box(0.09, 0.02, 0.1, 0, -0.04, 0.16, '#3a2420');
+      b.ellipsoid(0.1, 0.095, 0.105, 0, 0.065, 0.02, coat, 16);
+      b.ellipsoid(0.058, 0.048, 0.085, 0, 0.005, 0.135, light, 12);
+      b.ellipsoid(0.03, 0.022, 0.02, 0, 0.035, 0.215, '#1a1412', 10);
+      b.ellipsoid(0.04, 0.008, 0.05, 0, -0.03, 0.15, '#3a2420', 8);
       for (const s of [-1, 1]) {
-        b.box(0.035, 0.035, 0.012, s * 0.055, 0.1, 0.122, '#1a1412');
-        b.box(0.04, 0.012, 0.012, s * 0.055, 0.125, 0.122, dark);
+        // Big dark eyes with a catch-light, and a pale brow spot.
+        b.ellipsoid(0.019, 0.021, 0.012, s * 0.048, 0.095, 0.098, '#1a1412', 10);
+        b.ellipsoid(0.006, 0.006, 0.004, s * 0.048 + 0.006, 0.103, 0.109, '#fffaf0', 6);
+        b.ellipsoid(0.016, 0.01, 0.008, s * 0.048, 0.128, 0.09, light, 8);
       }
       // Red collar.
-      b.box(0.22, 0.05, 0.12, 0, -0.06, -0.06, '#c8281f');
+      b.box(0.2, 0.045, 0.12, 0, -0.06, -0.06, '#c8281f');
       add(this.head, b);
     }
     for (const [ear, s] of [[this.earL, -1], [this.earR, 1]] as Array<[THREE.Group, number]>) {
-      ear.position.set(s * 0.07, 0.16, -0.02);
+      ear.position.set(s * 0.07, 0.15, -0.01);
       const b = new GeoBuilder();
-      b.rbox(0.065, 0.11, 0.03, 0, 0.05, 0, dark, 0.014, 2, 0, 0, s * -0.2);
+      b.ellipsoid(0.034, 0.062, 0.014, 0, 0.045, 0, dark, 10, 0, 0, s * -0.25);
       add(ear, b);
       this.head.add(ear);
     }
@@ -1100,10 +1179,11 @@ export class Dog {
     this.tail.position.set(0, 0.6, -0.3);
     {
       const b = new GeoBuilder();
-      b.rbox(0.06, 0.06, 0.18, 0, 0.06, -0.06, coat, 0.028, 2, -0.9);
-      b.rbox(0.06, 0.06, 0.12, 0, 0.16, -0.06, light, 0.028, 2, 0.3);
+      b.limb(0.03, 0.02, 0.22, 0, 0.07, -0.05, coat, 1, 8, -0.75);
+      b.ellipsoid(0.024, 0.05, 0.024, 0, 0.17, -0.1, light, 8, -0.4);
       add(this.tail, b);
     }
+    GeoBuilder.soft = wasSoft;
     this.root.add(this.tail);
   }
 
