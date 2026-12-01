@@ -518,15 +518,17 @@ export class StoryStage {
       });
     } else if (bg === 'toll') {
       // A toll plaza across the road: booths, the canopy, the barriers up.
-      b.box(26, 0.5, 6, 0, 5.4, -4, '#c8c2b4');
-      b.box(26, 0.6, 0.3, 0, 5.4, -1, '#c8281f');
-      for (let x = -10; x <= 10; x += 5) {
+      // The booths stand between the lanes, with the SUV pulled up in the open lane on the left.
+      const booths = [-14.6, -6.4, -1.4, 3.6, 8.6];
+      b.box(30, 0.5, 6, -1, 5.4, -4, '#c8c2b4');
+      b.box(30, 0.6, 0.3, -1, 5.4, -1, '#c8281f');
+      for (const x of booths) {
         b.box(1.6, 2.4, 1.6, x, 1.2, -4, '#e8e4da');
         b.box(1.7, 0.8, 1.7, x, 2.0, -4, '#9ac0d8');
         b.box(0.2, 5.2, 0.2, x - 0.9, 2.6, -2.8, '#9a968a');
         b.box(0.12, 0.12, 3.4, x + 1.0, 2.6, -2.4, '#e8c020', 0.9);
       }
-      if (dark) for (let x = -10; x <= 10; x += 5) glow.box(1.2, 0.08, 1.2, x, 5.1, -4, '#fff4d0');
+      if (dark) for (const x of booths) glow.box(1.2, 0.08, 1.2, x, 5.1, -4, '#fff4d0');
       tree(-14, -12);
       tree(14, -11, 1.2);
     } else if (bg === 'road') {
