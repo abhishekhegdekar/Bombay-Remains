@@ -24,6 +24,11 @@ export interface ShowroomGeometry {
   glow: THREE.BufferGeometry;
   /** The office glass (see-through). */
   glass: THREE.BufferGeometry;
+  /**
+   * Roof trusses. Apart from the rest because the orbit camera flies just above them: drawn with
+   * a material that cuts away whatever crosses the view of the ride (see cutLineOfSight).
+   */
+  trusses: THREE.BufferGeometry;
 }
 
 /** Half the room's width and depth, metres. The orbit camera is usually 6.5 to 12 m out. */
@@ -73,6 +78,7 @@ export function buildShowroom(): ShowroomGeometry {
   const table = new GeoBuilder();
   const glow = new GeoBuilder();
   const glass = new GeoBuilder();
+  const trusses = new GeoBuilder();
 
   // Floor: big polished concrete slabs with saw-cut joints between them.
   b.surface = Surf.Concrete;
@@ -117,7 +123,7 @@ export function buildShowroom(): ShowroomGeometry {
     wall(b, s, WALL_LOW, 0, 1.4);
   }
   // Roof trusses: steel beams across the top, seen from the high camera.
-  for (let x = -ROOM + 3; x < ROOM; x += 5) b.box(0.25, 0.4, ROOM * 2, x, WALL_H - 0.2, 0, STEEL_DK);
+  for (let x = -ROOM + 3; x < ROOM; x += 5) trusses.box(0.25, 0.4, ROOM * 2, x, WALL_H - 0.2, 0, STEEL_DK);
 
   // North wall: the tool wall. Pegboard, outlines of tools, a long workbench with a vice.
   onWall(b, 'n', -6, 0.02, 2.6, 9, 1.8, 0.04, '#b79a6a');
@@ -261,5 +267,32 @@ export function buildShowroom(): ShowroomGeometry {
   glow.box(2.8, 0.18, 0.05, 9, 6.3, -ROOM + 0.08, '#2a2a2e');
   for (const u of [-9, -3]) glow.box(2.4, 0.07, 0.07, u, 4.3, -ROOM + 0.3, '#f4fbff');
 
-  return { main: b.build(), table: table.build(), glow: glow.build(), glass: glass.build() };
+  return { main: b.build(), table: table.build(), glow: glow.build(), glass: glass.build(), trusses: trusses.build() };
+}
+
+/**
+ * Makes a material skip whatever lies close to the line from the camera to `target` (the ride), so
+ * a roof beam the orbiting camera looks down past never cuts across the car. Returns the target
+ * to move each frame.
+ */
+export function cutLineOfSight(mat: THREE.Material, radius: number): THREE.Vector3 {
+  const target = new THREE.Vector3();
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uCutR = { value: radius };
+    shader.uniforms.uCutTarget = { value: target };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCutW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvCutW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uCutR;\nuniform vec3 uCutTarget;\nvarying vec3 vCutW;')
+      .replace(
+        'void main() {',
+        `void main() {
+  vec3 seg = uCutTarget - cameraPosition;
+  float t = clamp(dot(vCutW - cameraPosition, seg) / dot(seg, seg), 0.0, 1.0);
+  if (distance(vCutW, cameraPosition + seg * t) < uCutR) discard;`,
+      );
+  };
+  mat.customProgramCacheKey = () => `cutlos${radius}`;
+  return target;
 }

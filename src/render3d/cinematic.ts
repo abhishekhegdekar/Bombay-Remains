@@ -7,7 +7,8 @@ import { StreetLife } from './streetlife';
 import { crowdClock, crowdMesh } from './crowd';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
-import { car, playerVehicleGeo, twoWheeler } from './props';
+import { car, playerVehicleGeo, twoWheeler, vehicleMeshes } from './props';
+import { GlassMaterial } from './finish';
 import { abandonedCar, barrelFire, barricade, brokenTruck, droppedThings, overturnedCar, saggingWires } from './outbreak';
 import { Rng } from '../core/rng';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
@@ -620,7 +621,7 @@ export class Cinematic {
     this.add(b);
     // The SUV, still going.
     this.suv = new THREE.Group();
-    this.suv.add(new THREE.Mesh(playerVehicleGeo('rig', paint), this.mat));
+    this.suv.add(...vehicleMeshes('rig', paint, this.mat, this.glass()));
     for (const sx of [-0.6, 0.6]) {
       const head = new THREE.SpotLight('#fff1c8', 60, 50, 0.45, 0.6, 1.2);
       head.position.set(sx, 1, -2.4);
@@ -752,6 +753,14 @@ export class Cinematic {
     // Walkers that reach the camera go back into the haze.
     for (const w of this.walkers) if (w.z > z + 6) w.z -= 120;
     this.stepRain(t);
+  }
+
+  /** Window glass for the SUV in this scene, reflecting its sky (a fresh one per scene; dispose frees it). */
+  private glass(): GlassMaterial {
+    const g = new GlassMaterial();
+    const sky = this.scene.background instanceof THREE.Color ? this.scene.background : new THREE.Color('#1a2230');
+    g.setSky(sky.clone().lerp(new THREE.Color('#ffffff'), 0.15), sky, sky.getHSL({ h: 0, s: 0, l: 0 }).l < 0.25);
+    return g;
   }
 
   /** A moment of lightning on the menu (0 when none), so the page can flash with it. */
@@ -969,7 +978,7 @@ export class Cinematic {
     }
     // The SUV with the family inside, and its headlights.
     const suv = new THREE.Group();
-    suv.add(new THREE.Mesh(playerVehicleGeo('rig', opts.paint), this.mat));
+    suv.add(...vehicleMeshes('rig', opts.paint, this.mat, this.glass()));
     const seats = seatFamily(suv, this.mat);
     seats.survivors.forEach((s, i) => (s.visible = i < opts.crew));
     const head = new THREE.SpotLight('#fff1c8', 220, 60, 0.45, 0.5, 1.2);
@@ -1220,7 +1229,7 @@ export class Cinematic {
     this.boom = boom;
     // The SUV, family inside (Sheru is not with them yet).
     const suv = new THREE.Group();
-    suv.add(new THREE.Mesh(playerVehicleGeo('rig', paint), this.mat));
+    suv.add(...vehicleMeshes('rig', paint, this.mat, this.glass()));
     seatFamily(suv, this.mat);
     suv.children[suv.children.length - 1]!.visible = false;
     for (const sx of [-0.62, 0.62]) {

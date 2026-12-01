@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { warmScene } from './warm';
 import { GeoBuilder } from './geo';
-import { playerVehicleGeo } from './props';
+import { vehicleMeshes } from './props';
+import { GlassMaterial } from './finish';
 import { addSurfaces, Surf } from './surfaces';
 import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
 import { Placer, grow, type Footprint } from './placement';
@@ -287,7 +288,9 @@ export class StoryStage {
     this.addMotes(dark);
     // The SUV, parked with its headlights on after dark.
     const suv = new THREE.Group();
-    suv.add(new THREE.Mesh(playerVehicleGeo('rig', cast.paint), this.mat));
+    const glass = new GlassMaterial();
+    glass.setSky(L.hemiSky, L.sky, dark);
+    suv.add(...vehicleMeshes('rig', cast.paint, this.mat, glass));
     suv.rotation.y = SUV_YAW;
     suv.position.set(SUV_X, 0, SUV_Z);
     this.scene.add(suv);

@@ -212,6 +212,8 @@ export class WheelRig {
   readonly wheelbase: number;
   private steerAngle = 0;
   private lastYaw: number | null = null;
+  /** The wheel whose tyre is flat (rear left), or null while all four hold air. */
+  private flat: Wheel | null = null;
 
   constructor(
     spots: WheelSpot[],
@@ -301,7 +303,26 @@ export class WheelRig {
       // Where the body's heave, pitch and roll would carry this axle, and the spring taking it back.
       const carried = pose.lift - w.z * Math.sin(pose.pitch) + w.x * Math.sin(pose.roll);
       w.steer.position.y = w.y - Math.max(-this.travel, Math.min(this.travel, carried));
+      // A flat tyre sits squashed on its rim.
+      if (w === this.flat) w.steer.position.y -= w.r * 0.14;
     }
+  }
+
+  /**
+   * Lets the air out of the rear left tyre (heavy damage), or pumps it back up. The wheel squashes
+   * top to bottom; it keeps rolling, since the squash is applied outside its spin.
+   */
+  setFlat(on: boolean): void {
+    const want = on ? this.wheels.filter((w) => !w.front).sort((a, b) => a.x - b.x)[0] ?? null : null;
+    if (want === this.flat) return;
+    if (this.flat) this.flat.steer.scale.y = 1;
+    this.flat = want;
+    if (want) want.steer.scale.y = 0.86;
+  }
+
+  /** True while a tyre is flat, for tests. */
+  get isFlat(): boolean {
+    return this.flat !== null;
   }
 
   /** Front wheel steering angle (rad, + to the left). */
