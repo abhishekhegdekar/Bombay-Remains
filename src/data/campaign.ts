@@ -1,5 +1,6 @@
 import type { FootLevel } from '../systems/foot';
 import { TRUST_HIGH } from './quests';
+import { GANPATIPULE_SHORE, GIRNA_RIVER, IGATPURI_FALLS, JAITAPUR_LIGHTHOUSE, KARAD_RIVER, KASARA_TEMPLE, KASHEDI_TEMPLE, KHAMBATKI_TEMPLE, KHANDALA_FALLS, gangAtPump, gangAtRoadblock } from './expansion';
 
 /**
  * The Story campaign: the siren night in Mumbai, the choice of survival camp, and the road
@@ -14,6 +15,7 @@ export type SceneBg = 'night' | 'building' | 'garage' | 'radio' | 'toll' | 'road
   | 'godown' | 'clinic' | 'flyover' | 'bridge' | 'jetty' | 'church';
 export type Theme = 'city' | 'highway' | 'ghat' | 'coast';
 export type TimeOfDay = 'night' | 'dawn' | 'day' | 'dusk';
+export type Act = 'hug' | 'kneel' | 'point' | 'flinch' | 'wave';
 
 export interface Line {
   who: Speaker;
@@ -22,7 +24,11 @@ export interface Line {
   name?: string;
   /** How the line feels: drives the camera, the face and the sting. Read from the words when unset. */
   mood?: 'calm' | 'tense' | 'sad' | 'warm';
-  /** Plays only if this story flag is set, or only if it is not. */
+  /** What the speaker does as they say it, in a staged scene: a hug (the nearest person hugs back), kneeling, pointing, flinching or waving. */
+  act?: Act;
+  /** The survivor walks in from off the set on this line (they are out of shot until then). */
+  enter?: boolean;
+  /** Plays only if this story flag is set, or only if it is not ('a|b' means any of them). */
   if?: string;
   unless?: string;
 }
@@ -42,6 +48,11 @@ export interface ChoiceOption {
   kind?: boolean;
   /** A story flag remembered for later scenes and the ending. */
   flag?: string;
+  /** More than one flag at once. */
+  flags?: string[];
+  /** Offered only if this story flag is set, or only if it is not ('a|b' means any of them). */
+  if?: string;
+  unless?: string;
   /** The short-cut fork: which road the next drive takes. */
   road?: 'short' | 'safe';
   /** Moves the family's morale (0..100). */
@@ -67,6 +78,10 @@ interface NodeBase {
   /** Where this happens, shown on the route map. */
   place: string;
   at: Place;
+  /** Added in this save version: older saves never counted it (see migrateNode). */
+  since?: number;
+  /** Passed over when any of these story flags is set (Kale's men towed the wrecks, or sold the fuel). */
+  skipIf?: string[];
 }
 
 export interface DriveNode extends NodeBase {
@@ -96,6 +111,8 @@ export interface FootNode extends NodeBase {
   level: FootLevel;
   /** Objective shown before and during the level. */
   goal: string;
+  /** What the found counter is called, where it isn't the place's usual. */
+  label?: string;
 }
 export interface GarageNode extends NodeBase {
   kind: 'garage';
@@ -120,6 +137,9 @@ export interface Camp {
 }
 
 const MUMBAI: Place = [72.87, 19.04];
+const AT_SHAHAPUR: Place = [73.33, 19.45];
+const AT_KHALAPUR: Place = [73.28, 18.83];
+const AT_MAHAD: Place = [73.42, 18.08];
 
 // On-foot levels.
 /** Tanvi's bay in the parking, on the right at the back. */
@@ -148,6 +168,8 @@ export const PUMP: FootLevel = {
 export const MALL: FootLevel = {
   layout: 'mall', width: 24, depth: 34, goal: 2, supplies: ['inhaler', 'fuel', 'fuel'], zombies: { walker: 10, runner: 3, brute: 1 }, crates: 9,
 };
+/** The supermarket on the road: a shipping manifest from the Nerina lies in the stock room. */
+const MALL_CLUE: FootLevel = { ...MALL, clue: { name: 'A shipping manifest', flag: 'clue:manifest' } };
 export const GATES: FootLevel = {
   layout: 'gates', width: 28, depth: 32, goal: 3, supplies: ['part', 'part', 'part'], zombies: { walker: 8, runner: 4, brute: 2 }, crates: 7,
   waves: { every: 2.6, cap: 12, pool: 18 },
@@ -201,7 +223,7 @@ const PROLOGUE: CampaignNode[] = [
       bg: 'building',
       lines: [
         { who: 'lara', text: 'That was Desai aunty… Papa, why did she try to bite you?' },
-        { who: 'tanvi', text: 'Don’t look, beta. Hold my hand and don’t let go.' },
+        { who: 'tanvi', text: 'Don’t look, beta. Hold my hand and don’t let go.', act: 'hug' },
         { who: 'raj', text: 'The watchman says the lift is dead and the police want everyone out. We take the stairs.' },
         { who: 'tanvi', text: 'Our little car will never get through the jams. But behind our building is the government staff parking. Colonel Rathod’s SUV.' },
         { who: 'raj', text: 'The one with the gun on the roof? Rathod sahib ran into the society office when the sirens started. He never came out.' },
@@ -245,7 +267,7 @@ const sheru = (place: string, at: Place, toll: string): CampaignNode => ({
     bg: 'toll',
     lines: [
       { who: 'narrator', text: `${toll} toll plaza. The booths are empty and the barriers are up.` },
-      { who: 'lara', text: 'Papa, stop! There is a puppy under the booth. He is all alone.' },
+      { who: 'lara', text: 'Papa, stop! There is a puppy under the booth. He is all alone.', act: 'point' },
       { who: 'sheru', text: 'Woof!' },
       { who: 'raj', text: '…Fine. But he sits with you, and he does not chew my seats.' },
       { who: 'lara', text: 'His name is Sheru. Little lion.' },
@@ -260,7 +282,7 @@ const inhalerScene = (place: string, at: Place): CampaignNode => ({
     lines: [
       { who: 'narrator', text: 'At the top of the ghat, the fog lifts for a moment. Lara is coughing.' },
       { who: 'lara', text: 'Papa… only one puff left in my inhaler.' },
-      { who: 'raj', text: 'We will find more at the next town. I promise.' },
+      { who: 'raj', text: 'We will find more at the next town. I promise.', act: 'kneel' },
       { who: 'tanvi', text: 'And the SUV needs work. I heard the engine knock on every bend.' },
     ],
   },
@@ -324,6 +346,14 @@ const inside = (camp: string, place: string, at: Place): CampaignNode => ({
       { who: 'raj', text: 'Major, three nights before the sirens I drove a dock worker to hospital. He was burning up. Was it the ship?' },
       { who: 'survivor', name: 'Major Kavita', text: 'You saw it too. A cargo ship came in that night. We sealed the port three days too late.' },
       { who: 'survivor', name: 'Major Kavita', text: 'Its papers say it sailed from a port that stopped answering the radio a month ago. Somebody knew, Raj. One day we find out who.', mood: 'tense' },
+      { who: 'raj', text: 'Maybe sooner than you think, Major. We picked things up on the road.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale' },
+      { who: 'tanvi', text: 'A manifest from a supermarket stock room: “MV Nerina, Hold 4, biological samples, keep frozen.”', if: 'clue:manifest' },
+      { who: 'raj', text: 'A courier’s waybill from a van on the ghat: Hold 4 again, cold chain, to a lab in Nashik that isn’t on your lists.', if: 'clue:waybill' },
+      { who: 'tanvi', text: 'A nurse’s notebook. Every first case was a dock worker from the same night shift. Fever, then rage, in thirty hours.', if: 'clue:notes' },
+      { who: 'raj', text: 'A lighthouse keeper’s log. Ratnagiri turned the Nerina away nine days before. No papers. She went north until somebody said yes.', if: 'clue:log' },
+      { who: 'raj', text: 'And a man called Vikram Kale who unloaded her. Men in white suits paid his shift triple to carry the cold boxes and not ask.', if: 'clue:kale' },
+      { who: 'survivor', name: 'Major Kavita', text: 'Hold 4. Cold boxes. Men who left before the sirens. This was not an accident, Raj. It was a delivery.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale', mood: 'tense' },
+      { who: 'survivor', name: 'Major Kavita', text: 'I am sending all of it to Command tonight. You did more on that road than drive.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale' },
       { who: 'survivor', name: 'Major Kavita', text: 'Everyone inside this fence works. Two jobs cannot wait: the fence lights, and the north fence after that.' },
       { who: 'tanvi', text: 'And the rest of the board? Half the camp needs help with something.' },
       { who: 'raj', text: 'Then we help. We are not going anywhere tonight.', mood: 'warm' },
@@ -341,18 +371,18 @@ const finale = (camp: string, place: string, at: Place): CampaignNode[] => [
 ];
 
 /** A survivor met on the road, with the three usual answers. */
-function survivor(chapter: [number, string] | undefined, place: string, at: Place, bg: SceneBg, name: string, lines: string[], take: string, give: string, leave: string): CampaignNode {
+function survivor(chapter: [number, string] | undefined, place: string, at: Place, bg: SceneBg, name: string, id: string, lines: string[], take: string, give: string, leave: string): CampaignNode {
   return {
     kind: 'scene', chapter, place, at,
     scene: {
       bg,
-      lines: lines.map((text, i) => (i % 2 === 0 ? { who: 'survivor', name, text } : { who: 'raj', text })),
+      lines: lines.map((text, i): Line => (i % 2 === 0 ? { who: 'survivor', name, text, ...(i === 0 ? { enter: true, act: 'wave' as const } : {}) } : { who: 'raj', text })),
       choice: {
         prompt: `What do you do about ${name}?`,
         options: [
-          { label: 'Take them with us', helper: true, crew: name, kind: true, fuel: -0.12, reply: [{ who: 'tanvi', text: take }] },
-          { label: 'Give them 15 scrap', scrap: -15, kind: true, reply: [{ who: 'survivor', name, text: give }] },
-          { label: 'Drive on', reply: [{ who: 'lara', text: leave }] },
+          { label: 'Take them with us', helper: true, crew: name, kind: true, fuel: -0.12, flag: `took:${id}`, reply: [{ who: 'tanvi', text: take }] },
+          { label: 'Give them 15 scrap', scrap: -15, kind: true, flag: `gave:${id}`, reply: [{ who: 'survivor', name, text: give }] },
+          { label: 'Drive on', flag: `left:${id}`, reply: [{ who: 'lara', text: leave }] },
         ],
       },
     },
@@ -402,7 +432,7 @@ const lastNight = (place: string, at: Place): CampaignNode => ({
       { who: 'narrator', text: 'A car flashes its lights behind them, twice, then overtakes. Taped inside its windscreen is a sheet of paper in a child’s handwriting. Lara wakes up and presses her face to the glass.', if: 'note' },
       { who: 'lara', text: 'Papa, that is my note! They found the diesel!', if: 'note', mood: 'warm' },
       { who: 'sheru', text: 'Grrr… WOOF! WOOF!' },
-      { who: 'tanvi', text: 'Headlights off the road… no. Those are eyes. A whole crowd of them. Drive!' },
+      { who: 'tanvi', text: 'Headlights off the road… no. Those are eyes. A whole crowd of them. Drive!', act: 'flinch' },
     ],
   },
 });
@@ -418,14 +448,15 @@ export const CAMPS: Record<CampId, Camp> = {
     nodes: [
       { kind: 'drive', place: 'Sion to Thane', at: [72.97, 19.2], km: 28, theme: 'city', time: 'night', danger: 0.7 },
       sheru('Thane', [72.97, 19.2], 'Anand Nagar'),
-      survivor(undefined, 'Bhiwandi', [73.06, 19.3], 'godown', 'Anwar', [
+      survivor(undefined, 'Bhiwandi', [73.06, 19.3], 'godown', 'Anwar', 'anwar', [
         'Bhai! Stop! My truck tyre is gone and they are coming out of the godowns!',
         'How many of you?',
         'Just me. I have driven this highway for twenty years. I know every short cut to Nashik.',
       ], 'Squeeze in, Anwar. Mind the dog.', 'Shukriya. I can fix the tyre with this. Go, go!', 'Papa… he is still waving at us.'),
       roadblock('Bhiwandi bypass', [73.1, 19.32]),
       { kind: 'drive', place: 'Bhiwandi to Shahapur', at: [73.33, 19.45], km: 45, theme: 'highway', time: 'dawn', danger: 0.45 },
-      { kind: 'foot', place: 'Shahapur fuel pump', at: [73.33, 19.45], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
+      gangAtPump('Shahapur fuel pump', AT_SHAHAPUR),
+      { kind: 'foot', skipIf: ['gang:paid'], place: 'Shahapur fuel pump', at: [73.33, 19.45], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
       {
         kind: 'scene', chapter: [3, 'Kasara Ghat'], place: 'Kasara', at: [73.48, 19.64],
         scene: {
@@ -436,23 +467,27 @@ export const CAMPS: Record<CampId, Camp> = {
           ],
         },
       },
+      ...KASARA_TEMPLE,
       { kind: 'drive', place: 'Kasara Ghat', at: [73.56, 19.7], km: 32, theme: 'ghat', time: 'day', danger: 0.5 },
       inhalerScene('Igatpuri', [73.56, 19.7]),
+      ...IGATPURI_FALLS,
       { kind: 'drive', place: 'Igatpuri to Nashik', at: [73.79, 20.0], km: 45, theme: 'highway', time: 'day', danger: 0.55 },
       garageScene('Nashik', [73.79, 20.0]),
       { kind: 'garage', place: 'Nashik', at: [73.79, 20.0] },
       { kind: 'drive', chapter: [4, 'Supplies'], place: 'Nashik to Chandwad', at: [74.25, 20.33], km: 65, theme: 'highway', time: 'day', danger: 0.55 },
       dhaba('Chandwad', [74.25, 20.33]),
       { kind: 'drive', place: 'Chandwad to Malegaon', at: [74.53, 20.55], km: 40, theme: 'highway', time: 'day', danger: 0.6 },
-      { kind: 'foot', place: 'Malegaon supermarket', at: [74.53, 20.55], level: MALL, goal: 'Find Lara’s inhaler and a fuel can, then get out.' },
-      survivor(undefined, 'Malegaon', [74.53, 20.55], 'clinic', 'Dr Meera', [
+      { kind: 'foot', place: 'Malegaon supermarket', at: [74.53, 20.55], level: MALL_CLUE, goal: 'Find Lara’s inhaler and a fuel can, then get out. Look out for anything about the ship.' },
+      survivor(undefined, 'Malegaon', [74.53, 20.55], 'clinic', 'Dr Meera', 'meera', [
         'Please! I am a doctor. I was on duty when the first ones came in from the docks. My two nursing students are with me. We ran out of fuel.',
         'Where are you headed?',
         'Camp Tapi. They will need doctors there more than anywhere.',
       ], 'A doctor. Lara, you sit on my lap. Everyone in.', 'Thank you. We will walk to the next town and find a car.', 'Mumma, what if Lara needs a doctor?'),
+      ...GIRNA_RIVER,
       { kind: 'drive', place: 'Malegaon to Dhule', at: [74.77, 20.9], km: 50, theme: 'highway', time: 'dusk', danger: 0.65 },
       silence('Dhule', [74.77, 20.9]),
-      roadblock('Dhule flyover', [74.8, 20.92]),
+      gangAtRoadblock('Dhule flyover', [74.8, 20.92]),
+      { ...roadblock('Dhule flyover', [74.8, 20.92]), skipIf: ['gang:camp', 'gang:tow'] },
       { kind: 'drive', place: 'Dhule to Erandol', at: [75.33, 20.92], km: 85, theme: 'highway', time: 'night', danger: 0.8 },
       lastNight('Erandol', [75.33, 20.92]),
       { kind: 'drive', place: 'Erandol to Jalgaon', at: [75.56, 21.0], km: 55, theme: 'highway', time: 'night', danger: 0.9 },
@@ -469,14 +504,15 @@ export const CAMPS: Record<CampId, Camp> = {
     nodes: [
       { kind: 'drive', place: 'Sion to Panvel', at: [73.11, 18.99], km: 40, theme: 'city', time: 'night', danger: 0.65 },
       sheru('Vashi', [73.0, 19.07], 'Vashi'),
-      survivor(undefined, 'Panvel', [73.11, 18.99], 'flyover', 'Mr Pinto', [
+      survivor(undefined, 'Panvel', [73.11, 18.99], 'flyover', 'Mr Pinto', 'pinto', [
         'Our car died on the flyover! My wife and son are inside. Please, sir!',
         'How far were you going?',
         'Anywhere but here. I was a mechanic in the Navy. I can help.',
       ], 'Another mechanic. Fine, but I am the boss of this SUV.', 'God bless you. We will try to start the car again.', 'Their boy was crying, Papa.'),
       roadblock('Panvel toll plaza', [73.15, 18.95]),
       { kind: 'drive', place: 'Panvel to Khalapur', at: [73.28, 18.83], km: 30, theme: 'highway', time: 'dawn', danger: 0.4 },
-      { kind: 'foot', place: 'Khalapur fuel pump', at: [73.28, 18.83], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
+      gangAtPump('Khalapur fuel pump', AT_KHALAPUR),
+      { kind: 'foot', skipIf: ['gang:paid'], place: 'Khalapur fuel pump', at: [73.28, 18.83], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
       {
         kind: 'scene', chapter: [3, 'Bhor Ghat'], place: 'Khopoli', at: [73.34, 18.79],
         scene: {
@@ -489,21 +525,25 @@ export const CAMPS: Record<CampId, Camp> = {
         },
       },
       { kind: 'drive', place: 'Bhor Ghat, Khandala', at: [73.37, 18.76], km: 25, theme: 'ghat', time: 'day', danger: 0.45 },
+      ...KHANDALA_FALLS,
       inhalerScene('Lonavala', [73.4, 18.75]),
       garageScene('Lonavala', [73.4, 18.75]),
       { kind: 'garage', place: 'Lonavala', at: [73.4, 18.75] },
       { kind: 'drive', chapter: [4, 'Supplies'], place: 'Lonavala to Pune', at: [73.86, 18.52], km: 65, theme: 'city', time: 'day', danger: 0.6 },
-      { kind: 'foot', place: 'Pune supermarket', at: [73.86, 18.52], level: MALL, goal: 'Find Lara’s inhaler and a fuel can, then get out.' },
-      survivor(undefined, 'Pune', [73.86, 18.52], 'bridge', 'Sergeant Bhosale', [
+      { kind: 'foot', place: 'Pune supermarket', at: [73.86, 18.52], level: MALL_CLUE, goal: 'Find Lara’s inhaler and a fuel can, then get out. Look out for anything about the ship.' },
+      survivor(undefined, 'Pune', [73.86, 18.52], 'bridge', 'Sergeant Bhosale', 'bhosale', [
         'Civilian vehicle, halt! …Sorry. Habit. My unit is gone. I am the only one left.',
         'We are going to Camp Ghataprabha.',
         'I know it. I can get you past the army checkposts.',
       ], 'A soldier with a rifle. Yes. Get in.', 'Keep it. Go. I will hold this bridge for the next family.', 'Papa, he looked so tired.'),
       { kind: 'drive', place: 'Katraj and Khambatki Ghats', at: [73.98, 18.07], km: 45, theme: 'ghat', time: 'dusk', danger: 0.55 },
+      ...KHAMBATKI_TEMPLE,
       dhaba('Shirwal', [73.98, 18.07]),
       { kind: 'drive', place: 'Shirwal to Satara', at: [74.0, 17.68], km: 50, theme: 'highway', time: 'dusk', danger: 0.6 },
       silence('Satara', [74.0, 17.68]),
-      roadblock('Karad bridge', [74.18, 17.29]),
+      gangAtRoadblock('Karad bridge', [74.18, 17.29]),
+      { ...roadblock('Karad bridge', [74.18, 17.29]), skipIf: ['gang:camp', 'gang:tow'] },
+      ...KARAD_RIVER,
       { kind: 'drive', place: 'Karad to Kolhapur', at: [74.24, 16.7], km: 120, theme: 'highway', time: 'night', danger: 0.8 },
       lastNight('Kolhapur', [74.24, 16.7]),
       { kind: 'drive', place: 'Kolhapur to Belagavi', at: [74.5, 15.85], km: 105, theme: 'highway', time: 'night', danger: 0.9 },
@@ -520,14 +560,15 @@ export const CAMPS: Record<CampId, Camp> = {
     nodes: [
       { kind: 'drive', place: 'Sion to Panvel', at: [73.11, 18.99], km: 40, theme: 'city', time: 'night', danger: 0.6 },
       sheru('Vashi', [73.0, 19.07], 'Vashi'),
-      survivor(undefined, 'Pen', [73.09, 18.74], 'jetty', 'Ganpat the fisherman', [
+      survivor(undefined, 'Pen', [73.09, 18.74], 'jetty', 'Ganpat the fisherman', 'ganpat', [
         'Arre, wait! The boats are gone, the village is gone. Take an old man south?',
         'You know the coast?',
         'Every beach and every creek from here to Goa.',
       ], 'Sit in the front, Ganpat kaka. Show us the way.', 'This will get me a boat ride. Go safe, beta.', 'He gave Sheru a biscuit.'),
       roadblock('Pen market', [73.09, 18.74]),
       { kind: 'drive', place: 'Pen to Mahad', at: [73.42, 18.08], km: 120, theme: 'highway', time: 'dawn', danger: 0.35 },
-      { kind: 'foot', place: 'Mahad fuel pump', at: [73.42, 18.08], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
+      gangAtPump('Mahad fuel pump', AT_MAHAD),
+      { kind: 'foot', skipIf: ['gang:paid'], place: 'Mahad fuel pump', at: [73.42, 18.08], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
       {
         kind: 'scene', chapter: [3, 'Kashedi Ghat'], place: 'Poladpur', at: [73.47, 17.98],
         scene: {
@@ -539,22 +580,26 @@ export const CAMPS: Record<CampId, Camp> = {
         },
       },
       { kind: 'drive', place: 'Kashedi Ghat', at: [73.4, 17.85], km: 30, theme: 'ghat', time: 'day', danger: 0.4 },
+      ...KASHEDI_TEMPLE,
       inhalerScene('Khed', [73.4, 17.72]),
       { kind: 'drive', place: 'Khed to Chiplun', at: [73.52, 17.53], km: 25, theme: 'highway', time: 'day', danger: 0.45 },
       garageScene('Chiplun', [73.52, 17.53]),
       { kind: 'garage', place: 'Chiplun', at: [73.52, 17.53] },
       { kind: 'drive', chapter: [4, 'Supplies'], place: 'Chiplun to Ratnagiri', at: [73.3, 16.99], km: 90, theme: 'coast', time: 'day', danger: 0.45 },
-      { kind: 'foot', place: 'Ratnagiri supermarket', at: [73.3, 16.99], level: MALL, goal: 'Find Lara’s inhaler and a fuel can, then get out.' },
-      survivor(undefined, 'Ratnagiri', [73.3, 16.99], 'church', 'Sister Agnes', [
+      ...GANPATIPULE_SHORE,
+      { kind: 'foot', place: 'Ratnagiri supermarket', at: [73.3, 16.99], level: MALL_CLUE, goal: 'Find Lara’s inhaler and a fuel can, then get out. Look out for anything about the ship.' },
+      survivor(undefined, 'Ratnagiri', [73.3, 16.99], 'church', 'Sister Agnes', 'agnes', [
         'Please. I have three children from the school with me. We have been hiding in the church.',
         'There is not much room.',
         'They are small. They can sit on laps.',
       ], 'Then we make room. Children in the back.', 'Thank you, my son. We will wait for the next car.', 'Papa, they were so small…'),
       { kind: 'drive', place: 'Ratnagiri to Rajapur', at: [73.52, 16.65], km: 60, theme: 'coast', time: 'day', danger: 0.5 },
+      ...JAITAPUR_LIGHTHOUSE,
       dhaba('Rajapur', [73.52, 16.65]),
       { kind: 'drive', place: 'Rajapur to Sawantwadi', at: [73.82, 15.9], km: 70, theme: 'coast', time: 'dusk', danger: 0.55 },
       silence('Sawantwadi', [73.82, 15.9]),
-      roadblock('Goa border check post', [73.85, 15.75]),
+      gangAtRoadblock('Goa border check post', [73.85, 15.75]),
+      { ...roadblock('Goa border check post', [73.85, 15.75]), skipIf: ['gang:camp', 'gang:tow'] },
       { kind: 'drive', place: 'Sawantwadi to Goa', at: [73.83, 15.49], km: 60, theme: 'coast', time: 'night', danger: 0.7 },
       lastNight('Goa', [73.83, 15.49]),
       { kind: 'drive', place: 'Goa to Karwar', at: [74.12, 14.81], km: 90, theme: 'coast', time: 'night', danger: 0.8 },
@@ -593,6 +638,19 @@ export function campaignNodes(camp: CampId | null): CampaignNode[] {
 }
 
 export const PROLOGUE_LENGTH = PROLOGUE.length;
+
+/**
+ * Where a v7 save's place in the story is now: the nodes added since (marked `since: 8`) are left
+ * out of the old count, so a save made before them lands on the same node it was at. A save past
+ * the end of the old list keeps its distance from the end.
+ */
+export function migrateNode(camp: CampId | null, oldIndex: number): number {
+  const list = campaignNodes(camp);
+  const old = list.filter((n) => !n.since);
+  const i = Math.max(0, Math.floor(oldIndex));
+  if (i >= old.length) return list.length + (i - old.length);
+  return list.indexOf(old[i]!);
+}
 
 /** Game metres driven for a leg of `km` story kilometres. */
 /**
@@ -658,6 +716,24 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
   const noteLine: Line[] = did('note')
     ? [{ who: 'narrator', text: 'The family who found Lara’s note have a tent two rows down. Their boys follow Sheru everywhere.', if: 'note' }]
     : [{ who: 'narrator', text: 'Before noon one day, a dusty car pulls up at the gate. The family inside still has Lara’s note on the windscreen.', if: 'note' }];
+  // The people met on the road: what became of each, by what Raj did. Lines carry their own flags.
+  const fates: Line[] = [
+    { who: 'narrator', text: 'On the third morning, Anwar’s truck rolls up to the gate on a patched tyre. “Bhai! I told you I knew the short cuts!”', if: 'gave:anwar', mood: 'warm' },
+    { who: 'narrator', text: 'Nobody at the camp has seen a truck driver called Anwar. Raj asks every new arrival.', if: 'left:anwar', mood: 'sad' },
+    { who: 'narrator', text: 'Dr Meera and her two students walk in on the fifth day, dusty to the knees. The medical tent has three more pairs of hands.', if: 'gave:meera', mood: 'warm' },
+    { who: 'narrator', text: 'When Lara coughs at night, Tanvi lies awake thinking of the doctor they drove past in Malegaon.', if: 'left:meera', mood: 'sad' },
+    { who: 'narrator', text: 'The Pintos come through the gate on the fourth day in a car Mr Pinto rebuilt with his own hands.', if: 'gave:pinto', mood: 'warm' },
+    { who: 'narrator', text: 'Raj still sees the Pintos’ boy crying in the back of a dead car on the flyover.', if: 'left:pinto', mood: 'sad' },
+    { who: 'narrator', text: 'A convoy from Pune arrives with a tired sergeant waving it through the checkposts. Bhosale held his bridge.', if: 'gave:bhosale', mood: 'warm' },
+    { who: 'narrator', text: 'Nobody holds the Pune bridge any more. The convoys stop coming that way.', if: 'left:bhosale', mood: 'sad' },
+    { who: 'narrator', text: 'A fishing boat ties up at the naval jetty. Ganpat kaka is at the tiller, grinning, with a sack of fish for the mess.', if: 'gave:ganpat', mood: 'warm' },
+    { who: 'narrator', text: 'Lara asks about the old fisherman from Pen. Nobody has an answer for her.', if: 'left:ganpat', mood: 'sad' },
+    { who: 'narrator', text: 'Sister Agnes and her three children arrive in the back of a navy truck on the fourth day. The smallest one runs straight to Sheru.', if: 'gave:agnes', mood: 'warm' },
+    { who: 'narrator', text: 'Raj looks for three small children in school uniform in every truck that comes in. They never come.', if: 'left:agnes', mood: 'sad' },
+    { who: 'narrator', text: 'Vikram Kale’s yellow pickup comes through the gate behind the SUV. He brings eleven people and a tanker of diesel, and works the fuel depot without being asked.', if: 'gang:camp', mood: 'warm' },
+    { who: 'narrator', text: 'A boat from the Girna comes down the river one evening. Every boatman on it knows Sakharam’s name, and Raj’s.', if: 'boat:gave', mood: 'warm' },
+    { who: 'narrator', text: 'Shalini’s boat is already at the naval jetty when the SUV arrives. Her girls have saved Lara a shell.', if: 'boat:camp', mood: 'warm' },
+  ];
   const night: Line[] = [
     { who: 'narrator', text: `The last night of the week at ${name}. The fence lights hum${did('lights') ? ', every one of them burning' : ''}.` },
     ...(trust >= TRUST_HIGH
@@ -665,6 +741,11 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
       : []),
     ...(did('chotu') ? [{ who: 'lara' as const, text: 'Chotu taught me to bowl, Papa. I got him out twice.', mood: 'warm' as const }] : []),
     ...(did('medicine') ? [{ who: 'tanvi' as const, text: 'Dr. Farah says Lara’s chest is the clearest it has been in a year.', mood: 'warm' as const }] : []),
+  ];
+  // Part 2's thread: another ship, if Raj brought back anything about the first one.
+  const shipLines: Line[] = [
+    { who: 'kavita', text: 'Raj. Command answered about your papers. The company that chartered the Nerina has a second ship.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale', mood: 'tense' },
+    { who: 'kavita', text: 'The coast guard saw her this morning, heading north. Same colours. Same cold boxes on deck.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale', mood: 'tense' },
   ];
   const offer: Line[] = did('signal')
     ? [
@@ -681,13 +762,15 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
       gate: [
         { who: 'narrator', text: 'The floodlights burst on. The gate grinds open, and everyone who rode in the SUV runs through it together.' },
         { who: 'kavita', text: `Raj. You did not just save your family. You brought people who will keep ${name} alive.` },
-        { who: 'tanvi', text: 'We made it. All of us.' },
-        { who: 'lara', text: 'Sheru too!' },
+        { who: 'tanvi', text: 'We made it. All of us.', act: 'hug' },
+        { who: 'lara', text: 'Sheru too!', act: 'hug' },
       ],
       lines: [
         ...crewLine,
         ...noteLine,
+        ...fates,
         ...night,
+        ...shipLines,
         ...offer,
         ...ready,
         { who: 'narrator', text: 'Three weeks later, a battered SUV rolls out of the camp at dawn, heading back down the road. Raj is driving. Tanvi has the map. Sheru has the window.' },
@@ -703,7 +786,9 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
       { who: 'raj', text: 'Safe…' },
     ],
     lines: [
+      ...fates,
       ...night,
+      ...shipLines,
       {
         who: 'narrator',
         text: kindness > 0

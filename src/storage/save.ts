@@ -1,8 +1,9 @@
 import { MISSION_KINDS, type Mission } from '../systems/missions';
 import { isMapId } from '../data/maps';
+import { isCampId, migrateNode } from '../data/campaign';
 
 /** Versioned save data. Reads are validated; old versions are migrated, bad data is reset, never thrown. */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 const KEY = 'pothole-dash.save';
 /** Nodes v1.4 put into the Story prologue after the first scene (kept in step with PROLOGUE_INSERTED). */
 export const PROLOGUE_SHIFT = 3;
@@ -297,6 +298,17 @@ export function parseSave(raw: string | null): SaveData {
     if (Array.isArray(d.slots)) for (const sl of d.slots) if (typeof sl === 'object' && sl !== null) shift((sl as Record<string, unknown>).campaign);
     d.v = 7;
   }
+  // v7 had a shorter road: the gang, the ship clues and the stops to explore were put in along it.
+  if (d.v === 7) {
+    const move = (c: unknown): void => {
+      if (typeof c !== 'object' || c === null) return;
+      const cc = c as Record<string, unknown>;
+      if (typeof cc.node === 'number' && Number.isFinite(cc.node) && isCampId(cc.camp)) cc.node = migrateNode(cc.camp, cc.node);
+    };
+    move(d.campaign);
+    if (Array.isArray(d.slots)) for (const sl of d.slots) if (typeof sl === 'object' && sl !== null) move((sl as Record<string, unknown>).campaign);
+    d.v = 8;
+  }
   if (d.v !== SAVE_VERSION) return defaultSave();
 
   const def = defaultSave();
@@ -445,7 +457,7 @@ function parseCampaign(x: unknown): CampaignSave {
     crew: Array.isArray(c.crew) ? c.crew.filter((e): e is string => typeof e === 'string' && e.length < 40).slice(0, 5) : [],
     kills: Math.min(99999, int(c.kills)),
     endings: [...new Set(endings)],
-    flags: Array.isArray(c.flags) ? [...new Set(c.flags.filter((e): e is string => typeof e === 'string' && e.length < 24))].slice(0, 20) : [],
+    flags: Array.isArray(c.flags) ? [...new Set(c.flags.filter((e): e is string => typeof e === 'string' && e.length < 24))].slice(0, 64) : [],
     road: c.road === 'short' || c.road === 'safe' ? c.road : null,
     morale: typeof c.morale === 'number' && Number.isFinite(c.morale) ? Math.max(0, Math.min(100, Math.round(c.morale))) : 60,
     parts: Array.isArray(c.parts) ? [...new Set(c.parts.filter((p): p is 'tyre' | 'lights' | 'radiator' => p === 'tyre' || p === 'lights' || p === 'radiator'))] : [],

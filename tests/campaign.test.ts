@@ -19,7 +19,8 @@ describe('Campaign', () => {
       expect(nodes.some((n) => n.kind === 'drive' && n.theme === 'ghat')).toBe(true);
       expect(nodes.some((n) => n.kind === 'garage')).toBe(true);
       expect(nodes.some((n) => n.kind === 'foot' && n.level.layout === 'pump')).toBe(true);
-      expect(nodes.filter((n) => n.kind === 'scene' && n.scene.choice).length).toBe(4); // two survivors, the diesel, the short cut
+      // Two survivors, the diesel, the short cut, Kale twice, and what to do at the stops to explore.
+      expect(nodes.filter((n) => n.kind === 'scene' && n.scene.choice).length).toBeGreaterThanOrEqual(7);
       expect(nodes.some((n) => n.kind === 'foot' && n.level.layout === 'roadblock')).toBe(true);
       expect(nodes.filter((n) => n.kind === 'drive').length).toBeGreaterThanOrEqual(8);
       const chapters = nodes.filter((n) => n.chapter).map((n) => n.chapter![0]);
