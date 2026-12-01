@@ -1,0 +1,266 @@
+import * as THREE from 'three';
+
+/**
+ * Soft light for the open-air scenes, in the spirit of games that paint with light (inspiration
+ * only): a sky that deepens overhead and glows towards the sun, faint rays round the sun at dawn
+ * and dusk, stars and a moon at night, and haloes round every lamp, fire and beacon.
+ *
+ * Both pieces are single draw calls built from plain shaders, with no render targets, so they
+ * cost the same on a phone as anything else in the scene.
+ */
+
+export interface SkyLook {
+  /** The horizon colour. Keep it equal to the fog colour so far things melt into the sky. */
+  horizon: THREE.ColorRepresentation;
+  /** Overhead. */
+  zenith: THREE.ColorRepresentation;
+  /** Sun or moon colour, and how strong its glow is (0..1). */
+  sun: THREE.ColorRepresentation;
+  glow: number;
+  /** Unit vector towards the sun (or moon). */
+  sunDir: THREE.Vector3;
+  /** 0 by day, 1 at night: stars and a moon disc instead of a sun. */
+  night: number;
+  /** 0..1: light shafts round the sun (strongest low in the sky at dawn and dusk). */
+  rays: number;
+}
+
+const SKY_VERT = /* glsl */ `
+varying vec3 vDir;
+void main() {
+  vDir = normalize(position);
+  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // Pinned to the far plane, so the sky never covers anything.
+  gl_Position = p.xyww;
+}
+`;
+
+const SKY_FRAG = /* glsl */ `
+uniform vec3 uHorizon;
+uniform vec3 uZenith;
+uniform vec3 uSun;
+uniform vec3 uSunDir;
+uniform float uGlow;
+uniform float uNight;
+uniform float uRays;
+uniform float uTime;
+varying vec3 vDir;
+
+float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+
+void main() {
+  vec3 d = normalize(vDir);
+  float up = clamp(d.y, -1.0, 1.0);
+  // Overhead deepens; a soft band of haze sits on the horizon.
+  // The sets only show the lowest part of the sky, so most of the deepening happens there.
+  float k = 1.0 - clamp(up * 2.2, 0.0, 1.0);
+  float t = 1.0 - k * k;
+  vec3 col = mix(uHorizon, uZenith, t);
+  float band = exp(-abs(up) * 9.0);
+  col = mix(col, mix(uHorizon, uSun, 0.18 * uGlow), band * 0.35);
+  // Glow round the sun: a wide warm wash and a tight bright core.
+  float c = max(dot(d, uSunDir), 0.0);
+  float wide = pow(c, 3.0);
+  float mid = pow(c, 24.0);
+  float core = pow(c, 400.0);
+  col += uSun * (wide * 0.35 + mid * 0.5 + core * 1.6) * uGlow * (1.0 - uNight * 0.6);
+  // Light shafts: bright and dark spokes fanning out from the sun, fading with distance.
+  vec3 side = normalize(cross(uSunDir, vec3(0.0, 1.0, 0.0)) + 1e-4);
+  vec3 upv = cross(side, uSunDir);
+  float a = atan(dot(d, upv), dot(d, side));
+  float spokes = 0.5 + 0.5 * sin(a * 23.0 + sin(a * 7.0 + uTime * 0.05) * 2.0);
+  spokes *= 0.5 + 0.5 * sin(a * 9.0 - uTime * 0.03);
+  col += uSun * spokes * pow(c, 3.0) * 0.32 * uRays * step(0.0, up + 0.05);
+  // Night: stars that twinkle slowly, and a pale moon.
+  if (uNight > 0.0) {
+    vec3 cell = floor(d * 160.0);
+    float s = hash(cell);
+    float star = step(0.9965, s) * smoothstep(0.0, 0.25, up);
+    star *= 0.6 + 0.4 * sin(uTime * (1.0 + s * 3.0) + s * 40.0);
+    col += vec3(0.9, 0.94, 1.0) * star * uNight;
+    float moon = smoothstep(0.99955, 0.9997, c);
+    col = mix(col, vec3(0.92, 0.94, 0.86), moon * uNight);
+  }
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/** A sky dome that follows the camera. Add `mesh` to the scene; call `update` each frame. */
+export class SkyDome {
+  readonly mesh: THREE.Mesh;
+  private readonly mat: THREE.ShaderMaterial;
+
+  constructor(look: SkyLook) {
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: SKY_VERT,
+      fragmentShader: SKY_FRAG,
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: true,
+      fog: false,
+      uniforms: {
+        uHorizon: { value: new THREE.Color() },
+        uZenith: { value: new THREE.Color() },
+        uSun: { value: new THREE.Color() },
+        uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+        uGlow: { value: 0 },
+        uNight: { value: 0 },
+        uRays: { value: 0 },
+        uTime: { value: 0 },
+      },
+    });
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -10;
+    this.mesh.userData.backdrop = true;
+    this.mesh.userData.ownsMaterial = true;
+    this.set(look);
+  }
+
+  set(look: SkyLook): void {
+    const u = this.mat.uniforms;
+    (u.uHorizon!.value as THREE.Color).set(look.horizon);
+    (u.uZenith!.value as THREE.Color).set(look.zenith);
+    (u.uSun!.value as THREE.Color).set(look.sun);
+    (u.uSunDir!.value as THREE.Vector3).copy(look.sunDir).normalize();
+    u.uGlow!.value = look.glow;
+    u.uNight!.value = look.night;
+    u.uRays!.value = look.rays;
+  }
+
+  update(camera: THREE.Camera, time: number): void {
+    this.mesh.position.copy(camera.position);
+    this.mat.uniforms.uTime!.value = time;
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    this.mat.dispose();
+  }
+}
+
+/** A sky that fits a time of day, built round the scene's fog colour. */
+export function skyFor(time: 'night' | 'dawn' | 'day' | 'dusk', fog: THREE.ColorRepresentation): SkyLook {
+  const horizon = new THREE.Color(fog);
+  switch (time) {
+    case 'dawn':
+      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#5a6a9a'), 0.6), sun: '#ffc48a', glow: 1, sunDir: new THREE.Vector3(-0.45, 0.1, -0.9), night: 0, rays: 1 };
+    case 'dusk':
+      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#2a2a5a'), 0.6), sun: '#ff9a6a', glow: 1, sunDir: new THREE.Vector3(0.45, 0.08, -0.9), night: 0, rays: 0.9 };
+    case 'night':
+      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#05060c'), 0.75), sun: '#c8d4ff', glow: 0.35, sunDir: new THREE.Vector3(-0.35, 0.55, -0.75), night: 1, rays: 0 };
+    default:
+      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#5a86c0'), 0.55), sun: '#fff4dc', glow: 0.7, sunDir: new THREE.Vector3(-0.45, 0.6, -0.65), night: 0, rays: 0.25 };
+  }
+}
+
+const HALO_VERT = /* glsl */ `
+attribute vec4 aHalo;   // x, y, z, size
+attribute vec3 aColour;
+attribute float aFlicker;
+uniform float uTime;
+varying vec2 vUv;
+varying vec3 vColour;
+varying float vFade;
+#include <fog_pars_vertex>
+void main() {
+  vUv = position.xy;
+  float f = 1.0 - aFlicker * (0.18 + 0.12 * sin(uTime * 11.0 + aHalo.x * 3.1) + 0.08 * sin(uTime * 23.0 + aHalo.z));
+  vColour = aColour * f;
+  vec4 mv = modelViewMatrix * vec4(aHalo.xyz, 1.0);
+  // Facing the camera, pulled a little towards it so the glow sits in front of the lamp.
+  mv.xyz += normalize(-mv.xyz) * aHalo.w * 0.35;
+  mv.xy += position.xy * aHalo.w;
+  gl_Position = projectionMatrix * mv;
+  vec4 mvPosition = mv;
+  #include <fog_vertex>
+  vFade = 1.0;
+}
+`;
+
+const HALO_FRAG = /* glsl */ `
+uniform float uStrength;
+varying vec2 vUv;
+varying vec3 vColour;
+varying float vFade;
+#include <fog_pars_fragment>
+void main() {
+  float r = length(vUv);
+  if (r > 1.0) discard;
+  // A bright soft core and a long gentle falloff.
+  float g = exp(-r * r * 5.0) * 0.75 + (1.0 - r) * (1.0 - r) * 0.35;
+  gl_FragColor = vec4(vColour * g * uStrength * vFade, 1.0);
+  #ifdef USE_FOG
+    float fogDepth2 = vFogDepth;
+    float k = smoothstep(fogNear, fogFar, fogDepth2);
+    gl_FragColor.rgb *= 1.0 - k;
+  #endif
+}
+`;
+
+/** Soft glows round lights, all in one draw. Call `add` for each, then `build`. */
+export class HaloLayer {
+  private readonly items: number[] = [];
+  mesh: THREE.Mesh | null = null;
+  private mat: THREE.ShaderMaterial | null = null;
+
+  add(x: number, y: number, z: number, size: number, colour: THREE.ColorRepresentation, flicker = 0): void {
+    const c = new THREE.Color(colour);
+    this.items.push(x, y, z, size, c.r, c.g, c.b, flicker);
+  }
+
+  get count(): number {
+    return this.items.length / 8;
+  }
+
+  /** Builds the mesh (or null when nothing glows). `strength` scales every halo. */
+  build(strength = 1): THREE.Mesh | null {
+    const n = this.count;
+    if (!n) return null;
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    const halo = new Float32Array(n * 4);
+    const col = new Float32Array(n * 3);
+    const fl = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const o = i * 8;
+      halo.set(this.items.slice(o, o + 4), i * 4);
+      col.set(this.items.slice(o + 4, o + 7), i * 3);
+      fl[i] = this.items[o + 7]!;
+    }
+    g.setAttribute('aHalo', new THREE.InstancedBufferAttribute(halo, 4));
+    g.setAttribute('aColour', new THREE.InstancedBufferAttribute(col, 3));
+    g.setAttribute('aFlicker', new THREE.InstancedBufferAttribute(fl, 1));
+    g.instanceCount = n;
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: HALO_VERT,
+      fragmentShader: HALO_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: true,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uStrength: { value: strength } }]),
+    });
+    const m = new THREE.Mesh(g, this.mat);
+    m.frustumCulled = false;
+    m.renderOrder = 5;
+    m.userData.ownsMaterial = true;
+    m.userData.backdrop = true;
+    this.mesh = m;
+    return m;
+  }
+
+  update(time: number): void {
+    if (this.mat) this.mat.uniforms.uTime!.value = time;
+  }
+
+  dispose(): void {
+    this.mesh?.geometry.dispose();
+    this.mat?.dispose();
+    this.mesh = null;
+    this.mat = null;
+    this.items.length = 0;
+  }
+}

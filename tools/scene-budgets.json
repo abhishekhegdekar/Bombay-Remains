@@ -43,10 +43,10 @@
       "geometries": 53
     },
     "foot-apartment": {
-      "calls": 17,
-      "tris": 74819,
+      "calls": 26,
+      "tris": 98390,
       "textures": 17,
-      "geometries": 45
+      "geometries": 53
     },
     "set-garage": {
       "calls": 38,
@@ -73,10 +73,10 @@
       "geometries": 29
     },
     "foot-roadblock": {
-      "calls": 22,
+      "calls": 30,
       "tris": 113839,
       "textures": 14,
-      "geometries": 46
+      "geometries": 55
     },
     "drive-highway-dawn": {
       "calls": 97,
@@ -86,7 +86,7 @@
     },
     "foot-pump": {
       "calls": 32,
-      "tris": 76317,
+      "tris": 89671,
       "textures": 18,
       "geometries": 56
     },
@@ -121,13 +121,13 @@
       "geometries": 49
     },
     "drive-highway-dusk": {
-      "calls": 59,
+      "calls": 73,
       "tris": 98903,
       "textures": 11,
       "geometries": 57
     },
     "drive-highway-night": {
-      "calls": 64,
+      "calls": 82,
       "tris": 98808,
       "textures": 13,
       "geometries": 59
@@ -151,7 +151,7 @@
       "geometries": 36
     },
     "drive-city-day": {
-      "calls": 60,
+      "calls": 81,
       "tris": 233651,
       "textures": 14,
       "geometries": 53
@@ -261,8 +261,8 @@
       "geometries": 55
     },
     "foot-apartment": {
-      "calls": 44,
-      "tris": 172330,
+      "calls": 53,
+      "tris": 203261,
       "textures": 25,
       "geometries": 64
     },
@@ -334,7 +334,7 @@
     },
     "foot-mall": {
       "calls": 75,
-      "tris": 180337,
+      "tris": 226373,
       "textures": 27,
       "geometries": 82
     },

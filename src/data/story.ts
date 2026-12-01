@@ -77,9 +77,10 @@ export const STORY_TEST_RULES: RunRules = { fuel: true, ram: 1, gun: 1, tank: 1 
 
 const LIGHT: Record<TimeOfDay, Lighting> = {
   night: STORY_ROAD.light,
-  dawn: { sky: '#d99a86', hemiSky: '#ffd8bc', hemiGround: '#4a3a30', hemi: 1.35, sun: '#ffb07a', sunIntensity: 1.7, exposure: 1.12, night: false },
-  day: { sky: '#aebcc6', hemiSky: '#e6eef4', hemiGround: '#4f4a3e', hemi: 1.5, sun: '#fff1da', sunIntensity: 1.7, exposure: 1.05, night: false },
-  dusk: { sky: '#6a4660', hemiSky: '#f0b0a0', hemiGround: '#3a2a30', hemi: 1.3, sun: '#ff8a5a', sunIntensity: 1.3, exposure: 1.2, night: true },
+  // Dawn and dusk: a low golden sun, long soft shadows, warm fill. Day: a soft pastel sky.
+  dawn: { sky: '#e3ad94', hemiSky: '#ffe2c8', hemiGround: '#4f3e34', hemi: 1.35, sun: '#ffbe80', sunIntensity: 1.9, exposure: 1.12, night: false, sunLow: 1 },
+  day: { sky: '#b6c8d2', hemiSky: '#eef2ee', hemiGround: '#544c3e', hemi: 1.5, sun: '#fff0d4', sunIntensity: 1.75, exposure: 1.05, night: false },
+  dusk: { sky: '#74506a', hemiSky: '#f4b8a4', hemiGround: '#3a2a30', hemi: 1.3, sun: '#ff9460', sunIntensity: 1.45, exposure: 1.2, night: true, sunLow: 0.85 },
 };
 
 /** The road for one drive of the campaign: city streets, highway, ghat or coast, at a time of day. */

@@ -221,6 +221,8 @@ export class Renderer3D implements GameRenderer {
   private readonly beam = new LightBeam();
   /** Smoke columns over a burning city (Story roads only). */
   private skySmoke!: SkySmoke;
+  /** Where the sun sits relative to what it lights: lower at dawn and dusk. */
+  private readonly sunOffset = SUN_OFFSET.clone();
   private pNext = 0;
   private readonly popEls: HTMLDivElement[] = [];
   private readonly popX = new Float32Array(POPUPS);
@@ -505,6 +507,9 @@ export class Renderer3D implements GameRenderer {
     this.sun.color.set(L.sun);
     this.sun.intensity = L.sunIntensity;
     this.gl.toneMappingExposure = L.exposure;
+    // A low sun at dawn and dusk: from further round and lower, so shadows run long.
+    const k = L.sunLow ?? 0;
+    this.sunOffset.set(SUN_OFFSET.x - 10 * k, SUN_OFFSET.y - 13 * k, SUN_OFFSET.z - 5 * k);
   }
 
   /** Warm workshop light: lamps overhead, a dark roof, whatever the weather outside. */
@@ -1563,7 +1568,7 @@ export class Renderer3D implements GameRenderer {
 
   /** The sun follows the player so its shadow map covers the screen, snapped so shadows don't shimmer. */
   private placeSun(px: number, cam: number): void {
-    followShadow(this.sun, this.sunAim.set(px, 0, -cam - 14), SUN_OFFSET);
+    followShadow(this.sun, this.sunAim.set(px, 0, -cam - 14), this.sunOffset);
   }
 
   private updateParticles(dt: number): void {

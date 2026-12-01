@@ -8,6 +8,7 @@ import { Placer, grow, type Footprint } from './placement';
 import { Rng } from '../core/rng';
 import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone, poles, regionTree, signMesh, type Region, type SignReq } from './checkpoints';
 import { waterStrip, WaterMaterial } from './water';
+import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, type Expression, type Look } from './rig';
 import type { SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import type { Mood, Shot } from '../systems/staging';
@@ -47,9 +48,9 @@ interface Actor {
 
 const LIGHT: Record<TimeOfDay, { sky: string; hemiSky: string; hemiGround: string; hemi: number; sun: string; sunI: number; fog: [number, number] }> = {
   night: { sky: '#141826', hemiSky: '#8090c0', hemiGround: '#2a2622', hemi: 0.9, sun: '#a9bcff', sunI: 0.7, fog: [18, 70] },
-  dawn: { sky: '#d99a86', hemiSky: '#ffd8bc', hemiGround: '#4a3a30', hemi: 1.3, sun: '#ffb07a', sunI: 1.5, fog: [30, 110] },
-  day: { sky: '#aebcc6', hemiSky: '#e6eef4', hemiGround: '#4f4a3e', hemi: 1.4, sun: '#fff1da', sunI: 1.6, fog: [40, 140] },
-  dusk: { sky: '#6a4660', hemiSky: '#f0b0a0', hemiGround: '#3a2a30', hemi: 1.2, sun: '#ff8a5a', sunI: 1.2, fog: [25, 100] },
+  dawn: { sky: '#e3ad94', hemiSky: '#ffe2c8', hemiGround: '#4f3e34', hemi: 1.3, sun: '#ffbe80', sunI: 1.6, fog: [30, 110] },
+  day: { sky: '#b6c8d2', hemiSky: '#eef2ee', hemiGround: '#544c3e', hemi: 1.4, sun: '#fff0d4', sunI: 1.6, fog: [40, 140] },
+  dusk: { sky: '#74506a', hemiSky: '#f4b8a4', hemiGround: '#3a2a30', hemi: 1.2, sun: '#ff9460', sunI: 1.3, fog: [25, 100] },
 };
 
 /**
@@ -212,6 +213,9 @@ export class StoryStage {
   private dog: Dog | null = null;
   private dogBark = 0;
   private lamps: THREE.PointLight[] = [];
+  /** Soft glows round the set's lights, and the sky. */
+  private halos = new HaloLayer();
+  private sky: SkyDome | null = null;
   private shamblers: Array<{ fig: Figure; x: number; z: number; phase: number }> = [];
   private warmNext = false;
   /** Room on the set: what is reserved and what has been parked so far. */
@@ -293,7 +297,13 @@ export class StoryStage {
       head.target.position.set(0, 0, -16);
       suv.add(head, head.target);
       // A warm lamp over the group so faces read.
-      this.lamp(2.4, 4.2, 4, '#ffcf8a', 26);
+      this.lamp(2.4, 4.2, 4, '#ffcf8a', 26, false);
+      // Haloes round the headlights.
+      suv.updateMatrixWorld(true);
+      for (const hx of [-0.62, 0.62]) {
+        const p = suv.localToWorld(new THREE.Vector3(hx, 0.95, -2.35));
+        this.halos.add(p.x, p.y, p.z, 0.9, '#fff4d8');
+      }
     }
     // The people.
     const add = (who: Speaker | 'crew', look: Look, mark: [number, number]): void => {
@@ -332,6 +342,11 @@ export class StoryStage {
       this.scene.add(d.root);
       this.dog = d;
     }
+    // The sky, and the glows round every light (after the people, so nothing is left out).
+    this.sky = new SkyDome(skyFor(time, L.sky));
+    this.scene.add(this.sky.mesh);
+    const halos = this.halos.build(dark ? 1 : 0.45);
+    if (halos) this.scene.add(halos);
     // Everyone starts facing the middle of the group.
     const c = this.centre();
     for (const a of this.actors) a.face = Math.atan2(c.x - a.x, c.z - a.z);
@@ -349,11 +364,13 @@ export class StoryStage {
     this.speak('narrator', 'calm', 'wide');
   }
 
-  private lamp(x: number, y: number, z: number, col: string, power: number): void {
+  /** A light on the set. `halo` false for a fill light with nothing visible at its source. */
+  private lamp(x: number, y: number, z: number, col: string, power: number, halo = true): void {
     const p = new THREE.PointLight(col, power, 18, 1.5);
     p.position.set(x, y, z);
     this.scene.add(p);
     this.lamps.push(p);
+    if (halo) this.halos.add(x, y, z, 0.9 + Math.min(1, power / 30) * 1.1, col);
   }
 
   /**
@@ -407,6 +424,7 @@ export class StoryStage {
       f.position.set(x, 1.4, z);
       this.scene.add(f);
       this.fires.push(f);
+      this.halos.add(x, 1.15, z, 1.5, '#ff9a4a', 1);
     };
     const treeRng = new Rng(hashText(cast.place ?? bg) * 7 + 1);
     const tree = (x: number, z: number, s = 1): void => regionTree(b, treeRng, bg === 'ghat' ? 'ghat' : region, x, z, s);
@@ -427,6 +445,7 @@ export class StoryStage {
           this.hasWater = true;
         },
         sign: (s2) => signs.push(s2),
+        halo: (x, y, z, size, col, flicker) => this.halos.add(x, y, z, size, col, flicker),
       });
     } else if (bg === 'toll') {
       // A toll plaza across the road: booths, the canopy, the barriers up.
@@ -516,6 +535,7 @@ export class StoryStage {
       } else {
         glow.box(1.8, 0.6, 0.1, -6.5, 11.6, -17.4, '#f4f8ff');
         glow.box(1.8, 0.6, 0.1, 6.5, 11.6, -17.4, '#f4f8ff');
+        for (const fx of [-6.5, 6.5]) this.halos.add(fx, 11.6, -17.2, 2.2, '#f4f8ff');
       }
     } else if (bg === 'radio' || bg === 'night') {
       // A dark lay-by: a dead sodium lamp, one that still flickers, a wreck, a signboard.
@@ -621,7 +641,8 @@ export class StoryStage {
       for (let i = 0; i < 26; i++) {
         const a = -Math.PI * 0.78 + (i / 25) * Math.PI * 0.56;
         const w = 4 + (i % 4) * 2.5;
-        const h = 5 + ((i * 13) % 7) * 3;
+        // Low enough that the sky shows above it.
+        const h = 3 + ((i * 13) % 7) * 1.3;
         const x = Math.cos(a) * r;
         const z = Math.sin(a) * r;
         b.box(w, h, w, x, h / 2, z, col);
@@ -861,6 +882,8 @@ export class StoryStage {
         l.intensity = 30 * fl;
       }
     }
+    this.sky?.update(this.camera, t);
+    this.halos.update(t);
     if (this.hasWater && this.sun && this.hemi) this.waterMat.sync(t, this.scene.background as THREE.Color, this.sun, this.hemi);
     if (this.warmNext) {
       this.warmNext = false;
@@ -884,6 +907,9 @@ export class StoryStage {
       }
     });
     this.hasWater = false;
+    // The traverse above freed their geometry and material; forget them.
+    this.halos = new HaloLayer();
+    this.sky = null;
     this.sun = null;
     this.hemi = null;
     this.motes = null;
