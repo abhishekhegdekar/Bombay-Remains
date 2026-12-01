@@ -122,7 +122,7 @@ export class Renderer3D implements GameRenderer {
   private readonly chunks: Chunk[] = [];
   private blockGeos: BlockGeometry[] = [];
   private roadMats: Array<THREE.MeshLambertMaterial | THREE.MeshPhongMaterial> = [];
-  private readonly roadGeo: THREE.PlaneGeometry;
+  private roadGeo: THREE.PlaneGeometry;
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly poolMat: THREE.MeshBasicMaterial;
   private readonly propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -829,6 +829,8 @@ export class Renderer3D implements GameRenderer {
     const roadGeo = new THREE.PlaneGeometry(this.roadW, CHUNK_M);
     roadGeo.rotateX(-Math.PI / 2);
     roadGeo.translate(0, 0, -CHUNK_M / 2);
+    // Kept, so the next map's call frees this one.
+    this.roadGeo = roadGeo;
     for (const c of this.chunks) {
       c.road.geometry = roadGeo;
       c.k = -999;

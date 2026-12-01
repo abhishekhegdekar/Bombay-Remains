@@ -435,7 +435,16 @@ export class Foot3D {
     for (const b2 of this.bits) b2.m.visible = false;
     for (const p2 of this.pools) p2.m.visible = false;
     // Crates.
-    for (const c of this.crateMeshes) this.scene.remove(c.g);
+    // Each crate owns its meshes' geometry and its lid, bar and marker materials: free them with it.
+    for (const c of this.crateMeshes) {
+      this.scene.remove(c.g);
+      c.g.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.geometry.dispose();
+        if (m.material !== this.mat) (m.material as THREE.Material).dispose();
+      });
+    }
     this.crateMeshes.length = 0;
     for (const c of fw.crates) {
       const grp = new THREE.Group();
