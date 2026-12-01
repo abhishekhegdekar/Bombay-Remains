@@ -23,6 +23,7 @@ import { isMapId, MAP_ORDER, MAPS, type MapDef } from './data/maps';
 /** Free Run rules for a city: its grip and its road event. */
 const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event, city: m.id, forks: true, fares: true });
 import { Sfx } from './audio/sfx';
+import { damageStage } from './render3d/rideFx';
 import { Ambience, type AmbienceMix } from './audio/ambience';
 import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
@@ -1446,7 +1447,7 @@ function boot(): void {
     sfx.setEngine(false, 0);
     if (kind === 'prologue') sfx.setPiece('horn');
     else if (kind === 'opening' || kind === 'announce') sfx.setPiece('siren');
-    else if (kind === 'escape') sfx.setEngine(true, 0.4);
+    else if (kind === 'escape') sfx.setEngine(true, 0.4, 'suv', 0.4, true);
     else if (kind === 'gates') sfx.setPiece('gates');
     show(el('cine'));
   };
@@ -3690,7 +3691,14 @@ function boot(): void {
     // Leaving the menus for a drive frees the backdrop.
     if (menuBg?.active && state !== 'menu') menuBg.dispose();
     gearbox.update(frameDt, running ? world.speed : 0, running ? world.throttle : 0);
-    sfx.setEngine(running || state === 'countdown', Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3), world.vehicle.id === 'eauto');
+    sfx.setEngine(
+      running || state === 'countdown',
+      Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3),
+      world.vehicle.id,
+      running ? renderer.speedFx : 0,
+      road.weather === 'rain' || road.weather === 'drizzle',
+      1 - damageStage(world.vehicle, world.dents) / 3,
+    );
     if (mode === 'foot' && foot3d && state !== 'menu') {
       sfx.setEngine(false, 0);
       foot3d.draw(alpha, state === 'paused' ? 0 : frameDt, foot.weapon);

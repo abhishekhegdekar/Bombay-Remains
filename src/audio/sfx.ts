@@ -1,4 +1,6 @@
 /** Sound effects generated in code with Web Audio. Audio errors never break the game. */
+import { EngineSound } from './engine';
+
 type Ctx = AudioContext;
 
 export class Sfx {
@@ -18,8 +20,7 @@ export class Sfx {
   private vols = { music: 0.7, sfx: 0.9, voice: 0.9, amb: 0.8 };
   /** Music drops under dialogue and the radio. */
   private ducked = false;
-  private engineNodes: { osc: OscillatorNode; sub: OscillatorNode; lfo: OscillatorNode; filter: BiquadFilterNode; gain: GainNode } | null = null;
-  private engineLevel = 0;
+  private engine: EngineSound | null = null;
   private readonly listeners: Array<() => void> = [];
 
   get muted(): boolean {
@@ -404,53 +405,17 @@ export class Sfx {
   }
 
   /**
-   * Two-stroke putter of the auto's engine. `k` is 0 at idle and 1 at top speed.
-   * Call every frame; it is cheap when nothing changes.
+   * The ride's engine and tyre roar. `k` is revs (0 idle to 1), `id` picks the ride's voice,
+   * `speedK` is the share of top speed, `wet` puts a hiss on the tyres, `health` 1 to 0 makes a
+   * wrecked engine misfire. Call every frame; it is cheap when nothing changes.
    */
-  setEngine(on: boolean, k: number, quiet = false): void {
+  setEngine(on: boolean, k: number, id = 'auto', speedK = 0, wet = false, health = 1): void {
     const c = this.ctx;
     if (!c || !this.sfxBus) return;
+    if (!on && !this.engine) return;
     try {
-      if (!this.engineNodes) {
-        const osc = c.createOscillator();
-        osc.type = 'sawtooth';
-        const sub = c.createOscillator();
-        sub.type = 'square';
-        const filter = c.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.Q.value = 3;
-        const gain = c.createGain();
-        gain.gain.value = 0;
-        const am = c.createGain();
-        am.gain.value = 0.5;
-        const lfo = c.createOscillator();
-        lfo.type = 'square';
-        const lfoDepth = c.createGain();
-        lfoDepth.gain.value = 0.45;
-        lfo.connect(lfoDepth).connect(am.gain);
-        const subGain = c.createGain();
-        subGain.gain.value = 0.5;
-        osc.connect(filter);
-        sub.connect(subGain).connect(filter);
-        filter.connect(am).connect(gain).connect(this.ambBus ?? this.sfxBus);
-        osc.start();
-        sub.start();
-        lfo.start();
-        this.engineNodes = { osc, sub, lfo, filter, gain };
-      }
-      const n = this.engineNodes;
-      const t = c.currentTime;
-      const f = 38 + k * 34;
-      n.osc.frequency.setTargetAtTime(f, t, 0.15);
-      n.sub.frequency.setTargetAtTime(f / 2, t, 0.15);
-      n.lfo.frequency.setTargetAtTime(9 + k * 14, t, 0.15);
-      n.filter.frequency.setTargetAtTime(240 + k * 420, t, 0.15);
-      // An electric ride only hums.
-      const level = !on ? 0 : quiet ? 0.018 : 0.07;
-      if (level !== this.engineLevel) {
-        this.engineLevel = level;
-        n.gain.gain.setTargetAtTime(level, t, on ? 0.3 : 0.12);
-      }
+      this.engine ??= new EngineSound(c, this.ambBus ?? this.sfxBus, this.noise);
+      this.engine.update(on, id, k, speedK, wet, health);
     } catch {
       /* ignore */
     }
