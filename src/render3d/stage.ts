@@ -141,6 +141,47 @@ const NAMED: Record<string, Look> = {
     skin: '#b07a54', hair: '#e8e4dc', hairStyle: 'turban', cap: '#e07a1f', top: '#f2efe6', top2: '#d8d2c4', topStyle: 'kurta',
     legs: '#f2efe6', shoes: '#4a3a2a', build: 1.05, extras: ['beard', 'moustache'], longSleeves: true,
   },
+  // The longer road (v8): Kale's gang, and the people met at the stops to explore.
+  /** A container-yard foreman turned gang boss: heavy build, thick moustache, a dark jacket over a vest, a gold watch. */
+  'Vikram Kale': {
+    skin: '#8a5a3e', hair: '#141010', hairStyle: 'short', top: '#2a2a30', top2: '#c8b070', topStyle: 'jacket',
+    legs: '#3a3a44', shoes: '#1a1614', build: 1.25, extras: ['moustache', 'stubble', 'watch'], longSleeves: true, wear: 0.35,
+  },
+  /** A state transport conductor: khaki uniform, ticket bag, a pencil behind the ear. */
+  'Conductor Kamble': {
+    skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'side', top: '#a89466', top2: '#7a6a48', topStyle: 'uniform',
+    legs: '#8a7a54', shoes: '#2a1e16', build: 0.95, extras: ['moustache', 'satchel', 'pencil'], wear: 0.4,
+  },
+  /** A Girna boatman: a faded green T-shirt, red lungi, a white cloth tied round his head. */
+  Sakharam: {
+    skin: '#7a4e32', hair: '#2a2420', hairStyle: 'headcloth', cap: '#e8e4da', top: '#5a7a5a', topStyle: 'tshirt',
+    legs: '#a83a2a', shoes: '#5a4030', build: 1.0, extras: ['stubble'], wear: 0.3,
+  },
+  /** A temple priest: shaven head, white dhoti-kurta, a saffron shawl, sandal-paste on the forehead. */
+  'Pujari Kulkarni': {
+    skin: '#c08866', hair: '#e8e4dc', hairStyle: 'bald', top: '#f2efe6', top2: '#e07a1f', topStyle: 'kurta',
+    legs: '#f2efe6', shoes: '#6b4a2f', height: 0.94, build: 0.92, extras: ['glasses', 'dupatta'], longSleeves: true,
+  },
+  /** The Krishna ferryman: grey stubble, faded blue shirt rolled to the elbows. */
+  Ramdas: {
+    skin: '#8a5a3a', hair: '#8a8680', hairStyle: 'messy', top: '#4a6a8a', topStyle: 'shirt',
+    legs: '#5a5444', shoes: '#4a3a2a', build: 1.0, extras: ['stubble', 'moustache'], wear: 0.45,
+  },
+  /** A grandmother in a green nine-yard sari, silver hair in a bun, glasses. */
+  Aaji: {
+    skin: '#b07a54', hair: '#d8d4cc', hairStyle: 'bun', top: '#3a7a4a', top2: '#d8a530', topStyle: 'sari',
+    legs: '#3a7a4a', shoes: '#6b4a2f', height: 0.86, build: 0.9, extras: ['glasses', 'bindi'], sex: 'f',
+  },
+  /** A Koli fisherwoman: bright sari tucked up for work, hair in a bun with flowers. */
+  Shalini: {
+    skin: '#9a6444', hair: '#1a1210', hairStyle: 'bun', top: '#c8281f', top2: '#2e6fb7', topStyle: 'sari',
+    legs: '#c8281f', shoes: '#5a4030', height: 0.92, build: 0.96, extras: ['bindi', 'lashes'], sex: 'f', wear: 0.2,
+  },
+  /** The lighthouse keeper: white hair, beard, navy sweater, a torch on his belt. */
+  'Keeper D’Souza': {
+    skin: '#c99a76', hair: '#ece8e0', hairStyle: 'side', top: '#2a3a5a', topStyle: 'jacket',
+    legs: '#4a4a52', shoes: '#2a2420', height: 0.96, build: 1.02, extras: ['beard', 'moustache', 'glasses', 'torch'], longSleeves: true,
+  },
   /** A father on the road with his family: rumpled shirt, stubble, tired. */
   'The father': {
     skin: '#a87452', hair: '#1a1410', hairStyle: 'messy', top: '#6a7a5a', topStyle: 'shirt',

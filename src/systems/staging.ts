@@ -40,8 +40,18 @@ export function pickShot(index: number, who: Speaker, mood: Mood, prev: Shot | n
 }
 
 /** Lines that play given the story flags: a line with `if` needs the flag, one with `unless` needs it missing. */
+/** True when any flag in `cond` ('a' or 'a|b|c') is set. */
+export function anyFlag(cond: string, flags: readonly string[]): boolean {
+  return cond.split('|').some((f) => flags.includes(f));
+}
+
+/** Whether a line or choice with `if` and `unless` conditions is shown for these story flags. */
+export function flagsAllow(c: { if?: string; unless?: string }, flags: readonly string[]): boolean {
+  return (!c.if || anyFlag(c.if, flags)) && (!c.unless || !anyFlag(c.unless, flags));
+}
+
 export function visibleLines(lines: Line[], flags: readonly string[]): Line[] {
-  return lines.filter((l) => (!l.if || flags.includes(l.if)) && (!l.unless || !flags.includes(l.unless)));
+  return lines.filter((l) => flagsAllow(l, flags));
 }
 
 /** The short-cut fork: which road the next drive takes. */

@@ -37,7 +37,7 @@ import { StoryStage } from './render3d/stage';
 import type { Region } from './render3d/checkpoints';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY } from './audio/mix';
-import { forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
+import { flagsAllow, forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
 import type { GameRenderer } from './render/types';
 import { exportSave, importSave, SaveStore } from './storage/save';
 import { t } from './i18n';
@@ -970,6 +970,11 @@ function boot(): void {
         else if (n.level.layout === 'mall') save.campaign.fuel = Math.max(save.campaign.fuel, 0.75);
         // Tanvi patches what broke on the road while the stop is cleared.
         if (n.level.layout === 'pump' || n.level.layout === 'mall') save.campaign.parts = [];
+        // A stop to explore: whoever was helped shares what they have.
+        if (n.level.time) {
+          save.scrap += 15;
+          ui.overEarned.textContent += ' · +15 more from the people you helped';
+        }
         ui.overTitle.textContent = n.level.layout === 'gates' ? 'The generator roars to life!' : n.level.layout === 'apartment' ? 'Down to the SUV!' : 'Back to the SUV!';
       }
       overAction = 'continue';
@@ -1147,7 +1152,7 @@ function boot(): void {
     prompt.className = 'sc-prompt';
     prompt.textContent = ch.prompt;
     sc.choices.appendChild(prompt);
-    for (const o of ch.options) {
+    for (const o of ch.options.filter((op) => flagsAllow(op, save.campaign.flags))) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'sc-choice';
@@ -1162,7 +1167,7 @@ function boot(): void {
         if (o.kind) cpg.kindness++;
         if (o.fuel) cpg.fuel = Math.max(0.2, Math.min(1, cpg.fuel + o.fuel));
         if (o.scrap) save.scrap = Math.max(0, save.scrap + o.scrap);
-        if (o.flag && !cpg.flags.includes(o.flag)) cpg.flags.push(o.flag);
+        for (const f of [...(o.flag ? [o.flag] : []), ...(o.flags ?? [])]) if (!cpg.flags.includes(f)) cpg.flags.push(f);
         if (o.road) cpg.road = o.road;
         if (o.morale) cpg.morale = Math.max(0, Math.min(100, cpg.morale + o.morale));
         if (o.fix) cpg.parts = [];
@@ -1403,7 +1408,7 @@ function boot(): void {
       advance();
       return;
     }
-    runFoot(n.level.layout === 'gates' ? gatesLevel(save.campaign.helpers) : scaleLevel(n.level, chapterAt(camp(), save.campaign.node)[0]), n.goal);
+    runFoot(n.level.layout === 'gates' ? gatesLevel(save.campaign.helpers) : scaleLevel(n.level, chapterAt(camp(), save.campaign.node)[0]), n.goal, n.label);
   };
   /** Raj on foot in `level`, with `goal` as the objective. */
   const runFoot = (level: FootLevel, goal: string, label?: string): void => {
@@ -1631,6 +1636,11 @@ function boot(): void {
       return;
     }
     if (mode !== 'story') setMode('story');
+    // Passed over when the story made it unneeded (Kale sold the fuel or towed the wrecks).
+    if (n.skipIf?.some((f) => save.campaign.flags.includes(f))) {
+      advance();
+      return;
+    }
     if (n.chapter) {
       // Chapter select remembers how far each route has been played.
       const key = camp() ?? '';
