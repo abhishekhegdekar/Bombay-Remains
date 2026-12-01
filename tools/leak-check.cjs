@@ -3,13 +3,15 @@
 // textures the GPU holds each time it is back at the start. A scene that leaks shows up as a count
 // that keeps climbing from one lap to the next.
 //
-// Usage: node tools/leak-check.cjs [url] [--laps 4] [--quality high|low]
-// Exit 1 if either count grows after the second lap.
+// Usage: node tools/leak-check.cjs [url] [--laps 6] [--quality high|low]  (at least 5 laps)
+// Exit 1 if either count keeps growing: the lowest of the last two laps is above the highest of
+// laps 2 and 3. Counts wobble by a few from lap to lap (levels roll different numbers of zombies
+// and crates), so one lap against another is not enough; a real leak climbs every lap.
 const { chromium } = require('playwright');
 
 const args = process.argv.slice(2);
 const url = args.find((a) => a.startsWith('http')) ?? 'http://localhost:5173/';
-const laps = args.includes('--laps') ? Number(args[args.indexOf('--laps') + 1]) : 4;
+const laps = Math.max(5, args.includes('--laps') ? Number(args[args.indexOf('--laps') + 1]) : 6);
 const quality = args.includes('--quality') ? args[args.indexOf('--quality') + 1] : 'high';
 const SKIP = ['#btnCineSkip', '#btnSceneSkip', '.sc-choice', '#btnRouteGo'];
 
@@ -98,11 +100,13 @@ const SKIP = ['#btnCineSkip', '#btnSceneSkip', '.sc-choice', '#btnRouteGo'];
     console.log(`lap ${lap}: geometries ${m.geometries}  textures ${m.textures}  programs ${m.programs}`);
   }
   await b.close();
-  const base = rows[Math.min(1, rows.length - 1)];
-  const last = rows[rows.length - 1];
+  const early = rows.slice(1, 3);
+  const late = rows.slice(-2);
+  const most = (k) => Math.max(...early.map((r) => r[k]));
+  const least = (k) => Math.min(...late.map((r) => r[k]));
   // A little slack for a pooled thing that is made once on first use.
-  const grew = last.geometries > base.geometries + 2 || last.textures > base.textures + 1;
+  const grew = least('geometries') > most('geometries') + 2 || least('textures') > most('textures') + 1;
   if (errs.length) console.log('page errors:', errs.slice(0, 5));
-  console.log(grew ? 'FAIL: memory keeps growing lap after lap' : 'ok: no growth after the second lap');
+  console.log(grew ? 'FAIL: memory keeps growing lap after lap' : 'ok: no growth after the first lap');
   if (grew || errs.length) process.exitCode = 1;
 })();
