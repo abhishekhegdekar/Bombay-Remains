@@ -671,9 +671,9 @@ export class Figure {
       }
       if (ex.has('torn')) {
         // Ripped hem and a hanging flap.
-        b.box(0.16, 0.14, 0.035, 0.12 * bw, 0.04, 0.16, shadeHex(top, 0.65), 0.3, 0, 0.2);
-        b.box(0.1, 0.2, 0.035, -0.15 * bw, 0.08, 0.155, L.skin, 0, 0, -0.1);
-        b.ellipsoid(0.07, 0.05, 0.04, 0.18 * bw, 0.35, front(0.18 * bw, 0.35) - 0.02, shadeHex(top, 0.55), 8);
+        b.box(0.14, 0.12, 0.014, 0.12 * bw, 0.04, 0.16, shadeHex(top, 0.8), 0.25, 0, 0.2);
+        b.box(0.08, 0.14, 0.012, -0.15 * bw, 0.1, 0.153, shadeHex(L.skin, 0.9), 0, 0, -0.1);
+        b.ellipsoid(0.06, 0.045, 0.012, 0.18 * bw, 0.35, front(0.18 * bw, 0.35) - 0.004, shadeHex(top, 0.6), 8);
       }
       if (ex.has('satchel')) {
         b.box(0.08, 0.7, 0.03, 0, 0.32, 0.16, '#5a3e26', 0, 0, 0.62);
@@ -719,14 +719,21 @@ export class Figure {
       const g = new GeoBuilder();
       const w = 0.5 * bw;
       // Soaked-in stains, soft-edged and lying on the curve of the chest and back.
-      g.ellipsoid(0.1, 0.11, 0.02, -0.07 * bw, 0.38, 0.13, '#3a3226', 10);
-      g.ellipsoid(0.06, 0.06, 0.02, 0.12 * bw, 0.18, 0.125, '#2e2a1e', 8);
-      g.ellipsoid(0.12, 0.09, 0.02, 0.04, 0.3, -0.13, '#3a3226', 10);
-      g.ellipsoid(w * 0.3, 0.025, 0.02, 0.05, 0.03, 0.13, '#24201a', 10);
+      // Each is a few overlapping smears in a dirty shade of the cloth, so it reads as a soaked,
+      // uneven stain rather than a painted spot.
+      const top = L.top;
+      const stain = mixHex(shadeHex(top, 0.55), '#3a2e22', 0.45);
+      const stain2 = mixHex(shadeHex(top, 0.7), '#4a3c2c', 0.4);
+      g.ellipsoid(0.08, 0.1, 0.02, -0.07 * bw, 0.38, 0.13, stain, 10, 0, 0, 0.5);
+      g.ellipsoid(0.05, 0.07, 0.022, -0.03 * bw, 0.3, 0.135, stain2, 8, 0, 0, -0.3);
+      g.ellipsoid(0.04, 0.05, 0.02, 0.12 * bw, 0.18, 0.125, stain, 8, 0, 0, 0.9);
+      g.ellipsoid(0.11, 0.07, 0.02, 0.04, 0.3, -0.13, stain2, 10, 0, 0, 0.3);
+      g.ellipsoid(0.06, 0.05, 0.022, -0.06, 0.24, -0.135, stain, 8, 0, 0, -0.6);
+      g.ellipsoid(w * 0.3, 0.025, 0.02, 0.05, 0.03, 0.13, stain, 10);
       add(this.torso, g);
       for (const leg of [this.legL, this.legR]) {
         const lg = new GeoBuilder();
-        lg.ring(0.075, 0.077, 0.14, 0, -0.68, 0, '#3a3226', 12);
+        lg.ring(0.068, 0.07, 0.14, 0, -0.68, 0, mixHex(shadeHex(L.legs, 0.6), '#3a2e22', 0.5), 12);
         add(leg, lg);
       }
       // A dark, oily puddle of shadow at the feet, so they read as infected from far away.
@@ -784,8 +791,8 @@ export class Figure {
       fb.ellipsoid(0.017, 0.034, 0.019, -s * 0.038, -0.3, 0.04, shadeHex(L.skin, 0.95), 8, 0, 0, s * 0.35);
       if (L.eyes) {
         // The infected: bruised, rotting patches on the bare skin, and long grey nails.
-        fb.ellipsoid(0.035, 0.035, 0.015, 0, -0.06, rf - 0.004, shadeHex(L.skin, 0.62), 6);
-        fb.ellipsoid(0.03, 0.05, 0.03, s * 0.02, -0.19, 0, '#5a4a5e', 6);
+        fb.ellipsoid(0.03, 0.045, 0.008, 0, -0.1, rf - 0.012, shadeHex(L.skin, 0.66), 8);
+        fb.ellipsoid(0.02, 0.05, 0.006, s * (rf - 0.01), -0.19, 0.0, mixHex(L.skin, '#5a4a5e', 0.5), 8);
         for (const f of [-0.025, 0, 0.025]) fb.box(0.016, 0.05, 0.016, f, -0.39, 0.05, '#b8b0a0');
       }
       add(arm, b);
@@ -1393,7 +1400,8 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
 export type ZombieKind = 'walker' | 'runner' | 'brute' | 'crawler';
 
 /** Sick green-grey skin, darker and greener than any living person in the game. */
-const ZOMBIE_SKINS = ['#7c9a68', '#86a072', '#6a8a64', '#8e9c74', '#74907e'];
+// Ashen, bloodless skin with a faint grey-green cast, not cartoon green.
+const ZOMBIE_SKINS = ['#8c9484', '#7f8b79', '#979584', '#86907f', '#8e8a7b'];
 
 /** Clothes worn for days: faded, dirty, browner. */
 function grimy(hex: string): string {
@@ -1440,7 +1448,8 @@ export function zombieLook(kind: ZombieKind, variant: number): Look {
     skin,
     extras,
     // Walkers glow acid green, runners yellow, brutes red.
-    eyes: kind === 'runner' ? '#ffd23a' : kind === 'brute' ? '#ff4a2a' : kind === 'crawler' ? '#8affd8' : '#c8ff5a',
+    // Milky eyes with a dull tint of the type's colour: still readable, less like a toy.
+    eyes: mixHex(kind === 'runner' ? '#ffd23a' : kind === 'brute' ? '#ff4a2a' : kind === 'crawler' ? '#8affd8' : '#c8ff5a', '#e6e8d8', 0.45),
     // No two of a kind quite the same size.
     build: (kind === 'brute' ? 1.45 : kind === 'runner' ? 0.82 : 1) * (0.92 + ((variant * 37) % 17) / 100),
     height: (kind === 'brute' ? 1.14 : kind === 'runner' ? 0.96 : 1) * ((o.sex ?? sexOf({ ...o, skin } as Look)) === 'f' ? 0.94 : 1) * (0.97 + ((variant * 53) % 7) / 100),
