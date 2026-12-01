@@ -70,3 +70,27 @@ describe('Controller', () => {
     if (!had) delete g.window;
   });
 });
+
+describe('Controller in a page without the gamepad permission', () => {
+  it('plays on with no pad when getGamepads is blocked, and stops asking', () => {
+    const nav = globalThis.navigator as unknown as { getGamepads?: () => unknown };
+    const had = Object.getOwnPropertyDescriptor(nav, 'getGamepads');
+    let calls = 0;
+    Object.defineProperty(nav, 'getGamepads', {
+      configurable: true,
+      value: () => {
+        calls++;
+        throw new DOMException('Access to the feature "gamepad" is disallowed by permissions policy.', 'SecurityError');
+      },
+    });
+    try {
+      const g = new Gamepad();
+      expect(g.poll().connected).toBe(false);
+      expect(g.poll().connected).toBe(false);
+      expect(calls).toBe(1);
+    } finally {
+      if (had) Object.defineProperty(nav, 'getGamepads', had);
+      else delete nav.getGamepads;
+    }
+  });
+});

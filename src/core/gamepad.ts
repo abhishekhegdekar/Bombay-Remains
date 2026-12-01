@@ -56,6 +56,8 @@ export class Gamepad {
   private prev = new Set<PadButton>();
   /** Stick pushed past half way left or right last frame, for lane-change edges. */
   private stickSide = 0;
+  /** The page may not use gamepads (a permissions policy blocked it): stop polling. */
+  private blocked = false;
   /** A stick flick left (-1) or right (1) this frame. */
   flick = 0;
   /** Stick dead zone from Settings (0.1 to 0.45). */
@@ -98,7 +100,16 @@ export class Gamepad {
 
   /** The first connected pad in the browser, if any. */
   poll(): PadState {
-    const list = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    let list: ReturnType<Navigator["getGamepads"]> = [];
+    if (!this.blocked && typeof navigator !== 'undefined' && navigator.getGamepads) {
+      try {
+        list = navigator.getGamepads();
+      } catch {
+        // A page embedded without the "gamepad" permission (some previews and file viewers) throws
+        // a SecurityError here. Play on with touch and keys, and stop asking.
+        this.blocked = true;
+      }
+    }
     let pad: PadLike | null = null;
     for (const p of list) if (p && p.connected) {
       pad = p;
