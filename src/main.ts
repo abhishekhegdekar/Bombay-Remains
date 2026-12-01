@@ -3850,7 +3850,8 @@ function boot(): void {
     if (save.settings.res !== 'auto') return;
     const scale = dynRes.feed(frameDt, target, !document.hidden);
     if (scale !== null) renderer.setRenderScale?.(scale);
-    const active = state === 'play' && (mode === 'free' || mode === 'story') && !document.hidden;
+    // On foot too: the levels share the road's renderer, so a step down applies at once and nothing is rebuilt mid-level.
+    const active = state === 'play' && (mode === 'free' || mode === 'story' || mode === 'foot') && !document.hidden;
     if (save.settings.graphics === 'low' || save.settings.autoLow || !dynRes.atFloor) return;
     if (perf.feed(frameDt, active, target)) {
       // One step at a time: High drops to Medium first, and only then to Low.
