@@ -109,13 +109,17 @@ describe('roadside dressing', () => {
 
 describe('story sets', () => {
   const fakeGl = { shadowMap: { enabled: false } } as unknown as THREE.WebGLRenderer;
-  const sets: SceneBg[] = ['night', 'building', 'garage', 'toll', 'road', 'radio', 'ghat', 'pump', 'camp', 'dawn'];
+  const sets: SceneBg[] = ['night', 'building', 'garage', 'toll', 'road', 'radio', 'ghat', 'pump', 'camp', 'dawn', 'godown', 'clinic', 'flyover', 'bridge', 'jetty', 'church'];
   it('park nothing on the SUV, the people or the camera space', () => {
     for (const bg of sets) {
       for (const time of ['day', 'night'] as const) {
         const stage = new StoryStage(fakeGl);
         stage.build(bg, time, { dog: true, survivor: 'Sister Agnes', crew: 2 });
         const parked = stage.placer.all.filter((p) => p.tag === 'wreck');
+        // Buildings and other fixed pieces must stand clear of the SUV, the people and the camera too.
+        const fixed = stage.placer.all.filter((p) => p.tag !== 'wreck' && !STAGE_CLEAR.some((c) => c.tag === p.tag));
+        for (const p of fixed) for (const c of STAGE_CLEAR) expect(overlaps(p, c.f), `${bg} ${time}: ${p.tag} on the ${c.tag}`).toBe(false);
+        for (const p of parked) for (const q of fixed) expect(overlaps(p, q), `${bg}: wreck parked in the ${q.tag}`).toBe(false);
         for (const p of parked) {
           for (const c of STAGE_CLEAR) expect(overlaps(p, c.f), `${bg} ${time}: wreck on the ${c.tag}`).toBe(false);
           for (const q of parked) if (q !== p) expect(overlaps(p, q), `${bg}: two wrecks overlap`).toBe(false);
@@ -123,6 +127,6 @@ describe('story sets', () => {
         stage.dispose();
       }
     }
-    // Builds twenty full sets: a few seconds on its own, more when the suite runs in parallel.
-  }, 30000);
+    // Builds thirty-two full sets: a few seconds on its own, more when the suite runs in parallel.
+  }, 60000);
 });

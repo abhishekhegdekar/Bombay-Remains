@@ -752,11 +752,12 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
 .scene-bg svg { animation: bgDrift 26s ease-in-out infinite alternate; transform-origin: 50% 60%; }
 @keyframes bgDrift { from { transform: scale(1.04) translateX(-1%); } to { transform: scale(1.09) translateX(1.2%); } }
 .scene-bg::before, .scene-bg::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
-.scene-bg.live-night::after, .scene-bg.live-radio::after, .scene-bg.live-building::after { background: radial-gradient(circle at 70% 30%, rgba(255, 180, 107, 0.16), transparent 45%); animation: flicker 3.7s steps(1) infinite; }
+.scene-bg.live-night::after, .scene-bg.live-radio::after, .scene-bg.live-building::after, .scene-bg.live-godown::after, .scene-bg.live-flyover::after { background: radial-gradient(circle at 70% 30%, rgba(255, 180, 107, 0.16), transparent 45%); animation: flicker 3.7s steps(1) infinite; }
 @keyframes flicker { 0%, 40%, 44%, 70%, 100% { opacity: 1; } 42%, 72% { opacity: 0.2; } }
 .scene-bg.live-ghat::after { background: repeating-linear-gradient(100deg, transparent 0 18px, rgba(220, 230, 240, 0.12) 18px 19px); background-size: 200% 200%; animation: rain 0.6s linear infinite; }
 @keyframes rain { from { background-position: 0 0; } to { background-position: -40px 120px; } }
-.scene-bg.live-road::before, .scene-bg.live-toll::before, .scene-bg.live-dawn::before, .scene-bg.live-ghat::before {
+.scene-bg.live-road::before, .scene-bg.live-toll::before, .scene-bg.live-dawn::before, .scene-bg.live-ghat::before,
+.scene-bg.live-jetty::before, .scene-bg.live-church::before, .scene-bg.live-bridge::before, .scene-bg.live-clinic::before {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='40'%3E%3Cpath d='M10 20 q6-7 12 0 q6-7 12 0 M60 12 q5-6 10 0 q5-6 10 0 M92 28 q4-5 8 0 q4-5 8 0' fill='none' stroke='%2315161a' stroke-width='2' opacity='0.6'/%3E%3C/svg%3E") no-repeat;
   background-size: 120px 40px; inset: 10% auto auto -140px; width: 120px; height: 40px; animation: birds 22s linear infinite;
 }

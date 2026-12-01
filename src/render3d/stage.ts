@@ -6,6 +6,8 @@ import { addSurfaces, Surf } from './surfaces';
 import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
 import { Placer, grow, type Footprint } from './placement';
 import { Rng } from '../core/rng';
+import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone, poles, regionTree, signMesh, type Region, type SignReq } from './checkpoints';
+import { waterStrip, WaterMaterial } from './water';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, type Expression, type Look } from './rig';
 import type { SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import type { Mood, Shot } from '../systems/staging';
@@ -28,6 +30,10 @@ export interface StageCast {
   /** Their names, so each wears their own clothes. */
   crewNames?: readonly string[];
   paint?: string;
+  /** Where the stop is: its name goes on the milestone. */
+  place?: string;
+  /** The country it is in, for the shared sets' trees and ground. */
+  region?: Region;
 }
 
 interface Actor {
@@ -193,6 +199,11 @@ export class StoryStage {
   private moteBase: Float32Array | null = null;
   /** Fire barrels: a flickering light each. */
   private fires: THREE.PointLight[] = [];
+  /** Creeks and rivers on the sets that have them; follows the set's light. */
+  private readonly waterMat = new WaterMaterial();
+  private hasWater = false;
+  private sun: THREE.DirectionalLight | null = null;
+  private hemi: THREE.HemisphereLight | null = null;
   private readonly glowLed = new THREE.MeshBasicMaterial({ color: '#ff5a3a' });
   private actors: Actor[] = [];
   /** Raj's handheld radio: up at his face while Major Kavita (or an alert) is talking. */
@@ -239,8 +250,11 @@ export class StoryStage {
     const sky = new THREE.Color(L.sky);
     this.scene.background = sky;
     this.scene.fog = new THREE.Fog(sky, bg === 'ghat' ? 10 : L.fog[0], bg === 'ghat' ? 45 : L.fog[1]);
-    this.scene.add(new THREE.HemisphereLight(L.hemiSky, L.hemiGround, L.hemi));
+    const hemi = new THREE.HemisphereLight(L.hemiSky, L.hemiGround, L.hemi);
+    this.scene.add(hemi);
+    this.hemi = hemi;
     const sun = new THREE.DirectionalLight(L.sun, L.sunI);
+    this.sun = sun;
     sun.position.set(-20, 30, 14);
     // Shadows when the game draws them: a small box around the group, so the map stays sharp.
     if (this.gl.shadowMap.enabled) {
@@ -264,7 +278,7 @@ export class StoryStage {
     const dark = time === 'night' || time === 'dusk';
     this.placer = new Placer();
     for (const c of STAGE_CLEAR) this.placer.reserve(c.f, c.tag);
-    this.buildSet(bg, dark);
+    this.buildSet(bg, dark, cast);
     this.backdrop(bg, L, dark);
     this.addMotes(dark);
     // The SUV, parked with its headlights on after dark.
@@ -358,12 +372,16 @@ export class StoryStage {
   }
 
   /** The place: ground, a stretch of road behind the SUV, and the pieces that say where we are. */
-  private buildSet(bg: SceneBg, dark: boolean): void {
+  private buildSet(bg: SceneBg, dark: boolean, cast: StageCast): void {
     const b = new GeoBuilder();
     const glow = new GeoBuilder();
-    const ground = bg === 'ghat' ? '#4a5a3a' : bg === 'camp' || bg === 'dawn' ? '#4a4434' : '#6b5d44';
-    b.surface = bg === 'ghat' ? Surf.Grass : Surf.Sand;
-    b.box(200, 0.02, 200, 0, -0.03, 0, ground);
+    const region = cast.region;
+    const ground = groundColour(bg, region);
+    b.surface = bg === 'ghat' || region === 'ghat' ? Surf.Grass : Surf.Sand;
+    // Sets with water behind stop the ground at the bank.
+    const back = groundBack(bg);
+    if (back === undefined) b.box(200, 0.02, 200, 0, -0.03, 0, ground);
+    else b.box(200, 0.02, 100 - back, 0, -0.03, (100 + back) / 2, ground);
     // The road runs left to right behind the group.
     b.surface = Surf.Asphalt;
     b.box(200, 0.03, 8, 0, 0, -4, '#34353a');
@@ -390,11 +408,27 @@ export class StoryStage {
       this.scene.add(f);
       this.fires.push(f);
     };
-    const tree = (x: number, z: number, s = 1): void => {
-      b.cylinder(0.18 * s, 2.2 * s, x, 1.1 * s, z, '#4a3626', 6);
-      b.blob(1.3 * s, x, 2.8 * s, z, bg === 'ghat' ? '#2f6b34' : '#3f7a3a', 1.1);
-    };
-    if (bg === 'toll') {
+    const treeRng = new Rng(hashText(cast.place ?? bg) * 7 + 1);
+    const tree = (x: number, z: number, s = 1): void => regionTree(b, treeRng, bg === 'ghat' ? 'ghat' : region, x, z, s);
+    const signs: SignReq[] = [];
+    if (isCheckpointSet(bg)) {
+      BUILD_CHECKPOINT[bg]({
+        b, glow, rng: new Rng(hashText(bg) + 17), dark,
+        park: (x, z, o, seed) => this.park(b, glow, x, z, o, seed),
+        lamp: (x, y, z, col, power) => this.lamp(x, y, z, col, power),
+        fire: fireBarrel,
+        hold: (x, z, hw, hl, tag) => this.placer.reserve({ x, z, hw, hl, yaw: 0 }, tag),
+        water: (z0, z1, y, colour) => {
+          const g = waterStrip(0, z0 - z1, -100, 100, y, colour, true).rotateY(Math.PI / 2);
+          g.translate(0, 0, z0);
+          const m = new THREE.Mesh(g, this.waterMat);
+          m.userData.backdrop = true;
+          this.scene.add(m);
+          this.hasWater = true;
+        },
+        sign: (s2) => signs.push(s2),
+      });
+    } else if (bg === 'toll') {
       // A toll plaza across the road: booths, the canopy, the barriers up.
       b.box(26, 0.5, 6, 0, 5.4, -4, '#c8c2b4');
       b.box(26, 0.6, 0.3, 0, 5.4, -1, '#c8281f');
@@ -502,9 +536,16 @@ export class StoryStage {
       tree(-10, -10);
       tree(10, -10);
     }
-    if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && bg !== 'garage') this.dressRoadside(b, glow, bg, dark);
+    if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && bg !== 'garage' && !isCheckpointSet(bg)) this.dressRoadside(b, glow, bg, dark, cast);
+    // A milestone with the stop's name, on the verge to the right of the group.
+    if (cast.place && bg !== 'camp' && bg !== 'dawn' && bg !== 'garage') {
+      milestone(b, 9.2, 0.45);
+      signs.push({ title: cast.place.toUpperCase(), bg: '#f2efe6', fg: '#1c2028', w: 0.62, h: 0.28, x: 9.2, y: 0.5, z: 0.60 });
+    }
     this.add(b);
     this.add(glow, true);
+    const sm = signMesh(signs);
+    if (sm) this.scene.add(sm);
   }
 
   /**
@@ -513,29 +554,18 @@ export class StoryStage {
    * rubbish. Kept behind the road and off to the sides, so it fills the backgrounds of the
    * close shots without crowding the people.
    */
-  private dressRoadside(b: GeoBuilder, glow: GeoBuilder, bg: SceneBg, dark: boolean): void {
-    const rng = new Rng(bg.length * 131 + 7);
+  private dressRoadside(b: GeoBuilder, glow: GeoBuilder, bg: SceneBg, dark: boolean, cast: StageCast): void {
+    // Seeded by the place, so two dhabas on different roads are not the same dhaba.
+    const rng = new Rng(hashText(cast.place ?? bg) * 131 + 7);
+    const region = cast.region;
     // Poles every 14 m on the far verge, wires between them.
-    for (let x = -42; x <= 42; x += 14) {
-      b.box(0.22, 8, 0.22, x, 4, -9.5, '#6f6a62');
-      b.box(1.6, 0.14, 0.14, x, 7.6, -9.5, '#5a5650');
-      for (const dz of [-0.6, 0, 0.6]) {
-        for (let i = 0; i < 6; i++) {
-          const t0 = i / 6;
-          const t1 = (i + 1) / 6;
-          const ya = 7.6 - 0.9 * 4 * t0 * (1 - t0);
-          const yb = 7.6 - 0.9 * 4 * t1 * (1 - t1);
-          const len = Math.hypot(14 / 6, yb - ya);
-          b.box(len, 0.03, 0.03, x + 14 * (t0 + t1) / 2, (ya + yb) / 2, -9.5 + dz * 0.3, '#1c1c1f', 0, 0, Math.atan2(yb - ya, 14 / 6));
-        }
-      }
-    }
+    poles(b, -9.5);
     // Cars left on the road where they stopped, doors open.
     for (const [x, z, side] of [[14, -2.6, 1], [-22, -5.2, -1], [26, -5.6, 1]] as Array<[number, number, number]>) {
       this.park(b, glow, x, z, { ...randomWreck(rng, dark), yaw: side * 1.45 + rng.range(-0.25, 0.25), door: side > 0 ? -1 : 1 }, rng.int(0, 1000));
     }
     // A shuttered stall on the far verge: tin roof, rolling shutter, a bench, crates.
-    const sx = 9;
+    const sx = rng.chance(0.5) ? 9 : -2;
     const sz = -13;
     b.box(5, 2.8, 3, sx, 1.4, sz, '#b8a88a');
     b.box(5.6, 0.12, 3.8, sx, 2.9, sz + 0.3, '#7a8088', 0.12);
@@ -544,19 +574,23 @@ export class StoryStage {
     b.box(2, 0.08, 0.5, sx - 3.6, 0.45, sz + 1.2, '#6a4a2a');
     for (let i = 0; i < 3; i++) b.box(0.6, 0.4, 0.5, sx + 3.2 + (i % 2) * 0.3, 0.2 + Math.floor(i / 2) * 0.4, sz + 1.4, '#9a6a3a');
     // A weathered hoarding: the poster peeled half away.
-    const hx = -13;
+    const hx = sx > 0 ? -13 : 14;
     b.box(0.2, 5, 0.2, hx - 2.6, 2.5, -14, '#5a5e66');
     b.box(0.2, 5, 0.2, hx + 2.6, 2.5, -14, '#5a5e66');
     b.box(6.2, 3, 0.15, hx, 5.2, -14, '#d8d0bc');
-    b.box(3.4, 2.6, 0.02, hx - 1.2, 5.2, -13.9, '#3a6a9a');
+    const poster = ['#3a6a9a', '#2f8a4a', '#8a3a6a', '#c8a02a'][rng.int(0, 4)]!;
+    b.box(3.4, 2.6, 0.02, hx - 1.2, 5.2, -13.9, poster);
     b.box(1.6, 1.2, 0.02, hx + 1.8, 4.4, -13.9, '#c8582a');
     // Scrub along the verges, and rubbish blown against it.
     for (let i = 0; i < 16; i++) {
       const x = rng.range(-30, 30);
       const z = rng.chance(0.5) ? rng.range(-12, -8.5) : rng.range(6, 12);
       if (Math.abs(x - 1.5) < 6 && z > 0) continue;
-      b.blob(rng.range(0.4, 0.9), x, 0.2, z, rng.chance(0.5) ? '#5a6a3a' : '#6a6a3e', 0.6);
+      const dry = region === 'deccan';
+      b.blob(rng.range(0.4, 0.9), x, 0.2, z, dry ? (rng.chance(0.5) ? '#7a7040' : '#8a7a48') : rng.chance(0.5) ? '#5a6a3a' : '#6a6a3e', 0.6);
     }
+    // The region's own trees along the far verge.
+    for (const tx of [-24, 3.5, 21]) regionTree(b, rng, region, tx + rng.range(-1.5, 1.5), rng.range(-18, -16), rng.range(0.9, 1.15));
     for (let i = 0; i < 10; i++) b.box(rng.range(0.2, 0.5), 0.02, rng.range(0.2, 0.4), rng.range(-20, 20), 0.03, rng.range(-8.5, -0.6), ['#e8e4da', '#3a6aa8', '#c8281f'][i % 3]!, 0, rng.range(0, 3), 0);
     if (dark) glow.box(0.3, 0.12, 0.3, sx - 1.8, 2.6, sz + 1.6, '#ffb36b');
   }
@@ -827,6 +861,7 @@ export class StoryStage {
         l.intensity = 30 * fl;
       }
     }
+    if (this.hasWater && this.sun && this.hemi) this.waterMat.sync(t, this.scene.background as THREE.Color, this.sun, this.hemi);
     if (this.warmNext) {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);
@@ -842,7 +877,15 @@ export class StoryStage {
       if (m.isMesh || (o as THREE.Points).isPoints) m.geometry.dispose();
       if (o === this.motes) (m.material as THREE.Material).dispose();
       else if (m.isMesh && m.material instanceof THREE.MeshBasicMaterial && m.material !== this.glowMat) m.material.dispose();
+      else if (m.isMesh && m.userData.ownsMaterial) {
+        const mat = m.material as THREE.MeshLambertMaterial;
+        mat.map?.dispose();
+        mat.dispose();
+      }
     });
+    this.hasWater = false;
+    this.sun = null;
+    this.hemi = null;
     this.motes = null;
     this.moteBase = null;
     this.radio = null;
@@ -854,4 +897,11 @@ export class StoryStage {
     this.shamblers = [];
     this.active = false;
   }
+}
+
+/** A small stable number from a string, for seeding a set by its place. */
+function hashText(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0) % 100000;
 }

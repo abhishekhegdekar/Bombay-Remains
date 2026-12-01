@@ -33,6 +33,7 @@ import { LINKS, openExternal } from './config';
 /** Where every Donate button sends people (Razorpay), from config.ts. */
 const DONATE_URL: string = LINKS.donate;
 import { StoryStage } from './render3d/stage';
+import type { Region } from './render3d/checkpoints';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY } from './audio/mix';
 import { forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
@@ -1078,6 +1079,15 @@ function boot(): void {
     for (let i = Math.min(save.campaign.node, list.length) - 1; i >= 0; i--) if (list[i]!.kind === 'drive') return (list[i] as DriveNode).time;
     return null;
   };
+  /** The country the family is driving through now: the last drive's theme, as a region. */
+  const lastRegion = (): Region | undefined => {
+    const list = nodes();
+    for (let i = Math.min(save.campaign.node, list.length) - 1; i >= 0; i--) {
+      const n = list[i]!;
+      if (n.kind === 'drive') return n.theme === 'highway' ? 'deccan' : n.theme;
+    }
+    return undefined;
+  };
   const playScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
     const flags = save.campaign.flags;
     const c = camp();
@@ -1093,7 +1103,7 @@ function boot(): void {
       const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
       stage.resize(app.clientWidth, app.clientHeight);
       dip();
-      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint) });
+      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion() });
     } else {
       sc.bg.innerHTML = sceneArt(scene.bg);
     }
@@ -3838,7 +3848,7 @@ function boot(): void {
       mix = k === 'epilogue' ? { wind: 1 } : k === 'arrival' || k === 'gates' ? { wind: 0.4, camp: 0.5 } : { rain: k === 'escape' ? 0.5 : 0.8, wind: 0.2 };
     } else if (!el('scene').hidden || !el('campBoard').hidden) {
       const bg = el('campBoard').hidden ? sceneBgNow : 'camp';
-      mix = bg === 'camp' ? { camp: 0.9, wind: 0.2 } : bg === 'dawn' ? { wind: 0.4, camp: 0.3 } : bg === 'garage' || bg === 'building' ? { rain: 0.3 } : roadBed(road);
+      mix = bg === 'camp' ? { camp: 0.9, wind: 0.2 } : bg === 'dawn' ? { wind: 0.4, camp: 0.3 } : bg === 'garage' || bg === 'building' ? { rain: 0.3 } : bg === 'jetty' ? { sea: 0.8, wind: 0.3 } : bg === 'bridge' ? { sea: 0.35, wind: 0.5 } : roadBed(road);
     } else if (state === 'menu') {
       // The rainy street behind the main menu.
       mix = !ui.menu.hidden && menuBg?.active ? { rain: 0.7, wind: 0.2 } : {};
@@ -3851,9 +3861,11 @@ function boot(): void {
     ambience.set(mix);
   };
   startLoop(update, (alpha, frameDt) => {
+    // Resolution changes first: resizing the canvas clears it, so a change made after drawing
+    // would show one blank frame (a black flash) before the next one is drawn.
+    watchFrame(frameDt);
     render(alpha, frameDt);
     updateAmbience();
-    watchFrame(frameDt);
   }, () => save.settings.fps);
   // The loading card goes once the first frames are on screen.
   requestAnimationFrame(() => requestAnimationFrame(() => {
