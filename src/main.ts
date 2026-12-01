@@ -3969,16 +3969,22 @@ function boot(): void {
     let mix: AmbienceMix = {};
     if (cine && !el('cine').hidden) {
       const k = cine.current;
-      mix = k === 'epilogue' ? { wind: 1 } : k === 'arrival' || k === 'gates' ? { wind: 0.4, camp: 0.5 } : { rain: k === 'escape' ? 0.5 : 0.8, wind: 0.2 };
+      mix = k === 'epilogue' ? { wind: 1 } : k === 'arrival' || k === 'gates' ? { wind: 0.4, camp: 0.5 } : { rain: k === 'escape' ? 0.4 : 0.6, wind: 0.2 };
     } else if (!el('scene').hidden || !el('campBoard').hidden) {
       const bg = el('campBoard').hidden ? sceneBgNow : 'camp';
       mix = bg === 'camp' ? { camp: 0.9, wind: 0.2 } : bg === 'dawn' ? { wind: 0.4, camp: 0.3 } : bg === 'garage' || bg === 'building' ? { rain: 0.3 } : bg === 'jetty' ? { sea: 0.8, wind: 0.3 } : bg === 'bridge' ? { sea: 0.35, wind: 0.5 } : roadBed(road);
     } else if (state === 'menu') {
       // The rainy street behind the main menu.
-      mix = !ui.menu.hidden && menuBg?.active ? { rain: 0.7, wind: 0.2 } : {};
+      mix = !ui.menu.hidden && menuBg?.active ? { rain: 0.5, wind: 0.2 } : {};
     } else if (mode === 'foot') {
       const lay = foot.level.layout;
-      mix = lay === 'camp' ? { camp: 1, wind: 0.2 } : lay === 'gates' ? { wind: 0.5, camp: 0.3 } : lay === 'pump' || lay === 'roadblock' ? { wind: 0.6 } : { rain: 0.25 };
+      // Rain only where it is raining: on the roof of a building, faintly. Out by the sea it's the
+      // surf; under the falls, their rush; up at the temple, the wind.
+      const shore = foot.level.shore ?? 'sea';
+      mix = lay === 'camp' ? { camp: 1, wind: 0.2 } : lay === 'gates' ? { wind: 0.5, camp: 0.3 } : lay === 'pump' || lay === 'roadblock' ? { wind: 0.6 }
+        : lay === 'shore' ? (shore === 'river' ? { sea: 0.3, wind: 0.35 } : { sea: 0.9, wind: 0.35 })
+        : lay === 'falls' ? { sea: 0.65, wind: 0.2 } : lay === 'temple' ? { wind: 0.45 }
+        : { rain: 0.2 };
     } else {
       mix = roadBed(road);
     }
