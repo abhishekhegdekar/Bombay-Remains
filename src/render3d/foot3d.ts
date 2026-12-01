@@ -9,6 +9,14 @@ interface ZombieSlot {
   variant: number;
   puffed: boolean;
   rag: Ragdoll | null;
+  /** Walk cycle, advanced by the ground it actually covers (so feet don't slide or tread air). */
+  phase: number;
+  /** 0 standing to 1 at its full walking speed, eased. */
+  move: number;
+  /** Where it was last frame, and the way it faces on screen (turns at a limited rate). */
+  lx: number;
+  ly: number;
+  face: number;
 }
 import { CAMP_BACK_TENT_Y, CAMP_FIRES, ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
@@ -482,7 +490,7 @@ export class Foot3D {
   private makeZombie(type: ZombieKind, variant: number): ZombieSlot {
     const fig = new Figure(zombieLook(type, variant), this.mat, this.glowMat);
     this.scene.add(fig.root);
-    return { fig, type, variant, puffed: false, rag: null };
+    return { fig, type, variant, puffed: false, rag: null, phase: variant * 1.7, move: 0, lx: NaN, ly: 0, face: NaN };
   }
 
   /** A hit lands: a few flecks fly (dust, or blood with the setting on). */
@@ -1378,12 +1386,34 @@ export class Foot3D {
       }
       if (!z.active) {
         zm.puffed = false;
+        zm.lx = NaN;
         return;
       }
       const sy = m.scale.y;
-      const face = Math.atan2(Math.cos(z.facing), -Math.sin(z.facing));
       const def = ZOMBIES[z.type];
-      const ph = this.time * (2.2 + def.speed * 2.2) + i * 1.7;
+      // The walk cycle used to run on the clock at full stride whatever the zombie did, so one
+      // standing still (winding up, staggered, waiting its turn round Raj) bobbed and marched on
+      // the spot, and one shoved back slid on still feet. The cycle now follows the distance it
+      // covers, and the stride eases with its speed.
+      const target = Math.atan2(Math.cos(z.facing), -Math.sin(z.facing));
+      if (Number.isNaN(zm.lx)) {
+        zm.lx = z.x;
+        zm.ly = z.y;
+        zm.face = target;
+      }
+      const moved = Math.hypot(z.x - zm.lx, z.y - zm.ly);
+      zm.lx = z.x;
+      zm.ly = z.y;
+      const speed = dt > 0 ? moved / dt : 0;
+      zm.move += (Math.min(1, speed / def.speed) - zm.move) * Math.min(1, dt * 8);
+      zm.phase += Math.min(moved, def.speed * 0.1) * ((2.2 + def.speed * 2.2) / def.speed);
+      // Turn towards where it's heading at a body's pace instead of snapping round in one frame.
+      const turn = (z.type === 'runner' ? 9 : z.type === 'brute' ? 3.5 : 5) * dt;
+      let dA = target - zm.face;
+      dA = Math.atan2(Math.sin(dA), Math.cos(dA));
+      zm.face += Math.max(-turn, Math.min(turn, dA));
+      const face = zm.face;
+      const ph = zm.phase;
       if (z.down > 0) {
         // Physics ragdoll: flung away from Raj by the blow, it folds and lands where it lands,
         // lies still, then sinks away.
@@ -1411,7 +1441,7 @@ export class Foot3D {
         return;
       }
       m.position.set(ox + z.x, 0, -z.y);
-      zombiePose(zm.fig, z.type, ph, this.time, { lunge: z.lunge, stagger: z.stagger, windup: def.windup });
+      zombiePose(zm.fig, z.type, ph, this.time, { lunge: z.lunge, stagger: z.stagger, windup: def.windup, move: zm.move });
       // Brutes stomp; the camera feels it when one is close.
       if (z.type === 'brute' && Math.abs(Math.sin(ph)) < 0.06 && Math.hypot(z.x - fw.x, z.y - fw.y) < 7) this.addShake(2.5);
       m.rotation.set(0, face, 0);

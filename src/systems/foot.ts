@@ -85,6 +85,13 @@ export interface Zombie {
   lunge: number;
   /** >0 while staggered after being hit. */
   stagger: number;
+  /**
+   * Knock-back velocity (m/s), from a blow. It slides the zombie back over a few frames and dies
+   * away; a blow used to move it the whole way in one frame, which jumped up to 2 m and could
+   * carry it through a thin wall.
+   */
+  kx?: number;
+  ky?: number;
   /** Seconds since knocked down (0 = up). */
   down: number;
   fall: number;
@@ -212,6 +219,9 @@ const SEARCH_TIME = 0.7;
 const HURT_INVULN = 0.7;
 const MAX_HP = 100;
 const EXIT_HALF = 2;
+/** How fast a knock-back dies away (1/s): the distance is speed / KNOCK_DAMP. */
+const KNOCK_DAMP = 12;
+
 /** Dodge: a quick hop with a moment of safety. */
 const DODGE_TIME = 0.2;
 const DODGE_SPEED = 13;
@@ -873,8 +883,10 @@ export class FootWorld {
       z.stagger = counter ? 0.7 : 0.4;
       const kx = d > 0.01 ? dx / d : Math.cos(this.facing);
       const ky = d > 0.01 ? dy / d : Math.sin(this.facing);
-      const push = def.knock * w.knock * (counter ? 1.4 : 1);
-      this.slide(z, kx * push, ky * push, def.radius);
+      // The same distance as before, covered over about a fifth of a second.
+      const push = def.knock * w.knock * (counter ? 1.4 : 1) * KNOCK_DAMP;
+      z.kx = kx * push;
+      z.ky = ky * push;
       this.events.hits++;
       this.events.hitX = z.x;
       this.events.hitY = z.y;
@@ -891,6 +903,15 @@ export class FootWorld {
     for (const z of this.zombies) {
       if (!z.active || z.down > 0) continue;
       const def = ZOMBIES[z.type];
+      if (z.kx || z.ky) {
+        // Knocked back: slide in small steps, so walls stop it, slowing as it goes.
+        const steps = Math.ceil((Math.hypot(z.kx ?? 0, z.ky ?? 0) * dt) / (def.radius * 0.5));
+        for (let s = 0; s < steps; s++) this.slide(z, ((z.kx ?? 0) * dt) / steps, ((z.ky ?? 0) * dt) / steps, def.radius);
+        const fade = Math.exp(-KNOCK_DAMP * dt);
+        z.kx = (z.kx ?? 0) * fade;
+        z.ky = (z.ky ?? 0) * fade;
+        if (Math.hypot(z.kx, z.ky) < 0.05) z.kx = z.ky = 0;
+      }
       const dx = this.x - z.x;
       const dy = this.y - z.y;
       const d = Math.hypot(dx, dy);

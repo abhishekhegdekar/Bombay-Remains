@@ -1506,7 +1506,7 @@ export function zombieLook(kind: ZombieKind, variant: number): Look {
 }
 
 /** Per-type movement: how they walk, reach and lean. */
-export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: number, s: { lunge: number; stagger: number; windup: number }): void {
+export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: number, s: { lunge: number; stagger: number; windup: number; move?: number }): void {
   const reach = kind === 'runner' ? 0.45 : kind === 'brute' ? 0.55 : 0.85;
   const lean = kind === 'runner' ? 0.5 : kind === 'brute' ? 0.22 : 0.34;
   const limp = kind === 'walker' ? 0.75 : 0;
@@ -1520,7 +1520,8 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
     r = k < 0.55 ? 0.3 : 1;
   }
   if (s.stagger > 0) nod = 0.7 * Math.min(1, s.stagger / 0.2);
-  f.pose({ phase, stride: kind === 'brute' ? 0.7 : 1, time, reach: r, lean: l, limp, nod, tilt: kind === 'walker' ? 0.35 : 0.15 });
+  const move = s.move ?? 1;
+  f.pose({ phase, stride: (kind === 'brute' ? 0.7 : 1) * move, time, reach: r, lean: l, limp: limp * move, nod, tilt: kind === 'walker' ? 0.35 : 0.15 });
   // Hunched: the head hangs forward and lolls.
   f.head.rotation.x += 0.28 + Math.sin(time * 1.7 + phase * 0.3) * 0.08;
   f.head.rotation.z += Math.sin(time * 1.1 + phase) * 0.12;
