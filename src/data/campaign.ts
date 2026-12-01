@@ -9,7 +9,9 @@ import { TRUST_HIGH } from './quests';
 
 export type CampId = 'north' | 'south' | 'coast';
 export type Speaker = 'narrator' | 'raj' | 'tanvi' | 'lara' | 'kavita' | 'alert' | 'sheru' | 'survivor';
-export type SceneBg = 'night' | 'building' | 'garage' | 'radio' | 'toll' | 'road' | 'ghat' | 'pump' | 'camp' | 'dawn';
+export type SceneBg = 'night' | 'building' | 'garage' | 'radio' | 'toll' | 'road' | 'ghat' | 'pump' | 'camp' | 'dawn'
+  // Checkpoints met on one road only, each its own place.
+  | 'godown' | 'clinic' | 'flyover' | 'bridge' | 'jetty' | 'church';
 export type Theme = 'city' | 'highway' | 'ghat' | 'coast';
 export type TimeOfDay = 'night' | 'dawn' | 'day' | 'dusk';
 
@@ -416,7 +418,7 @@ export const CAMPS: Record<CampId, Camp> = {
     nodes: [
       { kind: 'drive', place: 'Sion to Thane', at: [72.97, 19.2], km: 28, theme: 'city', time: 'night', danger: 0.7 },
       sheru('Thane', [72.97, 19.2], 'Anand Nagar'),
-      survivor(undefined, 'Bhiwandi', [73.06, 19.3], 'road', 'Anwar', [
+      survivor(undefined, 'Bhiwandi', [73.06, 19.3], 'godown', 'Anwar', [
         'Bhai! Stop! My truck tyre is gone and they are coming out of the godowns!',
         'How many of you?',
         'Just me. I have driven this highway for twenty years. I know every short cut to Nashik.',
@@ -443,7 +445,7 @@ export const CAMPS: Record<CampId, Camp> = {
       dhaba('Chandwad', [74.25, 20.33]),
       { kind: 'drive', place: 'Chandwad to Malegaon', at: [74.53, 20.55], km: 40, theme: 'highway', time: 'day', danger: 0.6 },
       { kind: 'foot', place: 'Malegaon supermarket', at: [74.53, 20.55], level: MALL, goal: 'Find Lara’s inhaler and a fuel can, then get out.' },
-      survivor(undefined, 'Malegaon', [74.53, 20.55], 'road', 'Dr Meera', [
+      survivor(undefined, 'Malegaon', [74.53, 20.55], 'clinic', 'Dr Meera', [
         'Please! I am a doctor. I was on duty when the first ones came in from the docks. My two nursing students are with me. We ran out of fuel.',
         'Where are you headed?',
         'Camp Tapi. They will need doctors there more than anywhere.',
@@ -467,7 +469,7 @@ export const CAMPS: Record<CampId, Camp> = {
     nodes: [
       { kind: 'drive', place: 'Sion to Panvel', at: [73.11, 18.99], km: 40, theme: 'city', time: 'night', danger: 0.65 },
       sheru('Vashi', [73.0, 19.07], 'Vashi'),
-      survivor(undefined, 'Panvel', [73.11, 18.99], 'road', 'Mr Pinto', [
+      survivor(undefined, 'Panvel', [73.11, 18.99], 'flyover', 'Mr Pinto', [
         'Our car died on the flyover! My wife and son are inside. Please, sir!',
         'How far were you going?',
         'Anywhere but here. I was a mechanic in the Navy. I can help.',
@@ -492,7 +494,7 @@ export const CAMPS: Record<CampId, Camp> = {
       { kind: 'garage', place: 'Lonavala', at: [73.4, 18.75] },
       { kind: 'drive', chapter: [4, 'Supplies'], place: 'Lonavala to Pune', at: [73.86, 18.52], km: 65, theme: 'city', time: 'day', danger: 0.6 },
       { kind: 'foot', place: 'Pune supermarket', at: [73.86, 18.52], level: MALL, goal: 'Find Lara’s inhaler and a fuel can, then get out.' },
-      survivor(undefined, 'Pune', [73.86, 18.52], 'road', 'Sergeant Bhosale', [
+      survivor(undefined, 'Pune', [73.86, 18.52], 'bridge', 'Sergeant Bhosale', [
         'Civilian vehicle, halt! …Sorry. Habit. My unit is gone. I am the only one left.',
         'We are going to Camp Ghataprabha.',
         'I know it. I can get you past the army checkposts.',
@@ -518,7 +520,7 @@ export const CAMPS: Record<CampId, Camp> = {
     nodes: [
       { kind: 'drive', place: 'Sion to Panvel', at: [73.11, 18.99], km: 40, theme: 'city', time: 'night', danger: 0.6 },
       sheru('Vashi', [73.0, 19.07], 'Vashi'),
-      survivor(undefined, 'Pen', [73.09, 18.74], 'road', 'Ganpat the fisherman', [
+      survivor(undefined, 'Pen', [73.09, 18.74], 'jetty', 'Ganpat the fisherman', [
         'Arre, wait! The boats are gone, the village is gone. Take an old man south?',
         'You know the coast?',
         'Every beach and every creek from here to Goa.',
@@ -543,7 +545,7 @@ export const CAMPS: Record<CampId, Camp> = {
       { kind: 'garage', place: 'Chiplun', at: [73.52, 17.53] },
       { kind: 'drive', chapter: [4, 'Supplies'], place: 'Chiplun to Ratnagiri', at: [73.3, 16.99], km: 90, theme: 'coast', time: 'day', danger: 0.45 },
       { kind: 'foot', place: 'Ratnagiri supermarket', at: [73.3, 16.99], level: MALL, goal: 'Find Lara’s inhaler and a fuel can, then get out.' },
-      survivor(undefined, 'Ratnagiri', [73.3, 16.99], 'road', 'Sister Agnes', [
+      survivor(undefined, 'Ratnagiri', [73.3, 16.99], 'church', 'Sister Agnes', [
         'Please. I have three children from the school with me. We have been hiding in the church.',
         'There is not much room.',
         'They are small. They can sit on laps.',

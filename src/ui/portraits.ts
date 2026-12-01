@@ -412,6 +412,74 @@ export function sceneArt(bg: SceneBg): string {
         `<path d="M90 140q10-8 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0 20 0" stroke="#7a7e80" stroke-width="2" fill="none"/>` +
         Array.from({ length: 14 }, () => `<ellipse cx="${(r() * 400).toFixed(0)}" cy="${(232 + r() * 30).toFixed(0)}" rx="7" ry="16" fill="#221e18"/>`).join('');
       break;
+    case 'godown':
+      // Bhiwandi: a row of warehouse sheds under sodium light, shutters half up, sacks on the dock.
+      sky = '#1a1a26,#4a3a3a';
+      haze = '#ffcf8a';
+      art = stars(r, 15) + hills(r, 190, '#241e26', 20) + `<rect x="0" y="200" width="400" height="100" fill="#3a3632"/>` +
+        [20, 150, 280].map((x, i) => `<rect x="${x}" y="120" width="110" height="82" fill="${i === 1 ? '#8a7e6a' : '#7a705e'}"/><path d="M${x - 6} 122L${x + 55} 98L${x + 116} 122z" fill="#5a5e66"/>` +
+          `<rect x="${x + 12}" y="150" width="38" height="52" fill="#6f747a"/><rect x="${x + 60}" y="${150 + i * 10}" width="38" height="${52 - i * 10}" fill="#6f747a"/><rect x="${x + 60}" y="150" width="38" height="${i * 10}" fill="#121216"/>` +
+          glow(x + 55, 130, 30, '#ffcf8a', 0.7)).join('') +
+        Array.from({ length: 10 }, (_, i) => `<ellipse cx="${60 + i * 26}" cy="${218 + (i % 2) * 6}" rx="12" ry="7" fill="#b09a6a"/>`).join('') +
+        deadCar(330, 262, 0.7, '#c8672a');
+      break;
+    case 'clinic':
+      // Malegaon: a white clinic with a red cross, an ambulance and a tent.
+      sky = '#3a4a5a,#c8b8a8';
+      haze = '#f4f2ee';
+      art = hills(r, 200, '#7a7468', 24) + `<rect x="0" y="210" width="400" height="90" fill="#5a5040"/>` +
+        `<rect x="140" y="110" width="200" height="100" fill="#ece6d8"/><rect x="140" y="104" width="200" height="8" fill="#cfc8b6"/>` +
+        Array.from({ length: 10 }, (_, i) => `<rect x="${152 + (i % 5) * 38}" y="${122 + Math.floor(i / 5) * 40}" width="22" height="24" fill="${i % 3 === 1 ? '#ffe4a8' : '#2a3440'}"/>`).join('') +
+        `<rect x="300" y="64" width="32" height="32" fill="#f4f2ee"/><rect x="311" y="68" width="10" height="24" fill="#e02a2a"/><rect x="304" y="75" width="24" height="10" fill="#e02a2a"/>` +
+        glow(316, 80, 40, '#ff4a4a', 0.4) + `<path d="M20 214L60 170L100 214z" fill="#e8e4da"/><rect x="54" y="184" width="12" height="12" fill="#e02a2a"/>` +
+        deadCar(250, 258, 0.9, '#f4f2ee') + `<rect x="236" y="226" width="12" height="5" fill="#4a8aff"/>` + glow(242, 228, 18, '#4a8aff', 0.8);
+      break;
+    case 'flyover':
+      // Panvel: the flyover deck overhead on pillars, a green gantry board, a car with hazards on.
+      sky = '#2a2a3a,#8a6a6a';
+      haze = '#f0b0a0';
+      art = skyline(r, 200, '#3a3440', 0.15, 1.2) + `<rect x="0" y="200" width="400" height="100" fill="#36373c"/>` +
+        `<rect x="0" y="92" width="400" height="22" fill="#a8a49a"/><rect x="0" y="86" width="400" height="8" fill="#bdb8ac"/>` +
+        [40, 160, 280].map((x) => `<rect x="${x}" y="114" width="26" height="90" fill="#b2ada0"/><rect x="${x + 4}" y="150" width="18" height="20" fill="${['#d8432f', '#2e6fb7', '#f2c230'][x % 3]}"/>`).join('') +
+        `<rect x="330" y="120" width="8" height="90" fill="#7a7e84"/><rect x="250" y="126" width="120" height="44" fill="#1f6a3a" stroke="#fff" stroke-width="2"/>` +
+        `<text x="310" y="146" fill="#fff" font-size="13" font-weight="900" text-anchor="middle" font-family="sans-serif">PANVEL</text><text x="310" y="162" fill="#fff" font-size="9" text-anchor="middle" font-family="sans-serif">Pune · Goa</text>` +
+        deadCar(120, 250, 0.8, '#9aa6b4') + glow(92, 246, 14, '#ffa020', 0.9) + glow(148, 246, 14, '#ffa020', 0.9);
+      break;
+    case 'bridge':
+      // Pune: an army post at the river bridge. Sandbags, a striped boom, the flag, water behind.
+      sky = '#4a5a6a,#d8c4a0';
+      haze = '#f6e4c4';
+      art = hills(r, 170, '#6a6a5a', 26) + `<rect x="0" y="176" width="400" height="34" fill="#4a6a6a"/>` +
+        `<rect x="250" y="168" width="150" height="10" fill="#3a3b40"/>` + Array.from({ length: 8 }, (_, i) => `<rect x="${252 + i * 19}" y="158" width="3" height="10" fill="#c8c2b4"/>`).join('') + `<rect x="250" y="158" width="150" height="2" fill="#c8c2b4"/>` +
+        `<rect x="0" y="208" width="400" height="92" fill="#5a5040"/>` +
+        Array.from({ length: 12 }, (_, i) => `<ellipse cx="${60 + (i % 6) * 18}" cy="${222 - Math.floor(i / 6) * 9}" rx="10" ry="5" fill="#8a7a5a"/>`).join('') +
+        `<rect x="200" y="180" width="40" height="34" fill="#6a7a52"/><path d="M196 182L220 170L244 182z" fill="#6f747a"/>` +
+        `<rect x="290" y="190" width="6" height="28" fill="#3a3e44"/><path d="M293 192L360 150" stroke="#d8282a" stroke-width="5" stroke-dasharray="8 8"/>` +
+        `<rect x="168" y="120" width="3" height="94" fill="#c8c2b4"/><rect x="171" y="122" width="30" height="7" fill="#f08a2a"/><rect x="171" y="129" width="30" height="7" fill="#f4f2ee"/><rect x="171" y="136" width="30" height="7" fill="#2a8a3a"/>`;
+      break;
+    case 'jetty':
+      // Pen: the fishing creek. Huts with clay tiles, painted boats on the mud, nets drying, palms.
+      sky = '#e8a07a,#f6d6a6';
+      haze = '#ffe6c0';
+      art = glow(300, 150, 120, '#ffd29a', 0.6) + birds(r, 6, '#4a3a3a') + `<rect x="0" y="160" width="400" height="50" fill="#5a8a8a"/>` +
+        `<path d="M0 172h400" stroke="#f6d6a6" stroke-width="2" opacity="0.5"/><rect x="0" y="206" width="400" height="94" fill="#7a5a44"/>` +
+        [20, 90].map((x) => `<rect x="${x}" y="176" width="56" height="34" fill="#d8c8a8"/><path d="M${x - 6} 178L${x + 28} 160L${x + 62} 178z" fill="#a8543a"/><rect x="${x + 36}" y="188" width="10" height="22" fill="#2e6fb7"/>`).join('') +
+        `<path d="M170 214q40 18 90 0l-8 10h-74z" fill="#2e6fb7"/><path d="M170 214h90" stroke="#f2c230" stroke-width="3"/>` +
+        `<path d="M270 224q30 14 70 0l-6 8h-58z" fill="#d8432f"/>` + `<rect x="300" y="170" width="70" height="4" fill="#7a5a3a"/>` +
+        `<rect x="186" y="178" width="2" height="30" fill="#a8945a"/><rect x="236" y="178" width="2" height="30" fill="#a8945a"/><rect x="188" y="180" width="48" height="22" fill="#2f6a5a" opacity="0.8"/>` +
+        palm(150, 210, 90, -6, '#3a2e2e') + palm(386, 250, 120, -12, '#2a2020');
+      break;
+    case 'church':
+      // Ratnagiri: a white church with a bell tower behind a red laterite wall, palms either side.
+      sky = '#6a8ab0,#e8d6b8';
+      haze = '#fff0d8';
+      art = hills(r, 196, '#7a8a7a', 22) + `<rect x="0" y="206" width="400" height="94" fill="#7a5040"/>` +
+        `<rect x="160" y="110" width="120" height="96" fill="#f6f4ee"/><path d="M156 112L220 70L284 112z" fill="#f6f4ee"/><rect x="216" y="50" width="8" height="26" fill="#f6f4ee"/><rect x="208" y="58" width="24" height="7" fill="#f6f4ee"/>` +
+        `<circle cx="220" cy="128" r="13" fill="#4a7ad0"/><path d="M204 206v-34a16 16 0 0 1 32 0v34z" fill="#5a3a26"/>` +
+        `<rect x="112" y="70" width="34" height="136" fill="#f2efe6"/><rect x="118" y="90" width="22" height="22" fill="#2a2a2e"/><ellipse cx="129" cy="70" rx="20" ry="16" fill="#e8e4da"/><rect x="127" y="40" width="4" height="18" fill="#f6f4ee"/><rect x="121" y="46" width="16" height="4" fill="#f6f4ee"/>` +
+        `<rect x="0" y="196" width="196" height="20" fill="#9a4a32"/><rect x="244" y="196" width="156" height="20" fill="#9a4a32"/><rect x="0" y="194" width="196" height="4" fill="#b85e40"/><rect x="244" y="194" width="156" height="4" fill="#b85e40"/>` +
+        palm(40, 210, 110, 8, '#3a2e2e') + palm(350, 214, 120, -10, '#3a2e2e') + deadCar(320, 258, 0.8, '#f2c230');
+      break;
     case 'dawn':
       sky = '#d08a78,#f6d6a6';
       haze = '#ffe6c0';
