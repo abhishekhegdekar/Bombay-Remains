@@ -215,6 +215,24 @@
       "tris": 78815,
       "textures": 10,
       "geometries": 34
+    },
+    "foot-temple": {
+      "calls": 25,
+      "tris": 37273,
+      "textures": 14,
+      "geometries": 46
+    },
+    "foot-falls": {
+      "calls": 23,
+      "tris": 46372,
+      "textures": 13,
+      "geometries": 46
+    },
+    "foot-shore": {
+      "calls": 27,
+      "tris": 32397,
+      "textures": 12,
+      "geometries": 52
     }
   },
   "high": {
@@ -433,6 +451,24 @@
       "tris": 161525,
       "textures": 29,
       "geometries": 82
+    },
+    "foot-temple": {
+      "calls": 60,
+      "tris": 104460,
+      "textures": 23,
+      "geometries": 66
+    },
+    "foot-falls": {
+      "calls": 60,
+      "tris": 121546,
+      "textures": 21,
+      "geometries": 63
+    },
+    "foot-shore": {
+      "calls": 63,
+      "tris": 100736,
+      "textures": 21,
+      "geometries": 68
     }
   }
 }
