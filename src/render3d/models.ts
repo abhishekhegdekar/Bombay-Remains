@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mergeByMaterial } from './merge';
 import { GeoBuilder } from './geo';
 import { richWheel } from './wheels';
@@ -35,6 +36,16 @@ function sideExtrude(points: ReadonlyArray<readonly [number, number]>, width: nu
   return g;
 }
 
+/** Shares the vertices of a bevelled extrusion and smooths its normals, so paint shades like a pressed panel instead of facets. */
+function smoothPanel(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  g.deleteAttribute('normal');
+  g.deleteAttribute('uv');
+  const m = mergeVertices(g, 1e-4);
+  m.computeVertexNormals();
+  g.dispose();
+  return m;
+}
+
 /** Points along an ellipse arc, from angle a0 to a1 (radians, 0 = +x, π/2 = up). */
 function arc(cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, n: number): [number, number][] {
   const out: [number, number][] = [];
@@ -56,7 +67,7 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   const g = new THREE.Group();
   const bodyHex = opts.body ?? '#1d8a4a';
   const roofHex = opts.roof ?? '#f7c31a';
-  const green = mat(bodyHex);
+  const green = new THREE.MeshLambertMaterial({ color: bodyHex });
   const greenDark = mat(darker(bodyHex, 0.68));
   const yellow = new THREE.MeshLambertMaterial({ color: roofHex });
   const yellowDark = mat(darker(roofHex, 0.86));
@@ -66,9 +77,6 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   const glass = new THREE.MeshLambertMaterial({ color: '#34506b', transparent: true, opacity: 0.72 });
   const seat = mat('#2a2a30');
   const canvas = mat('#26262b');
-  const khaki = mat('#b9a26b');
-  const skin = mat('#8a5a3c');
-  const hair = mat('#141012');
   const plate = mat('#f4e9a6');
   const head = mat('#fff4c8', { emissive: '#ffe9a0', emissiveIntensity: 1 });
   const tail = mat('#e8412c', { emissive: '#b01d10', emissiveIntensity: 0.7 });
@@ -87,8 +95,10 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
       [-0.25, 0.86],
     ],
     1.36,
+    0.06,
   );
-  g.add(part(tub, green, 0, 0, 0));
+  const tubS = smoothPanel(tub);
+  g.add(part(tubS, green, 0, 0, 0));
   // Belt line trim along the tub.
   g.add(part(new THREE.BoxGeometry(1.4, 0.06, 1.42), yellowDark, 0, 0.84, 0.5));
 
@@ -98,22 +108,25 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
       [-0.2, 0.32],
       [-0.2, 1.02],
       [-0.62, 1.04],
-      [-1.02, 0.98],
-      [-1.3, 0.84],
-      [-1.42, 0.62],
-      [-1.4, 0.42],
+      [-0.86, 1.02],
+      [-1.06, 0.96],
+      [-1.22, 0.88],
+      [-1.34, 0.77],
+      [-1.41, 0.64],
+      [-1.42, 0.52],
+      [-1.39, 0.41],
       [-1.22, 0.3],
     ],
     0.9,
-    0.06,
+    0.08,
   );
-  g.add(part(cowl, green, 0, 0, 0));
+  g.add(part(smoothPanel(cowl), green, 0, 0, 0));
   // Dark kick panel under the nose and a chrome guard bar.
   g.add(part(new THREE.BoxGeometry(0.7, 0.16, 0.12), greenDark, 0, 0.4, -1.42));
   g.add(part(new THREE.CylinderGeometry(0.025, 0.025, 0.86, 6), chrome, 0, 0.5, -1.5, 0, 0, Math.PI / 2));
   // Round headlight with a chrome ring, and two amber indicators.
-  g.add(part(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 14), chrome, 0, 0.74, -1.38, Math.PI / 2 - 0.45));
-  g.add(part(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 14), head, 0, 0.745, -1.42, Math.PI / 2 - 0.45));
+  g.add(part(new THREE.CylinderGeometry(0.125, 0.14, 0.12, 18), chrome, 0, 0.72, -1.42, Math.PI / 2 - 0.3));
+  g.add(part(new THREE.SphereGeometry(0.105, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), head, 0, 0.73, -1.47, -Math.PI / 2 - 0.3));
   g.add(part(new THREE.BoxGeometry(0.09, 0.06, 0.05), amber, -0.32, 0.86, -1.26));
   g.add(part(new THREE.BoxGeometry(0.09, 0.06, 0.05), amber, 0.32, 0.86, -1.26));
 
@@ -126,15 +139,18 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   hood.closePath();
   const hoodGeo = new THREE.ExtrudeGeometry(hood, { depth: 1.82, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 });
   hoodGeo.translate(0, 0, -0.6);
-  hoodGeo.computeVertexNormals();
-  g.add(part(hoodGeo, yellow, 0, 0, 0));
+  g.add(part(smoothPanel(hoodGeo), yellow, 0, 0, 0));
   // Stitched seams on the roof, and a black edge band.
   for (const sx of [-0.28, 0.28]) {
     const seam = new THREE.BoxGeometry(0.03, 0.02, 1.8);
     g.add(part(seam, yellowDark, sx, 1.3 + 0.56 * Math.sqrt(1 - (sx / 0.72) ** 2) + 0.012, 0.31));
   }
-  const band = new THREE.BoxGeometry(0.05, 0.06, 1.86);
-  for (const sx of [-0.7, 0.7]) g.add(part(band, black, sx, 1.42, 0.31));
+  // Side curtains rolled up and strapped under the hood's edge.
+  const band = new THREE.CylinderGeometry(0.045, 0.045, 1.84, 10);
+  for (const sx of [-0.7, 0.7]) {
+    g.add(part(band, canvas, sx, 1.4, 0.31, Math.PI / 2));
+    for (const sz of [-0.3, 0.4, 1.0]) deco.box(0.1, 0.02, 0.03, sx, 1.4, sz, '#4a3a2a', 0, 0, 0);
+  }
 
   // Back panel closing the hood, with a small rear window.
   const back = new THREE.Shape();
@@ -185,14 +201,35 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
     g.add(part(new THREE.BoxGeometry(0.12, 0.08, 0.03), chrome, sx * 1.12, 1.24, -0.68));
   }
 
-  // Driver in a khaki shirt, hands on the bar, and the handlebar itself.
+  // The handlebar with rubber grips, and the driver's seat.
   g.add(part(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 6), black, 0, 1.02, -0.48, 0, 0, Math.PI / 2));
   g.add(part(new THREE.BoxGeometry(0.34, 0.12, 0.34), seat, 0, 0.92, -0.12));
-  g.add(part(new THREE.BoxGeometry(0.38, 0.42, 0.24), khaki, 0, 1.18, -0.14, -0.15));
-  g.add(part(new THREE.SphereGeometry(0.12, 10, 8), skin, 0, 1.5, -0.18));
-  g.add(part(new THREE.SphereGeometry(0.125, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, 1.52, -0.16));
-  for (const sx of [-0.17, 0.17]) g.add(part(new THREE.BoxGeometry(0.08, 0.08, 0.34), khaki, sx, 1.12, -0.36, 0.35));
+  // Driver in a khaki uniform shirt, leaning to the bar: rounded, like the people on foot.
+  {
+    const was = GeoBuilder.soft;
+    GeoBuilder.soft = true;
+    const d = deco;
+    d.limb(0.17, 0.15, 0.46, 0, 1.2, -0.16, '#b9a26b', 0.72, 12, -0.18);
+    d.limb(0.055, 0.05, 0.16, 0, 1.44, -0.2, '#7e5034', 1, 8);
+    d.ellipsoid(0.105, 0.125, 0.115, 0, 1.56, -0.22, '#8a5a3c', 14);
+    d.ellipsoid(0.11, 0.07, 0.115, 0, 1.63, -0.2, '#141012', 12);
+    d.ellipsoid(0.04, 0.012, 0.012, 0, 1.52, -0.33, '#141012', 6);
+    for (const sx of [-1, 1]) {
+      d.limb(0.05, 0.042, 0.3, sx * 0.19, 1.24, -0.32, '#b9a26b', 1, 8, 1.1, 0, sx * 0.12);
+      d.limb(0.04, 0.034, 0.28, sx * 0.24, 1.08, -0.44, '#8a5a3c', 1, 8, 0.4, 0, sx * 0.1);
+      d.ellipsoid(0.04, 0.035, 0.045, sx * 0.25, 1.03, -0.5, '#8a5a3c', 8);
+      d.limb(0.07, 0.06, 0.36, sx * 0.1, 0.98, -0.3, '#3a3a40', 1, 8, Math.PI / 2 - 0.1);
+    }
+    GeoBuilder.soft = was;
+  }
 
+  // A footboard along each side between the wheels, and mud flaps behind the rear wheels.
+  for (const sx of [-0.7, 0.7]) {
+    deco.box(0.08, 0.04, 0.9, sx, 0.31, 0.1, '#2a2a2e');
+    deco.box(0.2, 0.18, 0.015, sx * 0.88, 0.2, 1.08, '#141416');
+  }
+  // A number plate on the nose.
+  deco.box(0.32, 0.1, 0.015, 0, 0.5, -1.49, '#f4e9a6');
   // Passenger bench with a backrest.
   g.add(part(new THREE.BoxGeometry(1.2, 0.14, 0.48), seat, 0, 0.94, 0.72));
   g.add(part(new THREE.BoxGeometry(1.2, 0.42, 0.1), seat, 0, 1.18, 1.0, 0.12));

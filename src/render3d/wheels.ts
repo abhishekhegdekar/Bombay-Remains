@@ -158,13 +158,14 @@ export function richWheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r:
   const faces = side === 0 ? [-1, 1] : [side];
   for (const s of faces) {
     const f = x + s * (w / 2);
-    // Sidewall ring, then the rim lip, the dark well and the spokes on top.
-    b.add(new THREE.CylinderGeometry(r * 0.86, r * 0.86, 0.012, 16, 1, false), WALL_C, f + s * 0.004, y, z, ...rot);
+    // Sidewall ring, then the rim lip, the dark well and the spokes on top. Every layer sits clear
+    // of the one below it (at least 6 mm at the face), so no two faces share a depth and flicker.
+    b.add(new THREE.CylinderGeometry(r * 0.86, r * 0.86, 0.008, 16, 1, false), WALL_C, f + s * 0.002, y, z, ...rot);
     if (spokes > 0) {
       // An alloy: a dark barrel behind, and one cast face in front with a window cut between
       // each pair of spokes, so the spokes read as solid metal against the dark.
-      b.add(new THREE.CircleGeometry(r * 0.66, 16), WELL_C_DEEP, f + s * 0.006, y, z, 0, (s * Math.PI) / 2, 0);
-      b.add(alloyFace(r, spokes), rim, f + s * 0.01, y, z, 0, (s * Math.PI) / 2, 0);
+      b.add(new THREE.CircleGeometry(r * 0.66, 16), WELL_C_DEEP, f + s * 0.012, y, z, 0, (s * Math.PI) / 2, 0);
+      b.add(alloyFace(r, spokes), rim, f + s * 0.02, y, z, 0, (s * Math.PI) / 2, 0);
     } else {
       b.add(new THREE.CylinderGeometry(r * 0.66, r * 0.66, 0.016, 16), rim, f + s * 0.01, y, z, ...rot);
       b.add(new THREE.CylinderGeometry(r * 0.58, r * 0.58, 0.014, 16), WELL_C, f + s * 0.016, y, z, ...rot);
@@ -175,13 +176,13 @@ export function richWheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r:
         b.add(new THREE.CylinderGeometry(r * 0.08, r * 0.08, 0.012, 8), WELL_C, f + s * 0.026, y + Math.cos(a) * r * 0.36, z + Math.sin(a) * r * 0.36, ...rot);
       }
     }
-    b.add(new THREE.CylinderGeometry(r * 0.17, r * 0.19, 0.03, 10), '#e9ecef', f + s * 0.03, y, z, ...rot);
+    b.add(new THREE.CylinderGeometry(r * 0.17, r * 0.19, 0.03, 10), '#e9ecef', f + s * 0.036, y, z, ...rot);
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2 + Math.PI / 5;
-      b.box(0.012, r * 0.05, r * 0.05, f + s * 0.046, y + Math.cos(a) * r * 0.11, z + Math.sin(a) * r * 0.11, '#4a4e56', a);
+      b.box(0.012, r * 0.05, r * 0.05, f + s * 0.053, y + Math.cos(a) * r * 0.11, z + Math.sin(a) * r * 0.11, '#4a4e56', a);
     }
     // A valve stem near the rim: one mark that sweeps round.
-    b.box(0.014, r * 0.1, r * 0.05, f + s * 0.022, y + r * 0.62, z, '#e8a33a');
+    b.box(0.014, r * 0.1, r * 0.05, f + s * 0.03, y + r * 0.62, z, '#e8a33a');
   }
 }
 
