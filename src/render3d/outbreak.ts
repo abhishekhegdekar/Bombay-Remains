@@ -1,7 +1,7 @@
 import { addBoat, konkanLook } from './boats';
 import type { Rng } from '../core/rng';
 import type { GeoBuilder } from './geo';
-import { CHUNK_M } from './city';
+import { addHalo, CHUNK_M } from './city';
 import { addWreck, wreckSize, type WreckStyle } from './wrecks';
 import { Placer, type Footprint } from './placement';
 
@@ -44,6 +44,7 @@ export function barrelFire(b: GeoBuilder, glow: GeoBuilder, x: number, z: number
   b.cylinder(0.33, 0.05, x, 0.86, z, '#2a3028', 9);
   flames(glow, x, 0.86, z);
   pools.push(x, z, 3.2, 0);
+  addHalo(x, 1.2, z, 1.3, 0xff9a4a);
 }
 
 /** Wooden police barricade, striped, with a red and blue light on top. */

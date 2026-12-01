@@ -58,6 +58,8 @@ export interface SetKit {
   /** A water surface from the bank at z0 out to z1 (z1 < z0), at height y. */
   water(z0: number, z1: number, y: number, colour: string): void;
   sign(s: SignReq): void;
+  /** A soft glow round something lit: a beacon, a lit window, a candle. */
+  halo(x: number, y: number, z: number, size: number, colour: string, flicker?: number): void;
 }
 
 /** Where the ground ends at the back for sets with water behind (undefined: the ground runs on). */
@@ -208,12 +210,16 @@ function clinic(k: SetKit): void {
   cross.box(1.6, 0.5, 0.12, x + 5.2, 6.1, z + 4.12, '#e02a2a');
   cross.box(0.5, 1.6, 0.12, x + 5.2, 6.1, z + 4.12, '#e02a2a');
   b.box(2.2, 2.2, 0.08, x + 5.2, 6.1, z + 4.06, '#f4f2ee');
-  if (dark) k.lamp(x, 3, z + 6.5, '#e8f4ff', 18);
+  if (dark) {
+    k.lamp(x, 3, z + 6.5, '#e8f4ff', 18);
+    k.halo(x + 5.2, 6.1, z + 4.3, 1.6, '#ff3a3a');
+  }
   k.sign({ title: 'CITY GENERAL CLINIC', sub: 'OPD · Casualty · 24 hours', bg: '#f4f2ee', fg: '#1f6a6a', w: 5, h: 0.9, x: x - 2.6, y: 6.1, z: z + 4.1 });
   // Ambulance, its beacon still turning.
   const amb = k.park(10.5, -6.2, { style: 'van', pose: 'parked', yaw: Math.PI / 2 - 0.1, door: -1, night: dark, paint: '#f4f2ee' }, 11);
   if (amb) {
     glow.box(0.5, 0.18, 0.28, amb.x, 2.55, amb.z, '#4a8aff');
+    k.halo(amb.x, 2.6, amb.z, 0.9, '#4a8aff', 0.6);
     if (dark) k.lamp(amb.x, 3, amb.z, '#4a8aff', 10);
   }
   // Triage tent across the road, stretchers, an IV stand and boxes of supplies.
@@ -280,7 +286,12 @@ function flyover(k: SetKit): void {
   // Pinto's car, hazards on, a bag on the roof.
   const car = k.park(8.5, -2.7, { style: 'hatch', pose: 'parked', yaw: Math.PI / 2 + 0.05, door: -1, night: dark, paint: '#9aa6b4' }, 23);
   if (car) {
-    for (const dx of [-1.8, 1.8]) for (const dz of [-0.7, 0.7]) glow.box(0.12, 0.1, 0.2, car.x + dx, 0.75, car.z + dz, '#ffa020');
+    for (const dx of [-1.8, 1.8]) {
+      for (const dz of [-0.7, 0.7]) {
+        glow.box(0.12, 0.1, 0.2, car.x + dx, 0.75, car.z + dz, '#ffa020');
+        k.halo(car.x + dx, 0.75, car.z + dz, 0.35, '#ffa020', 0.8);
+      }
+    }
     if (dark) k.lamp(car.x, 1.2, car.z + 1.4, '#ffa020', 6);
     b.rbox(0.7, 0.35, 0.45, car.x, 1.55, car.z, '#3a5a8a', 0.1);
   }
@@ -327,7 +338,10 @@ function bridge(k: SetKit): void {
   k.hold(8, -10.2, 1.4, 1.2, 'hut');
   b.box(2.4, 2.4, 2, 8, 1.2, -10.2, '#6a7a52');
   b.box(1.2, 0.8, 0.06, 8, 1.6, -9.18, dark ? '#ffd890' : '#1c2028');
-  if (dark) glow.box(1.1, 0.7, 0.06, 8, 1.6, -9.14, '#ffd890');
+  if (dark) {
+    glow.box(1.1, 0.7, 0.06, 8, 1.6, -9.14, '#ffd890');
+    k.halo(8, 1.6, -9, 0.9, '#ffd890', 0.2);
+  }
   tinRoof(b, 2.4, 2, 8, 2.4, -10.2, '#6f747a', 0.15);
   // Boom barrier, raised: red and white stripes.
   b.box(0.5, 1.1, 0.5, 13.5, 0.55, -8.6, '#3a3e44');
@@ -364,7 +378,10 @@ function jetty(k: SetKit): void {
     b.box(5, 2.6, 3.2, hx, 1.3, -10.4, wall);
     b.box(1, 1.8, 0.06, hx + 1.2, 0.9, -8.78, '#2e6fb7');
     b.box(0.8, 0.7, 0.06, hx - 1.2, 1.5, -8.78, dark ? '#ffcf8a' : '#2a2a2e');
-    if (dark) glow.box(0.7, 0.6, 0.06, hx - 1.2, 1.5, -8.74, '#ffcf8a');
+    if (dark) {
+      glow.box(0.7, 0.6, 0.06, hx - 1.2, 1.5, -8.74, '#ffcf8a');
+      k.halo(hx - 1.2, 1.5, -8.6, 0.7, '#ffcf8a', 0.3);
+    }
     tinRoof(b, 5, 3.2, hx, 2.6, -10.4, '#a8543a', 0.35);
   }
   if (dark) k.lamp(-17, 3, -8, '#ffb070', 14);
@@ -423,6 +440,8 @@ function church(k: SetKit): void {
   rose.box(0.12, 1.6, 0.12, x, 6.2, z + 7.56, '#e0c040');
   if (dark) {
     glow.box(2, 3.2, 0.06, x, 1.65, z + 7.52, '#ffcf8a');
+    k.halo(x, 1.8, z + 7.7, 1.3, '#ffcf8a', 0.15);
+    k.halo(x, 6.2, z + 7.7, 1.4, '#7aa0ff');
     k.lamp(x, 2.5, z + 9.5, '#ffcf8a', 22);
   }
   // A cross on the gable.
@@ -458,7 +477,10 @@ function church(k: SetKit): void {
   b.box(0.35, 0.9, 0.3, x + 8.2, 0.95, -12.7, '#e8eef8');
   for (let i = 0; i < 5; i++) {
     b.box(0.05, 0.16, 0.05, x + 7.6 + i * 0.25, 0.15, -12.2, '#f4f2ee');
-    if (dark) glow.box(0.04, 0.05, 0.04, x + 7.6 + i * 0.25, 0.27, -12.2, '#ffcf6a');
+    if (dark) {
+      glow.box(0.04, 0.05, 0.04, x + 7.6 + i * 0.25, 0.27, -12.2, '#ffcf6a');
+      k.halo(x + 7.6 + i * 0.25, 0.3, -12.2, 0.22, '#ffcf6a', 1);
+    }
   }
   if (dark) k.lamp(x + 8, 0.8, -12, '#ffb070', 6);
   k.sign({ title: "ST. XAVIER'S CHURCH", sub: 'and Primary School · Est. 1912', bg: '#f6f4ee', fg: '#2a3a6a', w: 3.6, h: 0.7, x: x - 6.2, y: 1.2, z: -10.72 });

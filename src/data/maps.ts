@@ -63,6 +63,8 @@ export interface Lighting {
   exposure: number;
   /** Street lamps glow, windows light up and the auto's headlight is on. */
   night: boolean;
+  /** 0..1: how low the sun is (long, soft shadows at dawn and dusk). Default 0, high. */
+  sunLow?: number;
 }
 
 export type Weather = 'clear' | 'rain' | 'drizzle' | 'snow';

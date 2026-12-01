@@ -13,6 +13,7 @@ interface ZombieSlot {
 import { CAMP_BACK_TENT_Y, CAMP_FIRES, ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
 import { flames } from './outbreak';
+import { HaloLayer } from './atmosphere';
 import { addGrime } from './grime';
 import { followShadow } from './shadows';
 import { addSurfaces } from './surfaces';
@@ -184,6 +185,8 @@ export class Foot3D {
   private readonly exit: THREE.Mesh;
   private readonly torch: THREE.SpotLight;
   private readonly tubes: THREE.PointLight[] = [];
+  /** Soft glows round the outdoor lamps and fires. */
+  private readonly halos = new HaloLayer();
   private readonly popEls: HTMLDivElement[] = [];
   private readonly popLife = new Float32Array(POPUPS);
   private readonly popPos: THREE.Vector3[] = [];
@@ -386,6 +389,18 @@ export class Foot3D {
       l.userData.base = i;
       this.scene.add(l);
       this.tubes.push(l);
+    }
+    // Outdoors, a soft glow round each lamp and fire so they read from across the yard.
+    if (this.halos.mesh) this.scene.remove(this.halos.mesh);
+    this.halos.dispose();
+    if (!indoor) {
+      for (const [x, y, col, i] of lights) {
+        if (i <= 0) continue;
+        const fire = col === '#ff9a40';
+        this.halos.add(x, fire ? 1.2 : 3.2, -y, fire ? 1.6 : 1.1 + Math.min(1, i / 20) * 0.8, col, fire ? 1 : 0);
+      }
+      const m = this.halos.build(0.8);
+      if (m) this.scene.add(m);
     }
 
     // Zombie figures, one per zombie slot.
@@ -1061,6 +1076,7 @@ export class Foot3D {
       this.warmNext = true;
     }
     this.time += dt;
+    this.halos.update(this.time);
     this.shake = Math.max(0, this.shake - dt * 30);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2);
     const ox = -fw.level.width / 2;

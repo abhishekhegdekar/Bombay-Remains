@@ -32,6 +32,27 @@ export interface BlockGeometry {
   crowd: THREE.BufferGeometry;
 }
 
+/**
+ * Glows round lamp heads and fires in the block being built: x, y, z, radius, colour (as a
+ * number). They go into the block's pools mesh, so they cost no extra draw and show only at night.
+ */
+let haloParts: number[] = [];
+export function addHalo(x: number, y: number, z: number, r: number, colour: number): void {
+  haloParts.push(x, y, z, r, colour);
+}
+/** Adds this block's haloes to its pools: a flat disc and two crossed upright cards each. */
+function takeHalos(quads: GeoBuilder): void {
+  const h = haloParts;
+  haloParts = [];
+  for (let i = 0; i < h.length; i += 5) {
+    const r = h[i + 3]!;
+    const col = h[i + 4]!;
+    const flat = new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2);
+    quads.add(flat, col, h[i]!, h[i + 1]!, h[i + 2]!);
+    for (const ry of [Math.PI / 4, -Math.PI / 4]) quads.add(new THREE.PlaneGeometry(r * 2, r * 2), col, h[i]!, h[i + 1]!, h[i + 2]!, 0, ry, 0);
+  }
+}
+
 /** Water strips for the block being built (blocks are built one at a time). */
 let waterParts: THREE.BufferGeometry[] = [];
 const takeWater = (): THREE.BufferGeometry => {
@@ -51,6 +72,8 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   /** Big things on the kerb (parked taxis, scooter rows) claim their ground, so wrecks land elsewhere. */
   const placer = new Placer();
   waterParts = [];
+  // Anything left over from pieces built outside a block (the cinematics) is not this block's.
+  haloParts = [];
   const b = new GeoBuilder();
   const glow = new GeoBuilder();
   const signs = new GeoBuilder();
@@ -235,6 +258,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     b.cylinder(0.08, 6, lx, 3, -lampZ, '#3d3f44', 6);
     b.box(1.6, 0.1, 0.12, lx - side * 0.8, 5.95, -lampZ, '#3d3f44');
     glow.box(0.5, 0.15, 0.3, lx - side * 1.5, 5.85, -lampZ, '#fff1c4');
+    addHalo(lx - side * 1.5, 5.8, -lampZ, 1.5, 0xfff1c4);
     pools.push(lx - side * 1.5, -lampZ, 5.5, 1);
 
     // Street life on the footpath: parked scooters, people, and in Mumbai, parked taxis.
@@ -349,8 +373,9 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   if (style.outbreak) outbreakProps(b, glow, rng, 'city', half + CURB_W, half + CURB_W + WALK_W, style.litRate < 0.3, pools, placer);
 
   const poolGeo = new THREE.BufferGeometry();
-  if (pools.length) {
+  if (pools.length || haloParts.length) {
     const quads = new GeoBuilder();
+    takeHalos(quads);
     for (let i = 0; i < pools.length; i += 4) {
       const r = pools[i + 2]!;
       const g = new THREE.PlaneGeometry(r * 2, r * 2);
@@ -908,6 +933,7 @@ function streetFurniture(b: GeoBuilder, glow: GeoBuilder, rng: Rng, kind: 'india
 function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeometry {
   /** Roadside buildings and boats claim their ground, so wrecks never land inside them. */
   const placer = new Placer();
+  haloParts = [];
   const b = new GeoBuilder();
   const glow = new GeoBuilder();
   const rng = new Rng(seed);
@@ -1141,6 +1167,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
   if (style.outbreak && (t === 'highway' || t === 'ghat' || t === 'coast')) outbreakProps(b, glow, rng, t, half + CURB_W, edge, night, pools, placer);
 
   const quads = new GeoBuilder();
+  takeHalos(quads);
   for (let i = 0; i < pools.length; i += 4) {
     const r = pools[i + 2]!;
     const g = new THREE.PlaneGeometry(r * 2, r * 2);
