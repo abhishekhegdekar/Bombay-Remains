@@ -15,6 +15,7 @@ export type SceneBg = 'night' | 'building' | 'garage' | 'radio' | 'toll' | 'road
   | 'godown' | 'clinic' | 'flyover' | 'bridge' | 'jetty' | 'church';
 export type Theme = 'city' | 'highway' | 'ghat' | 'coast';
 export type TimeOfDay = 'night' | 'dawn' | 'day' | 'dusk';
+export type Act = 'hug' | 'kneel' | 'point' | 'flinch' | 'wave';
 
 export interface Line {
   who: Speaker;
@@ -23,6 +24,10 @@ export interface Line {
   name?: string;
   /** How the line feels: drives the camera, the face and the sting. Read from the words when unset. */
   mood?: 'calm' | 'tense' | 'sad' | 'warm';
+  /** What the speaker does as they say it, in a staged scene: a hug (the nearest person hugs back), kneeling, pointing, flinching or waving. */
+  act?: Act;
+  /** The survivor walks in from off the set on this line (they are out of shot until then). */
+  enter?: boolean;
   /** Plays only if this story flag is set, or only if it is not ('a|b' means any of them). */
   if?: string;
   unless?: string;
@@ -218,7 +223,7 @@ const PROLOGUE: CampaignNode[] = [
       bg: 'building',
       lines: [
         { who: 'lara', text: 'That was Desai aunty… Papa, why did she try to bite you?' },
-        { who: 'tanvi', text: 'Don’t look, beta. Hold my hand and don’t let go.' },
+        { who: 'tanvi', text: 'Don’t look, beta. Hold my hand and don’t let go.', act: 'hug' },
         { who: 'raj', text: 'The watchman says the lift is dead and the police want everyone out. We take the stairs.' },
         { who: 'tanvi', text: 'Our little car will never get through the jams. But behind our building is the government staff parking. Colonel Rathod’s SUV.' },
         { who: 'raj', text: 'The one with the gun on the roof? Rathod sahib ran into the society office when the sirens started. He never came out.' },
@@ -262,7 +267,7 @@ const sheru = (place: string, at: Place, toll: string): CampaignNode => ({
     bg: 'toll',
     lines: [
       { who: 'narrator', text: `${toll} toll plaza. The booths are empty and the barriers are up.` },
-      { who: 'lara', text: 'Papa, stop! There is a puppy under the booth. He is all alone.' },
+      { who: 'lara', text: 'Papa, stop! There is a puppy under the booth. He is all alone.', act: 'point' },
       { who: 'sheru', text: 'Woof!' },
       { who: 'raj', text: '…Fine. But he sits with you, and he does not chew my seats.' },
       { who: 'lara', text: 'His name is Sheru. Little lion.' },
@@ -277,7 +282,7 @@ const inhalerScene = (place: string, at: Place): CampaignNode => ({
     lines: [
       { who: 'narrator', text: 'At the top of the ghat, the fog lifts for a moment. Lara is coughing.' },
       { who: 'lara', text: 'Papa… only one puff left in my inhaler.' },
-      { who: 'raj', text: 'We will find more at the next town. I promise.' },
+      { who: 'raj', text: 'We will find more at the next town. I promise.', act: 'kneel' },
       { who: 'tanvi', text: 'And the SUV needs work. I heard the engine knock on every bend.' },
     ],
   },
@@ -371,7 +376,7 @@ function survivor(chapter: [number, string] | undefined, place: string, at: Plac
     kind: 'scene', chapter, place, at,
     scene: {
       bg,
-      lines: lines.map((text, i) => (i % 2 === 0 ? { who: 'survivor', name, text } : { who: 'raj', text })),
+      lines: lines.map((text, i): Line => (i % 2 === 0 ? { who: 'survivor', name, text, ...(i === 0 ? { enter: true, act: 'wave' as const } : {}) } : { who: 'raj', text })),
       choice: {
         prompt: `What do you do about ${name}?`,
         options: [
@@ -427,7 +432,7 @@ const lastNight = (place: string, at: Place): CampaignNode => ({
       { who: 'narrator', text: 'A car flashes its lights behind them, twice, then overtakes. Taped inside its windscreen is a sheet of paper in a child’s handwriting. Lara wakes up and presses her face to the glass.', if: 'note' },
       { who: 'lara', text: 'Papa, that is my note! They found the diesel!', if: 'note', mood: 'warm' },
       { who: 'sheru', text: 'Grrr… WOOF! WOOF!' },
-      { who: 'tanvi', text: 'Headlights off the road… no. Those are eyes. A whole crowd of them. Drive!' },
+      { who: 'tanvi', text: 'Headlights off the road… no. Those are eyes. A whole crowd of them. Drive!', act: 'flinch' },
     ],
   },
 });
@@ -757,8 +762,8 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
       gate: [
         { who: 'narrator', text: 'The floodlights burst on. The gate grinds open, and everyone who rode in the SUV runs through it together.' },
         { who: 'kavita', text: `Raj. You did not just save your family. You brought people who will keep ${name} alive.` },
-        { who: 'tanvi', text: 'We made it. All of us.' },
-        { who: 'lara', text: 'Sheru too!' },
+        { who: 'tanvi', text: 'We made it. All of us.', act: 'hug' },
+        { who: 'lara', text: 'Sheru too!', act: 'hug' },
       ],
       lines: [
         ...crewLine,

@@ -23,7 +23,7 @@ export function gangAtPump(place: string, at: Place): CampaignNode {
       bg: 'pump',
       lines: [
         { who: 'narrator', text: `${place}. A yellow pickup is parked across the forecourt. Six men with cricket bats sit on the fuel cans, and one of them has a shotgun across his knees.` },
-        { who: 'survivor', name: KALE, text: 'Stop there, SUV. This pump belongs to me now. Vikram Kale. Ask anyone from here to the docks.', mood: 'tense' },
+        { who: 'survivor', name: KALE, text: 'Stop there, SUV. This pump belongs to me now. Vikram Kale. Ask anyone from here to the docks.', mood: 'tense', enter: true },
         { who: 'raj', text: 'We only need enough diesel to reach the camp. I have a wife and a little girl in the car.' },
         { who: 'survivor', name: KALE, text: 'Everybody has a little girl in the car. Fuel costs. Everything costs now.' },
         { who: 'tanvi', text: 'Raj, the pumps have no power anyway. Whatever they have is in those cans.', mood: 'tense' },
@@ -49,7 +49,7 @@ export function gangAtPump(place: string, at: Place): CampaignNode {
             label: 'Drive straight through them', flag: 'gang:fought', noise: true,
             reply: [
               { who: 'narrator', text: 'Raj stands on the throttle. The men scatter, the pickup’s mirror goes flying, and the shotgun fires into the sky.' },
-              { who: 'survivor', name: KALE, text: 'You will remember my face, SUV!', mood: 'tense' },
+              { who: 'survivor', name: KALE, text: 'You will remember my face, SUV!', mood: 'tense', act: 'point' },
               { who: 'tanvi', text: 'And every one of the dead heard that. The cans are still inside. Go!', mood: 'tense' },
             ],
           },
@@ -102,7 +102,7 @@ export function gangAtRoadblock(place: string, at: Place): CampaignNode {
         { who: 'narrator', text: `${place}. Wrecks across every lane, and on the far side, the same yellow pickup.` },
         { who: 'survivor', name: KALE, text: 'The customer! I said I remember men who pay. Look, we even kept the road warm for you.', if: 'gang:paid', mood: 'warm' },
         { who: 'survivor', name: KALE, text: 'The man with the army behind him. Funny. No army came. Nobody is coming, driver.', if: 'gang:bluff' },
-        { who: 'survivor', name: KALE, text: 'You. Sandeep still can’t lift his arm. Give me one reason not to let them have you.', if: 'gang:fought', mood: 'tense' },
+        { who: 'survivor', name: KALE, text: 'You. Sandeep still can’t lift his arm. Give me one reason not to let them have you.', if: 'gang:fought', mood: 'tense', act: 'point' },
         { who: 'raj', text: 'Because we are all going the same way, Kale. Away from the dead.', if: 'gang:fought' },
         { who: 'raj', text: 'You knew this road before, didn’t you? You are not from out here.', unless: 'gang:fought' },
         { who: 'survivor', name: KALE, text: 'Docks. Twenty years of night shifts at the container yard. I unloaded the ship that started this.', unless: 'gang:fought', mood: 'sad' },
@@ -142,7 +142,7 @@ export const KASARA_TEMPLE: CampaignNode[] = stop({
     bg: 'ghat',
     lines: [
       { who: 'narrator', text: 'Dawn at the foot of Kasara Ghat. A little Hanuman temple sits above the road, and a state transport bus is stalled in front of it with its doors open.' },
-      { who: 'survivor', name: 'Conductor Kamble', text: 'Sahib! Stop! Twenty-two pilgrims from Shirdi, all inside the temple. The battery is dead and we drank the last water at midnight.' },
+      { who: 'survivor', name: 'Conductor Kamble', text: 'Sahib! Stop! Twenty-two pilgrims from Shirdi, all inside the temple. The battery is dead and we drank the last water at midnight.', enter: true, act: 'wave' },
       { who: 'raj', text: 'Where would I find a battery up here?' },
       { who: 'survivor', name: 'Conductor Kamble', text: 'The tea stalls run their lights on truck batteries. And there are water cans in the priest’s store. But they came up from the valley in the night.', mood: 'tense' },
       { who: 'lara', text: 'Papa, can I ring the big bell? For luck?' },
@@ -199,7 +199,7 @@ export const IGATPURI_FALLS: CampaignNode[] = stop({
       { who: 'kavita', text: '…Major Kavita for the driver in the Colonel’s SUV. If you hear this, you are still on schedule. Keep coming.' },
       { who: 'raj', text: 'Major, the courier van up here. Its waybill says “Nerina, Hold 4, cold chain, to Nashik lab.” What lab?', if: 'clue:waybill' },
       { who: 'kavita', text: 'There is no lab in Nashik on any list I have. Keep that paper safe, driver.', if: 'clue:waybill', mood: 'tense' },
-      { who: 'lara', text: 'Papa, your trousers are wet again.', mood: 'warm' },
+      { who: 'lara', text: 'Papa, your trousers are wet again.', mood: 'warm', act: 'point' },
     ],
   },
 });
@@ -249,7 +249,7 @@ export const KHANDALA_FALLS: CampaignNode[] = stop({
     lines: [
       { who: 'narrator', text: 'Halfway up Bhor Ghat, the old road passes a waterfall above the Khandala viewpoint. The temperature needle is in the red.' },
       { who: 'tanvi', text: 'The fan belt has snapped and the coolant is gone. Water from the pool, and a belt from one of those cars by the railings.' },
-      { who: 'lara', text: 'Mumma, is that a rainbow in the waterfall?' },
+      { who: 'lara', text: 'Mumma, is that a rainbow in the waterfall?', act: 'point' },
       { who: 'tanvi', text: 'It is. Make a wish while Papa works.', mood: 'warm' },
     ],
   },
@@ -276,7 +276,7 @@ export const KHAMBATKI_TEMPLE: CampaignNode[] = stop({
     bg: 'ghat',
     lines: [
       { who: 'narrator', text: 'Near the top of Khambatki Ghat, an old priest stands in the road in front of his temple, waving a lamp.' },
-      { who: 'survivor', name: 'Pujari Kulkarni', text: 'My grandson Mohit is hiding in the bus in the courtyard. He went to fetch the medicine box and they came. I am too slow to reach him.' },
+      { who: 'survivor', name: 'Pujari Kulkarni', text: 'My grandson Mohit is hiding in the bus in the courtyard. He went to fetch the medicine box and they came. I am too slow to reach him.', enter: true, act: 'wave' },
       { who: 'raj', text: 'Stay by the car with my wife. I will bring him out.' },
       { who: 'survivor', name: 'Pujari Kulkarni', text: 'There was a nurse on that bus. From the docks hospital. She did not make it. Her bag is still on the seat.', mood: 'sad' },
     ],
@@ -314,7 +314,7 @@ export const KARAD_RIVER: CampaignNode[] = stop({
       { who: 'narrator', text: 'Below the Karad bridge, a ferryman is loading children into a boat on the Krishna. On the far bank a school bus waits.' },
       { who: 'survivor', name: 'Ramdas', text: 'The bridge is full of them. The boat is the only way across. But I have no life jackets, and these children cannot swim.' },
       { who: 'survivor', name: 'Ramdas', text: 'The boat club stored them in the huts along the bank.' },
-      { who: 'lara', text: 'Papa, that girl has a dog too! Look, a little white one!', mood: 'warm' },
+      { who: 'lara', text: 'Papa, that girl has a dog too! Look, a little white one!', mood: 'warm', act: 'point' },
     ],
   },
   level: exploreLevel({
@@ -341,7 +341,7 @@ export const KASHEDI_TEMPLE: CampaignNode[] = stop({
     bg: 'ghat',
     lines: [
       { who: 'narrator', text: 'In the fog on Kashedi Ghat, a temple bell is ringing by itself. No. Somebody is ringing it.' },
-      { who: 'survivor', name: 'Aaji', text: 'Finally, a car that stops! I have rung this bell since yesterday. My grandson’s bike is in the courtyard with no fuel, and my pills are in the bus.' },
+      { who: 'survivor', name: 'Aaji', text: 'Finally, a car that stops! I have rung this bell since yesterday. My grandson’s bike is in the courtyard with no fuel, and my pills are in the bus.', enter: true },
       { who: 'raj', text: 'Your grandson?' },
       { who: 'survivor', name: 'Aaji', text: 'Went for help on foot. He will come back. Until then, I ring.', mood: 'sad' },
     ],
@@ -356,7 +356,7 @@ export const KASHEDI_TEMPLE: CampaignNode[] = stop({
     bg: 'ghat',
     lines: [
       { who: 'narrator', text: 'As Raj fills the bike, a young man comes running up the road, waving both arms.' },
-      { who: 'survivor', name: 'Aaji', text: 'See? I told you. He always comes back.', mood: 'warm' },
+      { who: 'survivor', name: 'Aaji', text: 'See? I told you. He always comes back.', mood: 'warm', act: 'wave' },
       { who: 'tanvi', text: 'Lara, give Aaji one of your biscuits. She rang that bell for a whole day.', mood: 'warm' },
     ],
   },
@@ -371,7 +371,7 @@ export const GANPATIPULE_SHORE: CampaignNode[] = stop({
       { who: 'survivor', name: 'Shalini', text: 'My husband’s boat. The engine needs a fuel line and a spark plug, and the oars are in the net sheds. My children are in the temple on the rocks.' },
       { who: 'raj', text: 'The sea is safe?' },
       { who: 'survivor', name: 'Shalini', text: 'The dead sink. The sea is the safest road there is now.' },
-      { who: 'lara', text: 'Sheru has never seen the sea, Papa! Look at him!', mood: 'warm' },
+      { who: 'lara', text: 'Sheru has never seen the sea, Papa! Look at him!', mood: 'warm', act: 'point' },
     ],
   },
   level: exploreLevel({
@@ -404,7 +404,7 @@ export const JAITAPUR_LIGHTHOUSE: CampaignNode[] = stop({
     bg: 'jetty',
     lines: [
       { who: 'narrator', text: 'Jaitapur. On the headland, the lighthouse is still turning, even in daylight. Someone is keeping it running.' },
-      { who: 'survivor', name: 'Keeper D’Souza', text: 'Thirty-one years I have kept this light. I will not let it go out now. But I need diesel for the generator, and the dead are between me and the store.' },
+      { who: 'survivor', name: 'Keeper D’Souza', text: 'Thirty-one years I have kept this light. I will not let it go out now. But I need diesel for the generator, and the dead are between me and the store.', enter: true },
       { who: 'survivor', name: 'Keeper D’Souza', text: 'And there is something you should see. In my log. About a ship that came by here, before Mumbai.', mood: 'tense' },
     ],
   },

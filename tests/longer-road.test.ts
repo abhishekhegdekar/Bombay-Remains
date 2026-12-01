@@ -113,4 +113,13 @@ describe('The longer road', () => {
     const s = parseSave(JSON.stringify({ v: SAVE_VERSION, campaign: { flags: Array.from({ length: 40 }, (_, i) => `f:${i}`) } }));
     expect(s.campaign.flags).toHaveLength(40);
   });
+
+  it('only someone met on the road walks in, and every survivor the road meets first arrives on foot', () => {
+    for (const id of CAMP_ORDER) {
+      for (const n of scenes(campaignNodes(id))) {
+        for (const l of n.scene.lines) if (l.enter) expect(l.who, n.place).toBe('survivor');
+        if (n.scene.choice?.prompt.startsWith('What do you do about')) expect(n.scene.lines[0]!.enter).toBe(true);
+      }
+    }
+  });
 });

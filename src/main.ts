@@ -1074,9 +1074,12 @@ function boot(): void {
     replay(sc.panel, 'is-in');
     sceneLock = performance.now() + 180;
     if (staged && stage) {
-      const shot = pickShot(sceneI, l.who, mood, lastShot);
+      // An arrival or an action reads only with the body in frame, so those lines never get a close-up.
+      let shot = pickShot(sceneI, l.who, mood, lastShot);
+      if (l.enter) shot = 'wide';
+      else if (l.act && (shot === 'close' || shot === 'ots')) shot = 'two';
       lastShot = shot;
-      stage.speak(l.who, mood, shot);
+      stage.speak(l.who, mood, shot, l.act);
     }
   };
   /** The last drive before this stop, for the light of a staged scene. */
@@ -1109,7 +1112,7 @@ function boot(): void {
       const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
       stage.resize(app.clientWidth, app.clientHeight);
       dip();
-      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion() });
+      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), enters: scene.lines.some((l) => l.enter && l.who === 'survivor') });
     } else {
       sc.bg.innerHTML = sceneArt(scene.bg);
     }
