@@ -260,6 +260,18 @@ function boot(): void {
   let squealAt = 0;
   let stepT = 0;
   let groanT = 2;
+  /** Each zombie's own voice: seconds to its next sound, and whether it was lunging last frame. */
+  const zVoiceT: number[] = [];
+  const zLunging: boolean[] = [];
+  const fireBtn = el('btnFire');
+  const fireAmmo = el('fireAmmo');
+  const fireLabel = el('fireLabel');
+  let shownAmmo = '';
+  fireBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    footIn.pressFire();
+  });
   let road: MapDef = map;
   let garageOpen = false;
   /** The current run is a campaign drive or stop (not the endless zombie run). */
@@ -559,6 +571,12 @@ function boot(): void {
     if (mode === 'free') startTutorial();
     else if (inCampaign) save.last = 'story';
     if (mode === 'foot') {
+      // The pistol and its rounds carry over from level to level once Raj has found it.
+      foot.hasPistol = inCampaign && save.campaign.flags.includes('pistol');
+      foot.mag = foot.hasPistol ? save.campaign.mag ?? 0 : 0;
+      foot.ammo = foot.hasPistol ? save.campaign.ammo ?? 0 : 0;
+      zVoiceT.length = zLunging.length = 0;
+      shownAmmo = '';
       foot.reset(newSeed(), footLevel);
       foot.assist = inCampaign && save.settings.assist;
       foot.weapon = save.weapons.includes('axe') ? 'axe' : save.weapons.includes('machete') ? 'machete' : 'bat';
@@ -698,6 +716,11 @@ function boot(): void {
       // Escaping keeps the scrap and adds a bonus; going down still keeps half of it.
       save.scrap += foot.escaped ? foot.scrap + 15 : Math.floor(foot.scrap / 2);
       if (inCampaign) save.campaign.kills += foot.kills;
+      // Rounds spent or found count only if Raj got out; going down puts him back as he went in.
+      if (inCampaign && foot.escaped && foot.hasPistol) {
+        save.campaign.mag = foot.mag;
+        save.campaign.ammo = foot.ammo;
+      }
     } else if (story) {
       save.scrap += world.coinCount;
     } else {
@@ -3225,8 +3248,19 @@ function boot(): void {
 
   const updateFoot = (dt: number): void => {
     const play = state === 'play';
-    foot.update(dt, play ? footIn.moveX : 0, play ? footIn.moveY : 0, play && footIn.takeAttack(), play && footIn.takeDodge());
+    foot.update(dt, play ? footIn.moveX : 0, play ? footIn.moveY : 0, play && footIn.takeAttack(), play && footIn.takeDodge(), play && footIn.takeFire(), play && footIn.takeReload());
     const ev = foot.events;
+    if (ev.shot) {
+      sfx.pistol();
+      foot3d?.muzzle(ev.shotX, ev.shotY, ev.shotHit);
+      foot3d?.addShake(3);
+      vibrate(20);
+    }
+    if (ev.reload) sfx.reload();
+    if (ev.dry) {
+      sfx.dryFire();
+      foot3d?.popText(t('Out of rounds'), foot.x, foot.y + 0.8, '#ff9a7a');
+    }
     if (ev.swing || ev.dodge) sfx.swish();
     if (ev.shriek) {
       sfx.shriek(Math.max(-1, Math.min(1, (ev.shriekX - foot.x) / 8)));
@@ -3239,20 +3273,33 @@ function boot(): void {
         sfx.step(surfaceFor(footLevel.layout));
       }
     } else stepT = 0;
+    // Every zombie in earshot has its own voice, on its own clock, from where it stands: a rasping
+    // breath while it wanders, a moan once it hunts Raj, a snarl as it lunges. At most a few speak
+    // at once, nearest first, so a crowd is a texture rather than a wall of noise.
     groanT -= dt;
-    if (play && groanT <= 0) {
-      groanT = 1.4 + Math.random() * 2.2;
-      let best: { pan: number; near: number } | null = null;
-      for (const z of foot.zombies) {
-        if (!z.active || z.down > 0 || z.hp < 0) continue;
-        const g = groanAt(z.x - foot.x, z.y - foot.y, 11);
-        if (g && (!best || g.near > best.near)) best = g;
+    let voices = groanT > 0 ? 0 : 2;
+    if (groanT <= 0) groanT = 0.35;
+    foot.zombies.forEach((z, i) => {
+      const lunging = z.active && z.down === 0 && z.lunge > 0;
+      if (!play || !z.active || z.down > 0 || z.hp < 0) {
+        zLunging[i] = false;
+        return;
       }
-      if (best) sfx.groan(best.pan, best.near);
-    }
+      const g = groanAt(z.x - foot.x, z.y - foot.y, 12);
+      if (lunging && !zLunging[i] && g) sfx.zombie('attack', g.pan, g.near, z.variant * 0.37);
+      zLunging[i] = lunging;
+      zVoiceT[i] = (zVoiceT[i] ?? 1 + (i % 5) * 0.7) - dt;
+      if (zVoiceT[i]! > 0 || !g || voices <= 0) return;
+      voices--;
+      const hunting = z.hunt > 0 || z.seen;
+      sfx.zombie(hunting ? 'groan' : 'idle', g.pan, g.near, z.variant * 0.37 + Math.random() * 0.2);
+      zVoiceT[i] = (hunting ? 2.2 : 3.5) + Math.random() * 2.5;
+    });
     if (ev.hits > 0) {
       foot3d?.hitFx(ev.hitX, ev.hitY, ev.kills > 0);
-      sfx.hit(foot.weapon);
+      if (!ev.shot) sfx.hit(foot.weapon);
+      const hv = groanAt(ev.hitX - foot.x, ev.hitY - foot.y, 14);
+      if (hv) sfx.zombie(ev.kills > 0 ? 'death' : 'hit', hv.pan, hv.near);
       foot3d?.addShake(4);
       vibrate(15);
     }
@@ -3279,7 +3326,16 @@ function boot(): void {
         scrap: `+${ev.lootAmount} scrap`, fuel: 'Fuel can!', med: 'Medkit +35', inhaler: "Lara's inhaler!",
         keys: "Colonel's keys!", tools: "Tanvi's toolbox!", part: 'Generator part!', jack: 'Car jack!',
         phone: 'Your phone', torch: 'Torch!', clue: foot.level.clue?.name ?? 'Something useful',
-      }[ev.loot];
+        pistol: foot.level.pistol?.name ?? 'A pistol', ammo: `+${ev.lootAmount} rounds`,
+      }[ev.loot] ?? '';
+      if (ev.loot === 'pistol' && inCampaign) {
+        const fl = save.campaign.flags;
+        if (!fl.includes('pistol')) fl.push('pistol');
+        save.campaign.mag = foot.mag;
+        save.campaign.ammo = foot.ammo;
+        store.save(save);
+        flash(t('A pistol and eight rounds. Press F or Fire to shoot. Gunshots draw the infected.'), 3600);
+      }
       if (ev.loot === 'scrap') sfx.coin(2);
       else sfx.fuel();
       foot3d?.popText(name, ev.lootX, ev.lootY, ev.loot === 'scrap' ? '#d4d8dc' : '#ffc21a');
@@ -3290,7 +3346,7 @@ function boot(): void {
         store.save(save);
         flash(`${t('Found a clue:')} ${foot.level.clue.name}`, 2600);
       }
-      if (ev.loot !== 'scrap' && ev.loot !== 'med' && ev.loot !== 'clue' && foot.exitOpen) {
+      if (ev.loot !== 'scrap' && ev.loot !== 'med' && ev.loot !== 'clue' && ev.loot !== 'pistol' && ev.loot !== 'ammo' && foot.exitOpen) {
         flash(quest ? quest.doneFlash : { apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby', camp: 'Got it! Back to the gate', temple: 'That is everything. Back to the SUV', falls: 'That is everything. Back to the SUV', shore: 'That is everything. Back to the SUV' }[foot.level.layout], 1900);
       }
     }
@@ -3359,6 +3415,7 @@ function boot(): void {
       footIn.padX = p.x + (p.held.has('right') ? 1 : 0) - (p.held.has('left') ? 1 : 0);
       footIn.padY = p.y + (p.held.has('up') ? 1 : 0) - (p.held.has('down') ? 1 : 0);
       if (has('a') || has('x') || has('rb')) footIn.padPress('attack');
+      if (has('y')) footIn.padPress('fire');
       if (has('b') || has('lb')) footIn.padPress('dodge');
       return;
     }
@@ -3754,6 +3811,15 @@ function boot(): void {
       ui.hudHpFill.style.transform = `scaleX(${(foot.hp / foot.maxHp).toFixed(3)})`;
       staFill.style.transform = `scaleX(${foot.stamina.toFixed(3)})`;
       staBar.classList.toggle('is-low', foot.stamina < 0.3);
+      // The fire button shows only once Raj has the pistol: rounds in the gun | spare.
+      const ammoKey = foot.hasPistol ? `${foot.mag}|${foot.ammo}|${foot.reloadT > 0 ? 1 : 0}` : '';
+      if (ammoKey !== shownAmmo) {
+        shownAmmo = ammoKey;
+        fireBtn.hidden = !foot.hasPistol;
+        fireAmmo.textContent = `${foot.mag} | ${foot.ammo}`;
+        fireLabel.textContent = foot.reloadT > 0 ? t('Reload') : t('Fire');
+        fireBtn.classList.toggle('is-empty', foot.mag === 0 && foot.ammo === 0);
+      }
       ui.hudHp.classList.toggle('is-low', foot.hp < 30);
       // The stairwell has nothing to find: count the floor instead (4th at the top, ground at the lobby).
       const stairs = foot.level.layout === 'stairwell';

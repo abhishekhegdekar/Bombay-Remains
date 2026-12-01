@@ -531,6 +531,12 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .menu-version { margin: 0; font-size: 11px; color: var(--muted); letter-spacing: 0.1em; }
 .dodge-btn { position: absolute; right: calc(max(18px, env(safe-area-inset-right, 0px)) + 108px); bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); width: 66px; height: 66px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(46, 111, 183, 0.75); color: var(--chalk); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font: 800 10px var(--body); letter-spacing: 0.06em; text-transform: uppercase; touch-action: none; }
 .dodge-btn:active { transform: scale(0.94); }
+.fire-btn { position: absolute; right: calc(max(18px, env(safe-area-inset-right, 0px)) + 14px); bottom: calc(env(safe-area-inset-bottom, 0px) + 132px); width: 68px; height: 68px; border-radius: 50%; border: 2px solid rgba(255, 194, 26, 0.6); background: rgba(28, 30, 36, 0.8); color: var(--chalk); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; font: 800 9px var(--body); letter-spacing: 0.06em; text-transform: uppercase; touch-action: none; }
+.fire-btn[hidden] { display: none; }
+.fire-btn b { font: 800 10px var(--body); color: #ffc21a; letter-spacing: 0; }
+.fire-btn:active { transform: scale(0.94); }
+.fire-btn.is-empty { border-color: rgba(255, 255, 255, 0.25); opacity: 0.7; }
+.fire-btn.is-empty b { color: #ff7a5a; }
 /* First-time tips: a card at the top that goes away on tap or after a few seconds. */
 .tip { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 112px); left: 50%; transform: translateX(-50%); width: min(calc(100% - 32px), 460px); padding: 12px 16px; border-radius: 12px; background: rgba(21, 22, 26, 0.94); border: 2px solid var(--saffron); color: var(--chalk); font-size: 14px; line-height: 1.4; z-index: 30; animation: fade 0.25s ease-out; cursor: pointer; }
 .tip strong { display: block; color: var(--saffron); font-family: var(--display); font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 2px; }

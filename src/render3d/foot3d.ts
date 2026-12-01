@@ -25,7 +25,7 @@ import { HaloLayer } from './atmosphere';
 import { addGrime } from './grime';
 import { followShadow } from './shadows';
 import { addSurfaces, Surf } from './surfaces';
-import { car, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
+import { car, pistolGeo, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
 import { Rng } from '../core/rng';
 import { Companion } from '../systems/companion';
 import { Dog, Figure, LOOKS, bakeFigure, wornLook, shadeHex, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
@@ -41,7 +41,7 @@ const DAY_LIGHT: Record<'dawn' | 'day' | 'dusk', { sky: string; hemi: string; gr
 const SHELF_GOODS = ['#d8432f', '#f2c230', '#2e6fb7', '#3f9e5a', '#f07a1a', '#8b3fa8', '#e8e4da', '#c8281f', '#4fb0c6'];
 const LOOT_COLOUR: Record<LootKind, string> = {
   scrap: '#9aa2aa', fuel: '#c8281f', med: '#f4f2ee', inhaler: '#2e6fb7', keys: '#ffc21a', tools: '#e0602a', part: '#3fd07a', jack: '#ffc21a',
-  phone: '#4fb0c6', torch: '#f2c230', clue: '#e8dcc0',
+  phone: '#4fb0c6', torch: '#f2c230', clue: '#e8dcc0', pistol: '#ff9a3a', ammo: '#d9a441',
 };
 
 /** Muted colours for luggage and bags people dropped. */
@@ -192,6 +192,11 @@ export class Foot3D {
   /** Called when Sheru barks at a runner, for the sound. */
   onBark: (() => void) | null = null;
   private readonly armMeshes: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
+  /** The pistol in Raj's hand while he aims, a muzzle flash and a tracer for each shot. */
+  private readonly pistol: THREE.Mesh;
+  private readonly flash: THREE.Mesh;
+  private readonly tracer: THREE.Mesh;
+  private flashT = 0;
   private readonly zombieMeshes: Array<ZombieSlot> = [];
   /** At most 6 bodies simulate at once; older ones freeze where they lie. */
   private readonly ragdolls = new RagdollPool(6);
@@ -255,9 +260,23 @@ export class Foot3D {
       machete: new THREE.Mesh(weaponGeo('machete'), this.mat),
       axe: new THREE.Mesh(weaponGeo('axe'), this.mat),
     };
-    for (const m of Object.values(this.armMeshes)) {
+    this.pistol = new THREE.Mesh(pistolGeo(), this.mat);
+    this.pistol.visible = false;
+    for (const m of [...Object.values(this.armMeshes), this.pistol]) {
       m.castShadow = true;
       this.grip.add(m);
+    }
+    {
+      // A star of crossed petals for the flash, and a thin streak for the tracer; both unlit.
+      const g = new GeoBuilder();
+      for (const a of [0, Math.PI / 3, (2 * Math.PI) / 3]) g.ellipsoid(0.05, 0.05, 0.2, 0, 0, 0.12, '#ffe7a0', 6, 0, 0, a);
+      g.ellipsoid(0.09, 0.09, 0.09, 0, 0, 0.02, '#fff6d8', 8);
+      this.flash = new THREE.Mesh(g.build(), this.glowMat);
+      const t = new GeoBuilder();
+      t.box(0.014, 0.014, 1, 0, 0, 0.5, '#fff0c8');
+      this.tracer = new THREE.Mesh(t.build(), this.glowMat);
+      this.flash.visible = this.tracer.visible = false;
+      this.scene.add(this.flash, this.tracer);
     }
     this.rajFig.foreR.add(this.grip);
     this.scene.add(this.raj);
@@ -491,6 +510,31 @@ export class Foot3D {
     const fig = new Figure(zombieLook(type, variant), this.mat, this.glowMat);
     this.scene.add(fig.root);
     return { fig, type, variant, puffed: false, rag: null, phase: variant * 1.7, move: 0, lx: NaN, ly: 0, face: NaN };
+  }
+
+  /**
+   * A shot: the flash at the muzzle, a streak to where the round went, and a puff where it hit a
+   * wall (a hit on a zombie gets the usual hit flecks).
+   */
+  muzzle(x: number, y: number, hitZombie: boolean): void {
+    const fw = this.world;
+    const ox = -fw.level.width / 2;
+    const f = fw.facing;
+    const mx = ox + fw.x + Math.cos(f) * 0.72;
+    const mz = -(fw.y + Math.sin(f) * 0.72);
+    const my = 1.28;
+    this.flash.position.set(mx, my, mz);
+    this.flash.lookAt(ox + x, my, -y);
+    this.flash.rotation.z = Math.random() * Math.PI;
+    const tx = ox + x;
+    const tz = -y;
+    const len = Math.hypot(tx - mx, tz - mz);
+    this.tracer.position.set(mx, my, mz);
+    this.tracer.lookAt(tx, hitZombie ? 1.1 : my, tz);
+    this.tracer.scale.set(1, 1, Math.max(0.1, len));
+    this.flashT = 0.07;
+    this.flash.visible = this.tracer.visible = true;
+    if (!hitZombie) for (let i = 0; i < 4; i++) this.spawnBit(tx, 1.1, tz, '#b8b0a0', 0.5);
   }
 
   /** A hit lands: a few flecks fly (dust, or blood with the setting on). */
@@ -1306,9 +1350,19 @@ export class Foot3D {
     this.raj.rotation.y = Math.atan2(Math.cos(fw.facing), -Math.sin(fw.facing));
     if (!fw.alive) this.raj.rotation.x = Math.max(this.raj.rotation.x - dt * 3, -1.4);
     else this.raj.rotation.x = 0;
-    this.armMeshes.bat.visible = weapon === 'bat';
-    this.armMeshes.machete.visible = weapon === 'machete';
-    this.armMeshes.axe.visible = weapon === 'axe';
+    // Raj holds the pistol up for a moment after each shot; otherwise his melee weapon.
+    const aiming = fw.aimK > 0 && fw.hasPistol;
+    this.armMeshes.bat.visible = !aiming && weapon === 'bat';
+    this.armMeshes.machete.visible = !aiming && weapon === 'machete';
+    this.armMeshes.axe.visible = !aiming && weapon === 'axe';
+    this.pistol.visible = aiming;
+    // The flash is drawn for at least one frame however long the frame is, then fades.
+    if (this.flashT > 0) {
+      const k = Math.max(0.2, this.flashT / 0.07);
+      this.flash.scale.setScalar(0.6 + k * 0.7);
+      this.tracer.scale.x = this.tracer.scale.y = k;
+      this.flashT -= dt;
+    } else if (this.flash.visible) this.flash.visible = this.tracer.visible = false;
     const hurtK = Math.max(0, 1 - fw.hp / (fw.maxHp * 0.4));
     this.rajFig.pose({ phase: this.walkPhase, stride: this.stride, time: this.time, slump: hurtK, lean: fw.dodgeT > 0 ? 0.35 : 0 });
     // Lean into a dodge hop, legs tucked.
@@ -1323,7 +1377,16 @@ export class Foot3D {
     // Raj's own right arm holds the weapon. Idle, it is carried over the shoulder, hand at the waist.
     // Swinging, the arm is raised over the shoulder and swept across with the wrist cocked, the body
     // twisting with it and the free arm pulling back.
-    if (k > 0) {
+    if (aiming) {
+      // Both hands on the gun, arm straight out at the target, kicking up with each shot.
+      const kick = Math.pow(fw.aimK, 6) * 0.35;
+      f.armR.rotation.set(-Math.PI / 2 - kick + 0.05, 0.12, 0);
+      f.foreR.rotation.set(-kick * 0.5, 0, 0);
+      this.grip.rotation.set(Math.PI / 2, 0, 0);
+      f.armL.rotation.set(-1.25 - kick, 0, -0.55);
+      f.foreL.rotation.set(-0.55, 0, 0);
+      f.torso.rotation.y = 0.18;
+    } else if (k > 0) {
       const u = 1 - k;
       this.arm.rotation.set(-0.5 + Math.sin(u * Math.PI) * 0.5, 1.4 - u * 2.8, 0);
       this.swingQ.copy(this.arm.quaternion).multiply(Foot3D.ARM_DOWN);

@@ -593,6 +593,31 @@ export function weaponGeo(id: 'bat' | 'machete' | 'axe'): THREE.BufferGeometry {
   return b.build();
 }
 
+/**
+ * A service pistol, gripped at the origin with the barrel along +z: a dark slide with serrations
+ * and sights over a polymer frame, a trigger guard and a textured grip raked back.
+ */
+export function pistolGeo(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  const was = GeoBuilder.soft;
+  GeoBuilder.soft = true;
+  b.rbox(0.03, 0.034, 0.19, 0, 0.058, 0.07, '#2b2d32', 0.006, 2);
+  for (let i = 0; i < 5; i++) b.box(0.031, 0.022, 0.003, 0, 0.06, -0.015 + i * 0.008, '#1c1d21');
+  b.rbox(0.026, 0.026, 0.16, 0, 0.03, 0.075, '#202226', 0.005, 1);
+  b.box(0.006, 0.008, 0.008, 0, 0.078, 0.155, '#d8d8d0');
+  b.box(0.022, 0.008, 0.01, 0, 0.078, -0.012, '#1c1d21');
+  b.cylinder(0.006, 0.01, 0, 0.058, 0.166, '#0c0c0e', 8);
+  b.add(new THREE.CylinderGeometry(0.006, 0.006, 0.012, 8), '#0c0c0e', 0, 0.058, 0.166, Math.PI / 2, 0, 0);
+  // Grip, raked back, with a darker textured panel; trigger and its guard.
+  b.rbox(0.028, 0.11, 0.045, 0, -0.025, -0.005, '#26282c', 0.008, 2, 0.28, 0, 0);
+  b.rbox(0.03, 0.07, 0.03, 0, -0.03, -0.01, '#18191c', 0.006, 1, 0.28, 0, 0);
+  b.box(0.006, 0.006, 0.05, 0, 0.0, 0.055, '#202226');
+  b.box(0.006, 0.03, 0.006, 0, 0.012, 0.08, '#202226');
+  b.box(0.005, 0.022, 0.005, 0, 0.012, 0.05, '#3a3c40');
+  GeoBuilder.soft = was;
+  return b.build();
+}
+
 /** A red jerrycan: the fuel pickup in Story Mode. */
 export function fuelCanGeo(): THREE.BufferGeometry {
   const b = new GeoBuilder();

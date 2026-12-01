@@ -168,6 +168,9 @@ export interface CampaignSave {
   noisy: boolean;
   /** Camp side quests done, by id. */
   quests: string[];
+  /** Pistol rounds: in the gun, and spare (only once Raj has found it, flag 'pistol'). */
+  mag?: number;
+  ammo?: number;
 }
 
 export function newCampaign(endings: string[] = []): CampaignSave {
@@ -463,6 +466,7 @@ function parseCampaign(x: unknown): CampaignSave {
     parts: Array.isArray(c.parts) ? [...new Set(c.parts.filter((p): p is 'tyre' | 'lights' | 'radiator' => p === 'tyre' || p === 'lights' || p === 'radiator'))] : [],
     noisy: c.noisy === true,
     quests: Array.isArray(c.quests) ? [...new Set(c.quests.filter((e): e is string => typeof e === 'string' && e.length < 16))].slice(0, 12) : [],
+    ...(c.mag !== undefined || c.ammo !== undefined ? { mag: Math.min(8, int(c.mag)), ammo: Math.min(99, int(c.ammo)) } : {}),
   };
 }
 
