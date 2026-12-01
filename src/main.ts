@@ -3692,9 +3692,12 @@ function boot(): void {
     music.update();
     if (cineDone && cine) {
       sfx.setEngine(false, 0);
-      if (cine.draw(Math.min(frameDt, 0.05))) cineCaptions();
+      // draw() is false once the scene is over. (A dev-only line used to sit between this test and its
+      // else, so release builds ended every cut scene on its first frame.)
+      const playing = cine.draw(Math.min(frameDt, 0.05));
       cinePhone(cine.alert);
       if (import.meta.env.DEV) (window as unknown as { __cineT: number }).__cineT = cine.time;
+      if (playing) cineCaptions();
       else endCine();
       return;
     }
