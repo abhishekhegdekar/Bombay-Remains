@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
 
@@ -51,6 +52,18 @@ export interface Look {
   lips?: string;
   /** Colour of a beret, police cap, turban, headcloth or veil, where the style has a default. */
   cap?: string;
+  /** Body shape: a woman's (narrower shoulders, waist, hips, softer jaw) or a man's. Guessed when unset. */
+  sex?: 'f' | 'm';
+}
+
+const FEMININE_HAIR: ReadonlySet<HairStyle> = new Set(['bun', 'ponytail', 'long', 'veil']);
+/** A look's body shape: as set, or read from the clothes, hair and details. */
+export function sexOf(L: Look): 'f' | 'm' {
+  if (L.sex) return L.sex;
+  const ex = L.extras ?? [];
+  if (L.topStyle === 'sari' || L.topStyle === 'habit' || ex.includes('bindi') || ex.includes('lashes') || ex.includes('dupatta')) return 'f';
+  if (ex.includes('moustache') || ex.includes('beard') || ex.includes('stubble')) return 'm';
+  return FEMININE_HAIR.has(L.hairStyle) ? 'f' : 'm';
 }
 
 /**
@@ -89,7 +102,8 @@ function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
     const rz = -s * 0.38 * f.bu + s * 0.34 * f.bk;
     b.box(0.075, 0.019, 0.02, s * (0.065 - 0.006 * f.bk), 0.25 + 0.01 * f.bu - 0.008 * f.bk, 0.137, shadeHex(L.hair, 0.9), 0, 0, rz);
   }
-  const lip = L.lips ?? shadeHex(skin, 0.62);
+  // Women's lips a little rosier than the skin; men's just a darker shade of it.
+  const lip = L.lips ?? (sexOf(L) === 'f' && !L.eyes ? mixHex(shadeHex(skin, 0.66), '#a0404a', 0.35) : shadeHex(skin, 0.62));
   const smileUp = 0.018 * f.sm - 0.014 * f.fr;
   // The inside of the mouth and the teeth show as the lips part.
   b.box(0.066, 0.006 + 0.042 * f.op, 0.008, 0, 0.083 - 0.015 * f.op, 0.134, '#3a1a16');
@@ -145,6 +159,11 @@ export function shadeHex(hex: string, k: number): string {
   c.g = Math.min(1, c.g * k);
   c.b = Math.min(1, c.b * k);
   return `#${c.getHexString()}`;
+}
+
+/** Blends two colours: `k` 0 is all `a`, 1 is all `b`. */
+export function mixHex(a: string, b: string, k: number): string {
+  return `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
 }
 
 /** Where the right shoulder sits in torso space, for weapon arms. */
@@ -207,6 +226,10 @@ export class Figure {
   /** Eyelids, shown for a blink. */
   private lids: THREE.Mesh | null = null;
   private readonly blinkAt = Math.random() * 4;
+  /** Each person's own idle rhythm, so a crowd never sways in step. */
+  private readonly idleRate = 0.75 + Math.random() * 0.5;
+  /** Women's hips roll a little more as they walk; children bounce more. */
+  private sway = 0;
   /** The moving face (full-detail people only): brows, mouth and eyes as morph targets. */
   face: THREE.Mesh | null = null;
   /** Shape weights the face is easing towards: browUp, browKnit, smile, frown, open. */
@@ -230,6 +253,63 @@ export class Figure {
     } finally {
       GeoBuilder.lowDetail = wasLow;
     }
+    if (!low) this.skin(mat);
+  }
+
+  /** The whole body as one skinned mesh (null for low-detail figures, which get baked). */
+  body: THREE.SkinnedMesh | null = null;
+
+  /**
+   * Folds every body part into one skinned mesh whose bones are the joint groups, so a person is
+   * one draw call (and one shadow draw) instead of a dozen, and still bends at every joint. The
+   * face (it has morph targets), the eyelids (shown for a blink) and glowing parts stay separate.
+   */
+  private skin(mat: THREE.Material): void {
+    const parts = this.meshes.filter((m) => m.material === mat && m !== this.face && m !== this.lids && m.parent);
+    if (parts.length < 2) return;
+    this.root.updateMatrixWorld(true);
+    const bones: THREE.Object3D[] = [];
+    const geos: THREE.BufferGeometry[] = [];
+    for (const m of parts) {
+      const bone = m.parent!;
+      let bi = bones.indexOf(bone);
+      if (bi < 0) bi = bones.push(bone) - 1;
+      const g = m.geometry.clone();
+      g.morphAttributes = {};
+      g.applyMatrix4(m.matrixWorld);
+      const n = g.getAttribute('position').count;
+      const idx = new Uint16Array(n * 4);
+      const wt = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) {
+        idx[i * 4] = bi;
+        wt[i * 4] = 1;
+      }
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wt, 4));
+      geos.push(g);
+    }
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!merged) return;
+    const body = new THREE.SkinnedMesh(merged, mat);
+    body.castShadow = true;
+    // The joints move every frame; the bounds come from the rest pose, padded for a swing.
+    merged.computeBoundingSphere();
+    if (merged.boundingSphere) merged.boundingSphere.radius += 0.6;
+    // Bones are the existing joint groups: anything that animates them moves the skin.
+    const skeleton = new THREE.Skeleton(bones as THREE.Bone[]);
+    // The skeleton holds a small bone texture on the GPU: free it with the body, whoever disposes it.
+    merged.addEventListener('dispose', () => skeleton.dispose());
+    this.root.add(body);
+    body.bind(skeleton, new THREE.Matrix4());
+    for (const m of parts) {
+      m.parent!.remove(m);
+      m.geometry.dispose();
+    }
+    const keep = this.meshes.filter((m) => !parts.includes(m));
+    this.meshes.length = 0;
+    this.meshes.push(...keep, body);
+    this.body = body;
   }
 
   /** Sets the face this figure pulls; it eases into it over a few frames unless `now`. */
@@ -263,6 +343,12 @@ export class Figure {
     const L = look;
     const ex = new Set(L.extras ?? []);
     const bw = L.build ?? 1;
+    // A child (small, big head) keeps a child's straight build either way.
+    const child = (L.height ?? 1) < 0.8;
+    const fem = sexOf(L) === 'f' && !child;
+    const masc = !fem && !child;
+    this.sway = fem ? 1 : child ? 0.6 : 0.4;
+    if (fem && !L.eyes && !low) ex.add('lashes');
     const add = (parent: THREE.Object3D, b: GeoBuilder, m: THREE.Material = mat): void => {
       const mesh = new THREE.Mesh(b.build(), m);
       mesh.castShadow = true;
@@ -320,9 +406,18 @@ export class Figure {
       const w = 0.5 * bw;
       const top = L.top;
       const trim = L.top2 ?? shadeHex(top, 0.75);
-      b.rbox(w, 0.66, 0.3, 0, 0.32, 0, top, 0.09, 2);
-      // Shoulders slightly wider than the waist, rounded over the top.
-      b.rbox(w + 0.06, 0.16, 0.31, 0, 0.58, 0, shadeHex(top, 0.96), 0.075, 2);
+      if (fem) {
+        // A woman's line: a narrower waist, the bust, hips wider than the waist, shoulders narrow.
+        b.rbox(w * 0.88, 0.66, 0.28, 0, 0.32, 0, top, 0.09, 2);
+        b.rbox(w * 0.98, 0.2, 0.3, 0, 0.08, 0, top, 0.08, 2);
+        for (const cs of [-1, 1]) b.rbox(0.15, 0.13, 0.08, cs * 0.075 * bw, 0.43, 0.12, shadeHex(top, 1.03), 0.05, 2);
+        b.rbox(w * 0.94, 0.15, 0.29, 0, 0.58, 0, shadeHex(top, 0.96), 0.07, 2);
+      } else {
+        b.rbox(w, 0.66, 0.3, 0, 0.32, 0, top, 0.09, 2);
+        // A man's shoulders: square and wider than the waist, rounded over the top.
+        b.rbox(w + (masc ? 0.1 : 0.04), 0.17, 0.32, 0, 0.58, 0, shadeHex(top, 0.96), 0.075, 2);
+        if (masc) b.rbox(w * 0.9, 0.22, 0.05, 0, 0.44, 0.13, shadeHex(top, 1.02), 0.025, 1);
+      }
       // Belt line.
       if (!sari && !ex.has('labcoat')) b.box(w + 0.02, 0.06, 0.31, 0, 0.03, 0, overalls ? shadeHex(top, 0.7) : '#2a2420');
       switch (L.topStyle) {
@@ -526,14 +621,15 @@ export class Figure {
       if (s > 0 && L.rightArm === false) continue;
       const arm = s < 0 ? this.armL : this.armR;
       const fa = s < 0 ? this.foreL : this.foreR;
-      arm.position.set(s * SHOULDER_X * bw, SHOULDER_Y, 0);
+      arm.position.set(s * SHOULDER_X * bw * (fem ? 0.88 : 1), SHOULDER_Y, 0);
       fa.position.set(0, -0.36, 0.01);
       const fb = new GeoBuilder();
       const b = new GeoBuilder();
       fb.surface = b.surface = Surf.Fabric;
       const sleeve = L.topStyle === 'vest' || L.topStyle === 'tshirt' ? null : sari ? L.top2 ?? L.top : L.top;
       const upper = sleeve ?? (L.topStyle === 'tshirt' ? L.top : L.skin);
-      b.rbox(0.13, 0.36, 0.15, 0, -0.17, 0, upper, 0.06, 2);
+      const thick = fem ? 0.88 : masc ? 1.08 : 1;
+      b.rbox(0.13 * thick, 0.36, 0.15 * thick, 0, -0.17, 0, upper, 0.06, 2);
       if (L.topStyle === 'tshirt') b.box(0.12, 0.12, 0.14, 0, -0.38, 0, L.skin);
       const fore = L.longSleeves && sleeve ? shadeHex(sleeve, 0.95) : L.skin;
       fb.rbox(0.115, 0.3, 0.135, 0, -0.11, 0, L.topStyle === 'tshirt' ? L.skin : fore, 0.05, 2);
@@ -555,7 +651,7 @@ export class Figure {
       }
       // Hand: palm and a thumb.
       fb.surface = L.eyes ? Surf.Rock : Surf.Generic;
-      fb.rbox(0.1, 0.13, 0.12, 0, -0.31, 0.01, L.skin, 0.04, 2);
+      fb.rbox(0.1 * thick, 0.13 * (fem ? 0.92 : 1), 0.12 * thick, 0, -0.31, 0.01, L.skin, 0.04, 2);
       fb.box(0.035, 0.07, 0.04, -s * 0.05, -0.29, 0.06, shadeHex(L.skin, 0.94));
       if (L.eyes) {
         // The infected: bruised, rotting patches on the bare skin, and long grey nails.
@@ -577,10 +673,13 @@ export class Figure {
       // The infected's skin is cracked and blotched; everyone else's just has a little grain.
       b.surface = L.eyes ? Surf.Rock : Surf.Generic;
       const skin = L.skin;
-      b.rbox(0.12, 0.12, 0.12, 0, 0.0, 0, shadeHex(skin, 0.9), 0.05, 2);
-      b.rbox(0.26, 0.3, 0.27, 0, 0.18, 0, skin, 0.085, 3);
-      // Jaw a touch narrower, ears, nose.
-      b.rbox(0.22, 0.08, 0.24, 0, 0.05, 0.01, shadeHex(skin, 0.96), 0.035, 2);
+      const neck = fem ? 0.1 : masc ? 0.14 : 0.12;
+      b.rbox(neck, 0.12, neck, 0, 0.0, 0, shadeHex(skin, 0.9), 0.05, 2);
+      b.rbox(fem ? 0.25 : 0.26, 0.3, 0.27, 0, 0.18, 0, skin, fem ? 0.095 : 0.085, 3);
+      // Jaw: a woman's narrows to a soft chin; a man's is square, with a heavier brow.
+      if (fem) b.rbox(0.19, 0.07, 0.22, 0, 0.055, 0.015, shadeHex(skin, 0.97), 0.035, 2);
+      else b.rbox(masc ? 0.24 : 0.22, 0.09, 0.245, 0, 0.05, 0.01, shadeHex(skin, 0.96), 0.03, 2);
+      if (masc && !L.eyes) b.box(0.22, 0.03, 0.03, 0, 0.245, 0.125, shadeHex(skin, 0.93));
       for (const s of [-1, 1]) {
         b.box(0.04, 0.08, 0.06, s * 0.14, 0.18, -0.01, shadeHex(skin, 0.9));
         if (!low) b.box(0.012, 0.045, 0.03, s * 0.161, 0.18, 0.0, shadeHex(skin, 0.7));
@@ -809,31 +908,88 @@ export class Figure {
     const sw = Math.sin(p.phase) * p.stride;
     const limp = p.limp ?? 0;
     const reach = p.reach ?? 0;
-    this.legL.rotation.x = sw * 0.7 * (1 - limp * 0.6);
-    this.legR.rotation.x = -sw * 0.7;
-    // Hips bob twice per cycle; a limp dips on one side.
-    this.hips.position.y = Math.abs(Math.cos(p.phase)) * 0.05 * p.stride - Math.max(0, -Math.sin(p.phase)) * limp * 0.06;
-    this.hips.rotation.z = limp * Math.sin(p.phase) * 0.06;
+    // Standing still (no stride): weight shifts from foot to foot every few seconds, the head drifts.
+    const idle = Math.max(0, 1 - p.stride * 3) * (1 - reach);
+    const it = p.time * this.idleRate + this.blinkAt;
+    const shift = (Math.sin(it * 0.55) + Math.sin(it * 0.23 + 1.3) * 0.5) * idle;
+    this.legL.rotation.set(sw * 0.7 * (1 - limp * 0.6), 0, 0.02 * shift);
+    this.legR.rotation.set(-sw * 0.7, 0, 0.02 * shift);
+    // Hips bob twice per cycle and roll with each step; a limp dips on one side.
+    this.hips.position.y = Math.abs(Math.cos(p.phase)) * 0.05 * p.stride - Math.max(0, -Math.sin(p.phase)) * limp * 0.06 - Math.abs(shift) * 0.008;
+    this.hips.position.x = shift * 0.025;
+    this.hips.rotation.set(0, -sw * 0.1 * (0.6 + this.sway * 0.4), limp * Math.sin(p.phase) * 0.06 + sw * 0.05 * this.sway - shift * 0.05);
     const breathe = Math.sin(p.time * 2.2) * 0.012;
     this.torso.rotation.x = (p.lean ?? 0) + p.stride * 0.06 + (p.slump ?? 0) * 0.2;
-    this.torso.rotation.y = sw * 0.12;
+    // Shoulders turn against the hips; standing, the torso leans back over the planted foot.
+    this.torso.rotation.y = sw * 0.12 + 0.04 * Math.sin(it * 0.31) * idle;
+    this.torso.rotation.z = -this.hips.rotation.z * 0.7;
     this.torso.scale.y = 1 + breathe;
     // Each arm swings against the leg on its own side (left arm forward as the left leg goes back).
     const armSwing = sw * 0.6 * (1 - reach);
     const reachX = -reach * 1.45;
-    this.armL.rotation.set(reachX - armSwing + Math.sin(p.time * 1.7) * 0.03 * reach, 0, 0.06 + (p.slump ?? 0) * 0.1);
-    this.armR.rotation.set(reachX + armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach, 0, -0.06 - (p.slump ?? 0) * 0.1);
-    this.head.rotation.set(-(p.nod ?? 0) - (p.lean ?? 0) * 0.4, sw * -0.08, p.tilt ?? 0);
-    // Knees fold as each leg swings through; elbows stay a little bent and bend more on the forward swing.
+    const hang = Math.sin(it * 0.9) * 0.025 * idle;
+    this.armL.rotation.set(reachX - armSwing + Math.sin(p.time * 1.7) * 0.03 * reach + hang, 0, 0.06 + (p.slump ?? 0) * 0.1 + p.stride * 0.04);
+    this.armR.rotation.set(reachX + armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach - hang, 0, -0.06 - (p.slump ?? 0) * 0.1 - p.stride * 0.04);
+    // The head stays level over the step (it counters the torso) and, standing, looks about now and then.
+    const look = idle * (Math.sin(it * 0.37) * 0.22 + Math.sin(it * 0.13 + 2) * 0.12);
+    this.head.rotation.set(-(p.nod ?? 0) - (p.lean ?? 0) * 0.4 + Math.sin(it * 0.29) * 0.03 * idle, sw * -0.08 - this.torso.rotation.y * 0.6 + look, (p.tilt ?? 0) - this.torso.rotation.z * 0.8);
+    // Knees fold as each leg swings through; standing, the unweighted knee relaxes.
     const c = Math.cos(p.phase);
-    this.shinL.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, -c)) * (1 - limp * 0.7);
-    this.shinR.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, c));
+    this.shinL.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, -c)) * (1 - limp * 0.7) + Math.max(0, -shift) * 0.12;
+    this.shinR.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, c)) + Math.max(0, shift) * 0.12;
     const bend = (arm: THREE.Group): number => -(0.14 + p.stride * 0.22 + Math.max(0, -arm.rotation.x) * 0.45) * (1 - reach * 0.8);
     this.foreL.rotation.x = bend(this.armL);
     this.foreR.rotation.x = bend(this.armR);
     // Blink every few seconds.
     if (this.lids) this.lids.visible = (p.time + this.blinkAt) % 3.7 < 0.12;
     this.stepFace(p.time);
+  }
+
+  /**
+   * Talking with the hands, layered on top of pose(). Speech comes in beats: every 0.6 to 1.1 s a
+   * new phrase starts and picks which hand (or both) comes up and how far, so no two lines look
+   * alike. The head nods on each beat. `k` scales it (0 none, 1 animated), `seed` varies the person.
+   */
+  gesture(time: number, k: number, seed = 0): void {
+    if (k <= 0) return;
+    const len = 0.85;
+    const beat = Math.floor(time / len + seed);
+    const u = (time / len + seed) % 1;
+    const r = (n: number): number => {
+      const v = Math.sin((beat + seed * 7.13) * 12.9898 + n * 78.233) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    // Rise into the phrase, hold, ease off towards the next.
+    const env = Math.sin(Math.min(1, u * 1.6) * Math.PI * 0.5) * (1 - Math.max(0, u - 0.75) * 1.6);
+    const which = r(1);
+    const both = which > 0.72;
+    const right = both || which > 0.3;
+    const left = both || !right;
+    const up = (0.35 + r(2) * 0.45) * env * k;
+    const open = (r(3) - 0.3) * 0.5 * env * k;
+    const beatNod = Math.max(0, Math.sin(u * Math.PI * 2)) * 0.07 * k;
+    if (right) {
+      this.armR.rotation.x -= up;
+      this.armR.rotation.z -= 0.15 * up + open * 0.4;
+      this.foreR.rotation.x -= 0.6 * up + Math.sin(time * 9 + seed) * 0.08 * up;
+    }
+    if (left) {
+      this.armL.rotation.x -= up * (both ? 0.8 : 1);
+      this.armL.rotation.z += 0.15 * up + open * 0.4;
+      this.foreL.rotation.x -= 0.6 * up + Math.sin(time * 8 + seed + 1) * 0.08 * up;
+    }
+    this.head.rotation.x += beatNod - 0.03 * k;
+    this.head.rotation.z += (r(4) - 0.5) * 0.12 * env * k;
+    this.torso.rotation.y += (right && !left ? -1 : left && !right ? 1 : 0) * 0.06 * env * k;
+  }
+
+  /** A listener's small nods and head tilt while someone else talks. */
+  listen(time: number, k: number, seed = 0): void {
+    if (k <= 0) return;
+    const t = time + seed * 3.1;
+    const nodAt = (t * 0.45) % 1;
+    this.head.rotation.x += (nodAt < 0.12 ? Math.sin((nodAt / 0.12) * Math.PI) * 0.1 : 0) * k;
+    this.head.rotation.z += Math.sin(t * 0.4) * 0.06 * k;
   }
 
   /**
@@ -1119,11 +1275,21 @@ const ZOMBIE_OUTFITS: Array<Omit<Look, 'skin'>> = [
   { hair: '#1e1712', hairStyle: 'messy', top: '#e8ecf0', top2: '#2a3a6a', topStyle: 'school', legs: '#2a3a6a', shoes: '#1c1c1e', extras: ['backpack', 'oneShoe'] },
   { hair: '#2a2420', hairStyle: 'police', top: '#b8a070', top2: '#5a4a30', topStyle: 'uniform', legs: '#b8a070', shoes: '#1c1c1e', extras: ['badge', 'torn'] },
   { hair: '#2a2420', hairStyle: 'helmet', top: '#4a5a7a', topStyle: 'tshirt', legs: '#3a3a3e', shoes: '#5a3e26', extras: ['reflective', 'torn'] },
+  // 8 on: more of the city that was. A woman in a kurta, a fisherman, an office woman, an auto
+  // driver in khaki, an old man in white, a girl in a salwar suit, a woman in a nightie, a cook.
+  { hair: '#1a1410', hairStyle: 'long', top: '#2e7d6b', top2: '#d8a530', topStyle: 'kurta', legs: '#e8e0d0', shoes: '#4a3a2a', extras: ['dupatta', 'torn'], sex: 'f' },
+  { hair: '#8a8478', hairStyle: 'headcloth', cap: '#b03a2e', top: '#e8e4dc', topStyle: 'vest', legs: '#3a6a9a', shoes: '#5a4030', extras: ['oneShoe', 'stubble'], sex: 'm' },
+  { hair: '#1a1410', hairStyle: 'ponytail', top: '#f0eee8', top2: '#2a3450', topStyle: 'office', legs: '#2a3450', shoes: '#1c1c1e', extras: ['torn', 'watch'], sex: 'f' },
+  { hair: '#1a1410', hairStyle: 'short', top: '#b49a62', topStyle: 'shirt', legs: '#b49a62', shoes: '#3a2a1e', extras: ['moustache', 'torn'], sex: 'm' },
+  { hair: '#d0ccc4', hairStyle: 'bald', top: '#f2efe6', topStyle: 'kurta', legs: '#f2efe6', shoes: '#4a3a2a', extras: ['glasses', 'oneShoe'], sex: 'm' },
+  { hair: '#1e1712', hairStyle: 'ponytail', top: '#d84a7a', top2: '#f2c230', topStyle: 'kurta', legs: '#d84a7a', shoes: '#e8e4da', extras: ['dupatta'], sex: 'f' },
+  { hair: '#2a2420', hairStyle: 'bun', top: '#7a8ac0', topStyle: 'sari', legs: '#7a8ac0', shoes: '#6b4a2f', extras: ['torn'], sex: 'f' },
+  { hair: '#1a1410', hairStyle: 'cap', top2: '#f2efe6', top: '#f2efe6', topStyle: 'jacket', legs: '#2c3140', shoes: '#1c1c1e', extras: ['torn', 'stubble'], sex: 'm' },
 ];
 
 /** The infected: body by type, clothes by variant. Brutes wear the heavy outfits. */
 export function zombieLook(kind: ZombieKind, variant: number): Look {
-  const pool = kind === 'brute' ? [2, 6, 7, 3] : kind === 'runner' ? [0, 3, 5, 4, 1] : kind === 'crawler' ? [0, 2, 4, 6] : [0, 1, 2, 3, 4, 5, 6, 7];
+  const pool = kind === 'brute' ? [2, 6, 7, 3, 9, 11, 15] : kind === 'runner' ? [0, 3, 5, 4, 1, 8, 10, 13] : kind === 'crawler' ? [0, 2, 4, 6, 12, 14] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
   const o = ZOMBIE_OUTFITS[pool[variant % pool.length]!]!;
   const skin = ZOMBIE_SKINS[variant % ZOMBIE_SKINS.length]!;
   const extras = [...(o.extras ?? [])];
@@ -1138,8 +1304,9 @@ export function zombieLook(kind: ZombieKind, variant: number): Look {
     extras,
     // Walkers glow acid green, runners yellow, brutes red.
     eyes: kind === 'runner' ? '#ffd23a' : kind === 'brute' ? '#ff4a2a' : kind === 'crawler' ? '#8affd8' : '#c8ff5a',
-    build: kind === 'brute' ? 1.45 : kind === 'runner' ? 0.82 : 1,
-    height: kind === 'brute' ? 1.14 : kind === 'runner' ? 0.96 : 1,
+    // No two of a kind quite the same size.
+    build: (kind === 'brute' ? 1.45 : kind === 'runner' ? 0.82 : 1) * (0.92 + ((variant * 37) % 17) / 100),
+    height: (kind === 'brute' ? 1.14 : kind === 'runner' ? 0.96 : 1) * ((o.sex ?? sexOf({ ...o, skin } as Look)) === 'f' ? 0.94 : 1) * (0.97 + ((variant * 53) % 7) / 100),
     longSleeves: o.topStyle === 'uniform' || o.topStyle === 'jacket',
   };
 }
@@ -1208,6 +1375,33 @@ export function frozenFace(m: THREE.Mesh): THREE.BufferGeometry {
   return g;
 }
 
+/** A plain copy of a skinned body (one bone per vertex) as it is posed right now. */
+function posedBody(body: THREE.SkinnedMesh): THREE.BufferGeometry {
+  const src = body.geometry;
+  const g = src.clone();
+  g.deleteAttribute('skinIndex');
+  g.deleteAttribute('skinWeight');
+  body.skeleton.update();
+  const mats = body.skeleton.bones.map((bone, i) =>
+    new THREE.Matrix4().multiplyMatrices(body.bindMatrixInverse, bone.matrixWorld).multiply(body.skeleton.boneInverses[i]!).multiply(body.bindMatrix),
+  );
+  const nmats = mats.map((m) => new THREE.Matrix3().getNormalMatrix(m));
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const nor = g.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  const idx = src.getAttribute('skinIndex');
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const bi = idx.getX(i);
+    v.fromBufferAttribute(pos, i).applyMatrix4(mats[bi]!);
+    pos.setXYZ(i, v.x, v.y, v.z);
+    if (nor) {
+      v.fromBufferAttribute(nor, i).applyMatrix3(nmats[bi]!).normalize();
+      nor.setXYZ(i, v.x, v.y, v.z);
+    }
+  }
+  return g;
+}
+
 export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: number): void {
   const holder = new THREE.Group();
   holder.position.set(x, 0, z);
@@ -1217,7 +1411,12 @@ export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: n
   f.root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || !m.visible) return;
-    if (m === f.face) {
+    if (m === f.body) {
+      // The skin is stored in its rest pose: bake each part where its joint has it now.
+      const g = posedBody(f.body);
+      b.addBuilt(g, m.matrixWorld);
+      g.dispose();
+    } else if (m === f.face) {
       // Freeze the face as it is now: a plain copy with the shapes applied.
       const g = frozenFace(m);
       b.addBuilt(g, m.matrixWorld);
@@ -1228,3 +1427,4 @@ export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: n
   });
   f.dispose();
 }
+

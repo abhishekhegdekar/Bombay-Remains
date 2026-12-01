@@ -780,15 +780,12 @@ export class StoryStage {
       }
       if (speaking && talking) {
         f.talk = 0.15 + Math.abs(Math.sin(t * 15 + Math.sin(t * 6))) * 0.55;
-        f.head.rotation.x += Math.sin(t * 7) * 0.04;
-        // A hand comes up as they talk; higher when it is tense, open when warm.
-        const g = Math.min(1, this.lineT * 3) * (tense ? 1 : 0.6);
-        f.armR.rotation.x = -0.5 * g - Math.sin(t * 4) * 0.12 * g;
-        f.armR.rotation.z = -0.25 * g;
-        f.foreR.rotation.x = -0.9 * g;
-        if (this.mood === 'warm') f.armL.rotation.x = -0.35 * g;
+        // Hands move in phrases: bigger when it is tense, gentler when sad.
+        const g = Math.min(1, this.lineT * 3) * (tense ? 1 : this.mood === 'sad' ? 0.45 : 0.75);
+        if (!(this.radioUp && a.who === 'raj')) f.gesture(t, g, a.phase);
       } else {
         f.talk = 0;
+        if (sp) f.listen(t, 1, a.phase);
       }
       // Raj holds the radio up by his face, leaning in to hear it.
       if (this.radioUp && a.who === 'raj') {

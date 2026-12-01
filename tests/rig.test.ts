@@ -9,9 +9,10 @@ describe('Characters', () => {
   it('builds every look with jointed limbs', () => {
     for (const [name, look] of Object.entries(LOOKS)) {
       const f = new Figure(look, mat, mat);
-      // Thigh mesh plus the knee joint.
+      // One skinned body; the knee hangs from the hip, and every joint is a bone of the skin.
       expect(f.legL.children, name).toContain(f.shinL);
-      expect(f.legL.children.length, name).toBe(2);
+      expect(f.body, name).not.toBeNull();
+      for (const j of [f.torso, f.head, f.armL, f.foreL, f.legL, f.shinL, f.legR, f.shinR]) expect(f.body!.skeleton.bones, name).toContain(j);
       expect(f.head.children.length, name).toBeGreaterThan(0);
       f.pose({ phase: 1, stride: 1, time: 2, reach: 0.5, limp: 0.5, slump: 0.5 });
       expect(Number.isFinite(f.legL.rotation.x)).toBe(true);
@@ -23,7 +24,8 @@ describe('Characters', () => {
   it('leaves the right arm off when a weapon takes its place', () => {
     const raj = new Figure(LOOKS.raj, mat);
     expect(raj.armR.children.length).toBe(0);
-    expect(raj.armL.children.length).toBe(2);
+    expect(raj.body!.skeleton.bones).not.toContain(raj.armR);
+    expect(raj.body!.skeleton.bones).toContain(raj.armL);
     expect(raj.armL.children).toContain(raj.foreL);
   });
 
@@ -102,5 +104,49 @@ describe('Zombies', () => {
     const b = new GeoBuilder();
     bakeFigure(new Figure(zombieLook('walker', 3), mat), b, 0, 0, 0);
     expect(b.build().getAttribute('position').count).toBeGreaterThan(300);
+  });
+});
+
+describe('One-mesh characters', () => {
+  const mat = new THREE.MeshLambertMaterial();
+  it('draw the body as one skinned mesh, and free it all (bone texture too) on dispose', () => {
+    for (const look of [LOOKS.raj, LOOKS.tanvi, LOOKS.lara, zombieLook('walker', 2)]) {
+      const f = new Figure(look, mat, mat);
+      let meshes = 0;
+      f.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.visible) meshes++; });
+      // Body, face and glowing eyes at most (eyelids only show in a blink).
+      expect(meshes).toBeLessThanOrEqual(3);
+      const geos = new Set<THREE.BufferGeometry>();
+      f.root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) geos.add(m.geometry); });
+      const freed = new Set<THREE.BufferGeometry>();
+      for (const g of geos) g.addEventListener('dispose', () => freed.add(g));
+      let bones = false;
+      const sk = f.body!.skeleton;
+      const d = sk.dispose.bind(sk);
+      sk.dispose = () => { bones = true; d(); };
+      f.dispose();
+      expect(freed.size).toBe(geos.size);
+      expect(bones).toBe(true);
+    }
+  });
+
+  it('bends: a raised arm moves its hand, as the separate parts did', () => {
+    const f = new Figure(LOOKS.raj, mat);
+    const g0 = new GeoBuilder();
+    const a = new Figure(LOOKS.tanvi, mat);
+    bakeFigure(a, g0, 0, 0, 0);
+    const rest = g0.build().getAttribute('position');
+    const g1 = new GeoBuilder();
+    const b = new Figure(LOOKS.tanvi, mat);
+    b.armL.rotation.x = -2.6;
+    bakeFigure(b, g1, 0, 0, 0);
+    const up = g1.build().getAttribute('position');
+    let top0 = -Infinity;
+    let top1 = -Infinity;
+    for (let i = 0; i < rest.count; i++) top0 = Math.max(top0, rest.getY(i));
+    for (let i = 0; i < up.count; i++) top1 = Math.max(top1, up.getY(i));
+    // The hand goes up past the top of the head (her bun and pencil reach about 1.84 m).
+    expect(top1).toBeGreaterThan(top0 + 0.05);
+    f.dispose();
   });
 });

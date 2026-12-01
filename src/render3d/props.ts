@@ -75,6 +75,11 @@ const RIDE: Record<'scooter' | 'bike' | 'sports', RidePose> = {
 function rider(b: GeoBuilder, look: Look, pose: RidePose, x: number, z: number, dir: -1 | 1): void {
   const f = new Figure({ ...look, rightArm: true }, bakeMat, undefined, true);
   f.pose({ phase: 0, stride: 0, time: 0 });
+  // Seated square on the saddle: none of the standing weight shift.
+  f.hips.position.x = 0;
+  f.hips.rotation.set(0, 0, 0);
+  f.torso.rotation.set(0, 0, 0);
+  f.head.rotation.set(0, 0, 0);
   for (const leg of [f.legL, f.legR]) leg.rotation.x = pose.thigh;
   for (const shin of [f.shinL, f.shinR]) shin.rotation.x = pose.knee;
   f.legL.rotation.z = 0.12;
@@ -849,28 +854,35 @@ const SKINS = ['#8a5a3c', '#a06a48', '#6e4630', '#c08a64', '#5a3a26'];
 function passerbyLook(rng: Rng, india: boolean): Look {
   const pick = <T>(a: readonly T[]): T => a[rng.int(0, a.length - 1)]!;
   const woman = rng.chance(0.45);
+  // About one in six is getting on in years: grey hair, a little shorter.
+  const old = rng.chance(0.17);
   const tops: Array<[string, TopStyle]> = india
     ? woman
-      ? [['#c2185b', 'sari'], ['#2e7d6b', 'kurta'], ['#f2c230', 'kurta'], ['#7a4fb3', 'sari'], ['#e8e4d8', 'office']]
-      : [['#f4f0e6', 'shirt'], ['#3f7fd0', 'checked'], ['#e05a47', 'tshirt'], ['#dcd2b8', 'kurta'], ['#2f3e5a', 'office']]
-    : [['#2b2f3a', 'jacket'], ['#7a2f2f', 'jacket'], ['#d9d4c7', 'office'], ['#3f7fd0', 'tshirt'], ['#4a5a3a', 'jacket']];
+      ? [['#c2185b', 'sari'], ['#2e7d6b', 'kurta'], ['#f2c230', 'kurta'], ['#7a4fb3', 'sari'], ['#e8e4d8', 'office'], ['#e07a3a', 'sari'], ['#3a8ac0', 'kurta'], ['#f2efe6', 'shirt'], ['#a03050', 'kurta'], ['#2a6a4a', 'sari']]
+      : [['#f4f0e6', 'shirt'], ['#3f7fd0', 'checked'], ['#e05a47', 'tshirt'], ['#dcd2b8', 'kurta'], ['#2f3e5a', 'office'], ['#b49a62', 'shirt'], ['#6a3a8a', 'tshirt'], ['#f2efe6', 'kurta'], ['#2a6a4a', 'checked'], ['#e8e4d8', 'vest']]
+    : woman
+      ? [['#2b2f3a', 'jacket'], ['#a03050', 'jacket'], ['#d9d4c7', 'office'], ['#3a8ac0', 'tshirt'], ['#e8c040', 'shirt']]
+      : [['#2b2f3a', 'jacket'], ['#7a2f2f', 'jacket'], ['#d9d4c7', 'office'], ['#3f7fd0', 'tshirt'], ['#4a5a3a', 'jacket']];
   const [top, topStyle] = pick(tops);
   return {
+    sex: woman ? 'f' : 'm',
     skin: india ? pick(SKINS) : pick(['#e0b89a', '#c08a64', '#8a5a3c', '#f0cdb0']),
-    hair: pick(['#1e1712', '#2a1d14', '#3a2a1a', '#5a4a3a', '#8a8070']),
-    hairStyle: woman ? pick(['bun', 'ponytail', 'long'] as const) : pick(['short', 'short', 'messy', 'cap', 'bald'] as const),
+    hair: old ? pick(['#c8c4bc', '#a8a49c', '#e0dcd4']) : pick(['#1e1712', '#2a1d14', '#3a2a1a', '#5a4a3a']),
+    hairStyle: woman ? pick(['bun', 'ponytail', 'long', 'bun'] as const) : pick(old ? (['short', 'bald', 'side'] as const) : (['short', 'short', 'messy', 'cap', 'bald', 'side'] as const)),
     top,
     top2: pick(['#f2c230', '#e8e4d8', '#1e1712', '#b03a2e']),
     topStyle,
     legs: pick(['#2b2f3a', '#3b3a45', '#5a4a3a', '#d9d4c7', '#1e2a44']),
     shoes: pick(['#1e1712', '#3a2a1a', '#8a8070']),
-    height: woman ? rng.range(0.9, 0.96) : rng.range(0.96, 1.04),
+    height: (woman ? rng.range(0.9, 0.96) : rng.range(0.96, 1.04)) * (old ? 0.97 : 1),
     build: rng.range(0.9, 1.15),
     extras: [
       ...(rng.chance(0.3) ? [pick(['satchel', 'backpack'] as const)] : []),
       ...(rng.chance(0.2) ? (['glasses'] as const) : []),
       ...(india && woman && rng.chance(0.5) ? (['bindi', 'dupatta'] as const) : []),
       ...(india && !woman && rng.chance(0.4) ? (['moustache'] as const) : []),
+      ...(!woman && rng.chance(old ? 0.5 : 0.15) ? (['beard'] as const) : []),
+      ...(old && rng.chance(0.5) ? (['glasses'] as const) : []),
     ] as Extra[],
     longSleeves: !india,
   };
