@@ -203,6 +203,9 @@ export class Foot3D {
   /** The sea, river or pool on the open-air levels: the moving water shader the drives use. */
   private readonly waterMat = new WaterMaterial();
   private water: THREE.Mesh | null = null;
+  /** The lighthouse's two beams, turning over the sea (only on the headland). */
+  private readonly beam: THREE.Group;
+  private lampAt: [number, number, number] | null = null;
   private waterGeo: THREE.BufferGeometry | null = null;
   private readonly zombieMeshes: Array<ZombieSlot> = [];
   /** At most 6 bodies simulate at once; older ones freeze where they lie. */
@@ -284,6 +287,19 @@ export class Foot3D {
       this.tracer = new THREE.Mesh(t.build(), this.glowMat);
       this.flash.visible = this.tracer.visible = false;
       this.scene.add(this.flash, this.tracer);
+    }
+    {
+      // Two long, faint cones of light back to back, added on top of the scene.
+      const mat = new THREE.MeshBasicMaterial({ color: '#fff2c0', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      this.beam = new THREE.Group();
+      for (const s of [-1, 1]) {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(2.6, 34, 16, 1, true), mat);
+        cone.rotation.z = (s * Math.PI) / 2;
+        cone.position.x = s * 17;
+        this.beam.add(cone);
+      }
+      this.beam.visible = false;
+      this.scene.add(this.beam);
     }
     this.rajFig.foreR.add(this.grip);
     this.scene.add(this.raj);
@@ -375,7 +391,12 @@ export class Foot3D {
     fog.near = day ? day.fogNear : 22;
     fog.far = day ? 70 : 48;
     this.waterGeo = null;
+    this.lampAt = null;
     this.buildFloor(b, g, W, D);
+    // (buildFloor sets lampAt when the level has a lighthouse.)
+    const lamp = this.lampAt as [number, number, number] | null;
+    this.beam.visible = !!lamp;
+    if (lamp) this.beam.position.set(lamp[0], lamp[1], lamp[2]);
     for (const sh of [...fw.shelves, ...fw.decor]) this.buildShelf(b, g, ox + sh.x, -sh.y, sh.hw, sh.hh, sh.kind, sh.x, sh.y);
     // Things people dropped as they ran: bags, cases, bottles and papers, not loose coloured blocks.
     for (let i = 0; i < (layout === 'flat' ? 0 : 12); i++) {
@@ -1298,11 +1319,22 @@ export class Foot3D {
     } else if (kind === 32) {
       // The lighthouse: a tapering white tower with red bands, the gallery and the lamp room.
       b.add(new THREE.CylinderGeometry(hw * 0.7, hw, 11, 14), '#f0ece2', cx, 5.5, cz);
-      for (const y of [2.5, 6.5]) b.add(new THREE.CylinderGeometry(hw * (0.95 - y * 0.023), hw * (0.97 - y * 0.023), 1.2, 14), '#b8322a', cx, y, cz);
+      // Red bands, a hair proud of the tapering tower (at their own height on the taper).
+      const rAt = (y: number): number => hw * (1 - (0.3 * y) / 11) + 0.025;
+      for (const y of [2.5, 6.5]) b.add(new THREE.CylinderGeometry(rAt(y + 0.6), rAt(y - 0.6), 1.2, 14), '#b8322a', cx, y, cz);
       b.add(new THREE.CylinderGeometry(hw * 0.9, hw * 0.9, 0.15, 14), '#2a2a2e', cx, 11.1, cz);
       b.add(new THREE.CylinderGeometry(hw * 0.5, hw * 0.5, 1.2, 10), '#3a4a52', cx, 11.8, cz);
       b.add(new THREE.ConeGeometry(hw * 0.6, 0.8, 10), '#b8322a', cx, 12.8, cz);
       g.add(new THREE.CylinderGeometry(hw * 0.35, hw * 0.35, 0.7, 10), '#fff4c8', cx, 11.8, cz);
+      // Glazing bars round the lamp room, a railing on the gallery, a door and two windows.
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        b.box(0.05, 1.2, 0.05, cx + Math.cos(a) * hw * 0.5, 11.8, cz + Math.sin(a) * hw * 0.5, '#1e2226');
+        b.box(0.04, 0.6, 0.04, cx + Math.cos(a) * hw * 0.88, 11.5, cz + Math.sin(a) * hw * 0.88, '#2a2a2e');
+      }
+      b.add(new THREE.TorusGeometry(hw * 0.88, 0.03, 4, 20), '#2a2a2e', cx, 11.8, cz, Math.PI / 2, 0, 0);
+      for (const y of [4.5, 8.5]) b.box(0.4, 0.6, 0.05, cx, y, cz + hw * (1 - y * 0.027) - 0.02, '#2a3440');
+      this.lampAt = [cx, 11.8, cz];
       b.box(0.9, 1.8, 0.05, cx, 0.9, cz + hw - 0.02, '#3a2a20');
     } else if (kind === 33) {
       // A weathered rock, with a smaller one leaning on it.
@@ -1587,6 +1619,7 @@ export class Foot3D {
     this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : sky);
     (this.scene.fog as THREE.Fog).color.set(sky);
     if (this.water) this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.moon, this.hemi);
+    if (this.beam.visible) this.beam.rotation.y = this.time * 0.6;
 
     // A darker exposure than the street views; put the street's back afterwards.
     const exposure = this.gl.toneMappingExposure;
