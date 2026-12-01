@@ -48,6 +48,8 @@ interface Walker {
   hold?: number;
   /** Stops walking once z has fallen to this (inside the camp, short of the tents). */
   stopZ?: number;
+  /** Height of the floor they walk on (a railway platform), 0 for the ground. */
+  y?: number;
 }
 
 const ROAD_W = 9;
@@ -204,12 +206,12 @@ export class Cinematic {
     this.len = PROLOGUE_LEN;
     this.captions = PROLOGUE_CAPTIONS;
     this.pro = buildPrologueSets(this.scene, this.mat, this.glowMat);
-    const human = (look: Look, x: number, z: number, vx: number, vz: number, delay: number, kind?: ZombieKind): void => {
+    const human = (look: Look, x: number, z: number, vx: number, vz: number, delay: number, kind?: ZombieKind, y = 0): void => {
       const fig = new Figure(look, this.mat, this.glowMat);
-      fig.root.position.set(x, 0, z);
+      fig.root.position.set(x, y, z);
       fig.root.visible = delay <= 0;
       this.scene.add(fig.root);
-      this.walkers.push({ fig, dog: null, kind, x, z, vx, vz, phase: Math.random() * 6, delay });
+      this.walkers.push({ fig, dog: null, kind, x, z, vx, vz, phase: Math.random() * 6, delay, y });
     };
     const docker: Look = {
       skin: '#8a5a3e', hair: '#1a1410', hairStyle: 'cap', top: '#e0702a', top2: '#f2c230', topStyle: 'jacket',
@@ -231,9 +233,10 @@ export class Cinematic {
     this.scene.add(meera.root);
     // 4. Commuters running down the platform towards the camera, the infected behind them.
     const X3 = SET_X[3]!;
-    const commuters = [LOOKS.student, LOOKS.rider, LOOKS.auntie, LOOKS.guard, LOOKS.student, LOOKS.rider, LOOKS.auntie];
-    commuters.forEach((look, i) => human(look, X3 - 3 + (i % 4) * 1.6, -22 - i * 2.2, 0, 3.6 + (i % 3) * 0.4, SHOT_AT[3]!));
-    for (let i = 0; i < 4; i++) human(zombieLook('runner', i), X3 - 2.5 + i * 1.5, -40 - i * 3, 0, 4.4, SHOT_AT[3]!, 'runner');
+    // They run on the platform, whose top is 1 m above the tracks.
+    const commuters = [LOOKS.student, LOOKS.rider, LOOKS.auntie, LOOKS.guard, LOOKS.student, LOOKS.rider, LOOKS.auntie, LOOKS.guard, LOOKS.student, LOOKS.rider, LOOKS.auntie];
+    commuters.forEach((look, i) => human(look, X3 - 3.4 + (i % 5) * 1.5 + Math.sin(i * 2.1) * 0.3, -18 - i * 2.4, Math.sin(i) * 0.15, 3.4 + (i % 3) * 0.45, SHOT_AT[3]!, undefined, 1.0));
+    for (let i = 0; i < 5; i++) human(zombieLook('runner', i), X3 - 2.8 + i * 1.4, -46 - i * 3, 0, 4.2, SHOT_AT[3]!, 'runner', 1.0);
   }
 
   private stepPrologue(t: number): void {
@@ -1109,7 +1112,7 @@ export class Cinematic {
         w.phase += dt * (w.kind === 'runner' ? 9 : 5.5);
       }
       if (w.fig) {
-        w.fig.root.position.set(w.x, 0, w.z);
+        w.fig.root.position.set(w.x, w.y ?? 0, w.z);
         w.fig.root.rotation.y = Math.atan2(w.vx, w.vz);
         if (w.kind) zombiePose(w.fig, w.kind, w.phase, t, { lunge: 0, stagger: 0, windup: 1 });
         else w.fig.pose({ phase: w.phase, stride: halted ? 0 : 1, time: t });
@@ -1191,13 +1194,18 @@ export class Cinematic {
             const x = cx + off;
             const z = cz + d / 2;
             b.box(3.2, 0.2, 1.2, x, y + 0.2, z + 0.6, '#b8ab90');
-            b.box(3.2, 0.9, 0.06, x, y + 0.75, z + 1.18, '#4a4e58');
+            // Railing: a top rail and balusters, so the people behind it show through.
+            b.box(3.2, 0.06, 0.08, x, y + 1.2, z + 1.18, '#4a4e58');
+            b.box(3.2, 0.25, 0.06, x, y + 0.42, z + 1.18, '#9a8e76');
+            for (let q = -1.5; q <= 1.5; q += 0.25) b.box(0.03, 0.75, 0.03, x + q, y + 0.82, z + 1.18, '#4a4e58');
             if ((f * 5 + k * 3) % 4 !== 0) glow.box(2.2, 1.5, 0.05, x, y + 1.4, z + 0.03, (f + k) % 3 ? '#ffe2a8' : '#cfe8ff');
           } else {
             const z = cz + off;
             const x = cx + (face * w) / 2;
             b.box(1.2, 0.2, 3.2, x + face * 0.6, y + 0.2, z, '#b8ab90');
-            b.box(0.06, 0.9, 3.2, x + face * 1.18, y + 0.75, z, '#4a4e58');
+            b.box(0.08, 0.06, 3.2, x + face * 1.18, y + 1.2, z, '#4a4e58');
+            b.box(0.06, 0.25, 3.2, x + face * 1.18, y + 0.42, z, '#9a8e76');
+            for (let q = -1.5; q <= 1.5; q += 0.25) b.box(0.03, 0.75, 0.03, x + face * 1.18, y + 0.82, z + q, '#4a4e58');
             if ((f * 3 + k * 5) % 4 !== 1) glow.box(0.05, 1.5, 2.2, x + face * 0.03, y + 1.4, z, (f + k) % 3 ? '#ffe2a8' : '#cfe8ff');
           }
         }
@@ -1209,9 +1217,13 @@ export class Cinematic {
     this.add(glow, true);
     // Neighbours out on the balconies, some leaning on the railing, phones glowing.
     const looks: Look[] = [LOOKS.auntie, LOOKS.student, LOOKS.guard, LOOKS.rider].map((l) => ({ ...(l as Look), rightArm: true }));
+    // Each stands on a real balcony: the back block's balconies are centred at x = -8.9, -4.7, -0.5,
+    // 3.7 and 7.9 (z -16.4); the wings' at z = -15.9, -11.7 and -7.5 (x -8.4 and 8.4). Floor f's
+    // slab top is at 0.9 + f * 3.1.
+    const fl = (f: number): number => 0.6 + f * 3.1;
     const spots: Array<[number, number, number, number]> = [
-      [-6.3, 3.7, -15.6, 0], [2.1, 6.8, -15.6, 0], [6.3, 0.6, -15.6, 0], [-2.1, 9.9, -15.6, 0],
-      [-9.6, 6.8, -12.1, Math.PI / 2], [-9.6, 3.7, -3.7, Math.PI / 2], [9.6, 9.9, -7.9, -Math.PI / 2], [9.6, 0.6, -12.1, -Math.PI / 2],
+      [-4.7, fl(1), -16.5, 0], [3.7, fl(2), -16.5, 0], [7.9, fl(0), -16.5, 0], [-8.9, fl(3), -16.5, 0],
+      [-8.5, fl(2), -11.7, Math.PI / 2], [-8.5, fl(1), -7.5, Math.PI / 2], [8.5, fl(3), -7.5, -Math.PI / 2], [8.5, fl(0), -11.7, -Math.PI / 2],
     ];
     spots.forEach(([x, y, z, ry], i) => {
       const fig = new Figure(looks[i % looks.length]!, this.mat, this.glowMat);
@@ -1229,7 +1241,8 @@ export class Cinematic {
     fam.forEach((l, i) => {
       const fig = new Figure(l, this.mat, this.glowMat);
       fig.setExpression(i === 2 ? 'afraid' : 'tense');
-      fig.root.position.set(-2.1 + (i - 1) * 0.9, 0.6 + 3 * 3.1 + 0.3, -16.2 + 0.4);
+      // On their own balcony (the one at x = -0.5), at the railing.
+      fig.root.position.set(-0.5 + (i - 1) * 0.85, 0.6 + 3 * 3.1 + 0.3, -16.3 + (i === 2 ? 0.25 : 0));
       this.scene.add(fig.root);
       this.family.push(fig);
     });
@@ -1264,11 +1277,11 @@ export class Cinematic {
 
   /** The stilt parking at night: the SUV starts, its headlights find the infected, and it breaks out through the barrier. */
   private buildEscape(paint: string | undefined): void {
-    this.len = 11;
+    this.len = 12.5;
     this.captions = [
       { from: 0.3, to: 2.6, text: 'Tanvi turns the dead Colonel’s key. The army SUV coughs once…' },
       { from: 2.8, to: 6.0, text: '…then roars. The headlights flood the parking.' },
-      { from: 6.2, to: 10.8, text: 'Raj puts his foot down. The barrier doesn’t stand a chance.' },
+      { from: 7.0, to: 12.3, text: 'Raj puts his foot down. The barrier folds under the armoured bumper.' },
     ];
     const b = new GeoBuilder();
     // Concrete floor, bay lines, pillars, parked cars, the low ceiling and the gate at the end.
@@ -1281,14 +1294,25 @@ export class Cinematic {
     for (const [x, z, col] of [[-7.5, 8, '#c0392b'], [-7.5, -2, '#e8e4d8'], [7.5, -9, '#2c6fb0'], [7.5, 3, '#3d3f44']] as Array<[number, number, string]>) car(b, x, z, col, 1, false, 4.2);
     const rng = new Rng(31);
     for (let i = 0; i < 4; i++) twoWheeler(b, rng, -3.4, -8 + i * 0.8, Math.PI / 2, 0.1);
-    b.box(40, 0.3, 60, 0, 3.4, -10, '#4a4a48');
-    for (const sx of [-1, 1]) b.box(8, 2.4, 0.3, sx * 6, 1.2, -24, '#9a948a');
-    b.box(0.4, 1.1, 0.4, -2.2, 0.55, -24, '#e8e4d8');
+    // The low ceiling with its beams, ending at the exit; side and back walls.
+    b.box(24, 0.3, 44, 0, 3.55, -2, '#4a4a48');
+    for (let z = 18; z > -24; z -= 5) b.box(24, 0.35, 0.4, 0, 3.25, z, '#5a5a58');
+    for (const sx of [-1, 1]) b.box(0.3, 3.4, 44, sx * 11.5, 1.7, -2, '#8a8e96');
+    b.box(24, 3.4, 0.3, 0, 1.7, 20, '#8a8e96');
+    // The exit: walls either side of a 4 m opening, a header over it with a lit EXIT sign, the
+    // guard's cabin and the boom's post.
+    for (const sx of [-1, 1]) b.box(9.5, 3.4, 0.3, sx * 6.75, 1.7, -24, '#9a948a');
+    b.box(4, 0.45, 0.3, 0, 3.17, -24, '#9a948a');
+    for (let k = 0; k < 6; k++) b.box(0.66, 0.2, 0.32, -1.65 + k * 0.66, 2.85, -24, k % 2 ? '#1c1c1e' : '#e8c020');
+    b.box(1.6, 2.3, 1.6, -3.6, 1.15, -22.6, '#c8c0a8');
+    b.box(1.62, 0.7, 1.62, -3.6, 1.6, -22.6, '#5a7a8a');
+    b.box(0.4, 1.1, 0.4, -2.2, 0.55, -24, '#e8c020');
     // The street beyond the gate, lit by a lamp.
     b.box(40, 0.04, 20, 0, -0.02, -36, '#2e2f33');
     this.add(b);
     const glow = new GeoBuilder();
-    for (const z of [8, -2, -12]) glow.box(1.4, 0.06, 0.12, 0, 3.24, z, '#e8f0ff');
+    for (const z of [8, -2, -12]) glow.box(1.4, 0.06, 0.12, 0, 3.06, z, '#e8f0ff');
+    glow.box(0.9, 0.3, 0.05, 0, 3.17, -23.82, '#3ad06a');
     this.add(glow, true);
     // The boom: pivots at its post.
     const boom = new THREE.Group();
@@ -1359,8 +1383,11 @@ export class Cinematic {
         w.fig.root.rotation.z = w.x < 0 ? 1.2 : -1.2;
       }
     }
-    // The barrier: up it goes when the bumper reaches it.
-    if (this.boom && suv.position.z - 2.4 < -24) this.boom.rotation.z = Math.min(1.6, this.boom.rotation.z + 0.12);
+    // The barrier: when the bumper hits it, the arm snaps round on its post and droops, bent.
+    if (this.boom && suv.position.z - 2.6 < -24) {
+      this.boom.rotation.y = Math.max(-1.75, this.boom.rotation.y - 0.35);
+      this.boom.rotation.z = Math.max(-0.35, this.boom.rotation.z - 0.06);
+    }
     this.sirens.forEach((p, i) => (p.intensity = i === 1 && Math.sin(t * 23) > 0.4 ? 1 : 6));
     if (t < 3.2) {
       // Low, at the front bumper, looking up at the windscreen.
@@ -1372,10 +1399,9 @@ export class Cinematic {
       c.position.set(lerp(1.6, 3.5, k), lerp(0.9, 1.6, k), suv.position.z - lerp(6, 9, k));
       c.lookAt(suv.position.x, 1, suv.position.z);
     } else {
-      // Out at the gate, the SUV bursting through toward the street.
-      // Out on the street beside the gate, looking back in at the boom as the SUV comes through.
+      // Out on the street beside the exit, looking back in at the boom as the SUV comes through.
       c.position.set(4.6, 1.3, -31.5);
-      c.lookAt(-0.6, 1.1, Math.min(-18, Math.max(-36, suv.position.z + 3)));
+      c.lookAt(-0.6, 1.1, Math.min(-18, Math.max(-40, suv.position.z + 3)));
     }
   }
 
