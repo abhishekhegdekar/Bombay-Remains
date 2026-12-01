@@ -137,6 +137,7 @@ const EYE_Y = 0.205;
  */
 function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
   const b = new GeoBuilder();
+  b.surface = L.eyes ? Surf.Rock : Surf.None;
   const H = headShape(L);
   const skin = L.skin;
   const iris = L.iris ?? '#3a2416';
@@ -168,7 +169,7 @@ function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
     // Cheeks lift and warm with a smile.
     const kx = s * 0.074;
     const ky = 0.135 + 0.01 * f.sm;
-    b.ellipsoid(0.026, 0.018, 0.008, kx, ky, faceZ(H, kx, 0.135) - 0.013 + 0.006 * f.sm, skin, 8);
+    b.ellipsoid(0.02, 0.015, 0.008, kx, ky, faceZ(H, kx, 0.135) - 0.03 + 0.022 * f.sm, skin, 8);
   }
   return b;
 }
@@ -756,12 +757,14 @@ export class Figure {
       // The whole arm, shoulder to wrist, is one piece in the colour of whatever covers the forearm;
       // the skin blend bends it at the elbow, so there is no seam there. A short sleeve goes over it.
       const covered = L.longSleeves && sleeve;
+      b.surface = covered ? Surf.Fabric : L.eyes ? Surf.Rock : Surf.None;
       b.limb(covered ? ra : ra - 0.006, rf - 0.012, 0.66, 0, -0.3, 0, covered ? sleeve : L.skin, 1, 10, 0, 0, 0, 8);
+      b.surface = Surf.Fabric;
       if (L.topStyle === 'tshirt') b.limb(ra + 0.004, ra - 0.002, 0.22, 0, -0.09, 0, L.top, 1, 10);
       else if (!covered && upper !== L.skin) b.limb(ra, ra - 0.006, 0.35, 0, -0.13, 0, upper, 1, 10);
       if (L.longSleeves && sleeve) fb.ring(rf - 0.008, rf - 0.005, 0.04, 0, -0.24, 0, shadeHex(sleeve, 0.8), 10);
       // Rolled sleeves on a short-sleeved shirt.
-      else if (sleeve && !sari) b.ring(ra - 0.006, ra - 0.004, 0.05, 0, -0.33, 0, shadeHex(sleeve, 0.85), 10);
+      else if (sleeve && !sari) b.ring(ra - 0.001, ra + 0.001, 0.05, 0, -0.285, 0, shadeHex(sleeve, 0.85), 10);
       if (ex.has('watch') && s < 0) fb.ring(rf - 0.009, rf - 0.006, 0.03, 0, -0.22, 0, '#2a2a2e', 10);
       if (wear > 0.45) fb.ellipsoid(0.035, 0.03, 0.015, 0, -0.08, rf - 0.004, dusty(L.skin, 0.4), 6);
       if (wear > 0.7 && s < 0) {
@@ -776,7 +779,7 @@ export class Figure {
         b.ring(ra + 0.008, ra + 0.01, 0.015, 0, -0.14, 0, '#cfeaff', 10);
       }
       // Hand: a rounded palm and a thumb.
-      fb.surface = L.eyes ? Surf.Rock : Surf.Generic;
+      fb.surface = L.eyes ? Surf.Rock : Surf.None;
       fb.ellipsoid(0.044 * thick, 0.064 * (fem ? 0.92 : 1), 0.05 * thick, 0, -0.32, 0.008, L.skin, 10);
       fb.ellipsoid(0.017, 0.034, 0.019, -s * 0.038, -0.3, 0.04, shadeHex(L.skin, 0.95), 8, 0, 0, s * 0.35);
       if (L.eyes) {
@@ -797,8 +800,9 @@ export class Figure {
     this.head.scale.setScalar((L.headScale ?? 1) * 1.08);
     {
       const b = new GeoBuilder();
-      // The infected's skin is cracked and blotched; everyone else's just has a little grain.
-      b.surface = L.eyes ? Surf.Rock : Surf.Generic;
+      // The infected's skin is cracked and blotched; everyone else's is smooth (a ground texture
+      // stretched over a face reads as blotches and stubble).
+      b.surface = L.eyes ? Surf.Rock : Surf.None;
       const skin = L.skin;
       const H = headShape(L);
       const fz = (x: number, y: number): number => faceZ(H, x, y);

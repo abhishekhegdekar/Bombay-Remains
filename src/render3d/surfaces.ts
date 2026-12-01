@@ -16,7 +16,7 @@ import rock from '../assets/tex/rock.webp?url';
  *
  * Loads after the menu shows; until then (and on Low graphics) materials look as they did.
  */
-export const Surf = { Generic: 0, Asphalt: 1, Concrete: 2, Brick: 3, Sand: 4, Grass: 5, Fabric: 6, Rock: 7 } as const;
+export const Surf = { None: -1, Generic: 0, Asphalt: 1, Concrete: 2, Brick: 3, Sand: 4, Grass: 5, Fabric: 6, Rock: 7 } as const;
 export type Surf = (typeof Surf)[keyof typeof Surf];
 
 const URLS = [generic, asphalt, concrete, brick, sand, grass, fabric, rock];
@@ -111,12 +111,14 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
       vSurf = surf;`,
     );
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${GLSL}\nuniform float uSurfStrength;\nvec3 surfW; vec3 surfDet; vec3 surfN0;${objectSpace ? '\nuniform mat3 normalMatrix;' : ''}`)
+    .replace('#include <common>', `#include <common>\n${GLSL}\nuniform float uSurfStrength;\nvec3 surfW; vec3 surfDet; vec3 surfN0; bool surfUse;${objectSpace ? '\nuniform mat3 normalMatrix;' : ''}`)
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
       surfDet = vec3(0.0, 0.0, 0.47);
-      if (uSurfOn > 0.0) {
+      // Surf.None (-1) marks parts that stay smooth, such as faces and hands.
+      surfUse = uSurfOn > 0.0 && (uSurfFixed >= 0.0 || vSurf > -0.5);
+      if (surfUse) {
         int li = int(uSurfFixed >= 0.0 ? uSurfFixed : floor(vSurf + 0.5));
         float layer = float(li);
         float tile = uSurfTile[li];
@@ -145,7 +147,7 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
     .replace(
       '#include <normal_fragment_maps>',
       `#include <normal_fragment_maps>
-      if (uSurfOn > 0.0) normal = normalize(${objectSpace
+      if (surfUse) normal = normalize(${objectSpace
         // Object space: the texture is pinned to the rest pose (so it doesn't swim on a bending
         // limb); its bump is added to the posed normal so the light still follows the joints.
         ? 'normal + normalMatrix * (surfDet - surfN0)'
