@@ -20,6 +20,8 @@ import { buildAuto, type PotholeShape } from './models';
 import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
+import { captureGlass } from './cars';
+import { GlassMaterial, addRoadDirt } from './finish';
 import { FreeRunFx } from './freeRunFx';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Beacon } from './beacon';
@@ -29,7 +31,7 @@ import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } f
 import { crowdClock, crowdDepthMaterial, crowdMaterial, crowdMesh, crowdRide } from './crowd';
 import { Figure, LOOKS, seatFamily } from './rig';
 import { SetPieces } from './setpieces';
-import { buildShowroom, TABLE_H } from './showroom';
+import { buildShowroom, cutLineOfSight, TABLE_H } from './showroom';
 import type { SetPiece } from '../data/beats';
 
 const BLOCK_VARIANTS = 6;
@@ -129,6 +131,12 @@ export class Renderer3D implements GameRenderer {
    * the sun, street lamps and headlights (a matte finish read as plastic).
    */
   private readonly paintMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, specular: '#3c3c40', shininess: 55 });
+  /** Where the garage's roof beams are cut away round the view of the ride. */
+  private trussAim: THREE.Vector3 | null = null;
+  /** See-through windows on the player's car, reflecting the sky and the street lights. */
+  private readonly glassMat = new GlassMaterial();
+  /** Road dirt on the player's paint: builds up through a drive, washed off for the next. */
+  private readonly dirt = addRoadDirt(this.paintMat);
   /** Moving traffic: the prop material, with wheels that turn as it drives (see wheels.ts). */
   private readonly trafficMat = trafficMaterial(this.propMat);
   private readonly waterMat = new WaterMaterial();
@@ -507,6 +515,7 @@ export class Renderer3D implements GameRenderer {
     this.sun.color.set(L.sun);
     this.sun.intensity = L.sunIntensity;
     this.gl.toneMappingExposure = L.exposure;
+    this.glassMat.setSky(L.hemiSky, sky, !!L.night);
     // A low sun at dawn and dusk: from further round and lower, so shadows run long.
     const k = L.sunLow ?? 0;
     this.sunOffset.set(SUN_OFFSET.x - 10 * k, SUN_OFFSET.y - 13 * k, SUN_OFFSET.z - 5 * k);
@@ -550,7 +559,10 @@ export class Renderer3D implements GameRenderer {
       const glow = new THREE.Mesh(geo.glow, this.glowMat);
       const glass = new THREE.Mesh(geo.glass, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false }));
       glass.renderOrder = 3;
-      g.add(main, table, glow, glass);
+      const trussMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+      this.trussAim = cutLineOfSight(trussMat, 3.2);
+      const trusses = new THREE.Mesh(geo.trusses, trussMat);
+      g.add(main, table, glow, glass, trusses);
       this.scene.add(g);
       this.showroom = g;
       // Compile the room's shaders now, before its first frame, so opening the garage never hitches.
@@ -558,6 +570,7 @@ export class Renderer3D implements GameRenderer {
     }
     this.showroom.visible = true;
     this.showroom.position.set(px, 0, -cam);
+    this.trussAim?.set(px, 1.2, -cam);
   }
 
   /** The shared WebGL renderer, for other views such as the on-foot sections. */
@@ -569,11 +582,13 @@ export class Renderer3D implements GameRenderer {
   private buildVehicle(id: VehicleId, paint?: string): THREE.Group {
     let g: THREE.Group;
     // The wheels are built apart from the body so they can roll, steer and ride the suspension.
-    const { result: built, wheels } = captureWheels(() =>
-      id === 'auto' || id === 'eauto'
-        ? id === 'eauto' ? buildAuto({ body: paint ?? VEHICLES.eauto.paint!, roof: '#ecebe4', electric: true }) : buildAuto({ body: paint })
-        : playerVehicleGeo(id, paint),
-    );
+    let glass: THREE.BufferGeometry | null = null;
+    const { result: built, wheels } = captureWheels(() => {
+      if (id === 'auto' || id === 'eauto') return id === 'eauto' ? buildAuto({ body: paint ?? VEHICLES.eauto.paint!, roof: '#ecebe4', electric: true }) : buildAuto({ body: paint });
+      const cap = captureGlass(() => playerVehicleGeo(id, paint));
+      glass = cap.glass;
+      return cap.result;
+    });
     this.wheelRig?.dispose();
     this.wheelRig = new WheelRig(wheels, this.propMat, wheelTravel(id));
     if (built instanceof THREE.Group) {
@@ -585,6 +600,11 @@ export class Renderer3D implements GameRenderer {
       const body = new THREE.Mesh(built, glossy ? this.paintMat : this.propMat);
       body.castShadow = true;
       g.add(body);
+      if (glass) {
+        const pane = new THREE.Mesh(glass, this.glassMat);
+        pane.renderOrder = 3;
+        g.add(pane);
+      }
       if (id === 'rig') this.seatFamily(g);
       const def = VEHICLES[id];
       const tail = new THREE.MeshLambertMaterial({ color: '#7a1410', emissive: '#ff2a1a', emissiveIntensity: 0.7, name: 'tail' });
@@ -1191,7 +1211,12 @@ export class Renderer3D implements GameRenderer {
     if (this.tailMat) this.tailMat.emissiveIntensity = world.throttle < 0 && world.alive ? 3 : 0.7;
     const dress = this.dressing;
     if (dress) {
-      dress.setDamage(mode === 'game' ? damageStage(def, world.dents) : 0);
+      const stage = mode === 'game' ? damageStage(def, world.dents) : 0;
+      dress.setDamage(stage);
+      // Nearly done for: a rear tyre goes flat.
+      this.wheelRig?.setFlat(stage === 3);
+      // Mud builds up over a drive (about full after 3 km); the garage shows the ride washed.
+      this.dirt.set(mode === 'game' ? world.dist / 3000 : 0);
       dress.indicate(live && Math.abs(steer) > 0.04 ? Math.sign(steer) : 0, this.time, this.night);
       if (dress.id === 'rig') {
         dress.setArmour(this.armourLevel);

@@ -16,17 +16,24 @@ import { flames } from './outbreak';
 import { HaloLayer } from './atmosphere';
 import { addGrime } from './grime';
 import { followShadow } from './shadows';
-import { addSurfaces } from './surfaces';
+import { addSurfaces, Surf } from './surfaces';
 import { car, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
 import { Rng } from '../core/rng';
 import { Companion } from '../systems/companion';
-import { Dog, Figure, LOOKS, bakeFigure, wornLook, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { Dog, Figure, LOOKS, bakeFigure, wornLook, shadeHex, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 const POPUPS = 6;
+
+/** Light for the places explored by day: sky and fog, the sun, the sky light, and the exposure. */
+const DAY_LIGHT: Record<'dawn' | 'day' | 'dusk', { sky: string; hemi: string; ground: string; hemiI: number; sun: string; sunI: number; fogNear: number; exposure: number }> = {
+  dawn: { sky: '#d8c0ae', hemi: '#ffe2c8', ground: '#5a4a3a', hemiI: 1.5, sun: '#ffc890', sunI: 1.9, fogNear: 20, exposure: 1.05 },
+  day: { sky: '#b4cadc', hemi: '#eaf2ff', ground: '#6a5e48', hemiI: 1.7, sun: '#fff4e0', sunI: 2.4, fogNear: 26, exposure: 1.1 },
+  dusk: { sky: '#c99a80', hemi: '#ffd0b0', ground: '#4a3a34', hemiI: 1.3, sun: '#ffa070', sunI: 1.8, fogNear: 20, exposure: 1.0 },
+};
 const SHELF_GOODS = ['#d8432f', '#f2c230', '#2e6fb7', '#3f9e5a', '#f07a1a', '#8b3fa8', '#e8e4da', '#c8281f', '#4fb0c6'];
 const LOOT_COLOUR: Record<LootKind, string> = {
   scrap: '#9aa2aa', fuel: '#c8281f', med: '#f4f2ee', inhaler: '#2e6fb7', keys: '#ffc21a', tools: '#e0602a', part: '#3fd07a', jack: '#ffc21a',
-  phone: '#4fb0c6', torch: '#f2c230',
+  phone: '#4fb0c6', torch: '#f2c230', clue: '#e8dcc0',
 };
 
 /** Muted colours for luggage and bags people dropped. */
@@ -205,7 +212,8 @@ export class Foot3D {
   constructor(private readonly gl: THREE.WebGLRenderer, private readonly world: FootWorld, host: HTMLElement) {
     this.scene.background = new THREE.Color('#0f1116');
     this.scene.fog = new THREE.Fog('#0f1116', 22, 48);
-    this.scene.add(new THREE.HemisphereLight('#8fa0c8', '#2a2622', 0.9));
+    this.hemi = new THREE.HemisphereLight('#8fa0c8', '#2a2622', 0.9);
+    this.scene.add(this.hemi);
     const moon = new THREE.DirectionalLight('#a9bcff', 0.9);
     moon.position.set(-8, 20, 6);
     moon.castShadow = true;
@@ -291,6 +299,7 @@ export class Foot3D {
   private readonly moon: THREE.DirectionalLight;
   private readonly genLamp: THREE.Mesh;
   private readonly flood: THREE.SpotLight;
+  private readonly hemi: THREE.HemisphereLight;
 
   resize(w: number, h: number): void {
     this.w = w;
@@ -315,6 +324,16 @@ export class Foot3D {
     this.dog.reset(this.dogWorld, fw, fw.facing);
     const layout = fw.level.layout;
     const indoor = layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
+    // Daylight for the places to explore; the night levels keep the moon and Raj's torch.
+    const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
+    this.hemi.color.set(day ? day.hemi : '#8fa0c8');
+    this.hemi.groundColor.set(day ? day.ground : '#2a2622');
+    this.hemi.intensity = day ? day.hemiI : 0.9;
+    this.moon.color.set(day ? day.sun : '#a9bcff');
+    this.moon.intensity = day ? day.sunI : 0.9;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = day ? day.fogNear : 22;
+    fog.far = day ? 70 : 48;
     this.buildFloor(b, g, W, D);
     for (const sh of [...fw.shelves, ...fw.decor]) this.buildShelf(b, g, ox + sh.x, -sh.y, sh.hw, sh.hh, sh.kind, sh.x, sh.y);
     // Things people dropped as they ran: bags, cases, bottles and papers, not loose coloured blocks.
@@ -380,6 +399,9 @@ export class Foot3D {
       : layout === 'pump' ? [[-6, 11, '#f4f8ff', 16], [6, 11, '#f4f8ff', 16], [-5, 21, '#ffd9a0', 10], [6, 25, '#ffd9a0', 6]]
       // The camp: a light over each drum fire, and the string bulbs over the mess.
       : layout === 'camp' ? [...CAMP_FIRES(W, D).map(([x, y]) => [x - W / 2, y, '#ff9a40', 18] as [number, number, string, number]), [0, 4, '#ffd9a0', 14], [0, CAMP_BACK_TENT_Y(D) - 3, '#ffcf8a', 14]]
+      // The temple's lamp before the shrine; daylight does the rest out there.
+      : layout === 'temple' ? [[0, D - 9.5, '#ffb050', 8]]
+      : layout === 'falls' || layout === 'shore' ? []
       : [[-W / 2 + 4, 14, '#ff9a40', 22], [W / 2 - 5, 24, '#ff9a40', 22], [0, 4, '#ffd9a0', 16], [-3, 28, '#ff9a40', 18]];
     // Red and blue from the police cars below, through the flat's windows.
     if (layout === 'flat') lights.push([W / 2 + 0.3, 4, '#ff3a2a', 0], [W / 2 + 0.3, 11, '#3a6aff', 0]);
@@ -499,6 +521,10 @@ export class Foot3D {
   /** Floor, outer walls and the way out, for each kind of place. */
   private buildFloor(b: GeoBuilder, g: GeoBuilder, W: number, D: number): void {
     const layout = this.world.level.layout;
+    if (layout === 'temple' || layout === 'falls' || layout === 'shore') {
+      this.buildOpenGround(b, g, W, D);
+      return;
+    }
     if (layout === 'mall') {
       for (let x = 0; x < W; x += 2) for (let y = 0; y < D; y += 2) {
         b.box(2, 0.05, 2, -W / 2 + x + 1, -0.025, -(y + 1), (x + y) % 4 === 0 ? '#8f897c' : '#7f796d');
@@ -736,6 +762,88 @@ export class Foot3D {
       if (this.world.blocked(x + W / 2, y, 0.5)) continue;
       b.cylinder(0.4, 0.9, x, 0.45, -y, '#3d4a3a', 10);
       flames(g, x, 0.9, -y, 1.1);
+    }
+  }
+
+  /**
+   * Ground for the places explored by day. The temple: worn stone flags, steps up from the road and
+   * a drop into the valley mist on the left. The falls: grass and gravel, a cliff at the back with
+   * the water coming down. The shore: sand (or a mud bank on a river, rock on the headland) running
+   * into the water.
+   */
+  private buildOpenGround(b: GeoBuilder, g: GeoBuilder, W: number, D: number): void {
+    const L = this.world.level;
+    const layout = L.layout;
+    const shore = L.shore ?? 'sea';
+    const ground = layout === 'temple' ? ['#8a8274', '#827a6c', '#8e8678'] : layout === 'falls' ? ['#5f7044', '#667a4a', '#586a40']
+      : shore === 'river' ? ['#7a6a50', '#746448', '#806e54'] : shore === 'lighthouse' ? ['#6e6a62', '#66625a', '#74706a'] : ['#d8c49a', '#d2bd92', '#dccaa2'];
+    const surf = layout === 'temple' ? Surf.Concrete : layout === 'falls' || shore === 'lighthouse' ? Surf.Grass : Surf.Sand;
+    b.surface = surf;
+    if (layout === 'temple') {
+      // Worn flagstones with dark joints between them, each a slightly different stone.
+      b.box(W, 0.04, D, 0, -0.03, -D / 2, '#5a554c');
+      for (let x = 0; x < W; x += 1.5) for (let y = 0; y < D; y += 1.5) {
+        const h = hash2(x, y);
+        b.box(1.44, 0.05, 1.44, -W / 2 + x + 0.75, -0.02 + h * 0.008, -(y + 0.75), ground[Math.floor(h * 3)]!);
+      }
+    } else {
+      const sheet = noiseGround(W, D, ground, layout === 'falls' ? '#7a7a5c' : shore === 'lighthouse' ? '#6e6a5a' : null);
+      b.addBuilt(sheet, new THREE.Matrix4().makeTranslation(0, 0, -D / 2));
+      sheet.dispose();
+    }
+    // The world beyond the edges: hills, fields or beach, so the view never ends in black.
+    b.surface = layout === 'shore' && shore === 'sea' ? Surf.Sand : Surf.Grass;
+    b.box(W + 80, 0.02, D + 80, 0, -0.07, -D / 2, layout === 'shore' && shore === 'sea' ? '#cdb88c' : layout === 'temple' ? '#56603e' : '#4e5e38');
+    b.surface = Surf.Asphalt;
+    // The road at the front, where the SUV waits.
+    b.box(W + 80, 0.03, 6, 0, -0.01, 2.6, '#34353a');
+    for (let x = -W / 2 - 36; x < W / 2 + 36; x += 6) b.box(3, 0.01, 0.15, x, 0.012, 2.6, '#e8e4d8');
+    b.surface = 0;
+    this.parkedRig(b, -W / 2 + 5, 2.6);
+    if (layout === 'temple') {
+      // Steps up from the road, the courtyard wall, and the drop on the left with railings.
+      for (let i = 0; i < 4; i++) b.box(8, 0.15, 0.5, 0, 0.075 + i * 0.0, -1.2 - i * 0.5, i % 2 ? '#9a9284' : '#a29a8c');
+      for (const sx of [-1, 1]) b.box(0.5, 1.1, D - 4, sx * (W / 2 + 0.25), 0.55, -D / 2 - 2, '#b8ad98');
+      b.box(W + 1, 1.1, 0.5, 0, 0.55, -D - 0.25, '#b8ad98');
+      for (let y = 4; y < D; y += 2.2) b.box(0.1, 0.9, 0.1, -W / 2 - 0.25, 1.55, -y, '#c8c0b0');
+      // Marigold garlands strung between the bell posts, saffron flags on the wall.
+      for (const y of [11, 16, 21]) b.box(5.2, 0.06, 0.06, 0, 2.15, -y, '#f0a020');
+      for (let x = -W / 2 + 2; x < W / 2; x += 3) b.box(0.5, 0.35, 0.02, x, 1.4, -D + 0.02, '#e86a1a', 0, 0, 0.1);
+      // Mist in the valley below the railings.
+      b.box(30, 0.02, D + 40, -W / 2 - 16, -2, -D / 2, '#c8ccd0');
+      return;
+    }
+    if (layout === 'falls') {
+      // The cliff at the back, dark wet rock, with the falls coming down it into the pool.
+      b.box(W + 30, 14, 3, 0, 7, -D - 1.5, '#4a4c48');
+      for (let x = -W / 2 - 14; x < W / 2 + 14; x += 3.4) b.box(3.2, 6 + ((Math.abs(x) * 7) % 5), 2.4, x, 14 + ((Math.abs(x) * 3) % 3), -D - 1.2, x % 2 ? '#56584f' : '#4e5048');
+      for (const [x, w] of [[-1.6, 1.4], [0.4, 2.2], [2.6, 1.0]] as Array<[number, number]>) {
+        g.box(w, 13, 0.3, x, 7.5, -D + 0.1, '#e8f2f8');
+        b.box(w + 0.4, 13, 0.2, x, 7.5, -D - 0.05, '#9ab8c8');
+      }
+      // Spray where it lands, and the pool.
+      for (let i = 0; i < 9; i++) g.box(1.2, 0.5 + (i % 3) * 0.3, 0.8, -4 + i, 0.5, -D + 1.4 + (i % 2) * 0.6, '#f4f8fa');
+      b.box(14, 0.04, 5.2, 0, 0.02, -D + 3, '#4a7a8a');
+      g.box(13.4, 0.02, 0.2, 0, 0.05, -D + 5.5, '#dfeef4');
+      // A railing along the right, where the valley drops away.
+      for (let y = 2; y < D - 4; y += 2) b.box(0.1, 0.9, 0.1, W / 2 + 0.2, 0.45, -y, '#c8c0b0');
+      b.box(0.08, 0.08, D - 4, W / 2 + 0.2, 0.9, -(D - 4) / 2 - 2, '#d8d0c0');
+      return;
+    }
+    // The shore: water to the horizon at the back.
+    const water = shore === 'river' ? '#5a6a58' : '#3f7a8c';
+    b.box(W + 80, 0.03, 50, 0, -0.03, -D - 22, water);
+    b.box(W, 0.04, 4.8, 0, -0.01, -D + 2.4, shore === 'river' ? '#62725e' : '#4a8a9a');
+    // Foam where the waves come in.
+    for (let x = -W / 2; x < W / 2; x += 2.4) g.box(1.8, 0.02, 0.18, x + 1, 0.03, -D + 5 - ((x * 3) % 2) * 0.3, '#eef6f6');
+    if (shore === 'river') {
+      // A ghat: broad stone steps down to the water, and the far bank.
+      for (let i = 0; i < 4; i++) b.box(10, 0.2, 0.7, W / 2 - 7, 0.1 - i * 0.05, -D + 6.5 - i * 0.7, i % 2 ? '#9a9284' : '#a8a092');
+      b.box(W + 80, 1.2, 10, 0, 0.3, -D - 30, '#5a6a3e');
+    }
+    if (shore === 'lighthouse') {
+      // Waves on the rocks round the headland.
+      for (let i = 0; i < 10; i++) b.box(1.4, 0.7, 1.2, -W / 2 + 2 + i * 2.6, 0.2, -D + 4.4 - (i % 3) * 0.6, '#5a5852', 0, i, 0);
     }
   }
 
@@ -1028,6 +1136,90 @@ export class Foot3D {
       // Oil drum with a fire in it.
       b.cylinder(0.4, 0.9, cx, 0.45, cz, '#3d4a3a', 10);
       flames(g, cx, 0.9, cz, 1.1);
+    } else if (kind === 25) {
+      // A fishing boat drawn up on the sand: a painted hull, the outrigger and an oar.
+      const cols = ['#2e6fb7', '#c8281f', '#3f9e5a', '#f2c230'];
+      const c = cols[seed % cols.length]!;
+      b.rbox(hw * 1.8, 0.6, hh * 2, cx, 0.3, cz, c, 0.25, 2);
+      b.rbox(hw * 1.5, 0.12, hh * 1.9, cx, 0.62, cz, shadeHex(c, 0.6), 0.05, 1);
+      b.box(hw * 1.2, 0.04, hh * 1.6, cx, 0.5, cz, '#6a4a2e');
+      b.box(0.08, 0.08, hh * 1.4, cx + hw + 0.6, 0.15, cz, '#7a5a3a');
+      for (const dz of [-0.6, 0.6]) b.box(0.6, 0.05, 0.05, cx + hw + 0.3, 0.3, cz + dz, '#7a5a3a');
+      b.box(0.06, 0.06, 2.0, cx - hw * 0.4, 0.68, cz + 0.2, '#b08a5a', 0.1, 0.2, 0);
+    } else if (kind === 26) {
+      // A hut with a palm-thatch roof (the keeper's cottage on the headland is whitewashed, with a tiled roof).
+      const lh = this.world.level.shore === 'lighthouse';
+      const wall = lh ? '#e8e2d4' : '#a88a62';
+      b.box(hw * 2, 2.0, hh * 2, cx, 1.0, cz, wall);
+      b.add(new THREE.ConeGeometry(Math.max(hw, hh) * 1.55, 1.4, 4), lh ? '#a84a32' : '#8a7a4a', cx, 2.7, cz, 0, Math.PI / 4, 0);
+      b.box(0.8, 1.4, 0.05, cx + 0.3, 0.7, cz + hh + 0.02, '#4a3a2a');
+      b.box(0.6, 0.5, 0.05, cx - hw * 0.5, 1.3, cz + hh + 0.02, '#2a2e34');
+    } else if (kind === 27) {
+      // Nets drying over a bamboo rack.
+      for (const s2 of [-1, 1]) b.box(0.08, 1.3, 0.08, cx + s2 * hw, 0.65, cz, '#b0905a');
+      b.box(hw * 2 + 0.1, 0.06, 0.06, cx, 1.3, cz, '#b0905a');
+      b.box(hw * 2, 0.9, 0.04, cx, 0.86, cz, '#7a8a6a');
+      for (let i = 0; i < 4; i++) b.box(0.12, 0.12, 0.12, cx - hw + 0.4 + i * (hw * 2 - 0.8) / 3, 0.45, cz + 0.04, '#e0602a');
+    } else if (kind === 28) {
+      // A palm on the coast, a tree up in the hills.
+      const coast = this.world.level.layout === 'shore' && this.world.level.shore !== 'river';
+      if (coast) {
+        for (let i = 0; i < 6; i++) b.add(new THREE.CylinderGeometry(0.13, 0.16, 1.0, 6), '#8a7458', cx + i * 0.06, 0.5 + i * 0.95, cz, 0, 0, -0.06);
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * Math.PI * 2;
+          b.box(0.35, 0.04, 2.0, cx + 0.36 + Math.cos(a) * 0.9, 5.7, cz + Math.sin(a) * 0.9, i % 2 ? '#4a7a32' : '#3e6a2a', -0.4 * Math.cos(a), -a + Math.PI / 2, 0.35);
+        }
+      } else {
+        b.add(new THREE.CylinderGeometry(0.16, 0.24, 2.4, 7), '#5a4632', cx, 1.2, cz);
+        b.blob(1.3, cx, 3.2, cz, '#3e6a32', 0.8);
+        b.blob(0.9, cx + 0.6, 2.9, cz + 0.3, '#4a7a3a', 0.8);
+      }
+    } else if (kind === 29) {
+      // The shrine: a plinth, the sanctum with its doorway and lamp, and the tiered spire.
+      b.box(hw * 2 + 0.6, 0.6, hh * 2 + 0.6, cx, 0.3, cz, '#a89e8c');
+      b.box(hw * 2, 3.0, hh * 2, cx, 2.1, cz, '#d8ccb4');
+      b.box(1.2, 1.8, 0.1, cx, 1.5, cz + hh + 0.02, '#3a2a20');
+      for (let i = 0; i < 4; i++) b.box(hw * (1.8 - i * 0.38), 0.7, hh * (1.8 - i * 0.38), cx, 3.95 + i * 0.7, cz, i % 2 ? '#e0d4bc' : '#d0c4aa');
+      b.add(new THREE.ConeGeometry(0.4, 1.0, 8), '#d8a530', cx, 7.1, cz);
+      b.box(0.05, 1.6, 0.05, cx + 0.3, 7.6, cz, '#7a6a5a');
+      b.box(0.6, 0.35, 0.02, cx + 0.62, 8.2, cz, '#e86a1a');
+      g.box(0.18, 0.18, 0.05, cx, 0.95, cz + hh + 0.08, '#ffb050');
+    } else if (kind === 30) {
+      // The banyan: a broad trunk, hanging roots and a wide canopy, with a stone platform round it.
+      b.add(new THREE.CylinderGeometry(hw * 1.2, hw * 1.2, 0.5, 12), '#a89e8c', cx, 0.25, cz);
+      b.add(new THREE.CylinderGeometry(0.45, 0.7, 3.6, 9), '#5a4a38', cx, 2.3, cz);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        b.box(0.05, 2.6, 0.05, cx + Math.cos(a) * 2.2, 2.6, cz + Math.sin(a) * 2.2, '#6a5a44');
+      }
+      for (const [dx, dz, r2] of [[0, 0, 3.0], [1.8, 0.8, 2.0], [-1.6, -0.6, 2.2], [0.4, -1.8, 1.8]] as Array<[number, number, number]>) b.blob(r2, cx + dx, 4.8, cz + dz, '#3a6430', 0.55);
+    } else if (kind === 31) {
+      // A state transport bus, red and cream, stalled with its doors open.
+      b.rbox(hw * 2, 2.4, hh * 2, cx, 1.55, cz, '#b8322a', 0.12, 1);
+      b.box(hw * 2 + 0.02, 0.5, hh * 2 - 0.4, cx, 2.05, cz, '#e8dcc0');
+      for (let z = -hh + 0.8; z < hh - 0.6; z += 1.1) for (const s2 of [-1, 1]) b.box(0.03, 0.6, 0.9, cx + s2 * (hw + 0.01), 2.05, cz + z, '#2a3440');
+      b.box(hw * 1.8, 0.9, 0.04, cx, 2.0, cz + hh + 0.01, '#2a3440');
+      for (const z of [cz + hh - 1.1, cz - hh + 1.3]) for (const s2 of [-1, 1]) b.cylinder(0.45, 0.3, cx + s2 * hw, 0.45, z, '#18181b', 10);
+      b.box(0.04, 1.6, 0.8, cx - hw - 0.02, 1.0, cz + hh - 2.0, '#1e2228');
+    } else if (kind === 32) {
+      // The lighthouse: a tapering white tower with red bands, the gallery and the lamp room.
+      b.add(new THREE.CylinderGeometry(hw * 0.7, hw, 11, 14), '#f0ece2', cx, 5.5, cz);
+      for (const y of [2.5, 6.5]) b.add(new THREE.CylinderGeometry(hw * (0.95 - y * 0.023), hw * (0.97 - y * 0.023), 1.2, 14), '#b8322a', cx, y, cz);
+      b.add(new THREE.CylinderGeometry(hw * 0.9, hw * 0.9, 0.15, 14), '#2a2a2e', cx, 11.1, cz);
+      b.add(new THREE.CylinderGeometry(hw * 0.5, hw * 0.5, 1.2, 10), '#3a4a52', cx, 11.8, cz);
+      b.add(new THREE.ConeGeometry(hw * 0.6, 0.8, 10), '#b8322a', cx, 12.8, cz);
+      g.add(new THREE.CylinderGeometry(hw * 0.35, hw * 0.35, 0.7, 10), '#fff4c8', cx, 11.8, cz);
+      b.box(0.9, 1.8, 0.05, cx, 0.9, cz + hw - 0.02, '#3a2a20');
+    } else if (kind === 33) {
+      // A weathered rock.
+      b.blob(Math.max(hw, hh) * 1.05, cx, Math.min(hw, hh) * 0.6, cz, seed % 2 ? '#6a6660' : '#5e5a54', 0.7);
+    } else if (kind === 35) {
+      // Water: drawn with the ground.
+    } else if (kind === 36) {
+      // A bell post: a stone pillar with a brass bell hung under a little cap.
+      b.box(0.3, 2.2, 0.3, cx, 1.1, cz, '#b8ad98');
+      b.box(0.5, 0.12, 0.5, cx, 2.26, cz, '#a89e8c');
+      b.add(new THREE.CylinderGeometry(0.08, 0.2, 0.3, 10), '#c8a040', cx, 1.95, cz + 0.3);
     } else if (kind === 11) {
       // Generator: yellow casing, control panel and exhaust.
       b.box(hw * 2, 1.3, hh * 2, cx, 0.65, cz, '#d9a520');
@@ -1121,7 +1313,7 @@ export class Foot3D {
     const fz = -Math.sin(fw.facing);
     this.torch.position.set(px + fx * 0.3, 1.5, pz + fz * 0.3);
     this.torch.target.position.set(px + fx * 8, 0, pz + fz * 8);
-    const hasTorch = fw.level.layout !== 'flat' || fw.crates.some((c) => c.kind === 'torch' && !c.active);
+    const hasTorch = !fw.level.time && (fw.level.layout !== 'flat' || fw.crates.some((c) => c.kind === 'torch' && !c.active));
     this.torch.intensity = hasTorch ? 60 : 0;
     for (let i = 0; i < this.tubes.length; i++) {
       const l = this.tubes[i]!;
@@ -1242,13 +1434,14 @@ export class Foot3D {
     }
     c.lookAt(px * 0.85, 0, lookZ);
     followShadow(this.moon, this.moonAim.set(px, 0, pz), MOON_OFFSET);
-    const sky = fw.level.layout === 'pump' || gates || fw.level.layout === 'camp' ? '#151b29' : '#0f1116';
+    const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
+    const sky = day ? day.sky : fw.level.layout === 'pump' || gates || fw.level.layout === 'camp' ? '#151b29' : '#0f1116';
     this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : sky);
     (this.scene.fog as THREE.Fog).color.set(sky);
 
     // A darker exposure than the street views; put the street's back afterwards.
     const exposure = this.gl.toneMappingExposure;
-    this.gl.toneMappingExposure = 1.0;
+    this.gl.toneMappingExposure = day ? day.exposure : 1.0;
     if (this.warmNext) {
       this.warmNext = false;
       warmScene(this.gl, this.scene, c);
@@ -1415,4 +1608,59 @@ export function dyingTube(t: number): number {
   // About 0.9 s of stutter: dips to 40% in short steps.
   const step = Math.floor(t * 14);
   return ((step * 2654435761) >>> 0) % 3 === 0 ? 0.4 : 1;
+}
+
+/** A cheap repeatable hash of a grid spot, 0..1. */
+function hash2(x: number, y: number): number {
+  const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/** Smooth value noise, 0..1. */
+function noise2(x: number, y: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy);
+  const b = hash2(ix + 1, iy);
+  const c = hash2(ix, iy + 1);
+  const d = hash2(ix + 1, iy + 1);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+
+/**
+ * Open ground as one gently coloured sheet instead of tiles: the palette blends in soft patches,
+ * with an optional `worn` colour for trodden or rocky ground. Centred on the origin, `w` by `d`.
+ */
+export function noiseGround(w: number, d: number, palette: string[], worn: string | null): THREE.BufferGeometry {
+  const nx = Math.max(2, Math.round(w / 1.2));
+  const nz = Math.max(2, Math.round(d / 1.2));
+  const g = new THREE.PlaneGeometry(w, d, nx, nz);
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, -0.02, 0);
+  const pos = g.getAttribute('position');
+  const cols = palette.map((c) => new THREE.Color(c));
+  const wc = worn ? new THREE.Color(worn) : null;
+  const out = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const n = noise2(x * 0.18, z * 0.18) * 0.7 + noise2(x * 0.6 + 9, z * 0.6 + 3) * 0.3;
+    const t = n * (cols.length - 1);
+    const k = Math.min(cols.length - 2, Math.floor(t));
+    c.copy(cols[k]!).lerp(cols[k + 1]!, t - k);
+    if (wc) c.lerp(wc, Math.max(0, noise2(x * 0.25 + 40, z * 0.25) - 0.55) * 1.6);
+    out[i * 3] = c.r;
+    out[i * 3 + 1] = c.g;
+    out[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(out, 3));
+  const flat = g.toNonIndexed();
+  g.dispose();
+  flat.setAttribute('sway', new THREE.BufferAttribute(new Float32Array(flat.getAttribute('position').count), 1));
+  return flat;
 }

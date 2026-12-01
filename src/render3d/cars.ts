@@ -16,6 +16,34 @@ const TRIM = '#232327';
 
 export type CarStyle = 'classic' | 'sedan' | 'hatch' | 'suv' | 'london';
 
+/**
+ * While set, cars built with shapedCar put their windows here instead of in the body, and get an
+ * open cabin with seats, a dashboard and a steering wheel behind them. The player's ride uses it,
+ * so its glass can be drawn see-through with reflections (see finish.ts).
+ */
+let glassSink: GeoBuilder | null = null;
+
+/** Builds a car with its windows split out: the body as `result`, the glass as its own geometry. */
+export function captureGlass<T>(fn: () => T): { result: T; glass: THREE.BufferGeometry | null } {
+  const prev = glassSink;
+  const g = new GeoBuilder();
+  glassSink = g;
+  try {
+    const result = fn();
+    return { result, glass: g.partCounts().length ? g.build() : null };
+  } finally {
+    glassSink = prev;
+  }
+}
+
+/** Where window panes go: the glass builder while capturing, otherwise the body. */
+export function glassInto(b: GeoBuilder): GeoBuilder {
+  return glassSink ?? b;
+}
+
+/** True while glass is being split out (an open cabin is wanted). */
+export const capturingGlass = (): boolean => glassSink !== null;
+
 export interface Profile {
   /** Height of the body's bottom edge, beltline and roof. */
   base: number;
@@ -134,6 +162,46 @@ function plateText(b: GeoBuilder, x: number, y: number, z: number, faceZ: number
   }
 }
 
+/**
+ * The inside of a car whose windows are see-through: corner pillars holding up the roof, a dark
+ * floor at the beltline, front seats (right-hand drive, so the wheel is on the right), a rear bench
+ * when the cabin is long enough, a dashboard and the steering wheel. Only what shows above the
+ * doors is built.
+ */
+function openCabin(b: GeoBuilder, p: Profile, x: number, z: number, dir: number, W: number, gFront: number, gRear: number, top: number, roof: string): void {
+  const at = (pz: number): number => z + dir * pz;
+  const hF = top - p.belt;
+  const tiltF = Math.atan2(p.rakeF, hF);
+  const tiltR = Math.atan2(p.rakeR, hF);
+  const lenF = Math.hypot(p.rakeF, hF);
+  const lenR = Math.hypot(p.rakeR, hF);
+  for (const s of [-1, 1]) {
+    const px = x + s * (W / 2 - 0.1);
+    b.box(0.08, lenF, 0.09, px, (p.belt + top) / 2, at(gFront - p.rakeF / 2), roof, -dir * tiltF);
+    b.box(0.1, lenR, 0.16, px, (p.belt + top) / 2, at(gRear + p.rakeR / 2), roof, dir * tiltR);
+  }
+  // The floor of the cabin, at the tops of the doors, in dark trim.
+  b.box(W - 0.22, 0.02, gFront - gRear - 0.1, x, p.belt - 0.005, at((gFront + gRear) / 2), '#1a1a1d');
+  // Dashboard under the windscreen, with the instrument hood on the driver's side.
+  b.box(W - 0.3, 0.12, 0.32, x, p.belt + 0.05, at(gFront - 0.22), '#1c1c1f');
+  b.box(0.42, 0.08, 0.16, x + W * 0.22, p.belt + 0.14, at(gFront - 0.3), '#141416');
+  b.add(new THREE.TorusGeometry(0.16, 0.022, 5, 14), '#121214', x + W * 0.22, p.belt + 0.2, at(gFront - 0.5), -dir * 0.5, 0, 0);
+  b.box(0.04, 0.04, 0.2, x + W * 0.22, p.belt + 0.14, at(gFront - 0.42), '#121214', -dir * 0.5);
+  const seat = '#2c2824';
+  const rows = [gFront - 1.05, gFront - 2.0, gFront - 2.85].filter((r) => r > gRear + 0.25);
+  rows.forEach((pz, i) => {
+    if (i === 0) {
+      for (const s of [-1, 1]) {
+        b.box(0.48, 0.56, 0.12, x + s * W * 0.22, p.belt + 0.1, at(pz), seat, dir * 0.12);
+        b.box(0.26, 0.16, 0.1, x + s * W * 0.22, p.belt + 0.46, at(pz + dir * 0.0 - 0.03), seat);
+      }
+    } else {
+      b.box(W - 0.4, 0.5, 0.12, x, p.belt + 0.08, at(pz), seat, dir * 0.12);
+      for (const s of [-1, 1]) b.box(0.24, 0.14, 0.1, x + s * W * 0.24, p.belt + 0.4, at(pz - 0.03), seat);
+    }
+  });
+}
+
 /** Builds one rounded car at (x, z). */
 export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): void {
   const p = PROFILES[o.style];
@@ -166,20 +234,23 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   const glassPts: Array<[number, number]> = [
     [gRear, p.belt], [gFront, p.belt], [gFront - p.rakeF, top], [gRear + p.rakeR, top],
   ];
-  // The cabin is painted; glass panes poke out through its sides and its raked ends.
-  b.add(extrude(glassPts, W - 0.16, 0.06), roof, x, 0, z, 0, ry);
+  // The cabin is painted; glass panes poke out through its sides and its raked ends. With the glass
+  // split out the cabin is open instead: pillars, a floor, seats, a dashboard and a steering wheel.
+  const see = glassSink !== null;
+  if (!see) b.add(extrude(glassPts, W - 0.16, 0.06), roof, x, 0, z, 0, ry);
+  else openCabin(b, p, x, z, dir, W, gFront, gRear, top, roof);
   const inset = 0.07;
   const sidePts: Array<[number, number]> = [
     [gRear + inset + 0.1, p.belt + 0.05], [gFront - inset - 0.1, p.belt + 0.05],
     [gFront - p.rakeF - inset * 0.5, top - 0.07], [gRear + p.rakeR + inset * 0.5, top - 0.07],
   ];
-  b.add(extrude(sidePts, W - 0.13, 0.02), glassC, x, 0, z, 0, ry);
+  glassInto(b).add(extrude(sidePts, W - 0.13, 0.02), glassC, x, 0, z, 0, ry);
   const k = 0.05;
   const endPts: Array<[number, number]> = [
     [gRear - k, p.belt + 0.05], [gFront + k, p.belt + 0.05],
     [gFront - p.rakeF + k, top - 0.05], [gRear + p.rakeR - k, top - 0.05],
   ];
-  b.add(extrude(endPts, W - 0.4, 0.02), glassC, x, 0, z, 0, ry);
+  glassInto(b).add(extrude(endPts, W - 0.4, 0.02), glassC, x, 0, z, 0, ry);
   const roofPts: Array<[number, number]> = [
     [gRear + p.rakeR - 0.04, top - 0.02], [gFront - p.rakeF + 0.04, top - 0.02], [gFront - p.rakeF - 0.02, p.roof], [gRear + p.rakeR + 0.02, p.roof],
   ];
@@ -187,11 +258,12 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
 
   // Sky caught in the glass: a pale streak across each side and the windscreen.
   const gl = gFront - gRear;
-  if (!o.glass) for (const s of [-1, 1]) {
+  if (!o.glass && !see) for (const s of [-1, 1]) {
     b.box(0.012, 0.07, gl * 0.34, x + s * (W / 2 - 0.055), p.belt + (top - p.belt) * 0.62, z + dir * (gRear + gl * 0.58), '#6e8aa4', s * 0.0, 0, 0);
     b.box(0.012, 0.035, gl * 0.2, x + s * (W / 2 - 0.055), p.belt + (top - p.belt) * 0.42, z + dir * (gRear + gl * 0.3), '#5a7690');
   }
-  if (!o.glass) {
+  if (!o.glass && see) for (const sx of [-0.28, 0.22]) b.box(0.5, 0.025, 0.025, x + sx, p.belt + 0.06, z + dir * (gFront - 0.06), '#1a1a1c', 0, 0, 0.12);
+  if (!o.glass && !see) {
     const wy = (p.belt + top) / 2;
     const wz = gFront - p.rakeF / 2 + 0.03;
     const tilt = Math.atan2(p.rakeF, top - p.belt);

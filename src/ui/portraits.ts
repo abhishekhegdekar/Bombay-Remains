@@ -13,7 +13,7 @@ function face(skin: string, extra: string, eyes = true): string {
   return `
     <ellipse cx="50" cy="52" rx="23" ry="26" fill="${skin}"/>
     <ellipse cx="27" cy="54" rx="4" ry="6" fill="${skin}"/><ellipse cx="73" cy="54" rx="4" ry="6" fill="${skin}"/>
-    ${eyes ? `<ellipse cx="41" cy="52" rx="2.6" ry="3.2" fill="${HAIR}"/><ellipse cx="59" cy="52" rx="2.6" ry="3.2" fill="${HAIR}"/>
+    ${eyes ? `${[41, 59].map((x) => `<ellipse cx="${x}" cy="52" rx="4.6" ry="3.4" fill="#f1e8dc"/><circle cx="${x}" cy="52.3" r="2.9" fill="#4a2c1a"/><circle cx="${x}" cy="52.3" r="1.4" fill="#140c08"/><circle cx="${x + 1.1}" cy="51.1" r="0.8" fill="#fffaf0"/><path d="M${x - 4.8} 50.4q4.8-3.4 9.6 0" stroke="#1a120e" stroke-width="1.3" fill="none" stroke-linecap="round"/>`).join('')}
     <path d="M35 45q6-4 11 0M54 45q6-4 11 0" stroke="${HAIR}" stroke-width="2.4" fill="none" stroke-linecap="round"/>` : ''}
     <path d="M50 55q-3 7 0 9" stroke="#8a5a3c" stroke-width="2" fill="none" stroke-linecap="round"/>
     ${extra}`;
@@ -80,6 +80,31 @@ const PEOPLE: Record<string, () => string> = {
     <path d="M27 46q0-26 23-26t23 26q-2-6-8-10q-6 6-14 2q-8 6-18 4z" fill="#1a1410"/>
     <path d="M32 60q4 16 18 18q14-2 18-18" stroke="#3a2a1e" stroke-width="2" stroke-dasharray="1 2" fill="none"/>
     <path d="M44 70q6-2 12 0" stroke="#6a3a2a" stroke-width="2" fill="none"/>`),
+  kale: () => body('#2a2a30', '<path d="M38 77l12 12 12-12" fill="#c8b070"/><path d="M40 82l-6 18M60 82l6 18" stroke="#1a1a20" stroke-width="3"/>') + face('#8a5a3e', `
+    <path d="M27 44q0-22 23-22t23 22q-6-10-23-10t-23 10z" fill="#141010"/>${tash('#141010', 6)}
+    <path d="M32 60q4 16 18 18q14-2 18-18" stroke="#2a1e16" stroke-width="2" stroke-dasharray="1 2" fill="none"/>
+    <path d="M43 70h14" stroke="#5a2a22" stroke-width="2.4" stroke-linecap="round"/>`),
+  kamble: () => body('#a89466', '<rect x="40" y="80" width="20" height="5" fill="#7a6a48"/><path d="M28 80l36 20" stroke="#5a3e26" stroke-width="4"/>') + face('#9a6a4a', `
+    <path d="M27 46q0-26 23-26t23 26q-8-16-26-12q-10 2-20 12z" fill="#2a2420"/>${tash('#2a2420', 4)}
+    <rect x="70" y="36" width="12" height="2.4" rx="1" fill="#e8c840" transform="rotate(-30 76 37)"/>${mouth()}`),
+  sakharam: () => body('#5a7a5a', '<path d="M36 78q14 8 28 0" stroke="#4a6a4a" stroke-width="2" fill="none"/>') + face('#7a4e32', `
+    <path d="M24 44q0-24 26-24t26 24q-6-6-26-6t-26 6z" fill="#e8e4da"/><path d="M70 34l10 8-4 4z" fill="#d8d4c8"/>
+    <path d="M32 60q4 16 18 18q14-2 18-18" stroke="#2a1e16" stroke-width="2" stroke-dasharray="1 2" fill="none"/>${mouth()}`),
+  kulkarni: () => body('#f2efe6', '<path d="M26 82q24-6 48 8" stroke="#e07a1f" stroke-width="7" fill="none"/>') + face('#c08866', `
+    <ellipse cx="50" cy="30" rx="20" ry="7" fill="#d8a07a"/><path d="M44 38h12M44 41h12" stroke="#f2efe6" stroke-width="1.6"/>
+    <circle cx="50" cy="44" r="1.8" fill="#c8281f"/>${specs}${mouth()}`),
+  ramdas: () => body('#4a6a8a', '<path d="M40 77l10 9 10-9" fill="#3a5a7a"/>') + face('#8a5a3a', `
+    <path d="M27 46q0-26 23-26t23 26q-4-8-10-10q-6 6-13 2q-8 6-23 8z" fill="#8a8680"/>${tash('#8a8680', 4)}
+    <path d="M32 60q4 16 18 18q14-2 18-18" stroke="#6a6660" stroke-width="2" stroke-dasharray="1 2" fill="none"/>`),
+  aaji: () => body('#3a7a4a', '<path d="M38 78q12 10 24 0" stroke="#d8a530" stroke-width="3" fill="none"/><path d="M62 78q10 6 16 22" stroke="#d8a530" stroke-width="5" fill="none"/>') + face('#b07a54', `
+    <path d="M25 52q-2-32 25-32t25 32q-3-18-25-20q-22 2-25 20z" fill="#d8d4cc"/><circle cx="50" cy="17" r="9" fill="#d8d4cc"/>
+    <circle cx="50" cy="41" r="2.4" fill="#c8281f"/>${specs}<path d="M36 62q2 4 4 4M64 62q-2 4-4 4" stroke="#8a5a3c" stroke-width="1.2" fill="none"/>${mouth('#8a4a3a')}`),
+  shalini: () => body('#c8281f', '<path d="M38 78q12 10 24 0" stroke="#2e6fb7" stroke-width="3" fill="none"/><path d="M62 78q10 6 16 22" stroke="#2e6fb7" stroke-width="5" fill="none"/>') + face('#9a6444', `
+    <path d="M25 52q-2-32 25-32t25 32q-3-18-25-20q-22 2-25 20z" fill="#1a1210"/><circle cx="50" cy="17" r="9" fill="#1a1210"/>
+    <circle cx="42" cy="13" r="3" fill="#f4f0e0"/><circle cx="58" cy="13" r="3" fill="#f4f0e0"/><circle cx="50" cy="10" r="3" fill="#f2c230"/>
+    <circle cx="50" cy="41" r="2.4" fill="#c8281f"/>${mouth('#8a3a3a')}`),
+  keeper: () => body('#2a3a5a', '<path d="M30 80h40M30 86h40" stroke="#22304a" stroke-width="2"/>') + face('#c99a76', `
+    <path d="M27 46q0-26 23-26t23 26q-8-16-26-12q-10 2-20 12z" fill="#ece8e0"/>${beard('#ece8e0')}${tash('#ece8e0', 5)}${specs}`),
   radio: () => `<rect x="24" y="30" width="52" height="40" rx="6" fill="#2a2e36" stroke="#5a5e66" stroke-width="3"/>
     <path d="M30 30L58 12" stroke="#5a5e66" stroke-width="3"/><circle cx="40" cy="50" r="10" fill="#1a1c22"/><circle cx="40" cy="50" r="6" fill="#3a3e46"/>
     <rect x="56" y="40" width="14" height="6" rx="1" fill="#7ad08a"/><circle cx="60" cy="58" r="3" fill="#9aa2aa"/><circle cx="68" cy="58" r="3" fill="#9aa2aa"/>`,
@@ -95,6 +120,8 @@ export function portraitKey(name: string): string {
     ['kavita', 'kavita'], ['meera', 'meera'], ['farah', 'farah'], ['anwar', 'anwar'], ['pinto', 'pinto'], ['bhosale', 'bhosale'],
     ['ganpat', 'ganpat'], ['agnes', 'agnes'], ['havaldar more', 'more'], ['pawar', 'pawar'], ['bhau', 'bhau'], ['joseph', 'joseph'],
     ['sunita', 'sunita'], ['sewadar', 'sewadar'], ['father', 'father'], ['radio', 'radio'],
+    ['kale', 'kale'], ['kamble', 'kamble'], ['sakharam', 'sakharam'], ['kulkarni', 'kulkarni'], ['ramdas', 'ramdas'],
+    ['aaji', 'aaji'], ['shalini', 'shalini'], ['souza', 'keeper'],
   ];
   for (const [k, v] of keys) if (n.includes(k)) return v;
   return 'stranger';

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { warmScene } from './warm';
 import { GeoBuilder } from './geo';
-import { playerVehicleGeo } from './props';
+import { vehicleMeshes } from './props';
+import { GlassMaterial } from './finish';
 import { addSurfaces, Surf } from './surfaces';
 import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
 import { Placer, grow, type Footprint } from './placement';
@@ -10,7 +11,7 @@ import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone,
 import { waterStrip, WaterMaterial } from './water';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, type Expression, type Look } from './rig';
-import type { SceneBg, Speaker, TimeOfDay } from '../data/campaign';
+import type { Act, SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import type { Mood, Shot } from '../systems/staging';
 
 /**
@@ -35,7 +36,13 @@ export interface StageCast {
   place?: string;
   /** The country it is in, for the shared sets' trees and ground. */
   region?: Region;
+  /** The survivor walks in on one of the lines, so starts off the set. */
+  enters?: boolean;
 }
+
+/** How far off the set a walk-in starts, and how long the walk takes (s). */
+const ENTER_FROM: [number, number] = [6.5, -1.5];
+const ENTER_TIME = 2.2;
 
 interface Actor {
   who: Speaker | 'crew';
@@ -44,6 +51,11 @@ interface Actor {
   z: number;
   face: number;
   phase: number;
+  /** Where they stand when not walking in or hugging. */
+  mx: number;
+  mz: number;
+  /** Seconds into a walk-in (NaN when not walking; -1 waiting off the set). */
+  walk: number;
 }
 
 const LIGHT: Record<TimeOfDay, { sky: string; hemiSky: string; hemiGround: string; hemi: number; sun: string; sunI: number; fog: [number, number] }> = {
@@ -140,6 +152,47 @@ const NAMED: Record<string, Look> = {
     skin: '#b07a54', hair: '#e8e4dc', hairStyle: 'turban', cap: '#e07a1f', top: '#f2efe6', top2: '#d8d2c4', topStyle: 'kurta',
     legs: '#f2efe6', shoes: '#4a3a2a', build: 1.05, extras: ['beard', 'moustache'], longSleeves: true,
   },
+  // The longer road (v8): Kale's gang, and the people met at the stops to explore.
+  /** A container-yard foreman turned gang boss: heavy build, thick moustache, a dark jacket over a vest, a gold watch. */
+  'Vikram Kale': {
+    skin: '#8a5a3e', hair: '#141010', hairStyle: 'short', top: '#2a2a30', top2: '#c8b070', topStyle: 'jacket',
+    legs: '#3a3a44', shoes: '#1a1614', build: 1.25, extras: ['moustache', 'stubble', 'watch'], longSleeves: true, wear: 0.35,
+  },
+  /** A state transport conductor: khaki uniform, ticket bag, a pencil behind the ear. */
+  'Conductor Kamble': {
+    skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'side', top: '#a89466', top2: '#7a6a48', topStyle: 'uniform',
+    legs: '#8a7a54', shoes: '#2a1e16', build: 0.95, extras: ['moustache', 'satchel', 'pencil'], wear: 0.4,
+  },
+  /** A Girna boatman: a faded green T-shirt, red lungi, a white cloth tied round his head. */
+  Sakharam: {
+    skin: '#7a4e32', hair: '#2a2420', hairStyle: 'headcloth', cap: '#e8e4da', top: '#5a7a5a', topStyle: 'tshirt',
+    legs: '#a83a2a', shoes: '#5a4030', build: 1.0, extras: ['stubble'], wear: 0.3,
+  },
+  /** A temple priest: shaven head, white dhoti-kurta, a saffron shawl, sandal-paste on the forehead. */
+  'Pujari Kulkarni': {
+    skin: '#c08866', hair: '#e8e4dc', hairStyle: 'bald', top: '#f2efe6', top2: '#e07a1f', topStyle: 'kurta',
+    legs: '#f2efe6', shoes: '#6b4a2f', height: 0.94, build: 0.92, extras: ['glasses', 'dupatta'], longSleeves: true,
+  },
+  /** The Krishna ferryman: grey stubble, faded blue shirt rolled to the elbows. */
+  Ramdas: {
+    skin: '#8a5a3a', hair: '#8a8680', hairStyle: 'messy', top: '#4a6a8a', topStyle: 'shirt',
+    legs: '#5a5444', shoes: '#4a3a2a', build: 1.0, extras: ['stubble', 'moustache'], wear: 0.45,
+  },
+  /** A grandmother in a green nine-yard sari, silver hair in a bun, glasses. */
+  Aaji: {
+    skin: '#b07a54', hair: '#d8d4cc', hairStyle: 'bun', top: '#3a7a4a', top2: '#d8a530', topStyle: 'sari',
+    legs: '#3a7a4a', shoes: '#6b4a2f', height: 0.86, build: 0.9, extras: ['glasses', 'bindi'], sex: 'f',
+  },
+  /** A Koli fisherwoman: bright sari tucked up for work, hair in a bun with flowers. */
+  Shalini: {
+    skin: '#9a6444', hair: '#1a1210', hairStyle: 'bun', top: '#c8281f', top2: '#2e6fb7', topStyle: 'sari',
+    legs: '#c8281f', shoes: '#5a4030', height: 0.92, build: 0.96, extras: ['bindi', 'lashes'], sex: 'f', wear: 0.2,
+  },
+  /** The lighthouse keeper: white hair, beard, navy sweater, a torch on his belt. */
+  'Keeper D’Souza': {
+    skin: '#c99a76', hair: '#ece8e0', hairStyle: 'side', top: '#2a3a5a', topStyle: 'jacket',
+    legs: '#4a4a52', shoes: '#2a2420', height: 0.96, build: 1.02, extras: ['beard', 'moustache', 'glasses', 'torch'], longSleeves: true,
+  },
   /** A father on the road with his family: rumpled shirt, stubble, tired. */
   'The father': {
     skin: '#a87452', hair: '#1a1410', hairStyle: 'messy', top: '#6a7a5a', topStyle: 'shirt',
@@ -224,6 +277,10 @@ export class StoryStage {
   private lineT = 0;
   private speaker: Speaker = 'narrator';
   private mood: Mood = 'calm';
+  /** What the speaker is doing on this line, and who they hug. */
+  private act: Act | null = null;
+  private actBy: Actor | null = null;
+  private actWith: Actor | null = null;
   /** Camera position and target for this line: a start and an end for the push-in. */
   private readonly camFrom = new THREE.Vector3();
   private readonly camTo = new THREE.Vector3();
@@ -287,7 +344,9 @@ export class StoryStage {
     this.addMotes(dark);
     // The SUV, parked with its headlights on after dark.
     const suv = new THREE.Group();
-    suv.add(new THREE.Mesh(playerVehicleGeo('rig', cast.paint), this.mat));
+    const glass = new GlassMaterial();
+    glass.setSky(L.hemiSky, L.sky, dark);
+    suv.add(...vehicleMeshes('rig', cast.paint, this.mat, glass));
     suv.rotation.y = SUV_YAW;
     suv.position.set(SUV_X, 0, SUV_Z);
     this.scene.add(suv);
@@ -310,7 +369,7 @@ export class StoryStage {
       const fig = new Figure({ ...look, rightArm: true }, this.mat);
       fig.root.position.set(mark[0], 0, mark[1]);
       this.scene.add(fig.root);
-      this.actors.push({ who, fig, x: mark[0], z: mark[1], face: 0, phase: Math.random() * 6 });
+      this.actors.push({ who, fig, x: mark[0], z: mark[1], face: 0, phase: Math.random() * 6, mx: mark[0], mz: mark[1], walk: Number.NaN });
     };
     add('raj', LOOKS.raj, MARK.raj!);
     {
@@ -329,7 +388,17 @@ export class StoryStage {
     }
     add('tanvi', LOOKS.tanvi, MARK.tanvi!);
     add('lara', LOOKS.lara, MARK.lara!);
-    if (cast.survivor && !VOICES.has(cast.survivor)) add('survivor', lookFor(cast.survivor), MARK.survivor!);
+    if (cast.survivor && !VOICES.has(cast.survivor)) {
+      add('survivor', lookFor(cast.survivor), MARK.survivor!);
+      if (cast.enters) {
+        const a = this.actors[this.actors.length - 1]!;
+        a.walk = -1;
+        a.x = a.mx + ENTER_FROM[0];
+        a.z = a.mz + ENTER_FROM[1];
+        a.fig.root.position.set(a.x, 0, a.z);
+        a.fig.root.visible = false;
+      }
+    }
     if (cast.survivor === 'Sister Agnes') SCHOOLKIDS.forEach((k, i) => add('crew', k, KID_MARKS[i]!));
     for (let i = 0; i < Math.min(2, cast.crew); i++) {
       const name = cast.crewNames?.[cast.crewNames.length - 1 - i];
@@ -676,8 +745,8 @@ export class StoryStage {
     let n = 0;
     for (const a of this.actors) {
       if (a.who === 'crew') continue;
-      c.x += a.x;
-      c.z += a.z;
+      c.x += a.mx;
+      c.z += a.mz;
       n++;
     }
     return n ? c.multiplyScalar(1 / n) : c.set(1.5, 0, 2);
@@ -688,20 +757,41 @@ export class StoryStage {
   }
 
   /** A new line: who says it, how it feels, and the shot it gets. */
-  speak(who: Speaker, mood: Mood, shot: Shot): void {
+  speak(who: Speaker, mood: Mood, shot: Shot, act?: Act): void {
     this.speaker = who;
     this.mood = mood;
     this.lineT = 0;
+    {
+      const by = this.actor(who);
+      this.act = by ? act ?? null : null;
+      this.actBy = this.act ? by : null;
+      // A hug: the nearest grown-up or child close by hugs back.
+      let near: Actor | null = null;
+      if (this.act === 'hug' && by) {
+        let best = Infinity;
+        for (const a of this.actors) {
+          if (a === by || a.who === 'crew' || a.walk === -1) continue;
+          const d = Math.hypot(a.mx - by.mx, a.mz - by.mz);
+          if (d < best) [best, near] = [d, a];
+        }
+      }
+      this.actWith = near;
+      // Anyone still waiting off the set walks in when they first speak (or are told to).
+      for (const a of this.actors) if (a.walk === -1 && a === by) {
+        a.walk = 0;
+        a.fig.root.visible = true;
+      }
+    }
     for (const a of this.actors) a.fig.setExpression(faceFor(a.who, who, mood));
     if (who === 'sheru') this.dogBark = 0.6;
     // Eye height from the figure itself: hips, torso and neck, scaled by the figure's height.
-    const head = (a: Actor): THREE.Vector3 => new THREE.Vector3(a.x, 1.72 * (a.fig.look.height ?? 1), a.z);
+    const head = (a: Actor): THREE.Vector3 => new THREE.Vector3(a.mx, 1.72 * (a.fig.look.height ?? 1), a.mz);
     const c = this.centre().clone();
     const groupHead = new THREE.Vector3(c.x, 1.3, c.z);
     const sp = this.actor(who);
     // The listener: whoever else stands nearest the open side, so the camera behind them stays clear of the SUV.
     let other: Actor | null = null;
-    for (const a of this.actors) if (a !== sp && a.who !== 'crew' && (!other || a.z > other.z)) other = a;
+    for (const a of this.actors) if (a !== sp && a.who !== 'crew' && (!other || a.mz > other.mz)) other = a;
     const wideBack = this.portrait ? 1.35 : 1;
     // The dialogue box covers the lower third, so faces sit high in the frame: aim a little below them.
     const low = (v: THREE.Vector3, d: number): THREE.Vector3 => v.clone().setY(v.y - d);
@@ -766,32 +856,88 @@ export class StoryStage {
         a.fig.root.visible = true;
         continue;
       }
-      const p = new THREE.Vector3(a.x, 1.0, a.z).sub(camEnd);
+      const p = new THREE.Vector3(a.mx, 1.0, a.mz).sub(camEnd);
       const along = p.dot(seg);
       const off = p.clone().addScaledVector(seg, -along).setY(0).length();
       a.fig.root.visible = !(a !== sp && a !== other && along > 0 && along < len - 0.4 && off < 0.55) && !(shot !== 'two' && along < 0.3 && off < 1);
     }
     if (shot === 'close' || shot === 'radio') for (const a of this.actors) if (a !== sp && a.fig.root.visible) {
-      const p = new THREE.Vector3(a.x, 1.0, a.z).sub(camEnd);
+      const p = new THREE.Vector3(a.mx, 1.0, a.mz).sub(camEnd);
       const along = p.dot(seg);
       const off = p.clone().addScaledVector(seg, -along).setY(0).length();
       if (along > 0 && along < len - 0.3 && off < 0.6) a.fig.root.visible = false;
     }
     // Everyone turns to the speaker.
     const rajA = this.actor('raj');
-    const target = sp ? new THREE.Vector3(sp.x, 0, sp.z) : who === 'sheru' && this.dog ? this.dog.root.position.clone() : this.radioUp && rajA ? new THREE.Vector3(rajA.x, 0, rajA.z) : null;
+    const target = sp ? new THREE.Vector3(sp.mx, 0, sp.mz) : who === 'sheru' && this.dog ? this.dog.root.position.clone() : this.radioUp && rajA ? new THREE.Vector3(rajA.mx, 0, rajA.mz) : null;
     for (const a of this.actors) {
-      if (target && a !== sp) a.face = Math.atan2(target.x - a.x, target.z - a.z);
+      if (target && a !== sp) a.face = Math.atan2(target.x - a.mx, target.z - a.mz);
       else if (a === sp) {
         // The speaker talks to the listener, turned a little toward the camera.
-        const lx = other ? other.x - a.x : c.x - a.x;
-        const lz = other ? other.z - a.z : c.z - a.z;
+        const lx = other ? other.mx - a.mx : c.x - a.mx;
+        const lz = other ? other.mz - a.mz : c.z - a.mz;
         const ll = Math.hypot(lx, lz) || 1;
-        const cx = camEnd.x - a.x;
-        const cz = camEnd.z - a.z;
+        const cx = camEnd.x - a.mx;
+        const cz = camEnd.z - a.mz;
         const cl = Math.hypot(cx, cz) || 1;
         a.face = Math.atan2((lx / ll) * 0.55 + (cx / cl) * 0.45, (lz / ll) * 0.55 + (cz / cl) * 0.45);
       }
+    }
+    // Nobody waiting off the set shows up early, and whoever has not arrived yet is not filmed.
+    for (const a of this.actors) if (a.walk === -1) a.fig.root.visible = false;
+  }
+
+  /**
+   * The line's action, layered over the pose. Each eases in over the first half second of the line
+   * and holds while it lasts: arms round the other person, down on one knee to a child's height,
+   * an arm out at something, a start backwards with the hands up, or a wave overhead.
+   */
+  private doAct(a: Actor, act: Act, t: number): void {
+    const f = a.fig;
+    const k = Math.min(1, this.lineT * 2.2);
+    const e = k * k * (3 - 2 * k);
+    switch (act) {
+      case 'hug':
+        f.armL.rotation.set(-1.2 * e, 0.5 * e, 0.35 * e);
+        f.armR.rotation.set(-1.2 * e, -0.5 * e, -0.35 * e);
+        f.foreL.rotation.x = -0.9 * e;
+        f.foreR.rotation.x = -0.9 * e;
+        f.torso.rotation.x += 0.12 * e;
+        f.head.rotation.z += 0.25 * e;
+        f.head.rotation.x += 0.1 * e;
+        break;
+      case 'kneel':
+        f.hips.position.y -= 0.42 * e;
+        f.legL.rotation.x = -1.45 * e;
+        f.shinL.rotation.x = 1.45 * e;
+        f.legR.rotation.x = 0.12 * e;
+        f.shinR.rotation.x = 1.55 * e;
+        f.torso.rotation.x += 0.18 * e;
+        f.armR.rotation.x = -0.7 * e;
+        f.foreR.rotation.x = -0.6 * e;
+        break;
+      case 'point':
+        f.armR.rotation.set(-1.5 * e, 0, -0.12 * e);
+        f.foreR.rotation.x = -0.08 * e;
+        f.torso.rotation.y -= 0.18 * e;
+        f.head.rotation.y -= 0.15 * e;
+        break;
+      case 'flinch': {
+        // A sharp start that settles into a guard.
+        const jolt = Math.exp(-this.lineT * 4) * Math.min(1, this.lineT * 12);
+        f.torso.rotation.x -= 0.22 * jolt + 0.08 * e;
+        f.armL.rotation.set(-1.05 * e, 0, 0.25 * e);
+        f.armR.rotation.set(-1.05 * e, 0, -0.25 * e);
+        f.foreL.rotation.x = -1.55 * e;
+        f.foreR.rotation.x = -1.55 * e;
+        f.head.rotation.x -= 0.15 * jolt;
+        break;
+      }
+      case 'wave':
+        f.armR.rotation.set(-2.7 * e, 0, -0.35 * e);
+        f.foreR.rotation.x = -0.35 * e;
+        f.foreR.rotation.z = Math.sin(t * 9) * 0.45 * e;
+        break;
     }
   }
 
@@ -821,7 +967,39 @@ export class StoryStage {
       while (d > Math.PI) d -= Math.PI * 2;
       while (d < -Math.PI) d += Math.PI * 2;
       f.root.rotation.y = cur + d * Math.min(1, dt * 5);
-      f.pose({ phase: a.phase, stride: 0, time: t + a.phase, slump: this.mood === 'sad' ? 0.6 : 0 });
+      // Walking in from off the set to their mark; a hug draws the two together, then they step back.
+      let stride = 0;
+      if (a.walk >= 0) {
+        a.walk += dt;
+        const k = Math.min(1, a.walk / ENTER_TIME);
+        const e = 1 - (1 - k) * (1 - k);
+        a.x = a.mx + ENTER_FROM[0] * (1 - e);
+        a.z = a.mz + ENTER_FROM[1] * (1 - e);
+        stride = k < 1 ? 0.85 * (1 - k * k * 0.6) : 0;
+        a.phase += dt * 7.5 * (stride > 0 ? 1 : 0);
+        if (k < 1) f.root.rotation.y = Math.atan2(-ENTER_FROM[0], -ENTER_FROM[1]);
+        else a.walk = Number.NaN;
+      } else if (a.walk !== -1) {
+        const hugging = this.act === 'hug' && (a === this.actBy || a === this.actWith) && this.actBy && this.actWith;
+        let tx = a.mx;
+        let tz = a.mz;
+        if (hugging) {
+          const o = a === this.actBy ? this.actWith! : this.actBy!;
+          const dx = o.mx - a.mx;
+          const dz = o.mz - a.mz;
+          const dl = Math.hypot(dx, dz) || 1;
+          // Each covers half the gap, stopping a body's width apart, and they face each other.
+          const go = Math.max(0, (dl - 0.42) / 2);
+          tx += (dx / dl) * go;
+          tz += (dz / dl) * go;
+          a.face = Math.atan2(dx, dz);
+        }
+        a.x += (tx - a.x) * Math.min(1, dt * 4);
+        a.z += (tz - a.z) * Math.min(1, dt * 4);
+      }
+      f.root.position.x = a.x;
+      f.root.position.z = a.z;
+      f.pose({ phase: a.phase, stride, time: t + a.phase, slump: this.mood === 'sad' ? 0.6 : 0 });
       const speaking = a.who === this.speaker;
       // Listeners' eyes go to whoever is talking; the speaker's wander as they think.
       const sp = speaking ? null : this.actor(this.speaker);
@@ -842,6 +1020,8 @@ export class StoryStage {
         f.talk = 0;
         if (sp) f.listen(t, 1, a.phase);
       }
+      f.foreR.rotation.z = 0;
+      if (this.act && (a === this.actBy || (this.act === 'hug' && a === this.actWith))) this.doAct(a, this.act, t);
       // Raj holds the radio up by his face, leaning in to hear it.
       if (this.radioUp && a.who === 'raj') {
         const g = Math.min(1, this.lineT * 2.5);

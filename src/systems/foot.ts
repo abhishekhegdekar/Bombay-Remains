@@ -8,10 +8,13 @@ import { Rng } from '../core/rng';
 
 export type ZombieType = 'walker' | 'runner' | 'brute' | 'crawler';
 export type WeaponId = 'bat' | 'machete' | 'axe';
-export type LootKind = 'scrap' | 'fuel' | 'med' | 'inhaler' | 'keys' | 'tools' | 'part' | 'jack' | 'phone' | 'torch';
+export type LootKind = 'scrap' | 'fuel' | 'med' | 'inhaler' | 'keys' | 'tools' | 'part' | 'jack' | 'phone' | 'torch' | 'clue';
 /** Supplies that count toward a level's goal. */
 export const SUPPLY_KINDS: LootKind[] = ['fuel', 'inhaler', 'keys', 'tools', 'part', 'jack', 'phone', 'torch'];
-export type FootLayout = 'mall' | 'apartment' | 'pump' | 'gates' | 'roadblock' | 'flat' | 'stairwell' | 'camp';
+export type FootLayout = 'mall' | 'apartment' | 'pump' | 'gates' | 'roadblock' | 'flat' | 'stairwell' | 'camp'
+  // Places to explore by day: a hill temple on a ghat bend, a waterfall viewpoint, and a shore
+  // (a sea beach, a river bank, or a rocky headland with a lighthouse).
+  | 'temple' | 'falls' | 'shore';
 
 export interface ZombieDef {
   speed: number;
@@ -118,7 +121,9 @@ export interface Shelf {
    * 8 furniture, 9 kiosk, 10 truck, 11 generator, 12 median, 13 bed, 14 TV unit, 15 kitchen counter,
    * 16 shoe rack, 17 stair flight (walk-through, drawn only), 18 dining table, 19 parked scooters,
    * 20 workbench, 21 Raj's SUV, 22 a survivor standing in the camp, 23 Raj's SUV with the family in it,
-   * 24 an oil-drum fire.
+   * 24 an oil-drum fire, 25 a fishing boat on the sand, 26 a hut or cottage, 27 a net rack,
+   * 28 a palm or tree, 29 a temple shrine, 30 a banyan tree, 31 a state bus, 32 a lighthouse,
+   * 33 a rock, 34 a railing, 35 water (the sea, the river or the falls' pool), 36 a bell post.
    */
   kind: number;
 }
@@ -174,6 +179,15 @@ export interface FootLevel {
   supplyNames?: Partial<Record<LootKind, string>>;
   /** Survivors going about their day in the camp. */
   people?: number;
+  /** Daylight for the outdoor places to explore; unset is night, lit by Raj's torch. */
+  time?: 'dawn' | 'day' | 'dusk';
+  /** Which shore: the sea with a fishing village, a river bank, or a headland with a lighthouse. */
+  shore?: 'sea' | 'river' | 'lighthouse';
+  /**
+   * Something worth finding that the level does not ask for: a clue to the cargo ship. Picking
+   * it up sets `flag` in the story. Sheru barks when Raj walks near it.
+   */
+  clue?: { name: string; flag: string; at?: [number, number] };
 }
 
 /** Where the mess and medical tents stand in the camp (shared with the 3D dressing). */
@@ -187,7 +201,7 @@ export const MALL_TEST: FootLevel = {
 
 const PLAYER_R = 0.32;
 /** Blockers you can see over: counters, sandbags, medians, beds, shoe racks, tables, scooters, workbenches, fire drums. */
-const LOW_KINDS = new Set([1, 6, 12, 13, 16, 18, 19, 20, 24]);
+const LOW_KINDS = new Set([1, 6, 12, 13, 16, 18, 19, 20, 24, 25, 27, 33, 34, 35, 36]);
 /** How far a swing is heard, and how long a zombie keeps hunting after losing him (seconds). */
 const HEAR_SWING = 7;
 const HUNT_TIME = 4;
@@ -236,6 +250,8 @@ export class FootWorld {
   private sinceHit = 9;
   /** Supplies found toward the goal. */
   found = 0;
+  /** Clues to the cargo ship picked up here (they never count toward the goal). */
+  clues = 0;
   scrap = 0;
   kills = 0;
   t = 0;
@@ -295,7 +311,7 @@ export class FootWorld {
     this.rng.reset(seed);
     this.t = 0;
     this.hp = MAX_HP;
-    this.found = this.scrap = this.kills = 0;
+    this.found = this.scrap = this.kills = this.clues = 0;
     this.alive = true;
     this.escaped = false;
     this.invuln = 0;
@@ -520,6 +536,81 @@ export class FootWorld {
     }
   }
 
+  /**
+   * A hill temple on a ghat bend: stone steps up from the road, a courtyard with bell posts and a
+   * banyan tree, the shrine at the back, a stalled state bus by the wall and stalls along the side.
+   */
+  private buildTemple(): void {
+    const { width: W, depth: D } = this.level;
+    const r = this.rng;
+    this.shelves.push({ x: W / 2, y: D - 6, hw: 3.2, hh: 2.8, kind: 29 });
+    this.shelves.push({ x: 6, y: D * 0.55, hw: 1.1, hh: 1.1, kind: 30 });
+    this.shelves.push({ x: W - 4.2, y: 13, hw: 1.3, hh: 5.2, kind: 31 });
+    for (const y of [11, 16, 21]) for (const sx of [-1, 1]) this.shelves.push({ x: W / 2 + sx * 2.6, y, hw: 0.2, hh: 0.2, kind: 36 });
+    for (const y of [8, 26]) this.shelves.push({ x: 2.6, y, hw: 1.2, hh: 1.4, kind: 9 });
+    for (let i = 0; i < 5; i++) {
+      const x = r.range(2, W - 2);
+      const y = r.range(6, D - 3);
+      if (!this.blocked(x, y, 1.2)) this.shelves.push({ x, y, hw: 0.5, hh: 0.45, kind: 33 });
+    }
+  }
+
+  /**
+   * A waterfall viewpoint on a ghat: parked cars by the road, chai stalls, a tourist bus, rocks
+   * and trees, and the falls dropping into a pool at the far end.
+   */
+  private buildFalls(): void {
+    const { width: W, depth: D } = this.level;
+    const r = this.rng;
+    this.shelves.push({ x: W / 2, y: D - 3, hw: 7, hh: 2.6, kind: 35 });
+    for (const x of [W / 2 - 8.2, W / 2 + 8.2]) this.shelves.push({ x, y: D - 3.4, hw: 1.1, hh: 1.6, kind: 33 });
+    this.shelves.push({ x: 4.2, y: 10, hw: 1.0, hh: 2.0, kind: 4 });
+    this.shelves.push({ x: W - 4.5, y: 9, hw: 1.0, hh: 2.0, kind: 4 });
+    this.shelves.push({ x: W - 4.2, y: 21, hw: 1.3, hh: 5.0, kind: 31 });
+    for (const y of [15, 22]) this.shelves.push({ x: 2.6, y, hw: 1.2, hh: 1.4, kind: 9 });
+    for (let i = 0; i < 6; i++) {
+      const x = r.range(2, W - 2);
+      const y = r.range(8, D - 8);
+      if (!this.blocked(x, y, 1.4)) this.shelves.push({ x, y, hw: 0.3, hh: 0.3, kind: 28 });
+    }
+    for (let i = 0; i < 4; i++) {
+      const x = r.range(3, W - 3);
+      const y = r.range(10, D - 7);
+      if (!this.blocked(x, y, 1.2)) this.shelves.push({ x, y, hw: 0.55, hh: 0.45, kind: 33 });
+    }
+  }
+
+  /**
+   * A shore: the water along the far end; boats pulled up on the sand or the bank, huts, net racks
+   * and palms. On the headland, rocks and the lighthouse with the keeper's cottage instead.
+   */
+  private buildShore(): void {
+    const { width: W, depth: D } = this.level;
+    const r = this.rng;
+    const kind = this.level.shore ?? 'sea';
+    this.shelves.push({ x: W / 2, y: D - 2.4, hw: W / 2, hh: 2.4, kind: 35 });
+    if (kind === 'lighthouse') {
+      this.shelves.push({ x: W - 6, y: D - 9, hw: 1.7, hh: 1.7, kind: 32 });
+      this.shelves.push({ x: W - 11, y: D - 10, hw: 2.0, hh: 1.6, kind: 26 });
+      for (let i = 0; i < 12; i++) {
+        const x = r.range(2, W - 2);
+        const y = r.range(7, D - 6);
+        if (!this.blocked(x, y, 1.3)) this.shelves.push({ x, y, hw: r.range(0.5, 1.0), hh: r.range(0.4, 0.8), kind: 33 });
+      }
+      return;
+    }
+    // Boats pulled up the sand, bows to the water.
+    for (const x of [W * 0.3, W * 0.5, W * 0.72]) this.shelves.push({ x: x + r.range(-1, 1), y: D - 8 + r.range(-1, 1), hw: 0.75, hh: 2.3, kind: 25 });
+    // Huts along the left, net racks and palms (bamboo on the river) about the middle.
+    for (const y of [9, 16, 23]) this.shelves.push({ x: 3.2, y, hw: 1.7, hh: 1.6, kind: 26 });
+    for (const y of [12, 20]) this.shelves.push({ x: W / 2 + r.range(-3, 3), y, hw: 1.4, hh: 0.15, kind: 27 });
+    for (let i = 0; i < 7; i++) {
+      const x = r.range(7, W - 2);
+      const y = r.range(6, D - 12);
+      if (!this.blocked(x, y, 1.2)) this.shelves.push({ x, y, hw: 0.25, hh: 0.25, kind: 28 });
+    }
+  }
+
   private buildLayout(): void {
     this.shelves.length = 0;
     this.decor.length = 0;
@@ -531,6 +622,9 @@ export class FootWorld {
     else if (L.layout === 'pump') this.buildPump();
     else if (L.layout === 'gates') this.buildGates();
     else if (L.layout === 'camp') this.buildCamp();
+    else if (L.layout === 'temple') this.buildTemple();
+    else if (L.layout === 'falls') this.buildFalls();
+    else if (L.layout === 'shore') this.buildShore();
     else this.buildMall();
     this.placeThings();
   }
@@ -549,6 +643,12 @@ export class FootWorld {
       const fixed = supply ? this.level.supplySpots?.[i] : undefined;
       const p = fixed ?? this.freeSpot(supply ? Math.min(18, D * 0.5) : Math.min(9, D * 0.4), D - 1.5, 0.5);
       this.crates.push({ active: true, x: p[0], y: p[1], kind, amount: kind === 'scrap' ? r.int(3, 9) : 1, search: 0 });
+    }
+    // A clue lies somewhere off the obvious path: it never counts toward the goal.
+    const clue = this.level.clue;
+    if (clue) {
+      const p = clue.at ?? this.freeSpot(Math.min(10, D * 0.35), D - 2, 0.5);
+      this.crates.push({ active: true, x: p[0], y: p[1], kind: 'clue', amount: 1, search: 0 });
     }
 
     // Zombies, kept away from the door.
@@ -952,6 +1052,7 @@ export class FootWorld {
       e.lootY = c.y;
       if (c.kind === 'scrap') this.scrap += c.amount;
       else if (c.kind === 'med') this.hp = Math.min(MAX_HP, this.hp + 35);
+      else if (c.kind === 'clue') this.clues++;
       else this.found++;
     }
   }

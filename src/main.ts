@@ -23,6 +23,7 @@ import { isMapId, MAP_ORDER, MAPS, type MapDef } from './data/maps';
 /** Free Run rules for a city: its grip and its road event. */
 const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event, city: m.id, forks: true, fares: true });
 import { Sfx } from './audio/sfx';
+import { damageStage } from './render3d/rideFx';
 import { Ambience, type AmbienceMix } from './audio/ambience';
 import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
@@ -36,7 +37,7 @@ import { StoryStage } from './render3d/stage';
 import type { Region } from './render3d/checkpoints';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY } from './audio/mix';
-import { forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
+import { flagsAllow, forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
 import type { GameRenderer } from './render/types';
 import { exportSave, importSave, SaveStore } from './storage/save';
 import { t } from './i18n';
@@ -798,7 +799,7 @@ function boot(): void {
     ['overFinalLabel', 'overL1', 'overL2', 'overL3'].forEach((id, i) => (el(id).textContent = labels[i]!));
     ui.btnAgain.textContent = mode === 'foot' ? 'Go in again' : 'Drive again';
     if (mode === 'foot') {
-      ui.overDist.textContent = foot.level.goal ? `${foot.found} of ${foot.level.goal} supplies` : 'On the stairs';
+      ui.overDist.textContent = foot.level.goal ? `${Math.min(foot.found, foot.level.goal)} of ${foot.level.goal} supplies` : 'On the stairs';
       ui.overScore.textContent = String(foot.kills);
       ui.overNear.textContent = `${Math.round(foot.hp)}%`;
       ui.overCombo.textContent = String(foot.scrap);
@@ -969,6 +970,11 @@ function boot(): void {
         else if (n.level.layout === 'mall') save.campaign.fuel = Math.max(save.campaign.fuel, 0.75);
         // Tanvi patches what broke on the road while the stop is cleared.
         if (n.level.layout === 'pump' || n.level.layout === 'mall') save.campaign.parts = [];
+        // A stop to explore: whoever was helped shares what they have.
+        if (n.level.time) {
+          save.scrap += 15;
+          ui.overEarned.textContent += ' · +15 more from the people you helped';
+        }
         ui.overTitle.textContent = n.level.layout === 'gates' ? 'The generator roars to life!' : n.level.layout === 'apartment' ? 'Down to the SUV!' : 'Back to the SUV!';
       }
       overAction = 'continue';
@@ -1068,9 +1074,12 @@ function boot(): void {
     replay(sc.panel, 'is-in');
     sceneLock = performance.now() + 180;
     if (staged && stage) {
-      const shot = pickShot(sceneI, l.who, mood, lastShot);
+      // An arrival or an action reads only with the body in frame, so those lines never get a close-up.
+      let shot = pickShot(sceneI, l.who, mood, lastShot);
+      if (l.enter) shot = 'wide';
+      else if (l.act && (shot === 'close' || shot === 'ots')) shot = 'two';
       lastShot = shot;
-      stage.speak(l.who, mood, shot);
+      stage.speak(l.who, mood, shot, l.act);
     }
   };
   /** The last drive before this stop, for the light of a staged scene. */
@@ -1103,7 +1112,7 @@ function boot(): void {
       const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
       stage.resize(app.clientWidth, app.clientHeight);
       dip();
-      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion() });
+      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), enters: scene.lines.some((l) => l.enter && l.who === 'survivor') });
     } else {
       sc.bg.innerHTML = sceneArt(scene.bg);
     }
@@ -1146,7 +1155,7 @@ function boot(): void {
     prompt.className = 'sc-prompt';
     prompt.textContent = ch.prompt;
     sc.choices.appendChild(prompt);
-    for (const o of ch.options) {
+    for (const o of ch.options.filter((op) => flagsAllow(op, save.campaign.flags))) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'sc-choice';
@@ -1161,7 +1170,7 @@ function boot(): void {
         if (o.kind) cpg.kindness++;
         if (o.fuel) cpg.fuel = Math.max(0.2, Math.min(1, cpg.fuel + o.fuel));
         if (o.scrap) save.scrap = Math.max(0, save.scrap + o.scrap);
-        if (o.flag && !cpg.flags.includes(o.flag)) cpg.flags.push(o.flag);
+        for (const f of [...(o.flag ? [o.flag] : []), ...(o.flags ?? [])]) if (!cpg.flags.includes(f)) cpg.flags.push(f);
         if (o.road) cpg.road = o.road;
         if (o.morale) cpg.morale = Math.max(0, Math.min(100, cpg.morale + o.morale));
         if (o.fix) cpg.parts = [];
@@ -1402,7 +1411,7 @@ function boot(): void {
       advance();
       return;
     }
-    runFoot(n.level.layout === 'gates' ? gatesLevel(save.campaign.helpers) : scaleLevel(n.level, chapterAt(camp(), save.campaign.node)[0]), n.goal);
+    runFoot(n.level.layout === 'gates' ? gatesLevel(save.campaign.helpers) : scaleLevel(n.level, chapterAt(camp(), save.campaign.node)[0]), n.goal, n.label);
   };
   /** Raj on foot in `level`, with `goal` as the objective. */
   const runFoot = (level: FootLevel, goal: string, label?: string): void => {
@@ -1414,7 +1423,7 @@ function boot(): void {
     foot3d.survivors = save.campaign.helpers;
     // Clothes get dustier, then torn, chapter by chapter (6 chapters).
     foot3d.setWear(Math.min(1, Math.max(0, (chapterAt(camp(), save.campaign.node)[0] - 1) / 5)));
-    ui.hudLabel.textContent = label ?? { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor', camp: 'Found' }[footLevel.layout];
+    ui.hudLabel.textContent = label ?? { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor', camp: 'Found', temple: 'Found', falls: 'Found', shore: 'Found' }[footLevel.layout];
     start();
     flash(goal, 3200);
     tip('foot');
@@ -1446,7 +1455,7 @@ function boot(): void {
     sfx.setEngine(false, 0);
     if (kind === 'prologue') sfx.setPiece('horn');
     else if (kind === 'opening' || kind === 'announce') sfx.setPiece('siren');
-    else if (kind === 'escape') sfx.setEngine(true, 0.4);
+    else if (kind === 'escape') sfx.setEngine(true, 0.4, 'suv', 0.4, true);
     else if (kind === 'gates') sfx.setPiece('gates');
     show(el('cine'));
   };
@@ -1630,6 +1639,11 @@ function boot(): void {
       return;
     }
     if (mode !== 'story') setMode('story');
+    // Passed over when the story made it unneeded (Kale sold the fuel or towed the wrecks).
+    if (n.skipIf?.some((f) => save.campaign.flags.includes(f))) {
+      advance();
+      return;
+    }
     if (n.chapter) {
       // Chapter select remembers how far each route has been played.
       const key = camp() ?? '';
@@ -3238,13 +3252,20 @@ function boot(): void {
       const name = foot.level.supplyNames?.[ev.loot] ?? {
         scrap: `+${ev.lootAmount} scrap`, fuel: 'Fuel can!', med: 'Medkit +35', inhaler: "Lara's inhaler!",
         keys: "Colonel's keys!", tools: "Tanvi's toolbox!", part: 'Generator part!', jack: 'Car jack!',
-        phone: 'Your phone', torch: 'Torch!',
+        phone: 'Your phone', torch: 'Torch!', clue: foot.level.clue?.name ?? 'Something useful',
       }[ev.loot];
       if (ev.loot === 'scrap') sfx.coin(2);
       else sfx.fuel();
       foot3d?.popText(name, ev.lootX, ev.lootY, ev.loot === 'scrap' ? '#d4d8dc' : '#ffc21a');
-      if (ev.loot !== 'scrap' && ev.loot !== 'med' && foot.exitOpen) {
-        flash(quest ? quest.doneFlash : { apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby', camp: 'Got it! Back to the gate' }[foot.level.layout], 1900);
+      // A clue to the cargo ship: remembered for the story, and worth a moment on screen.
+      if (ev.loot === 'clue' && foot.level.clue && inCampaign) {
+        const fl = save.campaign.flags;
+        if (!fl.includes(foot.level.clue.flag)) fl.push(foot.level.clue.flag);
+        store.save(save);
+        flash(`${t('Found a clue:')} ${foot.level.clue.name}`, 2600);
+      }
+      if (ev.loot !== 'scrap' && ev.loot !== 'med' && ev.loot !== 'clue' && foot.exitOpen) {
+        flash(quest ? quest.doneFlash : { apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby', camp: 'Got it! Back to the gate', temple: 'That is everything. Back to the SUV', falls: 'That is everything. Back to the SUV', shore: 'That is everything. Back to the SUV' }[foot.level.layout], 1900);
       }
     }
     if (ev.done && state === 'play') gameOver();
@@ -3602,7 +3623,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, storyStage: stage };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
@@ -3690,7 +3711,14 @@ function boot(): void {
     // Leaving the menus for a drive frees the backdrop.
     if (menuBg?.active && state !== 'menu') menuBg.dispose();
     gearbox.update(frameDt, running ? world.speed : 0, running ? world.throttle : 0);
-    sfx.setEngine(running || state === 'countdown', Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3), world.vehicle.id === 'eauto');
+    sfx.setEngine(
+      running || state === 'countdown',
+      Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3),
+      world.vehicle.id,
+      running ? renderer.speedFx : 0,
+      road.weather === 'rain' || road.weather === 'drizzle',
+      1 - damageStage(world.vehicle, world.dents) / 3,
+    );
     if (mode === 'foot' && foot3d && state !== 'menu') {
       sfx.setEngine(false, 0);
       foot3d.draw(alpha, state === 'paused' ? 0 : frameDt, foot.weapon);
@@ -3707,7 +3735,7 @@ function boot(): void {
         const kg = foot.level.killGoal ?? 0;
         ui.dist.textContent = stairs
           ? (floor === 0 ? 'Ground' : `${floor}${['', 'st', 'nd', 'rd'][floor]}`)
-          : kg && foot.found >= foot.level.goal ? `${Math.min(foot.kills, kg)} / ${kg}` : `${foot.found} / ${foot.level.goal}`;
+          : kg && foot.found >= foot.level.goal ? `${Math.min(foot.kills, kg)} / ${kg}` : `${Math.min(foot.found, foot.level.goal)} / ${foot.level.goal}`;
         updateQuest();
         ui.score.textContent = `Zombies ${foot.kills}`;
       }

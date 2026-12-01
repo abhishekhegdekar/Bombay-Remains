@@ -82,6 +82,54 @@ export interface WheelLook {
 const TYRE_C = '#17171a';
 const WALL_C = '#34363b';
 const WELL_C = '#3c4047';
+const WELL_C_DEEP = '#16171a';
+
+const faces = new Map<string, THREE.BufferGeometry>();
+
+/**
+ * The cast face of an alloy wheel of radius `r` (tyre outside), lying in the x-y plane facing +z:
+ * an outer lip, a centre boss, and `spokes` tapering spokes, made by cutting one window between
+ * each pair out of a disc. Built once per size and copied.
+ */
+function alloyFace(r: number, spokes: number): THREE.BufferGeometry {
+  const key = `${r.toFixed(3)}:${spokes}`;
+  let g = faces.get(key);
+  if (!g) {
+    const outer = r * 0.66;
+    const lip = r * 0.56;
+    const boss = r * 0.2;
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, outer, 0, Math.PI * 2, false);
+    // Spokes about as wide at the boss as a third of the gap, narrowing a little towards the lip.
+    const step = (Math.PI * 2) / spokes;
+    const wIn = Math.min(r * 0.1, boss * step * 0.4);
+    const wOut = wIn * 0.75;
+    for (let i = 0; i < spokes; i++) {
+      const a0 = i * step;
+      const a1 = a0 + step;
+      const inA = Math.asin(Math.min(0.9, wIn / boss));
+      const outA = Math.asin(Math.min(0.9, wOut / lip));
+      const hole = new THREE.Path();
+      const pts: Array<[number, number]> = [];
+      const arc = (rad: number, from: number, to: number, n: number): void => {
+        for (let k = 0; k <= n; k++) {
+          const a = from + ((to - from) * k) / n;
+          pts.push([Math.cos(a) * rad, Math.sin(a) * rad]);
+        }
+      };
+      arc(boss * 1.15, a0 + inA, a1 - inA, 2);
+      arc(lip, a1 - outA, a0 + outA, 5);
+      hole.moveTo(pts[0]![0], pts[0]![1]);
+      for (const [px, py] of pts.slice(1)) hole.lineTo(px, py);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+    // One flat face (no sides or back): the dark barrel just behind it gives the depth.
+    g = new THREE.ShapeGeometry(shape, 12);
+    faces.set(key, g);
+  }
+  return g.clone();
+}
 
 /**
  * A wheel built to be read from the driving camera: a rounded tyre with tread blocks round it and a
@@ -112,14 +160,14 @@ export function richWheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r:
     const f = x + s * (w / 2);
     // Sidewall ring, then the rim lip, the dark well and the spokes on top.
     b.add(new THREE.CylinderGeometry(r * 0.86, r * 0.86, 0.012, 16, 1, false), WALL_C, f + s * 0.004, y, z, ...rot);
-    b.add(new THREE.CylinderGeometry(r * 0.66, r * 0.66, 0.016, 16), rim, f + s * 0.01, y, z, ...rot);
-    b.add(new THREE.CylinderGeometry(r * 0.58, r * 0.58, 0.014, 16), WELL_C, f + s * 0.016, y, z, ...rot);
     if (spokes > 0) {
-      for (let i = 0; i < spokes; i++) {
-        const a = (i / spokes) * Math.PI * 2;
-        b.box(0.026, r * 0.46, r * 0.17, f + s * 0.024, y + Math.cos(a) * r * 0.32, z + Math.sin(a) * r * 0.32, rim, -a, 0, 0);
-      }
+      // An alloy: a dark barrel behind, and one cast face in front with a window cut between
+      // each pair of spokes, so the spokes read as solid metal against the dark.
+      b.add(new THREE.CircleGeometry(r * 0.66, 16), WELL_C_DEEP, f + s * 0.006, y, z, 0, (s * Math.PI) / 2, 0);
+      b.add(alloyFace(r, spokes), rim, f + s * 0.01, y, z, 0, (s * Math.PI) / 2, 0);
     } else {
+      b.add(new THREE.CylinderGeometry(r * 0.66, r * 0.66, 0.016, 16), rim, f + s * 0.01, y, z, ...rot);
+      b.add(new THREE.CylinderGeometry(r * 0.58, r * 0.58, 0.014, 16), WELL_C, f + s * 0.016, y, z, ...rot);
       // A plain steel wheel: a light disc with dark holes round it.
       b.add(new THREE.CylinderGeometry(r * 0.56, r * 0.56, 0.012, 16), rim, f + s * 0.02, y, z, ...rot);
       for (let i = 0; i < 6; i++) {
@@ -212,6 +260,8 @@ export class WheelRig {
   readonly wheelbase: number;
   private steerAngle = 0;
   private lastYaw: number | null = null;
+  /** The wheel whose tyre is flat (rear left), or null while all four hold air. */
+  private flat: Wheel | null = null;
 
   constructor(
     spots: WheelSpot[],
@@ -301,7 +351,26 @@ export class WheelRig {
       // Where the body's heave, pitch and roll would carry this axle, and the spring taking it back.
       const carried = pose.lift - w.z * Math.sin(pose.pitch) + w.x * Math.sin(pose.roll);
       w.steer.position.y = w.y - Math.max(-this.travel, Math.min(this.travel, carried));
+      // A flat tyre sits squashed on its rim.
+      if (w === this.flat) w.steer.position.y -= w.r * 0.14;
     }
+  }
+
+  /**
+   * Lets the air out of the rear left tyre (heavy damage), or pumps it back up. The wheel squashes
+   * top to bottom; it keeps rolling, since the squash is applied outside its spin.
+   */
+  setFlat(on: boolean): void {
+    const want = on ? this.wheels.filter((w) => !w.front).sort((a, b) => a.x - b.x)[0] ?? null : null;
+    if (want === this.flat) return;
+    if (this.flat) this.flat.steer.scale.y = 1;
+    this.flat = want;
+    if (want) want.steer.scale.y = 0.86;
+  }
+
+  /** True while a tyre is flat, for tests. */
+  get isFlat(): boolean {
+    return this.flat !== null;
   }
 
   /** Front wheel steering angle (rad, + to the left). */

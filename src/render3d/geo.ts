@@ -9,6 +9,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 export class GeoBuilder {
   /** While true, rounded boxes are built as plain boxes (low-detail figures baked into the street). */
   static lowDetail = false;
+  /** While true, boxes thicker than a sliver come out with softened edges (people's clothes and kit). */
+  static soft = false;
   private readonly parts: THREE.BufferGeometry[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -20,6 +22,11 @@ export class GeoBuilder {
   surface = 0;
 
   box(w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, rx = 0, ry = 0, rz = 0): void {
+    const t = Math.min(w, h, d);
+    if (GeoBuilder.soft && !GeoBuilder.lowDetail && t >= 0.04) {
+      this.add(new RoundedBoxGeometry(w, h, d, 1, t * 0.4), colour, x, y, z, rx, ry, rz);
+      return;
+    }
     this.add(new THREE.BoxGeometry(w, h, d), colour, x, y, z, rx, ry, rz);
   }
 
@@ -40,6 +47,86 @@ export class GeoBuilder {
   blob(r: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, sy = 1): void {
     const g = new THREE.IcosahedronGeometry(r, 0);
     g.scale(1, sy, 1);
+    this.add(g, colour, x, y, z);
+  }
+
+  /**
+   * A smooth ellipsoid with radii (rx, ry, rz): heads, hands, hair. `seg` sets how round it is
+   * (12 for a head, 8 for a fingertip). Low detail builds a box of the same size.
+   */
+  ellipsoid(rx: number, ry: number, rz: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, seg = 12, ax = 0, ay = 0, az = 0): void {
+    if (GeoBuilder.lowDetail) {
+      this.box(rx * 2, ry * 2, rz * 2, x, y, z, colour, ax, ay, az);
+      return;
+    }
+    const g = new THREE.SphereGeometry(1, seg, Math.max(5, Math.round(seg * 0.7)));
+    scaleSmooth(g, rx, ry, rz);
+    this.add(g, colour, x, y, z, ax, ay, az);
+  }
+
+  /**
+   * Part of an ellipsoid shell: the crown of a sphere down to `theta` radians from the top, tipped
+   * back by `tilt` so it rides lower at the back than at the front. For hair and caps over a head.
+   */
+  shell(rx: number, ry: number, rz: number, theta: number, tilt: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, seg = 14): void {
+    if (GeoBuilder.lowDetail) {
+      this.box(rx * 2, ry * (1 - Math.cos(theta)), rz * 2, x, y + ry * 0.5, z, colour);
+      return;
+    }
+    const g = new THREE.SphereGeometry(1, seg, Math.max(5, Math.round(seg * 0.6)), 0, Math.PI * 2, 0, theta);
+    scaleSmooth(g, rx, ry, rz);
+    this.add(g, colour, x, y, z, -tilt, 0, 0);
+  }
+
+  /**
+   * A rounded limb hanging straight down, `len` long and centred at (x, y, z): `rTop` across at the
+   * top, tapering to `rBot`, both ends domed. `depth` flattens it front to back.
+   */
+  limb(rTop: number, rBot: number, len: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, depth = 1, seg = 10, ax = 0, ay = 0, az = 0): void {
+    if (GeoBuilder.lowDetail) {
+      const r = Math.max(rTop, rBot);
+      this.box(r * 2, len, r * 2 * depth, x, y, z, colour, ax, ay, az);
+      return;
+    }
+    const h = len / 2;
+    const pts: THREE.Vector2[] = [];
+    const steps = 3;
+    // Bottom dome, the straight run, then the top dome.
+    for (let i = 0; i <= steps; i++) {
+      const a = -Math.PI / 2 + (i / steps) * (Math.PI / 2);
+      pts.push(new THREE.Vector2(Math.max(1e-4, Math.cos(a) * rBot), -h + rBot + Math.sin(a) * rBot));
+    }
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * (Math.PI / 2);
+      pts.push(new THREE.Vector2(Math.max(1e-4, Math.cos(a) * rTop), h - rTop + Math.sin(a) * rTop));
+    }
+    const g = new THREE.LatheGeometry(pts, seg);
+    if (depth !== 1) scaleSmooth(g, 1, 1, depth);
+    this.add(g, colour, x, y, z, ax, ay, az);
+  }
+
+  /** A band round a body part: an elliptical ring `h` tall with radii (rx, rz). */
+  ring(rx: number, rz: number, h: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, seg = 14, flare = 0): void {
+    if (GeoBuilder.lowDetail) {
+      this.box(rx * 2, h, rz * 2, x, y, z, colour);
+      return;
+    }
+    const g = new THREE.CylinderGeometry(1, 1 + flare, h, seg, 1, true);
+    scaleSmooth(g, rx, 1, rz);
+    this.add(g, colour, x, y, z);
+  }
+
+  /** A body turned on a lathe from a (radius, height) profile, flattened front to back by `depth`. */
+  lathe(profile: Array<[number, number]>, x: number, y: number, z: number, colour: THREE.ColorRepresentation, depth = 1, seg = 16): void {
+    if (GeoBuilder.lowDetail) {
+      const r = Math.max(...profile.map((p) => p[0]));
+      const y0 = Math.min(...profile.map((p) => p[1]));
+      const y1 = Math.max(...profile.map((p) => p[1]));
+      this.box(r * 2, y1 - y0, r * 2 * depth, x, y + (y0 + y1) / 2, z, colour);
+      return;
+    }
+    const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(Math.max(1e-4, r), h)), seg);
+    if (depth !== 1) scaleSmooth(g, 1, 1, depth);
     this.add(g, colour, x, y, z);
   }
 
@@ -89,6 +176,11 @@ export class GeoBuilder {
     this.add(geo, '#ffffff', x, y, z, 0, ry, 0);
   }
 
+  /** How many vertices each part added so far has, in order (read before `build`, which merges them). */
+  partCounts(): number[] {
+    return this.parts.map((p) => p.getAttribute('position').count);
+  }
+
   build(): THREE.BufferGeometry {
     if (this.parts.length === 0) return new THREE.BufferGeometry();
     const merged = mergeGeometries(this.parts, false);
@@ -98,4 +190,17 @@ export class GeoBuilder {
     merged.computeBoundingSphere();
     return merged;
   }
+}
+
+/** Scales a geometry and keeps its normals right, so a squashed sphere still shades smoothly. */
+function scaleSmooth(g: THREE.BufferGeometry, sx: number, sy: number, sz: number): void {
+  g.scale(sx, sy, sz);
+  const n = g.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  if (!n) return;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < n.count; i++) {
+    v.set(n.getX(i) / sx, n.getY(i) / sy, n.getZ(i) / sz).normalize();
+    n.setXYZ(i, v.x, v.y, v.z);
+  }
+  n.needsUpdate = true;
 }
