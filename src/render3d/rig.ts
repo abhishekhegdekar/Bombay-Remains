@@ -17,7 +17,9 @@ export type Extra =
   // Signature details of the main characters.
   | 'lashes' | 'pencil' | 'fringe' | 'stethoscope' | 'labcoat' | 'pips' | 'holster'
   // Trades of the people met on the road.
-  | 'crucifix' | 'net' | 'lathi';
+  | 'crucifix' | 'net' | 'lathi'
+  // Built sitting down (a sari drapes over the lap).
+  | 'seated';
 
 export interface Look {
   skin: string;
@@ -606,8 +608,9 @@ export class Figure {
         default:
           b.box(0.16, 0.05, 0.02, 0, 0.61, 0.15, shadeHex(top, 0.8));
       }
-      if (sari) {
-        // The long skirt hangs from the waist and hides the legs.
+      if (sari && !ex.has('seated')) {
+        // The long skirt hangs from the waist and hides the legs. Seated, it drapes over the lap
+        // instead: the legs below are already in the sari's colour.
         b.add(new THREE.CylinderGeometry(0.24 * bw, 0.31 * bw, 0.78, 16), top, 0, -0.38, 0);
         b.add(new THREE.CylinderGeometry(0.315 * bw, 0.32 * bw, 0.06, 16), L.top2 ?? '#d8a530', 0, -0.74, 0);
       }
@@ -1325,21 +1328,28 @@ export const SURVIVOR_LOOKS: SurvivorLook[] = ['rider', 'auntie', 'student', 'gu
  * A seated passenger seen through the SUV windows: head and shoulders, built in vehicle space.
  * `wave` raises the near arm (the caller rotates the returned arm group).
  */
-export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Group; arm: THREE.Group; head: THREE.Group } {
-  const f = new Figure({ ...look, rightArm: true, extras: (look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch') }, mat, undefined, true);
-  f.legL.rotation.x = -1.5;
-  f.legR.rotation.x = -1.5;
-  f.shinL.rotation.x = 1.45;
-  f.shinR.rotation.x = 1.45;
-  f.foreL.rotation.x = -0.5;
-  f.foreR.rotation.x = -0.5;
-  f.armL.rotation.x = -0.9;
-  f.armR.rotation.x = -0.9;
+export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Group; arm: THREE.Group; head: THREE.Group; fig: Figure } {
+  // A full (skinned) figure, so the trouser leg bends at the knee and the thigh lies on the seat
+  // instead of sticking out straight through the dashboard. Bags would poke through the seat back.
+  const f = new Figure(
+    { ...look, rightArm: true, extras: [...(look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch'), 'seated'] },
+    mat,
+  );
+  f.legL.rotation.x = -1.45;
+  f.legR.rotation.x = -1.45;
+  f.shinL.rotation.x = 1.4;
+  f.shinR.rotation.x = 1.4;
+  f.legL.rotation.z = 0.05;
+  f.legR.rotation.z = -0.05;
+  f.foreL.rotation.x = -0.7;
+  f.foreR.rotation.x = -0.7;
+  f.armL.rotation.x = -0.35;
+  f.armR.rotation.x = -0.35;
   // Sit: drop the hips to the seat.
   f.root.position.y = -0.4 * (look.height ?? 1);
   const root = new THREE.Group();
   root.add(f.root);
-  return { root, arm: f.armR, head: f.head };
+  return { root, arm: f.armR, head: f.head, fig: f };
 }
 
 /** Seats the family (and up to 3 survivors, hidden at first) in the SUV, which faces -z. */
@@ -1347,6 +1357,16 @@ export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Gro
  * Merges everything under `obj` into one mesh (one draw call), in `obj`'s own space. For people
  * who never move a limb, like passengers. They sit under the roof, so they cast no shadow.
  */
+function bakeSeated(s: ReturnType<typeof seatedFigure>, mat: THREE.Material): THREE.Group {
+  const b = new GeoBuilder();
+  bakeFigure(s.fig, b, 0, 0, 0);
+  const out = new THREE.Group();
+  const mesh = new THREE.Mesh(b.build(), mat);
+  mesh.castShadow = false;
+  out.add(mesh);
+  return out;
+}
+
 function bakeStill(obj: THREE.Object3D, mat: THREE.Material): THREE.Group {
   const holder = new THREE.Group();
   holder.add(obj);
@@ -1367,23 +1387,23 @@ function bakeStill(obj: THREE.Object3D, mat: THREE.Material): THREE.Group {
   return out;
 }
 
-export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[] } {
+export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[]; all: THREE.Group[] } {
   // Each passenger is baked into a single mesh: six people and a dog cost seven draw calls, not ninety.
-  const seat = (raw: THREE.Group, x: number, y: number, z: number): THREE.Group => {
-    const root = bakeStill(raw, mat);
+  const seat = (raw: THREE.Group | ReturnType<typeof seatedFigure>, x: number, y: number, z: number): THREE.Group => {
+    const root = 'fig' in raw ? bakeSeated(raw, mat) : bakeStill(raw, mat);
     root.position.set(x, y, z);
     root.rotation.y = Math.PI;
     g.add(root);
     return root;
   };
   // Right-hand drive: Raj on the right.
-  seat(seatedFigure(LOOKS.raj, mat).root, 0.42, 0.31, -0.25);
-  const tanvi = seat(seatedFigure(LOOKS.tanvi, mat).root, -0.42, 0.33, -0.25);
-  seat(seatedFigure(LOOKS.lara, mat).root, 0.42, 0.5, 0.8);
+  const raj = seat(seatedFigure(LOOKS.raj, mat), 0.42, 0.31, -0.25);
+  const tanvi = seat(seatedFigure(LOOKS.tanvi, mat), -0.42, 0.33, -0.25);
+  const lara = seat(seatedFigure(LOOKS.lara, mat), 0.42, 0.5, 0.8);
   const survivors = [
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[0]!], mat).root, -0.42, 0.31, 0.8),
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[1]!], mat).root, -0.36, 0.34, 1.65),
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[3]!], mat).root, 0.36, 0.31, 1.65),
+    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[0]!], mat), -0.42, 0.31, 0.8),
+    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[1]!], mat), -0.36, 0.34, 1.65),
+    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[3]!], mat), 0.36, 0.31, 1.65),
   ];
   for (const s of survivors) s.visible = false;
   // Sheru between the back seats, head up at the window.
@@ -1393,8 +1413,8 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
   sheru.root.scale.setScalar(0.9);
   sheru.root.rotation.y = Math.PI / 2;
   dog.add(sheru.root);
-  seat(dog, 0.02, 0.42, 0.85);
-  return { tanvi, survivors };
+  const sheruSeat = seat(dog, 0.02, 0.42, 0.85);
+  return { tanvi, survivors, all: [raj, tanvi, lara, sheruSeat, ...survivors] };
 }
 
 export type ZombieKind = 'walker' | 'runner' | 'brute' | 'crawler';
@@ -1535,13 +1555,25 @@ function posedBody(body: THREE.SkinnedMesh): THREE.BufferGeometry {
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
   const nor = g.getAttribute('normal') as THREE.BufferAttribute | undefined;
   const idx = src.getAttribute('skinIndex');
+  const wt = src.getAttribute('skinWeight');
   const v = new THREE.Vector3();
+  const a = new THREE.Vector3();
+  const o = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
-    const bi = idx.getX(i);
-    v.fromBufferAttribute(pos, i).applyMatrix4(mats[bi]!);
+    // Blend the two bones a joint shares, as the GPU does, so a bent knee bakes as a smooth bend.
+    const b0 = idx.getX(i);
+    const b1 = idx.getY(i);
+    const w0 = wt.getX(i);
+    const w1 = wt.getY(i);
+    o.fromBufferAttribute(pos, i);
+    v.copy(o).applyMatrix4(mats[b0]!).multiplyScalar(w0);
+    if (w1 > 0) v.add(a.copy(o).applyMatrix4(mats[b1]!).multiplyScalar(w1));
     pos.setXYZ(i, v.x, v.y, v.z);
     if (nor) {
-      v.fromBufferAttribute(nor, i).applyMatrix3(nmats[bi]!).normalize();
+      o.fromBufferAttribute(nor, i);
+      v.copy(o).applyMatrix3(nmats[b0]!).multiplyScalar(w0);
+      if (w1 > 0) v.add(a.copy(o).applyMatrix3(nmats[b1]!).multiplyScalar(w1));
+      v.normalize();
       nor.setXYZ(i, v.x, v.y, v.z);
     }
   }
