@@ -1415,7 +1415,7 @@ function boot(): void {
     foot3d.survivors = save.campaign.helpers;
     // Clothes get dustier, then torn, chapter by chapter (6 chapters).
     foot3d.setWear(Math.min(1, Math.max(0, (chapterAt(camp(), save.campaign.node)[0] - 1) / 5)));
-    ui.hudLabel.textContent = label ?? { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor', camp: 'Found' }[footLevel.layout];
+    ui.hudLabel.textContent = label ?? { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor', camp: 'Found', temple: 'Found', falls: 'Found', shore: 'Found' }[footLevel.layout];
     start();
     flash(goal, 3200);
     tip('foot');
@@ -3239,13 +3239,20 @@ function boot(): void {
       const name = foot.level.supplyNames?.[ev.loot] ?? {
         scrap: `+${ev.lootAmount} scrap`, fuel: 'Fuel can!', med: 'Medkit +35', inhaler: "Lara's inhaler!",
         keys: "Colonel's keys!", tools: "Tanvi's toolbox!", part: 'Generator part!', jack: 'Car jack!',
-        phone: 'Your phone', torch: 'Torch!',
+        phone: 'Your phone', torch: 'Torch!', clue: foot.level.clue?.name ?? 'Something useful',
       }[ev.loot];
       if (ev.loot === 'scrap') sfx.coin(2);
       else sfx.fuel();
       foot3d?.popText(name, ev.lootX, ev.lootY, ev.loot === 'scrap' ? '#d4d8dc' : '#ffc21a');
-      if (ev.loot !== 'scrap' && ev.loot !== 'med' && foot.exitOpen) {
-        flash(quest ? quest.doneFlash : { apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby', camp: 'Got it! Back to the gate' }[foot.level.layout], 1900);
+      // A clue to the cargo ship: remembered for the story, and worth a moment on screen.
+      if (ev.loot === 'clue' && foot.level.clue && inCampaign) {
+        const fl = save.campaign.flags;
+        if (!fl.includes(foot.level.clue.flag)) fl.push(foot.level.clue.flag);
+        store.save(save);
+        flash(`${t('Found a clue:')} ${foot.level.clue.name}`, 2600);
+      }
+      if (ev.loot !== 'scrap' && ev.loot !== 'med' && ev.loot !== 'clue' && foot.exitOpen) {
+        flash(quest ? quest.doneFlash : { apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby', camp: 'Got it! Back to the gate', temple: 'That is everything. Back to the SUV', falls: 'That is everything. Back to the SUV', shore: 'That is everything. Back to the SUV' }[foot.level.layout], 1900);
       }
     }
     if (ev.done && state === 'play') gameOver();
@@ -3603,7 +3610,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, storyStage: stage };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
