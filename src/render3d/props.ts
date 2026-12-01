@@ -685,7 +685,7 @@ export function armyTruck(b: GeoBuilder, x: number, z: number, len: number, seed
   // Wheels: one axle at the front, two at the back with mudguards over them.
   for (const wz of [front - 0.75, back + 0.8, back + 1.9]) {
     for (const s of [-1, 1]) {
-      richWheel(b, x + s * (hw - 0.22), rWheel, wz, rWheel, 0.34, { side: s as 1 | -1, fixed: true, spokes: 0, rim: '#4a5236', tread: 'chunky' });
+      richWheel(b, x + s * (hw - 0.22), rWheel, wz, rWheel, 0.34, { side: s as 1 | -1, fixed: true, spokes: 0, rim: '#4a5236', tread: 'chunky', lite: true });
       if (wz < front - 1) b.rbox(0.42, 0.08, 1.2, x + s * (hw - 0.22), rWheel * 2 + 0.06, wz, dark, 0.03, 1);
     }
   }
@@ -745,7 +745,7 @@ export function stBus(b: GeoBuilder, x: number, z: number, len: number, seed: nu
   for (let k = 0; k < 6; k++) b.box(0.4, 0.04, 0.05, x + 0.7, 1.0 + k * 0.35, back - 0.06, '#2a2a2e');
   // Wheels in their arches.
   for (const wz of axles) {
-    for (const s of [-1, 1]) richWheel(b, x + s * (hw - 0.2), rW, wz, rW, 0.32, { side: s as 1 | -1, fixed: true, spokes: 0, rim: '#c9ccd0' });
+    for (const s of [-1, 1]) richWheel(b, x + s * (hw - 0.2), rW, wz, rW, 0.32, { side: s as 1 | -1, fixed: true, spokes: 0, rim: '#c9ccd0', lite: true });
   }
 }
 
@@ -762,6 +762,8 @@ export type TentStyle = 'army' | 'relief' | 'medical' | 'mess';
 export function campTent(b: GeoBuilder, x: number, z: number, w: number, d: number, ry: number, style: TentStyle, seed: number): void {
   const t = new GeoBuilder();
   t.surface = Surf.Fabric;
+  // On Low, the shape and the doorway only: no windows, seams, ropes or tied flap.
+  const fine = !GeoBuilder.lowDetail;
   const canvas = style === 'medical' ? '#e4e0d4' : style === 'relief' ? '#cfc6a8' : ['#5f6a48', '#66704c', '#59633f'][seed % 3]!;
   const roof = shade(canvas, 0.9);
   const seam = shade(canvas, 0.72);
@@ -796,9 +798,9 @@ export function campTent(b: GeoBuilder, x: number, z: number, w: number, d: numb
     t.box(0.95, 1.75, 0.03, 0, 0.875, hd + 0.01, '#16140f');
     t.surface = Surf.Fabric;
     t.add(new THREE.CylinderGeometry(0.1, 0.1, 1.1, 8), seam, 0, 1.86, hd + 0.08, 0, 0, Math.PI / 2);
-    for (const sx of [-1, 1]) t.box(0.04, 0.25, 0.04, sx * 0.38, 1.82, hd + 0.17, '#d8d0b8');
+    if (fine) for (const sx of [-1, 1]) t.box(0.04, 0.25, 0.04, sx * 0.38, 1.82, hd + 0.17, '#d8d0b8');
     // Net windows with their flaps rolled up, down each side.
-    const nWin = Math.max(1, Math.floor((hd * 2) / 1.6));
+    const nWin = fine ? Math.max(1, Math.floor((hd * 2) / 1.6)) : 0;
     for (const sx of [-1, 1])
       for (let i = 0; i < nWin; i++) {
         const wz = -hd + ((i + 0.5) * hd * 2) / nWin;
@@ -824,11 +826,11 @@ export function campTent(b: GeoBuilder, x: number, z: number, w: number, d: numb
     const cx = s * Math.cos(a) * (L / 2);
     const cy = rh + 0.04 - Math.sin(a) * (L / 2);
     t.box(L, 0.05, hd * 2 + 0.5, cx, cy, 0, roof, 0, 0, -s * a);
-    for (const sz of [-1, 1]) t.box(L, 0.06, 0.05, cx, cy + 0.005, sz * hd * 0.34, seam, 0, 0, -s * a);
+    if (fine) for (const sz of [-1, 1]) t.box(L, 0.06, 0.05, cx, cy + 0.005, sz * hd * 0.34, seam, 0, 0, -s * a);
     // Guy ropes from the eaves out to pegs, two to a side.
     const ex = s * (Math.cos(a) * L);
     const ey = rh + 0.04 - Math.sin(a) * L;
-    for (const sz of [-1, 1]) {
+    for (const sz of fine ? [-1, 1] : []) {
       const pz = sz * hd * 0.6;
       const px = ex + s * 0.45;
       const len = Math.hypot(px - ex, ey);
