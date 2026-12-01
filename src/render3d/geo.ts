@@ -89,6 +89,11 @@ export class GeoBuilder {
     this.add(geo, '#ffffff', x, y, z, 0, ry, 0);
   }
 
+  /** How many vertices each part added so far has, in order (read before `build`, which merges them). */
+  partCounts(): number[] {
+    return this.parts.map((p) => p.getAttribute('position').count);
+  }
+
   build(): THREE.BufferGeometry {
     if (this.parts.length === 0) return new THREE.BufferGeometry();
     const merged = mergeGeometries(this.parts, false);

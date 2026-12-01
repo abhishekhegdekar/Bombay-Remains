@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { warmScene } from './warm';
 import { STORY_ROAD } from '../data/story';
-import { buildBlock, CHUNK_M } from './city';
+import { buildBlock, CHUNK_M, lastBlockHalos } from './city';
+import { HaloLayer, StreakLayer } from './atmosphere';
+import { StreetLife } from './streetlife';
 import { crowdClock, crowdMesh } from './crowd';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
@@ -84,6 +86,8 @@ export class Cinematic {
   /** Menu backdrop: fire lights that flicker, police lights that blink, the light the lightning lifts. */
   private flicker: Array<{ light: THREE.PointLight; base: number; seed: number }> = [];
   private blink: Array<{ light: THREE.PointLight; base: number; phase: number }> = [];
+  /** The menu street's glows, wet-road reflections, neon signs and lit windows (null elsewhere). */
+  private menuGlow: { halos: HaloLayer; streaks: StreakLayer; life: StreetLife } | null = null;
   private hemi: THREE.HemisphereLight | null = null;
   private boltAt = 0;
   private bolt = 0;
@@ -166,6 +170,7 @@ export class Cinematic {
     this.hemi = new THREE.HemisphereLight('#7f8fc0', '#2a2622', 0.9);
     this.scene.add(this.hemi);
     this.flicker = [];
+    this.menuGlow = null;
     this.blink = [];
     const moon = new THREE.DirectionalLight('#a9bcff', 0.9);
     moon.position.set(-30, 60, 20);
@@ -416,6 +421,8 @@ export class Cinematic {
     this.boltAt = 6 + Math.random() * 5;
     const rng = new Rng(6203);
     const style = { ...STORY_ROAD.style, litRate: 0.015 };
+    /** Every light in the street: x, y, z, halo size, colour, flicker. */
+    const glowSpots: Array<[number, number, number, number, THREE.Color, number]> = [];
     for (let i = 0; i < 6; i++) {
       const g = buildBlock(style, 7300 + i * 7, ROAD_W);
       const z = -i * CHUNK_M + 44;
@@ -429,7 +436,14 @@ export class Cinematic {
       g.pools.dispose();
       g.signs.dispose();
       g.water.dispose();
+      // The street lamps still burning: a halo round each and its streak on the wet road.
+      const h = lastBlockHalos();
+      for (let k = 0; k < h.length; k += 5) {
+        const c = new THREE.Color(h[k + 4]!);
+        glowSpots.push([h[k]!, h[k + 1]!, h[k + 2]! + z, 1.6, c, 0]);
+      }
     }
+    this.buildMenuLife(rng, glowSpots);
     // Wet asphalt: a glossy layer that throws back the fires, the barricade and the lamps.
     this.wetMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: new THREE.Color('#4a5462') });
     const wet = new GeoBuilder();
@@ -504,6 +518,18 @@ export class Cinematic {
     const lamp = new THREE.PointLight('#ffb36b', 12, 18, 1.6);
     lamp.position.set(ROAD_W / 2 + 0.6, 6, 14);
     this.scene.add(lamp);
+    const mg = this.menuGlow!;
+    for (let i = 0; i < pools.length; i += 4) {
+      mg.halos.add(pools[i]!, 1.2, pools[i + 1]!, 1.8, '#ff8a3a', 1);
+      mg.streaks.add(pools[i]!, pools[i + 1]! + 0.4, 0.5, 9, '#ff7a2a', 1);
+    }
+    for (const [x, col] of [[0.8, '#ff3a2a'], [-1.6, '#3a6aff']] as Array<[number, string]>) {
+      mg.halos.add(x, 1.4, -52.5, 1.2, col);
+      mg.streaks.add(x, -52.1, 0.35, 10, col);
+    }
+    mg.halos.add(lamp.position.x - 0.4, 5.8, lamp.position.z, 1.6, '#ffd9a0');
+    mg.streaks.add(ROAD_W / 2 - 0.5, lamp.position.z + 1, 0.7, 12, '#ffb36b');
+    for (const m of [mg.halos.build(1), mg.streaks.build(0.9)]) if (m) this.scene.add(m);
     // The infected, walking up the street out of the haze.
     for (let i = 0; i < 7; i++) {
       const kind: ZombieKind = i % 3 === 2 ? 'runner' : 'walker';
@@ -653,6 +679,48 @@ export class Cinematic {
     a.needsUpdate = true;
   }
 
+  /**
+   * Life left in the menu street: neon shop signs on the ground floors (two of them dying), a few
+   * lit windows upstairs with someone standing in them, and every light's halo and its streak on
+   * the wet road. One draw each for the signs, the haloes and the streaks.
+   */
+  private buildMenuLife(rng: Rng, spots: Array<[number, number, number, number, THREE.Color, number]>): void {
+    const halos = new HaloLayer();
+    const streaks = new StreakLayer();
+    // Reflections only show on the asphalt, not on the raised footpaths.
+    const onRoad = (x: number): number => THREE.MathUtils.clamp(x, -ROAD_W / 2 + 0.5, ROAD_W / 2 - 0.5);
+    const life = new StreetLife();
+    this.menuGlow = { halos, streaks, life };
+    const face = ROAD_W / 2 + 0.35 + 2.6 + 0.55;
+    const signs: Array<[number, -1 | 1, string, 'cross' | 'board' | 'blade', boolean]> = [
+      [6, 1, '#3dff8a', 'cross', false],
+      [-4, -1, '#ff3d7a', 'board', true],
+      [-14, 1, '#ffb43d', 'blade', false],
+      [-26, -1, '#3dc8ff', 'blade', false],
+      [-37, 1, '#ff5a3d', 'board', false],
+      [-58, -1, '#c86aff', 'board', true],
+      [-74, 1, '#3dff8a', 'cross', false],
+    ];
+    signs.forEach(([z, side, col, shape, dying], i) => life.sign(side * face, shape === 'blade' ? 4.4 : 3.6, z, side, col, shape, i * 0.37, dying));
+    for (let i = 0; i < 14; i++) {
+      const side: -1 | 1 = i % 2 ? 1 : -1;
+      const z = 10 - i * 7.5 + rng.range(-1.5, 1.5);
+      const floor = rng.int(2, 5);
+      life.window(side * (face - 0.02), floor * 3 + 1.6, z, side, rng.chance(0.75), rng.chance(0.45), rng.range(0, 1));
+    }
+    const lifeMesh = life.build();
+    if (lifeMesh) this.scene.add(lifeMesh);
+    for (const [x, y, z, size, col] of life.lights) {
+      halos.add(x, y, z, size, col);
+      // Only the signs low enough to reach the road throw a streak.
+      if (y < 5) streaks.add(onRoad(x), z + 0.5, 0.45, 8, new THREE.Color(col).multiplyScalar(0.7));
+    }
+    for (const [x, y, z, size, col, fl] of spots) {
+      halos.add(x, y, z, size, col, fl);
+      streaks.add(onRoad(x), z + 0.8, 0.6, 11, col, fl);
+    }
+  }
+
   private stepMenu(t: number): void {
     // Drift along the street and back, slowly, never quite still.
     const z = 16 + Math.sin(t * 0.045) * 11;
@@ -665,6 +733,11 @@ export class Cinematic {
       f.light.intensity = f.base * (0.8 + n * 0.22);
     }
     for (const b of this.blink) b.light.intensity = b.base * (Math.sin(t * 5 + b.phase) > 0 ? 1 : 0.05);
+    if (this.menuGlow) {
+      this.menuGlow.halos.update(t);
+      this.menuGlow.streaks.update(t);
+      this.menuGlow.life.update(t);
+    }
     // Lightning: a double flicker every so often, the street going white for a moment.
     if (t >= this.boltAt) {
       this.bolt = 1;

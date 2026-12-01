@@ -264,3 +264,111 @@ export class HaloLayer {
     this.items.length = 0;
   }
 }
+
+const STREAK_VERT = /* glsl */ `
+attribute vec4 aStreak;  // x, z, width, length
+attribute vec3 aColour;
+attribute float aFlicker;
+uniform float uTime;
+varying vec2 vUv;
+varying vec3 vColour;
+#include <fog_pars_vertex>
+void main() {
+  // position.x runs across the streak (-1..1), position.y along it from the light (0) to the camera (1).
+  vUv = position.xy;
+  float f = 1.0 - aFlicker * (0.18 + 0.12 * sin(uTime * 11.0 + aStreak.x * 3.1) + 0.08 * sin(uTime * 23.0 + aStreak.y));
+  vColour = aColour * f;
+  vec3 p = vec3(aStreak.x + position.x * aStreak.z, 0.03, aStreak.y + position.y * aStreak.w);
+  vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}
+`;
+
+const STREAK_FRAG = /* glsl */ `
+uniform float uStrength;
+uniform float uTime;
+varying vec2 vUv;
+varying vec3 vColour;
+#include <fog_pars_fragment>
+void main() {
+  float across = exp(-vUv.x * vUv.x * 3.0);
+  float along = pow(1.0 - vUv.y, 1.6) * smoothstep(0.0, 0.08, vUv.y);
+  // Rain breaks the reflection into ripples that crawl towards the camera.
+  float ripple = 0.8 + 0.2 * sin(vUv.y * 24.0 - uTime * 2.0 + sin(vUv.x * 5.0 + uTime) * 1.5);
+  float g = across * along * ripple;
+  gl_FragColor = vec4(vColour * g * uStrength, 1.0);
+  #ifdef USE_FOG
+    gl_FragColor.rgb *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
+  #endif
+}
+`;
+
+/**
+ * Lights caught in a wet road: a long soft streak on the ground from each light towards the
+ * camera, broken by rain ripples. All streaks are one draw. Streaks run along +z, so the camera
+ * should look down -z.
+ */
+export class StreakLayer {
+  private readonly items: number[] = [];
+  mesh: THREE.Mesh | null = null;
+  private mat: THREE.ShaderMaterial | null = null;
+
+  add(x: number, z: number, width: number, length: number, colour: THREE.ColorRepresentation, flicker = 0): void {
+    const c = new THREE.Color(colour);
+    this.items.push(x, z, width, length, c.r, c.g, c.b, flicker);
+  }
+
+  get count(): number {
+    return this.items.length / 8;
+  }
+
+  build(strength = 1): THREE.Mesh | null {
+    const n = this.count;
+    if (!n) return null;
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+    const s = new Float32Array(n * 4);
+    const col = new Float32Array(n * 3);
+    const fl = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const o = i * 8;
+      s.set(this.items.slice(o, o + 4), i * 4);
+      col.set(this.items.slice(o + 4, o + 7), i * 3);
+      fl[i] = this.items[o + 7]!;
+    }
+    g.setAttribute('aStreak', new THREE.InstancedBufferAttribute(s, 4));
+    g.setAttribute('aColour', new THREE.InstancedBufferAttribute(col, 3));
+    g.setAttribute('aFlicker', new THREE.InstancedBufferAttribute(fl, 1));
+    g.instanceCount = n;
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: STREAK_VERT,
+      fragmentShader: STREAK_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      fog: true,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uStrength: { value: strength } }]),
+    });
+    const m = new THREE.Mesh(g, this.mat);
+    m.frustumCulled = false;
+    m.renderOrder = 4;
+    m.userData.ownsMaterial = true;
+    m.userData.backdrop = true;
+    this.mesh = m;
+    return m;
+  }
+
+  update(time: number): void {
+    if (this.mat) this.mat.uniforms.uTime!.value = time;
+  }
+
+  dispose(): void {
+    this.mesh?.geometry.dispose();
+    this.mat?.dispose();
+    this.mesh = null;
+    this.mat = null;
+    this.items.length = 0;
+  }
+}
