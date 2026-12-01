@@ -25,10 +25,13 @@ import { HaloLayer } from './atmosphere';
 import { addGrime } from './grime';
 import { followShadow } from './shadows';
 import { addSurfaces, Surf } from './surfaces';
-import { car, pistolGeo, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
+import { armyTruck, car, pistolGeo, playerVehicleGeo, stBus, twoWheeler, weaponGeo } from './props';
 import { Rng } from '../core/rng';
+import { waterStrip, WaterMaterial } from './water';
+import { palm } from './flora';
+import { addBoat, konkanLook } from './boats';
 import { Companion } from '../systems/companion';
-import { Dog, Figure, LOOKS, bakeFigure, wornLook, shadeHex, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { Dog, Figure, LOOKS, bakeFigure, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 const POPUPS = 6;
 
@@ -197,6 +200,10 @@ export class Foot3D {
   private readonly flash: THREE.Mesh;
   private readonly tracer: THREE.Mesh;
   private flashT = 0;
+  /** The sea, river or pool on the open-air levels: the moving water shader the drives use. */
+  private readonly waterMat = new WaterMaterial();
+  private water: THREE.Mesh | null = null;
+  private waterGeo: THREE.BufferGeometry | null = null;
   private readonly zombieMeshes: Array<ZombieSlot> = [];
   /** At most 6 bodies simulate at once; older ones freeze where they lie. */
   private readonly ragdolls = new RagdollPool(6);
@@ -367,6 +374,7 @@ export class Foot3D {
     const fog = this.scene.fog as THREE.Fog;
     fog.near = day ? day.fogNear : 22;
     fog.far = day ? 70 : 48;
+    this.waterGeo = null;
     this.buildFloor(b, g, W, D);
     for (const sh of [...fw.shelves, ...fw.decor]) this.buildShelf(b, g, ox + sh.x, -sh.y, sh.hw, sh.hh, sh.kind, sh.x, sh.y);
     // Things people dropped as they ran: bags, cases, bottles and papers, not loose coloured blocks.
@@ -417,6 +425,16 @@ export class Foot3D {
     } else {
       this.level.geometry = b.build();
       this.glow!.geometry = g.build();
+    }
+    if (this.water) {
+      this.scene.remove(this.water);
+      this.water.geometry.dispose();
+      this.water = null;
+    }
+    if (this.waterGeo) {
+      this.water = new THREE.Mesh(this.waterGeo, this.waterMat);
+      this.water.receiveShadow = false;
+      this.scene.add(this.water);
     }
     // Point lights: tube lights indoors, canopy lamps at the pump, burning barrels at the gates.
     for (const l of this.tubes) this.scene.remove(l);
@@ -884,33 +902,53 @@ export class Foot3D {
       // The cliff at the back, dark wet rock, with the falls coming down it into the pool.
       b.box(W + 30, 14, 3, 0, 7, -D - 1.5, '#4a4c48');
       for (let x = -W / 2 - 14; x < W / 2 + 14; x += 3.4) b.box(3.2, 6 + ((Math.abs(x) * 7) % 5), 2.4, x, 14 + ((Math.abs(x) * 3) % 3), -D - 1.2, x % 2 ? '#56584f' : '#4e5048');
+      // The falls: many narrow ribbons of water, each a slightly different white, with wet dark
+      // rock showing between them.
       for (const [x, w] of [[-1.6, 1.4], [0.4, 2.2], [2.6, 1.0]] as Array<[number, number]>) {
-        g.box(w, 13, 0.3, x, 7.5, -D + 0.1, '#e8f2f8');
-        b.box(w + 0.4, 13, 0.2, x, 7.5, -D - 0.05, '#9ab8c8');
+        b.box(w + 0.4, 13, 0.2, x, 7.5, -D - 0.05, '#7a8e98');
+        for (let k = 0; k < Math.round(w / 0.22); k++) {
+          const sx = x - w / 2 + 0.11 + k * 0.22;
+          const h = hash2(sx * 7, 3);
+          g.box(0.16 + h * 0.08, 13 - h * 2, 0.08, sx, 7.5 + h, -D + 0.1 + h * 0.06, h > 0.5 ? '#eef6fa' : '#d4e4ec');
+        }
       }
-      // Spray where it lands, and the pool.
-      for (let i = 0; i < 9; i++) g.box(1.2, 0.5 + (i % 3) * 0.3, 0.8, -4 + i, 0.5, -D + 1.4 + (i % 2) * 0.6, '#f4f8fa');
-      b.box(14, 0.04, 5.2, 0, 0.02, -D + 3, '#4a7a8a');
-      g.box(13.4, 0.02, 0.2, 0, 0.05, -D + 5.5, '#dfeef4');
+      // Spray where it lands: soft mist, not blocks.
+      for (let i = 0; i < 14; i++) {
+        const h = hash2(i, 11);
+        g.ellipsoid(0.5 + h * 0.5, 0.35 + h * 0.3, 0.4, -3.6 + i * 0.55, 0.35 + h * 0.3, -D + 1.0 + (i % 3) * 0.35, '#eef4f6', 8);
+      }
+      this.waterGeo = waterStrip(-7, 7, -D + 0.4, -D + 5.6, 0.03, '#3f6f7c', false);
+      // Rocks round the pool's rim.
+      for (let i = 0; i < 9; i++) b.rock(0.45 + (i % 3) * 0.15, -7.4 + i * 1.85, 0.12, -D + 5.7 + (i % 2) * 0.2, i % 2 ? '#5a5c56' : '#4e504a', 0.55, i);
       // A railing along the right, where the valley drops away.
       for (let y = 2; y < D - 4; y += 2) b.box(0.1, 0.9, 0.1, W / 2 + 0.2, 0.45, -y, '#c8c0b0');
       b.box(0.08, 0.08, D - 4, W / 2 + 0.2, 0.9, -(D - 4) / 2 - 2, '#d8d0c0');
       return;
     }
-    // The shore: water to the horizon at the back.
-    const water = shore === 'river' ? '#5a6a58' : '#3f7a8c';
-    b.box(W + 80, 0.03, 50, 0, -0.03, -D - 22, water);
-    b.box(W, 0.04, 4.8, 0, -0.01, -D + 2.4, shore === 'river' ? '#62725e' : '#4a8a9a');
-    // Foam where the waves come in.
-    for (let x = -W / 2; x < W / 2; x += 2.4) g.box(1.8, 0.02, 0.18, x + 1, 0.03, -D + 5 - ((x * 3) % 2) * 0.3, '#eef6f6');
+    // The shore: moving water to the horizon at the back. The shader washes waves up the sand
+    // and back with a line of foam, and breakers roll in further out; a river runs calmer.
+    const water = shore === 'river' ? '#4f6656' : '#2f7590';
+    const z0 = -D + 4.6;
+    const sea = waterStrip(0, 90, -W / 2 - 60, W / 2 + 60, 0.02, water, shore !== 'river').rotateY(Math.PI / 2);
+    sea.translate(0, 0, z0);
+    this.waterGeo = sea;
+    // Wet, darker sand where the waves reach.
+    b.surface = Surf.Sand;
+    if (shore === 'sea') b.box(W + 80, 0.012, 3.2, 0, -0.004, z0 + 0.6, '#b8a47c');
+    b.surface = 0;
     if (shore === 'river') {
       // A ghat: broad stone steps down to the water, and the far bank.
       for (let i = 0; i < 4; i++) b.box(10, 0.2, 0.7, W / 2 - 7, 0.1 - i * 0.05, -D + 6.5 - i * 0.7, i % 2 ? '#9a9284' : '#a8a092');
       b.box(W + 80, 1.2, 10, 0, 0.3, -D - 30, '#5a6a3e');
     }
     if (shore === 'lighthouse') {
-      // Waves on the rocks round the headland.
-      for (let i = 0; i < 10; i++) b.box(1.4, 0.7, 1.2, -W / 2 + 2 + i * 2.6, 0.2, -D + 4.4 - (i % 3) * 0.6, '#5a5852', 0, i, 0);
+      // Black basalt along the headland's edge, the sea breaking white against it.
+      for (let i = 0; i < 16; i++) {
+        const x = -W / 2 + 1 + i * 1.75 + Math.sin(i * 2.1) * 0.4;
+        const r = 0.6 + ((i * 7) % 5) * 0.12;
+        b.rock(r, x, 0.1, z0 - 0.2 - (i % 3) * 0.7, i % 2 ? '#3e3d3a' : '#4a4844', 0.6, i, i);
+        if (i % 2 === 0) g.rock(r * 0.5, x + 0.3, 0.05, z0 - 0.9 - (i % 3) * 0.7, '#e8f0f0', 0.25, i + 40);
+      }
     }
   }
 
@@ -1183,12 +1221,8 @@ export class Foot3D {
       b.box(hw * 1.4, 1.2, 0.08, cx, 2.2, cz + hh + 0.02, '#8e9399');
       g.box(hw * 1.3, 0.9, 0.05, cx, 1.1, cz + hh + 0.03, '#cfe8ff');
     } else if (kind === 10) {
-      // Truck: cab and a covered cargo bed, along the length.
-      const front = cz + hh - 0.9;
-      b.box(hw * 2, 1.9, 1.6, cx, 1.35, front, '#4f5a40');
-      b.box(hw * 2 - 0.1, 0.6, 0.05, cx, 1.8, front + 0.81, '#2a3e52');
-      b.box(hw * 2, 2.2, hh * 2 - 1.8, cx, 1.5, cz - 0.9, '#5f6a48');
-      for (const z of [front, cz - hh + 0.8, cz - hh + 2]) for (const s of [-1, 1]) b.cylinder(0.42, 0.3, cx + s * hw, 0.42, z, '#18181b', 10);
+      // An army truck along the length: cab, canvas-covered bed, proper wheels.
+      armyTruck(b, cx, cz, hh * 2, seed, hw);
     } else if (kind === 12) {
       // Concrete median block, striped ends.
       b.box(hw * 2, 0.8, hh * 2, cx, 0.4, cz, '#8f8a80');
@@ -1204,15 +1238,11 @@ export class Foot3D {
       b.cylinder(0.4, 0.9, cx, 0.45, cz, '#3d4a3a', 10);
       flames(g, cx, 0.9, cz, 1.1);
     } else if (kind === 25) {
-      // A fishing boat drawn up on the sand: a painted hull, the outrigger and an oar.
-      const cols = ['#2e6fb7', '#c8281f', '#3f9e5a', '#f2c230'];
-      const c = cols[seed % cols.length]!;
-      b.rbox(hw * 1.8, 0.6, hh * 2, cx, 0.3, cz, c, 0.25, 2);
-      b.rbox(hw * 1.5, 0.12, hh * 1.9, cx, 0.62, cz, shadeHex(c, 0.6), 0.05, 1);
-      b.box(hw * 1.2, 0.04, hh * 1.6, cx, 0.5, cz, '#6a4a2e');
-      b.box(0.08, 0.08, hh * 1.4, cx + hw + 0.6, 0.15, cz, '#7a5a3a');
-      for (const dz of [-0.6, 0.6]) b.box(0.6, 0.05, 0.05, cx + hw + 0.3, 0.3, cz + dz, '#7a5a3a');
-      b.box(0.06, 0.06, 2.0, cx - hw * 0.4, 0.68, cz + 0.2, '#b08a5a', 0.1, 0.2, 0);
+      // A Konkan fishing canoe drawn up on the sand, keeled over a little, an oar across it.
+      const rng = new Rng(seed * 31 + 7);
+      addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: hh * 2 - 0.2 }, cx, 0, cz, seed % 2 ? 0 : Math.PI, (seed % 2 ? 1 : -1) * 0.1);
+      b.add(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6), '#a07a4a', cx + 0.1, 0.75, cz + 0.3, Math.PI / 2, 0.25, 0);
+      b.rbox(0.16, 0.03, 0.42, cx + 0.1 + Math.sin(0.25) * 1.1, 0.75, cz + 0.3 + Math.cos(0.25) * 1.1, '#a07a4a', 0.012, 1, 0, 0.25, 0);
     } else if (kind === 26) {
       // A hut with a palm-thatch roof (the keeper's cottage on the headland is whitewashed, with a tiled roof).
       const lh = this.world.level.shore === 'lighthouse';
@@ -1231,11 +1261,13 @@ export class Foot3D {
       // A palm on the coast, a tree up in the hills.
       const coast = this.world.level.layout === 'shore' && this.world.level.shore !== 'river';
       if (coast) {
-        for (let i = 0; i < 6; i++) b.add(new THREE.CylinderGeometry(0.13, 0.16, 1.0, 6), '#8a7458', cx + i * 0.06, 0.5 + i * 0.95, cz, 0, 0, -0.06);
-        for (let i = 0; i < 7; i++) {
-          const a = (i / 7) * Math.PI * 2;
-          b.box(0.35, 0.04, 2.0, cx + 0.36 + Math.cos(a) * 0.9, 5.7, cz + Math.sin(a) * 0.9, i % 2 ? '#4a7a32' : '#3e6a2a', -0.4 * Math.cos(a), -a + Math.PI / 2, 0.35);
-        }
+        // A coconut palm: the curved, ringed trunk and arching fronds the coast roads use, at
+        // two thirds of their size, so the crown stays under the camera looking down.
+        const pb = new GeoBuilder();
+        palm(pb, new Rng(seed * 17 + 3), 0, 0, (seed % 3) - 1);
+        const pg = pb.build();
+        b.addBuilt(pg, new THREE.Matrix4().makeTranslation(cx, 0, cz).multiply(new THREE.Matrix4().makeScale(0.62, 0.62, 0.62)));
+        pg.dispose();
       } else {
         b.add(new THREE.CylinderGeometry(0.16, 0.24, 2.4, 7), '#5a4632', cx, 1.2, cz);
         b.blob(1.3, cx, 3.2, cz, '#3e6a32', 0.8);
@@ -1261,13 +1293,8 @@ export class Foot3D {
       }
       for (const [dx, dz, r2] of [[0, 0, 3.0], [1.8, 0.8, 2.0], [-1.6, -0.6, 2.2], [0.4, -1.8, 1.8]] as Array<[number, number, number]>) b.blob(r2, cx + dx, 4.8, cz + dz, '#3a6430', 0.55);
     } else if (kind === 31) {
-      // A state transport bus, red and cream, stalled with its doors open.
-      b.rbox(hw * 2, 2.4, hh * 2, cx, 1.55, cz, '#b8322a', 0.12, 1);
-      b.box(hw * 2 + 0.02, 0.5, hh * 2 - 0.4, cx, 2.05, cz, '#e8dcc0');
-      for (let z = -hh + 0.8; z < hh - 0.6; z += 1.1) for (const s2 of [-1, 1]) b.box(0.03, 0.6, 0.9, cx + s2 * (hw + 0.01), 2.05, cz + z, '#2a3440');
-      b.box(hw * 1.8, 0.9, 0.04, cx, 2.0, cz + hh + 0.01, '#2a3440');
-      for (const z of [cz + hh - 1.1, cz - hh + 1.3]) for (const s2 of [-1, 1]) b.cylinder(0.45, 0.3, cx + s2 * hw, 0.45, z, '#18181b', 10);
-      b.box(0.04, 1.6, 0.8, cx - hw - 0.02, 1.0, cz + hh - 2.0, '#1e2228');
+      // A state transport bus, red and cream, stalled with its door open.
+      stBus(b, cx, cz, hh * 2, seed);
     } else if (kind === 32) {
       // The lighthouse: a tapering white tower with red bands, the gallery and the lamp room.
       b.add(new THREE.CylinderGeometry(hw * 0.7, hw, 11, 14), '#f0ece2', cx, 5.5, cz);
@@ -1278,8 +1305,10 @@ export class Foot3D {
       g.add(new THREE.CylinderGeometry(hw * 0.35, hw * 0.35, 0.7, 10), '#fff4c8', cx, 11.8, cz);
       b.box(0.9, 1.8, 0.05, cx, 0.9, cz + hw - 0.02, '#3a2a20');
     } else if (kind === 33) {
-      // A weathered rock.
-      b.blob(Math.max(hw, hh) * 1.05, cx, Math.min(hw, hh) * 0.6, cz, seed % 2 ? '#6a6660' : '#5e5a54', 0.7);
+      // A weathered rock, with a smaller one leaning on it.
+      const r = Math.max(hw, hh) * 1.05;
+      b.rock(r, cx, r * 0.18, cz, seed % 2 ? '#6a6660' : '#5e5a54', 0.68, seed, seed);
+      b.rock(r * 0.45, cx + hw * 0.9, r * 0.08, cz + hh * 0.6, seed % 2 ? '#5e5a54' : '#6a6660', 0.6, seed + 9);
     } else if (kind === 35) {
       // Water: drawn with the ground.
     } else if (kind === 36) {
@@ -1557,6 +1586,7 @@ export class Foot3D {
     const sky = day ? day.sky : fw.level.layout === 'pump' || gates || fw.level.layout === 'camp' ? '#151b29' : '#0f1116';
     this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : sky);
     (this.scene.fog as THREE.Fog).color.set(sky);
+    if (this.water) this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.moon, this.hemi);
 
     // A darker exposure than the street views; put the street's back afterwards.
     const exposure = this.gl.toneMappingExposure;

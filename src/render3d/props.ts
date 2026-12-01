@@ -618,6 +618,136 @@ export function pistolGeo(): THREE.BufferGeometry {
   return b.build();
 }
 
+/**
+ * An army truck left at a roadblock, olive drab, nose to +z: a square cab with a split windscreen,
+ * grille, bumper and lamps in the wings, mudguards over every wheel, a steel-sided bed under an
+ * arched canvas tilt with its hoops showing, a spare wheel and jerrycans. `len` is bumper to tailgate.
+ */
+export function armyTruck(b: GeoBuilder, x: number, z: number, len: number, seed: number, halfWidth = 1.2): void {
+  const olive = seed % 2 ? '#4f5a3c' : '#56603f';
+  const dark = '#2c3024';
+  const canvas = seed % 2 ? '#6a6a4a' : '#626646';
+  // The mirrors stick out past the body: the body leaves room for them inside its footprint.
+  const hw = halfWidth - 0.12;
+  const front = z + len / 2;
+  const back = z - len / 2;
+  const cabL = 2.0;
+  const bedL = len - cabL - 0.3;
+  const bedZ = front - cabL - 0.3 - bedL / 2;
+  const rWheel = 0.52;
+  // Frame rails and the fuel tank under the cab.
+  for (const s of [-1, 1]) b.box(0.14, 0.22, len - 0.6, x + s * 0.55, 0.78, z, dark);
+  b.rbox(0.5, 0.4, 0.9, x - hw + 0.3, 0.75, front - cabL + 0.1, '#3a4030', 0.08, 1);
+  // Cab: body, the bonnet's slope, windscreen in two panes, doors with windows, roof.
+  b.rbox(hw * 2, 1.45, cabL, x, 1.6, front - cabL / 2, olive, 0.1, 2);
+  b.rbox(hw * 2 - 0.1, 0.55, 0.9, x, 1.1, front - 0.25, olive, 0.08, 2);
+  for (const s of [-1, 1]) b.box(hw - 0.2, 0.62, 0.05, x + s * (hw / 2 - 0.02), 1.95, front + 0.01, '#33465a');
+  b.box(0.08, 0.66, 0.06, x, 1.95, front + 0.02, dark);
+  for (const s of [-1, 1]) {
+    b.box(0.05, 0.55, 0.85, x + s * (hw + 0.01), 1.95, front - 0.8, '#33465a');
+    b.box(0.04, 0.04, 1.6, x + s * (hw + 0.03), 1.25, front - 1.0, dark);
+    // Mirror on an arm, a wing lamp, a mudguard over the front wheel.
+    b.box(0.12, 0.04, 0.04, x + s * (hw + 0.06), 2.1, front - 0.15, dark);
+    b.box(0.05, 0.28, 0.16, x + s * (hw + 0.12), 2.0, front - 0.15, '#1c1e22');
+    b.add(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 12), '#e8e2c4', x + s * (hw - 0.3), 1.0, front + 0.33, Math.PI / 2, 0, 0);
+    b.rbox(0.42, 0.12, 1.25, x + s * (hw - 0.12), 1.12, front - 0.55, olive, 0.05, 1);
+  }
+  // Grille slats, the bumper, the tow hooks and the unit's number on the bumper.
+  for (let i = 0; i < 6; i++) b.box(0.9, 0.04, 0.03, x, 0.92 + i * 0.075, front + 0.2, dark);
+  b.rbox(hw * 2 + 0.1, 0.22, 0.22, x, 0.62, front + 0.28, '#2a2e22', 0.04, 1);
+  for (const s of [-1, 1]) b.box(0.08, 0.08, 0.12, x + s * 0.7, 0.62, front + 0.42, '#b02a20');
+  b.box(0.36, 0.11, 0.01, x - 0.6, 0.64, front + 0.395, '#e8e4d0');
+  b.box(hw * 2 - 0.1, 0.08, cabL - 0.2, x, 2.36, front - cabL / 2, shade(olive, 0.85));
+  // The bed: steel sides with ribs, then the canvas tilt over hoops.
+  b.box(hw * 2, 0.12, bedL, x, 1.02, bedZ, dark);
+  for (const s of [-1, 1]) {
+    b.box(0.06, 0.6, bedL, x + s * hw, 1.38, bedZ, olive);
+    for (let k = 0; k <= 4; k++) b.box(0.08, 0.6, 0.06, x + s * (hw + 0.02), 1.38, bedZ - bedL / 2 + 0.1 + (k * (bedL - 0.2)) / 4, shade(olive, 0.8));
+    b.box(0.05, 1.0, bedL - 0.04, x + s * (hw - 0.01), 2.15, bedZ, canvas);
+  }
+  const arch = new THREE.CylinderGeometry(hw, hw, bedL, 14, 1, true, -Math.PI / 2, Math.PI);
+  b.add(arch, canvas, x, 2.62, bedZ, -Math.PI / 2, 0, 0);
+  for (let k = 0; k <= 3; k++) {
+    const hz = bedZ - bedL / 2 + 0.15 + (k * (bedL - 0.3)) / 3;
+    b.add(new THREE.TorusGeometry(hw + 0.015, 0.025, 4, 14, Math.PI), shade(canvas, 0.78), x, 2.62, hz, 0, 0, 0);
+  }
+  b.box(hw * 2, 0.95, 0.04, x, 2.15, bedZ + bedL / 2 - 0.02, canvas);
+  // The back: tailgate with its chains, the flap rolled up, a spare wheel and jerrycans.
+  b.box(hw * 2, 0.6, 0.08, x, 1.38, bedZ - bedL / 2, olive);
+  b.rbox(hw * 2 - 0.1, 0.18, 0.18, x, 2.95, bedZ - bedL / 2 - 0.02, shade(canvas, 0.9), 0.08, 1, 0, 0, Math.PI / 2);
+  for (const s of [-1, 1]) {
+    b.box(0.12, 0.12, 0.06, x + s * (hw - 0.25), 1.15, bedZ - bedL / 2 - 0.06, '#b02a20');
+    b.rbox(0.26, 0.42, 0.18, x + s * (hw - 0.45), 1.42, bedZ - bedL / 2 - 0.15, '#4a5236', 0.04, 1);
+  }
+  // A tool box slung under the bed.
+  b.rbox(0.36, 0.34, 0.9, x - hw + 0.25, 0.78, bedZ + bedL / 2 - 0.6, '#3a4030', 0.04, 1);
+  // Wheels: one axle at the front, two at the back with mudguards over them.
+  for (const wz of [front - 0.75, back + 0.8, back + 1.9]) {
+    for (const s of [-1, 1]) {
+      richWheel(b, x + s * (hw - 0.22), rWheel, wz, rWheel, 0.34, { side: s as 1 | -1, fixed: true, spokes: 0, rim: '#4a5236', tread: 'chunky' });
+      if (wz < front - 1) b.rbox(0.42, 0.08, 1.2, x + s * (hw - 0.22), rWheel * 2 + 0.06, wz, dark, 0.03, 1);
+    }
+  }
+}
+
+/**
+ * A state transport bus, red with a cream band, stalled with its door open; nose to +z. Rounded
+ * body, a window band down both sides with pillars, a two-pane windscreen with the destination
+ * board above, roof rack, bumpers, lamps, and proper wheels in arches.
+ */
+export function stBus(b: GeoBuilder, x: number, z: number, len: number, seed: number): void {
+  const red = seed % 2 ? '#b8322a' : '#c23a2c';
+  const cream = '#ece0c0';
+  const hw = 1.25;
+  const front = z + len / 2;
+  const back = z - len / 2;
+  const axles = [front - 1.4, back + 2.0];
+  const rW = 0.52;
+  // The body above the wheel arches, and the skirt below it in pieces between the arches, so the
+  // wheels show in their openings instead of hiding behind a panel.
+  b.rbox(hw * 2, 1.85, len, x, 2.03, z, red, 0.22, 2);
+  const cuts = [back, axles[1]! - 0.68, axles[1]! + 0.68, axles[0]! - 0.68, axles[0]! + 0.68, front];
+  for (let i = 0; i < cuts.length; i += 2) {
+    const z0 = cuts[i]!;
+    const z1 = cuts[i + 1]!;
+    b.rbox(hw * 2, 0.62, z1 - z0, x, 0.85, (z0 + z1) / 2, '#3a3a3e', 0.06, 1);
+  }
+  // The arches' dark wells, inside the body behind each wheel.
+  for (const wz of axles) b.box(hw * 2 - 0.5, 0.65, 1.3, x, 0.95, wz, '#141416');
+  b.box(hw * 2 + 0.03, 0.16, len - 0.2, x, 1.62, z, cream);
+  b.rbox(hw * 2 - 0.1, 0.16, len - 0.5, x, 3.0, z, shade(cream, 0.92), 0.06, 1);
+  for (const s of [-1, 1]) {
+    // Windows with pillars between, a few of them broken out.
+    b.box(0.04, 0.78, len - 1.6, x + s * (hw + 0.005), 2.2, z - 0.3, '#24313e');
+    for (let k = 0; k <= 9; k++) b.box(0.05, 0.8, 0.09, x + s * (hw + 0.01), 2.2, back + 0.5 + (k * (len - 1.6)) / 9, red);
+    b.box(0.03, 0.06, len - 1.6, x + s * (hw + 0.02), 2.62, z - 0.3, cream);
+    // Roof rack rails.
+    b.box(0.05, 0.12, len - 1.2, x + s * (hw - 0.15), 3.16, z, '#2a2a2e');
+  }
+  // The door, open, on the left behind the front wheel.
+  b.box(0.04, 1.9, 0.95, x - hw - 0.01, 1.4, front - 1.7, '#1a1e24');
+  b.box(0.08, 1.8, 0.45, x - hw - 0.3, 1.4, front - 2.1, '#24313e', 0, 0.9, 0);
+  // Front: split windscreen, the board, lamps, the bumper and the plate.
+  for (const sx of [-1, 1]) b.box(hw - 0.15, 1.05, 0.05, x + sx * (hw / 2 - 0.02), 2.2, front + 0.005, '#2c3e50');
+  b.box(0.08, 1.1, 0.06, x, 2.2, front + 0.01, red);
+  b.box(1.9, 0.32, 0.05, x, 2.92, front + 0.01, '#1a1a1c');
+  b.box(1.3, 0.16, 0.06, x, 2.92, front + 0.02, '#f2a020');
+  for (const sx of [-1, 1]) {
+    b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 12), '#f4efd8', x + sx * (hw - 0.3), 1.05, front + 0.02, Math.PI / 2, 0, 0);
+    b.box(0.26, 0.3, 0.05, x + sx * (hw - 0.3), 1.0, back - 0.01, '#d8321f');
+  }
+  b.rbox(hw * 2 + 0.08, 0.24, 0.2, x, 0.68, front + 0.08, '#2a2a2e', 0.05, 1);
+  b.rbox(hw * 2 + 0.08, 0.24, 0.2, x, 0.68, back - 0.08, '#2a2a2e', 0.05, 1);
+  b.box(0.5, 0.14, 0.02, x, 0.86, front + 0.11, '#f2c230');
+  // Back: the rear window and the ladder to the roof.
+  b.box(hw * 2 - 0.4, 0.7, 0.04, x, 2.25, back - 0.005, '#24313e');
+  for (let k = 0; k < 6; k++) b.box(0.4, 0.04, 0.05, x + 0.7, 1.0 + k * 0.35, back - 0.06, '#2a2a2e');
+  // Wheels in their arches.
+  for (const wz of axles) {
+    for (const s of [-1, 1]) richWheel(b, x + s * (hw - 0.2), rW, wz, rW, 0.32, { side: s as 1 | -1, fixed: true, spokes: 0, rim: '#c9ccd0' });
+  }
+}
+
 /** A red jerrycan: the fuel pickup in Story Mode. */
 export function fuelCanGeo(): THREE.BufferGeometry {
   const b = new GeoBuilder();
