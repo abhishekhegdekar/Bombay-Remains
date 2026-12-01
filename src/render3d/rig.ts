@@ -319,6 +319,8 @@ export class Figure {
 
   /** The whole body as one skinned mesh (null for low-detail figures, which get baked). */
   body: THREE.SkinnedMesh | null = null;
+  /** Wears a sari or a habit to the ankle: walks with shorter steps. */
+  private longSkirt = false;
 
   /**
    * Folds every body part into one skinned mesh whose bones are the joint groups, so a person is
@@ -460,6 +462,7 @@ export class Figure {
     };
     // A sari and a nun's habit both hang to the ankles and hide the legs.
     const sari = L.topStyle === 'sari' || L.topStyle === 'habit';
+    this.longSkirt = sari;
     const overalls = L.topStyle === 'overalls';
     const wear = L.eyes ? 0 : L.wear ?? 0;
 
@@ -547,7 +550,7 @@ export class Figure {
         b.lathe([...prof.filter(([, y]) => y < split), cut], 0, 0, 0, top, dep, 18);
         b.lathe([cut, ...prof.filter(([, y]) => y > split)], 0, 0, 0, upperCol, dep, 18);
       } else b.lathe(prof, 0, 0, 0, top, dep, 18);
-      if (fem && L.topStyle !== 'habit') for (const cs of [-1, 1]) b.ellipsoid(0.062, 0.055, 0.04, cs * 0.07 * bw, 0.44, front(cs * 0.07 * bw, 0.44) - 0.022, shadeHex(top, 1.03), 10);
+      if (fem && L.topStyle !== 'habit' && L.topStyle !== 'sari') for (const cs of [-1, 1]) b.ellipsoid(0.062, 0.055, 0.04, cs * 0.07 * bw, 0.44, front(cs * 0.07 * bw, 0.44) - 0.022, shadeHex(top, 1.03), 10);
       // Belt line.
       if (!sari && !ex.has('labcoat')) wrap(0.03, 0.05, overalls ? shadeHex(top, 0.7) : '#2a2420');
       switch (L.topStyle) {
@@ -576,12 +579,25 @@ export class Figure {
           b.box(0.2, 0.07, 0.03, 0, 0.6, 0.15, shadeHex(top, 0.86));
           wrap(0.04, 0.04, shadeHex(top, 0.7));
           break;
-        case 'sari':
-          // Blouse up top, the pleated drape crossing from the left hip to the right shoulder.
-          b.box(0.18, 0.78, 0.04, 0.02, 0.32, 0.16, top, 0, 0, -0.55);
-          b.box(0.05, 0.78, 0.045, -0.06, 0.3, 0.165, L.top2 ?? '#d8a530', 0, 0, -0.55);
-          b.box(0.2, 0.5, 0.04, 0.14 * bw, 0.4, -0.16, top, 0, 0, 0.2);
+        case 'sari': {
+          // The pallu: cloth laid over the body from the right hip up across the chest to the left
+          // shoulder, then hanging down the back. Built from soft overlapping pads that follow the
+          // body's surface, so it lies on her instead of standing off it like a board, with the
+          // border running along its lower edge.
+          const border = L.top2 ?? '#d8a530';
+          // A ribbon laid on the chest's surface from the right hip to the left shoulder, with the
+          // border as a narrow ribbon along its lower edge.
+          const path = (q: number): [number, number] => [(0.17 - q * 0.33) * bw, 0.04 + q * 0.64];
+          b.add(drapeRibbon(path, front, 0.17, 0, 0.026), top, 0, 0, 0);
+          b.add(drapeRibbon(path, front, 0.035, -0.07, 0.03), border, 0, 0, 0);
+          for (let k = 0; k <= 6; k++) {
+            const y = 0.66 - k * 0.09;
+            const x = -0.14 * bw + k * 0.008;
+            b.ellipsoid(0.085 * bw, 0.07, 0.02, x, y, -front(x, y) - 0.008, top, 8);
+          }
+          b.ellipsoid(0.085 * bw, 0.018, 0.022, -0.09 * bw, 0.1, -front(-0.09 * bw, 0.1) - 0.01, border, 6);
           break;
+        }
         case 'vest':
           break;
         case 'jacket':
@@ -611,8 +627,16 @@ export class Figure {
       if (sari && !ex.has('seated')) {
         // The long skirt hangs from the waist and hides the legs. Seated, it drapes over the lap
         // instead: the legs below are already in the sari's colour.
-        b.add(new THREE.CylinderGeometry(0.24 * bw, 0.31 * bw, 0.78, 16), top, 0, -0.38, 0);
-        b.add(new THREE.CylinderGeometry(0.315 * bw, 0.32 * bw, 0.06, 16), L.top2 ?? '#d8a530', 0, -0.74, 0);
+        // Wrapped close at the hips, falling straight and flaring a little to the ankle; oval, not
+        // a tube. Pleats gathered at the front, the border at the hem.
+        const hip = rAt(0) + 0.012;
+        const dep2 = 0.82;
+        b.lathe([[0, 0.02], [hip, 0.02], [hip * 1.04, -0.2], [hip * 1.1, -0.5], [hip * 1.2, -0.72], [hip * 1.22, -0.77], [0, -0.77]], 0, 0, 0, top, dep2, 18);
+        b.lathe([[hip * 1.215, -0.69], [hip * 1.235, -0.77], [0, -0.77]], 0, 0, 0, L.top2 ?? '#d8a530', dep2 + 0.01, 18);
+        for (let k = -2; k <= 2; k++) {
+          const x = 0.12 * bw + k * 0.028;
+          b.box(0.018, 0.7, 0.012, x, -0.39, hip * dep2 * 1.1 + 0.004, shadeHex(top, k % 2 ? 0.86 : 1.06), 0.05, 0, 0);
+        }
       }
       if (ex.has('tie')) {
         b.box(0.06, 0.32, 0.02, 0, 0.42, 0.16, L.top2 ?? '#8a2a2a');
@@ -679,8 +703,10 @@ export class Figure {
         b.ellipsoid(0.06, 0.045, 0.012, 0.18 * bw, 0.35, front(0.18 * bw, 0.35) - 0.004, shadeHex(top, 0.6), 8);
       }
       if (ex.has('satchel')) {
-        b.box(0.08, 0.7, 0.03, 0, 0.32, 0.16, '#5a3e26', 0, 0, 0.62);
-        b.box(0.08, 0.7, 0.03, 0, 0.32, -0.16, '#5a3e26', 0, 0, -0.62);
+        // A thin leather strap lying on the chest and back, shoulder to the opposite hip.
+        const strap = (q: number): [number, number] => [(-0.17 + q * 0.38) * bw, 0.6 - q * 0.46];
+        b.add(drapeRibbon(strap, front, 0.045, 0, 0.012), '#4e3521', 0, 0, 0);
+        b.add(drapeRibbon(strap, (x, y) => -front(x, y), 0.045, 0, -0.012), '#4e3521', 0, 0, 0);
         b.box(0.12, 0.28, 0.3, 0.3 * bw, 0.06, 0, '#6b4a2f');
         b.box(0.13, 0.08, 0.31, 0.3 * bw, 0.16, 0, '#5a3e26');
       }
@@ -1043,8 +1069,10 @@ export class Figure {
     const idle = Math.max(0, 1 - p.stride * 3) * (1 - reach);
     const it = p.time * this.idleRate + this.blinkAt;
     const shift = (Math.sin(it * 0.55) + Math.sin(it * 0.23 + 1.3) * 0.5) * idle;
-    this.legL.rotation.set(sw * 0.7 * (1 - limp * 0.6), 0, 0.02 * shift);
-    this.legR.rotation.set(-sw * 0.7, 0, 0.02 * shift);
+    // A long skirt (sari, habit) means short steps: the legs stay inside the cloth.
+    const step = this.longSkirt ? 0.36 : 0.7;
+    this.legL.rotation.set(sw * step * (1 - limp * 0.6), 0, 0.02 * shift);
+    this.legR.rotation.set(-sw * step, 0, 0.02 * shift);
     // Hips bob twice per cycle and roll with each step; a limp dips on one side.
     this.hips.position.y = Math.abs(Math.cos(p.phase)) * 0.05 * p.stride - Math.max(0, -Math.sin(p.phase)) * limp * 0.06 - Math.abs(shift) * 0.008;
     this.hips.position.x = shift * 0.025;
@@ -1606,3 +1634,39 @@ export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: n
   f.dispose();
 }
 
+
+/**
+ * A strip of cloth lying on a body: `path(q)` gives its centre line (x, y) for q in 0..1, `surf`
+ * how far forward the body is at (x, y). The strip is `w` wide, its centre shifted `off` across
+ * the line, and floats `lift` off the surface. Both faces are built, so it shows from either side.
+ */
+function drapeRibbon(path: (q: number) => [number, number], surf: (x: number, y: number) => number, w: number, off: number, lift: number): THREE.BufferGeometry {
+  const N = 18;
+  const pos: number[] = [];
+  const pt = (q: number, side: number): THREE.Vector3 => {
+    const [x0, y0] = path(q);
+    const [x1, y1] = path(Math.min(1, q + 0.01));
+    const [x2, y2] = path(Math.max(0, q - 0.01));
+    // Across the strip: perpendicular to its direction in the x-y plane.
+    let dx = x1 - x2;
+    let dy = y1 - y2;
+    const l = Math.hypot(dx, dy) || 1;
+    dx /= l;
+    dy /= l;
+    const k = off + side * w * 0.5;
+    const x = x0 - dy * k;
+    const y = y0 + dx * k;
+    return new THREE.Vector3(x, y, surf(x, y) + lift);
+  };
+  for (let i = 0; i < N; i++) {
+    const a0 = pt(i / N, -1);
+    const a1 = pt(i / N, 1);
+    const b0 = pt((i + 1) / N, -1);
+    const b1 = pt((i + 1) / N, 1);
+    for (const v of [a0, b0, a1, a1, b0, b1, a0, a1, b0, a1, b1, b0]) pos.push(v.x, v.y, v.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}

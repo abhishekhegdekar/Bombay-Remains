@@ -155,8 +155,9 @@ const NAMED: Record<string, Look> = {
   // The longer road (v8): Kale's gang, and the people met at the stops to explore.
   /** A container-yard foreman turned gang boss: heavy build, thick moustache, a dark jacket over a vest, a gold watch. */
   'Vikram Kale': {
-    skin: '#8a5a3e', hair: '#141010', hairStyle: 'short', top: '#2a2a30', top2: '#c8b070', topStyle: 'jacket',
-    legs: '#3a3a44', shoes: '#1a1614', build: 1.25, extras: ['moustache', 'stubble', 'watch'], longSleeves: true, wear: 0.35,
+    // Big, not a wardrobe: a little broader and taller than Raj, so he reads as a hard man, not a tank.
+    skin: '#8a5a3e', hair: '#141010', hairStyle: 'short', top: '#2e2c30', top2: '#4e4036', topStyle: 'jacket',
+    legs: '#3a3a44', shoes: '#1a1614', height: 1.04, build: 1.08, extras: ['moustache', 'stubble', 'watch'], longSleeves: true, wear: 0.35,
   },
   /** A state transport conductor: khaki uniform, ticket bag, a pencil behind the ear. */
   'Conductor Kamble': {

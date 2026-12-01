@@ -20,7 +20,7 @@ import { addSurfaces, Surf } from './surfaces';
 import { car, playerVehicleGeo, twoWheeler, weaponGeo } from './props';
 import { Rng } from '../core/rng';
 import { Companion } from '../systems/companion';
-import { Dog, Figure, LOOKS, bakeFigure, wornLook, shadeHex, SHOULDER_X, SHOULDER_Y, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { Dog, Figure, LOOKS, bakeFigure, wornLook, shadeHex, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 const POPUPS = 6;
 
@@ -157,7 +157,13 @@ export class Foot3D {
   private rajFig: Figure;
   /** How worn the family's clothes are (by chapter). */
   private wear = 0;
+  /** Where the swing points Raj's right arm (an unparented helper: only its rotation is used). */
   private readonly arm = new THREE.Group();
+  /** The weapon in Raj's right hand: a child of his forearm, at the palm. */
+  private readonly grip = new THREE.Group();
+  private readonly swingQ = new THREE.Quaternion();
+  /** Turns the helper's +z (where the weapon points) onto the arm's hanging -y. */
+  private static readonly ARM_DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
   private readonly sheru: Dog;
   /** Tanvi and Lara, following Raj down through the building. */
   private readonly followers: Array<{ fig: Figure; x: number; y: number; face: number; phase: number; stride: number; gap: number }> = [];
@@ -233,9 +239,9 @@ export class Foot3D {
     this.moon = moon;
 
     // Raj with his torch.
-    this.rajFig = new Figure(LOOKS.raj, this.mat, this.glowMat);
+    this.rajFig = new Figure(armed(LOOKS.raj), this.mat, this.glowMat);
     this.raj.add(this.rajFig.root);
-    this.arm.position.set(SHOULDER_X, SHOULDER_Y, 0);
+    this.grip.position.set(0, -0.325, 0.012);
     this.armMeshes = {
       bat: new THREE.Mesh(weaponGeo('bat'), this.mat),
       machete: new THREE.Mesh(weaponGeo('machete'), this.mat),
@@ -243,9 +249,9 @@ export class Foot3D {
     };
     for (const m of Object.values(this.armMeshes)) {
       m.castShadow = true;
-      this.arm.add(m);
+      this.grip.add(m);
     }
-    this.rajFig.torso.add(this.arm);
+    this.rajFig.foreR.add(this.grip);
     this.scene.add(this.raj);
     this.sheru = new Dog(this.mat);
     this.scene.add(this.sheru.root);
@@ -1305,14 +1311,25 @@ export class Foot3D {
       this.rajFig.shinR.rotation.x = 0.6;
     }
     const k = fw.swingK;
-    // Idle: weapon held low and forward. Swing: raised over the shoulder, then swept across,
-    // the body twisting with it and the free arm pulling back.
+    const f = this.rajFig;
+    // Raj's own right arm holds the weapon. Idle, it is carried over the shoulder, hand at the waist.
+    // Swinging, the arm is raised over the shoulder and swept across with the wrist cocked, the body
+    // twisting with it and the free arm pulling back.
     if (k > 0) {
       const u = 1 - k;
       this.arm.rotation.set(-0.5 + Math.sin(u * Math.PI) * 0.5, 1.4 - u * 2.8, 0);
-      this.rajFig.torso.rotation.y = 0.5 - u * 1.0;
-      this.rajFig.armL.rotation.set(-0.6, 0, 0.5);
-    } else this.arm.rotation.set(0.75 + Math.sin(this.time * 2) * 0.04 + Math.sin(this.walkPhase) * 0.1 * this.stride, 0.25, 0);
+      this.swingQ.copy(this.arm.quaternion).multiply(Foot3D.ARM_DOWN);
+      f.armR.quaternion.copy(this.swingQ);
+      f.foreR.rotation.set(-0.12 - Math.sin(u * Math.PI) * 0.1, 0, 0);
+      this.grip.rotation.set(1.05 + Math.sin(u * Math.PI) * 0.25, 0, 0);
+      f.torso.rotation.y = 0.5 - u * 1.0;
+      f.armL.rotation.set(-0.6, 0, 0.5);
+    } else {
+      const sway = Math.sin(this.walkPhase) * 0.08 * this.stride + Math.sin(this.time * 2) * 0.02;
+      f.armR.rotation.set(-0.18 + sway, 0, -0.12);
+      f.foreR.rotation.set(-1.15 - sway * 0.5, 0, 0);
+      this.grip.rotation.set(-0.8, 0, -0.18);
+    }
     this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     this.drawSheru(dt);
     this.drawFamily(dt);
@@ -1467,12 +1484,12 @@ export class Foot3D {
     if (w === this.wear) return;
     this.wear = w;
     const old = this.rajFig;
-    old.torso.remove(this.arm);
+    old.foreR.remove(this.grip);
     this.raj.remove(old.root);
     old.dispose();
-    this.rajFig = new Figure(wornLook(LOOKS.raj, w), this.mat, this.glowMat);
+    this.rajFig = new Figure(armed(wornLook(LOOKS.raj, w)), this.mat, this.glowMat);
     this.raj.add(this.rajFig.root);
-    this.rajFig.torso.add(this.arm);
+    this.rajFig.foreR.add(this.grip);
     const looks = [LOOKS.tanvi, LOOKS.lara];
     this.followers.forEach((f, i) => {
       this.scene.remove(f.fig.root);
@@ -1672,4 +1689,9 @@ export function noiseGround(w: number, d: number, palette: string[], worn: strin
   g.dispose();
   flat.setAttribute('sway', new THREE.BufferAttribute(new Float32Array(flat.getAttribute('position').count), 1));
   return flat;
+}
+
+/** Raj's look on foot: his right arm is built, because it holds his weapon. */
+function armed(look: Look): Look {
+  return { ...look, rightArm: true };
 }

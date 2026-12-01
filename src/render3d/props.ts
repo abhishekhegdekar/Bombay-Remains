@@ -525,25 +525,71 @@ function wreck(b: GeoBuilder, v: number): void {
 
 /** One zombie on its own (on-foot sections), facing +z. */
 
-/** Right arm and weapon, built around the shoulder (pivot at the origin), pointing forward. */
+/** The swing sweeps a held weapon towards -x, so a blade's edge and a bat's face look that way. */
+function bladeShape(pts: Array<[number, number]>): THREE.Shape {
+  const sh = new THREE.Shape();
+  sh.moveTo(pts[0]![0], pts[0]![1]);
+  for (const [x, y] of pts.slice(1)) sh.lineTo(x, y);
+  sh.closePath();
+  return sh;
+}
+
+/** A flat piece cut from an outline drawn in (x across, z along), `t` thick, centred on y = 0. */
+function plate(b: GeoBuilder, pts: Array<[number, number]>, t: number, colour: string, bevel = 0): void {
+  const g = new THREE.ExtrudeGeometry(bladeShape(pts.map(([x, z]) => [x, -z])), {
+    depth: t, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 4,
+  });
+  g.translate(0, 0, -t / 2);
+  // Outline drawn in x/y (y = -z), extruded along z: turn it so the outline lies in x/z.
+  b.add(g, colour, 0, 0, 0, -Math.PI / 2, 0, 0);
+}
+
+/**
+ * The weapon Raj holds, with the grip at the origin and the weapon running along +z. It is carried
+ * in his right hand (see foot3d), so the hand that holds it is his own.
+ */
 export function weaponGeo(id: 'bat' | 'machete' | 'axe'): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.box(0.13, 0.13, 0.5, 0, 0, 0.22, '#2f5f9a');
-  b.box(0.12, 0.12, 0.12, 0, 0, 0.5, '#b57d58');
+  const was = GeoBuilder.soft;
+  GeoBuilder.soft = true;
+  const rod = (r0: number, r1: number, len: number, z: number, col: string, seg = 10): void =>
+    b.add(new THREE.CylinderGeometry(r1, r0, len, seg), col, 0, 0, z, Math.PI / 2, 0, 0);
   if (id === 'bat') {
-    b.add(new THREE.CylinderGeometry(0.06, 0.035, 0.95, 8), '#c79a5a', 0, 0.02, 0.98, Math.PI / 2, 0, 0);
-    b.box(0.06, 0.06, 0.1, 0, 0, 0.52, '#2a2a2e');
+    // A cricket bat: a rubber-gripped cane handle spliced into a willow blade with a ridged back.
+    rod(0.017, 0.018, 0.34, 0.02, '#c9a06a');
+    rod(0.021, 0.022, 0.26, 0.0, '#1f2024', 12);
+    for (const z of [-0.1, -0.05, 0, 0.05, 0.1]) rod(0.0225, 0.0225, 0.012, z, '#34363c', 12);
+    b.ellipsoid(0.023, 0.023, 0.014, 0, 0, -0.135, '#1f2024', 10);
+    // Blade: the face looks along -x, so the width runs in y and the thickness in x.
+    const z0 = 0.19, len = 0.56;
+    b.rbox(0.03, 0.108, len, 0.004, 0, z0 + len / 2, '#dcc08c', 0.01, 2);
+    // The ridged back, thickest a third of the way down, and the shoulders where the handle goes in.
+    b.ellipsoid(0.024, 0.04, 0.24, 0.018, 0, z0 + len * 0.58, '#d3b580', 12);
+    b.ellipsoid(0.02, 0.054, 0.045, 0.006, 0, z0 + 0.02, '#cfb07a', 10);
+    // Grain lines down the face, a maker's sticker and a scuffed toe.
+    for (const y of [-0.03, 0.0, 0.035]) b.box(0.002, 0.003, len * 0.9, -0.0115, y, z0 + len * 0.52, '#c6a674');
+    b.box(0.002, 0.08, 0.11, -0.0118, 0, z0 + 0.12, '#1d3f78');
+    b.box(0.0022, 0.06, 0.02, -0.012, 0, z0 + 0.1, '#e8e2d2');
+    b.rbox(0.032, 0.11, 0.05, 0.004, 0, z0 + len - 0.03, '#b89a68', 0.012, 2);
   } else if (id === 'axe') {
-    // Fire axe: long wooden haft, red head with a bright edge.
-    b.add(new THREE.CylinderGeometry(0.04, 0.045, 1.0, 8), '#8a5a32', 0, 0, 0.98, Math.PI / 2, 0, 0);
-    b.box(0.07, 0.26, 0.2, 0, 0.12, 1.36, '#c8281f');
-    b.box(0.05, 0.08, 0.22, 0, 0.27, 1.36, '#e8ecf0');
-    b.box(0.06, 0.1, 0.1, 0, -0.06, 1.36, '#2a2a2e');
+    // Fire axe: a long oval hickory haft, a red head with a ground steel edge and a pick at the back.
+    b.add(new THREE.CylinderGeometry(0.022, 0.026, 0.86, 10), '#8f6236', 0, 0, 0.33, Math.PI / 2, 0, 0);
+    rod(0.028, 0.028, 0.16, -0.02, '#2a2a2e', 12);
+    b.ellipsoid(0.03, 0.03, 0.02, 0, 0, -0.1, '#2a2a2e', 10);
+    const hz = 0.72;
+    plate(b, [[0.04, hz - 0.05], [-0.1, hz - 0.08], [-0.17, hz - 0.11], [-0.18, hz + 0.08], [-0.1, hz + 0.05], [0.04, hz + 0.05], [0.18, hz + 0.01], [0.18, hz - 0.01]], 0.028, '#c4271d', 0.004);
+    plate(b, [[-0.15, hz - 0.1], [-0.185, hz - 0.115], [-0.195, hz + 0.088], [-0.16, hz + 0.075]], 0.03, '#dfe3e8');
+    rod(0.03, 0.03, 0.1, hz, '#2a2a2e', 10);
   } else {
-    b.box(0.05, 0.05, 0.2, 0, 0, 0.6, '#2a2a2e');
-    b.box(0.03, 0.12, 0.7, 0, 0.02, 1.02, '#c4c8cc');
-    b.box(0.03, 0.04, 0.7, 0, 0.09, 1.02, '#e8ecf0');
+    // Machete: riveted black handle, a short guard and a long blade that widens before its tip.
+    b.rbox(0.028, 0.022, 0.15, 0, 0, 0.0, '#1c1c1f', 0.008, 2);
+    for (const z of [-0.04, 0.02]) b.cylinder(0.006, 0.026, 0, -0.013, z, '#b8bcc0', 6);
+    b.rbox(0.05, 0.026, 0.018, -0.008, 0, 0.085, '#2a2a2e', 0.006, 1);
+    plate(b, [[0.012, 0.09], [-0.03, 0.09], [-0.046, 0.3], [-0.058, 0.52], [-0.05, 0.6], [-0.02, 0.65], [0.012, 0.6]], 0.006, '#b4bac0');
+    plate(b, [[-0.03, 0.095], [-0.042, 0.095], [-0.058, 0.52], [-0.05, 0.6], [-0.04, 0.59], [-0.046, 0.52], [-0.034, 0.3]], 0.0064, '#e6eaee');
+    b.box(0.01, 0.007, 0.48, 0.006, 0, 0.36, '#8e959c');
   }
+  GeoBuilder.soft = was;
   return b.build();
 }
 
