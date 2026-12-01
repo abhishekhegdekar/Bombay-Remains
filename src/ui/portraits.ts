@@ -347,6 +347,53 @@ function glow(x: number, y: number, rad: number, colour: string, alpha: number, 
   return `<circle cx="${x}" cy="${y}" r="${rad}" fill="url(#sa-glow-${id})" style="color:${colour}" opacity="${alpha}"/>`;
 }
 
+/** A wheel seen side on: tyre, a dark well, a five-spoke rim and the hub. */
+function sideWheel(cx: number, cy: number, r: number): string {
+  const spokes = Array.from({ length: 5 }, (_, i) => {
+    const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+    return `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * r * 0.56).toFixed(1)}" y2="${(cy + Math.sin(a) * r * 0.56).toFixed(1)}" stroke="#b8bec6" stroke-width="${(r * 0.16).toFixed(1)}" stroke-linecap="round"/>`;
+  }).join('');
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#141417"/><circle cx="${cx}" cy="${cy}" r="${r * 0.86}" fill="none" stroke="#26262b" stroke-width="1.5"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${r * 0.6}" fill="#2a2d33"/><circle cx="${cx}" cy="${cy}" r="${r * 0.6}" fill="none" stroke="#c9ced5" stroke-width="1.6"/>` +
+    spokes + `<circle cx="${cx}" cy="${cy}" r="${r * 0.16}" fill="#d8dce2"/>`;
+}
+
+/**
+ * Colonel Rathod's SUV, side on in the staff bay: an olive four-by-four with a split glasshouse,
+ * door shuts and handles, black cladding, roof rails, a spare on the tailgate and the roof turret.
+ */
+function suvSide(id: string): string {
+  const paint = `sa-suv-paint-${id}`;
+  const glass = `sa-suv-glass-${id}`;
+  return `<defs><linearGradient id="${paint}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6c7852"/><stop offset="0.45" stop-color="#55603f"/><stop offset="1" stop-color="#363d29"/></linearGradient>` +
+    `<linearGradient id="${glass}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a7690"/><stop offset="0.5" stop-color="#22303f"/><stop offset="1" stop-color="#121a24"/></linearGradient></defs>` +
+    // Drawn a little smaller and higher than the floor line, so the dialogue box doesn't hide the wheels.
+    `<g transform="translate(20 2) scale(0.9)"><ellipse cx="204" cy="291" rx="128" ry="8" fill="#000" opacity="0.5"/>` +
+    // Turret on its ring, and the roof rails.
+    `<rect x="232" y="184" width="34" height="13" rx="3" fill="#2e3426"/><rect x="226" y="194" width="46" height="5" fill="#252a1f"/>` +
+    `<path d="M240 188 L196 181 L196 185 L240 192z" fill="#1e221a"/>` +
+    `<rect x="190" y="193" width="104" height="3" rx="1.5" fill="#2a2e24"/><rect x="198" y="193" width="3" height="6" fill="#2a2e24"/><rect x="284" y="193" width="3" height="6" fill="#2a2e24"/>` +
+    // Spare wheel on the tailgate.
+    `<rect x="306" y="232" width="12" height="32" rx="5" fill="#141417"/><rect x="310" y="240" width="6" height="16" rx="2" fill="#3a3e44"/>` +
+    // Body: bonnet, windscreen rake, flat roof, near-upright tailgate, arches cut round the wheels.
+    `<path d="M98 270 L98 252 Q98 242 108 240 L160 233 L182 202 Q184 198 190 198 L292 198 Q300 198 302 206 L308 236 L310 268 Q310 274 304 274 L290 274 A22 22 0 0 0 246 274 L162 274 A22 22 0 0 0 118 274 L104 274 Q98 274 98 270Z" fill="url(#${paint})"/>` +
+    // Shoulder highlight and the belt line.
+    `<path d="M110 241 L160 235 L306 235" stroke="#8a9670" stroke-width="1.2" fill="none" opacity="0.7"/>` +
+    // Glasshouse: windscreen-side front window and the rear quarter, with the B-pillar between.
+    `<path d="M187 205 L171 231 L238 231 L238 205z" fill="url(#${glass})"/><path d="M244 205 L244 231 L301 231 L297 205z" fill="url(#${glass})"/>` +
+    `<path d="M192 207 L184 222" stroke="#9fb6c8" stroke-width="2" opacity="0.35"/>` +
+    // Door shuts, handles, and black cladding along the sills and arches.
+    `<path d="M240 234 V266 M206 234 V266 M272 234 V266" stroke="#2c3222" stroke-width="1.2"/>` +
+    `<rect x="214" y="242" width="10" height="2.5" rx="1" fill="#22261c"/><rect x="250" y="242" width="10" height="2.5" rx="1" fill="#22261c"/>` +
+    `<path d="M162 262 H246 V272 H162z" fill="#1e2119"/><path d="M118 274 A22 22 0 0 1 162 274" stroke="#1b1d17" stroke-width="5" fill="none"/><path d="M246 274 A22 22 0 0 1 290 274" stroke="#1b1d17" stroke-width="5" fill="none"/>` +
+    // Mirror, bumper with a bull bar, headlight with its glow, indicator and tail light.
+    `<path d="M174 226 l-8 -2 v6 l8 1z" fill="#2a2f22"/>` +
+    `<rect x="94" y="255" width="16" height="17" rx="3" fill="#1c1e19"/><rect x="92" y="246" width="4" height="24" rx="2" fill="#2a2d26"/>` +
+    glow(104, 246, 34, '#fff3c4', 0.85) + `<path d="M100 243 L113 241 L113 249 L100 250z" fill="#fff8e0"/><rect x="113" y="243" width="5" height="4" fill="#ff9d1c"/>` +
+    `<rect x="305" y="238" width="5" height="14" rx="1.5" fill="#c8281f"/>` + glow(308, 245, 14, '#ff3a2a', 0.5) +
+    sideWheel(140, 274, 19) + sideWheel(268, 274, 19) + '</g>';
+}
+
 /** Background art for a scene panel. 400 × 300, anchored to the bottom. */
 export function sceneArt(bg: SceneBg): string {
   const r = rand(bg.length * 977 + bg.charCodeAt(0));
@@ -375,11 +422,7 @@ export function sceneArt(bg: SceneBg): string {
         (bg === 'garage'
           ? `<g transform="translate(70 120)"><rect width="78" height="44" fill="#2f3a2a"/><rect x="3" y="3" width="72" height="38" fill="none" stroke="#e8e4d8" stroke-width="2"/><text x="39" y="20" fill="#f2c230" font-size="10" font-weight="700" text-anchor="middle" font-family="sans-serif">GOVT. STAFF</text><text x="39" y="33" fill="#f2c230" font-size="10" font-weight="700" text-anchor="middle" font-family="sans-serif">PARKING</text></g>`
           : '') +
-        `<ellipse cx="200" cy="276" rx="120" ry="10" fill="#000" opacity="0.4"/>` +
-        `<path d="M110 250q10-40 60-44h70q40 4 54 44z" fill="#56603f"/><rect x="100" y="240" width="200" height="30" rx="8" fill="#47512f"/>` +
-        `<rect x="186" y="196" width="28" height="10" fill="#2e3324"/><rect x="198" y="186" width="34" height="5" fill="#2e3324"/>` +
-        `<circle cx="140" cy="272" r="16" fill="#18181b"/><circle cx="262" cy="272" r="16" fill="#18181b"/>` +
-        `<rect x="186" y="212" width="40" height="22" rx="3" fill="#2a3e52"/>` + glow(110, 250, 30, '#fff3c4', 0.9) + `<circle cx="110" cy="250" r="5" fill="#fff8e0"/>`;
+        suvSide(bg);
       break;
     case 'radio':
       sky = '#0d0f14,#1c222e';
