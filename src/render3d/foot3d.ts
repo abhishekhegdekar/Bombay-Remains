@@ -787,7 +787,9 @@ export class Foot3D {
         b.box(1.44, 0.05, 1.44, -W / 2 + x + 0.75, -0.02 + h * 0.008, -(y + 0.75), ground[Math.floor(h * 3)]!);
       }
     } else {
-      b.addBuilt(noiseGround(W, D, ground, layout === 'falls' ? '#7a7a5c' : shore === 'lighthouse' ? '#6e6a5a' : null), new THREE.Matrix4().makeTranslation(0, 0, -D / 2));
+      const sheet = noiseGround(W, D, ground, layout === 'falls' ? '#7a7a5c' : shore === 'lighthouse' ? '#6e6a5a' : null);
+      b.addBuilt(sheet, new THREE.Matrix4().makeTranslation(0, 0, -D / 2));
+      sheet.dispose();
     }
     // The world beyond the edges: hills, fields or beach, so the view never ends in black.
     b.surface = layout === 'shore' && shore === 'sea' ? Surf.Sand : Surf.Grass;

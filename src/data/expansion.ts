@@ -193,7 +193,7 @@ export const IGATPURI_FALLS: CampaignNode[] = stop({
   goal: 'Fill a can at the pool for the radiator and find a battery for the radio.',
   label: 'Found',
   outro: {
-    bg: 'radio',
+    bg: 'ghat',
     lines: [
       { who: 'narrator', text: 'The radio warms up with the new battery. Static, then a voice.' },
       { who: 'kavita', text: '…Major Kavita for the driver in the Colonel’s SUV. If you hear this, you are still on schedule. Keep coming.' },

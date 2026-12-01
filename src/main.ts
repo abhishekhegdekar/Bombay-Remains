@@ -799,7 +799,7 @@ function boot(): void {
     ['overFinalLabel', 'overL1', 'overL2', 'overL3'].forEach((id, i) => (el(id).textContent = labels[i]!));
     ui.btnAgain.textContent = mode === 'foot' ? 'Go in again' : 'Drive again';
     if (mode === 'foot') {
-      ui.overDist.textContent = foot.level.goal ? `${foot.found} of ${foot.level.goal} supplies` : 'On the stairs';
+      ui.overDist.textContent = foot.level.goal ? `${Math.min(foot.found, foot.level.goal)} of ${foot.level.goal} supplies` : 'On the stairs';
       ui.overScore.textContent = String(foot.kills);
       ui.overNear.textContent = `${Math.round(foot.hp)}%`;
       ui.overCombo.textContent = String(foot.scrap);
@@ -3735,7 +3735,7 @@ function boot(): void {
         const kg = foot.level.killGoal ?? 0;
         ui.dist.textContent = stairs
           ? (floor === 0 ? 'Ground' : `${floor}${['', 'st', 'nd', 'rd'][floor]}`)
-          : kg && foot.found >= foot.level.goal ? `${Math.min(foot.kills, kg)} / ${kg}` : `${foot.found} / ${foot.level.goal}`;
+          : kg && foot.found >= foot.level.goal ? `${Math.min(foot.kills, kg)} / ${kg}` : `${Math.min(foot.found, foot.level.goal)} / ${foot.level.goal}`;
         updateQuest();
         ui.score.textContent = `Zombies ${foot.kills}`;
       }
