@@ -853,7 +853,12 @@ export class Renderer3D implements GameRenderer {
     if (L.night) this.leafGlowBase.set('#58d8c0').multiplyScalar(0.42);
     else this.leafGlowBase.set(L.sun).lerp(new THREE.Color('#fff0b0'), 0.5).multiplyScalar(0.16);
     this.applyLeafGlow();
-    (this.ground.material as THREE.MeshLambertMaterial).color.set(map.style.ground);
+    // On a ghat the land beside the road drops to a valley 26 m down. The ground plane used to sit
+    // at road level there too and covered the whole drop (the valley, its fields and hills were
+    // built and never seen): it now lies on the valley floor, in the valley's green.
+    const ghat = map.style.terrain === 'ghat';
+    (this.ground.material as THREE.MeshLambertMaterial).color.set(ghat ? '#4f6a3a' : map.style.ground);
+    this.ground.position.y = ghat ? -26.2 : -0.03;
     this.glowMat.color.set(L.night ? '#ffffff' : '#c9c4b8');
     this.poolMat.opacity = L.night ? 0.38 : 0;
     for (const c of this.chunks) c.pools.visible = L.night;

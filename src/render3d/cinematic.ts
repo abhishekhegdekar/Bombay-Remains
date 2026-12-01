@@ -7,7 +7,7 @@ import { StreetLife } from './streetlife';
 import { crowdClock, crowdMesh } from './crowd';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
-import { car, playerVehicleGeo, twoWheeler, vehicleMeshes } from './props';
+import { campTent, car, playerVehicleGeo, twoWheeler, vehicleMeshes } from './props';
 import { GlassMaterial } from './finish';
 import { abandonedCar, barrelFire, barricade, brokenTruck, droppedThings, overturnedCar, saggingWires } from './outbreak';
 import { Rng } from '../core/rng';
@@ -46,6 +46,10 @@ interface Walker {
   delay: number;
   /** Holding hands: -1 the left hand out, 1 the right, 2 both (Lara between her parents). */
   hold?: number;
+  /** Stops walking once z has fallen to this (inside the camp, short of the tents). */
+  stopZ?: number;
+  /** Height of the floor they walk on (a railway platform), 0 for the ground. */
+  y?: number;
 }
 
 const ROAD_W = 9;
@@ -65,6 +69,8 @@ export class Cinematic {
   private floods: THREE.SpotLight[] = [];
   private floodGlow: THREE.Mesh[] = [];
   private gateL: THREE.Object3D | null = null;
+  /** The passengers baked into the SUV: hidden once they climb out. */
+  private seated: THREE.Object3D[] = [];
   private gateR: THREE.Object3D | null = null;
   private suv: THREE.Group | null = null;
   private torch: THREE.Mesh | null = null;
@@ -151,6 +157,7 @@ export class Cinematic {
     this.floodGlow = [];
     this.crowd = [];
     this.gateL = this.gateR = null;
+    this.seated = [];
     this.suv = null;
     this.torch = null;
     this.pro = null;
@@ -199,12 +206,12 @@ export class Cinematic {
     this.len = PROLOGUE_LEN;
     this.captions = PROLOGUE_CAPTIONS;
     this.pro = buildPrologueSets(this.scene, this.mat, this.glowMat);
-    const human = (look: Look, x: number, z: number, vx: number, vz: number, delay: number, kind?: ZombieKind): void => {
+    const human = (look: Look, x: number, z: number, vx: number, vz: number, delay: number, kind?: ZombieKind, y = 0): void => {
       const fig = new Figure(look, this.mat, this.glowMat);
-      fig.root.position.set(x, 0, z);
+      fig.root.position.set(x, y, z);
       fig.root.visible = delay <= 0;
       this.scene.add(fig.root);
-      this.walkers.push({ fig, dog: null, kind, x, z, vx, vz, phase: Math.random() * 6, delay });
+      this.walkers.push({ fig, dog: null, kind, x, z, vx, vz, phase: Math.random() * 6, delay, y });
     };
     const docker: Look = {
       skin: '#8a5a3e', hair: '#1a1410', hairStyle: 'cap', top: '#e0702a', top2: '#f2c230', topStyle: 'jacket',
@@ -226,9 +233,10 @@ export class Cinematic {
     this.scene.add(meera.root);
     // 4. Commuters running down the platform towards the camera, the infected behind them.
     const X3 = SET_X[3]!;
-    const commuters = [LOOKS.student, LOOKS.rider, LOOKS.auntie, LOOKS.guard, LOOKS.student, LOOKS.rider, LOOKS.auntie];
-    commuters.forEach((look, i) => human(look, X3 - 3 + (i % 4) * 1.6, -22 - i * 2.2, 0, 3.6 + (i % 3) * 0.4, SHOT_AT[3]!));
-    for (let i = 0; i < 4; i++) human(zombieLook('runner', i), X3 - 2.5 + i * 1.5, -40 - i * 3, 0, 4.4, SHOT_AT[3]!, 'runner');
+    // They run on the platform, whose top is 1 m above the tracks.
+    const commuters = [LOOKS.student, LOOKS.rider, LOOKS.auntie, LOOKS.guard, LOOKS.student, LOOKS.rider, LOOKS.auntie, LOOKS.guard, LOOKS.student, LOOKS.rider, LOOKS.auntie];
+    commuters.forEach((look, i) => human(look, X3 - 3.4 + (i % 5) * 1.5 + Math.sin(i * 2.1) * 0.3, -18 - i * 2.4, Math.sin(i) * 0.15, 3.4 + (i % 3) * 0.45, SHOT_AT[3]!, undefined, 1.0));
+    for (let i = 0; i < 5; i++) human(zombieLook('runner', i), X3 - 2.8 + i * 1.4, -46 - i * 3, 0, 4.2, SHOT_AT[3]!, 'runner', 1.0);
   }
 
   private stepPrologue(t: number): void {
@@ -858,14 +866,14 @@ export class Cinematic {
 
   private buildCamp(kind: CineKind, opts: { paint?: string; crew: number; campName: string; everyone: boolean }): void {
     const gates = kind === 'gates';
-    this.len = gates ? 22 : 17;
+    this.len = gates ? 24 : 17;
     this.captions = gates
       ? [
           { from: 1.0, to: 5, text: 'The generator catches. The floodlights burst on.' },
-          { from: 7, to: 12, text: 'The gate grinds open.' },
+          { from: 7, to: 12, text: opts.everyone ? 'The gate grinds open, wide enough for everyone.' : 'The gate opens just wide enough for the SUV.' },
           {
-            from: 13.5, to: 21,
-            text: opts.everyone ? 'Everyone who rode in the SUV walks in together.' : 'The gate opens just wide enough, and slams shut behind them.',
+            from: 13.5, to: 23,
+            text: opts.everyone ? 'The people Raj helped on the road climb out inside the wire, together.' : 'It slams shut behind them. The road outside goes dark.',
           },
         ]
       : [
@@ -878,39 +886,80 @@ export class Cinematic {
     g.box(400, 0.02, 400, 0, -0.05, -60, '#3a3428');
     g.box(ROAD_W, 0.03, 140, 0, 0, 0, '#2e2f33');
     for (let z = 60; z > gz; z -= 6) g.box(0.15, 0.03, 3, 0, 0.02, z, '#cfcac0');
-    // Fence across the road with the gate in the middle, towers either side.
+    // Fence across the road, a gateway in the middle: two concrete pillars under a steel header, the
+    // gate's leaves running on a rail behind the fence line so they slide clear of it.
     for (let x = -60; x <= 60; x += 3) {
-      if (Math.abs(x) < 4) continue;
+      if (Math.abs(x) < 5) continue;
       g.box(0.12, 3, 0.12, x, 1.5, gz, '#6f747a');
+      // Barbed wire on outriggers along the top.
+      g.box(0.05, 0.5, 0.05, x, 3.35, gz + 0.15, '#5a5e62', 0.5);
     }
     for (const s of [-1, 1]) {
-      g.box(56, 2.6, 0.04, s * 32, 1.5, gz, '#8f969c');
-      g.box(56, 0.4, 0.4, s * 32, 3.2, gz, '#9aa0a6', 0, 0, 0);
-      // Watchtower.
-      g.box(0.3, 9, 0.3, s * 6, 4.5, gz - 2, '#5a5448');
-      g.box(0.3, 9, 0.3, s * 8, 4.5, gz - 2, '#5a5448');
-      g.box(3, 0.3, 3, s * 7, 9, gz - 2, '#5a5448');
-      g.box(3, 1.2, 0.2, s * 7, 9.7, gz - 0.6, '#6a6458');
-      g.box(3.2, 0.3, 3.2, s * 7, 11, gz - 2, '#4a4438');
+      // Chain-link panels, a top rail, three strands of wire above.
+      g.box(55.3, 2.6, 0.04, s * 32.3, 1.5, gz, '#8f969c');
+      g.box(55.3, 0.12, 0.12, s * 32.3, 2.85, gz, '#9aa0a6');
+      for (const y of [3.2, 3.4, 3.6]) g.box(55.3, 0.02, 0.02, s * 32.3, y, gz + 0.22, '#4a4e52');
+      // Sandbags banked against the fence either side of the gate.
+      for (let i = 0; i < 6; i++) for (let r = 0; r < 3 - (i > 3 ? 1 : 0); r++) {
+        g.ellipsoid(0.42, 0.16, 0.24, s * (5.4 + i * 0.8 + (r % 2) * 0.4), 0.16 + r * 0.3, gz - 1.1, r % 2 ? '#8a7a58' : '#7f704f', 6);
+      }
+      // Gate pillars: concrete, capped, with a hazard band and a lamp.
+      g.box(0.8, 4.4, 0.8, s * 4.4, 2.2, gz - 0.25, '#9a968c');
+      g.box(0.95, 0.18, 0.95, s * 4.4, 4.48, gz - 0.25, '#7a766c');
+      for (let k = 0; k < 4; k++) g.box(0.82, 0.18, 0.82, s * 4.4, 0.3 + k * 0.36, gz - 0.25, k % 2 ? '#e0b020' : '#1c1c1e');
+      g.box(0.3, 0.2, 0.25, s * 4.4, 4.0, gz + 0.25, '#2a2a2e');
+      // Watchtower on four legs, braced, with a roof and a parapet.
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) g.box(0.22, 9, 0.22, s * 7 + dx * 1.3, 4.5, gz - 2.5 + dz * 1.3, '#5a5448');
+      for (const y of [3, 6]) {
+        g.box(2.9, 0.1, 0.1, s * 7, y, gz - 1.2, '#5a5448', 0, 0, 0.7);
+        g.box(2.9, 0.1, 0.1, s * 7, y, gz - 3.8, '#5a5448', 0, 0, -0.7);
+      }
+      g.box(3.2, 0.25, 3.2, s * 7, 9, gz - 2.5, '#5a5448');
+      g.box(3.2, 1.1, 0.12, s * 7, 9.65, gz - 0.95, '#6a6458');
+      g.box(0.12, 1.1, 3.2, s * 7 + s * 1.55, 9.65, gz - 2.5, '#6a6458');
+      g.box(3.6, 0.2, 3.6, s * 7, 11, gz - 2.5, '#4a4438', 0.08);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) g.box(0.12, 1.2, 0.12, s * 7 + dx * 1.5, 10.4, gz - 2.5 + dz * 1.5, '#4a4438');
       // Floodlight masts.
       g.box(0.3, 12, 0.3, s * 18, 6, gz - 4, '#5a5448');
       g.box(2, 0.8, 0.6, s * 18, 12.2, gz - 3.8, '#2a2a2e');
     }
-    // Tents and huts inside.
-    for (let i = 0; i < 10; i++) {
-      const x = (i % 5) * 9 - 18;
-      const z = gz - 12 - Math.floor(i / 5) * 10;
-      g.box(4, 1.6, 4, x, 0.8, z, '#5f6a48');
-      g.cylinder(2.9, 1.4, x, 2.3, z, '#56603f', 4, 0.05);
-    }
+    // The steel header across the pillars, with the camp's board on it.
+    g.box(9.6, 0.5, 0.5, 0, 4.75, gz - 0.25, '#4a4e52');
+    g.box(4.2, 0.9, 0.08, 0, 5.4, gz + 0.02, '#2e4a32');
+    g.box(3.9, 0.08, 0.09, 0, 5.62, gz + 0.03, '#e8e4d8');
+    g.box(3.9, 0.08, 0.09, 0, 5.18, gz + 0.03, '#e8e4d8');
+    // The leaves run on a rail set in the road behind the fence line.
+    g.box(18, 0.04, 0.12, 0, 0.02, gz - 0.62, '#3a3c40');
+    // Inside: a lane up the middle, ridge tents in rows either side, a guard hut by the gate,
+    // jerrycans and crates, a water tank. Nothing stands in the lane the SUV drives up.
+    g.box(9, 0.03, 50, 0, 0.005, gz - 25, '#4a463c');
+    g.box(2.6, 2.4, 2.2, -8.5, 1.2, gz - 4.5, '#7a7464');
+    g.box(3, 0.15, 2.6, -8.5, 2.45, gz - 4.5, '#4a4438', 0.05);
+    g.box(1.2, 0.7, 0.05, -8.5, 1.5, gz - 3.38, '#e8d890');
+    g.cylinder(1.3, 2.6, 10, 1.6, gz - 8, '#3a5a8a', 14);
+    g.box(2.8, 0.3, 2.8, 10, 0.15, gz - 8, '#5a5448');
+    for (let i = 0; i < 8; i++) g.box(0.35, 0.5, 0.2, 6 + (i % 4) * 0.4, 0.25, gz - 5 - Math.floor(i / 4) * 0.3, i % 3 ? '#3a5a2a' : '#8a2a1e');
+    for (let row = 0; row < 3; row++)
+      for (const side of [-1, 1])
+        for (let k = 0; k < 3; k++) {
+          const x = side * (8 + k * 6);
+          const z = gz - 14 - row * 10;
+          // The camp's canvas tents, doors to the lane's end by the gate.
+          campTent(g, x, z, 3.2, 4.2, 0, row === 1 && k === 0 ? 'medical' : (row + k) % 2 ? 'relief' : 'army', row * 3 + k + (side > 0 ? 9 : 0));
+        }
     this.add(g);
-    // Gate leaves: two panels that slide apart.
+    // Gate leaves: two steel panels behind the fence line that slide apart along the rail.
     for (const s of [-1, 1]) {
       const gb = new GeoBuilder();
-      gb.box(4, 3, 0.2, 0, 1.5, 0, '#5a6a56');
-      for (let x = -1.8; x <= 1.8; x += 0.45) gb.box(0.08, 3, 0.26, x, 1.5, 0, '#3e4a3c');
+      gb.box(4.2, 3.2, 0.12, 0, 1.75, 0, '#5a6a56');
+      for (let x = -1.9; x <= 1.9; x += 0.38) gb.box(0.07, 3.2, 0.2, x, 1.75, 0, '#3e4a3c');
+      for (const y of [0.35, 1.75, 3.2]) gb.box(4.2, 0.14, 0.22, 0, y, 0, '#46523f');
+      gb.box(4.2, 0.12, 0.24, 0, 1.75, 0, '#46523f', 0, 0, s * 0.62);
+      // Rollers on the rail.
+      for (const x of [-1.6, 1.6]) gb.ellipsoid(0.13, 0.13, 0.05, x, 0.12, 0, '#2a2a2e', 10);
       const leaf = new THREE.Mesh(gb.build(), this.mat);
-      leaf.position.set(s * 2, 0, gz);
+      leaf.position.set(s * 2.1, 0, gz - 0.62);
+      leaf.castShadow = true;
       this.scene.add(leaf);
       if (s < 0) this.gateL = leaf;
       else this.gateR = leaf;
@@ -926,6 +975,14 @@ export class Cinematic {
       lens.position.set(s * 18, 12.2, gz - 3.45);
       this.scene.add(lens);
       this.floodGlow.push(lens);
+    }
+    // A lamp over the lane inside, on the same circuit, so the people climbing out are seen.
+    {
+      const sp = new THREE.SpotLight('#ffe2b0', 0, 40, 0.9, 0.6, 1.2);
+      sp.position.set(-5, 9, gz - 10);
+      sp.target.position.set(1.5, 0, gz - 16);
+      this.scene.add(sp, sp.target);
+      this.floods.push(sp);
     }
     // The radio mast behind the gate, with the beacon lamp that has turned since they left
     // the coast road: it runs off batteries, so it still turns while the floodlights are dark.
@@ -989,30 +1046,40 @@ export class Cinematic {
     this.scene.add(suv);
     this.suv = suv;
     if (gates) {
-      // The people who walk in: Raj, Tanvi, Lara, Sheru, and the survivors.
-      const looks: Look[] = [LOOKS.raj, LOOKS.tanvi, LOOKS.lara];
-      const n = opts.everyone ? Math.max(0, opts.crew) : 0;
-      for (let i = 0; i < n; i++) looks.push(LOOKS[SURVIVOR_LOOKS[i % SURVIVOR_LOOKS.length]!]);
-      // The family walk in together, in step, Lara between her parents holding both their hands.
-      const famX = [-0.75, 0.75, 0];
-      const famHold = [-1, 1, 2];
-      looks.forEach((look, i) => {
-        // They walk in after six chapters on the road.
+      // Everyone rides in. Once the SUV has stopped inside the wire they climb out of their own
+      // doors and walk on up the lane: nobody walks through the car, the gate or a tent.
+      this.seated = seats.all;
+      const crew = opts.everyone ? Math.max(0, Math.min(3, opts.crew)) : 0;
+      seats.survivors.forEach((s, i) => (s.visible = i < Math.min(3, opts.crew)));
+      const sx = 1.8;
+      const stopZ = gz - 11;
+      // Door positions, beside the car (it faces -z): right side Raj and Lara, left side Tanvi.
+      const out: Array<{ look: Look; x: number; z: number; delay: number; hold?: number }> = [
+        { look: LOOKS.raj, x: sx + 1.35, z: stopZ - 0.3, delay: 14.6 },
+        { look: LOOKS.tanvi, x: sx - 1.35, z: stopZ - 0.3, delay: 14.8 },
+        { look: LOOKS.lara, x: sx + 1.3, z: stopZ + 0.9, delay: 15.2 },
+      ];
+      const spots = [
+        [sx - 1.35, stopZ + 0.9],
+        [sx - 1.45, stopZ + 1.8],
+        [sx + 1.45, stopZ + 1.8],
+      ] as const;
+      for (let i = 0; i < crew; i++) {
+        out.push({ look: LOOKS[SURVIVOR_LOOKS[[0, 1, 3][i]!]!], x: spots[i]![0], z: spots[i]![1], delay: 15.5 + i * 0.5 });
+      }
+      out.forEach(({ look, x, z, delay }, i) => {
         const fam = i < 3;
         const fig = new Figure({ ...look, rightArm: true, wear: fam ? 1 : 0.6 }, this.mat);
         fig.setExpression(fam ? 'warm' : 'neutral');
-        fig.root.position.set(fam ? famX[i]! : -1.5 + (i % 3) * 1.2, 0, gz + 9 + (fam ? 0 : 1.5 + Math.floor((i - 3) / 3) * 1.5));
+        fig.root.position.set(x, 0, z);
         fig.root.visible = false;
         this.scene.add(fig.root);
-        this.walkers.push({
-          fig, dog: null, x: fig.root.position.x, z: fig.root.position.z, vx: 0, vz: -1.4,
-          phase: fam ? 0 : i, delay: fam ? 12.5 : 13.4 + (i - 3) * 0.35, hold: fam ? famHold[i] : undefined,
-        });
+        this.walkers.push({ fig, dog: null, x, z, vx: 0, vz: -1.25, phase: i, delay, stopZ: gz - 18 - (i % 3) * 0.8 });
       });
       const dog = new Dog(this.mat);
       dog.root.visible = false;
       this.scene.add(dog.root);
-      this.walkers.push({ fig: null, dog, x: 0.6, z: gz + 8.5, vx: 0, vz: -1.6, phase: 0, delay: 12.6 });
+      this.walkers.push({ fig: null, dog, x: sx + 1.4, z: stopZ + 1.6, vx: 0, vz: -1.5, phase: 0, delay: 15.3, stopZ: gz - 18.6 });
     }
   }
 
@@ -1034,14 +1101,17 @@ export class Cinematic {
       if (t < w.delay) continue;
       if (w.fig) w.fig.root.visible = true;
       if (w.dog) w.dog.root.visible = true;
-      w.x += w.vx * dt;
-      w.z += w.vz * dt;
-      w.phase += dt * (w.kind === 'runner' ? 9 : 5.5);
+      const halted = w.stopZ !== undefined && w.z <= w.stopZ;
+      if (!halted) {
+        w.x += w.vx * dt;
+        w.z += w.vz * dt;
+        w.phase += dt * (w.kind === 'runner' ? 9 : 5.5);
+      }
       if (w.fig) {
-        w.fig.root.position.set(w.x, 0, w.z);
+        w.fig.root.position.set(w.x, w.y ?? 0, w.z);
         w.fig.root.rotation.y = Math.atan2(w.vx, w.vz);
         if (w.kind) zombiePose(w.fig, w.kind, w.phase, t, { lunge: 0, stagger: 0, windup: 1 });
-        else w.fig.pose({ phase: w.phase, stride: 1, time: t });
+        else w.fig.pose({ phase: w.phase, stride: halted ? 0 : 1, time: t });
         if (w.hold) {
           // Arms held out to the side, swinging only a little, hand in hand.
           const out = w.hold === 2 ? 0.55 : 0.32;
@@ -1053,7 +1123,7 @@ export class Cinematic {
       if (w.dog) {
         w.dog.root.position.set(w.x, 0, w.z);
         w.dog.root.rotation.y = Math.atan2(w.vx, w.vz);
-        w.dog.pose(w.phase * 1.6, 1, t, 0);
+        w.dog.pose(w.phase * 1.6, halted ? 0 : 1, t, 0);
       }
     }
     for (const w of this.crowd) {
@@ -1120,13 +1190,18 @@ export class Cinematic {
             const x = cx + off;
             const z = cz + d / 2;
             b.box(3.2, 0.2, 1.2, x, y + 0.2, z + 0.6, '#b8ab90');
-            b.box(3.2, 0.9, 0.06, x, y + 0.75, z + 1.18, '#4a4e58');
+            // Railing: a top rail and balusters, so the people behind it show through.
+            b.box(3.2, 0.06, 0.08, x, y + 1.2, z + 1.18, '#4a4e58');
+            b.box(3.2, 0.25, 0.06, x, y + 0.42, z + 1.18, '#9a8e76');
+            for (let q = -1.5; q <= 1.5; q += 0.25) b.box(0.03, 0.75, 0.03, x + q, y + 0.82, z + 1.18, '#4a4e58');
             if ((f * 5 + k * 3) % 4 !== 0) glow.box(2.2, 1.5, 0.05, x, y + 1.4, z + 0.03, (f + k) % 3 ? '#ffe2a8' : '#cfe8ff');
           } else {
             const z = cz + off;
             const x = cx + (face * w) / 2;
             b.box(1.2, 0.2, 3.2, x + face * 0.6, y + 0.2, z, '#b8ab90');
-            b.box(0.06, 0.9, 3.2, x + face * 1.18, y + 0.75, z, '#4a4e58');
+            b.box(0.08, 0.06, 3.2, x + face * 1.18, y + 1.2, z, '#4a4e58');
+            b.box(0.06, 0.25, 3.2, x + face * 1.18, y + 0.42, z, '#9a8e76');
+            for (let q = -1.5; q <= 1.5; q += 0.25) b.box(0.03, 0.75, 0.03, x + face * 1.18, y + 0.82, z + q, '#4a4e58');
             if ((f * 3 + k * 5) % 4 !== 1) glow.box(0.05, 1.5, 2.2, x + face * 0.03, y + 1.4, z, (f + k) % 3 ? '#ffe2a8' : '#cfe8ff');
           }
         }
@@ -1138,9 +1213,13 @@ export class Cinematic {
     this.add(glow, true);
     // Neighbours out on the balconies, some leaning on the railing, phones glowing.
     const looks: Look[] = [LOOKS.auntie, LOOKS.student, LOOKS.guard, LOOKS.rider].map((l) => ({ ...(l as Look), rightArm: true }));
+    // Each stands on a real balcony: the back block's balconies are centred at x = -8.9, -4.7, -0.5,
+    // 3.7 and 7.9 (z -16.4); the wings' at z = -15.9, -11.7 and -7.5 (x -8.4 and 8.4). Floor f's
+    // slab top is at 0.9 + f * 3.1.
+    const fl = (f: number): number => 0.6 + f * 3.1;
     const spots: Array<[number, number, number, number]> = [
-      [-6.3, 3.7, -15.6, 0], [2.1, 6.8, -15.6, 0], [6.3, 0.6, -15.6, 0], [-2.1, 9.9, -15.6, 0],
-      [-9.6, 6.8, -12.1, Math.PI / 2], [-9.6, 3.7, -3.7, Math.PI / 2], [9.6, 9.9, -7.9, -Math.PI / 2], [9.6, 0.6, -12.1, -Math.PI / 2],
+      [-4.7, fl(1), -16.5, 0], [3.7, fl(2), -16.5, 0], [7.9, fl(0), -16.5, 0], [-8.9, fl(3), -16.5, 0],
+      [-8.5, fl(2), -11.7, Math.PI / 2], [-8.5, fl(1), -7.5, Math.PI / 2], [8.5, fl(3), -7.5, -Math.PI / 2], [8.5, fl(0), -11.7, -Math.PI / 2],
     ];
     spots.forEach(([x, y, z, ry], i) => {
       const fig = new Figure(looks[i % looks.length]!, this.mat, this.glowMat);
@@ -1158,7 +1237,8 @@ export class Cinematic {
     fam.forEach((l, i) => {
       const fig = new Figure(l, this.mat, this.glowMat);
       fig.setExpression(i === 2 ? 'afraid' : 'tense');
-      fig.root.position.set(-2.1 + (i - 1) * 0.9, 0.6 + 3 * 3.1 + 0.3, -16.2 + 0.4);
+      // On their own balcony (the one at x = -0.5), at the railing.
+      fig.root.position.set(-0.5 + (i - 1) * 0.85, 0.6 + 3 * 3.1 + 0.3, -16.3 + (i === 2 ? 0.25 : 0));
       this.scene.add(fig.root);
       this.family.push(fig);
     });
@@ -1193,11 +1273,11 @@ export class Cinematic {
 
   /** The stilt parking at night: the SUV starts, its headlights find the infected, and it breaks out through the barrier. */
   private buildEscape(paint: string | undefined): void {
-    this.len = 11;
+    this.len = 12.5;
     this.captions = [
       { from: 0.3, to: 2.6, text: 'Tanvi turns the dead Colonel’s key. The army SUV coughs once…' },
       { from: 2.8, to: 6.0, text: '…then roars. The headlights flood the parking.' },
-      { from: 6.2, to: 10.8, text: 'Raj puts his foot down. The barrier doesn’t stand a chance.' },
+      { from: 7.0, to: 12.3, text: 'Raj puts his foot down. The barrier folds under the armoured bumper.' },
     ];
     const b = new GeoBuilder();
     // Concrete floor, bay lines, pillars, parked cars, the low ceiling and the gate at the end.
@@ -1210,14 +1290,25 @@ export class Cinematic {
     for (const [x, z, col] of [[-7.5, 8, '#c0392b'], [-7.5, -2, '#e8e4d8'], [7.5, -9, '#2c6fb0'], [7.5, 3, '#3d3f44']] as Array<[number, number, string]>) car(b, x, z, col, 1, false, 4.2);
     const rng = new Rng(31);
     for (let i = 0; i < 4; i++) twoWheeler(b, rng, -3.4, -8 + i * 0.8, Math.PI / 2, 0.1);
-    b.box(40, 0.3, 60, 0, 3.4, -10, '#4a4a48');
-    for (const sx of [-1, 1]) b.box(8, 2.4, 0.3, sx * 6, 1.2, -24, '#9a948a');
-    b.box(0.4, 1.1, 0.4, -2.2, 0.55, -24, '#e8e4d8');
+    // The low ceiling with its beams, ending at the exit; side and back walls.
+    b.box(24, 0.3, 44, 0, 3.55, -2, '#4a4a48');
+    for (let z = 18; z > -24; z -= 5) b.box(24, 0.35, 0.4, 0, 3.25, z, '#5a5a58');
+    for (const sx of [-1, 1]) b.box(0.3, 3.4, 44, sx * 11.5, 1.7, -2, '#8a8e96');
+    b.box(24, 3.4, 0.3, 0, 1.7, 20, '#8a8e96');
+    // The exit: walls either side of a 4 m opening, a header over it with a lit EXIT sign, the
+    // guard's cabin and the boom's post.
+    for (const sx of [-1, 1]) b.box(9.5, 3.4, 0.3, sx * 6.75, 1.7, -24, '#9a948a');
+    b.box(4, 0.45, 0.3, 0, 3.17, -24, '#9a948a');
+    for (let k = 0; k < 6; k++) b.box(0.66, 0.2, 0.32, -1.65 + k * 0.66, 2.85, -24, k % 2 ? '#1c1c1e' : '#e8c020');
+    b.box(1.6, 2.3, 1.6, -3.6, 1.15, -22.6, '#c8c0a8');
+    b.box(1.62, 0.7, 1.62, -3.6, 1.6, -22.6, '#5a7a8a');
+    b.box(0.4, 1.1, 0.4, -2.2, 0.55, -24, '#e8c020');
     // The street beyond the gate, lit by a lamp.
     b.box(40, 0.04, 20, 0, -0.02, -36, '#2e2f33');
     this.add(b);
     const glow = new GeoBuilder();
-    for (const z of [8, -2, -12]) glow.box(1.4, 0.06, 0.12, 0, 3.24, z, '#e8f0ff');
+    for (const z of [8, -2, -12]) glow.box(1.4, 0.06, 0.12, 0, 3.06, z, '#e8f0ff');
+    glow.box(0.9, 0.3, 0.05, 0, 3.17, -23.82, '#3ad06a');
     this.add(glow, true);
     // The boom: pivots at its post.
     const boom = new THREE.Group();
@@ -1288,8 +1379,11 @@ export class Cinematic {
         w.fig.root.rotation.z = w.x < 0 ? 1.2 : -1.2;
       }
     }
-    // The barrier: up it goes when the bumper reaches it.
-    if (this.boom && suv.position.z - 2.4 < -24) this.boom.rotation.z = Math.min(1.6, this.boom.rotation.z + 0.12);
+    // The barrier: when the bumper hits it, the arm snaps round on its post and droops, bent.
+    if (this.boom && suv.position.z - 2.6 < -24) {
+      this.boom.rotation.y = Math.max(-1.75, this.boom.rotation.y - 0.35);
+      this.boom.rotation.z = Math.max(-0.35, this.boom.rotation.z - 0.06);
+    }
     this.sirens.forEach((p, i) => (p.intensity = i === 1 && Math.sin(t * 23) > 0.4 ? 1 : 6));
     if (t < 3.2) {
       // Low, at the front bumper, looking up at the windscreen.
@@ -1301,10 +1395,9 @@ export class Cinematic {
       c.position.set(lerp(1.6, 3.5, k), lerp(0.9, 1.6, k), suv.position.z - lerp(6, 9, k));
       c.lookAt(suv.position.x, 1, suv.position.z);
     } else {
-      // Out at the gate, the SUV bursting through toward the street.
-      // Out on the street beside the gate, looking back in at the boom as the SUV comes through.
+      // Out on the street beside the exit, looking back in at the boom as the SUV comes through.
       c.position.set(4.6, 1.3, -31.5);
-      c.lookAt(-0.6, 1.1, Math.min(-18, Math.max(-36, suv.position.z + 3)));
+      c.lookAt(-0.6, 1.1, Math.min(-18, Math.max(-40, suv.position.z + 3)));
     }
   }
 
@@ -1404,14 +1497,12 @@ export class Cinematic {
       // The SUV rolls up the road and stops short of the crowd; the camera cranes up over it.
       const k = Math.min(1, t / 9);
       suv.position.z = lerp(40, gz + 16, ease(k));
-      if (t < 8) {
-        c.position.set(suv.position.x + 3, 3, suv.position.z + 9);
-        c.lookAt(suv.position.x, 1.2, suv.position.z - 12);
-      } else {
-        const q = ease(Math.min(1, (t - 8) / 8));
-        c.position.set(lerp(4.8, -10, q), lerp(3, 22, q), lerp(gz + 25, gz + 40, q));
-        c.lookAt(lerp(1, -4, q), lerp(1.2, 4, q), gz);
-      }
+      // Follow the SUV in, then crane up and back: one continuous move with no cut.
+      const fx = suv.position.x + 3;
+      const fz = suv.position.z + 9;
+      const q = ease(Math.max(0, Math.min(1, (t - 7.5) / 8.5)));
+      c.position.set(lerp(fx, -10, q), lerp(3, 22, q), lerp(fz, gz + 40, q));
+      c.lookAt(lerp(suv.position.x, -4, q), lerp(1.2, 4, q), lerp(suv.position.z - 12, gz, q));
       if (this.torch) this.torch.visible = Math.floor(t * 3) % 3 !== 0;
       return;
     }
@@ -1432,20 +1523,25 @@ export class Cinematic {
         }
       }
     }
+    // The gate rolls open (6.5 to 9.5 s). With everyone aboard it stays open until they are all out
+    // and walking; with the family alone it slams shut as soon as the SUV is through.
     const open = t > 6.5 ? Math.min(1, (t - 6.5) / 3) : 0;
-    const shut = t > 18.5 ? Math.min(1, (t - 18.5) / 2) : 0;
-    const gap = (open - shut) * 3.6;
-    if (this.gateL) this.gateL.position.x = -2 - gap;
-    if (this.gateR) this.gateR.position.x = 2 + gap;
-    // The SUV drives through, then the family and the survivors walk in after it.
-    if (t > 9.5) suv.position.z = Math.max(gz - 14, gz + 10 - (t - 9.5) * 6);
+    const shutAt = this.everyone ? 19.5 : 12.4;
+    const shut = t > shutAt ? Math.min(1, (t - shutAt) / (this.everyone ? 2.5 : 1.2)) : 0;
+    const gap = ease(open) * (1 - ease(shut)) * 4.3;
+    if (this.gateL) this.gateL.position.x = -2.1 - gap;
+    if (this.gateR) this.gateR.position.x = 2.1 + gap;
+    // The SUV pulls through (9.5 to 13.5 s) and stops in the lane, clear of the gate and the tents.
+    const drive = ease(Math.max(0, Math.min(1, (t - 9.5) / 4)));
+    suv.position.z = lerp(gz + 10, gz - 11, drive);
+    if (t > 14.5) for (const p of this.seated) p.visible = false;
     if (t < 7) {
       c.position.set(-6, 3, gz + 22);
       c.lookAt(0, 3, gz);
     } else {
       const q = ease(Math.min(1, (t - 7) / 14));
-      c.position.set(lerp(-6, 8, q), lerp(3, 24, q), lerp(gz + 22, gz + 26, q));
-      c.lookAt(0, lerp(3, 0, q), lerp(gz, gz - 10, q));
+      c.position.set(lerp(-6, -2.5, q), lerp(3, 15, q), lerp(gz + 22, gz + 7, q));
+      c.lookAt(lerp(0, 1.5, q), lerp(3, 0.5, q), lerp(gz, gz - 16, q));
     }
     // Everyone in: the sky turns to dawn.
     if (this.everyone && t > 14) {

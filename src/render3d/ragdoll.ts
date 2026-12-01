@@ -13,9 +13,15 @@ import { HIP_Y, type Figure } from './rig';
  */
 const N = 14;
 const GRAVITY = -14;
-const FLOOR = 0.06;
 const ITER = 6;
 const STEP = 1 / 120;
+/**
+ * How far each point sits inside the body's surface: the floor stops the surface, not the joint.
+ * With one floor height for every point, a body that landed on its back lay with its hip joints at
+ * the floor (sunk into it), then rolling face down propped it on the belly point: the hips sprang
+ * up 0.2 m in a few frames, which read as a bounce.
+ */
+const RADIUS = [0.11, 0.11, 0.1, 0.1, 0.05, 0.1, 0.06, 0.05, 0.06, 0.05, 0.05, 0.04, 0.05, 0.04];
 /** How hard each point is pushed by the blow (the upper body takes most of it). */
 const PUSH = [0.7, 0.7, 1.1, 1.1, 1, 1.25, 0.55, 0.4, 0.55, 0.4, 1.15, 1.25, 1.15, 1.25];
 
@@ -169,7 +175,7 @@ export class Ragdoll {
     let motion = 0;
     for (let i = 0; i < N; i++) {
       const k = i * 3;
-      const onFloor = p[k + 1]! <= FLOOR + 1e-3;
+      const onFloor = p[k + 1]! <= RADIUS[i]! + 1e-3;
       // Verlet: velocity is the step since last time; the floor drags points that touch it.
       const drag = onFloor ? 0.82 : 0.995;
       const vx = (p[k]! - o[k]!) * drag;
@@ -203,10 +209,11 @@ export class Ragdoll {
       this.limitJoints();
       for (let i = 0; i < N; i++) {
         const k = i * 3;
-        if (p[k + 1]! < FLOOR) {
-          p[k + 1] = FLOOR;
+        const r = RADIUS[i]!;
+        if (p[k + 1]! < r) {
+          p[k + 1] = r;
           // A little bounce, killed fast.
-          if (o[k + 1]! < FLOOR) o[k + 1] = FLOOR + (FLOOR - o[k + 1]!) * 0.2;
+          if (o[k + 1]! < r) o[k + 1] = r + (r - o[k + 1]!) * 0.2;
         }
         if (this.bounds) {
           const [x, z] = this.bounds(p[k]!, p[k + 2]!);
@@ -246,11 +253,13 @@ export class Ragdoll {
     const hinge = (a: number, b: number, c: number, side: number): void => {
       const m = this.pt(a, L.b).add(this.pt(c, L.d)).multiplyScalar(0.5);
       const k = (p[b * 3]! - m.x) * fwd.x + (p[b * 3 + 1]! - m.y) * fwd.y + (p[b * 3 + 2]! - m.z) * fwd.z;
-      const wrong = side > 0 ? Math.min(0, k - 0.02) : Math.max(0, k + 0.02);
+      const wrong = side > 0 ? Math.min(0, k + 0.01) : Math.max(0, k - 0.01);
       if (wrong === 0) return;
-      p[b * 3] = p[b * 3]! - fwd.x * wrong;
-      p[b * 3 + 1] = p[b * 3 + 1]! - fwd.y * wrong;
-      p[b * 3 + 2] = p[b * 3 + 2]! - fwd.z * wrong;
+      // The middle joint moves two thirds of the way and the two ends a third the other way, so
+      // the correction doesn't push the body as a whole.
+      this.nudge(b, -fwd.x * wrong, -fwd.y * wrong, -fwd.z * wrong, 2 / 3);
+      this.nudge(a, -fwd.x * wrong, -fwd.y * wrong, -fwd.z * wrong, -1 / 3);
+      this.nudge(c, -fwd.x * wrong, -fwd.y * wrong, -fwd.z * wrong, -1 / 3);
     };
     hinge(0, 6, 7, 1);
     hinge(1, 8, 9, 1);
@@ -264,10 +273,26 @@ export class Ragdoll {
     const cos = v.dot(up);
     if (cos < NECK_COS) {
       v.addScaledVector(up, (NECK_COS - cos) * 1.2).normalize().multiplyScalar(len).add(shMid);
-      p[15] = v.x;
-      p[16] = v.y;
-      p[17] = v.z;
+      const dx = v.x - p[15]!;
+      const dy = v.y - p[16]!;
+      const dz = v.z - p[17]!;
+      this.nudge(5, dx, dy, dz, 2 / 3);
+      this.nudge(2, dx, dy, dz, -1 / 3);
+      this.nudge(3, dx, dy, dz, -1 / 3);
     }
+  }
+
+  /**
+   * Moves point i by k times (dx, dy, dz). Joint limits move the joint one way and the bones' ends
+   * the other, weighted so the body's centre stays put. They used to move only the middle joint:
+   * every correction then pushed the whole body, and Verlet keeps a push as velocity. The limits
+   * fight the sticks on every iteration, so those pushes added up: a body lying on the floor
+   * would spring up to a metre into the air, or creep along the ground.
+   */
+  private nudge(i: number, dx: number, dy: number, dz: number, k: number): void {
+    this.p[i * 3] = this.p[i * 3]! + dx * k;
+    this.p[i * 3 + 1] = this.p[i * 3 + 1]! + dy * k;
+    this.p[i * 3 + 2] = this.p[i * 3 + 2]! + dz * k;
   }
 
   private pt(i: number, out: THREE.Vector3): THREE.Vector3 {

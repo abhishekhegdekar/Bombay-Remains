@@ -8,7 +8,7 @@ import { Rng } from '../core/rng';
 
 export type ZombieType = 'walker' | 'runner' | 'brute' | 'crawler';
 export type WeaponId = 'bat' | 'machete' | 'axe';
-export type LootKind = 'scrap' | 'fuel' | 'med' | 'inhaler' | 'keys' | 'tools' | 'part' | 'jack' | 'phone' | 'torch' | 'clue';
+export type LootKind = 'scrap' | 'fuel' | 'med' | 'inhaler' | 'keys' | 'tools' | 'part' | 'jack' | 'phone' | 'torch' | 'clue' | 'pistol' | 'ammo';
 /** Supplies that count toward a level's goal. */
 export const SUPPLY_KINDS: LootKind[] = ['fuel', 'inhaler', 'keys', 'tools', 'part', 'jack', 'phone', 'torch'];
 export type FootLayout = 'mall' | 'apartment' | 'pump' | 'gates' | 'roadblock' | 'flat' | 'stairwell' | 'camp'
@@ -85,6 +85,13 @@ export interface Zombie {
   lunge: number;
   /** >0 while staggered after being hit. */
   stagger: number;
+  /**
+   * Knock-back velocity (m/s), from a blow. It slides the zombie back over a few frames and dies
+   * away; a blow used to move it the whole way in one frame, which jumped up to 2 m and could
+   * carry it through a thin wall.
+   */
+  kx?: number;
+  ky?: number;
   /** Seconds since knocked down (0 = up). */
   down: number;
   fall: number;
@@ -150,6 +157,15 @@ export interface FootEvents {
   shriek: boolean;
   shriekX: number;
   shriekY: number;
+  /** The pistol fired this step: where the shot went, and whether it hit. */
+  shot: boolean;
+  shotHit: boolean;
+  shotX: number;
+  shotY: number;
+  /** Pulled the trigger on an empty gun with nothing left to load. */
+  dry: boolean;
+  /** A reload started this step. */
+  reload: boolean;
 }
 
 export interface FootLevel {
@@ -188,7 +204,12 @@ export interface FootLevel {
    * it up sets `flag` in the story. Sheru barks when Raj walks near it.
    */
   clue?: { name: string; flag: string; at?: [number, number] };
+  /** The level where Raj finds the pistol (if he hasn't got it yet), and what it's called. */
+  pistol?: { name: string; at?: [number, number] };
 }
+
+/** The pistol: a magazine of 8, a short reload, and an aim that finds the nearest zombie ahead. */
+export const PISTOL = { mag: 8, damage: 3, range: 10, cone: 0.42, cooldown: 0.32, reload: 1.5, knock: 0.6, ammoCrate: 6 } as const;
 
 /** Where the mess and medical tents stand in the camp (shared with the 3D dressing). */
 export const CAMP_BACK_TENT_Y = (depth: number): number => depth - 6.5;
@@ -212,6 +233,9 @@ const SEARCH_TIME = 0.7;
 const HURT_INVULN = 0.7;
 const MAX_HP = 100;
 const EXIT_HALF = 2;
+/** How fast a knock-back dies away (1/s): the distance is speed / KNOCK_DAMP. */
+const KNOCK_DAMP = 12;
+
 /** Dodge: a quick hop with a moment of safety. */
 const DODGE_TIME = 0.2;
 const DODGE_SPEED = 13;
@@ -223,9 +247,18 @@ export class FootWorld {
   readonly shelves: Shelf[] = [];
   /** Drawn but walk-through: stair flights. */
   readonly decor: Shelf[] = [];
-  readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null, dodge: false, counter: false, combo: false, tired: false, shriek: false, shriekX: 0, shriekY: 0 };
+  readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null, dodge: false, counter: false, combo: false, tired: false, shriek: false, shriekX: 0, shriekY: 0, shot: false, shotHit: false, shotX: 0, shotY: 0, dry: false, reload: false };
   level: FootLevel = MALL_TEST;
   weapon: WeaponId = 'bat';
+  /** Raj has found the pistol. Rounds in the gun, and spare rounds; both carry between levels. */
+  hasPistol = false;
+  mag = 0;
+  ammo = 0;
+  /** Seconds left of a reload, and of the wait between shots. */
+  reloadT = 0;
+  private shotCd = 0;
+  /** 1 just after a shot, falling to 0: Raj holds the gun up while it's above 0. */
+  aimK = 0;
   x = 0;
   y = 0;
   prevX = 0;
@@ -321,6 +354,7 @@ export class FootWorld {
     this.sinceDodge = this.sinceHit = 9;
     this.chain = 0;
     this.swingK = this.swingCd = 0;
+    this.reloadT = this.shotCd = this.aimK = 0;
     this.x = this.prevX = level.start?.[0] ?? level.width / 2;
     this.y = this.prevY = level.start?.[1] ?? 1.6;
     this.facing = Math.PI / 2;
@@ -331,7 +365,7 @@ export class FootWorld {
 
   clearEvents(): void {
     const e = this.events;
-    e.swing = e.hurt = e.dodge = e.counter = e.combo = e.tired = e.shriek = false;
+    e.swing = e.hurt = e.dodge = e.counter = e.combo = e.tired = e.shriek = e.shot = e.shotHit = e.dry = e.reload = false;
     e.hits = e.kills = e.lootAmount = 0;
     e.loot = null;
     e.done = null;
@@ -650,6 +684,23 @@ export class FootWorld {
       const p = clue.at ?? this.freeSpot(Math.min(10, D * 0.35), D - 2, 0.5);
       this.crates.push({ active: true, x: p[0], y: p[1], kind: 'clue', amount: 1, search: 0 });
     }
+    // Once Raj has the pistol, a couple of the scrap crates hold rounds instead (no extra dice
+    // rolls, so the rest of the level is laid out as before).
+    if (this.hasPistol) {
+      let n = 0;
+      for (const c of this.crates) {
+        if (c.kind !== 'scrap') continue;
+        if (n % 3 === 0) {
+          c.kind = 'ammo';
+          c.amount = PISTOL.ammoCrate;
+        }
+        n++;
+      }
+    } else if (this.level.pistol) {
+      // Found near the way in, where whoever dropped it was standing.
+      const p = this.level.pistol.at ?? this.freeSpot(3, Math.min(9, D * 0.35), 0.5);
+      this.crates.push({ active: true, x: p[0], y: p[1], kind: 'pistol', amount: PISTOL.mag, search: 0 });
+    }
 
     // Zombies, kept away from the door.
     this.zombies.length = 0;
@@ -737,10 +788,21 @@ export class FootWorld {
   }
 
   /** mx, my: stick direction (-1..1, forward is +y). attack: swing this step. */
-  update(dt: number, mx: number, my: number, attack: boolean, dodge = false): void {
+  update(dt: number, mx: number, my: number, attack: boolean, dodge = false, fire = false, reload = false): void {
     this.prevX = this.x;
     this.prevY = this.y;
     this.swingK = Math.max(0, this.swingK - dt * 3.2);
+    this.aimK = Math.max(0, this.aimK - dt * 0.8);
+    this.shotCd = Math.max(0, this.shotCd - dt);
+    if (this.reloadT > 0) {
+      this.reloadT -= dt;
+      if (this.reloadT <= 0) {
+        const n = Math.min(PISTOL.mag - this.mag, this.ammo);
+        this.mag += n;
+        this.ammo -= n;
+        this.reloadT = 0;
+      }
+    }
     for (const z of this.zombies) if (z.active && z.down > 0) {
       z.down += dt;
       if (z.down > 2.4) z.active = false;
@@ -793,6 +855,8 @@ export class FootWorld {
     }
 
     if (attack && this.swingCd <= 0) this.swing();
+    else if (fire) this.shoot();
+    if (reload) this.startReload();
 
     this.spawnWave(dt);
     this.updateZombies(dt);
@@ -873,8 +937,10 @@ export class FootWorld {
       z.stagger = counter ? 0.7 : 0.4;
       const kx = d > 0.01 ? dx / d : Math.cos(this.facing);
       const ky = d > 0.01 ? dy / d : Math.sin(this.facing);
-      const push = def.knock * w.knock * (counter ? 1.4 : 1);
-      this.slide(z, kx * push, ky * push, def.radius);
+      // The same distance as before, covered over about a fifth of a second.
+      const push = def.knock * w.knock * (counter ? 1.4 : 1) * KNOCK_DAMP;
+      z.kx = kx * push;
+      z.ky = ky * push;
       this.events.hits++;
       this.events.hitX = z.x;
       this.events.hitY = z.y;
@@ -887,10 +953,102 @@ export class FootWorld {
     }
   }
 
+  /** Starts a reload if there's room in the gun and rounds to put in it. */
+  startReload(): void {
+    if (!this.hasPistol || this.reloadT > 0 || this.mag >= PISTOL.mag || this.ammo <= 0) return;
+    this.reloadT = PISTOL.reload;
+    this.events.reload = true;
+  }
+
+  /**
+   * Fires the pistol at the nearest zombie in a cone ahead (touch screens can't aim finely), or
+   * straight ahead if there's none. A shot is loud: every zombie within earshot comes to look.
+   */
+  private shoot(): void {
+    if (!this.hasPistol || this.shotCd > 0 || this.reloadT > 0) return;
+    if (this.mag <= 0) {
+      if (this.ammo > 0) this.startReload();
+      else {
+        this.events.dry = true;
+        this.shotCd = 0.4;
+      }
+      return;
+    }
+    this.mag--;
+    this.shotCd = PISTOL.cooldown;
+    this.aimK = 1;
+    let target: Zombie | null = null;
+    let best = Infinity;
+    for (const z of this.zombies) {
+      if (!z.active || z.down > 0 || z.hp <= 0) continue;
+      const dx = z.x - this.x;
+      const dy = z.y - this.y;
+      const d = Math.hypot(dx, dy);
+      if (d > PISTOL.range) continue;
+      let da = Math.atan2(dy, dx) - this.facing;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (Math.abs(da) > PISTOL.cone) continue;
+      // Nearest first, but a zombie dead ahead beats one at the edge of the cone.
+      const score = d * (1 + Math.abs(da));
+      if (score < best && this.clearLine(this.x, this.y, z.x, z.y)) {
+        best = score;
+        target = z;
+      }
+    }
+    const e = this.events;
+    e.shot = true;
+    if (target) {
+      const dx = target.x - this.x;
+      const dy = target.y - this.y;
+      const d = Math.hypot(dx, dy) || 1;
+      this.facing = Math.atan2(dy, dx);
+      target.hp -= PISTOL.damage;
+      target.lunge = 0;
+      target.stagger = 0.3;
+      const push = ZOMBIES[target.type].knock * PISTOL.knock * KNOCK_DAMP;
+      target.kx = (dx / d) * push;
+      target.ky = (dy / d) * push;
+      e.shotHit = true;
+      e.shotX = target.x;
+      e.shotY = target.y;
+      e.hits++;
+      e.hitX = target.x;
+      e.hitY = target.y;
+      if (target.hp <= 0) {
+        target.down = 0.0001;
+        target.fall = dx >= 0 ? 1 : -1;
+        this.kills++;
+        e.kills++;
+      }
+    } else {
+      // A miss: the round goes on until it meets a wall.
+      let x = this.x;
+      let y = this.y;
+      const cx = Math.cos(this.facing) * 0.25;
+      const cy = Math.sin(this.facing) * 0.25;
+      for (let i = 0; i < PISTOL.range * 4 && !this.blocked(x + cx, y + cy, 0.05); i++) {
+        x += cx;
+        y += cy;
+      }
+      e.shotX = x;
+      e.shotY = y;
+    }
+    this.noise(this.x, this.y, 14);
+  }
+
   private updateZombies(dt: number): void {
     for (const z of this.zombies) {
       if (!z.active || z.down > 0) continue;
       const def = ZOMBIES[z.type];
+      if (z.kx || z.ky) {
+        // Knocked back: slide in small steps, so walls stop it, slowing as it goes.
+        const steps = Math.ceil((Math.hypot(z.kx ?? 0, z.ky ?? 0) * dt) / (def.radius * 0.5));
+        for (let s = 0; s < steps; s++) this.slide(z, ((z.kx ?? 0) * dt) / steps, ((z.ky ?? 0) * dt) / steps, def.radius);
+        const fade = Math.exp(-KNOCK_DAMP * dt);
+        z.kx = (z.kx ?? 0) * fade;
+        z.ky = (z.ky ?? 0) * fade;
+        if (Math.hypot(z.kx, z.ky) < 0.05) z.kx = z.ky = 0;
+      }
       const dx = this.x - z.x;
       const dy = this.y - z.y;
       const d = Math.hypot(dx, dy);
@@ -1053,6 +1211,10 @@ export class FootWorld {
       if (c.kind === 'scrap') this.scrap += c.amount;
       else if (c.kind === 'med') this.hp = Math.min(MAX_HP, this.hp + 35);
       else if (c.kind === 'clue') this.clues++;
+      else if (c.kind === 'pistol') {
+        this.hasPistol = true;
+        this.mag = PISTOL.mag;
+      } else if (c.kind === 'ammo') this.ammo += c.amount;
       else this.found++;
     }
   }

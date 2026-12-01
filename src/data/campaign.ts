@@ -169,7 +169,11 @@ export const MALL: FootLevel = {
   layout: 'mall', width: 24, depth: 34, goal: 2, supplies: ['inhaler', 'fuel', 'fuel'], zombies: { walker: 10, runner: 3, brute: 1 }, crates: 9,
 };
 /** The supermarket on the road: a shipping manifest from the Nerina lies in the stock room. */
-const MALL_CLUE: FootLevel = { ...MALL, clue: { name: 'A shipping manifest', flag: 'clue:manifest' } };
+/**
+ * Chapter 4's supermarket, on every road. Besides the manifest, the security guard's pistol lies
+ * by the entrance: Raj's only gun, found halfway through the journey rather than at the start.
+ */
+const MALL_CLUE: FootLevel = { ...MALL, clue: { name: 'A shipping manifest', flag: 'clue:manifest' }, pistol: { name: "The security guard's pistol" } };
 export const GATES: FootLevel = {
   layout: 'gates', width: 28, depth: 32, goal: 3, supplies: ['part', 'part', 'part'], zombies: { walker: 8, runner: 4, brute: 2 }, crates: 7,
   waves: { every: 2.6, cap: 12, pool: 18 },

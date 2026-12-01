@@ -966,6 +966,10 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     const sea = t === 'coast' && side === -1;
 
     if (cliff) {
+      // Earth at the foot of the cliff, so nothing shows through to the valley floor far below.
+      b.surface = Surf.Grass;
+      b.box(4, 0.04, CHUNK_M, side * (edge + 1.6), -0.02, -CHUNK_M / 2, '#5e5644');
+      b.surface = Surf.Generic;
       // Basalt cliff in steps, with moss on the ledges.
       let z = 0;
       while (z < CHUNK_M) {
@@ -1027,6 +1031,13 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       // A slope falling away, then the valley far below with trees and fields.
       b.surface = Surf.Grass;
       b.box(6, 0.4, CHUNK_M, side * (edge + 3.4), -1.5, -CHUNK_M / 2, '#5a6a40', 0, 0, side * 0.5);
+      // Below it the hillside falls steeply away towards the valley, scrubby and green, with trees
+      // clinging to it: a Sahyadri drop, not a flat field at road level.
+      b.box(26, 0.4, CHUNK_M, side * (edge + 15.5), -10.5, -CHUNK_M / 2, pick(rng, ['#4e6a38', '#56703c']), 0, 0, side * 0.72);
+      for (let i = 0; i < 5; i++) {
+        const d = rng.range(7, 24);
+        b.blob(rng.range(1.2, 2.2), side * (edge + d), -2.6 - (d - 6) * 0.88, -rng.range(0, CHUNK_M), pick(rng, style.leaf), 0.85);
+      }
       b.box(140, 0.1, CHUNK_M, side * (edge + 74), -26, -CHUNK_M / 2, pick(rng, ['#4f6a3a', '#56703e', '#5f7a44']));
       b.surface = Surf.Generic;
       for (let i = 0; i < 6; i++) {

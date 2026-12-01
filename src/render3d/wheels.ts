@@ -77,6 +77,9 @@ export interface WheelLook {
   tread?: 'road' | 'chunky';
   /** A wheel that never turns (a spare on a door): drawn straight into the builder, never captured. */
   fixed?: boolean;
+  /** A parked wheel only ever seen from the walking camera above: tyre, rim, holes and hub, but no
+   *  tread blocks, nuts or valve, and fewer sides. */
+  lite?: boolean;
 }
 
 const TYRE_C = '#17171a';
@@ -142,9 +145,26 @@ export function richWheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r:
   const side = look.side ?? 0;
   const rim = look.rim ?? '#d3d8de';
   const spokes = look.spokes ?? 5;
+  const lite = look.lite === true && look.fixed === true;
+  const seg = lite ? 12 : 16;
   const rot = [0, 0, Math.PI / 2] as const;
-  b.add(new THREE.CylinderGeometry(r * 0.97, r * 0.97, w * 0.86, 16), TYRE_C, x, y, z, ...rot);
-  b.add(new THREE.CylinderGeometry(r * 0.9, r * 0.9, w, 16, 1, true), '#1d1d21', x, y, z, ...rot);
+  b.add(new THREE.CylinderGeometry(r * 0.97, r * 0.97, w * 0.86, seg), TYRE_C, x, y, z, ...rot);
+  b.add(new THREE.CylinderGeometry(r * 0.9, r * 0.9, w, seg, 1, true), '#1d1d21', x, y, z, ...rot);
+  if (lite) {
+    // Flat discs a few millimetres apart: sidewall, steel rim, its dark holes, the hub.
+    for (const s of side === 0 ? [-1, 1] : [side]) {
+      const f = x + s * (w / 2);
+      const face = (rad: number, col: string, d: number, py = y, pz = z, n = 12): void => b.add(new THREE.CircleGeometry(rad, n), col, f + s * d, py, pz, 0, (s * Math.PI) / 2, 0);
+      face(r * 0.86, WALL_C, 0.004);
+      face(r * 0.62, rim, 0.01);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        face(r * 0.08, WELL_C, 0.016, y + Math.cos(a) * r * 0.36, z + Math.sin(a) * r * 0.36, 6);
+      }
+      face(r * 0.17, '#e9ecef', 0.022, y, z, 10);
+    }
+    return;
+  }
   // Tread blocks round the tyre, staggered so the edge reads as rubber, not a smooth drum.
   const n = r > 0.3 ? 16 : 12;
   const chunky = look.tread === 'chunky';

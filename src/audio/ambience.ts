@@ -17,7 +17,7 @@ type Bed = keyof AmbienceMix;
 const BEDS: Bed[] = ['rain', 'wind', 'sea', 'camp'];
 
 /** Loudness of each bed at 1, before the Background slider. */
-const LEVEL: Record<Bed, number> = { rain: 0.16, wind: 0.09, sea: 0.12, camp: 0.16 };
+const LEVEL: Record<Bed, number> = { rain: 0.1, wind: 0.09, sea: 0.12, camp: 0.16 };
 
 export class Ambience {
   private gains: Partial<Record<Bed, GainNode>> = {};
@@ -109,15 +109,35 @@ export class Ambience {
       return g;
     };
 
-    // Rain: a hiss of drops, a softer roar under it, and the patter on metal and leaves.
+    // Rain, in layers, kept soft: the far wash of rain on the whole city (a band of noise with
+    // the harsh top taken off), a low rumble under it, and close drops, each a short ping at its
+    // own pitch scattered left and right. It breathes with slow gusts instead of hissing flat.
+    // (It used to be a full-band hiss from 0.9 to 7 kHz with a loud patter: harsh and tiring.)
     const rain = bed('rain');
-    loop(white).connect(filter('highpass', 900)).connect(filter('lowpass', 7000)).connect(rain);
-    const roar = c.createGain();
-    roar.gain.value = 0.6;
-    loop(brown).connect(filter('lowpass', 500)).connect(roar).connect(rain);
-    const patter = c.createGain();
-    patter.gain.value = 0.5;
-    loop(crackle).connect(filter('bandpass', 3200, 0.8)).connect(patter).connect(rain);
+    const breath = c.createGain();
+    breath.gain.value = 0.85;
+    lfo(0.06, 0.15, breath.gain);
+    breath.connect(rain);
+    const wash = c.createGain();
+    wash.gain.value = 0.55;
+    loop(white).connect(filter('highpass', 380)).connect(filter('lowpass', 2600)).connect(filter('peaking', 1200, 0.6)).connect(wash).connect(breath);
+    const rumble = c.createGain();
+    rumble.gain.value = 0.35;
+    loop(brown).connect(filter('lowpass', 320)).connect(rumble).connect(breath);
+    const drops = c.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = drops.getChannelData(ch);
+      for (let k = 0; k < 260; k++) {
+        const at = Math.floor(Math.random() * (len - 800));
+        const f = 1400 + Math.random() * 2600;
+        const n = 120 + Math.floor(Math.random() * 500);
+        const amp = 0.12 + Math.random() * 0.35;
+        for (let i = 0; i < n; i++) d[at + i] = Math.sin((i / sr) * f * Math.PI * 2) * amp * Math.pow(1 - i / n, 4);
+      }
+    }
+    const near = c.createGain();
+    near.gain.value = 0.3;
+    loop(drops).connect(filter('lowpass', 5200)).connect(near).connect(breath);
 
     // Wind: brown noise through a band that drifts, gusting slowly.
     const wind = bed('wind');

@@ -18,6 +18,8 @@ export class FootControls {
   private attackQueued = false;
   private attackHeld = false;
   private dodgeQueued = false;
+  private fireQueued = false;
+  private reloadQueued = false;
   enabled = false;
 
   constructor(pad: HTMLElement, private readonly base: HTMLElement, private readonly knob: HTMLElement, attackBtn: HTMLElement, dodgeBtn?: HTMLElement) {
@@ -33,6 +35,8 @@ export class FootControls {
         e.preventDefault();
       }
       if (/^(Key[WASD]|Arrow)/.test(e.code)) this.keys.add(e.code);
+      if ((e.code === 'KeyF' || e.code === 'KeyI') && !e.repeat) this.fireQueued = true;
+      if (e.code === 'KeyR' && !e.repeat) this.reloadQueued = true;
     });
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
@@ -102,7 +106,7 @@ export class FootControls {
 
   reset(): void {
     this.keys.clear();
-    this.attackQueued = this.attackHeld = this.dodgeQueued = false;
+    this.attackQueued = this.attackHeld = this.dodgeQueued = this.fireQueued = this.reloadQueued = false;
     this.release();
   }
 
@@ -130,9 +134,30 @@ export class FootControls {
   }
 
   /** A controller button press. */
-  padPress(which: 'attack' | 'dodge'): void {
+  padPress(which: 'attack' | 'dodge' | 'fire' | 'reload'): void {
     if (which === 'attack') this.attackQueued = true;
+    else if (which === 'fire') this.fireQueued = true;
+    else if (which === 'reload') this.reloadQueued = true;
     else this.dodgeQueued = true;
+  }
+
+  /** The fire button (touch) was pressed. */
+  pressFire(): void {
+    if (this.enabled) this.fireQueued = true;
+  }
+
+  /** Once per press of fire (F, the Fire button, controller Y). */
+  takeFire(): boolean {
+    const f = this.fireQueued;
+    this.fireQueued = false;
+    return f;
+  }
+
+  /** Once per press of reload (R, controller X while holding the pistol). */
+  takeReload(): boolean {
+    const r = this.reloadQueued;
+    this.reloadQueued = false;
+    return r;
   }
 
   takeDodge(): boolean {

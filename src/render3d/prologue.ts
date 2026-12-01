@@ -236,11 +236,45 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     for (let z = 30; z > -150; z -= 8) {
       b.box(0.3, 4.2, 0.3, X, 3, z, '#3f6a5a');
     }
-    b.box(11, 0.25, 200, X + 0.5, 5.2, -60, '#5a6a64', 0, 0, -0.06);
-    for (let z = 20; z > -140; z -= 32) {
-      b.box(0.1, 0.8, 3.6, X - 0.1, 4.2, z, '#1f3a6a');
-      glow.box(0.12, 0.5, 3.2, X - 0.12, 4.2, z, '#f4f2ee');
+    // Canopy: corrugated roof on steel trusses, light enough underneath to read in the morning.
+    b.box(11, 0.18, 200, X + 0.5, 5.25, -60, '#8a958f', 0, 0, -0.06);
+    for (let z = 30; z > -150; z -= 8) {
+      b.box(10.4, 0.16, 0.16, X + 0.5, 4.95, z, '#3f6a5a', 0, 0, -0.06);
+      for (const s2 of [-1, 1]) b.box(3.2, 0.1, 0.1, X + s2 * 1.6, 4.55, z, '#3f6a5a', 0, 0, s2 * 0.45);
     }
+    // Station boards: yellow with a black band, as on Mumbai's locals, and the clock.
+    for (let z = 20; z > -140; z -= 32) {
+      b.box(0.1, 0.8, 3.6, X - 0.1, 4.2, z, '#1c1c1e');
+      glow.box(0.12, 0.6, 3.4, X - 0.12, 4.2, z, '#f2c230');
+      b.box(0.14, 0.12, 3.4, X - 0.14, 4.1, z, '#1c1c1e');
+      b.cylinder(0.35, 0.08, X + 0.2, 3.9, z + 6, '#e8e4da', 16);
+    }
+    // Benches, dustbins and a water cooler along the platform.
+    for (let z = 14; z > -140; z -= 16) {
+      b.box(1.8, 0.08, 0.5, X - 2.6, 1.48, z, '#5a6a8a');
+      b.box(1.8, 0.5, 0.08, X - 2.6, 1.75, z - 0.25, '#5a6a8a');
+      for (const dz of [-0.75, 0.75]) b.box(0.08, 0.45, 0.45, X - 2.6 + dz, 1.22, z, '#3a3a3e');
+      b.cylinder(0.25, 0.8, X - 2.6, 1.4, z + 4, '#2f7a4a', 10);
+    }
+    // Dropped things from the panic: bags, a shoe, newspapers.
+    for (let i = 0; i < 18; i++) {
+      const z = 10 - i * 7.3;
+      const x = X - 3 + ((i * 37) % 60) / 10;
+      b.box(0.35, 0.18, 0.25, x, 1.09, z, i % 3 ? '#7a2a2a' : '#2a3a5a', 0, i * 0.7);
+      if (i % 2) b.box(0.5, 0.01, 0.35, x + 0.6, 1.01, z + 1, '#d8d4c8', 0, i);
+    }
+    // The other side: a second line and platform, and the overhead wires on their masts.
+    b.surface = Surf.Concrete;
+    b.box(6, 1, 200, X - 12, 0.5, -60, '#8a8478');
+    b.box(0.4, 0.05, 200, X - 9.2, 1.02, -60, '#f2c230');
+    b.surface = Surf.Generic;
+    for (const rx of [X - 6.4, X - 7.8]) b.box(0.12, 0.16, 220, rx, 0.1, -60, '#8a8c90');
+    for (let z = 30; z > -150; z -= 12) {
+      b.box(0.08, 0.12, 2.4, X - 7.1, 0.05, z, '#4a4038');
+      b.box(0.2, 7, 0.2, X + 10.2, 3.5, z, '#5a5e66');
+      b.box(4, 0.12, 0.12, X + 8.4, 6.6, z, '#5a5e66');
+    }
+    b.box(0.03, 0.03, 200, X + 7.7, 6.2, -60, '#2a2a2e');
     // The local train: nine coaches with open doors and a window band.
     for (let i = 0; i < 9; i++) {
       const z = 20 - i * 21;

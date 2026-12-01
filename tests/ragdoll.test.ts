@@ -95,3 +95,36 @@ describe('ragdoll', () => {
     expect(rags[2]!.asleep).toBe(false);
   });
 });
+
+describe('ragdoll landing', () => {
+  // A body that lands stays down: joint limits and the floor must not throw it back up, and it
+  // must come to rest instead of creeping. (It used to spring up to a metre after landing.)
+  it('never springs back up after it lands, and comes to rest', () => {
+    const blows = [[1, 0, 3.4], [-1, 0.4, 3.4], [0.2, 1, 4.25], [0, -1, 3.4], [0.7, 0.7, 2], [1, 0.2, 3.9], [-0.3, -1, 3.4]] as const;
+    for (const kind of ['walker', 'runner', 'brute'] as const) {
+      blows.forEach(([dx, dz, k], seed) => {
+        const fig = new Figure(zombieLook(kind, 0), mat);
+        new THREE.Scene().add(fig.root);
+        fig.pose({ phase: 0.5, stride: 0.6, time: 0 });
+        const rag = new Ragdoll(fig, null);
+        rag.start(dx, dz, k, seed + 1);
+        const P = (rag as unknown as { p: Float32Array }).p;
+        let landed = false;
+        let peak = 0;
+        let sleptAt = -1;
+        for (let f = 0; f < 240; f++) {
+          rag.update(1 / 60);
+          const hip = (P[1]! + P[4]!) / 2;
+          if (hip < 0.25) landed = true;
+          if (landed) peak = Math.max(peak, hip);
+          if (sleptAt < 0 && rag.asleep) sleptAt = f;
+        }
+        expect(landed).toBe(true);
+        // Rolling from the back onto the front lifts the hips a little; nothing more.
+        expect(peak).toBeLessThan(0.42);
+        expect(sleptAt).toBeGreaterThan(0);
+        expect(sleptAt).toBeLessThan(180);
+      });
+    }
+  });
+});

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { warmScene } from './warm';
 import { GeoBuilder } from './geo';
-import { vehicleMeshes } from './props';
+import { campTent, vehicleMeshes } from './props';
 import { GlassMaterial } from './finish';
 import { addSurfaces, Surf } from './surfaces';
 import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
@@ -155,8 +155,9 @@ const NAMED: Record<string, Look> = {
   // The longer road (v8): Kale's gang, and the people met at the stops to explore.
   /** A container-yard foreman turned gang boss: heavy build, thick moustache, a dark jacket over a vest, a gold watch. */
   'Vikram Kale': {
-    skin: '#8a5a3e', hair: '#141010', hairStyle: 'short', top: '#2a2a30', top2: '#c8b070', topStyle: 'jacket',
-    legs: '#3a3a44', shoes: '#1a1614', build: 1.25, extras: ['moustache', 'stubble', 'watch'], longSleeves: true, wear: 0.35,
+    // Big, not a wardrobe: a little broader and taller than Raj, so he reads as a hard man, not a tank.
+    skin: '#8a5a3e', hair: '#141010', hairStyle: 'short', top: '#2e2c30', top2: '#4e4036', topStyle: 'jacket',
+    legs: '#3a3a44', shoes: '#1a1614', height: 1.04, build: 1.08, extras: ['moustache', 'stubble', 'watch'], longSleeves: true, wear: 0.35,
   },
   /** A state transport conductor: khaki uniform, ticket bag, a pencil behind the ear. */
   'Conductor Kamble': {
@@ -517,19 +518,66 @@ export class StoryStage {
         halo: (x, y, z, size, col, flicker) => this.halos.add(x, y, z, size, col, flicker),
       });
     } else if (bg === 'toll') {
-      // A toll plaza across the road: booths, the canopy, the barriers up.
-      // The booths stand between the lanes, with the SUV pulled up in the open lane on the left.
-      const booths = [-14.6, -6.4, -1.4, 3.6, 8.6];
-      b.box(30, 0.5, 6, -1, 5.4, -4, '#c8c2b4');
-      b.box(30, 0.6, 0.3, -1, 5.4, -1, '#c8281f');
-      for (const x of booths) {
-        b.box(1.6, 2.4, 1.6, x, 1.2, -4, '#e8e4da');
-        b.box(1.7, 0.8, 1.7, x, 2.0, -4, '#9ac0d8');
-        b.box(0.2, 5.2, 0.2, x - 0.9, 2.6, -2.8, '#9a968a');
-        b.box(0.12, 0.12, 3.4, x + 1.0, 2.6, -2.4, '#e8c020', 0.9);
+      // A toll plaza seen from the verge: the road widens into lanes that run along it, split by
+      // concrete islands. Each island has a booth, a boom barrier on a cabinet at its exit end and
+      // hazard-striped noses. A canopy on columns spans the lanes, with the plaza's name on its edge.
+      // The SUV waits in the near lane (z = SUV_Z); nothing stands in it.
+      b.surface = Surf.Asphalt;
+      b.box(60, 0.03, 12, -4, 0.004, -12, '#3a3b40');
+      b.surface = Surf.Generic;
+      const islands = [-7.7, -12.3, -16.6];
+      for (const iz of islands) {
+        b.surface = Surf.Concrete;
+        b.rbox(9, 0.25, 1.3, -10, 0.125, iz, '#b8b2a4', 0.05);
+        b.surface = Surf.Generic;
+        // Black and yellow hazard noses at both ends of the island.
+        for (const end of [-1, 1]) for (let k = 0; k < 4; k++) b.box(0.25, 0.27, 1.32, -10 + end * (4.38 - k * 0.25), 0.135, iz, k % 2 ? '#1c1c1e' : '#e8c020');
+        // The booth: a cabin with a window band all round, a roof slab and a lamp above the window.
+        const bx = -9.2;
+        b.surface = Surf.Concrete;
+        b.rbox(1.7, 2.3, 1.1, bx, 1.4, iz, '#e8e4da', 0.06);
+        b.surface = Surf.Generic;
+        b.box(1.72, 0.75, 1.12, bx, 1.85, iz, '#7fa6bc');
+        for (const wx of [-0.43, 0, 0.43]) b.box(0.04, 0.75, 1.14, bx + wx, 1.85, iz, '#d8d4c8');
+        b.box(2.0, 0.14, 1.4, bx, 2.62, iz, '#c8281f');
+        b.box(1.72, 0.25, 1.12, bx, 0.38, iz, '#b0282a');
+        // Red and white reflective bands on the island's bollards.
+        for (const ox of [-3.4, 2.6]) {
+          b.cylinder(0.09, 0.9, -10 + ox, 0.7, iz, '#e8e4da', 10);
+          b.cylinder(0.095, 0.12, -10 + ox, 0.95, iz, '#c8281f', 10);
+          b.cylinder(0.095, 0.12, -10 + ox, 0.7, iz, '#c8281f', 10);
+        }
+        // Boom barrier: a cabinet at the island's exit end, the arm raised on its pivot over the
+        // lane to the near side, red and white stripes, a counterweight behind the pivot.
+        const cx = -14.0;
+        b.rbox(0.45, 1.0, 0.45, cx, 0.75, iz - 0.2, '#e8c020', 0.05);
+        b.box(0.46, 0.12, 0.46, cx, 0.4, iz - 0.2, '#1c1c1e');
+        b.box(0.5, 0.06, 0.5, cx, 1.28, iz - 0.2, '#2a2a2e');
+        const up = 1.25;
+        const L = 3.6;
+        const seg = L / 8;
+        for (let k = 0; k < 8; k++) {
+          const d = seg * (k + 0.5);
+          b.box(0.09, 0.11, seg, cx, 1.2 + Math.sin(up) * d, iz - 0.2 + Math.cos(up) * d, k % 2 ? '#e8e4da' : '#c8281f', -up);
+        }
+        b.box(0.2, 0.2, 0.4, cx, 1.2 - Math.sin(up) * 0.3, iz - 0.2 - Math.cos(up) * 0.3, '#3a3a3e', -up);
+        // Lane arrow and stop line in the lane beyond the barrier.
+        b.box(0.18, 0.035, 2.4, -15.2, 0.012, iz + 2.25, '#e8e4da');
       }
-      if (dark) for (const x of booths) glow.box(1.2, 0.08, 1.2, x, 5.1, -4, '#fff4d0');
-      tree(-14, -12);
+      // Near-lane stop line and a dashed lane edge, plus rumble strips before the booths.
+      for (let x = -2; x > -20; x -= 2.4) b.box(1.2, 0.035, 0.12, x, 0.012, -9.95, '#e8e4da');
+      for (let k = 0; k < 4; k++) b.box(0.16, 0.04, 3.6, -4.5 + k * 0.4, 0.013, -5.2, '#d8d4c8');
+      // Canopy on columns that stand on the islands, so no column is in a lane.
+      b.surface = Surf.Concrete;
+      for (const iz of islands) for (const ox of [-3.9, 3.9]) b.box(0.4, 5.3, 0.4, -10 + ox, 2.9, iz, '#c8c2b4');
+      b.surface = Surf.Generic;
+      b.box(10.6, 0.45, 12.4, -10, 5.7, -12.0, '#d8d2c4');
+      b.box(10.7, 0.7, 0.12, -10, 5.55, -5.75, '#c8281f');
+      b.box(10.7, 0.12, 0.13, -10, 5.95, -5.74, '#e8e4da');
+      signs.push({ title: (cast.place ?? 'TOLL PLAZA').toUpperCase() + ' TOLL PLAZA', bg: '#c8281f', fg: '#ffffff', w: 3.4, h: 0.46, x: -10, y: 5.55, z: -5.66 });
+      if (dark) for (const iz of islands) for (const ox of [-2, 2]) glow.box(1.2, 0.06, 1.2, -10 + ox, 5.46, iz + 2.2, '#fff4d0');
+      if (dark) this.lamp(-10, 5.2, -7.5, '#fff4d0', 26);
+      tree(-24, -14);
       tree(14, -11, 1.2);
     } else if (bg === 'road') {
       // A dhaba by the highway: a tin-roofed shack, plastic chairs, string lights, a broken truck.
@@ -554,19 +602,29 @@ export class StoryStage {
       b.box(40, 0.08, 0.08, 0, 1.3, 5.6, '#c8281f');
       for (let i = 0; i < 7; i++) b.blob(14 + (i % 3) * 4, -40 + i * 14, -6 - (i % 2) * 3, 40 + (i % 3) * 8, '#3f5a3a', 0.6);
       b.box(200, 0.02, 80, 0, -12, 60, '#3a4a30');
-      b.box(3, 6, 30, -16, 3, -10, '#6f6656');
+      // The hillside cut away for the road: a rock face along the far side, with boulders.
+      b.surface = Surf.Rock;
+      b.box(60, 7, 3, -6, 3.5, -10.5, '#6f6656');
+      b.box(60, 5, 3, -6, 8.5, -12.5, '#655c4c');
+      for (let i = 0; i < 9; i++) b.blob(0.6 + (i % 3) * 0.35, -26 + i * 6.3, 0.4, -8.6 - (i % 2) * 0.4, i % 2 ? '#7a7060' : '#5e5648', 0.6);
+      b.surface = Surf.Generic;
       tree(-11, -10, 1.3);
       tree(8, -11, 1.1);
       tree(14, -9);
     } else if (bg === 'pump') {
-      b.box(16, 0.4, 7, -2, 4.6, -4, '#e8e4da');
-      b.box(16, 0.6, 0.2, -2, 4.6, -0.5, '#2f8a4a');
-      for (const x of [-7, 0.5, 4]) {
+      // The canopy and its pump islands stand ahead of the SUV, with a lane's room in front of its bumper.
+      b.box(16, 0.4, 7, 1.5, 4.6, -4, '#e8e4da');
+      b.box(16, 0.6, 0.2, 1.5, 4.6, -0.5, '#2f8a4a');
+      for (const x of [-4, 2, 6]) {
         b.box(0.5, 4.4, 0.5, x, 2.2, -4, '#cfcac0');
         b.box(0.7, 1.4, 0.5, x + 1.2, 0.7, -4, '#c8281f');
       }
-      b.box(5, 3, 4, -12, 1.5, -6, '#d8d0c0');
-      if (dark) for (const x of [-7, 0.5, 4]) glow.box(1.4, 0.06, 1.4, x, 4.38, -4, '#f4f8ff');
+      // The pump's kiosk and its shutter stand back beyond the road, clear of the SUV.
+      b.box(6, 3, 4, -14, 1.5, -11.5, '#d8d0c0');
+      b.box(6.4, 0.2, 4.6, -14, 3.1, -11.3, '#2f8a4a');
+      b.box(2.4, 2.0, 0.06, -15, 1.0, -9.48, '#8a8f96');
+      b.box(1.2, 1.0, 0.06, -12.2, 1.6, -9.48, '#7fa6bc');
+      if (dark) for (const x of [-4, 2, 6]) glow.box(1.4, 0.06, 1.4, x, 4.38, -4, '#f4f8ff');
     } else if (bg === 'garage') {
       // A roadside workshop: open shutter, the tool wall, tyres stacked, a work lamp.
       b.box(10, 4, 0.3, 0, 2, -9, '#8a8f96');
@@ -589,7 +647,7 @@ export class StoryStage {
         b.box(3.2, 0.3, 3.2, s * 6.5, 11, -18, '#4a4438');
         b.box(4, 3, 0.2, s * 2, 1.5, -16, '#5a6a56');
       }
-      for (let i = 0; i < 6; i++) b.box(4, 1.6, 4, -15 + i * 6, 0.8, -26, '#5f6a48');
+      for (let i = 0; i < 6; i++) campTent(b, -15 + i * 6, -26, 3.8, 4, 0, i === 4 ? 'medical' : i % 2 ? 'relief' : 'army', i);
       // Sandbags by the gate and floodlights on the towers.
       for (const s2 of [-1, 1]) for (let j = 0; j < 4; j++) b.rbox(0.9, 0.35, 0.5, s2 * (4.2 + j * 0.85), 0.18 + (j % 2) * 0.35, -15.2, '#8a7a5a', 0.12);
       if (bg === 'camp') fireBarrel(5.5, -12);

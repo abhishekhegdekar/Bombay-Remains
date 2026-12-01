@@ -17,7 +17,9 @@ export type Extra =
   // Signature details of the main characters.
   | 'lashes' | 'pencil' | 'fringe' | 'stethoscope' | 'labcoat' | 'pips' | 'holster'
   // Trades of the people met on the road.
-  | 'crucifix' | 'net' | 'lathi';
+  | 'crucifix' | 'net' | 'lathi'
+  // Built sitting down (a sari drapes over the lap).
+  | 'seated';
 
 export interface Look {
   skin: string;
@@ -317,6 +319,8 @@ export class Figure {
 
   /** The whole body as one skinned mesh (null for low-detail figures, which get baked). */
   body: THREE.SkinnedMesh | null = null;
+  /** Wears a sari or a habit to the ankle: walks with shorter steps. */
+  private longSkirt = false;
 
   /**
    * Folds every body part into one skinned mesh whose bones are the joint groups, so a person is
@@ -458,6 +462,7 @@ export class Figure {
     };
     // A sari and a nun's habit both hang to the ankles and hide the legs.
     const sari = L.topStyle === 'sari' || L.topStyle === 'habit';
+    this.longSkirt = sari;
     const overalls = L.topStyle === 'overalls';
     const wear = L.eyes ? 0 : L.wear ?? 0;
 
@@ -545,7 +550,7 @@ export class Figure {
         b.lathe([...prof.filter(([, y]) => y < split), cut], 0, 0, 0, top, dep, 18);
         b.lathe([cut, ...prof.filter(([, y]) => y > split)], 0, 0, 0, upperCol, dep, 18);
       } else b.lathe(prof, 0, 0, 0, top, dep, 18);
-      if (fem && L.topStyle !== 'habit') for (const cs of [-1, 1]) b.ellipsoid(0.062, 0.055, 0.04, cs * 0.07 * bw, 0.44, front(cs * 0.07 * bw, 0.44) - 0.022, shadeHex(top, 1.03), 10);
+      if (fem && L.topStyle !== 'habit' && L.topStyle !== 'sari') for (const cs of [-1, 1]) b.ellipsoid(0.062, 0.055, 0.04, cs * 0.07 * bw, 0.44, front(cs * 0.07 * bw, 0.44) - 0.022, shadeHex(top, 1.03), 10);
       // Belt line.
       if (!sari && !ex.has('labcoat')) wrap(0.03, 0.05, overalls ? shadeHex(top, 0.7) : '#2a2420');
       switch (L.topStyle) {
@@ -574,12 +579,25 @@ export class Figure {
           b.box(0.2, 0.07, 0.03, 0, 0.6, 0.15, shadeHex(top, 0.86));
           wrap(0.04, 0.04, shadeHex(top, 0.7));
           break;
-        case 'sari':
-          // Blouse up top, the pleated drape crossing from the left hip to the right shoulder.
-          b.box(0.18, 0.78, 0.04, 0.02, 0.32, 0.16, top, 0, 0, -0.55);
-          b.box(0.05, 0.78, 0.045, -0.06, 0.3, 0.165, L.top2 ?? '#d8a530', 0, 0, -0.55);
-          b.box(0.2, 0.5, 0.04, 0.14 * bw, 0.4, -0.16, top, 0, 0, 0.2);
+        case 'sari': {
+          // The pallu: cloth laid over the body from the right hip up across the chest to the left
+          // shoulder, then hanging down the back. Built from soft overlapping pads that follow the
+          // body's surface, so it lies on her instead of standing off it like a board, with the
+          // border running along its lower edge.
+          const border = L.top2 ?? '#d8a530';
+          // A ribbon laid on the chest's surface from the right hip to the left shoulder, with the
+          // border as a narrow ribbon along its lower edge.
+          const path = (q: number): [number, number] => [(0.17 - q * 0.33) * bw, 0.04 + q * 0.64];
+          b.add(drapeRibbon(path, front, 0.17, 0, 0.026), top, 0, 0, 0);
+          b.add(drapeRibbon(path, front, 0.035, -0.07, 0.03), border, 0, 0, 0);
+          for (let k = 0; k <= 6; k++) {
+            const y = 0.66 - k * 0.09;
+            const x = -0.14 * bw + k * 0.008;
+            b.ellipsoid(0.085 * bw, 0.07, 0.02, x, y, -front(x, y) - 0.008, top, 8);
+          }
+          b.ellipsoid(0.085 * bw, 0.018, 0.022, -0.09 * bw, 0.1, -front(-0.09 * bw, 0.1) - 0.01, border, 6);
           break;
+        }
         case 'vest':
           break;
         case 'jacket':
@@ -606,10 +624,19 @@ export class Figure {
         default:
           b.box(0.16, 0.05, 0.02, 0, 0.61, 0.15, shadeHex(top, 0.8));
       }
-      if (sari) {
-        // The long skirt hangs from the waist and hides the legs.
-        b.add(new THREE.CylinderGeometry(0.24 * bw, 0.31 * bw, 0.78, 16), top, 0, -0.38, 0);
-        b.add(new THREE.CylinderGeometry(0.315 * bw, 0.32 * bw, 0.06, 16), L.top2 ?? '#d8a530', 0, -0.74, 0);
+      if (sari && !ex.has('seated')) {
+        // The long skirt hangs from the waist and hides the legs. Seated, it drapes over the lap
+        // instead: the legs below are already in the sari's colour.
+        // Wrapped close at the hips, falling straight and flaring a little to the ankle; oval, not
+        // a tube. Pleats gathered at the front, the border at the hem.
+        const hip = rAt(0) + 0.012;
+        const dep2 = 0.82;
+        b.lathe([[0, 0.02], [hip, 0.02], [hip * 1.04, -0.2], [hip * 1.1, -0.5], [hip * 1.2, -0.72], [hip * 1.22, -0.77], [0, -0.77]], 0, 0, 0, top, dep2, 18);
+        b.lathe([[hip * 1.215, -0.69], [hip * 1.235, -0.77], [0, -0.77]], 0, 0, 0, L.top2 ?? '#d8a530', dep2 + 0.01, 18);
+        for (let k = -2; k <= 2; k++) {
+          const x = 0.12 * bw + k * 0.028;
+          b.box(0.018, 0.7, 0.012, x, -0.39, hip * dep2 * 1.1 + 0.004, shadeHex(top, k % 2 ? 0.86 : 1.06), 0.05, 0, 0);
+        }
       }
       if (ex.has('tie')) {
         b.box(0.06, 0.32, 0.02, 0, 0.42, 0.16, L.top2 ?? '#8a2a2a');
@@ -676,8 +703,10 @@ export class Figure {
         b.ellipsoid(0.06, 0.045, 0.012, 0.18 * bw, 0.35, front(0.18 * bw, 0.35) - 0.004, shadeHex(top, 0.6), 8);
       }
       if (ex.has('satchel')) {
-        b.box(0.08, 0.7, 0.03, 0, 0.32, 0.16, '#5a3e26', 0, 0, 0.62);
-        b.box(0.08, 0.7, 0.03, 0, 0.32, -0.16, '#5a3e26', 0, 0, -0.62);
+        // A thin leather strap lying on the chest and back, shoulder to the opposite hip.
+        const strap = (q: number): [number, number] => [(-0.17 + q * 0.38) * bw, 0.6 - q * 0.46];
+        b.add(drapeRibbon(strap, front, 0.045, 0, 0.012), '#4e3521', 0, 0, 0);
+        b.add(drapeRibbon(strap, (x, y) => -front(x, y), 0.045, 0, -0.012), '#4e3521', 0, 0, 0);
         b.box(0.12, 0.28, 0.3, 0.3 * bw, 0.06, 0, '#6b4a2f');
         b.box(0.13, 0.08, 0.31, 0.3 * bw, 0.16, 0, '#5a3e26');
       }
@@ -1040,8 +1069,10 @@ export class Figure {
     const idle = Math.max(0, 1 - p.stride * 3) * (1 - reach);
     const it = p.time * this.idleRate + this.blinkAt;
     const shift = (Math.sin(it * 0.55) + Math.sin(it * 0.23 + 1.3) * 0.5) * idle;
-    this.legL.rotation.set(sw * 0.7 * (1 - limp * 0.6), 0, 0.02 * shift);
-    this.legR.rotation.set(-sw * 0.7, 0, 0.02 * shift);
+    // A long skirt (sari, habit) means short steps: the legs stay inside the cloth.
+    const step = this.longSkirt ? 0.36 : 0.7;
+    this.legL.rotation.set(sw * step * (1 - limp * 0.6), 0, 0.02 * shift);
+    this.legR.rotation.set(-sw * step, 0, 0.02 * shift);
     // Hips bob twice per cycle and roll with each step; a limp dips on one side.
     this.hips.position.y = Math.abs(Math.cos(p.phase)) * 0.05 * p.stride - Math.max(0, -Math.sin(p.phase)) * limp * 0.06 - Math.abs(shift) * 0.008;
     this.hips.position.x = shift * 0.025;
@@ -1325,21 +1356,28 @@ export const SURVIVOR_LOOKS: SurvivorLook[] = ['rider', 'auntie', 'student', 'gu
  * A seated passenger seen through the SUV windows: head and shoulders, built in vehicle space.
  * `wave` raises the near arm (the caller rotates the returned arm group).
  */
-export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Group; arm: THREE.Group; head: THREE.Group } {
-  const f = new Figure({ ...look, rightArm: true, extras: (look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch') }, mat, undefined, true);
-  f.legL.rotation.x = -1.5;
-  f.legR.rotation.x = -1.5;
-  f.shinL.rotation.x = 1.45;
-  f.shinR.rotation.x = 1.45;
-  f.foreL.rotation.x = -0.5;
-  f.foreR.rotation.x = -0.5;
-  f.armL.rotation.x = -0.9;
-  f.armR.rotation.x = -0.9;
+export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Group; arm: THREE.Group; head: THREE.Group; fig: Figure } {
+  // A full (skinned) figure, so the trouser leg bends at the knee and the thigh lies on the seat
+  // instead of sticking out straight through the dashboard. Bags would poke through the seat back.
+  const f = new Figure(
+    { ...look, rightArm: true, extras: [...(look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch'), 'seated'] },
+    mat,
+  );
+  f.legL.rotation.x = -1.45;
+  f.legR.rotation.x = -1.45;
+  f.shinL.rotation.x = 1.4;
+  f.shinR.rotation.x = 1.4;
+  f.legL.rotation.z = 0.05;
+  f.legR.rotation.z = -0.05;
+  f.foreL.rotation.x = -0.7;
+  f.foreR.rotation.x = -0.7;
+  f.armL.rotation.x = -0.35;
+  f.armR.rotation.x = -0.35;
   // Sit: drop the hips to the seat.
   f.root.position.y = -0.4 * (look.height ?? 1);
   const root = new THREE.Group();
   root.add(f.root);
-  return { root, arm: f.armR, head: f.head };
+  return { root, arm: f.armR, head: f.head, fig: f };
 }
 
 /** Seats the family (and up to 3 survivors, hidden at first) in the SUV, which faces -z. */
@@ -1347,6 +1385,16 @@ export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Gro
  * Merges everything under `obj` into one mesh (one draw call), in `obj`'s own space. For people
  * who never move a limb, like passengers. They sit under the roof, so they cast no shadow.
  */
+function bakeSeated(s: ReturnType<typeof seatedFigure>, mat: THREE.Material): THREE.Group {
+  const b = new GeoBuilder();
+  bakeFigure(s.fig, b, 0, 0, 0);
+  const out = new THREE.Group();
+  const mesh = new THREE.Mesh(b.build(), mat);
+  mesh.castShadow = false;
+  out.add(mesh);
+  return out;
+}
+
 function bakeStill(obj: THREE.Object3D, mat: THREE.Material): THREE.Group {
   const holder = new THREE.Group();
   holder.add(obj);
@@ -1367,23 +1415,23 @@ function bakeStill(obj: THREE.Object3D, mat: THREE.Material): THREE.Group {
   return out;
 }
 
-export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[] } {
+export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[]; all: THREE.Group[] } {
   // Each passenger is baked into a single mesh: six people and a dog cost seven draw calls, not ninety.
-  const seat = (raw: THREE.Group, x: number, y: number, z: number): THREE.Group => {
-    const root = bakeStill(raw, mat);
+  const seat = (raw: THREE.Group | ReturnType<typeof seatedFigure>, x: number, y: number, z: number): THREE.Group => {
+    const root = 'fig' in raw ? bakeSeated(raw, mat) : bakeStill(raw, mat);
     root.position.set(x, y, z);
     root.rotation.y = Math.PI;
     g.add(root);
     return root;
   };
   // Right-hand drive: Raj on the right.
-  seat(seatedFigure(LOOKS.raj, mat).root, 0.42, 0.31, -0.25);
-  const tanvi = seat(seatedFigure(LOOKS.tanvi, mat).root, -0.42, 0.33, -0.25);
-  seat(seatedFigure(LOOKS.lara, mat).root, 0.42, 0.5, 0.8);
+  const raj = seat(seatedFigure(LOOKS.raj, mat), 0.42, 0.31, -0.25);
+  const tanvi = seat(seatedFigure(LOOKS.tanvi, mat), -0.42, 0.33, -0.25);
+  const lara = seat(seatedFigure(LOOKS.lara, mat), 0.42, 0.5, 0.8);
   const survivors = [
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[0]!], mat).root, -0.42, 0.31, 0.8),
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[1]!], mat).root, -0.36, 0.34, 1.65),
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[3]!], mat).root, 0.36, 0.31, 1.65),
+    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[0]!], mat), -0.42, 0.31, 0.8),
+    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[1]!], mat), -0.36, 0.34, 1.65),
+    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[3]!], mat), 0.36, 0.31, 1.65),
   ];
   for (const s of survivors) s.visible = false;
   // Sheru between the back seats, head up at the window.
@@ -1393,8 +1441,8 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
   sheru.root.scale.setScalar(0.9);
   sheru.root.rotation.y = Math.PI / 2;
   dog.add(sheru.root);
-  seat(dog, 0.02, 0.42, 0.85);
-  return { tanvi, survivors };
+  const sheruSeat = seat(dog, 0.02, 0.42, 0.85);
+  return { tanvi, survivors, all: [raj, tanvi, lara, sheruSeat, ...survivors] };
 }
 
 export type ZombieKind = 'walker' | 'runner' | 'brute' | 'crawler';
@@ -1458,7 +1506,7 @@ export function zombieLook(kind: ZombieKind, variant: number): Look {
 }
 
 /** Per-type movement: how they walk, reach and lean. */
-export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: number, s: { lunge: number; stagger: number; windup: number }): void {
+export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: number, s: { lunge: number; stagger: number; windup: number; move?: number }): void {
   const reach = kind === 'runner' ? 0.45 : kind === 'brute' ? 0.55 : 0.85;
   const lean = kind === 'runner' ? 0.5 : kind === 'brute' ? 0.22 : 0.34;
   const limp = kind === 'walker' ? 0.75 : 0;
@@ -1472,7 +1520,8 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
     r = k < 0.55 ? 0.3 : 1;
   }
   if (s.stagger > 0) nod = 0.7 * Math.min(1, s.stagger / 0.2);
-  f.pose({ phase, stride: kind === 'brute' ? 0.7 : 1, time, reach: r, lean: l, limp, nod, tilt: kind === 'walker' ? 0.35 : 0.15 });
+  const move = s.move ?? 1;
+  f.pose({ phase, stride: (kind === 'brute' ? 0.7 : 1) * move, time, reach: r, lean: l, limp: limp * move, nod, tilt: kind === 'walker' ? 0.35 : 0.15 });
   // Hunched: the head hangs forward and lolls.
   f.head.rotation.x += 0.28 + Math.sin(time * 1.7 + phase * 0.3) * 0.08;
   f.head.rotation.z += Math.sin(time * 1.1 + phase) * 0.12;
@@ -1535,13 +1584,25 @@ function posedBody(body: THREE.SkinnedMesh): THREE.BufferGeometry {
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
   const nor = g.getAttribute('normal') as THREE.BufferAttribute | undefined;
   const idx = src.getAttribute('skinIndex');
+  const wt = src.getAttribute('skinWeight');
   const v = new THREE.Vector3();
+  const a = new THREE.Vector3();
+  const o = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
-    const bi = idx.getX(i);
-    v.fromBufferAttribute(pos, i).applyMatrix4(mats[bi]!);
+    // Blend the two bones a joint shares, as the GPU does, so a bent knee bakes as a smooth bend.
+    const b0 = idx.getX(i);
+    const b1 = idx.getY(i);
+    const w0 = wt.getX(i);
+    const w1 = wt.getY(i);
+    o.fromBufferAttribute(pos, i);
+    v.copy(o).applyMatrix4(mats[b0]!).multiplyScalar(w0);
+    if (w1 > 0) v.add(a.copy(o).applyMatrix4(mats[b1]!).multiplyScalar(w1));
     pos.setXYZ(i, v.x, v.y, v.z);
     if (nor) {
-      v.fromBufferAttribute(nor, i).applyMatrix3(nmats[bi]!).normalize();
+      o.fromBufferAttribute(nor, i);
+      v.copy(o).applyMatrix3(nmats[b0]!).multiplyScalar(w0);
+      if (w1 > 0) v.add(a.copy(o).applyMatrix3(nmats[b1]!).multiplyScalar(w1));
+      v.normalize();
       nor.setXYZ(i, v.x, v.y, v.z);
     }
   }
@@ -1574,3 +1635,39 @@ export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: n
   f.dispose();
 }
 
+
+/**
+ * A strip of cloth lying on a body: `path(q)` gives its centre line (x, y) for q in 0..1, `surf`
+ * how far forward the body is at (x, y). The strip is `w` wide, its centre shifted `off` across
+ * the line, and floats `lift` off the surface. Both faces are built, so it shows from either side.
+ */
+function drapeRibbon(path: (q: number) => [number, number], surf: (x: number, y: number) => number, w: number, off: number, lift: number): THREE.BufferGeometry {
+  const N = 18;
+  const pos: number[] = [];
+  const pt = (q: number, side: number): THREE.Vector3 => {
+    const [x0, y0] = path(q);
+    const [x1, y1] = path(Math.min(1, q + 0.01));
+    const [x2, y2] = path(Math.max(0, q - 0.01));
+    // Across the strip: perpendicular to its direction in the x-y plane.
+    let dx = x1 - x2;
+    let dy = y1 - y2;
+    const l = Math.hypot(dx, dy) || 1;
+    dx /= l;
+    dy /= l;
+    const k = off + side * w * 0.5;
+    const x = x0 - dy * k;
+    const y = y0 + dx * k;
+    return new THREE.Vector3(x, y, surf(x, y) + lift);
+  };
+  for (let i = 0; i < N; i++) {
+    const a0 = pt(i / N, -1);
+    const a1 = pt(i / N, 1);
+    const b0 = pt((i + 1) / N, -1);
+    const b1 = pt((i + 1) / N, 1);
+    for (const v of [a0, b0, a1, a1, b0, b1, a0, a1, b0, a1, b1, b0]) pos.push(v.x, v.y, v.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}

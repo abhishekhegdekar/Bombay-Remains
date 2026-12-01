@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { ALL_KINDS, ObstacleKind, OBSTACLES } from '../data/obstacles';
 import { GeoBuilder } from './geo';
+import { Surf } from './surfaces';
 import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { captureGlass, kaaliPeeli, roundedBox, shapedCar, type CarStyle } from './cars';
 import { CrowdBuilder, CrowdMode } from './crowd';
@@ -525,29 +526,343 @@ function wreck(b: GeoBuilder, v: number): void {
 
 /** One zombie on its own (on-foot sections), facing +z. */
 
-/** Right arm and weapon, built around the shoulder (pivot at the origin), pointing forward. */
+/** The swing sweeps a held weapon towards -x, so a blade's edge and a bat's face look that way. */
+function bladeShape(pts: Array<[number, number]>): THREE.Shape {
+  const sh = new THREE.Shape();
+  sh.moveTo(pts[0]![0], pts[0]![1]);
+  for (const [x, y] of pts.slice(1)) sh.lineTo(x, y);
+  sh.closePath();
+  return sh;
+}
+
+/** A flat piece cut from an outline drawn in (x across, z along), `t` thick, centred on y = 0. */
+function plate(b: GeoBuilder, pts: Array<[number, number]>, t: number, colour: string, bevel = 0): void {
+  const g = new THREE.ExtrudeGeometry(bladeShape(pts.map(([x, z]) => [x, -z])), {
+    depth: t, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 4,
+  });
+  g.translate(0, 0, -t / 2);
+  // Outline drawn in x/y (y = -z), extruded along z: turn it so the outline lies in x/z.
+  b.add(g, colour, 0, 0, 0, -Math.PI / 2, 0, 0);
+}
+
+/**
+ * The weapon Raj holds, with the grip at the origin and the weapon running along +z. It is carried
+ * in his right hand (see foot3d), so the hand that holds it is his own.
+ */
 export function weaponGeo(id: 'bat' | 'machete' | 'axe'): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.box(0.13, 0.13, 0.5, 0, 0, 0.22, '#2f5f9a');
-  b.box(0.12, 0.12, 0.12, 0, 0, 0.5, '#b57d58');
+  const was = GeoBuilder.soft;
+  GeoBuilder.soft = true;
+  const rod = (r0: number, r1: number, len: number, z: number, col: string, seg = 10): void =>
+    b.add(new THREE.CylinderGeometry(r1, r0, len, seg), col, 0, 0, z, Math.PI / 2, 0, 0);
   if (id === 'bat') {
-    b.add(new THREE.CylinderGeometry(0.06, 0.035, 0.95, 8), '#c79a5a', 0, 0.02, 0.98, Math.PI / 2, 0, 0);
-    b.box(0.06, 0.06, 0.1, 0, 0, 0.52, '#2a2a2e');
+    // A cricket bat: a rubber-gripped cane handle spliced into a willow blade with a ridged back.
+    rod(0.017, 0.018, 0.34, 0.02, '#c9a06a');
+    rod(0.021, 0.022, 0.26, 0.0, '#1f2024', 12);
+    for (const z of [-0.1, -0.05, 0, 0.05, 0.1]) rod(0.0225, 0.0225, 0.012, z, '#34363c', 12);
+    b.ellipsoid(0.023, 0.023, 0.014, 0, 0, -0.135, '#1f2024', 10);
+    // Blade: the face looks along -x, so the width runs in y and the thickness in x.
+    const z0 = 0.19, len = 0.56;
+    b.rbox(0.03, 0.108, len, 0.004, 0, z0 + len / 2, '#dcc08c', 0.01, 2);
+    // The ridged back, thickest a third of the way down, and the shoulders where the handle goes in.
+    b.ellipsoid(0.024, 0.04, 0.24, 0.018, 0, z0 + len * 0.58, '#d3b580', 12);
+    b.ellipsoid(0.02, 0.054, 0.045, 0.006, 0, z0 + 0.02, '#cfb07a', 10);
+    // Grain lines down the face, a maker's sticker and a scuffed toe.
+    for (const y of [-0.03, 0.0, 0.035]) b.box(0.002, 0.003, len * 0.9, -0.0115, y, z0 + len * 0.52, '#c6a674');
+    b.box(0.002, 0.08, 0.11, -0.0118, 0, z0 + 0.12, '#1d3f78');
+    b.box(0.0022, 0.06, 0.02, -0.012, 0, z0 + 0.1, '#e8e2d2');
+    b.rbox(0.032, 0.11, 0.05, 0.004, 0, z0 + len - 0.03, '#b89a68', 0.012, 2);
   } else if (id === 'axe') {
-    // Fire axe: long wooden haft, red head with a bright edge.
-    b.add(new THREE.CylinderGeometry(0.04, 0.045, 1.0, 8), '#8a5a32', 0, 0, 0.98, Math.PI / 2, 0, 0);
-    b.box(0.07, 0.26, 0.2, 0, 0.12, 1.36, '#c8281f');
-    b.box(0.05, 0.08, 0.22, 0, 0.27, 1.36, '#e8ecf0');
-    b.box(0.06, 0.1, 0.1, 0, -0.06, 1.36, '#2a2a2e');
+    // Fire axe: a long oval hickory haft, a red head with a ground steel edge and a pick at the back.
+    b.add(new THREE.CylinderGeometry(0.022, 0.026, 0.86, 10), '#8f6236', 0, 0, 0.33, Math.PI / 2, 0, 0);
+    rod(0.028, 0.028, 0.16, -0.02, '#2a2a2e', 12);
+    b.ellipsoid(0.03, 0.03, 0.02, 0, 0, -0.1, '#2a2a2e', 10);
+    const hz = 0.72;
+    plate(b, [[0.04, hz - 0.05], [-0.1, hz - 0.08], [-0.17, hz - 0.11], [-0.18, hz + 0.08], [-0.1, hz + 0.05], [0.04, hz + 0.05], [0.18, hz + 0.01], [0.18, hz - 0.01]], 0.028, '#c4271d', 0.004);
+    plate(b, [[-0.15, hz - 0.1], [-0.185, hz - 0.115], [-0.195, hz + 0.088], [-0.16, hz + 0.075]], 0.03, '#dfe3e8');
+    rod(0.03, 0.03, 0.1, hz, '#2a2a2e', 10);
   } else {
-    b.box(0.05, 0.05, 0.2, 0, 0, 0.6, '#2a2a2e');
-    b.box(0.03, 0.12, 0.7, 0, 0.02, 1.02, '#c4c8cc');
-    b.box(0.03, 0.04, 0.7, 0, 0.09, 1.02, '#e8ecf0');
+    // Machete: riveted black handle, a short guard and a long blade that widens before its tip.
+    b.rbox(0.028, 0.022, 0.15, 0, 0, 0.0, '#1c1c1f', 0.008, 2);
+    for (const z of [-0.04, 0.02]) b.cylinder(0.006, 0.026, 0, -0.013, z, '#b8bcc0', 6);
+    b.rbox(0.05, 0.026, 0.018, -0.008, 0, 0.085, '#2a2a2e', 0.006, 1);
+    plate(b, [[0.012, 0.09], [-0.03, 0.09], [-0.046, 0.3], [-0.058, 0.52], [-0.05, 0.6], [-0.02, 0.65], [0.012, 0.6]], 0.006, '#b4bac0');
+    plate(b, [[-0.03, 0.095], [-0.042, 0.095], [-0.058, 0.52], [-0.05, 0.6], [-0.04, 0.59], [-0.046, 0.52], [-0.034, 0.3]], 0.0064, '#e6eaee');
+    b.box(0.01, 0.007, 0.48, 0.006, 0, 0.36, '#8e959c');
   }
+  GeoBuilder.soft = was;
   return b.build();
 }
 
+/**
+ * A service pistol, gripped at the origin with the barrel along +z: a dark slide with serrations
+ * and sights over a polymer frame, a trigger guard and a textured grip raked back.
+ */
+export function pistolGeo(): THREE.BufferGeometry {
+  const b = new GeoBuilder();
+  const was = GeoBuilder.soft;
+  GeoBuilder.soft = true;
+  b.rbox(0.03, 0.034, 0.19, 0, 0.058, 0.07, '#2b2d32', 0.006, 2);
+  for (let i = 0; i < 5; i++) b.box(0.031, 0.022, 0.003, 0, 0.06, -0.015 + i * 0.008, '#1c1d21');
+  b.rbox(0.026, 0.026, 0.16, 0, 0.03, 0.075, '#202226', 0.005, 1);
+  b.box(0.006, 0.008, 0.008, 0, 0.078, 0.155, '#d8d8d0');
+  b.box(0.022, 0.008, 0.01, 0, 0.078, -0.012, '#1c1d21');
+  b.cylinder(0.006, 0.01, 0, 0.058, 0.166, '#0c0c0e', 8);
+  b.add(new THREE.CylinderGeometry(0.006, 0.006, 0.012, 8), '#0c0c0e', 0, 0.058, 0.166, Math.PI / 2, 0, 0);
+  // Grip, raked back, with a darker textured panel; trigger and its guard.
+  b.rbox(0.028, 0.11, 0.045, 0, -0.025, -0.005, '#26282c', 0.008, 2, 0.28, 0, 0);
+  b.rbox(0.03, 0.07, 0.03, 0, -0.03, -0.01, '#18191c', 0.006, 1, 0.28, 0, 0);
+  b.box(0.006, 0.006, 0.05, 0, 0.0, 0.055, '#202226');
+  b.box(0.006, 0.03, 0.006, 0, 0.012, 0.08, '#202226');
+  b.box(0.005, 0.022, 0.005, 0, 0.012, 0.05, '#3a3c40');
+  GeoBuilder.soft = was;
+  return b.build();
+}
+
+/**
+ * An army truck left at a roadblock, olive drab, nose to +z: a square cab with a split windscreen,
+ * grille, bumper and lamps in the wings, mudguards over every wheel, a steel-sided bed under an
+ * arched canvas tilt with its hoops showing, a spare wheel and jerrycans. `len` is bumper to tailgate.
+ */
+export function armyTruck(b: GeoBuilder, x: number, z: number, len: number, seed: number, halfWidth = 1.2): void {
+  const olive = seed % 2 ? '#4f5a3c' : '#56603f';
+  const dark = '#2c3024';
+  const canvas = seed % 2 ? '#6a6a4a' : '#626646';
+  // The mirrors stick out past the body: the body leaves room for them inside its footprint.
+  const hw = halfWidth - 0.12;
+  const front = z + len / 2;
+  const back = z - len / 2;
+  const cabL = 2.0;
+  const bedL = len - cabL - 0.3;
+  const bedZ = front - cabL - 0.3 - bedL / 2;
+  const rWheel = 0.52;
+  // Frame rails and the fuel tank under the cab.
+  for (const s of [-1, 1]) b.box(0.14, 0.22, len - 0.6, x + s * 0.55, 0.78, z, dark);
+  b.rbox(0.5, 0.4, 0.9, x - hw + 0.3, 0.75, front - cabL + 0.1, '#3a4030', 0.08, 1);
+  // Cab: body, the bonnet's slope, windscreen in two panes, doors with windows, roof.
+  b.rbox(hw * 2, 1.45, cabL, x, 1.6, front - cabL / 2, olive, 0.1, 2);
+  b.rbox(hw * 2 - 0.1, 0.55, 0.9, x, 1.1, front - 0.25, olive, 0.08, 2);
+  for (const s of [-1, 1]) b.box(hw - 0.2, 0.62, 0.05, x + s * (hw / 2 - 0.02), 1.95, front + 0.01, '#33465a');
+  b.box(0.08, 0.66, 0.06, x, 1.95, front + 0.02, dark);
+  for (const s of [-1, 1]) {
+    b.box(0.05, 0.55, 0.85, x + s * (hw + 0.01), 1.95, front - 0.8, '#33465a');
+    b.box(0.04, 0.04, 1.6, x + s * (hw + 0.03), 1.25, front - 1.0, dark);
+    // Mirror on an arm, a wing lamp, a mudguard over the front wheel.
+    b.box(0.12, 0.04, 0.04, x + s * (hw + 0.06), 2.1, front - 0.15, dark);
+    b.box(0.05, 0.28, 0.16, x + s * (hw + 0.12), 2.0, front - 0.15, '#1c1e22');
+    b.add(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 12), '#e8e2c4', x + s * (hw - 0.3), 1.0, front + 0.33, Math.PI / 2, 0, 0);
+    b.rbox(0.42, 0.12, 1.25, x + s * (hw - 0.12), 1.12, front - 0.55, olive, 0.05, 1);
+  }
+  // Grille slats, the bumper, the tow hooks and the unit's number on the bumper.
+  for (let i = 0; i < 6; i++) b.box(0.9, 0.04, 0.03, x, 0.92 + i * 0.075, front + 0.2, dark);
+  b.rbox(hw * 2 + 0.1, 0.22, 0.22, x, 0.62, front + 0.28, '#2a2e22', 0.04, 1);
+  for (const s of [-1, 1]) b.box(0.08, 0.08, 0.12, x + s * 0.7, 0.62, front + 0.42, '#b02a20');
+  b.box(0.36, 0.11, 0.01, x - 0.6, 0.64, front + 0.395, '#e8e4d0');
+  b.box(hw * 2 - 0.1, 0.08, cabL - 0.2, x, 2.36, front - cabL / 2, shade(olive, 0.85));
+  // The bed: steel sides with ribs, then the canvas tilt over hoops.
+  b.box(hw * 2, 0.12, bedL, x, 1.02, bedZ, dark);
+  for (const s of [-1, 1]) {
+    b.box(0.06, 0.6, bedL, x + s * hw, 1.38, bedZ, olive);
+    for (let k = 0; k <= 4; k++) b.box(0.08, 0.6, 0.06, x + s * (hw + 0.02), 1.38, bedZ - bedL / 2 + 0.1 + (k * (bedL - 0.2)) / 4, shade(olive, 0.8));
+    b.box(0.05, 1.0, bedL - 0.04, x + s * (hw - 0.01), 2.15, bedZ, canvas);
+  }
+  const arch = new THREE.CylinderGeometry(hw, hw, bedL, 14, 1, true, -Math.PI / 2, Math.PI);
+  b.add(arch, canvas, x, 2.62, bedZ, -Math.PI / 2, 0, 0);
+  for (let k = 0; k <= 3; k++) {
+    const hz = bedZ - bedL / 2 + 0.15 + (k * (bedL - 0.3)) / 3;
+    b.add(new THREE.TorusGeometry(hw + 0.015, 0.025, 4, 14, Math.PI), shade(canvas, 0.78), x, 2.62, hz, 0, 0, 0);
+  }
+  b.box(hw * 2, 0.95, 0.04, x, 2.15, bedZ + bedL / 2 - 0.02, canvas);
+  // The back: tailgate with its chains, the flap rolled up, a spare wheel and jerrycans.
+  b.box(hw * 2, 0.6, 0.08, x, 1.38, bedZ - bedL / 2, olive);
+  b.rbox(hw * 2 - 0.1, 0.18, 0.18, x, 2.95, bedZ - bedL / 2 - 0.02, shade(canvas, 0.9), 0.08, 1, 0, 0, Math.PI / 2);
+  for (const s of [-1, 1]) {
+    b.box(0.12, 0.12, 0.06, x + s * (hw - 0.25), 1.15, bedZ - bedL / 2 - 0.06, '#b02a20');
+    b.rbox(0.26, 0.42, 0.18, x + s * (hw - 0.45), 1.42, bedZ - bedL / 2 - 0.15, '#4a5236', 0.04, 1);
+  }
+  // A tool box slung under the bed.
+  b.rbox(0.36, 0.34, 0.9, x - hw + 0.25, 0.78, bedZ + bedL / 2 - 0.6, '#3a4030', 0.04, 1);
+  // Wheels: one axle at the front, two at the back with mudguards over them.
+  for (const wz of [front - 0.75, back + 0.8, back + 1.9]) {
+    for (const s of [-1, 1]) {
+      richWheel(b, x + s * (hw - 0.22), rWheel, wz, rWheel, 0.34, { side: s as 1 | -1, fixed: true, spokes: 0, rim: '#4a5236', tread: 'chunky', lite: true });
+      if (wz < front - 1) b.rbox(0.42, 0.08, 1.2, x + s * (hw - 0.22), rWheel * 2 + 0.06, wz, dark, 0.03, 1);
+    }
+  }
+}
+
+/**
+ * A state transport bus, red with a cream band, stalled with its door open; nose to +z. Rounded
+ * body, a window band down both sides with pillars, a two-pane windscreen with the destination
+ * board above, roof rack, bumpers, lamps, and proper wheels in arches.
+ */
+export function stBus(b: GeoBuilder, x: number, z: number, len: number, seed: number): void {
+  const red = seed % 2 ? '#b8322a' : '#c23a2c';
+  const cream = '#ece0c0';
+  const hw = 1.25;
+  const front = z + len / 2;
+  const back = z - len / 2;
+  const axles = [front - 1.4, back + 2.0];
+  const rW = 0.52;
+  // The body above the wheel arches, and the skirt below it in pieces between the arches, so the
+  // wheels show in their openings instead of hiding behind a panel.
+  b.rbox(hw * 2, 1.85, len, x, 2.03, z, red, 0.22, 2);
+  const cuts = [back, axles[1]! - 0.68, axles[1]! + 0.68, axles[0]! - 0.68, axles[0]! + 0.68, front];
+  for (let i = 0; i < cuts.length; i += 2) {
+    const z0 = cuts[i]!;
+    const z1 = cuts[i + 1]!;
+    b.rbox(hw * 2, 0.62, z1 - z0, x, 0.85, (z0 + z1) / 2, '#3a3a3e', 0.06, 1);
+  }
+  // The arches' dark wells, inside the body behind each wheel.
+  for (const wz of axles) b.box(hw * 2 - 0.5, 0.65, 1.3, x, 0.95, wz, '#141416');
+  b.box(hw * 2 + 0.03, 0.16, len - 0.2, x, 1.62, z, cream);
+  b.rbox(hw * 2 - 0.1, 0.16, len - 0.5, x, 3.0, z, shade(cream, 0.92), 0.06, 1);
+  for (const s of [-1, 1]) {
+    // Windows with pillars between, a few of them broken out.
+    b.box(0.04, 0.78, len - 1.6, x + s * (hw + 0.005), 2.2, z - 0.3, '#24313e');
+    for (let k = 0; k <= 9; k++) b.box(0.05, 0.8, 0.09, x + s * (hw + 0.01), 2.2, back + 0.5 + (k * (len - 1.6)) / 9, red);
+    b.box(0.03, 0.06, len - 1.6, x + s * (hw + 0.02), 2.62, z - 0.3, cream);
+    // Roof rack rails.
+    b.box(0.05, 0.12, len - 1.2, x + s * (hw - 0.15), 3.16, z, '#2a2a2e');
+  }
+  // The door, open, on the left behind the front wheel.
+  b.box(0.04, 1.9, 0.95, x - hw - 0.01, 1.4, front - 1.7, '#1a1e24');
+  b.box(0.08, 1.8, 0.45, x - hw - 0.3, 1.4, front - 2.1, '#24313e', 0, 0.9, 0);
+  // Front: split windscreen, the board, lamps, the bumper and the plate.
+  for (const sx of [-1, 1]) b.box(hw - 0.15, 1.05, 0.05, x + sx * (hw / 2 - 0.02), 2.2, front + 0.005, '#2c3e50');
+  b.box(0.08, 1.1, 0.06, x, 2.2, front + 0.01, red);
+  b.box(1.9, 0.32, 0.05, x, 2.92, front + 0.01, '#1a1a1c');
+  b.box(1.3, 0.16, 0.06, x, 2.92, front + 0.02, '#f2a020');
+  for (const sx of [-1, 1]) {
+    b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 12), '#f4efd8', x + sx * (hw - 0.3), 1.05, front + 0.02, Math.PI / 2, 0, 0);
+    b.box(0.26, 0.3, 0.05, x + sx * (hw - 0.3), 1.0, back - 0.01, '#d8321f');
+  }
+  b.rbox(hw * 2 + 0.08, 0.24, 0.2, x, 0.68, front + 0.08, '#2a2a2e', 0.05, 1);
+  b.rbox(hw * 2 + 0.08, 0.24, 0.2, x, 0.68, back - 0.08, '#2a2a2e', 0.05, 1);
+  b.box(0.5, 0.14, 0.02, x, 0.86, front + 0.11, '#f2c230');
+  // Back: the rear window and the ladder to the roof.
+  b.box(hw * 2 - 0.4, 0.7, 0.04, x, 2.25, back - 0.005, '#24313e');
+  for (let k = 0; k < 6; k++) b.box(0.4, 0.04, 0.05, x + 0.7, 1.0 + k * 0.35, back - 0.06, '#2a2a2e');
+  // Wheels in their arches.
+  for (const wz of axles) {
+    for (const s of [-1, 1]) richWheel(b, x + s * (hw - 0.2), rW, wz, rW, 0.32, { side: s as 1 | -1, fixed: true, spokes: 0, rim: '#c9ccd0', lite: true });
+  }
+}
+
 /** A red jerrycan: the fuel pickup in Story Mode. */
+export type TentStyle = 'army' | 'relief' | 'medical' | 'mess';
+
+/**
+ * A relief-camp tent, door to +z before `ry` turns it: canvas walls, a pitched roof whose fly
+ * overhangs the walls, stitched seams, a mud-stained skirt, the door flap rolled up over a dark
+ * doorway, net windows down the sides and guy ropes to pegs. The mess tent is open-sided: the
+ * fly on poles over the tables. Some tents carry a blue tarpaulin thrown over the roof for rain.
+ * Stays inside w by d (plus the overhang and ropes, under half a metre).
+ */
+export function campTent(b: GeoBuilder, x: number, z: number, w: number, d: number, ry: number, style: TentStyle, seed: number): void {
+  const t = new GeoBuilder();
+  t.surface = Surf.Fabric;
+  // On Low, the shape and the doorway only: no windows, seams, ropes or tied flap.
+  const fine = !GeoBuilder.lowDetail;
+  const canvas = style === 'medical' ? '#e4e0d4' : style === 'relief' ? '#cfc6a8' : ['#5f6a48', '#66704c', '#59633f'][seed % 3]!;
+  const roof = shade(canvas, 0.9);
+  const seam = shade(canvas, 0.72);
+  const wh = style === 'mess' ? 2.1 : 1.35;
+  const rise = Math.min(1.5, w * 0.34);
+  const rh = wh + rise;
+  const hw = w / 2 - 0.25;
+  const hd = d / 2 - 0.25;
+  if (style === 'mess') {
+    // Poles at the corners and down the middle of each side, and the ridge poles at the ends.
+    for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) t.cylinder(0.05, wh, sx * hw, wh / 2, sz * hd, '#7a6a4a', 6);
+    for (const sz of [-1, 1]) t.cylinder(0.05, rh, 0, rh / 2, sz * hd, '#7a6a4a', 6);
+    // A short valance hanging from the eaves.
+    for (const sx of [-1, 1]) t.box(0.03, 0.25, hd * 2 + 0.5, sx * (hw + 0.12), wh - 0.1, 0, seam);
+  } else {
+    // Walls, a little in from the eaves, with the bottom dark from mud splash.
+    t.box(hw * 2, wh, hd * 2, 0, wh / 2, 0, canvas);
+    t.surface = Surf.Generic;
+    t.box(hw * 2 + 0.02, 0.2, hd * 2 + 0.02, 0, 0.1, 0, '#4a3e2e');
+    t.surface = Surf.Fabric;
+    // The gable ends.
+    const tri = new THREE.Shape();
+    tri.moveTo(-hw, 0);
+    tri.lineTo(hw, 0);
+    tri.lineTo(0, rise);
+    tri.closePath();
+    const gable = new THREE.ExtrudeGeometry(tri, { depth: hd * 2, bevelEnabled: false });
+    gable.translate(0, 0, -hd);
+    t.add(gable, canvas, 0, wh, 0);
+    // Doorway: dark, the flap rolled up above it and tied.
+    t.surface = Surf.Generic;
+    t.box(0.95, 1.75, 0.03, 0, 0.875, hd + 0.01, '#16140f');
+    t.surface = Surf.Fabric;
+    t.add(new THREE.CylinderGeometry(0.1, 0.1, 1.1, 8), seam, 0, 1.86, hd + 0.08, 0, 0, Math.PI / 2);
+    if (fine) for (const sx of [-1, 1]) t.box(0.04, 0.25, 0.04, sx * 0.38, 1.82, hd + 0.17, '#d8d0b8');
+    // Net windows with their flaps rolled up, down each side.
+    const nWin = fine ? Math.max(1, Math.floor((hd * 2) / 1.6)) : 0;
+    for (const sx of [-1, 1])
+      for (let i = 0; i < nWin; i++) {
+        const wz = -hd + ((i + 0.5) * hd * 2) / nWin;
+        t.surface = Surf.Generic;
+        t.box(0.03, 0.42, 0.62, sx * (hw + 0.01), 0.98, wz, '#2a2c26');
+        t.surface = Surf.Fabric;
+        t.add(new THREE.CylinderGeometry(0.06, 0.06, 0.7, 6), seam, sx * (hw + 0.05), 1.24, wz, Math.PI / 2);
+      }
+    if (style === 'medical') {
+      // A green first-aid cross on a white panel up in the gable over the door.
+      const cy = wh + rise * 0.6;
+      t.surface = Surf.Generic;
+      t.box(0.56, 0.56, 0.03, 0, cy, hd + 0.02, '#f6f4ee');
+      t.box(0.4, 0.12, 0.04, 0, cy, hd + 0.03, '#2f9e5a');
+      t.box(0.12, 0.4, 0.04, 0, cy, hd + 0.03, '#2f9e5a');
+      t.surface = Surf.Fabric;
+    }
+  }
+  // The fly: two panels from the ridge, overhanging the walls and the ends, with seams.
+  const a = Math.atan2(rise, hw);
+  const L = hw / Math.cos(a) + 0.4;
+  for (const s of [-1, 1]) {
+    const cx = s * Math.cos(a) * (L / 2);
+    const cy = rh + 0.04 - Math.sin(a) * (L / 2);
+    t.box(L, 0.05, hd * 2 + 0.5, cx, cy, 0, roof, 0, 0, -s * a);
+    if (fine) for (const sz of [-1, 1]) t.box(L, 0.06, 0.05, cx, cy + 0.005, sz * hd * 0.34, seam, 0, 0, -s * a);
+    // Guy ropes from the eaves out to pegs, two to a side.
+    const ex = s * (Math.cos(a) * L);
+    const ey = rh + 0.04 - Math.sin(a) * L;
+    for (const sz of fine ? [-1, 1] : []) {
+      const pz = sz * hd * 0.6;
+      const px = ex + s * 0.45;
+      const len = Math.hypot(px - ex, ey);
+      t.surface = Surf.Generic;
+      t.box(0.02, len, 0.02, (ex + px) / 2, ey / 2, pz, '#d8d0b8', 0, 0, Math.atan2(s * 0.45, ey));
+      t.box(0.05, 0.12, 0.05, px, 0.06, pz, '#5a4a32');
+      t.surface = Surf.Fabric;
+    }
+  }
+  t.box(0.08, 0.08, hd * 2 + 0.55, 0, rh + 0.06, 0, seam);
+  if (style === 'medical') {
+    // And on the roof, for anyone looking down.
+    const k = L * 0.45;
+    const cx = Math.cos(a) * k;
+    const cy = rh + 0.075 - Math.sin(a) * k;
+    t.surface = Surf.Generic;
+    t.box(1.1, 0.02, 1.1, cx, cy, 0, '#f6f4ee', 0, 0, -a);
+    t.box(0.8, 0.03, 0.22, cx, cy + 0.01, 0, '#2f9e5a', 0, 0, -a);
+    t.box(0.22, 0.03, 0.8, cx, cy + 0.01, 0, '#2f9e5a', 0, 0, -a);
+  }
+  // A blue tarpaulin thrown over one side of the roof against the rain, roped down.
+  if (style !== 'medical' && seed % 3 === 0) {
+    const s = seed % 2 ? 1 : -1;
+    t.box(L * 0.85, 0.06, hd * 1.3, s * Math.cos(a) * L * 0.45, rh + 0.08 - Math.sin(a) * L * 0.45, hd * 0.15, '#2f68a8', 0.03, 0, -s * a);
+  }
+  const geo = t.build();
+  const m = new THREE.Matrix4().makeRotationY(ry);
+  m.setPosition(x, 0, z);
+  b.addBuilt(geo, m);
+  geo.dispose();
+}
+
 export function fuelCanGeo(): THREE.BufferGeometry {
   const b = new GeoBuilder();
   b.box(0.62, 0.78, 0.3, 0, 0, 0, '#c8281f');

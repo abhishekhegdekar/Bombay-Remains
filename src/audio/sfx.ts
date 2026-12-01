@@ -541,6 +541,127 @@ export class Sfx {
     });
   }
 
+  /**
+   * One zombie's voice, placed where it stands: `pan` -1 left to 1 right, `near` 0 far to 1 close.
+   * Distance lowers the level and takes the top off the sound (air dulls it), and `seed` gives each
+   * zombie its own pitch and roughness, so a crowd doesn't sound like one voice repeated.
+   * idle: a wet, rasping breath. groan: the long moan of one that has seen Raj. attack: a snarl as
+   * it lunges. hit: a grunt when a blow lands. death: a falling moan and the body hitting the floor.
+   */
+  zombie(kind: 'idle' | 'groan' | 'attack' | 'hit' | 'death', pan: number, near: number, seed = Math.random()): void {
+    if (kind === 'groan') {
+      this.groan(pan, near);
+      return;
+    }
+    this.playOn(this.ambBus, (c, t, out) => {
+      const p = c.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      const air = c.createBiquadFilter();
+      air.type = 'lowpass';
+      air.frequency.value = 900 + near * near * 5000;
+      air.connect(p).connect(out);
+      const r = (k: number): number => 0.5 + 0.5 * Math.sin(seed * 91.7 + k * 37.3);
+      const level = 0.25 + near * 0.75;
+      // A voiced sound: a buzzing source through a throat-like band, with a wobble.
+      const voice = (f0: number, f1: number, dur: number, vol: number, band: number, wobHz: number, at = t): void => {
+        const o = c.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(f0, at);
+        o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
+        const wob = c.createOscillator();
+        wob.frequency.value = wobHz;
+        const wg = c.createGain();
+        wg.gain.value = f0 * 0.1;
+        wob.connect(wg).connect(o.frequency);
+        const bp = c.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = band;
+        bp.Q.value = 2.2;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(vol * level, at + Math.min(0.06, dur * 0.2));
+        g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+        o.connect(bp).connect(g).connect(air);
+        o.start(at);
+        wob.start(at);
+        o.stop(at + dur + 0.05);
+        wob.stop(at + dur + 0.05);
+      };
+      if (kind === 'idle') {
+        // In and out through a ruined throat: two breaths of filtered noise.
+        this.noiseBurst(c, t, air, 0.45 + r(1) * 0.2, 700 + r(2) * 500, 0.05 * level);
+        this.noiseBurst(c, t + 0.55 + r(3) * 0.2, air, 0.35, 500 + r(4) * 300, 0.04 * level);
+        voice(60 + r(5) * 25, 50, 0.5, 0.025, 300, 5);
+      } else if (kind === 'attack') {
+        voice(150 + r(1) * 60, 260 + r(2) * 80, 0.38, 0.16, 900 + r(3) * 400, 26 + r(4) * 10);
+        this.noiseBurst(c, t, air, 0.3, 2600, 0.08 * level);
+      } else if (kind === 'hit') {
+        voice(110 + r(1) * 40, 70, 0.16, 0.14, 500 + r(2) * 200, 14);
+        this.noiseBurst(c, t, air, 0.08, 900, 0.06 * level);
+      } else {
+        voice(120 + r(1) * 40, 45, 0.95 + r(2) * 0.3, 0.13, 450 + r(3) * 150, 6 + r(4) * 3);
+        // The body lands half a second later.
+        this.noiseBurst(c, t + 0.45, air, 0.2, 380, 0.3 * level);
+        const o = c.createOscillator();
+        o.frequency.setValueAtTime(90, t + 0.45);
+        o.frequency.exponentialRampToValueAtTime(40, t + 0.65);
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.25 * level, t + 0.45);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+        o.connect(g).connect(air);
+        o.start(t + 0.45);
+        o.stop(t + 0.75);
+      }
+    });
+  }
+
+  /** The pistol: a hard crack, a low punch and the room ringing after it. */
+  pistol(): void {
+    this.play((c, t, out) => {
+      if (!this.noise) return;
+      const s = c.createBufferSource();
+      s.buffer = this.noise;
+      const hp = c.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 700;
+      const g = c.createGain();
+      g.gain.setValueAtTime(1.1, t);
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+      s.connect(hp).connect(g).connect(out);
+      s.start(t);
+      s.stop(t + 0.35);
+      this.tone(c, t, out, 'sine', 150, 42, 0.16, 0.9);
+      this.tone(c, t, out, 'square', 900, 300, 0.03, 0.12);
+      // A brass case tinkling on the floor.
+      this.tone(c, t + 0.32, out, 'triangle', 5200, 5000, 0.04, 0.03);
+      this.tone(c, t + 0.41, out, 'triangle', 4800, 4700, 0.03, 0.02);
+    });
+  }
+
+  /** Reloading: the empty magazine out, a full one in, the slide racked. */
+  reload(): void {
+    this.play((c, t, out) => {
+      const click = (at: number, cut: number, vol: number, f: number): void => {
+        this.noiseBurst(c, at, out, 0.035, cut, vol);
+        this.tone(c, at, out, 'triangle', f, f * 0.8, 0.03, vol * 0.4);
+      };
+      click(t + 0.05, 3000, 0.22, 1400);
+      click(t + 0.75, 2400, 0.3, 1100);
+      click(t + 0.8, 4000, 0.15, 1800);
+      click(t + 1.2, 3600, 0.25, 1500);
+      click(t + 1.32, 4200, 0.28, 1900);
+    });
+  }
+
+  /** The trigger on an empty gun. */
+  dryFire(): void {
+    this.play((c, t, out) => {
+      this.noiseBurst(c, t, out, 0.03, 3600, 0.18);
+      this.tone(c, t, out, 'triangle', 2100, 1900, 0.025, 0.05);
+    });
+  }
+
   /** A footstep on tile, concrete, gravel or water. */
   step(surface: 'tile' | 'concrete' | 'gravel' | 'water'): void {
     this.play((c, t, out) => {
