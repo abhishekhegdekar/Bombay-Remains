@@ -82,7 +82,7 @@ export class GeoBuilder {
    * A rounded limb hanging straight down, `len` long and centred at (x, y, z): `rTop` across at the
    * top, tapering to `rBot`, both ends domed. `depth` flattens it front to back.
    */
-  limb(rTop: number, rBot: number, len: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, depth = 1, seg = 10, ax = 0, ay = 0, az = 0): void {
+  limb(rTop: number, rBot: number, len: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, depth = 1, seg = 10, ax = 0, ay = 0, az = 0, rings = 0): void {
     if (GeoBuilder.lowDetail) {
       const r = Math.max(rTop, rBot);
       this.box(r * 2, len, r * 2 * depth, x, y, z, colour, ax, ay, az);
@@ -90,11 +90,17 @@ export class GeoBuilder {
     }
     const h = len / 2;
     const pts: THREE.Vector2[] = [];
-    const steps = 3;
+    const steps = 4;
     // Bottom dome, the straight run, then the top dome.
     for (let i = 0; i <= steps; i++) {
       const a = -Math.PI / 2 + (i / steps) * (Math.PI / 2);
       pts.push(new THREE.Vector2(Math.max(1e-4, Math.cos(a) * rBot), -h + rBot + Math.sin(a) * rBot));
+    }
+    // Extra rings down the straight run, so a limb skinned across a joint has vertices to bend there.
+    for (let i = 1; i <= rings; i++) {
+      const f = i / (rings + 1);
+      const y0 = -h + rBot + f * (len - rBot - rTop);
+      pts.push(new THREE.Vector2(rBot + f * (rTop - rBot), y0));
     }
     for (let i = 0; i <= steps; i++) {
       const a = (i / steps) * (Math.PI / 2);

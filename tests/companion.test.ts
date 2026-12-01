@@ -76,7 +76,8 @@ describe('Sheru on foot', () => {
         expect(r.worst, `${name} seed ${seed}`).toBeLessThan(2);
       }
     }
-  });
+    // Simulates every layout three times over: give it room when the whole suite runs in parallel.
+  }, 30_000);
 
   it('keeps his distance: waits when Raj stops instead of running into him', () => {
     const w = new FootWorld(1, MALL);

@@ -38,8 +38,6 @@ export interface GameRenderer {
   /** Photo mode orbit camera (3D view only), and a snapshot of the view as a PNG data URL. */
   photo?: { yaw: number; pitch: number; dist: number } | null;
   snapshot?(filter: string): string;
-  /** Ghost of the best run on this city (3D view only). */
-  setGhost?(lanes: number[] | null): void;
   /** Scrap armour plates on Raj's SUV (3D view only). */
   setArmour?(level: number): void;
 }

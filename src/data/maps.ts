@@ -67,7 +67,8 @@ export interface Lighting {
   sunLow?: number;
 }
 
-export type Weather = 'clear' | 'rain' | 'drizzle' | 'snow';
+/** `wet`: the rain has stopped; wet, shining roads and puddles, no drops. */
+export type Weather = 'clear' | 'rain' | 'drizzle' | 'snow' | 'wet';
 
 export type MusicTheme = 'mumbai' | 'bangalore' | 'newyork' | 'london' | 'zombie';
 
@@ -154,8 +155,8 @@ export const MAPS = {
   mumbai: {
     id: 'mumbai',
     name: 'Mumbai',
-    tagline: 'Monsoon night. Puddles hide the worst holes.',
-    conditions: 'Night · Monsoon rain',
+    tagline: 'Night after the monsoon. Puddles hide the worst holes.',
+    conditions: 'Night · Wet roads after rain',
     price: 0,
     laneCount: 3,
     mix: {
@@ -184,13 +185,14 @@ export const MAPS = {
       exposure: 1.15,
       night: true,
     },
-    weather: 'rain',
+    // Rain is off for now (it hid too much of the road); the streets stay wet and full of puddles.
+    weather: 'wet',
     fog: 1,
     music: 'mumbai',
     card: ['#1b2236', '#3c4f86'],
     grip: 0.92,
     event: { kind: ObstacleKind.Taxi, every: 900, len: 160, text: 'Taxi rush!' },
-    intro: { line: 'Monsoon night in the old city. Neon, rain and taxis.', tip: 'Wet roads: lane changes are a touch slower. Puddles hide holes.' },
+    intro: { line: 'Night in the old city, just after the rain. Neon, puddles and taxis.', tip: 'Wet roads: lane changes are a touch slower. Puddles hide holes.' },
   },
   bangalore: {
     id: 'bangalore',

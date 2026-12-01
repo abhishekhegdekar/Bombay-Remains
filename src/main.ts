@@ -48,7 +48,7 @@ import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules 
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
 import { BALANCE as B } from './data/balance';
-import { HUNT_PRIZE, MISSION_SET, SECRETS, SET_BONUS, huntNext, huntWord, levelFor, levelReward, packGhost, reportCard, unpackGhost, weekKey, weeklyRoad } from './systems/freeRun';
+import { HUNT_PRIZE, MISSION_SET, SECRETS, SET_BONUS, huntNext, huntWord, levelFor, levelReward, reportCard, weekKey, weeklyRoad } from './systems/freeRun';
 import { formatDistance } from './ui/format';
 
 type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
@@ -537,9 +537,6 @@ function boot(): void {
     // Word hunt: today's next letter hides somewhere on this Free Run.
     if (mode === 'free') world.rules = { ...world.rules, letter: huntLetter() ?? undefined };
     world.reset(weekly ? weeklyRoad(weekKey(new Date()), weeklyMaps()).seed : newSeed());
-    // The ghost of your longest run on this city drives alongside.
-    const ghost = mode === 'free' ? save.ghosts[map.id] : undefined;
-    renderer.setGhost?.(ghost ? unpackGhost(ghost.l) : null);
     renderer.resetRun();
     if (mode === 'free') save.last = 'free';
     if (tut.step > 0) endTutorial();
@@ -668,6 +665,7 @@ function boot(): void {
     // Every Free Run pays something for the distance, so even a short run moves you toward the next ride.
     const distBonus = story ? 0 : Math.floor(d / B.distanceCoinMetres);
     const isBest = !story && score > save.bestScore;
+    // Best distance on this city, for the report card (stored with the old ghost record).
     const prevBestDist = mode === 'free' ? (save.ghosts[map.id]?.d ?? 0) : 0;
     save.runs++;
     if (isBest) save.bestScore = score;
@@ -691,7 +689,7 @@ function boot(): void {
       save.coins += world.coinCount + distBonus;
       save.bestByMap[map.id] = Math.max(save.bestByMap[map.id] ?? 0, score);
       if (d > save.bestDistance) save.bestDistance = d;
-      if (d > prevBestDist && world.track.length > 10) save.ghosts[map.id] = { d, l: packGhost(world.track) };
+      if (d > prevBestDist) save.ghosts[map.id] = { d, l: '' };
       if (weekly) {
         const wk = weekKey(new Date());
         if (save.weekly.week !== wk) save.weekly = { week: wk, best: 0, tries: 0 };
@@ -3692,9 +3690,12 @@ function boot(): void {
     music.update();
     if (cineDone && cine) {
       sfx.setEngine(false, 0);
-      if (cine.draw(Math.min(frameDt, 0.05))) cineCaptions();
+      // draw() is false once the scene is over. (A dev-only line used to sit between this test and its
+      // else, so release builds ended every cut scene on its first frame.)
+      const playing = cine.draw(Math.min(frameDt, 0.05));
       cinePhone(cine.alert);
       if (import.meta.env.DEV) (window as unknown as { __cineT: number }).__cineT = cine.time;
+      if (playing) cineCaptions();
       else endCine();
       return;
     }
@@ -3716,7 +3717,7 @@ function boot(): void {
       Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3),
       world.vehicle.id,
       running ? renderer.speedFx : 0,
-      road.weather === 'rain' || road.weather === 'drizzle',
+      road.weather === 'rain' || road.weather === 'drizzle' || road.weather === 'wet',
       1 - damageStage(world.vehicle, world.dents) / 3,
     );
     if (mode === 'foot' && foot3d && state !== 'menu') {
@@ -3849,7 +3850,8 @@ function boot(): void {
     if (save.settings.res !== 'auto') return;
     const scale = dynRes.feed(frameDt, target, !document.hidden);
     if (scale !== null) renderer.setRenderScale?.(scale);
-    const active = state === 'play' && (mode === 'free' || mode === 'story') && !document.hidden;
+    // On foot too: the levels share the road's renderer, so a step down applies at once and nothing is rebuilt mid-level.
+    const active = state === 'play' && (mode === 'free' || mode === 'story' || mode === 'foot') && !document.hidden;
     if (save.settings.graphics === 'low' || save.settings.autoLow || !dynRes.atFloor) return;
     if (perf.feed(frameDt, active, target)) {
       // One step at a time: High drops to Medium first, and only then to Low.
