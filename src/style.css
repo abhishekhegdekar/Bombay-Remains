@@ -87,10 +87,10 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 [hidden] { display: none !important; }
 
 /* Quest tracker: what to do right now, under the counter at the top left. */
-.hud-quest { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; max-width: min(300px, 46vw); padding: 7px 10px; border-radius: 10px; background: rgba(14, 15, 19, 0.55); border-left: 3px solid var(--saffron); font-size: 12.5px; line-height: 1.35; font-weight: 600; color: var(--chalk); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.hud-quest { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; max-width: min(300px, 46vw); padding: 7px 10px; border-radius: 10px; background: rgba(14, 15, 19, 0.68); border-left: 3px solid var(--saffron); font-size: 12.5px; line-height: 1.35; font-weight: 600; color: var(--chalk); }
 .hud-quest[hidden] { display: none; }
 /* The camp's beacon on the last drives: a small lamp that flares as the beam swings past. */
-.hud-beacon { --beam: 0; display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(14, 15, 19, 0.5); color: #dff4ff; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.hud-beacon { --beam: 0; display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(14, 15, 19, 0.62); color: #dff4ff; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
 .hud-beacon[hidden] { display: none; }
 .hb-dot { width: 9px; height: 9px; border-radius: 50%; background: #dff4ff; opacity: calc(0.45 + var(--beam) * 0.55); box-shadow: 0 0 calc(4px + var(--beam) * 14px) calc(var(--beam) * 4px) rgba(190, 235, 255, 0.85); }
 .hud-quest { transition: opacity 0.4s; }
@@ -419,13 +419,13 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .pedals { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; padding: 0 max(14px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 14px) max(14px, env(safe-area-inset-left, 0px)); pointer-events: none; transition: opacity 0.2s; }
 .pedals.is-hidden { opacity: 0; }
 .pedals.is-hidden .pedal, .pedals.is-hidden .ability-btn { pointer-events: none; }
-.pedal { pointer-events: auto; touch-action: none; width: 74px; height: 74px; border-radius: 22px; border: 2px solid rgba(255, 255, 255, 0.22); background: rgba(21, 22, 26, 0.5); color: var(--chalk); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 800 11px/1 var(--body); letter-spacing: 0.06em; text-transform: uppercase; backdrop-filter: blur(3px); -webkit-user-select: none; user-select: none; }
+.pedal { pointer-events: auto; touch-action: none; width: 74px; height: 74px; border-radius: 22px; border: 2px solid rgba(255, 255, 255, 0.22); background: rgba(21, 22, 26, 0.6); color: var(--chalk); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 800 11px/1 var(--body); letter-spacing: 0.06em; text-transform: uppercase; -webkit-user-select: none; user-select: none; }
 .pedal.is-held { transform: scale(0.94); }
 .pedal-brake.is-held { background: rgba(229, 67, 47, 0.85); border-color: #ff8a78; }
 .pedal-gas.is-held { background: rgba(255, 194, 26, 0.9); color: var(--ink); border-color: #ffe08a; }
 @media (hover: hover) and (pointer: fine) { .pedal { width: 64px; height: 64px; opacity: 0.75; } }
 /* Ride ability: a round button over Boost with a ring that fills as it charges. */
-.ability-btn { --c: 0; --tint: #ffc21a; position: absolute; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); width: 66px; height: 66px; border-radius: 50%; border: 0; padding: 0; background: rgba(21, 22, 26, 0.55); color: var(--chalk); pointer-events: auto; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 800 10px/1 var(--body); letter-spacing: 0.04em; text-transform: uppercase; backdrop-filter: blur(3px); -webkit-user-select: none; user-select: none; }
+.ability-btn { --c: 0; --tint: #ffc21a; position: absolute; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); width: 66px; height: 66px; border-radius: 50%; border: 0; padding: 0; background: rgba(21, 22, 26, 0.65); color: var(--chalk); pointer-events: auto; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 800 10px/1 var(--body); letter-spacing: 0.04em; text-transform: uppercase; -webkit-user-select: none; user-select: none; }
 .ability-btn .ab-ring { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--tint) calc(var(--c) * 1turn), rgba(255, 255, 255, 0.14) 0); -webkit-mask: radial-gradient(circle, transparent 27px, #000 28px); mask: radial-gradient(circle, transparent 27px, #000 28px); }
 .ability-btn .ab-name, .ability-btn .ab-key { position: relative; }
 .ability-btn .ab-key { font-size: 8px; opacity: 0.6; }
@@ -466,8 +466,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 }
 .scene-panel {
   display: flex; align-items: flex-end; gap: 12px; padding: 12px 16px; min-height: 96px; border-radius: 8px;
-  background: rgba(247, 242, 231, 0.86); color: var(--ink); border: 3px solid rgba(21, 22, 26, 0.85); box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  background: rgba(247, 242, 231, 0.9); color: var(--ink); border: 3px solid rgba(21, 22, 26, 0.85); box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35);
+  /* No backdrop blur: over the live 3D view it is recomputed every frame. */
 }
 .scene-panel.is-in { animation: lineIn 0.22s ease-out; }
 @keyframes lineIn { from { transform: translateY(8px); opacity: 0.4; } to { transform: none; opacity: 1; } }

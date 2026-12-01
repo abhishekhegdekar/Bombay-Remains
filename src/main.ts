@@ -291,8 +291,24 @@ function boot(): void {
   let coinStreak = 0;
   let coinStreakT = 0;
 
-  /** Restarts a CSS animation on an element by toggling its class. */
+  /**
+   * Restarts a CSS animation on an element. Rewinds its running animations where it can, instead of
+   * toggling the class and reading offsetWidth: that read forces a style and layout pass of the
+   * whole page in the middle of a frame, which showed as a hitch each time a line or popup appeared.
+   */
   const replay = (node: HTMLElement, cls: string): void => {
+    if (!node.classList.contains(cls)) {
+      node.classList.add(cls);
+      return;
+    }
+    const anims = typeof node.getAnimations === 'function' ? node.getAnimations() : [];
+    if (anims.length) {
+      for (const a of anims) {
+        a.currentTime = 0;
+        a.play();
+      }
+      return;
+    }
     node.classList.remove(cls);
     void node.offsetWidth;
     node.classList.add(cls);
@@ -1031,16 +1047,22 @@ function boot(): void {
   let typing: { text: string; at: number } | null = null;
   /** Lines already shown, for the log. */
   const sceneLog: Array<{ who: string; text: string }> = [];
+  let typedN = -1;
   const typeTick = (): void => {
     if (!typing) return;
     const n = typedChars(typing.text, (performance.now() - typing.at) / 1000);
-    sc.line.textContent = typing.text.slice(0, n);
+    // Only touch the DOM when another letter shows: each write restyles and relays the box.
+    if (n !== typedN) {
+      typedN = n;
+      sc.line.textContent = typing.text.slice(0, n);
+    }
     if (n >= typing.text.length) {
       typing = null;
       return;
     }
     requestAnimationFrame(typeTick);
   };
+  let shownFace = '';
   const finishTyping = (): void => {
     if (!typing) return;
     sc.line.textContent = typing.text;
@@ -1053,7 +1075,12 @@ function boot(): void {
     sc.panel.classList.toggle('is-radio', l.who === 'kavita' || l.who === 'alert');
     sc.panel.dataset.mood = mood;
     sc.panel.style.setProperty('--who', SPEAKER_COLOUR[l.who]);
-    sc.portrait.innerHTML = narr ? '' : portrait(l.who, l.name);
+    // The same speaker twice running keeps the portrait already drawn.
+    const face = narr ? '' : `${l.who}|${l.name ?? ''}`;
+    if (face !== shownFace) {
+      shownFace = face;
+      sc.portrait.innerHTML = narr ? '' : portrait(l.who, l.name);
+    }
     sc.portrait.hidden = narr;
     const name = l.who === 'survivor' ? l.name ?? '' : SPEAKER_NAMES[l.who];
     sc.who.textContent = name;
@@ -1066,6 +1093,7 @@ function boot(): void {
       typing = null;
     } else {
       sc.line.textContent = '';
+      typedN = 0;
       typing = { text: l.text, at: performance.now() };
       requestAnimationFrame(typeTick);
     }
