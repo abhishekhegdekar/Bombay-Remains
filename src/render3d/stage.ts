@@ -641,7 +641,8 @@ export class StoryStage {
       for (let i = 0; i < 26; i++) {
         const a = -Math.PI * 0.78 + (i / 25) * Math.PI * 0.56;
         const w = 4 + (i % 4) * 2.5;
-        const h = 5 + ((i * 13) % 7) * 3;
+        // Low enough that the sky shows above it.
+        const h = 3 + ((i * 13) % 7) * 1.3;
         const x = Math.cos(a) * r;
         const z = Math.sin(a) * r;
         b.box(w, h, w, x, h / 2, z, col);

@@ -52,7 +52,9 @@ void main() {
   vec3 d = normalize(vDir);
   float up = clamp(d.y, -1.0, 1.0);
   // Overhead deepens; a soft band of haze sits on the horizon.
-  float t = pow(max(up, 0.0), 0.55);
+  // The sets only show the lowest part of the sky, so most of the deepening happens there.
+  float k = 1.0 - clamp(up * 2.2, 0.0, 1.0);
+  float t = 1.0 - k * k;
   vec3 col = mix(uHorizon, uZenith, t);
   float band = exp(-abs(up) * 9.0);
   col = mix(col, mix(uHorizon, uSun, 0.18 * uGlow), band * 0.35);
@@ -144,9 +146,9 @@ export function skyFor(time: 'night' | 'dawn' | 'day' | 'dusk', fog: THREE.Color
   const horizon = new THREE.Color(fog);
   switch (time) {
     case 'dawn':
-      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#5a6a9a'), 0.6), sun: '#ffc48a', glow: 1, sunDir: new THREE.Vector3(-0.7, 0.12, -0.7), night: 0, rays: 1 };
+      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#5a6a9a'), 0.6), sun: '#ffc48a', glow: 1, sunDir: new THREE.Vector3(-0.45, 0.1, -0.9), night: 0, rays: 1 };
     case 'dusk':
-      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#2a2a5a'), 0.6), sun: '#ff9a6a', glow: 1, sunDir: new THREE.Vector3(0.75, 0.1, -0.65), night: 0, rays: 0.9 };
+      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#2a2a5a'), 0.6), sun: '#ff9a6a', glow: 1, sunDir: new THREE.Vector3(0.45, 0.08, -0.9), night: 0, rays: 0.9 };
     case 'night':
       return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#05060c'), 0.75), sun: '#c8d4ff', glow: 0.35, sunDir: new THREE.Vector3(-0.35, 0.55, -0.75), night: 1, rays: 0 };
     default:
