@@ -137,6 +137,7 @@ const EYE_Y = 0.205;
  */
 function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
   const b = new GeoBuilder();
+  b.surface = L.eyes ? Surf.Rock : Surf.None;
   const H = headShape(L);
   const skin = L.skin;
   const iris = L.iris ?? '#3a2416';
@@ -168,7 +169,7 @@ function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
     // Cheeks lift and warm with a smile.
     const kx = s * 0.074;
     const ky = 0.135 + 0.01 * f.sm;
-    b.ellipsoid(0.026, 0.018, 0.008, kx, ky, faceZ(H, kx, 0.135) - 0.013 + 0.006 * f.sm, skin, 8);
+    b.ellipsoid(0.02, 0.015, 0.008, kx, ky, faceZ(H, kx, 0.135) - 0.03 + 0.022 * f.sm, skin, 8);
   }
   return b;
 }
@@ -327,20 +328,62 @@ export class Figure {
     if (parts.length < 2) return;
     this.root.updateMatrixWorld(true);
     const bones: THREE.Object3D[] = [];
+    const boneOf = (o: THREE.Object3D): number => {
+      const i = bones.indexOf(o);
+      return i < 0 ? bones.push(o) - 1 : i;
+    };
+    // Each joint blends the skin of the two bones it joins over a short band, so a bent knee, elbow,
+    // shoulder, hip or waist creases smoothly instead of opening a gap like a puppet's hinge.
+    // `dir` is the way the child runs from the joint (limbs hang down, the torso rises), `r` half the
+    // blend band, `R` how far round the joint the blend reaches.
+    const joints = [
+      { c: this.shinL, p: this.legL, dir: -1, r: 0.1, R: 0.13, through: true },
+      { c: this.shinR, p: this.legR, dir: -1, r: 0.1, R: 0.13, through: true },
+      { c: this.foreL, p: this.armL, dir: -1, r: 0.08, R: 0.1, through: true },
+      { c: this.foreR, p: this.armR, dir: -1, r: 0.08, R: 0.1, through: true },
+      { c: this.armL, p: this.torso, dir: -1, r: 0.07, R: 0.11 },
+      { c: this.armR, p: this.torso, dir: -1, r: 0.07, R: 0.11 },
+      { c: this.legL, p: this.hips, dir: -1, r: 0.07, R: 0.12 },
+      { c: this.legR, p: this.hips, dir: -1, r: 0.07, R: 0.12 },
+    ]
+      // Only joints whose two sides both have skin: a missing arm adds no bones.
+      .filter((j) => parts.some((m) => m.parent === j.c) && parts.some((m) => m.parent === j.p))
+      .map((j) => ({ ...j, ci: boneOf(j.c), pi: boneOf(j.p), inv: j.c.matrixWorld.clone().invert() }));
+    const v = new THREE.Vector3();
     const geos: THREE.BufferGeometry[] = [];
     for (const m of parts) {
       const bone = m.parent!;
-      let bi = bones.indexOf(bone);
-      if (bi < 0) bi = bones.push(bone) - 1;
+      const bi = boneOf(bone);
       const g = m.geometry.clone();
       g.morphAttributes = {};
       g.applyMatrix4(m.matrixWorld);
-      const n = g.getAttribute('position').count;
+      const pos = g.getAttribute('position');
+      const n = pos.count;
       const idx = new Uint16Array(n * 4);
       const wt = new Float32Array(n * 4);
+      const mine = joints.filter((j) => j.ci === bi || j.pi === bi);
       for (let i = 0; i < n; i++) {
         idx[i * 4] = bi;
         wt[i * 4] = 1;
+        for (const j of mine) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(j.inv);
+          if (v.x * v.x + v.z * v.z > j.R * j.R) continue;
+          const along = v.y * j.dir;
+          // A part built in one piece across a joint (`through`) belongs wholly to the child past the band.
+          if (along > j.r && 'through' in j && bi === j.pi) {
+            idx[i * 4] = j.ci;
+            break;
+          }
+          if (along < -j.r || along > j.r) continue;
+          // 0 on the parent's side of the band, 1 on the child's, a smooth step between.
+          const t = (along + j.r) / (2 * j.r);
+          const w = t * t * (3 - 2 * t);
+          idx[i * 4] = j.ci;
+          idx[i * 4 + 1] = j.pi;
+          wt[i * 4] = w;
+          wt[i * 4 + 1] = 1 - w;
+          break;
+        }
       }
       g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
       g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wt, 4));
@@ -427,19 +470,20 @@ export class Figure {
       b.surface = Surf.Fabric;
       const trouser = overalls ? L.top : L.legs;
       const tr = (fem ? 0.1 : 0.098) * bw;
-      b.limb(tr, 0.078, 0.48, 0, -0.215, 0, trouser, 1.02, 12);
+      // One tapered sleeve of cloth from hip to ankle: the skin blend bends it at the knee, so there is
+      // no seam where a thigh meets a shin.
+      b.limb(tr, 0.058, 0.83, 0, -0.39, 0, trouser, 1.03, 14, 0, 0, 0, 9);
       // Side seam and a pocket at the hip.
       if (!sari) {
         b.box(0.008, 0.38, 0.03, s * (tr - 0.004), -0.22, 0, shadeHex(trouser, 0.8));
         b.box(0.05, 0.01, 0.06, s * 0.05 * bw, -0.05, tr * 0.8, shadeHex(trouser, 0.72));
       }
-      if (wear > 0.2 && !sari) b.ellipsoid(0.06, 0.05, 0.03, 0, -0.38, 0.062, dusty(trouser, 0.35 + wear * 0.3), 8);
+      if (wear > 0.2 && !sari) b.ellipsoid(0.055, 0.05, 0.02, 0, -0.38, 0.066, dusty(trouser, 0.35 + wear * 0.3), 8);
       add(leg, b);
       // Knee: the shin hangs from here.
       shin.position.set(0, -0.42, 0);
       const sb = new GeoBuilder();
       sb.surface = Surf.Fabric;
-      sb.limb(0.08, 0.06, 0.42, 0, -0.17, 0, shadeHex(trouser, 0.94), 1.04, 12);
       if (!sari) sb.ring(0.066, 0.068, 0.035, 0, -0.34, 0, shadeHex(trouser, 0.78), 12);
       if (ex.has('reflective')) sb.ring(0.078, 0.08, 0.045, 0, -0.13, 0, '#d8e04a', 12);
       if (wear > 0.2 && !sari) sb.ring(0.071, 0.073, 0.12, 0, -0.27, 0, dusty(trouser, 0.3 + wear * 0.35), 12);
@@ -627,9 +671,9 @@ export class Figure {
       }
       if (ex.has('torn')) {
         // Ripped hem and a hanging flap.
-        b.box(0.16, 0.14, 0.035, 0.12 * bw, 0.04, 0.16, shadeHex(top, 0.65), 0.3, 0, 0.2);
-        b.box(0.1, 0.2, 0.035, -0.15 * bw, 0.08, 0.155, L.skin, 0, 0, -0.1);
-        b.ellipsoid(0.07, 0.05, 0.04, 0.18 * bw, 0.35, front(0.18 * bw, 0.35) - 0.02, shadeHex(top, 0.55), 8);
+        b.box(0.14, 0.12, 0.014, 0.12 * bw, 0.04, 0.16, shadeHex(top, 0.8), 0.25, 0, 0.2);
+        b.box(0.08, 0.14, 0.012, -0.15 * bw, 0.1, 0.153, shadeHex(L.skin, 0.9), 0, 0, -0.1);
+        b.ellipsoid(0.06, 0.045, 0.012, 0.18 * bw, 0.35, front(0.18 * bw, 0.35) - 0.004, shadeHex(top, 0.6), 8);
       }
       if (ex.has('satchel')) {
         b.box(0.08, 0.7, 0.03, 0, 0.32, 0.16, '#5a3e26', 0, 0, 0.62);
@@ -675,14 +719,21 @@ export class Figure {
       const g = new GeoBuilder();
       const w = 0.5 * bw;
       // Soaked-in stains, soft-edged and lying on the curve of the chest and back.
-      g.ellipsoid(0.1, 0.11, 0.02, -0.07 * bw, 0.38, 0.13, '#3a3226', 10);
-      g.ellipsoid(0.06, 0.06, 0.02, 0.12 * bw, 0.18, 0.125, '#2e2a1e', 8);
-      g.ellipsoid(0.12, 0.09, 0.02, 0.04, 0.3, -0.13, '#3a3226', 10);
-      g.ellipsoid(w * 0.3, 0.025, 0.02, 0.05, 0.03, 0.13, '#24201a', 10);
+      // Each is a few overlapping smears in a dirty shade of the cloth, so it reads as a soaked,
+      // uneven stain rather than a painted spot.
+      const top = L.top;
+      const stain = mixHex(shadeHex(top, 0.55), '#3a2e22', 0.45);
+      const stain2 = mixHex(shadeHex(top, 0.7), '#4a3c2c', 0.4);
+      g.ellipsoid(0.08, 0.1, 0.02, -0.07 * bw, 0.38, 0.13, stain, 10, 0, 0, 0.5);
+      g.ellipsoid(0.05, 0.07, 0.022, -0.03 * bw, 0.3, 0.135, stain2, 8, 0, 0, -0.3);
+      g.ellipsoid(0.04, 0.05, 0.02, 0.12 * bw, 0.18, 0.125, stain, 8, 0, 0, 0.9);
+      g.ellipsoid(0.11, 0.07, 0.02, 0.04, 0.3, -0.13, stain2, 10, 0, 0, 0.3);
+      g.ellipsoid(0.06, 0.05, 0.022, -0.06, 0.24, -0.135, stain, 8, 0, 0, -0.6);
+      g.ellipsoid(w * 0.3, 0.025, 0.02, 0.05, 0.03, 0.13, stain, 10);
       add(this.torso, g);
       for (const leg of [this.legL, this.legR]) {
         const lg = new GeoBuilder();
-        lg.ring(0.075, 0.077, 0.14, 0, -0.68, 0, '#3a3226', 12);
+        lg.ring(0.068, 0.07, 0.14, 0, -0.68, 0, mixHex(shadeHex(L.legs, 0.6), '#3a2e22', 0.5), 12);
         add(leg, lg);
       }
       // A dark, oily puddle of shadow at the feet, so they read as infected from far away.
@@ -709,16 +760,18 @@ export class Figure {
       const upper = sleeve ?? (L.topStyle === 'tshirt' ? L.top : L.skin);
       const thick = fem ? 0.86 : masc ? 1.08 : 1;
       const ra = 0.068 * thick;
-      if (L.topStyle === 'tshirt') {
-        b.limb(ra + 0.004, ra - 0.002, 0.2, 0, -0.1, 0, L.top, 1, 10);
-        b.limb(ra - 0.008, ra - 0.014, 0.22, 0, -0.25, 0, L.skin, 1, 10);
-      } else b.limb(ra, ra - 0.012, 0.4, 0, -0.17, 0, upper, 1, 10);
-      const fore = L.longSleeves && sleeve ? shadeHex(sleeve, 0.95) : L.skin;
       const rf = 0.054 * thick;
-      fb.limb(rf, rf - 0.012, 0.32, 0, -0.11, 0, L.topStyle === 'tshirt' ? L.skin : fore, 1.08, 10);
+      // The whole arm, shoulder to wrist, is one piece in the colour of whatever covers the forearm;
+      // the skin blend bends it at the elbow, so there is no seam there. A short sleeve goes over it.
+      const covered = L.longSleeves && sleeve;
+      b.surface = covered ? Surf.Fabric : L.eyes ? Surf.Rock : Surf.None;
+      b.limb(covered ? ra : ra - 0.006, rf - 0.012, 0.66, 0, -0.3, 0, covered ? sleeve : L.skin, 1, 10, 0, 0, 0, 8);
+      b.surface = Surf.Fabric;
+      if (L.topStyle === 'tshirt') b.limb(ra + 0.004, ra - 0.002, 0.22, 0, -0.09, 0, L.top, 1, 10);
+      else if (!covered && upper !== L.skin) b.limb(ra, ra - 0.006, 0.35, 0, -0.13, 0, upper, 1, 10);
       if (L.longSleeves && sleeve) fb.ring(rf - 0.008, rf - 0.005, 0.04, 0, -0.24, 0, shadeHex(sleeve, 0.8), 10);
       // Rolled sleeves on a short-sleeved shirt.
-      else if (sleeve && !sari) b.ring(ra - 0.006, ra - 0.004, 0.05, 0, -0.33, 0, shadeHex(sleeve, 0.85), 10);
+      else if (sleeve && !sari) b.ring(ra - 0.001, ra + 0.001, 0.05, 0, -0.285, 0, shadeHex(sleeve, 0.85), 10);
       if (ex.has('watch') && s < 0) fb.ring(rf - 0.009, rf - 0.006, 0.03, 0, -0.22, 0, '#2a2a2e', 10);
       if (wear > 0.45) fb.ellipsoid(0.035, 0.03, 0.015, 0, -0.08, rf - 0.004, dusty(L.skin, 0.4), 6);
       if (wear > 0.7 && s < 0) {
@@ -733,13 +786,13 @@ export class Figure {
         b.ring(ra + 0.008, ra + 0.01, 0.015, 0, -0.14, 0, '#cfeaff', 10);
       }
       // Hand: a rounded palm and a thumb.
-      fb.surface = L.eyes ? Surf.Rock : Surf.Generic;
+      fb.surface = L.eyes ? Surf.Rock : Surf.None;
       fb.ellipsoid(0.044 * thick, 0.064 * (fem ? 0.92 : 1), 0.05 * thick, 0, -0.32, 0.008, L.skin, 10);
       fb.ellipsoid(0.017, 0.034, 0.019, -s * 0.038, -0.3, 0.04, shadeHex(L.skin, 0.95), 8, 0, 0, s * 0.35);
       if (L.eyes) {
         // The infected: bruised, rotting patches on the bare skin, and long grey nails.
-        fb.ellipsoid(0.035, 0.035, 0.015, 0, -0.06, rf - 0.004, shadeHex(L.skin, 0.62), 6);
-        fb.ellipsoid(0.03, 0.05, 0.03, s * 0.02, -0.19, 0, '#5a4a5e', 6);
+        fb.ellipsoid(0.03, 0.045, 0.008, 0, -0.1, rf - 0.012, shadeHex(L.skin, 0.66), 8);
+        fb.ellipsoid(0.02, 0.05, 0.006, s * (rf - 0.01), -0.19, 0.0, mixHex(L.skin, '#5a4a5e', 0.5), 8);
         for (const f of [-0.025, 0, 0.025]) fb.box(0.016, 0.05, 0.016, f, -0.39, 0.05, '#b8b0a0');
       }
       add(arm, b);
@@ -754,8 +807,9 @@ export class Figure {
     this.head.scale.setScalar((L.headScale ?? 1) * 1.08);
     {
       const b = new GeoBuilder();
-      // The infected's skin is cracked and blotched; everyone else's just has a little grain.
-      b.surface = L.eyes ? Surf.Rock : Surf.Generic;
+      // The infected's skin is cracked and blotched; everyone else's is smooth (a ground texture
+      // stretched over a face reads as blotches and stubble).
+      b.surface = L.eyes ? Surf.Rock : Surf.None;
       const skin = L.skin;
       const H = headShape(L);
       const fz = (x: number, y: number): number => faceZ(H, x, y);
@@ -1144,9 +1198,19 @@ export class Dog {
       const g = new THREE.Group();
       g.position.set(x, 0.42, z);
       const b = new GeoBuilder();
-      // Hind legs thicker at the thigh.
-      b.limb(z > 0 ? 0.042 : 0.055, 0.03, 0.42, 0, -0.19, 0, z > 0 ? light : coat, 1.1, 10);
-      b.ellipsoid(0.042, 0.026, 0.055, 0, -0.395, 0.02, light, 10);
+      const hind = z < 0;
+      // A shoulder or haunch of muscle in the coat colour grows out of the body, so the leg does not
+      // look pushed into it like a peg. Hind legs are thicker at the thigh and step back at the hock.
+      if (hind) {
+        b.ellipsoid(0.056, 0.1, 0.09, 0, -0.01, 0.0, coat, 14);
+        b.limb(0.05, 0.034, 0.24, 0, -0.14, -0.012, coat, 1.15, 12, 0.18);
+        b.limb(0.034, 0.026, 0.2, 0, -0.3, -0.02, light, 1.05, 10, -0.12);
+      } else {
+        b.ellipsoid(0.046, 0.08, 0.06, 0, -0.01, 0.0, coat, 14);
+        b.limb(0.042, 0.032, 0.24, 0, -0.13, 0.004, coat, 1.1, 12);
+        b.limb(0.032, 0.026, 0.22, 0, -0.29, 0.01, light, 1.05, 10);
+      }
+      b.ellipsoid(0.038, 0.026, 0.052, 0, -0.395, 0.02, light, 10);
       add(g, b);
       this.root.add(g);
       this.legs.push(g);
@@ -1336,7 +1400,8 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
 export type ZombieKind = 'walker' | 'runner' | 'brute' | 'crawler';
 
 /** Sick green-grey skin, darker and greener than any living person in the game. */
-const ZOMBIE_SKINS = ['#7c9a68', '#86a072', '#6a8a64', '#8e9c74', '#74907e'];
+// Ashen, bloodless skin with a faint grey-green cast, not cartoon green.
+const ZOMBIE_SKINS = ['#8c9484', '#7f8b79', '#979584', '#86907f', '#8e8a7b'];
 
 /** Clothes worn for days: faded, dirty, browner. */
 function grimy(hex: string): string {
@@ -1383,7 +1448,8 @@ export function zombieLook(kind: ZombieKind, variant: number): Look {
     skin,
     extras,
     // Walkers glow acid green, runners yellow, brutes red.
-    eyes: kind === 'runner' ? '#ffd23a' : kind === 'brute' ? '#ff4a2a' : kind === 'crawler' ? '#8affd8' : '#c8ff5a',
+    // Milky eyes with a dull tint of the type's colour: still readable, less like a toy.
+    eyes: mixHex(kind === 'runner' ? '#ffd23a' : kind === 'brute' ? '#ff4a2a' : kind === 'crawler' ? '#8affd8' : '#c8ff5a', '#e6e8d8', 0.45),
     // No two of a kind quite the same size.
     build: (kind === 'brute' ? 1.45 : kind === 'runner' ? 0.82 : 1) * (0.92 + ((variant * 37) % 17) / 100),
     height: (kind === 'brute' ? 1.14 : kind === 'runner' ? 0.96 : 1) * ((o.sex ?? sexOf({ ...o, skin } as Look)) === 'f' ? 0.94 : 1) * (0.97 + ((variant * 53) % 7) / 100),

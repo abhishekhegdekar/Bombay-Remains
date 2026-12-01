@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import type { World } from '../systems/world';
-import { ghostLane } from '../systems/freeRun';
-import { laneCenter } from '../systems/collision';
 import { Figure, type Look } from './rig';
 
 /**
  * What Free Run's systems look like on the road: a fare waving at the kerb on a green marker,
- * the fare's drop-off as a lit gate across the road, and a see-through ghost of your best run.
+ * the fare's drop-off as a lit gate across the road.
  */
 
 const FARE_LOOK: Look = {
@@ -20,16 +18,13 @@ export class FreeRunFx {
   private readonly fareFig: Figure;
   private readonly fareRing: THREE.Mesh;
   private readonly gate = new THREE.Group();
-  private ghost: THREE.Object3D | null = null;
-  private ghostLanes: number[] | null = null;
   /** The word hunt letter: a glowing disc with the letter on it, drawn on a small canvas. */
   private readonly letterSprite: THREE.Sprite;
   private readonly letterCtx: CanvasRenderingContext2D | null;
   private readonly letterTex: THREE.CanvasTexture;
   private letterShown = '';
-  private readonly ghostMat = new THREE.MeshBasicMaterial({ color: '#bfe4ff', transparent: true, opacity: 0.22, depthWrite: false });
 
-  constructor(private readonly scene: THREE.Scene, mat: THREE.Material, roadW: number) {
+  constructor(scene: THREE.Scene, mat: THREE.Material, roadW: number) {
     this.fareFig = new Figure(FARE_LOOK, mat);
     this.fareFig.root.visible = false;
     scene.add(this.fareFig.root);
@@ -76,28 +71,7 @@ export class FreeRunFx {
     this.gate.visible = false;
   }
 
-  /** The ghost follows your best run's lanes; null hides it. Rebuilt from the ride's model. */
-  setGhost(lanes: number[] | null, ride: THREE.Object3D | null): void {
-    this.ghostLanes = lanes && lanes.length > 2 ? lanes : null;
-    if (this.ghost) {
-      this.scene.remove(this.ghost);
-      this.ghost = null;
-    }
-    if (!this.ghostLanes || !ride) return;
-    const g = ride.clone(true);
-    g.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.material = this.ghostMat;
-        m.castShadow = false;
-      }
-    });
-    g.visible = false;
-    this.ghost = g;
-    this.scene.add(g);
-  }
-
-  update(world: World, cam: number, time: number, roadW: number, show: boolean): void {
+  update(world: World, _cam: number, time: number, roadW: number, show: boolean): void {
     // Fare: the first pickup marker on the road.
     let pick = null as World['coins'][number] | null;
     let drop = null as World['coins'][number] | null;
@@ -142,15 +116,6 @@ export class FreeRunFx {
         this.letterTex.needsUpdate = true;
       }
       this.letterSprite.position.set(lc.x - roadW / 2, 1.1 + Math.sin(time * 3) * 0.15, -lc.y);
-    }
-    // Ghost.
-    if (this.ghost && this.ghostLanes) {
-      const lane = show && world.alive ? ghostLane(this.ghostLanes, cam) : null;
-      this.ghost.visible = lane !== null;
-      if (lane !== null) {
-        this.ghost.position.set(laneCenter(lane) - roadW / 2, 0, -cam);
-        this.ghostMat.opacity = 0.16 + Math.sin(time * 3) * 0.05;
-      }
     }
   }
 }

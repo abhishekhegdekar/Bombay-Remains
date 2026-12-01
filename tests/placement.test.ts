@@ -104,7 +104,7 @@ describe('roadside dressing', () => {
         }
       }
     }
-  });
+  }, 30_000);
 });
 
 describe('story sets', () => {

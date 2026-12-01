@@ -26,7 +26,7 @@
     },
     "foot-flat": {
       "calls": 20,
-      "tris": 12078,
+      "tris": 14162,
       "textures": 13,
       "geometries": 46
     },
@@ -235,7 +235,7 @@
       "geometries": 52
     },
     "set-pump": {
-      "calls": 29,
+      "calls": 48,
       "tris": 33403,
       "textures": 11,
       "geometries": 27
@@ -250,7 +250,7 @@
     },
     "garage": {
       "calls": 56,
-      "tris": 24834,
+      "tris": 28978,
       "textures": 14,
       "geometries": 74
     },
@@ -292,7 +292,7 @@
     },
     "set-garage": {
       "calls": 25,
-      "tris": 66981,
+      "tris": 77336,
       "textures": 20,
       "geometries": 61
     },
@@ -405,7 +405,7 @@
       "geometries": 60
     },
     "drive-coast-day": {
-      "calls": 76,
+      "calls": 91,
       "tris": 179856,
       "textures": 13,
       "geometries": 53

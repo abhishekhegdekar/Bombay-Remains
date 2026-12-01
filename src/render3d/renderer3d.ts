@@ -122,7 +122,7 @@ export class Renderer3D implements GameRenderer {
   private readonly chunks: Chunk[] = [];
   private blockGeos: BlockGeometry[] = [];
   private roadMats: Array<THREE.MeshLambertMaterial | THREE.MeshPhongMaterial> = [];
-  private readonly roadGeo: THREE.PlaneGeometry;
+  private roadGeo: THREE.PlaneGeometry;
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly poolMat: THREE.MeshBasicMaterial;
   private readonly propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -196,9 +196,8 @@ export class Renderer3D implements GameRenderer {
   private ringT = 0;
   private ringKind: AbilityKind = 'horn';
   private bonnetSmoke = 0;
-  /** Fares, drop-off gates and the ghost of a best run. */
+  /** Fares and drop-off gates. */
   private freeFx!: FreeRunFx;
-  private ghostLanes: number[] | null = null;
   private roadW = 9;
   private readonly potholes: PotholeMesh[] = [];
   private readonly shapes: PotholeShape[][];
@@ -765,14 +764,8 @@ export class Renderer3D implements GameRenderer {
     });
     this.auto = this.buildVehicle(id, paint);
     this.scene.add(this.auto);
-    if (this.ghostLanes) this.freeFx.setGhost(this.ghostLanes, this.auto);
   }
 
-  /** Lanes of the best run on this city to show as a ghost, or null for none. */
-  setGhost(lanes: number[] | null): void {
-    this.ghostLanes = lanes;
-    this.freeFx.setGhost(lanes, this.auto);
-  }
 
   /** Scrap armour plates on Raj's SUV, one set per armour upgrade (0..3). */
   setArmour(level: number): void {
@@ -815,8 +808,8 @@ export class Renderer3D implements GameRenderer {
     for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs]));
     this.obstacleGeos = buildObstacleGeos(this.roadW);
     const aniso = this.gl.capabilities.getMaxAnisotropy();
-    const wet = map.weather === 'rain' ? '#a3a9b8' : map.weather === 'drizzle' ? '#c4c6cc' : map.weather === 'snow' ? '#d6d9e0' : '#ffffff';
-    const rainy = map.weather === 'rain' || map.weather === 'drizzle';
+    const wet = map.weather === 'rain' ? '#a3a9b8' : map.weather === 'wet' ? '#b2b7c4' : map.weather === 'drizzle' ? '#c4c6cc' : map.weather === 'snow' ? '#d6d9e0' : '#ffffff';
+    const rainy = map.weather === 'rain' || map.weather === 'drizzle' || map.weather === 'wet';
     for (let i = 0; i < 4; i++) {
       const puddles: Puddle[] | undefined = rainy ? [] : undefined;
       const canvas = roadTexture(this.world.laneCount, this.roadW, i === 3, 50 + i, map.style.busLane, puddles);
@@ -826,7 +819,7 @@ export class Renderer3D implements GameRenderer {
       if (puddles) {
         // Wet tar catches the headlights and street lamps; puddles catch them most.
         const shine = new THREE.CanvasTexture(roadShine(canvas.width, canvas.height, puddles));
-        this.roadMats.push(new THREE.MeshPhongMaterial({ map: tex, color: wet, specular: map.weather === 'rain' ? '#8a93a8' : '#5c6270', shininess: 70, specularMap: shine }));
+        this.roadMats.push(new THREE.MeshPhongMaterial({ map: tex, color: wet, specular: map.weather === 'rain' ? '#8a93a8' : map.weather === 'wet' ? '#7a8398' : '#5c6270', shininess: 70, specularMap: shine }));
       } else {
         this.roadMats.push(new THREE.MeshLambertMaterial({ map: tex, color: wet }));
       }
@@ -836,6 +829,8 @@ export class Renderer3D implements GameRenderer {
     const roadGeo = new THREE.PlaneGeometry(this.roadW, CHUNK_M);
     roadGeo.rotateX(-Math.PI / 2);
     roadGeo.translate(0, 0, -CHUNK_M / 2);
+    // Kept, so the next map's call frees this one.
+    this.roadGeo = roadGeo;
     for (const c of this.chunks) {
       c.road.geometry = roadGeo;
       c.k = -999;
@@ -880,7 +875,7 @@ export class Renderer3D implements GameRenderer {
     for (let i = 0; i < this.rainCount; i++) this.resetDrop(i, Math.random() * 18);
     this.snow.visible = map.weather === 'snow';
     // Motes of light: none in snow (the flakes fill that role), fewer in the city than on open road.
-    const damp = map.weather === 'rain' || map.weather === 'drizzle';
+    const damp = map.weather === 'rain' || map.weather === 'drizzle' || map.weather === 'wet';
     this.motes.setMood(L.night, damp);
     this.motesWanted = map.weather === 'snow' ? 0 : map.style.terrain === 'city' ? 0.55 : 1;
     this.applyMotes();
