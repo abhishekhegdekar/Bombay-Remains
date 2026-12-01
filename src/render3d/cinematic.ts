@@ -7,7 +7,7 @@ import { StreetLife } from './streetlife';
 import { crowdClock, crowdMesh } from './crowd';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
-import { car, playerVehicleGeo, twoWheeler, vehicleMeshes } from './props';
+import { campTent, car, playerVehicleGeo, twoWheeler, vehicleMeshes } from './props';
 import { GlassMaterial } from './finish';
 import { abandonedCar, barrelFire, barricade, brokenTruck, droppedThings, overturnedCar, saggingWires } from './outbreak';
 import { Rng } from '../core/rng';
@@ -944,12 +944,8 @@ export class Cinematic {
         for (let k = 0; k < 3; k++) {
           const x = side * (8 + k * 6);
           const z = gz - 14 - row * 10;
-          const col = (row + k) % 3 === 0 ? '#6a7250' : (row + k) % 3 === 1 ? '#5f6a48' : '#7a7058';
-          // A ridge tent: a three-sided prism lying on one face, a ridge pole, a dark doorway, pegs.
-          g.add(new THREE.CylinderGeometry(1.5, 1.5, 4.2, 3), col, x, 0.75, z, -Math.PI / 2);
-          g.box(0.07, 0.07, 4.5, x, 2.27, z, '#3a3428');
-          g.box(0.6, 1.0, 0.04, x, 0.5, z + 2.11, '#1a1a16');
-          for (const ss of [-1, 1]) g.box(0.03, 0.03, 1.2, x + ss * 1.6, 0.4, z + 1.6, '#c8c0a8', 0.5, ss * 0.5);
+          // The camp's canvas tents, doors to the lane's end by the gate.
+          campTent(g, x, z, 3.2, 4.2, 0, row === 1 && k === 0 ? 'medical' : (row + k) % 2 ? 'relief' : 'army', row * 3 + k + (side > 0 ? 9 : 0));
         }
     this.add(g);
     // Gate leaves: two steel panels behind the fence line that slide apart along the rail.

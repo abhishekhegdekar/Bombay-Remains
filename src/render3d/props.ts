@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { ALL_KINDS, ObstacleKind, OBSTACLES } from '../data/obstacles';
 import { GeoBuilder } from './geo';
+import { Surf } from './surfaces';
 import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { captureGlass, kaaliPeeli, roundedBox, shapedCar, type CarStyle } from './cars';
 import { CrowdBuilder, CrowdMode } from './crowd';
@@ -749,6 +750,117 @@ export function stBus(b: GeoBuilder, x: number, z: number, len: number, seed: nu
 }
 
 /** A red jerrycan: the fuel pickup in Story Mode. */
+export type TentStyle = 'army' | 'relief' | 'medical' | 'mess';
+
+/**
+ * A relief-camp tent, door to +z before `ry` turns it: canvas walls, a pitched roof whose fly
+ * overhangs the walls, stitched seams, a mud-stained skirt, the door flap rolled up over a dark
+ * doorway, net windows down the sides and guy ropes to pegs. The mess tent is open-sided: the
+ * fly on poles over the tables. Some tents carry a blue tarpaulin thrown over the roof for rain.
+ * Stays inside w by d (plus the overhang and ropes, under half a metre).
+ */
+export function campTent(b: GeoBuilder, x: number, z: number, w: number, d: number, ry: number, style: TentStyle, seed: number): void {
+  const t = new GeoBuilder();
+  t.surface = Surf.Fabric;
+  const canvas = style === 'medical' ? '#e4e0d4' : style === 'relief' ? '#cfc6a8' : ['#5f6a48', '#66704c', '#59633f'][seed % 3]!;
+  const roof = shade(canvas, 0.9);
+  const seam = shade(canvas, 0.72);
+  const wh = style === 'mess' ? 2.1 : 1.35;
+  const rise = Math.min(1.5, w * 0.34);
+  const rh = wh + rise;
+  const hw = w / 2 - 0.25;
+  const hd = d / 2 - 0.25;
+  if (style === 'mess') {
+    // Poles at the corners and down the middle of each side, and the ridge poles at the ends.
+    for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) t.cylinder(0.05, wh, sx * hw, wh / 2, sz * hd, '#7a6a4a', 6);
+    for (const sz of [-1, 1]) t.cylinder(0.05, rh, 0, rh / 2, sz * hd, '#7a6a4a', 6);
+    // A short valance hanging from the eaves.
+    for (const sx of [-1, 1]) t.box(0.03, 0.25, hd * 2 + 0.5, sx * (hw + 0.12), wh - 0.1, 0, seam);
+  } else {
+    // Walls, a little in from the eaves, with the bottom dark from mud splash.
+    t.box(hw * 2, wh, hd * 2, 0, wh / 2, 0, canvas);
+    t.surface = Surf.Generic;
+    t.box(hw * 2 + 0.02, 0.2, hd * 2 + 0.02, 0, 0.1, 0, '#4a3e2e');
+    t.surface = Surf.Fabric;
+    // The gable ends.
+    const tri = new THREE.Shape();
+    tri.moveTo(-hw, 0);
+    tri.lineTo(hw, 0);
+    tri.lineTo(0, rise);
+    tri.closePath();
+    const gable = new THREE.ExtrudeGeometry(tri, { depth: hd * 2, bevelEnabled: false });
+    gable.translate(0, 0, -hd);
+    t.add(gable, canvas, 0, wh, 0);
+    // Doorway: dark, the flap rolled up above it and tied.
+    t.surface = Surf.Generic;
+    t.box(0.95, 1.75, 0.03, 0, 0.875, hd + 0.01, '#16140f');
+    t.surface = Surf.Fabric;
+    t.add(new THREE.CylinderGeometry(0.1, 0.1, 1.1, 8), seam, 0, 1.86, hd + 0.08, 0, 0, Math.PI / 2);
+    for (const sx of [-1, 1]) t.box(0.04, 0.25, 0.04, sx * 0.38, 1.82, hd + 0.17, '#d8d0b8');
+    // Net windows with their flaps rolled up, down each side.
+    const nWin = Math.max(1, Math.floor((hd * 2) / 1.6));
+    for (const sx of [-1, 1])
+      for (let i = 0; i < nWin; i++) {
+        const wz = -hd + ((i + 0.5) * hd * 2) / nWin;
+        t.surface = Surf.Generic;
+        t.box(0.03, 0.42, 0.62, sx * (hw + 0.01), 0.98, wz, '#2a2c26');
+        t.surface = Surf.Fabric;
+        t.add(new THREE.CylinderGeometry(0.06, 0.06, 0.7, 6), seam, sx * (hw + 0.05), 1.24, wz, Math.PI / 2);
+      }
+    if (style === 'medical') {
+      // A green first-aid cross on a white panel up in the gable over the door.
+      const cy = wh + rise * 0.6;
+      t.surface = Surf.Generic;
+      t.box(0.56, 0.56, 0.03, 0, cy, hd + 0.02, '#f6f4ee');
+      t.box(0.4, 0.12, 0.04, 0, cy, hd + 0.03, '#2f9e5a');
+      t.box(0.12, 0.4, 0.04, 0, cy, hd + 0.03, '#2f9e5a');
+      t.surface = Surf.Fabric;
+    }
+  }
+  // The fly: two panels from the ridge, overhanging the walls and the ends, with seams.
+  const a = Math.atan2(rise, hw);
+  const L = hw / Math.cos(a) + 0.4;
+  for (const s of [-1, 1]) {
+    const cx = s * Math.cos(a) * (L / 2);
+    const cy = rh + 0.04 - Math.sin(a) * (L / 2);
+    t.box(L, 0.05, hd * 2 + 0.5, cx, cy, 0, roof, 0, 0, -s * a);
+    for (const sz of [-1, 1]) t.box(L, 0.06, 0.05, cx, cy + 0.005, sz * hd * 0.34, seam, 0, 0, -s * a);
+    // Guy ropes from the eaves out to pegs, two to a side.
+    const ex = s * (Math.cos(a) * L);
+    const ey = rh + 0.04 - Math.sin(a) * L;
+    for (const sz of [-1, 1]) {
+      const pz = sz * hd * 0.6;
+      const px = ex + s * 0.45;
+      const len = Math.hypot(px - ex, ey);
+      t.surface = Surf.Generic;
+      t.box(0.02, len, 0.02, (ex + px) / 2, ey / 2, pz, '#d8d0b8', 0, 0, Math.atan2(s * 0.45, ey));
+      t.box(0.05, 0.12, 0.05, px, 0.06, pz, '#5a4a32');
+      t.surface = Surf.Fabric;
+    }
+  }
+  t.box(0.08, 0.08, hd * 2 + 0.55, 0, rh + 0.06, 0, seam);
+  if (style === 'medical') {
+    // And on the roof, for anyone looking down.
+    const k = L * 0.45;
+    const cx = Math.cos(a) * k;
+    const cy = rh + 0.075 - Math.sin(a) * k;
+    t.surface = Surf.Generic;
+    t.box(1.1, 0.02, 1.1, cx, cy, 0, '#f6f4ee', 0, 0, -a);
+    t.box(0.8, 0.03, 0.22, cx, cy + 0.01, 0, '#2f9e5a', 0, 0, -a);
+    t.box(0.22, 0.03, 0.8, cx, cy + 0.01, 0, '#2f9e5a', 0, 0, -a);
+  }
+  // A blue tarpaulin thrown over one side of the roof against the rain, roped down.
+  if (style !== 'medical' && seed % 3 === 0) {
+    const s = seed % 2 ? 1 : -1;
+    t.box(L * 0.85, 0.06, hd * 1.3, s * Math.cos(a) * L * 0.45, rh + 0.08 - Math.sin(a) * L * 0.45, hd * 0.15, '#2f68a8', 0.03, 0, -s * a);
+  }
+  const geo = t.build();
+  const m = new THREE.Matrix4().makeRotationY(ry);
+  m.setPosition(x, 0, z);
+  b.addBuilt(geo, m);
+  geo.dispose();
+}
+
 export function fuelCanGeo(): THREE.BufferGeometry {
   const b = new GeoBuilder();
   b.box(0.62, 0.78, 0.3, 0, 0, 0, '#c8281f');

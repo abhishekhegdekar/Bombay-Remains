@@ -25,7 +25,7 @@ import { HaloLayer } from './atmosphere';
 import { addGrime } from './grime';
 import { followShadow } from './shadows';
 import { addSurfaces, Surf } from './surfaces';
-import { armyTruck, car, pistolGeo, playerVehicleGeo, stBus, twoWheeler, weaponGeo } from './props';
+import { armyTruck, campTent, car, pistolGeo, playerVehicleGeo, stBus, twoWheeler, weaponGeo, type TentStyle } from './props';
 import { Rng } from '../core/rng';
 import { waterStrip, WaterMaterial } from './water';
 import { palm } from './flora';
@@ -797,7 +797,9 @@ export class Foot3D {
     for (let x = 0; x < W; x += 2) for (let y = 0; y < D; y += 2) {
       const n = ((x * 13 + y * 7) % 5) / 5;
       const col = yard ? (n < 0.4 ? '#6b5a44' : n < 0.8 ? '#735f47' : '#66553f') : n < 0.5 ? '#3c3d42' : '#38393e';
+      if (yard) b.surface = Surf.Sand;
       b.box(2, 0.05, 2, -W / 2 + x + 1, -0.025, -(y + 1), col);
+      b.surface = Surf.Generic;
     }
     // Ground beyond the edges, so the view never ends in black.
     b.box(W + 60, 0.02, D + 60, 0, -0.06, -D / 2, yard ? '#4c4232' : '#3b4a32');
@@ -980,8 +982,30 @@ export class Foot3D {
    */
   private dressCamp(b: GeoBuilder, g: GeoBuilder, W: number, D: number): void {
     const ox = -W / 2;
-    // A trodden mud path down the middle.
+    // A trodden mud path down the middle, with the motor pool's tyre ruts in it and puddles.
     for (let y = 1; y < D - 1; y += 2) b.box(3.2, 0.012, 2, Math.sin(y * 0.3) * 0.3, 0.006, -y - 1, y % 4 ? '#5d4c38' : '#59493a');
+    for (const s of [-1, 1]) for (let y = 1; y < D - 3; y += 1.5) b.box(0.32, 0.016, 1.6, s * 0.8 + Math.sin(y * 0.3) * 0.3, 0.008, -y - 0.75, '#4a3c2c', 0, Math.cos(y * 0.3) * 0.09, 0);
+    for (const [px, py, r] of [[0.9, 7.5, 0.7], [-1.2, 16, 0.9], [0.4, 24.5, 0.6], [-ox - 7, 26, 0.8], [ox + 8.5, 5.5, 0.6]] as Array<[number, number, number]>) {
+      b.add(new THREE.CircleGeometry(r, 14), '#6a7480', px, 0.018, -py, -Math.PI / 2);
+      b.add(new THREE.RingGeometry(r, r + 0.18, 14), '#3f3326', px, 0.017, -py, -Math.PI / 2);
+    }
+    // Grass that survives along the fences, where nobody walks, in tufts.
+    b.surface = Surf.Grass;
+    for (const s of [-1, 1]) b.box(1.4, 0.014, D - 1, s * (W / 2 - 0.75), 0.007, -D / 2, '#4d5a33');
+    b.box(W - 3, 0.014, 1.2, 0, 0.007, -D + 0.65, '#4d5a33');
+    b.surface = Surf.Generic;
+    for (let i = 0; i < 46; i++) {
+      const s = i % 2 ? 1 : -1;
+      const tx = s * (W / 2 - 0.3 - ((i * 37) % 11) * 0.11);
+      const ty = 1.5 + ((i * 53) % 97) * ((D - 3) / 97);
+      for (let k = 0; k < 3; k++) b.box(0.03, 0.28 + k * 0.06, 0.03, tx + (k - 1) * 0.07, 0.14, -ty + (k - 1) * 0.05, k === 1 ? '#6a7a3e' : '#56663a', (k - 1) * 0.35, 0, (k - 1) * 0.3);
+    }
+    // Duckboards of pallet slats laid at the tent doors, out of the mud.
+    for (const x of [4.2, W - 4.2]) for (const y of [10, 15.5, 21]) {
+      const s = x < W / 2 ? 1 : -1;
+      const dx = ox + x + s * 2.25;
+      for (let k = 0; k < 5; k++) b.box(0.16, 0.05, 1.1, dx + (k - 2) * 0.2, 0.025, -y, k % 2 ? '#8a7454' : '#7d6848');
+    }
     // String bulbs on bamboo poles both sides of the lane.
     for (const s of [-1, 1]) {
       const x = s * 6.6;
@@ -1022,11 +1046,8 @@ export class Foot3D {
     b.cylinder(0.9, 2.2, messX - 3.6, 1.1, -(by - 2.6), '#2c5a8a', 12);
     // Plastic chairs and a table set out by the mess.
     for (let i = 0; i < 4; i++) b.box(0.42, 0.45, 0.42, messX + 2.2 + (i % 2) * 0.7, 0.23, -(by - 3.6 - Math.floor(i / 2) * 0.8), i % 2 ? '#d8d4ca' : '#e05a2a');
-    // Medical tent: a white panel with a green cross over the door.
+    // Medical tent (its cross is on the tent): stretchers laid out beside it.
     const medX = 6;
-    b.box(1.6, 1.0, 0.06, medX, 1.9, -(by - 2.05), '#f2f0ea');
-    b.box(0.5, 0.14, 0.03, medX, 1.9, -(by - 2.09), '#2f9e5a');
-    b.box(0.14, 0.5, 0.03, medX, 1.9, -(by - 2.09), '#2f9e5a');
     for (let i = 0; i < 3; i++) b.box(0.7, 0.4, 1.9, medX + 3.2, 0.2, -(by - 1 - i * 1.0) + 0.5, '#8a8f96');
     // Washing lines between the tents, with clothes drying.
     const cloth = ['#c8281f', '#2e6fb7', '#f2c230', '#e8e4da', '#3f9e5a', '#e0602a'];
@@ -1141,10 +1162,15 @@ export class Foot3D {
         }
       }
     } else if (kind === 7) {
-      // Army tent: square, sloped roof.
-      b.box(hw * 2, 1.2, hh * 2, cx, 0.6, cz, '#5f6a48');
-      b.cylinder(hw * 1.45, 1.2, cx, 1.8, cz, '#56603f', 4, 0.05);
-      b.box(0.8, 1.0, 0.05, cx, 0.5, cz + hh + 0.01, '#3a4030');
+      // A canvas tent. In the camp the rows face the lane and the two big ones at the back face the
+      // gate: the mess tent open-sided on poles, the medical tent white with a green cross.
+      const lv = this.world.level;
+      const camp = lv.layout === 'camp';
+      const back = camp && Math.abs(sy - CAMP_BACK_TENT_Y(lv.depth)) < 0.5;
+      const ry = camp && !back ? (cx < 0 ? Math.PI / 2 : -Math.PI / 2) : 0;
+      const style: TentStyle = back ? (cx < 0 ? 'mess' : 'medical') : camp && seed % 2 ? 'relief' : 'army';
+      const turned = Math.abs(ry) > 0.1;
+      campTent(b, cx, cz, (turned ? hh : hw) * 2, (turned ? hw : hh) * 2, ry, style, seed);
     } else if (kind === 8) {
       // Sofa or cupboard in a flat.
       const sofa = seed % 2 === 0;

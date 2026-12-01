@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { warmScene } from './warm';
 import { GeoBuilder } from './geo';
-import { vehicleMeshes } from './props';
+import { campTent, vehicleMeshes } from './props';
 import { GlassMaterial } from './finish';
 import { addSurfaces, Surf } from './surfaces';
 import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
@@ -647,7 +647,7 @@ export class StoryStage {
         b.box(3.2, 0.3, 3.2, s * 6.5, 11, -18, '#4a4438');
         b.box(4, 3, 0.2, s * 2, 1.5, -16, '#5a6a56');
       }
-      for (let i = 0; i < 6; i++) b.box(4, 1.6, 4, -15 + i * 6, 0.8, -26, '#5f6a48');
+      for (let i = 0; i < 6; i++) campTent(b, -15 + i * 6, -26, 3.8, 4, 0, i === 4 ? 'medical' : i % 2 ? 'relief' : 'army', i);
       // Sandbags by the gate and floodlights on the towers.
       for (const s2 of [-1, 1]) for (let j = 0; j < 4; j++) b.rbox(0.9, 0.35, 0.5, s2 * (4.2 + j * 0.85), 0.18 + (j % 2) * 0.35, -15.2, '#8a7a5a', 0.12);
       if (bg === 'camp') fireBarrel(5.5, -12);
