@@ -102,7 +102,10 @@ function gable(b: GeoBuilder, w: number, h: number, d: number, x: number, y: num
 function tinRoof(b: GeoBuilder, w: number, d: number, x: number, y: number, z: number, col: string, pitch = 0.22): void {
   const half = d / 2 + 0.3;
   const run = half / Math.cos(pitch);
+  const was = b.surface;
+  b.surface = Surf.Metal;
   for (const s of [-1, 1]) b.box(w + 0.6, 0.08, run, x, y + Math.sin(pitch) * half / 2, z + (s * half) / 2, col, -s * pitch, 0, 0);
+  b.surface = was;
 }
 
 /** A rolling shutter: grey slats, `open` (0..1) rolled up into the box at the top. */
@@ -111,7 +114,10 @@ function shutter(b: GeoBuilder, w: number, h: number, x: number, y0: number, z: 
   const gap = h * open;
   if (gap > 0) b.box(w, gap, 0.04, x, y0 + gap / 2, z - 0.2, '#14151a');
   if (h - gap > 0.05) {
+    const was = b.surface;
+    b.surface = Surf.Metal;
     b.box(w, h - gap, 0.05, x, y0 + gap + (h - gap) / 2, z, col);
+    b.surface = was;
     for (let y = y0 + gap + 0.15; y < y0 + h; y += 0.2) b.box(w, 0.025, 0.07, x, y, z + 0.01, '#6f747a');
   }
   b.box(w + 0.2, 0.35, 0.35, x, y0 + h + 0.15, z - 0.05, '#5a5e66');
@@ -392,9 +398,11 @@ function jetty(k: SetKit): void {
   addBoat(b, rng, konkanLook(rng, true), 14, -0.6, -30, 1.8);
   // The jetty: planks on posts running out into the creek.
   const jx = 12;
+  b.surface = Surf.Wood;
   for (let z = -12.5; z > -30; z -= 1.2) {
     b.box(2.4, 0.12, 1.1, jx, 0.45, z, z % 2.4 === 0 ? '#7a5a3a' : '#6a4a30');
   }
+  b.surface = Surf.Generic;
   for (let z = -13; z > -30; z -= 3) for (const s of [-1, 1]) b.cylinder(0.12, 2.2, jx + s * 1.1, -0.4, z, '#4a3626', 6);
   // Nets drying on bamboo, and a fish-drying rack.
   b.surface = Surf.Fabric;

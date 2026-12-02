@@ -522,8 +522,10 @@ export class Foot3D {
     for (const c of fw.crates) {
       const grp = new THREE.Group();
       const cb = new GeoBuilder();
+      cb.surface = Surf.Wood;
       cb.box(0.8, 0.55, 0.6, 0, 0.275, 0, '#b08a5a');
       cb.box(0.82, 0.06, 0.1, 0, 0.45, 0, '#8a6a42');
+      cb.surface = Surf.Generic;
       cb.box(0.3, 0.3, 0.02, 0, 0.3, 0.31, LOOT_COLOUR[c.kind]);
       if (c.kind === 'med') {
         cb.box(0.18, 0.05, 0.03, 0, 0.3, 0.32, '#c8281f');
@@ -697,12 +699,14 @@ export class Foot3D {
       // Raj's flat: wooden bedroom floor, marble hall, checked kitchen tiles, the entry by the front door.
       for (let x = 0; x < W; x += 1) for (let y = 0; y < D; y += 1) {
         const kitchen = x >= W - 3 && y >= 6 && y < 14;
+        b.surface = y < 6 ? Surf.Wood : Surf.Tile;
         const col = y < 6 ? (x % 2 ? '#7a5a3e' : '#71533a')
           : kitchen ? ((x + y) % 2 ? '#e6e2da' : '#3a3c42')
           : y < 14 ? ((x + y) % 2 ? '#d2cab8' : '#c8bfac')
           : '#b8ae9c';
         b.box(1, 0.05, 1, -W / 2 + x + 0.5, -0.025, -(y + 0.5), col);
       }
+      b.surface = Surf.Plaster;
       const wall = '#d9cbb0';
       // Side walls, with windows on the right where the police lights come in.
       b.box(0.3, 3, D, -W / 2 - 0.15, 1.5, -D / 2, wall);
@@ -718,6 +722,7 @@ export class Foot3D {
       b.box(W + 0.6, 1, 0.3, 0, 0.5, 0.15, wall);
       for (const s2 of [-1, 1]) b.box(W / 2 - 1, 3, 0.3, s2 * (W / 4 + 0.5), 1.5, -D - 0.15, wall);
       b.box(2, 0.6, 0.3, 0, 2.7, -D - 0.15, wall);
+      b.surface = Surf.Generic;
       // The front door hangs open, a marigold toran over it, the nameplate beside it.
       b.box(0.08, 2.3, 1.0, -0.5, 1.15, -D + 0.45, '#6a4a32', 0, 0.9, 0);
       for (let i = 0; i < 9; i++) b.blob(0.07, -0.9 + i * 0.22, 2.35 - Math.sin((i / 8) * Math.PI) * 0.12, -D + 0.05, i % 2 ? '#f2a020' : '#e0701a');

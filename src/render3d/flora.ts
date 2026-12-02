@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GeoBuilder } from './geo';
 import type { Rng } from '../core/rng';
+import { Surf } from './surfaces';
 
 /**
  * Trees and plants for the open road and the city verges.
@@ -143,6 +144,9 @@ export function canopyTree(
   const light = mix(dark, '#c8e07a', 0.38);
   const mid = mix(dark, light, 0.5);
   b.sway = 1;
+  // Leaves on the crown (overlapping leaf detail where the surfaces are loaded).
+  const was = b.surface;
+  b.surface = Surf.Leaf;
   // Lower shell: wide and dark. Upper puffs: smaller and sky-lit.
   const cy = th + 1.4 * s;
   b.blob(2.5 * s, x, cy, z, mix(dark, '#10200e', 0.18), 0.55);
@@ -164,6 +168,7 @@ export function canopyTree(
       b.blob(0.16 * s, x + Math.cos(a) * r, cy + rng.range(1.0, 2.2) * s, z + Math.sin(a) * r, c, 0.8);
     }
   }
+  b.surface = was;
   b.sway = 0;
 }
 
@@ -173,9 +178,12 @@ export function shrub(b: GeoBuilder, rng: Rng, x: number, z: number, s = 1, glow
   const leaf = pickR(rng, ['#2f6b34', '#3f7d3a', '#356f30']);
   const flower = pickR(rng, ['#e0408a', '#f06a3a', '#f2c23a', '#f4f0e8', '#c04ad0']);
   b.sway = 0.35;
+  const was = b.surface;
+  b.surface = Surf.Leaf;
   b.blob(0.7 * s, x, 0.4 * s, z, leaf, 0.7);
   b.blob(0.5 * s, x + 0.45 * s, 0.55 * s, z + 0.2 * s, mix(leaf, '#a8d070', 0.3), 0.8);
   b.blob(0.45 * s, x - 0.4 * s, 0.5 * s, z - 0.25 * s, leaf, 0.8);
+  b.surface = was;
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + rng.range(0, 0.6);
     (glow ?? b).blob(0.12 * s, x + Math.cos(a) * 0.5 * s, 0.75 * s + rng.range(0, 0.2) * s, z + Math.sin(a) * 0.45 * s, glow ? mix(flower, '#ffffff', 0.35) : flower);

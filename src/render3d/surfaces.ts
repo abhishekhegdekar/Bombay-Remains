@@ -7,6 +7,11 @@ import sand from '../assets/tex/sand.webp?url';
 import grass from '../assets/tex/grass.webp?url';
 import fabric from '../assets/tex/fabric.webp?url';
 import rock from '../assets/tex/rock.webp?url';
+import wood from '../assets/tex/wood.webp?url';
+import metal from '../assets/tex/metal.webp?url';
+import plaster from '../assets/tex/plaster.webp?url';
+import tile from '../assets/tex/tile.webp?url';
+import leaf from '../assets/tex/leaf.webp?url';
 
 /**
  * Surface detail for the low-poly world: a texture array of tileable surfaces (made by
@@ -16,25 +21,54 @@ import rock from '../assets/tex/rock.webp?url';
  *
  * Loads after the menu shows; until then (and on Low graphics) materials look as they did.
  */
-export const Surf = { None: -1, Generic: 0, Asphalt: 1, Concrete: 2, Brick: 3, Sand: 4, Grass: 5, Fabric: 6, Rock: 7 } as const;
+export const Surf = { None: -1, Generic: 0, Asphalt: 1, Concrete: 2, Brick: 3, Sand: 4, Grass: 5, Fabric: 6, Rock: 7, Wood: 8, Metal: 9, Plaster: 10, Tile: 11, Leaf: 12 } as const;
 export type Surf = (typeof Surf)[keyof typeof Surf];
 
-const URLS = [generic, asphalt, concrete, brick, sand, grass, fabric, rock];
+const URLS = [generic, asphalt, concrete, brick, sand, grass, fabric, rock, wood, metal, plaster, tile, leaf];
+const LAYERS = URLS.length;
 /** Metres covered by one tile of each surface. */
-const TILE_M = [5, 3.5, 4, 2.6, 6, 3, 0.45, 7];
+const TILE_M = [5, 3.5, 4, 2.6, 6, 3, 0.45, 7, 2.4, 2.2, 3.2, 2.4, 1.6];
 /** How strongly each surface bends the light. */
-const BUMP = [0.45, 0.8, 0.6, 0.85, 0.55, 0.6, 0.35, 0.9];
+const BUMP = [0.45, 0.8, 0.6, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.55, 0.6, 0.7];
 
 const GLSL = /* glsl */ `
 uniform highp sampler2DArray uSurfTex;
 uniform float uSurfOn;
 uniform float uSurfFixed;
-uniform float uSurfTile[8];
-uniform float uSurfBump[8];
+uniform float uSurfTile[${LAYERS}];
+uniform float uSurfBump[${LAYERS}];
 varying vec3 vSurfPos;
 varying vec3 vSurfN;
 varying float vSurf;
 `;
+
+/**
+ * Weather on the world's surfaces (not on people): rain streaks down walls from every ledge, damp
+ * and moss creeping up from the ground, rust blooming on sheet metal from its lower edges. Read from
+ * the generic layer, stretched, so it costs two more texture reads and no extra memory.
+ */
+const WEATHER = /* glsl */ `
+        {
+          float wall = 1.0 - smoothstep(0.35, 0.6, abs(nW.y));
+          bool masonry = li == 2 || li == 3 || li == 10 || li == 7;
+          if (masonry || li == 9) {
+            // Long vertical streaks: noise squashed tall, different on every face.
+            float st = texture(uSurfTex, vec3(vec2(vSurfPos.x + vSurfPos.z, vSurfPos.y * 0.06) * 0.35, 0.0)).b;
+            float streak = smoothstep(0.5, 0.62, st) * wall;
+            float blot = texture(uSurfTex, vec3((vSurfPos.xz + vSurfPos.y) * 0.05, 0.0)).b;
+            float ground = 1.0 - smoothstep(0.0, 1.1 + blot * 0.8, vSurfPos.y);
+            if (masonry) {
+              diffuseColor.rgb *= 1.0 - k * (0.22 * streak + 0.25 * ground * wall);
+              // Moss and damp at the foot of walls and rocks.
+              float moss = ground * wall * smoothstep(0.42, 0.55, blot);
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.78, 0.45), k * moss * 0.8);
+            } else {
+              // Rust: blooms of orange-brown, heavier toward the ground and where water runs.
+              float rust = smoothstep(0.5, 0.62, blot + ground * 0.25 + streak * 0.15);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.22, 0.11) * (0.7 + det), k * rust * 0.75);
+            }
+          }
+        }`;
 
 /** Shared uniforms: every material that uses surfaces sees the same texture and fade. */
 const uniforms = {
@@ -53,7 +87,10 @@ export function loadSurfaces(gl: THREE.WebGLRenderer): Promise<void> {
     const bitmaps = await Promise.all(
       URLS.map(async (u) => createImageBitmap(await (await fetch(u)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })),
     );
-    const size = bitmaps[0]!.width;
+    // Phones and small tablets get half-size layers: a quarter of the memory, and the detail
+    // is still finer than their pixels at the distances the camera keeps.
+    const small = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
+    const size = small ? Math.min(512, bitmaps[0]!.width) : bitmaps[0]!.width;
     const data = new Uint8Array(size * size * 4 * bitmaps.length);
     const canvas = new OffscreenCanvas(size, size);
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -132,7 +169,7 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
         vec4 tz = texture(uSurfTex, vec3(p.xy, layer));
         float det = tx.b * surfW.x + ty.b * surfW.y + tz.b * surfW.z;
         float k = uSurfOn * uSurfStrength;
-        diffuseColor.rgb *= mix(1.0, clamp(det / 0.47, 0.55, 1.45), k);
+        diffuseColor.rgb *= mix(1.0, clamp(det / 0.47, 0.55, 1.45), k);${objectSpace ? '' : WEATHER}
         // Whiteout blend of the three normal samples, in world space.
         float bump = uSurfBump[li] * k;
         vec2 nx = (tx.rg * 2.0 - 1.0) * bump;
