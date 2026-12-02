@@ -6,7 +6,7 @@ import { Surf } from './surfaces';
 import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { captureGlass, kaaliPeeli, roundedBox, shapedCar, type CarStyle } from './cars';
 import { CrowdBuilder, CrowdMode } from './crowd';
-import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, richWheel, wheelTarget, type WheelLook } from './wheels';
+import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, richWheel, WheelRig, wheelTarget, wheelTravel, type WheelLook } from './wheels';
 
 /**
  * Low-poly obstacles and roadside vehicles, each built as one vertex-coloured geometry.
@@ -399,7 +399,7 @@ function jaywalker(crowd: CrowdBuilder, variant: number): void {
   look.top = shirts[variant]!;
   look.legs = '#2c3140';
   if (variant === 3) look.extras = [...(look.extras ?? []).filter((e) => e !== 'satchel'), 'backpack'];
-  const f = new Figure(look, bakeMat, undefined, true);
+  const f = new Figure(look, bakeMat, undefined, 'crowd');
   crowd.add(f, 0, 0, variant % 2 ? 0 : Math.PI, { mode: variant % 2 === 0 ? CrowdMode.Phone : CrowdMode.Idle, seed: 0.2 + variant * 0.21 });
 }
 
@@ -473,7 +473,7 @@ const bakeMat = new THREE.MeshBasicMaterial();
 /** A road zombie, posed mid-shamble and baked into the obstacle mesh. */
 function zombie(crowd: CrowdBuilder, x: number, z: number, v: number): void {
   const kind: ZombieKind = v % 5 === 4 ? 'brute' : v % 3 === 2 ? 'runner' : 'walker';
-  const f = new Figure(zombieLook(kind, v), bakeMat, undefined, true);
+  const f = new Figure(zombieLook(kind, v), bakeMat, undefined, 'crowd');
   // Road zombies face the oncoming SUV (+z) and shuffle on the spot towards it.
   crowd.add(f, x, z, (v % 3) * 0.25 - 0.25, { mode: CrowdMode.ZombieShuffle, seed: (v * 0.618 + 0.13) % 1 });
 }
@@ -485,7 +485,7 @@ function zombie(crowd: CrowdBuilder, x: number, z: number, v: number): void {
 export function footpathZombie(crowd: CrowdBuilder, rng: Rng, x: number, z: number, room: number): number {
   const v = rng.int(0, 11);
   const kind: ZombieKind = v % 4 === 3 ? 'brute' : 'walker';
-  const f = new Figure(zombieLook(kind, v), bakeMat, undefined, true);
+  const f = new Figure(zombieLook(kind, v), bakeMat, undefined, 'crowd');
   const seed = rng.range(0, 6) / 6;
   rng.range(0, 10);
   const ry = rng.range(-Math.PI, Math.PI);
@@ -1065,6 +1065,23 @@ export function vehicleMeshes(id: string, paint: string | undefined, mat: THREE.
   return out;
 }
 
+/**
+ * A player vehicle for a cut scene that drives it: the body and glass as meshes, and its wheels apart
+ * in a `WheelRig` (add `rig.group` to the same parent) so they can roll with the distance the
+ * scene moves it. `vehicleMeshes` bakes the wheels into the body, which is right for a parked one.
+ */
+export function vehicleRig(id: string, paint: string | undefined, mat: THREE.Material, glass: THREE.Material): { meshes: THREE.Mesh[]; rig: WheelRig } {
+  const { result: cap, wheels } = captureWheels(() => captureGlass(() => playerVehicleGeo(id, paint)));
+  const meshes = [new THREE.Mesh(cap.result, mat)];
+  if (cap.glass) {
+    const pane = new THREE.Mesh(cap.glass, glass);
+    pane.renderOrder = 3;
+    pane.userData.ownsMaterial = true;
+    meshes.push(pane);
+  }
+  return { meshes, rig: new WheelRig(wheels, mat, wheelTravel(id)) };
+}
+
 export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeometry {
   const b = new GeoBuilder();
   switch (id) {
@@ -1242,7 +1259,7 @@ function passerbyLook(rng: Rng, india: boolean): Look {
  * way a walker sets off. Returns how much footpath the walk takes (0 for someone standing).
  */
 export function streetPerson(crowd: CrowdBuilder, rng: Rng, x: number, z: number, toward: boolean, india: boolean, room: number): number {
-  const f = new Figure(passerbyLook(rng, india), bakeMat, undefined, true);
+  const f = new Figure(passerbyLook(rng, india), bakeMat, undefined, 'crowd');
   const walking = rng.chance(0.6);
   const seed = rng.range(0, 6) / 6;
   rng.range(0, 10);

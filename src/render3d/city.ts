@@ -249,16 +249,31 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
 
     // Trees: small street trees, or big shady ones that reach over the footpath.
     let tz = rng.range(2, 6);
+    // Where the crowns hang over the footpath: from the high camera a person under one is hidden.
+    const shade: Array<[number, number]> = [];
     while (tz < CHUNK_M - 1) {
       const tx = side * (half + CURB_W + WALK_W - 0.7);
       if (style.bigTrees) {
         canopyTree(b, rng, style.leaf, style.trunk, tx - side * 0.6, -tz, side, 1.2, india && rng.chance(0.3) ? 0.8 : 0);
+        shade.push([tz, 3.4]);
         tz += rng.range(5, 8);
       } else {
         canopyTree(b, rng, style.leaf, style.trunk, tx, -tz, side, 0.62, rng.chance(0.2) ? 0.5 : 0);
+        shade.push([tz, 2.1]);
         tz += rng.range(7, 12);
       }
     }
+    /** Moves a spot on the footpath out from under the crowns. */
+    const outOfShade = (z: number): number => {
+      for (const [t, r] of shade) if (z > t - r - 0.4 && z < t + r) z = t + r;
+      return z;
+    };
+    /** How much footpath is clear from `z` to the next crown (or the end of the block). */
+    const clearAfter = (z: number): number => {
+      let lim = CHUNK_M - 1.5;
+      for (const [t, r] of shade) if (t - r > z) lim = Math.min(lim, t - r - 0.4);
+      return lim - z;
+    };
     // Street lamp, with its head glowing and a pool of light below.
     const lampZ = side < 0 ? 4 : 16;
     const lx = side * (half + CURB_W + 0.3);
@@ -290,12 +305,15 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         pz += n * 0.85 + 1;
         continue;
       } else if (style.outbreak) {
-        // Nobody walks these streets any more: now and then a zombie shuffles on the footpath.
-        if (rng.chance(0.3)) pz += footpathZombie(crowd, rng, px, -pz, CHUNK_M - 1.5 - pz);
+        // Nobody walks these streets any more: now and then a zombie shuffles on the footpath, in the open.
+        pz = outOfShade(pz);
+        if (pz < CHUNK_M - 1.5 && rng.chance(0.45)) pz += footpathZombie(crowd, rng, px, -pz, clearAfter(pz));
       } else {
         const toward = rng.chance(0.5);
-        // Walkers keep the stretch of footpath they pace up and down clear of the next thing placed.
-        const walk = streetPerson(crowd, rng, px, -pz, toward, india, CHUNK_M - 1.5 - pz);
+        // Walkers keep the stretch of footpath they pace up and down clear of the next thing placed,
+        // and of the trees' crowns.
+        pz = outOfShade(pz);
+        const walk = pz < CHUNK_M - 1.5 ? streetPerson(crowd, rng, px, -pz, toward, india, clearAfter(pz)) : 0;
         pz += walk;
         // Some stand under umbrellas when it rains in Mumbai.
         if (style.taxis && rng.chance(0.5) && walk === 0) {

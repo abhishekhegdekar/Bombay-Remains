@@ -169,6 +169,17 @@ vec3 crLeg(float u, float tw, float ta, float V, float range, float tot) {
   return vec3(d, s, sqrt(clamp(v / V, 0.0, 1.0)));
 }
 
+// Stepping on the spot: each foot in turn rises straight up and comes down where it was. The thigh
+// comes forward by a and the shin folds back by twice that, so the foot lifts under the knee. A
+// walking swing here (thigh back and forth with the knee folding) traces a loop with the foot while
+// the body stays put, which reads as pedalling.
+void crStepInPlace(float ph, float a, float bend, inout float hipL, inout float hipR, inout float kneeL, inout float kneeR) {
+  float l = a * pow(max(0.0, sin(ph)), 2.0);
+  float r = a * pow(max(0.0, -sin(ph)), 2.0);
+  hipL = -0.4 * l; kneeL = bend + 0.8 * l;
+  hipR = -0.4 * r; kneeR = bend + 0.8 * r;
+}
+
 void crowdPose(inout vec3 p, inout vec3 n) {
   float mode = aAnim.x;
   float seed = aAnim.y;
@@ -184,6 +195,9 @@ void crowdPose(inout vec3 p, inout vec3 n) {
   float amp = 0.0;
   float turn = 0.0;
   float phase = 0.0;
+  // Turning round or shuffling on the spot: the feet step up and down instead of swinging.
+  float onSpot = 0.0;
+  float spotPhase = 0.0;
   bool zombie = mode > 2.5 && mode < 5.5;
   bool walker = mode > 1.5 && mode < 2.5 || mode > 3.5 && mode < 4.5;
   if (zombie) stride = hipY * 1.3;
@@ -204,7 +218,7 @@ void crowdPose(inout vec3 p, inout vec3 n) {
       dist = range;
       turn = 3.1416 * smoothstep(0.0, 1.0, x);
       done = tot + x * stride * 0.5;
-      amp = 0.3 * sin(3.1416 * x);
+      onSpot = 1.0; spotPhase = 6.2832 * x;
     } else if (u < 2.0 * tw + tt) {
       vec3 l = crLeg(u - tw - tt, tw, ta, speed, range, tot);
       dist = range - l.x; done = tot + stride * 0.5 + l.y; amp = l.z;
@@ -213,13 +227,14 @@ void crowdPose(inout vec3 p, inout vec3 n) {
       float x = (u - 2.0 * tw - tt) / tt;
       turn = 3.1416 + 3.1416 * smoothstep(0.0, 1.0, x);
       done = 2.0 * tot + stride * 0.5 + x * stride * 0.5;
-      amp = 0.3 * sin(3.1416 * x);
+      onSpot = 1.0; spotPhase = 6.2832 * x;
     }
     phase = 6.2832 * done / stride;
   } else if (mode > 4.5 && mode < 5.5) {
-    // Shuffling on the spot.
+    // Shuffling on the spot: a slow sway and the odd lifted foot.
     phase = t * 2.4;
-    amp = 0.55;
+    amp = 0.25;
+    onSpot = 0.7; spotPhase = t * 2.4;
   }
 
   // Joint angles. Positive X swings a limb backwards; the figure faces +Z.
@@ -299,15 +314,14 @@ void crowdPose(inout vec3 p, inout vec3 n) {
     armOutL = 0.15 + sway * 0.05;
     armOutR = -0.15 + sway * 0.05;
     if (mode < 3.5) {
-      // Standing: slow sway round the ankles, the odd shuffle.
-      float step = pow(max(0.0, sin(t * 0.5 + seed * 11.0)), 6.0);
-      hipL = 0.2 * step * sin(t * 4.0);
-      hipR = -hipL;
-      kneeL = 0.22 + 0.3 * step * max(0.0, -cos(t * 4.0));
-      kneeR = 0.22 + 0.3 * step * max(0.0, cos(t * 4.0));
+      // Standing: slow sway round the ankles, now and then a foot lifted and set down again.
+      onSpot = 0.8 * pow(max(0.0, sin(t * 0.5 + seed * 11.0)), 6.0);
+      spotPhase = t * 4.0;
       lean = 0.18 + 0.1 * sway;
     }
   }
+
+  if (onSpot > 0.001) crStepInPlace(spotPhase, onSpot, zombie ? 0.2 : 0.06, hipL, hipR, kneeL, kneeR);
 
   // The living notice the ride: they turn to look as it comes, lean back from it, step away from
   // the kerb, and close by they flinch with their hands up. Walkers keep walking.
@@ -390,6 +404,12 @@ function inject(shader: THREE.WebGLProgramParametersWithUniforms, depth: boolean
     shader.vertexShader = shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(normal);\nvec3 crP = vec3(position);\ncrowdPose(crP, objectNormal);')
       .replace('#include <begin_vertex>', 'vec3 transformed = crP;');
+    // A soft rim on the edges facing away from the camera, so people stand out from a dark footpath
+    // at night instead of melting into it.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      'outgoingLight += diffuseColor.rgb * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0) * 0.35;\n#include <opaque_fragment>',
+    );
   }
 }
 
@@ -399,7 +419,8 @@ let depthMat: THREE.MeshDepthMaterial | null = null;
 /** The one material all crowds share (lit, vertex-coloured, animated). */
 export function crowdMaterial(): THREE.MeshLambertMaterial {
   if (!mat) {
-    mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    // Smooth shading: the rounded bodies read as people, not as stacks of facets.
+    mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     mat.onBeforeCompile = (s) => inject(s, false);
     mat.customProgramCacheKey = () => 'crowd';
   }

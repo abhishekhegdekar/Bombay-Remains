@@ -805,6 +805,8 @@ export class Renderer3D implements GameRenderer {
     this.blockGeos = [];
     this.roadMats = [];
     const seedBase = map.id.length * 131;
+    // Street people are rounded on Medium and High; Low keeps the cheaper boxed bodies.
+    Figure.crowdDetail = this.quality === 'low' ? 'box' : 'mid';
     for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs]));
     this.obstacleGeos = buildObstacleGeos(this.roadW);
     const aniso = this.gl.capabilities.getMaxAnisotropy();
