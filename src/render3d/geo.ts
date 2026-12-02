@@ -11,6 +11,8 @@ export class GeoBuilder {
   static lowDetail = false;
   /** While true, boxes thicker than a sliver come out with softened edges (people's clothes and kit). */
   static soft = false;
+  /** When above 0, rounded parts (limbs, balls, bands, lathes) use at most this many sides: people baked into street crowds. */
+  static segCap = 0;
   private readonly parts: THREE.BufferGeometry[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -20,6 +22,10 @@ export class GeoBuilder {
   sway = 0;
   /** Surface detail for parts added from now on (see Surf in surfaces.ts; 0 = generic). */
   surface = 0;
+
+  private static sides(n: number): number {
+    return GeoBuilder.segCap > 0 ? Math.min(n, GeoBuilder.segCap) : n;
+  }
 
   box(w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, rx = 0, ry = 0, rz = 0): void {
     const t = Math.min(w, h, d);
@@ -84,7 +90,13 @@ export class GeoBuilder {
       this.box(rx * 2, ry * 2, rz * 2, x, y, z, colour, ax, ay, az);
       return;
     }
-    const g = new THREE.SphereGeometry(1, seg, Math.max(5, Math.round(seg * 0.7)));
+    // A crowd's tiny features (eyes, nose, lips) are a few pixels: a box does as well as a ball.
+    if (GeoBuilder.segCap > 0 && Math.max(rx, ry, rz) < 0.03) {
+      this.box(rx * 2, ry * 2, rz * 2, x, y, z, colour, ax, ay, az);
+      return;
+    }
+    seg = GeoBuilder.segCap > 0 ? Math.min(seg, 6) : seg;
+    const g = new THREE.SphereGeometry(1, seg, GeoBuilder.segCap > 0 ? 4 : Math.max(5, Math.round(seg * 0.7)));
     scaleSmooth(g, rx, ry, rz);
     this.add(g, colour, x, y, z, ax, ay, az);
   }
@@ -98,7 +110,8 @@ export class GeoBuilder {
       this.box(rx * 2, ry * (1 - Math.cos(theta)), rz * 2, x, y + ry * 0.5, z, colour);
       return;
     }
-    const g = new THREE.SphereGeometry(1, seg, Math.max(5, Math.round(seg * 0.6)), 0, Math.PI * 2, 0, theta);
+    seg = GeoBuilder.segCap > 0 ? Math.min(seg, 8) : seg;
+    const g = new THREE.SphereGeometry(1, seg, GeoBuilder.segCap > 0 ? 3 : Math.max(5, Math.round(seg * 0.6)), 0, Math.PI * 2, 0, theta);
     scaleSmooth(g, rx, ry, rz);
     this.add(g, colour, x, y, z, -tilt, 0, 0);
   }
@@ -113,9 +126,10 @@ export class GeoBuilder {
       this.box(r * 2, len, r * 2 * depth, x, y, z, colour, ax, ay, az);
       return;
     }
+    seg = GeoBuilder.sides(seg);
     const h = len / 2;
     const pts: THREE.Vector2[] = [];
-    const steps = 4;
+    const steps = GeoBuilder.segCap > 0 ? 2 : 4;
     // Bottom dome, the straight run, then the top dome.
     for (let i = 0; i <= steps; i++) {
       const a = -Math.PI / 2 + (i / steps) * (Math.PI / 2);
@@ -142,7 +156,7 @@ export class GeoBuilder {
       this.box(rx * 2, h, rz * 2, x, y, z, colour);
       return;
     }
-    const g = new THREE.CylinderGeometry(1, 1 + flare, h, seg, 1, true);
+    const g = new THREE.CylinderGeometry(1, 1 + flare, h, GeoBuilder.sides(seg), 1, true);
     scaleSmooth(g, rx, 1, rz);
     this.add(g, colour, x, y, z);
   }
@@ -156,7 +170,7 @@ export class GeoBuilder {
       this.box(r * 2, y1 - y0, r * 2 * depth, x, y + (y0 + y1) / 2, z, colour);
       return;
     }
-    const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(Math.max(1e-4, r), h)), seg);
+    const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(Math.max(1e-4, r), h)), GeoBuilder.sides(seg));
     if (depth !== 1) scaleSmooth(g, 1, 1, depth);
     this.add(g, colour, x, y, z);
   }

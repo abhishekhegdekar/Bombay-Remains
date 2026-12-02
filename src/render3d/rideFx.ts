@@ -229,7 +229,13 @@ export class RideDressing {
       f.root.visible = i < n;
       if (i < n) {
         // Legs dragging, arms locked on, swinging with the bumps.
-        zombiePose(f, 'walker', time * 6 + i * 2, time, { lunge: 1, stagger: 0, windup: 1 });
+        // Legs trail behind and bump along; a walking stride here would cycle them in circles.
+        zombiePose(f, 'walker', time * 6 + i * 2, time, { lunge: 1, stagger: 0, windup: 1, move: 0 });
+        const bump = Math.sin(time * 9 + i * 1.7);
+        f.legL.rotation.x = 0.55 + bump * 0.08;
+        f.legR.rotation.x = 0.42 - bump * 0.08;
+        f.shinL.rotation.x = 0.35;
+        f.shinR.rotation.x = 0.5;
         f.root.rotation.z = Math.sin(time * 7 + i) * 0.08;
         f.torso.rotation.x = 0.35;
       }

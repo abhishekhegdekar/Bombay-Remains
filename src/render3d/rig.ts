@@ -298,23 +298,35 @@ export class Figure {
   gaze = Number.NaN;
   private exprName: Expression = 'neutral';
 
+  /** How street crowds are built: rounded limbs and bodies (Medium and High) or plain boxes (Low). */
+  static crowdDetail: 'mid' | 'box' = 'mid';
+
   /**
    * `low` builds plain boxes with the flat material: for figures baked into the street, riders and
-   * passengers seen through windows, which are small on screen and many.
+   * passengers seen through windows, which are small on screen and many. `'crowd'` is for the people
+   * the crowd shader walks about: rounded like everyone else (on Low, boxes), with the thigh and the
+   * shin, the upper arm and the forearm as separate pieces, since the shader bends them at the knee
+   * and the elbow and a sleeve in one piece would leave the shoe circling in the air.
    */
-  constructor(readonly look: Look, baseMat: THREE.Material, glowMat?: THREE.Material, low = false) {
-    const mat = low ? baseMat : figureMaterial(baseMat);
+  constructor(readonly look: Look, baseMat: THREE.Material, glowMat?: THREE.Material, low: boolean | 'crowd' = false) {
+    const crowd = low === 'crowd';
+    const boxes = low === true || (crowd && Figure.crowdDetail === 'box');
+    const flat = low !== false;
+    const mat = flat ? baseMat : figureMaterial(baseMat);
     const wasLow = GeoBuilder.lowDetail;
     const wasSoft = GeoBuilder.soft;
-    GeoBuilder.lowDetail = low;
-    GeoBuilder.soft = !low;
+    const wasCap = GeoBuilder.segCap;
+    GeoBuilder.lowDetail = boxes;
+    GeoBuilder.soft = !flat;
+    GeoBuilder.segCap = crowd && !boxes ? 8 : 0;
     try {
-      this.build(look, mat, glowMat, low);
+      this.build(look, mat, glowMat, flat, crowd);
     } finally {
       GeoBuilder.lowDetail = wasLow;
       GeoBuilder.soft = wasSoft;
+      GeoBuilder.segCap = wasCap;
     }
-    if (!low) this.skin(mat);
+    if (!flat) this.skin(mat);
   }
 
   /** The whole body as one skinned mesh (null for low-detail figures, which get baked). */
@@ -444,7 +456,7 @@ export class Figure {
     inf[SHAPE_GAZE]! += (g - inf[SHAPE_GAZE]!) * 0.5;
   }
 
-  private build(look: Look, mat: THREE.Material, glowMat: THREE.Material | undefined, low: boolean): void {
+  private build(look: Look, mat: THREE.Material, glowMat: THREE.Material | undefined, low: boolean, split = false): void {
     const L = look;
     const ex = new Set(L.extras ?? []);
     const bw = L.build ?? 1;
@@ -477,7 +489,9 @@ export class Figure {
       const tr = (fem ? 0.1 : 0.098) * bw;
       // One tapered sleeve of cloth from hip to ankle: the skin blend bends it at the knee, so there is
       // no seam where a thigh meets a shin.
-      b.limb(tr, 0.058, 0.83, 0, -0.39, 0, trouser, 1.03, 14, 0, 0, 0, 9);
+      // (A crowd figure's thigh stops at the knee, and its shin is a piece of its own below.)
+      if (split) b.limb(tr, 0.072, 0.47, 0, -0.225, 0, trouser, 1.03, 10);
+      else b.limb(tr, 0.058, 0.83, 0, -0.39, 0, trouser, 1.03, 14, 0, 0, 0, 9);
       // Side seam and a pocket at the hip.
       if (!sari) {
         b.box(0.008, 0.38, 0.03, s * (tr - 0.004), -0.22, 0, shadeHex(trouser, 0.8));
@@ -489,6 +503,7 @@ export class Figure {
       shin.position.set(0, -0.42, 0);
       const sb = new GeoBuilder();
       sb.surface = Surf.Fabric;
+      if (split) sb.limb(0.07, 0.056, 0.46, 0, -0.18, 0, trouser, 1.03, 10);
       if (!sari) sb.ring(0.066, 0.068, 0.035, 0, -0.34, 0, shadeHex(trouser, 0.78), 12);
       if (ex.has('reflective')) sb.ring(0.078, 0.08, 0.045, 0, -0.13, 0, '#d8e04a', 12);
       if (wear > 0.2 && !sari) sb.ring(0.071, 0.073, 0.12, 0, -0.27, 0, dusty(trouser, 0.3 + wear * 0.35), 12);
@@ -794,7 +809,13 @@ export class Figure {
       // the skin blend bends it at the elbow, so there is no seam there. A short sleeve goes over it.
       const covered = L.longSleeves && sleeve;
       b.surface = covered ? Surf.Fabric : L.eyes ? Surf.Rock : Surf.None;
-      b.limb(covered ? ra : ra - 0.006, rf - 0.012, 0.66, 0, -0.3, 0, covered ? sleeve : L.skin, 1, 10, 0, 0, 0, 8);
+      if (split) {
+        // Upper arm from the shoulder, forearm from the elbow: the shader bends them apart.
+        b.limb(covered ? ra : ra - 0.006, ra * 0.88, 0.42, 0, -0.2, 0, covered ? sleeve : L.skin, 1, 10);
+        fb.surface = b.surface;
+        fb.limb(ra * 0.9, rf - 0.012, 0.34, 0, -0.14, 0, covered ? sleeve : L.skin, 1, 10);
+        fb.surface = Surf.Fabric;
+      } else b.limb(covered ? ra : ra - 0.006, rf - 0.012, 0.66, 0, -0.3, 0, covered ? sleeve : L.skin, 1, 10, 0, 0, 0, 8);
       b.surface = Surf.Fabric;
       if (L.topStyle === 'tshirt') b.limb(ra + 0.004, ra - 0.002, 0.22, 0, -0.09, 0, L.top, 1, 10);
       else if (!covered && upper !== L.skin) b.limb(ra, ra - 0.006, 0.35, 0, -0.13, 0, upper, 1, 10);

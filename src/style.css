@@ -305,7 +305,6 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .photo-filters button { border: 1px solid rgba(255, 255, 255, 0.2); background: transparent; color: var(--chalk); border-radius: 999px; padding: 6px 12px; font: 700 12px/1 var(--body); cursor: pointer; }
 .photo-filters button[aria-pressed='true'] { background: var(--saffron); color: var(--ink); border-color: var(--saffron); }
 .photo-actions .btn { min-height: 40px; padding: 0 16px; }
-.weekly-card { outline: 2px solid rgba(255, 194, 26, 0.55); outline-offset: -2px; }
 
 .popups { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .popup {

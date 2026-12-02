@@ -1100,7 +1100,8 @@ export class StoryStage {
     }
     for (const s of this.shamblers) {
       s.phase += dt * 3;
-      zombiePose(s.fig, 'walker', s.phase, t, { lunge: 0, stagger: 0, windup: 1 });
+      // Pressed against the fence, going nowhere: they sway and reach with their feet planted.
+      zombiePose(s.fig, 'walker', s.phase, t, { lunge: 0, stagger: 0, windup: 1, move: 0 });
     }
     if (this.motes && this.moteBase) {
       const pos = this.motes.geometry.getAttribute('position') as THREE.BufferAttribute;
