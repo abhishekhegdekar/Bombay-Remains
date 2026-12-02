@@ -12,7 +12,11 @@ describe('Characters', () => {
       // One skinned body; the knee hangs from the hip, and every joint is a bone of the skin.
       expect(f.legL.children, name).toContain(f.shinL);
       expect(f.body, name).not.toBeNull();
-      for (const j of [f.torso, f.head, f.armL, f.foreL, f.legL, f.shinL, f.legR, f.shinR]) expect(f.body!.skeleton.bones, name).toContain(j);
+      for (const j of [f.torso, f.head, f.armL, f.foreL, f.legL, f.legR]) expect(f.body!.skeleton.bones, name).toContain(j);
+      // A shin under a long skirt has no skin of its own, but the shoe on its ankle moves with it.
+      const bones = f.body!.skeleton.bones as THREE.Object3D[];
+      for (const [shin, foot] of [[f.shinL, f.footL], [f.shinR, f.footR]] as const) expect(bones.includes(shin) || bones.includes(foot), name).toBe(true);
+      expect(f.footL.parent, name).toBe(f.shinL);
       expect(f.head.children.length, name).toBeGreaterThan(0);
       f.pose({ phase: 1, stride: 1, time: 2, reach: 0.5, limp: 0.5, slump: 0.5 });
       expect(Number.isFinite(f.legL.rotation.x)).toBe(true);

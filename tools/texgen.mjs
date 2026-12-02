@@ -172,6 +172,91 @@ const SURFACES = {
       return [h, 0.36 + fbm(n, u, v, 6, 4) * 0.22 + edge * 0.05, 0.6 + 0.4 * edge];
     };
   },
+  // Planks with their grain running along u, knots, and the gaps between boards.
+  wood(seed) {
+    const n = makeNoise(seed), n2 = makeNoise(seed + 3);
+    const rnd = mulberry(seed + 1);
+    const boards = 6;
+    const tones = Array.from({ length: boards * 4 }, () => rnd());
+    const knots = makeCells(seed + 8, 14);
+    return (u, v) => {
+      const row = Math.floor(v * boards);
+      const fv = v * boards - row;
+      const seg = Math.floor((u + tones[row] * 3) * 2) % 4;
+      const fu = ((u + tones[row] * 3) * 2) % 1;
+      const gap = Math.max(smooth(0.05, 0.0, fv) + smooth(0.95, 1, fv), smooth(0.015, 0.0, fu) + smooth(0.985, 1, fu));
+      const [k1] = knots(u, v);
+      const knot = smooth(0.08, 0.0, k1);
+      // Grain: stretched noise bent round the knots.
+      const warp = fbm(n2, u, v, 3, 3) * 0.08 + knot * 0.04;
+      const grain = 0.5 + 0.5 * Math.sin((v * boards * 9 + fbm(n, u * 0.15, v, 4, 3) * 6 + warp * 60) * Math.PI);
+      const fine = fbm(n, u * 0.2, v * 3, 24, 3);
+      const tone = tones[row * 4 + seg];
+      const h = 0.6 + grain * 0.12 + fine * 0.12 - clamp(gap) * 0.5 - knot * 0.15;
+      return [h, 0.38 + tone * 0.14 + grain * 0.08 + fine * 0.06 - knot * 0.12 - clamp(gap) * 0.15, 1 - clamp(gap) * 0.6];
+    };
+  },
+  // Corrugated sheet: ridges along v, rivet lines at the laps, dents and blotchy oxidation.
+  metal(seed) {
+    const n = makeNoise(seed), n2 = makeNoise(seed + 5);
+    const dents = makeCells(seed + 2, 12);
+    return (u, v) => {
+      const ridge = 0.5 + 0.5 * Math.sin(u * Math.PI * 2 * 24);
+      const lap = smooth(0.985, 1, Math.abs(((v * 2) % 1) - 0.5) * 2);
+      const rivet = lap * smooth(0.35, 0.0, Math.abs(((u * 24) % 1) - 0.5));
+      const [d1] = dents(u, v);
+      const dent = smooth(0.12, 0.0, d1) * 0.2;
+      const ox = fbm(n2, u, v, 5, 5);
+      const h = ridge * 0.45 + fbm(n, u, v, 32, 3) * 0.1 - dent + rivet * 0.2 - lap * 0.1;
+      return [h, 0.42 + (ox - 0.5) * 0.3 + ridge * 0.05 - lap * 0.08, 0.8 + 0.2 * ridge];
+    };
+  },
+  // Rough cement render, trowel swirls, hairline cracks and patches where it was redone.
+  plaster(seed) {
+    const n = makeNoise(seed), n2 = makeNoise(seed + 2);
+    const cracks = makeCells(seed + 4, 9);
+    const patches = makeCells(seed + 6, 7);
+    return (u, v) => {
+      const [c1, c2] = cracks(u, v);
+      const crackMask = smooth(0.58, 0.68, fbm(n2, u, v, 3, 3));
+      const crack = (1 - smooth(0.0, 0.012, c2 - c1)) * crackMask;
+      const [p1] = patches(u, v);
+      const patch = smooth(0.2, 0.17, p1);
+      const swirl = fbm(n, u + fbm(n2, u, v, 6, 2) * 0.05, v, 12, 4);
+      const grit = fbm(n, u, v, 96, 2);
+      const h = 0.55 + swirl * 0.2 + grit * 0.15 + patch * 0.05 - crack * 0.4;
+      return [h, 0.43 + (swirl - 0.5) * 0.1 + grit * 0.06 + patch * 0.06 - crack * 0.2, 1 - crack * 0.6];
+    };
+  },
+  // Square floor tiles with grout lines, a slightly uneven glaze and chipped corners.
+  tile(seed) {
+    const n = makeNoise(seed);
+    const rnd = mulberry(seed + 9);
+    const k = 8;
+    const tones = Array.from({ length: k * k }, () => rnd());
+    return (u, v) => {
+      const iu = Math.floor(u * k), iv = Math.floor(v * k);
+      const fu = u * k - iu, fv = v * k - iv;
+      const grout = clamp(Math.max(smooth(0.04, 0.0, fu) + smooth(0.96, 1, fu), smooth(0.04, 0.0, fv) + smooth(0.96, 1, fv)));
+      const t = tones[iv * k + iu];
+      const glaze = fbm(n, u, v, 16, 3);
+      const chip = t > 0.85 ? smooth(0.14, 0.05, Math.hypot(fu, fv)) : 0;
+      const h = (1 - grout) * (0.7 + glaze * 0.05) + grout * 0.3 - chip * 0.3;
+      return [h, (1 - grout) * (0.44 + (t - 0.5) * 0.08 + glaze * 0.04) + grout * 0.34, 1 - grout * 0.5];
+    };
+  },
+  // Overlapping leaves for tree crowns and hedges: lit tops, dark gaps between them.
+  leaf(seed) {
+    const n = makeNoise(seed);
+    const leaves = makeCells(seed + 7, 90);
+    return (u, v) => {
+      const [d1, d2] = leaves(u, v);
+      const leaf = smooth(0.0, 0.25, d2 - d1);
+      const vein = smooth(0.02, 0.0, Math.abs(d2 - d1 - 0.12)) * 0.3;
+      const h = leaf * 0.7 + fbm(n, u, v, 32, 2) * 0.2 - vein * 0.2;
+      return [h, 0.32 + leaf * 0.2 + fbm(n, u, v, 6, 3) * 0.1 - vein * 0.05, 0.55 + 0.45 * leaf];
+    };
+  },
 };
 
 function makeTone(n, u, v) {

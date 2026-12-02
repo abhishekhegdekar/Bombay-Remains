@@ -56,6 +56,8 @@ interface Actor {
   mz: number;
   /** Seconds into a walk-in (NaN when not walking; -1 waiting off the set). */
   walk: number;
+  /** How far the head is turned toward whoever is talking (eased). */
+  look?: number;
 }
 
 const LIGHT: Record<TimeOfDay, { sky: string; hemiSky: string; hemiGround: string; hemi: number; sun: string; sunI: number; fog: [number, number] }> = {
@@ -92,6 +94,80 @@ const MARK: Record<string, [number, number]> = {
   crew1: [2.9, 3.6],
   dog: [2.0, 3.0],
 };
+
+/**
+ * The ground the group stands on, between them and the camera: no longer a bare sheet. Damp and
+ * trodden patches, tyre ruts from the road, weeds along the kerb, broken brick, and what people
+ * dropped as they ran: paper, bottles, a slipper, flattened cardboard, a carrier bag. All of it
+ * lies flat (under 15 cm), keeps off the actors' marks and is merged into the set's one mesh.
+ */
+function groundDetail(b: GeoBuilder, rng: Rng, ground: string, wet: boolean): void {
+  const col = new THREE.Color(ground);
+  const shade = (k: number): string => `#${col.clone().multiplyScalar(k).getHexString()}`;
+  // Clear of where people stand (and the dog) and of the road behind them.
+  const clear = (x: number, z: number): boolean => !(x > -1.6 && x < 4.6 && z > 0.3 && z < 4.2);
+  const spot = (z0: number, z1: number): [number, number] | null => {
+    for (let k = 0; k < 6; k++) {
+      const x = rng.range(-9, 12);
+      const z = rng.range(z0, z1);
+      if (clear(x, z)) return [x, z];
+    }
+    return null;
+  };
+  const pick = <T,>(a: readonly T[]): T => a[rng.int(0, a.length)]!;
+  const was = b.surface;
+  b.surface = Surf.Generic;
+  // Trodden and damp patches: soft darker shapes on the ground.
+  for (let i = 0; i < 14; i++) {
+    const p = spot(0.6, 11);
+    if (!p) continue;
+    b.ellipsoid(rng.range(0.6, 1.8), 0.004, rng.range(0.4, 1.2), p[0], -0.012, p[1], shade(rng.range(0.8, 0.92)), 10, 0, rng.range(0, Math.PI), 0);
+  }
+  // Puddles after the rain: dark and smooth.
+  if (wet || rng.chance(0.6)) {
+    for (let i = 0; i < 3; i++) {
+      const p = spot(4.5, 10);
+      if (!p) continue;
+      b.ellipsoid(rng.range(0.4, 0.9), 0.004, rng.range(0.25, 0.5), p[0], -0.006, p[1], '#2a3038', 12, 0, rng.range(0, Math.PI), 0);
+    }
+  }
+  // Tyre ruts curving off the road.
+  const rx = rng.range(-8, -3);
+  for (let k = 0; k < 10; k++) {
+    for (const off of [-0.8, 0.8]) b.box(0.22, 0.004, 0.75, rx + off + k * 0.12, -0.009, 0.6 + k * 0.7, shade(0.76), 0, 0.17, 0);
+  }
+  // Weeds along the kerb and in the corners: three crossed blades each.
+  for (let i = 0; i < 26; i++) {
+    const x = rng.range(-10, 12);
+    const z = i < 16 ? rng.range(0.35, 0.7) : rng.range(5, 11);
+    if (!clear(x, z)) continue;
+    const g = pick(['#5a6a2e', '#4a5a2a', '#6a7234', '#7a7a3a']);
+    const h = rng.range(0.12, 0.3);
+    for (let k = 0; k < 3; k++) b.box(0.025, h, 0.12, x, h / 2, z, g, rng.range(-0.25, 0.25), (k * Math.PI) / 3, 0);
+  }
+  // Broken brick and stones.
+  for (let i = 0; i < 10; i++) {
+    const p = spot(0.6, 10);
+    if (!p) continue;
+    b.box(rng.range(0.1, 0.22), 0.07, rng.range(0.08, 0.12), p[0], 0.03, p[1], pick(['#8a4a32', '#7a6a5a', '#9a5a3a']), 0, rng.range(0, 3), 0);
+  }
+  // What people dropped.
+  for (let i = 0; i < 12; i++) {
+    const p = spot(0.8, 10);
+    if (!p) continue;
+    const [x, z] = p;
+    const r = rng.range(0, Math.PI * 2);
+    switch (i % 6) {
+      case 0: b.ellipsoid(0.07, 0.05, 0.06, x, 0.03, z, '#e8e4da', 6); break; // crumpled paper
+      case 1: b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 8).rotateZ(Math.PI / 2), pick(['#9ac8e0', '#cfe6d8', '#e8f0f4']), x, 0.035, z, 0, r, 0); break; // a bottle
+      case 2: b.box(0.1, 0.02, 0.26, x, 0.01, z, pick(['#3a5a8a', '#c8281f', '#2a2a2e']), 0, r, 0); break; // a slipper
+      case 3: b.box(rng.range(0.4, 0.7), 0.01, rng.range(0.3, 0.5), x, 0.006, z, '#a88a5a', 0, r, 0); break; // flattened cardboard
+      case 4: b.ellipsoid(0.14, 0.05, 0.1, x, 0.03, z, pick(['#e8e4da', '#3a6a3a', '#5a5a9a']), 7, 0, r, 0); break; // a carrier bag
+      default: b.box(0.21, 0.004, 0.3, x, 0.004, z, '#d8d2c2', 0, r, 0); // a sheet of newspaper
+    }
+  }
+  b.surface = was;
+}
 
 /** People met in the camp, dressed for their jobs. */
 const NAMED: Record<string, Look> = {
@@ -484,6 +560,7 @@ export class StoryStage {
       if (Math.abs(x - 1.5) < 4 && z < 5) continue;
       b.blob(0.12 + (i % 3) * 0.08, x, 0.04, z, i % 2 ? '#7a7264' : '#5e584c', 0.5);
     }
+    groundDetail(b, new Rng(bg.length * 131 + (region?.length ?? 0) * 17 + 7), ground, back !== undefined);
     const fireBarrel = (x: number, z: number): void => {
       b.surface = Surf.Rock;
       b.cylinder(0.32, 0.9, x, 0.45, z, '#5a3a2a', 10);
@@ -1063,16 +1140,25 @@ export class StoryStage {
       const speaking = a.who === this.speaker;
       // Listeners' eyes go to whoever is talking; the speaker's wander as they think.
       const sp = speaking ? null : this.actor(this.speaker);
+      let turn = 0;
       if (sp) {
         let rel = Math.atan2(sp.x - a.x, sp.z - a.z) - f.root.rotation.y;
         while (rel > Math.PI) rel -= Math.PI * 2;
         while (rel < -Math.PI) rel += Math.PI * 2;
         f.gaze = Math.max(-1, Math.min(1, -Math.sin(rel) * 2.2));
+        // The head follows the eyes part of the way round.
+        turn = Math.max(-0.75, Math.min(0.75, rel)) * 0.6;
       } else {
         f.gaze = Number.NaN;
       }
+      a.look = (a.look ?? 0) + (turn - (a.look ?? 0)) * Math.min(1, dt * 3.5);
+      f.head.rotation.y += a.look;
       if (speaking && talking) {
-        f.talk = 0.15 + Math.abs(Math.sin(t * 15 + Math.sin(t * 6))) * 0.55;
+        // Syllables: the jaw opens and closes three or four times a second, wider on stressed ones,
+        // closing for a breath between phrases.
+        const syl = Math.max(0, Math.sin(t * 22 + Math.sin(t * 5.3) * 2.2));
+        const phrase = Math.sin(t * 1.7 + a.phase) > -0.75 ? 1 : 0.15;
+        f.talk = (0.08 + Math.pow(syl, 0.7) * (0.35 + 0.3 * Math.abs(Math.sin(t * 2.9)))) * phrase;
         // Hands move in phrases: bigger when it is tense, gentler when sad.
         const g = Math.min(1, this.lineT * 3) * (tense ? 1 : this.mood === 'sad' ? 0.45 : 0.75);
         if (!(this.radioUp && a.who === 'raj')) f.gesture(t, g, a.phase);
@@ -1081,12 +1167,14 @@ export class StoryStage {
         if (sp) f.listen(t, 1, a.phase);
       }
       f.foreR.rotation.z = 0;
+      if (a.who === 'raj') f.setGrip('R', 0);
       if (this.act && (a === this.actBy || (this.act === 'hug' && a === this.actWith))) this.doAct(a, this.act, t);
       // Raj holds the radio up by his face, leaning in to hear it.
       if (this.radioUp && a.who === 'raj') {
         const g = Math.min(1, this.lineT * 2.5);
         f.armR.rotation.x = -0.85 * g;
         f.armR.rotation.z = 0.3 * g;
+        f.setGrip('R', g);
         f.foreR.rotation.x = -1.75 * g;
         f.head.rotation.z = 0.12 * g;
       }

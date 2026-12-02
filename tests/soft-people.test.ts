@@ -15,9 +15,11 @@ describe('softer people', () => {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
   it('keeps every person within a phone-friendly triangle budget', () => {
+    // Full-detail people (hands with fingers, locks of hair, a modelled face) stay under 16k
+    // triangles; the infected, who come in crowds, under 11k.
     for (const look of [LOOKS.raj, LOOKS.tanvi, LOOKS.lara, zombieLook('walker', 3), zombieLook('brute', 1)]) {
       const f = new Figure(look, mat, mat);
-      expect(tris(f.root)).toBeLessThan(9000);
+      expect(tris(f.root)).toBeLessThan((look as { eyes?: string }).eyes ? 11000 : 16000);
       expect(tris(new Figure(look, mat, mat, true).root)).toBeLessThan(1500);
       f.dispose();
     }

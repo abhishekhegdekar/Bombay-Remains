@@ -87,13 +87,38 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     for (let z = 40; z > -140; z -= 12) b.cylinder(0.3, 0.7, X - 19.6, 0.35, z, '#2a2a2e', 8);
     // The ship: a long black hull, a red band at the waterline, containers stacked on deck.
     const sx = X - 30;
-    b.box(16, 9, 100, sx, 3, -60, '#2c3038');
+    // Weathered steel, lit from the quay: rust runs down from the deck and the hull plates show.
+    b.box(16, 9, 100, sx, 3, -60, '#3e4652');
     b.box(16.1, 1.6, 100.1, sx, -0.6, -60, '#7a2a22');
-    b.add(new THREE.CylinderGeometry(8, 8, 9, 3, 1).rotateY(Math.PI / 6), '#2c3038', sx, 3, -112);
+    b.add(new THREE.CylinderGeometry(8, 8, 9, 3, 1).rotateY(Math.PI / 6), '#3e4652', sx, 3, -112);
     b.box(16.2, 0.4, 100.2, sx, 7.6, -60, '#d8d4c8');
-    // Deck lamps along the side towards the quay, and the ship's name board left dark.
+    for (let z = -14; z > -108; z -= 6.5) {
+      b.box(0.06, 9, 0.12, sx + 8.02, 3, z, '#353c46');
+      if (rng.chance(0.6)) b.box(0.05, rng.range(1.5, 4), rng.range(0.2, 0.6), sx + 8.04, 7.6 - rng.range(1, 2.2), z + rng.range(1, 5), '#6a4a34');
+    }
+    // A row of portholes, a few lit, and deck lamps along the side towards the quay.
+    for (let z = -10; z > -108; z -= 3.2) {
+      if (rng.chance(0.35)) glow.box(0.08, 0.45, 0.45, sx + 8.05, 5.6, z, '#ffe2a8');
+      else b.box(0.08, 0.45, 0.45, sx + 8.03, 5.6, z, '#1c2028');
+    }
     for (let z = -12; z > -108; z -= 8) glow.box(0.3, 0.3, 0.3, sx + 8.2, 8.2, z, '#ffd9a0');
+    // The deck rail, catching the lamps.
+    glow.box(0.06, 0.06, 98, sx + 8.1, 8.6, -60, '#8a8478');
     lamp('#ffd9a0', 120, 40, sx + 9, 10, -30);
+    // Floodlit from the quay, so the hull reads against the night instead of as a black wall.
+    lamp('#cfd8e8', 160, 46, sx + 15, 7, -50);
+    // Mooring lines from the bollards up to the deck, and the gangway.
+    const rope = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): void => {
+      const a = new THREE.Vector3(ax, ay, az);
+      const d = new THREE.Vector3(bx, by, bz).sub(a);
+      const g = new THREE.CylinderGeometry(0.05, 0.05, d.length(), 5);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
+      b.add(g, '#c8b890', ax + d.x / 2, ay + d.y / 2, az + d.z / 2);
+    };
+    for (const z of [-16, -28, -88, -100]) rope(X - 19.6, 0.7, z, sx + 7.6, 7.4, z + (z > -60 ? 6 : -6));
+    b.box(1.2, 0.12, 9, sx + 11.5, 3.9, -46, '#7a7c80', 0.8, Math.PI / 2, 0);
+    // The dark water between hull and quay, with the lamps' reflections broken by the swell.
+    for (let i = 0; i < 26; i++) glow.box(rng.range(0.4, 1.6), 0.02, 0.12, sx + 9 + rng.range(0, 2.5), -1.28, -10 - i * 3.7 + rng.range(-1, 1), i % 3 ? '#4a4030' : '#7a6440');
     for (let r = 0; r < 12; r++) {
       for (let c = -2; c <= 2; c++) {
         const h = rng.int(1, 4);
@@ -108,9 +133,16 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     // Two gantry cranes over the quay, booms out over the ship.
     for (const cz of [-30, -70]) {
       for (const lx of [-16, -2]) for (const lz of [-5, 5]) b.box(1, 26, 1, X + lx, 13, cz + lz, '#d8a530');
+      // Cross-bracing between the legs, so they read as a steel frame and not four poles.
+      for (const lx of [-16, -2]) for (const y of [7, 17]) b.box(0.4, 13, 0.4, X + lx, y, cz, '#c8901e', 0.72, 0, 0);
+      for (const lz of [-5, 5]) b.box(0.5, 0.6, 14, X - 9, 12, cz + lz, '#c8901e', 0, Math.PI / 2, 0);
       b.box(16, 1.6, 12, X - 9, 26, cz, '#d8a530');
       b.box(2.2, 1.6, 40, X - 9, 27.4, cz, '#c8901e', 0, Math.PI / 2, 0);
+      // The trolley and the driver's cab under the boom, its window lit; the spreader on its cables.
       b.box(3, 2.4, 3, X - 26, 25.4, cz, '#3a3c42');
+      glow.box(0.1, 1, 2.2, X - 24.45, 25.4, cz, '#ffe2a8');
+      for (const dz of [-0.8, 0.8]) b.box(0.06, 8, 0.06, X - 26, 20.2, cz + dz, '#2a2a2e');
+      b.box(2.6, 0.5, 6.2, X - 26, 16, cz, '#e8c020');
       glow.box(0.5, 0.5, 0.5, X - 9, 28.6, cz, '#ff4a3a');
     }
     // Container stacks on the quay.
@@ -208,6 +240,26 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     glow.box(0.6, 2, 0.1, X - 2.6, 19.6, -28.05, '#ffffff');
     glow.box(2, 0.6, 0.1, X - 2.6, 19.6, -28.05, '#ffffff');
     for (let i = 0; i < 4; i++) glow.box(0.5, 1.4, 0.1, X - 0.6 + i * 0.9, 19.6, -28.05, '#ffffff');
+    // The overflow: wheelchairs and plastic chairs along the wall, a trolley with a covered shape,
+    // a rope holding the queue back, and a tarp put up for those still waiting.
+    for (let i = 0; i < 8; i++) {
+      const cx = X + 7 + i * 0.9;
+      b.box(0.5, 0.06, 0.5, cx, 0.45, -27, '#c8281f');
+      b.box(0.5, 0.5, 0.06, cx, 0.7, -27.25, '#c8281f');
+      for (const dx of [-0.2, 0.2]) b.box(0.04, 0.45, 0.04, cx + dx, 0.22, -26.85, '#a82018');
+    }
+    for (const [wx, wz] of [[X - 7.5, -25.5], [X - 8.6, -24.8]] as const) {
+      b.box(0.6, 0.06, 0.55, wx, 0.55, wz, '#2a2c30');
+      b.box(0.6, 0.6, 0.06, wx, 0.85, wz - 0.28, '#2a2c30');
+      for (const s of [-1, 1]) b.add(new THREE.TorusGeometry(0.3, 0.03, 5, 14).rotateY(Math.PI / 2), '#8a8c90', wx + s * 0.34, 0.3, wz);
+    }
+    b.box(0.7, 0.08, 2, X + 4, 0.85, -19.5, '#c8ccd0', 0, 0.3, 0);
+    for (const dz of [-0.8, 0.8]) b.box(0.05, 0.85, 0.05, X + 4 + dz * 0.3, 0.42, -19.5 + dz, '#8a8c90');
+    b.ellipsoid(0.32, 0.16, 0.9, X + 4, 1.02, -19.5, '#dfe6ea', 10, 0, 0.3, 0);
+    for (let i = 0; i < 6; i++) b.box(0.08, 0.9, 0.08, X - 6 + i * 2.4, 0.45, -16.5, '#c8c0a8');
+    b.box(12, 0.04, 0.04, X - 0, 0.82, -16.5, '#c8281f');
+    b.box(10, 0.1, 6, X + 14, 2.8, -20, '#2f6fb7', 0.08, 0, 0);
+    for (const [px, pz] of [[9, -17], [19, -17], [9, -23], [19, -23]] as const) b.box(0.1, 2.8, 0.1, X + px, 1.4, pz, '#5a5c60');
     // Ambulances queued, white with red stripes and light bars.
     for (let i = 0; i < 4; i++) {
       const ax = X - 14 + i * 5.5;
@@ -298,6 +350,15 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     b.box(16, 0.3, 12, X, 18, 10, '#4a4c50');
     b.box(16, 1, 0.3, X, 18.6, 4.2, '#5a5c60');
     b.surface = Surf.Generic;
+    // Our own rooftop in the foreground: water tanks on their stand, a dish, an aerial and a line
+    // of washing, black against the city.
+    for (const [tx, tz] of [[-3.6, 4.9], [-2.1, 5.6]] as const) {
+      b.cylinder(0.75, 1.7, X + tx, 19.75, tz, '#1a1c20', 14);
+      b.box(1.7, 0.6, 1.7, X + tx, 18.45, tz, '#24262a');
+    }
+    b.ellipsoid(0.55, 0.55, 0.1, X + 3.2, 19.9, 5, '#2a2c30', 12, -0.4, 0.5, 0);
+    b.box(0.06, 3.4, 0.06, X + 2.4, 20.3, 4.7, '#2a2c30');
+    for (const y of [21.2, 21.7]) b.box(1.4, 0.04, 0.04, X + 2.4, y, 4.7, '#2a2c30');
     b.box(800, 0.2, 800, X, -0.1, -200, '#14161a');
     const walls = ['#2e323c', '#363238', '#30363a', '#3a3630', '#2c303a'];
     const blocks = 9;
@@ -314,6 +375,8 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
         b.box(w, h, d, x, h / 2, z, walls[rng.int(0, walls.length)]!);
         // Lit windows on the face towards the camera; which block of the grid decides when they go.
         const g = glows[Math.min(blocks - 1, Math.floor(((gx + 220) / 440) * blocks))]!;
+        // Street lamps on the road in front of the block go out with it.
+        if (rng.chance(0.5)) g.box(0.5, 0.25, 0.5, x + rng.range(-3, 3), 6, z + d / 2 + 3.5, '#ffc27a');
         const floors = Math.floor(h / 3);
         for (let f = 0; f < floors; f++) {
           for (let k = -1; k <= 1; k++) {

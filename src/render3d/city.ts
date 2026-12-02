@@ -162,8 +162,8 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         const cz = -(z + width / 2);
         const face = side * (lotX + setback) - side * 0.02;
         const wall = kind === 'tower' ? pick(['#d9dfe6', '#c3ced8', '#e9e4da', '#9fb3c6']) : pick(style.walls);
-        // Plaster on Indian buildings, brick on old houses elsewhere.
-        b.surface = kind === 'tower' ? Surf.Concrete : india ? Surf.Generic : Surf.Brick;
+        // Cement render on Indian buildings, brick on old houses elsewhere.
+        b.surface = kind === 'tower' ? Surf.Concrete : india ? Surf.Plaster : Surf.Brick;
         b.box(depth, h, width - 0.3, cx, h / 2, cz, wall);
         b.surface = Surf.Generic;
         b.box(depth + 0.2, 0.35, width - 0.1, cx, h + 0.17, cz, style.roofTrim);

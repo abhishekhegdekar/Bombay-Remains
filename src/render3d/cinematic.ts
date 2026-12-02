@@ -226,6 +226,9 @@ export class Cinematic {
     return m;
   }
 
+  /** Where Dr Meera stands in the prologue, for her close-up. */
+  private readonly meeraAt = new THREE.Vector3();
+
   private buildPrologue(): void {
     this.len = PROLOGUE_LEN;
     this.captions = PROLOGUE_CAPTIONS;
@@ -252,6 +255,7 @@ export class Cinematic {
     const meera = new Figure({ ...(LOOKS.meera as Look), wear: 0.3 }, this.mat, this.glowMat);
     meera.setExpression('tense', true);
     meera.root.position.set(X2 - 2.2, 0.12, -21.5);
+    this.meeraAt.set(X2 - 2.2, 0.12, -21.5);
     meera.root.rotation.y = 0.35;
     meera.pose({ phase: 0, stride: 0, time: 0 });
     this.scene.add(meera.root);
@@ -277,13 +281,18 @@ export class Cinematic {
     if (this.hemi) this.hemi.intensity = (shot === 0 ? 1.5 : 0.9) + day * 1.2;
     if (this.moon) this.moon.intensity = 0.9 + day * 1.4;
     const X = SET_X[shot]!;
-    if (shot === 0) {
-      // Slow push along the quay towards the open container.
-      // Wide on the quay, the ship and its cranes behind, then down to the open container.
-      const k = Math.min(1, local / 9.5);
+    if (shot === 0 && local < 4.6) {
+      // Under the title: low on the quay, looking along the ship's lit flank and the cranes over it.
+      const k = ease(local / 4.6);
+      c.position.set(X - 15 + k * 0.6, 2.2 + k * 0.9, 30 - k * 10);
+      c.lookAt(X - 23, 8 + k * 1.5, -48);
+      p.door.rotation.y = -0.9 - Math.sin(t * 1.3) * 0.08;
+    } else if (shot === 0) {
+      // Cut round: from the far end of the quay, a push towards the open container.
+      const k = Math.min(1, (local - 4.6) / 4.9);
       const e = k * k * (3 - 2 * k);
-      c.position.set(X - 13 + e * 5, 8 - e * 5.4, -40 + e * 22);
-      c.lookAt(X - 8 + e * 2, 4 - e * 2.6, 0 - e * 7);
+      c.position.set(X - 12 + e * 4, 6 - e * 3.4, -38 + e * 20);
+      c.lookAt(X - 8 + e * 2, 3 - e * 1.6, 0 - e * 7);
       p.door.rotation.y = -0.9 - Math.sin(t * 1.3) * 0.08;
     } else if (shot === 1) {
       // The taxi comes down the empty street; the camera rides alongside, then lets it go.
@@ -291,10 +300,16 @@ export class Cinematic {
       const z = p.taxi.position.z;
       c.position.set(X - 2.6, 1.5, Math.min(z + 7, -20));
       c.lookAt(X + 2, 1, z);
-    } else if (shot === 2) {
+    } else if (shot === 2 && local < 4.5) {
       const k = Math.min(1, local / 9);
       c.position.set(X + 3 - k * 3, 3.5 - k * 1.2, 10 - k * 14);
       c.lookAt(X, 2.6, -24);
+    } else if (shot === 2) {
+      // Dr Meera in the doorway, close, as she says it; a slow push in on her face.
+      const k = ease((local - 4.5) / 4.5);
+      const m = this.meeraAt;
+      c.position.set(m.x + 1.1 - k * 0.3, 1.66, m.z + 2.6 - k * 0.7);
+      c.lookAt(m.x + 0.05, 1.55, m.z);
     } else if (shot === 3) {
       c.position.set(X + 1.2, 2.6, 6 - local * 0.6);
       c.lookAt(X - 0.5, 1.6, -40);
@@ -1083,6 +1098,9 @@ export class Cinematic {
     head.position.set(0, 1, -2.4);
     head.target.position.set(0, 0, -20);
     suv.add(head, head.target);
+    const dome = new THREE.PointLight('#ffe2b0', 2.2, 2.6, 1.6);
+    dome.position.set(0, 1.55, -0.1);
+    suv.add(dome);
     suv.position.set(1.8, 0, gates ? gz + 10 : 40);
     this.scene.add(suv);
     this.suv = suv;
@@ -1322,6 +1340,7 @@ export class Cinematic {
     mega.box(0.04, 0.05, 0.16, 0, -0.3, 0.12, '#2a2a2a');
     const megaMesh = new THREE.Mesh(mega.build(), this.mat);
     w.foreR.add(megaMesh);
+    w.setGrip('R', 1);
     // Someone stumbling in at the gate.
     const z = new Figure(zombieLook('walker', 5), this.mat, this.glowMat);
     this.scene.add(z.root);
@@ -1498,6 +1517,10 @@ export class Cinematic {
       suv.add(lens);
       this.lenses.push(lens);
     }
+    // The dome light in the cab, so the faces show through the windscreen.
+    const dome = new THREE.PointLight('#ffe2b0', 2.2, 2.6, 1.6);
+    dome.position.set(0, 1.55, -0.1);
+    suv.add(dome);
     suv.position.set(0, 0, 10);
     this.scene.add(suv);
     this.suv = suv;
@@ -1549,7 +1572,11 @@ export class Cinematic {
       this.boom.rotation.z = Math.max(-0.35, this.boom.rotation.z - 0.06);
     }
     this.sirens.forEach((p, i) => (p.intensity = i === 1 && Math.sin(t * 23) > 0.4 ? 1 : 6));
-    if (t < 3.2) {
+    if (t < 1.9) {
+      // Through the windscreen, close on the two of them in the front as the key turns.
+      c.position.set(0.15 + Math.sin(t * 0.8) * 0.04, 1.42, 10 - 3.3 + t * 0.12);
+      c.lookAt(0.05, 1.18, 10 - 0.2);
+    } else if (t < 3.2) {
       // Low, at the front bumper, looking up at the windscreen.
       c.position.set(1.6, 0.7, 4.6);
       c.lookAt(0, 1.3, 10);
@@ -1667,8 +1694,14 @@ export class Cinematic {
       const fx = suv.position.x + 3;
       const fz = suv.position.z + 9;
       const q = ease(Math.max(0, Math.min(1, (t - 7.5) / 8.5)));
-      c.position.set(lerp(fx, -10, q), lerp(3, 22, q), lerp(fz, gz + 40, q));
-      c.lookAt(lerp(suv.position.x, -4, q), lerp(1.2, 4, q), lerp(suv.position.z - 12, gz, q));
+      if (t > 3.6 && t < 6.6) {
+        // Their faces through the windscreen as the camp comes into sight ahead of them.
+        c.position.set(suv.position.x + 0.2, 1.45, suv.position.z - 3.4);
+        c.lookAt(suv.position.x + 0.05, 1.2, suv.position.z - 0.2);
+      } else {
+        c.position.set(lerp(fx, -10, q), lerp(3, 22, q), lerp(fz, gz + 40, q));
+        c.lookAt(lerp(suv.position.x, -4, q), lerp(1.2, 4, q), lerp(suv.position.z - 12, gz, q));
+      }
       if (this.torch) this.torch.visible = Math.floor(t * 3) % 3 !== 0;
       return;
     }
@@ -1701,7 +1734,12 @@ export class Cinematic {
     const drive = ease(Math.max(0, Math.min(1, (t - 9.5) / 4)));
     suv.position.z = lerp(gz + 10, gz - 11, drive);
     if (t > 14.5) for (const p of this.seated) p.visible = false;
-    if (t < 7) {
+    if (t > 2.2 && t < 5.6) {
+      // The floodlights wash over their faces through the windscreen; a slow push in.
+      const k = ease((t - 2.2) / 3.4);
+      c.position.set(suv.position.x + 0.25 - k * 0.1, 1.44, suv.position.z - 3.5 + k * 0.4);
+      c.lookAt(suv.position.x + 0.05, 1.2, suv.position.z - 0.2);
+    } else if (t < 7) {
       c.position.set(-6, 3, gz + 22);
       c.lookAt(0, 3, gz);
     } else {
