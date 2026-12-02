@@ -59,7 +59,7 @@ describe('Main characters', () => {
     expect(LOOKS.meera.extras).toEqual(expect.arrayContaining(['labcoat', 'stethoscope']));
     for (const look of [LOOKS.raj, LOOKS.tanvi, LOOKS.lara, LOOKS.kavita, LOOKS.meera]) {
       const f = new Figure({ ...look, rightArm: true }, mat);
-      expect(tris(f)).toBeLessThan(9000);
+      expect(tris(f)).toBeLessThan(16000);
     }
   });
 

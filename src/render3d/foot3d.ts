@@ -302,6 +302,7 @@ export class Foot3D {
       this.scene.add(this.beam);
     }
     this.rajFig.foreR.add(this.grip);
+    this.rajFig.setGrip('R', 1);
     this.scene.add(this.raj);
     this.sheru = new Dog(this.mat);
     this.scene.add(this.sheru.root);
@@ -1672,6 +1673,7 @@ export class Foot3D {
     this.rajFig = new Figure(armed(wornLook(LOOKS.raj, w)), this.mat, this.glowMat);
     this.raj.add(this.rajFig.root);
     this.rajFig.foreR.add(this.grip);
+    this.rajFig.setGrip('R', 1);
     const looks = [LOOKS.tanvi, LOOKS.lara];
     this.followers.forEach((f, i) => {
       this.scene.remove(f.fig.root);

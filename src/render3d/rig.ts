@@ -107,8 +107,8 @@ function headScaleAt(H: HeadShape, Y: number): [number, number] {
 }
 
 /** The head as one smooth mesh, built from the same shape `faceZ` reads. */
-function headGeometry(H: HeadShape): THREE.BufferGeometry {
-  const g = new THREE.SphereGeometry(1, 20, 16);
+function headGeometry(H: HeadShape, seg = 28): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.78));
   const p = g.getAttribute('position') as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const Y = p.getY(i);
@@ -225,8 +225,8 @@ export function mixHex(a: string, b: string, k: number): string {
 }
 
 /** Where the right shoulder sits in torso space, for weapon arms. */
-export const SHOULDER_Y = 0.56;
-export const SHOULDER_X = 0.33;
+export const SHOULDER_Y = 0.525;
+export const SHOULDER_X = 0.31;
 export const HIP_Y = 0.84;
 
 export interface PoseInput {
@@ -261,9 +261,113 @@ export function figureMaterial(mat: THREE.Material): THREE.Material {
     m = mat.clone();
     if ('flatShading' in m) (m as THREE.MeshLambertMaterial).flatShading = false;
     addSurfaces(m, -1, 0.75, true);
+    skinShading(m);
     FIG_MATS.set(mat, m);
   }
   return m;
+}
+
+/**
+ * A relaxed hand hanging at the side, palm to the thigh: a flat palm, four fingers in a row from
+ * front to back, curled a little towards the palm, and the thumb in front. `s` is the side (-1
+ * left), `k` the hand's length.
+ */
+/** Where the fingers bend at the knuckles, in forearm space. */
+function knuckleAt(s: number, k: number): THREE.Vector3 {
+  return new THREE.Vector3(-s * 0.004, -0.29 - 0.048 * k, 0.004);
+}
+
+function hand(b: GeoBuilder, s: number, thick: number, k: number, skin: string, claws: boolean, fingers: GeoBuilder = b): void {
+  const y0 = -0.29;
+  b.ellipsoid(0.023 * thick, 0.052 * k, 0.043 * thick, 0, y0 - 0.015, 0.004, skin, 10);
+  // Knuckles fold the fingers in from the palm's lower edge.
+  const knuckle = shadeHex(skin, 0.97);
+  const lens = [0.062, 0.07, 0.066, 0.052];
+  for (let i = 0; i < 4; i++) {
+    const z = (0.024 - i * 0.0155) * thick + 0.004;
+    const len = lens[i]! * k * 0.92;
+    const r = (i === 3 ? 0.0095 : 0.0108) * thick;
+    const top = y0 - 0.048 * k;
+    const curl = -s * (0.18 + i * 0.04);
+    // Rotated about its middle: shift it so the base stays at the knuckle.
+    const cx = Math.sin(curl) * len * 0.5;
+    fingers.limb(r, r * 0.82, len, -s * 0.004 - cx, top - Math.cos(curl) * len * 0.5, z, i % 2 ? skin : knuckle, 0.9, 6, 0, 0, curl);
+    if (claws) fingers.ellipsoid(r * 0.9, 0.012, r * 0.6, -s * 0.004 - cx * 2.1, top - Math.cos(curl) * len - 0.006, z, '#b8b0a0', 5);
+  }
+  // The thumb: from the heel of the palm, forward and down.
+  b.ellipsoid(0.016 * thick, 0.026, 0.02 * thick, -s * 0.012, y0 - 0.008, 0.032 * thick, knuckle, 8);
+  b.limb(0.011 * thick, 0.009 * thick, 0.05 * k, -s * 0.018, y0 - 0.04, 0.052 * thick, skin, 1, 6, -0.45, 0, -s * 0.2);
+}
+
+/** Which way hair is combed: the crown whorl, swept back to a bun or tail, or parted on the left. */
+type Comb = 'whorl' | 'back' | 'part';
+const COMB: Partial<Record<HairStyle, Comb>> = { short: 'whorl', messy: 'whorl', side: 'part', bun: 'back', ponytail: 'back', long: 'back', beret: 'back', police: 'whorl', cap: 'whorl', topi: 'whorl', headcloth: 'back' };
+
+/**
+ * Locks of hair laid over the crown, each a long thin lens lying on the scalp along the way the
+ * hair is combed, in a few shades of the hair colour lit brighter on top. They break up the smooth
+ * cap of the crown into strands. Stops at the hairline in front, above the ears and at the nape;
+ * a hat (`under`) leaves only the hair below its band.
+ */
+function hairLocks(b: GeoBuilder, comb: Comb, hair: string, R: THREE.Vector3, c: THREE.Vector3, messy: number, under: number, count = 44): void {
+  const n = new THREE.Vector3();
+  const p = new THREE.Vector3();
+  const flow = new THREE.Vector3();
+  const xa = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < count; i++) {
+    // An even spread over the crown (a golden-angle spiral), denser at the top.
+    const u = (i + 0.5) / count;
+    const th = Math.acos(1 - u * 1.45);
+    const ph = i * 2.39996 + 0.3;
+    const cp = Math.cos(ph);
+    const hairline = 1.08 - 0.3 * cp + 0.42 * Math.max(0, -cp);
+    if (th > hairline || th < under) continue;
+    n.set(Math.sin(th) * Math.sin(ph), Math.cos(th), Math.sin(th) * cp);
+    p.set(c.x + R.x * n.x, c.y + R.y * n.y, c.z + R.z * n.z);
+    n.set(n.x / R.x, n.y / R.y, n.z / R.z).normalize();
+    // The way this lock runs.
+    if (comb === 'back') flow.set(0, -0.2, -1);
+    else if (comb === 'part') flow.set(p.x > -0.04 ? 1 : -1, -0.5, p.z > 0.04 ? 0.2 : -0.6);
+    else flow.set(p.x - c.x, 0, p.z - (c.z - 0.06)).add(new THREE.Vector3(0, -0.4, 0));
+    const h = Math.sin(i * 12.9898) * 43758.5453;
+    const r = h - Math.floor(h);
+    flow.x += (r - 0.5) * (0.4 + messy);
+    flow.z += (Math.sin(i * 7.1) * 0.5) * (0.2 + messy);
+    flow.addScaledVector(n, -flow.dot(n)).normalize();
+    xa.crossVectors(n, flow).normalize();
+    const g = new THREE.SphereGeometry(1, 7, 4);
+    g.scale(0.017 + r * 0.008, comb === 'back' ? 0.005 : 0.007, (comb === 'back' ? 0.05 : 0.036) + r * 0.02 + messy * 0.02);
+    m.makeBasis(xa, n, flow);
+    g.applyMatrix4(m);
+    const shade = 0.82 + r * 0.3 + Math.max(0, n.y) * 0.22;
+    b.add(g, shadeHex(hair, shade), p.x + n.x * 0.003, p.y + n.y * 0.003, p.z + n.z * 0.003);
+  }
+}
+
+/**
+ * Light under the skin. Bare skin, lips and hair (the parts with no surface texture) take a warm
+ * glow where they turn away from the eye, as light scattered just under real skin does, so faces
+ * and hands look soft and alive instead of like painted plastic. Chained after the surface detail.
+ */
+function skinShading(mat: THREE.Material): void {
+  const prev = mat.onBeforeCompile.bind(mat);
+  const prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+      if (vSurf < -0.5) {
+        float sNdV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+        float sEdge = pow(1.0 - sNdV, 2.0);
+        vec3 sLit = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+        float sLum = dot(sLit, vec3(0.3, 0.55, 0.15));
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.55, 0.2, 0.1) * (0.08 + sEdge * 0.16) * sLum;
+      }`,
+    );
+  };
+  mat.customProgramCacheKey = () => `${prevKey()}|skin1`;
 }
 
 export class Figure {
@@ -280,7 +384,15 @@ export class Figure {
   readonly shinR = new THREE.Group();
   readonly foreL = new THREE.Group();
   readonly foreR = new THREE.Group();
+  /** Ankles (full-detail people): the shoe rolls from heel to toe as they walk. */
+  readonly footL = new THREE.Group();
+  readonly footR = new THREE.Group();
+  /** Knuckles (full-detail people): the four fingers curl together to grip. */
+  readonly fingersL = new THREE.Group();
+  readonly fingersR = new THREE.Group();
   private readonly meshes: THREE.Mesh[] = [];
+  /** Each person's own walk: how far the arms swing and how much the body bobs. */
+  private readonly gait = 0.85 + Math.random() * 0.3;
   /** Eyelids, shown for a blink. */
   private lids: THREE.Mesh | null = null;
   private readonly blinkAt = Math.random() * 4;
@@ -465,9 +577,23 @@ export class Figure {
     const fem = sexOf(L) === 'f' && !child;
     const masc = !fem && !child;
     this.sway = fem ? 1 : child ? 0.6 : 0.4;
+    // Adults' heads sit on a neck that shows above the collar, at close to life size; a child keeps
+    // a child's big head, low on the shoulders.
+    const headY = child ? 0.67 : fem ? 0.68 : 0.7;
+    const hs = (L.headScale ?? 1) * (child ? 1.08 : 0.95);
+    /** The neck's radius where it leaves the shoulders. */
+    const neckR = (fem ? 0.053 : masc ? 0.064 : 0.056) * hs;
     if (fem && !L.eyes && !low) ex.add('lashes');
-    const add = (parent: THREE.Object3D, b: GeoBuilder, m: THREE.Material = mat): void => {
-      const mesh = new THREE.Mesh(b.build(), m);
+    /** Adds a part to a joint. `at` is where that joint sits in the space the part was drawn in. */
+    const add = (parent: THREE.Object3D, b: GeoBuilder, m: THREE.Material = mat, at?: THREE.Vector3): void => {
+      const geo = b.build();
+      // Nothing drawn on this joint (a shin hidden under a sari, its shoe on the ankle).
+      if (!geo.getAttribute('position')) {
+        geo.dispose();
+        return;
+      }
+      if (at) geo.translate(-at.x, -at.y, -at.z);
+      const mesh = new THREE.Mesh(geo, m);
       mesh.castShadow = true;
       parent.add(mesh);
       this.meshes.push(mesh);
@@ -494,7 +620,8 @@ export class Figure {
       else b.limb(tr, 0.058, 0.83, 0, -0.39, 0, trouser, 1.03, 14, 0, 0, 0, 9);
       // Side seam and a pocket at the hip.
       if (!sari) {
-        b.box(0.008, 0.38, 0.03, s * (tr - 0.004), -0.22, 0, shadeHex(trouser, 0.8));
+        // Along the outside of the leg, following its taper.
+        if (!split) b.box(0.008, 0.38, 0.03, s * (tr - (tr - 0.058) * 0.28 - 0.002), -0.22, 0, shadeHex(trouser, 0.8), 0, 0, -s * Math.atan((tr - 0.058) / 0.83));
         b.box(0.05, 0.01, 0.06, s * 0.05 * bw, -0.05, tr * 0.8, shadeHex(trouser, 0.72));
       }
       if (wear > 0.2 && !sari) b.ellipsoid(0.055, 0.05, 0.02, 0, -0.38, 0.066, dusty(trouser, 0.35 + wear * 0.3), 8);
@@ -510,13 +637,39 @@ export class Figure {
       if (wear > 0.7 && s < 0 && !sari) sb.ellipsoid(0.04, 0.035, 0.015, 0.01, -0.02, 0.068, L.skin, 8);
       const bare = ex.has('oneShoe') && s < 0;
       const shoe = bare ? L.skin : wear > 0.4 ? dusty(L.shoes, wear * 0.45) : L.shoes;
+      // Full-detail people wear the shoe on an ankle joint of its own; the rest keep it on the shin.
+      const ankle = new THREE.Vector3(0, -0.375, 0.0);
+      const shin0 = sb;
+      const ft = low ? sb : new GeoBuilder();
+      {
+      const sb = ft;
       sb.surface = Surf.Generic;
-      sb.ellipsoid(0.074, 0.055, 0.15, 0, -0.37, 0.05, shoe, 12);
-      if (!bare) {
-        sb.ellipsoid(0.08, 0.016, 0.158, 0, -0.415, 0.05, shadeHex(L.shoes, 0.6), 12);
-        sb.ellipsoid(0.04, 0.008, 0.05, 0, -0.32, 0.1, shadeHex(shoe, 1.3), 8, 0.4);
+      if (low) {
+        sb.ellipsoid(0.074, 0.055, 0.15, 0, -0.37, 0.05, shoe, 12);
+        if (!bare) sb.ellipsoid(0.08, 0.016, 0.158, 0, -0.415, 0.05, shadeHex(L.shoes, 0.6), 12);
+      } else if (bare) {
+        // A bare foot: heel, the arch and the toes.
+        sb.ellipsoid(0.04, 0.035, 0.06, 0, -0.39, -0.005, shoe, 10);
+        sb.ellipsoid(0.042, 0.025, 0.09, s * 0.004, -0.4, 0.07, shoe, 10);
+        for (let t = 0; t < 4; t++) sb.ellipsoid(0.011, 0.01, 0.015, s * (0.02 - t * 0.013), -0.408, 0.15 - t * 0.006, shadeHex(shoe, 0.96), 6);
+      } else {
+        // A shoe the size of a foot: the heel and ankle, the instep, a rounded toe and a sole that
+        // shows as a darker rim, with laces on top.
+        const sole = shadeHex(L.shoes, 0.55);
+        sb.ellipsoid(0.05, 0.052, 0.068, 0, -0.37, 0.0, shoe, 12);
+        sb.ellipsoid(0.051, 0.04, 0.105, s * 0.004, -0.385, 0.07, shoe, 12);
+        sb.ellipsoid(0.047, 0.03, 0.055, s * 0.006, -0.395, 0.14, shadeHex(shoe, 1.06), 10);
+        sb.ellipsoid(0.054, 0.013, 0.15, s * 0.004, -0.418, 0.06, sole, 12);
+        sb.box(0.045, 0.01, 0.07, 0, -0.352, 0.07, shadeHex(shoe, 1.35), -0.4);
       }
-      add(shin, sb);
+      }
+      add(shin, shin0);
+      if (!low) {
+        const foot = s < 0 ? this.footL : this.footR;
+        foot.position.copy(ankle);
+        add(foot, ft, mat, ankle);
+        shin.add(foot);
+      }
       leg.add(shin);
       this.hips.add(leg);
     }
@@ -534,8 +687,8 @@ export class Figure {
       const hw = w / 2;
       const dep = fem ? 0.64 : 0.62;
       const shape: Array<[number, number]> = fem
-        ? [[0, -0.05], [0.85, -0.04], [1.0, 0.04], [0.97, 0.14], [0.84, 0.27], [0.88, 0.38], [0.94, 0.48], [0.96, 0.56], [0.9, 0.62], [0.72, 0.67], [0.45, 0.7], [0.2, 0.715], [0, 0.72]]
-        : [[0, -0.05], [0.8, -0.04], [0.94, 0.02], [0.95, 0.12], [0.93, 0.24], [0.97, 0.38], [1.04, 0.5], [masc ? 1.12 : 1.04, 0.56], [1.02, 0.62], [0.82, 0.675], [0.5, 0.705], [0.22, 0.72], [0, 0.725]];
+        ? [[0, -0.05], [0.85, -0.04], [1.0, 0.04], [0.97, 0.14], [0.84, 0.27], [0.88, 0.38], [0.94, 0.48], [0.96, 0.535], [0.88, 0.575], [0.66, 0.605], [0.42, 0.625], [0.22, 0.637], [0, 0.64]]
+        : [[0, -0.05], [0.8, -0.04], [0.94, 0.02], [0.95, 0.12], [0.91, 0.24], [0.97, 0.38], [1.04, 0.48], [masc ? 1.12 : 1.04, 0.535], [masc ? 1.06 : 1.0, 0.57], [0.84, 0.6], [0.58, 0.622], [0.32, 0.636], [0, 0.642]];
       const prof = shape.map(([r, y]): [number, number] => [r * hw, y]);
       const rAt = (y: number): number => {
         for (let i = 1; i < prof.length; i++) {
@@ -557,6 +710,38 @@ export class Figure {
         const bot = rAt(y - h / 2) + out;
         b.ring(top, rAt(y + h / 2) * dep + out, h, 0, y, 0, col, 16, bot / top - 1);
       };
+      /** Height of the top of the shoulder at x (where the slope from the neck reaches it). */
+      const shoulderY = (x: number): number => {
+        for (let i = prof.length - 1; i > 0; i--) if (prof[i]![0] >= Math.abs(x)) return prof[i]![1];
+        return prof[0]![1];
+      };
+      /**
+       * A shirt collar: a band standing round the base of the neck and its two points lying on the
+       * chest either side of the opening.
+       */
+      /** A thin patch lying on the chest (or the back), turned to follow its curve. */
+      const patch = (rx: number, ry: number, x: number, y: number, col: string, az = 0, back = false, lift = 0.0015): void => {
+        const r = Math.max(0.05, rAt(y));
+        const ay = Math.asin(Math.max(-0.9, Math.min(0.9, x / r))) * 0.8;
+        const z = front(x, y) + lift;
+        b.ellipsoid(rx, ry, 0.005, x, y, back ? -z : z, col, 7, 0, back ? -ay : ay, az);
+      };
+      const collar = (col: string, points = true): void => {
+        const r = neckR + 0.014;
+        b.ring(r, r * 0.95, 0.045, 0, 0.648, -0.012, col, 14, 0.45);
+        if (!points || low) return;
+        for (const cs of [-1, 1]) {
+          // A flat triangle of cloth, its point down and out over the chest.
+          const x = cs * 0.042;
+          const y = 0.598;
+          const tri = new THREE.CylinderGeometry(0.036, 0.036, 0.007, 3);
+          tri.rotateX(Math.PI / 2);
+          tri.rotateZ(cs * 0.35);
+          tri.scale(0.8, 1.2, 1);
+          tri.rotateX(-0.85);
+          b.add(tri, col, x, y, front(x, y) + 0.006);
+        }
+      };
       // A shirt under overalls or a sari's blouse shows above the line; the rest is the outer layer.
       const split = overalls ? 0.47 : L.topStyle === 'sari' ? 0.43 : L.topStyle === 'vest' ? 0.52 : 0;
       if (split) {
@@ -565,23 +750,22 @@ export class Figure {
         b.lathe([...prof.filter(([, y]) => y < split), cut], 0, 0, 0, top, dep, 18);
         b.lathe([cut, ...prof.filter(([, y]) => y > split)], 0, 0, 0, upperCol, dep, 18);
       } else b.lathe(prof, 0, 0, 0, top, dep, 18);
-      if (fem && L.topStyle !== 'habit' && L.topStyle !== 'sari') for (const cs of [-1, 1]) b.ellipsoid(0.062, 0.055, 0.04, cs * 0.07 * bw, 0.44, front(cs * 0.07 * bw, 0.44) - 0.022, shadeHex(top, 1.03), 10);
+      if (fem && L.topStyle !== 'habit' && L.topStyle !== 'sari') for (const cs of [-1, 1]) b.ellipsoid(0.072, 0.062, 0.04, cs * 0.075 * bw, 0.43, front(cs * 0.075 * bw, 0.43) - 0.028, top, 12);
       // Belt line.
       if (!sari && !ex.has('labcoat')) wrap(0.03, 0.05, overalls ? shadeHex(top, 0.7) : '#2a2420');
       switch (L.topStyle) {
         case 'checked':
           for (let i = -1; i <= 1; i++) wrap(0.18 + (i + 1) * 0.18, 0.03, trim, 0.004);
           for (const x of [-0.12, 0.1]) for (const zs of [-1, 1]) b.box(0.03, 0.56, 0.008, x * bw, 0.32, zs * (front(x * bw, 0.32) + 0.002), trim);
-          b.box(0.16, 0.06, 0.02, 0, 0.6, 0.155, shadeHex(top, 1.15));
-          // Collar points and a button line.
-          for (const cs of [-1, 1]) b.box(0.08, 0.05, 0.02, cs * 0.06, 0.6, 0.162, shadeHex(trim, 0.9), 0, 0, cs * 0.5);
-          for (const y of [0.18, 0.32, 0.46]) b.box(0.022, 0.022, 0.012, 0, y, 0.158, '#e8e4d8');
+          // Collar and a button line.
+          collar(shadeHex(trim, 0.9));
+          for (const y of [0.18, 0.32, 0.46]) b.ellipsoid(0.011, 0.011, 0.005, 0, y, front(0, y) + 0.004, '#e8e4d8', 6);
           break;
         case 'shirt':
         case 'office':
-          b.box(0.03, 0.6, 0.01, 0, 0.32, 0.152, shadeHex(top, 0.85));
-          b.box(0.18, 0.07, 0.03, 0, 0.6, 0.15, shadeHex(top, 1.1));
-          b.box(0.1, 0.1, 0.01, 0.13 * bw, 0.46, 0.152, shadeHex(top, 0.9));
+          b.box(0.03, 0.52, 0.01, 0, 0.3, 0.152, shadeHex(top, 0.85));
+          collar(shadeHex(top, 1.08));
+          b.box(0.1, 0.1, 0.01, 0.13 * bw, 0.44, front(0.13 * bw, 0.44) + 0.002, shadeHex(top, 0.9));
           break;
         case 'overalls':
           // Bib, straps and a chest pocket.
@@ -591,7 +775,7 @@ export class Figure {
           break;
         case 'habit':
           // A plain habit: high collar, a belt cord, the long skirt below (drawn with the sari's).
-          b.box(0.2, 0.07, 0.03, 0, 0.6, 0.15, shadeHex(top, 0.86));
+          collar(shadeHex(top, 0.86), false);
           wrap(0.04, 0.04, shadeHex(top, 0.7));
           break;
         case 'sari': {
@@ -602,11 +786,11 @@ export class Figure {
           const border = L.top2 ?? '#d8a530';
           // A ribbon laid on the chest's surface from the right hip to the left shoulder, with the
           // border as a narrow ribbon along its lower edge.
-          const path = (q: number): [number, number] => [(0.17 - q * 0.33) * bw, 0.04 + q * 0.64];
+          const path = (q: number): [number, number] => [(0.17 - q * 0.33) * bw, 0.04 + q * 0.53];
           b.add(drapeRibbon(path, front, 0.17, 0, 0.026), top, 0, 0, 0);
           b.add(drapeRibbon(path, front, 0.035, -0.07, 0.03), border, 0, 0, 0);
           for (let k = 0; k <= 6; k++) {
-            const y = 0.66 - k * 0.09;
+            const y = 0.57 - k * 0.08;
             const x = -0.14 * bw + k * 0.008;
             b.ellipsoid(0.085 * bw, 0.07, 0.02, x, y, -front(x, y) - 0.008, top, 8);
           }
@@ -616,15 +800,17 @@ export class Figure {
         case 'vest':
           break;
         case 'jacket':
-          b.box(0.04, 0.6, 0.01, 0, 0.32, front(0, 0.32) + 0.004, trim);
-          wrap(0.62, 0.06, trim);
+          b.box(0.04, 0.56, 0.01, 0, 0.3, front(0, 0.3) + 0.004, trim);
+          collar(trim, false);
           if (ex.has('stripe')) wrap(0.28, 0.07, '#e8ecf0');
           b.box(0.3, 0.36, 0.01, 0, 0.34, -front(0, 0.34) - 0.004, trim);
           break;
         case 'uniform':
-          b.box(0.03, 0.6, 0.01, 0, 0.32, 0.152, shadeHex(top, 0.8));
-          for (const x of [-0.12, 0.12]) b.box(0.11, 0.1, 0.012, x * bw, 0.44, 0.153, shadeHex(top, 0.85));
-          for (const s of [-1, 1]) b.box(0.13, 0.03, 0.2, s * 0.2 * bw, 0.64, 0, trim);
+          b.box(0.03, 0.52, 0.01, 0, 0.3, 0.152, shadeHex(top, 0.8));
+          collar(shadeHex(top, 0.9));
+          for (const x of [-0.12, 0.12]) b.box(0.11, 0.1, 0.012, x * bw, 0.44, front(x * bw, 0.44) + 0.002, shadeHex(top, 0.85));
+          // Shoulder straps, lying along the slope of the shoulder.
+          for (const s of [-1, 1]) b.box(0.13, 0.025, 0.09, s * 0.2 * bw, shoulderY(0.2 * bw) + 0.008, -0.01, trim, 0, 0, -s * 0.32);
           break;
         case 'kurta':
           // A long tunic over the trousers, with a neckline slit.
@@ -632,12 +818,13 @@ export class Figure {
           b.box(0.04, 0.2, 0.01, 0, 0.52, 0.152, trim);
           break;
         case 'school':
-          b.box(0.16, 0.06, 0.03, 0, 0.6, 0.15, '#f0f0f0');
-          b.box(0.03, 0.6, 0.01, 0, 0.32, 0.152, shadeHex(top, 0.85));
+          collar('#f0f0f0');
+          b.box(0.03, 0.52, 0.01, 0, 0.3, 0.152, shadeHex(top, 0.85));
           b.ring(rAt(0) + 0.012, rAt(0) * dep + 0.012, 0.22, 0, -0.07, 0, L.top2 ?? '#2a3a6a', 16, 0.1);
           break;
         default:
-          b.box(0.16, 0.05, 0.02, 0, 0.61, 0.15, shadeHex(top, 0.8));
+          // A round neckline.
+          b.ring(neckR + 0.012, (neckR + 0.012) * 0.95, 0.02, 0, 0.634, -0.012, shadeHex(top, 0.8), 14, 0.6);
       }
       if (sari && !ex.has('seated')) {
         // The long skirt hangs from the waist and hides the legs. Seated, it drapes over the lap
@@ -654,8 +841,8 @@ export class Figure {
         }
       }
       if (ex.has('tie')) {
-        b.box(0.06, 0.32, 0.02, 0, 0.42, 0.16, L.top2 ?? '#8a2a2a');
-        b.box(0.08, 0.06, 0.025, 0, 0.58, 0.16, L.top2 ?? '#8a2a2a');
+        b.box(0.06, 0.32, 0.02, 0, 0.4, front(0, 0.4) + 0.008, L.top2 ?? '#8a2a2a');
+        b.box(0.05, 0.05, 0.025, 0, 0.6, front(0, 0.6) + 0.01, L.top2 ?? '#8a2a2a', -0.6);
       }
       if (ex.has('badge')) b.box(0.07, 0.08, 0.02, -0.13 * bw, 0.46, 0.16, '#d8b040');
       if (ex.has('labcoat')) {
@@ -674,15 +861,15 @@ export class Figure {
         // Tubing over the neck, hanging down both sides of the chest to the chest piece.
         const tube = '#25292f';
         for (const s of [-1, 1]) {
-          b.box(0.022, 0.024, 0.2, s * 0.12, 0.667, 0, tube);
-          b.box(0.022, 0.26, 0.022, s * 0.1, 0.5, 0.168, tube, 0, 0, s * 0.18);
+          b.box(0.022, 0.024, 0.16, s * (neckR + 0.022), 0.63, -0.01, tube);
+          b.box(0.022, 0.24, 0.022, s * 0.09, 0.5, front(s * 0.09, 0.5) + 0.012, tube, -0.25, 0, s * 0.12);
         }
         b.box(0.022, 0.1, 0.022, 0.07, 0.33, 0.17, tube);
         b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 10), '#c0c8d0', 0.07, 0.27, 0.175, Math.PI / 2);
       }
       if (ex.has('pips')) {
         // Rank on the shoulder straps: a major's crest, and a name tape.
-        for (const s of [-1, 1]) b.box(0.06, 0.02, 0.06, s * 0.2 * bw, 0.665, 0.02, '#d8b040');
+        for (const s of [-1, 1]) b.box(0.06, 0.02, 0.06, s * 0.2 * bw, shoulderY(0.2 * bw) + 0.022, 0.0, '#d8b040', 0, 0, -s * 0.32);
         b.box(0.14, 0.035, 0.012, 0.12 * bw, 0.52, 0.157, '#2a2e22');
       }
       if (ex.has('holster')) {
@@ -712,10 +899,11 @@ export class Figure {
         for (const y of [0.22, 0.42]) wrap(y, 0.05, '#d8e04a');
       }
       if (ex.has('torn')) {
-        // Ripped hem and a hanging flap.
-        b.box(0.14, 0.12, 0.014, 0.12 * bw, 0.04, 0.16, shadeHex(top, 0.8), 0.25, 0, 0.2);
-        b.box(0.08, 0.14, 0.012, -0.15 * bw, 0.1, 0.153, shadeHex(L.skin, 0.9), 0, 0, -0.1);
-        b.ellipsoid(0.06, 0.045, 0.012, 0.18 * bw, 0.35, front(0.18 * bw, 0.35) - 0.004, shadeHex(top, 0.6), 8);
+        // A rip showing the skin through a frayed, darker edge, and a worn-through patch.
+        patch(0.042, 0.06, -0.14 * bw, 0.13, shadeHex(top, 0.6), -0.2);
+        patch(0.032, 0.048, -0.14 * bw, 0.13, shadeHex(L.skin, 0.85), -0.2, false, 0.003);
+        patch(0.05, 0.035, 0.16 * bw, 0.36, shadeHex(top, 0.72), 0.5);
+        if (!L.eyes) b.box(0.14, 0.1, 0.012, 0.12 * bw, 0.02, front(0.12 * bw, 0.02) + 0.01, shadeHex(top, 0.8), 0.25, 0, 0.2);
       }
       if (ex.has('satchel')) {
         // A thin leather strap lying on the chest and back, shoulder to the opposite hip.
@@ -736,7 +924,7 @@ export class Figure {
         b.box(0.03, 0.22, 0.03, 0.22 * bw, 0.0, 0.2, '#9aa2aa');
         b.box(0.1, 0.12, 0.08, -0.2 * bw, -0.02, 0.16, '#6b4a2f');
       }
-      if (ex.has('dupatta')) wrap(0.6, 0.1, L.top2 ?? '#e8c84a', 0.025);
+      if (ex.has('dupatta')) wrap(0.55, 0.1, L.top2 ?? '#e8c84a', 0.025);
       if (wear > 0.2) {
         // Dust streaks, then sweat under the collar and a ripped pocket.
         b.box(0.16, 0.12, 0.012, 0.1 * bw, 0.14, 0.158, dusty(top, 0.5));
@@ -747,6 +935,50 @@ export class Figure {
         b.box(0.1, 0.14, 0.012, -0.12 * bw, 0.36, 0.158, dusty(top, 0.55));
       }
       if (wear > 0.7) b.box(0.08, 0.12, 0.03, 0.15 * bw, 0.4, 0.165, shadeHex(top, 0.6), 0, 0, 0.4);
+      if (L.eyes) {
+        // Days of filth on the clothes. Grime soaks up from the hem; dried drool and dirt run down
+        // the front from the mouth; smears where hands wiped; the hem hangs in rags.
+        const filth = '#33291f';
+        if (!sari) {
+          wrap(0.075, 0.09, mixHex(top, filth, 0.5), 0.004);
+          wrap(0.15, 0.07, mixHex(top, filth, 0.28), 0.003);
+        }
+        if (!low) {
+          // Seeded by the look, so no two of the dead are stained alike.
+          const seed = (bw * 997 + (L.height ?? 1) * 131) % 1;
+          const rnd = (k: number): number => {
+            const v = Math.sin((seed + k) * 12.9898) * 43758.5453;
+            return v - Math.floor(v);
+          };
+          for (let k = 0; k < 3; k++) {
+            const x = (rnd(k) - 0.5) * 0.08;
+            patch(0.012 + rnd(k + 3) * 0.008, 0.06 + rnd(k + 6) * 0.07, x, 0.5 - k * 0.05 - rnd(k + 9) * 0.06, mixHex(top, filth, 0.7), (rnd(k + 12) - 0.5) * 0.3);
+          }
+          for (let k = 0; k < 4; k++) {
+            const x = (rnd(k + 20) - 0.5) * 0.3 * bw;
+            const y = 0.18 + rnd(k + 24) * 0.3;
+            const back = k === 3;
+            patch(0.03 + rnd(k + 28) * 0.025, 0.02 + rnd(k + 32) * 0.02, x, y, mixHex(top, filth, 0.45 + rnd(k + 36) * 0.25), (rnd(k + 40) - 0.5) * 2, back);
+            patch(0.02, 0.015, x + 0.02, y - 0.015, mixHex(top, filth, 0.6), rnd(k + 44) * 2, back);
+          }
+          if (!sari && ex.has('torn')) {
+            // Rags at the hem: jagged triangles of cloth hanging below it.
+            for (let k = 0; k < 6; k++) {
+              const x = (-0.17 + k * 0.068 + (rnd(k + 50) - 0.5) * 0.02) * bw;
+              if (Math.abs(x) > rAt(-0.04) * 0.92) continue;
+              const len = 0.04 + rnd(k + 56) * 0.05;
+              const tri = new THREE.CylinderGeometry(len * 0.6, len * 0.6, 0.006, 3);
+              tri.rotateX(Math.PI / 2);
+              tri.scale(0.7, 1.3, 1);
+              const r = rAt(-0.04);
+              const ay = Math.asin(Math.max(-0.9, Math.min(0.9, x / r))) * 0.8;
+              tri.rotateZ((rnd(k + 62) - 0.5) * 0.4);
+              tri.rotateY(ay);
+              b.add(tri, mixHex(top, filth, 0.35), x, -0.06 - len * 0.3, front(x, -0.04) + 0.004);
+            }
+          }
+        }
+      }
       add(this.torso, b);
       if (ex.has('torch') && glowMat) {
         const g = new GeoBuilder();
@@ -759,22 +991,7 @@ export class Figure {
     }
 
     if (L.eyes) {
-      // Grime and dark stains soaked into the clothes, front and back, and on the trousers.
-      const g = new GeoBuilder();
-      const w = 0.5 * bw;
-      // Soaked-in stains, soft-edged and lying on the curve of the chest and back.
-      // Each is a few overlapping smears in a dirty shade of the cloth, so it reads as a soaked,
-      // uneven stain rather than a painted spot.
-      const top = L.top;
-      const stain = mixHex(shadeHex(top, 0.55), '#3a2e22', 0.45);
-      const stain2 = mixHex(shadeHex(top, 0.7), '#4a3c2c', 0.4);
-      g.ellipsoid(0.08, 0.1, 0.02, -0.07 * bw, 0.38, 0.13, stain, 10, 0, 0, 0.5);
-      g.ellipsoid(0.05, 0.07, 0.022, -0.03 * bw, 0.3, 0.135, stain2, 8, 0, 0, -0.3);
-      g.ellipsoid(0.04, 0.05, 0.02, 0.12 * bw, 0.18, 0.125, stain, 8, 0, 0, 0.9);
-      g.ellipsoid(0.11, 0.07, 0.02, 0.04, 0.3, -0.13, stain2, 10, 0, 0, 0.3);
-      g.ellipsoid(0.06, 0.05, 0.022, -0.06, 0.24, -0.135, stain, 8, 0, 0, -0.6);
-      g.ellipsoid(w * 0.3, 0.025, 0.02, 0.05, 0.03, 0.13, stain, 10);
-      add(this.torso, g);
+      // Grime soaked into the trousers from the knee down.
       for (const leg of [this.legL, this.legR]) {
         const lg = new GeoBuilder();
         lg.ring(0.068, 0.07, 0.14, 0, -0.68, 0, mixHex(shadeHex(L.legs, 0.6), '#3a2e22', 0.5), 12);
@@ -803,8 +1020,8 @@ export class Figure {
       const sleeve = L.topStyle === 'vest' || L.topStyle === 'tshirt' ? null : sari ? L.top2 ?? L.top : L.top;
       const upper = sleeve ?? (L.topStyle === 'tshirt' ? L.top : L.skin);
       const thick = fem ? 0.86 : masc ? 1.08 : 1;
-      const ra = 0.068 * thick;
-      const rf = 0.054 * thick;
+      const ra = 0.064 * thick;
+      const rf = 0.052 * thick;
       // The whole arm, shoulder to wrist, is one piece in the colour of whatever covers the forearm;
       // the skin blend bends it at the elbow, so there is no seam there. A short sleeve goes over it.
       const covered = L.longSleeves && sleeve;
@@ -815,8 +1032,9 @@ export class Figure {
         fb.surface = b.surface;
         fb.limb(ra * 0.9, rf - 0.012, 0.34, 0, -0.14, 0, covered ? sleeve : L.skin, 1, 10);
         fb.surface = Surf.Fabric;
-      } else b.limb(covered ? ra : ra - 0.006, rf - 0.012, 0.66, 0, -0.3, 0, covered ? sleeve : L.skin, 1, 10, 0, 0, 0, 8);
+      } else b.limb(covered ? ra : ra - 0.006, rf - 0.014, 0.66, 0, -0.3, 0, covered ? sleeve : L.skin, 1, 10, 0, 0, 0, 8);
       b.surface = Surf.Fabric;
+
       if (L.topStyle === 'tshirt') b.limb(ra + 0.004, ra - 0.002, 0.22, 0, -0.09, 0, L.top, 1, 10);
       else if (!covered && upper !== L.skin) b.limb(ra, ra - 0.006, 0.35, 0, -0.13, 0, upper, 1, 10);
       if (L.longSleeves && sleeve) fb.ring(rf - 0.008, rf - 0.005, 0.04, 0, -0.24, 0, shadeHex(sleeve, 0.8), 10);
@@ -835,15 +1053,27 @@ export class Figure {
         b.ring(ra + 0.006, ra + 0.008, 0.07, 0, -0.14, 0, '#2a8ae0', 10);
         b.ring(ra + 0.008, ra + 0.01, 0.015, 0, -0.14, 0, '#cfeaff', 10);
       }
-      // Hand: a rounded palm and a thumb.
       fb.surface = L.eyes ? Surf.Rock : Surf.None;
-      fb.ellipsoid(0.044 * thick, 0.064 * (fem ? 0.92 : 1), 0.05 * thick, 0, -0.32, 0.008, L.skin, 10);
-      fb.ellipsoid(0.017, 0.034, 0.019, -s * 0.038, -0.3, 0.04, shadeHex(L.skin, 0.95), 8, 0, 0, s * 0.35);
+      if (low) {
+        // Hand: a rounded palm and a thumb.
+        fb.ellipsoid(0.044 * thick, 0.064 * (fem ? 0.92 : 1), 0.05 * thick, 0, -0.32, 0.008, L.skin, 10);
+        fb.ellipsoid(0.017, 0.034, 0.019, -s * 0.038, -0.3, 0.04, shadeHex(L.skin, 0.95), 8, 0, 0, s * 0.35);
+      } else {
+        const hk = fem ? 0.92 : child ? 0.8 : 1;
+        const fg = new GeoBuilder();
+        fg.surface = fb.surface;
+        hand(fb, s, thick, hk, L.skin, !!L.eyes, fg);
+        const fingers = s < 0 ? this.fingersL : this.fingersR;
+        const at = knuckleAt(s, hk);
+        fingers.position.copy(at);
+        add(fingers, fg, mat, at);
+        fa.add(fingers);
+      }
       if (L.eyes) {
         // The infected: bruised, rotting patches on the bare skin, and long grey nails.
-        fb.ellipsoid(0.03, 0.045, 0.008, 0, -0.1, rf - 0.012, shadeHex(L.skin, 0.66), 8);
-        fb.ellipsoid(0.02, 0.05, 0.006, s * (rf - 0.01), -0.19, 0.0, mixHex(L.skin, '#5a4a5e', 0.5), 8);
-        for (const f of [-0.025, 0, 0.025]) fb.box(0.016, 0.05, 0.016, f, -0.39, 0.05, '#b8b0a0');
+        fb.ellipsoid(0.024, 0.04, 0.006, 0, -0.12, rf - 0.016, shadeHex(L.skin, 0.8), 8);
+        fb.ellipsoid(0.016, 0.045, 0.005, s * (rf - 0.016), -0.19, 0.0, mixHex(L.skin, '#5a4a5e', 0.35), 8);
+        if (low) for (const f of [-0.025, 0, 0.025]) fb.box(0.016, 0.05, 0.016, f, -0.39, 0.05, '#b8b0a0');
       }
       add(arm, b);
       add(fa, fb);
@@ -852,9 +1082,18 @@ export class Figure {
     }
 
     // Head: pivot at the neck.
-    this.head.position.set(0, 0.66, 0);
-    // A touch larger than life, so faces read at the distance the camera keeps.
-    this.head.scale.setScalar((L.headScale ?? 1) * 1.08);
+    this.head.position.set(0, headY, 0);
+    this.head.scale.setScalar(hs);
+    {
+      // The neck stays with the shoulders while the head turns and nods on top of it: a little
+      // wider at its base, set back under the skull, with the throat in front.
+      const nb = new GeoBuilder();
+      nb.surface = L.eyes ? Surf.Rock : Surf.None;
+      const len = (child ? 0.2 : 0.25) * hs;
+      nb.limb(neckR, neckR * 1.25, len, 0, headY - len / 2 + 0.06 * hs, -0.016 * hs, shadeHex(L.skin, 0.93), 0.92, 12);
+      if (masc && !low) nb.ellipsoid(0.014, 0.02, 0.012, 0, headY - 0.04, neckR * 0.92 - 0.026, shadeHex(L.skin, 0.96), 8);
+      add(this.torso, nb);
+    }
     {
       const b = new GeoBuilder();
       // The infected's skin is cracked and blotched; everyone else's is smooth (a ground texture
@@ -869,18 +1108,32 @@ export class Figure {
       const sx = 0;
       const sy = 0.19;
       const sz = 0;
-      const neck = fem ? 0.05 : masc ? 0.068 : 0.058;
-      b.limb(neck, neck * 1.08, 0.16, 0, 0.0, -0.01, shadeHex(skin, 0.92), 1, 10);
       if (low) b.ellipsoid(H.rx, H.ry, H.rz, 0, H.cy, 0, skin);
-      else b.add(headGeometry(H), skin, 0, 0, 0);
+      else b.add(headGeometry(H, L.eyes ? 22 : 28), skin, 0, 0, 0);
       for (const s of [-1, 1]) {
         // Ears sit flush against the side of the head.
         b.ellipsoid(0.02, 0.04, 0.03, s * (srx - 0.004), 0.185, -0.012, shadeHex(skin, 0.95), 8, 0, s * 0.3, 0);
         if (!low) b.ellipsoid(0.008, 0.024, 0.016, s * (srx + 0.01), 0.185, -0.006, shadeHex(skin, 0.78), 6);
       }
-      // The nose: a soft bridge and a rounded tip.
-      b.ellipsoid(0.013, 0.034, 0.014, 0, 0.152, fz(0, 0.152) - 0.004, shadeHex(skin, 0.98), 8);
-      b.ellipsoid(0.02, 0.015, 0.016, 0, 0.124, fz(0, 0.124) + 0.002, shadeHex(skin, 0.97), 8);
+      if (low) {
+        // The nose: a soft bridge and a rounded tip.
+        b.ellipsoid(0.013, 0.034, 0.014, 0, 0.152, fz(0, 0.152) - 0.004, shadeHex(skin, 0.98), 8);
+        b.ellipsoid(0.02, 0.015, 0.016, 0, 0.124, fz(0, 0.124) + 0.002, shadeHex(skin, 0.97), 8);
+      } else {
+        // A brow ridge over the eyes, stronger on a man.
+        const ridge = masc ? 1 : fem ? 0.55 : 0.4;
+        for (const s of [-1, 1]) {
+          const bx = s * 0.052;
+          b.ellipsoid(0.042, 0.013 + 0.004 * ridge, 0.016, bx, 0.238, fz(bx, 0.238) - 0.012 + 0.004 * ridge, skin, 10, 0, 0, -s * 0.12);
+          // The wings of the nose either side of the tip.
+          b.ellipsoid(0.009, 0.009, 0.008, s * 0.015, 0.121, fz(s * 0.015, 0.121) - 0.003, shadeHex(skin, 0.96), 8);
+        }
+        // The nose: a narrow bridge from between the eyes, widening to a rounded tip.
+        b.ellipsoid(0.015, 0.036, 0.012, 0, 0.16, fz(0, 0.16) - 0.005, shadeHex(skin, 1.01), 10, 0.2);
+        b.ellipsoid(0.015, 0.014, 0.015, 0, 0.128, fz(0, 0.128) + 0.002, shadeHex(skin, 0.99), 10);
+        // The groove from nose to lip.
+        b.ellipsoid(0.006, 0.01, 0.004, 0, 0.1, fz(0, 0.1) + 0.0005, shadeHex(skin, 0.92), 6);
+      }
       if (!L.eyes) {
         for (const s of [-1, 1]) {
           const eyeX = s * EYE_X;
@@ -1048,6 +1301,12 @@ export class Figure {
         default:
           break;
       }
+      const comb = COMB[L.hairStyle];
+      if (comb && !low) {
+        // Hats cover the crown: only the hair below the band shows.
+        const under = { cap: 0.95, police: 1.0, topi: 0.8, beret: 0.85, headcloth: 1.05 }[L.hairStyle as string] ?? 0;
+        hairLocks(b, comb, hair, new THREE.Vector3(srx + 0.012, sry + 0.01, srz + 0.012), new THREE.Vector3(sx, sy + 0.006, sz - 0.004), L.hairStyle === 'messy' ? 0.8 : wear * 0.4, under, L.eyes ? 20 : 44);
+      }
       add(this.head, b);
       if (!L.eyes) {
         const lb = new GeoBuilder();
@@ -1105,7 +1364,7 @@ export class Figure {
     this.torso.rotation.z = -this.hips.rotation.z * 0.7;
     this.torso.scale.y = 1 + breathe;
     // Each arm swings against the leg on its own side (left arm forward as the left leg goes back).
-    const armSwing = sw * 0.6 * (1 - reach);
+    const armSwing = sw * 0.6 * this.gait * (1 - reach);
     const reachX = -reach * 1.45;
     const hang = Math.sin(it * 0.9) * 0.025 * idle;
     this.armL.rotation.set(reachX - armSwing + Math.sin(p.time * 1.7) * 0.03 * reach + hang, 0, 0.06 + (p.slump ?? 0) * 0.1 + p.stride * 0.04);
@@ -1117,12 +1376,27 @@ export class Figure {
     const c = Math.cos(p.phase);
     this.shinL.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, -c)) * (1 - limp * 0.7) + Math.max(0, -shift) * 0.12;
     this.shinR.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, c)) + Math.max(0, shift) * 0.12;
+    // Feet roll from heel to toe: the heel strikes with the toes up, the sole lies flat through the
+    // step and the heel lifts as the foot pushes off. Standing, they stay flat on the ground.
+    // (Only full-detail people have ankles; for the rest these joints carry nothing.)
+    const sn = Math.sin(p.phase);
+    const roll = (q: number, back: number): number =>
+      back > 0 ? (q > 0 ? 0.5 * Math.max(0, (q - 0.3) / 0.7) ** 2 : -0.25 * Math.max(0, (-q - 0.6) / 0.4) ** 2) : q > 0 ? 0.5 * q : 0.25 * q;
+    const rk = p.stride * (this.longSkirt ? 0.5 : 1);
+    this.footL.rotation.x = roll(sn, c) * rk * (1 - limp * 0.7) - (this.legL.rotation.x + this.shinL.rotation.x);
+    this.footR.rotation.x = roll(-sn, -c) * rk - (this.legR.rotation.x + this.shinR.rotation.x);
     const bend = (arm: THREE.Group): number => -(0.14 + p.stride * 0.22 + Math.max(0, -arm.rotation.x) * 0.45) * (1 - reach * 0.8);
     this.foreL.rotation.x = bend(this.armL);
     this.foreR.rotation.x = bend(this.armR);
     // Blink every few seconds.
     if (this.lids) this.lids.visible = (p.time + this.blinkAt) % 3.7 < 0.12;
     this.stepFace(p.time);
+  }
+
+  /** Curls the fingers of one hand or both round something held: 0 relaxed, 1 a closed grip. */
+  setGrip(side: 'L' | 'R' | 'both', k: number): void {
+    if (side !== 'R') this.fingersL.rotation.z = 1.35 * k;
+    if (side !== 'L') this.fingersR.rotation.z = -1.35 * k;
   }
 
   /**
@@ -1197,13 +1471,15 @@ export class Figure {
     this.legR.rotation.set(0.7 * mid + (0.05 + r(11) * 0.25) * ease, 0, -0.2 * ease);
     this.shinL.rotation.x = 0.9 * mid + 0.35 * ease * Math.abs(r(12));
     this.shinR.rotation.x = 1.1 * mid + 0.5 * ease * Math.abs(r(16));
+    this.footL.rotation.x = 0.5 * ease;
+    this.footR.rotation.x = 0.3 * ease;
     if (this.lids) this.lids.visible = f >= 1;
   }
 
   /** Puts every joint back to its rest pose (after a ragdoll took them over). */
   resetJoints(): void {
     this.hips.position.set(0, 0, 0);
-    for (const g of [this.hips, this.torso, this.head, this.armL, this.armR, this.legL, this.legR, this.shinL, this.shinR, this.foreL, this.foreR]) {
+    for (const g of [this.hips, this.torso, this.head, this.armL, this.armR, this.legL, this.legR, this.shinL, this.shinR, this.foreL, this.foreR, this.footL, this.footR]) {
       g.quaternion.identity();
     }
     this.torso.scale.y = 1;
@@ -1547,6 +1823,16 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
   f.head.rotation.x += 0.28 + Math.sin(time * 1.7 + phase * 0.3) * 0.08;
   f.head.rotation.z += Math.sin(time * 1.1 + phase) * 0.12;
   if (s.stagger > 0) f.torso.rotation.x -= 0.4 * Math.min(1, s.stagger / 0.2);
+  // The dead never walk smoothly. Every few steps the body lurches forward and catches itself; one
+  // shoulder hangs lower than the other, and a walker lets one arm drop instead of reaching.
+  const seed = ((f.look.build ?? 1) * 7.31 + (f.look.height ?? 1) * 3.7) % 1;
+  if (kind !== 'crawler') {
+    const lurch = Math.pow(Math.max(0, Math.sin(time * 1.3 + seed * 6.28)), 10) * (0.4 + 0.6 * move);
+    f.torso.rotation.x += 0.2 * lurch;
+    f.head.rotation.x += 0.22 * lurch;
+    f.torso.rotation.z += (seed - 0.5) * 0.2;
+    if (kind === 'walker' && s.lunge <= 0) (seed > 0.5 ? f.armL : f.armR).rotation.x += 0.55;
+  }
   if (kind === 'brute') {
     // Arms swing wide and heavy instead of reaching.
     f.armL.rotation.z = 0.35 + Math.sin(phase) * 0.15;

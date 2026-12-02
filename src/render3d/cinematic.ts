@@ -1322,6 +1322,7 @@ export class Cinematic {
     mega.box(0.04, 0.05, 0.16, 0, -0.3, 0.12, '#2a2a2a');
     const megaMesh = new THREE.Mesh(mega.build(), this.mat);
     w.foreR.add(megaMesh);
+    w.setGrip('R', 1);
     // Someone stumbling in at the gate.
     const z = new Figure(zombieLook('walker', 5), this.mat, this.glowMat);
     this.scene.add(z.root);

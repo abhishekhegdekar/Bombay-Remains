@@ -56,6 +56,8 @@ interface Actor {
   mz: number;
   /** Seconds into a walk-in (NaN when not walking; -1 waiting off the set). */
   walk: number;
+  /** How far the head is turned toward whoever is talking (eased). */
+  look?: number;
 }
 
 const LIGHT: Record<TimeOfDay, { sky: string; hemiSky: string; hemiGround: string; hemi: number; sun: string; sunI: number; fog: [number, number] }> = {
@@ -1063,16 +1065,25 @@ export class StoryStage {
       const speaking = a.who === this.speaker;
       // Listeners' eyes go to whoever is talking; the speaker's wander as they think.
       const sp = speaking ? null : this.actor(this.speaker);
+      let turn = 0;
       if (sp) {
         let rel = Math.atan2(sp.x - a.x, sp.z - a.z) - f.root.rotation.y;
         while (rel > Math.PI) rel -= Math.PI * 2;
         while (rel < -Math.PI) rel += Math.PI * 2;
         f.gaze = Math.max(-1, Math.min(1, -Math.sin(rel) * 2.2));
+        // The head follows the eyes part of the way round.
+        turn = Math.max(-0.75, Math.min(0.75, rel)) * 0.6;
       } else {
         f.gaze = Number.NaN;
       }
+      a.look = (a.look ?? 0) + (turn - (a.look ?? 0)) * Math.min(1, dt * 3.5);
+      f.head.rotation.y += a.look;
       if (speaking && talking) {
-        f.talk = 0.15 + Math.abs(Math.sin(t * 15 + Math.sin(t * 6))) * 0.55;
+        // Syllables: the jaw opens and closes three or four times a second, wider on stressed ones,
+        // closing for a breath between phrases.
+        const syl = Math.max(0, Math.sin(t * 22 + Math.sin(t * 5.3) * 2.2));
+        const phrase = Math.sin(t * 1.7 + a.phase) > -0.75 ? 1 : 0.15;
+        f.talk = (0.08 + Math.pow(syl, 0.7) * (0.35 + 0.3 * Math.abs(Math.sin(t * 2.9)))) * phrase;
         // Hands move in phrases: bigger when it is tense, gentler when sad.
         const g = Math.min(1, this.lineT * 3) * (tense ? 1 : this.mood === 'sad' ? 0.45 : 0.75);
         if (!(this.radioUp && a.who === 'raj')) f.gesture(t, g, a.phase);
@@ -1081,12 +1092,14 @@ export class StoryStage {
         if (sp) f.listen(t, 1, a.phase);
       }
       f.foreR.rotation.z = 0;
+      if (a.who === 'raj') f.setGrip('R', 0);
       if (this.act && (a === this.actBy || (this.act === 'hug' && a === this.actWith))) this.doAct(a, this.act, t);
       // Raj holds the radio up by his face, leaning in to hear it.
       if (this.radioUp && a.who === 'raj') {
         const g = Math.min(1, this.lineT * 2.5);
         f.armR.rotation.x = -0.85 * g;
         f.armR.rotation.z = 0.3 * g;
+        f.setGrip('R', g);
         f.foreR.rotation.x = -1.75 * g;
         f.head.rotation.z = 0.12 * g;
       }
