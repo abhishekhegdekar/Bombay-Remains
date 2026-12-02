@@ -1734,7 +1734,12 @@ export class Cinematic {
     const drive = ease(Math.max(0, Math.min(1, (t - 9.5) / 4)));
     suv.position.z = lerp(gz + 10, gz - 11, drive);
     if (t > 14.5) for (const p of this.seated) p.visible = false;
-    if (t < 7) {
+    if (t > 2.2 && t < 5.6) {
+      // The floodlights wash over their faces through the windscreen; a slow push in.
+      const k = ease((t - 2.2) / 3.4);
+      c.position.set(suv.position.x + 0.25 - k * 0.1, 1.44, suv.position.z - 3.5 + k * 0.4);
+      c.lookAt(suv.position.x + 0.05, 1.2, suv.position.z - 0.2);
+    } else if (t < 7) {
       c.position.set(-6, 3, gz + 22);
       c.lookAt(0, 3, gz);
     } else {
