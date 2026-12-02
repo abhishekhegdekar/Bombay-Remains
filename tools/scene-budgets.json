@@ -1,7 +1,7 @@
 {
   "low": {
     "menu": {
-      "calls": 55,
+      "calls": 68,
       "tris": 148139,
       "textures": 13,
       "geometries": 44
@@ -26,7 +26,7 @@
     },
     "foot-flat": {
       "calls": 20,
-      "tris": 16678,
+      "tris": 20986,
       "textures": 13,
       "geometries": 46
     },
@@ -38,7 +38,7 @@
     },
     "foot-stairwell": {
       "calls": 25,
-      "tris": 48613,
+      "tris": 74445,
       "textures": 19,
       "geometries": 53
     },
@@ -74,7 +74,7 @@
     },
     "foot-roadblock": {
       "calls": 30,
-      "tris": 113839,
+      "tris": 133687,
       "textures": 14,
       "geometries": 55
     },
@@ -140,7 +140,7 @@
     },
     "foot-gates": {
       "calls": 37,
-      "tris": 102191,
+      "tris": 128652,
       "textures": 15,
       "geometries": 65
     },
@@ -176,7 +176,7 @@
     },
     "drive-coast-night": {
       "calls": 91,
-      "tris": 117267,
+      "tris": 135543,
       "textures": 13,
       "geometries": 64
     },
@@ -205,7 +205,7 @@
       "geometries": 32
     },
     "set-jetty": {
-      "calls": 44,
+      "calls": 56,
       "tris": 78269,
       "textures": 10,
       "geometries": 29
@@ -223,7 +223,7 @@
       "geometries": 55
     },
     "foot-falls": {
-      "calls": 23,
+      "calls": 29,
       "tris": 54974,
       "textures": 13,
       "geometries": 46
@@ -262,13 +262,13 @@
     },
     "set-night": {
       "calls": 27,
-      "tris": 114906,
+      "tris": 155710,
       "textures": 20,
       "geometries": 60
     },
     "foot-flat": {
       "calls": 28,
-      "tris": 31306,
+      "tris": 39922,
       "textures": 18,
       "geometries": 48
     },
@@ -280,19 +280,19 @@
     },
     "foot-stairwell": {
       "calls": 33,
-      "tris": 101072,
+      "tris": 148613,
       "textures": 25,
       "geometries": 55
     },
     "foot-apartment": {
       "calls": 53,
-      "tris": 203261,
+      "tris": 251937,
       "textures": 25,
       "geometries": 64
     },
     "set-garage": {
       "calls": 25,
-      "tris": 77336,
+      "tris": 111077,
       "textures": 20,
       "geometries": 61
     },
@@ -304,13 +304,13 @@
     },
     "set-toll": {
       "calls": 48,
-      "tris": 122441,
+      "tris": 167523,
       "textures": 20,
       "geometries": 73
     },
     "set-road": {
       "calls": 46,
-      "tris": 128246,
+      "tris": 166863,
       "textures": 20,
       "geometries": 72
     },
@@ -321,20 +321,20 @@
       "geometries": 79
     },
     "drive-highway-dawn": {
-      "calls": 72,
+      "calls": 87,
       "tris": 191000,
       "textures": 13,
       "geometries": 49
     },
     "foot-pump": {
       "calls": 84,
-      "tris": 221150,
+      "tris": 306328,
       "textures": 26,
       "geometries": 82
     },
     "set-radio": {
       "calls": 37,
-      "tris": 109004,
+      "tris": 136160,
       "textures": 18,
       "geometries": 71
     },
@@ -346,25 +346,25 @@
     },
     "set-ghat": {
       "calls": 45,
-      "tris": 84422,
+      "tris": 126937,
       "textures": 20,
       "geometries": 72
     },
     "drive-highway-day": {
       "calls": 92,
-      "tris": 163731,
+      "tris": 193430,
       "textures": 13,
       "geometries": 51
     },
     "foot-mall": {
-      "calls": 75,
-      "tris": 226373,
+      "calls": 92,
+      "tris": 297837,
       "textures": 27,
       "geometries": 82
     },
     "drive-highway-dusk": {
       "calls": 72,
-      "tris": 183083,
+      "tris": 214682,
       "textures": 14,
       "geometries": 52
     },
@@ -376,19 +376,19 @@
     },
     "set-camp": {
       "calls": 69,
-      "tris": 154436,
+      "tris": 242287,
       "textures": 29,
       "geometries": 92
     },
     "foot-gates": {
       "calls": 87,
-      "tris": 218567,
+      "tris": 283590,
       "textures": 30,
       "geometries": 90
     },
     "camp-hub": {
       "calls": 68,
-      "tris": 154436,
+      "tris": 241487,
       "textures": 29,
       "geometries": 91
     },
@@ -406,79 +406,79 @@
     },
     "drive-coast-day": {
       "calls": 91,
-      "tris": 179856,
+      "tris": 212833,
       "textures": 13,
       "geometries": 53
     },
     "drive-coast-dusk": {
       "calls": 97,
-      "tris": 187639,
+      "tris": 219701,
       "textures": 14,
       "geometries": 56
     },
     "drive-coast-night": {
       "calls": 109,
-      "tris": 187634,
+      "tris": 219715,
       "textures": 16,
       "geometries": 65
     },
     "set-godown": {
       "calls": 53,
-      "tris": 121891,
+      "tris": 174368,
       "textures": 23,
       "geometries": 75
     },
     "set-clinic": {
       "calls": 53,
-      "tris": 112921,
+      "tris": 163898,
       "textures": 23,
       "geometries": 74
     },
     "set-flyover": {
       "calls": 53,
-      "tris": 112843,
+      "tris": 164961,
       "textures": 23,
       "geometries": 76
     },
     "set-bridge": {
       "calls": 52,
-      "tris": 123927,
+      "tris": 176300,
       "textures": 23,
       "geometries": 76
     },
     "set-jetty": {
       "calls": 55,
-      "tris": 113586,
+      "tris": 165136,
       "textures": 23,
       "geometries": 75
     },
     "set-church": {
       "calls": 67,
-      "tris": 161525,
+      "tris": 244562,
       "textures": 29,
       "geometries": 82
     },
     "foot-temple": {
       "calls": 60,
-      "tris": 104460,
+      "tris": 142741,
       "textures": 23,
       "geometries": 66
     },
     "foot-falls": {
       "calls": 60,
-      "tris": 121546,
+      "tris": 177294,
       "textures": 21,
       "geometries": 63
     },
     "foot-shore": {
       "calls": 63,
-      "tris": 100736,
+      "tris": 155457,
       "textures": 21,
       "geometries": 68
     },
     "set-pump": {
       "calls": 49,
-      "tris": 116463,
+      "tris": 160462,
       "textures": 19,
       "geometries": 76
     }
