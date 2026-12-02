@@ -1,0 +1,95 @@
+/**
+ * The sound direction for each cut scene: when each effect plays, how loud the music sits under
+ * it, and which background beds run. Pure data and rules, kept free of Web Audio so it can be tested.
+ *
+ * Before this, a cut scene fired one effect at its first frame and left the calm menu music and a
+ * rain bed running at full under everything: the ship's horn, fifteen seconds of sirens and the
+ * phone alerts all landed on top of the music's melody. Now each effect has its moment, the music
+ * steps back while one plays, and the beds follow the shot (no rain on a dry morning).
+ */
+import type { AmbienceMix } from './ambience';
+
+export type CineName = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue';
+
+/** A set-piece sound (Sfx.setPiece kind) at a time in the scene, seconds. */
+export interface CineCue {
+  at: number;
+  piece: string;
+  /** How long it is heard, seconds: the music stays lowered for this long. */
+  len: number;
+}
+
+/** The prologue's shots start at these times (see prologue.ts SHOT_AT). */
+const SHOTS = [0, 9.5, 18, 27, 36];
+
+export const CINE_CUES: Record<CineName, CineCue[]> = {
+  // Docks: a ship's horn out on the water. Hospital: one ambulance. Trains: a horn as one pulls in.
+  // The blackout: the city's hum dying.
+  prologue: [
+    { at: 1.2, piece: 'horn', len: 3.2 },
+    { at: 19, piece: 'ambulance', len: 4 },
+    { at: 28.2, piece: 'train', len: 3 },
+    { at: 41, piece: 'powerdown', len: 2.5 },
+  ],
+  // Two police cars going past far off while the camera drops, then quiet before the phones.
+  opening: [
+    { at: 2.5, piece: 'siren', len: 5 },
+    { at: 10.5, piece: 'siren', len: 5 },
+  ],
+  // Police lights going past in the street below the courtyard.
+  announce: [{ at: 6.5, piece: 'siren', len: 5 }],
+  escape: [],
+  arrival: [],
+  gates: [{ at: 0, piece: 'gates', len: 21 }],
+  menu: [],
+  epilogue: [],
+};
+
+/** The phone alerts in the opening (Cinematic.alert switches at these times). */
+export const ALERT_AT = [20.4, 26.6];
+
+/** Cues whose start falls in (from, to]: call once a frame with the last and current scene time. */
+export function cuesBetween(kind: CineName, from: number, to: number): CineCue[] {
+  return CINE_CUES[kind].filter((c) => c.at > from && c.at <= to);
+}
+
+/** How loud the music sits in this scene at time t, 0..1 of its normal level. */
+export function cineMusic(kind: CineName, t: number): number {
+  // The ending has its own music, at full.
+  if (kind === 'epilogue' || kind === 'menu') return 1;
+  // Under captions and effects the music is a bed, not a tune to follow.
+  let base = kind === 'prologue' ? 0.6 : kind === 'opening' || kind === 'announce' ? 0.55 : 0.75;
+  // The phones screaming: the music all but stops.
+  if (kind === 'opening' && t >= ALERT_AT[0]! - 0.5) base = 0.22;
+  const busy = CINE_CUES[kind].some((c) => t >= c.at - 0.3 && t < c.at + c.len);
+  return busy ? Math.min(base, 0.4) : base;
+}
+
+/** The background beds for this moment of the scene. */
+export function cineBed(kind: CineName, t: number): AmbienceMix {
+  switch (kind) {
+    case 'prologue': {
+      // Docks at night by the sea, a quiet street, a grey morning, a station by day, the blackout.
+      const shot = SHOTS.filter((s) => t >= s).length - 1;
+      return [{ sea: 0.5, wind: 0.3 }, { wind: 0.2 }, { wind: 0.25 }, { wind: 0.2 }, { wind: 0.35 }][Math.max(0, shot)]!;
+    }
+    case 'opening':
+      return { rain: 0.5, wind: 0.2 };
+    case 'announce':
+      return { rain: 0.35, wind: 0.15 };
+    case 'escape':
+      return { rain: 0.3 };
+    case 'arrival':
+    case 'gates':
+      return { wind: 0.4, camp: 0.5 };
+    case 'epilogue':
+      return { wind: 1 };
+    default:
+      return { rain: 0.5, wind: 0.2 };
+  }
+}
+
+/** Revs for a car seen in a cut scene going at `speed` m/s: idle when parked, a steady cruise. */
+export function cineRevs(speed: number): number {
+  return Math.min(0.7, 0.15 + Math.abs(speed) / 22);
+}

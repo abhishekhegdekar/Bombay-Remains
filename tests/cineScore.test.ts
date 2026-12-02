@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { ALERT_AT, CINE_CUES, cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from '../src/audio/cineScore';
+import { driveRevs } from '../src/audio/mix';
+import { PROLOGUE_LEN, SHOT_AT } from '../src/render3d/prologue';
+
+const KINDS = Object.keys(CINE_CUES) as CineName[];
+
+describe('cut scene sound', () => {
+  it('plays each effect once as the scene clock passes it, whatever the frame steps', () => {
+    for (const kind of KINDS) {
+      const heard: string[] = [];
+      let last = -1;
+      for (let t = 0; t <= 50; t += 0.037) {
+        heard.push(...cuesBetween(kind, last, t).map((c) => `${c.at}:${c.piece}`));
+        last = t;
+      }
+      expect(heard, kind).toEqual(CINE_CUES[kind].map((c) => `${c.at}:${c.piece}`));
+    }
+  });
+
+  it('never stacks two effects in the same scene on top of each other', () => {
+    for (const kind of KINDS) {
+      const cues = [...CINE_CUES[kind]].sort((a, b) => a.at - b.at);
+      for (let i = 1; i < cues.length; i++) expect(cues[i]!.at, kind).toBeGreaterThanOrEqual(cues[i - 1]!.at + cues[i - 1]!.len);
+    }
+  });
+
+  it('keeps the opening sirens clear of the phone alerts', () => {
+    for (const c of CINE_CUES.opening) expect(c.at + c.len).toBeLessThan(ALERT_AT[0]!);
+  });
+
+  it('puts the prologue effects inside the scene', () => {
+    for (const c of CINE_CUES.prologue) expect(c.at + c.len).toBeLessThanOrEqual(PROLOGUE_LEN);
+  });
+
+  it('lowers the music while an effect plays and under the alerts, and leaves the ending at full', () => {
+    for (const kind of KINDS) {
+      for (const c of CINE_CUES[kind]) expect(cineMusic(kind, c.at + 0.5), kind).toBeLessThanOrEqual(0.4);
+    }
+    expect(cineMusic('opening', 22)).toBeLessThan(0.3);
+    expect(cineMusic('epilogue', 5)).toBe(1);
+    for (const kind of KINDS) for (let t = 0; t < 40; t += 0.5) expect(cineMusic(kind, t)).toBeLessThanOrEqual(1);
+  });
+
+  it('has no rain over the prologue, and sea only at the docks', () => {
+    for (let t = 0; t < PROLOGUE_LEN; t += 0.5) {
+      const bed = cineBed('prologue', t);
+      expect(bed.rain ?? 0).toBe(0);
+      if ((bed.sea ?? 0) > 0) expect(t).toBeLessThan(SHOT_AT[1]!);
+    }
+    expect(cineBed('opening', 5).rain).toBeGreaterThan(0);
+  });
+
+  it('idles a parked car and cruises a moving one, never at the red line', () => {
+    expect(cineRevs(0)).toBeLessThan(0.2);
+    expect(cineRevs(10)).toBeGreaterThan(cineRevs(2));
+    expect(cineRevs(100)).toBeLessThanOrEqual(0.7);
+  });
+});
+
+describe('engine revs while driving', () => {
+  it('rise with road speed', () => {
+    expect(driveRevs(0.5, 0.8, 0)).toBeGreaterThan(driveRevs(0.5, 0.2, 0));
+  });
+
+  it('swing far less within a gear than the gearbox alone, so gear changes do not wail', () => {
+    // The gearbox runs 0.18 to 1 through each gear; at a steady road speed the sound moves by
+    // less than a third of that.
+    const swing = driveRevs(1, 0.5, 0) - driveRevs(0.18, 0.5, 0);
+    expect(swing).toBeLessThan(0.3);
+    expect(swing).toBeGreaterThan(0);
+  });
+
+  it('stays within 0..1', () => {
+    for (const r of [0, 0.5, 1]) for (const s of [0, 0.5, 1]) for (const b of [-1, 0, 2]) {
+      const v = driveRevs(r, s, b);
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+  });
+});

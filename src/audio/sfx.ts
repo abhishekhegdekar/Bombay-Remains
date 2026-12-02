@@ -20,6 +20,10 @@ export class Sfx {
   private vols = { music: 0.7, sfx: 0.9, voice: 0.9, amb: 0.8 };
   /** Music drops under dialogue and the radio. */
   private ducked = false;
+  /** The cut scene's music level, 0..1 (1 outside cut scenes). */
+  private score = 1;
+  /** When each throttled effect last started (context seconds). */
+  private readonly lastAt = new Map<string, number>();
   private engine: EngineSound | null = null;
   private readonly listeners: Array<() => void> = [];
 
@@ -70,6 +74,14 @@ export class Sfx {
     this.applyVolumes();
   }
 
+  /** How loud the music sits under a cut scene, 0..1 of its normal level (1 to restore). */
+  setScore(k: number): void {
+    const v = Math.max(0, Math.min(1, k));
+    if (Math.abs(v - this.score) < 0.01) return;
+    this.score = v;
+    this.applyVolumes();
+  }
+
   /** 0 healthy .. 1 nearly down: the whole mix goes muffled. */
   setHurt(k: number): void {
     if (!this.ctx || !this.hurtFilter) return;
@@ -89,7 +101,7 @@ export class Sfx {
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(this._muted ? 0 : 1, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(this.vols.sfx, t, 0.05);
-    this.musicBus.gain.setTargetAtTime(this.vols.music * 0.8 * (this.ducked ? 0.42 : 1), t, this.ducked ? 0.08 : 0.4);
+    this.musicBus.gain.setTargetAtTime(this.vols.music * 0.8 * (this.ducked ? 0.42 : 1) * this.score, t, this.ducked ? 0.08 : 0.4);
     this.voiceBus?.gain.setTargetAtTime(this.vols.voice, t, 0.05);
     this.ambBus?.gain.setTargetAtTime(this.vols.amb, t, 0.05);
   }
@@ -158,6 +170,7 @@ export class Sfx {
 
   /** Pothole thud: low noise burst plus a falling tone. */
   thud(): void {
+    if (!this.gate('thud', 0.06)) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.25, 420, 0.9);
       this.tone(c, t, out, 'sine', 140, 50, 0.22, 0.8);
@@ -165,6 +178,7 @@ export class Sfx {
   }
 
   crash(): void {
+    if (!this.gate('crash', 0.12)) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.55, 900, 1);
       this.tone(c, t, out, 'square', 220, 60, 0.4, 0.25);
@@ -196,16 +210,32 @@ export class Sfx {
           }
           break;
         case 'horn':
+          // A ship's horn out across the water: two low notes that swell in and fade, muffled by distance.
+          this.swell(c, t, out, 'sawtooth', 98, 96, 3, 0.09, 520, 0.4);
+          this.swell(c, t, out, 'sawtooth', 147, 145, 3, 0.06, 520, 0.4);
+          break;
         case 'convoy':
-          this.tone(c, t, out, 'sawtooth', kind === 'horn' ? 98 : 150, kind === 'horn' ? 96 : 148, kind === 'horn' ? 2.4 : 0.6, 0.18);
-          this.tone(c, t, out, 'sawtooth', kind === 'horn' ? 147 : 190, kind === 'horn' ? 145 : 188, kind === 'horn' ? 2.4 : 0.6, 0.12);
+          this.swell(c, t, out, 'sawtooth', 150, 148, 0.6, 0.1, 900, 0.05);
+          this.swell(c, t, out, 'sawtooth', 190, 188, 0.6, 0.07, 900, 0.05);
           break;
         case 'siren':
-          // Police sirens wailing over the city, rising and falling.
-          for (let i = 0; i < 9; i++) {
-            this.tone(c, t + 1 + i * 1.6, out, 'triangle', 620, 980, 0.8, 0.05);
-            this.tone(c, t + 1.8 + i * 1.6, out, 'triangle', 980, 620, 0.8, 0.05);
-          }
+          // A police car going past a few streets away: its wail comes up, passes and fades.
+          this.wail(c, t, out, 4.8, 620, 980, 1.6, 0.04);
+          break;
+        case 'ambulance':
+          // One ambulance pulling in, its two-tone faster and further off.
+          this.wail(c, t, out, 3.6, 700, 900, 0.9, 0.028);
+          break;
+        case 'train':
+          // A local train pulling in: a two-note horn and the rumble of the rake.
+          this.swell(c, t, out, 'sawtooth', 311, 309, 1.4, 0.035, 1300, 0.12);
+          this.swell(c, t, out, 'sawtooth', 370, 368, 1.4, 0.028, 1300, 0.12);
+          this.noiseBurst(c, t + 0.2, out, 2.8, 220, 0.35);
+          break;
+        case 'powerdown':
+          // The city's hum dying as the grid goes: a falling drone and a dull thud.
+          this.noiseBurst(c, t, out, 0.5, 140, 0.55);
+          this.swell(c, t, out, 'sine', 110, 38, 2.2, 0.1, 400, 0.02);
           break;
         case 'gates':
           // Floodlights clunk on, then the gate grinds open, then shut.
@@ -278,11 +308,12 @@ export class Sfx {
   /** A phone's emergency alert: three harsh, pulsing two-tone blasts. */
   alarm(): void {
     this.play((c, t, out) => {
+      // Harsh on purpose, but not a square wave's full buzz: one square under softer tones.
       for (let i = 0; i < 3; i++) {
         const at = t + i * 0.62;
-        this.tone(c, at, out, 'square', 1020, 1020, 0.26, 0.07);
-        this.tone(c, at, out, 'sine', 1520, 1520, 0.26, 0.09);
-        this.tone(c, at + 0.28, out, 'square', 880, 880, 0.24, 0.06);
+        this.tone(c, at, out, 'square', 1020, 1020, 0.26, 0.04);
+        this.tone(c, at, out, 'sine', 1520, 1520, 0.26, 0.08);
+        this.tone(c, at + 0.28, out, 'triangle', 880, 880, 0.24, 0.07);
       }
     });
   }
@@ -316,8 +347,8 @@ export class Sfx {
   horn(): void {
     this.play((c, t, out) => {
       for (const at of [0, 0.16]) {
-        this.tone(c, t + at, out, 'square', 460, 455, 0.11, 0.12);
-        this.tone(c, t + at, out, 'square', 580, 575, 0.11, 0.08);
+        this.swell(c, t + at, out, 'sawtooth', 460, 455, 0.11, 0.12, 2000, 0.01);
+        this.swell(c, t + at, out, 'sawtooth', 580, 575, 0.11, 0.08, 2000, 0.01);
       }
     });
   }
@@ -326,14 +357,16 @@ export class Sfx {
   hornBlast(deep: boolean): void {
     const f = deep ? 240 : 420;
     this.play((c, t, out) => {
-      this.tone(c, t, out, 'square', f, f * 0.98, 0.55, 0.14);
-      this.tone(c, t, out, 'square', f * 1.26, f * 1.24, 0.55, 0.1);
-      this.tone(c, t + 0.62, out, 'square', f, f * 0.98, 0.2, 0.12);
+      // A real horn's two reeds, through a low-pass: loud but not a square wave's raw buzz.
+      this.swell(c, t, out, 'sawtooth', f, f * 0.98, 0.55, 0.13, 1800, 0.02);
+      this.swell(c, t, out, 'sawtooth', f * 1.26, f * 1.24, 0.55, 0.09, 1800, 0.02);
+      this.swell(c, t + 0.62, out, 'sawtooth', f, f * 0.98, 0.2, 0.11, 1800, 0.02);
     });
   }
 
   /** Metal on metal: a squeezed-through scrape. */
   scrape(): void {
+    if (!this.gate('scrape', 0.15)) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.32, 3800, 0.35);
       this.tone(c, t, out, 'sawtooth', 900, 620, 0.26, 0.06);
@@ -350,6 +383,7 @@ export class Sfx {
 
   /** Coin pickup: a bright two-note ping that climbs with a quick streak. */
   coin(streak: number): void {
+    if (!this.gate('coin', 0.05)) return;
     const f = 1320 * Math.pow(1.06, Math.min(streak, 8));
     this.play((c, t, out) => {
       this.tone(c, t, out, 'triangle', f, f, 0.07, 0.12);
@@ -359,6 +393,7 @@ export class Sfx {
 
   /** Roof gun: a sharp crack with a low thump. */
   shot(): void {
+    if (!this.gate('shot', 0.05)) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.12, 2600, 0.55);
       this.tone(c, t, out, 'square', 180, 60, 0.08, 0.3);
@@ -367,6 +402,7 @@ export class Sfx {
 
   /** Zombie hits the ram bar: a dull whack. */
   whack(): void {
+    if (!this.gate('whack', 0.06)) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.14, 600, 0.6);
       this.tone(c, t, out, 'sine', 120, 70, 0.12, 0.5);
@@ -383,6 +419,7 @@ export class Sfx {
 
   /** Speed breaker: a dull double knock. */
   bump(): void {
+    if (!this.gate('bump', 0.2)) return;
     this.play((c, t, out) => {
       this.tone(c, t, out, 'sine', 110, 60, 0.12, 0.6);
       this.tone(c, t + 0.12, out, 'sine', 95, 55, 0.12, 0.45);
@@ -392,11 +429,12 @@ export class Sfx {
 
   /** Countdown beep; `go` is the higher final beep. */
   beep(go: boolean): void {
-    this.play((c, t, out) => this.tone(c, t, out, 'square', go ? 880 : 520, go ? 880 : 520, go ? 0.3 : 0.12, 0.12));
+    this.play((c, t, out) => this.tone(c, t, out, 'triangle', go ? 880 : 520, go ? 880 : 520, go ? 0.3 : 0.12, 0.16));
   }
 
   /** Near-miss ding, pitched up with the combo. */
   ding(combo: number): void {
+    if (!this.gate('ding', 0.08)) return;
     const f = 700 * Math.pow(1.12, Math.min(combo - 1, 10));
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.12, 3000, 0.15);
@@ -698,6 +736,7 @@ export class Sfx {
 
   /** Tyres squealing in a hard swerve. */
   squeal(): void {
+    if (!this.gate('squeal', 0.45)) return;
     this.playOn(this.ambBus, (c, t, out) => {
       const o = c.createOscillator();
       o.type = 'sawtooth';
@@ -716,6 +755,19 @@ export class Sfx {
       o.stop(t + 0.4);
       this.noiseBurst(c, t, out, 0.3, 4000, 0.05);
     });
+  }
+
+  /**
+   * True if the sound `key` may start now: the same effect can't restart within `gap` seconds.
+   * Without it a burst of hits, coins or near misses in one frame stacked the same sound several
+   * times over, a loud phasey smear on top of the music.
+   */
+  private gate(key: string, gap: number): boolean {
+    const now = this.ctx?.currentTime ?? 0;
+    const last = this.lastAt.get(key) ?? -Infinity;
+    if (now - last < gap) return false;
+    this.lastAt.set(key, now);
+    return true;
   }
 
   private playOn(bus: GainNode | null, fn: (c: Ctx, t: number, out: AudioNode) => void): void {
@@ -745,6 +797,56 @@ export class Sfx {
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  /**
+   * A tone that swells in over `attack` seconds, holds, and fades out, through a low-pass at
+   * `cutoff`. For sounds heard from a distance, where tone()'s hard start would bark.
+   */
+  private swell(c: Ctx, t: number, out: AudioNode, type: OscillatorType, f0: number, f1: number, dur: number, vol: number, cutoff: number, attack: number): void {
+    const o = c.createOscillator();
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = cutoff;
+    f.Q.value = 0.5;
+    const g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.linearRampToValueAtTime(f1, t + dur);
+    const a = Math.max(0.01, attack);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + a);
+    g.gain.setValueAtTime(vol, t + Math.max(a, dur * 0.6));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f).connect(g).connect(out);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  /**
+   * A siren going past: one oscillator wailing between lo and hi every `period` seconds, fading
+   * up as it nears and away as it goes, muffled by the buildings in between.
+   */
+  private wail(c: Ctx, t: number, out: AudioNode, dur: number, lo: number, hi: number, period: number, vol: number): void {
+    const o = c.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(lo, t);
+    for (let k = 0; k * period < dur; k++) {
+      o.frequency.linearRampToValueAtTime(hi, t + k * period + period / 2);
+      o.frequency.linearRampToValueAtTime(lo, t + (k + 1) * period);
+    }
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(900, t);
+    f.frequency.linearRampToValueAtTime(2200, t + dur * 0.45);
+    f.frequency.linearRampToValueAtTime(800, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.45);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f).connect(g).connect(out);
     o.start(t);
     o.stop(t + dur + 0.02);
   }

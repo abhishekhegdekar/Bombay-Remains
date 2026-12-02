@@ -36,7 +36,8 @@ const DONATE_URL: string = LINKS.donate;
 import { StoryStage } from './render3d/stage';
 import type { Region } from './render3d/checkpoints';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
-import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY } from './audio/mix';
+import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY, driveRevs } from './audio/mix';
+import { cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from './audio/cineScore';
 import { flagsAllow, forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
 import type { GameRenderer } from './render/types';
 import { exportSave, importSave, SaveStore } from './storage/save';
@@ -374,7 +375,8 @@ function boot(): void {
       };
     }
     const PIECES: Record<string, string> = {
-      rotor: '[Helicopter overhead]', rumble: '[Rumbling]', thunder: '[Thunder]', bells: '[Temple bells]', horn: "[A ship's horn]", siren: '[Sirens wail]',
+      helicopter: '[Helicopter overhead]', quake: '[Rumbling]', storm: '[Thunder]', temple: '[Temple bells]', horn: "[A ship's horn]", siren: '[A siren in the distance]',
+      ambulance: '[An ambulance siren]', train: "[A train's horn]", powerdown: '[The power dies]',
     };
     const piece = sfx.setPiece.bind(sfx);
     sfx.setPiece = (kind: string) => {
@@ -1469,6 +1471,8 @@ function boot(): void {
   // 3D cut scenes. Without WebGL they are skipped and the comic scene plays as before.
   let cineDone: (() => void) | null = null;
   let cineCap = -1;
+  /** The scene time up to which cut-scene effects have been played. */
+  let cineHeard = -1;
   const cineCaption = el('cineCaption');
   const playCine = (kind: CineKind, done: () => void): void => {
     if (!cine) {
@@ -1490,10 +1494,8 @@ function boot(): void {
     cineCaption.classList.remove('is-on');
     state = 'menu';
     sfx.setEngine(false, 0);
-    if (kind === 'prologue') sfx.setPiece('horn');
-    else if (kind === 'opening' || kind === 'announce') sfx.setPiece('siren');
-    else if (kind === 'escape') sfx.setEngine(true, 0.4, 'suv', 0.4, true);
-    else if (kind === 'gates') sfx.setPiece('gates');
+    // Effects play on the scene's own clock (see cineScore.ts), from just before its start.
+    cineHeard = -1;
     show(el('cine'));
   };
   /**
@@ -1528,6 +1530,7 @@ function boot(): void {
     cineDone = null;
     sfx.setEngine(false, 0);
     cine?.dispose();
+    sfx.setScore(1);
     el('cine').hidden = true;
     done();
   };
@@ -3735,11 +3738,18 @@ function boot(): void {
     drawHudExtras();
     music.update();
     if (cineDone && cine) {
-      sfx.setEngine(false, 0);
+      if (!cine.car) sfx.setEngine(false, 0);
       // draw() is false once the scene is over. (A dev-only line used to sit between this test and its
       // else, so release builds ended every cut scene on its first frame.)
       const playing = cine.draw(Math.min(frameDt, 0.05));
       cinePhone(cine.alert);
+      // The scene's sound: its effects on cue, the music stepping back under them, the car on screen.
+      const ck = cine.current as CineName;
+      for (const cue of cuesBetween(ck, cineHeard, cine.time)) sfx.setPiece(cue.piece);
+      cineHeard = cine.time;
+      sfx.setScore(cineMusic(ck, cine.time));
+      const car = cine.car;
+      if (car) sfx.setEngine(true, cineRevs(car.speed), car.id, Math.min(1, Math.abs(car.speed) / 25), ck === 'escape' || ck === 'opening');
       if (import.meta.env.DEV) (window as unknown as { __cineT: number }).__cineT = cine.time;
       if (playing) cineCaptions();
       else endCine();
@@ -3760,7 +3770,7 @@ function boot(): void {
     gearbox.update(frameDt, running ? world.speed : 0, running ? world.throttle : 0);
     sfx.setEngine(
       running || state === 'countdown',
-      Math.min(1, gearbox.rpm * 0.85 + renderer.speedFx * 0.15 + Math.max(0, world.throttleMul - 1) * 0.3),
+      driveRevs(gearbox.rpm, renderer.speedFx, world.throttleMul - 1),
       world.vehicle.id,
       running ? renderer.speedFx : 0,
       road.weather === 'rain' || road.weather === 'drizzle' || road.weather === 'wet',
@@ -3929,8 +3939,7 @@ function boot(): void {
   const updateAmbience = (): void => {
     let mix: AmbienceMix = {};
     if (cine && !el('cine').hidden) {
-      const k = cine.current;
-      mix = k === 'epilogue' ? { wind: 1 } : k === 'arrival' || k === 'gates' ? { wind: 0.4, camp: 0.5 } : { rain: k === 'escape' ? 0.4 : 0.6, wind: 0.2 };
+      mix = cineBed(cine.current as CineName, cine.time);
     } else if (!el('scene').hidden || !el('campBoard').hidden) {
       const bg = el('campBoard').hidden ? sceneBgNow : 'camp';
       mix = bg === 'camp' ? { camp: 0.9, wind: 0.2 } : bg === 'dawn' ? { wind: 0.4, camp: 0.3 } : bg === 'garage' || bg === 'building' ? { rain: 0.3 } : bg === 'jetty' ? { sea: 0.8, wind: 0.3 } : bg === 'bridge' ? { sea: 0.35, wind: 0.5 } : roadBed(road);

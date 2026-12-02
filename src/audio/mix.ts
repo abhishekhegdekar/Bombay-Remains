@@ -56,3 +56,14 @@ export function groanAt(dx: number, dz: number, range: number): { pan: number; n
 
 /** A tyre squeal: a lane change at speed, with the SUV turning hard. */
 export const squeals = (speed: number, maxSpeed: number): boolean => maxSpeed > 0 && speed / maxSpeed > 0.75;
+
+/**
+ * Engine revs for the sound, 0..1, from the gearbox (`rpm`, 0..1 within the gear), the share of
+ * top speed and any boost above normal throttle. Mostly road speed with the gears on top: driven
+ * by the gearbox alone, every gear was a full sweep from idle to the red line, a siren-like rise
+ * over and over while accelerating.
+ */
+export function driveRevs(rpm: number, speedK: number, boost: number): number {
+  const r = 0.2 + 0.45 * Math.max(0, Math.min(1, speedK)) + 0.3 * Math.max(0, Math.min(1, rpm)) + 0.15 * Math.max(0, boost);
+  return Math.min(1, r);
+}
