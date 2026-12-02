@@ -48,7 +48,7 @@ import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules 
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
 import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
 import { BALANCE as B } from './data/balance';
-import { HUNT_PRIZE, MISSION_SET, SECRETS, SET_BONUS, huntNext, huntWord, levelFor, levelReward, reportCard, weekKey, weeklyRoad } from './systems/freeRun';
+import { HUNT_PRIZE, MISSION_SET, SECRETS, SET_BONUS, huntNext, huntWord, levelFor, levelReward, reportCard } from './systems/freeRun';
 import { formatDistance } from './ui/format';
 
 type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
@@ -168,10 +168,6 @@ function boot(): void {
   /** The backdrop of the scene on screen, for its background sound. */
   let sceneBgNow: SceneBg | null = null;
   const newSeed = (): number => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
-  /** This run is the weekly road (a fixed seed for the week). */
-  let weekly = false;
-  /** Cities the weekly road can use: the ones you own, in menu order. */
-  const weeklyMaps = (): string[] => MAP_ORDER.filter((id) => save.ownedMaps.includes(id));
   /** Today's word hunt, reset each day. */
   const hunt = (): { word: string; found: number } => {
     const day = dayKey(new Date());
@@ -561,10 +557,9 @@ function boot(): void {
     window.clearTimeout(overTimer);
     window.clearTimeout(bannerTimer);
     ui.banner.hidden = true;
-    if (mode !== 'free') weekly = false;
     // Word hunt: today's next letter hides somewhere on this Free Run.
     if (mode === 'free') world.rules = { ...world.rules, letter: huntLetter() ?? undefined };
-    world.reset(weekly ? weeklyRoad(weekKey(new Date()), weeklyMaps()).seed : newSeed());
+    world.reset(newSeed());
     renderer.resetRun();
     if (mode === 'free') save.last = 'free';
     if (tut.step > 0) endTutorial();
@@ -729,12 +724,6 @@ function boot(): void {
       save.bestByMap[map.id] = Math.max(save.bestByMap[map.id] ?? 0, score);
       if (d > save.bestDistance) save.bestDistance = d;
       if (d > prevBestDist) save.ghosts[map.id] = { d, l: '' };
-      if (weekly) {
-        const wk = weekKey(new Date());
-        if (save.weekly.week !== wk) save.weekly = { week: wk, best: 0, tries: 0 };
-        save.weekly.tries++;
-        save.weekly.best = Math.max(save.weekly.best, score);
-      }
     }
     store.save(save);
     ui.overDist.textContent = formatDistance(d);
@@ -811,7 +800,6 @@ function boot(): void {
           }
         }
       }
-      if (weekly) earned.push(`Weekly road: try ${save.weekly.tries}, best ${fmt(save.weekly.best)}`);
       // Secret goals: each found one gives a paint you can't buy.
       const sr = { bestCombo: world.bestCombo, fares: world.faresDone, cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, dist: d, abilities: world.abilitiesUsed };
       for (const sec of SECRETS) {
@@ -2418,32 +2406,6 @@ function boot(): void {
   };
   const renderMaps = (): void => {
     ui.mapList.textContent = '';
-    // This week's road: the same seed all week, on one of your cities.
-    const wk = weekKey(new Date());
-    const wr = weeklyRoad(wk, weeklyMaps());
-    const wm = MAPS[wr.map as keyof typeof MAPS];
-    const wcard = document.createElement('button');
-    wcard.type = 'button';
-    wcard.className = 'map-card weekly-card';
-    wcard.setAttribute('role', 'listitem');
-    wcard.style.background = `linear-gradient(135deg, #2a1f05, ${wm.card[1]})`;
-    wcard.innerHTML = `
-      <span class="mc-cond"></span><span class="mc-name"></span><span class="mc-tag"></span>
-      <span class="mc-foot"><span class="mc-best"></span><span class="mc-go"></span></span>`;
-    const mine = save.weekly.week === wk ? save.weekly : { best: 0, tries: 0 };
-    wcard.querySelector('.mc-cond')!.textContent = t('Weekly road');
-    wcard.querySelector('.mc-name')!.textContent = wm.name;
-    wcard.querySelector('.mc-tag')!.textContent = t('The same road all week. Learn it, then beat your best.');
-    wcard.querySelector('.mc-best')!.textContent = mine.tries > 0 ? `Best ${fmt(mine.best)} · ${mine.tries} tries` : t('New this week');
-    wcard.querySelector('.mc-go')!.textContent = t('Drive');
-    wcard.addEventListener('click', () => {
-      setMode('free');
-      useMap(wm);
-      weekly = true;
-      start();
-      flash(`${t('Weekly road')}: ${wm.name}`, 2000);
-    });
-    ui.mapList.appendChild(wcard);
     for (const id of MAP_ORDER) {
       const m = MAPS[id];
       const owned = save.ownedMaps.includes(id);
@@ -2481,7 +2443,6 @@ function boot(): void {
         }
         setMode('free');
         useMap(m);
-        weekly = false;
         start();
         showCityCard(m);
       });
