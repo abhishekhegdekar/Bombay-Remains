@@ -7,7 +7,9 @@ import { StreetLife } from './streetlife';
 import { crowdClock, crowdMesh } from './crowd';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
-import { campTent, car, playerVehicleGeo, twoWheeler, vehicleMeshes } from './props';
+import { campTent, car, playerVehicleGeo, twoWheeler, vehicleRig } from './props';
+import { acUnit, bicycle, bins, dish, drainPipe, dressFacade, laundry, noticeBoard, pot, societyGate, tulsi, watchCabin, type Facing } from './society';
+import type { WheelRig } from './wheels';
 import { GlassMaterial } from './finish';
 import { abandonedCar, barrelFire, barricade, brokenTruck, droppedThings, overturnedCar, saggingWires } from './outbreak';
 import { Rng } from '../core/rng';
@@ -73,6 +75,12 @@ export class Cinematic {
   private seated: THREE.Object3D[] = [];
   private gateR: THREE.Object3D | null = null;
   private suv: THREE.Group | null = null;
+  /** The SUV's wheels, turned by the distance the scene moves it. */
+  private suvRig: WheelRig | null = null;
+  private suvPrev: { x: number; z: number } | null = null;
+  /** The SUV's speed, smoothed (m/s), and the scene time it last moved. */
+  private carSpeed = 0;
+  private carMoved = -10;
   private torch: THREE.Mesh | null = null;
   private pro: PrologueSets | null = null;
   /** The camp's beacon: a battery lamp turning on the radio mast, seen for the last 200 km. */
@@ -124,6 +132,18 @@ export class Cinematic {
     return this.t >= 26.6 ? 2 : this.t >= 20.4 ? 1 : 0;
   }
 
+  /**
+   * The vehicle on screen, for its engine sound: which ride's voice and how fast it is going (m/s).
+   * Null when there is none, or the SUV has stood still for a while (engine off, parked).
+   */
+  get car(): { id: string; speed: number } | null {
+    if (!this.active) return null;
+    if (this.kind === 'prologue') return this.t >= SHOT_AT[1]! && this.t < SHOT_AT[2]! ? { id: 'cab', speed: 11 } : null;
+    // In the escape the engine is running from the first shot: they are getting away.
+    if (!this.suv || (this.kind !== 'escape' && this.t - this.carMoved > 2.5)) return null;
+    return { id: 'rig', speed: this.carSpeed };
+  }
+
   /** Seconds since the scene started. */
   get time(): number {
     return this.t;
@@ -159,6 +179,10 @@ export class Cinematic {
     this.gateL = this.gateR = null;
     this.seated = [];
     this.suv = null;
+    this.suvRig = null;
+    this.suvPrev = null;
+    this.carSpeed = 0;
+    this.carMoved = -10;
     this.torch = null;
     this.pro = null;
     this.mastBeam = null;
@@ -365,7 +389,20 @@ export class Cinematic {
         if (n !== 1) fr.box(0.03, 1.3, 0.38, x + 0.03, y, z + 0.5, col);
       }
     }
+    // Lived-in: window box grills with plants and washing, AC units, a dish or two, drain pipes,
+    // and the society's name board lit over the entrance. Raj's own window stays clear.
+    const wins: Array<[number, number]> = [];
+    for (let f = 0; f < 7; f++) for (let k = 0; k < 4; k++) if (!(f === 3 && k === 1)) wins.push([-4.5 + k * 3, 2 + f * 3]);
+    dressFacade(fr, new Rng(2747), '-x', bx - 6, bz, wins, 1.6, 1.6);
+    for (const dz of [-6, 0, 6]) drainPipe(fr, '-x', bx - 6, bz, dz, 0, 22, 3);
+    fr.box(0.1, 0.62, 3.4, bx - 6.25, 3.25, bz + 3, '#1f3a6a');
+    for (const dy of [-0.28, 0.28]) fr.box(0.12, 0.05, 3.5, bx - 6.27, 3.25 + dy, bz + 3, '#d8c8a0');
+    for (let i = 0; i < 12; i++) fr.box(0.02, 0.2, 0.12, bx - 6.31, 3.3, bz + 1.6 + i * 0.25 + (i > 5 ? 0.15 : 0), '#f0e6c8');
     this.add(fr);
+    const lamp = new GeoBuilder();
+    lamp.box(0.05, 0.05, 3.2, bx - 6.33, 3.62, bz + 3, '#ffe9c0');
+    lamp.blob(0.1, bx - 6.4, 2.75, bz + 3, '#ffe2a8');
+    this.add(lamp, true);
     // Windows facing the street: they light up one by one, the phones going off.
     const winGeo = new THREE.PlaneGeometry(1.4, 1.4);
     for (let f = 0; f < 7; f++) {
@@ -629,7 +666,9 @@ export class Cinematic {
     this.add(b);
     // The SUV, still going.
     this.suv = new THREE.Group();
-    this.suv.add(...vehicleMeshes('rig', paint, this.mat, this.glass()));
+    const drive = vehicleRig('rig', paint, this.mat, this.glass());
+    this.suv.add(...drive.meshes, drive.rig.group);
+    this.suvRig = drive.rig;
     for (const sx of [-0.6, 0.6]) {
       const head = new THREE.SpotLight('#fff1c8', 60, 50, 0.45, 0.6, 1.2);
       head.position.set(sx, 1, -2.4);
@@ -1035,7 +1074,9 @@ export class Cinematic {
     }
     // The SUV with the family inside, and its headlights.
     const suv = new THREE.Group();
-    suv.add(...vehicleMeshes('rig', opts.paint, this.mat, this.glass()));
+    const drive = vehicleRig('rig', opts.paint, this.mat, this.glass());
+    suv.add(...drive.meshes, drive.rig.group);
+    this.suvRig = drive.rig;
     const seats = seatFamily(suv, this.mat);
     seats.survivors.forEach((s, i) => (s.visible = i < opts.crew));
     const head = new THREE.SpotLight('#fff1c8', 220, 60, 0.45, 0.5, 1.2);
@@ -1096,22 +1137,37 @@ export class Cinematic {
     else if (this.kind === 'announce') this.stepAnnounce(t);
     else if (this.kind === 'escape') this.stepEscape(t);
     else this.stepCamp(t, dt);
+    // The SUV's wheels roll with the ground it covers (nose to -z, so forward is the way it faces).
+    if (this.suv && this.suvRig && dt > 0) {
+      const p = this.suv.position;
+      const prev = this.suvPrev ?? { x: p.x, z: p.z };
+      const fwd = -(Math.sin(this.suv.rotation.y) * (p.x - prev.x) + Math.cos(this.suv.rotation.y) * (p.z - prev.z));
+      this.suvPrev = { x: p.x, z: p.z };
+      const v = Math.max(-40, Math.min(40, fwd / dt));
+      this.suvRig.update(dt, v, this.suv.rotation.y, { lift: this.suv.position.y, pitch: 0, roll: 0 });
+      this.carSpeed += (v - this.carSpeed) * Math.min(1, dt * 4);
+      if (Math.abs(v) > 0.3) this.carMoved = t;
+    }
     // Walkers: shuffle (the infected) or walk (the family).
     for (const w of this.walkers) {
       if (t < w.delay) continue;
       if (w.fig) w.fig.root.visible = true;
       if (w.dog) w.dog.root.visible = true;
       const halted = w.stopZ !== undefined && w.z <= w.stopZ;
+      // The step follows the ground covered: a slow shuffler takes shorter, slower steps instead of
+      // a full stride that slides its feet back like a treadmill.
+      const pace = halted ? 0 : Math.min(1, Math.hypot(w.vx, w.vz) / (w.kind === 'runner' ? 2.4 : w.kind ? 1 : 1.25));
       if (!halted) {
         w.x += w.vx * dt;
         w.z += w.vz * dt;
-        w.phase += dt * (w.kind === 'runner' ? 9 : 5.5);
+        w.phase += dt * (w.kind === 'runner' ? 9 : 5.5) * Math.sqrt(pace);
       }
       if (w.fig) {
         w.fig.root.position.set(w.x, w.y ?? 0, w.z);
         w.fig.root.rotation.y = Math.atan2(w.vx, w.vz);
-        if (w.kind) zombiePose(w.fig, w.kind, w.phase, t, { lunge: 0, stagger: 0, windup: 1 });
-        else w.fig.pose({ phase: w.phase, stride: halted ? 0 : 1, time: t });
+        // A stopped zombie stands and sways; it doesn't keep stepping on the spot.
+        if (w.kind) zombiePose(w.fig, w.kind, w.phase, t, { lunge: 0, stagger: 0, windup: 1, move: Math.sqrt(pace) });
+        else w.fig.pose({ phase: w.phase, stride: Math.sqrt(pace), time: t });
         if (w.hold) {
           // Arms held out to the side, swinging only a little, hand in hand.
           const out = w.hold === 2 ? 0.55 : 0.32;
@@ -1128,8 +1184,10 @@ export class Cinematic {
     }
     for (const w of this.crowd) {
       if (!w.fig) continue;
+      // These stand in one place: sway and reach, feet planted. A walking stride here pedals the
+      // legs round while the body goes nowhere.
       w.phase += dt * 3;
-      zombiePose(w.fig, w.kind ?? 'walker', w.phase, t, { lunge: 0, stagger: 0, windup: 1 });
+      zombiePose(w.fig, w.kind ?? 'walker', w.phase, t, { lunge: 0, stagger: 0, windup: 1, move: 0 });
       w.fig.root.position.set(w.x, 0, w.z);
     }
     if (this.warmNext) {
@@ -1164,10 +1222,15 @@ export class Cinematic {
     car(b, 7, -4, '#e8e4da', 1, false, 4.2);
     const rng = new Rng(77);
     for (const x of [-4.6, -3.7, -2.8, 4, 4.9]) twoWheeler(b, rng, x, 2, Math.PI + 0.3, 0.1);
-    // Compound wall and the gate.
-    for (const s2 of [-1, 1]) b.box(9, 2, 0.3, s2 * 7.5, 1, 7, '#c9c0a8');
-    for (const s2 of [-1, 1]) b.box(0.5, 2.6, 0.5, s2 * 3, 1.3, 7, '#b8b0a2');
-    b.box(2.8, 1.8, 0.08, 1.6, 0.9, 8.2, '#3a3c42', 0, 0.9, 0);
+    // Compound wall with its coping, and the society gate: name board, lamps, one leaf swung
+    // back against the wall (the infected come in through it later).
+    for (const s2 of [-1, 1]) {
+      b.box(9, 2, 0.3, s2 * 7.5, 1, 7, '#c9c0a8');
+      b.box(9.1, 0.1, 0.42, s2 * 7.5, 2.05, 7, '#a89c80');
+      for (let q = 0; q < 3; q++) b.box(0.4, 2.1, 0.42, s2 * (4.5 + q * 3), 1.05, 7, '#b8b0a2');
+    }
+    societyGate(b, glow, 0, 7, 3, -Math.PI / 2 + 0.15);
+    this.dressSociety(b, glow);
     // The building: back block and two wings, five floors, balconies with railings.
     const wall = '#d9cbb0';
     const blocks: Array<[number, number, number, number, number]> = [
@@ -1209,6 +1272,7 @@ export class Cinematic {
     }
     // Water tanks on the roof.
     for (const x of [-6, 6]) b.cylinder(1.1, 2, x, 17.4, -20, '#2a2c30', 10);
+    this.dressBalconies(b, blocks);
     this.add(b);
     this.add(glow, true);
     // Neighbours out on the balconies, some leaning on the railing, phones glowing.
@@ -1244,14 +1308,20 @@ export class Cinematic {
     });
     // The watchman by the gate with his megaphone, his torch on the ground.
     const w = new Figure({ ...(LOOKS.guard as Look), rightArm: true }, this.mat, this.glowMat);
+    // Turned up towards the far wing, so the camera sees his face past the megaphone.
     w.root.position.set(0.5, 0, 3.5);
-    w.root.rotation.y = Math.PI;
+    w.root.rotation.y = Math.PI - 0.6;
     this.scene.add(w.root);
     this.watchman = w;
     const mega = new GeoBuilder();
-    mega.add(new THREE.CylinderGeometry(0.06, 0.22, 0.45, 10).rotateX(Math.PI / 2), '#e8e4da', 0.1, 1.55, -0.45);
+    // In his right hand, the horn pointing out along the raised forearm.
+    mega.add(new THREE.CylinderGeometry(0.06, 0.2, 0.42, 14), '#d8d2c4', 0, -0.53, 0.04);
+    mega.add(new THREE.CylinderGeometry(0.17, 0.17, 0.01, 14), '#9a9c98', 0, -0.745, 0.04);
+    mega.add(new THREE.TorusGeometry(0.2, 0.018, 6, 16).rotateX(Math.PI / 2), '#c0392b', 0, -0.74, 0.04);
+    mega.add(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 10), '#3a3c42', 0, -0.28, 0.04);
+    mega.box(0.04, 0.05, 0.16, 0, -0.3, 0.12, '#2a2a2a');
     const megaMesh = new THREE.Mesh(mega.build(), this.mat);
-    w.root.add(megaMesh);
+    w.foreR.add(megaMesh);
     // Someone stumbling in at the gate.
     const z = new Figure(zombieLook('walker', 5), this.mat, this.glowMat);
     this.scene.add(z.root);
@@ -1268,6 +1338,98 @@ export class Cinematic {
       const p = new THREE.PointLight('#ffb36b', 16, 14, 1.6);
       p.position.set(x, 4, z2);
       this.scene.add(p);
+    }
+  }
+
+  /**
+   * The courtyard's everyday things: the watchman's cabin by the gate, the notice board, bins,
+   * pots along the wall, the tulsi planter, more cars and cycles, and the lit stair entrance with
+   * its letter boxes. All in the set's own builders (no extra draw calls).
+   */
+  private dressSociety(b: GeoBuilder, glow: GeoBuilder): void {
+    const rng = new Rng(4041);
+    watchCabin(b, glow, -5.2, 5.9, -1);
+    noticeBoard(b, rng, 6.4, 6.7, Math.PI);
+    bins(b, 4.0, 6.3);
+    for (const x of [-10.5, -9.6, -8.7, 8.6, 9.5, 10.4]) pot(b, rng, x, 0, 6.4, rng.chance(0.4));
+    tulsi(b, -4.6, -8);
+    car(b, -7, -12, '#2e6fb7', 1, false, 4.0);
+    car(b, 7, -12.5, '#8a8f96', -1, false, 4.2);
+    for (const [x, col] of [[-6.2, '#c0392b'], [-5.5, '#2e3a4a'], [-4.8, '#2f8a6a']] as Array<[number, string]>) bicycle(b, x, -14.6, Math.PI / 2 + 0.15, col);
+    // The stair entrance in the back block: a dark doorway, a bulb over it, letter boxes beside.
+    b.box(1.0, 2.2, 0.1, 1.6, 1.1, -16.97, '#1a1c22');
+    b.box(1.2, 0.12, 0.5, 1.6, 2.35, -16.75, '#8a8274');
+    glow.blob(0.1, 1.6, 2.2, -16.6, '#ffe2a8');
+    for (let r = 0; r < 3; r++) for (let c2 = 0; c2 < 4; c2++) b.box(0.18, 0.14, 0.06, 2.45 + c2 * 0.2, 1.1 + r * 0.17, -16.95, r % 2 ? '#3a5a6a' : '#4a4e58');
+    // A lamp post in the courtyard, and the electric meter box on the wing.
+    b.cylinder(0.06, 4, -9.2, 2, -4, '#3a3c42', 6);
+    b.box(0.7, 0.08, 0.12, -8.9, 4, -4, '#3a3c42');
+    glow.box(0.3, 0.08, 0.16, -8.65, 3.94, -4, '#ffe2a8');
+    b.box(0.9, 1.2, 0.3, -8.85, 1.4, -1.0, '#6a6e72');
+    // Parking bays painted on the paving, and rainwater pooled where the paving dips.
+    for (const [x, z2] of [[-7, -2], [7, -4], [-7, -12], [7, -12.5]] as Array<[number, number]>) {
+      for (const s2 of [-1.25, 1.25]) b.box(0.08, 0.012, 4.8, x + s2, 0.03, z2, '#cfcac0');
+    }
+    for (const [x, z2, r] of [[2.6, -1.5, 1.1], [-2.2, 3.2, 0.8], [4.8, -9, 0.9]] as Array<[number, number, number]>) b.ellipsoid(r, 0.006, r * 0.6, x, 0.03, z2, '#3e4450', 12, 0, r, 0);
+    // The street outside the gate: the road, the far footpath, a lamp, and the buildings opposite
+    // with a few windows lit.
+    b.box(60, 0.02, 7, 0, 0.0, 11.5, '#2a2b30');
+    for (let x = -26; x <= 26; x += 4) b.box(1.8, 0.02, 0.12, x, 0.015, 11.5, '#cfcac0');
+    b.box(60, 0.18, 2, 0, 0.09, 16, '#6a6660');
+    for (let x = -29; x <= 29; x += 1) b.box(1, 0.2, 0.12, x + 0.5, 0.1, 15, x % 2 ? '#d8c840' : '#2a2a2a');
+    const across = new Rng(808);
+    for (let x = -26; x < 26; ) {
+      const w = across.range(5, 9);
+      const h = across.range(7, 15);
+      b.box(w - 0.3, h, 5, x + w / 2, h / 2, 20, ['#8a7a64', '#6a7a8a', '#9a8a7a', '#7a6a6a'][Math.floor(across.next() * 4)]!);
+      for (let fy = 2; fy < h - 1; fy += 3) for (let wx2 = x + 1; wx2 < x + w - 1; wx2 += 2) if (across.chance(0.3)) glow.box(0.9, 1.1, 0.05, wx2 + 0.4, fy, 17.48, across.chance(0.6) ? '#ffe2a8' : '#cfe8ff');
+      x += w;
+    }
+    b.cylinder(0.07, 6, -7, 3, 16.2, '#3a3c42', 6);
+    b.box(0.12, 0.1, 1.4, -7, 6, 15.6, '#3a3c42');
+    glow.box(0.3, 0.08, 0.5, -7, 5.95, 15.1, '#ffd9a0');
+  }
+
+  /**
+   * Life on the balconies: AC units and drain pipes in the gaps, washing on lines at the back of
+   * some balconies, pots at the railings, a dish here and there. Same pattern every time.
+   */
+  private dressBalconies(b: GeoBuilder, blocks: Array<[number, number, number, number, number]>): void {
+    const rng = new Rng(7311);
+    for (const [cx, cz, w, d, face] of blocks) {
+      const f: Facing = face === 0 ? '+z' : face === 1 ? '+x' : '-x';
+      const wx = face === 0 ? cx : cx + (face * w) / 2;
+      const wz = face === 0 ? cz + d / 2 : cz;
+      const span = face === 0 ? w : d;
+      const n = Math.floor(span / 4.2);
+      // Along the wall: '+z' runs with x, '+x' against z, '-x' with z.
+      const along = (off: number): number => (face === 0 ? cx + off - wx : face === 1 ? -(cz + off - wz) : cz + off - wz);
+      for (let k = 0; k <= n; k++) {
+        const off = -span / 2 + 2.1 + k * 4.2 - 2.1;
+        if (k % 2 === 0) drainPipe(b, f, wx, wz, along(off), 0, 16);
+      }
+      for (let fl = 0; fl < 5; fl++) {
+        const y = 0.6 + fl * 3.1;
+        for (let k = 0; k < n; k++) {
+          const off = -span / 2 + 2.1 + k * 4.2;
+          const a = along(off);
+          if (k < n - 1 && rng.chance(0.55)) acUnit(b, f, wx, wz, a + (face === 1 ? -2.1 : 2.1), y + 2.1);
+          if (rng.chance(0.12)) dish(b, f, wx, wz, a + (face === 1 ? 1.7 : -1.7), y + 2.5);
+          // Washing at the back of the balcony, clear of anyone standing at the railing.
+          if (rng.chance(0.45)) {
+            if (face === 0) laundry(b, rng, cx + off - 1.4, wz + 0.25, y + 2.5, 2.8, true);
+            else laundry(b, rng, wx + face * 0.25, cz + off - 1.4, y + 2.5, 2.8, false);
+          }
+          if (!GeoBuilder.lowDetail && rng.chance(0.6)) {
+            for (const s2 of [-1.35, 1.35]) {
+              if (rng.chance(0.5)) continue;
+              const px = face === 0 ? cx + off + s2 : wx + face * 0.95;
+              const pz = face === 0 ? wz + 0.95 : cz + off + s2;
+              pot(b, rng, px, y + 0.3, pz);
+            }
+          }
+        }
+      }
     }
   }
 
@@ -1320,7 +1482,9 @@ export class Cinematic {
     this.boom = boom;
     // The SUV, family inside (Sheru is not with them yet).
     const suv = new THREE.Group();
-    suv.add(...vehicleMeshes('rig', paint, this.mat, this.glass()));
+    const drive = vehicleRig('rig', paint, this.mat, this.glass());
+    suv.add(...drive.meshes, drive.rig.group);
+    this.suvRig = drive.rig;
     seatFamily(suv, this.mat);
     suv.children[suv.children.length - 1]!.visible = false;
     for (const sx of [-0.62, 0.62]) {
@@ -1422,7 +1586,9 @@ export class Cinematic {
     const w = this.watchman;
     if (w) {
       w.pose({ phase: 0, stride: 0, time: t });
-      w.armR.rotation.set(-1.4 + Math.sin(t * 6) * 0.08, 0, 0.2);
+      // The megaphone up at his mouth, turned a little across his body.
+      w.armR.rotation.set(-1.55 + Math.sin(t * 6) * 0.06, 0, 0.12);
+      w.foreR.rotation.x = -0.15;
       w.torso.rotation.x = Math.sin(t * 6) * 0.04;
     }
     for (const n of this.neighbours) {
