@@ -322,7 +322,7 @@
     },
     "drive-highway-dawn": {
       "calls": 72,
-      "tris": 158457,
+      "tris": 191000,
       "textures": 13,
       "geometries": 49
     },
@@ -370,7 +370,7 @@
     },
     "drive-highway-night": {
       "calls": 79,
-      "tris": 182390,
+      "tris": 211000,
       "textures": 16,
       "geometries": 57
     },
