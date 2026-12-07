@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /**
@@ -9,6 +9,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 export class GeoBuilder {
   /** While true, rounded boxes are built as plain boxes (low-detail figures baked into the street). */
   static lowDetail = false;
+  /** Big leaf puffs use the finer ball (see puff); off on Low graphics. */
+  static leafFine = true;
   /** While true, boxes thicker than a sliver come out with softened edges (people's clothes and kit). */
   static soft = false;
   /** When above 0, rounded parts (limbs, balls, bands, lathes) use at most this many sides: people baked into street crowds. */
@@ -73,6 +75,32 @@ export class GeoBuilder {
     g.scale(1, sy, 1);
     g.computeVertexNormals();
     this.add(g, colour, x, y, z, 0, ry, 0);
+  }
+
+  /**
+   * A soft, lumpy puff of leaves: a ball pushed in and out by a seeded hash, with smooth normals so
+   * light rolls over it the way it does over a real crown, instead of the flat facets of blob().
+   * Big puffs (over 1.15 m) get the finer ball for a rounder outline; smaller ones stay at 20 faces.
+   */
+  puff(r: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, sy = 1, seed = 0): void {
+    const g0 = new THREE.IcosahedronGeometry(r, GeoBuilder.leafFine && r > 1.15 ? 1 : 0);
+    g0.deleteAttribute('normal');
+    g0.deleteAttribute('uv');
+    const g = mergeVertices(g0);
+    g0.dispose();
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const vx = p.getX(i);
+      const vy = p.getY(i);
+      const vz = p.getZ(i);
+      const h = Math.sin(vx * 12.9898 + vy * 78.233 + vz * 37.719 + seed * 7.31) * 43758.5453;
+      const k = 0.86 + (h - Math.floor(h)) * 0.26;
+      // The underside is flatter: leaves hang in a canopy, not a ball.
+      p.setXYZ(i, vx * k, Math.max(vy * k, -r * 0.45), vz * k);
+    }
+    g.scale(1, sy, 1);
+    g.computeVertexNormals();
+    this.add(g, colour, x, y, z);
   }
 
   blob(r: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, sy = 1): void {

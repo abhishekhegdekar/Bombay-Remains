@@ -5,6 +5,7 @@ import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
 import { contactShadow, followShadow, seeStandIns } from './shadows';
 import { Toss } from '../systems/toss';
+import { GeoBuilder } from './geo';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
 import { LightBeam } from './beam';
@@ -811,6 +812,8 @@ export class Renderer3D implements GameRenderer {
     const seedBase = map.id.length * 131;
     // Street people are rounded on Medium and High; Low keeps the cheaper boxed bodies.
     Figure.crowdDetail = this.quality === 'low' ? 'box' : 'mid';
+    // Tree crowns: the rounder puffs on Medium and High; Low keeps 20-face ones (still smooth-lit).
+    GeoBuilder.leafFine = this.quality !== 'low';
     for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs]));
     this.obstacleGeos = buildObstacleGeos(this.roadW);
     const aniso = this.gl.capabilities.getMaxAnisotropy();
