@@ -365,8 +365,9 @@ function shadowStandIn(bounds: THREE.Box3[], skeleton: THREE.Skeleton): THREE.Sk
     if (!b || b.isEmpty()) return;
     b.getSize(size);
     b.getCenter(mid);
-    // An ellipsoid inside a box leaves its corners bare: grow it a little so the outline holds.
-    const g = BLOB.clone().scale(Math.max(0.01, size.x * 0.56), Math.max(0.01, size.y * 0.56), Math.max(0.01, size.z * 0.56));
+    // Just inside the skin: big enough that the shadow keeps the person's outline, small enough
+    // that a body that receives shadows isn't darkened by its own stand-in.
+    const g = BLOB.clone().scale(Math.max(0.01, size.x * 0.4), Math.max(0.01, size.y * 0.4), Math.max(0.01, size.z * 0.4));
     g.translate(mid.x, mid.y, mid.z);
     g.deleteAttribute('normal');
     g.deleteAttribute('uv');
@@ -587,8 +588,10 @@ export class Figure {
     for (const g of geos) g.dispose();
     if (!merged) return;
     const body = new THREE.SkinnedMesh(merged, mat);
-    // The camera sees the full skin; the shadow pass draws the stand-in below instead.
+    // The camera sees the full skin; the shadow pass draws the stand-in below instead. (Scenes that
+    // switch shadows on for everything leave a `noCast` mesh alone.)
     body.castShadow = false;
+    body.userData.noCast = true;
     // The joints move every frame; the bounds come from the rest pose, padded for a swing.
     merged.computeBoundingSphere();
     if (merged.boundingSphere) merged.boundingSphere.radius += 0.6;
@@ -605,7 +608,10 @@ export class Figure {
       this.meshes.push(stand);
     } else body.castShadow = true;
     // The face sits inside the head's blob, so it needn't cast a shadow of its own.
-    if (stand && this.face) this.face.castShadow = false;
+    if (stand && this.face) {
+      this.face.castShadow = false;
+      this.face.userData.noCast = true;
+    }
     for (const m of parts) {
       m.parent!.remove(m);
       m.geometry.dispose();
