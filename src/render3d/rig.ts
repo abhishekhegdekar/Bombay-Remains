@@ -493,7 +493,8 @@ export class Figure {
       GeoBuilder.segCap = wasCap;
     }
     if (!flat) this.skin(mat);
-    if (!flat && Figure.contactShadows) {
+    // The living only: the infected come in crowds, and a draw call each on a slow phone is too dear.
+    if (!flat && Figure.contactShadows && !look.eyes) {
       const c = contactShadow(L_CONTACT);
       c.scale.set(0.95, 1, 0.8);
       c.position.y = 0.04;
