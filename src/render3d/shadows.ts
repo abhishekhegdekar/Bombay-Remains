@@ -24,3 +24,66 @@ export function followShadow(light: THREE.DirectionalLight, target: THREE.Vector
   light.target.position.copy(aim);
   light.position.copy(aim).add(offset);
 }
+
+/**
+ * The layer for shadow stand-ins: rough shapes drawn only into shadow maps, never by the camera.
+ * A person's skin is 10–12k triangles; a shadow 4 cm a texel across can't show that, so the
+ * shadow pass draws a few hundred triangles of soft blobs on the same bones instead.
+ */
+export const SHADOW_ONLY = 1;
+
+/** Lets a shadow-casting light see the stand-ins. Call once for each light that casts shadows. */
+export function seeStandIns(light: THREE.DirectionalLight): void {
+  light.shadow.camera.layers.enable(SHADOW_ONLY);
+}
+
+let blobTex: THREE.DataTexture | null = null;
+const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const blobMats = new Map<number, THREE.MeshBasicMaterial>();
+
+/** A soft dark disc, densest in the middle, built once in code. */
+function blobTexture(): THREE.DataTexture {
+  if (blobTex) return blobTex;
+  const n = 64;
+  const d = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const dx = (x + 0.5) / n * 2 - 1;
+      const dy = (y + 0.5) / n * 2 - 1;
+      const r = Math.min(1, Math.hypot(dx, dy));
+      // A dense core under the body, then a soft fall-off to the rim.
+      const t = Math.max(0, (r - 0.2) / 0.8);
+      const a = (1 - t) * (1 - t) * (1 - r * 0.2);
+      d.set([0, 0, 0, Math.round(a * 255)], (y * n + x) * 4);
+    }
+  }
+  blobTex = new THREE.DataTexture(d, n, n);
+  blobTex.magFilter = THREE.LinearFilter;
+  blobTex.minFilter = THREE.LinearFilter;
+  blobTex.needsUpdate = true;
+  return blobTex;
+}
+
+/**
+ * A contact shadow: the soft darkening right under a car or a person where it meets the ground.
+ * Drawn where the shadow map is off (Low and Medium), so nothing floats. Unit size: scale it to
+ * the footprint. The geometry, texture and material are shared, so one costs a single small draw.
+ */
+export function contactShadow(opacity: number): THREE.Mesh {
+  const key = Math.round(opacity * 100);
+  let mat = blobMats.get(key);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({
+      color: 0x000000, map: blobTexture(), transparent: true, opacity, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    blobMats.set(key, mat);
+  }
+  const m = new THREE.Mesh(blobGeo, mat);
+  m.castShadow = false;
+  m.receiveShadow = false;
+  m.renderOrder = 1;
+  m.name = 'contact-shadow';
+  m.userData.shared = true;
+  return m;
+}

@@ -3,7 +3,7 @@ import { addGrime } from './grime';
 import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
-import { followShadow } from './shadows';
+import { contactShadow, followShadow, seeStandIns } from './shadows';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
 import { LightBeam } from './beam';
@@ -241,6 +241,8 @@ export class Renderer3D implements GameRenderer {
   private h = 1;
   private dpr = 1;
   private quality: GraphicsQuality;
+  /** The soft shadow under the player's ride where the shadow map is off. */
+  private readonly contact = contactShadow(0.62);
   private readonly coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   private camX = 0;
   private camRoll = 0;
@@ -265,6 +267,7 @@ export class Renderer3D implements GameRenderer {
     this.hemi = new THREE.HemisphereLight('#ffe7c4', '#6d5a46', 1.6);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#ffd6a0', 2.6);
+    seeStandIns(this.sun);
     this.sun.shadow.camera.left = -26;
     this.sun.shadow.camera.right = 26;
     this.sun.shadow.camera.top = 34;
@@ -482,7 +485,7 @@ export class Renderer3D implements GameRenderer {
     this.skySmoke = new SkySmoke(this.scene);
 
     this.auto = this.buildVehicle('auto');
-    this.scene.add(this.auto);
+    this.scene.add(this.auto, this.contact);
     this.freeFx = new FreeRunFx(this.scene, this.propMat, this.world.roadWidth);
     this.setMap(map);
 
@@ -987,6 +990,8 @@ export class Renderer3D implements GameRenderer {
     if (q !== 'low') void loadSurfaces(this.gl).then(() => setSurfacesOn(this.quality !== 'low'));
     setSurfacesOn(q !== 'low');
     const shadows = q === 'high';
+    // Without a shadow map, soft contact shadows keep the ride and people on the ground.
+    Figure.contactShadows = !shadows;
     this.gl.shadowMap.enabled = shadows;
     this.sun.castShadow = shadows;
     // Sharper shadows where there is power to spare; phones keep the lighter map.
@@ -1199,6 +1204,15 @@ export class Renderer3D implements GameRenderer {
     // In the garage the ride stands on a low display plinth.
     const plinthH = mode === 'garage' ? PLINTH_H : 0;
     this.auto.position.set(bx, lift + plinthH, -cam);
+    // The contact shadow stays on the ground and spreads a little as the body lifts off it.
+    const ct = this.contact;
+    ct.visible = this.quality !== 'high';
+    if (ct.visible) {
+      const spread = 1 + Math.min(0.4, lift * 0.8);
+      ct.position.set(bx, plinthH + 0.02, -cam);
+      ct.rotation.y = this.auto.rotation.y;
+      ct.scale.set(def.width * 1.5 * spread, 1, def.length * 1.25 * spread);
+    }
     this.auto.rotation.set(
       live ? body.pitch : 0,
       world.alive ? (live ? body.yaw - steer * 0.12 : -steer * 0.4) : crashK * 2.7 * this.crashDir,
