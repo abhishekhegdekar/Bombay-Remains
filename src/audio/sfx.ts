@@ -17,6 +17,12 @@ export class Sfx {
   private hurtFilter: BiquadFilterNode | null = null;
   /** Room echo for indoor stops, fed from effects and voices. */
   private roomSend: GainNode | null = null;
+  private roomVerb: ConvolverNode | null = null;
+  /** Whether the echo is wired in; outdoors it is cut off, so the convolver costs nothing. */
+  private roomLive = false;
+  private roomOff = 0;
+  /** Start times of recent crowd sounds (zombies, steps, hits), to keep a horde from piling up. */
+  private readonly burst: number[] = [];
   private vols = { music: 0.7, sfx: 0.9, voice: 0.9, amb: 0.8 };
   /** Music drops under dialogue and the radio. */
   private ducked = false;
@@ -94,6 +100,44 @@ export class Sfx {
     if (!this.ctx || !this.roomSend) return;
     const wet = { none: 0, room: 0.18, stair: 0.42, hall: 0.3 }[room];
     this.roomSend.gain.setTargetAtTime(wet, this.ctx.currentTime, 0.2);
+    // A 1.4 s stereo convolution runs every audio block while it is connected, even fed silence:
+    // the heaviest node in the mix. Wire it in for rooms, and cut it out once the tail has died.
+    // (Called every frame: a pending cut-off is left to run, not restarted.)
+    try {
+      if (wet > 0) {
+        window.clearTimeout(this.roomOff);
+        this.roomOff = 0;
+        if (!this.roomLive && this.roomVerb) {
+          this.roomSend.connect(this.roomVerb);
+          this.roomLive = true;
+        }
+      } else if (this.roomLive && !this.roomOff) {
+        this.roomOff = window.setTimeout(() => {
+          this.roomOff = 0;
+          try {
+            this.roomSend?.disconnect();
+          } catch {
+            /* already off */
+          }
+          this.roomLive = false;
+        }, 2600);
+      }
+    } catch {
+      /* audio never breaks the game */
+    }
+  }
+
+  /**
+   * True when the crowd has made enough noise for now. A horde can start a dozen groans, steps
+   * and hits in the same instant; past this many in a quarter second the extras add only mud
+   * (and dozens of nodes each), so they are dropped. Player sounds and the UI never are.
+   */
+  private crowded(): boolean {
+    const now = this.ctx?.currentTime ?? 0;
+    while (this.burst.length && now - this.burst[0]! > 0.25) this.burst.shift();
+    if (this.burst.length >= 8) return true;
+    this.burst.push(now);
+    return false;
   }
 
   private applyVolumes(): void {
@@ -150,7 +194,9 @@ export class Sfx {
         this.roomSend.gain.value = 0;
         this.sfxBus.connect(this.roomSend);
         this.voiceBus.connect(this.roomSend);
-        this.roomSend.connect(room).connect(this.master);
+        // The echo joins the mix only indoors (see setRoom).
+        room.connect(this.master);
+        this.roomVerb = room;
         this.applyVolumes();
         for (const fn of this.listeners.splice(0)) fn();
       }
@@ -172,16 +218,27 @@ export class Sfx {
   thud(): void {
     if (!this.gate('thud', 0.06)) return;
     this.play((c, t, out) => {
-      this.noiseBurst(c, t, out, 0.25, 420, 0.9);
-      this.tone(c, t, out, 'sine', 140, 50, 0.22, 0.8);
+      const v = 0.9 + Math.random() * 0.2;
+      this.noiseBurst(c, t, out, 0.25, 420 * v, 0.9);
+      this.tone(c, t, out, 'sine', 140 * v, 50, 0.22, 0.8);
+      // The suspension bottoming out, and the body rattling on it a beat later.
+      this.ring(c, t + 0.07, out, [212 * v, 517 * v], 0.12, 0.05);
+      this.noiseBurst(c, t + 0.09, out, 0.08, 1800, 0.12);
     });
   }
 
   crash(): void {
     if (!this.gate('crash', 0.12)) return;
     this.play((c, t, out) => {
-      this.noiseBurst(c, t, out, 0.55, 900, 1);
-      this.tone(c, t, out, 'square', 220, 60, 0.4, 0.25);
+      const v = 0.9 + Math.random() * 0.2;
+      // The body: a deep thump as the mass stops.
+      this.tone(c, t, out, 'sine', 90 * v, 34, 0.45, 0.9);
+      this.noiseBurst(c, t, out, 0.4, 700, 0.75);
+      // Sheet metal folding: a few clangs that don't sit in any key, dying fast.
+      this.ring(c, t + 0.01, out, [310 * v, 687 * v, 1143 * v, 1729 * v], 0.5, 0.07);
+      this.noiseBurst(c, t + 0.03, out, 0.28, 3200, 0.22);
+      // Glass and loose bits: small high pings scattered over the next half second.
+      this.shards(c, t + 0.06, out, 9, 0.5, 0.05);
     });
   }
 
@@ -547,6 +604,7 @@ export class Sfx {
   }
 
   groan(pan: number, near: number): void {
+    if (this.crowded()) return;
     this.playOn(this.ambBus, (c, t, out) => {
       const p = c.createStereoPanner();
       p.pan.value = Math.max(-1, Math.min(1, pan));
@@ -587,6 +645,8 @@ export class Sfx {
    * it lunges. hit: a grunt when a blow lands. death: a falling moan and the body hitting the floor.
    */
   zombie(kind: 'idle' | 'groan' | 'attack' | 'hit' | 'death', pan: number, near: number, seed = Math.random()): void {
+    // Far idle breaths and groans give way first when the crowd is loud; attacks and deaths always play.
+    if (kind === 'idle' && this.crowded()) return;
     if (kind === 'groan') {
       this.groan(pan, near);
       return;
@@ -703,16 +763,25 @@ export class Sfx {
   /** A footstep on tile, concrete, gravel or water. */
   step(surface: 'tile' | 'concrete' | 'gravel' | 'water'): void {
     this.play((c, t, out) => {
+      // No two steps alike: each varies a little in brightness and weight, and lands heel then toe,
+      // so a walk doesn't tick like a clock.
+      const v = 0.85 + Math.random() * 0.3;
+      const w = 0.8 + Math.random() * 0.4;
+      const toe = 0.035 + Math.random() * 0.025;
       if (surface === 'tile') {
-        this.noiseBurst(c, t, out, 0.05, 3200, 0.12);
-        this.tone(c, t, out, 'triangle', 320, 180, 0.05, 0.05);
+        this.noiseBurst(c, t, out, 0.05, 3200 * v, 0.12 * w);
+        this.tone(c, t, out, 'triangle', 320 * v, 180, 0.05, 0.05 * w);
+        this.noiseBurst(c, t + toe, out, 0.03, 4200 * v, 0.05 * w);
       } else if (surface === 'concrete') {
-        this.noiseBurst(c, t, out, 0.07, 1400, 0.16);
+        this.noiseBurst(c, t, out, 0.07, 1400 * v, 0.16 * w);
+        this.noiseBurst(c, t + toe, out, 0.04, 2600 * v, 0.06 * w);
       } else if (surface === 'gravel') {
-        for (const dt of [0, 0.018, 0.04]) this.noiseBurst(c, t + dt, out, 0.05, 2400, 0.09);
+        for (const dt of [0, 0.018, 0.04, toe + 0.03]) this.noiseBurst(c, t + dt * v, out, 0.05, 2400 * v, 0.09 * w);
       } else {
-        this.noiseBurst(c, t, out, 0.14, 900, 0.14);
-        this.tone(c, t + 0.02, out, 'sine', 600, 300, 0.1, 0.05);
+        this.noiseBurst(c, t, out, 0.14, 900 * v, 0.14 * w);
+        this.tone(c, t + 0.02, out, 'sine', 600 * v, 300, 0.1, 0.05 * w);
+        // Water closing over the foot.
+        this.noiseBurst(c, t + 0.09, out, 0.12, 1500 * v, 0.05 * w);
       }
     });
   }
@@ -720,16 +789,17 @@ export class Sfx {
   /** A weapon landing: a bat thocks, a machete slices, an axe chops. */
   hit(weapon: string): void {
     this.play((c, t, out) => {
+      const v = 0.9 + Math.random() * 0.2;
       if (weapon === 'machete') {
-        this.noiseBurst(c, t, out, 0.12, 5200, 0.3);
-        this.tone(c, t, out, 'sawtooth', 1800, 900, 0.08, 0.06);
-        this.tone(c, t + 0.03, out, 'sine', 160, 70, 0.14, 0.4);
+        this.noiseBurst(c, t, out, 0.12, 5200 * v, 0.3);
+        this.tone(c, t, out, 'sawtooth', 1800 * v, 900, 0.08, 0.06);
+        this.tone(c, t + 0.03, out, 'sine', 160 * v, 70, 0.14, 0.4);
       } else if (weapon === 'axe') {
-        this.noiseBurst(c, t, out, 0.18, 900, 0.7);
-        this.tone(c, t, out, 'square', 140, 50, 0.2, 0.22);
+        this.noiseBurst(c, t, out, 0.18, 900 * v, 0.7);
+        this.tone(c, t, out, 'triangle', 140 * v, 50, 0.2, 0.3);
       } else {
-        this.tone(c, t, out, 'triangle', 420, 160, 0.09, 0.4);
-        this.noiseBurst(c, t, out, 0.08, 1600, 0.4);
+        this.tone(c, t, out, 'triangle', 420 * v, 160, 0.09, 0.4);
+        this.noiseBurst(c, t, out, 0.08, 1600 * v, 0.4);
       }
     });
   }
@@ -849,6 +919,33 @@ export class Sfx {
     o.connect(f).connect(g).connect(out);
     o.start(t);
     o.stop(t + dur + 0.02);
+  }
+
+  /** Struck metal: inharmonic partials, each ringing down on its own (higher ones die sooner). */
+  private ring(c: Ctx, t: number, out: AudioNode, freqs: number[], dur: number, vol: number): void {
+    const g = c.createGain();
+    g.gain.value = vol;
+    g.connect(out);
+    freqs.forEach((f, i) => {
+      const o = c.createOscillator();
+      o.frequency.value = f;
+      const e = c.createGain();
+      const d = dur / (1 + i * 0.5);
+      e.gain.setValueAtTime(1 / (1 + i * 0.4), t);
+      e.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(e).connect(g);
+      o.start(t);
+      o.stop(t + d + 0.02);
+    });
+  }
+
+  /** Glass and small debris: `n` short high pings scattered over `spread` seconds. */
+  private shards(c: Ctx, t: number, out: AudioNode, n: number, spread: number, vol: number): void {
+    for (let i = 0; i < n; i++) {
+      const at = t + Math.pow(Math.random(), 1.6) * spread;
+      const f = 2600 + Math.random() * 4200;
+      this.tone(c, at, out, 'sine', f, f * 0.94, 0.04 + Math.random() * 0.06, vol * (1 - (at - t) / (spread * 1.3)));
+    }
   }
 
   private noiseBurst(c: Ctx, t: number, out: AudioNode, dur: number, cutoff: number, vol: number): void {

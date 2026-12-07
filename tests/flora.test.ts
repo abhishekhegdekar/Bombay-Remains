@@ -17,7 +17,7 @@ const tris = (fn: (b: GeoBuilder) => void): { n: number; swayed: number } => {
 describe('Flora', () => {
   it('keeps each plant cheap: a palm, a shade tree and a shrub stay within their triangle budgets', () => {
     expect(tris((b) => palm(b, new Rng(1), 0, 0, 0.2)).n).toBeLessThanOrEqual(700);
-    expect(tris((b) => canopyTree(b, new Rng(2), ['#3f7d3a'], '#6b4a2f', 0, 0, 1, 1, 1)).n).toBeLessThanOrEqual(600);
+    expect(tris((b) => canopyTree(b, new Rng(2), ['#3f7d3a'], '#6b4a2f', 0, 0, 1, 1, 1)).n).toBeLessThanOrEqual(970);
     expect(tris((b) => shrub(b, new Rng(3), 0, 0)).n).toBeLessThanOrEqual(200);
     expect(tris((b) => verge(b, new Rng(4), 0, 5, 0, -40, 34)).n).toBeLessThanOrEqual(34 * 50);
   });

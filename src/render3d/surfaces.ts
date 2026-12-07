@@ -67,6 +67,12 @@ const WEATHER = /* glsl */ `
               float rust = smoothstep(0.5, 0.62, blot + ground * 0.25 + streak * 0.15);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.22, 0.11) * (0.7 + det), k * rust * 0.75);
             }
+          } else if (vSurfPos.y > -0.2) {
+            // Everything else that stands on the ground (crates, doors, posts, tree trunks, kerbs)
+            // is shaded at its foot, where the sky and the bounce off the street can't reach: it
+            // sits on the ground instead of floating over it.
+            float foot = 1.0 - smoothstep(0.0, 0.8, vSurfPos.y);
+            diffuseColor.rgb *= 1.0 - k * 0.2 * foot * wall;
           }
         }`;
 

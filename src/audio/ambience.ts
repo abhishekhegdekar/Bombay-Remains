@@ -27,6 +27,10 @@ export class Ambience {
     return this.key;
   }
   private started = false;
+  /** Beds wired to the output now. A silent bed is cut off, so its noise loops and filters stop running. */
+  private readonly live = new Set<Bed>();
+  private readonly offTimers: Partial<Record<Bed, number>> = {};
+  private out: AudioNode | null = null;
 
   constructor(private readonly sfx: Sfx) {}
 
@@ -41,13 +45,44 @@ export class Ambience {
       if (!this.started) this.build(c, out);
       this.key = key;
       const t = c.currentTime;
-      for (const b of BEDS) this.gains[b]?.gain.setTargetAtTime((mix[b] ?? 0) * LEVEL[b], t, 0.8);
+      for (const b of BEDS) {
+        const g = this.gains[b];
+        if (!g) continue;
+        const want = (mix[b] ?? 0) * LEVEL[b];
+        g.gain.setTargetAtTime(want, t, 0.8);
+        this.wire(b, g, want > 0);
+      }
     } catch {
       /* audio never breaks the game */
     }
   }
 
+  /**
+   * Connects a bed while it is heard; once it has faded (five time constants), disconnects it.
+   * Web Audio only runs nodes that feed the output, so a silent bed then costs nothing.
+   */
+  private wire(b: Bed, g: GainNode, on: boolean): void {
+    window.clearTimeout(this.offTimers[b]);
+    if (on) {
+      if (!this.live.has(b) && this.out) {
+        g.connect(this.out);
+        this.live.add(b);
+      }
+      return;
+    }
+    if (!this.live.has(b)) return;
+    this.offTimers[b] = window.setTimeout(() => {
+      try {
+        g.disconnect();
+      } catch {
+        /* already off */
+      }
+      this.live.delete(b);
+    }, 4200);
+  }
+
   private build(c: AudioContext, out: AudioNode): void {
+    this.out = out;
     this.started = true;
     const sr = c.sampleRate;
     // Four seconds of noise, so the loop never sounds like a loop.
@@ -104,7 +139,7 @@ export class Ambience {
     const bed = (b: Bed): GainNode => {
       const g = c.createGain();
       g.gain.value = 0;
-      g.connect(out);
+      // Connected when the bed is first asked for (see wire).
       this.gains[b] = g;
       return g;
     };

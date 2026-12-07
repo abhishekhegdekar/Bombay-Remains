@@ -88,6 +88,16 @@ export interface BodyInput {
   speed: number;
   /** False once the run has ended (the crash animation takes over). */
   alive: boolean;
+  /** How rough the road is: 1 a city road, more on broken ghat roads, 0 glass smooth. */
+  rough?: number;
+}
+
+/**
+ * The height of a worn road under one wheel track (m) at distance `d` along it: long gentle
+ * swells and shorter ripples, different under the left and right wheels (`side` ±1).
+ */
+export function roadHeight(d: number, side: number): number {
+  return 0.014 * Math.sin(d * 0.37 + side * 0.9) + 0.008 * Math.sin(d * 1.13 + side * 2.1) + 0.004 * Math.sin(d * 3.7 + side * 4.3);
 }
 
 export class VehicleBody {
@@ -108,6 +118,8 @@ export class VehicleBody {
   private prevVx = 0;
   private acc = 0;
   private t = 0;
+  /** Distance travelled (m), for the road under the wheels. */
+  private dist = 0;
   private started = false;
   /** Front wheel up (a two-wheeler's wheelie). */
   wheelie = false;
@@ -168,14 +180,24 @@ export class VehicleBody {
         this.x = input.x + Math.sign(off) * MAX_OFFSET;
         if (Math.sign(this.vx) === Math.sign(off)) this.vx *= 0.5;
       }
+      // The road itself: the wheels ride its swells, so the body pitches with the slope between the
+      // axles and rolls with the difference between the left and right tracks. Stiff, short rides
+      // feel more of it; it fades out at a crawl.
+      this.dist += Math.max(0, input.speed) * STEP;
+      const feel = input.alive ? (input.rough ?? 1) * Math.min(1, input.speed / 8) : 0;
+      const wb = 1.6;
+      const d = this.dist;
+      const roadPitch = feel * ((roadHeight(d + wb, 1) + roadHeight(d + wb, -1)) - (roadHeight(d, 1) + roadHeight(d, -1))) / (2 * wb);
+      // (A two-wheeler has one track: it doesn't rock side to side on the road.)
+      const roadRoll = p.roll > 0 ? feel * 0.35 * (roadHeight(d + wb / 2, 1) - roadHeight(d + wb / 2, -1)) / 1.4 : 0;
       const latAcc = (this.vx - this.prevVx) / STEP;
       this.prevVx = this.vx;
       // Roll: cars lean out of the turn (the outside drops), bikes lean into it (negative roll).
       // Positive roll drops the left side, so accelerating left (latAcc < 0) drops the right.
-      const rollWant = input.alive ? Math.max(-p.rollMax, Math.min(p.rollMax, latAcc * p.roll)) : 0;
+      const rollWant = input.alive ? Math.max(-p.rollMax, Math.min(p.rollMax, latAcc * p.roll + roadRoll)) : 0;
       [this.roll, this.rv] = spring(this.roll, this.rv, rollWant, p.rollHz, p.rollZeta, STEP);
       // Pitch: nose down under Brake, up under Boost.
-      const pitchWant = !input.alive ? 0 : this.wheelie ? WHEELIE_PITCH : input.throttle < 0 ? p.pitchBrake : input.throttle > 0 ? p.pitchBoost : 0;
+      const pitchWant = roadPitch + (!input.alive ? 0 : this.wheelie ? WHEELIE_PITCH : input.throttle < 0 ? p.pitchBrake : input.throttle > 0 ? p.pitchBoost : 0);
       [this.pitch, this.pv] = spring(this.pitch, this.pv, pitchWant, p.pitchHz, p.pitchZeta, STEP);
       // Heave: the suspension settles back to rest after a kick.
       [this.heave, this.hv] = spring(this.heave, this.hv, 0, p.heaveHz, p.heaveZeta, STEP);

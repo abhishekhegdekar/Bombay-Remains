@@ -149,15 +149,15 @@ export function canopyTree(
   b.surface = Surf.Leaf;
   // Lower shell: wide and dark. Upper puffs: smaller and sky-lit.
   const cy = th + 1.4 * s;
-  b.blob(2.5 * s, x, cy, z, mix(dark, '#10200e', 0.18), 0.55);
+  b.puff(2.5 * s, x, cy, z, mix(dark, '#10200e', 0.18), 0.55, x + z);
   const puffs = 6;
   for (let i = 0; i < puffs; i++) {
     const a = (i / puffs) * Math.PI * 2 + rng.range(-0.3, 0.3);
     const r = rng.range(1.2, 1.9) * s;
-    b.blob(rng.range(1.0, 1.4) * s, x + Math.cos(a) * r - side * 0.3 * s, cy + rng.range(0.4, 1.0) * s, z + Math.sin(a) * r, i % 2 ? mid : dark, 0.7);
+    b.puff(rng.range(1.0, 1.4) * s, x + Math.cos(a) * r - side * 0.3 * s, cy + rng.range(0.4, 1.0) * s, z + Math.sin(a) * r, i % 2 ? mid : dark, 0.7, i + x);
   }
-  b.blob(1.3 * s, x, cy + 1.3 * s, z, light, 0.7);
-  b.blob(0.9 * s, x + rng.range(-0.8, 0.8) * s, cy + 1.8 * s, z + rng.range(-0.8, 0.8) * s, mix(light, '#e8f0a0', 0.3), 0.75);
+  b.puff(1.3 * s, x, cy + 1.3 * s, z, light, 0.7, z);
+  b.puff(0.9 * s, x + rng.range(-0.8, 0.8) * s, cy + 1.8 * s, z + rng.range(-0.8, 0.8) * s, mix(light, '#e8f0a0', 0.3), 0.75, x - z);
   if (bloom > 0) {
     const cols = ['#ffd9e6', '#fff0c8', '#ffc8a8', '#f4e8ff'];
     const c = pickR(rng, cols);
@@ -180,9 +180,9 @@ export function shrub(b: GeoBuilder, rng: Rng, x: number, z: number, s = 1, glow
   b.sway = 0.35;
   const was = b.surface;
   b.surface = Surf.Leaf;
-  b.blob(0.7 * s, x, 0.4 * s, z, leaf, 0.7);
-  b.blob(0.5 * s, x + 0.45 * s, 0.55 * s, z + 0.2 * s, mix(leaf, '#a8d070', 0.3), 0.8);
-  b.blob(0.45 * s, x - 0.4 * s, 0.5 * s, z - 0.25 * s, leaf, 0.8);
+  b.puff(0.7 * s, x, 0.4 * s, z, leaf, 0.7);
+  b.puff(0.5 * s, x + 0.45 * s, 0.55 * s, z + 0.2 * s, mix(leaf, '#a8d070', 0.3), 0.8);
+  b.puff(0.45 * s, x - 0.4 * s, 0.5 * s, z - 0.25 * s, leaf, 0.8);
   b.surface = was;
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + rng.range(0, 0.6);

@@ -6,7 +6,8 @@ const tris = (o: THREE.Object3D): number => {
   let n = 0;
   o.traverse((x) => {
     const g = (x as THREE.Mesh).geometry;
-    if (g) n += (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+    // Shadow stand-ins are drawn only into shadow maps.
+    if (g && x.layers.test(new THREE.Layers())) n += (g.index ? g.index.count : g.getAttribute('position').count) / 3;
   });
   return n;
 };

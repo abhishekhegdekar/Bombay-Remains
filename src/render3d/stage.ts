@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seeStandIns } from './shadows';
 import { warmScene } from './warm';
 import { GeoBuilder } from './geo';
 import { campTent, vehicleMeshes } from './props';
@@ -397,6 +398,7 @@ export class StoryStage {
     // Shadows when the game draws them: a small box around the group, so the map stays sharp.
     if (this.gl.shadowMap.enabled) {
       sun.castShadow = true;
+      seeStandIns(sun);
       sun.shadow.mapSize.set(1024, 1024);
       const sc = sun.shadow.camera;
       sc.left = -14;
@@ -504,7 +506,8 @@ export class StoryStage {
       if (!m.isMesh || m.material === this.glowMat || m.userData.backdrop) return;
       let p: THREE.Object3D | null = m;
       while (p && !far.has(p)) p = p.parent;
-      m.castShadow = !p;
+      // A person's skin casts through its shadow stand-in instead (see rig.ts shadowStandIn).
+      m.castShadow = !p && !m.userData.noCast;
       m.receiveShadow = true;
     });
     this.speak('narrator', 'calm', 'wide');

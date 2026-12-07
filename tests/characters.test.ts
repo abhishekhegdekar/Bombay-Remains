@@ -52,7 +52,7 @@ describe('Main characters', () => {
   it('dresses Kavita and Meera in their signature details, and keeps the triangle budget', () => {
     const tris = (f: Figure): number => {
       let n = 0;
-      f.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) n += (o as THREE.Mesh).geometry.getAttribute('position').count / 3; });
+      f.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.layers.test(new THREE.Layers())) n += (o as THREE.Mesh).geometry.getAttribute('position').count / 3; });
       return n;
     };
     expect(LOOKS.kavita.hairStyle).toBe('beret');

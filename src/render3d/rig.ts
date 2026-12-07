@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SHADOW_ONLY, contactShadow } from './shadows';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
@@ -345,6 +346,55 @@ function hairLocks(b: GeoBuilder, comb: Comb, hair: string, R: THREE.Vector3, c:
   }
 }
 
+const BLOB = new THREE.SphereGeometry(1, 8, 6);
+const STAND_MAT = new THREE.MeshBasicMaterial();
+
+/**
+ * A rough copy of a skinned body for the shadow pass alone: one soft blob per bone, sized to the
+ * skin that bone carries, bound to the same skeleton so it moves exactly as the body does. Lives
+ * on SHADOW_ONLY, so the camera never draws it. About 1k triangles in place of 10–12k.
+ */
+/** How dark a person's contact shadow is. */
+const L_CONTACT = 0.6;
+
+function shadowStandIn(bounds: THREE.Box3[], skeleton: THREE.Skeleton): THREE.SkinnedMesh | null {
+  const geos: THREE.BufferGeometry[] = [];
+  const size = new THREE.Vector3();
+  const mid = new THREE.Vector3();
+  bounds.forEach((b, bi) => {
+    if (!b || b.isEmpty()) return;
+    b.getSize(size);
+    b.getCenter(mid);
+    // Just inside the skin: big enough that the shadow keeps the person's outline, small enough
+    // that a body that receives shadows isn't darkened by its own stand-in.
+    const g = BLOB.clone().scale(Math.max(0.01, size.x * 0.4), Math.max(0.01, size.y * 0.4), Math.max(0.01, size.z * 0.4));
+    g.translate(mid.x, mid.y, mid.z);
+    g.deleteAttribute('normal');
+    g.deleteAttribute('uv');
+    const n = g.getAttribute('position').count;
+    const idx = new Uint16Array(n * 4);
+    const wt = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      idx[i * 4] = bi;
+      wt[i * 4] = 1;
+    }
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wt, 4));
+    geos.push(g);
+  });
+  if (!geos.length) return null;
+  const merged = mergeGeometries(geos, false);
+  for (const g of geos) g.dispose();
+  if (!merged) return null;
+  merged.computeBoundingSphere();
+  if (merged.boundingSphere) merged.boundingSphere.radius += 0.6;
+  const m = new THREE.SkinnedMesh(merged, STAND_MAT);
+  m.castShadow = true;
+  m.layers.set(SHADOW_ONLY);
+  m.bind(skeleton, new THREE.Matrix4());
+  return m;
+}
+
 /**
  * Light under the skin. Bare skin, lips and hair (the parts with no surface texture) take a warm
  * glow where they turn away from the eye, as light scattered just under real skin does, so faces
@@ -412,6 +462,10 @@ export class Figure {
 
   /** How street crowds are built: rounded limbs and bodies (Medium and High) or plain boxes (Low). */
   static crowdDetail: 'mid' | 'box' = 'mid';
+  /** Soft contact shadows under full-detail people, for qualities without a shadow map. */
+  static contactShadows = false;
+  /** The soft dark patch on the ground under this figure (null without one). */
+  contact: THREE.Mesh | null = null;
 
   /**
    * `low` builds plain boxes with the flat material: for figures baked into the street, riders and
@@ -439,10 +493,20 @@ export class Figure {
       GeoBuilder.segCap = wasCap;
     }
     if (!flat) this.skin(mat);
+    // The living only: the infected come in crowds, and a draw call each on a slow phone is too dear.
+    if (!flat && Figure.contactShadows && !look.eyes) {
+      const c = contactShadow(L_CONTACT);
+      c.scale.set(0.95, 1, 0.8);
+      c.position.y = 0.04;
+      this.root.add(c);
+      this.contact = c;
+    }
   }
 
   /** The whole body as one skinned mesh (null for low-detail figures, which get baked). */
   body: THREE.SkinnedMesh | null = null;
+  /** The body's rough copy drawn only into shadow maps (see shadowStandIn). */
+  shadowStand: THREE.SkinnedMesh | null = null;
   /** Wears a sari or a habit to the ankle: walks with shorter steps. */
   private longSkirt = false;
 
@@ -479,12 +543,16 @@ export class Figure {
       .map((j) => ({ ...j, ci: boneOf(j.c), pi: boneOf(j.p), inv: j.c.matrixWorld.clone().invert() }));
     const v = new THREE.Vector3();
     const geos: THREE.BufferGeometry[] = [];
+    /** Each bone's own skin, in the rest pose: the shadow stand-in fits a blob to it. */
+    const bounds: THREE.Box3[] = [];
     for (const m of parts) {
       const bone = m.parent!;
       const bi = boneOf(bone);
       const g = m.geometry.clone();
       g.morphAttributes = {};
       g.applyMatrix4(m.matrixWorld);
+      g.computeBoundingBox();
+      (bounds[bi] ??= new THREE.Box3()).union(g.boundingBox!);
       const pos = g.getAttribute('position');
       const n = pos.count;
       const idx = new Uint16Array(n * 4);
@@ -521,7 +589,10 @@ export class Figure {
     for (const g of geos) g.dispose();
     if (!merged) return;
     const body = new THREE.SkinnedMesh(merged, mat);
-    body.castShadow = true;
+    // The camera sees the full skin; the shadow pass draws the stand-in below instead. (Scenes that
+    // switch shadows on for everything leave a `noCast` mesh alone.)
+    body.castShadow = false;
+    body.userData.noCast = true;
     // The joints move every frame; the bounds come from the rest pose, padded for a swing.
     merged.computeBoundingSphere();
     if (merged.boundingSphere) merged.boundingSphere.radius += 0.6;
@@ -531,6 +602,17 @@ export class Figure {
     merged.addEventListener('dispose', () => skeleton.dispose());
     this.root.add(body);
     body.bind(skeleton, new THREE.Matrix4());
+    const stand = shadowStandIn(bounds, skeleton);
+    if (stand) {
+      this.shadowStand = stand;
+      this.root.add(stand);
+      this.meshes.push(stand);
+    } else body.castShadow = true;
+    // The face sits inside the head's blob, so it needn't cast a shadow of its own.
+    if (stand && this.face) {
+      this.face.castShadow = false;
+      this.face.userData.noCast = true;
+    }
     for (const m of parts) {
       m.parent!.remove(m);
       m.geometry.dispose();
@@ -1924,7 +2006,8 @@ export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: n
   holder.updateMatrixWorld(true);
   f.root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh || !m.visible) return;
+    // The shadow stand-in is never drawn; a baked figure casts with its own geometry.
+    if (!m.isMesh || !m.visible || m === f.shadowStand || m === f.contact) return;
     if (m === f.body) {
       // The skin is stored in its rest pose: bake each part where its joint has it now.
       const g = posedBody(f.body);

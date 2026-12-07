@@ -23,7 +23,7 @@ import { GeoBuilder } from './geo';
 import { flames } from './outbreak';
 import { HaloLayer } from './atmosphere';
 import { addGrime } from './grime';
-import { followShadow } from './shadows';
+import { followShadow, seeStandIns } from './shadows';
 import { addSurfaces, Surf } from './surfaces';
 import { armyTruck, campTent, car, pistolGeo, playerVehicleGeo, stBus, twoWheeler, weaponGeo, type TentStyle } from './props';
 import { Rng } from '../core/rng';
@@ -246,6 +246,7 @@ export class Foot3D {
     const moon = new THREE.DirectionalLight('#a9bcff', 0.9);
     moon.position.set(-8, 20, 6);
     moon.castShadow = true;
+    seeStandIns(moon);
     moon.shadow.camera.left = -20;
     moon.shadow.camera.right = 20;
     moon.shadow.camera.top = 24;

@@ -8,6 +8,10 @@ import * as THREE from 'three';
 export function warmScene(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
   const hidden: THREE.Object3D[] = [];
   scene.traverse((o) => {
+    // Glows, halos and light shafts are light, not matter: they cast no shadow. Each one that did
+    // cost a draw in the shadow pass and stamped a dark disc under a lamp.
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.castShadow && glowing(m.material)) m.castShadow = false;
     if (!o.visible) {
       hidden.push(o);
       o.visible = true;
@@ -20,4 +24,10 @@ export function warmScene(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: T
   } finally {
     for (const o of hidden) o.visible = false;
   }
+}
+
+/** An unlit see-through or additive material: a glow, never a solid. */
+function glowing(mat: THREE.Material | THREE.Material[]): boolean {
+  const all = Array.isArray(mat) ? mat : [mat];
+  return all.every((x) => (x as THREE.MeshBasicMaterial).isMeshBasicMaterial && (x.transparent || x.blending === THREE.AdditiveBlending));
 }
