@@ -117,8 +117,9 @@ describe('One-mesh characters', () => {
     for (const look of [LOOKS.raj, LOOKS.tanvi, LOOKS.lara, zombieLook('walker', 2)]) {
       const f = new Figure(look, mat, mat);
       let meshes = 0;
-      f.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.visible) meshes++; });
-      // Body, face and glowing eyes at most (eyelids only show in a blink).
+      f.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.visible && o.layers.test(new THREE.Layers())) meshes++; });
+      // Body, face and glowing eyes at most (eyelids only show in a blink). The shadow stand-in
+      // is never drawn by the camera.
       expect(meshes).toBeLessThanOrEqual(3);
       const geos = new Set<THREE.BufferGeometry>();
       f.root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) geos.add(m.geometry); });
@@ -151,6 +152,19 @@ describe('One-mesh characters', () => {
     for (let i = 0; i < up.count; i++) top1 = Math.max(top1, up.getY(i));
     // The hand goes up past the top of the head (her bun and pencil reach about 1.84 m).
     expect(top1).toBeGreaterThan(top0 + 0.05);
+    f.dispose();
+  });
+
+  it('casts its shadow through a cheap stand-in on the same bones, which the camera never draws', () => {
+    const f = new Figure(LOOKS.raj, mat, mat);
+    const stand = f.shadowStand!;
+    expect(stand).toBeTruthy();
+    expect(stand.castShadow).toBe(true);
+    expect(f.body!.castShadow).toBe(false);
+    expect(stand.skeleton).toBe(f.body!.skeleton);
+    expect(stand.layers.test(new THREE.Layers())).toBe(false);
+    const n = (m: THREE.Mesh): number => (m.geometry.index ? m.geometry.index.count : m.geometry.getAttribute('position').count) / 3;
+    expect(n(stand)).toBeLessThan(n(f.body!) / 6);
     f.dispose();
   });
 });

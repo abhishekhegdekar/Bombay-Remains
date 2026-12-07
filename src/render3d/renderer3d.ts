@@ -4,6 +4,7 @@ import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
 import { contactShadow, followShadow, seeStandIns } from './shadows';
+import { Toss } from '../systems/toss';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
 import { LightBeam } from './beam';
@@ -185,7 +186,7 @@ export class Renderer3D implements GameRenderer {
   /** The vehicle's springy body: lean, pitch, bumps and hit reactions on top of the lane rules. */
   readonly body = new VehicleBody();
   /** Obstacles knocked aside, with when and which way. */
-  private readonly knocked = new Map<object, { t0: number; dir: number }>();
+  private readonly knocked = new Map<object, { t0: number; dir: number; toss?: Toss; last?: number }>();
   /** Indicators, damage and armour plates on the ride. */
   private dressing: RideDressing | null = null;
   /** Headlight strength for this map, before damage. */
@@ -1191,7 +1192,7 @@ export class Renderer3D implements GameRenderer {
     const body = this.body;
     const act = world.activeAbility;
     body.wheelie = act === 'wheelie';
-    if (mode === 'game') body.update(frameDt, { x: px, throttle: world.throttle, speed: world.speed, alive: world.alive });
+    if (mode === 'game') body.update(frameDt, { x: px, throttle: world.throttle, speed: world.speed, alive: world.alive, rough: this.map.style.terrain === 'ghat' ? 1.6 : 1 });
     else body.reset(px);
     const live = mode === 'game' && world.alive;
     const bx = live ? body.x : px;
@@ -1457,15 +1458,34 @@ export class Renderer3D implements GameRenderer {
             kn = { t0: this.time, dir: away === 0 ? (o.y % 2 < 1 ? 1 : -1) : Math.sign(away) };
             this.knocked.set(o, kn);
           }
-          const t = Math.min(1.6, this.time - kn.t0);
-          const slide = 1 - Math.exp(-t * 3);
-          // Light clutter flies; a shoved car just slews aside.
+          // Light clutter flies, tumbles and bounces (systems/toss.ts); a shoved car just slews aside.
           const light = KNOCKABLE.has(o.kind);
-          m.group.position.x += kn.dir * slide * (light ? 2.6 : 2.2);
-          m.group.position.z -= slide * (light ? 2.2 : 1.2);
-          if (light) m.group.position.y += t < 0.42 ? 3.6 * t - 8.6 * t * t : 0;
-          ry += kn.dir * slide * (light ? 1.8 : 0.7);
-          rz += kn.dir * Math.min(1, t / 0.3) * (light ? 0.35 : 0.06);
+          if (light) {
+            kn.toss ??= new Toss(kn.dir, this.world.speed, (o.y * 0.37) % 1);
+            const toss = kn.toss;
+            const hard = toss.step(this.time - (kn.last ?? kn.t0));
+            kn.last = this.time;
+            m.group.position.x += toss.x;
+            m.group.position.y += toss.y;
+            m.group.position.z += toss.z;
+            ry += toss.yaw;
+            rz += toss.roll;
+            // A puff of road dust where it lands.
+            if (hard) {
+              const gx = m.group.position.x + this.roadW / 2;
+              for (let i = 0; i < 4; i++) {
+                const a = Math.random() * Math.PI * 2;
+                this.spawn(gx, -m.group.position.z, 0.1, Math.cos(a) * 1.2, Math.sin(a) * 1.2, 0.8 + Math.random(), 0.45, 0.3 + Math.random() * 0.2, i === 0 ? DEBRIS : DUST);
+              }
+            }
+          } else {
+            const t = Math.min(1.6, this.time - kn.t0);
+            const slide = 1 - Math.exp(-t * 3);
+            m.group.position.x += kn.dir * slide * 2.2;
+            m.group.position.z -= slide * 1.2;
+            ry += kn.dir * slide * 0.7;
+            rz += kn.dir * Math.min(1, t / 0.3) * 0.06;
+          }
         }
       }
       m.group.rotation.set(rx, ry, rz);
