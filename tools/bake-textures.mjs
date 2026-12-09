@@ -14,7 +14,9 @@ const OUT = new URL('../src/assets/tex/', import.meta.url);
 const browser = await chromium.launch();
 const page = await browser.newPage();
 let total = 0;
-for (const name of SURFACE_NAMES) {
+// TEX_ONLY=rock,leaf bakes just those layers.
+const ONLY = process.env.TEX_ONLY ? process.env.TEX_ONLY.split(",") : null;
+for (const name of SURFACE_NAMES.filter((n) => !ONLY || ONLY.includes(n))) {
   const t0 = Date.now();
   const rgba = generate(name, SIZE);
   const b64 = Buffer.from(rgba.buffer).toString('base64');

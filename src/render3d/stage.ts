@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { seeStandIns } from './shadows';
 import { warmScene } from './warm';
 import { GeoBuilder } from './geo';
+import { verge } from './flora';
+import { ghatCliff } from './terrain';
 import { campTent, vehicleMeshes } from './props';
 import { GlassMaterial } from './finish';
 import { addSurfaces, Surf } from './surfaces';
@@ -145,6 +147,14 @@ function groundDetail(b: GeoBuilder, rng: Rng, ground: string, wet: boolean): vo
     const g = pick(['#5a6a2e', '#4a5a2a', '#6a7234', '#7a7a3a']);
     const h = rng.range(0.12, 0.3);
     for (let k = 0; k < 3; k++) b.box(0.025, h, 0.12, x, h / 2, z, g, rng.range(-0.25, 0.25), (k * Math.PI) / 3, 0);
+  }
+  // On grass, clumps of taller grass and wild flowers in the open ground, where nobody stands.
+  if (col.g > col.r * 1.08) {
+    for (let i = 0; i < 18; i++) {
+      const p = spot(1.2, 12);
+      if (!p) continue;
+      verge(b, rng, p[0] - 0.5, p[0] + 0.5, p[1] - 0.4, p[1] + 0.4, rng.int(3, 7));
+    }
   }
   // Broken brick and stones.
   for (let i = 0; i < 10; i++) {
@@ -683,9 +693,12 @@ export class StoryStage {
       for (let i = 0; i < 7; i++) b.blob(14 + (i % 3) * 4, -40 + i * 14, -6 - (i % 2) * 3, 40 + (i % 3) * 8, '#3f5a3a', 0.6);
       b.box(200, 0.02, 80, 0, -12, 60, '#3a4a30');
       // The hillside cut away for the road: a rock face along the far side, with boulders.
+      // Basalt in lava layers with ferns on the ledges and forest on top, built along z and
+      // turned to face the camera.
+      const cliff = new GeoBuilder();
+      ghatCliff(cliff, new Rng(hashText(cast.place ?? bg) + 3), -1, 0, 60);
+      b.addBuilt(cliff.build(), new THREE.Matrix4().makeRotationY(-Math.PI / 2).premultiply(new THREE.Matrix4().makeTranslation(-36, 0, -9)));
       b.surface = Surf.Rock;
-      b.box(60, 7, 3, -6, 3.5, -10.5, '#6f6656');
-      b.box(60, 5, 3, -6, 8.5, -12.5, '#655c4c');
       for (let i = 0; i < 9; i++) b.blob(0.6 + (i % 3) * 0.35, -26 + i * 6.3, 0.4, -8.6 - (i % 2) * 0.4, i % 2 ? '#7a7060' : '#5e5648', 0.6);
       b.surface = Surf.Generic;
       tree(-11, -10, 1.3);
