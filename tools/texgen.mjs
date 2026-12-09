@@ -172,13 +172,13 @@ const SURFACES = {
       const wu = u + (fbm(n2, u, v, 4, 3) - 0.5) * 0.09;
       const wv = v + (fbm(n2, u + 0.37, v + 0.71, 4, 3) - 0.5) * 0.09;
       const [d1, d2] = cells(((wu % 1) + 1) % 1, ((wv % 1) + 1) % 1);
-      const open = smooth(0.42, 0.6, fbm(n, u, v, 5, 3));
+      const open = smooth(0.5, 0.66, fbm(n, u, v, 5, 3));
       const crack = smooth(0.1, 0.0, d2 - d1) * open;
       const [f1, f2] = fine(u, v);
       const pit = smooth(0.06, 0.0, f2 - f1) * 0.35;
       const grain = fbm(n, u, v, 24, 5);
-      const h = 0.5 + grain * 0.35 + (d1 * 0.15) - crack * 0.45 - pit * 0.2;
-      return [h, 0.38 + fbm(n, u, v, 6, 4) * 0.2 + grain * 0.06 - crack * 0.1, 1 - crack * 0.5 - pit * 0.25];
+      const h = 0.5 + grain * 0.4 + (d1 * 0.12) - crack * 0.3 - pit * 0.2;
+      return [h, 0.38 + fbm(n, u, v, 6, 4) * 0.2 + grain * 0.08 - crack * 0.06, 1 - crack * 0.35 - pit * 0.25];
     };
   },
   // Planks with their grain running along u, knots, and the gaps between boards.
