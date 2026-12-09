@@ -11,6 +11,8 @@ import { outbreakProps } from './outbreak';
 import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
 import { canopyTree, palm, shrub, verge } from './flora';
+import { floorLedge, framedWindow, roofParapet } from './facade';
+import { ghatCliff, shoulderLitter, valleyScrub } from './terrain';
 
 /** Length of one street block along the road, metres. Lane dashes repeat every 6 m, so this is a multiple of 6. */
 export const CHUNK_M = 24;
@@ -174,7 +176,14 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
             const y = f * fh + 1.3;
             if (rng.chance(style.litRate * 0.8)) glow.box(0.1, 1.5, width - 1.2, face, y, cz, style.windowLit);
             else b.box(0.1, 1.5, width - 1.2, face, y, cz, '#3d5872');
+            if (GeoBuilder.facade) {
+              // Mullions and a spandrel ledge, so the glass reads as panels.
+              const n = Math.max(2, Math.floor((width - 1.2) / 1.4));
+              for (let k = 1; k < n; k++) b.box(0.08, 1.5, 0.07, face - side * 0.06, y, cz - (width - 1.2) / 2 + (k * (width - 1.2)) / n, '#cfd6de');
+              b.box(0.14, 0.1, width - 1.0, face - side * 0.04, y - 0.8, cz, '#e3e7ec');
+            }
           }
+          roofParapet(b, cx, cz, depth, width - 0.3, h + 0.35, wall, '#9aa0a6');
           b.box(2.2, 2.6, 2.6, cx, h + 1.3, cz, '#b9c0c8');
           // Compound wall and gate in front of the setback.
           b.box(0.25, 1.1, width - 0.3, side * (lotX + 0.3), 0.55, cz, '#d8d2c4');
@@ -206,11 +215,14 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
           }
           if (rng.chance(0.5)) b.box(1.6, 1.6, 1.8, cx + side * depth * 0.25, h + 0.8, cz, '#d9d4cc');
           const cols = Math.max(1, Math.floor((width - 1) / 1.7));
+          const frame = india ? pick(['#efe9dc', '#d9d2c2', '#c9bfa8', '#f2efe6']) : '#e8e4da';
+          roofParapet(b, cx, cz, depth, width - 0.3, h + 0.35, wall, pick(['#8a8478', '#7a756c', '#948d80']));
           for (let f = 1; f < floors; f++) {
+            if (f > 1) floorLedge(b, face, side, f * fh + 0.1, cz, width - 0.4, style.roofTrim);
             for (let c = 0; c < cols; c++) {
               const wz = -(z + 0.85 + c * ((width - 1.2) / cols) + 0.4);
-              windowAt(face, f * fh + 1.4, wz, 0.95, 1.3, side);
-              if (rng.chance(0.3)) b.box(0.5, 0.12, 1.2, face - side * 0.25, f * fh + 0.7, wz, style.roofTrim);
+              framedWindow(b, glow, rng, face, side, f * fh + 1.4, wz, 0.95, 1.3, rng.chance(style.litRate), style.window, style.windowLit, frame, india);
+              if (!GeoBuilder.facade && rng.chance(0.3)) b.box(0.5, 0.12, 1.2, face - side * 0.25, f * fh + 0.7, wz, style.roofTrim);
             }
           }
           // Ground-floor shop: open and lit, or shuttered, with a sloped awning over the footpath.
@@ -818,7 +830,9 @@ function buildSkyscraper(
   b.box(depth + 0.3, 0.5, width, cx, 3.6, cz, glass ? '#2a3440' : '#cfc6b6');
   // At least 1.5 m per window column: a narrow lot at the end of a block used to get two columns
   // that overlapped, and the overlapping panes z-fought.
-  const cols = Math.max(1, Math.floor((width - 1) / 1.5));
+  // A sliver of a lot at the block's end gets no windows: they would hang past its wall onto
+  // the next building's front.
+  const cols = width < 2.4 ? 0 : Math.max(1, Math.floor((width - 1) / 1.5));
   for (let f = 2; f < floors; f++) {
     for (let c = 0; c < cols; c++) {
       const wz = -(z + 0.9 + c * ((width - 1.4) / cols) + 0.35);
@@ -834,7 +848,7 @@ function buildSkyscraper(
     b.cylinder(1.05, 0.9, tx, h + 4.6, cz, '#4a3a2c', 10, 0.1);
   }
   // Lobby: lit glass doors and a sign over them.
-  glow.box(0.1, 2.6, width - 2.5, face - side * 0.03, 1.4, cz, '#ffe9c0');
+  if (width > 3) glow.box(0.1, 2.6, width - 2.5, face - side * 0.03, 1.4, cz, '#ffe9c0');
   if (sign) sign(Math.min(5, width - 2), 1.1, face - side * 0.14, 3.0, cz, side);
   return width;
 }
@@ -976,8 +990,9 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       b.box(CURB_W, 0.16, 1, side * (half + CURB_W / 2), 0.08, -z - 0.5, z % 2 === 0 ? (t === 'ghat' ? style.curbA : '#e8e4d8') : '#1c1c1f');
     }
     b.surface = Surf.Sand;
-    b.box(SH, 0.06, CHUNK_M, side * (half + CURB_W + SH / 2), 0.03, -CHUNK_M / 2, style.footpath);
+    b.box(SH, 0.06, CHUNK_M, side * (half + CURB_W + SH / 2), 0.03, -CHUNK_M / 2, t === 'ghat' ? '#8f8676' : style.footpath);
     b.surface = Surf.Generic;
+    shoulderLitter(b, rng, side * (half + CURB_W + 0.15), side * (edge - 0.15), CHUNK_M, 0.06, t !== 'coast' || side === 1);
 
     const valley = t === 'ghat' && side === 1;
     const cliff = t === 'ghat' && side === -1;
@@ -988,26 +1003,8 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       b.surface = Surf.Grass;
       b.box(4, 0.04, CHUNK_M, side * (edge + 1.6), -0.02, -CHUNK_M / 2, '#5e5644');
       b.surface = Surf.Generic;
-      // Basalt cliff in steps, with moss on the ledges.
-      let z = 0;
-      while (z < CHUNK_M) {
-        const len = Math.min(CHUNK_M - z, rng.range(2.5, 5));
-        const x0 = edge + rng.range(0.2, 1.2);
-        const h = rng.range(7, 16);
-        const cz = -(z + len / 2);
-        b.surface = Surf.Rock;
-        b.box(5, h, len + 0.2, side * (x0 + 2.5), h / 2, cz, pick(rng, ['#7a7064', '#857a6c', '#6e665c', '#8f8474']));
-        b.surface = Surf.Grass;
-        b.box(5.4, 0.5, len, side * (x0 + 2.6), h + 0.1, cz, pick(rng, ['#3f6a34', '#4f7a3a', '#5a7f40']));
-        b.surface = Surf.Rock;
-        const ledge = rng.range(2, h - 2);
-        b.box(0.6, 0.35, len, side * (x0 - 0.1), ledge, cz, '#4f7a3a');
-        b.box(8, h + rng.range(6, 14), len + 0.2, side * (x0 + 9), (h + 8) / 2, cz, pick(rng, ['#6e665c', '#7a7064']));
-        b.surface = Surf.Generic;
-        // Grass and shrubs on the rock face.
-        if (rng.chance(0.7)) b.blob(rng.range(0.6, 1.2), side * (x0 + 0.2), rng.range(1.5, h - 1), cz, pick(rng, ['#4f7a3a', '#5f8a40', '#3f6a34']), 0.7);
-        z += len;
-      }
+      // Basalt cliff in lava layers, moss and ferns on the ledges, forest on top.
+      ghatCliff(b, rng, side, edge + 0.4, CHUNK_M);
       // A monsoon waterfall down the rock.
       if (rng.chance(0.4)) {
         const wz = -rng.range(4, CHUNK_M - 4);
@@ -1052,6 +1049,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
       // Below it the hillside falls steeply away towards the valley, scrubby and green, with trees
       // clinging to it: a Sahyadri drop, not a flat field at road level.
       b.box(26, 0.4, CHUNK_M, side * (edge + 15.5), -10.5, -CHUNK_M / 2, pick(rng, ['#4e6a38', '#56703c']), 0, 0, side * 0.72);
+      valleyScrub(b, rng, side, edge, CHUNK_M, style.leaf);
       for (let i = 0; i < 5; i++) {
         const d = rng.range(7, 24);
         b.blob(rng.range(1.2, 2.2), side * (edge + d), -2.6 - (d - 6) * 0.88, -rng.range(0, CHUNK_M), pick(rng, style.leaf), 0.85);

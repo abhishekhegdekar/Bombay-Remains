@@ -11,6 +11,8 @@ export class GeoBuilder {
   static lowDetail = false;
   /** Big leaf puffs use the finer ball (see puff); off on Low graphics. */
   static leafFine = true;
+  /** Window frames, grilles, ledges and roof parapets on city buildings; off on Low graphics. */
+  static facade = true;
   /** While true, boxes thicker than a sliver come out with softened edges (people's clothes and kit). */
   static soft = false;
   /** When above 0, rounded parts (limbs, balls, bands, lathes) use at most this many sides: people baked into street crowds. */
