@@ -60,7 +60,8 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
       b.box(step + 0.25, 0.14, seg, side * (x + step / 2 - 0.075), y + 0.05, cz, pick(rng, MOSS));
       b.surface = Surf.Leaf;
       b.sway = 0.4;
-      const ferns = 2 + Math.floor(rng.range(0, 2.6));
+      // Fewer on Low graphics, where every leaf puff is the coarse one anyway.
+      const ferns = GeoBuilder.leafFine ? 1 + Math.floor(rng.range(0, 2.4)) : 1;
       for (let f = 0; f < ferns; f++) {
         b.puff(rng.range(0.35, 0.65), side * (x + step * 0.5), y + 0.2, cz + rng.range(-seg / 2, seg / 2) * 0.8, pick(rng, MOSS), 0.6, z * 3 + t + f);
       }
@@ -75,7 +76,7 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
     // Boulders fallen to the foot.
     if (rng.chance(0.45)) {
       b.surface = Surf.Rock;
-      b.rock(rng.range(0.35, 0.8), side * (x0 + 0.1), 0.15, cz + rng.range(-seg / 3, seg / 3), pick(rng, BASALT), 0.65, z);
+      b.blob(rng.range(0.35, 0.8), side * (x0 + 0.1), 0.15, cz + rng.range(-seg / 3, seg / 3), pick(rng, BASALT), 0.65);
     }
 
     // The forest on top: a soil band, then a broken canopy of crowns at different heights.
@@ -83,7 +84,10 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
     b.box(8, 0.3, seg + 0.2, side * (x + 4), y + 0.1, cz, '#3c5a2c');
     b.surface = Surf.Leaf;
     b.sway = 1;
-    const crowns = 3 + Math.floor(rng.range(0, 3));
+    // From the road the canopy is seen far up and small: the 20-face puffs are plenty.
+    const fine = GeoBuilder.leafFine;
+    GeoBuilder.leafFine = false;
+    const crowns = 3 + Math.floor(rng.range(0, 2));
     for (let c = 0; c < crowns; c++) {
       const r = rng.range(1.1, 2.1);
       const cx = x + rng.range(0.6, 6.5);
@@ -104,6 +108,7 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
       b.sway = 1;
       b.puff(1.5, tx, y + 4.6, tz, '#3f6f34', 0.7, tz);
     }
+    GeoBuilder.leafFine = fine;
     b.sway = 0;
     // Behind, the hill keeps rising.
     b.surface = Surf.Rock;
@@ -118,7 +123,7 @@ export function valleyScrub(b: GeoBuilder, rng: Rng, side: number, edge: number,
   const was = b.surface;
   b.surface = Surf.Leaf;
   b.sway = 0.8;
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 7; i++) {
     const d = rng.range(1.2, 9);
     // The slope: ~0.5 rad just past the parapet, steeper beyond 6 m (see buildOpenRoad).
     const y = d < 6 ? -0.3 - d * 0.45 : -2.6 - (d - 6) * 0.88;
@@ -132,19 +137,22 @@ export function valleyScrub(b: GeoBuilder, rng: Rng, side: number, edge: number,
  * Loose stones, gravel patches and dry leaves on a shoulder strip from `x0` to `x1` (signed).
  * Small, flat and few: they break up the strip without looking like clutter.
  */
-export function shoulderLitter(b: GeoBuilder, rng: Rng, x0: number, x1: number, len: number, top: number, leaves: boolean): void {
+export function shoulderLitter(b: GeoBuilder, rng: Rng, x0: number, x1: number, len: number, top: number, leaves: boolean, base: string): void {
   const was = b.surface;
   const lo = Math.min(x0, x1);
   const hi = Math.max(x0, x1);
-  // Darker gravel patches where tyres have pushed it.
+  // Darker worn patches where tyres have pushed the dust aside: soft ovals a shade under the
+  // shoulder's own colour, stacked a few millimetres apart.
   b.surface = Surf.Sand;
   for (let i = 0; i < 3; i++) {
-    const w = rng.range(0.5, 1.2);
-    const l = rng.range(1.5, 4);
-    b.box(w, 0.012, l, rng.range(lo + w / 2, hi - w / 2), top + 0.006 + i * 0.004, -rng.range(l / 2, len - l / 2), pick(rng, ['#8a8072', '#7a7266', '#9a8f7c']));
+    const rx = rng.range(0.3, 0.6);
+    const rz = rng.range(0.9, 2.0);
+    // Flat ovals: a domed one tilts its faces, and tilted faces this close to the ground flicker.
+    const g = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2).scale(rx, 1, rz);
+    b.add(g, mixHex(base, '#3a3630', rng.range(0.12, 0.22)), rng.range(lo + rx, hi - rx), top + 0.004 + i * 0.003, -rng.range(rz, len - rz));
   }
   b.surface = Surf.Rock;
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 5; i++) {
     b.blob(rng.range(0.05, 0.12), rng.range(lo, hi), top + 0.02, -rng.range(0, len), pick(rng, ['#7a746a', '#8f877a', '#5f5a52']), 0.5);
   }
   if (leaves) {
@@ -154,5 +162,48 @@ export function shoulderLitter(b: GeoBuilder, rng: Rng, x0: number, x1: number, 
       b.add(g, pick(rng, ['#a8783a', '#c89a4a', '#8a5a2a', '#b8a050']), rng.range(lo, hi), top + 0.016 + i * 0.001, -rng.range(0, len));
     }
   }
+  b.surface = was;
+}
+
+/**
+ * The open country behind a highway or coast verge: bushes and stones in the field, a haystack
+ * now and then, and a ragged line of trees further back so the land doesn't end in a flat sheet.
+ * `x0` is where the field starts (signed by `side`). Nothing goes nearer than 11 m past it, where
+ * the dhabas and Konkan houses stand.
+ */
+export function fieldDetail(b: GeoBuilder, rng: Rng, side: number, x0: number, len: number, leaf: readonly string[], dry: boolean): void {
+  const was = b.surface;
+  b.surface = Surf.Leaf;
+  b.sway = 0.5;
+  for (let i = 0; i < 6; i++) {
+    b.puff(rng.range(0.45, 0.95), side * (x0 + rng.range(11, 19)), 0.25, -rng.range(0, len), dry ? pick(rng, ['#6a6a34', '#7a7038', '#5a6030']) : pick(rng, leaf), 0.7, i * 17 + x0);
+  }
+  b.sway = 0;
+  b.surface = Surf.Rock;
+  for (let i = 0; i < 3; i++) {
+    b.blob(rng.range(0.2, 0.5), side * (x0 + rng.range(11, 20)), 0.05, -rng.range(0, len), pick(rng, ['#7a746a', '#8a8070', '#6a645a']), 0.6);
+  }
+  if (rng.chance(0.3)) {
+    // A haystack on a pole, the way they stand in Maharashtra fields.
+    b.surface = Surf.Grass;
+    const hx = side * (x0 + rng.range(12, 16));
+    const hz = -rng.range(3, len - 3);
+    b.add(new THREE.ConeGeometry(1.1, 2.2, 9).translate(0, 1.1, 0), dry ? '#b89a5a' : '#a8904e', hx, 0, hz);
+    b.cylinder(0.04, 0.6, hx, 2.4, hz, '#5a4a3a', 5);
+  }
+  // The tree line, far off at the edge of the view: a trunk and one coarse crown each.
+  const fine = GeoBuilder.leafFine;
+  GeoBuilder.leafFine = false;
+  for (let z = rng.range(1, 6); z < len; z += rng.range(7, 12)) {
+    const tx = side * (x0 + rng.range(20, 30));
+    const s = rng.range(0.8, 1.3);
+    b.surface = Surf.Wood;
+    b.add(new THREE.CylinderGeometry(0.15 * s, 0.25 * s, 2.6 * s, 5).translate(0, 1.3 * s, 0), '#5a4a3a', tx, 0, -z);
+    b.surface = Surf.Leaf;
+    b.sway = 1;
+    b.puff(1.7 * s, tx, 3.3 * s, -z, pick(rng, leaf), 0.8, z + x0);
+    b.sway = 0;
+  }
+  GeoBuilder.leafFine = fine;
   b.surface = was;
 }

@@ -12,7 +12,7 @@ import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
 import { canopyTree, palm, shrub, verge } from './flora';
 import { floorLedge, framedWindow, roofParapet } from './facade';
-import { ghatCliff, shoulderLitter, valleyScrub } from './terrain';
+import { fieldDetail, ghatCliff, shoulderLitter, valleyScrub } from './terrain';
 
 /** Length of one street block along the road, metres. Lane dashes repeat every 6 m, so this is a multiple of 6. */
 export const CHUNK_M = 24;
@@ -992,7 +992,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     b.surface = Surf.Sand;
     b.box(SH, 0.06, CHUNK_M, side * (half + CURB_W + SH / 2), 0.03, -CHUNK_M / 2, t === 'ghat' ? '#8f8676' : style.footpath);
     b.surface = Surf.Generic;
-    shoulderLitter(b, rng, side * (half + CURB_W + 0.15), side * (edge - 0.15), CHUNK_M, 0.06, t !== 'coast' || side === 1);
+    shoulderLitter(b, rng, side * (half + CURB_W + 0.15), side * (edge - 0.15), CHUNK_M, 0.06, t !== 'coast' || side === 1, t === 'ghat' ? '#8f8676' : style.footpath);
 
     const valley = t === 'ghat' && side === 1;
     const cliff = t === 'ghat' && side === -1;
@@ -1122,6 +1122,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     // Wild grass and flowers along the verge, and the odd flowering shrub.
     verge(b, rng, side * (edge + 0.2), side * (edge + 5), 0, -CHUNK_M, 34, t !== 'coast' && fieldCol !== '#6f8f3e' && fieldCol !== '#7f9a46', night ? glow : undefined);
     for (let z = rng.range(3, 9); z < CHUNK_M - 2; z += rng.range(7, 13)) shrub(b, rng, side * (edge + rng.range(0.6, 2.4)), -z, rng.range(0.8, 1.2), night ? glow : undefined);
+    fieldDetail(b, rng, side, edge, CHUNK_M, style.leaf, t !== 'coast' && fieldCol !== '#6f8f3e' && fieldCol !== '#7f9a46');
 
     if (t === 'coast') {
       // Konkan house: laterite walls and a red tiled roof, a mango tree beside it.
