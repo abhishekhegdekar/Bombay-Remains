@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { addGrime } from './grime';
+import { addSeeThrough, seeThrough } from './seeThrough';
 import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
@@ -30,7 +31,7 @@ import { Beacon } from './beacon';
 import { LightMotes, MOTES_HIGH, MOTES_MEDIUM } from './motes';
 import { Ambient } from './ambient';
 import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } from './wheels';
-import { crowdClock, crowdDepthMaterial, crowdMaterial, crowdMesh, crowdRide } from './crowd';
+import { crowdClock, crowdDepthMaterial, crowdHitMaterials, crowdMaterial, crowdMesh, crowdRide } from './crowd';
 import { Figure, LOOKS, seatFamily } from './rig';
 import { SetPieces } from './setpieces';
 import { RIVER_Y, SIGHT_BLOCKS, sightHook } from './sights';
@@ -88,6 +89,8 @@ interface PotholeMesh {
   /** A cow's head and tail, which move. */
   head: THREE.Mesh;
   tail: THREE.Mesh;
+  /** A knocked-down zombie's own crowd materials (made the first time one in this slot goes down). */
+  hit?: ReturnType<typeof crowdHitMaterials>;
 }
 
 /** 2.5D isometric view: a low-poly 3D street under an angled camera. */
@@ -334,6 +337,8 @@ export class Renderer3D implements GameRenderer {
     };
     addGrime(blockMat, 0.9);
     addSurfaces(blockMat);
+    addSeeThrough(blockMat, true);
+    addSeeThrough(this.glowMat);
     addSurfaces(this.propMat, -1, 0.7);
     addSurfaces(this.paintMat, -1, 0.35);
     this.atlas = createSignAtlas();
@@ -341,6 +346,7 @@ export class Renderer3D implements GameRenderer {
     this.motes = new LightMotes(this.scene);
     this.beacon = new Beacon(this.scene);
     this.signMat = new THREE.MeshLambertMaterial({ map: this.atlas.texture, side: THREE.DoubleSide });
+    addSeeThrough(this.signMat);
     this.poolMat = new THREE.MeshBasicMaterial({
       map: poolTexture(), vertexColors: true, transparent: true, opacity: 0.5,
       blending: THREE.AdditiveBlending, depthWrite: false,
@@ -1405,8 +1411,11 @@ export class Renderer3D implements GameRenderer {
         m.prop.geometry = this.obstacleGeos[o.kind]?.[o.variant] ?? m.prop.geometry;
         // People and zombies are crowds: the shader moves their limbs, and their shadows with them.
         const animated = ANIMATED_KINDS.has(o.kind);
-        m.prop.material = animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.propMat;
-        m.prop.customDepthMaterial = animated ? crowdDepthMaterial() : undefined;
+        // A zombie knocked down gets materials of its own for the slot, so its limbs can go limp.
+        const knocked = animated && o.down > 0;
+        if (knocked) m.hit ??= crowdHitMaterials();
+        m.prop.material = knocked ? m.hit!.mat : animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.propMat;
+        m.prop.customDepthMaterial = knocked ? m.hit!.depth : animated ? crowdDepthMaterial() : undefined;
       }
       m.group.position.set(o.x - this.roadW / 2, 0, -o.y);
       // Cows stand at an angle; bikes wobble a little.
@@ -1444,13 +1453,19 @@ export class Renderer3D implements GameRenderer {
           const air = Math.min(t, ZOMBIE_AIR);
           const landed = t >= ZOMBIE_AIR;
           const k = Math.min(1, t / 0.35);
-          rx = landed ? -1.5 : -air * 5.5;
+          const u = air / ZOMBIE_AIR;
+          // Tips over backwards through the air, over-rotating a little mid-flight, and comes down
+          // flat on its back: no snap at the landing. The limbs go limp in the shader (uCrowdHit).
+          rx = -1.5 * u - Math.sin(Math.PI * u) * 0.8;
           rz = o.fall * k * 0.6 + (landed ? 0 : Math.sin(air * 9) * 0.25);
           ry = o.fall * k * 0.5;
           const slide = 1 - Math.exp(-t * 3.2);
           m.group.position.x += o.fall * slide * 1.5;
-          m.group.position.y = landed ? 0 : 3.4 * air - 7.4 * air * air;
+          // Lying on its back the body is about a hand thick; it bounces once as it lands.
+          const after = Math.max(0, t - ZOMBIE_AIR);
+          m.group.position.y = landed ? 0.12 + 0.16 * Math.exp(-after * 7) * Math.abs(Math.sin(after * 11)) : 3.4 * air - 7.4 * air * air + 0.12 * u;
           m.group.position.z -= slide * 3.2;
+          m.hit?.hit.value.set(t, o.fall || 1, ZOMBIE_AIR, 1);
         } else {
           // Staggering shuffle: the legs and lolling heads are in the crowd shader; the group drifts
           // and turns a little as it lurches about.
@@ -1583,6 +1598,7 @@ export class Renderer3D implements GameRenderer {
   private placeCamera(cam: number, px: number, mode: ViewMode, dt = 1 / 60): void {
     const c = this.camera;
     const ph = this.photo;
+    seeThrough.on.value = 0;
     if (ph && mode === 'game') {
       c.fov = 40;
       c.updateProjectionMatrix();
@@ -1653,6 +1669,11 @@ export class Renderer3D implements GameRenderer {
     }
     c.lookAt(lookX, 0, lookZ);
     c.rotateZ(this.camRoll);
+    if (!menu) {
+      // Keep the road round the ride clear of anything overhead (see seeThrough.ts).
+      seeThrough.on.value = 1;
+      seeThrough.box.value.set(0, this.roadW / 2, -cam + 5, -cam - 24);
+    }
     const fog = this.scene.fog as THREE.Fog;
     const f = this.map.fog;
     // Set-piece fog pulls in close around the SUV.

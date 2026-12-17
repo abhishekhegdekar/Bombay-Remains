@@ -1122,14 +1122,8 @@ export class Figure {
         lg.ring(0.068, 0.07, 0.14, 0, -0.68, 0, mixHex(shadeHex(L.legs, 0.6), '#3a2e22', 0.5), 12);
         add(leg, lg);
       }
-      // A dark, oily puddle of shadow at the feet, so they read as infected from far away.
-      const ooze = new GeoBuilder();
-      ooze.cylinder(0.42 * bw, 0.012, 0, 0.006, 0, '#1e2a16', 9);
-      ooze.cylinder(0.22, 0.014, 0.28 * bw, 0.008, 0.12, '#1e2a16', 7);
-      ooze.cylinder(0.16, 0.014, -0.24 * bw, 0.008, -0.2, '#1e2a16', 7);
-      const m = new THREE.Mesh(ooze.build(), mat);
-      this.root.add(m);
-      this.meshes.push(m);
+      // (There was a dark puddle of 'ooze' at the feet here. Lit, it glowed at a grazing angle like a
+      // halo round the legs, and on a zombie knocked flat it stood up off the road like a green stick.)
     }
 
     // Arms: pivot at the shoulder, hanging down. A rounded shoulder, a tapered upper arm and forearm.

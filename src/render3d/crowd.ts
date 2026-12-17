@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { frozenFace, type Figure } from './rig';
+import { SHADOW_ONLY } from './shadows';
 
 /**
  * Street crowds that move without costing a draw call each: people and footpath zombies are baked
@@ -67,7 +68,10 @@ export class CrowdBuilder {
     const hipY = pivot(f.torso).y;
     f.root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (!m.isMesh || !m.visible) return;
+      // Contact shadows and shadow stand-ins belong to a live figure, not to a baked crowd: baked in,
+      // the flat shadow disc caught the rim light (a glow round the feet) and, on a zombie knocked
+      // flat, stood up off the road like a stick.
+      if (!m.isMesh || !m.visible || m === f.contact || m === f.shadowStand || m.layers.mask === 1 << SHADOW_ONLY) return;
       // The nearest joint above this part decides how it moves.
       let code: number = J.body;
       let a = new THREE.Vector3(0, hipY, 0);
@@ -114,9 +118,21 @@ export class CrowdBuilder {
     for (const p of this.parts) p.dispose();
     this.parts.length = 0;
     if (!merged) throw new Error('Could not merge the crowd');
-    // People walk up to a few metres from where they were baked: grow the bounds so they aren't culled early.
-    merged.computeBoundingSphere();
-    if (merged.boundingSphere) merged.boundingSphere.radius += 4;
+    // The vertices are baked round each person's own feet at the origin; the shader moves them to
+    // their spot on the footpath (aBody) and walks them along (aAnim.w). So the bounds must come from
+    // those spots, not from the vertices: a sphere round the origin let a whole block's crowd be
+    // culled as soon as the start of the block left the screen, and people vanished mid-street.
+    const body = merged.getAttribute('aBody');
+    const anim = merged.getAttribute('aAnim');
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    for (let i = 0; i < body.count; i++) {
+      const reach = anim.getW(i) + 1.2;
+      box.expandByPoint(v.set(body.getX(i) - reach, 0, body.getY(i) - reach));
+      box.expandByPoint(v.set(body.getX(i) + reach, 2.4, body.getY(i) + reach));
+    }
+    merged.boundingBox = box;
+    merged.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     return merged;
   }
 }
@@ -138,6 +154,7 @@ attribute vec4 aBody;
 attribute vec4 aAnim;
 uniform float uCrowdTime;
 uniform vec4 uCrowdRide;
+uniform vec4 uCrowdHit;
 
 mat3 crRotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
 mat3 crRotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
@@ -323,6 +340,43 @@ void crowdPose(inout vec3 p, inout vec3 n) {
 
   if (onSpot > 0.001) crStepInPlace(spotPhase, onSpot, zombie ? 0.2 : 0.06, hipL, hipR, kneeL, kneeR);
 
+  // Knocked down (uCrowdHit: seconds since the blow, which way it went, air time, on). In the air
+  // the limbs fly back from the blow and flail; once down the body goes limp: arms flung out on the
+  // road, one knee up, the head rolled to the side, a last twitch or two. Each figure of a horde
+  // lands its own way.
+  if (uCrowdHit.w > 0.5) {
+    float ht = uCrowdHit.x;
+    float air = uCrowdHit.z;
+    float side = uCrowdHit.y;
+    float v = fract(seed * 3.7);
+    float fly = smoothstep(0.0, 0.12, ht) * (1.0 - smoothstep(air - 0.05, air + 0.12, ht));
+    float down = smoothstep(air - 0.08, air + 0.25, ht);
+    float flail = sin(ht * 17.0 + seed * 9.0);
+    float twitch = pow(max(0.0, sin(ht * 6.0 + seed * 13.0)), 12.0) * (1.0 - smoothstep(1.2, 2.4, ht));
+    onSpot = 0.0;
+    shift = mix(shift, vec3(0.0), max(fly, down));
+    lean = mix(mix(lean, -0.35, fly), 0.05, down);
+    twist = mix(twist, 0.0, max(fly, down));
+    roll = mix(roll, 0.0, max(fly, down));
+    // Arms: up and back from the blow in the air; on the road they fall out to the sides, flat
+    // (the body lies on its back, so swinging an arm forward would hold it up in the air).
+    armL = mix(mix(armL, -2.4 + flail * 0.5, fly), 0.15 + v * 0.25 - twitch * 0.3, down);
+    armR = mix(mix(armR, -2.0 - flail * 0.5, fly), 0.3 - v * 0.6, down);
+    elbL = mix(mix(elbL, -0.6, fly), -0.25 - v * 0.6, down);
+    elbR = mix(mix(elbR, -0.9, fly), -0.6 + v * 0.35, down);
+    armOutL = mix(mix(armOutL, 0.9, fly), 1.25 + v * 0.3, down);
+    armOutR = mix(mix(armOutR, -0.9, fly), -0.8 - v * 0.6, down);
+    // Legs: trailing and kicking in the air; one straight, one knee bent and fallen across.
+    hipL = mix(mix(hipL, 0.5 + flail * 0.35, fly), v > 0.5 ? -0.9 : 0.1, down);
+    hipR = mix(mix(hipR, 0.3 - flail * 0.35, fly), v > 0.5 ? 0.05 : -0.7, down);
+    kneeL = mix(mix(kneeL, 0.8, fly), v > 0.5 ? 1.4 : 0.15, down);
+    kneeR = mix(mix(kneeR, 0.6, fly), v > 0.5 ? 0.2 : 1.2, down);
+    // The head snaps back from the blow, then rolls to one side and stays there.
+    headX = mix(mix(headX, -0.6, fly), -0.15, down);
+    headY = mix(mix(headY, 0.0, fly), side * (0.7 + v * 0.4), down);
+    headZ = mix(mix(headZ, 0.0, fly), side * 0.2 + twitch * 0.2, down);
+  }
+
   // The living notice the ride: they turn to look as it comes, lean back from it, step away from
   // the kerb, and close by they flinch with their hands up. Walkers keep walking.
   if (!zombie && uCrowdRide.w > 0.001) {
@@ -394,9 +448,13 @@ void crowdPose(inout vec3 p, inout vec3 n) {
 }
 `;
 
-function inject(shader: THREE.WebGLProgramParametersWithUniforms, depth: boolean): void {
+/** Standing crowds: never knocked down. */
+const NOT_HIT = { value: new THREE.Vector4(0, 0, 0, 0) };
+
+function inject(shader: THREE.WebGLProgramParametersWithUniforms, depth: boolean, hit = NOT_HIT): void {
   shader.uniforms.uCrowdTime = crowdClock;
   shader.uniforms.uCrowdRide = crowdRide;
+  shader.uniforms.uCrowdHit = hit;
   shader.vertexShader = shader.vertexShader.replace('void main() {', `${GLSL}\nvoid main() {`);
   if (depth) {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = vec3(position);\nvec3 crN = vec3(0.0, 1.0, 0.0);\ncrowdPose(transformed, crN);');
@@ -435,6 +493,22 @@ export function crowdDepthMaterial(): THREE.MeshDepthMaterial {
     depthMat.customProgramCacheKey = () => 'crowd-depth';
   }
   return depthMat;
+}
+
+/**
+ * Materials for one zombie on the road that can be knocked down: the crowd material and its
+ * shadow twin, with a knock-down state of their own (see uCrowdHit in the shader). They share the
+ * crowd's shader programs. Set `hit.value` to (seconds since the blow, side -1/1, air time, 1).
+ */
+export function crowdHitMaterials(): { mat: THREE.MeshLambertMaterial; depth: THREE.MeshDepthMaterial; hit: { value: THREE.Vector4 } } {
+  const hit = { value: new THREE.Vector4(0, 0, 0, 0) };
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.onBeforeCompile = (s) => inject(s, false, hit);
+  mat.customProgramCacheKey = () => 'crowd';
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  depth.onBeforeCompile = (s) => inject(s, true, hit);
+  depth.customProgramCacheKey = () => 'crowd-depth';
+  return { mat, depth, hit };
 }
 
 /** A mesh for a block's crowd, set up to animate and cast animated shadows. */
