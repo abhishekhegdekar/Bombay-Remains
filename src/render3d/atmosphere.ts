@@ -130,6 +130,26 @@ export class SkyDome {
     u.uRays!.value = look.rays;
   }
 
+  /**
+   * Retints the sky from a horizon colour each frame without allocating: the zenith is the horizon
+   * pulled `deepen` of the way to `toward`. Used by cut scenes whose light changes as they play.
+   */
+  tint(horizon: THREE.Color, toward: THREE.Color, deepen: number, night?: number, glow?: number): void {
+    const u = this.mat.uniforms;
+    (u.uHorizon!.value as THREE.Color).copy(horizon);
+    (u.uZenith!.value as THREE.Color).copy(horizon).lerp(toward, deepen);
+    if (night !== undefined) u.uNight!.value = night;
+    if (glow !== undefined) u.uGlow!.value = glow;
+  }
+
+  /** Moves the sun (or moon) and recolours it. */
+  sunAt(dir: THREE.Vector3, colour?: THREE.Color, rays?: number): void {
+    const u = this.mat.uniforms;
+    (u.uSunDir!.value as THREE.Vector3).copy(dir).normalize();
+    if (colour) (u.uSun!.value as THREE.Color).copy(colour);
+    if (rays !== undefined) u.uRays!.value = rays;
+  }
+
   update(camera: THREE.Camera, time: number): void {
     this.mesh.position.copy(camera.position);
     this.mat.uniforms.uTime!.value = time;

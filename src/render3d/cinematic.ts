@@ -2,15 +2,17 @@ import * as THREE from 'three';
 import { warmScene } from './warm';
 import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M, lastBlockHalos } from './city';
-import { HaloLayer, StreakLayer } from './atmosphere';
+import { HaloLayer, SkyDome, skyFor, StreakLayer } from './atmosphere';
 import { StreetLife } from './streetlife';
 import { crowdClock, crowdMesh } from './crowd';
 import { GeoBuilder } from './geo';
+import { mountainRange, rollingField, valueNoise } from './peaks';
 import { addSurfaces, Surf } from './surfaces';
 import { campTent, car, playerVehicleGeo, twoWheeler, vehicleRig } from './props';
 import { acUnit, bicycle, bins, dish, drainPipe, dressFacade, laundry, noticeBoard, pot, societyGate, tulsi, watchCabin, type Facing } from './society';
 import type { WheelRig } from './wheels';
 import { GlassMaterial } from './finish';
+import { LightBeam } from './beam';
 import { abandonedCar, barrelFire, barricade, brokenTruck, droppedThings, overturnedCar, saggingWires } from './outbreak';
 import { Rng } from '../core/rng';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
@@ -85,7 +87,6 @@ export class Cinematic {
   private pro: PrologueSets | null = null;
   /** The camp's beacon: a battery lamp turning on the radio mast, seen for the last 200 km. */
   private mastBeam: THREE.Group | null = null;
-  private readonly beamMat = new THREE.MeshBasicMaterial({ color: '#dff4ff', vertexColors: true, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
   private family: Figure[] = [];
   private neighbours: Array<{ fig: Figure; phase: number }> = [];
   private watchman: Figure | null = null;
@@ -113,6 +114,12 @@ export class Cinematic {
   private moon: THREE.DirectionalLight | null = null;
   private roadPath: THREE.CatmullRomCurve3 | null = null;
   private sky = new THREE.Color();
+  /** A real sky behind every scene (gradient, moon and stars by night, the sun at dawn), tinted from `sky`. */
+  private dome: SkyDome | null = null;
+  private readonly domeToward = new THREE.Color('#04050b');
+  /** How far overhead deepens from the horizon colour, and how much of the night sky (stars, moon) shows. */
+  private domeDeep = 0.72;
+  private domeNight = 1;
   private dawn = new THREE.Color('#d99a86');
   private readonly lightning = new THREE.Color('#9aa8c8');
   private night = new THREE.Color('#0d0f1a');
@@ -185,6 +192,9 @@ export class Cinematic {
     this.carMoved = -10;
     this.torch = null;
     this.pro = null;
+    this.cutAt = -10;
+    this.camPrev.set(0, -999, 0);
+    this.blinkMesh = null;
     this.mastBeam = null;
     this.family = [];
     this.neighbours = [];
@@ -199,6 +209,11 @@ export class Cinematic {
     this.dawn.set('#d99a86');
     this.scene.background = this.sky.copy(this.night);
     this.scene.fog = new THREE.Fog(this.night, 40, 220);
+    this.dome = new SkyDome(skyFor('night', this.night));
+    this.domeToward.set('#04050b');
+    this.domeDeep = 0.72;
+    this.domeNight = 1;
+    this.scene.add(this.dome.mesh);
     this.hemi = new THREE.HemisphereLight('#7f8fc0', '#2a2622', 0.9);
     this.scene.add(this.hemi);
     this.flicker = [];
@@ -228,11 +243,22 @@ export class Cinematic {
 
   /** Where Dr Meera stands in the prologue, for her close-up. */
   private readonly meeraAt = new THREE.Vector3();
+  /** Where a following camera wants to look, and where it looks, smoothed so pans never snap. */
+  private readonly aim = new THREE.Vector3();
+  private readonly aimS = new THREE.Vector3();
+  /** Motion flow (see flowCamera): last frame's camera, the time of the last cut, the blink. */
+  private readonly camPrev = new THREE.Vector3();
+  private cutAt = -10;
+  private readonly camBase = new THREE.Quaternion();
+  private blinkMesh: THREE.Mesh | null = null;
+  /** The prologue shot the sky was last set up for. */
+  private proShot = -1;
 
   private buildPrologue(): void {
     this.len = PROLOGUE_LEN;
     this.captions = PROLOGUE_CAPTIONS;
     this.pro = buildPrologueSets(this.scene, this.mat, this.glowMat);
+    this.proShot = -1;
     const human = (look: Look, x: number, z: number, vx: number, vz: number, delay: number, kind?: ZombieKind, y = 0): void => {
       const fig = new Figure(look, this.mat, this.glowMat);
       fig.root.position.set(x, y, z);
@@ -275,11 +301,29 @@ export class Cinematic {
     SHOT_AT.forEach((at, i) => { if (t >= at) shot = i; });
     const local = t - SHOT_AT[shot]!;
     // Night for the docks, the taxi and the blackout; a grey morning and day between.
-    const day = shot === 2 ? 0.7 : shot === 3 ? 1 : 0;
-    this.sky.copy(this.night).lerp(new THREE.Color('#9aa4ae'), day);
+    // Shot 2 is a grey monsoon morning, shot 3 a smoky evening on the platform.
+    const day = shot === 2 ? 0.7 : shot === 3 ? 0.85 : 0;
+    if (shot === 3) this.sky.copy(this.night).lerp(PRO_DUSK, day);
+    else this.sky.copy(this.night).lerp(PRO_MORNING, day);
+    if (shot === 4) {
+      // The city's orange glow on the low cloud fades as the blocks go dark.
+      const out = Math.min(1, Math.max(0, (local - 4.6) / 4.2));
+      this.sky.copy(PRO_CITY_GLOW).lerp(this.night, out);
+    }
     (this.scene.fog as THREE.Fog).color.copy(this.sky);
-    if (this.hemi) this.hemi.intensity = (shot === 0 ? 1.5 : 0.9) + day * 1.2;
-    if (this.moon) this.moon.intensity = 0.9 + day * 1.4;
+    if (this.dome && shot !== this.proShot) {
+      this.proShot = shot;
+      this.domeNight = day > 0 ? 0 : 1;
+      this.domeDeep = shot === 3 ? 0.62 : day > 0 ? 0.4 : 0.74;
+      this.domeToward.set(shot === 3 ? '#39436e' : day > 0 ? '#7d93ad' : '#04050b');
+      // The moon over the docks and the skyline; a low hazy sun down the platform at dusk.
+      if (shot === 3) this.dome.sunAt(new THREE.Vector3(0.12, 0.1, -1), new THREE.Color('#ffae78'), 0.5);
+      else if (shot === 4) this.dome.sunAt(new THREE.Vector3(0.32, 0.2, -0.93), new THREE.Color('#dfe6ff'), 0);
+      else this.dome.sunAt(new THREE.Vector3(-0.35, 0.55, -0.75), new THREE.Color(day > 0 ? '#fff4dc' : '#c8d4ff'), 0);
+    }
+    // Lights kept off white: the hospital's pale walls burnt out to flat white before.
+    if (this.hemi) this.hemi.intensity = (shot === 0 ? 1.5 : 0.9) + day * (shot === 2 ? 0.45 : 0.75);
+    if (this.moon) this.moon.intensity = 0.9 + day * (shot === 3 ? 0.7 : 0.55);
     const X = SET_X[shot]!;
     if (shot === 0 && local < 4.6) {
       // Under the title: low on the quay, looking along the ship's lit flank and the cranes over it.
@@ -615,81 +659,138 @@ export class Cinematic {
       { from: 18.4, to: 24.6, text: 'But wherever it is, we will not stop surviving this apocalypse.' },
       { from: 25.6, to: 31, text: '#End of Part 1' },
     ];
-    this.night.set('#000000');
-    this.dawn.set('#b9c9d8');
-    this.scene.background = this.sky.set('#000000');
-    this.scene.fog = new THREE.Fog('#000000', 140, 1150);
-    this.hemi!.color.set('#cfe0f0');
-    this.hemi!.groundColor.set('#6a7280');
-    this.hemi!.intensity = 0;
-    this.moon!.intensity = 0;
-    const sun = new THREE.DirectionalLight('#ffd8b0', 0);
-    sun.position.set(80, 60, -200);
-    this.scene.add(sun);
+    // Blue hour before the sun: the range dark against a faint glow, the snow lit by the sky alone.
+    this.night.copy(EPI_BLUE);
+    this.dawn.copy(EPI_DAWN);
+    this.scene.background = this.sky.copy(EPI_BLUE);
+    this.scene.fog = new THREE.Fog(EPI_BLUE, 180, 1500);
+    this.hemi!.color.set('#9fb4dc');
+    this.hemi!.groundColor.set('#4a5468');
+    this.hemi!.intensity = 0.55;
+    this.moon!.color.set('#9fb0e0');
+    this.moon!.intensity = 0.35;
+    const sun = new THREE.DirectionalLight('#ffc89a', 0);
+    sun.position.copy(EPI_SUN_DIR).multiplyScalar(400);
+    this.scene.add(sun, sun.target);
     this.sun = sun;
+    this.dome!.set({ horizon: EPI_BLUE, zenith: '#060914', sun: '#ff9a6a', glow: 0.55, sunDir: EPI_SUN_LOW, night: 1, rays: 0 });
     const rng = new Rng(9901);
     const b = new GeoBuilder();
-    // Snowfield, and the road winding away towards the range.
-    b.surface = Surf.Sand;
-    b.box(1400, 0.05, 1400, 0, -0.05, -300, '#e8eef4');
-    b.surface = Surf.Generic;
+    // The road winding away towards the range.
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i <= 14; i++) pts.push(new THREE.Vector3(Math.sin(i * 0.7) * (10 + i * 2.5), 0, 20 - i * 30));
     this.roadPath = new THREE.CatmullRomCurve3(pts);
     const n = 160;
+    const along: THREE.Vector3[] = [];
+    for (let i = 0; i <= n; i++) along.push(this.roadPath.getPoint(i / n));
+    const roadDist = (x: number, z: number): number => {
+      let best = Infinity;
+      for (let i = 0; i < along.length; i += 2) {
+        const p = along[i]!;
+        const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
+        if (d < best) best = d;
+      }
+      // Past the far end of the road, open country.
+      return z < along[along.length - 1]!.z - 20 ? Math.max(Math.sqrt(best), 60) : Math.sqrt(best);
+    };
+    // Snow fields that roll away from the road into drifts and knolls, with rock showing on the
+    // steeper banks and blue shade in the hollows.
+    const snowA = new THREE.Color('#eef3f8');
+    const snowB = new THREE.Color('#d9e3ee');
+    const rockC = new THREE.Color('#5e646e');
+    const tmp = new THREE.Color();
+    const field = rollingField({
+      x: 0, z: -300, width: 1000, depth: 760, nx: 72, nz: 58, seed: 41, lift: 26, flatNear: roadDist,
+      colour: (x, z, y, slope) => {
+        if (slope > 0.42 && valueNoise(x * 0.08, z * 0.08, 3) > 0.45) return tmp.copy(rockC);
+        return tmp.copy(snowA).lerp(snowB, Math.min(1, Math.max(0, 0.5 - y * 0.05 + slope)));
+      },
+    });
+    b.addBuilt(field.geo, new THREE.Matrix4());
+    field.geo.dispose();
     for (let i = 0; i < n; i++) {
-      const a = this.roadPath.getPoint(i / n);
-      const c = this.roadPath.getPoint((i + 1) / n);
+      const a = along[i]!;
+      const c = along[i + 1]!;
       const len = a.distanceTo(c) + 0.3;
       const yaw = Math.atan2(c.x - a.x, c.z - a.z);
-      b.box(6, 0.04, len, (a.x + c.x) / 2, 0.01, (a.z + c.z) / 2, '#5a5652', 0, yaw, 0);
-      b.box(0.5, 0.06, len, (a.x + c.x) / 2 + Math.cos(yaw) * 3.1, 0.02, (a.z + c.z) / 2 - Math.sin(yaw) * 3.1, '#f2f6fa', 0, yaw, 0);
-      b.box(0.5, 0.06, len, (a.x + c.x) / 2 - Math.cos(yaw) * 3.1, 0.02, (a.z + c.z) / 2 + Math.sin(yaw) * 3.1, '#f2f6fa', 0, yaw, 0);
-      if (i % 4 === 0) b.box(0.14, 0.05, len * 0.5, (a.x + c.x) / 2, 0.03, (a.z + c.z) / 2, '#c8b878', 0, yaw, 0);
+      const mx = (a.x + c.x) / 2;
+      const mz = (a.z + c.z) / 2;
+      const off = (d: number): [number, number] => [mx + Math.cos(yaw) * d, mz - Math.sin(yaw) * d];
+      // Packed snow on the road, two darker ruts where tyres have run, and banks ploughed up each side.
+      b.box(6, 0.04, len, mx, 0.01, mz, '#9aa2ac', 0, yaw, 0);
+      for (const d of [-1.05, 1.05]) {
+        const [x, z] = off(d);
+        b.box(0.42, 0.045, len, x, 0.02, z, '#6c737e', 0, yaw, 0);
+      }
+      for (const d of [-3.4, 3.4]) {
+        const [x, z] = off(d);
+        b.box(1.1, 0.32 + Math.sin(i * 1.7) * 0.08, len, x, 0.1, z, '#f4f8fb', 0, yaw, 0);
+      }
+      // Snow poles on the verge, orange and black, so the road shows when the snow covers it.
+      if (i % 6 === 0) {
+        for (const d of [-4.3, 4.3]) {
+          const [x, z] = off(d);
+          b.box(0.07, 1.5, 0.07, x, 0.75, z, '#1c1c1e');
+          b.box(0.075, 0.5, 0.075, x, 1.25, z, '#e8621f');
+        }
+      }
     }
-    // Pines in snow, thick near the road.
-    for (let i = 0; i < 260; i++) {
-      const x = rng.range(-220, 220);
-      const z = rng.range(-380, 40);
-      const near = this.roadPath.getPoint(Math.min(1, Math.max(0, (20 - z) / 420)));
-      if (Math.abs(x - near.x) < 8) continue;
+    // Pines in snow, thick near the road and in stands across the slopes, each tier capped white.
+    for (let i = 0; i < 300; i++) {
+      const x = rng.range(-300, 300);
+      const z = rng.range(-460, 40);
+      const near = roadDist(x, z);
+      if (near < 7.5) continue;
+      // Stands: pines gather where the noise says so, with a few loners between.
+      if (valueNoise(x / 60, z / 60, 17) < 0.42 && !rng.chance(0.18)) continue;
+      const y = field.heightAt(x, z);
       const h = rng.range(4, 11);
-      b.cylinder(0.25, h * 0.3, x, h * 0.15, z, '#4a3626', 5);
+      const green = new THREE.Color('#1f3a2e').lerp(new THREE.Color('#2e4a36'), rng.next());
+      b.cylinder(0.25, h * 0.3, x, y + h * 0.15, z, '#4a3626', 5);
       for (let k = 0; k < 3; k++) {
         const r = h * (0.34 - k * 0.09);
-        b.cylinder(r, h * 0.36, x, h * (0.32 + k * 0.22), z, k === 2 ? '#e8eef4' : '#1f3a2e', 7, 0.05);
+        const ty = y + h * (0.32 + k * 0.22);
+        b.cylinder(r, h * 0.36, x, ty, z, green, 7, 0.05);
+        // Snow lying on the tier: a pale skirt on its upper half.
+        b.cylinder(r * 0.62, h * 0.12, x, ty + h * 0.07, z, '#eaf0f6', 7, r * 0.3);
       }
     }
-    // The range: three rows of peaks, the far ones paler, each a main summit with a shoulder or two
-    // beside it, and snow from the summit down past half way.
-    for (let row = 0; row < 3; row++) {
-      const z = -460 - row * 150;
-      const rock = new THREE.Color('#4e5664').lerp(new THREE.Color('#9fb0c2'), row * 0.32);
-      const snowCol = new THREE.Color('#f4f8fc').lerp(new THREE.Color('#d6e2ee'), row * 0.3);
-      for (let i = 0; i < 11; i++) {
-        const x = -700 + i * 135 + rng.range(-45, 45) + row * 55;
-        const h = rng.range(190, 340) + row * 70;
-        const peak = (px: number, ph: number, pr: number, pz: number): void => {
-          b.cylinder(pr, ph, px, ph / 2 - 8, pz, rock, 6, 1.5);
-          b.cylinder(pr * 0.55 + 2.5, ph * 0.52, px, ph * 0.74 - 8, pz, snowCol, 6, 2);
-        };
-        peak(x, h, h * rng.range(0.45, 0.6), z);
-        peak(x + rng.range(40, 70), h * 0.62, h * 0.4, z + 30);
-        if (rng.chance(0.5)) peak(x - rng.range(40, 70), h * 0.5, h * 0.36, z + 40);
-      }
+    // Boulders breaking the snow by the road.
+    for (let i = 0; i < 26; i++) {
+      const k = rng.next();
+      const p = this.roadPath.getPoint(k * 0.9);
+      const side = rng.chance(0.5) ? 1 : -1;
+      const x = p.x + side * rng.range(7, 16);
+      b.rock(rng.range(0.6, 1.8), x, field.heightAt(x, p.z) + 0.2, p.z + rng.range(-6, 6), '#5a606a', 0.6, i);
     }
+    // The range: three rows, the far ones higher, paler and bluer in the haze.
+    const rows: Array<[number, number, number, number, number, string, string, string | null]> = [
+      [-470, 2000, 300, 230, 96, '#68707e', '#f3f7fb', '#3f5552'],
+      [-640, 2400, 320, 360, 74, '#727e90', '#e9f0f7', null],
+      [-860, 2900, 360, 520, 60, '#7a8aa0', '#e2ebf5', null],
+    ];
+    rows.forEach(([z, w, d, h, nx, rock, snow, forest], r) => {
+      const g = mountainRange({ x: (r - 1) * 120, z, width: w, depth: d, height: h, seed: 300 + r * 17, nx, nz: Math.round(nx * 0.3), rock, snow, forest, snowLine: 0.36 + r * 0.04 });
+      b.addBuilt(g, new THREE.Matrix4());
+      g.dispose();
+    });
     this.add(b);
-    // The SUV, still going.
+    // The SUV, still going, headlights on in the blue light.
     this.suv = new THREE.Group();
     const drive = vehicleRig('rig', paint, this.mat, this.glass());
     this.suv.add(...drive.meshes, drive.rig.group);
     this.suvRig = drive.rig;
     for (const sx of [-0.6, 0.6]) {
-      const head = new THREE.SpotLight('#fff1c8', 60, 50, 0.45, 0.6, 1.2);
+      const head = new THREE.SpotLight('#fff1c8', 70, 55, 0.45, 0.6, 1.2);
       head.position.set(sx, 1, -2.4);
       head.target.position.set(sx, 0, -20);
       this.suv.add(head, head.target);
+      this.heads.push(head);
     }
+    // Tail lights, so the SUV reads from behind before the sun is up.
+    const tail = new THREE.PointLight('#ff3a2a', 1.1, 5, 1.8);
+    tail.position.set(0, 0.9, 2.6);
+    this.suv.add(tail);
     this.scene.add(this.suv);
     // Snow: one draw call of points drifting down around the camera.
     const sn = 1400;
@@ -702,33 +803,40 @@ export class Cinematic {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.userData.base = pos.slice();
-    this.snow = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffffff', size: 0.18, transparent: true, opacity: 0.9, depthWrite: false, fog: true }));
+    this.snow = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffffff', size: 0.16, transparent: true, opacity: 0.85, depthWrite: false, fog: true }));
     this.snow.frustumCulled = false;
     this.scene.add(this.snow);
   }
 
   private stepEpilogue(t: number): void {
-    // Out of black: the light comes up from 10 s to 16 s.
-    const up = ease((t - 10) / 6);
-    this.sky.copy(this.night).lerp(this.dawn, up);
+    // Blue hour until 9 s, then the sun comes up over the range by 18 s.
+    const up = ease((t - 9) / 9);
+    this.sky.copy(EPI_BLUE).lerp(EPI_DAWN, up);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(this.sky);
-    this.hemi!.intensity = 1.1 * up;
-    this.sun!.intensity = 1.6 * up;
-    this.moon!.intensity = 0.3 * up;
-    // The SUV drives on up the road.
+    this.dome!.tint(this.sky, EPI_ZENITH_NIGHT.clone().lerp(EPI_ZENITH_DAY, up), 0.75, 1 - up, 0.55 + up * 0.6);
+    this.dome!.sunAt(EPI_SUN_LOW.clone().lerp(EPI_SUN_DIR, up), EPI_SUN_COL.clone().lerp(EPI_SUN_DAY, up), up * 0.8);
+    this.hemi!.intensity = 0.55 + 0.6 * up;
+    this.hemi!.color.copy(EPI_HEMI_NIGHT).lerp(EPI_HEMI_DAY, up);
+    this.sun!.intensity = 1.9 * up;
+    this.moon!.intensity = 0.35 * (1 - up);
+    for (const h of this.heads) h.intensity = 70 * (1 - up * 0.6);
+    // The SUV drives on up the road, rocking gently on the packed snow.
     const path = this.roadPath!;
     const k = Math.min(0.98, 0.03 + t * 0.0062);
     const p = path.getPoint(k);
     const ahead = path.getPoint(Math.min(1, k + 0.01));
     this.suv!.position.copy(p);
     this.suv!.rotation.y = Math.atan2(-(ahead.x - p.x), -(ahead.z - p.z));
-    // Camera: low behind the SUV, then craning up and back to the whole range.
+    this.suv!.rotation.z = Math.sin(t * 2.3) * 0.008;
+    this.suv!.rotation.x = Math.sin(t * 1.7 + 1) * 0.006;
+    // Camera: low behind the SUV with a slow handheld drift, then craning up and back to the whole range.
     const c = this.camera;
-    const crane = ease((t - 11) / 13);
-    const back = path.getPoint(Math.max(0, k - 0.03));
-    c.position.set(lerp(back.x + 3, p.x + 14, crane), lerp(2.2, 26, crane), lerp(back.z + 6, p.z + 70, crane));
-    c.lookAt(lerp(p.x, p.x * 0.5, crane), lerp(1.2, 60, crane), lerp(p.z - 10, -500, crane));
+    const crane = ease((t - 11) / 14);
+    const back = path.getPoint(Math.max(0, k - 0.026));
+    const drift = Math.sin(t * 0.37) * 0.25;
+    c.position.set(lerp(back.x + 2.6 + drift, p.x + 16, crane), lerp(2.1 + Math.sin(t * 0.29) * 0.1, 30, crane), lerp(back.z + 5, p.z + 80, crane));
+    c.lookAt(lerp(p.x, p.x * 0.5, crane), lerp(1.3, 70, crane), lerp(p.z - 12, -560, crane));
     // Snow drifting down and across.
     const s = this.snow!;
     const a = s.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -854,8 +962,13 @@ export class Cinematic {
         b.box(w, h, d, x, h / 2, z, walls[rng.int(0, walls.length)]!);
         b.box(w + 0.4, 0.5, d + 0.4, x, h + 0.25, z, '#2e3036');
         if (rng.chance(0.3)) b.box(1.6, 1.4, 1.6, x + w * 0.2, h + 1.2, z - d * 0.2, '#3a3c42');
+        // Roofs as the city really has them from above: black water tanks, blue tarpaulins
+        // weighed down against the monsoon, a stairwell hut.
+        if (rng.chance(0.55)) b.cylinder(0.7, 1.3, x - w * 0.25, h + 1.1, z + d * 0.2, '#16171a', 8);
+        if (rng.chance(0.35)) b.box(w * rng.range(0.3, 0.6), 0.08, d * rng.range(0.3, 0.6), x + rng.range(-1, 1), h + 0.55, z + rng.range(-1, 1), rng.chance(0.7) ? '#2a5aa8' : '#c87a2a', rng.range(-0.04, 0.04), rng.range(0, 1), 0);
+        if (rng.chance(0.4)) b.box(2.2, 2.4, 2.6, x + w * 0.28, h + 1.45, z - d * 0.25, walls[rng.int(0, walls.length)]!);
         // A few windows still lit at three in the morning.
-        const lit = rng.int(0, 4);
+        const lit = rng.int(1, 7);
         for (let k = 0; k < lit; k++) {
           const fy = 2 + rng.int(0, Math.max(1, Math.floor(h / 3) - 1)) * 3;
           const face = rng.int(0, 4);
@@ -868,8 +981,20 @@ export class Cinematic {
         }
       }
     }
+    // Street lamps down every lane of the grid: from above the city reads as lines of sodium light.
+    const halos = new HaloLayer();
+    for (let gx = -198; gx <= 198; gx += 16) {
+      for (let gz = 72; gz >= -300; gz -= 16) {
+        if (Math.abs(gx) < 36 && gz < 60 && gz > -200) continue;
+        if (rng.chance(0.25)) continue;
+        glow.box(0.4, 0.15, 0.4, gx, 5.5, gz, '#ffb466');
+        halos.add(gx, 5.5, gz, 2.6, '#ff9a48');
+      }
+    }
     this.add(b);
     this.add(glow, true);
+    const hm = halos.build(0.8);
+    if (hm) this.scene.add(hm);
   }
 
   private buildRain(): void {
@@ -1057,19 +1182,13 @@ export class Cinematic {
     this.scene.add(lamp);
     const pivot = new THREE.Group();
     pivot.position.copy(lamp.position);
-    const cone = new THREE.ConeGeometry(4.5, 80, 18, 1, true);
-    // Apex at the lamp, opening outwards along +x and dipping slightly.
-    cone.translate(0, -40, 0);
-    cone.rotateZ(Math.PI / 2 - 0.1);
-    // Fade along the beam (black adds nothing), so it thins out into the night instead of ending.
-    const cp = cone.getAttribute('position');
-    const cc = new Float32Array(cp.count * 3);
-    for (let i = 0; i < cp.count; i++) {
-      const k = Math.max(0, 1 - Math.hypot(cp.getX(i), cp.getY(i), cp.getZ(i)) / 80) ** 1.6;
-      cc[i * 3] = cc[i * 3 + 1] = cc[i * 3 + 2] = k;
-    }
-    cone.setAttribute('color', new THREE.BufferAttribute(cc, 3));
-    pivot.add(new THREE.Mesh(cone, this.beamMat));
+    // A soft volumetric beam: it fades along its length and towards its edges, so seen side-on it
+    // is a gentle shaft of light instead of a flat white wedge.
+    const beam = new LightBeam(80, 4.5, '#dff4ff');
+    beam.mesh.visible = true;
+    beam.mesh.rotation.set(0.1, Math.PI / 2, 0, 'YXZ');
+    beam.strength = 0.42;
+    pivot.add(beam.mesh);
     this.scene.add(pivot);
     this.mastBeam = pivot;
     // Kavita's torch blinking from the left tower.
@@ -1208,13 +1327,54 @@ export class Cinematic {
       zombiePose(w.fig, w.kind ?? 'walker', w.phase, t, { lunge: 0, stagger: 0, windup: 1, move: 0 });
       w.fig.root.position.set(w.x, 0, w.z);
     }
+    this.flowCamera(t, dt);
+    if (this.dome) {
+      if (this.kind !== 'epilogue') this.dome.tint(this.sky, this.domeToward, this.domeDeep, this.domeNight);
+      this.dome.update(this.camera, t);
+    }
     if (this.warmNext) {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);
     }
     this.gl.render(this.scene, this.camera);
+    // Undo the handheld drift, so a shot that sets only the camera's position doesn't build it up.
+    this.camera.quaternion.copy(this.camBase);
     if (t >= this.len) this.active = false;
     return this.active;
+  }
+
+  /**
+   * Motion flow for every scene but the menu: a slow handheld drift on the camera (a few tenths of a
+   * degree, so it breathes rather than shakes), and a soft blink on each hard cut. A cut is found
+   * by the camera jumping further in one frame than any move in these scenes travels, so new shots
+   * need no list of cut times; the frame after it starts dark and clears in a quarter second.
+   */
+  private flowCamera(t: number, dt: number): void {
+    const c = this.camera;
+    const jumped = this.camPrev.distanceTo(c.position) > Math.max(1.5, 30 * dt);
+    this.camPrev.copy(c.position);
+    if (jumped && t > 0.1) this.cutAt = t;
+    this.camBase.copy(c.quaternion);
+    if (this.kind !== 'menu') {
+      const a = t * 0.9;
+      c.rotateX((Math.sin(a * 0.71) + Math.sin(a * 1.37 + 1.2) * 0.5) * 0.0028);
+      c.rotateY((Math.sin(a * 0.53 + 2.1) + Math.sin(a * 1.11) * 0.5) * 0.0034);
+    }
+    const k = 1 - (t - this.cutAt) / 0.26;
+    if (!this.blinkMesh) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+      m.position.z = -0.32;
+      m.renderOrder = 1000;
+      m.frustumCulled = false;
+      this.blinkMesh = m;
+      c.add(m);
+      if (!c.parent) this.scene.add(c);
+    }
+    if (this.blinkMesh.parent !== c) c.add(this.blinkMesh);
+    if (c.parent !== this.scene) this.scene.add(c);
+    const on = k > 0 && this.kind !== 'menu';
+    this.blinkMesh.visible = on;
+    if (on) (this.blinkMesh.material as THREE.MeshBasicMaterial).opacity = 0.6 * k * k;
   }
 
   /**
@@ -1488,6 +1648,7 @@ export class Cinematic {
     b.box(40, 0.04, 20, 0, -0.02, -36, '#2e2f33');
     this.add(b);
     const glow = new GeoBuilder();
+    this.buildEscapeStreet(glow);
     for (const z of [8, -2, -12]) glow.box(1.4, 0.06, 0.12, 0, 3.06, z, '#e8f0ff');
     glow.box(0.9, 0.3, 0.05, 0, 3.17, -23.82, '#3ad06a');
     this.add(glow, true);
@@ -1541,9 +1702,125 @@ export class Cinematic {
     const fill = new THREE.PointLight('#ffd9a0', 14, 10, 1.4);
     fill.position.set(2.6, 2.6, 6.2);
     this.scene.add(fill);
-    const lamp = new THREE.PointLight('#ffb36b', 20, 20, 1.6);
+    const lamp = new THREE.PointLight('#ffb36b', 9, 20, 1.6);
     lamp.position.set(4, 5, -34);
     this.scene.add(lamp);
+  }
+
+  /**
+   * Outside the parking exit: the road, footpaths with kerbs, a row of old buildings across the
+   * street with shop shutters, balconies and a few lit windows, the society's own block rising over
+   * the exit, sodium lamps, a parked car and rain. Without it the SUV drove out into a black void.
+   */
+  private buildEscapeStreet(glow: GeoBuilder): void {
+    const b = new GeoBuilder();
+    const rng = new Rng(77);
+    // Footpaths and kerbs on both sides; the road between, with a worn centre line.
+    b.surface = Surf.Concrete;
+    b.box(80, 0.16, 3, 0, 0.08, -27, '#7a7670');
+    b.box(80, 0.16, 3, 0, 0.08, -46, '#7a7670');
+    b.surface = Surf.Generic;
+    for (const z of [-28.55, -44.45]) for (let x = -40; x < 40; x += 1) b.box(0.96, 0.2, 0.18, x + 0.5, 0.1, z, x % 2 ? '#e8e4d8' : '#2a2a2c');
+    b.surface = Surf.Asphalt;
+    b.box(80, 0.03, 15.2, 0, -0.005, -36.5, '#2b2c30');
+    b.surface = Surf.Generic;
+    for (let x = -38; x < 40; x += 4) b.box(2, 0.01, 0.14, x, 0.02, -36.5, '#cfc8b4');
+    // The cut in the kerb where the parking ramp meets the road.
+    b.box(5, 0.17, 3.2, 0, 0.06, -27, '#6a6660');
+    // Puddles on the road, which catch the lamps.
+    for (const [x, z, r] of [[-3, -33, 1.4], [6, -40, 2], [-14, -38, 1.6], [12, -31, 1.1]] as Array<[number, number, number]>) {
+      const g = new THREE.CircleGeometry(r, 14).rotateX(-Math.PI / 2);
+      b.add(g, '#3a414e', x, 0.025, z);
+    }
+    // The street face of the parking wall: a tiled dado, drain pipes, faded posters and a tube light
+    // over the exit, so it isn't one blank slab.
+    for (const sx of [-1, 1]) {
+      b.box(9.5, 0.9, 0.06, sx * 6.75, 0.45, -24.18, '#7d7a72');
+      b.box(0.16, 3.4, 0.16, sx * 10.6, 1.7, -24.25, '#4a4c50');
+      b.box(0.16, 3.4, 0.16, sx * 3.0, 1.7, -24.25, '#4a4c50');
+      for (let k = 0; k < 3; k++) b.box(0.8, 1.1, 0.02, sx * (5 + k * 1.3), 1.9 + (k % 2) * 0.2, -24.17, ['#c9b48a', '#a8b8c0', '#c89890'][k]!);
+    }
+    glow.box(1.4, 0.08, 0.1, 0, 3.5, -24.3, '#e8f0ff');
+    // The society's block over the exit: plastered, with windows, balconies and pipes.
+    b.surface = Surf.Plaster;
+    b.box(23.4, 15, 1.2, 0, 3.4 + 7.5, -24.7, '#b7a88f');
+    b.surface = Surf.Generic;
+    for (let fl = 0; fl < 4; fl++) {
+      const y = 4.6 + fl * 3.4;
+      for (const x of [-8.5, -3, 3, 8.5]) {
+        b.box(2.2, 0.12, 1.0, x, y - 0.6, -25.8, '#8e8678');
+        for (let r = 0; r < 6; r++) b.box(0.04, 0.9, 0.04, x - 1.05 + r * 0.42, y - 0.12, -26.25, '#3a3a3c');
+        b.box(2.2, 0.05, 0.05, x, y + 0.32, -26.25, '#3a3a3c');
+        const lit = rng.chance(0.3);
+        (lit ? glow : b).box(1.3, 1.4, 0.05, x, y + 0.6, -25.32, lit ? '#ffcf8a' : '#1c2230');
+        b.box(1.5, 0.1, 0.12, x, y - 0.12, -25.36, '#d8cfbc');
+      }
+      b.box(0.14, 3.4, 0.14, -11.2, y, -25.4, '#5a5a58');
+    }
+    // Across the street: a row of old three- and four-storey buildings, each its own colour.
+    const cols = ['#c49a6c', '#9ab0a0', '#d0b8a0', '#a88a8a', '#b8b09a', '#8fa0b0'];
+    let x = -40;
+    let i = 0;
+    while (x < 40) {
+      const w = rng.range(7, 11);
+      const floors = 3 + rng.int(0, 2);
+      const h = floors * 3.3 + 1;
+      const cx = x + w / 2;
+      const col = cols[i++ % cols.length]!;
+      b.surface = Surf.Plaster;
+      b.box(w - 0.1, h, 8, cx, h / 2, -52, col);
+      b.surface = Surf.Generic;
+      // Ground floor: shop shutters, a sign board, a step.
+      b.box(w - 0.6, 2.6, 0.08, cx, 1.4, -47.95, '#5a5e62');
+      for (let k = 0; k < 10; k++) b.box(w - 0.6, 0.03, 0.1, cx, 0.3 + k * 0.25, -47.9, '#6c7074');
+      b.box(w - 0.8, 0.7, 0.12, cx, 3.05, -47.92, ['#c8281f', '#2c6fb0', '#e8c020', '#2e7d4f'][rng.int(0, 4)]!);
+      b.box(w, 0.2, 0.6, cx, 0.1, -47.7, '#8a8478');
+      // Upper floors: windows (a few lit), sills, a balcony or two, and a parapet.
+      for (let f = 1; f < floors; f++) {
+        const y = 1 + f * 3.3 + 0.6;
+        for (let wx = cx - w / 2 + 1.4; wx < cx + w / 2 - 1; wx += 2.3) {
+          const lit = rng.chance(0.18);
+          (lit ? glow : b).box(1.1, 1.3, 0.05, wx, y, -47.97, lit ? '#ffd08a' : '#1a1f2a');
+          b.box(1.3, 0.1, 0.18, wx, y - 0.72, -47.9, '#e2dccb');
+          b.box(0.06, 1.3, 0.06, wx, y, -47.94, '#3a3632');
+        }
+        if (rng.chance(0.5)) {
+          b.box(w * 0.4, 0.12, 0.9, cx, y - 0.95, -47.5, '#8e8678');
+          for (let r = 0; r < 7; r++) b.box(0.04, 0.85, 0.04, cx - w * 0.2 + r * (w * 0.4 / 6), y - 0.5, -47.1, '#2e2e30');
+        }
+      }
+      b.box(w, 0.6, 0.3, cx, h + 0.3, -48.05, col);
+      // A water tank on some roofs.
+      if (rng.chance(0.4)) b.cylinder(0.8, 1.4, cx + rng.range(-2, 2), h + 1, -51, '#1d1d20', 10);
+      x += w;
+    }
+    // Sodium lamp posts on both footpaths, with their heads glowing.
+    for (const [lx, lz, side] of [[-12, -28.2, -1], [12, -28.2, -1], [-24, -45, 1], [4, -45, 1], [26, -45, 1]] as Array<[number, number, number]>) {
+      b.cylinder(0.08, 6, lx, 3, lz, '#3c3e42', 6);
+      b.box(0.1, 0.1, 1.4, lx, 6, lz - side * 0.7, '#3c3e42');
+      glow.box(0.5, 0.1, 0.28, lx, 5.92, lz - side * 1.3, '#ffbf73');
+    }
+    // A car parked on the far side, a handcart and a sack of rubbish against the wall.
+    // Cars are built nose along z; these two are turned to park along the kerb.
+    for (const [px, pz, colour] of [[-20, -42.6, '#8a8e96'], [18, -42.4, '#7a3a2a']] as Array<[number, number, string]>) {
+      const cb = new GeoBuilder();
+      car(cb, 0, 0, colour, 1, false, 4.1);
+      const geo = cb.build();
+      b.addBuilt(geo, new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(px, 0, pz));
+      geo.dispose();
+    }
+    b.box(1.6, 0.12, 0.9, 9, 0.8, -46.4, '#6a4a2a');
+    for (const sx of [-0.6, 0.6]) b.cylinder(0.32, 0.06, 9 + sx, 0.32, -46.4, '#2a2a2c', 10);
+    b.rock(0.5, -7, 0.45, -47, '#2a2c30', 0.8, 3);
+    this.add(b);
+    // The lamps' light: warm pools on the road.
+    for (const [lx, lz, side] of [[-12, -28.2, -1], [4, -45, 1], [26, -45, 1]] as Array<[number, number, number]>) {
+      const l = new THREE.PointLight('#ffb466', 22, 18, 1.6);
+      l.position.set(lx, 5.6, lz - side * 1.3);
+      this.scene.add(l);
+    }
+    this.buildRain();
+    if (this.rain) this.rain.visible = false;
   }
 
   private stepEscape(t: number): void {
@@ -1553,10 +1830,34 @@ export class Cinematic {
     const on = t > 1.6;
     for (const h of this.heads) h.intensity = on ? 260 : 0;
     for (const l of this.lenses) (l.material as THREE.MeshBasicMaterial).color.set(on ? '#fff6d8' : '#2a2a2e');
-    // A shudder on the start, then it rolls out and speeds up toward the gate.
+    // A shudder on the start, then it rolls out and speeds up toward the gate; out in the street it
+    // swings left on a tight arc and away down the road instead of driving on into the buildings.
     const go = Math.max(0, t - 3.2);
-    suv.position.z = 10 - go * go * 0.9;
+    const s = go * go * 0.9;
+    const straight = 42;
+    const R = 5.5;
+    if (s <= straight) {
+      suv.position.set(0, 0, 10 - s);
+      suv.rotation.y = 0;
+    } else if (s <= straight + R * Math.PI / 2) {
+      const th = (s - straight) / R;
+      suv.position.set(-R + R * Math.cos(th), 0, 10 - straight - R * Math.sin(th));
+      suv.rotation.y = th;
+      // The body leans out of the turn.
+      suv.rotation.z = -Math.sin(th * 2) * 0.05;
+    } else {
+      suv.position.set(-R - (s - straight - R * Math.PI / 2), 0, 10 - straight - R);
+      suv.rotation.y = Math.PI / 2;
+      suv.rotation.z *= 0.9;
+    }
     suv.position.y = t > 1.4 && t < 2.6 ? Math.sin(t * 60) * 0.02 : 0;
+    // Squat at the back as it pulls away, a dip of the nose as it takes the barrier.
+    suv.rotation.x = go > 0 && go < 1.2 ? Math.sin((go / 1.2) * Math.PI) * 0.025 : Math.abs(suv.position.z + 24 - 2.6) < 1.2 ? -0.03 : 0;
+    if (this.rain) {
+      // Rain only outside: none falls in the covered parking.
+      this.rain.visible = c.position.z < -24;
+      this.stepRain(t);
+    }
     // The infected the SUV reaches are thrown aside.
     for (const w of this.walkers) {
       if (!w.fig) continue;
@@ -1586,9 +1887,14 @@ export class Cinematic {
       c.position.set(lerp(1.6, 3.5, k), lerp(0.9, 1.6, k), suv.position.z - lerp(6, 9, k));
       c.lookAt(suv.position.x, 1, suv.position.z);
     } else {
-      // Out on the street beside the exit, looking back in at the boom as the SUV comes through.
-      c.position.set(4.6, 1.3, -31.5);
-      c.lookAt(-0.6, 1.1, Math.min(-18, Math.max(-40, suv.position.z + 3)));
+      // Out on the street beside the exit, looking back in at the boom as the SUV comes through,
+      // then panning with it as it swings away down the road.
+      const k = ease((t - 7.5) / 5);
+      c.position.set(4.6 - k * 0.8, 1.3 + k * 0.5, -31.5 - k * 1.5);
+      this.aim.set(suv.position.x, 1.1, suv.position.z + (suv.position.z > -30 ? 3 : 0));
+      if (t - 7.5 < 0.05) this.aimS.copy(this.aim);
+      else this.aimS.lerp(this.aim, 0.12);
+      c.lookAt(this.aimS);
     }
   }
 
@@ -1631,7 +1937,10 @@ export class Cinematic {
       if (i === 2) f.armR.rotation.set(-1.2, 0, 0); // Lara points.
     });
     this.sirens.forEach((p, i) => {
-      p.intensity = Math.sin(t * 8 + i * Math.PI) > 0 ? 80 : 4;
+      // A pulse that rises and falls like a rotating beacon, not a hard on/off that floods the wall
+      // in flat blue.
+      const s = Math.max(0, Math.sin(t * 8 + i * Math.PI));
+      p.intensity = 3 + 30 * s * s;
       p.position.x = ((t * 6 + i * 14) % 40) - 20;
     });
   }
@@ -1707,7 +2016,7 @@ export class Cinematic {
     }
     // Gates: power on at 1.5 s, the crowd scatters, the gate slides open, everyone walks in.
     const power = t > 1.5;
-    for (const f of this.floods) f.intensity = power ? Math.min(900, (t - 1.5) * 1800) : 0;
+    for (const f of this.floods) f.intensity = power ? Math.min(340, (t - 1.5) * 900) * (t < 5.6 ? 0.45 : 1) : 0;
     for (const g of this.floodGlow) (g.material as THREE.MeshBasicMaterial).color.set(power ? '#f4f8ff' : '#2a2a2e');
     if (this.torch) this.torch.visible = !power;
     if (power) {
@@ -1736,9 +2045,10 @@ export class Cinematic {
     if (t > 14.5) for (const p of this.seated) p.visible = false;
     if (t > 2.2 && t < 5.6) {
       // The floodlights wash over their faces through the windscreen; a slow push in.
+      // Far enough off the bonnet that it doesn't fill the frame, a little above the windscreen line.
       const k = ease((t - 2.2) / 3.4);
-      c.position.set(suv.position.x + 0.25 - k * 0.1, 1.44, suv.position.z - 3.5 + k * 0.4);
-      c.lookAt(suv.position.x + 0.05, 1.2, suv.position.z - 0.2);
+      c.position.set(suv.position.x + 0.35 - k * 0.15, 1.68, suv.position.z - 4.6 + k * 0.5);
+      c.lookAt(suv.position.x + 0.05, 1.3, suv.position.z - 0.3);
     } else if (t < 7) {
       c.position.set(-6, 3, gz + 22);
       c.lookAt(0, 3, gz);
@@ -1779,9 +2089,24 @@ export class Cinematic {
       (this.snow.material as THREE.Material).dispose();
       this.snow = null;
     }
+    this.dome = null;
     this.active = false;
   }
 }
+
+const EPI_BLUE = new THREE.Color('#33405e');
+const EPI_DAWN = new THREE.Color('#e7b49a');
+const EPI_ZENITH_NIGHT = new THREE.Color('#070a18');
+const EPI_ZENITH_DAY = new THREE.Color('#5f84bf');
+const EPI_SUN_LOW = new THREE.Vector3(-0.38, -0.03, -0.92).normalize();
+const EPI_SUN_DIR = new THREE.Vector3(-0.38, 0.12, -0.92).normalize();
+const EPI_SUN_COL = new THREE.Color('#ff8a5a');
+const EPI_SUN_DAY = new THREE.Color('#ffd2a0');
+const EPI_HEMI_NIGHT = new THREE.Color('#8fa6d8');
+const EPI_HEMI_DAY = new THREE.Color('#dbe6f4');
+const PRO_MORNING = new THREE.Color('#a3abb3');
+const PRO_DUSK = new THREE.Color('#b98f7e');
+const PRO_CITY_GLOW = new THREE.Color('#2c2430');
 
 function lerp(a: number, b: number, k: number): number {
   return a + (b - a) * k;
