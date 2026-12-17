@@ -1304,7 +1304,8 @@ export class StoryStage {
     }
     if (this.dog) {
       this.dogBark = Math.max(0, this.dogBark - dt);
-      this.dog.pose(0, 0, t, this.dogBark > 0 ? 1 : 0, this.mood === 'warm' ? 1.6 : 0.6);
+      // He sits by the family while they talk, and stands up to bark.
+      this.dog.pose(0, 0, t, this.dogBark > 0 ? 1 : 0, this.mood === 'warm' ? 1.6 : 0.6, this.dogBark > 0 ? 0 : 1);
       const p = this.dog.root.position;
       const raj = this.actor('raj')!;
       this.dog.root.rotation.y = Math.atan2(raj.x - p.x, raj.z - p.z);

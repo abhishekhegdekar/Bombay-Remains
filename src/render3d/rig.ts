@@ -376,9 +376,10 @@ function hairLocks(b: GeoBuilder, comb: Comb, hair: string, R: THREE.Vector3, c:
     flow.addScaledVector(n, -flow.dot(n)).normalize();
     xa.crossVectors(n, flow).normalize();
     const g = new THREE.SphereGeometry(1, 8, 5);
-    const lw = 0.024 + r * 0.012;
-    const lh = (comb === 'back' ? 0.008 : 0.011) + messy * 0.003;
-    const ll = (comb === 'back' ? 0.058 : 0.044) + r * 0.022 + messy * 0.016;
+    // Chunky sculpted clumps, the stylised way: fewer, broader and thicker than real strands.
+    const lw = 0.036 + r * 0.016;
+    const lh = (comb === 'back' ? 0.012 : 0.016) + messy * 0.004;
+    const ll = (comb === 'back' ? 0.07 : 0.056) + r * 0.026 + messy * 0.018;
     // Bend the lock over the scalp, so it lies along the curve of the head from root to tip
     // instead of standing off it as a flat flake (which read as spikes in close-up).
     const pos = g.getAttribute('position') as THREE.BufferAttribute;
@@ -395,7 +396,7 @@ function hairLocks(b: GeoBuilder, comb: Comb, hair: string, R: THREE.Vector3, c:
     }
     g.computeVertexNormals();
     // Shades close together: strands, not a patchwork.
-    const shade = 0.88 + r * 0.18 + Math.max(0, n.y) * 0.14;
+    const shade = 0.86 + r * 0.16 + Math.max(0, n.y) * 0.2;
     b.add(g, shadeHex(hair, shade), 0, 0, 0);
   }
 }
@@ -772,6 +773,13 @@ export class Figure {
         // Along the outside of the leg, following its taper.
         if (!split) b.box(0.008, 0.38, 0.03, s * (tr - (tr - 0.058) * 0.28 - 0.002), -0.22, 0, shadeHex(trouser, 0.8), 0, 0, -s * Math.atan((tr - 0.058) / 0.83));
         b.box(0.05, 0.01, 0.06, s * 0.05 * bw, -0.05, tr * 0.8, shadeHex(trouser, 0.72));
+        if (!split) {
+          // Cloth folds: whiskers fanning from the crotch across the front of the thigh, and the
+          // creases bunched behind the knee. Low, dark wedges on the surface, not extra cloth.
+          const fold = shadeHex(trouser, 0.8);
+          for (let k = 0; k < 2; k++) b.box(0.06 - k * 0.012, 0.007, 0.012, -s * (0.012 + k * 0.006), -0.11 - k * 0.035, tr * 0.93 - k * 0.004, fold, 0.12, 0, s * (0.5 - k * 0.12));
+          for (let k = 0; k < 2; k++) b.box(0.05, 0.007, 0.012, 0, -0.38 - k * 0.03, -0.061 + k * 0.001, fold, -0.1, 0, (k ? 1 : -1) * 0.18);
+        }
       }
       if (wear > 0.2 && !sari) b.ellipsoid(0.055, 0.05, 0.02, 0, -0.38, 0.066, dusty(trouser, 0.35 + wear * 0.3), 8);
       add(leg, b);
@@ -1181,6 +1189,8 @@ export class Figure {
       if (L.topStyle === 'tshirt') b.limb(ra + 0.004, ra - 0.002, 0.22, 0, -0.09, 0, L.top, 1, 10);
       else if (!covered && upper !== L.skin) b.limb(ra, ra - 0.006, 0.35, 0, -0.13, 0, upper, 1, 10);
       if (L.longSleeves && sleeve) fb.ring(rf - 0.008, rf - 0.005, 0.04, 0, -0.24, 0, shadeHex(sleeve, 0.8), 10);
+      // A long sleeve creases on the inside of the elbow.
+      if (covered && !split) for (let k = 0; k < 2; k++) b.box(0.04, 0.006, 0.01, 0, -0.31 - k * 0.026, ra * 0.86, shadeHex(sleeve, 0.78), 0.15, 0, (k ? 1 : -1) * 0.25);
       // Rolled sleeves on a short-sleeved shirt.
       else if (sleeve && !sari) b.ring(ra - 0.001, ra + 0.001, 0.05, 0, -0.285, 0, shadeHex(sleeve, 0.85), 10);
       if (ex.has('watch') && s < 0) fb.ring(rf - 0.009, rf - 0.006, 0.03, 0, -0.22, 0, '#2a2a2e', 10);
@@ -1466,7 +1476,7 @@ export class Figure {
       if (comb && !low) {
         // Hats cover the crown: only the hair below the band shows.
         const under = { cap: 0.95, police: 1.0, topi: 0.8, beret: 0.85, headcloth: 1.05 }[L.hairStyle as string] ?? 0;
-        hairLocks(b, comb, hair, new THREE.Vector3(srx + 0.018, sry + 0.02, srz + 0.018), new THREE.Vector3(sx, sy + 0.006, sz - 0.004), L.hairStyle === 'messy' ? 0.8 : wear * 0.4, under, L.eyes ? 20 : 44);
+        hairLocks(b, comb, hair, new THREE.Vector3(srx + 0.018, sry + 0.02, srz + 0.018), new THREE.Vector3(sx, sy + 0.006, sz - 0.004), L.hairStyle === 'messy' ? 0.8 : wear * 0.4, under, L.eyes ? 16 : 28);
       }
       add(this.head, b);
       if (!L.eyes) {
@@ -1684,16 +1694,32 @@ export class Figure {
 }
 
 /** Sheru: an Indian street dog, tan with a white chest, ears up, tail curled. */
+/**
+ * Sheru: an Indian pariah dog (an "indie"), stylised. A lean, deep-chested body turned as one
+ * piece with a tucked waist, a wedge head with a long muzzle, big upright ears, a sickle tail
+ * curled over the back, and legs in two parts each so the knees and hocks bend in the trot.
+ * Everything in front of the hips hangs from `body`, which pivots at the hips to sit.
+ */
 export class Dog {
   readonly root = new THREE.Group();
+  /** Pivots at the hips: the torso, neck, head, forelegs and tail. */
+  readonly body = new THREE.Group();
   readonly head = new THREE.Group();
   readonly tail = new THREE.Group();
   private readonly legs: THREE.Group[] = [];
+  private readonly knees: THREE.Group[] = [];
   private readonly earL = new THREE.Group();
   private readonly earR = new THREE.Group();
   private readonly meshes: THREE.Mesh[] = [];
 
-  constructor(baseMat: THREE.Material, coat = '#c08a4a') {
+  static readonly HIP_Y = 0.42;
+  static readonly HIP_Z = -0.24;
+
+  /**
+   * `skinned` folds every part into one skinned mesh (one draw call, still bending at every
+   * joint); a dog that is baked still (in the SUV) keeps its parts separate.
+   */
+  constructor(baseMat: THREE.Material, coat = '#c08a4a', skinned = true) {
     const mat = figureMaterial(baseMat);
     const add = (parent: THREE.Object3D, b: GeoBuilder): void => {
       const m = new THREE.Mesh(b.build(), mat);
@@ -1701,90 +1727,194 @@ export class Dog {
       parent.add(m);
       this.meshes.push(m);
     };
-    const light = '#ecdcc4';
-    const dark = shadeHex(coat, 0.72);
+    const light = '#eedfc6';
+    const dark = shadeHex(coat, 0.7);
+    const nose = '#1c1614';
     const wasSoft = GeoBuilder.soft;
     GeoBuilder.soft = true;
+    const hy = Dog.HIP_Y;
+    const hz = Dog.HIP_Z;
+    this.body.position.set(0, hy, hz);
+    this.root.add(this.body);
+    // Coordinates below are in the dog's standing frame; `bx` turns them into the body's frame.
+    const by = (y: number): number => y - hy;
+    const bz = (z: number): number => z - hz;
     {
       const b = new GeoBuilder();
-      // A rounded body: chest deeper than the waist, a darker saddle, a pale belly.
-      b.ellipsoid(0.135, 0.13, 0.32, 0, 0.5, -0.01, coat, 16);
-      b.ellipsoid(0.13, 0.14, 0.13, 0, 0.52, 0.22, coat, 14);
-      b.ellipsoid(0.1, 0.1, 0.1, 0, 0.45, 0.27, light, 12);
-      b.ellipsoid(0.11, 0.05, 0.24, 0, 0.592, -0.03, dark, 14);
-      b.ellipsoid(0.095, 0.07, 0.25, 0, 0.42, -0.04, light, 12);
-      add(this.root, b);
+      // The torso turned along its length: narrow rump, tucked waist, deep chest.
+      const prof: Array<[number, number]> = [[0.02, -0.35], [0.07, -0.32], [0.095, -0.25], [0.088, -0.12], [0.092, -0.02], [0.115, 0.1], [0.128, 0.2], [0.118, 0.28], [0.075, 0.35], [0.02, 0.37]];
+      const torso = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 16, 0, Math.PI * 2);
+      torso.scale(0.8, 1, 1).rotateX(Math.PI / 2);
+      b.add(torso, coat, 0, by(0.475), bz(0.0));
+      // The pale chest and belly, the keel of the chest hanging lower than the waist.
+      b.ellipsoid(0.075, 0.085, 0.12, 0, by(0.405), bz(0.2), light, 14);
+      b.ellipsoid(0.06, 0.04, 0.2, 0, by(0.395), bz(-0.02), light, 12);
+      // A darker brindle wash over the back half, sunk into the coat.
+      b.ellipsoid(0.07, 0.06, 0.16, 0, by(0.515), bz(-0.2), dark, 12);
+      // Shoulders and haunches grow out of the body so the legs are not pegs.
+      for (const sx of [-1, 1]) {
+        b.ellipsoid(0.045, 0.085, 0.07, sx * 0.07, by(0.435), bz(0.21), coat, 12);
+      }
+      // The neck, rising forward from the chest, and the collar round it.
+      b.limb(0.07, 0.058, 0.24, 0, by(0.595), bz(0.33), coat, 0.85, 12, 0.75);
+      b.add(new THREE.TorusGeometry(0.066, 0.014, 6, 14), '#c8281f', 0, by(0.615), bz(0.37), Math.PI / 2 - 0.75, 0, 0);
+      add(this.body, b);
     }
-    for (const [x, z] of [[-0.085, 0.22], [0.085, 0.22], [-0.085, -0.24], [0.085, -0.24]] as Array<[number, number]>) {
+    const legSpec: Array<[number, number, boolean]> = [[-0.072, 0.22, false], [0.072, 0.22, false], [-0.072, hz, true], [0.072, hz, true]];
+    for (const [x, z, hind] of legSpec) {
       const g = new THREE.Group();
-      g.position.set(x, 0.42, z);
+      const k = new THREE.Group();
       const b = new GeoBuilder();
-      const hind = z < 0;
-      // A shoulder or haunch of muscle in the coat colour grows out of the body, so the leg does not
-      // look pushed into it like a peg. Hind legs are thicker at the thigh and step back at the hock.
+      const kb = new GeoBuilder();
       if (hind) {
-        b.ellipsoid(0.056, 0.1, 0.09, 0, -0.01, 0.0, coat, 14);
-        b.limb(0.05, 0.034, 0.24, 0, -0.14, -0.012, coat, 1.15, 12, 0.18);
-        b.limb(0.034, 0.026, 0.2, 0, -0.3, -0.02, light, 1.05, 10, -0.12);
+        // Thigh angled back to the hock, the cannon forward and down to the paw.
+        g.position.set(x, hy, z);
+        // The haunch rides on the thigh, so it folds down with it when the dog sits.
+        b.ellipsoid(0.056, 0.1, 0.1, 0, 0.01, -0.02, coat, 12);
+        b.limb(0.05, 0.034, 0.24, 0, -0.095, -0.03, coat, 1.1, 10, 0.25);
+        k.position.set(0, -0.2, -0.065);
+        kb.limb(0.034, 0.025, 0.23, 0, -0.095, 0.03, coat, 1, 10, -0.3);
+        kb.ellipsoid(0.03, 0.02, 0.046, 0, -0.195, 0.075, light, 10);
+        g.rotation.x = 0;
+        this.root.add(g);
       } else {
-        b.ellipsoid(0.046, 0.08, 0.06, 0, -0.01, 0.0, coat, 14);
-        b.limb(0.042, 0.032, 0.24, 0, -0.13, 0.004, coat, 1.1, 12);
-        b.limb(0.032, 0.026, 0.22, 0, -0.29, 0.01, light, 1.05, 10);
+        // Forelegs hang from the body, so they tip with it when the dog sits.
+        g.position.set(x, by(hy), bz(z));
+        b.limb(0.044, 0.034, 0.25, 0, -0.095, 0, coat, 1.05, 10);
+        k.position.set(0, -0.2, 0);
+        kb.limb(0.032, 0.025, 0.23, 0, -0.095, 0.004, coat, 1, 10);
+        kb.ellipsoid(0.028, 0.019, 0.044, 0, -0.2, 0.02, light, 10);
+        this.body.add(g);
       }
-      b.ellipsoid(0.038, 0.026, 0.052, 0, -0.395, 0.02, light, 10);
       add(g, b);
-      this.root.add(g);
+      add(k, kb);
+      g.add(k);
       this.legs.push(g);
+      this.knees.push(k);
     }
-    this.head.position.set(0, 0.62, 0.36);
+    this.head.position.set(0, by(0.705), bz(0.45));
     {
       const b = new GeoBuilder();
-      b.ellipsoid(0.1, 0.095, 0.105, 0, 0.065, 0.02, coat, 16);
-      b.ellipsoid(0.058, 0.048, 0.085, 0, 0.005, 0.135, light, 12);
-      b.ellipsoid(0.03, 0.022, 0.02, 0, 0.035, 0.215, '#1a1412', 10);
-      b.ellipsoid(0.04, 0.008, 0.05, 0, -0.03, 0.15, '#3a2420', 8);
-      for (const s of [-1, 1]) {
-        // Big dark eyes with a catch-light, and a pale brow spot.
-        b.ellipsoid(0.019, 0.021, 0.012, s * 0.048, 0.095, 0.098, '#1a1412', 10);
-        b.ellipsoid(0.006, 0.006, 0.004, s * 0.048 + 0.006, 0.103, 0.109, '#fffaf0', 6);
-        b.ellipsoid(0.016, 0.01, 0.008, s * 0.048, 0.128, 0.09, light, 8);
+      // Skull, then the long muzzle tapering to the nose, its underside pale.
+      b.ellipsoid(0.092, 0.085, 0.1, 0, 0.02, 0, coat, 16);
+      b.limb(0.03, 0.052, 0.15, 0, -0.008, 0.1, coat, 0.82, 12, Math.PI / 2);
+      b.ellipsoid(0.04, 0.024, 0.075, 0, -0.035, 0.105, light, 10);
+      b.ellipsoid(0.022, 0.018, 0.016, 0, 0.004, 0.18, nose, 10);
+      b.ellipsoid(0.03, 0.006, 0.05, 0, -0.048, 0.12, '#3a2420', 8);
+      for (const sx of [-1, 1]) {
+        // Almond eyes under a pale brow spot, each with a catch-light.
+        b.ellipsoid(0.017, 0.013, 0.01, sx * 0.04, 0.042, 0.076, nose, 10, 0, 0, sx * -0.25);
+        b.ellipsoid(0.005, 0.005, 0.004, sx * 0.04 + 0.005, 0.047, 0.085, '#fffaf0', 6);
+        b.ellipsoid(0.013, 0.008, 0.008, sx * 0.042, 0.07, 0.07, light, 8);
+        b.ellipsoid(0.028, 0.02, 0.03, sx * 0.05, -0.02, 0.05, light, 8);
       }
-      // Red collar.
-      b.box(0.2, 0.045, 0.12, 0, -0.06, -0.06, '#c8281f');
       add(this.head, b);
     }
-    for (const [ear, s] of [[this.earL, -1], [this.earR, 1]] as Array<[THREE.Group, number]>) {
-      ear.position.set(s * 0.07, 0.15, -0.01);
+    for (const [ear, sx] of [[this.earL, -1], [this.earR, 1]] as Array<[THREE.Group, number]>) {
+      // Big upright ears: a flattened cone with a paler inside.
+      ear.position.set(sx * 0.052, 0.085, -0.02);
+      ear.rotation.z = sx * -0.32;
       const b = new GeoBuilder();
-      b.ellipsoid(0.034, 0.062, 0.014, 0, 0.045, 0, dark, 10, 0, 0, s * -0.25);
+      const cone = new THREE.ConeGeometry(0.042, 0.12, 4).scale(1, 1, 0.38).rotateY(Math.PI / 4);
+      b.add(cone, coat, 0, 0.055, 0);
+      b.add(new THREE.ConeGeometry(0.03, 0.09, 4).scale(1, 1, 0.2).rotateY(Math.PI / 4), '#e8c0a8', 0, 0.048, 0.012);
       add(ear, b);
       this.head.add(ear);
     }
-    this.root.add(this.head);
-    this.tail.position.set(0, 0.6, -0.3);
+    this.body.add(this.head);
+    // The sickle tail curling up over the back, its tip pale.
+    this.tail.position.set(0, by(0.525), bz(-0.33));
     {
       const b = new GeoBuilder();
-      b.limb(0.03, 0.02, 0.22, 0, 0.07, -0.05, coat, 1, 8, -0.75);
-      b.ellipsoid(0.024, 0.05, 0.024, 0, 0.17, -0.1, light, 8, -0.4);
+      b.tube([[0, 0, 0], [0, 0.1, -0.08], [0, 0.2, -0.02]], 0.022, coat, 0.6, 8);
+      b.tube([[0, 0.2, -0.02], [0, 0.24, 0.03], [0, 0.22, 0.07]], 0.019, coat, 0.6, 8);
+      b.ellipsoid(0.02, 0.022, 0.03, 0, 0.215, 0.075, light, 8);
       add(this.tail, b);
     }
+    this.body.add(this.tail);
     GeoBuilder.soft = wasSoft;
-    this.root.add(this.tail);
+    if (skinned) this.skin(mat);
   }
 
-  /** Trot cycle; `bark` lifts the head and snaps the jaw. */
-  pose(phase: number, stride: number, time: number, bark: number, wag = 1): void {
-    const sw = Math.sin(phase) * stride * 0.7;
-    this.legs[0]!.rotation.x = sw;
-    this.legs[3]!.rotation.x = sw;
-    this.legs[1]!.rotation.x = -sw;
-    this.legs[2]!.rotation.x = -sw;
-    this.root.children[0]!.position.y = Math.abs(Math.cos(phase)) * 0.03 * stride;
-    this.tail.rotation.y = Math.sin(time * (8 + wag * 6)) * 0.5 * wag;
-    const b = bark > 0 ? Math.abs(Math.sin(bark * 18)) : 0;
-    this.head.rotation.x = -b * 0.35 + Math.sin(time * 1.3) * 0.04;
+  /** Rigid skinning: each part follows its own joint group, all in one mesh and one draw call. */
+  private skin(mat: THREE.Material): void {
+    this.root.updateMatrixWorld(true);
+    const bones: THREE.Object3D[] = [];
+    const geos: THREE.BufferGeometry[] = [];
+    for (const m of this.meshes) {
+      const bone = m.parent!;
+      let bi = bones.indexOf(bone);
+      if (bi < 0) bi = bones.push(bone) - 1;
+      const g = m.geometry.clone();
+      g.applyMatrix4(m.matrixWorld);
+      const n = g.getAttribute('position').count;
+      const idx = new Uint16Array(n * 4);
+      const wt = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) {
+        idx[i * 4] = bi;
+        wt[i * 4] = 1;
+      }
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wt, 4));
+      geos.push(g);
+    }
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!merged) return;
+    merged.computeBoundingSphere();
+    if (merged.boundingSphere) merged.boundingSphere.radius += 0.3;
+    const mesh = new THREE.SkinnedMesh(merged, mat);
+    mesh.castShadow = true;
+    const skeleton = new THREE.Skeleton(bones as THREE.Bone[]);
+    merged.addEventListener('dispose', () => skeleton.dispose());
+    this.root.add(mesh);
+    mesh.bind(skeleton, new THREE.Matrix4());
+    for (const m of this.meshes) {
+      m.parent!.remove(m);
+      m.geometry.dispose();
+    }
+    this.meshes.length = 0;
+    this.meshes.push(mesh);
+  }
+
+  /**
+   * Trot cycle, or a sit when `sit` is 1. `bark` lifts the head and snaps the jaw; `wag` sets how
+   * hard the tail goes.
+   */
+  pose(phase: number, stride: number, time: number, bark: number, wag = 1, sit = 0): void {
+    const st = Math.max(0, Math.min(1, sit)) * (1 - stride);
+    const [fl, fr, hl, hr] = this.legs as [THREE.Group, THREE.Group, THREE.Group, THREE.Group];
+    const [kfl, kfr, khl, khr] = this.knees as [THREE.Group, THREE.Group, THREE.Group, THREE.Group];
+    // Diagonal pairs move together. A leg bends at the knee while it swings forward.
+    const a = phase;
+    const b = phase + Math.PI;
+    const swing = (p: number): number => Math.sin(p) * stride * 0.55;
+    const lift = (p: number): number => Math.max(0, Math.cos(p)) * stride;
+    fl.rotation.x = swing(a) - 0.0;
+    hr.rotation.x = swing(a);
+    fr.rotation.x = swing(b);
+    hl.rotation.x = swing(b);
+    kfl.rotation.x = lift(a) * 0.9;
+    kfr.rotation.x = lift(b) * 0.9;
+    khr.rotation.x = -lift(a) * 0.7;
+    khl.rotation.x = -lift(b) * 0.7;
+    // Sitting: the body tips up about the hips and drops, the forelegs stay upright, the hind legs fold.
+    const pitch = -0.62 * st;
+    this.body.rotation.x = pitch;
+    this.body.position.y = Dog.HIP_Y - 0.21 * st + Math.abs(Math.cos(phase)) * 0.025 * stride;
+    fl.rotation.x -= pitch;
+    fr.rotation.x -= pitch;
+    for (const [leg, knee] of [[hl, khl], [hr, khr]] as Array<[THREE.Group, THREE.Group]>) {
+      leg.position.y = Dog.HIP_Y - 0.21 * st;
+      leg.rotation.x += -1.05 * st;
+      knee.rotation.x += 1.75 * st;
+    }
+    this.tail.rotation.y = Math.sin(time * (8 + wag * 6)) * 0.45 * wag;
+    this.tail.rotation.x = st * 0.5;
+    const bk = bark > 0 ? Math.abs(Math.sin(bark * 18)) : 0;
+    this.head.rotation.x = -bk * 0.35 + Math.sin(time * 1.3) * 0.04 - pitch * 0.6;
     this.head.rotation.y = Math.sin(time * 0.7) * 0.2 * (1 - stride);
-    this.earL.rotation.x = this.earR.rotation.x = -b * 0.3;
+    this.earL.rotation.x = this.earR.rotation.x = -bk * 0.3 + Math.sin(time * 2.1) * 0.03;
   }
 
   dispose(): void {
@@ -1926,8 +2056,8 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
   for (const s of survivors) s.visible = false;
   // Sheru between the back seats, head up at the window.
   const dog = new THREE.Group();
-  const sheru = new Dog(mat);
-  sheru.pose(0, 0, 0, 0);
+  const sheru = new Dog(mat, undefined, false);
+  sheru.pose(0, 0, 0, 0, 0.4, 1);
   sheru.root.scale.setScalar(0.9);
   sheru.root.rotation.y = Math.PI / 2;
   dog.add(sheru.root);
@@ -2025,6 +2155,22 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
     f.head.rotation.x += 0.22 * lurch;
     f.torso.rotation.z += (seed - 0.5) * 0.2;
     if (kind === 'walker' && s.lunge <= 0) (seed > 0.5 ? f.armL : f.armR).rotation.x += 0.55;
+  }
+  if (s.lunge > 0 && kind !== 'crawler' && seed > 0.45) {
+    // Some attack overhead instead of grabbing: both arms come up as it rears back, then claw down
+    // across the target with a twist of the shoulders.
+    const k = 1 - s.lunge / s.windup;
+    const up = k < 0.55 ? k / 0.55 : Math.max(0, 1 - (k - 0.55) / 0.3);
+    const strike = k < 0.55 ? 0 : Math.min(1, (k - 0.55) / 0.3);
+    const arm = -1.1 - 1.7 * up + 0.8 * strike;
+    f.armL.rotation.x = arm;
+    f.armR.rotation.x = arm - 0.3 * (1 - strike);
+    f.armL.rotation.z = 0.25 * up;
+    f.armR.rotation.z = -0.25 * up;
+    f.foreL.rotation.x = -0.7 * up - 0.2;
+    f.foreR.rotation.x = -0.7 * up - 0.2;
+    f.torso.rotation.y += 0.35 * (up - strike) * (seed > 0.7 ? 1 : -1);
+    f.torso.rotation.x -= 0.2 * up - 0.25 * strike;
   }
   if (kind === 'brute') {
     // Arms swing wide and heavy instead of reaching.
