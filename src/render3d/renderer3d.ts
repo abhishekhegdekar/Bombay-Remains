@@ -33,7 +33,7 @@ import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } f
 import { crowdClock, crowdDepthMaterial, crowdMaterial, crowdMesh, crowdRide } from './crowd';
 import { Figure, LOOKS, seatFamily } from './rig';
 import { SetPieces } from './setpieces';
-import { SIGHT_BLOCKS, sightHook } from './sights';
+import { RIVER_Y, SIGHT_BLOCKS, sightHook } from './sights';
 import { ROAD_SIGN, type RoadSignId } from './signs';
 import type { Sight } from '../data/beats';
 import { buildShowroom, cutLineOfSight, TABLE_H } from './showroom';
@@ -791,7 +791,7 @@ export class Renderer3D implements GameRenderer {
 
   /** Rebuilds the street, lighting and weather for a map. Takes a moment, so call it between runs. */
   /** Real places on this drive: the blocks they take, from block k0 on (see sights.ts). */
-  private sights: Array<{ k0: number; geos: BlockGeometry[] }> = [];
+  private sights: Array<{ k0: number; geos: BlockGeometry[]; kind: Sight }> = [];
 
   private dropSights(): void {
     for (const sg of this.sights) {
@@ -812,7 +812,7 @@ export class Renderer3D implements GameRenderer {
       const cell = s.sign ? this.atlas.cells.road[ROAD_SIGN[s.sign]] : undefined;
       const geos: BlockGeometry[] = [];
       for (let part = 0; part < n; part++) geos.push(buildBlock(style, 5000 + k0 * 13 + part * 7, this.world.roadWidth, cells, sightHook(s.kind, part, n, cell)));
-      this.sights.push({ k0, geos });
+      this.sights.push({ k0, geos, kind: s.kind });
     }
   }
 
@@ -1618,15 +1618,24 @@ export class Renderer3D implements GameRenderer {
     const menu = mode === 'menu';
     c.fov = menu ? 34 : 38 + this.speedFx * 9;
     c.updateProjectionMatrix();
-    // Angled view from above, behind and a little to the right: the 2.5D look.
-    const yaw = menu ? 0.38 + Math.sin(this.time * 0.15) * 0.12 : 0.3;
-    const elev = menu ? 0.82 : 0.92;
+    // Angled view from above, behind and a little to the right: the 2.5D look. Each kind of road
+    // has its own angle (see camFor), eased in over a second or two.
+    const want = this.camFor(cam);
+    const ek = Math.min(1, dt * 1.1);
+    const cp = this.camProf;
+    cp.yaw += (want.yaw - cp.yaw) * ek;
+    cp.elev += (want.elev - cp.elev) * ek;
+    cp.ahead += (want.ahead - cp.ahead) * ek;
+    cp.dist += (want.dist - cp.dist) * ek;
+    const yaw = menu ? 0.38 + Math.sin(this.time * 0.15) * 0.12 : cp.yaw;
+    const elev = menu ? 0.82 : cp.elev;
     // Pull back far enough that the road plus its footpaths fill the width on narrow phones.
     const halfH = Math.tan((c.fov * Math.PI) / 360);
     const needW = (menu ? 17 : 13.5) + (this.roadW - 9);
     let dist = needW / 2 / (halfH * c.aspect);
     const wide = c.aspect > 1;
     dist = Math.max(menu ? 22 : wide ? 24 : 19, Math.min(menu ? 40 : 44, dist));
+    if (!menu) dist *= cp.dist;
     // The camera follows lane changes a beat behind, and leans into them a touch.
     const wantX = menu ? 0 : px * 0.3;
     const ck = Math.min(1, dt * 7);
@@ -1636,7 +1645,7 @@ export class Renderer3D implements GameRenderer {
     const rollWant = menu ? 0 : Math.max(-0.03, Math.min(0.03, ((this.camX - prevX) / Math.max(dt, 1e-3)) * -0.004));
     this.camRoll += (rollWant - this.camRoll) * ck;
     const lookX = this.camX;
-    const lookZ = -cam - (menu ? 16 : wide ? 4 : 7);
+    const lookZ = -cam - (menu ? 16 : (wide ? 4 : 7) + cp.ahead);
     c.position.set(lookX + Math.sin(yaw) * Math.cos(elev) * dist, Math.sin(elev) * dist, lookZ + Math.cos(yaw) * Math.cos(elev) * dist);
     if (this.shake > 0) {
       c.position.x += (Math.random() - 0.5) * this.shake * 0.03;
@@ -1653,6 +1662,45 @@ export class Renderer3D implements GameRenderer {
     this.clipToFog(c, fog);
     // Lightning: the whole scene goes white for a moment.
     this.hemi.intensity = this.map.light.hemi * (1 + this.flashK * 2.5);
+  }
+
+  /** The driving camera's angle now, eased toward camFor's. */
+  private readonly camProf = { yaw: 0.3, elev: 0.92, ahead: 0, dist: 1 };
+
+  /**
+   * The camera for the road under the ride. City streets: the classic high angle. Highway: a
+   * little lower, to show the open country. Ghat: lower still and from the cliff side, looking
+   * across the road and down the drop to the valley. Coast: from the land side, out over the
+   * sea. On a bridge: low and wide, the water and the bridges beside it in view. With a horde
+   * ahead: higher and further back, to see the way through.
+   */
+  private camFor(cam: number): { yaw: number; elev: number; ahead: number; dist: number } {
+    const k = Math.floor(cam / CHUNK_M);
+    const onBridge = this.sights.some((sg) => (sg.kind === 'vashi' || sg.kind === 'savitri' || sg.kind === 'kali') && k >= sg.k0 - 2 && k < sg.k0 + sg.geos.length);
+    // The river lies well below the deck, so the ground plane drops while a bridge is in view.
+    const river = this.sights.some((sg) => (sg.kind === 'vashi' || sg.kind === 'savitri' || sg.kind === 'kali') && k >= sg.k0 - 6 && k < sg.k0 + sg.geos.length + 2);
+    if (this.map.style.terrain !== 'ghat') this.ground.position.y = river ? RIVER_Y - 0.05 : -0.03;
+    const t = this.map.style.terrain;
+    const p = onBridge
+      ? { yaw: 0.5, elev: 0.66, ahead: 2, dist: 1.04 }
+      : t === 'ghat'
+        ? { yaw: -0.4, elev: 0.7, ahead: 1, dist: 1.04 }
+        : t === 'coast'
+          ? { yaw: 0.42, elev: 0.78, ahead: 2, dist: 1.02 }
+          : t === 'highway'
+            ? { yaw: 0.26, elev: 0.82, ahead: 2, dist: 1.03 }
+            : { yaw: 0.3, elev: 0.92, ahead: 0, dist: 1 };
+    let horde = 0;
+    for (const o of this.world.obstacles) {
+      if (!o.active || o.kind !== ObstacleKind.Horde) continue;
+      const ahead = o.y - cam;
+      if (ahead > 0 && ahead < 70) horde = 1;
+    }
+    if (horde) {
+      p.elev = Math.min(1.0, p.elev + 0.1);
+      p.dist *= 1.08;
+    }
+    return p;
   }
 
   /**

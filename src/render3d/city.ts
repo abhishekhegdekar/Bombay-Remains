@@ -12,7 +12,7 @@ import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
 import { canopyTree, palm, shrub, verge } from './flora';
 import { floorLedge, framedWindow, roofParapet } from './facade';
-import { fieldDetail, ghatCliff, shoulderLitter, valleyScrub } from './terrain';
+import { fieldDetail, ghatCliff, ghatValley, shoulderLitter } from './terrain';
 
 /** Length of one street block along the road, metres. Lane dashes repeat every 6 m, so this is a multiple of 6. */
 export const CHUNK_M = 24;
@@ -1210,27 +1210,9 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
         b.box(0.12, 0.1, 0.03, mx - side * 0.1, 1.12, mz + 0.15, '#d9a88a');
         b.box(0.04, 0.04, 0.4, mx + side * 0.05, 0.8, mz - 0.3, '#8a7a68', 0.5, 0, 0);
       }
-      // A slope falling away, then the valley far below with trees and fields.
-      b.surface = Surf.Grass;
-      b.box(6, 0.4, CHUNK_M, side * (edge + 3.4), -1.5, -CHUNK_M / 2, '#5a6a40', 0, 0, side * 0.5);
-      // Below it the hillside falls steeply away towards the valley, scrubby and green, with trees
-      // clinging to it: a Sahyadri drop, not a flat field at road level.
-      b.box(26, 0.4, CHUNK_M, side * (edge + 15.5), -10.5, -CHUNK_M / 2, pick(rng, ['#4e6a38', '#56703c']), 0, 0, side * 0.72);
-      valleyScrub(b, rng, side, edge, CHUNK_M, style.leaf);
-      for (let i = 0; i < 5; i++) {
-        const d = rng.range(7, 24);
-        b.blob(rng.range(1.2, 2.2), side * (edge + d), -2.6 - (d - 6) * 0.88, -rng.range(0, CHUNK_M), pick(rng, style.leaf), 0.85);
-      }
-      b.box(140, 0.1, CHUNK_M, side * (edge + 74), -26, -CHUNK_M / 2, pick(rng, ['#4f6a3a', '#56703e', '#5f7a44']));
-      b.surface = Surf.Generic;
-      for (let i = 0; i < 6; i++) {
-        b.blob(rng.range(2, 4), side * (edge + rng.range(10, 60)), -25, -rng.range(0, CHUNK_M), pick(rng, style.leaf), 0.8);
-      }
-      if (rng.chance(0.5)) {
-        const hx = side * (edge + rng.range(70, 110));
-        const hh = rng.range(30, 50);
-        b.cylinder(rng.range(20, 30), hh, hx, -26 + hh / 2, -rng.range(4, 20), pick(rng, ['#4f6040', '#56664a', '#4a5a3e']), 7, rng.range(3, 8));
-      }
+      // The Sahyadri drop: basalt tiers stepping down to paddy fields far below, and flat-topped
+      // hills across the valley (see terrain.ts ghatValley).
+      ghatValley(b, rng, side, edge, CHUNK_M, style.leaf);
       continue;
     }
 

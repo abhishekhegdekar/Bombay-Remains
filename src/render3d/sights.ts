@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CHUNK_M, addHalo, type SightHook, type SightKit } from './city';
+import { Surf } from './surfaces';
 import type { Sight } from '../data/beats';
 
 /**
@@ -34,20 +35,31 @@ function board(k: SightKit, cell: Cell | undefined, w: number, h: number, x: num
   else k.b.box(w, h, 0.04, x, y, z, '#1d6b3a');
 }
 
-/** One span of a bridge deck at road level: kerb, footway, a concrete parapet with a rail on top. */
-function deckEdge(k: SightKit, side: number, lamps: boolean, part: number): void {
+/** The water under the bridges sits this far below the road (the ground plane drops with it). */
+export const RIVER_Y = -4.6;
+const W = RIVER_Y;
+
+/** One side of the bridge deck: kerb, footway, a concrete parapet with a rail, the deck's edge below. */
+function deckEdge(k: SightKit, side: number, part: number, last: boolean): void {
   const { b, half } = k;
   for (let z = 0; z < M; z++) b.box(0.35, 0.22, 1, side * (half + 0.175), 0.11, -z - 0.5, z % 2 ? '#1c1c1f' : '#e8e4d8');
   b.box(1.1, 0.25, M, side * (half + 0.9), 0.12, -M / 2, '#a49d90');
-  // Parapet: a crash barrier, stained by the monsoon, and a steel rail along the top.
+  // Parapet: a crash barrier, monsoon-stained at the foot, a steel rail along the top.
   b.box(0.45, 1.0, M, side * (half + 1.68), 0.5, -M / 2, '#b9b2a4');
-  b.box(0.5, 0.18, M, side * (half + 1.68), 0.04, -M / 2, '#6f6a60');
+  b.box(0.47, 0.3, M, side * (half + 1.68), 0.15, -M / 2, '#8e887c');
   b.box(0.08, 0.08, M, side * (half + 1.68), 1.25, -M / 2, '#7d8386');
   for (let z = 1; z < M; z += 2) b.box(0.06, 0.25, 0.06, side * (half + 1.68), 1.12, -z, '#7d8386');
-  // Deck fascia over the water, and the expansion joint at the start of the span.
-  b.box(0.5, 0.5, M, side * (half + 2.1), 0.0, -M / 2, '#8d877c');
+  // Deck edge: a cantilevered slab with a drip line, drain spouts dribbling down the girder face.
+  b.box(0.6, 0.45, M, side * (half + 2.15), -0.12, -M / 2, '#a59f93');
+  b.box(0.4, 1.7, M, side * (half + 1.9), -1.2, -M / 2, '#8d877c');
+  for (const dz of [5, 17]) {
+    b.box(0.12, 0.12, 0.5, side * (half + 2.5), -0.35, -dz, '#5d6266');
+    b.box(0.03, 1.4, 0.2, side * (half + 2.13), -1.2, -dz - 0.1, '#6a6458');
+  }
+  // Expansion joint at the start of each span, and a lamp on each parapet.
   b.box(2 * half + 3.4, 0.03, 0.25, 0, 0.012, -0.2, '#4a4844');
-  if (lamps) lamp(k, side * (half + 1.68), -(part % 2 ? 4 : 16), side);
+  lamp(k, side * (half + 1.68), -(part % 2 ? 4 : 16), side);
+  void last;
 }
 
 /** The bridges: Vashi over Thane Creek, the Savitri at Mahad, the Kali at Karwar. */
@@ -55,44 +67,71 @@ function bridge(kind: 'vashi' | 'savitri' | 'kali', part: number, count: number,
   return {
     bare: true,
     build(k) {
-      const { b, glow, half, rng } = k;
+      const { b, half, rng } = k;
       const sea = kind === 'vashi' ? '#4b5d58' : kind === 'savitri' ? '#6e5c40' : '#3f6272';
-      // Water both sides out to the far banks.
-      k.water(half + 2.35, half + 160, 0.01, sea);
-      k.water(-(half + 2.35), -(half + 160), 0.01, sea);
-      deckEdge(k, -1, true, part);
-      deckEdge(k, 1, true, part);
-      // Mangroves (the creek) or palms (the rivers) along the far banks.
+      const first = part === 0;
+      const last = part === count - 1;
+      // Water both sides out to the far banks, well below the deck.
+      k.water(-(half + 160), half + 160, W, sea);
+      // The deck slab under the road, and the girders beneath it.
+      b.box(2 * half + 4.4, 0.6, M, 0, -0.32, -M / 2, '#9a9488');
+      for (const gx of [-0.6, 0, 0.6]) b.box(1.0, 1.6, M, gx * half * 1.3, -1.4, -M / 2, '#86807a');
+      deckEdge(k, -1, part, last);
+      deckEdge(k, 1, part, last);
+      // A pier under the middle of each span: wall pier with a cap and pointed cutwaters.
+      if (!first && !last) {
+        const pz = -M / 2;
+        b.box(2 * half + 2.6, 0.7, 2.6, 0, -2.25, pz, '#9e988c');
+        b.box(2 * half - 0.6, -W - 2.2, 1.8, 0, (W - 2.2) / 2 - 0.1, pz, '#8a8478');
+        for (const s of [-1, 1]) b.cylinder(0.9, -W - 2.2, s * (half - 0.3), (W - 2.2) / 2 - 0.1, pz, '#8a8478', 8);
+        // Silt and a tide line on the pier, flood debris caught against it.
+        b.box(2 * half - 0.5, 0.5, 1.85, 0, W + 0.6, pz, '#5e574a');
+        if (rng.chance(0.5)) b.box(2.4, 0.3, 0.8, rng.range(-half, half), W + 0.1, pz + 1.3, '#6b5a3c', 0, rng.range(-0.5, 0.5), 0);
+      }
+      // Banks: the abutment and its embankment where the bridge meets the land.
+      if (first || last) {
+        const zz = first ? -3 : -M + 3;
+        b.box(2 * half + 5, -W + 0.2, 6, 0, W / 2 - 0.2, zz, '#8a8478');
+        for (const s of [-1, 1]) {
+          b.surface = Surf.Grass;
+          b.box(150, -W, 9, s * (half + 77), W / 2, first ? -4.5 : -M + 4.5, '#6a7048');
+          // Stone pitching down to the water, then the muddy shore.
+          b.box(150, 0.5, 4, s * (half + 77), W * 0.5, first ? -10 : -M + 10, '#8f877a', first ? 0.9 : -0.9, 0, 0);
+          b.box(150, 0.1, 3, s * (half + 77), W + 0.05, first ? -13 : -M + 13, '#6e604a');
+        }
+        b.surface = Surf.Generic;
+      }
+      // Banks far off either side: palms (the rivers) or mangroves (the creek).
       for (let i = 0; i < 9; i++) {
         const side = i % 2 ? 1 : -1;
         const x = side * rng.range(62, 110);
         const z = -rng.range(0, M);
-        if (kind === 'vashi') b.blob(rng.range(2.5, 4.5), x, 0.6, z, i % 3 ? '#2f4a2e' : '#3a5634', 0.45);
+        if (kind === 'vashi') b.blob(rng.range(2.5, 4.5), x, W + 0.6, z, i % 3 ? '#2f4a2e' : '#3a5634', 0.45);
         else {
+          b.box(10, -W + 0.4, 10, x, W / 2, z, '#5f6a40');
           const h = rng.range(7, 11);
           b.cylinder(0.18, h, x, h / 2, z, '#6b5a44', 6, 0.14);
           for (let f = 0; f < 5; f++) b.box(2.4, 0.08, 0.6, x + Math.cos(f * 1.26) * 1.1, h, z + Math.sin(f * 1.26) * 1.1, '#3f7a3a', 0, -f * 1.26, -0.35);
         }
       }
       if (kind === 'vashi') {
-        // The older road bridge alongside, on taller piers, with cars left on it.
+        // The older road bridge alongside, a little lower, with cars left on it.
         const ox = -(half + 8);
-        b.box(7.2, 0.7, M, ox, 1.6, -M / 2, '#9d968a');
-        b.box(7.4, 0.25, M, ox, 1.12, -M / 2, '#6f6a60');
-        for (let z = 0; z < M; z += 3) b.box(7.0, 0.02, 0.12, ox, 1.96, -z - 1, '#7f796e');
-        for (const s of [-1, 1]) b.box(0.35, 0.9, M, ox + s * 3.5, 2.4, -M / 2, '#b3ac9e');
-        for (const pz of [6, 18]) for (const s of [-1, 1]) b.cylinder(0.7, 2.2, ox + s * 2.2, 0.5, -pz, '#8d877c', 10);
+        b.box(7.2, 0.7, M, ox, -0.6, -M / 2, '#9d968a');
+        b.box(7.4, 1.4, M, ox, -1.6, -M / 2, '#6f6a60');
+        for (let z = 0; z < M; z += 3) b.box(7.0, 0.02, 0.12, ox, -0.24, -z - 1, '#7f796e');
+        for (const s of [-1, 1]) b.box(0.35, 0.9, M, ox + s * 3.5, 0.2, -M / 2, '#b3ac9e');
+        if (!first && !last) for (const s of [-1, 1]) b.cylinder(0.75, -W - 2, ox + s * 2.2, (W - 2.3) / 2, -M / 2, '#8d877c', 10);
         if (part % 3 === 1) {
-          b.box(1.8, 1.3, 4.2, ox - 1.5, 2.6, -9, '#c9c6bf', 0, 0.12, 0);
-          b.box(1.7, 0.6, 2.2, ox - 1.5, 3.4, -9.3, '#2a3440', 0, 0.12, 0);
-          b.box(1.9, 1.5, 4.5, ox + 1.6, 2.7, -19, '#2e4a6e', 0, -0.3, 0);
+          b.box(1.8, 1.3, 4.2, ox - 1.5, 0.4, -9, '#c9c6bf', 0, 0.12, 0);
+          b.box(1.7, 0.6, 2.2, ox - 1.5, 1.2, -9.3, '#2a3440', 0, 0.12, 0);
+          b.box(1.9, 1.5, 4.5, ox + 1.6, 0.5, -19, '#2e4a6e', 0, -0.3, 0);
         }
-        lamp(k, ox + 3.5, -10, 1, 6.5, 1.4);
         // The Harbour line's bridge: two tracks on girders, overhead wire masts, a stopped local.
         const rx = -(half + 19);
         b.box(9, 0.9, M, rx, 3.2, -M / 2, '#6d6a64');
         b.box(9.2, 1.4, M, rx, 2.2, -M / 2, '#5a5752');
-        for (const pz of [4, 16]) b.box(2.2, 3, 2.2, rx, 0.9, -pz, '#7d776c');
+        for (const pz of [4, 16]) b.box(2.2, 6 - W, 2.2, rx, (1.5 + W) / 2, -pz, '#7d776c');
         for (const tx of [-2, 2]) {
           b.box(2.4, 0.12, M, rx + tx, 3.7, -M / 2, '#5b4a3c');
           for (const s of [-0.72, 0.72]) b.box(0.08, 0.12, M, rx + tx + s, 3.82, -M / 2, '#9aa0a4');
@@ -105,44 +144,69 @@ function bridge(kind: 'vashi' | 'savitri' | 'kali', part: number, count: number,
         b.box(0.03, 0.03, M, rx + 2, 8.9, -M / 2, '#2a2d30');
         if (part >= 2 && part <= 5) localTrain(k, rx - 2, part);
       } else {
-        // The old bridge beside the new one, fallen: stumps of piers and a span slumped in the water.
+        // The old bridge beside the new one: stone arches, fallen in the middle, its piers still standing.
         const ox = -(half + 12);
-        for (const pz of [5, 17]) {
-          b.box(2.4, 2.6 + rng.range(0, 1.4), 3.4, ox, 0.6, -pz, '#9a8f7c');
-          b.box(2.8, 0.4, 3.8, ox, 2.2, -pz, '#8a8070', 0, 0, rng.range(-0.15, 0.15));
+        const mid = Math.floor(count / 2);
+        const fallen = Math.abs(part - mid) <= 1;
+        for (const pz of [0, 12]) {
+          // Masonry piers with cutwaters, darker where the river has worked at them.
+          b.box(5.6, -W + (fallen ? -0.4 : 0.6), 2.6, ox, (W + (fallen ? -0.4 : 0.6)) / 2, -pz - 0.01, '#a39782');
+          b.box(5.7, 1.2, 2.7, ox, W + 0.6, -pz, '#6e6452');
+          b.cylinder(1.3, -W, ox, W / 2, -pz - 1.3, '#a39782', 3);
         }
-        if (part === Math.floor(count / 2)) b.box(7.4, 0.8, M - 6, ox, 0.2, -M / 2, '#8f8676', 0.08, 0, 0.12);
-        else if (part % 2) b.box(7.4, 0.8, 9, ox, 2.6, -2, '#8f8676', -0.05, 0, 0);
+        if (!fallen) {
+          // Two arches per span: voussoir blocks in a half circle, spandrel wall and parapet over them.
+          for (const az of [6, 18]) {
+            for (let i = 0; i <= 8; i++) {
+              const a = (i / 8) * Math.PI;
+              const yy = W + 0.6 + Math.sin(a) * 4.2;
+              const zz = -az + Math.cos(a) * 5.4;
+              b.box(5.6, 0.9, 1.1, ox, yy, zz, '#b3a68e', a - Math.PI / 2, 0, 0);
+            }
+          }
+          b.box(5.8, 1.4, M, ox, 0.2, -M / 2, '#a89c86');
+          for (const s of [-1, 1]) b.box(0.4, 0.8, M, ox + s * 2.7, 1.3, -M / 2, '#b8ac94');
+        } else {
+          // The fallen span: broken deck slabs half sunk in the river, a lorry's wreck among them.
+          b.box(5.8, 0.9, 9, ox, W + 0.5, -6, '#9a8f7c', 0.18, 0, 0.1);
+          b.box(5.6, 0.9, 7, ox + 0.5, W + 0.3, -17, '#9a8f7c', -0.25, 0.1, -0.08);
+          if (part === mid) b.box(2.4, 2.2, 6, ox - 0.8, W + 0.6, -11, '#4a5a6e', 0.4, 0.3, 1.2);
+        }
+        // On the near bank a temple's stone steps go down to the water (the Savitri at Mahad).
+        if (kind === 'savitri' && first) {
+          for (let i = 0; i < 6; i++) b.box(10, 0.5, 1.2, half + 30, W + 0.25 + i * 0.5, -12 + i * 1.2, '#a8a08e');
+          b.box(4, 4, 4, half + 30, 0.8 + 2, -6, '#e8dcc0');
+          b.cylinder(2.6, 4, half + 30, 0.8 + 6, -6, '#c97a3a', 8, 0.3);
+          b.box(0.1, 1.2, 0.5, half + 30, 0.8 + 8.4, -6, '#c8281f');
+        }
       }
       // Bamboo stakes for the fishermen's nets, standing in the water in rows.
       if (kind !== 'kali') {
         const sx = rng.range(9, 22);
         for (let i = 0; i < 6; i++) {
-          const h = rng.range(1.4, 2.4);
-          b.box(0.09, h, 0.09, sx + i * 0.2, h / 2 - 0.3, -2 - i * 3.4, '#6b5a3c', rng.range(-0.08, 0.08), 0, rng.range(-0.08, 0.08));
+          const h = rng.range(2.4, 3.4);
+          b.box(0.09, h, 0.09, sx + i * 0.2, W + h / 2 - 0.3, -2 - i * 3.4, '#6b5a3c', rng.range(-0.08, 0.08), 0, rng.range(-0.08, 0.08));
         }
-        b.box(0.03, 0.5, 17, sx + 0.5, 0.7, -10.5, '#3a3a34');
+        b.box(0.03, 0.5, 17, sx + 0.5, W + 1.6, -10.5, '#3a3a34');
       }
       // The lamps' light on the water at night.
       if (k.night) for (const side of [-1, 1]) k.pools.push(side * (half + 5), -(part % 2 ? 4 : 16), 3.2, 0);
       // A fishing boat now and then.
-      if (rng.chance(0.35)) {
+      if (rng.chance(0.4)) {
         const x = rng.range(14, 40);
         const z = -rng.range(4, 20);
-        b.box(1.6, 0.6, 5, x, 0.25, z, kind === 'kali' ? '#2e6fb7' : '#c9542a', 0, 0.4, 0);
-        b.box(1.0, 0.8, 1.2, x, 0.9, z + 0.6, '#e8e2d4', 0, 0.4, 0);
+        b.box(1.6, 0.6, 5, x, W + 0.25, z, kind === 'kali' ? '#2e6fb7' : '#c9542a', 0, 0.4, 0);
+        b.box(1.0, 0.8, 1.2, x, W + 0.9, z + 0.6, '#e8e2d4', 0, 0.4, 0);
+        b.box(0.06, 2.2, 0.06, x, W + 1.6, z - 1, '#6b5a3c');
       }
       // A pylon line crossing the creek.
       if (kind === 'vashi' && part === 3) for (const px of [28, 60]) pylon(k, px, -12);
-      // Name board where the bridge starts, and the abutments.
-      if (part === 0) {
-        for (const s of [-1, 1]) b.box(2.4, 1.6, 3, s * (half + 3.3), 0.5, -1.5, '#a8a194');
+      // Name board where the bridge starts.
+      if (first) {
         b.box(0.14, 3.4, 0.14, half + 2.6, 1.7, -3, '#5d6266');
         b.box(0.14, 3.4, 0.14, half + 6.4, 1.7, -3, '#5d6266');
         board(k, cell, 4.2, 1.05, half + 4.5, 3.2, -2.9);
       }
-      if (part === count - 1) for (const s of [-1, 1]) b.box(2.4, 1.6, 3, s * (half + 3.3), 0.5, -M + 1.5, '#a8a194');
-      void glow;
     },
   };
 }
@@ -151,6 +215,7 @@ function bridge(kind: 'vashi' | 'savitri' | 'kali', part: number, count: number,
 function pylon(k: SightKit, x: number, z: number): void {
   const { b } = k;
   const h = 26;
+  b.box(3.4, 1.2, 3.4, x, W + 0.5, z, '#8a8478');
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.18, h, 0.18, x + sx * 1.1, h / 2, z + sz * 1.1, '#8a8e90', sz * 0.04, 0, -sx * 0.04);
   for (let y = 3; y < h; y += 3.2) {
     b.box(2.4 - y * 0.03, 0.08, 0.08, x, y, z - 1.0, '#8a8e90', 0, 0, 0.5);

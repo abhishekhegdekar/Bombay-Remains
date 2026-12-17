@@ -121,7 +121,8 @@ export function legRoad(theme: Theme, time: TimeOfDay, danger: number, name: str
     light: LIGHT[time],
     // Monsoon: rain over the city at night, drizzle in the ghats and over the city by day.
     weather: city ? (dark ? 'rain' : 'drizzle') : theme === 'ghat' ? 'drizzle' : 'clear',
-    fog: theme === 'ghat' ? 0.4 : dark ? 0.75 : 1,
+    // Ghats keep a monsoon haze but open far enough to see the drop and the hills across the valley.
+    fog: theme === 'ghat' ? 1 : dark ? 0.75 : 1,
     music: 'zombie',
   };
 }
