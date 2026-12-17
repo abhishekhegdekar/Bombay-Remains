@@ -15,6 +15,11 @@ const N = 14;
 const GRAVITY = -14;
 const ITER = 6;
 const STEP = 1 / 120;
+const ITER_FAR = 3;
+/** Bounce kept when a point hits the floor: the dead land with a thud, not a spring. */
+const FLOOR_BOUNCE = 0.05;
+/** Below this speed (m per step) a point lying on the floor stops: static friction, no creep. */
+const REST_SLIP = 0.0015;
 /**
  * How far each point sits inside the body's surface: the floor stops the surface, not the joint.
  * With one floor height for every point, a body that landed on its back lay with its hip joints at
@@ -59,6 +64,7 @@ export class Ragdoll {
   t = 0;
   /** True once the body has come to rest (it then stops simulating). */
   asleep = false;
+  private iters = ITER;
   private still = 0;
 
   constructor(
@@ -152,9 +158,12 @@ export class Ragdoll {
   }
 
   /** Advances the simulation and poses the figure. */
-  update(dt: number): void {
+  update(dt: number, far = false): void {
     this.t += dt;
     if (!this.asleep) {
+      // Far from the player a body is a few pixels tall: half the constraint passes are plenty
+      // there, and nobody sees a limb stretch a centimetre.
+      this.iters = far ? ITER_FAR : ITER;
       this.acc += Math.min(dt, 0.1);
       while (this.acc >= STEP) {
         this.acc -= STEP;
@@ -177,10 +186,12 @@ export class Ragdoll {
       const k = i * 3;
       const onFloor = p[k + 1]! <= RADIUS[i]! + 1e-3;
       // Verlet: velocity is the step since last time; the floor drags points that touch it.
-      const drag = onFloor ? 0.82 : 0.995;
-      const vx = (p[k]! - o[k]!) * drag;
+      const drag = onFloor ? 0.8 : 0.995;
+      let vx = (p[k]! - o[k]!) * drag;
       const vy = (p[k + 1]! - o[k + 1]!) * 0.995;
-      const vz = (p[k + 2]! - o[k + 2]!) * drag;
+      let vz = (p[k + 2]! - o[k + 2]!) * drag;
+      // A body on the ground sticks once it is nearly still, instead of gliding on for seconds.
+      if (onFloor && Math.abs(vx) + Math.abs(vz) < REST_SLIP) vx = vz = 0;
       o[k] = p[k]!;
       o[k + 1] = p[k + 1]!;
       o[k + 2] = p[k + 2]!;
@@ -189,7 +200,7 @@ export class Ragdoll {
       p[k + 2] = p[k + 2]! + vz;
       motion += Math.abs(vx) + Math.abs(vy) + Math.abs(vz);
     }
-    for (let it = 0; it < ITER; it++) {
+    for (let it = 0; it < this.iters; it++) {
       for (const s of this.sticks) {
         const a = s.a * 3;
         const b = s.b * 3;
@@ -212,8 +223,8 @@ export class Ragdoll {
         const r = RADIUS[i]!;
         if (p[k + 1]! < r) {
           p[k + 1] = r;
-          // A little bounce, killed fast.
-          if (o[k + 1]! < r) o[k + 1] = r + (r - o[k + 1]!) * 0.2;
+          // Hardly any bounce: a limp body thuds down and stays.
+          if (o[k + 1]! < r) o[k + 1] = r + (r - o[k + 1]!) * FLOOR_BOUNCE;
         }
         if (this.bounds) {
           const [x, z] = this.bounds(p[k]!, p[k + 2]!);

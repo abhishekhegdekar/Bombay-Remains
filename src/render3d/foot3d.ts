@@ -1702,7 +1702,7 @@ export class Foot3D {
           zm.rag = rag;
           this.ragdolls.add(rag);
         }
-        zm.rag.update(dt);
+        zm.rag.update(dt, Math.hypot(z.x - fw.x, z.y - fw.y) > 12);
         const sink = Math.max(0, z.down - 1.5) * 0.8;
         m.position.y = -sink;
         if (z.down > 1.5 && !zm.puffed) {

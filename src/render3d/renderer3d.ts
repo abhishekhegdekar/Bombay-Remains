@@ -1161,7 +1161,7 @@ export class Renderer3D implements GameRenderer {
   jolt(kind: 'bump' | 'hit' | 'ram', dir = 0, n = 1): void {
     if (kind === 'bump') this.body.bump(1);
     else if (kind === 'hit') this.body.hit(dir || (Math.random() < 0.5 ? -1 : 1));
-    else this.body.ram(n);
+    else this.body.ram(n, dir);
   }
 
   crash(dir: number): void {
@@ -1459,15 +1459,25 @@ export class Renderer3D implements GameRenderer {
           const u = air / ZOMBIE_AIR;
           // Tips over backwards through the air, over-rotating a little mid-flight, and comes down
           // flat on its back: no snap at the landing. The limbs go limp in the shader (uCrowdHit).
-          rx = -1.5 * u - Math.sin(Math.PI * u) * 0.8;
-          rz = o.fall * k * 0.6 + (landed ? 0 : Math.sin(air * 9) * 0.25);
-          ry = o.fall * k * 0.5;
+          // Where the blow landed sets the direction: struck on one side, the body is thrown out
+          // that way and spins about its feet; struck square, it goes straight ahead. How hard (the
+          // speed at impact) sets how far and how high. A shot body barely leaves the ground.
+          const push = o.push ?? o.fall * 0.5;
+          const force = o.force ?? 1;
+          const spin = push * (0.6 + 0.5 * force);
+          rx = -1.5 * u - Math.sin(Math.PI * u) * 0.8 * Math.min(1, force);
+          rz = o.fall * k * 0.6 + (landed ? 0 : Math.sin(air * 9) * 0.25 * Math.min(1, force));
+          ry = o.fall * k * 0.3 + spin * k;
+          // Thrown, it slides on and loses speed to friction: fast at first, easing to a stop with no
+          // creep at the end (the exponential reaches rest within a second and a half).
           const slide = 1 - Math.exp(-t * 3.2);
-          m.group.position.x += o.fall * slide * 1.5;
-          // Lying on its back the body is about a hand thick; it bounces once as it lands.
+          m.group.position.x += push * slide * (0.6 + 1.6 * force);
+          m.group.position.z -= slide * (1.2 + 2.6 * force);
+          // Lying on its back the body is about a hand thick. It lands with a short, heavy settle
+          // (the dead do not bounce), then lies still.
           const after = Math.max(0, t - ZOMBIE_AIR);
-          m.group.position.y = landed ? 0.12 + 0.16 * Math.exp(-after * 7) * Math.abs(Math.sin(after * 11)) : 3.4 * air - 7.4 * air * air + 0.12 * u;
-          m.group.position.z -= slide * 3.2;
+          const hop = Math.min(1, 0.35 + 0.65 * force);
+          m.group.position.y = landed ? 0.12 + 0.05 * Math.exp(-after * 12) * Math.sin(Math.min(Math.PI, after * 14)) : (3.4 * air - 7.4 * air * air) * hop + 0.12 * u;
           m.hit?.hit.value.set(t, o.fall || 1, ZOMBIE_AIR, 1);
         } else {
           // Staggering shuffle: the legs and lolling heads are in the crowd shader; the group drifts
@@ -1545,7 +1555,9 @@ export class Renderer3D implements GameRenderer {
           }
         }
       }
-      m.group.rotation.set(rx, ry, rz);
+      // Yaw last, about the world's up: a thrown body spins round on the road and still lies flat,
+      // instead of rolling onto its side. (Nothing else here tips on x, so for them it is the same.)
+      m.group.rotation.set(rx, ry, rz, 'YXZ');
     }
   }
 

@@ -26,6 +26,11 @@ export interface Obstacle {
   down: number;
   /** Zombies: which way it fell (-1 left, 1 right). */
   fall: number;
+  /** Zombies: where the blow landed across the body (-1 hit on its left edge … 1 its right), which
+   * sets how far it is thrown sideways and how it spins. */
+  push?: number;
+  /** Zombies: how hard it was hit, from the speed at the moment of impact (about 0.6 to 1.8). */
+  force?: number;
   /** Moved off the road by an ability: 1 shoved aside, 2 scurried off at a horn blast. */
   cleared: 0 | 1 | 2;
 }
@@ -154,6 +159,8 @@ export interface WorldEvents {
   /** Zombies knocked down by ramming this step. */
   rams: number;
   ramX: number;
+  /** Where the last ram struck across the nose: -1 the left corner, 0 dead centre, +1 the right. */
+  ramOff: number;
   ramY: number;
   /** Roof gun fired this step at (shotX, shotY). */
   shot: boolean;
@@ -206,7 +213,7 @@ export class World {
   readonly events: WorldEvents = {
     hit: false, crash: false, laneChange: 0, hitX: 0, hitY: 0, hitFrom: 0,
     nearMiss: 0, nearMissPoints: 0, nearMissX: 0, nearMissY: 0, milestone: 0, coins: 0, bump: false,
-    rams: 0, ramX: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false, power: null, shieldPop: false, cityEvent: null,
+    rams: 0, ramX: 0, ramOff: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false, power: null, shieldPop: false, cityEvent: null,
     ability: null, abilityReady: false, scrape: false, shoved: 0, ploughed: 0, scattered: 0,
     district: null, forkAhead: false, fork: null, forkEnd: false, farePicked: false, farePaid: 0, fareLost: false, letter: null,
     clung: false, unclung: 0, partBroken: null,
@@ -676,6 +683,8 @@ export class World {
         o.passed = false;
         o.down = 0;
         o.fall = 1;
+        o.push = 0;
+        o.force = 1;
         o.cleared = 0;
       }
       this.layCoins(this.lastRowY, this.nextRowY, this.lastRowMask & this.row.freeMask & ~this.row.blockedMask);
@@ -854,11 +863,13 @@ export class World {
     }
   }
 
-  private knockDown(o: Obstacle, side: number): void {
+  private knockDown(o: Obstacle, side: number, push = side * 0.5, force = 1): void {
     o.hit = true;
     o.passed = true;
     o.down = 0.0001;
     o.fall = side;
+    o.push = Math.max(-1, Math.min(1, push));
+    o.force = force;
     const n = o.kind === ObstacleKind.Horde ? 3 : 1;
     this.kills += n;
     this.bonus += B.zombiePoints * n;
@@ -879,10 +890,14 @@ export class World {
       this.speedMul = Math.min(this.speedMul, 0.9);
       return;
     }
-    this.knockDown(o, o.x < px ? -1 : 1);
+    // Struck off-centre, it is thrown out to that side and spun; head-on, it goes straight ahead.
+    // Faster rams throw it further.
+    const off = (o.x - px) / 1.1;
+    this.knockDown(o, o.x < px ? -1 : 1, off, Math.max(0.6, Math.min(1.8, (this.speed * this.speedMul) / B.startSpeed)));
     this.speedMul = Math.min(this.speedMul, n > 1 ? 0.7 : 0.86);
     this.events.rams += n;
     this.events.ramX = o.x;
+    this.events.ramOff = Math.max(-1, Math.min(1, off));
     this.events.ramY = o.y;
     this.ramWear += n / (B.ramHits[Math.min(4, this.rules.ram)] ?? 3);
     if (this.ramWear >= 1 && this.invuln <= 0) {
@@ -906,7 +921,8 @@ export class World {
     if (!best) return;
     this.gunT = B.gunCooldown[Math.min(3, this.rules.gun)] ?? 2;
     if (this.rules.road) this.noise = addNoise(this.noise, NOISE.shot);
-    this.knockDown(best, best.variant & 1 ? -1 : 1);
+    // A shot drops it where it stands: little throw, falls away from the gun.
+    this.knockDown(best, best.variant & 1 ? -1 : 1, (best.variant & 1 ? -1 : 1) * 0.2, 0.25);
     this.events.shot = true;
     this.events.shotX = best.x;
     this.events.shotY = best.y;

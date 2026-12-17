@@ -89,6 +89,43 @@ describe('vehicle body', () => {
     expect(Math.abs(b.yaw)).toBeLessThan(0.02);
   });
 
+  it('a ram on a corner swings the nose towards it; head-on does not', () => {
+    const peakYaw = (off: number): number => {
+      const b = new VehicleBody();
+      b.setVehicle('suv');
+      b.reset(0);
+      b.ram(1, off);
+      let peak = 0;
+      for (let t = 0; t < 3; t += 1 / 60) {
+        b.update(1 / 60, { x: 0, throttle: 0, speed: 15, alive: true });
+        if (Math.abs(b.yaw) > Math.abs(peak)) peak = b.yaw;
+      }
+      // And it straightens out again.
+      expect(Math.abs(b.yaw)).toBeLessThan(0.02);
+      return peak;
+    };
+    // Negative yaw turns the nose right (towards +x).
+    expect(peakYaw(1)).toBeLessThan(-0.02);
+    expect(peakYaw(-1)).toBeGreaterThan(0.02);
+    expect(Math.abs(peakYaw(0))).toBeLessThan(1e-6);
+  });
+
+  it('the rig shrugs a corner ram off more than the auto does', () => {
+    const peak = (id: VehicleId): number => {
+      const b = new VehicleBody();
+      b.setVehicle(id);
+      b.reset(0);
+      b.ram(1, 1);
+      let p = 0;
+      for (let t = 0; t < 2; t += 1 / 60) {
+        b.update(1 / 60, { x: 0, throttle: 0, speed: 15, alive: true });
+        p = Math.max(p, Math.abs(b.yaw));
+      }
+      return p;
+    };
+    expect(peak('rig')).toBeLessThan(peak('auto'));
+  });
+
   it('the nose dips under Brake and lifts under Boost', () => {
     const run = (throttle: number): number => {
       const b = new VehicleBody();

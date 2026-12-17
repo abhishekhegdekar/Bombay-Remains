@@ -3654,7 +3654,7 @@ function boot(): void {
         sfx.whack();
         renderer.burst(ev.ramX, ev.ramY);
         renderer.addShake(ev.rams > 1 ? 9 : 5);
-        renderer.jolt?.('ram', 0, ev.rams);
+        renderer.jolt?.('ram', ev.ramOff, ev.rams);
         renderer.popText(`+${ev.rams * 5}`, ev.ramX, ev.ramY + 1, '#c9e08a', 18);
         vibrate(20);
       }
