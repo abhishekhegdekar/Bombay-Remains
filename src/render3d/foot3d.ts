@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { present, shadowRes, shadowSoft } from './post';
+import { clearBend } from './bend';
 import { warmScene } from './warm';
 import { Ragdoll, RagdollPool } from './ragdoll';
 
@@ -1772,6 +1773,7 @@ export class Foot3D {
       this.warmNext = false;
       warmScene(this.gl, this.scene, c);
     }
+    clearBend();
     present(this.gl, this.scene, c);
     this.gl.toneMappingExposure = exposure;
     this.updatePopups(dt);

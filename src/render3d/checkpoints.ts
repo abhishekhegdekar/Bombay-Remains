@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GeoBuilder } from './geo';
 import { Surf } from './surfaces';
 import { addBoat, konkanLook } from './boats';
-import { canopyTree, palm, shrub } from './flora';
+import { canopyTree, conePine, palm, PINE_DEEP, PINE_LIME, shrub } from './flora';
 import type { Footprint } from './placement';
 import type { WreckOptions } from './wrecks';
 import type { Rng } from '../core/rng';
@@ -84,7 +84,9 @@ export function regionTree(b: GeoBuilder, rng: Rng, region: Region | undefined, 
   } else if (region === 'deccan') {
     canopyTree(b, rng, ['#5a6a2e', '#6a7034', '#4f5e2a'], '#4a3a2a', x, z, rng.chance(0.5) ? 1 : -1, 0.75 * s);
   } else if (region === 'ghat') {
-    canopyTree(b, rng, ['#1f5a2a', '#24622e', '#2a6a30'], '#3a2e22', x, z, rng.chance(0.5) ? 1 : -1, 1.1 * s);
+    // Hill pines, with the odd broadleaf among them.
+    if (rng.chance(0.65)) conePine(b, rng, x, 0, z, rng.range(1.6, 2.4) * s, rng.chance(0.25) ? PINE_LIME : PINE_DEEP);
+    else canopyTree(b, rng, ['#1f5a2a', '#24622e', '#2a6a30'], '#3a2e22', x, z, rng.chance(0.5) ? 1 : -1, 1.1 * s);
   } else {
     canopyTree(b, rng, ['#2f6b34', '#3f7a3a'], '#4a3626', x, z, rng.chance(0.5) ? 1 : -1, 0.9 * s);
   }

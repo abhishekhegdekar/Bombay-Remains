@@ -80,6 +80,93 @@ export class GeoBuilder {
   }
 
   /**
+   * A faceted crag: a block of rock (w x h x d, centred at x, y, z) broken into flat, angled faces,
+   * its upper edges cut back like weathered stone. Stylised rock reads from its facets catching
+   * the sun, so the normals stay flat. Low detail builds a plain box.
+   */
+  crag(w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, seed = 0, rz = 0): void {
+    if (GeoBuilder.lowDetail) {
+      this.box(w, h, d, x, y, z, colour, 0, 0, rz);
+      return;
+    }
+    const g = new THREE.BoxGeometry(1, 1, 1, 1, 2, 2);
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    const hash = (a: number, b: number, c: number, k: number): number => {
+      const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719 + seed * 4.13 + k * 19.19) * 43758.5453;
+      return v - Math.floor(v) - 0.5;
+    };
+    for (let i = 0; i < p.count; i++) {
+      const vx = p.getX(i);
+      const vy = p.getY(i);
+      const vz = p.getZ(i);
+      // Same corner, same push, so the faces stay joined. The bottom stays flat to sit on the ground.
+      const top = vy > 0.25 ? 1 : 0;
+      const mid = Math.abs(vy) < 0.25 ? 1 : 0;
+      const edge = Math.abs(vx) > 0.25 && Math.abs(vz) > 0.25 ? 1 : 0;
+      // Pushes in metres, capped, so a deep slab's face never wanders far from where it was placed.
+      // The two end faces stay true boxes: neighbouring crags overlap there, and a jittered face
+      // could land on its neighbour's and flicker.
+      const end = Math.abs(vz) > 0.25 ? 0 : 1;
+      let nx = vx * w + hash(vx, vy, vz, 1) * Math.min(w * 0.22, 0.5) * end;
+      let ny = vy * h + (vy > -0.25 ? hash(vx, vy, vz, 2) * Math.min(h * 0.3, 0.9) : 0);
+      let nz = vz * d + hash(vx, vy, vz, 3) * Math.min(d * 0.16, 0.5) * end;
+      // Weathered top: corners and rims pulled in and down; the middle band bulges a little.
+      if (top && end) {
+        nx -= Math.sign(vx) * Math.min(w * (0.11 + edge * 0.04), 0.6);
+        nz *= 0.9;
+        ny -= edge * Math.min(h * 0.12, 0.5);
+      }
+      if (mid && end) nx += Math.sign(vx) * Math.min(w * 0.03, 0.15);
+      p.setXYZ(i, nx, ny, nz);
+    }
+    const flat = g.toNonIndexed();
+    g.dispose();
+    flat.computeVertexNormals();
+    this.add(flat, colour, x, y, z, 0, 0, rz);
+  }
+
+  /**
+   * A metal tube along a path of points, its corners bent round with radius `bend` (pipes, bull
+   * bars, roll cages, rails). Smooth normals, so it catches a long highlight like real tube.
+   * Low detail builds a box per straight run.
+   */
+  tube(points: ReadonlyArray<readonly [number, number, number]>, r: number, colour: THREE.ColorRepresentation, bend = 0.12, radial = 8): void {
+    const P = points.map((q) => new THREE.Vector3(q[0], q[1], q[2]));
+    if (GeoBuilder.lowDetail) {
+      for (let i = 0; i + 1 < P.length; i++) {
+        const a = P[i]!;
+        const c = P[i + 1]!;
+        const len = a.distanceTo(c);
+        const g = new THREE.BoxGeometry(r * 2, len, r * 2);
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), c.clone().sub(a).normalize());
+        g.applyQuaternion(q);
+        this.add(g, colour, (a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2);
+      }
+      return;
+    }
+    const path = { curves: [] as THREE.Curve<THREE.Vector3>[], add(c: THREE.Curve<THREE.Vector3>): void { this.curves.push(c); } };
+    let from = P[0]!.clone();
+    for (let i = 1; i < P.length; i++) {
+      const corner = P[i]!;
+      const next = P[i + 1];
+      if (!next) {
+        path.add(new THREE.LineCurve3(from, corner.clone()));
+        break;
+      }
+      const inLen = corner.distanceTo(from);
+      const outLen = corner.distanceTo(next);
+      const k = Math.min(bend, inLen * 0.45, outLen * 0.45);
+      const enter = corner.clone().sub(from).normalize().multiplyScalar(-k).add(corner);
+      const leave = next.clone().sub(corner).normalize().multiplyScalar(k).add(corner);
+      if (enter.distanceTo(from) > 1e-4) path.add(new THREE.LineCurve3(from, enter));
+      path.add(new THREE.QuadraticBezierCurve3(enter, corner.clone(), leave));
+      from = leave;
+    }
+    // One piece per straight run and per bend, so the bends get the segments, not the straights.
+    for (const c of path.curves) this.add(new THREE.TubeGeometry(c, c instanceof THREE.LineCurve3 ? 1 : 5, r, radial, false), colour, 0, 0, 0);
+  }
+
+  /**
    * A soft, lumpy puff of leaves: a ball pushed in and out by a seeded hash, with smooth normals so
    * light rolls over it the way it does over a real crown, instead of the flat facets of blob().
    * Big puffs (over 1.15 m) get the finer ball for a rounder outline; smaller ones stay at 20 faces.

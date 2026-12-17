@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { present, shadowRes, shadowSoft } from './post';
+import { clearBend } from './bend';
 import { warmScene } from './warm';
 import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M, lastBlockHalos } from './city';
@@ -1493,6 +1494,7 @@ export class Cinematic {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);
     }
+    clearBend();
     present(this.gl, this.scene, this.camera);
     // Undo the handheld drift, so a shot that sets only the camera's position doesn't build it up.
     this.camera.quaternion.copy(this.camBase);

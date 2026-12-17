@@ -799,7 +799,7 @@ export function roadTexture(laneCount: number, roadW: number, zebra: boolean, se
   if (!ctx) throw new Error('Canvas 2D is not available');
   const rng = new Rng(seed);
   const m = (v: number): number => v * pxPerM;
-  ctx.fillStyle = '#4a4b51';
+  ctx.fillStyle = '#4b4751';
   ctx.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < 9000 * (roadW / 9); i++) {
     ctx.fillStyle = rng.chance(0.5) ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)';
@@ -1192,23 +1192,36 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     }
 
     if (valley) {
-      // Parapet over the drop: white and black blocks, broken in places.
+      // A galvanised W-beam crash barrier over the drop: steel posts, the twin-ribbed rail with a
+      // rounded profile so it catches a long soft highlight, amber reflectors, and now and then a
+      // stretch a truck has bent outwards.
       const gapAt = rng.chance(0.2) ? rng.range(3, CHUNK_M - 6) : -10;
-      for (let z = 0; z < CHUNK_M; z += 1.5) {
-        if (z > gapAt && z < gapAt + 4) {
-          if (rng.chance(0.5)) b.box(0.4, 0.3, 1.2, side * (edge + 0.4), 0.15, -z - 0.75, '#8f8a80', 0.3, 0.4, 0.2);
-          continue;
-        }
-        b.box(0.4, 0.7, 1.2, side * (edge + 0.2), 0.35, -z - 0.75, Math.floor(z / 1.5) % 2 ? '#e8e4d8' : '#1c1c1f');
+      const rx = side * (edge + 0.25);
+      b.surface = Surf.Metal;
+      b.surface = Surf.Generic;
+      for (let z = 1; z < CHUNK_M; z += 2) b.box(0.14, 0.8, 0.12, rx + side * 0.14, 0.4, -z, '#8a939a');
+      const runs: Array<[number, number, number]> = gapAt > 0 ? [[0, gapAt, 0], [gapAt, gapAt + 4, 1], [gapAt + 4, CHUNK_M, 0]] : [[0, CHUNK_M, 0]];
+      for (const [z0, z1, bent] of runs) {
+        const len = z1 - z0 + (bent ? 0 : 0.02);
+        const zc = -(z0 + z1) / 2;
+        const lean = bent ? side * 0.22 : 0;
+        const dx = bent ? side * 0.25 : 0;
+        b.surface = Surf.Generic;
+        b.rbox(0.12, 0.2, len, rx + dx, 0.68, zc, '#dfe6ea', 0.05, 1, 0, 0, lean);
+        b.rbox(0.12, 0.2, len, rx + dx, 0.44, zc, '#d2dade', 0.05, 1, 0, 0, lean);
+        // The recess between the ribs.
+        b.box(0.06, 0.06, len, rx + dx + side * 0.04, 0.56, zc, '#8c969d', 0, 0, lean);
       }
+      b.surface = Surf.Generic;
+      for (let z = 1; z < CHUNK_M; z += 4) b.box(0.03, 0.08, 0.12, rx - side * 0.05, 0.66, -z, '#f2a81c');
       // Bonnet monkeys sitting on the wall.
       if (rng.chance(0.35)) {
         const mz = -rng.range(2, CHUNK_M - 2);
-        const mx = side * (edge + 0.2);
-        b.box(0.28, 0.32, 0.22, mx, 0.86, mz, '#8a7a68');
-        b.box(0.2, 0.2, 0.2, mx, 1.12, mz + 0.04, '#9a8a76');
-        b.box(0.12, 0.1, 0.03, mx - side * 0.1, 1.12, mz + 0.15, '#d9a88a');
-        b.box(0.04, 0.04, 0.4, mx + side * 0.05, 0.8, mz - 0.3, '#8a7a68', 0.5, 0, 0);
+        const mx = side * (edge + 0.25);
+        b.box(0.28, 0.32, 0.22, mx, 0.9, mz, '#8a7a68');
+        b.box(0.2, 0.2, 0.2, mx, 1.16, mz + 0.04, '#9a8a76');
+        b.box(0.12, 0.1, 0.03, mx - side * 0.1, 1.16, mz + 0.15, '#d9a88a');
+        b.box(0.04, 0.04, 0.4, mx + side * 0.05, 0.84, mz - 0.3, '#8a7a68', 0.5, 0, 0);
       }
       // The Sahyadri drop: basalt tiers stepping down to paddy fields far below, and flat-topped
       // hills across the valley (see terrain.ts ghatValley).

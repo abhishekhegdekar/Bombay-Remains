@@ -53,9 +53,11 @@ import { HUNT_PRIZE, MISSION_SET, SECRETS, SET_BONUS, huntNext, huntWord, levelF
 import { formatDistance } from './ui/format';
 import { installGrade } from './render3d/grade';
 import { setUltra, ultraOn } from './render3d/post';
+import { installBend } from './render3d/bend';
 
 // One look for every scene: aerial perspective, valley haze and the colour grade (grade.ts).
 installGrade();
+installBend();
 
 type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
 

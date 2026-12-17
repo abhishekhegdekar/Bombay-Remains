@@ -148,8 +148,20 @@ export function richWheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r:
   const lite = look.lite === true && look.fixed === true;
   const seg = lite ? 12 : 16;
   const rot = [0, 0, Math.PI / 2] as const;
-  b.add(new THREE.CylinderGeometry(r * 0.97, r * 0.97, w * 0.86, seg), TYRE_C, x, y, z, ...rot);
-  b.add(new THREE.CylinderGeometry(r * 0.9, r * 0.9, w, seg, 1, true), '#1d1d21', x, y, z, ...rot);
+  if (lite) {
+    b.add(new THREE.CylinderGeometry(r * 0.97, r * 0.97, w * 0.86, seg), TYRE_C, x, y, z, ...rot);
+    b.add(new THREE.CylinderGeometry(r * 0.9, r * 0.9, w, seg, 1, true), '#1d1d21', x, y, z, ...rot);
+  } else {
+    // A tyre with rounded shoulders: bulging sidewalls that roll over into the tread, the way a
+    // real tyre catches light, instead of a sharp-edged drum.
+    const prof: THREE.Vector2[] = [new THREE.Vector2(r * 0.62, -w / 2)];
+    const sh = Math.min(w * 0.2, r * 0.12);
+    // Two points per shoulder: smooth normals round the chamfer off, at a third of the cost of a true arc.
+    prof.push(new THREE.Vector2(r * 0.97 - sh, -w / 2), new THREE.Vector2(r * 0.97, -w / 2 + sh));
+    prof.push(new THREE.Vector2(r * 0.97, w / 2 - sh), new THREE.Vector2(r * 0.97 - sh, w / 2));
+    prof.push(new THREE.Vector2(r * 0.62, w / 2));
+    b.add(new THREE.LatheGeometry(prof, seg), TYRE_C, x, y, z, ...rot);
+  }
   if (lite) {
     // Flat discs a few millimetres apart: sidewall, steel rim, its dark holes, the hub.
     for (const s of side === 0 ? [-1, 1] : [side]) {

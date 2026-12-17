@@ -1189,10 +1189,13 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       rigArmour(b, body);
       // Wire mesh over the side windows.
       for (const s2 of [-1, 1]) for (const zz of [-0.7, -0.2, 0.3, 0.8, 1.3]) b.box(0.03, 0.56, 0.03, s2 * 0.91, 1.5, zz, '#1e1e20');
-      // Ram bar: thick pipes across the front.
-      for (const yy of [0.62, 1.0]) b.box(2.15, 0.12, 0.12, 0, yy, -2.46, '#6a6e72');
-      for (const xx of [-0.85, -0.3, 0.3, 0.85]) b.box(0.1, 0.6, 0.12, xx, 0.8, -2.46, '#5a5e62');
-      b.box(1.2, 0.2, 0.3, 0, 0.4, -2.38, '#2a2a2e');
+      // Ram bar: a bent steel bull bar, a hoop round the nose with a crossbar and two uprights
+      // guarding the winch, over a skid plate.
+      const bar = '#666b70';
+      b.tube([[-1.04, 0.42, -2.36], [-1.06, 1.04, -2.46], [1.06, 1.04, -2.46], [1.04, 0.42, -2.36]], 0.065, bar, 0.16);
+      b.tube([[-1.05, 0.62, -2.48], [1.05, 0.62, -2.48]], 0.06, bar, 0, 6);
+      for (const xx of [-0.34, 0.34]) b.tube([[xx, 0.42, -2.42], [xx, 1.0, -2.47]], 0.05, shade(bar, 0.9), 0, 6);
+      b.box(1.3, 0.12, 0.42, 0, 0.36, -2.34, '#34363a', -0.25);
       // A winch between the ram bar's middle posts: the drum wound with cable, a roller fairlead
       // and the hook hanging off it.
       b.add(new THREE.CylinderGeometry(0.1, 0.1, 0.46, 8), '#2e3032', 0, 0.8, -2.36, 0, 0, Math.PI / 2);
@@ -1201,16 +1204,14 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       b.box(0.3, 0.08, 0.06, 0, 0.82, -2.53, '#9aa0a6');
       b.box(0.04, 0.2, 0.05, 0, 0.68, -2.57, '#b8862a');
       // Roll bar: a hoop over the back of the roof, braced to the rack, and a light bar up front.
-      for (const s2 of [-1, 1]) {
-        b.box(0.07, 0.5, 0.07, s2 * 0.8, 2.15, 1.55, '#2a2a2e');
-        b.box(0.05, 0.05, 0.5, s2 * 0.8, 2.1, 1.3, '#2a2a2e', -0.7);
-      }
-      b.box(1.67, 0.07, 0.07, 0, 2.4, 1.55, '#2a2a2e');
+      b.tube([[-0.8, 1.9, 1.55], [-0.8, 2.4, 1.55], [0.8, 2.4, 1.55], [0.8, 1.9, 1.55]], 0.04, '#2a2a2e', 0.14, 6);
+      for (const s2 of [-1, 1]) b.tube([[s2 * 0.8, 2.36, 1.55], [s2 * 0.76, 2.0, 1.05]], 0.028, '#2a2a2e');
       b.box(1.3, 0.1, 0.12, 0, 2.1, -0.95, '#1e1e20');
       for (const xx of [-0.32, 0.32]) b.box(0.5, 0.07, 0.03, xx, 2.1, -1.02, '#fff3c4');
       // Roof rack, spare cans and the gun turret.
-      for (const s2 of [-1, 1]) b.box(0.06, 0.08, 2.4, s2 * 0.72, 1.96, 0.35, '#2a2a2e');
-      for (const zz of [-0.55, 0.0, 0.55, 1.1]) b.box(1.5, 0.05, 0.05, 0, 2.0, zz, '#2a2a2e');
+      // Tube rails with rounded ends turning down into their feet, and tube crossbars.
+      for (const s2 of [-1, 1]) b.tube([[s2 * 0.72, 1.86, -0.85], [s2 * 0.72, 1.98, -0.85], [s2 * 0.72, 1.98, 1.55], [s2 * 0.72, 1.86, 1.55]], 0.035, '#2a2a2e', 0.1, 6);
+      for (const zz of [-0.55, 0.0, 0.55, 1.1]) b.tube([[-0.72, 2.0, zz], [0.72, 2.0, zz]], 0.025, '#2a2a2e', 0, 6);
       for (const xx of [-0.5, -0.16]) {
         roundedBox(b, 0.3, 0.42, 0.5, xx, 2.24, 1.15, '#a8261c', 0.04);
         b.box(0.08, 0.06, 0.1, xx, 2.48, 1.0, '#1e1e20');
@@ -1225,8 +1226,8 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.95, 8), '#1a1a1c', 0.35, 2.38, -0.72, Math.PI / 2, 0, 0);
       b.add(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), '#141416', 0.35, 2.38, -1.2, Math.PI / 2, 0, 0);
       b.box(0.08, 0.16, 0.22, 0.47, 2.3, 0.05, '#232526');
-      b.box(0.62, 0.42, 0.04, 0.35, 2.42, -0.36, '#4c5248', -0.25);
-      for (const sx of [-1, 1]) b.box(0.04, 0.42, 0.18, 0.35 + sx * 0.31, 2.42, -0.28, '#4c5248', -0.25, sx * 0.5);
+      b.box(0.62, 0.42, 0.05, 0.35, 2.42, -0.36, '#4c5248', -0.25);
+      for (const sx of [-1, 1]) b.box(0.05, 0.42, 0.18, 0.35 + sx * 0.31, 2.42, -0.28, '#4c5248', -0.25, sx * 0.5);
       b.box(0.12, 0.1, 0.05, 0.35, 2.5, -0.39, '#1a1a1c', -0.25);
       break;
     }
