@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { GeoBuilder } from './geo';
+import { GeoBuilder } from './geo';
 import type { Rng } from '../core/rng';
 import { Surf } from './surfaces';
 
@@ -217,4 +217,42 @@ export function verge(b: GeoBuilder, rng: Rng, x0: number, x1: number, z0: numbe
     }
     b.sway = 0;
   }
+}
+
+/** Hill pine colours: deep blue-green forest, and the bright lime of young pines in the sun. */
+export const PINE_DEEP = ['#2c4f50', '#2a4a52', '#31574f', '#27454c'] as const;
+export const PINE_LIME = ['#7aa83e', '#86b343', '#6f9c3a'] as const;
+
+/**
+ * A stylised hill pine: a red-brown trunk under three or four stacked cones, each tier smaller
+ * and paler toward the sunlit tip. Flat faces catch the light in facets. About 60 triangles,
+ * far fewer than a leafy crown, so forests of them stay cheap. `y` is the ground under it.
+ */
+export function conePine(b: GeoBuilder, rng: Rng, x: number, y: number, z: number, s = 1, palette: readonly string[] = PINE_DEEP): void {
+  const was = b.surface;
+  b.surface = Surf.Wood;
+  const spin = rng.range(0, Math.PI);
+  // Turned with the tiers, so two trunks side by side never share a face plane.
+  b.add(new THREE.CylinderGeometry(0.07 * s, 0.13 * s, 1.1 * s, 5).translate(0, 0.55 * s, 0), '#7a4232', x, y, z, 0, spin, 0);
+  b.surface = Surf.Leaf;
+  b.sway = 0.5;
+  const base = pickR(rng, palette);
+  const tip = mix(base, palette === PINE_LIME ? '#d8ec7a' : '#9fc070', 0.42);
+  // Low graphics (coarse leaves): fewer, plainer tiers.
+  const low = !GeoBuilder.leafFine;
+  const tiers = low ? 2 : s > 1.15 ? 4 : 3;
+  let ty = 0.6 * s;
+  for (let i = 0; i < tiers; i++) {
+    const k = tiers > 1 ? i / (tiers - 1) : 0;
+    const r = (1.05 - k * 0.55) * s;
+    const h = (1.45 - k * 0.35) * s;
+    const g = new THREE.ConeGeometry(r, h, low ? 5 : 7, 1).toNonIndexed();
+    g.computeVertexNormals();
+    g.rotateY(spin + i * 0.45);
+    g.translate(0, h / 2, 0);
+    b.add(g, mix(base, tip, k * 0.85), x, y + ty, z);
+    ty += h * 0.52;
+  }
+  b.sway = 0;
+  b.surface = was;
 }

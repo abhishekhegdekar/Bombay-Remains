@@ -100,7 +100,7 @@
       "calls": 103,
       "tris": 149745,
       "textures": 14,
-      "geometries": 57
+      "geometries": 67
     },
     "set-ghat": {
       "calls": 44,
@@ -158,7 +158,7 @@
     },
     "drive-ghat-dusk": {
       "calls": 78,
-      "tris": 131999,
+      "tris": 152300,
       "textures": 14,
       "geometries": 58
     },

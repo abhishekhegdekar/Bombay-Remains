@@ -104,16 +104,19 @@ export class GeoBuilder {
       const mid = Math.abs(vy) < 0.25 ? 1 : 0;
       const edge = Math.abs(vx) > 0.25 && Math.abs(vz) > 0.25 ? 1 : 0;
       // Pushes in metres, capped, so a deep slab's face never wanders far from where it was placed.
-      let nx = vx * w + hash(vx, vy, vz, 1) * Math.min(w * 0.22, 0.5);
+      // The two end faces stay true boxes: neighbouring crags overlap there, and a jittered face
+      // could land on its neighbour's and flicker.
+      const end = Math.abs(vz) > 0.25 ? 0 : 1;
+      let nx = vx * w + hash(vx, vy, vz, 1) * Math.min(w * 0.22, 0.5) * end;
       let ny = vy * h + (vy > -0.25 ? hash(vx, vy, vz, 2) * Math.min(h * 0.3, 0.9) : 0);
-      let nz = vz * d + hash(vx, vy, vz, 3) * Math.min(d * 0.16, 0.5);
+      let nz = vz * d + hash(vx, vy, vz, 3) * Math.min(d * 0.16, 0.5) * end;
       // Weathered top: corners and rims pulled in and down; the middle band bulges a little.
-      if (top) {
+      if (top && end) {
         nx -= Math.sign(vx) * Math.min(w * (0.11 + edge * 0.04), 0.6);
         nz *= 0.9;
         ny -= edge * Math.min(h * 0.12, 0.5);
       }
-      if (mid) nx += Math.sign(vx) * Math.min(w * 0.03, 0.15);
+      if (mid && end) nx += Math.sign(vx) * Math.min(w * 0.03, 0.15);
       p.setXYZ(i, nx, ny, nz);
     }
     const flat = g.toNonIndexed();
