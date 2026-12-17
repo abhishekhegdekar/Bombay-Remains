@@ -294,6 +294,9 @@ export class Foot3D {
   private dogFace = 0;
   private dogPhase = 0;
   private dogStride = 0;
+  /** How far Sheru has settled into a sit: he sits after standing still a while, unless danger is near. */
+  private dogSit = 0;
+  private dogStill = 0;
   private bark = 0;
   private barkCd = 0;
   private walkPhase = 0;
@@ -1897,7 +1900,9 @@ export class Foot3D {
     let a = this.dogFace - dog.rotation.y;
     a = Math.atan2(Math.sin(a), Math.cos(a));
     dog.rotation.y += a * Math.min(1, dt * 10);
-    this.sheru.pose(this.dogPhase, this.dogStride, this.time, this.bark, threat ? 0.2 : 1);
+    this.dogStill = this.dogStride < 0.08 && !threat && this.bark <= 0 ? this.dogStill + dt : 0;
+    this.dogSit += ((this.dogStill > 1.5 ? 1 : 0) - this.dogSit) * Math.min(1, dt * 4);
+    this.sheru.pose(this.dogPhase, this.dogStride, this.time, this.bark, threat ? 0.2 : 1, this.dogSit);
   }
 
   /** Whether a ground point (scene coordinates) is in the camera's view, with a margin. */
