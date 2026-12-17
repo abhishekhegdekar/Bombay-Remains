@@ -322,10 +322,30 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     if (o.vintage) {
       b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 12), HEAD, x + s * (W / 2 - 0.26), p.belt - 0.24, fz, Math.PI / 2, 0, 0);
       b.add(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 12), CHROME, x + s * (W / 2 - 0.26), p.belt - 0.24, fz - dir * 0.02, Math.PI / 2, 0, 0);
+    } else if (o.style === 'suv') {
+      // Round lamps in a dark housing with a chrome bezel, as on the old army-style SUVs.
+      const hx = x + s * (W / 2 - 0.3);
+      const hy = p.belt - 0.18;
+      b.box(0.36, 0.26, 0.05, hx, hy, fz - dir * 0.005, '#16171a');
+      b.add(new THREE.CylinderGeometry(0.115, 0.115, 0.04, 12), CHROME, hx, hy, fz + dir * 0.012, Math.PI / 2, 0, 0);
+      b.add(new THREE.CylinderGeometry(0.092, 0.092, 0.04, 12), HEAD, hx, hy, fz + dir * 0.022, Math.PI / 2, 0, 0);
+      b.box(0.06, 0.05, 0.03, hx + s * 0.15, hy - 0.08, fz + dir * 0.01, '#e8a020');
     } else {
-      b.box(0.4, 0.13, 0.05, x + s * (W / 2 - 0.3), p.belt - 0.18, fz, HEAD);
+      // A dark housing with a projector lens, a running-light strip and an amber indicator at its
+      // outer corner, instead of a plain white slab.
+      const hx = x + s * (W / 2 - 0.3);
+      const hy = p.belt - 0.18;
+      b.box(0.42, 0.15, 0.05, hx, hy, fz, '#1a1b1e');
+      b.add(new THREE.CylinderGeometry(0.045, 0.045, 0.04, 10), HEAD, hx - s * 0.06, hy + 0.005, fz + dir * 0.02, Math.PI / 2, 0, 0);
+      b.box(0.3, 0.022, 0.03, hx + s * 0.02, hy - 0.05, fz + dir * 0.012, '#fffbe8');
+      b.box(0.07, 0.07, 0.03, hx + s * 0.16, hy + 0.01, fz + dir * 0.012, '#e8a020');
     }
     b.box(o.vintage ? 0.14 : 0.32, o.vintage ? 0.2 : 0.13, 0.05, x + s * (W / 2 - 0.24), p.belt - 0.2, rz, TAIL);
+    if (!o.vintage) {
+      // A reversing lamp and an amber indicator in each tail light.
+      b.box(0.07, 0.06, 0.02, x + s * (W / 2 - 0.36), p.belt - 0.2, rz - dir * 0.03, '#e8e4dc');
+      b.box(0.06, 0.06, 0.02, x + s * (W / 2 - 0.12), p.belt - 0.2, rz - dir * 0.03, '#e88a20');
+    }
   }
   b.box(0.5, 0.12, 0.03, x, p.base + 0.26, fz + dir * 0.03, '#f4f2ea');
   b.box(0.5, 0.12, 0.03, x, p.base + 0.3, rz - dir * 0.03, o.vintage ? '#f2c230' : '#f4f2ea');
@@ -333,10 +353,7 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   plateText(b, x, p.base + 0.3, rz, -dir * 0.05, 0.5);
   // Lamp detail: a bright bulb inside each headlamp, a darker band across each tail light.
   for (const s of [-1, 1]) {
-    if (!o.vintage) {
-      b.box(0.12, 0.08, 0.02, x + s * (W / 2 - 0.4), p.belt - 0.18, fz + dir * 0.03, '#ffffff');
-      b.box(0.3, 0.03, 0.02, x + s * (W / 2 - 0.24), p.belt - 0.2, rz - dir * 0.03, '#7a1410');
-    }
+    if (!o.vintage) b.box(0.3, 0.03, 0.02, x + s * (W / 2 - 0.24), p.belt - 0.2, rz - dir * 0.03, '#7a1410');
     // Drip rails along the roof edge, and a fuel flap on the rear quarter.
     b.box(0.03, 0.03, (gFront - p.rakeF) - (gRear + p.rakeR), x + s * (W / 2 - 0.08), p.roof - 0.02, z + dir * ((gFront - p.rakeF + gRear + p.rakeR) / 2), TRIM);
   }
