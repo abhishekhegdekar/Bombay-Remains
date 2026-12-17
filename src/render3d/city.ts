@@ -259,7 +259,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
             }
           }
           // Balconies on some: a slab out from one bay on every floor, a railing, and washing.
-          if (india && GeoBuilder.facade && floors > 2 && rng.chance(0.3)) {
+          if (india && GeoBuilder.facade && floors > 2 && width > 3.2 && rng.chance(0.3)) {
             const bw = Math.min(2.4, width - 1.2);
             const bz = cz + (rng.chance(0.5) ? 1 : -1) * (width / 2 - 0.6 - bw / 2);
             for (let f = 1; f < floors; f++) {
@@ -269,8 +269,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
               b.box(0.06, 0.85, bw, face - side * 0.97, y + 0.5, bz, f % 2 ? '#3a3b40' : wall);
               b.surface = Surf.Fabric;
               if (rng.chance(0.5)) {
-                for (let k = 0; k < 3; k++) {
-                  b.box(0.03, rng.range(0.4, 0.7), 0.45, face - side * 0.99, y + 0.62, bz - bw / 2 + 0.4 + k * (bw - 0.8) / 2, pick(['#e05a47', '#3f7fd0', '#f2c230', '#f4f0e6', '#2f9e74', '#b46bff']));
+                // Clothes a hand apart, as many as the railing holds, so no two share a face.
+                const n = Math.max(1, Math.floor(bw / 0.75));
+                for (let k = 0; k < n; k++) {
+                  b.box(0.03, rng.range(0.4, 0.7), 0.45, face - side * 1.05, y + 0.62, bz - bw / 2 + (k + 0.5) * (bw / n), pick(['#e05a47', '#3f7fd0', '#f2c230', '#f4f0e6', '#2f9e74', '#b46bff']));
                 }
               }
               b.surface = Surf.Generic;
