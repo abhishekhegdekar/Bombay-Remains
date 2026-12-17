@@ -169,6 +169,25 @@ describe('World', () => {
       expect(w.kills).toBe(hits);
     });
 
+    it('a ram throws the zombie out the side it was struck, harder at speed', () => {
+      let checked = 0;
+      for (const side of [-1, 1]) {
+        const w = story(5, { ...STORY_TEST_RULES, gun: 0, ram: 1 });
+        const z = w.obstacles.find((o) => !o.active)!;
+        Object.assign(z, { active: true, kind: ObstacleKind.Zombie, x: laneCenter(w.targetLane) + side * 0.6, y: w.dist + 1, hit: false, passed: false, down: 0, motion: 0 });
+        w.invuln = 0;
+        w.update(STEP);
+        if (w.events.clung) continue;
+        expect(z.down).toBeGreaterThan(0);
+        expect(Math.sign(z.push ?? 0)).toBe(side);
+        expect(Math.sign(w.events.ramOff)).toBe(side);
+        expect(z.force).toBeGreaterThanOrEqual(0.6);
+        expect(z.force).toBeLessThanOrEqual(1.8);
+        checked++;
+      }
+      expect(checked).toBeGreaterThan(0);
+    });
+
     it('the roof gun knocks down zombies ahead', () => {
       const w = story(6, { ...STORY_TEST_RULES, fuel: false, gun: 3 });
       w.dents = 999;

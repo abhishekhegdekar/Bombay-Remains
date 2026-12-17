@@ -158,11 +158,20 @@ export class VehicleBody {
     this.rv += 0.6 * dir;
   }
 
-  /** Ramming zombies: a thump through the nose. */
-  ram(n: number): void {
+  /**
+   * Ramming zombies: a thump through the nose. `off` is where it struck across the front (-1 the
+   * left corner, +1 the right): a corner hit holds that corner back, so the nose swings towards
+   * it and the body rolls and steps a little the other way. Heavier rides (smaller twist and
+   * shove) shrug it off more.
+   */
+  ram(n: number, off = 0): void {
     const k = Math.min(1.5, 0.45 + n * 0.25);
     this.pv -= 0.5 * k;
     this.hv += this.p.bumpKick * 0.35 * k;
+    const o = Math.max(-1, Math.min(1, off));
+    this.tv -= this.p.twist * 0.5 * o * k;
+    this.vx -= this.p.shove * 0.06 * o * k;
+    this.rv -= 0.3 * o * k;
   }
 
   /** Advances the springs by `dt` seconds. */

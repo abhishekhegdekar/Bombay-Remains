@@ -86,6 +86,43 @@ describe('ragdoll', () => {
     expect(fig.hips.position.length()).toBe(0);
   });
 
+  it('settles fast after landing: no slide, asleep within a second and a half', () => {
+    for (const [dx, dz, k, seed] of [[1, 0.3, 4, 2.3], [-1, 0, 3.4, 1.7], [0.2, 1, 6, 0.4], [0.7, 0.7, 8, 3.1]] as const) {
+      const fig = new Figure(zombieLook('walker', 0), mat);
+      new THREE.Scene().add(fig.root);
+      fig.pose({ phase: 0.5, stride: 0.6, time: 0 });
+      const rag = new Ragdoll(fig, null);
+      rag.start(dx, dz, k, seed);
+      const P = (rag as unknown as { p: Float32Array }).p;
+      const hip = (): [number, number] => [(P[0]! + P[3]!) / 2, (P[2]! + P[5]!) / 2];
+      let asleepAt = -1;
+      let at1s: [number, number] = [0, 0];
+      for (let t = 0; t < 4; t += 1 / 60) {
+        rag.update(1 / 60);
+        if (Math.abs(t - 1) < 1 / 120) at1s = hip();
+        if (asleepAt < 0 && rag.asleep) asleepAt = t;
+      }
+      expect(asleepAt).toBeGreaterThan(0);
+      expect(asleepAt).toBeLessThan(1.5);
+      // From a second in it lies where it fell: no creeping across the floor.
+      const [x, z] = hip();
+      expect(Math.hypot(x - at1s[0], z - at1s[1])).toBeLessThan(0.05);
+    }
+  });
+
+  it('far away it runs fewer passes and still comes to rest in one piece', () => {
+    const fig = new Figure(zombieLook('walker', 0), mat);
+    new THREE.Scene().add(fig.root);
+    fig.pose({ phase: 0.5, stride: 0.6, time: 0 });
+    const rag = new Ragdoll(fig, null);
+    rag.start(-1, 0.5, 4, 0.9);
+    for (let t = 0; t < 4; t += 1 / 60) rag.update(1 / 60, true);
+    fig.root.updateMatrixWorld(true);
+    expect(rag.asleep).toBe(true);
+    expect(world(fig.head).y).toBeLessThan(0.5);
+    for (const o of [fig.head, fig.shinL, fig.shinR, fig.foreL, fig.foreR]) expect(world(o).y).toBeGreaterThan(-0.05);
+  });
+
   it('caps live bodies by freezing the oldest', () => {
     const pool = new RagdollPool(2);
     const rags = [0, 1, 2].map(() => knocked(1, 0, 3, 0).rag);
