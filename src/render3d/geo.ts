@@ -126,6 +126,47 @@ export class GeoBuilder {
   }
 
   /**
+   * A metal tube along a path of points, its corners bent round with radius `bend` (pipes, bull
+   * bars, roll cages, rails). Smooth normals, so it catches a long highlight like real tube.
+   * Low detail builds a box per straight run.
+   */
+  tube(points: ReadonlyArray<readonly [number, number, number]>, r: number, colour: THREE.ColorRepresentation, bend = 0.12, radial = 8): void {
+    const P = points.map((q) => new THREE.Vector3(q[0], q[1], q[2]));
+    if (GeoBuilder.lowDetail) {
+      for (let i = 0; i + 1 < P.length; i++) {
+        const a = P[i]!;
+        const c = P[i + 1]!;
+        const len = a.distanceTo(c);
+        const g = new THREE.BoxGeometry(r * 2, len, r * 2);
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), c.clone().sub(a).normalize());
+        g.applyQuaternion(q);
+        this.add(g, colour, (a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2);
+      }
+      return;
+    }
+    const path = { curves: [] as THREE.Curve<THREE.Vector3>[], add(c: THREE.Curve<THREE.Vector3>): void { this.curves.push(c); } };
+    let from = P[0]!.clone();
+    for (let i = 1; i < P.length; i++) {
+      const corner = P[i]!;
+      const next = P[i + 1];
+      if (!next) {
+        path.add(new THREE.LineCurve3(from, corner.clone()));
+        break;
+      }
+      const inLen = corner.distanceTo(from);
+      const outLen = corner.distanceTo(next);
+      const k = Math.min(bend, inLen * 0.45, outLen * 0.45);
+      const enter = corner.clone().sub(from).normalize().multiplyScalar(-k).add(corner);
+      const leave = next.clone().sub(corner).normalize().multiplyScalar(k).add(corner);
+      if (enter.distanceTo(from) > 1e-4) path.add(new THREE.LineCurve3(from, enter));
+      path.add(new THREE.QuadraticBezierCurve3(enter, corner.clone(), leave));
+      from = leave;
+    }
+    // One piece per straight run and per bend, so the bends get the segments, not the straights.
+    for (const c of path.curves) this.add(new THREE.TubeGeometry(c, c instanceof THREE.LineCurve3 ? 1 : 5, r, radial, false), colour, 0, 0, 0);
+  }
+
+  /**
    * A soft, lumpy puff of leaves: a ball pushed in and out by a seeded hash, with smooth normals so
    * light rolls over it the way it does over a real crown, instead of the flat facets of blob().
    * Big puffs (over 1.15 m) get the finer ball for a rounder outline; smaller ones stay at 20 faces.

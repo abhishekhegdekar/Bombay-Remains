@@ -109,8 +109,8 @@ function curve(a: [number, number], c: [number, number], b: [number, number], n 
  * A wheel seen from outside `side` (+1 right, -1 left): a rounded tyre with a lighter sidewall,
  * a dished rim with five spokes and a centre cap.
  */
-function wheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r: number, w: number, chrome: boolean, side = 1): void {
-  richWheel(b0, x0, y0, z0, r, w, { side: side < 0 ? -1 : 1, rim: chrome ? '#eceff2' : '#d3d8de' });
+function wheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r: number, w: number, chrome: boolean, side = 1, offroad = false): void {
+  richWheel(b0, x0, y0, z0, r, w, { side: side < 0 ? -1 : 1, rim: chrome ? '#eceff2' : '#d3d8de', tread: offroad ? 'chunky' : undefined });
 }
 
 
@@ -295,13 +295,15 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     b.add(new THREE.CylinderGeometry(p.wheelR + 0.07, p.wheelR + 0.07, 0.04, 14, 1, false, 0, Math.PI), TRIM, x + s * (W / 2 + 0.005), p.wheelR, z + dir * a, 0, 0, Math.PI / 2);
     // The tyre stands 1 cm proud of the body side: flush, its face would z-fight with the panel.
     const out = o.track ?? 0;
-    wheel(b, x + s * (W / 2 - 0.11 + out), p.wheelR, z + dir * a, p.wheelR, 0.24 + out * 0.5, !!o.vintage, s);
+    wheel(b, x + s * (W / 2 - 0.11 + out), p.wheelR, z + dir * a, p.wheelR, 0.24 + out * 0.5, !!o.vintage, s, out > 0);
     if (out > 0) {
-      // Black fender flares over the pushed-out wheels.
-      for (let k = 0; k < 5; k++) {
-        const ang = Math.PI * (0.12 + k * 0.19);
-        b.box(out + 0.1, 0.05, 0.24, x + s * (W / 2 + out / 2 - 0.02), p.wheelR + Math.sin(ang) * (p.wheelR + 0.09), z + dir * a + Math.cos(ang) * (p.wheelR + 0.09), TRIM, ang);
-      }
+      // Black fender flares over the pushed-out wheels: one smooth moulded arch each, wide and flat.
+      const R = p.wheelR + 0.1;
+      const arch = new THREE.TorusGeometry(R, 0.06, 4, 10, Math.PI * 0.8);
+      arch.rotateZ(Math.PI * 0.1);
+      arch.rotateY(Math.PI / 2);
+      arch.scale((out + 0.12) / 0.12, 0.85, 1);
+      b.add(arch, TRIM, x + s * (W / 2 + out / 2 - 0.02), p.wheelR, z + dir * a);
     }
   }
 
