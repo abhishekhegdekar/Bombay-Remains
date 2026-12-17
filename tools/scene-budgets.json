@@ -406,7 +406,7 @@
     },
     "drive-coast-day": {
       "calls": 91,
-      "tris": 212833,
+      "tris": 246919,
       "textures": 13,
       "geometries": 53
     },
@@ -417,7 +417,7 @@
       "geometries": 56
     },
     "drive-coast-night": {
-      "calls": 109,
+      "calls": 128,
       "tris": 219715,
       "textures": 16,
       "geometries": 65
