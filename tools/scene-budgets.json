@@ -13,7 +13,7 @@
       "geometries": 87
     },
     "freerun": {
-      "calls": 99,
+      "calls": 132,
       "tris": 162420,
       "textures": 16,
       "geometries": 117
@@ -40,12 +40,12 @@
       "calls": 25,
       "tris": 74445,
       "textures": 19,
-      "geometries": 53
+      "geometries": 64
     },
     "foot-apartment": {
       "calls": 26,
-      "tris": 98390,
-      "textures": 17,
+      "tris": 117721,
+      "textures": 21,
       "geometries": 53
     },
     "set-garage": {
@@ -58,13 +58,13 @@
       "calls": 65,
       "tris": 233384,
       "textures": 14,
-      "geometries": 59
+      "geometries": 75
     },
     "set-toll": {
-      "calls": 46,
+      "calls": 55,
       "tris": 67190,
       "textures": 10,
-      "geometries": 29
+      "geometries": 43
     },
     "set-road": {
       "calls": 50,
@@ -73,14 +73,14 @@
       "geometries": 38
     },
     "foot-roadblock": {
-      "calls": 30,
+      "calls": 36,
       "tris": 133687,
       "textures": 14,
       "geometries": 55
     },
     "drive-highway-dawn": {
       "calls": 97,
-      "tris": 109323,
+      "tris": 127571,
       "textures": 11,
       "geometries": 58
     },
@@ -98,7 +98,7 @@
     },
     "drive-ghat-day": {
       "calls": 103,
-      "tris": 127481,
+      "tris": 149745,
       "textures": 14,
       "geometries": 57
     },
@@ -110,7 +110,7 @@
     },
     "drive-highway-day": {
       "calls": 89,
-      "tris": 110900,
+      "tris": 127654,
       "textures": 11,
       "geometries": 59
     },
@@ -151,10 +151,10 @@
       "geometries": 36
     },
     "drive-city-day": {
-      "calls": 81,
+      "calls": 96,
       "tris": 233651,
       "textures": 14,
-      "geometries": 53
+      "geometries": 66
     },
     "drive-ghat-dusk": {
       "calls": 78,
@@ -184,7 +184,7 @@
       "calls": 43,
       "tris": 67183,
       "textures": 10,
-      "geometries": 29
+      "geometries": 38
     },
     "set-clinic": {
       "calls": 51,
@@ -282,7 +282,7 @@
       "calls": 33,
       "tris": 148613,
       "textures": 25,
-      "geometries": 55
+      "geometries": 65
     },
     "foot-apartment": {
       "calls": 53,
@@ -340,7 +340,7 @@
     },
     "drive-ghat-day": {
       "calls": 90,
-      "tris": 204107,
+      "tris": 249256,
       "textures": 16,
       "geometries": 53
     },
@@ -400,7 +400,7 @@
     },
     "drive-ghat-dusk": {
       "calls": 83,
-      "tris": 211163,
+      "tris": 268974,
       "textures": 17,
       "geometries": 60
     },
@@ -438,7 +438,7 @@
       "calls": 53,
       "tris": 164961,
       "textures": 23,
-      "geometries": 76
+      "geometries": 89
     },
     "set-bridge": {
       "calls": 52,
