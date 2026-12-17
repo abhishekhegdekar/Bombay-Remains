@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { present, shadowRes, shadowSoft } from './post';
+import { clearBend, setBend } from './bend';
 import { addGrime } from './grime';
 import { addSeeThrough, seeThrough } from './seeThrough';
 import { WaterMaterial } from './water';
@@ -1344,6 +1345,7 @@ export class Renderer3D implements GameRenderer {
       this.beam.aim(this.tmp, this.headlight.target.position);
     }
     this.placeCamera(cam, px, mode, frameDt);
+    this.applyBend(cam, mode, frameDt);
     // Indoors in the garage: no rain or snow.
     this.rain.visible = !this.inGarage && this.rainCount > 0;
     this.snow.visible = !this.inGarage && this.map.weather === 'snow';
@@ -1594,6 +1596,28 @@ export class Renderer3D implements GameRenderer {
     ctx.textAlign = 'right';
     ctx.fillText('POTHOLE DASH', out.width - 14 * k, out.height - 14 * k);
     return out.toDataURL('image/png');
+  }
+
+  /** How strongly the road ahead winds now (eased, so bridges and mode changes never snap). */
+  private bendK = 0;
+
+  /**
+   * Winds the road ahead on ghats (strongly) and on the highway and coast (gently); see bend.ts.
+   * Bridges straighten out, and city streets, the garage and photo mode never bend.
+   */
+  private applyBend(cam: number, mode: ViewMode, dt: number): void {
+    const t = this.map.style.terrain;
+    const k = Math.floor(cam / CHUNK_M);
+    const bridge = this.sights.some((sg) => (sg.kind === 'vashi' || sg.kind === 'savitri' || sg.kind === 'kali') && k >= sg.k0 - 4 && k < sg.k0 + sg.geos.length + 1);
+    const want = mode !== 'game' || bridge ? 0 : t === 'ghat' ? 1 : t === 'highway' || t === 'coast' ? 0.45 : 0;
+    this.bendK += (want - this.bendK) * Math.min(1, dt * 0.8);
+    if (this.bendK < 1e-3) {
+      clearBend();
+      return;
+    }
+    const b = this.bendK;
+    // Slow drifts of different lengths, so bends come in an irregular run of lefts and rights.
+    setBend(b * 0.009 * Math.sin(cam / 160 + 0.7), b * 0.00012 * Math.sin(cam / 93 + 2.1), -cam - 5, b * 0.0012 * Math.sin(cam / 210));
   }
 
   private placeCamera(cam: number, px: number, mode: ViewMode, dt = 1 / 60): void {

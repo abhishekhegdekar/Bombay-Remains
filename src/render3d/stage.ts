@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { present, shadowRes, shadowSoft } from './post';
+import { clearBend } from './bend';
 import { seeStandIns } from './shadows';
 import { warmScene } from './warm';
 import { GeoBuilder } from './geo';
@@ -1340,6 +1341,7 @@ export class StoryStage {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);
     }
+    clearBend();
     present(this.gl, this.scene, this.camera);
   }
 

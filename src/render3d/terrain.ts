@@ -15,7 +15,9 @@ function mixHex(a: string, b: string, k: number): string {
   return '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
 }
 
-const BASALT = ['#5f5952', '#6a635a', '#57524c', '#736b60'];
+// Weathered basalt, warmed toward the stylised taupe of the art direction: sunlit faces read
+// sandy-mauve, shaded ones fall to cool blue through the grade.
+const BASALT = ['#9c897e', '#8f7b71', '#a6948a', '#857168'];
 const MOSS = ['#3a5a2e', '#44663a', '#33522b', '#4c6e3a'];
 const CANOPY = ['#2f5a2a', '#3a6a30', '#2a4f26', '#44753a', '#355f2c'];
 
@@ -45,13 +47,13 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
     const base = pick(rng, BASALT);
     for (let t = 0; t < tiers; t++) {
       const h = rng.range(2.6, 4.6);
-      const col = mixHex(base, t % 2 ? '#8a8174' : '#4a453f', rng.range(0.1, 0.35));
+      const col = mixHex(base, t % 2 ? '#b8a698' : '#6e5a52', rng.range(0.1, 0.35));
       b.surface = Surf.Rock;
-      // Each lava layer: a slab with a slightly rounded, overhanging lip.
+      // Each lava layer: a faceted slab with a weathered, overhanging lip.
       // Each tier a little longer than the one below: they lean, so equal ends would touch and flicker.
-      b.box(6, h, seg + 0.25 + t * 0.04, side * (x + 3), y + h / 2, cz, col, 0, 0, side * rng.range(-0.04, 0.02));
+      b.crag(6, h, seg + 0.25 + t * 0.04, side * (x + 3), y + h / 2, cz, col, z * 5.1 + t, side * rng.range(-0.04, 0.02));
       // A thin darker band where layers meet.
-      b.box(0.12, 0.22, seg + 0.1, side * (x - 0.02), y + h - 0.1, cz, mixHex(col, '#2a2622', 0.45));
+      b.box(0.12, 0.22, seg + 0.1, side * (x - 0.02), y + h - 0.1, cz, mixHex(col, '#4a3a38', 0.45));
       y += h;
       // The ledge: moss and a fern or two.
       b.surface = Surf.Grass;
@@ -71,7 +73,7 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
     // A dark wet seep running down the face.
     if (rng.chance(0.35)) {
       b.surface = Surf.Rock;
-      b.box(0.06, y * 0.8, rng.range(0.3, 0.7), side * (x0 - 0.03), y * 0.45, cz + rng.range(-seg / 3, seg / 3), '#2f2c28');
+      b.box(0.06, y * 0.8, rng.range(0.3, 0.7), side * (x0 - 0.03), y * 0.45, cz + rng.range(-seg / 3, seg / 3), '#5a4a46');
     }
     // Boulders fallen to the foot.
     if (rng.chance(0.45)) {
@@ -112,7 +114,7 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
     b.sway = 0;
     // Behind, the hill keeps rising.
     b.surface = Surf.Rock;
-    b.box(8, y + 10, seg + 0.26, side * (x + 11), (y + 10) / 2 - 0.5, cz, mixHex(base, '#3c5a2c', 0.55));
+    b.box(8, y + 10, seg + 0.26, side * (x + 11), (y + 10) / 2 - 0.5, cz, mixHex(base, '#3c5a2c', 0.45));
     z += seg;
   }
   b.surface = was;
@@ -248,10 +250,10 @@ export function ghatValley(b: GeoBuilder, rng: Rng, side: number, edge: number, 
       const dl = ze - zs;
       const dy = (n % 3) * 0.04;
       b.surface = Surf.Rock;
-      b.box(1.4 + (n % 3) * 0.06, t.h, dl, x, t.top - t.h / 2 + dy, zc, pick(rng, BASALT));
+      b.crag(1.4 + (n % 3) * 0.06, t.h, dl, x, t.top - t.h / 2 + dy, zc, pick(rng, BASALT), n * 7.7 + t.x);
       // A thin pale band where one lava flow sits on the next, and a dark wet seep.
-      b.box(1.45 + (n % 2) * 0.04, 0.25, dl + 0.02, x, t.top - t.h * rng.range(0.35, 0.65), zc, '#8a8174');
-      if (rng.chance(0.3)) b.box(1.62, t.h * 0.8, 0.5, x, t.top - t.h * 0.45, -z - rng.range(0.4, seg - 0.4), '#3e3a35');
+      b.box(1.45 + (n % 2) * 0.04, 0.25, dl + 0.02, x, t.top - t.h * rng.range(0.35, 0.65), zc, '#bba99b');
+      if (rng.chance(0.3)) b.box(1.62, t.h * 0.8, 0.5, x, t.top - t.h * 0.45, -z - rng.range(0.4, seg - 0.4), '#5a4a46');
       // The ledge below the face: soil, moss and grass.
       b.surface = Surf.Grass;
       b.box(t.ledge, 0.35, dl, side * (edge + t.x + jut + 0.55 + t.ledge / 2), t.top - t.h - 0.1 + dy, zc, pick(rng, MOSS));
@@ -292,9 +294,17 @@ export function ghatValley(b: GeoBuilder, rng: Rng, side: number, edge: number, 
     px += step;
   }
   b.surface = Surf.Generic;
-  if (rng.chance(0.45)) {
-    const sx = side * (edge + rng.range(26, 50));
-    b.box(rng.range(1.6, 2.6), 0.05, len + 1, sx, floor + 0.08, -len / 2, '#7a9aa6', 0, rng.range(-0.25, 0.25), 0);
+  // The valley river: deep blue water between pale gravel banks, angled across the fields.
+  if (rng.chance(0.7)) {
+    const sx = side * (edge + rng.range(28, 48));
+    const w = rng.range(3, 5);
+    const ry = rng.range(-0.25, 0.25);
+    b.surface = Surf.Sand;
+    b.box(w + 1.6, 0.05, len + 1, sx, floor + 0.07, -len / 2, '#b7ad8f', 0, ry, 0);
+    b.surface = Surf.Generic;
+    b.box(w, 0.05, len + 1.02, sx, floor + 0.1, -len / 2, '#3b5f86', 0, ry, 0);
+    // A paler ribbon where the current runs over shallows.
+    b.box(w * 0.3, 0.05, len + 1.04, sx + side * w * 0.12, floor + 0.12, -len / 2, '#5a7fa2', 0, ry, 0);
   }
   if (rng.chance(0.3)) {
     const hx = side * (edge + rng.range(30, 55));
