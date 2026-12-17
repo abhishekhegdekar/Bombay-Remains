@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { Rng } from '../core/rng';
 import { GeoBuilder } from './geo';
 import { Surf } from './surfaces';
@@ -33,6 +34,11 @@ export function framedWindow(
   // Sill with a drip lip.
   b.surface = Surf.Concrete;
   b.box(0.22, 0.07, w + 0.3, face + out * 0.1, y - h / 2 - 0.08, z, frame);
+  // The chhajja: a thin concrete sunshade over the window, as on nearly every Mumbai building.
+  if (india && rng.chance(0.6)) {
+    b.surface = Surf.Concrete;
+    b.box(0.5, 0.07, w + 0.4, face + out * 0.25, y + h / 2 + 0.2, z, new THREE.Color(frame).multiplyScalar(0.82), 0, 0, side * 0.12);
+  }
   b.surface = Surf.Generic;
   if (india && rng.chance(0.38)) {
     // An iron grille box, pushed out from the wall: three uprights and top and bottom rails.

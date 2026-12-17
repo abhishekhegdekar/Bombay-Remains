@@ -80,7 +80,7 @@
     },
     "drive-highway-dawn": {
       "calls": 97,
-      "tris": 127571,
+      "tris": 140000,
       "textures": 11,
       "geometries": 58
     },
@@ -110,7 +110,7 @@
     },
     "drive-highway-day": {
       "calls": 89,
-      "tris": 127654,
+      "tris": 140000,
       "textures": 11,
       "geometries": 59
     },
@@ -256,7 +256,7 @@
     },
     "freerun": {
       "calls": 96,
-      "tris": 407416,
+      "tris": 432000,
       "textures": 19,
       "geometries": 74
     },
@@ -322,7 +322,7 @@
     },
     "drive-highway-dawn": {
       "calls": 87,
-      "tris": 227746,
+      "tris": 252000,
       "textures": 13,
       "geometries": 49
     },
@@ -352,7 +352,7 @@
     },
     "drive-highway-day": {
       "calls": 92,
-      "tris": 230541,
+      "tris": 252000,
       "textures": 13,
       "geometries": 51
     },
