@@ -612,12 +612,14 @@ export class Cinematic {
         this.windows.push(w);
       }
     }
-    // Police cars at the end of the street, lights flashing.
+    // Police cars stopped at the end of the street, lights flashing. Both stand in the near lane:
+    // the patrol car races up the far lane (x 2.2) and used to drive straight through the second.
     const pc = new GeoBuilder();
-    car(pc, -2, -95, '#e8e4da', 1, false, 4.2);
-    car(pc, 2.2, -100, '#e8e4da', -1, false, 4.2);
+    const parked: Array<[number, number, string]> = [[-2.1, -95, '#ff3a2a'], [-2.4, -101.5, '#3a6aff']];
+    car(pc, parked[0]![0], parked[0]![1], '#e8e4da', 1, false, 4.2);
+    car(pc, parked[1]![0], parked[1]![1], '#e8e4da', -1, false, 4.2);
     this.add(pc);
-    for (const [x, z, col] of [[-2, -95, '#ff3a2a'], [2.2, -100, '#3a6aff']] as Array<[number, number, string]>) {
+    for (const [x, z, col] of parked) {
       const p = new THREE.PointLight(col, 60, 30, 1.4);
       p.position.set(x, 2.2, z);
       this.scene.add(p);
