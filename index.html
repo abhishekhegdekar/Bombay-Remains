@@ -126,40 +126,51 @@
           <p id="menuEyebrow" class="menu-eyebrow">Mumbai · after the siren</p>
           <h1 class="menu-title"><span class="mt-a">Bombay</span><span class="mt-b">Remains</span></h1>
           <p class="menu-part">Part 1 · The Long Road</p>
-          <p id="menuBest" class="best"></p>
-          <nav id="menuList" class="menu-list" aria-label="Main menu">
-            <button id="btnContinue" class="menu-item is-continue" type="button" hidden>
-              <span class="mi-name">Continue</span>
-              <span id="menuContinueSub" class="mi-sub"></span>
-            </button>
-            <button id="btnStory" class="menu-item" type="button">
-              <span class="mi-name">New Game</span>
-              <span id="menuStorySub" class="mi-sub">The night of the siren. Get out of Mumbai.</span>
-            </button>
-            <button id="btnStart" class="menu-item" type="button">
-              <span class="mi-name">Free Run</span>
-              <span class="mi-sub">Pothole Dash: endless drive for coins and points</span>
-            </button>
-            <button id="btnLoad" class="menu-item" type="button">
-              <span class="mi-name">Load</span>
-              <span id="menuLoadSub" class="mi-sub">Save slots, or a save file</span>
-            </button>
-            <button id="btnGarage" class="menu-item" type="button">
-              <span class="mi-name">Garage</span>
-              <span class="mi-sub">Buy and pick your ride</span>
-            </button>
-            <button id="btnSettings" class="menu-item" type="button">
-              <span class="mi-name">Settings</span>
-              <span class="mi-sub">Graphics, audio, controls, gameplay</span>
-            </button>
-            <button id="btnControls" class="menu-item" type="button">
-              <span class="mi-name">Controls</span>
-              <span class="mi-sub">Touch, keyboard and controller</span>
-            </button>
-            <button id="btnMenuCredits" class="menu-item" type="button">
-              <span class="mi-name">Credits</span>
-              <span class="mi-sub">Who made this, and how to support Part 2</span>
-            </button>
+          <nav id="menuList" class="menu-list menu-modes" aria-label="Main menu">
+            <section class="mode-card mode-story" aria-labelledby="modeStoryTitle">
+              <header class="mode-head">
+                <span class="mode-kicker">Story mode</span>
+                <h2 id="modeStoryTitle" class="mode-title">The Long Road</h2>
+                <p id="menuStoryInfo" class="mode-info">Raj, Tanvi and Lara. 300 km to safety.</p>
+              </header>
+              <button id="btnContinue" class="menu-item is-continue" type="button" hidden>
+                <span class="mi-name">Continue</span>
+                <span id="menuContinueSub" class="mi-sub"></span>
+              </button>
+              <button id="btnStory" class="menu-item" type="button">
+                <span id="menuStoryName" class="mi-name">New Game</span>
+                <span id="menuStorySub" class="mi-sub">The night of the siren. Get out of Mumbai.</span>
+              </button>
+              <button id="btnLoad" class="menu-item" type="button">
+                <span class="mi-name">Load</span>
+                <span id="menuLoadSub" class="mi-sub">Save slots, or a save file</span>
+              </button>
+            </section>
+            <section class="mode-card mode-free" aria-labelledby="modeFreeTitle">
+              <header class="mode-head">
+                <span class="mode-kicker">Free Run</span>
+                <h2 id="modeFreeTitle" class="mode-title">Pothole Dash</h2>
+                <p id="menuBest" class="mode-info best"></p>
+              </header>
+              <button id="btnStart" class="menu-item" type="button">
+                <span class="mi-name">Play Free Run</span>
+                <span class="mi-sub">Endless drive for coins and points</span>
+              </button>
+              <button id="btnGarage" class="menu-item" type="button">
+                <span class="mi-name">Garage</span>
+                <span class="mi-sub">Buy and pick your ride</span>
+              </button>
+              <div class="menu-row">
+                <button id="btnMissions" class="menu-mini" type="button">Missions<span id="missionsDot" class="mini-dot" hidden></span></button>
+                <button id="btnStats" class="menu-mini" type="button">Stats</button>
+              </div>
+            </section>
+            <div class="menu-more">
+              <button id="btnSettings" class="menu-mini" type="button">Settings</button>
+              <button id="btnControls" class="menu-mini" type="button">Controls</button>
+              <button id="btnGuide" class="menu-mini" type="button">How to play</button>
+              <button id="btnMenuCredits" class="menu-mini" type="button">Credits</button>
+            </div>
             <button id="btnSupport" class="menu-item is-support" type="button">
               <span class="mi-name">Support the Game <span class="mi-heart" aria-hidden="true">&#10084;</span></span>
               <span class="mi-sub">Free, with no ads. Help fund Part 2</span>
@@ -168,11 +179,6 @@
               <span class="mi-name">Exit Game</span>
               <span class="mi-sub">Close the app. Your game is saved.</span>
             </button>
-            <div class="menu-row">
-              <button id="btnMissions" class="menu-mini" type="button">Missions<span id="missionsDot" class="mini-dot" hidden></span></button>
-              <button id="btnStats" class="menu-mini" type="button">Stats</button>
-              <button id="btnGuide" class="menu-mini" type="button">How to play</button>
-            </div>
           </nav>
           <p id="menuNote" class="menu-note" aria-live="polite"></p>
         </div>

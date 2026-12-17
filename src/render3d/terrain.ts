@@ -207,3 +207,128 @@ export function fieldDetail(b: GeoBuilder, rng: Rng, side: number, x0: number, l
   GeoBuilder.leafFine = fine;
   b.surface = was;
 }
+
+const PADDY = ['#6f9a3a', '#7aa842', '#62903a', '#86b04a', '#5a8634'];
+
+/**
+ * The valley side of a ghat road, the way the Sahyadris fall away from the Kasara and Bhor ghats:
+ * a grass verge, a dark basalt lip, then the drop in lava tiers (dark rock faces, green ledges,
+ * trees clinging to them) down to monsoon paddy fields 26 m below with bunds, a stream and a
+ * hamlet now and then, and across the valley flat-topped hills banded with rock, waterfalls
+ * running off their tops. The ground plane lies on the valley floor (renderer3d setMap).
+ */
+export function ghatValley(b: GeoBuilder, rng: Rng, side: number, edge: number, len: number, leaf: readonly string[]): void {
+  const was = b.surface;
+  // Verge and lip.
+  b.surface = Surf.Grass;
+  b.box(2.6, 0.3, len, side * (edge + 1.7), -0.25, -len / 2, '#5c6e3e', 0, 0, side * 0.18);
+  b.surface = Surf.Rock;
+  for (let z = 0; z < len; z += 2) b.blob(rng.range(0.5, 0.9), side * (edge + 3.1 + rng.range(-0.2, 0.3)), -0.7, -z - rng.range(0.3, 1.6), pick(rng, BASALT), 0.6);
+  // The tiers: each a rock face down to a ledge, the face jagged along the road.
+  const tiers = [
+    { x: 3.4, top: -0.6, h: 7.0, ledge: 3.6 },
+    { x: 7.4, top: -7.6, h: 7.4, ledge: 4.2 },
+    { x: 12.0, top: -15.0, h: 6.6, ledge: 4.0 },
+    { x: 16.4, top: -21.6, h: 4.6, ledge: 5.0 },
+  ];
+  for (const t of tiers) {
+    let z = 0;
+    let n = 0;
+    let jut = rng.range(-0.5, 0.5);
+    while (z < len) {
+      const seg = Math.min(len - z, rng.range(2.4, 5));
+      // Each stretch of face stands clearly in or out from the last, never level with it.
+      if (n > 0) jut = jut > 0 ? jut - rng.range(0.25, 0.7) : jut + rng.range(0.25, 0.7);
+      const x = side * (edge + t.x + jut);
+      // Segments overlap a little so no gap shows; a different height each keeps the overlaps
+      // from sharing a plane (and flickering). The block's own ends stay flush.
+      const zs = z === 0 ? 0 : z - 0.15;
+      const ze = Math.min(len, z + seg + 0.15);
+      const zc = -(zs + ze) / 2;
+      const dl = ze - zs;
+      const dy = (n % 3) * 0.04;
+      b.surface = Surf.Rock;
+      b.box(1.4 + (n % 3) * 0.06, t.h, dl, x, t.top - t.h / 2 + dy, zc, pick(rng, BASALT));
+      // A thin pale band where one lava flow sits on the next, and a dark wet seep.
+      b.box(1.45 + (n % 2) * 0.04, 0.25, dl + 0.02, x, t.top - t.h * rng.range(0.35, 0.65), zc, '#8a8174');
+      if (rng.chance(0.3)) b.box(1.62, t.h * 0.8, 0.5, x, t.top - t.h * 0.45, -z - rng.range(0.4, seg - 0.4), '#3e3a35');
+      // The ledge below the face: soil, moss and grass.
+      b.surface = Surf.Grass;
+      b.box(t.ledge, 0.35, dl, side * (edge + t.x + jut + 0.55 + t.ledge / 2), t.top - t.h - 0.1 + dy, zc, pick(rng, MOSS));
+      z += seg;
+      n++;
+    }
+    // Trees and scrub on the ledge.
+    b.surface = Surf.Leaf;
+    for (let i = 0; i < 3; i++) {
+      const lx = side * (edge + t.x + 1.4 + rng.range(0.4, t.ledge - 0.4));
+      const ly = t.top - t.h + 0.1;
+      const lz = -rng.range(0.5, len - 0.5);
+      if (rng.chance(0.55)) {
+        b.surface = Surf.Wood;
+        b.box(0.18, 1.6, 0.18, lx, ly + 0.8, lz, '#4a3a2a');
+        b.surface = Surf.Leaf;
+        b.puff(rng.range(1.0, 1.7), lx, ly + 2.2, lz, pick(rng, CANOPY), 0.8, i * 7 + t.x);
+      } else b.puff(rng.range(0.5, 0.9), lx, ly + 0.4, lz, pick(rng, leaf), 0.6, i * 5 + t.x);
+    }
+  }
+  // Valley floor: paddy plots with earth bunds, a stream, a hamlet.
+  const floor = -25.95;
+  b.surface = Surf.Grass;
+  for (let px = 22; px < 64; ) {
+    const step = rng.range(7, 11);
+    const w = step - 0.6;
+    let z = 0;
+    let i = 0;
+    while (z < len) {
+      const pz = Math.min(len - z, rng.range(6, 12));
+      // Plots a hand's height apart, so neighbours never share a plane.
+      b.box(w, 0.06, pz - 0.5, side * (edge + px + 0.3 + w / 2), floor + (i % 2) * 0.02, -z - pz / 2, pick(rng, PADDY));
+      if (z + pz < len - 0.4) b.box(w, 0.12, 0.3, side * (edge + px + 0.3 + w / 2), floor + 0.04, -z - pz, '#7a6248');
+      z += pz;
+      i++;
+    }
+    b.box(0.3, 0.12, len - 0.02, side * (edge + px), floor + 0.05, -len / 2, '#7a6248');
+    px += step;
+  }
+  b.surface = Surf.Generic;
+  if (rng.chance(0.45)) {
+    const sx = side * (edge + rng.range(26, 50));
+    b.box(rng.range(1.6, 2.6), 0.05, len + 1, sx, floor + 0.08, -len / 2, '#7a9aa6', 0, rng.range(-0.25, 0.25), 0);
+  }
+  if (rng.chance(0.3)) {
+    const hx = side * (edge + rng.range(30, 55));
+    const hz = -rng.range(5, len - 5);
+    for (let i = 0; i < 3; i++) {
+      const x = hx + side * i * 4.5;
+      const z = hz + rng.range(-3, 3);
+      b.box(3.6, 2.2, 4.6, x, floor + 1.1, z, '#c9b79a');
+      b.cylinder(3.3, 1.3, x, floor + 2.85, z, '#a8452a', 4, 0.2);
+    }
+  }
+  // Across the valley: a flat-topped hill, banded with rock, a waterfall off its top.
+  if (rng.chance(0.65)) {
+    const hx = side * (edge + rng.range(64, 84));
+    const hz = -rng.range(4, len - 4);
+    const r = rng.range(16, 24);
+    const h1 = rng.range(26, 40);
+    const base = floor;
+    b.surface = Surf.Rock;
+    b.cylinder(r, h1, hx, base + h1 / 2, hz, pick(rng, ['#5a6a44', '#53643f', '#60704a']), 8, r * 0.82);
+    for (const k of [0.45, 0.8]) b.cylinder(r * (1 - k * 0.18) + 0.3, 1.4, hx, base + h1 * k, hz, pick(rng, BASALT), 8, r * (1 - k * 0.18) + 0.2);
+    const r2 = r * rng.range(0.45, 0.6);
+    const h2 = rng.range(6, 12);
+    b.cylinder(r2, h2, hx, base + h1 + h2 / 2, hz, '#4f5f3c', 8, r2 * 0.9);
+    b.cylinder(r2 * 0.9 + 0.1, 0.4, hx, base + h1 + h2, hz, '#5e7a3e', 8);
+    b.surface = Surf.Leaf;
+    for (let i = 0; i < 4; i++) b.puff(rng.range(1.6, 2.6), hx + rng.range(-r2, r2) * 0.6, base + h1 + h2 + 0.6, hz + rng.range(-r2, r2) * 0.6, pick(rng, CANOPY), 0.7, i);
+    if (rng.chance(0.6)) {
+      // The waterfall comes down the face that looks at the road.
+      const fx = hx - side * (r * 0.92);
+      b.surface = Surf.Generic;
+      b.box(0.3, h1 * 0.9, 1.4, fx, base + h1 * 0.5, hz, '#e6eff2');
+      b.box(0.2, h1 * 0.9, 0.6, fx - side * 0.1, base + h1 * 0.5, hz + 0.3, '#f6fafb');
+    }
+  }
+  b.surface = was;
+}

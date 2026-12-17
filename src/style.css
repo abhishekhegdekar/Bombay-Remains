@@ -1052,3 +1052,53 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
 @media (prefers-reduced-motion: reduce) {
   .menu-rain, .menu-title::after, .menu:not([hidden]) .menu-list > .menu-item, .menu-item:hover::after, .menu-item:focus-visible::after { animation: none; }
 }
+
+/* Main menu, Part 1 final: two mode cards (Story, Free Run), then the rest in a compact row. */
+.menu-panel { width: min(100%, 440px); }
+.menu-modes { display: flex; flex-direction: column; gap: 10px; }
+.mode-card {
+  position: relative; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px 10px; border-radius: 14px;
+  background: linear-gradient(180deg, rgba(14, 16, 20, 0.78), rgba(10, 12, 15, 0.62));
+  border: 1px solid rgba(247, 242, 231, 0.1); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05); overflow: hidden;
+}
+.mode-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--mode, var(--saffron)); }
+.mode-card::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.5;
+  background: radial-gradient(120% 70% at 100% 0%, color-mix(in srgb, var(--mode, #ffc21a) 22%, transparent), transparent 60%);
+}
+.mode-story { --mode: #ffc21a; }
+.mode-free { --mode: #4fd1c5; }
+.mode-head { position: relative; z-index: 1; padding: 0 8px 6px 10px; }
+.mode-kicker { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: 0.24em; text-transform: uppercase; color: var(--mode); }
+.mode-title { margin: 2px 0 0; font-family: var(--display); font-weight: 900; font-size: 22px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--chalk); line-height: 1.05; }
+.mode-info { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.mode-card .menu-item { position: relative; z-index: 1; padding: 8px 12px 8px 16px; }
+.mode-card .menu-item::before { background: var(--mode); }
+.mode-card .menu-item:hover, .mode-card .menu-item:focus-visible { transform: translateX(4px); background: linear-gradient(90deg, color-mix(in srgb, var(--mode) 18%, transparent), transparent 85%); }
+.mode-card .menu-item.is-continue { background: linear-gradient(90deg, color-mix(in srgb, var(--mode) 16%, transparent), transparent 80%); }
+.mode-card .menu-item.is-continue .mi-name { color: var(--mode); }
+.mode-card .mi-name { font-size: 17px; }
+.mode-card .menu-row { position: relative; z-index: 1; grid-template-columns: 1fr 1fr; padding: 4px 6px 0 10px; }
+.menu-more { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.menu-more .menu-mini { font-size: 12.5px; padding: 9px 6px; }
+.menu-modes > .menu-item.is-support { padding: 6px 12px 6px 16px; }
+.menu-modes > .menu-item.is-support .mi-name { font-size: 15px; }
+@media (max-height: 640px) {
+  .menu-panel { width: min(100%, 720px); }
+  .menu-list.menu-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .menu-modes .menu-more, .menu-modes > .menu-item { grid-column: 1 / -1; }
+  .mode-title { font-size: 18px; }
+  .mode-info { display: none; }
+  .mode-card { padding: 8px 8px 8px; }
+}
+@media (max-width: 420px) {
+  .menu-more { grid-template-columns: repeat(2, 1fr); }
+  .mode-title { font-size: 19px; }
+}
+.menu:not([hidden]) .menu-modes > .mode-card, .menu:not([hidden]) .menu-modes > .menu-more { animation: itemIn 0.42s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.menu-modes > .mode-free { animation-delay: 0.07s !important; }
+.menu-modes > .menu-more { animation-delay: 0.14s !important; }
+@media (prefers-reduced-motion: reduce) { .menu-modes > * { animation: none !important; } }
+/* Short landscape phones: the menu scrolls rather than pushing Support off the bottom. */
+@media (max-height: 640px) { .menu { overflow-y: auto; } .menu-modes > .menu-item.is-support { padding: 4px 12px; } }

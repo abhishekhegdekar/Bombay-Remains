@@ -73,7 +73,7 @@ export function sexOf(L: Look): 'f' | 'm' {
  * Faces that full-detail figures can pull. Each is a mix of five shapes: worried
  * brows (inner ends up), knitted brows (inner ends down), a smile, a frown and an open mouth.
  */
-export type Expression = 'neutral' | 'warm' | 'sad' | 'tense' | 'afraid' | 'angry';
+export type Expression = 'neutral' | 'warm' | 'sad' | 'tense' | 'afraid' | 'angry' | 'curious';
 /** Shape weights per expression: [browUp, browKnit, smile, frown, open]. */
 export const EXPRESSIONS: Record<Expression, readonly [number, number, number, number, number]> = {
   neutral: [0, 0, 0.1, 0, 0],
@@ -82,6 +82,8 @@ export const EXPRESSIONS: Record<Expression, readonly [number, number, number, n
   tense: [0.15, 0.75, 0, 0.35, 0],
   afraid: [1, 0, 0, 0.4, 0.45],
   angry: [0, 1, 0, 0.6, 0.15],
+  /** Asking: brows up, a hint of a smile, the mouth just parted. */
+  curious: [0.55, 0, 0.15, 0, 0.05],
 };
 /** Morph targets on the face mesh: the five shapes above, then the eyes looking right. */
 const SHAPE_GAZE = 5;
@@ -92,19 +94,20 @@ interface FaceParams { bu: number; bk: number; sm: number; fr: number; op: numbe
  * The rounded head: one smooth ellipsoid (centre height `cy`, radii rx, ry, rz) whose lower half
  * narrows toward the chin by `taper`, so the jaw grows out of the skull with no seam.
  */
-export interface HeadShape { cy: number; rx: number; ry: number; rz: number; taper: number }
+export interface HeadShape { cy: number; rx: number; ry: number; rz: number; taper: number; jaw: number }
 
 export function headShape(L: Look): HeadShape {
   const child = (L.height ?? 1) < 0.8;
   const fem = sexOf(L) === 'f' && !child;
   const masc = !fem && !child;
   // A woman's jaw narrows to a soft chin; a man's stays broader and squarer.
-  return { cy: 0.17, rx: fem ? 0.122 : 0.128, ry: 0.176, rz: 0.146, taper: fem ? 0.5 : masc ? 0.34 : 0.4 };
+  // Storybook proportions: a round, full skull and soft cheeks; the jaw tapers gently, never to a point.
+  return { cy: 0.17, rx: fem ? 0.132 : masc ? 0.138 : 0.136, ry: 0.176, rz: 0.152, taper: fem ? 0.34 : masc ? 0.24 : 0.3, jaw: child ? 0.84 : 0.9 };
 }
 
 /** Width and depth factors of the head at normalised height Y (-1 chin to 1 crown). */
 function headScaleAt(H: HeadShape, Y: number): [number, number] {
-  return Y >= 0 ? [1, 1] : [1 - H.taper * Y * Y, 1 - 0.18 * Y * Y];
+  return Y >= 0 ? [1, 1] : [1 - H.taper * Y * Y * (1.25 - 0.25 * Math.abs(Y)) + 0.05 * Math.sin(Math.PI * Math.min(1, -Y * 1.6)) * (1 + Y), 1 - 0.16 * Y * Y];
 }
 
 /** The head as one smooth mesh, built from the same shape `faceZ` reads. */
@@ -114,15 +117,27 @@ function headGeometry(H: HeadShape, seg = 28): THREE.BufferGeometry {
   for (let i = 0; i < p.count; i++) {
     const Y = p.getY(i);
     const [kx, kz] = headScaleAt(H, Y);
-    p.setXYZ(i, p.getX(i) * H.rx * kx, H.cy + Y * H.ry, p.getZ(i) * H.rz * kz);
+    p.setXYZ(i, p.getX(i) * H.rx * kx, H.cy + Y * H.ry * (Y < 0 ? H.jaw : 1), p.getZ(i) * H.rz * kz);
   }
   g.computeVertexNormals();
+  // Soft face normals: the cheeks and jaw shade as if the face were one round ball, the way a
+  // painted storybook face is lit, so the lower face never drops into a dark band that reads as a
+  // beard from across the street.
+  const n = g.getAttribute('normal') as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  const o = new THREE.Vector3();
+  for (let i = 0; i < n.count; i++) {
+    const front = Math.max(0, p.getZ(i) / H.rz);
+    o.set(p.getX(i) / H.rx, ((p.getY(i) - H.cy) / H.ry) * 0.45, p.getZ(i) / H.rz).normalize();
+    v.set(n.getX(i), n.getY(i), n.getZ(i)).lerp(o, 0.7 * front).normalize();
+    n.setXYZ(i, v.x, v.y, v.z);
+  }
   return g;
 }
 
 /** How far forward the face is at (x, y): where a feature drawn on the skin should sit. */
 export function faceZ(H: HeadShape, x: number, y: number): number {
-  const Y = (y - H.cy) / H.ry;
+  const Y = (y - H.cy) / (H.ry * (y < H.cy ? H.jaw : 1));
   const [kx, kz] = headScaleAt(H, Y);
   const X = x / (H.rx * kx);
   const k = 1 - Y * Y - X * X;
@@ -148,9 +163,10 @@ function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
     const ex = s * EYE_X + f.gx * 0.009;
     const ez = faceZ(H, s * EYE_X, EYE_Y);
     // A large soft iris, a pupil and a catch-light: friendly rather than staring.
-    b.ellipsoid(0.018, 0.019, 0.006, ex, EYE_Y, ez + 0.006, iris, 10);
-    b.ellipsoid(0.0085, 0.009, 0.004, ex, EYE_Y, ez + 0.0095, '#120c08', 8);
-    b.ellipsoid(0.0042, 0.0042, 0.003, ex + 0.006, EYE_Y + 0.007, ez + 0.0125, '#fffaf0', 6);
+    // (Smaller than before, so a little of the eye's white shows round it: alive, not doll-like.)
+    b.ellipsoid(0.0172, 0.0182, 0.006, ex, EYE_Y + 0.001, ez + 0.006, iris, 10);
+    b.ellipsoid(0.0078, 0.0084, 0.004, ex, EYE_Y + 0.001, ez + 0.0095, '#120c08', 8);
+    b.ellipsoid(0.0042, 0.0042, 0.003, ex + 0.0055, EYE_Y + 0.0075, ez + 0.0125, '#fffaf0', 6);
     // Brows: worry lifts the inner ends, a frown of concentration pulls them down and in.
     const rz = -s * 0.38 * f.bu + s * 0.34 * f.bk;
     const bx = s * (0.06 - 0.006 * f.bk);
@@ -158,17 +174,18 @@ function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
     b.ellipsoid(0.034, 0.0085, 0.008, bx, by, faceZ(H, bx, 0.245) + 0.002, shadeHex(L.hair, 0.9), 8, 0, -s * 0.25, rz);
   }
   // Women's lips a little rosier than the skin; men's just a darker shade of it.
-  const lip = L.lips ?? (sexOf(L) === 'f' && !L.eyes ? mixHex(shadeHex(skin, 0.7), '#b0505a', 0.38) : shadeHex(skin, 0.66));
+  const lip = L.lips ? mixHex(L.lips, skin, 0.35) : sexOf(L) === 'f' && !L.eyes ? mixHex(shadeHex(skin, 0.86), '#c0606a', 0.28) : shadeHex(skin, 0.84);
   const smileUp = 0.016 * f.sm - 0.012 * f.fr;
   const mz = faceZ(H, 0, 0.082);
   // The inside of the mouth and the teeth show as the lips part.
   b.ellipsoid(0.03, 0.003 + 0.02 * f.op, 0.004, 0, 0.081 - 0.014 * f.op, mz - 0.001, '#4a2420', 8);
-  b.ellipsoid(0.023, 0.006, 0.003, 0, 0.086 - 0.003 * f.op, mz, '#ece6da', 8);
-  b.ellipsoid(0.03 + 0.006 * f.sm, 0.007, 0.006, 0, 0.088 + 0.002 * f.op + 0.003 * f.sm, mz + 0.001, lip, 10);
-  b.ellipsoid(0.026 + 0.005 * f.sm, 0.008, 0.007, 0, 0.076 - 0.026 * f.op + 0.004 * f.sm, mz, shadeHex(lip, 1.12), 10);
+  b.ellipsoid(0.023, 0.006, 0.003, 0, 0.086 - 0.003 * f.op, mz - 0.0045 + 0.0045 * f.op, '#ece6da', 8);
+  // Lips lie close on the face: a thin upper lip, a fuller lower one, neither standing proud.
+  b.ellipsoid(0.029 + 0.006 * f.sm, 0.0055, 0.0042, 0, 0.0875 + 0.002 * f.op + 0.003 * f.sm, mz - 0.0008, lip, 10);
+  b.ellipsoid(0.025 + 0.005 * f.sm, 0.0068, 0.0048, 0, 0.0765 - 0.026 * f.op + 0.004 * f.sm, mz - 0.0012, shadeHex(lip, 1.1), 10);
   for (const s of [-1, 1]) {
-    const cx = s * (0.038 + 0.006 * f.sm);
-    b.ellipsoid(0.009, 0.006, 0.006, cx, 0.081 + smileUp - 0.008 * f.op, faceZ(H, cx, 0.081) + 0.002, lip, 6, 0, 0, s * (0.85 * f.sm - 0.6 * f.fr));
+    const cx = s * (0.031 + 0.008 * f.sm);
+    b.ellipsoid(0.008, 0.0045, 0.005, cx, 0.082 + smileUp - 0.008 * f.op, faceZ(H, cx, 0.082) + 0.001, lip, 6, 0, 0, s * (0.85 * f.sm - 0.6 * f.fr));
     // Cheeks lift and warm with a smile.
     const kx = s * 0.074;
     const ky = 0.135 + 0.01 * f.sm;
@@ -199,6 +216,25 @@ function faceMesh(L: Look, mat: THREE.Material): THREE.Mesh {
   m.castShadow = false;
   return m;
 }
+
+/** Whether the eyelids are closed `u` seconds into a person's own blink clock. */
+export function blinking(u: number): boolean {
+  const slot = 3.4;
+  const n = Math.floor(u / slot);
+  const h = Math.sin(n * 91.345 + 3.7) * 43758.5453;
+  const r = h - Math.floor(h);
+  // One blink somewhere in each slot; one slot in five blinks twice.
+  const at = u - (n * slot + r * 2.6);
+  return (at >= 0 && at < 0.11) || (r > 0.8 && at >= 0.26 && at < 0.36);
+}
+
+export type Stance = 'none' | 'clasp' | 'fold' | 'hips';
+/** Arm angles per stance, for the left side (the right is mirrored): shoulder and elbow x, y, z; finger grip. */
+const STANCES: Record<Exclude<Stance, 'none'>, { arm: [number, number, number]; fore: [number, number, number]; grip: number }> = {
+  clasp: { arm: [-0.28, 0, 0.2], fore: [-0.95, 0, 0.55], grip: 0.5 },
+  fold: { arm: [-0.42, 0, 0.16], fore: [-1.85, 0, 1.05], grip: 0.3 },
+  hips: { arm: [-0.1, 0, -0.62], fore: [-0.9, 0, 1.35], grip: 0.6 },
+};
 
 /** Mixes a colour toward road dust. */
 function dusty(hex: string, k: number): string {
@@ -315,7 +351,9 @@ function hairLocks(b: GeoBuilder, comb: Comb, hair: string, R: THREE.Vector3, c:
   const p = new THREE.Vector3();
   const flow = new THREE.Vector3();
   const xa = new THREE.Vector3();
-  const m = new THREE.Matrix4();
+  const t = new THREE.Vector3();
+  const d = new THREE.Vector3();
+  const sn = new THREE.Vector3();
   for (let i = 0; i < count; i++) {
     // An even spread over the crown (a golden-angle spiral), denser at the top.
     const u = (i + 0.5) / count;
@@ -337,12 +375,28 @@ function hairLocks(b: GeoBuilder, comb: Comb, hair: string, R: THREE.Vector3, c:
     flow.z += (Math.sin(i * 7.1) * 0.5) * (0.2 + messy);
     flow.addScaledVector(n, -flow.dot(n)).normalize();
     xa.crossVectors(n, flow).normalize();
-    const g = new THREE.SphereGeometry(1, 7, 4);
-    g.scale(0.017 + r * 0.008, comb === 'back' ? 0.005 : 0.007, (comb === 'back' ? 0.05 : 0.036) + r * 0.02 + messy * 0.02);
-    m.makeBasis(xa, n, flow);
-    g.applyMatrix4(m);
-    const shade = 0.82 + r * 0.3 + Math.max(0, n.y) * 0.22;
-    b.add(g, shadeHex(hair, shade), p.x + n.x * 0.003, p.y + n.y * 0.003, p.z + n.z * 0.003);
+    const g = new THREE.SphereGeometry(1, 8, 5);
+    const lw = 0.024 + r * 0.012;
+    const lh = (comb === 'back' ? 0.008 : 0.011) + messy * 0.003;
+    const ll = (comb === 'back' ? 0.058 : 0.044) + r * 0.022 + messy * 0.016;
+    // Bend the lock over the scalp, so it lies along the curve of the head from root to tip
+    // instead of standing off it as a flat flake (which read as spikes in close-up).
+    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let k = 0; k < pos.count; k++) {
+      const lx = pos.getX(k) * lw;
+      const ly = pos.getY(k) * lh;
+      const lz = pos.getZ(k) * ll;
+      t.copy(p).addScaledVector(xa, lx).addScaledVector(flow, lz).sub(c);
+      d.set(t.x / R.x, t.y / R.y, t.z / R.z).normalize();
+      sn.set(d.x / R.x, d.y / R.y, d.z / R.z).normalize();
+      // The tip lifts a touch off the scalp, the way combed hair does.
+      const lift = 0.003 + Math.max(0, lz / ll) * (0.002 + messy * 0.004);
+      pos.setXYZ(k, c.x + R.x * d.x + sn.x * (ly + lift), c.y + R.y * d.y + sn.y * (ly + lift), c.z + R.z * d.z + sn.z * (ly + lift));
+    }
+    g.computeVertexNormals();
+    // Shades close together: strands, not a patchwork.
+    const shade = 0.88 + r * 0.18 + Math.max(0, n.y) * 0.14;
+    b.add(g, shadeHex(hair, shade), 0, 0, 0);
   }
 }
 
@@ -414,10 +468,21 @@ function skinShading(mat: THREE.Material): void {
         vec3 sLit = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
         float sLum = dot(sLit, vec3(0.3, 0.55, 0.15));
         reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.55, 0.2, 0.1) * (0.08 + sEdge * 0.16) * sLum;
+      }
+      {
+        // Storybook light on every part of a person: the side turned from the light is filled
+        // softly (a jaw or a sleeve in shade never goes muddy), and a thin rim of the ambient light
+        // traces the silhouette, so people stand out from the street behind them.
+        float fNdV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+        float fRim = smoothstep(0.55, 1.0, 1.0 - fNdV);
+        float fAmb = dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.55, 0.15));
+        float fDir = dot(reflectedLight.directDiffuse, vec3(0.3, 0.55, 0.15));
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * fAmb * 0.32;
+        reflectedLight.indirectDiffuse += mix(diffuseColor.rgb, vec3(1.0), 0.4) * fRim * (fAmb * 0.7 + fDir * 0.25);
       }`,
     );
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|skin1`;
+  mat.customProgramCacheKey = () => `${prevKey()}|skin2`;
 }
 
 export class Figure {
@@ -458,6 +523,8 @@ export class Figure {
   talk = 0;
   /** -1..1: where the eyes look, left to right. NaN lets them wander a little on their own. */
   gaze = Number.NaN;
+  /** 0..1 brows lifting on a stressed word, set each frame by whoever animates the talking. */
+  emph = 0;
   private exprName: Expression = 'neutral';
 
   /** How street crowds are built: rounded limbs and bodies (Medium and High) or plain boxes (Low). */
@@ -641,7 +708,7 @@ export class Figure {
     const inf = this.face?.morphTargetInfluences;
     if (!inf) return;
     for (let i = 0; i < 5; i++) {
-      const want = i === 4 ? Math.min(1, this.faceWant[i]! + this.talk) : this.faceWant[i]!;
+      const want = i === 4 ? Math.min(1, this.faceWant[i]! + this.talk) : i === 0 ? Math.min(1, this.faceWant[0]! + this.emph * 0.4) : this.faceWant[i]!;
       // Speech moves the mouth fast; the rest of the face settles more slowly.
       inf[i]! += (want - inf[i]!) * (i === 4 ? 0.6 : 0.12);
     }
@@ -662,9 +729,9 @@ export class Figure {
     // Adults' heads sit on a neck that shows above the collar, at close to life size; a child keeps
     // a child's big head, low on the shoulders.
     const headY = child ? 0.67 : fem ? 0.68 : 0.7;
-    const hs = (L.headScale ?? 1) * (child ? 1.08 : 0.95);
+    const hs = (L.headScale ?? 1) * (child ? 1.16 : 1.05);
     /** The neck's radius where it leaves the shoulders. */
-    const neckR = (fem ? 0.053 : masc ? 0.064 : 0.056) * hs;
+    const neckR = (fem ? 0.058 : masc ? 0.07 : 0.06) * hs;
     if (fem && !L.eyes && !low) ex.add('lashes');
     /** Adds a part to a joint. `at` is where that joint sits in the space the part was drawn in. */
     const add = (parent: THREE.Object3D, b: GeoBuilder, m: THREE.Material = mat, at?: THREE.Vector3): void => {
@@ -1079,14 +1146,8 @@ export class Figure {
         lg.ring(0.068, 0.07, 0.14, 0, -0.68, 0, mixHex(shadeHex(L.legs, 0.6), '#3a2e22', 0.5), 12);
         add(leg, lg);
       }
-      // A dark, oily puddle of shadow at the feet, so they read as infected from far away.
-      const ooze = new GeoBuilder();
-      ooze.cylinder(0.42 * bw, 0.012, 0, 0.006, 0, '#1e2a16', 9);
-      ooze.cylinder(0.22, 0.014, 0.28 * bw, 0.008, 0.12, '#1e2a16', 7);
-      ooze.cylinder(0.16, 0.014, -0.24 * bw, 0.008, -0.2, '#1e2a16', 7);
-      const m = new THREE.Mesh(ooze.build(), mat);
-      this.root.add(m);
-      this.meshes.push(m);
+      // (There was a dark puddle of 'ooze' at the feet here. Lit, it glowed at a grazing angle like a
+      // halo round the legs, and on a zombie knocked flat it stood up off the road like a green stick.)
     }
 
     // Arms: pivot at the shoulder, hanging down. A rounded shoulder, a tapered upper arm and forearm.
@@ -1157,6 +1218,15 @@ export class Figure {
         fb.ellipsoid(0.016, 0.045, 0.005, s * (rf - 0.016), -0.19, 0.0, mixHex(L.skin, '#5a4a5e', 0.35), 8);
         if (low) for (const f of [-0.025, 0, 0.025]) fb.box(0.016, 0.05, 0.016, f, -0.39, 0.05, '#b8b0a0');
       }
+      // A rounded shoulder that fills the gap between the sleeve and the chest, so the arm grows
+      // out of the body instead of hanging beside it like a pipe.
+      if (!sari || sleeve) {
+        const cap = L.topStyle === 'vest' ? L.skin : sleeve ?? L.top;
+        const cs = b.surface;
+        b.surface = cap === L.skin ? (L.eyes ? Surf.Rock : Surf.None) : Surf.Fabric;
+        b.ellipsoid(ra * 1.18, ra * 1.12, ra * 1.16, -s * 0.024, -0.02, 0, cap, L.eyes ? 8 : 12);
+        b.surface = cs;
+      }
       add(arm, b);
       add(fa, fb);
       arm.add(fa);
@@ -1171,7 +1241,7 @@ export class Figure {
       // wider at its base, set back under the skull, with the throat in front.
       const nb = new GeoBuilder();
       nb.surface = L.eyes ? Surf.Rock : Surf.None;
-      const len = (child ? 0.2 : 0.25) * hs;
+      const len = (child ? 0.19 : 0.22) * hs;
       nb.limb(neckR, neckR * 1.25, len, 0, headY - len / 2 + 0.06 * hs, -0.016 * hs, shadeHex(L.skin, 0.93), 0.92, 12);
       if (masc && !low) nb.ellipsoid(0.014, 0.02, 0.012, 0, headY - 0.04, neckR * 0.92 - 0.026, shadeHex(L.skin, 0.96), 8);
       add(this.torso, nb);
@@ -1207,12 +1277,15 @@ export class Figure {
         for (const s of [-1, 1]) {
           const bx = s * 0.052;
           b.ellipsoid(0.042, 0.013 + 0.004 * ridge, 0.016, bx, 0.238, fz(bx, 0.238) - 0.012 + 0.004 * ridge, skin, 10, 0, 0, -s * 0.12);
-          // The wings of the nose either side of the tip.
-          b.ellipsoid(0.009, 0.009, 0.008, s * 0.015, 0.121, fz(s * 0.015, 0.121) - 0.003, shadeHex(skin, 0.96), 8);
+          // The wings of the nose, tucked back into the cheeks either side of the tip, so the nose
+          // reads as one shape and not a cluster of balls.
+          b.ellipsoid(0.0068, 0.0065, 0.006, s * 0.0125, 0.124, fz(s * 0.0125, 0.124) - 0.0055, skin, 8);
         }
-        // The nose: a narrow bridge from between the eyes, widening to a rounded tip.
-        b.ellipsoid(0.015, 0.036, 0.012, 0, 0.16, fz(0, 0.16) - 0.005, shadeHex(skin, 1.01), 10, 0.2);
-        b.ellipsoid(0.015, 0.014, 0.015, 0, 0.128, fz(0, 0.128) + 0.002, shadeHex(skin, 0.99), 10);
+        // The nose: a slim bridge from between the eyes running down into a small, neat tip.
+        const nw = masc ? 1 : 0.88;
+        // The tip is wider than it is tall and shares the bridge's shade, so the two read as one nose.
+        b.ellipsoid(0.0135 * nw, 0.025, 0.0095, 0, 0.146, fz(0, 0.146) - 0.0045, shadeHex(skin, 1.0), 10, 0.3);
+        b.ellipsoid(0.0175 * nw, 0.0125, 0.0125, 0, 0.128, fz(0, 0.128) - 0.002, shadeHex(skin, 0.995), 10);
         // The groove from nose to lip.
         b.ellipsoid(0.006, 0.01, 0.004, 0, 0.1, fz(0, 0.1) + 0.0005, shadeHex(skin, 0.92), 6);
       }
@@ -1221,15 +1294,16 @@ export class Figure {
           const eyeX = s * EYE_X;
           const ez = fz(eyeX, EYE_Y);
           // A warm off-white, not a stark white, set into the curve of the face.
-          b.ellipsoid(0.03, 0.02, 0.008, eyeX, EYE_Y, ez - 0.001, '#ece2d6', 10);
+          b.ellipsoid(0.033, 0.0225, 0.008, eyeX, EYE_Y, ez - 0.001, '#ece2d6', 10);
           if (low) {
             b.ellipsoid(0.015, 0.016, 0.006, eyeX, EYE_Y, ez + 0.005, '#2a1a10', 6);
             b.ellipsoid(0.033, 0.008, 0.008, eyeX, 0.245, fz(eyeX, 0.245), shadeHex(L.hair, 0.9), 6);
           } else {
             // The upper lid line and a soft shadow under the brow.
-            b.ellipsoid(0.03, 0.005, 0.008, eyeX, EYE_Y + 0.016, ez + 0.002, fem ? '#1a120e' : shadeHex(skin, 0.6), 8);
+            b.ellipsoid(0.033, 0.0055, 0.008, eyeX, EYE_Y + 0.0175, ez + 0.002, fem ? '#1a120e' : shadeHex(skin, 0.6), 8);
             b.ellipsoid(0.032, 0.012, 0.006, eyeX, 0.232, fz(eyeX, 0.232) - 0.002, shadeHex(skin, 0.9), 8);
-            b.ellipsoid(0.006, 0.004, 0.004, s * 0.012, 0.112, fz(s * 0.012, 0.112) + 0.002, shadeHex(skin, 0.55), 6);
+            // Nostrils: small soft shadows under the tip, not dark dots.
+            b.ellipsoid(0.0045, 0.0025, 0.003, s * 0.0095, 0.1175, fz(s * 0.0095, 0.1175) + 0.0012, shadeHex(skin, 0.7), 6);
           }
           if (ex.has('lashes')) b.ellipsoid(0.031, 0.004, 0.006, eyeX + s * 0.004, EYE_Y + 0.019, ez + 0.004, '#140e0c', 8, 0, 0, s * -0.15);
         }
@@ -1250,14 +1324,19 @@ export class Figure {
         b.box(0.06, 0.01, 0.006, -0.06, 0.285, fz(-0.06, 0.285) + 0.001, '#3a4a5a');
         b.ellipsoid(0.045, 0.035, 0.02, -0.06, 0.29, -0.12, shadeHex(skin, 0.55), 8);
       }
-      if (ex.has('moustache')) b.ellipsoid(0.05, 0.011, 0.01, 0, 0.104, fz(0, 0.104) + 0.003, L.hair, 8);
+      const tache = (): void => {
+        // A moustache in two halves, thick under the nose and thinning down toward the mouth corners.
+        const mc = mixHex(L.hair, skin, 0.12);
+        for (const s of [-1, 1]) b.ellipsoid(0.026, 0.0085, 0.0085, s * 0.021, 0.102, fz(s * 0.021, 0.102) + 0.002, mc, 10, 0, s * 0.2, -s * 0.22);
+      };
+      if (ex.has('moustache')) tache();
       // Stubble grows in on the road.
       if (ex.has('stubble') || (wear > 0.45 && L.extras?.includes('moustache'))) {
         b.ellipsoid(H.rx * 0.8, 0.055, 0.09, 0, 0.06, fz(0, 0.06) - 0.086, mixHex(skin, '#2a2420', 0.28), 12);
       }
       if (ex.has('beard')) {
         b.ellipsoid(H.rx * 0.84, 0.06, 0.095, 0, 0.045, fz(0, 0.045) - 0.086, L.hair, 12);
-        b.ellipsoid(0.05, 0.011, 0.01, 0, 0.104, fz(0, 0.104) + 0.003, L.hair, 8);
+        tache();
       }
       if (ex.has('bindi')) b.ellipsoid(0.008, 0.008, 0.004, 0, 0.262, fz(0, 0.262) + 0.001, '#c8281f', 6);
       if (ex.has('glasses')) {
@@ -1275,7 +1354,7 @@ export class Figure {
       }
       const hair = L.hair;
       // A crown of hair over the skull: it rides low at the back and leaves the face clear.
-      const crown = (lift = 0, theta = 1.75, tilt = 0.55): void => b.shell(srx + 0.014, sry + 0.012 + lift, srz + 0.014, theta, tilt, sx, sy + 0.006, sz - 0.004, hair, 16);
+      const crown = (lift = 0, theta = 1.75, tilt = 0.55): void => b.shell(srx + 0.02, sry + 0.022 + lift, srz + 0.02, theta, tilt, sx, sy + 0.006, sz - 0.004, hair, 16);
       if (ex.has('fringe')) {
         // A child's fringe, cut straight across the forehead.
         for (const x of [-0.07, -0.025, 0.025, 0.07]) b.ellipsoid(0.034, 0.026, 0.02, x, 0.29, fz(x, 0.29) - 0.004, x === -0.025 ? shadeHex(hair, 1.12) : hair, 8);
@@ -1294,7 +1373,7 @@ export class Figure {
           break;
         case 'messy':
           crown(0.01);
-          for (const [x, z, r] of [[0.06, 0.06, 0.4], [-0.05, 0.05, -0.3], [0.0, -0.06, 0.1], [0.08, -0.02, 0.6]] as const) b.ellipsoid(0.045, 0.03, 0.04, x, 0.33, z, hair, 8, 0.3, 0, r);
+          for (const [x, z, r] of [[0.06, 0.06, 0.4], [-0.05, 0.05, -0.3], [0.0, -0.06, 0.1], [0.08, -0.02, 0.6]] as const) b.ellipsoid(0.044, 0.022, 0.04, x, 0.325, z, shadeHex(hair, 0.96), 10, 0.25, 0, r * 0.6);
           break;
         case 'bun':
           crown(0, 1.85, 0.5);
@@ -1387,7 +1466,7 @@ export class Figure {
       if (comb && !low) {
         // Hats cover the crown: only the hair below the band shows.
         const under = { cap: 0.95, police: 1.0, topi: 0.8, beret: 0.85, headcloth: 1.05 }[L.hairStyle as string] ?? 0;
-        hairLocks(b, comb, hair, new THREE.Vector3(srx + 0.012, sry + 0.01, srz + 0.012), new THREE.Vector3(sx, sy + 0.006, sz - 0.004), L.hairStyle === 'messy' ? 0.8 : wear * 0.4, under, L.eyes ? 20 : 44);
+        hairLocks(b, comb, hair, new THREE.Vector3(srx + 0.018, sry + 0.02, srz + 0.018), new THREE.Vector3(sx, sy + 0.006, sz - 0.004), L.hairStyle === 'messy' ? 0.8 : wear * 0.4, under, L.eyes ? 20 : 44);
       }
       add(this.head, b);
       if (!L.eyes) {
@@ -1415,6 +1494,18 @@ export class Figure {
       }
       this.torso.add(this.head);
     }
+
+    // Storybook build: a fuller body and rounder limbs, so a person reads as one solid, friendly shape
+    // at game distance instead of a stick figure. Each part swells about its own joint's axis (the
+    // skin bakes mesh scale in), and the shoulders move out with the wider chest so sleeves never sink.
+    const limbS = child ? 1.12 : fem ? 1.14 : 1.18;
+    const limbs = [this.legL, this.legR, this.shinL, this.shinR, this.armL, this.armR, this.foreL, this.foreR, this.fingersL, this.fingersR];
+    for (const j of limbs) for (const c of j.children) if ((c as THREE.Mesh).isMesh) c.scale.set(limbS, 1, limbS);
+    for (const j of [this.footL, this.footR]) for (const c of j.children) if ((c as THREE.Mesh).isMesh) c.scale.set(1.12, 1.1, 1.06);
+    const chest = child ? 1.06 : 1.09;
+    for (const c of this.torso.children) if ((c as THREE.Mesh).isMesh) c.scale.set(chest, 1, chest * 1.04);
+    for (const a of [this.armL, this.armR]) a.position.x *= 1 + (chest - 1) * 0.9;
+    for (const l of [this.legL, this.legR]) l.position.x *= 1.06;
 
     this.hips.add(this.torso);
     this.root.add(this.hips);
@@ -1470,8 +1561,8 @@ export class Figure {
     const bend = (arm: THREE.Group): number => -(0.14 + p.stride * 0.22 + Math.max(0, -arm.rotation.x) * 0.45) * (1 - reach * 0.8);
     this.foreL.rotation.x = bend(this.armL);
     this.foreR.rotation.x = bend(this.armR);
-    // Blink every few seconds.
-    if (this.lids) this.lids.visible = (p.time + this.blinkAt) % 3.7 < 0.12;
+    // Blink every two to six seconds, at no fixed beat, now and then twice in a row.
+    if (this.lids) this.lids.visible = blinking(p.time + this.blinkAt * 3.1);
     this.stepFace(p.time);
   }
 
@@ -1517,6 +1608,26 @@ export class Figure {
     this.head.rotation.x += beatNod - 0.03 * k;
     this.head.rotation.z += (r(4) - 0.5) * 0.12 * env * k;
     this.torso.rotation.y += (right && !left ? -1 : left && !right ? 1 : 0) * 0.06 * env * k;
+  }
+
+  /**
+   * How a person holds their arms while they listen, layered on top of pose(): hands clasped in
+   * front (waiting, worried), arms folded (settled, sceptical) or hands on the hips (impatient,
+   * in charge). `k` 0..1 eases between the plain hang and the stance.
+   */
+  stance(kind: Stance, k: number): void {
+    if (k <= 0 || kind === 'none') return;
+    const S = STANCES[kind];
+    const mix = (g: THREE.Group, x: number, y: number, z: number): void => {
+      g.rotation.x += (x - g.rotation.x) * k;
+      g.rotation.y += (y - g.rotation.y) * k;
+      g.rotation.z += (z - g.rotation.z) * k;
+    };
+    mix(this.armL, S.arm[0], -S.arm[1], S.arm[2]);
+    mix(this.armR, S.arm[0], S.arm[1], -S.arm[2]);
+    mix(this.foreL, S.fore[0], -S.fore[1], S.fore[2]);
+    mix(this.foreR, S.fore[0], S.fore[1], -S.fore[2]);
+    this.setGrip('both', S.grip * k);
   }
 
   /** A listener's small nods and head tilt while someone else talks. */

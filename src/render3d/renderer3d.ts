@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { addGrime } from './grime';
+import { addSeeThrough, seeThrough } from './seeThrough';
 import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
@@ -30,9 +31,12 @@ import { Beacon } from './beacon';
 import { LightMotes, MOTES_HIGH, MOTES_MEDIUM } from './motes';
 import { Ambient } from './ambient';
 import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } from './wheels';
-import { crowdClock, crowdDepthMaterial, crowdMaterial, crowdMesh, crowdRide } from './crowd';
+import { crowdClock, crowdDepthMaterial, crowdHitMaterials, crowdMaterial, crowdMesh, crowdRide } from './crowd';
 import { Figure, LOOKS, seatFamily } from './rig';
 import { SetPieces } from './setpieces';
+import { RIVER_Y, SIGHT_BLOCKS, sightHook } from './sights';
+import { ROAD_SIGN, type RoadSignId } from './signs';
+import type { Sight } from '../data/beats';
 import { buildShowroom, cutLineOfSight, TABLE_H } from './showroom';
 import type { SetPiece } from '../data/beats';
 
@@ -85,6 +89,8 @@ interface PotholeMesh {
   /** A cow's head and tail, which move. */
   head: THREE.Mesh;
   tail: THREE.Mesh;
+  /** A knocked-down zombie's own crowd materials (made the first time one in this slot goes down). */
+  hit?: ReturnType<typeof crowdHitMaterials>;
 }
 
 /** 2.5D isometric view: a low-poly 3D street under an angled camera. */
@@ -331,6 +337,8 @@ export class Renderer3D implements GameRenderer {
     };
     addGrime(blockMat, 0.9);
     addSurfaces(blockMat);
+    addSeeThrough(blockMat, true);
+    addSeeThrough(this.glowMat);
     addSurfaces(this.propMat, -1, 0.7);
     addSurfaces(this.paintMat, -1, 0.35);
     this.atlas = createSignAtlas();
@@ -338,6 +346,7 @@ export class Renderer3D implements GameRenderer {
     this.motes = new LightMotes(this.scene);
     this.beacon = new Beacon(this.scene);
     this.signMat = new THREE.MeshLambertMaterial({ map: this.atlas.texture, side: THREE.DoubleSide });
+    addSeeThrough(this.signMat);
     this.poolMat = new THREE.MeshBasicMaterial({
       map: poolTexture(), vertexColors: true, transparent: true, opacity: 0.5,
       blending: THREE.AdditiveBlending, depthWrite: false,
@@ -787,8 +796,40 @@ export class Renderer3D implements GameRenderer {
   }
 
   /** Rebuilds the street, lighting and weather for a map. Takes a moment, so call it between runs. */
+  /** Real places on this drive: the blocks they take, from block k0 on (see sights.ts). */
+  private sights: Array<{ k0: number; geos: BlockGeometry[]; kind: Sight }> = [];
+
+  private dropSights(): void {
+    for (const sg of this.sights) {
+      for (const g of sg.geos) for (const x of [g.main, g.glow, g.pools, g.signs, g.water, g.crowd]) x.dispose();
+    }
+    this.sights = [];
+    for (const c of this.chunks) c.k = -999;
+  }
+
+  /** Builds the real places of a Story drive into the road, each starting `from` metres along it. */
+  setSights(list: Array<{ kind: Sight; from: number; sign?: RoadSignId }>): void {
+    this.dropSights();
+    const style = this.map.style;
+    const cells = this.atlas.cells[style.signs];
+    for (const s of list) {
+      const n = SIGHT_BLOCKS[s.kind];
+      const k0 = Math.ceil(s.from / CHUNK_M);
+      const cell = s.sign ? this.atlas.cells.road[ROAD_SIGN[s.sign]] : undefined;
+      const geos: BlockGeometry[] = [];
+      for (let part = 0; part < n; part++) geos.push(buildBlock(style, 5000 + k0 * 13 + part * 7, this.world.roadWidth, cells, sightHook(s.kind, part, n, cell)));
+      this.sights.push({ k0, geos, kind: s.kind });
+    }
+  }
+
+  private sightBlock(k: number): BlockGeometry | undefined {
+    for (const sg of this.sights) if (k >= sg.k0 && k < sg.k0 + sg.geos.length) return sg.geos[k - sg.k0];
+    return undefined;
+  }
+
   setMap(map: MapDef): void {
     this.beacon.set(false, false);
+    this.dropSights();
     this.warmNext = true;
     this.map = map;
     this.roadW = this.world.roadWidth;
@@ -1335,7 +1376,7 @@ export class Renderer3D implements GameRenderer {
       const c = this.chunks[((k % CHUNK_POOL) + CHUNK_POOL) % CHUNK_POOL]!;
       if (c.k === k) continue;
       c.k = k;
-      const g = this.blockGeos[blockVariant(k)]!;
+      const g = this.sightBlock(k) ?? this.blockGeos[blockVariant(k)]!;
       c.block.geometry = g.main;
       c.glow.geometry = g.glow;
       c.pools.geometry = g.pools;
@@ -1370,8 +1411,11 @@ export class Renderer3D implements GameRenderer {
         m.prop.geometry = this.obstacleGeos[o.kind]?.[o.variant] ?? m.prop.geometry;
         // People and zombies are crowds: the shader moves their limbs, and their shadows with them.
         const animated = ANIMATED_KINDS.has(o.kind);
-        m.prop.material = animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.propMat;
-        m.prop.customDepthMaterial = animated ? crowdDepthMaterial() : undefined;
+        // A zombie knocked down gets materials of its own for the slot, so its limbs can go limp.
+        const knocked = animated && o.down > 0;
+        if (knocked) m.hit ??= crowdHitMaterials();
+        m.prop.material = knocked ? m.hit!.mat : animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.propMat;
+        m.prop.customDepthMaterial = knocked ? m.hit!.depth : animated ? crowdDepthMaterial() : undefined;
       }
       m.group.position.set(o.x - this.roadW / 2, 0, -o.y);
       // Cows stand at an angle; bikes wobble a little.
@@ -1409,13 +1453,19 @@ export class Renderer3D implements GameRenderer {
           const air = Math.min(t, ZOMBIE_AIR);
           const landed = t >= ZOMBIE_AIR;
           const k = Math.min(1, t / 0.35);
-          rx = landed ? -1.5 : -air * 5.5;
+          const u = air / ZOMBIE_AIR;
+          // Tips over backwards through the air, over-rotating a little mid-flight, and comes down
+          // flat on its back: no snap at the landing. The limbs go limp in the shader (uCrowdHit).
+          rx = -1.5 * u - Math.sin(Math.PI * u) * 0.8;
           rz = o.fall * k * 0.6 + (landed ? 0 : Math.sin(air * 9) * 0.25);
           ry = o.fall * k * 0.5;
           const slide = 1 - Math.exp(-t * 3.2);
           m.group.position.x += o.fall * slide * 1.5;
-          m.group.position.y = landed ? 0 : 3.4 * air - 7.4 * air * air;
+          // Lying on its back the body is about a hand thick; it bounces once as it lands.
+          const after = Math.max(0, t - ZOMBIE_AIR);
+          m.group.position.y = landed ? 0.12 + 0.16 * Math.exp(-after * 7) * Math.abs(Math.sin(after * 11)) : 3.4 * air - 7.4 * air * air + 0.12 * u;
           m.group.position.z -= slide * 3.2;
+          m.hit?.hit.value.set(t, o.fall || 1, ZOMBIE_AIR, 1);
         } else {
           // Staggering shuffle: the legs and lolling heads are in the crowd shader; the group drifts
           // and turns a little as it lurches about.
@@ -1548,6 +1598,7 @@ export class Renderer3D implements GameRenderer {
   private placeCamera(cam: number, px: number, mode: ViewMode, dt = 1 / 60): void {
     const c = this.camera;
     const ph = this.photo;
+    seeThrough.on.value = 0;
     if (ph && mode === 'game') {
       c.fov = 40;
       c.updateProjectionMatrix();
@@ -1583,15 +1634,24 @@ export class Renderer3D implements GameRenderer {
     const menu = mode === 'menu';
     c.fov = menu ? 34 : 38 + this.speedFx * 9;
     c.updateProjectionMatrix();
-    // Angled view from above, behind and a little to the right: the 2.5D look.
-    const yaw = menu ? 0.38 + Math.sin(this.time * 0.15) * 0.12 : 0.3;
-    const elev = menu ? 0.82 : 0.92;
+    // Angled view from above, behind and a little to the right: the 2.5D look. Each kind of road
+    // has its own angle (see camFor), eased in over a second or two.
+    const want = this.camFor(cam);
+    const ek = Math.min(1, dt * 1.1);
+    const cp = this.camProf;
+    cp.yaw += (want.yaw - cp.yaw) * ek;
+    cp.elev += (want.elev - cp.elev) * ek;
+    cp.ahead += (want.ahead - cp.ahead) * ek;
+    cp.dist += (want.dist - cp.dist) * ek;
+    const yaw = menu ? 0.38 + Math.sin(this.time * 0.15) * 0.12 : cp.yaw;
+    const elev = menu ? 0.82 : cp.elev;
     // Pull back far enough that the road plus its footpaths fill the width on narrow phones.
     const halfH = Math.tan((c.fov * Math.PI) / 360);
     const needW = (menu ? 17 : 13.5) + (this.roadW - 9);
     let dist = needW / 2 / (halfH * c.aspect);
     const wide = c.aspect > 1;
     dist = Math.max(menu ? 22 : wide ? 24 : 19, Math.min(menu ? 40 : 44, dist));
+    if (!menu) dist *= cp.dist;
     // The camera follows lane changes a beat behind, and leans into them a touch.
     const wantX = menu ? 0 : px * 0.3;
     const ck = Math.min(1, dt * 7);
@@ -1601,7 +1661,7 @@ export class Renderer3D implements GameRenderer {
     const rollWant = menu ? 0 : Math.max(-0.03, Math.min(0.03, ((this.camX - prevX) / Math.max(dt, 1e-3)) * -0.004));
     this.camRoll += (rollWant - this.camRoll) * ck;
     const lookX = this.camX;
-    const lookZ = -cam - (menu ? 16 : wide ? 4 : 7);
+    const lookZ = -cam - (menu ? 16 : (wide ? 4 : 7) + cp.ahead);
     c.position.set(lookX + Math.sin(yaw) * Math.cos(elev) * dist, Math.sin(elev) * dist, lookZ + Math.cos(yaw) * Math.cos(elev) * dist);
     if (this.shake > 0) {
       c.position.x += (Math.random() - 0.5) * this.shake * 0.03;
@@ -1609,6 +1669,11 @@ export class Renderer3D implements GameRenderer {
     }
     c.lookAt(lookX, 0, lookZ);
     c.rotateZ(this.camRoll);
+    if (!menu) {
+      // Keep the road round the ride clear of anything overhead (see seeThrough.ts).
+      seeThrough.on.value = 1;
+      seeThrough.box.value.set(0, this.roadW / 2, -cam + 5, -cam - 24);
+    }
     const fog = this.scene.fog as THREE.Fog;
     const f = this.map.fog;
     // Set-piece fog pulls in close around the SUV.
@@ -1618,6 +1683,45 @@ export class Renderer3D implements GameRenderer {
     this.clipToFog(c, fog);
     // Lightning: the whole scene goes white for a moment.
     this.hemi.intensity = this.map.light.hemi * (1 + this.flashK * 2.5);
+  }
+
+  /** The driving camera's angle now, eased toward camFor's. */
+  private readonly camProf = { yaw: 0.3, elev: 0.92, ahead: 0, dist: 1 };
+
+  /**
+   * The camera for the road under the ride. City streets: the classic high angle. Highway: a
+   * little lower, to show the open country. Ghat: lower still and from the cliff side, looking
+   * across the road and down the drop to the valley. Coast: from the land side, out over the
+   * sea. On a bridge: low and wide, the water and the bridges beside it in view. With a horde
+   * ahead: higher and further back, to see the way through.
+   */
+  private camFor(cam: number): { yaw: number; elev: number; ahead: number; dist: number } {
+    const k = Math.floor(cam / CHUNK_M);
+    const onBridge = this.sights.some((sg) => (sg.kind === 'vashi' || sg.kind === 'savitri' || sg.kind === 'kali') && k >= sg.k0 - 2 && k < sg.k0 + sg.geos.length);
+    // The river lies well below the deck, so the ground plane drops while a bridge is in view.
+    const river = this.sights.some((sg) => (sg.kind === 'vashi' || sg.kind === 'savitri' || sg.kind === 'kali') && k >= sg.k0 - 6 && k < sg.k0 + sg.geos.length + 2);
+    if (this.map.style.terrain !== 'ghat') this.ground.position.y = river ? RIVER_Y - 0.05 : -0.03;
+    const t = this.map.style.terrain;
+    const p = onBridge
+      ? { yaw: 0.5, elev: 0.66, ahead: 2, dist: 1.04 }
+      : t === 'ghat'
+        ? { yaw: -0.4, elev: 0.7, ahead: 1, dist: 1.04 }
+        : t === 'coast'
+          ? { yaw: 0.42, elev: 0.78, ahead: 2, dist: 1.02 }
+          : t === 'highway'
+            ? { yaw: 0.26, elev: 0.82, ahead: 2, dist: 1.03 }
+            : { yaw: 0.3, elev: 0.92, ahead: 0, dist: 1 };
+    let horde = 0;
+    for (const o of this.world.obstacles) {
+      if (!o.active || o.kind !== ObstacleKind.Horde) continue;
+      const ahead = o.y - cam;
+      if (ahead > 0 && ahead < 70) horde = 1;
+    }
+    if (horde) {
+      p.elev = Math.min(1.0, p.elev + 0.1);
+      p.dist *= 1.08;
+    }
+    return p;
   }
 
   /**

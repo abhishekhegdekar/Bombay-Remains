@@ -4,7 +4,7 @@ import { GLYPHS, Gamepad, padThrottle, type PadButton, type PadFamily } from './
 import { ACHIEVEMENTS, unlock, type Feat } from './systems/achievements';
 import { startLoop } from './core/loop';
 import { STORY_ROAD, legRoad } from './data/story';
-import { driveBeats, hoursUsed, type Beat } from './data/beats';
+import { driveBeats, hoursUsed, routeSights, type Beat, type RouteSight } from './data/beats';
 import {
   CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, scaleLevel, isCampId, kmDone, legMetres, routeKm, CHECKPOINT_MIN,
   type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene, type SceneBg,
@@ -462,12 +462,20 @@ function boot(): void {
     tickTo(ui.walletPoints, save.points);
     ui.mapsCoins.textContent = fmt(save.coins);
     el('menuEyebrow').textContent = `${map.name} · ${map.conditions}`;
-    ui.best.textContent = save.bestScore > 0 ? `Best score ${fmt(save.bestScore)}` : 'Watch the road. It bites.';
-    el('menuStorySub').textContent = storySub();
+    ui.best.textContent = save.bestScore > 0 ? `Best score ${fmt(save.bestScore)} · Level ${lv.level}` : 'Watch the road. It bites.';
+    // The story's card: where the story stands, and the way in.
+    const started = save.campaign.started;
+    el('menuStoryInfo').textContent = started ? storySub().replace(/^Continue · /, '') : 'Raj, Tanvi and Lara. 300 km to safety.';
+    el('menuStoryName').textContent = started ? 'Chapters' : 'New Game';
+    el('menuStorySub').textContent = started ? 'Play any chapter again, or start a new story' : storySub();
     const cont = continueSub();
-    el('btnContinue').hidden = cont === null;
+    const btnCont = el('btnContinue');
+    btnCont.hidden = cont === null;
     el('menuContinueSub').textContent = cont ?? '';
-    ui.btnStory.classList.toggle('is-continue', cont === null && !save.campaign.started);
+    // Continue sits in the card of the mode it carries on: the story, or the last Free Run.
+    const before = cont?.startsWith('Free') ? el('btnStart') : ui.btnStory;
+    if (btnCont.nextElementSibling !== before) before.before(btnCont);
+    ui.btnStory.classList.toggle('is-continue', cont === null && !started);
   };
   renderSettings();
   renderWallet();
@@ -529,13 +537,13 @@ function boot(): void {
   });
   // Every menu button answers with a sound: a tick when the mouse finds it, a thump when chosen.
   document.addEventListener('pointerover', (e) => {
-    const b = (e.target as HTMLElement).closest?.('.menu-item, .set-tabs button');
+    const b = (e.target as HTMLElement).closest?.('.menu-item, .menu-mini, .set-tabs button');
     if (b && b !== lastHover && e.pointerType === 'mouse') sfx.uiMove();
     lastHover = b;
   });
   let lastHover: Element | null = null;
   document.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest?.('.menu-item, .set-tabs button')) sfx.uiSelect();
+    if ((e.target as HTMLElement).closest?.('.menu-item, .menu-mini, .set-tabs button')) sfx.uiSelect();
   });
 
   const showBeat = (beat: number): void => {
@@ -1118,7 +1126,7 @@ function boot(): void {
       if (l.enter) shot = 'wide';
       else if (l.act && (shot === 'close' || shot === 'ots')) shot = 'two';
       lastShot = shot;
-      stage.speak(l.who, mood, shot, l.act);
+      stage.speak(l.who, mood, shot, l.act, l.text);
     }
   };
   /** The last drive before this stop, for the light of a staged scene. */
@@ -1399,6 +1407,14 @@ function boot(): void {
   /** Halfway checkpoint on long drives: metres already behind us after a retry, and the save point. */
   let driveOffset = 0;
   let checkpoint: { at: number; fuel: number; passed: boolean } | null = null;
+  /** The real places on this drive (bridges, gantries, arches), built into the road ahead. */
+  let driveSights: RouteSight[] = [];
+  const placeSights = (full: number, offset: number): void => {
+    // Each place stands a little ahead of where its lines are said; any already passed, or too
+    // close to appear without popping in, is left out.
+    const list = driveSights.map((r) => ({ kind: r.kind, sign: r.sign, from: r.at * full - offset + 60 })).filter((x) => x.from > 140);
+    renderer.setSights?.(list);
+  };
   const startDrive = (picked: DriveNode): void => {
     // After the short-cut fork, the next drive is busier and shorter, or quieter and longer.
     const n = forkDrive(picked, save.campaign.road);
@@ -1440,9 +1456,12 @@ function boot(): void {
         radio: chapterAt(c, save.campaign.node)[0] < 5, seed: save.campaign.node * 3 + save.campaign.crew.length,
       });
       beats = [...allBeats];
+      driveSights = routeSights(c, n.place);
     } else {
       allBeats = [];
+      driveSights = [];
     }
+    placeSights(goal, 0);
   };
   const startFoot = (n: FootNode): void => {
     if (!foot3d) {
@@ -2472,6 +2491,7 @@ function boot(): void {
       start();
       hideComms();
       beats = allBeats.filter((b) => b.at * full > checkpoint!.at);
+      placeSights(full, checkpoint.at);
       flash('Back at the checkpoint', 1800);
       return;
     }
@@ -2491,6 +2511,7 @@ function boot(): void {
       if (drive) {
         hideComms();
         beats = [...allBeats];
+        placeSights(driveMetres(node() as DriveNode), 0);
       }
     }
   };

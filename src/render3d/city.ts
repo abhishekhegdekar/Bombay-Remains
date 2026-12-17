@@ -12,7 +12,7 @@ import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
 import { canopyTree, palm, shrub, verge } from './flora';
 import { floorLedge, framedWindow, roofParapet } from './facade';
-import { fieldDetail, ghatCliff, shoulderLitter, valleyScrub } from './terrain';
+import { fieldDetail, ghatCliff, ghatValley, shoulderLitter } from './terrain';
 
 /** Length of one street block along the road, metres. Lane dashes repeat every 6 m, so this is a multiple of 6. */
 export const CHUNK_M = 24;
@@ -75,8 +75,31 @@ const takeWater = (): THREE.BufferGeometry => {
 
 type Cell = [number, number, number, number];
 
+/** What a route sight (a real place on a drive: a bridge, a gantry, an arch) builds into its block. */
+export interface SightKit {
+  b: GeoBuilder;
+  glow: GeoBuilder;
+  /** Faces textured from the sign atlas. */
+  signs: GeoBuilder;
+  /** Light pools on the ground: x, z, radius, warm (1) or orange (0). */
+  pools: number[];
+  rng: Rng;
+  half: number;
+  terrain: CityStyle['terrain'];
+  night: boolean;
+  /** Moving water from x0 to x1 across the block, at height y. */
+  water(x0: number, x1: number, y: number, colour: string): void;
+}
+export interface SightHook {
+  /** True: the sight is the whole block (a bridge); false: it stands in an ordinary block. */
+  bare: boolean;
+  /** Leaves this roadside empty (kerb and shoulder only) for the sight to fill. */
+  clear?: -1 | 1;
+  build(k: SightKit): void;
+}
+
 /** Builds the static parts of one street block (both roadsides). Road is separate. */
-export function buildBlock(style: CityStyle, seed: number, roadW: number, signCells: Cell[] = []): BlockGeometry {
+export function buildBlock(style: CityStyle, seed: number, roadW: number, signCells: Cell[] = [], hook?: SightHook): BlockGeometry {
   /** Big things on the kerb (parked taxis, scooter rows) claim their ground, so wrecks land elsewhere. */
   const placer = new Placer();
   waterParts = [];
@@ -94,7 +117,15 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   };
   const pools: number[] = [];
   const rng = new Rng(seed);
-  if (style.terrain !== 'city') return buildOpenRoad(style, seed, roadW);
+  const kit = (): SightKit => ({
+    b, glow, signs, pools, rng, half: roadW / 2, terrain: style.terrain, night: style.litRate > 0.3 || style.litRate === 0.12,
+    water: (x0, x1, y, colour) => waterParts.push(waterStrip(x0, x1, 0, -CHUNK_M, y, colour, false)),
+  });
+  if (hook?.bare) {
+    hook.build(kit());
+    return assembleBlock(b, glow, signs, pools, crowd);
+  }
+  if (style.terrain !== 'city') return buildOpenRoad(style, seed, roadW, hook ? { hook, kit: kit(), b, glow, signs, pools } : undefined);
   const pick = <T>(arr: T[]): T => arr[rng.int(0, arr.length)]!;
   const half = roadW / 2;
   const lotX = half + CURB_W + WALK_W;
@@ -122,6 +153,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     b.box(WALK_W, 0.16, CHUNK_M, side * (half + CURB_W + WALK_W / 2), 0.08, -CHUNK_M / 2, style.footpath);
     b.surface = Surf.Generic;
 
+    if (hook?.clear === side) continue;
     if (bridge) {
       buildBridgeSide(b, glow, rng, lotX, side, pools);
     } else if (side === -1 && lakeLeft) {
@@ -407,7 +439,12 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     }
   }
 
+  // Mumbai: now and then the suburban railway crosses over the street, with a local on it.
+  if (style.landmark === 'terminus' && !landmarkHere && !hook && new Rng(seed ^ 0x5bd1).chance(0.1)) {
+    railOverbridge(b, glow, half, lotX, style.litRate > 0.3 || style.litRate === 0.12, pools, new Rng(seed + 17));
+  }
   if (style.outbreak) outbreakProps(b, glow, rng, 'city', half + CURB_W, half + CURB_W + WALK_W, style.litRate < 0.3, pools, placer);
+  hook?.build(kit());
 
   const poolGeo = new THREE.BufferGeometry();
   if (pools.length || haloParts.length) {
@@ -422,6 +459,86 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
   }
   return { main: b.build(), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater(), crowd: crowd.build() };
+}
+
+/**
+ * A Mumbai railway bridge over the street: riveted steel girders on stone piers at the kerb, two
+ * tracks under the overhead wires, and a local train standing on it (cream coaches, a maroon band,
+ * doors open), its ends lost behind the buildings either side, as they are at Dadar or Sion.
+ */
+function railOverbridge(b: GeoBuilder, glow: GeoBuilder, half: number, lotX: number, night: boolean, pools: number[], rng: Rng): void {
+  const z = -3.2;
+  const y = 6.6;
+  const w = 2 * (lotX + 6);
+  // Piers: black basalt blocks with a lighter cap, at the kerb on both sides.
+  for (const s of [-1, 1]) {
+    const px = s * (half + CURB_W + 0.75);
+    b.box(1.0, y, 4.6, px, y / 2, z, '#3f3c38');
+    b.box(1.2, 0.35, 4.9, px, y - 0.1, z, '#6b665e');
+    b.box(1.05, 0.6, 4.7, px, 0.3, z, '#2f2d2a');
+    // Posters pasted on the piers.
+    b.box(0.03, 0.9, 0.7, px - s * 0.52, 1.8, z + 0.9, rng.chance(0.5) ? '#d8b04a' : '#c8543a');
+  }
+  // Girders: two deep plate girders with stiffeners, painted a weathered green-grey.
+  for (const dz of [-2.1, 2.1]) {
+    b.box(w, 1.5, 0.25, 0, y + 0.75, z + dz, '#4d5a52');
+    b.box(w, 0.12, 0.45, 0, y + 1.5, z + dz, '#3f4a44');
+    b.box(w, 0.12, 0.45, 0, y + 0.02, z + dz, '#3f4a44');
+    for (let x = -w / 2 + 0.8; x < w / 2; x += 1.6) b.box(0.08, 1.5, 0.32, x, y + 0.75, z + dz, '#43504a');
+  }
+  b.box(w, 0.35, 4.2, 0, y + 0.1, z, '#2e3330');
+  // Rust streaks and soot under the deck, over the road.
+  b.box(2 * half, 0.04, 3.6, 0, y - 0.07, z, '#1f2220');
+  // Two tracks on ballast.
+  for (const dz of [-0.95, 0.95]) {
+    b.box(w, 0.25, 1.6, 0, y + 0.35, z + dz, '#5a5650');
+    for (const r of [-0.4, 0.4]) b.box(w, 0.1, 0.07, 0, y + 0.52, z + dz + r, '#9aa0a4');
+  }
+  // Overhead wire masts and the wires.
+  for (const s of [-1, 1]) {
+    const mx = s * (half + CURB_W + 0.75);
+    b.box(0.22, 5.4, 0.22, mx, y + 3.0, z - 2.5, '#6f777c');
+    b.box(0.12, 0.12, 2.8, mx, y + 5.4, z - 1.2, '#6f777c');
+  }
+  for (const dz of [-0.95, 0.95]) b.box(w, 0.03, 0.03, 0, y + 5.2, z + dz, '#2a2d30');
+  // The local on the near track: three coaches across the whole street.
+  const tz = z + 0.95;
+  for (let c = -1; c <= 1; c++) {
+    const cx = c * 20.4;
+    b.box(20, 3.3, 3.2, cx, y + 2.25, tz, '#e6e1d6');
+    b.box(20.02, 0.48, 3.22, cx, y + 1.05, tz, '#6a2340');
+    b.box(20.02, 0.16, 3.22, cx, y + 3.55, tz, '#8a8d92');
+    b.box(19.6, 0.3, 2.8, cx, y + 3.95, tz, '#b4b1aa');
+    for (let d = 0; d < 6; d++) {
+      const dx = cx - 8.6 + d * 3.44;
+      if (d === 0 || d === 3 || d === 5) {
+        b.box(1.3, 2.4, 3.24, dx, y + 1.95, tz, '#24272b');
+        if (night && (d + c) % 2 === 0) glow.box(0.8, 0.9, 3.26, dx, y + 2.55, tz, '#ffe6b0');
+      } else {
+        b.box(1.8, 0.9, 3.24, dx, y + 2.65, tz, '#3a4652');
+      }
+    }
+  }
+  b.box(1.0, 1.3, 0.08, -4, y + 4.6, tz, '#2a2d30', 0, 0, 0.5);
+  // A lamp under the bridge and its pool on the road.
+  glow.box(0.6, 0.12, 0.3, 0, y - 0.15, z, '#ffe2a8');
+  if (night) {
+    pools.push(0, z, 4, 1);
+    addHalo(0, y - 0.3, z, 0.8, 0xffcf8a);
+  }
+}
+
+/** A sight's own block: its geometry, pools and haloes, and its water. */
+function assembleBlock(b: GeoBuilder, glow: GeoBuilder, signs: GeoBuilder, pools: number[], crowd: CrowdBuilder): BlockGeometry {
+  const quads = new GeoBuilder();
+  takeHalos(quads);
+  for (let i = 0; i < pools.length; i += 4) {
+    const r = pools[i + 2]!;
+    const g = new THREE.PlaneGeometry(r * 2, r * 2);
+    g.rotateX(-Math.PI / 2);
+    quads.add(g, pools[i + 3] ? '#ffcf8a' : '#ffb36b', pools[i]!, 0.2, pools[i + 1]!);
+  }
+  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
 }
 
 /** A lakefront: a promenade railing, benches, and water out to the hills. */
@@ -469,41 +586,90 @@ function buildLandmark(b: GeoBuilder, glow: GeoBuilder, style: CityStyle, lotX: 
   // A forecourt in front.
   b.box(set, 0.05, L, side * (lotX + set / 2), 0.03, cz, '#a8a090');
   if (style.landmark === 'terminus') {
+    // After Mumbai's Victoria Terminus (CST): Venetian Gothic in warm sandstone banded with grey
+    // basalt, pointed arches and rose windows, a crowd of spired turrets on the roofline, and
+    // over the middle the great ribbed stone dome with the figure of Progress on top.
     const depth = 16;
     const cx = face + side * (depth / 2);
-    const h = 12;
-    b.box(depth, h, L - 1, cx, h / 2, cz, '#d9c6a0');
-    // Red-brown bands, a cornice, and pointed Gothic windows on three floors.
-    for (const y of [4, 8, h]) b.box(depth + 0.2, 0.35, L - 0.8, cx, y, cz, '#9a4e36');
+    const h = 13;
+    const sand = '#d8bb8c';
+    const grey = '#7d8590';
+    b.box(depth, h, L - 1, cx, h / 2, cz, sand);
+    // Grey stone bands and a cornice, and pointed Gothic windows on three floors, each under a
+    // little hood, with the arcade's dark arches at the foot.
+    for (const y of [4.2, 8.6, h]) b.box(depth + 0.2, 0.35, L - 0.8, cx, y, cz, grey);
     for (let f = 0; f < 3; f++) {
       for (let i = 0; i < 8; i++) {
         const wz = -(1.8 + i * ((L - 3.6) / 7));
-        if (Math.abs(wz - cz) < 2.2) continue;
-        const y = f * 4 + 1.7;
-        const win = f === 0 ? '#3a2e28' : style.window;
-        if (f > 0 && (i + f) % 3 === 0) glow.box(0.1, 1.8, 0.9, face - side * 0.02, y, wz, lit);
-        else b.box(0.1, 1.8, 0.9, face - side * 0.02, y, wz, win);
-        b.box(0.12, 0.5, 0.5, face - side * 0.03, y + 1.05, wz, '#9a4e36', Math.PI / 4, 0, 0);
+        if (Math.abs(wz - cz) < 3.6) continue;
+        const y = f * 4.3 + 1.9;
+        if (f === 0) {
+          b.box(0.1, 3, 1.5, face - side * 0.02, 1.5, wz, '#3a2e28');
+          b.box(0.14, 0.75, 0.75, face - side * 0.03, 3.05, wz, '#3a2e28', Math.PI / 4, 0, 0);
+          continue;
+        }
+        if ((i + f) % 3 === 0) glow.box(0.1, 1.9, 0.9, face - side * 0.02, y, wz, lit);
+        else b.box(0.1, 1.9, 0.9, face - side * 0.02, y, wz, style.window);
+        b.box(0.12, 0.55, 0.55, face - side * 0.03, y + 1.1, wz, '#9a4e36', Math.PI / 4, 0, 0);
+        b.box(0.16, 0.12, 1.2, face - side * 0.06, y - 1.05, wz, grey);
       }
     }
-    // Corner turrets with pointed caps.
-    for (const z0 of [-0.8, -(L - 0.8)]) {
-      b.cylinder(1.1, h + 3, face + side * 1, (h + 3) / 2, z0, '#d0bc96', 8);
-      b.cylinder(1.25, 3, face + side * 1, h + 4.5, z0, '#5e6e52', 8, 0.05);
+    // Gables over the side bays, each with a rose window.
+    for (const gz of [-4.2, -(L - 4.2)]) {
+      b.add(new THREE.CylinderGeometry(0, 3.4, 3.4, 4, 1).rotateY(Math.PI / 4).scale(0.25, 1, 1), sand, face + side * 0.4, h + 1.7, gz);
+      glow.add(new THREE.CylinderGeometry(0.75, 0.75, 0.1, 14), '#ffd8a0', face - side * 0.05, h - 1.6, gz, 0, 0, Math.PI / 2);
+      b.add(new THREE.TorusGeometry(0.85, 0.12, 4, 14), grey, face - side * 0.08, h - 1.6, gz, 0, Math.PI / 2, 0);
     }
-    // The central tower, its dome and the clock.
-    b.box(7, h + 8, 7, face + side * 3.6, (h + 8) / 2, cz, '#d4c09a');
-    b.box(7.3, 0.4, 7.3, face + side * 3.6, h + 8, cz, '#9a4e36');
-    b.cylinder(3.2, 2, face + side * 3.6, h + 9, cz, '#d4c09a', 12);
-    const dome = new THREE.SphereGeometry(3.2, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-    b.add(dome, '#5e6e52', face + side * 3.6, h + 10, cz);
-    b.cylinder(0.15, 2.4, face + side * 3.6, h + 14.4, cz, '#c8a040', 6);
-    b.add(new THREE.CylinderGeometry(1.3, 1.3, 0.12, 16), '#efe6cc', face - side * 0.08, h + 5, cz, 0, 0, Math.PI / 2);
-    glow.add(new THREE.CylinderGeometry(1.1, 1.1, 0.14, 16), '#fff2c8', face - side * 0.1, h + 5, cz, 0, 0, Math.PI / 2);
-    b.box(0.08, 0.9, 0.12, face - side * 0.18, h + 5.3, cz, '#2a2420');
-    // Arched entrance.
-    b.box(0.2, 4, 5, face - side * 0.05, 2, cz, '#3a2e28');
-    glow.box(0.12, 3, 4, face - side * 0.12, 1.5, cz, '#ffdca0');
+    // Turrets along the roofline, each a little spire; bigger ones at the corners.
+    for (let k = 0; k < 7; k++) {
+      const tz = -(1 + k * ((L - 2) / 6));
+      if (Math.abs(tz - cz) < 4) continue;
+      const big = k === 0 || k === 6;
+      const r = big ? 1.1 : 0.45;
+      const th = big ? h + 4 : h + 1.6;
+      b.cylinder(r, th, face + side * (big ? 1 : 0.3), th / 2, tz, big ? '#d0b486' : sand, 8);
+      b.add(new THREE.ConeGeometry(r * 1.2, big ? 3.6 : 2, 8), big ? '#5e6e5a' : grey, face + side * (big ? 1 : 0.3), th + (big ? 1.8 : 1), tz);
+    }
+    // The central block, stepped forward, with a great pointed window and a clock.
+    const tx = face + side * 4.2;
+    b.box(8.4, h + 6, 8, tx, (h + 6) / 2, cz, '#d4b888');
+    for (const y of [4.2, 8.6, h, h + 6]) b.box(8.7, 0.4, 8.3, tx, y, cz, grey);
+    glow.box(0.12, 5, 2.4, face - side * 0.1, 7.6, cz, '#ffd8a0');
+    b.box(0.14, 1.2, 1.2, face - side * 0.11, 10.1, cz, '#9a4e36', Math.PI / 4, 0, 0);
+    b.add(new THREE.CylinderGeometry(1.3, 1.3, 0.12, 16), '#efe6cc', face - side * 0.08, h + 3.6, cz, 0, 0, Math.PI / 2);
+    glow.add(new THREE.CylinderGeometry(1.1, 1.1, 0.14, 16), '#fff2c8', face - side * 0.1, h + 3.6, cz, 0, 0, Math.PI / 2);
+    b.box(0.08, 0.9, 0.12, face - side * 0.18, h + 3.9, cz, '#2a2420');
+    // The octagonal drum, ringed with lit lancet windows, and the ribbed dome over it.
+    const dy = h + 6;
+    b.add(new THREE.CylinderGeometry(3.6, 3.8, 3, 8), sand, tx, dy + 1.5, cz);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      glow.box(0.7, 1.8, 0.08, tx + Math.sin(a) * 3.55, dy + 1.6, cz + Math.cos(a) * 3.55, lit, 0, a, 0);
+      b.add(new THREE.ConeGeometry(0.3, 1.6, 6), grey, tx + Math.sin(a - Math.PI / 8) * 3.9, dy + 3.6, cz + Math.cos(a - Math.PI / 8) * 3.9);
+    }
+    b.ellipsoid(3.6, 4.8, 3.6, tx, dy + 3, cz, '#9c9a8c', 16);
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const e = Math.PI / 4;
+      const tan = new THREE.Vector3(-3.6 * Math.sin(e) * Math.sin(a), 4.8 * Math.cos(e), -3.6 * Math.sin(e) * Math.cos(a)).normalize();
+      const rib = new THREE.BoxGeometry(0.22, 4.6, 0.22).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, tan));
+      b.add(rib, '#c8c0a8', tx + Math.sin(a) * 3.6 * Math.cos(e) * 1.02, dy + 3 + 4.8 * Math.sin(e) * 1.02, cz + Math.cos(a) * 3.6 * Math.cos(e) * 1.02);
+    }
+    // The figure of Progress on the lantern, a torch held high.
+    b.cylinder(0.6, 1.2, tx, dy + 8.2, cz, '#c8c0a8', 8);
+    b.box(0.5, 1.6, 0.4, tx, dy + 9.6, cz, '#6a5e4a');
+    b.ellipsoid(0.2, 0.24, 0.2, tx, dy + 10.6, cz, '#6a5e4a', 8);
+    b.box(0.12, 1.2, 0.12, tx + 0.3, dy + 10.9, cz, '#6a5e4a', 0, 0, -0.2);
+    glow.blob(0.18, tx + 0.42, dy + 11.6, cz, '#ffcf7a');
+    // The arched entrance under a canopy, the gate piers with their stone lion and tiger.
+    b.box(0.2, 4.2, 5, face - side * 0.05, 2.1, cz, '#3a2e28');
+    glow.box(0.12, 3.2, 4, face - side * 0.12, 1.6, cz, '#ffdca0');
+    for (const pz of [cz - 3.3, cz + 3.3]) {
+      b.box(1.2, 2.6, 1.2, face - side * 1.6, 1.3, pz, sand);
+      b.ellipsoid(0.38, 0.4, 0.75, face - side * 1.6, 2.95, pz, '#8a7a62', 8);
+      b.ellipsoid(0.22, 0.24, 0.24, face - side * 1.6, 3.25, pz + 0.55, '#8a7a62', 8);
+    }
     return L;
   }
   if (style.landmark === 'colonnade') {
@@ -969,14 +1135,14 @@ function streetFurniture(b: GeoBuilder, glow: GeoBuilder, rng: Rng, kind: 'india
  * stones. Ghat: a basalt cliff with waterfalls on the left and a parapet over the valley on
  * the right. Coast: beach, sea and palms on the left, Konkan houses on the right.
  */
-function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeometry {
+function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { hook: SightHook; kit: SightKit; b: GeoBuilder; glow: GeoBuilder; signs: GeoBuilder; pools: number[] }): BlockGeometry {
   /** Roadside buildings and boats claim their ground, so wrecks never land inside them. */
   const placer = new Placer();
   haloParts = [];
-  const b = new GeoBuilder();
-  const glow = new GeoBuilder();
+  const b = sight?.b ?? new GeoBuilder();
+  const glow = sight?.glow ?? new GeoBuilder();
   const rng = new Rng(seed);
-  const pools: number[] = [];
+  const pools: number[] = sight?.pools ?? [];
   const half = roadW / 2;
   const t = style.terrain;
   const SH = 2.2;
@@ -993,6 +1159,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     b.box(SH, 0.06, CHUNK_M, side * (half + CURB_W + SH / 2), 0.03, -CHUNK_M / 2, t === 'ghat' ? '#8f8676' : style.footpath);
     b.surface = Surf.Generic;
     shoulderLitter(b, rng, side * (half + CURB_W + 0.15), side * (edge - 0.15), CHUNK_M, 0.06, t !== 'coast' || side === 1, t === 'ghat' ? '#8f8676' : style.footpath);
+    if (sight?.hook.clear === side) continue;
 
     const valley = t === 'ghat' && side === 1;
     const cliff = t === 'ghat' && side === -1;
@@ -1043,27 +1210,9 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
         b.box(0.12, 0.1, 0.03, mx - side * 0.1, 1.12, mz + 0.15, '#d9a88a');
         b.box(0.04, 0.04, 0.4, mx + side * 0.05, 0.8, mz - 0.3, '#8a7a68', 0.5, 0, 0);
       }
-      // A slope falling away, then the valley far below with trees and fields.
-      b.surface = Surf.Grass;
-      b.box(6, 0.4, CHUNK_M, side * (edge + 3.4), -1.5, -CHUNK_M / 2, '#5a6a40', 0, 0, side * 0.5);
-      // Below it the hillside falls steeply away towards the valley, scrubby and green, with trees
-      // clinging to it: a Sahyadri drop, not a flat field at road level.
-      b.box(26, 0.4, CHUNK_M, side * (edge + 15.5), -10.5, -CHUNK_M / 2, pick(rng, ['#4e6a38', '#56703c']), 0, 0, side * 0.72);
-      valleyScrub(b, rng, side, edge, CHUNK_M, style.leaf);
-      for (let i = 0; i < 5; i++) {
-        const d = rng.range(7, 24);
-        b.blob(rng.range(1.2, 2.2), side * (edge + d), -2.6 - (d - 6) * 0.88, -rng.range(0, CHUNK_M), pick(rng, style.leaf), 0.85);
-      }
-      b.box(140, 0.1, CHUNK_M, side * (edge + 74), -26, -CHUNK_M / 2, pick(rng, ['#4f6a3a', '#56703e', '#5f7a44']));
-      b.surface = Surf.Generic;
-      for (let i = 0; i < 6; i++) {
-        b.blob(rng.range(2, 4), side * (edge + rng.range(10, 60)), -25, -rng.range(0, CHUNK_M), pick(rng, style.leaf), 0.8);
-      }
-      if (rng.chance(0.5)) {
-        const hx = side * (edge + rng.range(70, 110));
-        const hh = rng.range(30, 50);
-        b.cylinder(rng.range(20, 30), hh, hx, -26 + hh / 2, -rng.range(4, 20), pick(rng, ['#4f6040', '#56664a', '#4a5a3e']), 7, rng.range(3, 8));
-      }
+      // The Sahyadri drop: basalt tiers stepping down to paddy fields far below, and flat-topped
+      // hills across the valley (see terrain.ts ghatValley).
+      ghatValley(b, rng, side, edge, CHUNK_M, style.leaf);
       continue;
     }
 
@@ -1200,6 +1349,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
   }
 
   if (style.outbreak && (t === 'highway' || t === 'ghat' || t === 'coast')) outbreakProps(b, glow, rng, t, half + CURB_W, edge, night, pools, placer);
+  sight?.hook.build(sight.kit);
 
   const quads = new GeoBuilder();
   takeHalos(quads);
@@ -1209,5 +1359,5 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     g.rotateX(-Math.PI / 2);
     quads.add(g, '#ffcf8a', pools[i]!, 0.2, pools[i + 1]!);
   }
-  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: new GeoBuilder().build(), water: takeWater(), crowd: new THREE.BufferGeometry() };
+  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: (sight?.signs ?? new GeoBuilder()).build(), water: takeWater(), crowd: new THREE.BufferGeometry() };
 }

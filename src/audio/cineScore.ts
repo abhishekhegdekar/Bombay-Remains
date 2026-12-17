@@ -20,16 +20,17 @@ export interface CineCue {
 }
 
 /** The prologue's shots start at these times (see prologue.ts SHOT_AT). */
-const SHOTS = [0, 9.5, 18, 27, 36];
+const SHOTS = [0, 9.5, 18, 27, 36, 48];
 
 export const CINE_CUES: Record<CineName, CineCue[]> = {
   // Docks: a ship's horn out on the water. Hospital: one ambulance. Trains: a horn as one pulls in.
-  // The blackout: the city's hum dying.
+  // The Gateway: the army helicopter over the crowd. The blackout: the city's hum dying.
   prologue: [
     { at: 1.2, piece: 'horn', len: 3.2 },
     { at: 19, piece: 'ambulance', len: 4 },
     { at: 28.2, piece: 'train', len: 3 },
-    { at: 41, piece: 'powerdown', len: 2.5 },
+    { at: 38.5, piece: 'helicopter', len: 6 },
+    { at: 53, piece: 'powerdown', len: 2.5 },
   ],
   // Two police cars going past far off while the camera drops, then quiet before the phones.
   opening: [
@@ -69,9 +70,10 @@ export function cineMusic(kind: CineName, t: number): number {
 export function cineBed(kind: CineName, t: number): AmbienceMix {
   switch (kind) {
     case 'prologue': {
-      // Docks at night by the sea, a quiet street, a grey morning, a station by day, the blackout.
+      // Docks at night by the sea, a quiet street, a grey morning, a station by day, the harbour at
+      // the Gateway, the blackout.
       const shot = SHOTS.filter((s) => t >= s).length - 1;
-      return [{ sea: 0.5, wind: 0.3 }, { wind: 0.2 }, { wind: 0.25 }, { wind: 0.2 }, { wind: 0.35 }][Math.max(0, shot)]!;
+      return [{ sea: 0.5, wind: 0.3 }, { wind: 0.2 }, { wind: 0.25 }, { wind: 0.2 }, { sea: 0.45, wind: 0.3 }, { wind: 0.35 }][Math.max(0, shot)]!;
     }
     case 'opening':
       return { rain: 0.5, wind: 0.2 };

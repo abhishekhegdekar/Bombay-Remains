@@ -48,6 +48,109 @@ const LOOT_COLOUR: Record<LootKind, string> = {
   phone: '#4fb0c6', torch: '#f2c230', clue: '#e8dcc0', pistol: '#ff9a3a', ammo: '#d9a441',
 };
 
+/** The roadblock's street lamps: on poles over the shoulders, alternating sides. */
+function ROADBLOCK_LAMPS(W: number): Array<[number, number, string, number]> {
+  return [[-(W / 2 - 1.1), 5, '#fff1c4', 11], [W / 2 - 1.1, 15, '#ffd9a0', 10], [-(W / 2 - 1.1), 25, '#ffd9a0', 10]];
+}
+
+/**
+ * A highway that jammed in a panic: lamp posts along the shoulders, skid marks where cars braked
+ * and swerved, oil and broken glass under the wrecks, papers and cones scattered, a scooter dropped
+ * on its side and the police barricades that failed, pushed aside. Decals only, so nothing here
+ * changes where the player can walk.
+ */
+function roadblockDressing(
+  b: GeoBuilder, g: GeoBuilder, W: number, D: number,
+  wrecks: ReadonlyArray<{ x: number; y: number; hw: number; hh: number; kind: number }>,
+  blocked: (x: number, y: number, r: number) => boolean,
+): void {
+  const h = (n: number): number => {
+    const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const flat = (r: number, col: string, x: number, z: number, y: number, seg = 14): void =>
+    b.add(new THREE.CircleGeometry(r, seg), col, x, y, z, -Math.PI / 2, 0, 0);
+  // Lamp posts, an arm over the road, the lamp head with its lit underside.
+  for (const [lx, ly] of ROADBLOCK_LAMPS(W)) {
+    const s = Math.sign(lx);
+    const z = -ly;
+    b.box(0.16, 0.3, 0.16, s * (W / 2 + 0.75), 0.15, z, '#5a5e64');
+    b.box(0.12, 3.7, 0.12, s * (W / 2 + 0.75), 1.85, z, '#4a4e54');
+    b.box(1.9, 0.08, 0.08, s * (W / 2 - 0.15), 3.62, z, '#4a4e54');
+    b.box(0.56, 0.12, 0.26, lx, 3.52, z, '#2a2c30');
+    g.box(0.46, 0.02, 0.18, lx, 3.45, z, '#fff1c4');
+  }
+  // Skid marks: pairs of dark streaks, braking straight or swerving across a lane.
+  for (let i = 0; i < 7; i++) {
+    const x = -W / 2 + 2 + h(i) * (W - 4);
+    const y = 7 + h(i + 20) * (D - 12);
+    const r = (h(i + 40) - 0.5) * 0.9;
+    const len = 3 + h(i + 60) * 4;
+    for (const k of [-0.75, 0.75]) b.box(0.17, 0.016, len, x + k * Math.cos(r), 0.008, -y - k * Math.sin(r), '#232428', 0, r, 0);
+  }
+  // Under each wreck: a pool of oil, and glass from its windows glinting on the tarmac.
+  wrecks.forEach((w, i) => {
+    if (w.kind !== 4 && w.kind !== 10) return;
+    const x = w.x - W / 2;
+    flat(0.6 + h(i + 80) * 0.5, '#1b1c1f', x + (h(i + 90) - 0.5) * 0.8, -w.y + (h(i + 95) - 0.5) * w.hh, 0.014);
+    // (Glass and loose papers are fine detail: left out on Low, where phones need the triangles.)
+    if (GeoBuilder.facade && h(i + 100) < 0.55) {
+      const gy = -w.y + (h(i + 110) < 0.5 ? -1 : 1) * (w.hh + 0.5);
+      for (let k = 0; k < 9; k++) {
+        b.box(0.05 + h(k + i * 9) * 0.05, 0.012, 0.03 + h(k + i * 9 + 3) * 0.04, x + (h(k * 3 + i) - 0.5) * 1.4, 0.012, gy + (h(k * 5 + i) - 0.5) * 0.8, k % 3 ? '#a9c4d0' : '#d8ecf4', 0, h(k + i) * 3, 0);
+      }
+    }
+  });
+  // Papers from a burst bag, blown along the lanes.
+  for (let i = 0; i < (GeoBuilder.facade ? 16 : 0); i++) {
+    const x = -W / 2 + 1 + h(i + 200) * (W - 2);
+    const y = 5 + h(i + 220) * (D - 7);
+    b.box(0.22, 0.006, 0.3, x, 0.013, -y, i % 4 ? '#d8d2c2' : '#c8c2b0', 0, h(i + 240) * 6, 0);
+  }
+  // Traffic cones, one knocked over and rolled.
+  for (let i = 0; i < 5; i++) {
+    const x = -W / 2 + 1.5 + h(i + 300) * (W - 3);
+    const y = 6 + h(i + 320) * (D - 10);
+    if (blocked(x, y, 0.5)) continue;
+    const down = i % 3 === 1;
+    b.box(0.34, 0.04, 0.34, x, 0.02, -y, '#1c1c1f', 0, h(i) * 2, 0);
+    const cone = new THREE.ConeGeometry(0.15, 0.55, 10);
+    if (down) {
+      b.add(cone, '#e8641e', x + 0.25, 0.15, -y, 0, h(i) * 3, Math.PI / 2 - 0.1);
+      b.add(new THREE.CylinderGeometry(0.075, 0.095, 0.08, 10), '#ecebe4', x + 0.25, 0.15, -y, 0, h(i) * 3, Math.PI / 2 - 0.1);
+    } else {
+      b.add(cone, '#e8641e', x, 0.315, -y);
+      b.add(new THREE.CylinderGeometry(0.075, 0.095, 0.08, 10), '#ecebe4', x, 0.34, -y);
+    }
+  }
+  // A scooter dropped on its side, mirror snapped off, and the rider's slipper beside it.
+  for (let tries = 0; tries < 6; tries++) {
+    const x = -W / 2 + 2 + h(tries + 400) * (W - 4);
+    const y = 10 + h(tries + 410) * (D - 16);
+    if (blocked(x, y, 1.1)) continue;
+    const r = h(tries + 420) * 6;
+    const c = Math.cos(r);
+    const sn = Math.sin(r);
+    const at = (dx: number, dz: number): [number, number] => [x + dx * c + dz * sn, -y - dx * sn + dz * c];
+    b.box(0.5, 0.34, 1.1, x, 0.19, -y, '#b8282a', 0, r, Math.PI / 2 - 0.15);
+    const [qx, qz] = at(0.24, -0.12);
+    b.box(0.14, 0.2, 0.5, qx, 0.2, qz, '#1c1c1f', 0, r, 0);
+    for (const dz of [-0.55, 0.55]) {
+      const [wx, wz] = at(0, dz);
+      b.add(new THREE.CylinderGeometry(0.2, 0.2, 0.09, 12), '#1a1a1c', wx, 0.2, wz, 0, r, 0);
+    }
+    const [sx2, sz2] = at(0.9, 0.4);
+    b.box(0.1, 0.035, 0.26, sx2, 0.018, sz2, '#3a6aa0', 0, r + 0.8, 0);
+    break;
+  }
+  // The police barricades that were meant to hold the jam: striped, pushed onto the shoulder.
+  for (const [x, y, r] of [[-W / 2 + 1.0, 3.2, 0.25], [W / 2 - 1.2, 7.5, -0.4], [-W / 2 + 0.9, 18.5, 1.4]] as Array<[number, number, number]>) {
+    if (blocked(x, y, 1)) continue;
+    for (const k of [-0.7, 0.7]) b.box(0.06, 0.9, 0.06, x + k * Math.cos(r), 0.45, -y + k * Math.sin(r), '#2a2a2e', 0, r, 0);
+    for (let k = 0; k < 6; k++) b.box(0.25, 0.32, 0.05, x + (k - 2.5) * 0.25 * Math.cos(r), 0.65, -y + (k - 2.5) * 0.25 * Math.sin(r), k % 2 ? '#f2c230' : '#1c1c1f', 0, -r, 0);
+  }
+}
+
 /** Muted colours for luggage and bags people dropped. */
 const BAG_COLOURS = ['#3a4250', '#5a3a2e', '#2f4a3a', '#6a5a48', '#44383e', '#7a2e2a'];
 
@@ -252,7 +355,11 @@ export class Foot3D {
     moon.shadow.camera.right = 20;
     moon.shadow.camera.top = 24;
     moon.shadow.camera.bottom = -24;
-    moon.shadow.mapSize.set(1024, 1024);
+    // Finer, soft-edged shadows on desktops (the box is 40 x 48 m: 1024 texels left them blocky);
+    // phones keep the lighter map.
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    moon.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+    moon.shadow.radius = 2.5;
     // A tight near/far range keeps the shadow depth precise (the default reaches 500 m).
     moon.shadow.camera.near = 1;
     moon.shadow.camera.far = 60;
@@ -470,7 +577,8 @@ export class Foot3D {
       : layout === 'flat' ? [[0, 2, '#ffcf8a', 7], [-W / 2 + 1.2, 9.5, '#8fb4ff', 9], [W / 2 - 1.5, 9, '#e8f0ff', 6], [0, D - 1.5, '#ffe2b0', 6]]
       // The stairwell: one dim tube per landing, the middle one dying.
       : layout === 'stairwell' ? [[0, 4, '#dfe6ff', 6], [0, 15, '#dfe6ff', 6], [0, 26, '#dfe6ff', 5], [0, D - 0.5, '#ffe2b0', 8]]
-      : layout === 'roadblock' ? [[-6, 8, '#ffd9a0', 9], [6, 18, '#ff9a40', 14], [-5, 28, '#ffd9a0', 9], [0, 3, '#fff1c4', 12]]
+      // Street lamps on the shoulders (the second one dying), and the burning tyres far ahead.
+      : layout === 'roadblock' ? [...ROADBLOCK_LAMPS(W), [4, D - 3, '#ff9a40', 14]]
       : layout === 'pump' ? [[-6, 11, '#f4f8ff', 20], [6, 11, '#f4f8ff', 20], [-5, 21, '#ffd9a0', 10], [6, 25, '#ffd9a0', 6]]
       // The camp: a light over each drum fire, and the string bulbs over the mess.
       : layout === 'camp' ? [...CAMP_FIRES(W, D).map(([x, y]) => [x - W / 2, y, '#ff9a40', 18] as [number, number, string, number]), [0, 4, '#ffd9a0', 14], [0, CAMP_BACK_TENT_Y(D) - 3, '#ffcf8a', 14]]
@@ -798,6 +906,7 @@ export class Foot3D {
       flames(g, 4.35, 0.2, -D + 3.3, 0.8);
       b.box(3, 1.2, 0.1, -W / 2 + 2, 0.3, -D + 6, '#1f8a4f', -1.2, 0.3, 0);
       this.parkedRig(b, 0, 4.2);
+      roadblockDressing(b, g, W, D, this.world.shelves, (x, y, r) => this.world.blocked(x + W / 2, y, r));
       return;
     }
     // Outdoors: asphalt or yard, and the highway or the camp road in front.
@@ -1274,10 +1383,15 @@ export class Foot3D {
       // An army truck along the length: cab, canvas-covered bed, proper wheels.
       armyTruck(b, cx, cz, hh * 2, seed, hw);
     } else if (kind === 12) {
-      // Concrete median block, striped ends.
-      b.box(hw * 2, 0.8, hh * 2, cx, 0.4, cz, '#8f8a80');
+      // Concrete median block: weathered grey (a pale block blazed white in the torch beam), road
+      // grime up its foot, and black-and-yellow hazard paint on its ends.
+      b.box(hw * 2, 0.8, hh * 2, cx, 0.4, cz, '#77736b');
+      b.box(hw * 2 + 0.01, 0.18, hh * 2 + 0.01, cx, 0.09, cz, '#4f4c47');
       // The cap stands 1 cm proud of the block: level with it, the two tops z-fought.
-      b.box(hw * 2 + 0.02, 0.12, hh * 2 + 0.02, cx, 0.75, cz, '#a8a296');
+      b.box(hw * 2 + 0.02, 0.12, hh * 2 + 0.02, cx, 0.75, cz, '#86827a');
+      for (const e of [-1, 1]) for (let k = 0; k < 3; k++) {
+        b.box(hw * 2 + 0.02, 0.12, 0.02, cx, 0.2 + k * 0.22, cz + e * (hh + 0.005), k % 2 ? '#1c1c1f' : '#d8aa2a');
+      }
     } else if (kind === 22) {
       this.bakePerson(b, cx, cz, seed);
     } else if (kind === 23) {
@@ -1501,7 +1615,7 @@ export class Foot3D {
     this.torch.position.set(px + fx * 0.3, 1.5, pz + fz * 0.3);
     this.torch.target.position.set(px + fx * 8, 0, pz + fz * 8);
     const hasTorch = !fw.level.time && (fw.level.layout !== 'flat' || fw.crates.some((c) => c.kind === 'torch' && !c.active));
-    this.torch.intensity = hasTorch ? 60 : 0;
+    this.torch.intensity = hasTorch ? 50 : 0;
     for (let i = 0; i < this.tubes.length; i++) {
       const l = this.tubes[i]!;
       const base = l.userData.base as number;

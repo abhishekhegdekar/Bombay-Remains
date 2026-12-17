@@ -4,14 +4,14 @@ import { parseSave } from '../src/storage/save';
 import { campaignNodes } from '../src/data/campaign';
 
 describe('Three Days Before', () => {
-  it('has five shots in order, each with a set far enough from the next to be hidden by fog', () => {
-    expect(SHOT_AT).toHaveLength(5);
-    expect(SET_X).toHaveLength(5);
-    for (let i = 1; i < 5; i++) {
-      expect(SHOT_AT[i]!).toBeGreaterThan(SHOT_AT[i - 1]!);
-      expect(SET_X[i]! - SET_X[i - 1]!).toBeGreaterThanOrEqual(300);
-    }
-    expect(SHOT_AT[4]!).toBeLessThan(PROLOGUE_LEN);
+  it('has six shots in order, each with a set far enough from every other to be hidden by fog', () => {
+    expect(SHOT_AT).toHaveLength(6);
+    expect(SET_X).toHaveLength(6);
+    for (let i = 1; i < 6; i++) expect(SHOT_AT[i]!).toBeGreaterThan(SHOT_AT[i - 1]!);
+    for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) expect(Math.abs(SET_X[i]! - SET_X[j]!)).toBeGreaterThanOrEqual(300);
+    // The harbour shot spreads 400 m either way along the waterfront: clear of the others' sets.
+    for (let i = 0; i < 6; i++) if (i !== 4) expect(Math.abs(SET_X[4]! - SET_X[i]!)).toBeGreaterThanOrEqual(900);
+    expect(SHOT_AT[5]!).toBeLessThan(PROLOGUE_LEN);
   });
 
   it('shows captions one at a time, in order, long enough to read, and inside the scene', () => {

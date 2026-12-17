@@ -40,20 +40,43 @@ export function parkedTaxi(b: GeoBuilder, x: number, z: number, side: number): v
 /** Red city bus, 9 m long. */
 function bus(b: GeoBuilder, variant: number): void {
   const red = variant === 0 ? '#c8281f' : '#b5361d';
-  roundedBox(b, 2.45, 2.5, 8.9, 0, 1.65, 0, red, 0.2);
+  // Variant 1 is a double-decker, as the city buses in Mumbai (and London) are.
+  const deck = variant === 1;
+  const H = deck ? 3.9 : 2.5;
+  roundedBox(b, 2.45, H, 8.9, 0, 0.4 + H / 2, 0, red, 0.2);
   b.box(2.47, 0.35, 8.92, 0, 0.55, 0, '#3a3a3e');
   b.box(2.5, 0.2, 8.95, 0, 1.55, 0, '#f2efe6');
   // Window band down both sides, windscreen and the route board.
   for (const s of [-1, 1]) b.box(0.05, 0.9, 7.6, s * 1.23, 2.25, 0.3, GLASS);
   b.box(2.2, 1.2, 0.06, 0, 2.15, -4.47, GLASS);
-  b.box(1.6, 0.3, 0.06, 0, 2.95, -4.47, '#ffb020');
-  b.box(2.3, 0.25, 0.06, 0, 2.95, 4.47, '#1d1d21');
+  const top = 0.4 + H;
+  const boardY = deck ? top - 0.25 : 2.95;
+  b.box(1.6, 0.3, 0.06, 0, boardY, -4.47, '#ffb020');
+  b.box(0.4, 0.3, 0.07, 0.6, boardY, -4.48, '#ff7a1a');
+  b.box(2.3, 0.25, 0.06, 0, boardY, 4.47, '#1d1d21');
   b.box(2.0, 0.6, 0.06, 0, 2.2, 4.47, GLASS);
+  if (deck) {
+    // Upper deck: its own window band, the wide front window, a cream line between the decks.
+    for (const s of [-1, 1]) b.box(0.05, 0.85, 8.0, s * 1.23, 3.45, 0.1, GLASS);
+    b.box(2.2, 0.75, 0.06, 0, 3.35, -4.47, GLASS);
+    b.box(2.0, 0.6, 0.06, 0, 3.35, 4.47, GLASS);
+    b.box(2.49, 0.12, 8.93, 0, 2.85, 0, '#f2efe6');
+  }
+  // Doors on the kerb side (left), dark and folded open, with steps.
+  for (const dz of [-3.3, 0.6]) {
+    b.box(0.06, 1.9, 1.0, -1.24, 1.4, dz, '#2a2c30');
+    b.box(0.3, 0.12, 1.0, -1.15, 0.5, dz, '#5d6266');
+  }
+  // Mirrors on stalks at the front corners.
+  for (const s of [-1, 1]) {
+    b.box(0.5, 0.05, 0.05, s * 1.4, 2.6, -4.3, '#1d1d21');
+    b.box(0.08, 0.45, 0.22, s * 1.62, 2.4, -4.3, '#1d1d21');
+  }
   for (const s of [-1, 1]) {
     b.box(0.3, 0.18, 0.06, s * 0.9, 0.9, -4.48, HEAD);
     b.box(0.25, 0.3, 0.06, s * 1.0, 1.0, 4.48, TAIL);
   }
-  b.box(2.3, 0.15, 7.5, 0, 2.95, 0.3, '#d4d0c6');
+  b.box(2.3, 0.15, 7.5, 0, top + 0.05, 0.3, '#d4d0c6');
   for (const s of [-1, 1]) for (const zz of [-3, 2.6]) wheel(b, s * 1.05, 0.5, zz, 0.5, 0.35, { spokes: 0, rim: '#c9ccd0' });
 }
 
@@ -1216,7 +1239,7 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
 const SKINS = ['#8a5a3c', '#a06a48', '#6e4630', '#c08a64', '#5a3a26'];
 
 /** What a passer-by wears and looks like. */
-function passerbyLook(rng: Rng, india: boolean): Look {
+export function passerbyLook(rng: Rng, india: boolean): Look {
   const pick = <T>(a: readonly T[]): T => a[rng.int(0, a.length - 1)]!;
   const woman = rng.chance(0.45);
   // About one in six is getting on in years: grey hair, a little shorter.

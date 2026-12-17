@@ -13,16 +13,19 @@ import type { Caption } from './cinematic';
  *   2. Raj's kaali-peeli taxi with his last fare of the night, a dock worker burning with fever;
  *   3. the hospital next morning, ambulances queued, and Dr Meera at the casualty door;
  *   4. day two, a railway platform, and the first attack in a crowd;
- *   5. day three, 2:40 am, the city's lights going out block by block.
- * Everything here is made up: the ship, the hospital and the station carry no real names.
+ *   5. day three at sunset, a drone shot in from the harbour over the Gateway of India to the army
+ *      cordon on Apollo Bunder, the Taj behind (gateway.ts);
+ *   6. that night, 2:40 am, the city's lights going out block by block.
+ * The ship, the hospital and the station are made up and carry no real names; the waterfront in
+ * shot 5 follows the real one.
  */
 
-export const PROLOGUE_LEN = 46;
+export const PROLOGUE_LEN = 58;
 
 /** Where each shot's set stands (x offset), so the camera can cut between them. */
-export const SET_X: readonly number[] = [0, 400, 800, 1200, 1600];
+export const SET_X: readonly number[] = [0, 400, 800, 1200, 2600, 1600];
 /** When each shot starts, seconds. */
-export const SHOT_AT: readonly number[] = [0, 9.5, 18, 27, 36];
+export const SHOT_AT: readonly number[] = [0, 9.5, 18, 27, 36, 48];
 
 export const PROLOGUE_CAPTIONS: Caption[] = [
   { from: 0.6, to: 4.4, text: 'Three days before' },
@@ -33,8 +36,10 @@ export const PROLOGUE_CAPTIONS: Caption[] = [
   { from: 22.7, to: 26.8, text: 'Dr Meera: “They are not getting better. They are getting up.”' },
   { from: 27.6, to: 31.4, text: 'Day two. It reaches the trains.' },
   { from: 31.8, to: 35.6, text: 'Nobody on the news will say what it is.' },
-  { from: 36.6, to: 40.4, text: 'Day three. 2:40 in the morning.' },
-  { from: 40.8, to: 45.6, text: 'The lights go out across the city.' },
+  { from: 36.8, to: 41, text: 'Day three, sunset. The army closes off South Mumbai.' },
+  { from: 41.4, to: 47.4, text: 'At the Gateway of India, thousands wait for the last ferries out.' },
+  { from: 48.6, to: 52.4, text: 'That night. 2:40 in the morning.' },
+  { from: 52.8, to: 57.6, text: 'The lights go out across the city.' },
 ];
 
 export interface PrologueSets {
@@ -356,7 +361,7 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
   // 5. The skyline from a rooftop, split into blocks whose windows go dark one after another.
   const blackout: THREE.Mesh[] = [];
   {
-    const X = SET_X[4]!;
+    const X = SET_X[5]!;
     const b = new GeoBuilder();
     b.surface = Surf.Concrete;
     b.box(16, 0.3, 12, X, 18, 10, '#4a4c50');
@@ -375,9 +380,64 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     const walls = ['#2e323c', '#363238', '#30363a', '#3a3630', '#2c303a'];
     const blocks = 9;
     const glows: GeoBuilder[] = Array.from({ length: blocks }, () => new GeoBuilder());
+    // Back Bay and Marine Drive: the Queen's Necklace, the long curve of street lights round the
+    // bay, seen from up the hill at its north end. The sea fills the curve; the drive's lamps,
+    // their reflections and the old Art Deco fronts along it go out with the rest of the city.
+    const BX = X - 230;
+    const BZ = -170;
+    const BR = 230;
+    const inBay = (x: number, z: number, pad: number): boolean => Math.hypot(x - BX, z - BZ) < BR + pad;
+    {
+      const sea = new THREE.CircleGeometry(BR - 3, 64);
+      b.add(sea, '#0b121c', BX, 0.15, BZ, -Math.PI / 2, 0, 0);
+      const a0 = 0.78;
+      const a1 = -0.95;
+      const n = 140;
+      for (let i = 0; i < n; i++) {
+        const a = a0 + ((a1 - a0) * (i + 0.5)) / n;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const seg = (BR * Math.abs(a1 - a0)) / n;
+        const along = Math.atan2(-sa, ca) + Math.PI / 2;
+        // Sea wall, promenade and the drive's six lanes, outward from the water.
+        b.box(seg + 0.05, 1.2, 1.2, BX + ca * (BR - 1.5), 0.6, BZ + sa * (BR - 1.5), '#7a7468', 0, -a + Math.PI / 2, 0);
+        b.box(seg + 0.05, 0.3, 5, BX + ca * (BR + 1.5), 0.15, BZ + sa * (BR + 1.5), '#5a5650', 0, -a + Math.PI / 2, 0);
+        b.box(seg + 0.05, 0.2, 20, BX + ca * (BR + 14), 0.1, BZ + sa * (BR + 14), '#24252a', 0, -a + Math.PI / 2, 0);
+        void along;
+        const g = glows[Math.min(blocks - 1, Math.floor((i / n) * blocks))]!;
+        if (i % 2 === 0) {
+          // A lamp on each side of the drive, and its reflection broken on the water.
+          for (const off of [4.5, 23.5]) g.box(1.3, 0.6, 1.3, BX + ca * (BR + off), 7.5, BZ + sa * (BR + off), '#ffd27a');
+          // Reflections run across the water towards the viewer on the hill, broken by the swell.
+          if (i % 4 === 0) {
+            const rx = BX + ca * (BR - 10);
+            const rz = BZ + sa * (BR - 10);
+            g.box(0.7, 0.04, 9 + (i % 3) * 4, rx, 0.2, rz, '#8a6430', 0, Math.atan2(X - 30 - rx, 60 - rz), 0);
+          }
+        }
+        // The Art Deco fronts facing the sea, cream and pale pastels, lit floor by floor.
+        if (i % 6 === 3) {
+          const h = rng.range(16, 26);
+          const fx = BX + ca * (BR + 36);
+          const fz = BZ + sa * (BR + 36);
+          b.box(seg * 5.6, h, 14, fx, h / 2, fz, ['#8e8676', '#857c6c', '#8a7e72', '#828274'][i % 4]!, 0, -a + Math.PI / 2, 0);
+          for (let f = 1; f < h / 3.2; f++) if (rng.chance(0.6)) g.box(seg * 4.4, 0.9, 0.1, fx - ca * 7.1, f * 3.2, fz - sa * 7.1, rng.chance(0.6) ? '#ffd08a' : '#ffe8c0', 0, -a + Math.PI / 2, 0);
+        }
+      }
+      // Nariman Point at the far end of the curve: the tall towers.
+      for (const [dx, dz, h] of [[-4, -6, 86], [12, 4, 70], [-18, 10, 64], [6, 22, 92], [24, -10, 58]] as Array<[number, number, number]>) {
+        const ex = BX + Math.cos(a1 - 0.08) * (BR + 30) + dx;
+        const ez = BZ + Math.sin(a1 - 0.08) * (BR + 30) + dz;
+        b.box(14, h, 14, ex, h / 2, ez, '#2e323c');
+        const g = glows[blocks - 1]!;
+        for (let f = 2; f < h / 3.5; f++) if (rng.chance(0.45)) g.box(9, 1, 0.1, ex, f * 3.5, ez + 7.05, '#ffe0a8');
+        glows[blocks - 1]!.box(0.6, 0.6, 0.6, ex, h + 1, ez, '#ff3a2a');
+      }
+    }
     for (let gx = -220; gx <= 220; gx += 14) {
       for (let gz = -20; gz >= -360; gz -= 14) {
         if (rng.chance(0.15)) continue;
+        if (inBay(X + gx, gz, 52)) continue;
         const w = rng.range(7, 11);
         const d = rng.range(7, 11);
         const far = -gz / 360;

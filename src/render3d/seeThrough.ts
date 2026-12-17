@@ -1,0 +1,64 @@
+import * as THREE from 'three';
+
+/**
+ * Keeps the road around the ride in view under anything overhead: rail bridges, gantries, arches,
+ * station canopies, branches. The driving camera sits high behind the ride, so a deck at 6 m comes
+ * between it and the road for the whole time the ride passes under, hiding obstacles and crashes.
+ *
+ * Each pixel above the ride's roof is followed along the camera's line of sight down to the ground.
+ * If it lands on the play area (the road from just behind the ride to some way ahead), the pixel is
+ * cut away, with a dithered edge so the structure fades in and out instead of popping. Walls and
+ * everything at road level are left alone, and shadows still fall, since the shadow pass draws
+ * with its own material.
+ */
+export const seeThrough = {
+  /** Play area on the ground: centre x, half width, nearest z (behind the ride), furthest z (ahead). */
+  box: { value: new THREE.Vector4(0, 6, 6, -30) },
+  /** 0 off (menu, garage, photo mode), 1 on. */
+  on: { value: 0 },
+};
+
+/** Height above the ground under which nothing is cut: the tallest rides stand below it. */
+const ROOF = 3.0;
+
+function inject(shader: THREE.WebGLProgramParametersWithUniforms, leaves: boolean): void {
+  shader.uniforms.uSeeBox = seeThrough.box;
+  shader.uniforms.uSeeOn = seeThrough.on;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vSeeW;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvSeeW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vSeeW;\nuniform vec4 uSeeBox;\nuniform float uSeeOn;')
+    .replace(
+      '#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+      // Only things that stand over the road itself (not the footpath trees and lamps beside it)
+      // and, on the world's material, not leaves: a canopy that overhangs the kerb stays whole.
+      if (uSeeOn > 0.5 && vSeeW.y > ${ROOF.toFixed(1)} && vSeeW.y < cameraPosition.y - 0.5 && abs(vSeeW.x - uSeeBox.x) < uSeeBox.y + 1.0${leaves ? ' && vSway <= 0.01' : ''}) {
+        // Where the line from the camera through this pixel meets the ground.
+        vec3 g = cameraPosition + (vSeeW - cameraPosition) * (cameraPosition.y / (cameraPosition.y - vSeeW.y));
+        float dx = abs(g.x - uSeeBox.x) - uSeeBox.y;
+        float dz = max(g.z - uSeeBox.z, uSeeBox.w - g.z);
+        float out_ = max(dx, dz);
+        // Fully cut inside, fading out over 2 m past the edge, and in over the first half metre up.
+        float cut = (1.0 - smoothstep(0.0, 2.0, out_)) * smoothstep(${ROOF.toFixed(1)}, ${(ROOF + 0.5).toFixed(1)}, vSeeW.y);
+        // Interleaved gradient noise: a fine, even dither that reads as a fade.
+        float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        if (cut > n) discard;
+      }`,
+    );
+}
+
+/**
+ * Lets a world material be seen through over the road; keeps any onBeforeCompile it already has.
+ * `leaves`: the material carries the wind's vSway (the street blocks), and leaves are never cut.
+ */
+export function addSeeThrough(mat: THREE.Material, leaves = false): void {
+  const prev = mat.onBeforeCompile.bind(mat);
+  const prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    inject(shader, leaves);
+  };
+  mat.customProgramCacheKey = () => `${prevKey()}-see`;
+}
