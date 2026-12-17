@@ -195,7 +195,6 @@ export class Cinematic {
     this.pro = null;
     this.cutAt = -10;
     this.camPrev.set(0, -999, 0);
-    this.blinkMesh = null;
     this.mastBeam = null;
     this.family = [];
     this.neighbours = [];
@@ -210,11 +209,13 @@ export class Cinematic {
     this.dawn.set('#d99a86');
     this.scene.background = this.sky.copy(this.night);
     this.scene.fog = new THREE.Fog(this.night, 40, 220);
-    this.dome = new SkyDome(skyFor('night', this.night));
+    // The menu backdrop keeps its own hazy rain sky (and stays alive behind every menu, so it
+    // carries nothing it doesn't need).
+    this.dome = kind === 'menu' ? null : new SkyDome(skyFor('night', this.night));
     this.domeToward.set('#04050b');
     this.domeDeep = 0.72;
     this.domeNight = 1;
-    this.scene.add(this.dome.mesh);
+    if (this.dome) this.scene.add(this.dome.mesh);
     this.hemi = new THREE.HemisphereLight('#7f8fc0', '#2a2622', 0.9);
     this.scene.add(this.hemi);
     this.flicker = [];
@@ -251,7 +252,9 @@ export class Cinematic {
     if (!key) return;
     key.castShadow = true;
     seeStandIns(key);
-    key.shadow.mapSize.set(2048, 2048);
+    // Phones get the lighter map, as in the drives.
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    key.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
     const sc = key.shadow.camera;
     const half = this.kind === 'epilogue' ? 48 : 30;
     sc.left = -half;
@@ -269,9 +272,11 @@ export class Cinematic {
       const m = o as THREE.Mesh;
       if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh) return;
       if (m.material === this.mat) {
-        // Huge far-off ground and mountains only receive: casting them fills the map for nothing.
+        // Big merged pieces (a whole skyline, the ground, the range) only receive: the shadow pass
+        // would draw every triangle of them for the few that fall inside its box.
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
         const r = m.geometry.boundingSphere?.radius ?? 0;
-        m.castShadow = r < 300;
+        m.castShadow = r < 80;
         m.receiveShadow = true;
       } else if ((m.material as THREE.Material).type === 'MeshLambertMaterial') m.receiveShadow = true;
     });
@@ -1448,6 +1453,7 @@ export class Cinematic {
       c.rotateY((Math.sin(a * 0.53 + 2.1) + Math.sin(a * 1.11) * 0.5) * 0.0034);
     }
     const k = 1 - (t - this.cutAt) / 0.26;
+    if (this.kind === 'menu') return;
     if (!this.blinkMesh) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
       m.position.z = -0.32;
@@ -1459,7 +1465,7 @@ export class Cinematic {
     }
     if (this.blinkMesh.parent !== c) c.add(this.blinkMesh);
     if (c.parent !== this.scene) this.scene.add(c);
-    const on = k > 0 && this.kind !== 'menu';
+    const on = k > 0;
     this.blinkMesh.visible = on;
     if (on) (this.blinkMesh.material as THREE.MeshBasicMaterial).opacity = 0.6 * k * k;
   }
@@ -2177,6 +2183,14 @@ export class Cinematic {
       this.snow = null;
     }
     this.dome = null;
+    // The blink rides on the camera, which outlives the scene: take it off with the rest.
+    if (this.blinkMesh) {
+      this.blinkMesh.removeFromParent();
+      this.blinkMesh.geometry.dispose();
+      (this.blinkMesh.material as THREE.Material).dispose();
+      this.blinkMesh = null;
+    }
+    this.camera.removeFromParent();
     this.active = false;
   }
 }
