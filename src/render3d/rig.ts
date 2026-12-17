@@ -148,9 +148,10 @@ function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
     const ex = s * EYE_X + f.gx * 0.009;
     const ez = faceZ(H, s * EYE_X, EYE_Y);
     // A large soft iris, a pupil and a catch-light: friendly rather than staring.
-    b.ellipsoid(0.018, 0.019, 0.006, ex, EYE_Y, ez + 0.006, iris, 10);
-    b.ellipsoid(0.0085, 0.009, 0.004, ex, EYE_Y, ez + 0.0095, '#120c08', 8);
-    b.ellipsoid(0.0042, 0.0042, 0.003, ex + 0.006, EYE_Y + 0.007, ez + 0.0125, '#fffaf0', 6);
+    // (Smaller than before, so a little of the eye's white shows round it: alive, not doll-like.)
+    b.ellipsoid(0.0155, 0.0165, 0.006, ex, EYE_Y + 0.001, ez + 0.006, iris, 10);
+    b.ellipsoid(0.0072, 0.0078, 0.004, ex, EYE_Y + 0.001, ez + 0.0095, '#120c08', 8);
+    b.ellipsoid(0.0036, 0.0036, 0.003, ex + 0.005, EYE_Y + 0.007, ez + 0.0125, '#fffaf0', 6);
     // Brows: worry lifts the inner ends, a frown of concentration pulls them down and in.
     const rz = -s * 0.38 * f.bu + s * 0.34 * f.bk;
     const bx = s * (0.06 - 0.006 * f.bk);
@@ -158,14 +159,15 @@ function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
     b.ellipsoid(0.034, 0.0085, 0.008, bx, by, faceZ(H, bx, 0.245) + 0.002, shadeHex(L.hair, 0.9), 8, 0, -s * 0.25, rz);
   }
   // Women's lips a little rosier than the skin; men's just a darker shade of it.
-  const lip = L.lips ?? (sexOf(L) === 'f' && !L.eyes ? mixHex(shadeHex(skin, 0.7), '#b0505a', 0.38) : shadeHex(skin, 0.66));
+  const lip = L.lips ?? (sexOf(L) === 'f' && !L.eyes ? mixHex(shadeHex(skin, 0.78), '#b0505a', 0.3) : shadeHex(skin, 0.76));
   const smileUp = 0.016 * f.sm - 0.012 * f.fr;
   const mz = faceZ(H, 0, 0.082);
   // The inside of the mouth and the teeth show as the lips part.
   b.ellipsoid(0.03, 0.003 + 0.02 * f.op, 0.004, 0, 0.081 - 0.014 * f.op, mz - 0.001, '#4a2420', 8);
   b.ellipsoid(0.023, 0.006, 0.003, 0, 0.086 - 0.003 * f.op, mz, '#ece6da', 8);
-  b.ellipsoid(0.03 + 0.006 * f.sm, 0.007, 0.006, 0, 0.088 + 0.002 * f.op + 0.003 * f.sm, mz + 0.001, lip, 10);
-  b.ellipsoid(0.026 + 0.005 * f.sm, 0.008, 0.007, 0, 0.076 - 0.026 * f.op + 0.004 * f.sm, mz, shadeHex(lip, 1.12), 10);
+  // Lips lie close on the face: a thin upper lip, a fuller lower one, neither standing proud.
+  b.ellipsoid(0.029 + 0.006 * f.sm, 0.0055, 0.0042, 0, 0.0875 + 0.002 * f.op + 0.003 * f.sm, mz - 0.0008, lip, 10);
+  b.ellipsoid(0.025 + 0.005 * f.sm, 0.0068, 0.0048, 0, 0.0765 - 0.026 * f.op + 0.004 * f.sm, mz - 0.0012, shadeHex(lip, 1.1), 10);
   for (const s of [-1, 1]) {
     const cx = s * (0.038 + 0.006 * f.sm);
     b.ellipsoid(0.009, 0.006, 0.006, cx, 0.081 + smileUp - 0.008 * f.op, faceZ(H, cx, 0.081) + 0.002, lip, 6, 0, 0, s * (0.85 * f.sm - 0.6 * f.fr));
@@ -1207,12 +1209,14 @@ export class Figure {
         for (const s of [-1, 1]) {
           const bx = s * 0.052;
           b.ellipsoid(0.042, 0.013 + 0.004 * ridge, 0.016, bx, 0.238, fz(bx, 0.238) - 0.012 + 0.004 * ridge, skin, 10, 0, 0, -s * 0.12);
-          // The wings of the nose either side of the tip.
-          b.ellipsoid(0.009, 0.009, 0.008, s * 0.015, 0.121, fz(s * 0.015, 0.121) - 0.003, shadeHex(skin, 0.96), 8);
+          // The wings of the nose, tucked back into the cheeks either side of the tip, so the nose
+          // reads as one shape and not a cluster of balls.
+          b.ellipsoid(0.0075, 0.0075, 0.007, s * 0.0125, 0.123, fz(s * 0.0125, 0.123) - 0.0055, shadeHex(skin, 0.95), 8);
         }
-        // The nose: a narrow bridge from between the eyes, widening to a rounded tip.
-        b.ellipsoid(0.015, 0.036, 0.012, 0, 0.16, fz(0, 0.16) - 0.005, shadeHex(skin, 1.01), 10, 0.2);
-        b.ellipsoid(0.015, 0.014, 0.015, 0, 0.128, fz(0, 0.128) + 0.002, shadeHex(skin, 0.99), 10);
+        // The nose: a slim bridge from between the eyes running down into a small, neat tip.
+        const nw = masc ? 1 : 0.88;
+        b.ellipsoid(0.0115 * nw, 0.04, 0.011, 0, 0.158, fz(0, 0.158) - 0.0055, shadeHex(skin, 1.01), 10, 0.22);
+        b.ellipsoid(0.0125 * nw, 0.0115, 0.0125, 0, 0.13, fz(0, 0.13) - 0.0005, shadeHex(skin, 0.99), 10);
         // The groove from nose to lip.
         b.ellipsoid(0.006, 0.01, 0.004, 0, 0.1, fz(0, 0.1) + 0.0005, shadeHex(skin, 0.92), 6);
       }
@@ -1229,7 +1233,8 @@ export class Figure {
             // The upper lid line and a soft shadow under the brow.
             b.ellipsoid(0.03, 0.005, 0.008, eyeX, EYE_Y + 0.016, ez + 0.002, fem ? '#1a120e' : shadeHex(skin, 0.6), 8);
             b.ellipsoid(0.032, 0.012, 0.006, eyeX, 0.232, fz(eyeX, 0.232) - 0.002, shadeHex(skin, 0.9), 8);
-            b.ellipsoid(0.006, 0.004, 0.004, s * 0.012, 0.112, fz(s * 0.012, 0.112) + 0.002, shadeHex(skin, 0.55), 6);
+            // Nostrils: small soft shadows under the tip, not dark dots.
+            b.ellipsoid(0.0045, 0.0025, 0.003, s * 0.0095, 0.1175, fz(s * 0.0095, 0.1175) + 0.0012, shadeHex(skin, 0.7), 6);
           }
           if (ex.has('lashes')) b.ellipsoid(0.031, 0.004, 0.006, eyeX + s * 0.004, EYE_Y + 0.019, ez + 0.004, '#140e0c', 8, 0, 0, s * -0.15);
         }
