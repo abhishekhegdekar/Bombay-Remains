@@ -1,6 +1,7 @@
 /**
  * Bakes the surface textures to WebP: `node tools/bake-textures.mjs`.
  * Uses the browser that Playwright already has to encode WebP, so no image library is needed.
+ * Some layers come from CC0 photos instead (tools/cc0-textures.mjs, docs/TEXTURES.md): run that after this.
  */
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

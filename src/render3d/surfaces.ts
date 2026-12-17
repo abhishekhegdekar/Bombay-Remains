@@ -27,7 +27,7 @@ export type Surf = (typeof Surf)[keyof typeof Surf];
 const URLS = [generic, asphalt, concrete, brick, sand, grass, fabric, rock, wood, metal, plaster, tile, leaf];
 const LAYERS = URLS.length;
 /** Metres covered by one tile of each surface. */
-const TILE_M = [5, 3.5, 4, 2.6, 6, 3, 0.45, 7, 2.4, 2.2, 3.2, 2.4, 1.6];
+const TILE_M = [5, 2.6, 3, 1.1, 2.4, 2.4, 0.35, 4, 2.4, 2.2, 2.2, 2.4, 1.6];
 /** How strongly each surface bends the light. */
 const BUMP = [0.45, 0.8, 0.6, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.55, 0.6, 0.7];
 
