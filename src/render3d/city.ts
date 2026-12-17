@@ -12,6 +12,7 @@ import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
 import { canopyTree, palm, shrub, verge } from './flora';
 import { floorLedge, framedWindow, roofParapet } from './facade';
+import { hamlet, shopRow, type BoardFn } from './village';
 import { fieldDetail, ghatCliff, ghatValley, shoulderLitter } from './terrain';
 
 /** Length of one street block along the road, metres. Lane dashes repeat every 6 m, so this is a multiple of 6. */
@@ -125,7 +126,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     hook.build(kit());
     return assembleBlock(b, glow, signs, pools, crowd);
   }
-  if (style.terrain !== 'city') return buildOpenRoad(style, seed, roadW, hook ? { hook, kit: kit(), b, glow, signs, pools } : undefined);
+  if (style.terrain !== 'city') return buildOpenRoad(style, seed, roadW, hook ? { hook, kit: kit(), b, glow, signs, pools } : undefined, signCells);
   const pick = <T>(arr: T[]): T => arr[rng.int(0, arr.length)]!;
   const half = roadW / 2;
   const lotX = half + CURB_W + WALK_W;
@@ -255,6 +256,24 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
               const wz = -(z + 0.85 + c * ((width - 1.2) / cols) + 0.4);
               framedWindow(b, glow, rng, face, side, f * fh + 1.4, wz, 0.95, 1.3, rng.chance(style.litRate), style.window, style.windowLit, frame, india);
               if (!GeoBuilder.facade && rng.chance(0.3)) b.box(0.5, 0.12, 1.2, face - side * 0.25, f * fh + 0.7, wz, style.roofTrim);
+            }
+          }
+          // Balconies on some: a slab out from one bay on every floor, a railing, and washing.
+          if (india && GeoBuilder.facade && floors > 2 && rng.chance(0.3)) {
+            const bw = Math.min(2.4, width - 1.2);
+            const bz = cz + (rng.chance(0.5) ? 1 : -1) * (width / 2 - 0.6 - bw / 2);
+            for (let f = 1; f < floors; f++) {
+              const y = f * fh + 0.12;
+              b.surface = Surf.Concrete;
+              b.box(1.0, 0.14, bw, face - side * 0.5, y, bz, style.roofTrim);
+              b.box(0.06, 0.85, bw, face - side * 0.97, y + 0.5, bz, f % 2 ? '#3a3b40' : wall);
+              b.surface = Surf.Fabric;
+              if (rng.chance(0.5)) {
+                for (let k = 0; k < 3; k++) {
+                  b.box(0.03, rng.range(0.4, 0.7), 0.45, face - side * 0.99, y + 0.62, bz - bw / 2 + 0.4 + k * (bw - 0.8) / 2, pick(['#e05a47', '#3f7fd0', '#f2c230', '#f4f0e6', '#2f9e74', '#b46bff']));
+                }
+              }
+              b.surface = Surf.Generic;
             }
           }
           // Ground-floor shop: open and lit, or shuttered, with a sloped awning over the footpath.
@@ -1135,13 +1154,19 @@ function streetFurniture(b: GeoBuilder, glow: GeoBuilder, rng: Rng, kind: 'india
  * stones. Ghat: a basalt cliff with waterfalls on the left and a parapet over the valley on
  * the right. Coast: beach, sea and palms on the left, Konkan houses on the right.
  */
-function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { hook: SightHook; kit: SightKit; b: GeoBuilder; glow: GeoBuilder; signs: GeoBuilder; pools: number[] }): BlockGeometry {
+function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { hook: SightHook; kit: SightKit; b: GeoBuilder; glow: GeoBuilder; signs: GeoBuilder; pools: number[] }, signCells: Cell[] = []): BlockGeometry {
   /** Roadside buildings and boats claim their ground, so wrecks never land inside them. */
   const placer = new Placer();
   haloParts = [];
   const b = sight?.b ?? new GeoBuilder();
   const glow = sight?.glow ?? new GeoBuilder();
+  const signs = sight?.signs ?? new GeoBuilder();
   const rng = new Rng(seed);
+  // Shop boards for highway towns, from the same atlas as the city's (no draw: no cells, no boards).
+  const boardRng = new Rng(seed + 404);
+  const board: BoardFn | undefined = signCells.length ? (w, h, x, y, z, side) => {
+    signs.addAtlas(new THREE.PlaneGeometry(w, h), signCells[boardRng.int(0, signCells.length)]!, x, y, z, (-side * Math.PI) / 2);
+  } : undefined;
   const pools: number[] = sight?.pools ?? [];
   const half = roadW / 2;
   const t = style.terrain;
@@ -1281,10 +1306,18 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     b.box(60, 0.03, CHUNK_M, side * (edge + 30), -0.01, -CHUNK_M / 2, fieldCol);
     b.surface = Surf.Generic;
     for (let i = 0; i < 8; i++) b.box(0.25, 0.04, CHUNK_M, side * (edge + 3 + i * 2.2), 0.01, -CHUNK_M / 2, '#5f6f38');
-    // Wild grass and flowers along the verge, and the odd flowering shrub.
-    verge(b, rng, side * (edge + 0.2), side * (edge + 5), 0, -CHUNK_M, 34, t !== 'coast' && fieldCol !== '#6f8f3e' && fieldCol !== '#7f9a46', night ? glow : undefined);
+    // Now and then a hamlet stands in the fields beside the highway, or the edge of a town: a row
+    // of shops. They draw from their own seed, so the rest of the roadside keeps its old layout.
+    const vr = new Rng(seed * 7 + side * 131 + 977);
+    const roll = vr.next();
+    const village = t === 'highway' && roll < 0.24;
+    const town = t === 'highway' && !village && roll < 0.36;
+    // Wild grass and flowers along the verge, and the odd flowering shrub (the shop apron has none).
+    if (!town) verge(b, rng, side * (edge + 0.2), side * (edge + 5), 0, -CHUNK_M, 34, t !== 'coast' && fieldCol !== '#6f8f3e' && fieldCol !== '#7f9a46', night ? glow : undefined);
     for (let z = rng.range(3, 9); z < CHUNK_M - 2; z += rng.range(7, 13)) shrub(b, rng, side * (edge + rng.range(0.6, 2.4)), -z, rng.range(0.8, 1.2), night ? glow : undefined);
-    fieldDetail(b, rng, side, edge, CHUNK_M, style.leaf, t !== 'coast' && fieldCol !== '#6f8f3e' && fieldCol !== '#7f9a46');
+    fieldDetail(b, rng, side, edge, CHUNK_M, style.leaf, t !== 'coast' && fieldCol !== '#6f8f3e' && fieldCol !== '#7f9a46', village);
+    if (village) hamlet(b, glow, vr, side, edge, CHUNK_M, placer, night);
+    if (town) shopRow(b, glow, vr, side, edge, CHUNK_M, placer, night, board);
 
     if (t === 'coast') {
       // Konkan house: laterite walls and a red tiled roof, a mango tree beside it.
@@ -1304,13 +1337,14 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     } else {
       // Neem trees along the highway, trunks painted white and red.
       for (let z = rng.range(2, 8); z < CHUNK_M - 1; z += rng.range(8, 14)) {
+        if (town) continue;
         const tx = side * (edge + 0.9);
         canopyTree(b, rng, style.leaf, style.trunk, tx, -z, side, rng.range(0.95, 1.15));
         b.cylinder(0.32, 0.6, tx, 0.3, -z, '#e8e4d8', 7);
         b.cylinder(0.32, 0.2, tx, 0.7, -z, '#c0392b', 7);
       }
       // Dhaba: a tin-roofed shed, cots out front, a truck parked beside.
-      if (rng.chance(0.22)) {
+      if (rng.chance(0.22) && !village && !town) {
         const dz = -rng.range(7, CHUNK_M - 7);
         const dx = side * (edge + 5);
         placer.reserve({ x: side * (edge + 4.25), z: dz, hw: 3.3, hl: 4.3, yaw: 0 }, 'dhaba');
@@ -1337,7 +1371,17 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
         const px = side * (edge + 2.5);
         b.cylinder(0.13, 8, px, 4, -10, '#8f8a80', 6, 0.1);
         b.box(0.12, 0.12, 1.6, px, 7.6, -10, '#4a4640', 0, Math.PI / 2, 0);
-        for (const off of [-0.65, 0, 0.65]) b.box(0.025, 0.025, CHUNK_M, px + off, 7.5, -CHUNK_M / 2, '#1c1c1f');
+        // The wires sag between this pole and the next block's, in four straight runs each.
+        for (const off of [-0.65, 0, 0.65]) {
+          const sag = 0.7 + off * 0.15;
+          const at = (t: number): [number, number] => [-10 - t * CHUNK_M, 7.5 - sag * 4 * t * (1 - t)];
+          for (let k = 0; k < 4; k++) {
+            const [z1, y1] = at(k / 4);
+            const [z2, y2] = at((k + 1) / 4);
+            const run = Math.hypot(z2 - z1, y2 - y1);
+            b.box(0.025, 0.025, run, px + off, (y1 + y2) / 2, (z1 + z2) / 2, '#1c1c1f', Math.atan2(y1 - y2, z1 - z2) * -1, 0, 0);
+          }
+        }
       }
     }
   }
@@ -1372,5 +1416,5 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     g.rotateX(-Math.PI / 2);
     quads.add(g, '#ffcf8a', pools[i]!, 0.2, pools[i + 1]!);
   }
-  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: (sight?.signs ?? new GeoBuilder()).build(), water: takeWater(), crowd: new THREE.BufferGeometry() };
+  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: new THREE.BufferGeometry() };
 }

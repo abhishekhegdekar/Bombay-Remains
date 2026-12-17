@@ -174,19 +174,21 @@ export function shoulderLitter(b: GeoBuilder, rng: Rng, x0: number, x1: number, 
  * `x0` is where the field starts (signed by `side`). Nothing goes nearer than 11 m past it, where
  * the dhabas and Konkan houses stand.
  */
-export function fieldDetail(b: GeoBuilder, rng: Rng, side: number, x0: number, len: number, leaf: readonly string[], dry: boolean): void {
+export function fieldDetail(b: GeoBuilder, rng: Rng, side: number, x0: number, len: number, leaf: readonly string[], dry: boolean, village = false): void {
+  // With a hamlet on this side, the bushes and stones keep behind the houses and its own haystacks stand in.
+  const near = village ? 12.5 : 11;
   const was = b.surface;
   b.surface = Surf.Leaf;
   b.sway = 0.5;
   for (let i = 0; i < 6; i++) {
-    b.puff(rng.range(0.45, 0.95), side * (x0 + rng.range(11, 19)), 0.25, -rng.range(0, len), dry ? pick(rng, ['#6a6a34', '#7a7038', '#5a6030']) : pick(rng, leaf), 0.7, i * 17 + x0);
+    b.puff(rng.range(0.45, 0.95), side * (x0 + rng.range(near, 19)), 0.25, -rng.range(0, len), dry ? pick(rng, ['#6a6a34', '#7a7038', '#5a6030']) : pick(rng, leaf), 0.7, i * 17 + x0);
   }
   b.sway = 0;
   b.surface = Surf.Rock;
   for (let i = 0; i < 3; i++) {
-    b.blob(rng.range(0.2, 0.5), side * (x0 + rng.range(11, 20)), 0.05, -rng.range(0, len), pick(rng, ['#7a746a', '#8a8070', '#6a645a']), 0.6);
+    b.blob(rng.range(0.2, 0.5), side * (x0 + rng.range(near, 20)), 0.05, -rng.range(0, len), pick(rng, ['#7a746a', '#8a8070', '#6a645a']), 0.6);
   }
-  if (rng.chance(0.3)) {
+  if (rng.chance(0.3) && !village) {
     // A haystack on a pole, the way they stand in Maharashtra fields.
     b.surface = Surf.Grass;
     const hx = side * (x0 + rng.range(12, 16));
