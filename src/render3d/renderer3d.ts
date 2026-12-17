@@ -814,6 +814,7 @@ export class Renderer3D implements GameRenderer {
     Figure.crowdDetail = this.quality === 'low' ? 'box' : 'mid';
     // Tree crowns: the rounder puffs on Medium and High; Low keeps 20-face ones (still smooth-lit).
     GeoBuilder.leafFine = this.quality !== 'low';
+    GeoBuilder.facade = this.quality !== 'low';
     for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs]));
     this.obstacleGeos = buildObstacleGeos(this.roadW);
     const aniso = this.gl.capabilities.getMaxAnisotropy();

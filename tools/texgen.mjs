@@ -162,14 +162,23 @@ const SURFACES = {
       return [h, 0.46 + over * 0.04 + (fbm(n, u, v, 4, 4) - 0.5) * 0.1, 0.9 + 0.1 * over];
     };
   },
+  // Weathered basalt: big broken facets with cracks that come and go, not a cobbled wall. The
+  // cells are warped by noise so no edge runs straight, and only some of their edges split.
   rock(seed) {
-    const n = makeNoise(seed);
-    const cells = makeCells(seed + 6, 10);
+    const n = makeNoise(seed), n2 = makeNoise(seed + 11);
+    const cells = makeCells(seed + 6, 6);
+    const fine = makeCells(seed + 9, 22);
     return (u, v) => {
-      const [d1, d2] = cells(u, v);
-      const edge = smooth(0.0, 0.12, d2 - d1);
-      const h = edge * (0.55 + fbm(n, u, v, 16, 5) * 0.4) + (1 - edge) * 0.1;
-      return [h, 0.36 + fbm(n, u, v, 6, 4) * 0.22 + edge * 0.05, 0.6 + 0.4 * edge];
+      const wu = u + (fbm(n2, u, v, 4, 3) - 0.5) * 0.09;
+      const wv = v + (fbm(n2, u + 0.37, v + 0.71, 4, 3) - 0.5) * 0.09;
+      const [d1, d2] = cells(((wu % 1) + 1) % 1, ((wv % 1) + 1) % 1);
+      const open = smooth(0.5, 0.66, fbm(n, u, v, 5, 3));
+      const crack = smooth(0.1, 0.0, d2 - d1) * open;
+      const [f1, f2] = fine(u, v);
+      const pit = smooth(0.06, 0.0, f2 - f1) * 0.35;
+      const grain = fbm(n, u, v, 24, 5);
+      const h = 0.5 + grain * 0.4 + (d1 * 0.12) - crack * 0.3 - pit * 0.2;
+      return [h, 0.38 + fbm(n, u, v, 6, 4) * 0.2 + grain * 0.08 - crack * 0.06, 1 - crack * 0.35 - pit * 0.25];
     };
   },
   // Planks with their grain running along u, knots, and the gaps between boards.

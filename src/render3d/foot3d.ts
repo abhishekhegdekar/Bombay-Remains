@@ -20,6 +20,7 @@ interface ZombieSlot {
 }
 import { CAMP_BACK_TENT_Y, CAMP_FIRES, ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
+import { dispenserIsland, forecourtDetail } from './forecourt';
 import { flames } from './outbreak';
 import { HaloLayer } from './atmosphere';
 import { addGrime } from './grime';
@@ -470,7 +471,7 @@ export class Foot3D {
       // The stairwell: one dim tube per landing, the middle one dying.
       : layout === 'stairwell' ? [[0, 4, '#dfe6ff', 6], [0, 15, '#dfe6ff', 6], [0, 26, '#dfe6ff', 5], [0, D - 0.5, '#ffe2b0', 8]]
       : layout === 'roadblock' ? [[-6, 8, '#ffd9a0', 9], [6, 18, '#ff9a40', 14], [-5, 28, '#ffd9a0', 9], [0, 3, '#fff1c4', 12]]
-      : layout === 'pump' ? [[-6, 11, '#f4f8ff', 16], [6, 11, '#f4f8ff', 16], [-5, 21, '#ffd9a0', 10], [6, 25, '#ffd9a0', 6]]
+      : layout === 'pump' ? [[-6, 11, '#f4f8ff', 20], [6, 11, '#f4f8ff', 20], [-5, 21, '#ffd9a0', 10], [6, 25, '#ffd9a0', 6]]
       // The camp: a light over each drum fire, and the string bulbs over the mess.
       : layout === 'camp' ? [...CAMP_FIRES(W, D).map(([x, y]) => [x - W / 2, y, '#ff9a40', 18] as [number, number, string, number]), [0, 4, '#ffd9a0', 14], [0, CAMP_BACK_TENT_Y(D) - 3, '#ffcf8a', 14]]
       // The temple's lamp before the shrine; daylight does the rest out there.
@@ -813,6 +814,7 @@ export class Foot3D {
     if (!yard) {
       // Forecourt markings and the highway at the front.
       for (const x of [-9, -3, 3, 9]) b.box(0.1, 0.01, 6, x, 0.006, -11, '#e8e4d8');
+      forecourtDetail(b, W);
       b.box(W + 60, 0.03, 6, 0, -0.01, 2.2, '#2e2f33');
       for (let x = -W / 2 - 28; x < W / 2 + 28; x += 6) b.box(3, 0.01, 0.15, x, 0.012, 2.2, '#e8e4d8');
       // Hedge and a low wall round the back and sides.
@@ -1149,14 +1151,8 @@ export class Foot3D {
       const cols = ['#c0392b', '#e8e4d8', '#2c6fb0', '#3d3f44', '#d98e04', '#6a7a5a'];
       car(b, cx, cz, cols[seed % cols.length]!, seed % 2 ? 1 : -1, false, hh * 2 - 0.1, null, seed % 3 === 0 ? 'hatch' : 'sedan');
     } else if (kind === 5) {
-      // Fuel dispenser island: kerb, two pumps, hoses.
-      b.box(hw * 2 + 0.3, 0.2, hh * 2 + 0.3, cx, 0.1, cz, '#d9d4cc');
-      for (const dz of [-0.8, 0.8]) {
-        b.box(0.7, 1.7, 0.5, cx, 1.05, cz + dz, '#e6e2da');
-        b.box(0.72, 0.35, 0.52, cx, 1.75, cz + dz, '#2f7a4a');
-        b.box(0.04, 0.3, 0.4, cx + 0.37, 1.3, cz + dz, '#1e2a36');
-        b.box(0.1, 0.5, 0.1, cx - 0.4, 0.9, cz + dz, '#1c1c1f');
-      }
+      // Fuel dispenser island: kerb, bollards, two pumps with dark displays, hoses.
+      dispenserIsland(b, cx, cz, hw, hh);
     } else if (kind === 6) {
       // Sandbags, three rows, staggered.
       for (let row = 0; row < 3; row++) {

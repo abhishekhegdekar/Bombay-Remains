@@ -222,18 +222,30 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     b.surface = Surf.Concrete;
     b.box(200, 0.2, 200, X, -0.1, -40, '#5a5c60');
     b.surface = Surf.Generic;
-    b.box(60, 18, 16, X, 9, -36, '#e4e0d4');
+    // Cream plaster with a teal band per floor; by day the windows are glass that holds the grey
+    // sky (lit only where a ward light is on), not glowing panels that burn the shot out to white.
+    b.surface = Surf.Plaster;
+    b.box(60, 18, 16, X, 9, -36, '#d6cfbd');
+    b.surface = Surf.Generic;
     for (let f = 0; f < 5; f++) {
-      b.box(60.2, 0.3, 16.2, X, 3.4 + f * 3.4, -36, '#c8c4b8');
+      b.box(60.2, 0.3, 16.2, X, 3.4 + f * 3.4, -36, '#5f8f8a');
       for (let k = -9; k <= 9; k++) {
         if (f === 0 && Math.abs(k) < 3) continue;
-        glow.box(2, 1.6, 0.1, X + k * 3.1, 1.9 + f * 3.4, -27.95, rng.chance(0.6) ? '#e8f4ff' : '#bcd0dc');
+        const wx = X + k * 3.1;
+        const wy = 1.9 + f * 3.4;
+        if (rng.chance(0.22)) glow.box(2, 1.6, 0.1, wx, wy, -27.95, '#e9e4cf');
+        else b.box(2, 1.6, 0.1, wx, wy, -27.95, rng.chance(0.5) ? '#6d8190' : '#7f93a2');
+        b.box(2.2, 0.12, 0.2, wx, wy - 0.86, -27.9, '#e8e2d2');
+        b.box(0.08, 1.6, 0.12, wx, wy, -27.88, '#b8b2a2');
       }
     }
     // The casualty entrance: canopy, doors, a ramp.
     b.box(14, 0.4, 8, X, 4, -24, '#f4f2ee');
     for (const s of [-1, 1]) b.box(0.3, 4, 0.3, X + s * 6.5, 2, -20.5, '#c8c4b8');
-    glow.box(6, 3, 0.1, X, 1.6, -27.9, '#d8f0ff');
+    // Glass doors with a frame, the corridor light showing through them.
+    b.box(6, 3, 0.1, X, 1.6, -27.9, '#8fa7b4');
+    glow.box(5.2, 2.4, 0.05, X, 1.5, -27.95, '#cfe0e0');
+    for (const dx of [-3, 0, 3]) b.box(0.12, 3, 0.16, X + dx, 1.6, -27.82, '#9a9c9e');
     b.box(8, 0.12, 8, X, 0.06, -24, '#8a8c90');
     // Sign on the roof: white plus on blue (a plain sign, not any organisation's emblem).
     b.box(8, 3, 0.4, X, 19.6, -28.3, '#1f5fa8');
