@@ -462,12 +462,20 @@ function boot(): void {
     tickTo(ui.walletPoints, save.points);
     ui.mapsCoins.textContent = fmt(save.coins);
     el('menuEyebrow').textContent = `${map.name} · ${map.conditions}`;
-    ui.best.textContent = save.bestScore > 0 ? `Best score ${fmt(save.bestScore)}` : 'Watch the road. It bites.';
-    el('menuStorySub').textContent = storySub();
+    ui.best.textContent = save.bestScore > 0 ? `Best score ${fmt(save.bestScore)} · Level ${lv.level}` : 'Watch the road. It bites.';
+    // The story's card: where the story stands, and the way in.
+    const started = save.campaign.started;
+    el('menuStoryInfo').textContent = started ? storySub().replace(/^Continue · /, '') : 'Raj, Tanvi and Lara. 300 km to safety.';
+    el('menuStoryName').textContent = started ? 'Chapters' : 'New Game';
+    el('menuStorySub').textContent = started ? 'Play any chapter again, or start a new story' : storySub();
     const cont = continueSub();
-    el('btnContinue').hidden = cont === null;
+    const btnCont = el('btnContinue');
+    btnCont.hidden = cont === null;
     el('menuContinueSub').textContent = cont ?? '';
-    ui.btnStory.classList.toggle('is-continue', cont === null && !save.campaign.started);
+    // Continue sits in the card of the mode it carries on: the story, or the last Free Run.
+    const before = cont?.startsWith('Free') ? el('btnStart') : ui.btnStory;
+    if (btnCont.nextElementSibling !== before) before.before(btnCont);
+    ui.btnStory.classList.toggle('is-continue', cont === null && !started);
   };
   renderSettings();
   renderWallet();
@@ -529,13 +537,13 @@ function boot(): void {
   });
   // Every menu button answers with a sound: a tick when the mouse finds it, a thump when chosen.
   document.addEventListener('pointerover', (e) => {
-    const b = (e.target as HTMLElement).closest?.('.menu-item, .set-tabs button');
+    const b = (e.target as HTMLElement).closest?.('.menu-item, .menu-mini, .set-tabs button');
     if (b && b !== lastHover && e.pointerType === 'mouse') sfx.uiMove();
     lastHover = b;
   });
   let lastHover: Element | null = null;
   document.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest?.('.menu-item, .set-tabs button')) sfx.uiSelect();
+    if ((e.target as HTMLElement).closest?.('.menu-item, .menu-mini, .set-tabs button')) sfx.uiSelect();
   });
 
   const showBeat = (beat: number): void => {
