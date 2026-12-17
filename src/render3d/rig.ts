@@ -164,7 +164,7 @@ function faceGeometry(L: Look, f: FaceParams): GeoBuilder {
   const mz = faceZ(H, 0, 0.082);
   // The inside of the mouth and the teeth show as the lips part.
   b.ellipsoid(0.03, 0.003 + 0.02 * f.op, 0.004, 0, 0.081 - 0.014 * f.op, mz - 0.001, '#4a2420', 8);
-  b.ellipsoid(0.023, 0.006, 0.003, 0, 0.086 - 0.003 * f.op, mz, '#ece6da', 8);
+  b.ellipsoid(0.023, 0.006, 0.003, 0, 0.086 - 0.003 * f.op, mz - 0.0045 + 0.0045 * f.op, '#ece6da', 8);
   // Lips lie close on the face: a thin upper lip, a fuller lower one, neither standing proud.
   b.ellipsoid(0.029 + 0.006 * f.sm, 0.0055, 0.0042, 0, 0.0875 + 0.002 * f.op + 0.003 * f.sm, mz - 0.0008, lip, 10);
   b.ellipsoid(0.025 + 0.005 * f.sm, 0.0068, 0.0048, 0, 0.0765 - 0.026 * f.op + 0.004 * f.sm, mz - 0.0012, shadeHex(lip, 1.1), 10);
@@ -317,7 +317,9 @@ function hairLocks(b: GeoBuilder, comb: Comb, hair: string, R: THREE.Vector3, c:
   const p = new THREE.Vector3();
   const flow = new THREE.Vector3();
   const xa = new THREE.Vector3();
-  const m = new THREE.Matrix4();
+  const t = new THREE.Vector3();
+  const d = new THREE.Vector3();
+  const sn = new THREE.Vector3();
   for (let i = 0; i < count; i++) {
     // An even spread over the crown (a golden-angle spiral), denser at the top.
     const u = (i + 0.5) / count;
@@ -339,12 +341,28 @@ function hairLocks(b: GeoBuilder, comb: Comb, hair: string, R: THREE.Vector3, c:
     flow.z += (Math.sin(i * 7.1) * 0.5) * (0.2 + messy);
     flow.addScaledVector(n, -flow.dot(n)).normalize();
     xa.crossVectors(n, flow).normalize();
-    const g = new THREE.SphereGeometry(1, 7, 4);
-    g.scale(0.017 + r * 0.008, comb === 'back' ? 0.005 : 0.007, (comb === 'back' ? 0.05 : 0.036) + r * 0.02 + messy * 0.02);
-    m.makeBasis(xa, n, flow);
-    g.applyMatrix4(m);
-    const shade = 0.82 + r * 0.3 + Math.max(0, n.y) * 0.22;
-    b.add(g, shadeHex(hair, shade), p.x + n.x * 0.003, p.y + n.y * 0.003, p.z + n.z * 0.003);
+    const g = new THREE.SphereGeometry(1, 8, 5);
+    const lw = 0.017 + r * 0.008;
+    const lh = (comb === 'back' ? 0.0055 : 0.0075) + messy * 0.002;
+    const ll = (comb === 'back' ? 0.05 : 0.036) + r * 0.02 + messy * 0.014;
+    // Bend the lock over the scalp, so it lies along the curve of the head from root to tip
+    // instead of standing off it as a flat flake (which read as spikes in close-up).
+    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let k = 0; k < pos.count; k++) {
+      const lx = pos.getX(k) * lw;
+      const ly = pos.getY(k) * lh;
+      const lz = pos.getZ(k) * ll;
+      t.copy(p).addScaledVector(xa, lx).addScaledVector(flow, lz).sub(c);
+      d.set(t.x / R.x, t.y / R.y, t.z / R.z).normalize();
+      sn.set(d.x / R.x, d.y / R.y, d.z / R.z).normalize();
+      // The tip lifts a touch off the scalp, the way combed hair does.
+      const lift = 0.003 + Math.max(0, lz / ll) * (0.002 + messy * 0.004);
+      pos.setXYZ(k, c.x + R.x * d.x + sn.x * (ly + lift), c.y + R.y * d.y + sn.y * (ly + lift), c.z + R.z * d.z + sn.z * (ly + lift));
+    }
+    g.computeVertexNormals();
+    // Shades close together: strands, not a patchwork.
+    const shade = 0.88 + r * 0.18 + Math.max(0, n.y) * 0.14;
+    b.add(g, shadeHex(hair, shade), 0, 0, 0);
   }
 }
 
@@ -1215,8 +1233,9 @@ export class Figure {
         }
         // The nose: a slim bridge from between the eyes running down into a small, neat tip.
         const nw = masc ? 1 : 0.88;
-        b.ellipsoid(0.0115 * nw, 0.04, 0.011, 0, 0.158, fz(0, 0.158) - 0.0055, shadeHex(skin, 1.01), 10, 0.22);
-        b.ellipsoid(0.0125 * nw, 0.0115, 0.0125, 0, 0.13, fz(0, 0.13) - 0.0005, shadeHex(skin, 0.99), 10);
+        // The tip is wider than it is tall and shares the bridge's shade, so the two read as one nose.
+        b.ellipsoid(0.0105 * nw, 0.034, 0.0115, 0, 0.154, fz(0, 0.154) - 0.005, shadeHex(skin, 1.0), 10, 0.3);
+        b.ellipsoid(0.0155 * nw, 0.0105, 0.0115, 0, 0.129, fz(0, 0.129) - 0.0015, shadeHex(skin, 0.995), 10);
         // The groove from nose to lip.
         b.ellipsoid(0.006, 0.01, 0.004, 0, 0.1, fz(0, 0.1) + 0.0005, shadeHex(skin, 0.92), 6);
       }
@@ -1255,14 +1274,19 @@ export class Figure {
         b.box(0.06, 0.01, 0.006, -0.06, 0.285, fz(-0.06, 0.285) + 0.001, '#3a4a5a');
         b.ellipsoid(0.045, 0.035, 0.02, -0.06, 0.29, -0.12, shadeHex(skin, 0.55), 8);
       }
-      if (ex.has('moustache')) b.ellipsoid(0.05, 0.011, 0.01, 0, 0.104, fz(0, 0.104) + 0.003, L.hair, 8);
+      const tache = (): void => {
+        // A moustache in two halves, thick under the nose and thinning down toward the mouth corners.
+        const mc = mixHex(L.hair, skin, 0.12);
+        for (const s of [-1, 1]) b.ellipsoid(0.026, 0.0085, 0.0085, s * 0.021, 0.102, fz(s * 0.021, 0.102) + 0.002, mc, 10, 0, s * 0.2, -s * 0.22);
+      };
+      if (ex.has('moustache')) tache();
       // Stubble grows in on the road.
       if (ex.has('stubble') || (wear > 0.45 && L.extras?.includes('moustache'))) {
         b.ellipsoid(H.rx * 0.8, 0.055, 0.09, 0, 0.06, fz(0, 0.06) - 0.086, mixHex(skin, '#2a2420', 0.28), 12);
       }
       if (ex.has('beard')) {
         b.ellipsoid(H.rx * 0.84, 0.06, 0.095, 0, 0.045, fz(0, 0.045) - 0.086, L.hair, 12);
-        b.ellipsoid(0.05, 0.011, 0.01, 0, 0.104, fz(0, 0.104) + 0.003, L.hair, 8);
+        tache();
       }
       if (ex.has('bindi')) b.ellipsoid(0.008, 0.008, 0.004, 0, 0.262, fz(0, 0.262) + 0.001, '#c8281f', 6);
       if (ex.has('glasses')) {
@@ -1299,7 +1323,7 @@ export class Figure {
           break;
         case 'messy':
           crown(0.01);
-          for (const [x, z, r] of [[0.06, 0.06, 0.4], [-0.05, 0.05, -0.3], [0.0, -0.06, 0.1], [0.08, -0.02, 0.6]] as const) b.ellipsoid(0.045, 0.03, 0.04, x, 0.33, z, hair, 8, 0.3, 0, r);
+          for (const [x, z, r] of [[0.06, 0.06, 0.4], [-0.05, 0.05, -0.3], [0.0, -0.06, 0.1], [0.08, -0.02, 0.6]] as const) b.ellipsoid(0.044, 0.022, 0.04, x, 0.325, z, shadeHex(hair, 0.96), 10, 0.25, 0, r * 0.6);
           break;
         case 'bun':
           crown(0, 1.85, 0.5);
