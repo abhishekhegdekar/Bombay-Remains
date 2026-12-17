@@ -439,6 +439,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     }
   }
 
+  // Mumbai: now and then the suburban railway crosses over the street, with a local on it.
+  if (style.landmark === 'terminus' && !landmarkHere && !hook && new Rng(seed ^ 0x5bd1).chance(0.1)) {
+    railOverbridge(b, glow, half, lotX, style.litRate > 0.3 || style.litRate === 0.12, pools, new Rng(seed + 17));
+  }
   if (style.outbreak) outbreakProps(b, glow, rng, 'city', half + CURB_W, half + CURB_W + WALK_W, style.litRate < 0.3, pools, placer);
   hook?.build(kit());
 
@@ -455,6 +459,73 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
   }
   return { main: b.build(), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater(), crowd: crowd.build() };
+}
+
+/**
+ * A Mumbai railway bridge over the street: riveted steel girders on stone piers at the kerb, two
+ * tracks under the overhead wires, and a local train standing on it (cream coaches, a maroon band,
+ * doors open), its ends lost behind the buildings either side, as they are at Dadar or Sion.
+ */
+function railOverbridge(b: GeoBuilder, glow: GeoBuilder, half: number, lotX: number, night: boolean, pools: number[], rng: Rng): void {
+  const z = -3.2;
+  const y = 6.6;
+  const w = 2 * (lotX + 6);
+  // Piers: black basalt blocks with a lighter cap, at the kerb on both sides.
+  for (const s of [-1, 1]) {
+    const px = s * (half + CURB_W + 0.75);
+    b.box(1.0, y, 4.6, px, y / 2, z, '#3f3c38');
+    b.box(1.2, 0.35, 4.9, px, y - 0.1, z, '#6b665e');
+    b.box(1.05, 0.6, 4.7, px, 0.3, z, '#2f2d2a');
+    // Posters pasted on the piers.
+    b.box(0.03, 0.9, 0.7, px - s * 0.52, 1.8, z + 0.9, rng.chance(0.5) ? '#d8b04a' : '#c8543a');
+  }
+  // Girders: two deep plate girders with stiffeners, painted a weathered green-grey.
+  for (const dz of [-2.1, 2.1]) {
+    b.box(w, 1.5, 0.25, 0, y + 0.75, z + dz, '#4d5a52');
+    b.box(w, 0.12, 0.45, 0, y + 1.5, z + dz, '#3f4a44');
+    b.box(w, 0.12, 0.45, 0, y + 0.02, z + dz, '#3f4a44');
+    for (let x = -w / 2 + 0.8; x < w / 2; x += 1.6) b.box(0.08, 1.5, 0.32, x, y + 0.75, z + dz, '#43504a');
+  }
+  b.box(w, 0.35, 4.2, 0, y + 0.1, z, '#2e3330');
+  // Rust streaks and soot under the deck, over the road.
+  b.box(2 * half, 0.04, 3.6, 0, y - 0.07, z, '#1f2220');
+  // Two tracks on ballast.
+  for (const dz of [-0.95, 0.95]) {
+    b.box(w, 0.25, 1.6, 0, y + 0.35, z + dz, '#5a5650');
+    for (const r of [-0.4, 0.4]) b.box(w, 0.1, 0.07, 0, y + 0.52, z + dz + r, '#9aa0a4');
+  }
+  // Overhead wire masts and the wires.
+  for (const s of [-1, 1]) {
+    const mx = s * (half + CURB_W + 0.75);
+    b.box(0.22, 5.4, 0.22, mx, y + 3.0, z - 2.5, '#6f777c');
+    b.box(0.12, 0.12, 2.8, mx, y + 5.4, z - 1.2, '#6f777c');
+  }
+  for (const dz of [-0.95, 0.95]) b.box(w, 0.03, 0.03, 0, y + 5.2, z + dz, '#2a2d30');
+  // The local on the near track: three coaches across the whole street.
+  const tz = z + 0.95;
+  for (let c = -1; c <= 1; c++) {
+    const cx = c * 20.4;
+    b.box(20, 3.3, 3.2, cx, y + 2.25, tz, '#e6e1d6');
+    b.box(20.02, 0.48, 3.22, cx, y + 1.05, tz, '#6a2340');
+    b.box(20.02, 0.16, 3.22, cx, y + 3.55, tz, '#8a8d92');
+    b.box(19.6, 0.3, 2.8, cx, y + 3.95, tz, '#b4b1aa');
+    for (let d = 0; d < 6; d++) {
+      const dx = cx - 8.6 + d * 3.44;
+      if (d === 0 || d === 3 || d === 5) {
+        b.box(1.3, 2.4, 3.24, dx, y + 1.95, tz, '#24272b');
+        if (night && (d + c) % 2 === 0) glow.box(0.8, 0.9, 3.26, dx, y + 2.55, tz, '#ffe6b0');
+      } else {
+        b.box(1.8, 0.9, 3.24, dx, y + 2.65, tz, '#3a4652');
+      }
+    }
+  }
+  b.box(1.0, 1.3, 0.08, -4, y + 4.6, tz, '#2a2d30', 0, 0, 0.5);
+  // A lamp under the bridge and its pool on the road.
+  glow.box(0.6, 0.12, 0.3, 0, y - 0.15, z, '#ffe2a8');
+  if (night) {
+    pools.push(0, z, 4, 1);
+    addHalo(0, y - 0.3, z, 0.8, 0xffcf8a);
+  }
 }
 
 /** A sight's own block: its geometry, pools and haloes, and its water. */
