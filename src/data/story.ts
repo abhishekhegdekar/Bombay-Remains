@@ -1,8 +1,8 @@
 import { ObstacleKind } from './obstacles';
 import { BASE_STYLE, MAPS, type MapDef } from './maps';
 import type { RunRules } from '../systems/world';
-import type { Lighting } from './maps';
 import type { Theme, TimeOfDay } from './campaign';
+import { storyLight } from './palette';
 
 /**
  * Story Mode test drive: Mumbai on the night of the siren. The full chapters (comic panels,
@@ -30,16 +30,7 @@ export const STORY_ROAD: MapDef = {
     taxis: false,
     outbreak: true,
   },
-  light: {
-    ...MAPS.mumbai.light,
-    exposure: 1.3,
-    sky: '#24121a',
-    hemiSky: '#d4a0ae',
-    hemiGround: '#2a1e22',
-    hemi: 1.35,
-    sun: '#ff9a7a',
-    sunIntensity: 1.0,
-  },
+  light: storyLight('city', 'night'),
   weather: 'clear',
   fog: 0.75,
   music: 'zombie',
@@ -75,13 +66,6 @@ export const HIGHWAY_ROAD: MapDef = {
 /** Rules for the test drive: a standard tank, the first ram bar and the first roof gun. */
 export const STORY_TEST_RULES: RunRules = { fuel: true, ram: 1, gun: 1, tank: 1 };
 
-const LIGHT: Record<TimeOfDay, Lighting> = {
-  night: STORY_ROAD.light,
-  // Dawn and dusk: a low golden sun, long soft shadows, warm fill. Day: a soft pastel sky.
-  dawn: { sky: '#e3ad94', hemiSky: '#ffe2c8', hemiGround: '#4f3e34', hemi: 1.35, sun: '#ffbe80', sunIntensity: 1.9, exposure: 1.12, night: false, sunLow: 1 },
-  day: { sky: '#b6c8d2', hemiSky: '#eef2ee', hemiGround: '#544c3e', hemi: 1.5, sun: '#fff0d4', sunIntensity: 1.75, exposure: 1.05, night: false },
-  dusk: { sky: '#74506a', hemiSky: '#f4b8a4', hemiGround: '#3a2a30', hemi: 1.3, sun: '#ff9460', sunIntensity: 1.45, exposure: 1.2, night: true, sunLow: 0.85 },
-};
 
 /** The road for one drive of the campaign: city streets, highway, ghat or coast, at a time of day. */
 export function legRoad(theme: Theme, time: TimeOfDay, danger: number, name: string): MapDef {
@@ -118,7 +102,7 @@ export function legRoad(theme: Theme, time: TimeOfDay, danger: number, name: str
       footpath: theme === 'ghat' ? '#7a6f5e' : theme === 'coast' ? '#b8a27a' : city ? base.style.footpath : '#a08a68',
       leaf: theme === 'ghat' ? ['#2f6b34', '#3f7d3a', '#37713a'] : base.style.leaf,
     },
-    light: LIGHT[time],
+    light: storyLight(theme, time),
     // Monsoon: rain over the city at night, drizzle in the ghats and over the city by day.
     weather: city ? (dark ? 'rain' : 'drizzle') : theme === 'ghat' ? 'drizzle' : 'clear',
     // Ghats keep a monsoon haze but open far enough to see the drop and the hills across the valley.

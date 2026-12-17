@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { present, shadowRes, shadowSoft } from './post';
 import { addGrime } from './grime';
 import { addSeeThrough, seeThrough } from './seeThrough';
 import { WaterMaterial } from './water';
@@ -1041,8 +1042,8 @@ export class Renderer3D implements GameRenderer {
     this.gl.shadowMap.enabled = shadows;
     this.sun.castShadow = shadows;
     // Sharper shadows where there is power to spare; phones keep the lighter map.
-    this.sun.shadow.mapSize.set(this.coarse ? 1024 : 2048, this.coarse ? 1024 : 2048);
-    this.sun.shadow.radius = 3;
+    this.sun.shadow.mapSize.setScalar(shadowRes(this.coarse));
+    this.sun.shadow.radius = shadowSoft(3);
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
     this.scene.traverse((o) => {
@@ -1364,7 +1365,7 @@ export class Renderer3D implements GameRenderer {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);
     }
-    this.gl.render(this.scene, this.camera);
+    present(this.gl, this.scene, this.camera);
     // Other views (story sets, on foot, cut scenes) share the crowd material: no ride there.
     crowdRide.value.w = 0;
     this.updatePopups(cam, frameDt);
@@ -1576,7 +1577,7 @@ export class Renderer3D implements GameRenderer {
 
   /** Renders one frame and returns it as a PNG data URL, with a CSS filter baked in. */
   snapshot(filter: string): string {
-    this.gl.render(this.scene, this.camera);
+    present(this.gl, this.scene, this.camera);
     const src = this.gl.domElement;
     const out = document.createElement('canvas');
     out.width = src.width;
