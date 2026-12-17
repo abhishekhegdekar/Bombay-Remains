@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GeoBuilder } from '../src/render3d/geo';
-import { bakeFigure, EXPRESSIONS, Figure, frozenFace, LOOKS, zombieLook, type Expression } from '../src/render3d/rig';
-import { faceFor } from '../src/render3d/stage';
+import { bakeFigure, blinking, EXPRESSIONS, Figure, frozenFace, LOOKS, zombieLook, type Expression } from '../src/render3d/rig';
+import { faceFor, stanceFor } from '../src/render3d/stage';
 import { portrait } from '../src/ui/portraits';
 
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -69,6 +69,42 @@ describe('Main characters', () => {
     expect(faceFor('tanvi', 'raj', 'warm')).toBe('warm');
     expect(faceFor('crew', 'raj', 'sad')).toBe('neutral');
     expect(faceFor('raj', 'tanvi', 'calm')).toBe('neutral');
+  });
+
+  it('lets the words colour the speaker\'s face, and only the speaker\'s', () => {
+    expect(faceFor('raj', 'raj', 'tense', 'Get back in the car!')).toBe('angry');
+    expect(faceFor('lara', 'lara', 'tense', 'Papa, run!')).toBe('afraid');
+    expect(faceFor('tanvi', 'tanvi', 'calm', 'Where did the others go?')).toBe('curious');
+    expect(faceFor('raj', 'raj', 'calm', 'Thank you for the water.')).toBe('warm');
+    expect(faceFor('raj', 'raj', 'calm', 'We lost him at the bridge.')).toBe('sad');
+    expect(faceFor('tanvi', 'raj', 'calm', 'Where did the others go?')).toBe('neutral');
+  });
+
+  it('keeps listeners ready when it is tense and children only clasp their hands', () => {
+    for (let r = 0; r < 1; r += 0.05) {
+      expect(stanceFor('tense', r, false, true)).toBe('none');
+      expect(['none', 'clasp']).toContain(stanceFor('calm', r, true, false));
+      expect(stanceFor('warm', r, false, false)).not.toBe('hips');
+    }
+  });
+
+  it('blinks at no fixed beat, a few times every ten seconds', () => {
+    let closes = 0;
+    let was = false;
+    const gaps: number[] = [];
+    let last = 0;
+    for (let t = 0; t < 60; t += 0.01) {
+      const b = blinking(t);
+      if (b && !was) {
+        closes++;
+        gaps.push(t - last);
+        last = t;
+      }
+      was = b;
+    }
+    expect(closes).toBeGreaterThan(14);
+    expect(closes).toBeLessThan(30);
+    expect(Math.max(...gaps.slice(1)) - Math.min(...gaps.slice(1))).toBeGreaterThan(1);
   });
 
   it('draws Kavita in her beret whether she is on the radio or in person', () => {

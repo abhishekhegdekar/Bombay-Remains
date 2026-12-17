@@ -1118,7 +1118,7 @@ function boot(): void {
       if (l.enter) shot = 'wide';
       else if (l.act && (shot === 'close' || shot === 'ots')) shot = 'two';
       lastShot = shot;
-      stage.speak(l.who, mood, shot, l.act);
+      stage.speak(l.who, mood, shot, l.act, l.text);
     }
   };
   /** The last drive before this stop, for the light of a staged scene. */

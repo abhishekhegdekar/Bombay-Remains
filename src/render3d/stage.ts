@@ -14,7 +14,7 @@ import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone,
 import { waterStrip, WaterMaterial } from './water';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { patchyGround } from './peaks';
-import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, type Expression, type Look } from './rig';
+import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, sexOf, type Expression, type Look, type Stance } from './rig';
 import type { Act, SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import type { Mood, Shot } from '../systems/staging';
 
@@ -62,6 +62,30 @@ interface Actor {
   walk: number;
   /** How far the head is turned toward whoever is talking (eased). */
   look?: number;
+  /** How they hold their arms while listening, and how far into it they are (eased 0..1). */
+  stance?: Stance;
+  stanceK?: number;
+}
+
+/** A repeatable 0..1 from two numbers, so the same line always plays the same way. */
+function hash01(a: number, b: number): number {
+  const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/**
+ * How a listener holds their arms on a line: hands clasped when it is sad, arms by the sides and
+ * ready when it is tense, and at ease (folded, on the hips, clasped, or just hanging) otherwise.
+ * Children only ever clasp their hands.
+ */
+export function stanceFor(mood: Mood, r: number, child: boolean, masc: boolean): Stance {
+  if (mood === 'tense') return 'none';
+  if (mood === 'sad') return r < 0.6 ? 'clasp' : 'none';
+  if (child) return r < 0.3 ? 'clasp' : 'none';
+  if (r < 0.32) return 'fold';
+  if (r < 0.46) return masc ? 'hips' : 'clasp';
+  if (r < 0.62) return 'clasp';
+  return 'none';
 }
 
 const LIGHT: Record<TimeOfDay, { sky: string; hemiSky: string; hemiGround: string; hemi: number; sun: string; sunI: number; fog: [number, number] }> = {
@@ -316,8 +340,19 @@ export function namedLook(name: string): Look | null {
  * The face each person pulls for a line: the speaker shows the mood fully; listeners soften it,
  * and Lara is frightened rather than grim when things are tense.
  */
-export function faceFor(who: Speaker | 'crew', speaker: Speaker, mood: Mood): Expression {
+export function faceFor(who: Speaker | 'crew', speaker: Speaker, mood: Mood, text = ''): Expression {
   const speaking = who === speaker;
+  // The words colour the speaker's face within the line's mood: a shout in a tense moment is anger,
+  // a question asked calmly lifts the brows, thanks and relief bring a smile, loss brings sorrow.
+  if (speaking && text) {
+    const t = text.trim();
+    if (mood === 'tense' && who !== 'lara' && /!\s*$/.test(t) && t.length < 90) return 'angry';
+    if (mood === 'calm') {
+      if (/\b(sorry|lost|gone|died|dead|miss (her|him|them|you)|buried|never came)\b/i.test(t)) return 'sad';
+      if (/\b(thank|thanks|glad|we made it|love you|well done|good job)\b/i.test(t)) return 'warm';
+      if (/\?\s*$/.test(t)) return 'curious';
+    }
+  }
   switch (mood) {
     case 'warm':
       return 'warm';
@@ -371,6 +406,8 @@ export class StoryStage {
   placer = new Placer();
   private t = 0;
   private lineT = 0;
+  /** Lines spoken on this set so far, to vary how each one plays. */
+  private lineN = 0;
   private speaker: Speaker = 'narrator';
   private mood: Mood = 'calm';
   /** What the speaker is doing on this line, and who they hug. */
@@ -956,10 +993,19 @@ export class StoryStage {
   }
 
   /** A new line: who says it, how it feels, and the shot it gets. */
-  speak(who: Speaker, mood: Mood, shot: Shot, act?: Act): void {
+  speak(who: Speaker, mood: Mood, shot: Shot, act?: Act, text = ''): void {
     this.speaker = who;
     this.mood = mood;
     this.lineT = 0;
+    this.lineN++;
+    // Listeners settle into a way of standing and mostly keep it for a few lines.
+    for (const [i, a] of this.actors.entries()) {
+      if (a.stance === undefined || hash01(this.lineN, i) < 0.35 || (mood !== 'calm' && mood !== 'warm')) {
+        const L = a.fig.look;
+        const child = (L.height ?? 1) < 0.8;
+        a.stance = stanceFor(mood, hash01(i * 3.1, this.lineN * 0.7), child, !child && sexOf(L) === 'm');
+      }
+    }
     {
       const by = this.actor(who);
       this.act = by ? act ?? null : null;
@@ -981,7 +1027,7 @@ export class StoryStage {
         a.fig.root.visible = true;
       }
     }
-    for (const a of this.actors) a.fig.setExpression(faceFor(a.who, who, mood));
+    for (const a of this.actors) a.fig.setExpression(faceFor(a.who, who, mood, text));
     if (who === 'sheru') this.dogBark = 0.6;
     // Eye height from the figure itself: hips, torso and neck, scaled by the figure's height.
     const head = (a: Actor): THREE.Vector3 => new THREE.Vector3(a.mx, 1.72 * (a.fig.look.height ?? 1), a.mz);
@@ -1215,12 +1261,20 @@ export class StoryStage {
       }
       a.look = (a.look ?? 0) + (turn - (a.look ?? 0)) * Math.min(1, dt * 3.5);
       f.head.rotation.y += a.look;
+      // Listeners ease into their stance; whoever speaks, acts or hugs lets their arms go.
+      const busy = speaking || (this.act && (a === this.actBy || a === this.actWith)) || (this.radioUp && a.who === 'raj') || stride > 0;
+      const sk = busy ? 0 : Math.min(1, Math.max(0, this.lineT - 0.5) * 1.2);
+      a.stanceK = (a.stanceK ?? 0) + (sk - (a.stanceK ?? 0)) * Math.min(1, dt * 3);
+      f.emph = 0;
       if (speaking && talking) {
         // Syllables: the jaw opens and closes three or four times a second, wider on stressed ones,
         // closing for a breath between phrases.
         const syl = Math.max(0, Math.sin(t * 22 + Math.sin(t * 5.3) * 2.2));
         const phrase = Math.sin(t * 1.7 + a.phase) > -0.75 ? 1 : 0.15;
-        f.talk = (0.08 + Math.pow(syl, 0.7) * (0.35 + 0.3 * Math.abs(Math.sin(t * 2.9)))) * phrase;
+        const stress = Math.abs(Math.sin(t * 2.9));
+        f.talk = (0.08 + Math.pow(syl, 0.7) * (0.35 + 0.3 * stress)) * phrase;
+        // The brows lift on the stressed words.
+        f.emph = Math.max(0, (stress - 0.7) / 0.3) * phrase;
         // Hands move in phrases: bigger when it is tense, gentler when sad.
         const g = Math.min(1, this.lineT * 3) * (tense ? 1 : this.mood === 'sad' ? 0.45 : 0.75);
         if (!(this.radioUp && a.who === 'raj')) f.gesture(t, g, a.phase);
@@ -1230,6 +1284,8 @@ export class StoryStage {
       }
       f.foreR.rotation.z = 0;
       if (a.who === 'raj') f.setGrip('R', 0);
+      // After the per-frame resets above, so the stance holds both arms and the grip.
+      if (a.stance) f.stance(a.stance, a.stanceK ?? 0);
       if (this.act && (a === this.actBy || (this.act === 'hug' && a === this.actWith))) this.doAct(a, this.act, t);
       // Raj holds the radio up by his face, leaning in to hear it.
       if (this.radioUp && a.who === 'raj') {

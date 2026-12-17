@@ -73,7 +73,7 @@ export function sexOf(L: Look): 'f' | 'm' {
  * Faces that full-detail figures can pull. Each is a mix of five shapes: worried
  * brows (inner ends up), knitted brows (inner ends down), a smile, a frown and an open mouth.
  */
-export type Expression = 'neutral' | 'warm' | 'sad' | 'tense' | 'afraid' | 'angry';
+export type Expression = 'neutral' | 'warm' | 'sad' | 'tense' | 'afraid' | 'angry' | 'curious';
 /** Shape weights per expression: [browUp, browKnit, smile, frown, open]. */
 export const EXPRESSIONS: Record<Expression, readonly [number, number, number, number, number]> = {
   neutral: [0, 0, 0.1, 0, 0],
@@ -82,6 +82,8 @@ export const EXPRESSIONS: Record<Expression, readonly [number, number, number, n
   tense: [0.15, 0.75, 0, 0.35, 0],
   afraid: [1, 0, 0, 0.4, 0.45],
   angry: [0, 1, 0, 0.6, 0.15],
+  /** Asking: brows up, a hint of a smile, the mouth just parted. */
+  curious: [0.55, 0, 0.15, 0, 0.05],
 };
 /** Morph targets on the face mesh: the five shapes above, then the eyes looking right. */
 const SHAPE_GAZE = 5;
@@ -201,6 +203,25 @@ function faceMesh(L: Look, mat: THREE.Material): THREE.Mesh {
   m.castShadow = false;
   return m;
 }
+
+/** Whether the eyelids are closed `u` seconds into a person's own blink clock. */
+export function blinking(u: number): boolean {
+  const slot = 3.4;
+  const n = Math.floor(u / slot);
+  const h = Math.sin(n * 91.345 + 3.7) * 43758.5453;
+  const r = h - Math.floor(h);
+  // One blink somewhere in each slot; one slot in five blinks twice.
+  const at = u - (n * slot + r * 2.6);
+  return (at >= 0 && at < 0.11) || (r > 0.8 && at >= 0.26 && at < 0.36);
+}
+
+export type Stance = 'none' | 'clasp' | 'fold' | 'hips';
+/** Arm angles per stance, for the left side (the right is mirrored): shoulder and elbow x, y, z; finger grip. */
+const STANCES: Record<Exclude<Stance, 'none'>, { arm: [number, number, number]; fore: [number, number, number]; grip: number }> = {
+  clasp: { arm: [-0.28, 0, 0.2], fore: [-0.95, 0, 0.55], grip: 0.5 },
+  fold: { arm: [-0.42, 0, 0.16], fore: [-1.85, 0, 1.05], grip: 0.3 },
+  hips: { arm: [-0.1, 0, -0.62], fore: [-0.9, 0, 1.35], grip: 0.6 },
+};
 
 /** Mixes a colour toward road dust. */
 function dusty(hex: string, k: number): string {
@@ -478,6 +499,8 @@ export class Figure {
   talk = 0;
   /** -1..1: where the eyes look, left to right. NaN lets them wander a little on their own. */
   gaze = Number.NaN;
+  /** 0..1 brows lifting on a stressed word, set each frame by whoever animates the talking. */
+  emph = 0;
   private exprName: Expression = 'neutral';
 
   /** How street crowds are built: rounded limbs and bodies (Medium and High) or plain boxes (Low). */
@@ -661,7 +684,7 @@ export class Figure {
     const inf = this.face?.morphTargetInfluences;
     if (!inf) return;
     for (let i = 0; i < 5; i++) {
-      const want = i === 4 ? Math.min(1, this.faceWant[i]! + this.talk) : this.faceWant[i]!;
+      const want = i === 4 ? Math.min(1, this.faceWant[i]! + this.talk) : i === 0 ? Math.min(1, this.faceWant[0]! + this.emph * 0.4) : this.faceWant[i]!;
       // Speech moves the mouth fast; the rest of the face settles more slowly.
       inf[i]! += (want - inf[i]!) * (i === 4 ? 0.6 : 0.12);
     }
@@ -1499,8 +1522,8 @@ export class Figure {
     const bend = (arm: THREE.Group): number => -(0.14 + p.stride * 0.22 + Math.max(0, -arm.rotation.x) * 0.45) * (1 - reach * 0.8);
     this.foreL.rotation.x = bend(this.armL);
     this.foreR.rotation.x = bend(this.armR);
-    // Blink every few seconds.
-    if (this.lids) this.lids.visible = (p.time + this.blinkAt) % 3.7 < 0.12;
+    // Blink every two to six seconds, at no fixed beat, now and then twice in a row.
+    if (this.lids) this.lids.visible = blinking(p.time + this.blinkAt * 3.1);
     this.stepFace(p.time);
   }
 
@@ -1546,6 +1569,26 @@ export class Figure {
     this.head.rotation.x += beatNod - 0.03 * k;
     this.head.rotation.z += (r(4) - 0.5) * 0.12 * env * k;
     this.torso.rotation.y += (right && !left ? -1 : left && !right ? 1 : 0) * 0.06 * env * k;
+  }
+
+  /**
+   * How a person holds their arms while they listen, layered on top of pose(): hands clasped in
+   * front (waiting, worried), arms folded (settled, sceptical) or hands on the hips (impatient,
+   * in charge). `k` 0..1 eases between the plain hang and the stance.
+   */
+  stance(kind: Stance, k: number): void {
+    if (k <= 0 || kind === 'none') return;
+    const S = STANCES[kind];
+    const mix = (g: THREE.Group, x: number, y: number, z: number): void => {
+      g.rotation.x += (x - g.rotation.x) * k;
+      g.rotation.y += (y - g.rotation.y) * k;
+      g.rotation.z += (z - g.rotation.z) * k;
+    };
+    mix(this.armL, S.arm[0], -S.arm[1], S.arm[2]);
+    mix(this.armR, S.arm[0], S.arm[1], -S.arm[2]);
+    mix(this.foreL, S.fore[0], -S.fore[1], S.fore[2]);
+    mix(this.foreR, S.fore[0], S.fore[1], -S.fore[2]);
+    this.setGrip('both', S.grip * k);
   }
 
   /** A listener's small nods and head tilt while someone else talks. */
