@@ -355,7 +355,11 @@ export class Foot3D {
     moon.shadow.camera.right = 20;
     moon.shadow.camera.top = 24;
     moon.shadow.camera.bottom = -24;
-    moon.shadow.mapSize.set(1024, 1024);
+    // Finer, soft-edged shadows on desktops (the box is 40 x 48 m: 1024 texels left them blocky);
+    // phones keep the lighter map.
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    moon.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+    moon.shadow.radius = 2.5;
     // A tight near/far range keeps the shadow depth precise (the default reaches 500 m).
     moon.shadow.camera.near = 1;
     moon.shadow.camera.far = 60;

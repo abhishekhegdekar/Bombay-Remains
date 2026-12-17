@@ -380,9 +380,64 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     const walls = ['#2e323c', '#363238', '#30363a', '#3a3630', '#2c303a'];
     const blocks = 9;
     const glows: GeoBuilder[] = Array.from({ length: blocks }, () => new GeoBuilder());
+    // Back Bay and Marine Drive: the Queen's Necklace, the long curve of street lights round the
+    // bay, seen from up the hill at its north end. The sea fills the curve; the drive's lamps,
+    // their reflections and the old Art Deco fronts along it go out with the rest of the city.
+    const BX = X - 230;
+    const BZ = -170;
+    const BR = 230;
+    const inBay = (x: number, z: number, pad: number): boolean => Math.hypot(x - BX, z - BZ) < BR + pad;
+    {
+      const sea = new THREE.CircleGeometry(BR - 3, 64);
+      b.add(sea, '#0b121c', BX, 0.15, BZ, -Math.PI / 2, 0, 0);
+      const a0 = 0.78;
+      const a1 = -0.95;
+      const n = 140;
+      for (let i = 0; i < n; i++) {
+        const a = a0 + ((a1 - a0) * (i + 0.5)) / n;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const seg = (BR * Math.abs(a1 - a0)) / n;
+        const along = Math.atan2(-sa, ca) + Math.PI / 2;
+        // Sea wall, promenade and the drive's six lanes, outward from the water.
+        b.box(seg + 0.05, 1.2, 1.2, BX + ca * (BR - 1.5), 0.6, BZ + sa * (BR - 1.5), '#7a7468', 0, -a + Math.PI / 2, 0);
+        b.box(seg + 0.05, 0.3, 5, BX + ca * (BR + 1.5), 0.15, BZ + sa * (BR + 1.5), '#5a5650', 0, -a + Math.PI / 2, 0);
+        b.box(seg + 0.05, 0.2, 20, BX + ca * (BR + 14), 0.1, BZ + sa * (BR + 14), '#24252a', 0, -a + Math.PI / 2, 0);
+        void along;
+        const g = glows[Math.min(blocks - 1, Math.floor((i / n) * blocks))]!;
+        if (i % 2 === 0) {
+          // A lamp on each side of the drive, and its reflection broken on the water.
+          for (const off of [4.5, 23.5]) g.box(1.3, 0.6, 1.3, BX + ca * (BR + off), 7.5, BZ + sa * (BR + off), '#ffd27a');
+          // Reflections run across the water towards the viewer on the hill, broken by the swell.
+          if (i % 4 === 0) {
+            const rx = BX + ca * (BR - 10);
+            const rz = BZ + sa * (BR - 10);
+            g.box(0.7, 0.04, 9 + (i % 3) * 4, rx, 0.2, rz, '#8a6430', 0, Math.atan2(X - 30 - rx, 60 - rz), 0);
+          }
+        }
+        // The Art Deco fronts facing the sea, cream and pale pastels, lit floor by floor.
+        if (i % 6 === 3) {
+          const h = rng.range(16, 26);
+          const fx = BX + ca * (BR + 36);
+          const fz = BZ + sa * (BR + 36);
+          b.box(seg * 5.6, h, 14, fx, h / 2, fz, ['#8e8676', '#857c6c', '#8a7e72', '#828274'][i % 4]!, 0, -a + Math.PI / 2, 0);
+          for (let f = 1; f < h / 3.2; f++) if (rng.chance(0.6)) g.box(seg * 4.4, 0.9, 0.1, fx - ca * 7.1, f * 3.2, fz - sa * 7.1, rng.chance(0.6) ? '#ffd08a' : '#ffe8c0', 0, -a + Math.PI / 2, 0);
+        }
+      }
+      // Nariman Point at the far end of the curve: the tall towers.
+      for (const [dx, dz, h] of [[-4, -6, 86], [12, 4, 70], [-18, 10, 64], [6, 22, 92], [24, -10, 58]] as Array<[number, number, number]>) {
+        const ex = BX + Math.cos(a1 - 0.08) * (BR + 30) + dx;
+        const ez = BZ + Math.sin(a1 - 0.08) * (BR + 30) + dz;
+        b.box(14, h, 14, ex, h / 2, ez, '#2e323c');
+        const g = glows[blocks - 1]!;
+        for (let f = 2; f < h / 3.5; f++) if (rng.chance(0.45)) g.box(9, 1, 0.1, ex, f * 3.5, ez + 7.05, '#ffe0a8');
+        glows[blocks - 1]!.box(0.6, 0.6, 0.6, ex, h + 1, ez, '#ff3a2a');
+      }
+    }
     for (let gx = -220; gx <= 220; gx += 14) {
       for (let gz = -20; gz >= -360; gz -= 14) {
         if (rng.chance(0.15)) continue;
+        if (inBay(X + gx, gz, 52)) continue;
         const w = rng.range(7, 11);
         const d = rng.range(7, 11);
         const far = -gz / 360;

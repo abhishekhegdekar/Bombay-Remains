@@ -454,7 +454,10 @@ export class StoryStage {
     if (this.gl.shadowMap.enabled) {
       sun.castShadow = true;
       seeStandIns(sun);
-      sun.shadow.mapSize.set(1024, 1024);
+      // Soft-edged, finer shadows on desktops; phones keep the lighter map.
+      const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+      sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+      sun.shadow.radius = 3;
       const sc = sun.shadow.camera;
       sc.left = -14;
       sc.right = 14;

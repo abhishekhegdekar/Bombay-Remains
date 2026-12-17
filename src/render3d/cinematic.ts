@@ -393,8 +393,8 @@ export class Cinematic {
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(this.sky);
     // The harbour shot looks a long way, across the water to the city.
-    fog.near = shot === 4 ? 110 : 40;
-    fog.far = shot === 4 ? 560 : 220;
+    fog.near = shot === 4 ? 110 : shot === 5 ? 160 : 40;
+    fog.far = shot === 4 ? 560 : shot === 5 ? 640 : 220;
     if (this.dome && shot !== this.proShot) {
       this.proShot = shot;
       this.domeNight = day > 0 ? 0 : 1;
@@ -446,9 +446,10 @@ export class Cinematic {
     } else if (shot === 4) {
       this.stepGateway(local, t);
     } else {
+      // High on the hill at the north end of Marine Drive, looking down the curve of the bay.
       const k = Math.min(1, local / 10);
-      c.position.set(X, 21, 9 - k * 3);
-      c.lookAt(X + k * 6, 16, -150);
+      c.position.set(X - 30 + k * 6, 60 - k * 2, 60 - k * 8);
+      c.lookAt(X + k * 10, 4, -220);
       // Block by block, from one side of the city to the other, the windows go dark.
       p.blackout.forEach((m, i) => (m.visible = local < 4.6 + i * 0.32));
     }
