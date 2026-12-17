@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { present, shadowRes, shadowSoft } from './post';
 import { seeStandIns } from './shadows';
 import { warmScene } from './warm';
 import { GeoBuilder } from './geo';
@@ -91,7 +92,7 @@ export function stanceFor(mood: Mood, r: number, child: boolean, masc: boolean):
 const LIGHT: Record<TimeOfDay, { sky: string; hemiSky: string; hemiGround: string; hemi: number; sun: string; sunI: number; fog: [number, number] }> = {
   night: { sky: '#141826', hemiSky: '#8090c0', hemiGround: '#2a2622', hemi: 0.9, sun: '#a9bcff', sunI: 0.7, fog: [18, 70] },
   dawn: { sky: '#e3ad94', hemiSky: '#ffe2c8', hemiGround: '#4f3e34', hemi: 1.3, sun: '#ffbe80', sunI: 1.6, fog: [30, 110] },
-  day: { sky: '#b6c8d2', hemiSky: '#eef2ee', hemiGround: '#544c3e', hemi: 1.4, sun: '#fff0d4', sunI: 1.6, fog: [40, 140] },
+  day: { sky: '#c4dcdc', hemiSky: '#e4eef0', hemiGround: '#544c3e', hemi: 1.4, sun: '#fff0d4', sunI: 1.6, fog: [40, 140] },
   dusk: { sky: '#74506a', hemiSky: '#f4b8a4', hemiGround: '#3a2a30', hemi: 1.2, sun: '#ff9460', sunI: 1.3, fog: [25, 100] },
 };
 
@@ -456,8 +457,8 @@ export class StoryStage {
       seeStandIns(sun);
       // Soft-edged, finer shadows on desktops; phones keep the lighter map.
       const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-      sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
-      sun.shadow.radius = 3;
+      sun.shadow.mapSize.setScalar(shadowRes(coarse));
+      sun.shadow.radius = shadowSoft(3);
       const sc = sun.shadow.camera;
       sc.left = -14;
       sc.right = 14;
@@ -1339,7 +1340,7 @@ export class StoryStage {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);
     }
-    this.gl.render(this.scene, this.camera);
+    present(this.gl, this.scene, this.camera);
   }
 
   dispose(): void {

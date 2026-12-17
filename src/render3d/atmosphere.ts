@@ -23,6 +23,8 @@ export interface SkyLook {
   night: number;
   /** 0..1: light shafts round the sun (strongest low in the sky at dawn and dusk). */
   rays: number;
+  /** 0..1: how much of the sky the puffy clouds cover (0 for none). */
+  clouds?: number;
 }
 
 const SKY_VERT = /* glsl */ `
@@ -44,9 +46,47 @@ uniform float uGlow;
 uniform float uNight;
 uniform float uRays;
 uniform float uTime;
+uniform float uClouds;
 varying vec3 vDir;
 
 float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float hash1(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
+
+// One stylised cloud: a row of round puffs, tallest in the middle, cut flat along its base.
+// p is in the cloud's own units (base at y = 0, about 2 wide). x: coverage (0..1); y: height in it.
+vec2 puffs(vec2 p, float seed) {
+  float m = 0.0;
+  float top = 0.0;
+  for (int k = 0; k < 5; k++) {
+    float fk = float(k);
+    float off = fk - 2.0;
+    float r = (0.36 + 0.2 * hash1(seed + fk * 7.1)) * (1.0 - abs(off) * 0.2);
+    vec2 c = vec2(off * 0.36 + (hash1(seed + fk * 3.3) - 0.5) * 0.14, r * 0.42);
+    float e = 1.0 - length(p - c) / r;
+    if (e > m) { m = e; top = (p.y - c.y + r) / (2.0 * r); }
+  }
+  return vec2(m * step(0.0, p.y), top);
+}
+
+// A ring of clouds round the horizon: "cells" slots, some filled, each at its own height and size.
+vec4 cloudRing(float u, float el, float cells, float lo, float hi, float scale, float seed) {
+  float x = u * cells;
+  float best = 0.0;
+  float top = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    float cell = floor(x) + float(j);
+    float id = mod(cell, cells) + seed;
+    if (hash1(id) > uClouds) continue;
+    float cx = cell + 0.5 + (hash1(id + 1.7) - 0.5) * 0.5;
+    float base = mix(lo, hi, hash1(id + 2.9));
+    float s = scale * (0.75 + 0.6 * hash1(id + 4.1));
+    // One slot spans 2pi/cells radians; elevation is scaled the same so puffs stay round.
+    vec2 p = vec2((x - cx) / s, (el - base) * cells / 6.2832 / s) * 1.4;
+    vec2 c = puffs(p, id * 13.0);
+    if (c.x > best) { best = c.x; top = c.y; }
+  }
+  return vec4(smoothstep(0.0, 0.05, best), top, best, 0.0);
+}
 
 void main() {
   vec3 d = normalize(vDir);
@@ -71,6 +111,26 @@ void main() {
   float spokes = 0.5 + 0.5 * sin(a * 23.0 + sin(a * 7.0 + uTime * 0.05) * 2.0);
   spokes *= 0.5 + 0.5 * sin(a * 9.0 - uTime * 0.03);
   col += uSun * spokes * pow(c, 3.0) * 0.32 * uRays * step(0.0, up + 0.05);
+  // Puffy stylised clouds, flat-bottomed, white on top and lavender beneath: a far ring low in the
+  // haze and a nearer, larger ring above it. They drift very slowly.
+  if (uClouds > 0.0) {
+    float el = asin(clamp(up, -1.0, 1.0));
+    float u = atan(d.z, d.x) / 6.2832 + 0.5;
+    vec3 lit = mix(vec3(1.03, 1.01, 0.97), uSun, 0.3) * (1.0 - 0.84 * uNight);
+    vec3 shade = mix(vec3(0.56, 0.61, 0.86), uHorizon, 0.2) * (1.0 - 0.72 * uNight);
+    float toSun = pow(max(dot(d, uSunDir), 0.0), 4.0);
+    for (int L = 0; L < 2; L++) {
+      float fl = float(L);
+      vec4 c = cloudRing(u + uTime * (0.0006 + fl * 0.0004), el, 13.0 + fl * 5.0, mix(0.12, 0.03, fl), mix(0.3, 0.1, fl), mix(1.0, 0.8, fl), fl * 100.0);
+      if (c.x <= 0.0) continue;
+      vec3 cc = mix(shade, lit, smoothstep(0.25, 0.75, c.y));
+      // A bright rim where the sun is behind or beside the cloud.
+      cc += uSun * toSun * (1.0 - smoothstep(0.0, 0.25, c.z)) * 0.6 * uGlow;
+      // Far clouds sink into the horizon haze.
+      cc = mix(cc, uHorizon, (0.25 + fl * 0.35) * (1.0 - smoothstep(0.0, 0.22, el)));
+      col = mix(col, cc, c.x * (1.0 - 0.35 * uNight));
+    }
+  }
   // Night: stars that twinkle slowly, and a pale moon.
   if (uNight > 0.0) {
     vec3 cell = floor(d * 160.0);
@@ -109,6 +169,7 @@ export class SkyDome {
         uNight: { value: 0 },
         uRays: { value: 0 },
         uTime: { value: 0 },
+        uClouds: { value: 0 },
       },
     });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), this.mat);
@@ -128,6 +189,12 @@ export class SkyDome {
     u.uGlow!.value = look.glow;
     u.uNight!.value = look.night;
     u.uRays!.value = look.rays;
+    u.uClouds!.value = look.clouds ?? 0;
+  }
+
+  /** Sets how much of the sky the clouds cover (0..1). */
+  setClouds(cover: number): void {
+    this.mat.uniforms.uClouds!.value = cover;
   }
 
   /**
@@ -166,13 +233,13 @@ export function skyFor(time: 'night' | 'dawn' | 'day' | 'dusk', fog: THREE.Color
   const horizon = new THREE.Color(fog);
   switch (time) {
     case 'dawn':
-      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#5a6a9a'), 0.6), sun: '#ffc48a', glow: 1, sunDir: new THREE.Vector3(-0.45, 0.1, -0.9), night: 0, rays: 1 };
+      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#5a6a9a'), 0.6), sun: '#ffc48a', glow: 1, sunDir: new THREE.Vector3(-0.45, 0.1, -0.9), night: 0, rays: 1, clouds: 0.5 };
     case 'dusk':
-      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#2a2a5a'), 0.6), sun: '#ff9a6a', glow: 1, sunDir: new THREE.Vector3(0.45, 0.08, -0.9), night: 0, rays: 0.9 };
+      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#2a2a5a'), 0.6), sun: '#ff9a6a', glow: 1, sunDir: new THREE.Vector3(0.45, 0.08, -0.9), night: 0, rays: 0.9, clouds: 0.5 };
     case 'night':
-      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#05060c'), 0.75), sun: '#c8d4ff', glow: 0.35, sunDir: new THREE.Vector3(-0.35, 0.55, -0.75), night: 1, rays: 0 };
+      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#05060c'), 0.75), sun: '#c8d4ff', glow: 0.35, sunDir: new THREE.Vector3(-0.35, 0.55, -0.75), night: 1, rays: 0, clouds: 0.35 };
     default:
-      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#5a86c0'), 0.55), sun: '#fff4dc', glow: 0.7, sunDir: new THREE.Vector3(-0.45, 0.6, -0.65), night: 0, rays: 0.25 };
+      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#5a86c0'), 0.55), sun: '#fff4dc', glow: 0.7, sunDir: new THREE.Vector3(-0.45, 0.6, -0.65), night: 0, rays: 0.25, clouds: 0.6 };
   }
 }
 

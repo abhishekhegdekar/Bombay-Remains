@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { present, shadowRes, shadowSoft } from './post';
 import { warmScene } from './warm';
 import { Ragdoll, RagdollPool } from './ragdoll';
 
@@ -358,8 +359,8 @@ export class Foot3D {
     // Finer, soft-edged shadows on desktops (the box is 40 x 48 m: 1024 texels left them blocky);
     // phones keep the lighter map.
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    moon.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
-    moon.shadow.radius = 2.5;
+    moon.shadow.mapSize.setScalar(shadowRes(coarse));
+    moon.shadow.radius = shadowSoft(2.5);
     // A tight near/far range keeps the shadow depth precise (the default reaches 500 m).
     moon.shadow.camera.near = 1;
     moon.shadow.camera.far = 60;
@@ -1771,7 +1772,7 @@ export class Foot3D {
       this.warmNext = false;
       warmScene(this.gl, this.scene, c);
     }
-    this.gl.render(this.scene, c);
+    present(this.gl, this.scene, c);
     this.gl.toneMappingExposure = exposure;
     this.updatePopups(dt);
   }

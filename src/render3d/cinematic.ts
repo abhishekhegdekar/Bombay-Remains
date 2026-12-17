@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { present, shadowRes, shadowSoft } from './post';
 import { warmScene } from './warm';
 import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M, lastBlockHalos } from './city';
@@ -259,7 +260,7 @@ export class Cinematic {
     seeStandIns(key);
     // Phones get the lighter map, as in the drives.
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    key.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+    key.shadow.mapSize.setScalar(shadowRes(coarse));
     const sc = key.shadow.camera;
     const half = this.kind === 'epilogue' ? 48 : 30;
     sc.left = -half;
@@ -270,7 +271,7 @@ export class Cinematic {
     sc.far = 400;
     key.shadow.bias = -0.0005;
     key.shadow.normalBias = 0.04;
-    key.shadow.radius = 3;
+    key.shadow.radius = shadowSoft(3);
     if (!key.target.parent) this.scene.add(key.target);
     this.shadowOffset.copy(this.kind === 'epilogue' ? EPI_SUN_DIR : new THREE.Vector3(-30, 60, 20).normalize()).multiplyScalar(160);
     this.scene.traverse((o) => {
@@ -808,7 +809,7 @@ export class Cinematic {
     sun.position.copy(EPI_SUN_DIR).multiplyScalar(400);
     this.scene.add(sun, sun.target);
     this.sun = sun;
-    this.dome!.set({ horizon: EPI_BLUE, zenith: '#060914', sun: '#ff9a6a', glow: 0.55, sunDir: EPI_SUN_LOW, night: 1, rays: 0 });
+    this.dome!.set({ horizon: EPI_BLUE, zenith: '#060914', sun: '#ff9a6a', glow: 0.55, sunDir: EPI_SUN_LOW, night: 1, rays: 0, clouds: 0.45 });
     const rng = new Rng(9901);
     const b = new GeoBuilder();
     // The road winding away towards the range.
@@ -1492,7 +1493,7 @@ export class Cinematic {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);
     }
-    this.gl.render(this.scene, this.camera);
+    present(this.gl, this.scene, this.camera);
     // Undo the handheld drift, so a shot that sets only the camera's position doesn't build it up.
     this.camera.quaternion.copy(this.camBase);
     if (t >= this.len) this.active = false;

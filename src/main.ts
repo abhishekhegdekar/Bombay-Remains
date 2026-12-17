@@ -51,6 +51,11 @@ import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText
 import { BALANCE as B } from './data/balance';
 import { HUNT_PRIZE, MISSION_SET, SECRETS, SET_BONUS, huntNext, huntWord, levelFor, levelReward, reportCard } from './systems/freeRun';
 import { formatDistance } from './ui/format';
+import { installGrade } from './render3d/grade';
+import { setUltra, ultraOn } from './render3d/post';
+
+// One look for every scene: aerial perspective, valley haze and the colour grade (grade.ts).
+installGrade();
 
 type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
 
@@ -116,6 +121,7 @@ function boot(): void {
     btnBlood: el('btnBlood'),
     btnTilt: el('btnTilt'),
     tiltNote: el('tiltNote'),
+    btnGfxUltra: el('btnGfxUltra'),
     btnGfxHigh: el('btnGfxHigh'),
     btnGfxMed: el('btnGfxMed'),
     btnGfxLow: el('btnGfxLow'),
@@ -202,6 +208,16 @@ function boot(): void {
   /** A Free Run ride's paint, or undefined for stock. */
   const freePaint = (v: VehicleDef): string | undefined => ridePaintColour(v, save.ridePaint[v.id]);
   renderer.setVehicle?.(vehicle.id, freePaint(vehicle));
+  // Ultra is a desktop finish: phones and tablets keep the lighter High path.
+  const canUltra = renderer instanceof Renderer3D && !matchMedia('(pointer: coarse)').matches;
+  const applyUltra = (): void => {
+    if (!(renderer instanceof Renderer3D)) return;
+    setUltra(renderer.webgl, canUltra && save.settings.ultra && save.settings.graphics === 'high');
+  };
+  if (canUltra && save.settings.ultra && save.settings.graphics === 'high') {
+    applyUltra();
+    renderer.setQuality?.(save.settings.graphics);
+  }
   // Steady frames: adaptive resolution and the optional FPS counter.
   const dynRes = new DynamicResolution();
   // The engine note climbs through the gears and dips on each shift.
@@ -401,7 +417,10 @@ function boot(): void {
     toggle(ui.btnVibe, save.settings.vibration);
     toggle(ui.btnBlood, save.settings.blood);
     toggle(ui.btnTilt, save.settings.tilt);
-    ui.btnGfxHigh.setAttribute('aria-pressed', String(save.settings.graphics === 'high'));
+    const ultraNow = canUltra && save.settings.ultra && save.settings.graphics === 'high';
+    ui.btnGfxUltra.hidden = !canUltra;
+    ui.btnGfxUltra.setAttribute('aria-pressed', String(ultraNow));
+    ui.btnGfxHigh.setAttribute('aria-pressed', String(save.settings.graphics === 'high' && !ultraNow));
     ui.btnGfxMed.setAttribute('aria-pressed', String(save.settings.graphics === 'medium'));
     ui.btnGfxLow.setAttribute('aria-pressed', String(save.settings.graphics === 'low'));
     const st = save.settings;
@@ -2560,11 +2579,14 @@ function boot(): void {
     renderSettings();
     if (save.settings.vibration) vibrate(30);
   });
-  const setGfx = (q: GraphicsQuality): void => {
+  const setGfx = (q: GraphicsQuality, ultra = false): void => {
     save.settings.graphics = q;
+    save.settings.ultra = ultra && q === 'high';
     store.save(save);
     dynRes.reset();
     renderer.setRenderScale?.(1);
+    // Before setQuality, which sizes the shadow map for Ultra or not.
+    applyUltra();
     renderer.setQuality(q);
     resize();
     renderSettings();
@@ -2582,6 +2604,7 @@ function boot(): void {
     input.addEventListener('input', onVol);
     input.addEventListener('change', () => store.save(save));
   }
+  ui.btnGfxUltra.addEventListener('click', () => setGfx('high', true));
   ui.btnGfxHigh.addEventListener('click', () => setGfx('high'));
   const setFps = (cap: 60 | 30): void => {
     save.settings.fps = cap;
@@ -3940,7 +3963,13 @@ function boot(): void {
     const active = state === 'play' && (mode === 'free' || mode === 'story' || mode === 'foot') && !document.hidden;
     if (save.settings.graphics === 'low' || save.settings.autoLow || !dynRes.atFloor) return;
     if (perf.feed(frameDt, active, target)) {
-      // One step at a time: High drops to Medium first, and only then to Low.
+      // One step at a time: Ultra drops to High first, High to Medium, and only then to Low.
+      if (ultraOn()) {
+        perf = new PerfWatch();
+        setGfx('high');
+        flash(t('Graphics set to High for smoother play'), 2600);
+        return;
+      }
       const next = save.settings.graphics === 'high' ? 'medium' : 'low';
       if (next === 'low') save.settings.autoLow = true;
       else perf = new PerfWatch();
