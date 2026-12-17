@@ -10,7 +10,7 @@ describe('cut scene sound', () => {
     for (const kind of KINDS) {
       const heard: string[] = [];
       let last = -1;
-      for (let t = 0; t <= 50; t += 0.037) {
+      for (let t = 0; t <= 60; t += 0.037) {
         heard.push(...cuesBetween(kind, last, t).map((c) => `${c.at}:${c.piece}`));
         last = t;
       }
@@ -42,11 +42,11 @@ describe('cut scene sound', () => {
     for (const kind of KINDS) for (let t = 0; t < 40; t += 0.5) expect(cineMusic(kind, t)).toBeLessThanOrEqual(1);
   });
 
-  it('has no rain over the prologue, and sea only at the docks', () => {
+  it('has no rain over the prologue, and sea only at the docks and the Gateway', () => {
     for (let t = 0; t < PROLOGUE_LEN; t += 0.5) {
       const bed = cineBed('prologue', t);
       expect(bed.rain ?? 0).toBe(0);
-      if ((bed.sea ?? 0) > 0) expect(t).toBeLessThan(SHOT_AT[1]!);
+      if ((bed.sea ?? 0) > 0) expect(t < SHOT_AT[1]! || (t >= SHOT_AT[4]! && t < SHOT_AT[5]!)).toBe(true);
     }
     expect(cineBed('opening', 5).rain).toBeGreaterThan(0);
   });

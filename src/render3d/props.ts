@@ -1216,7 +1216,7 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
 const SKINS = ['#8a5a3c', '#a06a48', '#6e4630', '#c08a64', '#5a3a26'];
 
 /** What a passer-by wears and looks like. */
-function passerbyLook(rng: Rng, india: boolean): Look {
+export function passerbyLook(rng: Rng, india: boolean): Look {
   const pick = <T>(a: readonly T[]): T => a[rng.int(0, a.length - 1)]!;
   const woman = rng.chance(0.45);
   // About one in six is getting on in years: grey hair, a little shorter.

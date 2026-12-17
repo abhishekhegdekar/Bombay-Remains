@@ -17,6 +17,8 @@ import { followShadow, seeStandIns } from './shadows';
 import { abandonedCar, barrelFire, barricade, brokenTruck, droppedThings, overturnedCar, saggingWires } from './outbreak';
 import { Rng } from '../core/rng';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
+import { buildGatewaySet, type GatewaySet } from './gateway';
+import { WaterMaterial } from './water';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 /**
@@ -86,6 +88,9 @@ export class Cinematic {
   private carMoved = -10;
   private torch: THREE.Mesh | null = null;
   private pro: PrologueSets | null = null;
+  /** The prologue's Gateway of India shot, and the harbour's water. */
+  private gw: GatewaySet | null = null;
+  private gwWater: WaterMaterial | null = null;
   /** The camp's beacon: a battery lamp turning on the radio mast, seen for the last 200 km. */
   private mastBeam: THREE.Group | null = null;
   private family: Figure[] = [];
@@ -329,6 +334,9 @@ export class Cinematic {
     this.len = PROLOGUE_LEN;
     this.captions = PROLOGUE_CAPTIONS;
     this.pro = buildPrologueSets(this.scene, this.mat, this.glowMat);
+    this.gw = buildGatewaySet(this.scene, this.mat, this.glowMat, SET_X[4]!);
+    this.gwWater = new WaterMaterial();
+    this.scene.add(new THREE.Mesh(this.gw.water, this.gwWater));
     this.proShot = -1;
     const human = (look: Look, x: number, z: number, vx: number, vz: number, delay: number, kind?: ZombieKind, y = 0): void => {
       const fig = new Figure(look, this.mat, this.glowMat);
@@ -373,23 +381,30 @@ export class Cinematic {
     const local = t - SHOT_AT[shot]!;
     // Night for the docks, the taxi and the blackout; a grey morning and day between.
     // Shot 2 is a grey monsoon morning, shot 3 a smoky evening on the platform.
-    const day = shot === 2 ? 0.7 : shot === 3 ? 0.85 : 0;
-    if (shot === 3) this.sky.copy(this.night).lerp(PRO_DUSK, day);
+    const day = shot === 2 ? 0.7 : shot === 3 || shot === 4 ? 0.85 : 0;
+    if (shot === 4) this.sky.copy(PRO_SUNSET);
+    else if (shot === 3) this.sky.copy(this.night).lerp(PRO_DUSK, day);
     else this.sky.copy(this.night).lerp(PRO_MORNING, day);
-    if (shot === 4) {
+    if (shot === 5) {
       // The city's orange glow on the low cloud fades as the blocks go dark.
       const out = Math.min(1, Math.max(0, (local - 4.6) / 4.2));
       this.sky.copy(PRO_CITY_GLOW).lerp(this.night, out);
     }
-    (this.scene.fog as THREE.Fog).color.copy(this.sky);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(this.sky);
+    // The harbour shot looks a long way, across the water to the city.
+    fog.near = shot === 4 ? 110 : 40;
+    fog.far = shot === 4 ? 560 : 220;
     if (this.dome && shot !== this.proShot) {
       this.proShot = shot;
       this.domeNight = day > 0 ? 0 : 1;
-      this.domeDeep = shot === 3 ? 0.62 : day > 0 ? 0.4 : 0.74;
-      this.domeToward.set(shot === 3 ? '#39436e' : day > 0 ? '#7d93ad' : '#04050b');
+      this.domeDeep = shot === 4 ? 0.58 : shot === 3 ? 0.62 : day > 0 ? 0.4 : 0.74;
+      this.domeToward.set(shot === 4 ? '#3c4672' : shot === 3 ? '#39436e' : day > 0 ? '#7d93ad' : '#04050b');
       // The moon over the docks and the skyline; a low hazy sun down the platform at dusk.
       if (shot === 3) this.dome.sunAt(new THREE.Vector3(0.12, 0.1, -1), new THREE.Color('#ffae78'), 0.5);
-      else if (shot === 4) this.dome.sunAt(new THREE.Vector3(0.32, 0.2, -0.93), new THREE.Color('#dfe6ff'), 0);
+      // The sun going down over the city, behind the Taj, seen from the harbour.
+      else if (shot === 4) this.dome.sunAt(new THREE.Vector3(-0.22, 0.05, -1), new THREE.Color('#ffa060'), 0.8);
+      else if (shot === 5) this.dome.sunAt(new THREE.Vector3(0.32, 0.2, -0.93), new THREE.Color('#dfe6ff'), 0);
       else this.dome.sunAt(new THREE.Vector3(-0.35, 0.55, -0.75), new THREE.Color(day > 0 ? '#fff4dc' : '#c8d4ff'), 0);
     }
     // Lights kept off white: the hospital's pale walls burnt out to flat white before.
@@ -428,6 +443,8 @@ export class Cinematic {
     } else if (shot === 3) {
       c.position.set(X + 1.2, 2.6, 6 - local * 0.6);
       c.lookAt(X - 0.5, 1.6, -40);
+    } else if (shot === 4) {
+      this.stepGateway(local, t);
     } else {
       const k = Math.min(1, local / 10);
       c.position.set(X, 21, 9 - k * 3);
@@ -436,6 +453,50 @@ export class Cinematic {
       p.blackout.forEach((m, i) => (m.visible = local < 4.6 + i * 0.32));
     }
     p.blinkers.forEach((l, i) => (l.intensity = Math.sin(t * 9 + i * Math.PI) > 0 ? 40 : 4));
+  }
+
+  /**
+   * The drone shot: low and fast over the harbour towards the Gateway, past the ferries pulling
+   * away, then up over its turrets and down onto Apollo Bunder: the army line, people running for
+   * the water, the infected on the road, the helicopter's searchlight sweeping the crowd.
+   */
+  private stepGateway(local: number, t: number): void {
+    const g = this.gw;
+    if (!g) return;
+    const c = this.camera;
+    const X = SET_X[4]!;
+    if (local < 6) {
+      const k = ease(local / 6);
+      c.position.set(lerp(X + 70, X + 14, k), lerp(30, 15, k) + Math.sin(local * 1.3) * 0.3, lerp(290, 70, k));
+      c.lookAt(lerp(X + 6, X, k), lerp(14, 9, k), -12);
+    } else if (local < 9.5) {
+      // Up over the Gateway, between its turrets.
+      const k = ease((local - 6) / 3.5);
+      c.position.set(lerp(X + 14, X + 4, k), lerp(15, 28, k), lerp(70, -4, k));
+      c.lookAt(lerp(X, X - 6, k), lerp(9, 6, k), lerp(-12, -40, k));
+    } else {
+      // Down behind it onto the plaza, staying high until clear of the parapet: people run at the
+      // camera, the infected come off the road, the Taj and its dome stand behind.
+      const u = ease(Math.min(1, (local - 9.5) / 2.5));
+      c.position.set(lerp(X + 4, X + 4, u), 28 - 20 * u * u * u, lerp(-4, -22, u));
+      c.lookAt(lerp(X - 6, X - 38, u), lerp(6, 15, u), lerp(-40, -70, u));
+    }
+    for (const f of g.ferries) {
+      const s = f.userData.start as THREE.Vector3;
+      f.position.z = s.z + local * 2.6;
+      f.position.y = s.y + Math.sin(t * 1.4 + s.x) * 0.12;
+      f.rotation.z = Math.sin(t * 1.1 + s.x) * 0.025;
+    }
+    const w = t * 0.32;
+    const hx = X + 6 + Math.cos(w) * 22;
+    const hz = -46 + Math.sin(w) * 12;
+    g.heli.position.set(hx, 30 + Math.sin(t * 0.9) * 0.6, hz);
+    g.heli.rotation.set(0.12, Math.atan2(-Math.sin(w), Math.cos(w)) + Math.PI / 2, Math.sin(t * 0.7) * 0.06);
+    g.rotor.rotation.y = t * 38;
+    (g.heli.userData.tail as THREE.Object3D).rotation.x = t * 60;
+    g.heliBeam.aim(new THREE.Vector3(hx, 28.6, hz), new THREE.Vector3(X + Math.sin(t * 0.6) * 14, 0, -40 + Math.cos(t * 0.45) * 10));
+    g.fires.forEach((l, i) => (l.intensity = 60 * (0.8 + Math.sin(t * 11 + i) * 0.12 + Math.sin(t * 23 + i) * 0.08)));
+    if (this.gwWater && this.moon && this.hemi) this.gwWater.sync(t, this.sky, this.moon, this.hemi);
   }
 
   private buildOpening(): void {
@@ -2207,6 +2268,8 @@ const EPI_HEMI_NIGHT = new THREE.Color('#8fa6d8');
 const EPI_HEMI_DAY = new THREE.Color('#dbe6f4');
 const PRO_MORNING = new THREE.Color('#a3abb3');
 const PRO_DUSK = new THREE.Color('#b98f7e');
+/** The Gateway shot: a hazy sunset over the city, seen from the harbour. */
+const PRO_SUNSET = new THREE.Color('#c99278');
 const PRO_CITY_GLOW = new THREE.Color('#2c2430');
 
 function lerp(a: number, b: number, k: number): number {

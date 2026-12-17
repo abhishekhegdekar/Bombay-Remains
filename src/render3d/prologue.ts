@@ -13,16 +13,19 @@ import type { Caption } from './cinematic';
  *   2. Raj's kaali-peeli taxi with his last fare of the night, a dock worker burning with fever;
  *   3. the hospital next morning, ambulances queued, and Dr Meera at the casualty door;
  *   4. day two, a railway platform, and the first attack in a crowd;
- *   5. day three, 2:40 am, the city's lights going out block by block.
- * Everything here is made up: the ship, the hospital and the station carry no real names.
+ *   5. day three at sunset, a drone shot in from the harbour over the Gateway of India to the army
+ *      cordon on Apollo Bunder, the Taj behind (gateway.ts);
+ *   6. that night, 2:40 am, the city's lights going out block by block.
+ * The ship, the hospital and the station are made up and carry no real names; the waterfront in
+ * shot 5 follows the real one.
  */
 
-export const PROLOGUE_LEN = 46;
+export const PROLOGUE_LEN = 58;
 
 /** Where each shot's set stands (x offset), so the camera can cut between them. */
-export const SET_X: readonly number[] = [0, 400, 800, 1200, 1600];
+export const SET_X: readonly number[] = [0, 400, 800, 1200, 2600, 1600];
 /** When each shot starts, seconds. */
-export const SHOT_AT: readonly number[] = [0, 9.5, 18, 27, 36];
+export const SHOT_AT: readonly number[] = [0, 9.5, 18, 27, 36, 48];
 
 export const PROLOGUE_CAPTIONS: Caption[] = [
   { from: 0.6, to: 4.4, text: 'Three days before' },
@@ -33,8 +36,10 @@ export const PROLOGUE_CAPTIONS: Caption[] = [
   { from: 22.7, to: 26.8, text: 'Dr Meera: “They are not getting better. They are getting up.”' },
   { from: 27.6, to: 31.4, text: 'Day two. It reaches the trains.' },
   { from: 31.8, to: 35.6, text: 'Nobody on the news will say what it is.' },
-  { from: 36.6, to: 40.4, text: 'Day three. 2:40 in the morning.' },
-  { from: 40.8, to: 45.6, text: 'The lights go out across the city.' },
+  { from: 36.8, to: 41, text: 'Day three, sunset. The army closes off South Mumbai.' },
+  { from: 41.4, to: 47.4, text: 'At the Gateway of India, thousands wait for the last ferries out.' },
+  { from: 48.6, to: 52.4, text: 'That night. 2:40 in the morning.' },
+  { from: 52.8, to: 57.6, text: 'The lights go out across the city.' },
 ];
 
 export interface PrologueSets {
@@ -356,7 +361,7 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
   // 5. The skyline from a rooftop, split into blocks whose windows go dark one after another.
   const blackout: THREE.Mesh[] = [];
   {
-    const X = SET_X[4]!;
+    const X = SET_X[5]!;
     const b = new GeoBuilder();
     b.surface = Surf.Concrete;
     b.box(16, 0.3, 12, X, 18, 10, '#4a4c50');
