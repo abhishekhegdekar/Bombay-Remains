@@ -5,7 +5,7 @@ import { Rng } from '../core/rng';
 import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
 import { Figure, zombieLook, type Look } from './rig';
 import { armyTruck, car, passerbyLook } from './props';
-import { flames, overturnedCar } from './outbreak';
+import { ambulance, flames, overturnedCar, tippedCart } from './outbreak';
 import { waterStrip } from './water';
 import { LightBeam } from './beam';
 
@@ -119,6 +119,13 @@ function gatewayOfIndia(b: GeoBuilder, glow: GeoBuilder, X: number, Z: number): 
     // A carved band over the arch.
     g.box(8.6, 0.5, 0.3, 0, 15.6, fz * (D / 2 + 0.1), STONE_LIGHT);
   }
+  // Chhajja: a thin stone eave on carved brackets runs round under the parapet.
+  g.box(W + 1.4, 0.18, D + 1.4, 0, H - 0.55, 0, STONE_LIGHT);
+  for (let x = -W / 2 + 0.4; x <= W / 2 - 0.3; x += 0.75) for (const fz of [-1, 1]) g.box(0.16, 0.5, 0.45, x, H - 0.95, fz * (D / 2 + 0.22), STONE, fz * 0.5, 0, 0);
+  // Fluted corner shafts up the block's edges.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let k = 0; k < 3; k++) {
+    g.box(0.12, H - 0.8, 0.12, sx * (W / 2 + 0.05), (H - 0.8) / 2, sz * (D / 2 + 0.05) - sz * k * 0.22, STONE_LIGHT);
+  }
   // The parapet: a low wall with a row of little merlons, and a raised panel in the middle.
   g.box(W + 0.3, 1.6, D + 0.3, 0, H + 1.1, 0, STONE);
   for (let x = -W / 2 + 0.6; x <= W / 2 - 0.5; x += 0.9) for (const fz of [-1, 1]) g.box(0.4, 0.5, 0.3, x, H + 2.15, fz * (D / 2), STONE_LIGHT);
@@ -169,12 +176,22 @@ function tajPalace(b: GeoBuilder, glow: GeoBuilder, rng: Rng, X: number, Z: numb
       (lit ? glow : b).box(1.1, 1.9, 0.1, wx, wy + 0.4, face + 0.04, lit ? (rng.chance(0.7) ? '#ffcf8a' : '#ffe6bc') : '#2c2a2e');
       // The pointed head of the arch.
       (lit ? glow : b).box(0.55, 0.55, 0.1, wx, wy + 1.4, face + 0.04, lit ? '#ffcf8a' : '#2c2a2e', 0, 0, Math.PI / 4);
+      // A white surround and sill to every window.
+      b.box(1.4, 0.14, 0.22, wx, wy - 0.6, face + 0.1, '#ece6da');
+      for (const s of [-1, 1]) b.box(0.13, 2.1, 0.16, wx + s * 0.62, wy + 0.4, face + 0.08, '#e2dac8');
       if (f >= 1 && f <= 4 && Math.round(x / 2.6) % 2 === 0) {
         b.box(2.2, 0.15, 0.9, wx, wy - 0.6, face + 0.45, '#ece6da');
         b.box(2.2, 0.6, 0.06, wx, wy - 0.25, face + 0.88, '#ece6da');
       }
     }
   }
+  // On the roof: water tanks, a railing round the edge, the odd aerial.
+  for (let x = -W / 2 + 6; x < W / 2 - 6; x += 9) {
+    if (Math.abs(x) < 10) continue;
+    b.cylinder(1.1, 1.8, X + x, H + 1.3, Z - 4, '#3a3c40', 10);
+  }
+  for (let x = -W / 2 + 0.5; x < W / 2; x += 1.6) b.box(0.08, 0.9, 0.08, X + x, H + 0.85, face - 0.3, '#e6e0d2');
+  b.box(W, 0.08, 0.08, X, H + 1.3, face - 0.3, '#e6e0d2');
   // The grand porch at the centre of the ground floor.
   b.box(10, 5, 3, X, 2.5, face + 1.5, '#cdbb9c');
   glow.box(4, 3.2, 0.1, X, 1.8, face + 3.04, '#ffd59a');
@@ -271,6 +288,11 @@ function ferry(b: GeoBuilder, glow: GeoBuilder, x: number, y: number, z: number,
   g.box(4.4, 0.12, 10.6, 0, 4.75, -0.6, '#2f6fa8');
   g.box(0.06, 0.5, 10.2, 2.05, 3.35, -0.6, '#ecebe6');
   g.box(0.06, 0.5, 10.2, -2.05, 3.35, -0.6, '#ecebe6');
+  // Lifebuoys on the cabin sides, the name board and a pennant on the awning.
+  for (const s of [-1, 1]) for (const pz of [-3.2, 1.6]) g.add(new THREE.TorusGeometry(0.32, 0.09, 6, 12), '#f07a1a', s * 2.08, 2.5, pz, 0, Math.PI / 2, 0);
+  for (const s of [-1, 1]) g.box(0.05, 0.4, 2.6, s * 2.04, 1.0, 3.6, '#2f5f9a');
+  g.box(0.04, 1.4, 0.04, 0, 5.4, -5.6, '#2a2a2e');
+  g.box(0.02, 0.4, 0.8, 0, 5.9, -6.0, '#e8641e');
   // Too many people on board: heads and shoulders packed along the rails.
   if (packed) {
     const cols = ['#c2185b', '#f4f0e6', '#3f7fd0', '#f2c230', '#2e7d6b', '#e05a47', '#e8e4d8', '#6a3a8a'];
@@ -358,6 +380,57 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     b.box(w, h, w, x, h / 2, z, ['#5e5a60', '#6a6462', '#56565e', '#625a58'][i % 4]!);
     for (let f = 0; f < h / 6; f++) if (rng.chance(0.3)) glow.box(w * 0.5, 0.9, 0.1, x + rng.range(-w / 4, w / 4), 3 + f * 6, z + w / 2 + 0.05, '#ffcf8a');
   }
+  // Chhatrapati Shivaji Maharaj on horseback, on his tall pedestal facing the Gateway across the
+  // plaza, in dark bronze; a ring of railings and garden round it.
+  {
+    const sx = X - 2;
+    const sz = -42;
+    b.cylinder(4.2, 0.6, sx, 0.3, sz, '#3f5a34', 16);
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      b.box(0.06, 0.8, 0.06, sx + Math.sin(a) * 4.3, 0.4, sz + Math.cos(a) * 4.3, '#2a2a2e');
+    }
+    b.box(2.6, 4.6, 4.2, sx, 2.9, sz, '#cfc6b4');
+    b.box(3, 0.4, 4.6, sx, 0.8, sz, '#bdb4a2');
+    b.box(3, 0.35, 4.6, sx, 5.3, sz, '#bdb4a2');
+    const bronze = '#3a3226';
+    // The horse, rearing a little, head up, tail streaming.
+    b.ellipsoid(0.55, 0.6, 1.25, sx, 6.9, sz, bronze, 12, -0.25, 0, 0);
+    b.ellipsoid(0.28, 0.75, 0.32, sx, 7.7, sz + 1.05, bronze, 10, -0.55, 0, 0);
+    b.ellipsoid(0.2, 0.22, 0.45, sx, 8.25, sz + 1.45, bronze, 8, -0.3, 0, 0);
+    for (const [lx, lz, r] of [[-0.3, -0.8, 0.15], [0.3, -0.8, 0.1], [-0.3, 0.8, -0.7], [0.3, 0.75, -0.9]] as Array<[number, number, number]>) b.box(0.14, 1.1, 0.14, sx + lx, 6.1, sz + lz, bronze, r, 0, 0);
+    b.box(0.12, 0.9, 0.12, sx, 6.9, sz - 1.4, bronze, 0.9, 0, 0);
+    // The rider, upright, a sword raised.
+    b.box(0.5, 0.7, 0.35, sx, 7.85, sz + 0.1, bronze);
+    b.ellipsoid(0.16, 0.19, 0.17, sx, 8.4, sz + 0.12, bronze, 8);
+    b.ellipsoid(0.22, 0.1, 0.22, sx, 8.58, sz + 0.12, bronze, 8);
+    b.box(0.08, 0.55, 0.08, sx + 0.35, 8.25, sz + 0.25, bronze, -0.5, 0, -0.4);
+    b.box(0.04, 1.0, 0.03, sx + 0.52, 8.95, sz + 0.55, '#6a6256', -0.6, 0, -0.2);
+  }
+  // Pigeons on the paving by the Gateway, as there always are; the vendors' things left where
+  // they dropped them: carts, balloon bunches, a ticket kiosk for the ferries, bags and cases.
+  for (let i = 0; i < 70; i++) {
+    const px = X + rng.range(-18, 18);
+    const pz = rng.range(-1.5, -26);
+    if (Math.abs(px - X) < 9 && pz < -2 && pz > -16) continue;
+    b.ellipsoid(0.1, 0.07, 0.14, px, 0.07, pz, i % 5 ? '#6a6e78' : '#8a8a90', 5, 0, rng.range(0, 6), 0);
+  }
+  for (const [cx, cz] of [[-15, -18], [13, -22], [-20, -6]] as Array<[number, number]>) tippedCart(b, rng, X + cx, cz);
+  for (const [bx, bz] of [[16, -12], [-12, -27]] as Array<[number, number]>) {
+    b.box(0.03, 1.6, 0.03, X + bx, 0.8, bz, '#d8d4c8');
+    for (let k = 0; k < 6; k++) b.ellipsoid(0.22, 0.27, 0.22, X + bx + Math.sin(k * 2.4) * 0.35, 1.75 + (k % 3) * 0.22, bz + Math.cos(k * 2.4) * 0.35, ['#e04a3a', '#f2c230', '#3a8ad0', '#e05aa0', '#4ac060', '#f07a1a'][k]!, 8);
+  }
+  b.box(2.4, 2.4, 1.8, X + 19, 1.2, -4, '#2f6a8a');
+  b.box(2.7, 0.2, 2.1, X + 19, 2.5, -4, '#c8281f');
+  glow.box(1.6, 0.6, 0.05, X + 19, 1.7, -3.08, '#fff0c8');
+  for (let i = 0; i < 16; i++) {
+    const lx = X + (i % 2 ? 1 : -1) * rng.range(18, 30);
+    const lz = rng.range(-2, -10);
+    b.box(0.6, 0.4, 0.3, lx, 0.2, lz, ['#3a4250', '#5a3a2e', '#2f4a3a', '#7a2e2a', '#6a5a48'][i % 5]!, 0, rng.range(0, 3), 0);
+  }
+  // Ambulances drawn up by the hotel's porch, lights going.
+  ambulance(b, glow, X - 46, -56, 1, true);
+  ambulance(b, glow, X - 55, -57, 1, true);
   // The army on Apollo Bunder: trucks drawn up, sandbag posts either side of the plaza, coils of
   // wire, and a floodlight on a truck pointed up the road.
   armyTruck(b, X - 24, -30, 7.6, 1);
@@ -421,7 +494,9 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
   }
   // People running down from the road towards the water, between the soldiers.
   for (let i = 0; i < 22; i++) {
-    const lane = X - 28 + (i % 14) * 4 + 2;
+    // (Lanes clear of the statue's garden.)
+    let lane = X - 28 + (i % 14) * 4 + 2;
+    if (Math.abs(lane - (X - 2)) < 5.5) lane += 7;
     const z0 = -46 + rng.range(0, 8);
     const range = -z0 - rng.range(5, 12);
     crowd.add(new Figure(passerbyLook(rng, true), BAKE, undefined, 'crowd'), lane + rng.range(-0.8, 0.8), z0, rng.range(-0.15, 0.15), { mode: CrowdMode.Walk, seed: rng.range(0, 1), speed: rng.range(3.4, 4.6), range });
@@ -430,7 +505,8 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
   for (let i = 0; i < 18; i++) {
     const v = rng.int(0, 11);
     // On the road (the hotel and the old blocks stand right behind it).
-    const zx = X + rng.range(-30, 40);
+    let zx = X + rng.range(-30, 40);
+    if (Math.abs(zx - (X - 2)) < 5.5) zx += 9;
     const zz = rng.range(-56, -47);
     const f = new Figure(zombieLook(v % 4 === 3 ? 'brute' : v % 3 === 0 ? 'runner' : 'walker', v), BAKE, undefined, 'crowd');
     crowd.add(f, zx, zz, rng.range(-0.3, 0.3), i % 4 === 0 ? { mode: CrowdMode.ZombieShuffle, seed: rng.range(0, 1) } : { mode: CrowdMode.ZombieWalk, seed: rng.range(0, 1), speed: rng.range(0.7, 1.3), range: rng.range(4, 9) });
