@@ -469,41 +469,90 @@ function buildLandmark(b: GeoBuilder, glow: GeoBuilder, style: CityStyle, lotX: 
   // A forecourt in front.
   b.box(set, 0.05, L, side * (lotX + set / 2), 0.03, cz, '#a8a090');
   if (style.landmark === 'terminus') {
+    // After Mumbai's Victoria Terminus (CST): Venetian Gothic in warm sandstone banded with grey
+    // basalt, pointed arches and rose windows, a crowd of spired turrets on the roofline, and
+    // over the middle the great ribbed stone dome with the figure of Progress on top.
     const depth = 16;
     const cx = face + side * (depth / 2);
-    const h = 12;
-    b.box(depth, h, L - 1, cx, h / 2, cz, '#d9c6a0');
-    // Red-brown bands, a cornice, and pointed Gothic windows on three floors.
-    for (const y of [4, 8, h]) b.box(depth + 0.2, 0.35, L - 0.8, cx, y, cz, '#9a4e36');
+    const h = 13;
+    const sand = '#d8bb8c';
+    const grey = '#7d8590';
+    b.box(depth, h, L - 1, cx, h / 2, cz, sand);
+    // Grey stone bands and a cornice, and pointed Gothic windows on three floors, each under a
+    // little hood, with the arcade's dark arches at the foot.
+    for (const y of [4.2, 8.6, h]) b.box(depth + 0.2, 0.35, L - 0.8, cx, y, cz, grey);
     for (let f = 0; f < 3; f++) {
       for (let i = 0; i < 8; i++) {
         const wz = -(1.8 + i * ((L - 3.6) / 7));
-        if (Math.abs(wz - cz) < 2.2) continue;
-        const y = f * 4 + 1.7;
-        const win = f === 0 ? '#3a2e28' : style.window;
-        if (f > 0 && (i + f) % 3 === 0) glow.box(0.1, 1.8, 0.9, face - side * 0.02, y, wz, lit);
-        else b.box(0.1, 1.8, 0.9, face - side * 0.02, y, wz, win);
-        b.box(0.12, 0.5, 0.5, face - side * 0.03, y + 1.05, wz, '#9a4e36', Math.PI / 4, 0, 0);
+        if (Math.abs(wz - cz) < 3.6) continue;
+        const y = f * 4.3 + 1.9;
+        if (f === 0) {
+          b.box(0.1, 3, 1.5, face - side * 0.02, 1.5, wz, '#3a2e28');
+          b.box(0.14, 0.75, 0.75, face - side * 0.03, 3.05, wz, '#3a2e28', Math.PI / 4, 0, 0);
+          continue;
+        }
+        if ((i + f) % 3 === 0) glow.box(0.1, 1.9, 0.9, face - side * 0.02, y, wz, lit);
+        else b.box(0.1, 1.9, 0.9, face - side * 0.02, y, wz, style.window);
+        b.box(0.12, 0.55, 0.55, face - side * 0.03, y + 1.1, wz, '#9a4e36', Math.PI / 4, 0, 0);
+        b.box(0.16, 0.12, 1.2, face - side * 0.06, y - 1.05, wz, grey);
       }
     }
-    // Corner turrets with pointed caps.
-    for (const z0 of [-0.8, -(L - 0.8)]) {
-      b.cylinder(1.1, h + 3, face + side * 1, (h + 3) / 2, z0, '#d0bc96', 8);
-      b.cylinder(1.25, 3, face + side * 1, h + 4.5, z0, '#5e6e52', 8, 0.05);
+    // Gables over the side bays, each with a rose window.
+    for (const gz of [-4.2, -(L - 4.2)]) {
+      b.add(new THREE.CylinderGeometry(0, 3.4, 3.4, 4, 1).rotateY(Math.PI / 4).scale(0.25, 1, 1), sand, face + side * 0.4, h + 1.7, gz);
+      glow.add(new THREE.CylinderGeometry(0.75, 0.75, 0.1, 14), '#ffd8a0', face - side * 0.05, h - 1.6, gz, 0, 0, Math.PI / 2);
+      b.add(new THREE.TorusGeometry(0.85, 0.12, 4, 14), grey, face - side * 0.08, h - 1.6, gz, 0, Math.PI / 2, 0);
     }
-    // The central tower, its dome and the clock.
-    b.box(7, h + 8, 7, face + side * 3.6, (h + 8) / 2, cz, '#d4c09a');
-    b.box(7.3, 0.4, 7.3, face + side * 3.6, h + 8, cz, '#9a4e36');
-    b.cylinder(3.2, 2, face + side * 3.6, h + 9, cz, '#d4c09a', 12);
-    const dome = new THREE.SphereGeometry(3.2, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-    b.add(dome, '#5e6e52', face + side * 3.6, h + 10, cz);
-    b.cylinder(0.15, 2.4, face + side * 3.6, h + 14.4, cz, '#c8a040', 6);
-    b.add(new THREE.CylinderGeometry(1.3, 1.3, 0.12, 16), '#efe6cc', face - side * 0.08, h + 5, cz, 0, 0, Math.PI / 2);
-    glow.add(new THREE.CylinderGeometry(1.1, 1.1, 0.14, 16), '#fff2c8', face - side * 0.1, h + 5, cz, 0, 0, Math.PI / 2);
-    b.box(0.08, 0.9, 0.12, face - side * 0.18, h + 5.3, cz, '#2a2420');
-    // Arched entrance.
-    b.box(0.2, 4, 5, face - side * 0.05, 2, cz, '#3a2e28');
-    glow.box(0.12, 3, 4, face - side * 0.12, 1.5, cz, '#ffdca0');
+    // Turrets along the roofline, each a little spire; bigger ones at the corners.
+    for (let k = 0; k < 7; k++) {
+      const tz = -(1 + k * ((L - 2) / 6));
+      if (Math.abs(tz - cz) < 4) continue;
+      const big = k === 0 || k === 6;
+      const r = big ? 1.1 : 0.45;
+      const th = big ? h + 4 : h + 1.6;
+      b.cylinder(r, th, face + side * (big ? 1 : 0.3), th / 2, tz, big ? '#d0b486' : sand, 8);
+      b.add(new THREE.ConeGeometry(r * 1.2, big ? 3.6 : 2, 8), big ? '#5e6e5a' : grey, face + side * (big ? 1 : 0.3), th + (big ? 1.8 : 1), tz);
+    }
+    // The central block, stepped forward, with a great pointed window and a clock.
+    const tx = face + side * 4.2;
+    b.box(8.4, h + 6, 8, tx, (h + 6) / 2, cz, '#d4b888');
+    for (const y of [4.2, 8.6, h, h + 6]) b.box(8.7, 0.4, 8.3, tx, y, cz, grey);
+    glow.box(0.12, 5, 2.4, face - side * 0.1, 7.6, cz, '#ffd8a0');
+    b.box(0.14, 1.2, 1.2, face - side * 0.11, 10.1, cz, '#9a4e36', Math.PI / 4, 0, 0);
+    b.add(new THREE.CylinderGeometry(1.3, 1.3, 0.12, 16), '#efe6cc', face - side * 0.08, h + 3.6, cz, 0, 0, Math.PI / 2);
+    glow.add(new THREE.CylinderGeometry(1.1, 1.1, 0.14, 16), '#fff2c8', face - side * 0.1, h + 3.6, cz, 0, 0, Math.PI / 2);
+    b.box(0.08, 0.9, 0.12, face - side * 0.18, h + 3.9, cz, '#2a2420');
+    // The octagonal drum, ringed with lit lancet windows, and the ribbed dome over it.
+    const dy = h + 6;
+    b.add(new THREE.CylinderGeometry(3.6, 3.8, 3, 8), sand, tx, dy + 1.5, cz);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      glow.box(0.7, 1.8, 0.08, tx + Math.sin(a) * 3.55, dy + 1.6, cz + Math.cos(a) * 3.55, lit, 0, a, 0);
+      b.add(new THREE.ConeGeometry(0.3, 1.6, 6), grey, tx + Math.sin(a - Math.PI / 8) * 3.9, dy + 3.6, cz + Math.cos(a - Math.PI / 8) * 3.9);
+    }
+    b.ellipsoid(3.6, 4.8, 3.6, tx, dy + 3, cz, '#9c9a8c', 16);
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const e = Math.PI / 4;
+      const tan = new THREE.Vector3(-3.6 * Math.sin(e) * Math.sin(a), 4.8 * Math.cos(e), -3.6 * Math.sin(e) * Math.cos(a)).normalize();
+      const rib = new THREE.BoxGeometry(0.22, 4.6, 0.22).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, tan));
+      b.add(rib, '#c8c0a8', tx + Math.sin(a) * 3.6 * Math.cos(e) * 1.02, dy + 3 + 4.8 * Math.sin(e) * 1.02, cz + Math.cos(a) * 3.6 * Math.cos(e) * 1.02);
+    }
+    // The figure of Progress on the lantern, a torch held high.
+    b.cylinder(0.6, 1.2, tx, dy + 8.2, cz, '#c8c0a8', 8);
+    b.box(0.5, 1.6, 0.4, tx, dy + 9.6, cz, '#6a5e4a');
+    b.ellipsoid(0.2, 0.24, 0.2, tx, dy + 10.6, cz, '#6a5e4a', 8);
+    b.box(0.12, 1.2, 0.12, tx + 0.3, dy + 10.9, cz, '#6a5e4a', 0, 0, -0.2);
+    glow.blob(0.18, tx + 0.42, dy + 11.6, cz, '#ffcf7a');
+    // The arched entrance under a canopy, the gate piers with their stone lion and tiger.
+    b.box(0.2, 4.2, 5, face - side * 0.05, 2.1, cz, '#3a2e28');
+    glow.box(0.12, 3.2, 4, face - side * 0.12, 1.6, cz, '#ffdca0');
+    for (const pz of [cz - 3.3, cz + 3.3]) {
+      b.box(1.2, 2.6, 1.2, face - side * 1.6, 1.3, pz, sand);
+      b.ellipsoid(0.38, 0.4, 0.75, face - side * 1.6, 2.95, pz, '#8a7a62', 8);
+      b.ellipsoid(0.22, 0.24, 0.24, face - side * 1.6, 3.25, pz + 0.55, '#8a7a62', 8);
+    }
     return L;
   }
   if (style.landmark === 'colonnade') {
