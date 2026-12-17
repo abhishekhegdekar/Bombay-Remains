@@ -207,3 +207,38 @@ export function rollingField(o: { x: number; z: number; width: number; depth: nu
   }
   return { geo: faceted(pos, o.nx, o.nz, (x, y, z, slope) => o.colour(x, z, y, slope)), heightAt };
 }
+
+/**
+ * Flat ground in soft patches: a grid whose vertex colours drift between the base colour, a darker
+ * damp tone and a drier, paler or grassier one, so open ground no longer reads as one painted sheet.
+ * Smooth (shared) colours rather than per-face ones, so the patches blend instead of showing facets.
+ */
+export function patchyGround(o: { x: number; z: number; width: number; depth: number; nx: number; nz: number; y: number; base: THREE.ColorRepresentation; seed: number; surf: number; dry?: THREE.ColorRepresentation; damp?: THREE.ColorRepresentation }): THREE.BufferGeometry {
+  const g0 = new THREE.PlaneGeometry(o.width, o.depth, o.nx, o.nz).rotateX(-Math.PI / 2);
+  g0.translate(o.x, o.y, o.z);
+  const g = g0.toNonIndexed();
+  g0.dispose();
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  const n = p.count;
+  const base = new THREE.Color(o.base);
+  const dry = new THREE.Color(o.dry ?? base.clone().lerp(new THREE.Color('#b8a878'), 0.35));
+  const damp = new THREE.Color(o.damp ?? base.clone().multiplyScalar(0.72));
+  const col = new Float32Array(n * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    const a = valueNoise(x / 14, z / 14, o.seed);
+    const b = valueNoise(x / 6.5, z / 6.5, o.seed + 9);
+    const k = valueNoise(x / 31, z / 31, o.seed + 4);
+    c.copy(base);
+    if (a > 0.55) c.lerp(dry, Math.min(1, (a - 0.55) * 2.6));
+    if (k < 0.38) c.lerp(damp, Math.min(1, (0.38 - k) * 2.4));
+    c.multiplyScalar(0.94 + b * 0.12);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('sway', new THREE.BufferAttribute(new Float32Array(n), 1));
+  g.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(n).fill(o.surf), 1));
+  return g;
+}

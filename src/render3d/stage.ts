@@ -13,6 +13,7 @@ import { Rng } from '../core/rng';
 import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone, poles, regionTree, signMesh, type Region, type SignReq } from './checkpoints';
 import { waterStrip, WaterMaterial } from './water';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
+import { patchyGround } from './peaks';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, type Expression, type Look } from './rig';
 import type { Act, SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import type { Mood, Shot } from '../systems/staging';
@@ -104,8 +105,9 @@ const MARK: Record<string, [number, number]> = {
  * dropped as they ran: paper, bottles, a slipper, flattened cardboard, a carrier bag. All of it
  * lies flat (under 15 cm), keeps off the actors' marks and is merged into the set's one mesh.
  */
-function groundDetail(b: GeoBuilder, rng: Rng, ground: string, wet: boolean): void {
+function groundDetail(b: GeoBuilder, rng: Rng, ground: string, wet: boolean, skyCol: THREE.ColorRepresentation = '#8a9aa8'): void {
   const col = new THREE.Color(ground);
+  const sky = new THREE.Color(skyCol);
   const shade = (k: number): string => `#${col.clone().multiplyScalar(k).getHexString()}`;
   // Clear of where people stand (and the dog) and of the road behind them.
   const clear = (x: number, z: number): boolean => !(x > -1.6 && x < 4.6 && z > 0.3 && z < 4.2);
@@ -131,7 +133,13 @@ function groundDetail(b: GeoBuilder, rng: Rng, ground: string, wet: boolean): vo
     for (let i = 0; i < 3; i++) {
       const p = spot(4.5, 10);
       if (!p) continue;
-      b.ellipsoid(rng.range(0.4, 0.9), 0.004, rng.range(0.25, 0.5), p[0], -0.006, p[1], '#2a3038', 12, 0, rng.range(0, Math.PI), 0);
+      // Still water holds the sky: a pale, cool sheen inside a dark wet rim, not a black hole.
+      const rx = rng.range(0.4, 0.9);
+      const rz = rng.range(0.25, 0.5);
+      const ry = rng.range(0, Math.PI);
+      const water = col.clone().multiplyScalar(0.5).lerp(sky, 0.5).getHexString();
+      b.add(new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2).scale(rx + 0.12, 1, rz + 0.1), shade(0.62), p[0], 0.004, p[1], 0, ry, 0);
+      b.add(new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2).scale(rx, 1, rz), `#${water}`, p[0], 0.007, p[1], 0, ry, 0);
     }
   }
   // Tyre ruts curving off the road.
@@ -556,8 +564,14 @@ export class StoryStage {
     b.surface = bg === 'ghat' || region === 'ghat' ? Surf.Grass : Surf.Sand;
     // Sets with water behind stop the ground at the bank.
     const back = groundBack(bg);
-    if (back === undefined) b.box(200, 0.02, 200, 0, -0.03, 0, ground);
-    else b.box(200, 0.02, 100 - back, 0, -0.03, (100 + back) / 2, ground);
+    // The ground in soft patches (damp, dry, worn) instead of one painted sheet; the far part,
+    // which the fog takes anyway, stays a plain box.
+    const near = patchyGround({ x: 0, z: 9, width: 70, depth: 30, nx: 28, nz: 12, y: -0.02, base: ground, seed: bg.length * 7 + 3, surf: b.surface });
+    b.addBuilt(near, new THREE.Matrix4());
+    near.dispose();
+    if (back === undefined) {
+      b.box(200, 0.02, 200, 0, -0.035, 0, ground);
+    } else b.box(200, 0.02, 100 - back, 0, -0.035, (100 + back) / 2, ground);
     // The road runs left to right behind the group.
     b.surface = Surf.Asphalt;
     b.box(200, 0.03, 8, 0, 0, -4, '#34353a');
@@ -573,7 +587,7 @@ export class StoryStage {
       if (Math.abs(x - 1.5) < 4 && z < 5) continue;
       b.blob(0.12 + (i % 3) * 0.08, x, 0.04, z, i % 2 ? '#7a7264' : '#5e584c', 0.5);
     }
-    groundDetail(b, new Rng(bg.length * 131 + (region?.length ?? 0) * 17 + 7), ground, back !== undefined);
+    groundDetail(b, new Rng(bg.length * 131 + (region?.length ?? 0) * 17 + 7), ground, back !== undefined, this.scene.background as THREE.Color);
     const fireBarrel = (x: number, z: number): void => {
       b.surface = Surf.Rock;
       b.cylinder(0.32, 0.9, x, 0.45, z, '#5a3a2a', 10);
@@ -671,9 +685,25 @@ export class StoryStage {
       tree(14, -11, 1.2);
     } else if (bg === 'road') {
       // A dhaba by the highway: a tin-roofed shack, plastic chairs, string lights, a broken truck.
-      b.box(7, 2.6, 4, -6, 1.3, 6.5, '#c9a46a');
+      b.surface = Surf.Plaster;
+      b.box(7, 2.6, 4, -6, 1.3, 6.5, '#b99a68');
+      b.surface = Surf.Metal;
       b.box(8, 0.2, 5.4, -6, 2.8, 6.2, '#8a8f96', 0.08);
+      b.surface = Surf.Generic;
+      // Plank cladding, a painted band, a window with its shutter propped open, a name board on
+      // the roof edge, and the kitchen's things outside: a gas cylinder, a water drum, crates.
+      for (let k = 0; k < 13; k++) b.box(0.06, 2.5, 0.04, -9.3 + k * 0.55, 1.25, 4.47, '#8a6a42');
+      for (let k = 0; k < 7; k++) b.box(0.04, 2.5, 0.06, -2.48, 1.25, 4.8 + k * 0.55, '#8a6a42');
+      b.box(7.02, 0.5, 4.02, -6, 0.25, 6.5, '#6a8a5a');
+      b.box(0.06, 0.9, 1.3, -2.46, 1.5, 6.4, '#241c16');
+      b.box(0.08, 0.06, 1.4, -2.2, 2.05, 6.4, '#6a6e72', 0, 0, -0.6);
+      for (let k = 0; k < 4; k++) b.box(0.03, 0.9, 0.03, -2.44, 1.5, 5.85 + k * 0.36, '#3a3a3c');
+      b.box(4.2, 0.7, 0.08, -6, 3.25, 3.5, '#c8281f');
+      b.box(3.8, 0.12, 0.09, -6, 3.25, 3.47, '#f2c230');
       b.box(1.4, 2, 0.1, -6, 1, 4.45, '#3a2a1e');
+      b.cylinder(0.16, 0.6, -8.8, 0.3, 4.1, '#c8281f', 10);
+      b.cylinder(0.3, 0.9, -9.6, 0.45, 4.3, '#2a5aa8', 12);
+      for (let k = 0; k < 3; k++) b.box(0.5, 0.3, 0.35, -4.2, 0.15 + k * 0.3, 4.15, k % 2 ? '#3a6a3a' : '#c88a2a');
       for (const [x, z] of [[-3.5, 3.8], [-2.2, 4.4], [-4.6, 3.4]] as Array<[number, number]>) {
         b.box(0.9, 0.06, 0.9, x, 0.75, z, '#e8e4da');
         b.cylinder(0.06, 0.75, x, 0.37, z, '#e8e4da', 5);
@@ -683,8 +713,9 @@ export class StoryStage {
       this.park(b, glow, 9, -6.5, { style: 'van', pose: 'parked', yaw: 0.2, door: 1, night: dark, paint: '#2f6b8a' }, 7);
       tree(-14, 9);
       tree(12, 8, 1.2);
-      if (dark) this.lamp(-6, 2.4, 3.6, '#ffb36b', 22);
-      fireBarrel(-1.8, 5.6);
+      if (dark) this.lamp(-6, 2.6, 3.4, '#ffb36b', 12);
+      // Off the shack wall, which it used to burn out to flat orange.
+      fireBarrel(-0.9, 7.4);
     } else if (bg === 'ghat') {
       // The lookout at the top of a ghat: a stone wall and railing, then the drop, the hills in fog.
       b.box(40, 0.6, 0.5, 0, 0.3, 5.6, '#8a8478');
@@ -867,11 +898,26 @@ export class StoryStage {
         const h = 3 + ((i * 13) % 7) * 1.3;
         const x = Math.cos(a) * r;
         const z = Math.sin(a) * r;
-        b.box(w, h, w, x, h / 2, z, col);
+        // Taller towers here and there, rooftop tanks and a mast, so the horizon has a real skyline.
+        const tall = i % 7 === 3 ? 2.2 : 1;
+        b.box(w, h * tall, w, x, (h * tall) / 2, z, col);
+        if (i % 2 === 0) b.cylinder(0.6, 1, x - w * 0.2, h * tall + 0.5, z, col, 6);
+        if (i % 9 === 4) b.box(0.15, 4, 0.15, x + w * 0.3, h * tall + 2, z, col);
+        if (i % 4 === 1) b.box(w * 0.5, h * 0.5, w * 0.8, x + w * 0.6, h * 0.25, z + 1, col);
         if (dark && i % 3 === 0) for (let k = 0; k < 3; k++) glow.box(0.9, 0.6, 0.1, x + (k - 1) * 1.3, h * (0.35 + k * 0.15), z + w / 2 + 0.1, k % 2 ? '#ffc070' : '#ffe4a8');
       }
     }
-    const hills = new THREE.Mesh(b.build(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }));
+    // Unlit, so they hold the fog's soft colour, but with the light baked in: tops a little brighter
+    // and the sides facing away from the sun a little darker, so hills have form and buildings have
+    // corners instead of reading as flat cut-outs.
+    const geo = b.build();
+    const nrm = geo.getAttribute('normal');
+    const colr = geo.getAttribute('color');
+    for (let i = 0; i < colr.count; i++) {
+      const k = 0.9 + Math.max(0, nrm.getY(i)) * 0.14 + nrm.getX(i) * -0.07 + nrm.getZ(i) * 0.03;
+      colr.setXYZ(i, Math.min(1, colr.getX(i) * k), Math.min(1, colr.getY(i) * k), Math.min(1, colr.getZ(i) * k));
+    }
+    const hills = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }));
     hills.userData.backdrop = true;
     this.scene.add(hills);
     if (dark) this.scene.add(new THREE.Mesh(glow.build(), this.glowMat));

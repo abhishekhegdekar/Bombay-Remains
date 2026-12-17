@@ -13,6 +13,7 @@ import { acUnit, bicycle, bins, dish, drainPipe, dressFacade, laundry, noticeBoa
 import type { WheelRig } from './wheels';
 import { GlassMaterial } from './finish';
 import { LightBeam } from './beam';
+import { followShadow, seeStandIns } from './shadows';
 import { abandonedCar, barrelFire, barricade, brokenTruck, droppedThings, overturnedCar, saggingWires } from './outbreak';
 import { Rng } from '../core/rng';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
@@ -233,6 +234,66 @@ export class Cinematic {
     else if (kind === 'announce') this.buildAnnounce();
     else if (kind === 'escape') this.buildEscape(opts.paint);
     else this.buildCamp(kind, opts);
+    this.setUpShadows();
+  }
+
+  /**
+   * Shadows in the cut scenes when the game draws them (High graphics): one key light per scene casts,
+   * the moon by night and the sun in the epilogue, with a tight box that follows what the camera
+   * looks at so the map stays sharp. Merged sets cast and receive; people cast through their
+   * low-poly shadow stand-ins (see shadows.ts) and receive on their real bodies; glows never cast.
+   * The menu backdrop runs behind every menu, so it keeps none.
+   */
+  private setUpShadows(): void {
+    this.shadowKey = null;
+    if (!this.gl.shadowMap.enabled || this.kind === 'menu') return;
+    const key = this.kind === 'epilogue' ? this.sun : this.moon;
+    if (!key) return;
+    key.castShadow = true;
+    seeStandIns(key);
+    key.shadow.mapSize.set(2048, 2048);
+    const sc = key.shadow.camera;
+    const half = this.kind === 'epilogue' ? 48 : 30;
+    sc.left = -half;
+    sc.right = half;
+    sc.top = half;
+    sc.bottom = -half;
+    sc.near = 1;
+    sc.far = 400;
+    key.shadow.bias = -0.0005;
+    key.shadow.normalBias = 0.04;
+    key.shadow.radius = 3;
+    if (!key.target.parent) this.scene.add(key.target);
+    this.shadowOffset.copy(this.kind === 'epilogue' ? EPI_SUN_DIR : new THREE.Vector3(-30, 60, 20).normalize()).multiplyScalar(160);
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh) return;
+      if (m.material === this.mat) {
+        // Huge far-off ground and mountains only receive: casting them fills the map for nothing.
+        const r = m.geometry.boundingSphere?.radius ?? 0;
+        m.castShadow = r < 300;
+        m.receiveShadow = true;
+      } else if ((m.material as THREE.Material).type === 'MeshLambertMaterial') m.receiveShadow = true;
+    });
+    // People's real bodies receive (the stand-ins cast).
+    this.scene.traverse((o) => {
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh && o.layers.isEnabled(0)) (o as THREE.Mesh).receiveShadow = true;
+    });
+    this.shadowKey = key;
+  }
+
+  /** Keeps the key light's shadow box over the ground the camera is looking at. */
+  private followKey(): void {
+    const key = this.shadowKey;
+    if (!key) return;
+    const c = this.camera;
+    c.getWorldDirection(this.fwd);
+    // Where the view ray meets the ground, but never further than 30 m ahead.
+    const down = -this.fwd.y;
+    const reach = down > 0.05 ? Math.min(30, c.position.y / down) : 30;
+    this.focus.copy(c.position).addScaledVector(this.fwd, reach * 0.7);
+    this.focus.y = 0;
+    followShadow(key, this.focus, this.shadowOffset);
   }
 
   private add(b: GeoBuilder, glow = false): THREE.Mesh {
@@ -249,6 +310,11 @@ export class Cinematic {
   /** Motion flow (see flowCamera): last frame's camera, the time of the last cut, the blink. */
   private readonly camPrev = new THREE.Vector3();
   private cutAt = -10;
+  /** The light that casts the scene's shadows (null when shadows are off), and where it shines from. */
+  private shadowKey: THREE.DirectionalLight | null = null;
+  private readonly shadowOffset = new THREE.Vector3();
+  private readonly fwd = new THREE.Vector3();
+  private readonly focus = new THREE.Vector3();
   private readonly camBase = new THREE.Quaternion();
   private blinkMesh: THREE.Mesh | null = null;
   /** The prologue shot the sky was last set up for. */
@@ -735,12 +801,21 @@ export class Cinematic {
         }
       }
     }
+    // Where the camera flies, so no pine stands in front of the lens on the way up.
+    const camPath: THREE.Vector3[] = [];
+    const look = new THREE.Vector3();
+    for (let t = 0; t <= this.len; t += 0.5) {
+      const v = new THREE.Vector3();
+      this.epiCam(t, v, look);
+      camPath.push(v);
+    }
     // Pines in snow, thick near the road and in stands across the slopes, each tier capped white.
     for (let i = 0; i < 300; i++) {
       const x = rng.range(-300, 300);
       const z = rng.range(-460, 40);
       const near = roadDist(x, z);
       if (near < 7.5) continue;
+      if (camPath.some((v) => Math.hypot(v.x - x, v.z - z) < 9 && v.y < 16)) continue;
       // Stands: pines gather where the noise says so, with a few loners between.
       if (valueNoise(x / 60, z / 60, 17) < 0.42 && !rng.chance(0.18)) continue;
       const y = field.heightAt(x, z);
@@ -808,6 +883,21 @@ export class Cinematic {
     this.scene.add(this.snow);
   }
 
+  /**
+   * The epilogue's camera at time t: low behind the SUV with a slow drift, then craning up and back
+   * to the whole range. Also used when the scene is built, to keep pines out of its way.
+   */
+  private epiCam(t: number, pos: THREE.Vector3, look: THREE.Vector3): void {
+    const path = this.roadPath!;
+    const k = Math.min(0.98, 0.03 + t * 0.0062);
+    const p = path.getPoint(k);
+    const crane = ease((t - 11) / 14);
+    const back = path.getPoint(Math.max(0, k - 0.026));
+    const drift = Math.sin(t * 0.37) * 0.25;
+    pos.set(lerp(back.x + 2.6 + drift, p.x + 16, crane), lerp(2.1 + Math.sin(t * 0.29) * 0.1, 30, crane), lerp(back.z + 5, p.z + 80, crane));
+    look.set(lerp(p.x, p.x * 0.5, crane), lerp(1.3, 70, crane), lerp(p.z - 12, -560, crane));
+  }
+
   private stepEpilogue(t: number): void {
     // Blue hour until 9 s, then the sun comes up over the range by 18 s.
     const up = ease((t - 9) / 9);
@@ -830,13 +920,9 @@ export class Cinematic {
     this.suv!.rotation.y = Math.atan2(-(ahead.x - p.x), -(ahead.z - p.z));
     this.suv!.rotation.z = Math.sin(t * 2.3) * 0.008;
     this.suv!.rotation.x = Math.sin(t * 1.7 + 1) * 0.006;
-    // Camera: low behind the SUV with a slow handheld drift, then craning up and back to the whole range.
     const c = this.camera;
-    const crane = ease((t - 11) / 14);
-    const back = path.getPoint(Math.max(0, k - 0.026));
-    const drift = Math.sin(t * 0.37) * 0.25;
-    c.position.set(lerp(back.x + 2.6 + drift, p.x + 16, crane), lerp(2.1 + Math.sin(t * 0.29) * 0.1, 30, crane), lerp(back.z + 5, p.z + 80, crane));
-    c.lookAt(lerp(p.x, p.x * 0.5, crane), lerp(1.3, 70, crane), lerp(p.z - 12, -560, crane));
+    this.epiCam(t, c.position, this.aim);
+    c.lookAt(this.aim);
     // Snow drifting down and across.
     const s = this.snow!;
     const a = s.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -1328,6 +1414,7 @@ export class Cinematic {
       w.fig.root.position.set(w.x, 0, w.z);
     }
     this.flowCamera(t, dt);
+    this.followKey();
     if (this.dome) {
       if (this.kind !== 'epilogue') this.dome.tint(this.sky, this.domeToward, this.domeDeep, this.domeNight);
       this.dome.update(this.camera, t);
