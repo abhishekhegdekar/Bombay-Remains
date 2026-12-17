@@ -33,6 +33,9 @@ import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } f
 import { crowdClock, crowdDepthMaterial, crowdMaterial, crowdMesh, crowdRide } from './crowd';
 import { Figure, LOOKS, seatFamily } from './rig';
 import { SetPieces } from './setpieces';
+import { SIGHT_BLOCKS, sightHook } from './sights';
+import { ROAD_SIGN, type RoadSignId } from './signs';
+import type { Sight } from '../data/beats';
 import { buildShowroom, cutLineOfSight, TABLE_H } from './showroom';
 import type { SetPiece } from '../data/beats';
 
@@ -787,8 +790,40 @@ export class Renderer3D implements GameRenderer {
   }
 
   /** Rebuilds the street, lighting and weather for a map. Takes a moment, so call it between runs. */
+  /** Real places on this drive: the blocks they take, from block k0 on (see sights.ts). */
+  private sights: Array<{ k0: number; geos: BlockGeometry[] }> = [];
+
+  private dropSights(): void {
+    for (const sg of this.sights) {
+      for (const g of sg.geos) for (const x of [g.main, g.glow, g.pools, g.signs, g.water, g.crowd]) x.dispose();
+    }
+    this.sights = [];
+    for (const c of this.chunks) c.k = -999;
+  }
+
+  /** Builds the real places of a Story drive into the road, each starting `from` metres along it. */
+  setSights(list: Array<{ kind: Sight; from: number; sign?: RoadSignId }>): void {
+    this.dropSights();
+    const style = this.map.style;
+    const cells = this.atlas.cells[style.signs];
+    for (const s of list) {
+      const n = SIGHT_BLOCKS[s.kind];
+      const k0 = Math.ceil(s.from / CHUNK_M);
+      const cell = s.sign ? this.atlas.cells.road[ROAD_SIGN[s.sign]] : undefined;
+      const geos: BlockGeometry[] = [];
+      for (let part = 0; part < n; part++) geos.push(buildBlock(style, 5000 + k0 * 13 + part * 7, this.world.roadWidth, cells, sightHook(s.kind, part, n, cell)));
+      this.sights.push({ k0, geos });
+    }
+  }
+
+  private sightBlock(k: number): BlockGeometry | undefined {
+    for (const sg of this.sights) if (k >= sg.k0 && k < sg.k0 + sg.geos.length) return sg.geos[k - sg.k0];
+    return undefined;
+  }
+
   setMap(map: MapDef): void {
     this.beacon.set(false, false);
+    this.dropSights();
     this.warmNext = true;
     this.map = map;
     this.roadW = this.world.roadWidth;
@@ -1335,7 +1370,7 @@ export class Renderer3D implements GameRenderer {
       const c = this.chunks[((k % CHUNK_POOL) + CHUNK_POOL) % CHUNK_POOL]!;
       if (c.k === k) continue;
       c.k = k;
-      const g = this.blockGeos[blockVariant(k)]!;
+      const g = this.sightBlock(k) ?? this.blockGeos[blockVariant(k)]!;
       c.block.geometry = g.main;
       c.glow.geometry = g.glow;
       c.pools.geometry = g.pools;

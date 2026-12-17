@@ -7,6 +7,17 @@ import type { CampId, Line, Theme, TimeOfDay } from './campaign';
  */
 export type SetPiece = 'helicopter' | 'convoy' | 'blaze' | 'quake' | 'fog' | 'storm' | 'checkpoint' | 'temple' | 'flare' | 'village' | 'horn';
 
+/** Real places built into the road on a drive (see render3d/sights.ts). */
+export type Sight = 'vashi' | 'savitri' | 'kali' | 'gantry' | 'goaarch' | 'goachurch' | 'railbridge';
+
+/** A real place on one drive: where it stands (0..1 of the way), its road sign, and what is said there. */
+export interface RouteSight {
+  at: number;
+  kind: Sight;
+  sign?: import('../render3d/signs').RoadSignId;
+  lines?: Line[];
+}
+
 export interface Beat {
   at: number;
   lines: Line[];
@@ -121,6 +132,47 @@ const SCRIPTED: Record<string, Beat[]> = {
   ],
 };
 
+/**
+ * The real places on each drive, in the order you meet them on the actual roads: the Eastern
+ * Express Highway to Thane, the Vashi bridge over Thane Creek, the expressway to Pune, the railway
+ * in Kasara Ghat, the Savitri at Mahad, the Goa border and the Kali at Karwar.
+ */
+const ROUTE: Record<string, RouteSight[]> = {
+  'north:Sion to Thane': [
+    { at: 0.4, kind: 'gantry', sign: 'thane', lines: [L('tanvi', 'Thane, straight on. Stay on the highway.')] },
+  ],
+  'north:Kasara Ghat': [
+    { at: 0.12, kind: 'gantry', sign: 'kasara' },
+    { at: 0.42, kind: 'railbridge', lines: [L('lara', 'A train! Stopped right over the road!'), L('raj', 'The Kasara line. Nobody is driving it now.')] },
+  ],
+  'south:Sion to Panvel': [
+    { at: 0.44, kind: 'vashi', sign: 'vashi', lines: [L('raj', 'Vashi bridge. Nothing but the creek on both sides.'), L('tanvi', 'A local train, stopped on the rail bridge. Do not look in the windows, Lara.')] },
+  ],
+  'coast:Sion to Panvel': [
+    { at: 0.44, kind: 'vashi', sign: 'vashi', lines: [L('raj', 'Vashi bridge. Nothing but the creek on both sides.'), L('tanvi', 'A local train, stopped on the rail bridge. Do not look in the windows, Lara.')] },
+  ],
+  'south:Panvel to Khalapur': [
+    { at: 0.18, kind: 'gantry', sign: 'pune', lines: [L('tanvi', 'Pune, ninety kilometres.'), L('raj', 'And the ghat before that.')] },
+  ],
+  'coast:Pen to Mahad': [
+    { at: 0.18, kind: 'gantry', sign: 'mahad' },
+    { at: 0.76, kind: 'savitri', sign: 'savitri', lines: [L('tanvi', 'The Savitri. The old bridge went down in the floods, years ago.'), L('raj', 'This one is new. It will hold.')] },
+  ],
+  'coast:Sawantwadi to Goa': [
+    { at: 0.44, kind: 'goaarch', sign: 'goa', lines: [L('lara', 'Welcome to Goa! The arch says welcome!'), L('tanvi', 'Not much of a welcome tonight.')] },
+    { at: 0.7, kind: 'goachurch', lines: [L('lara', 'A white church, Papa. The bells are quiet.')] },
+  ],
+  'coast:Goa to Karwar': [
+    { at: 0.5, kind: 'gantry', sign: 'karwar' },
+    { at: 0.62, kind: 'kali', sign: 'kali', lines: [L('raj', 'The Kali river. Karwar is on the other side.'), L('tanvi', 'The old bridge is down. Look, in the water.')] },
+  ],
+};
+
+/** The real places on one drive, in order. */
+export function routeSights(camp: CampId, place: string): RouteSight[] {
+  return ROUTE[`${camp}:${place}`] ?? [];
+}
+
 /** Radio lines while Major Kavita is still on the air. */
 const RADIO: string[] = [
   'All drivers: keep off the flyovers, they are blocked.',
@@ -179,7 +231,9 @@ const RUSH: Line[][] = [
  */
 export function driveBeats(c: BeatContext): Beat[] {
   const scripted = SCRIPTED[`${c.camp}:${c.place}`] ?? [];
-  const out: Beat[] = [...scripted];
+  // What is said at the real places comes a beat after the place comes into view.
+  const sights = routeSights(c.camp, c.place).filter((r) => r.lines?.length).map((r): Beat => ({ at: r.at + 0.012, lines: r.lines! }));
+  const out: Beat[] = [...scripted, ...sights];
   const free = (at: number): boolean => out.every((b) => Math.abs(b.at - at) > 0.14);
   // Early: the radio while it lasts, then the silence.
   if (free(0.08)) {

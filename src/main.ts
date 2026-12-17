@@ -4,7 +4,7 @@ import { GLYPHS, Gamepad, padThrottle, type PadButton, type PadFamily } from './
 import { ACHIEVEMENTS, unlock, type Feat } from './systems/achievements';
 import { startLoop } from './core/loop';
 import { STORY_ROAD, legRoad } from './data/story';
-import { driveBeats, hoursUsed, type Beat } from './data/beats';
+import { driveBeats, hoursUsed, routeSights, type Beat, type RouteSight } from './data/beats';
 import {
   CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, scaleLevel, isCampId, kmDone, legMetres, routeKm, CHECKPOINT_MIN,
   type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene, type SceneBg,
@@ -1399,6 +1399,14 @@ function boot(): void {
   /** Halfway checkpoint on long drives: metres already behind us after a retry, and the save point. */
   let driveOffset = 0;
   let checkpoint: { at: number; fuel: number; passed: boolean } | null = null;
+  /** The real places on this drive (bridges, gantries, arches), built into the road ahead. */
+  let driveSights: RouteSight[] = [];
+  const placeSights = (full: number, offset: number): void => {
+    // Each place stands a little ahead of where its lines are said; any already passed, or too
+    // close to appear without popping in, is left out.
+    const list = driveSights.map((r) => ({ kind: r.kind, sign: r.sign, from: r.at * full - offset + 60 })).filter((x) => x.from > 140);
+    renderer.setSights?.(list);
+  };
   const startDrive = (picked: DriveNode): void => {
     // After the short-cut fork, the next drive is busier and shorter, or quieter and longer.
     const n = forkDrive(picked, save.campaign.road);
@@ -1440,9 +1448,12 @@ function boot(): void {
         radio: chapterAt(c, save.campaign.node)[0] < 5, seed: save.campaign.node * 3 + save.campaign.crew.length,
       });
       beats = [...allBeats];
+      driveSights = routeSights(c, n.place);
     } else {
       allBeats = [];
+      driveSights = [];
     }
+    placeSights(goal, 0);
   };
   const startFoot = (n: FootNode): void => {
     if (!foot3d) {
@@ -2472,6 +2483,7 @@ function boot(): void {
       start();
       hideComms();
       beats = allBeats.filter((b) => b.at * full > checkpoint!.at);
+      placeSights(full, checkpoint.at);
       flash('Back at the checkpoint', 1800);
       return;
     }
@@ -2491,6 +2503,7 @@ function boot(): void {
       if (drive) {
         hideComms();
         beats = [...allBeats];
+        placeSights(driveMetres(node() as DriveNode), 0);
       }
     }
   };

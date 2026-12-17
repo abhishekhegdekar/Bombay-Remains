@@ -75,8 +75,31 @@ const takeWater = (): THREE.BufferGeometry => {
 
 type Cell = [number, number, number, number];
 
+/** What a route sight (a real place on a drive: a bridge, a gantry, an arch) builds into its block. */
+export interface SightKit {
+  b: GeoBuilder;
+  glow: GeoBuilder;
+  /** Faces textured from the sign atlas. */
+  signs: GeoBuilder;
+  /** Light pools on the ground: x, z, radius, warm (1) or orange (0). */
+  pools: number[];
+  rng: Rng;
+  half: number;
+  terrain: CityStyle['terrain'];
+  night: boolean;
+  /** Moving water from x0 to x1 across the block, at height y. */
+  water(x0: number, x1: number, y: number, colour: string): void;
+}
+export interface SightHook {
+  /** True: the sight is the whole block (a bridge); false: it stands in an ordinary block. */
+  bare: boolean;
+  /** Leaves this roadside empty (kerb and shoulder only) for the sight to fill. */
+  clear?: -1 | 1;
+  build(k: SightKit): void;
+}
+
 /** Builds the static parts of one street block (both roadsides). Road is separate. */
-export function buildBlock(style: CityStyle, seed: number, roadW: number, signCells: Cell[] = []): BlockGeometry {
+export function buildBlock(style: CityStyle, seed: number, roadW: number, signCells: Cell[] = [], hook?: SightHook): BlockGeometry {
   /** Big things on the kerb (parked taxis, scooter rows) claim their ground, so wrecks land elsewhere. */
   const placer = new Placer();
   waterParts = [];
@@ -94,7 +117,15 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   };
   const pools: number[] = [];
   const rng = new Rng(seed);
-  if (style.terrain !== 'city') return buildOpenRoad(style, seed, roadW);
+  const kit = (): SightKit => ({
+    b, glow, signs, pools, rng, half: roadW / 2, terrain: style.terrain, night: style.litRate > 0.3 || style.litRate === 0.12,
+    water: (x0, x1, y, colour) => waterParts.push(waterStrip(x0, x1, 0, -CHUNK_M, y, colour, false)),
+  });
+  if (hook?.bare) {
+    hook.build(kit());
+    return assembleBlock(b, glow, signs, pools, crowd);
+  }
+  if (style.terrain !== 'city') return buildOpenRoad(style, seed, roadW, hook ? { hook, kit: kit(), b, glow, signs, pools } : undefined);
   const pick = <T>(arr: T[]): T => arr[rng.int(0, arr.length)]!;
   const half = roadW / 2;
   const lotX = half + CURB_W + WALK_W;
@@ -122,6 +153,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     b.box(WALK_W, 0.16, CHUNK_M, side * (half + CURB_W + WALK_W / 2), 0.08, -CHUNK_M / 2, style.footpath);
     b.surface = Surf.Generic;
 
+    if (hook?.clear === side) continue;
     if (bridge) {
       buildBridgeSide(b, glow, rng, lotX, side, pools);
     } else if (side === -1 && lakeLeft) {
@@ -408,6 +440,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   }
 
   if (style.outbreak) outbreakProps(b, glow, rng, 'city', half + CURB_W, half + CURB_W + WALK_W, style.litRate < 0.3, pools, placer);
+  hook?.build(kit());
 
   const poolGeo = new THREE.BufferGeometry();
   if (pools.length || haloParts.length) {
@@ -422,6 +455,19 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
   }
   return { main: b.build(), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater(), crowd: crowd.build() };
+}
+
+/** A sight's own block: its geometry, pools and haloes, and its water. */
+function assembleBlock(b: GeoBuilder, glow: GeoBuilder, signs: GeoBuilder, pools: number[], crowd: CrowdBuilder): BlockGeometry {
+  const quads = new GeoBuilder();
+  takeHalos(quads);
+  for (let i = 0; i < pools.length; i += 4) {
+    const r = pools[i + 2]!;
+    const g = new THREE.PlaneGeometry(r * 2, r * 2);
+    g.rotateX(-Math.PI / 2);
+    quads.add(g, pools[i + 3] ? '#ffcf8a' : '#ffb36b', pools[i]!, 0.2, pools[i + 1]!);
+  }
+  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
 }
 
 /** A lakefront: a promenade railing, benches, and water out to the hills. */
@@ -1018,14 +1064,14 @@ function streetFurniture(b: GeoBuilder, glow: GeoBuilder, rng: Rng, kind: 'india
  * stones. Ghat: a basalt cliff with waterfalls on the left and a parapet over the valley on
  * the right. Coast: beach, sea and palms on the left, Konkan houses on the right.
  */
-function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeometry {
+function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { hook: SightHook; kit: SightKit; b: GeoBuilder; glow: GeoBuilder; signs: GeoBuilder; pools: number[] }): BlockGeometry {
   /** Roadside buildings and boats claim their ground, so wrecks never land inside them. */
   const placer = new Placer();
   haloParts = [];
-  const b = new GeoBuilder();
-  const glow = new GeoBuilder();
+  const b = sight?.b ?? new GeoBuilder();
+  const glow = sight?.glow ?? new GeoBuilder();
   const rng = new Rng(seed);
-  const pools: number[] = [];
+  const pools: number[] = sight?.pools ?? [];
   const half = roadW / 2;
   const t = style.terrain;
   const SH = 2.2;
@@ -1042,6 +1088,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     b.box(SH, 0.06, CHUNK_M, side * (half + CURB_W + SH / 2), 0.03, -CHUNK_M / 2, t === 'ghat' ? '#8f8676' : style.footpath);
     b.surface = Surf.Generic;
     shoulderLitter(b, rng, side * (half + CURB_W + 0.15), side * (edge - 0.15), CHUNK_M, 0.06, t !== 'coast' || side === 1, t === 'ghat' ? '#8f8676' : style.footpath);
+    if (sight?.hook.clear === side) continue;
 
     const valley = t === 'ghat' && side === 1;
     const cliff = t === 'ghat' && side === -1;
@@ -1249,6 +1296,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
   }
 
   if (style.outbreak && (t === 'highway' || t === 'ghat' || t === 'coast')) outbreakProps(b, glow, rng, t, half + CURB_W, edge, night, pools, placer);
+  sight?.hook.build(sight.kit);
 
   const quads = new GeoBuilder();
   takeHalos(quads);
@@ -1258,5 +1306,5 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number): BlockGeom
     g.rotateX(-Math.PI / 2);
     quads.add(g, '#ffcf8a', pools[i]!, 0.2, pools[i + 1]!);
   }
-  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: new GeoBuilder().build(), water: takeWater(), crowd: new THREE.BufferGeometry() };
+  return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: (sight?.signs ?? new GeoBuilder()).build(), water: takeWater(), crowd: new THREE.BufferGeometry() };
 }
