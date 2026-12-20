@@ -34,6 +34,7 @@ import { waterStrip, WaterMaterial } from './water';
 import { palm } from './flora';
 import { addBoat, konkanLook } from './boats';
 import { BlobLayer, blobStrength } from './blobs';
+import { addSteelGlint, glintUniforms } from './finish';
 import { LightShafts, lampShaft, type ShaftSpec } from './shafts';
 import { Companion } from '../systems/companion';
 import { Family, type FamilyCall, type Member } from '../systems/family';
@@ -279,6 +280,12 @@ export class Foot3D {
   private readonly moonAim = new THREE.Vector3();
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  /** Weapons: smooth shaded, bare steel reflecting the room and flashing as it turns. */
+  private readonly weaponMat = (() => {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    addSteelGlint(m);
+    return m;
+  })();
   /** The level's floors, walls and props: the same look plus procedural grime (characters stay clean). */
   private readonly levelMat = (() => {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -336,6 +343,11 @@ export class Foot3D {
   private readonly sniffAt = { x: 0, y: 0, alive: true };
   private walkPhase = 0;
   private stride = 0;
+  /** Raj's shown heading: it turns toward his facing instead of snapping, and he banks into turns. */
+  private rajYaw = Number.NaN;
+  private rajTurn = 0;
+  /** 0..1: weapon up and knees bent, with a zombie close. */
+  private readyK = 0;
   /** Called when Sheru barks at a runner, for the sound. */
   onBark: (() => void) | null = null;
   /** Tanvi or Lara said or did something (a warning, a find, a shove), for a sound. */
@@ -417,11 +429,11 @@ export class Foot3D {
     this.raj.add(this.rajFig.root);
     this.grip.position.set(0, -0.325, 0.012);
     this.armMeshes = {
-      bat: new THREE.Mesh(weaponGeo('bat'), this.mat),
-      machete: new THREE.Mesh(weaponGeo('machete'), this.mat),
-      axe: new THREE.Mesh(weaponGeo('axe'), this.mat),
+      bat: new THREE.Mesh(weaponGeo('bat'), this.weaponMat),
+      machete: new THREE.Mesh(weaponGeo('machete'), this.weaponMat),
+      axe: new THREE.Mesh(weaponGeo('axe'), this.weaponMat),
     };
-    this.pistol = new THREE.Mesh(pistolGeo(), this.mat);
+    this.pistol = new THREE.Mesh(pistolGeo(), this.weaponMat);
     this.pistol.visible = false;
     for (const m of [...Object.values(this.armMeshes), this.pistol]) {
       m.castShadow = true;
@@ -543,6 +555,9 @@ export class Foot3D {
     this.sniffed.clear();
     this.biting = 0;
     this.biteCd = 6;
+    this.rajYaw = Number.NaN;
+    this.rajTurn = 0;
+    this.readyK = 0;
     const layout = fw.level.layout;
     const indoor = layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
     // Daylight for the places to explore; the night levels keep the moon and Raj's torch.
@@ -552,6 +567,10 @@ export class Foot3D {
     this.hemi.intensity = day ? day.hemiI : 0.9;
     this.moon.color.set(day ? day.sun : '#a9bcff');
     this.moon.intensity = day ? day.sunI : 0.9;
+    // What steel on the weapons reflects: the lit ceiling indoors, the sky outside, and the key light.
+    glintUniforms.uGlintTop.value.set(day ? day.hemi : '#8fa0c8').lerp(new THREE.Color(indoor ? '#e8e4dc' : '#ffffff'), indoor ? 0.55 : day ? 0.3 : 0.1);
+    glintUniforms.uGlintLow.value.set(day ? day.ground : '#2a2622').multiplyScalar(0.5);
+    glintUniforms.uGlintCol.value.set(indoor ? '#fff2dc' : day ? day.sun : '#c8d4ff');
     const fog = this.scene.fog as THREE.Fog;
     fog.near = day ? day.fogNear : 22;
     fog.far = day ? 70 : 48;
@@ -1607,7 +1626,14 @@ export class Foot3D {
     this.stride += ((walking ? 1 : 0) - this.stride) * Math.min(1, dt * 10);
     this.walkPhase += dt * 9.5 * (0.3 + this.stride * 0.7);
     this.raj.position.set(px, 0, pz);
-    this.raj.rotation.y = Math.atan2(Math.cos(fw.facing), -Math.sin(fw.facing));
+    // Turn quickly but not in one frame, and keep the turn rate for the bank.
+    const wantYaw = Math.atan2(Math.cos(fw.facing), -Math.sin(fw.facing));
+    if (!Number.isFinite(this.rajYaw)) this.rajYaw = wantYaw;
+    const dYaw = Math.atan2(Math.sin(wantYaw - this.rajYaw), Math.cos(wantYaw - this.rajYaw));
+    const turn = dYaw * Math.min(1, dt * 16);
+    this.rajYaw += turn;
+    this.rajTurn += ((dt > 0 ? turn / dt : 0) - this.rajTurn) * Math.min(1, dt * 8);
+    this.raj.rotation.y = this.rajYaw;
     if (!fw.alive) this.raj.rotation.x = Math.max(this.raj.rotation.x - dt * 3, -1.4);
     else this.raj.rotation.x = 0;
     // Raj holds the pistol up for a moment after each shot; otherwise his melee weapon.
@@ -1624,7 +1650,30 @@ export class Foot3D {
       this.flashT -= dt;
     } else if (this.flash.visible) this.flash.visible = this.tracer.visible = false;
     const hurtK = Math.max(0, 1 - fw.hp / (fw.maxHp * 0.4));
-    this.rajFig.pose({ phase: this.walkPhase, stride: this.stride, time: this.time, slump: hurtK, lean: fw.dodgeT > 0 ? 0.35 : 0 });
+    // Guard up when a zombie is close: the nearest one within 4.5 m.
+    let near = 99;
+    for (const z of fw.zombies) {
+      if (!z.active || z.hp <= 0) continue;
+      near = Math.min(near, Math.hypot(z.x - fw.x, z.y - fw.y));
+    }
+    const ready = fw.alive && !aiming && near < 4.5 ? 1 : 0;
+    this.readyK += (ready - this.readyK) * Math.min(1, dt * (ready ? 7 : 3));
+    const rk = this.readyK;
+    // Walking he leans into the step a little; on guard, a touch more, over bent knees.
+    this.rajFig.pose({ phase: this.walkPhase, stride: this.stride, time: this.time, slump: hurtK * (1 - rk * 0.6), lean: fw.dodgeT > 0 ? 0.35 : this.stride * 0.06 + rk * 0.1 });
+    // Bank into turns: the body tips toward the inside, the head stays level.
+    const bank = THREE.MathUtils.clamp(-this.rajTurn * 0.03, -0.16, 0.16) * (0.4 + this.stride * 0.6);
+    this.rajFig.torso.rotation.z += bank;
+    this.rajFig.head.rotation.z -= bank * 0.7;
+    if (rk > 0.01 && fw.dodgeT <= 0) {
+      this.rajFig.hips.position.y -= 0.05 * rk;
+      this.rajFig.shinL.rotation.x += 0.22 * rk;
+      this.rajFig.shinR.rotation.x += 0.22 * rk;
+      this.rajFig.legL.rotation.x -= 0.12 * rk;
+      this.rajFig.legR.rotation.x -= 0.1 * rk;
+      this.rajFig.footL.rotation.x -= 0.1 * rk;
+      this.rajFig.footR.rotation.x -= 0.12 * rk;
+    }
     // Lean into a dodge hop, legs tucked.
     if (fw.dodgeT > 0 && fw.alive) {
       this.rajFig.legL.rotation.x = -0.6;
@@ -1653,13 +1702,28 @@ export class Foot3D {
       f.armR.quaternion.copy(this.swingQ);
       f.foreR.rotation.set(-0.12 - Math.sin(u * Math.PI) * 0.1, 0, 0);
       this.grip.rotation.set(1.05 + Math.sin(u * Math.PI) * 0.25, 0, 0);
+      // Wind up, then step into the blow: the body twists through, bends over it and the hips follow.
+      const drive = Math.sin(u * Math.PI);
       f.torso.rotation.y = 0.5 - u * 1.0;
-      f.armL.rotation.set(-0.6, 0, 0.5);
+      f.torso.rotation.x += drive * 0.2 + (u < 0.25 ? -0.08 * (1 - u * 4) : 0);
+      f.hips.rotation.y += (0.25 - u * 0.5) * 0.6;
+      f.hips.position.y -= drive * 0.04;
+      f.armL.rotation.set(-0.6 + drive * 0.3, 0, 0.5 + drive * 0.2);
+      f.foreL.rotation.set(-0.9, 0, 0);
     } else {
       const sway = Math.sin(this.walkPhase) * 0.08 * this.stride + Math.sin(this.time * 2) * 0.02;
-      f.armR.rotation.set(-0.18 + sway, 0, -0.12);
-      f.foreR.rotation.set(-1.15 - sway * 0.5, 0, 0);
-      this.grip.rotation.set(-0.8, 0, -0.18);
+      // Carried: hand at the waist, the weapon over the shoulder. On guard: raised across the body
+      // in front, the free hand up too, the blade bobbing with his breath.
+      const bob = Math.sin(this.time * 3.1) * 0.03 * rk;
+      f.armR.rotation.set(THREE.MathUtils.lerp(-0.18 + sway, -0.72 + bob, rk), 0.22 * rk, THREE.MathUtils.lerp(-0.12, -0.05, rk));
+      f.foreR.rotation.set(THREE.MathUtils.lerp(-1.15 - sway * 0.5, -1.25, rk), 0, 0);
+      this.grip.rotation.set(THREE.MathUtils.lerp(-0.8, -0.35, rk), 0, THREE.MathUtils.lerp(-0.18, -0.75, rk));
+      if (rk > 0.01) {
+        f.armL.rotation.set(THREE.MathUtils.lerp(f.armL.rotation.x, -0.5 - bob, rk), 0, THREE.MathUtils.lerp(f.armL.rotation.z, 0.28, rk));
+        f.foreL.rotation.set(THREE.MathUtils.lerp(f.foreL.rotation.x, -1.25, rk), 0, 0);
+        f.torso.rotation.y += 0.22 * rk;
+        f.setGrip('L', 0.45 * rk);
+      }
     }
     this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     this.drawSheru(dt);
@@ -2282,8 +2346,8 @@ export class Foot3D {
           const a = (k / 3) * Math.PI * 2;
           fb.box(0.6, 0.012, 0.11, Math.cos(a) * 0.38, -0.34, Math.sin(a) * 0.38, '#7a6a52', 0, -a, 0.06);
         }
+        // No shadow: two more passes for a blur nobody would see turning.
         const fm = new THREE.Mesh(fb.build(), this.levelMat);
-        fm.castShadow = true;
         fan.add(fm);
         fan.position.set(x, top, -y);
         this.scene.add(fan);

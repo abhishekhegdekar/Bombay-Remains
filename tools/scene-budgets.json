@@ -116,7 +116,7 @@
     },
     "foot-mall": {
       "calls": 30,
-      "tris": 70525,
+      "tris": 72000,
       "textures": 14,
       "geometries": 68
     },
@@ -279,16 +279,16 @@
       "geometries": 79
     },
     "foot-stairwell": {
-      "calls": 40,
+      "calls": 48,
       "tris": 148613,
       "textures": 25,
       "geometries": 65
     },
     "foot-apartment": {
-      "calls": 53,
+      "calls": 74,
       "tris": 251937,
       "textures": 27,
-      "geometries": 64
+      "geometries": 76
     },
     "set-garage": {
       "calls": 25,
@@ -617,20 +617,20 @@
   },
   "high-third": {
     "foot-flat": {
-      "calls": 28,
+      "calls": 33,
       "tris": 29530,
       "textures": 17,
       "geometries": 48
     },
     "foot-stairwell": {
-      "calls": 55,
+      "calls": 64,
       "tris": 121705,
       "textures": 26,
       "geometries": 74
     },
     "foot-apartment": {
-      "calls": 75,
-      "tris": 251002,
+      "calls": 95,
+      "tris": 280000,
       "textures": 30,
       "geometries": 92
     },
@@ -659,7 +659,7 @@
       "geometries": 91
     },
     "foot-mall": {
-      "calls": 130,
+      "calls": 138,
       "tris": 309769,
       "textures": 33,
       "geometries": 129

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { captureGlass } from '../src/render3d/cars';
-import { addRoadDirt, GlassMaterial } from '../src/render3d/finish';
+import { addRoadDirt, addSteelGlint, glintUniforms, GlassMaterial } from '../src/render3d/finish';
 import { playerVehicleGeo, vehicleMeshes } from '../src/render3d/props';
 import { captureWheels, WheelRig, wheelTravel } from '../src/render3d/wheels';
 import { StreetLife } from '../src/render3d/streetlife';
@@ -145,5 +145,26 @@ describe('garage roof beams', () => {
     expect(shader.fragmentShader).toContain('discard');
     aim.set(1, 2, 3);
     expect((shader.uniforms.uCutTarget!.value as THREE.Vector3).toArray()).toEqual([1, 2, 3]);
+  });
+});
+
+describe('steel glint on weapons', () => {
+  it('chains onto the material and reflects only grey steel strongly', () => {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    let before = 0;
+    m.onBeforeCompile = () => { before++; };
+    addSteelGlint(m);
+    expect(m.customProgramCacheKey()).toContain('steel');
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: THREE.ShaderLib.lambert.vertexShader,
+      fragmentShader: THREE.ShaderLib.lambert.fragmentShader,
+    };
+    m.onBeforeCompile(shader as never, null as never);
+    expect(before).toBe(1);
+    expect(shader.uniforms.uGlintDir).toBe(glintUniforms.uGlintDir);
+    expect(shader.vertexShader).toContain('vGlintN = normalize');
+    expect(shader.fragmentShader).toContain('float steel');
+    expect(shader.fragmentShader).toContain('#include <opaque_fragment>');
   });
 });
