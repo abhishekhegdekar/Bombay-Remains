@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { present, shadowRes, shadowSoft } from './post';
 import { clearBend, setBend } from './bend';
+import { addLampFlicker, lampUniforms, LAMP_FAIL } from './lamps';
+import { wind, WIND_GLSL } from './wind';
 import { addGrime } from './grime';
 import { addSeeThrough, seeThrough } from './seeThrough';
 import { WaterMaterial } from './water';
@@ -176,6 +178,7 @@ export class Renderer3D implements GameRenderer {
   private readonly signMat: THREE.MeshLambertMaterial;
   /** Shared clock for the wind shader. */
   private readonly windTime = { value: 0 };
+  private readonly windV = new THREE.Vector2();
   /** Pollen by day and fireflies by night over the verges (Medium and High). */
   private readonly motes: LightMotes;
   private motesWanted = 0;
@@ -302,19 +305,35 @@ export class Renderer3D implements GameRenderer {
     blockMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.windTime;
       shader.uniforms.uLeafGlow = this.leafGlow;
+      shader.uniforms.uWind = wind.uWind;
+      shader.uniforms.uWindT = wind.uWindT;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float sway;\nuniform float uTime;\nvarying float vSway;')
+        .replace('#include <common>', '#include <common>\nattribute float sway;\nuniform float uTime;\nvarying float vSway;\n' + WIND_GLSL)
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          vSway = sway;
-          if (sway > 0.0) {
+          vSway = sway >= 2.0 ? 0.0 : sway;
+          if (sway >= 2.0) {
+            // Overhead wires (sway 2): pinned at the poles (every block, 10 m in), they swing
+            // most at mid-span, pushed downwind by the gust and rocking a little on their own.
             vec4 wp = modelMatrix * vec4(position, 1.0);
-            float gust = 0.6 + 0.4 * sin(uTime * 0.35 + wp.z * 0.02);
-            float ph = uTime * 1.7 + wp.x * 0.35 + wp.z * 0.23;
-            transformed.x += sway * gust * (sin(ph) * 0.16 + sin(ph * 2.3) * 0.05);
-            transformed.z += sway * gust * cos(ph * 0.8) * 0.09;
-            transformed.y += sway * gust * sin(ph * 1.3) * 0.04;
+            float span = sin(fract((-wp.z - 10.0) / ${CHUNK_M.toFixed(1)}) * 3.14159);
+            float g = uWind.z * brGust(wp.xyz);
+            vec3 dw = brWindLocal();
+            float rock = sin(uWindT * 1.4 + wp.x * 0.7 + floor((-wp.z - 10.0) / ${CHUNK_M.toFixed(1)}) * 1.9);
+            transformed.x += span * g * (dw.x * 0.14 + rock * 0.05);
+            transformed.y += span * g * sin(uWindT * 1.1 + wp.x) * 0.025;
+          } else if (sway > 0.0) {
+            // The shared wind (wind.ts): canopies lean downwind as a gust front passes and
+            // flutter across it, so every tree on the road bends the same way at once.
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            float s = sway * uWind.z * brGust(wp.xyz);
+            vec3 dw = brWindLocal();
+            vec3 across = vec3(-dw.z, 0.0, dw.x);
+            float ph = uWindT * 1.7 + wp.x * 0.35 + wp.z * 0.23;
+            transformed += dw * s * (0.07 + sin(ph) * 0.07 + sin(ph * 2.3) * 0.03);
+            transformed += across * s * cos(ph * 0.8) * 0.06;
+            transformed.y += s * sin(ph * 1.3) * 0.035;
           } else if (sway < 0.0) {
             // Afloat: the swell lifts and drops the boat, and a shorter wave across it rolls it.
             vec4 wp = modelMatrix * vec4(position, 1.0);
@@ -353,6 +372,9 @@ export class Renderer3D implements GameRenderer {
       map: poolTexture(), vertexColors: true, transparent: true, opacity: 0.5,
       blending: THREE.AdditiveBlending, depthWrite: false,
     });
+    // Lamp heads (glow), their haloes and pools (pools) stutter and die together where the power fails.
+    addLampFlicker(this.glowMat);
+    addLampFlicker(this.poolMat);
     this.roadGeo = new THREE.PlaneGeometry(9, CHUNK_M);
     const empty = new THREE.BufferGeometry();
     for (let i = 0; i < CHUNK_POOL; i++) {
@@ -834,6 +856,7 @@ export class Renderer3D implements GameRenderer {
     this.dropSights();
     this.warmNext = true;
     this.map = map;
+    wind.setPlace(map.style.terrain, map.weather);
     this.roadW = this.world.roadWidth;
     this.freeFx?.buildGate(this.roadW);
     for (const g of this.blockGeos) {
@@ -914,6 +937,8 @@ export class Renderer3D implements GameRenderer {
     this.ground.position.y = ghat ? -26.2 : -0.03;
     this.glowMat.color.set(L.night ? '#ffffff' : '#c9c4b8');
     this.poolMat.opacity = L.night ? 0.38 : 0;
+    // Lamps only fail at night (by day they are off anyway); far more on the outbreak roads.
+    lampUniforms.uLampFail.value = !L.night ? 0 : map.style.outbreak ? LAMP_FAIL.outbreak : LAMP_FAIL.normal;
     for (const c of this.chunks) c.pools.visible = L.night;
     this.headBase = L.night ? 140 : 0;
     this.headlight.intensity = this.headBase;
@@ -942,8 +967,11 @@ export class Renderer3D implements GameRenderer {
 
   private resetDrop(i: number, y: number): void {
     const p = this.rainPos;
-    const x = (Math.random() - 0.5) * 30;
-    const z = (Math.random() - 0.5) * 50;
+    // Start upwind by about the distance the gust will carry it on the way down, so the
+    // shower stays centred on the camera instead of piling up downwind.
+    const fallT = y / (this.map.weather === 'rain' ? 24 : 16);
+    const x = (Math.random() - 0.5) * 30 - this.windV.x * 1.6 * fallT;
+    const z = (Math.random() - 0.5) * 50 - this.windV.y * 1.6 * fallT;
     p[i * 6] = x;
     p[i * 6 + 1] = y;
     p[i * 6 + 2] = z;
@@ -954,9 +982,10 @@ export class Renderer3D implements GameRenderer {
 
   private resetFlake(i: number, y: number): void {
     const p = this.snowPos;
-    p[i * 3] = (Math.random() - 0.5) * 34;
+    const fallT = y / 1.8;
+    p[i * 3] = (Math.random() - 0.5) * 34 - this.windV.x * 0.45 * fallT;
     p[i * 3 + 1] = y;
-    p[i * 3 + 2] = (Math.random() - 0.5) * 54;
+    p[i * 3 + 2] = (Math.random() - 0.5) * 54 - this.windV.y * 0.45 * fallT;
     this.snowPhase[i] = Math.random() * 6.28;
   }
 
@@ -964,9 +993,14 @@ export class Renderer3D implements GameRenderer {
   private updateSnow(dt: number, cx: number, cz: number): void {
     if (!this.snow.visible) return;
     const p = this.snowPos;
+    // Flakes ride the shared wind (slowly: they are light and the air near the ground is slower).
+    wind.at(cx, cz, this.windV);
+    const wx = this.windV.x * 0.45 * dt;
+    const wz = this.windV.y * 0.45 * dt;
     for (let i = 0; i < SNOW_MAX; i++) {
       const ph = this.snowPhase[i]!;
-      p[i * 3] = p[i * 3]! + Math.sin(this.time * 1.3 + ph) * 0.6 * dt - 0.4 * dt;
+      p[i * 3] = p[i * 3]! + Math.sin(this.time * 1.3 + ph) * 0.6 * dt + wx;
+      p[i * 3 + 2] = p[i * 3 + 2]! + wz;
       p[i * 3 + 1] = p[i * 3 + 1]! - (1.3 + (ph % 1)) * dt;
       p[i * 3 + 2] = p[i * 3 + 2]! + Math.cos(this.time * 0.9 + ph) * 0.3 * dt;
       if (p[i * 3 + 1]! < 0) this.resetFlake(i, 14 + Math.random() * 3);
@@ -979,12 +1013,21 @@ export class Renderer3D implements GameRenderer {
     this.updateSnow(dt, cx, cz);
     if (this.rainCount === 0) return;
     const p = this.rainPos;
-    const fall = (this.map.weather === 'rain' ? 24 : 16) * dt;
+    const fallV = this.map.weather === 'rain' ? 24 : 16;
+    const fall = fallV * dt;
+    // Rain is blown by the shared wind: each streak slants with the gust where it falls, and the
+    // streak itself leans the same way (its top end trails upwind).
     for (let i = 0; i < this.rainCount; i++) {
+      wind.at(cx + p[i * 6]!, cz + p[i * 6 + 2]!, this.windV);
+      const sx = this.windV.x * 1.6 * dt;
+      const sz = this.windV.y * 1.6 * dt;
       p[i * 6 + 1] = p[i * 6 + 1]! - fall;
       p[i * 6 + 4] = p[i * 6 + 4]! - fall;
-      p[i * 6] = p[i * 6]! - fall * 0.15;
-      p[i * 6 + 3] = p[i * 6 + 3]! - fall * 0.15;
+      p[i * 6] = p[i * 6]! + sx;
+      p[i * 6 + 2] = p[i * 6 + 2]! + sz;
+      // Top end: upwind of the bottom by the slant of the fall.
+      p[i * 6 + 3] = p[i * 6]! - (this.windV.x * 1.6 / fallV) * (p[i * 6 + 4]! - p[i * 6 + 1]!);
+      p[i * 6 + 5] = p[i * 6 + 2]! - (this.windV.y * 1.6 / fallV) * (p[i * 6 + 4]! - p[i * 6 + 1]!);
       if (p[i * 6 + 1]! < 0) this.resetDrop(i, 16 + Math.random() * 4);
     }
     this.rain.position.set(cx, 0, cz);
@@ -1203,6 +1246,8 @@ export class Renderer3D implements GameRenderer {
     // Traffic drives at a fixed share of the player's speed, so the distance the player covers turns its wheels.
     if (mode !== 'garage') roadDistance.value += world.speed * frameDt;
     this.windTime.value = this.time;
+    wind.update(frameDt);
+    lampUniforms.uLampT.value = this.time;
     this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.sun, this.hemi);
     this.shake = Math.max(0, this.shake - frameDt * 30);
     const cam = world.prevDist + (world.dist - world.prevDist) * alpha;

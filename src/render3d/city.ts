@@ -40,8 +40,20 @@ export interface BlockGeometry {
  * number). They go into the block's pools mesh, so they cost no extra draw and show only at night.
  */
 let haloParts: number[] = [];
-export function addHalo(x: number, y: number, z: number, r: number, colour: number): void {
+/** Each halo's lamp seed (see lamps.ts), 0 for lights that never fail. */
+let haloLamp: number[] = [];
+export function addHalo(x: number, y: number, z: number, r: number, colour: number, lamp = 0): void {
   haloParts.push(x, y, z, r, colour);
+  haloLamp.push(lamp);
+}
+
+/**
+ * A street lamp's seed for the failing-power flicker, from the block's seed and the lamp's side,
+ * so the layout's own random sequence is untouched. In (0.02, 1).
+ */
+export function lampSeed(blockSeed: number, side: number): number {
+  const v = Math.sin(blockSeed * 12.9898 + side * 78.233) * 43758.5453;
+  return 0.02 + (v - Math.floor(v)) * 0.97;
 }
 /** Adds this block's haloes to its pools: a flat disc and two crossed upright cards each. */
 let lastHalos: number[] = [];
@@ -51,15 +63,19 @@ export function lastBlockHalos(): readonly number[] {
 }
 function takeHalos(quads: GeoBuilder): void {
   const h = haloParts;
+  const lamp = haloLamp;
   haloParts = [];
+  haloLamp = [];
   lastHalos = h;
   for (let i = 0; i < h.length; i += 5) {
     const r = h[i + 3]!;
     const col = h[i + 4]!;
+    quads.sway = lamp[i / 5] ?? 0;
     const flat = new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2);
     quads.add(flat, col, h[i]!, h[i + 1]!, h[i + 2]!);
     for (const ry of [Math.PI / 4, -Math.PI / 4]) quads.add(new THREE.PlaneGeometry(r * 2, r * 2), col, h[i]!, h[i + 1]!, h[i + 2]!, 0, ry, 0);
   }
+  quads.sway = 0;
 }
 
 /** Water strips for the block being built (blocks are built one at a time). */
@@ -106,6 +122,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   waterParts = [];
   // Anything left over from pieces built outside a block (the cinematics) is not this block's.
   haloParts = [];
+  haloLamp = [];
   lastHalos = [];
   const b = new GeoBuilder();
   const glow = new GeoBuilder();
@@ -344,9 +361,13 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     const lx = side * (half + CURB_W + 0.3);
     b.cylinder(0.08, 6, lx, 3, -lampZ, '#3d3f44', 6);
     b.box(1.6, 0.1, 0.12, lx - side * 0.8, 5.95, -lampZ, '#3d3f44');
+    // The head, its halo and its pool share the lamp's seed, so they fail together.
+    const ls = lampSeed(seed, side);
+    glow.sway = ls;
     glow.box(0.5, 0.15, 0.3, lx - side * 1.5, 5.85, -lampZ, '#fff1c4');
-    addHalo(lx - side * 1.5, 5.8, -lampZ, 1.5, 0xfff1c4);
-    pools.push(lx - side * 1.5, -lampZ, 5.5, 1);
+    glow.sway = 0;
+    addHalo(lx - side * 1.5, 5.8, -lampZ, 1.5, 0xfff1c4, ls);
+    pools.push(lx - side * 1.5, -lampZ, 5.5, 1 + ls);
 
     // Street life on the footpath: parked scooters, people, and in Mumbai, parked taxis.
     let pz = rng.range(1, 4);
@@ -405,11 +426,14 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
           };
           const y0 = yAt(z0);
           const y1 = yAt(z0 + 2);
+          // Wires swing in the shared wind (sway 2: pinned at the poles); birds ride them.
+          b.sway = 2;
           b.box(0.03, 0.03, 2.02, px + off, (y0 + y1) / 2, -z0 - 1, '#1c1c1f', Math.atan2(y1 - y0, 2), 0, 0);
           if (off === 0 && z0 % 6 === 2 && rng.chance(0.3)) {
             b.box(0.14, 0.16, 0.24, px, (y0 + y1) / 2 + 0.11, -z0 - 1, '#26262a');
             b.box(0.09, 0.08, 0.1, px, (y0 + y1) / 2 + 0.22, -z0 - 0.9, '#26262a');
           }
+          b.sway = 0;
         }
       }
     }
@@ -475,7 +499,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       const r = pools[i + 2]!;
       const g = new THREE.PlaneGeometry(r * 2, r * 2);
       g.rotateX(-Math.PI / 2);
+      // A warm flag above 1 is a street lamp's pool, carrying its seed.
+      quads.sway = pools[i + 3]! > 1 ? pools[i + 3]! - 1 : 0;
       quads.add(g, pools[i + 3] ? '#ffcf8a' : '#ffb36b', pools[i]!, 0.2, pools[i + 1]!);
+      quads.sway = 0;
     }
     return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
   }
@@ -557,8 +584,10 @@ function assembleBlock(b: GeoBuilder, glow: GeoBuilder, signs: GeoBuilder, pools
     const r = pools[i + 2]!;
     const g = new THREE.PlaneGeometry(r * 2, r * 2);
     g.rotateX(-Math.PI / 2);
+    quads.sway = pools[i + 3]! > 1 ? pools[i + 3]! - 1 : 0;
     quads.add(g, pools[i + 3] ? '#ffcf8a' : '#ffb36b', pools[i]!, 0.2, pools[i + 1]!);
   }
+  quads.sway = 0;
   return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
 }
 
@@ -1160,6 +1189,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
   /** Roadside buildings and boats claim their ground, so wrecks never land inside them. */
   const placer = new Placer();
   haloParts = [];
+  haloLamp = [];
   const b = sight?.b ?? new GeoBuilder();
   const glow = sight?.glow ?? new GeoBuilder();
   const signs = sight?.signs ?? new GeoBuilder();
@@ -1381,7 +1411,9 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
             const [z1, y1] = at(k / 4);
             const [z2, y2] = at((k + 1) / 4);
             const run = Math.hypot(z2 - z1, y2 - y1);
+            b.sway = 2;
             b.box(0.025, 0.025, run, px + off, (y1 + y2) / 2, (z1 + z2) / 2, '#1c1c1f', Math.atan2(y1 - y2, z1 - z2) * -1, 0, 0);
+            b.sway = 0;
           }
         }
       }
@@ -1416,7 +1448,9 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     const r = pools[i + 2]!;
     const g = new THREE.PlaneGeometry(r * 2, r * 2);
     g.rotateX(-Math.PI / 2);
+    quads.sway = pools[i + 3]! > 1 ? pools[i + 3]! - 1 : 0;
     quads.add(g, '#ffcf8a', pools[i]!, 0.2, pools[i + 1]!);
   }
+  quads.sway = 0;
   return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: new THREE.BufferGeometry() };
 }

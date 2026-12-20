@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHUNK_M, addHalo, type SightHook, type SightKit } from './city';
+import { CHUNK_M, addHalo, lampSeed, type SightHook, type SightKit } from './city';
 import { Surf } from './surfaces';
 import type { Sight } from '../data/beats';
 
@@ -21,10 +21,14 @@ function lamp(k: SightKit, x: number, z: number, side: number, h = 7.5, reach = 
   b.cylinder(0.09, h, x, h / 2, z, '#5d6266', 8, 0.07);
   b.box(reach, 0.08, 0.08, x - side * reach / 2, h - 0.1, z, '#5d6266');
   b.box(0.5, 0.14, 0.24, x - side * reach, h - 0.2, z, '#3d4246');
+  // Head, halo and pool fail together where the power is going (lamps.ts).
+  const ls = lampSeed(x * 7.1 + z * 3.3, side);
+  glow.sway = ls;
   glow.box(0.42, 0.04, 0.18, x - side * reach, h - 0.28, z, '#ffd9a0');
+  glow.sway = 0;
   if (k.night) {
-    k.pools.push(x - side * (reach + 1), z, 3.4, 1);
-    addHalo(x - side * reach, h - 0.35, z, 0.7, 0xffcf8a);
+    k.pools.push(x - side * (reach + 1), z, 3.4, 1 + ls);
+    addHalo(x - side * reach, h - 0.35, z, 0.7, 0xffcf8a, ls);
   }
 }
 
