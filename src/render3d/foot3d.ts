@@ -20,7 +20,7 @@ interface ZombieSlot {
   ly: number;
   face: number;
 }
-import { CAMP_BACK_TENT_Y, CAMP_FIRES, ZOMBIES, type FootWorld, type LootKind } from '../systems/foot';
+import { CAMP_BACK_TENT_Y, CAMP_FIRES, ZOMBIES, type FootLevel, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
 import { dispenserIsland, forecourtDetail } from './forecourt';
 import { flames } from './outbreak';
@@ -35,6 +35,7 @@ import { palm } from './flora';
 import { addBoat, konkanLook } from './boats';
 import { BlobLayer, blobStrength } from './blobs';
 import { Companion } from '../systems/companion';
+import { Family, type FamilyCall, type Member } from '../systems/family';
 import { ShoulderCam, type FootView } from './views';
 import { Dog, Figure, LOOKS, bakeFigure, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
@@ -291,7 +292,9 @@ export class Foot3D {
   private readonly sheru: Dog;
   /** Tanvi and Lara, following Raj down through the building. */
   private readonly followers: Array<{ fig: Figure; x: number; y: number; face: number; phase: number; stride: number; gap: number }> = [];
-  private trail: Array<[number, number]> = [];
+  /** Tanvi and Lara's minds (systems/family.ts), and the level they were last set up for. */
+  private readonly family = new Family();
+  private familyFor: FootLevel | null = null;
   /** Sheru's walking brain: follows Raj's trail, keeps his distance, never jumps in view. */
   private readonly dog = new Companion();
   /** Top view (the classic) or over Raj's shoulder (see views.ts). */
@@ -311,10 +314,22 @@ export class Foot3D {
   private dogStill = 0;
   private bark = 0;
   private barkCd = 0;
+  /** Seconds until Sheru can grab another zombie's leg. */
+  private biteCd = 6;
+  /** Seconds left of a bite hold (he stands his ground, tugging). */
+  private biting = 0;
+  /** The crate Sheru has gone to sniff at (-1 none), and crates he has already found. */
+  private sniff = -1;
+  private readonly sniffed = new Set<number>();
+  private rajStill = 0;
+  private sniffBarked = false;
+  private readonly sniffAt = { x: 0, y: 0, alive: true };
   private walkPhase = 0;
   private stride = 0;
   /** Called when Sheru barks at a runner, for the sound. */
   onBark: (() => void) | null = null;
+  /** Tanvi or Lara said or did something (a warning, a find, a shove), for a sound. */
+  onFamilyCall: ((who: 'tanvi' | 'lara', kind: FamilyCall['kind']) => void) | null = null;
   private readonly armMeshes: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
   /** The pistol in Raj's hand while he aims, a muzzle flash and a tracer for each shot. */
   private readonly pistol: THREE.Mesh;
@@ -500,11 +515,15 @@ export class Foot3D {
     const b = new GeoBuilder();
     const g = new GeoBuilder();
     this.genAt = null;
-    this.trail = [];
+    this.familyFor = null;
     if (this.rig) this.rig.visible = false;
     this.dogWorld.width = fw.level.width;
     this.dogWorld.depth = fw.level.depth;
     this.dog.reset(this.dogWorld, fw, fw.facing);
+    this.sniff = -1;
+    this.sniffed.clear();
+    this.biting = 0;
+    this.biteCd = 6;
     const layout = fw.level.layout;
     const indoor = layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
     // Daylight for the places to explore; the night levels keep the moon and Raj's torch.
@@ -1892,7 +1911,6 @@ export class Foot3D {
     c.lookAt(this.shoulder.look);
   }
 
-  /** In the building, Tanvi and Lara walk Raj's path a few steps behind him. */
   /** Dresses Raj, Tanvi and Lara for how far the story has come: 0 at home, 1 at the gates. */
   setWear(wear: number): void {
     const w = Math.round(wear * 4) / 4;
@@ -1916,58 +1934,186 @@ export class Foot3D {
     });
   }
 
+  /**
+   * In the building Tanvi and Lara move like a family, not two people on a string: they walk
+   * Raj's path round the furniture, Lara holding her mother's hand; Lara hides behind Tanvi when
+   * a zombie comes near and Tanvi stands in front of her; standing about they look round. And they
+   * help: Tanvi points out supplies and shoves a zombie off Raj; Lara warns him of one behind him.
+   * The thinking is in systems/family.ts; this draws it and turns its calls into lines and shoves.
+   */
   private drawFamily(dt: number): void {
     const fw = this.world;
     const on = fw.level.layout === 'stairwell' || fw.level.layout === 'apartment';
     if (!on) {
       for (const f of this.followers) f.fig.root.visible = false;
-      this.trail = [];
+      this.familyFor = null;
       return;
     }
-    const last = this.trail[this.trail.length - 1];
-    if (!last || Math.hypot(fw.x - last[0], fw.y - last[1]) > 0.2) {
-      if (!last) {
-        // A new level: they start on the stairs behind Raj.
-        for (const f of this.followers) {
-          f.x = fw.x;
-          f.y = fw.y - f.gap * (fw.level.exitBack ? 0.4 : -0.4);
-          this.trail.push([f.x, f.y]);
-        }
+    if (this.familyFor !== fw.level) {
+      // A new level: they start just behind Raj on free floor, never inside him.
+      this.familyFor = fw.level;
+      this.family.reset(this.dogWorld, fw);
+    }
+    this.family.update(dt, this.dogWorld, fw, fw.zombies, fw.crates, this.dogSeen);
+    for (const c of this.family.calls) {
+      if (c.kind === 'loot') this.popText('Raj, there!', c.x, c.y, '#ffd27a');
+      else if (c.kind === 'behind') this.popText('Papa, behind you!', fw.x, fw.y, '#ffb0b0');
+      else {
+        fw.interfere(c.index, this.family.tanvi.x, this.family.tanvi.y, 1.0, 1.6);
+        this.popText('Get away from him!', c.x, c.y, '#ffd27a');
+        this.addShake(4);
       }
-      this.trail.push([fw.x, fw.y]);
-      if (this.trail.length > 80) this.trail.shift();
+      this.onFamilyCall?.(c.who, c.kind);
     }
     const ox = -fw.level.width / 2;
-    for (const f of this.followers) {
-      // The trail point about `gap` metres back from Raj.
-      let d = 0;
-      let tx = fw.x;
-      let ty = fw.y;
-      for (let i = this.trail.length - 1; i > 0; i--) {
-        const [ax, ay] = this.trail[i]!;
-        const [bx, by] = this.trail[i - 1]!;
-        d += Math.hypot(ax - bx, ay - by);
-        tx = bx;
-        ty = by;
-        if (d >= f.gap) break;
+    const members = [this.family.tanvi, this.family.lara];
+    this.followers.forEach((f, i) => {
+      const m = members[i]!;
+      const moving = m.brain.speed > 0.3;
+      // Face the way they walk; standing, turn the body part of the way to where they look.
+      const want = Number.isNaN(m.look) ? m.brain.heading : m.look;
+      let dA = want - f.face;
+      dA = Math.atan2(Math.sin(dA), Math.cos(dA));
+      f.face += dA * Math.min(1, dt * (moving ? 10 : 5));
+      f.x = m.x;
+      f.y = m.y;
+      const stride = Math.min(1, m.brain.speed / 3.2);
+      f.stride += (stride - f.stride) * Math.min(1, dt * 8);
+      f.phase += dt * 9 * (0.3 + f.stride * 0.7) * (0.6 + 0.4 * stride);
+      const fig = f.fig;
+      fig.root.visible = true;
+      fig.root.position.set(ox + f.x, 0, -f.y);
+      fig.root.rotation.y = Math.atan2(Math.cos(f.face), -Math.sin(f.face));
+      const scared = m.mood === 'hide' ? 0.3 : m.mood === 'guard' ? 0.14 : 0.06;
+      fig.pose({ phase: f.phase, stride: f.stride, time: this.time + i * 1.7, lean: scared + (m.mood === 'shove' ? 0.25 : 0) });
+      // The head turns the rest of the way to where they look.
+      if (!Number.isNaN(m.look)) {
+        let h = m.look - f.face;
+        h = Math.atan2(Math.sin(h), Math.cos(h));
+        fig.head.rotation.y += Math.max(-1.1, Math.min(1.1, h));
       }
-      const dx = tx - f.x;
-      const dy = ty - f.y;
-      const dist = Math.hypot(dx, dy);
-      const moving = dist > 0.15;
-      if (moving) {
-        const sp = Math.min(dist, 4.8 * dt * Math.min(1.6, 0.6 + dist));
-        f.x += (dx / dist) * sp;
-        f.y += (dy / dist) * sp;
-        f.face = Math.atan2(dy, dx);
+      this.familyArms(fig, m, i === 0, f);
+    });
+  }
+
+  /** Arms on top of the walk: hand in hand, an arm out in front of Lara, hiding, pointing, shoving. */
+  private familyArms(fig: Figure, m: Member, tanvi: boolean, f: { x: number; y: number; face: number }): void {
+    const fam = this.family;
+    const other = tanvi ? fam.lara : fam.tanvi;
+    // Which side of this one the other is on: +1 to the left, -1 to the right.
+    const fx = Math.cos(f.face);
+    const fy = Math.sin(f.face);
+    const side = Math.sign(fx * (other.y - f.y) - fy * (other.x - f.x)) || 1;
+    const arm = side > 0 ? fig.armL : fig.armR;
+    const fore = side > 0 ? fig.foreL : fig.foreR;
+    const out = side > 0 ? 1 : -1;
+    switch (m.mood) {
+      case 'shove':
+        // Both hands out, palms first.
+        fig.armL.rotation.set(-1.45, 0, 0.12);
+        fig.armR.rotation.set(-1.45, 0, -0.12);
+        fig.foreL.rotation.x = fig.foreR.rotation.x = -0.15;
+        return;
+      case 'point': {
+        let a = m.pointAt - f.face;
+        a = Math.atan2(Math.sin(a), Math.cos(a));
+        const right = a < 0;
+        const pa = right ? fig.armR : fig.armL;
+        const pf = right ? fig.foreR : fig.foreL;
+        pa.rotation.set(-1.35, 0, Math.max(-0.9, Math.min(0.9, a)) * 0.8);
+        pf.rotation.x = -0.1;
+        return;
       }
-      f.stride += ((moving ? 1 : 0) - f.stride) * Math.min(1, dt * 8);
-      f.phase += dt * 9 * (0.3 + f.stride * 0.7);
-      f.fig.root.visible = true;
-      f.fig.root.position.set(ox + f.x, 0, -f.y);
-      f.fig.root.rotation.y = Math.atan2(Math.cos(f.face), -Math.sin(f.face));
-      f.fig.pose({ phase: f.phase, stride: f.stride, time: this.time + f.gap, lean: 0.08 });
+      case 'guard':
+        // The arm on Lara's side held out across her, the other ready in front.
+        arm.rotation.set(-0.5, 0, out * 0.75);
+        fore.rotation.x = -0.2;
+        (side > 0 ? fig.armR : fig.armL).rotation.x = -0.7;
+        return;
+      case 'hide':
+        // Hands up at the chest, holding on to her mother if she can reach.
+        fig.armL.rotation.set(-0.75, 0, 0.1);
+        fig.armR.rotation.set(-0.75, 0, -0.1);
+        fig.foreL.rotation.x = fig.foreR.rotation.x = -1.25;
+        if (Math.hypot(other.x - f.x, other.y - f.y) < 0.8) {
+          arm.rotation.set(-0.55, 0, out * 0.45);
+          fore.rotation.x = -0.35;
+        }
+        return;
+      default:
+        if (fam.holding) {
+          // Hand in hand: Lara reaches up, Tanvi reaches down and out, the swing damped.
+          arm.rotation.set(tanvi ? -0.12 : -0.42, 0, out * (tanvi ? 0.32 : 0.38));
+          fore.rotation.x = tanvi ? -0.12 : -0.3;
+        }
     }
+  }
+
+  /**
+   * Sheru's two jobs besides keeping close. When a zombie lunges at Raj near him he grabs its leg
+   * and holds it back for a moment (then needs a rest). When Raj stands about, he noses out a
+   * crate nobody has searched, in plain sight of him, trots over and barks once by it.
+   */
+  private sheruJobs(dt: number): void {
+    const fw = this.world;
+    const d = this.dog;
+    this.biteCd = Math.max(0, this.biteCd - dt);
+    this.biting = Math.max(0, this.biting - dt);
+    this.rajStill = fw.moving ? 0 : this.rajStill + dt;
+    if (this.biteCd <= 0) {
+      fw.zombies.forEach((z, i) => {
+        if (this.biteCd > 0 || !z.active || z.down > 0 || z.lunge <= 0) return;
+        if (Math.hypot(z.x - d.x, z.y - d.y) > 1.7 || Math.hypot(z.x - fw.x, z.y - fw.y) > 2.4) return;
+        fw.interfere(i, d.x, d.y, 1.8, 0.25);
+        this.biteCd = 14;
+        this.biting = 1.2;
+        this.bark = 0.5;
+        this.dogFace = Math.atan2(z.x - d.x, -(z.y - d.y));
+        this.popText('Sheru!', z.x, z.y, '#ffd27a');
+        this.onBark?.();
+      });
+    }
+    // Off sniffing: done once Raj comes over, walks off, or the crate is searched.
+    if (this.sniff >= 0) {
+      const c = fw.crates[this.sniff];
+      if (!c || !c.active || Math.hypot(c.x - fw.x, c.y - fw.y) < 1.6 || Math.hypot(d.x - fw.x, d.y - fw.y) > 9) {
+        this.sniff = -1;
+        if (this.clearLine(d.x, d.y, fw.x, fw.y)) d.restart(fw);
+      } else if (!this.sniffBarked && Math.hypot(c.x - d.x, c.y - d.y) < 1.6) {
+        // There: one bark and a look back at Raj.
+        this.sniffBarked = true;
+        this.bark = 0.6;
+        this.popText('Woof!', c.x, c.y, '#ffd27a');
+        this.onBark?.();
+      }
+      return;
+    }
+    if (this.rajStill < 2.5) return;
+    let best = -1;
+    let bestD = 6;
+    fw.crates.forEach((c, i) => {
+      if (!c.active || this.sniffed.has(i) || Math.hypot(c.x - fw.x, c.y - fw.y) < 2.5) return;
+      const dd = Math.hypot(c.x - d.x, c.y - d.y);
+      if (dd < bestD && this.clearLine(d.x, d.y, c.x, c.y)) {
+        bestD = dd;
+        best = i;
+      }
+    });
+    if (best < 0) return;
+    const c = fw.crates[best]!;
+    this.sniff = best;
+    this.sniffBarked = false;
+    this.sniffed.add(best);
+    this.sniffAt.x = c.x;
+    this.sniffAt.y = c.y;
+    d.restart(this.sniffAt);
+  }
+
+  /** Nothing solid on the straight walk from (x0, y0) to (x1, y1) for a dog. */
+  private clearLine(x0: number, y0: number, x1: number, y1: number): boolean {
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.2);
+    for (let k = 1; k < n; k++) if (this.world.blocked(x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n, 0.25)) return false;
+    return true;
   }
 
   /** Sheru trots after Raj, keeps out of walls, and barks when a runner comes close. */
@@ -1981,10 +2127,13 @@ export class Foot3D {
     // He steps round zombies; everything else he can't walk through is a shelf already.
     this.dogNear.length = 0;
     for (const z of fw.zombies) if (z.active && z.down === 0) this.dogNear.push(z);
-    this.dog.update(dt, this.dogWorld, fw, this.dogNear, this.dogSeen);
+    this.sheruJobs(dt);
+    if (this.biting <= 0) this.dog.update(dt, this.dogWorld, this.sniff >= 0 ? this.sniffAt : fw, this.dogNear, this.dogSeen);
+    else this.dog.speed = 0;
     const moved = this.dog.speed;
-    // Turn to where he walks, or to Raj when he waits.
-    this.dogFace = Math.atan2(Math.cos(this.dog.heading), -Math.sin(this.dog.heading));
+    // Turn to where he walks, or to Raj when he waits; holding a zombie, he faces it.
+    if (this.biting <= 0) this.dogFace = Math.atan2(Math.cos(this.dog.heading), -Math.sin(this.dog.heading));
+    else this.bark = Math.max(this.bark, 0.25);
     // Bark at the nearest runner, or anything about to lunge.
     this.barkCd = Math.max(0, this.barkCd - dt);
     this.bark = Math.max(0, this.bark - dt);
@@ -2013,6 +2162,8 @@ export class Foot3D {
     this.dogStill = this.dogStride < 0.08 && !threat && this.bark <= 0 ? this.dogStill + dt : 0;
     this.dogSit += ((this.dogStill > 1.5 ? 1 : 0) - this.dogSit) * Math.min(1, dt * 4);
     this.sheru.pose(this.dogPhase, this.dogStride, this.time, this.bark, threat ? 0.2 : 1, this.dogSit);
+    // Tugging at a leg: the whole dog jerks back and forth.
+    if (this.biting > 0) dog.rotation.y += Math.sin(this.time * 26) * 0.12;
   }
 
   /** Whether a ground point (scene coordinates) is in the camera's view, with a margin. */

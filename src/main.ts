@@ -234,6 +234,8 @@ function boot(): void {
   const foot = new FootWorld(newSeed());
   const foot3d = renderer instanceof Renderer3D ? new Foot3D(renderer.webgl, foot, app) : null;
   if (foot3d) foot3d.onBark = () => sfx.bark();
+  // Tanvi and Lara speak up with a short voice: tense for a warning or a shove, warm for a find.
+  if (foot3d) foot3d.onFamilyCall = (who, kind) => sfx.voice(who, kind === 'loot' ? 'warm' : 'tense');
   /** The 3D cut scenes: the opening over the city, the arrival at the camp, and the gates opening. */
   const cine = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
   const stage = renderer instanceof Renderer3D ? new StoryStage(renderer.webgl) : null;
