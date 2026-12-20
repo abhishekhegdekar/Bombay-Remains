@@ -33,6 +33,7 @@ import { Rng } from '../core/rng';
 import { waterStrip, WaterMaterial } from './water';
 import { palm } from './flora';
 import { addBoat, konkanLook } from './boats';
+import { BlobLayer, blobStrength } from './blobs';
 import { Companion } from '../systems/companion';
 import { ShoulderCam, type FootView } from './views';
 import { Dog, Figure, LOOKS, bakeFigure, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
@@ -259,6 +260,8 @@ const TALL_KINDS = new Set([0, 2, 3, 7, 9, 10, 21, 23, 26, 31, 32]);
 
 export class Foot3D {
   private readonly scene = new THREE.Scene();
+  /** Contact patches under the zombies, one draw for them all (the living have their own). */
+  private readonly zBlobs = new BlobLayer(48);
   /** Compile every shader of a freshly built level before its first frame. */
   private warmNext = true;
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.3, 200);
@@ -1646,6 +1649,9 @@ export class Foot3D {
       this.tubes[5]!.intensity = red ? 0 : 10;
     }
     // Zombies: each type walks its own way, rears back to lunge, snaps back when hit, falls and fades.
+    if (!this.zBlobs.mesh.parent) this.scene.add(this.zBlobs.mesh);
+    this.zBlobs.begin();
+    const shadowMap = this.gl.shadowMap.enabled;
     fw.zombies.forEach((z, i) => {
       let zm = this.zombieMeshes[i];
       if (!zm) return;
@@ -1714,6 +1720,10 @@ export class Foot3D {
         zm.rag.update(dt, Math.hypot(z.x - fw.x, z.y - fw.y) > 12);
         const sink = Math.max(0, z.down - 1.5) * 0.8;
         m.position.y = -sink;
+        // Under the body as it lies: wide and long, fading as it sinks away.
+        zm.rag.hipCentre(this.tmp);
+        const lift = Math.max(0, this.tmp.y + sink - 0.25);
+        this.zBlobs.add(this.tmp.x, 0.03, this.tmp.z, 0.95, 1.5, blobStrength(shadowMap, lift) * Math.max(0, 1 - sink * 2), face);
         if (z.down > 1.5 && !zm.puffed) {
           zm.puffed = true;
           zm.rag.hipCentre(this.tmp);
@@ -1727,7 +1737,10 @@ export class Foot3D {
       if (z.type === 'brute' && Math.abs(Math.sin(ph)) < 0.06 && Math.hypot(z.x - fw.x, z.y - fw.y) < 7) this.addShake(2.5);
       m.rotation.set(0, face, 0);
       m.scale.y = sy;
+      const wide = m.scale.x * (z.type === 'brute' ? 1.25 : 1);
+      this.zBlobs.add(m.position.x, 0.03, m.position.z, 0.95 * wide, 0.8 * wide, blobStrength(shadowMap), face);
     });
+    this.zBlobs.end();
     this.updateBits(dt);
 
     // Crates: lid lifts while searching, progress bar above.

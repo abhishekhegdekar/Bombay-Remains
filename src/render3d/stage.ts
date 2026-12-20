@@ -451,7 +451,9 @@ export class StoryStage {
     this.hemi = hemi;
     const sun = new THREE.DirectionalLight(L.sun, L.sunI);
     this.sun = sun;
-    sun.position.set(-20, 30, 14);
+    // From the side rather than over the camera's shoulder: shadows fall across the ground beside
+    // people, where they are seen, instead of hiding behind them.
+    sun.position.set(-24, 26, 4);
     // Shadows when the game draws them: a small box around the group, so the map stays sharp.
     if (this.gl.shadowMap.enabled) {
       sun.castShadow = true;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GeoBuilder } from '../src/render3d/geo';
-import { bakeFigure, Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, wornLook, zombieLook, zombiePose } from '../src/render3d/rig';
+import { bakeFigure, Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, wornLook, zombieLook, zombiePose, type Look } from '../src/render3d/rig';
 
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -117,12 +117,14 @@ describe('One-mesh characters', () => {
     for (const look of [LOOKS.raj, LOOKS.tanvi, LOOKS.lara, zombieLook('walker', 2)]) {
       const f = new Figure(look, mat, mat);
       let meshes = 0;
-      f.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.visible && o.layers.test(new THREE.Layers())) meshes++; });
-      // Body, face and glowing eyes at most (eyelids only show in a blink). The shadow stand-in
-      // is never drawn by the camera.
+      f.root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.visible && o !== f.contact && o.layers.test(new THREE.Layers())) meshes++; });
+      // Body, face and glowing eyes at most (eyelids only show in a blink), plus the living's
+      // contact patch. The shadow stand-in is never drawn by the camera.
       expect(meshes).toBeLessThanOrEqual(3);
+      expect(f.contact !== null).toBe(!(look as Look).eyes);
       const geos = new Set<THREE.BufferGeometry>();
-      f.root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) geos.add(m.geometry); });
+      // The contact patch's plane is shared by every figure and must outlive this one.
+      f.root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry && !m.userData.shared) geos.add(m.geometry); });
       const freed = new Set<THREE.BufferGeometry>();
       for (const g of geos) g.addEventListener('dispose', () => freed.add(g));
       let bones = false;

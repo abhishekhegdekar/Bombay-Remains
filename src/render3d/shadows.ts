@@ -42,7 +42,7 @@ const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const blobMats = new Map<number, THREE.MeshBasicMaterial>();
 
 /** A soft dark disc, densest in the middle, built once in code. */
-function blobTexture(): THREE.DataTexture {
+export function blobTexture(): THREE.DataTexture {
   if (blobTex) return blobTex;
   const n = 64;
   const d = new Uint8Array(n * n * 4);
