@@ -9,6 +9,7 @@ import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
 import { contactShadow, followShadow, seeStandIns } from './shadows';
+import { HazardMarks } from './hazards';
 import { BlobLayer, blobStrength } from './blobs';
 import { Toss } from '../systems/toss';
 import { GeoBuilder } from './geo';
@@ -22,7 +23,7 @@ import type { PowerKind, World } from '../systems/world';
 import type { GraphicsQuality } from '../storage/save';
 import type { GameRenderer, ViewMode } from '../render/types';
 import { MAPS, type MapDef } from '../data/maps';
-import { ObstacleKind } from '../data/obstacles';
+import { OBSTACLES, ObstacleKind, POTHOLE_KINDS } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
 import { buildAuto, type PotholeShape } from './models';
 import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
@@ -264,6 +265,8 @@ export class Renderer3D implements GameRenderer {
   private readonly contact = contactShadow(0.62);
   /** Contact patches under people, zombies and cows on the road, one draw for them all. */
   private readonly roadBlobs = new BlobLayer(96);
+  /** Pale broken lips on potholes and puddles, so they read from the chase and cockpit views. */
+  private readonly hazards = new HazardMarks();
   private readonly coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   private camX = 0;
   private camRoll = 0;
@@ -546,7 +549,7 @@ export class Renderer3D implements GameRenderer {
     this.skySmoke = new SkySmoke(this.scene);
 
     this.auto = this.buildVehicle('auto');
-    this.scene.add(this.auto, this.contact, this.roadBlobs.mesh);
+    this.scene.add(this.auto, this.contact, this.roadBlobs.mesh, this.hazards.mesh);
     this.freeFx = new FreeRunFx(this.scene, this.propMat, this.world.roadWidth);
     this.setMap(map);
 
@@ -1093,6 +1096,10 @@ export class Renderer3D implements GameRenderer {
     if (this.shieldBubble.visible) (this.shieldBubble.material as THREE.MeshBasicMaterial).opacity = 0.16 + Math.sin(this.time * 6) * 0.06;
     this.nitroFlame.visible = w.powerT.nitro > 0 && w.alive;
     if (this.nitroFlame.visible) this.nitroFlame.scale.set(1, 1, 0.8 + Math.random() * 0.5);
+    // From the low views pickups are seen side-on and far off: bigger, higher and brighter there.
+    const big = this.hazards.uniforms.uOn.value;
+    const lift = 0.3 * big;
+    this.coinMat.emissiveIntensity = 0.8 + 0.35 * big;
     for (let i = 0; i < coins.length; i++) {
       const c = coins[i]!;
       const can = this.canMeshes[i]!;
@@ -1100,7 +1107,8 @@ export class Renderer3D implements GameRenderer {
       const show = !this.inGarage && c.active && !c.fare && !c.letter && c.y < cam + this.world.viewAhead + 10;
       can.visible = show && c.fuel;
       if (can.visible) {
-        can.position.set(c.x - this.roadW / 2, 0.75 + Math.sin(this.time * 3 + c.y) * 0.12, -c.y);
+        can.position.set(c.x - this.roadW / 2, 0.75 + lift + Math.sin(this.time * 3 + c.y) * 0.12, -c.y);
+        can.scale.setScalar(1 + 0.3 * big);
         can.rotation.y = this.time * 1.6;
       }
       const m = this.coinMeshes[i]!;
@@ -1111,14 +1119,16 @@ export class Renderer3D implements GameRenderer {
           g.visible = true;
           g.position.set(c.x - this.roadW / 2, 0, -c.y);
           const icon = g.children[1]!;
-          icon.position.y = 1.0 + Math.sin(this.time * 3 + c.y) * 0.15;
+          icon.position.y = 1.0 + lift + Math.sin(this.time * 3 + c.y) * 0.15;
+          g.scale.setScalar(1 + 0.3 * big);
           icon.rotation.y = this.time * 2;
           const ring = g.children[0]!;
           ring.scale.setScalar(1 + Math.sin(this.time * 5) * 0.08);
         }
       }
       if (!m.visible) continue;
-      m.position.set(c.x - this.roadW / 2, 0.75 + Math.sin(this.time * 4 + c.y) * 0.1, -c.y);
+      m.position.set(c.x - this.roadW / 2, 0.75 + lift + Math.sin(this.time * 4 + c.y) * 0.1, -c.y);
+      m.scale.setScalar(1 + 0.45 * big);
       m.rotation.y = this.time * 3 + c.y * 0.4;
     }
   }
@@ -1339,11 +1349,11 @@ export class Renderer3D implements GameRenderer {
     const live = mode === 'game' && world.alive;
     const bx = live ? body.x : px;
     const def = VEHICLES[this.vehicleId];
-    // Pivot on the wheels that stay down: the back wheel in a wheelie, the outside wheels when
-    // an auto goes up on two.
+    // Pivot on the wheels that stay down: the back wheel in a wheelie, the outside wheels as the
+    // body rolls (bikes lean over their single track instead).
     let lift = live ? Math.max(0, body.heave + body.rattle(this.time, world.speed, running)) : 0;
     if (live && body.pitch > 0.08) lift += Math.sin(body.pitch) * def.length * 0.42;
-    if (live && body.p.rollMax > 0.15) lift += Math.sin(Math.abs(body.roll)) * def.width * 0.5;
+    if (live && body.p.roll > 0) lift += Math.sin(Math.abs(body.roll)) * def.width * 0.5;
     // In the garage the ride stands on a low display plinth.
     const plinthH = mode === 'garage' ? PLINTH_H : 0;
     this.auto.position.set(bx, lift + plinthH, -cam);
@@ -1505,6 +1515,12 @@ export class Renderer3D implements GameRenderer {
   private placePotholes(cam: number): void {
     const obs = this.world.obstacles;
     this.roadBlobs.begin();
+    const hz = this.hazards;
+    const low = this.lowView();
+    hz.uniforms.uOn.value += ((low ? 1 : 0) - hz.uniforms.uOn.value) * 0.15;
+    hz.uniforms.uTime.value = this.time;
+    hz.uniforms.uRim.value = this.night ? 0.9 : 1;
+    hz.begin();
     for (let i = 0; i < obs.length; i++) {
       const o = obs[i]!;
       const m = this.potholes[i]!;
@@ -1532,6 +1548,10 @@ export class Renderer3D implements GameRenderer {
         m.prop.customDepthMaterial = knocked ? m.hit!.depth : animated ? crowdDepthMaterial() : undefined;
       }
       m.group.position.set(o.x - this.roadW / 2, 0, -o.y);
+      if (hz.uniforms.uOn.value > 0.001 && POTHOLE_KINDS.has(o.kind)) {
+        const d = OBSTACLES[o.kind];
+        hz.add(o.x - this.roadW / 2, -o.y, d.w, d.h, 1.4, o.kind === ObstacleKind.Puddle, o.variant * 13 + Math.floor(o.y));
+      }
       // Cows stand at an angle; bikes wobble a little.
       let ry = 0;
       let rx = 0;
@@ -1672,6 +1692,7 @@ export class Renderer3D implements GameRenderer {
       this.groundBlob(o, m.group.position, ry, rx);
     }
     this.roadBlobs.end();
+    hz.end();
   }
 
   /** The soft patch under a person, zombie or cow on the road: under its feet, or under its body once down. */
@@ -1895,12 +1916,13 @@ export class Renderer3D implements GameRenderer {
     if (this.driveView === 'cockpit' && this.cockpit) {
       a.updateMatrixWorld();
       const eye = a.localToWorld(this.eyeTmp.copy(this.cockpit.eye));
-      // Look along the ride's nose, a little down, with half its pitch and roll (a head steadies itself).
-      this.fwdTmp.set(0, portrait ? 0.03 : -0.04, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y);
-      this.fwdTmp.y -= a.rotation.x * 0.5;
+      // Look down the road a little below the horizon, where the potholes are, along most of the
+      // nose's turn; take only a little of its pitch and roll (a head steadies itself).
+      this.fwdTmp.set(0, portrait ? -0.05 : -0.1, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y * 0.7);
+      this.fwdTmp.y -= a.rotation.x * 0.35;
       c.position.copy(eye);
       c.lookAt(eye.x + this.fwdTmp.x, eye.y + this.fwdTmp.y, eye.z + this.fwdTmp.z);
-      c.rotateZ(a.rotation.z * 0.5);
+      c.rotateZ(a.rotation.z * 0.3);
       c.fov = (portrait ? 68 : 60) + this.speedFx * 6;
       near = 0.05;
     } else {
@@ -1925,6 +1947,7 @@ export class Renderer3D implements GameRenderer {
     const lf = lowViewFog(f, this.quality === 'low');
     fog.near = lf.near * (1 - k) + 3 * k;
     fog.far = lf.far * (1 - k) + 26 * k;
+    this.hazards.uniforms.uFar.value = fog.far;
     this.clipToFog(c, fog);
     this.hemi.intensity = this.map.light.hemi * (1 + this.flashK * 2.5);
     void px;
