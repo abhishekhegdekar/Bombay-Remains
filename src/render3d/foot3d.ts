@@ -308,7 +308,7 @@ export class Foot3D {
   private static readonly ARM_DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
   private readonly sheru: Dog;
   /** Tanvi and Lara, following Raj down through the building. */
-  private readonly followers: Array<{ fig: Figure; x: number; y: number; face: number; phase: number; stride: number; gap: number }> = [];
+  private readonly followers: Array<{ fig: Figure; x: number; y: number; face: number; phase: number; stride: number; gap: number; turn: number; run: number }> = [];
   /** Tanvi and Lara's minds (systems/family.ts), and the level they were last set up for. */
   private readonly family = new Family();
   private familyFor: FootLevel | null = null;
@@ -473,7 +473,7 @@ export class Foot3D {
       const fig = new Figure(look, this.mat, this.glowMat);
       fig.root.visible = false;
       this.scene.add(fig.root);
-      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap });
+      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap, turn: 0, run: 0 });
     }
     this.torch = new THREE.SpotLight('#fff1c8', 60, 16, 0.6, 0.55, 1.3);
     // On High the torch casts shadows: zombies throw long shapes away from its beam. Bodies cast
@@ -2080,18 +2080,27 @@ export class Foot3D {
       const want = Number.isNaN(m.look) ? m.brain.heading : m.look;
       let dA = want - f.face;
       dA = Math.atan2(Math.sin(dA), Math.cos(dA));
-      f.face += dA * Math.min(1, dt * (moving ? 10 : 5));
+      const turn = dA * Math.min(1, dt * (moving ? 10 : 5));
+      f.face += turn;
+      f.turn += ((dt > 0 ? turn / dt : 0) - f.turn) * Math.min(1, dt * 8);
       f.x = m.x;
       f.y = m.y;
       const stride = Math.min(1, m.brain.speed / 3.2);
       f.stride += (stride - f.stride) * Math.min(1, dt * 8);
-      f.phase += dt * 9 * (0.3 + f.stride * 0.7) * (0.6 + 0.4 * stride);
+      // Catching up they break into a run. Lara is a child: quicker, shorter steps.
+      f.run += (THREE.MathUtils.clamp((m.brain.speed - 3.4) / 1.6, 0, 1) - f.run) * Math.min(1, dt * 5);
+      const cadence = i === 1 ? 1.22 : 1;
+      f.phase += dt * 9 * cadence * (0.3 + f.stride * 0.7) * (0.6 + 0.4 * stride + 0.25 * f.run);
       const fig = f.fig;
       fig.root.visible = true;
       fig.root.position.set(ox + f.x, 0, -f.y);
       fig.root.rotation.y = Math.atan2(Math.cos(f.face), -Math.sin(f.face));
       const scared = m.mood === 'hide' ? 0.3 : m.mood === 'guard' ? 0.14 : 0.06;
-      fig.pose({ phase: f.phase, stride: f.stride, time: this.time + i * 1.7, lean: scared + (m.mood === 'shove' ? 0.25 : 0) });
+      fig.pose({ phase: f.phase, stride: f.stride, time: this.time + i * 1.7, lean: scared + (m.mood === 'shove' ? 0.25 : 0), run: f.run });
+      // Bank into turns while walking, head level.
+      const bank = THREE.MathUtils.clamp(-f.turn * 0.025, -0.12, 0.12) * f.stride;
+      fig.torso.rotation.z += bank;
+      fig.head.rotation.z -= bank * 0.7;
       // The head turns the rest of the way to where they look.
       if (!Number.isNaN(m.look)) {
         let h = m.look - f.face;

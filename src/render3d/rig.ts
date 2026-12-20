@@ -285,6 +285,11 @@ export interface PoseInput {
   limp?: number;
   /** Shoulders slump when hurt (0..1). */
   slump?: number;
+  /**
+   * Running (0..1) on top of a full stride: longer steps, knees folding high behind, the body
+   * pitched forward, elbows bent tight and pumping, and a higher bounce.
+   */
+  run?: number;
 }
 
 /**
@@ -1536,21 +1541,22 @@ export class Figure {
     const it = p.time * this.idleRate + this.blinkAt;
     const shift = (Math.sin(it * 0.55) + Math.sin(it * 0.23 + 1.3) * 0.5) * idle;
     // A long skirt (sari, habit) means short steps: the legs stay inside the cloth.
-    const step = this.longSkirt ? 0.36 : 0.7;
+    const run = (p.run ?? 0) * p.stride;
+    const step = (this.longSkirt ? 0.36 : 0.7) * (1 + run * (this.longSkirt ? 0.2 : 0.4));
     this.legL.rotation.set(sw * step * (1 - limp * 0.6), 0, 0.02 * shift);
     this.legR.rotation.set(-sw * step, 0, 0.02 * shift);
     // Hips bob twice per cycle and roll with each step; a limp dips on one side.
-    this.hips.position.y = Math.abs(Math.cos(p.phase)) * 0.05 * p.stride - Math.max(0, -Math.sin(p.phase)) * limp * 0.06 - Math.abs(shift) * 0.008;
+    this.hips.position.y = Math.abs(Math.cos(p.phase)) * (0.05 + run * 0.035) * p.stride - run * 0.03 - Math.max(0, -Math.sin(p.phase)) * limp * 0.06 - Math.abs(shift) * 0.008;
     this.hips.position.x = shift * 0.025;
     this.hips.rotation.set(0, -sw * 0.1 * (0.6 + this.sway * 0.4), limp * Math.sin(p.phase) * 0.06 + sw * 0.05 * this.sway - shift * 0.05);
     const breathe = Math.sin(p.time * 2.2) * 0.012;
-    this.torso.rotation.x = (p.lean ?? 0) + p.stride * 0.06 + (p.slump ?? 0) * 0.2;
+    this.torso.rotation.x = (p.lean ?? 0) + p.stride * 0.06 + run * 0.2 + (p.slump ?? 0) * 0.2;
     // Shoulders turn against the hips; standing, the torso leans back over the planted foot.
     this.torso.rotation.y = sw * 0.12 + 0.04 * Math.sin(it * 0.31) * idle;
     this.torso.rotation.z = -this.hips.rotation.z * 0.7;
     this.torso.scale.y = 1 + breathe;
     // Each arm swings against the leg on its own side (left arm forward as the left leg goes back).
-    const armSwing = sw * 0.6 * this.gait * (1 - reach);
+    const armSwing = sw * 0.6 * this.gait * (1 - reach) * (1 + run * 0.5);
     const reachX = -reach * 1.45;
     const hang = Math.sin(it * 0.9) * 0.025 * idle;
     this.armL.rotation.set(reachX - armSwing + Math.sin(p.time * 1.7) * 0.03 * reach + hang, 0, 0.06 + (p.slump ?? 0) * 0.1 + p.stride * 0.04);
@@ -1560,8 +1566,8 @@ export class Figure {
     this.head.rotation.set(-(p.nod ?? 0) - (p.lean ?? 0) * 0.4 + Math.sin(it * 0.29) * 0.03 * idle, sw * -0.08 - this.torso.rotation.y * 0.6 + look, (p.tilt ?? 0) - this.torso.rotation.z * 0.8);
     // Knees fold as each leg swings through; standing, the unweighted knee relaxes.
     const c = Math.cos(p.phase);
-    this.shinL.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, -c)) * (1 - limp * 0.7) + Math.max(0, -shift) * 0.12;
-    this.shinR.rotation.x = p.stride * (0.12 + 0.9 * Math.max(0, c)) + Math.max(0, shift) * 0.12;
+    this.shinL.rotation.x = p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, -c)) * (1 - limp * 0.7) + Math.max(0, -shift) * 0.12;
+    this.shinR.rotation.x = p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, c)) + Math.max(0, shift) * 0.12;
     // Feet roll from heel to toe: the heel strikes with the toes up, the sole lies flat through the
     // step and the heel lifts as the foot pushes off. Standing, they stay flat on the ground.
     // (Only full-detail people have ankles; for the rest these joints carry nothing.)
@@ -1571,7 +1577,7 @@ export class Figure {
     const rk = p.stride * (this.longSkirt ? 0.5 : 1);
     this.footL.rotation.x = roll(sn, c) * rk * (1 - limp * 0.7) - (this.legL.rotation.x + this.shinL.rotation.x);
     this.footR.rotation.x = roll(-sn, -c) * rk - (this.legR.rotation.x + this.shinR.rotation.x);
-    const bend = (arm: THREE.Group): number => -(0.14 + p.stride * 0.22 + Math.max(0, -arm.rotation.x) * 0.45) * (1 - reach * 0.8);
+    const bend = (arm: THREE.Group): number => -(0.14 + p.stride * 0.22 + run * 0.95 + Math.max(0, -arm.rotation.x) * 0.45) * (1 - reach * 0.8);
     this.foreL.rotation.x = bend(this.armL);
     this.foreR.rotation.x = bend(this.armR);
     // Blink every two to six seconds, at no fixed beat, now and then twice in a row.
