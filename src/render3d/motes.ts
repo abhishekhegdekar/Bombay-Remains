@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wind, WIND_GLSL } from './wind';
 
 /**
  * Floating motes of light over the verges: golden pollen by day, slow fireflies at night.
@@ -47,12 +48,15 @@ export class LightMotes {
         uOpacity: { value: 0.5 },
         uSize: { value: 0.16 },
         uFar: { value: 80 },
+        uWind: wind.uWind,
+        uWindT: wind.uWindT,
       },
       vertexShader: /* glsl */ `
         attribute float seed;
         uniform float uTime, uCenterZ, uHalf, uScale, uSize, uFar;
         varying float vAlpha;
         varying float vMix;
+        ${WIND_GLSL}
         void main() {
           vec3 p = position;
           p.x += sign(p.x) * uHalf;
@@ -60,6 +64,12 @@ export class LightMotes {
           p.x += sin(t * 0.7 + seed * 40.0) * 0.6;
           p.y += sin(t * 0.5 + seed * 17.0) * 0.5 + fract(uTime * 0.03 + seed) * 1.2;
           p.z += cos(t * 0.6 + seed * 23.0) * 0.6;
+          // Carried by the shared wind: along the road the motes drift with it for good (the wrap
+          // below brings them round again); across it they lean downwind as the gusts pass and
+          // settle back, so they stay over the verges.
+          float g = brGust(vec3(p.x, 0.0, p.z + uCenterZ)) * uWind.z;
+          p.z += uWind.y * uWind.z * uWindT * (0.5 + seed * 0.4);
+          p.x += uWind.x * g * (0.6 + 0.6 * sin(uWindT * 0.3 + seed * 9.0));
           // Wrap along the road so the field of motes always surrounds the camera.
           p.z = uCenterZ + mod(p.z - uCenterZ + ${SPAN_Z / 2}.0, ${SPAN_Z}.0) - ${SPAN_Z / 2}.0;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wind, WIND_GUST_GLSL } from './wind';
 
 /**
  * Water for the sea, lakes and rivers: one shader that moves. Small waves bend the light, the sky
@@ -66,6 +67,7 @@ uniform vec3 uSunDir;
 uniform vec3 uSunCol;
 uniform vec3 uAmbient;
 uniform float uDetail;
+${WIND_GUST_GLSL}
 varying vec3 vWorld;
 varying float vShore;
 varying vec3 vCol;
@@ -83,6 +85,11 @@ float waves(vec2 p, float t) {
   h += sin(dot(p, vec2(-0.33, 0.74)) * 1.7 + t * 1.7) * 0.3;
   h += sin(dot(p, vec2(0.91, -0.4)) * 2.9 + t * 2.3) * 0.15;
   h += (vnoise(p * 1.6 + t * 0.4) - 0.5) * 0.5 * uDetail;
+  // Chop raised by the shared wind: short waves running downwind, stronger as a gust passes,
+  // so the gust fronts that bend the palms darken and roughen the water in bands.
+  float wk = uWind.z * brGust(vec3(p.x, 0.0, p.y));
+  h += sin(dot(p, uWind.xy) * 2.4 - t * 2.8) * 0.16 * wk;
+  h += sin(dot(p, vec2(-uWind.y, uWind.x) * 0.6 + uWind.xy) * 3.7 - t * 3.3) * 0.06 * wk;
   return h;
 }
 
@@ -143,6 +150,9 @@ export class WaterMaterial extends THREE.ShaderMaterial {
         },
       ]),
     });
+    // Shared, not copied: the wind field moves them once a frame for everything.
+    this.uniforms.uWind = wind.uWind;
+    this.uniforms.uWindT = wind.uWindT;
   }
 
   /** Follows the scene's light: call once a frame. */

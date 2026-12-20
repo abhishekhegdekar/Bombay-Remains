@@ -1,5 +1,6 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { ParticleCloud } from './cloud';
+import { wind } from './wind';
 
 /**
  * Story mood: burning debris on the footpaths, each sending a column of black smoke out over
@@ -23,6 +24,7 @@ export class SkySmoke {
   private seed = 1;
   private on = false;
   private t = 0;
+  private readonly air = new THREE.Vector2();
 
   constructor(scene: THREE.Scene) {
     scene.add(this.cloud.points);
@@ -58,6 +60,13 @@ export class SkySmoke {
         col.x = side * (half + 1.3 + this.rand() * 1.2);
         col.lean = side * (0.25 + this.rand() * 0.2);
       }
+      // The shared wind carries the smoke (gusting with it), but always at least a little away
+      // from the road, so a column never rolls across the street in front of the camera.
+      wind.at(col.x, col.z, this.air);
+      const side = Math.sign(col.x) || 1;
+      let lx = col.lean * 4.5 + this.air.x * 1.3;
+      if (lx * side < 0.8) lx = 0.8 * side;
+      const lz = 1.5 + this.air.y * 1.3;
       for (let k = 0; k < PER; k++) {
         const i = c * PER + k;
         let a = this.age[i]! + dt / 9;
@@ -76,7 +85,7 @@ export class SkySmoke {
         const spread = 1.2 + a * 5;
         const wob = Math.sin(i * 1.7 + this.t * 0.4) * a * 2.5;
         const alpha = Math.min(1, a * 8) * (1 - a) * 0.7;
-        this.cloud.set(i, col.x + a * 9 * col.lean + wob, 0.8 + h, col.z + a * 3, a < 0.25 ? '#1e1a18' : '#2e2b2b', spread, alpha);
+        this.cloud.set(i, col.x + a * lx * 2 + wob, 0.8 + h, col.z + a * lz * 2, a < 0.25 ? '#1e1a18' : '#2e2b2b', spread, alpha);
       }
     }
     this.cloud.commit(camera, heightPx);

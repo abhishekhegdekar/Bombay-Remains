@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wind } from './wind';
 import { GeoBuilder } from './geo';
 
 const LEAVES = 36;
@@ -67,6 +68,7 @@ function strayDog(coat: string): { g: THREE.Group; legs: THREE.Mesh[]; tail: THR
  * crossing the sky now and then. Cheap: a few dozen tiny meshes, reused.
  */
 export class Ambient {
+  private readonly air = new THREE.Vector2();
   /** Where each leaf is; drawn together as one instanced mesh (see syncLeaves). */
   private readonly leaves: THREE.Object3D[] = [];
   private leafMesh!: THREE.InstancedMesh;
@@ -334,7 +336,6 @@ export class Ambient {
     this.time += dt;
     this.updateStreet(dt, cz, roadHalf);
     this.updateSteam(dt, cx, cz, roadHalf);
-    const wind = 0.9 + 0.5 * Math.sin(this.time * 0.35);
     for (let i = 0; i < this.leafCount; i++) {
       const m = this.leaves[i]!;
       const v = this.leafVel[i]!;
@@ -346,10 +347,13 @@ export class Ambient {
         this.leafSpin[i] = (Math.random() - 0.5) * 6;
         m.visible = true;
       }
+      // Carried by the shared wind (wind.ts): a gust front sends every leaf and scrap the same way
+      // at once, then lets them settle back to their own fall and flutter.
+      wind.at(m.position.x, m.position.z, this.air);
       const flutter = Math.sin(this.time * 3 + i) * 0.6;
-      m.position.x += (v.x * wind + flutter * 0.3) * dt;
+      m.position.x += (v.x * 0.4 + this.air.x * 0.8 + flutter * 0.3) * dt;
       m.position.y += (v.y + Math.cos(this.time * 4 + i) * 0.25) * dt;
-      m.position.z += v.z * dt;
+      m.position.z += (v.z + this.air.y * 0.8) * dt;
       m.rotation.x += this.leafSpin[i]! * dt;
       m.rotation.y += this.leafSpin[i]! * 0.7 * dt;
     }
