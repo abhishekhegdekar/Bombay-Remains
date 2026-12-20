@@ -6,7 +6,9 @@
 // Needs the dev server (npm run dev) and Playwright. Renders with SwiftShader, so it measures work,
 // not phone frame rates.
 //
-// Usage: node tools/scene-bench.cjs [url] [--quality high|low] [--only key,key] [--write]
+// Usage: node tools/scene-bench.cjs [url] [--quality high|low] [--view top|chase|cockpit|third] [--only key,key] [--write]
+//   --view   measures with that camera view (driving views for drives, third for on foot); budgets
+//            for a view other than top live under "<quality>-<view>".
 //   --write  saves the measured numbers (plus 15% headroom) as the new budgets.
 const fs = require('fs');
 const path = require('path');
@@ -15,6 +17,8 @@ const { chromium } = require('playwright');
 const args = process.argv.slice(2);
 const url = args.find((a) => a.startsWith('http')) ?? 'http://localhost:5179/';
 const quality = args.includes('--quality') ? args[args.indexOf('--quality') + 1] : 'high';
+const view = args.includes('--view') ? args[args.indexOf('--view') + 1] : 'top';
+const tier = view === 'top' ? quality : `${quality}-${view}`;
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null;
 const write = args.includes('--write');
 const budgetFile = path.join(__dirname, 'scene-budgets.json');
@@ -28,13 +32,15 @@ async function fresh(b) {
   p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(url);
   await p.waitForTimeout(2000);
-  await p.evaluate((q) => {
+  await p.evaluate(({ q, view }) => {
     const s = window.pd.save;
     s.settings.guideSeen = true;
     s.settings.graphics = q;
+    if (view === 'third') s.settings.footView = 'third';
+    else if (view !== 'top') s.settings.driveView = view;
     s.tips = ['tutorial', 'route', 'drive', 'foot'];
     localStorage.setItem('pothole-dash.save', JSON.stringify(s));
-  }, quality);
+  }, { q: quality, view });
   await p.reload();
   await p.waitForTimeout(2500);
   return { p, errs };
@@ -102,7 +108,7 @@ async function runStory(p, c) {
   const results = {};
   const record = (key, r, errs) => {
     results[key] = r;
-    const bud = budgets[quality]?.[key];
+    const bud = budgets[tier]?.[key];
     const over = bud ? Object.keys(bud).filter((k) => r[k] > bud[k]) : [];
     const tag = !bud ? 'NEW ' : over.length ? 'FAIL' : 'ok  ';
     console.log(`${tag} ${key.padEnd(26)} calls ${String(r.calls).padStart(4)}  tris ${String(r.tris).padStart(8)}  tex ${String(r.textures).padStart(3)}  geo ${String(r.geometries).padStart(4)}${over.length ? `  over: ${over.map((k) => `${k} ${r[k]} > ${bud[k]}`).join(', ')}` : ''}${errs.length ? `  errors: ${errs.slice(0, 2).join(' | ')}` : ''}`);
@@ -148,8 +154,8 @@ async function runStory(p, c) {
     const pad = (n) => Math.ceil(n * 1.15);
     // Read again: a High and a Low run may finish one after the other.
     const latest = fs.existsSync(budgetFile) ? JSON.parse(fs.readFileSync(budgetFile, 'utf8')) : {};
-    latest[quality] = latest[quality] ?? {};
-    for (const [k, r] of Object.entries(results)) latest[quality][k] = { calls: pad(r.calls), tris: pad(r.tris), textures: r.textures + 4, geometries: pad(r.geometries) };
+    latest[tier] = latest[tier] ?? {};
+    for (const [k, r] of Object.entries(results)) latest[tier][k] = { calls: pad(r.calls), tris: pad(r.tris), textures: r.textures + 4, geometries: pad(r.geometries) };
     fs.writeFileSync(budgetFile, JSON.stringify(latest, null, 2) + '\n');
     console.log(`Budgets written to ${path.relative(process.cwd(), budgetFile)}.`);
   }

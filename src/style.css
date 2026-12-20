@@ -39,6 +39,9 @@ body { font-family: var(--body); -webkit-tap-highlight-color: transparent; user-
 }
 .icon-btn svg { fill: currentColor; }
 .hud.is-hidden .icon-btn { pointer-events: none; }
+/* The camera-view button sits under Pause, so the HUD row never grows wider on a phone. */
+.hud-right { position: relative; }
+#btnView { position: absolute; right: 0; top: 52px; width: 40px; height: 40px; }
 
 .overlay {
   position: absolute; inset: 0; display: grid; place-items: center;

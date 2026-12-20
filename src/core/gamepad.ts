@@ -7,6 +7,9 @@ export interface PadState {
   /** Left stick, -1..1, with a dead zone; up is +y. */
   x: number;
   y: number;
+  /** Right stick, -1..1, with a dead zone (looking round on foot). */
+  rx: number;
+  ry: number;
   /** Analog triggers, 0..1. */
   lt: number;
   rt: number;
@@ -72,6 +75,8 @@ export class Gamepad {
     let y = 0;
     let lt = 0;
     let rt = 0;
+    let rx = 0;
+    let ry = 0;
     if (pad) {
       for (const [name, i] of Object.entries(INDEX) as Array<[PadButton, number]>) {
         const b = pad.buttons[i];
@@ -79,6 +84,8 @@ export class Gamepad {
       }
       x = deadZone(pad.axes[0] ?? 0, this.dead);
       y = -deadZone(pad.axes[1] ?? 0, this.dead);
+      rx = deadZone(pad.axes[2] ?? 0, this.dead);
+      ry = -deadZone(pad.axes[3] ?? 0, this.dead);
       const trig = (i: number): number => {
         const b = pad.buttons[i];
         if (!b) return 0;
@@ -95,7 +102,7 @@ export class Gamepad {
     const side = x < -0.5 ? -1 : x > 0.5 ? 1 : 0;
     this.flick = side !== 0 && side !== this.stickSide ? side : 0;
     this.stickSide = side;
-    return { x, y, lt, rt, pressed, held, connected: !!pad, family: padFamily(pad?.id ?? '') };
+    return { x, y, rx, ry, lt, rt, pressed, held, connected: !!pad, family: padFamily(pad?.id ?? '') };
   }
 
   /** The first connected pad in the browser, if any. */

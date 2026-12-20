@@ -482,5 +482,199 @@
       "textures": 19,
       "geometries": 76
     }
+  },
+  "low-chase": {
+    "freerun": {
+      "calls": 165,
+      "tris": 175645,
+      "textures": 17,
+      "geometries": 122
+    },
+    "drive-city-night": {
+      "calls": 95,
+      "tris": 292230,
+      "textures": 17,
+      "geometries": 79
+    },
+    "drive-highway-dawn": {
+      "calls": 104,
+      "tris": 160779,
+      "textures": 13,
+      "geometries": 76
+    },
+    "drive-ghat-day": {
+      "calls": 97,
+      "tris": 164475,
+      "textures": 17,
+      "geometries": 74
+    },
+    "drive-highway-day": {
+      "calls": 102,
+      "tris": 162336,
+      "textures": 13,
+      "geometries": 76
+    },
+    "drive-highway-dusk": {
+      "calls": 107,
+      "tris": 140516,
+      "textures": 13,
+      "geometries": 82
+    },
+    "drive-highway-night": {
+      "calls": 111,
+      "tris": 136106,
+      "textures": 15,
+      "geometries": 82
+    }
+  },
+  "high-chase": {
+    "freerun": {
+      "calls": 203,
+      "tris": 586553,
+      "textures": 19,
+      "geometries": 122
+    },
+    "drive-city-night": {
+      "calls": 122,
+      "tris": 812984,
+      "textures": 19,
+      "geometries": 83
+    },
+    "drive-highway-dawn": {
+      "calls": 114,
+      "tris": 307504,
+      "textures": 14,
+      "geometries": 71
+    },
+    "drive-ghat-day": {
+      "calls": 132,
+      "tris": 365121,
+      "textures": 18,
+      "geometries": 75
+    },
+    "drive-highway-day": {
+      "calls": 134,
+      "tris": 313953,
+      "textures": 14,
+      "geometries": 73
+    },
+    "drive-highway-dusk": {
+      "calls": 136,
+      "tris": 267035,
+      "textures": 15,
+      "geometries": 79
+    },
+    "drive-highway-night": {
+      "calls": 136,
+      "tris": 258198,
+      "textures": 17,
+      "geometries": 83
+    }
+  },
+  "high-cockpit": {
+    "freerun": {
+      "calls": 197,
+      "tris": 579023,
+      "textures": 18,
+      "geometries": 117
+    },
+    "drive-city-night": {
+      "calls": 115,
+      "tris": 769356,
+      "textures": 18,
+      "geometries": 69
+    },
+    "drive-highway-dawn": {
+      "calls": 115,
+      "tris": 244991,
+      "textures": 13,
+      "geometries": 56
+    },
+    "drive-ghat-day": {
+      "calls": 98,
+      "tris": 315831,
+      "textures": 17,
+      "geometries": 57
+    },
+    "drive-highway-day": {
+      "calls": 88,
+      "tris": 251537,
+      "textures": 13,
+      "geometries": 56
+    },
+    "drive-highway-dusk": {
+      "calls": 129,
+      "tris": 231126,
+      "textures": 14,
+      "geometries": 65
+    },
+    "drive-highway-night": {
+      "calls": 125,
+      "tris": 232012,
+      "textures": 16,
+      "geometries": 67
+    }
+  },
+  "high-third": {
+    "foot-flat": {
+      "calls": 28,
+      "tris": 29530,
+      "textures": 17,
+      "geometries": 48
+    },
+    "foot-stairwell": {
+      "calls": 55,
+      "tris": 121705,
+      "textures": 26,
+      "geometries": 74
+    },
+    "foot-apartment": {
+      "calls": 75,
+      "tris": 251002,
+      "textures": 30,
+      "geometries": 92
+    },
+    "foot-roadblock": {
+      "calls": 107,
+      "tris": 372635,
+      "textures": 29,
+      "geometries": 105
+    },
+    "foot-pump": {
+      "calls": 102,
+      "tris": 243427,
+      "textures": 29,
+      "geometries": 102
+    },
+    "foot-temple": {
+      "calls": 78,
+      "tris": 163378,
+      "textures": 25,
+      "geometries": 87
+    },
+    "foot-falls": {
+      "calls": 88,
+      "tris": 187725,
+      "textures": 24,
+      "geometries": 91
+    },
+    "foot-mall": {
+      "calls": 130,
+      "tris": 309769,
+      "textures": 33,
+      "geometries": 129
+    },
+    "foot-shore": {
+      "calls": 83,
+      "tris": 161418,
+      "textures": 25,
+      "geometries": 92
+    },
+    "foot-gates": {
+      "calls": 110,
+      "tris": 271963,
+      "textures": 31,
+      "geometries": 113
+    }
   }
 }

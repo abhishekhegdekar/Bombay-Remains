@@ -17,6 +17,7 @@ import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehi
 import { FootWorld, MALL_TEST, type FootLevel } from './systems/foot';
 import { FootControls } from './core/footControls';
 import { Foot3D } from './render3d/foot3d';
+import { nextDriveView, nextFootView, VIEW_NAMES } from './render3d/views';
 import { RIDE_PAINTS, VEHICLES, VEHICLE_ORDER, isVehicleId, ridePaintColour, type AbilityKind, type VehicleDef } from './data/vehicles';
 import { isMapId, MAP_ORDER, MAPS, type MapDef } from './data/maps';
 
@@ -367,6 +368,15 @@ function boot(): void {
     if (renderer instanceof Renderer3D) renderer.shakeScale = k;
     if (foot3d) foot3d.shakeScale = k;
   };
+  /** The camera views picked in Settings or with the camera button (see render3d/views.ts). */
+  const applyViews = (): void => {
+    if (renderer instanceof Renderer3D) renderer.setDriveView(save.settings.driveView);
+    if (foot3d && foot3d.footView !== save.settings.footView) {
+      foot3d.footView = save.settings.footView;
+      foot3d.resetShoulder();
+    }
+  };
+  applyViews();
   /** Sound captions: a short line for each important sound, when the setting is on. */
   const capEl = el('captions');
   const caption = (text: string): void => {
@@ -447,6 +457,8 @@ function boot(): void {
     toggle(el('btnSpeedo'), st.speedo);
     toggle(el('btnAssist'), st.assist);
     toggle(el('btnShake'), st.reduceShake);
+    for (const [id, v] of [['btnViewTop', 'top'], ['btnViewChase', 'chase'], ['btnViewCockpit', 'cockpit']] as const) el(id).setAttribute('aria-pressed', String(st.driveView === v));
+    for (const [id, v] of [['btnFootTop', 'top'], ['btnFootThird', 'third']] as const) el(id).setAttribute('aria-pressed', String(st.footView === v));
     for (const [input, v] of [[ui.volMusic, save.settings.musicVol], [ui.volSfx, save.settings.sfxVol], [ui.volVoice, save.settings.voiceVol], [ui.volAmb, save.settings.ambVol]] as const) {
       input.value = String(Math.round(v * 100));
       input.style.setProperty('--fill', `${Math.round(v * 100)}%`);
@@ -2693,6 +2705,62 @@ function boot(): void {
   el('btnSpeedo').addEventListener('click', () => setAccess((st) => (st.speedo = !st.speedo)));
   el('btnAssist').addEventListener('click', () => setAccess((st) => (st.assist = !st.assist)));
   el('btnShake').addEventListener('click', () => setAccess((st) => (st.reduceShake = !st.reduceShake)));
+  const setView = (change: (st: typeof save.settings) => void): void => {
+    change(save.settings);
+    store.save(save);
+    applyViews();
+    renderSettings();
+  };
+  for (const [id, v] of [['btnViewTop', 'top'], ['btnViewChase', 'chase'], ['btnViewCockpit', 'cockpit']] as const) el(id).addEventListener('click', () => setView((st) => (st.driveView = v)));
+  for (const [id, v] of [['btnFootTop', 'top'], ['btnFootThird', 'third']] as const) el(id).addEventListener('click', () => setView((st) => (st.footView = v)));
+  /** The camera button, C and the controller's View button: the next view for what Raj is doing now. */
+  const cycleView = (): void => {
+    setView((st) => {
+      if (mode === 'foot') st.footView = nextFootView(st.footView);
+      else st.driveView = nextDriveView(st.driveView);
+    });
+    flash(t(VIEW_NAMES[mode === 'foot' ? save.settings.footView : save.settings.driveView]), 1100);
+  };
+  el('btnView').addEventListener('click', (e) => {
+    e.stopPropagation();
+    cycleView();
+  });
+  el('btnView').addEventListener('pointerdown', (e) => e.stopPropagation());
+  window.addEventListener('keydown', (e) => {
+    if (state !== 'play' && state !== 'countdown') return;
+    if (e.target instanceof HTMLInputElement) return;
+    if ((e.code === 'KeyC' || e.code === 'KeyV') && !e.repeat) {
+      cycleView();
+      e.preventDefault();
+    }
+  });
+  // Third person on foot: Q and E turn the camera; dragging on the right of the screen turns it too.
+  const camKeys = new Set<string>();
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyQ' || e.code === 'KeyE') camKeys.add(e.code);
+  });
+  window.addEventListener('keyup', (e) => camKeys.delete(e.code));
+  window.addEventListener('blur', () => camKeys.clear());
+  let lookId = -1;
+  let lookX = 0;
+  ui.footPad.addEventListener('pointerdown', (e) => {
+    if (lookId !== -1 || e.target !== ui.footPad || !foot3d || foot3d.footView !== 'third') return;
+    const r = ui.footPad.getBoundingClientRect();
+    if (e.clientX <= r.left + r.width * 0.6) return;
+    lookId = e.pointerId;
+    lookX = e.clientX;
+    ui.footPad.setPointerCapture(e.pointerId);
+  });
+  ui.footPad.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== lookId || !foot3d) return;
+    foot3d.turnCamera(-(e.clientX - lookX) * 0.008 * save.settings.sens);
+    lookX = e.clientX;
+  });
+  const endLook = (e: PointerEvent): void => {
+    if (e.pointerId === lookId) lookId = -1;
+  };
+  ui.footPad.addEventListener('pointerup', endLook);
+  ui.footPad.addEventListener('pointercancel', endLook);
   // Save backup: export to a file, import from one.
   const saveNote = el('saveNote');
   const note = (text: string): void => {
@@ -3256,9 +3324,21 @@ function boot(): void {
     }
   };
 
+  const footMove = { x: 0, y: 0 };
+  /** Right stick, left and right: turns the third-person camera on foot. */
+  let padLook = 0;
   const updateFoot = (dt: number): void => {
     const play = state === 'play';
-    foot.update(dt, play ? footIn.moveX : 0, play ? footIn.moveY : 0, play && footIn.takeAttack(), play && footIn.takeDodge(), play && footIn.takeFire(), play && footIn.takeReload());
+    if (foot3d && play && foot3d.footView === 'third') {
+      const turn = (camKeys.has('KeyE') ? 1 : 0) - (camKeys.has('KeyQ') ? 1 : 0) - padLook;
+      if (turn) foot3d.turnCamera(-turn * dt * 2.2);
+    }
+    if (foot3d) foot3d.moveFor(play ? footIn.moveX : 0, play ? footIn.moveY : 0, footMove);
+    else {
+      footMove.x = play ? footIn.moveX : 0;
+      footMove.y = play ? footIn.moveY : 0;
+    }
+    foot.update(dt, footMove.x, footMove.y, play && footIn.takeAttack(), play && footIn.takeDodge(), play && footIn.takeFire(), play && footIn.takeReload());
     const ev = foot.events;
     if (ev.shot) {
       sfx.pistol();
@@ -3421,6 +3501,8 @@ function boot(): void {
     }
     const has = (b: PadButton): boolean => p.pressed.has(b);
     if (has('start')) input.feed(Action.Pause);
+    if (has('select') && (state === 'play' || state === 'countdown')) cycleView();
+    padLook = mode === 'foot' && state === 'play' ? p.rx : 0;
     if (mode === 'foot' && state === 'play') {
       footIn.padX = p.x + (p.held.has('right') ? 1 : 0) - (p.held.has('left') ? 1 : 0);
       footIn.padY = p.y + (p.held.has('up') ? 1 : 0) - (p.held.has('down') ? 1 : 0);
@@ -3481,7 +3563,7 @@ function boot(): void {
     if (showSpeed) speedNum.textContent = String(Math.round(world.speed * 3.6));
     const tgt = playing && mode === 'foot' ? foot.target() : null;
     compassEl.hidden = !tgt;
-    if (tgt) compassEl.style.setProperty('--a', `${90 - (Math.atan2(tgt.y - foot.y, tgt.x - foot.x) * 180) / Math.PI}deg`);
+    if (tgt) compassEl.style.setProperty('--a', `${foot3d ? foot3d.compassDeg(tgt.x - foot.x, tgt.y - foot.y) : 90 - (Math.atan2(tgt.y - foot.y, tgt.x - foot.x) * 180) / Math.PI}deg`);
   };
   const update = (dt: number): void => {
     // Leaving a run mid-tutorial (to the menu, a map or the story) ends it.
