@@ -46,6 +46,9 @@
           </div>
           <div class="hud-coins"><span id="hudCoinDot" class="chip-dot chip-coin" aria-hidden="true"></span><span id="hudCoins">0</span></div>
           <div id="hudDents" class="dents" role="img" aria-label="3 of 3 dents left"></div>
+          <button id="btnView" class="icon-btn" type="button" aria-label="Change camera view" title="Camera view (C)">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.4-2h5.8l1.4 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" /><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="1.9" /></svg>
+          </button>
           <button id="btnPause" class="icon-btn" type="button" aria-label="Pause">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
           </button>
@@ -368,6 +371,21 @@
             <div class="setting">
               <span>Blood</span>
               <button id="btnBlood" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
+            <div class="setting">
+              <span>Driving camera<small class="setting-note">Also the camera button in the corner, C, or View on a controller</small></span>
+              <div class="seg" role="group" aria-label="Driving camera">
+                <button id="btnViewTop" type="button" aria-pressed="true">Top</button>
+                <button id="btnViewChase" type="button" aria-pressed="false">Chase</button>
+                <button id="btnViewCockpit" type="button" aria-pressed="false">Cockpit</button>
+              </div>
+            </div>
+            <div class="setting">
+              <span>On-foot camera<small class="setting-note">Third person: drag on the right side, or Q and E, to look round</small></span>
+              <div class="seg" role="group" aria-label="On-foot camera">
+                <button id="btnFootTop" type="button" aria-pressed="true">Top</button>
+                <button id="btnFootThird" type="button" aria-pressed="false">Third person</button>
+              </div>
             </div>
             <div class="setting">
               <span>Speedometer</span>

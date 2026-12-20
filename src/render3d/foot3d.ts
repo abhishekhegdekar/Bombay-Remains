@@ -34,6 +34,7 @@ import { waterStrip, WaterMaterial } from './water';
 import { palm } from './flora';
 import { addBoat, konkanLook } from './boats';
 import { Companion } from '../systems/companion';
+import { ShoulderCam, type FootView } from './views';
 import { Dog, Figure, LOOKS, bakeFigure, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 const POPUPS = 6;
@@ -253,6 +254,9 @@ const MOON_OFFSET = new THREE.Vector3(-8, 20, 6);
  * 3D view of an on-foot section: a dark supermarket lit by flickering tubes and Raj's torch.
  * Shares the game's WebGL renderer; the level geometry is rebuilt per layout.
  */
+/** Shelf kinds tall enough to block the shoulder camera (see Shelf.kind in systems/foot.ts). */
+const TALL_KINDS = new Set([0, 2, 3, 7, 9, 10, 21, 23, 26, 31, 32]);
+
 export class Foot3D {
   private readonly scene = new THREE.Scene();
   /** Compile every shader of a freshly built level before its first frame. */
@@ -287,6 +291,11 @@ export class Foot3D {
   private trail: Array<[number, number]> = [];
   /** Sheru's walking brain: follows Raj's trail, keeps his distance, never jumps in view. */
   private readonly dog = new Companion();
+  /** Top view (the classic) or over Raj's shoulder (see views.ts). */
+  footView: FootView = 'top';
+  private readonly shoulder = new ShoulderCam();
+  /** Seconds since the player last turned the third-person camera by hand. */
+  private camHeld = 9;
   private readonly dogWorld = { blocked: (x: number, y: number, r: number) => this.world.blocked(x, y, r), width: 1, depth: 1 };
   private readonly dogNear: Array<{ x: number; y: number }> = [];
   private readonly ndc = new THREE.Vector3();
@@ -1748,19 +1757,23 @@ export class Foot3D {
     em.color.set(fw.exitOpen ? '#3fd07a' : '#c8281f');
     em.opacity = fw.exitOpen ? 0.35 + Math.sin(this.time * 5) * 0.2 : 0.22;
 
-    // Camera: high and behind, looking forward into the store.
+    // Camera: high and behind, looking forward into the store; or over Raj's shoulder.
     const c = this.camera;
     const portrait = c.aspect < 1;
-    const dist = portrait ? 19 : 15;
-    c.fov = portrait ? 50 : 40;
-    c.updateProjectionMatrix();
-    const lookZ = pz - (portrait ? 3.2 : 2.2);
-    c.position.set(px * 0.85 + 2.2, dist * 0.82, lookZ + dist * 0.62);
-    if (this.shake > 0) {
-      c.position.x += (Math.random() - 0.5) * this.shake * 0.02;
-      c.position.y += (Math.random() - 0.5) * this.shake * 0.02;
+    if (this.footView === 'third') this.placeShoulder(dt, px, pz, portrait);
+    else {
+      const dist = portrait ? 19 : 15;
+      c.fov = portrait ? 50 : 40;
+      c.near = 0.3;
+      c.updateProjectionMatrix();
+      const lookZ = pz - (portrait ? 3.2 : 2.2);
+      c.position.set(px * 0.85 + 2.2, dist * 0.82, lookZ + dist * 0.62);
+      if (this.shake > 0) {
+        c.position.x += (Math.random() - 0.5) * this.shake * 0.02;
+        c.position.y += (Math.random() - 0.5) * this.shake * 0.02;
+      }
+      c.lookAt(px * 0.85, 0, lookZ);
     }
-    c.lookAt(px * 0.85, 0, lookZ);
     followShadow(this.moon, this.moonAim.set(px, 0, pz), MOON_OFFSET);
     const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
     const sky = day ? day.sky : fw.level.layout === 'pump' || gates || fw.level.layout === 'camp' ? '#151b29' : '#0f1116';
@@ -1780,6 +1793,90 @@ export class Foot3D {
     present(this.gl, this.scene, c);
     this.gl.toneMappingExposure = exposure;
     this.updatePopups(dt);
+  }
+
+  /** Turns the third-person camera round Raj by hand (drag, mouse, right stick, Q and E). */
+  turnCamera(dYaw: number): void {
+    this.shoulder.yaw += dYaw;
+    this.camHeld = 0;
+  }
+
+  /**
+   * Turns a stick or key push (right, up) into a walk in the level: as it is in the top view, or
+   * relative to where the camera looks in third person.
+   */
+  moveFor(ix: number, iy: number, out: { x: number; y: number }): void {
+    if (this.footView !== 'third') {
+      out.x = ix;
+      out.y = iy;
+      return;
+    }
+    const w = this.moveTmp;
+    this.shoulder.toWorld(ix, iy, w);
+    // Scene z runs the other way from the level's y.
+    out.x = w.x;
+    out.y = -w.z;
+  }
+
+  private readonly moveTmp = { x: 0, z: 0 };
+
+  /** Which way the on-screen compass points (degrees clockwise from up) for a level offset (dx, dy). */
+  compassDeg(dx: number, dy: number): number {
+    if (this.footView !== 'third') return 90 - (Math.atan2(dy, dx) * 180) / Math.PI;
+    const y = this.shoulder.yaw;
+    // Scene z runs the other way from the level's y. Forward (-sin, -cos), right (cos, -sin).
+    const fwd = dx * -Math.sin(y) + -dy * -Math.cos(y);
+    const rgt = dx * Math.cos(y) + -dy * -Math.sin(y);
+    return (Math.atan2(rgt, fwd) * 180) / Math.PI;
+  }
+
+  /** Starts the shoulder camera behind Raj, the way he faces. */
+  resetShoulder(): void {
+    const f = this.world.facing;
+    this.shoulder.yaw = Math.atan2(-Math.cos(f), Math.sin(f));
+    this.shoulder.dist = ShoulderCam.FULL;
+    this.camHeld = 9;
+  }
+
+  /**
+   * The over-the-shoulder camera. When Raj walks and the player isn't turning the camera, it
+   * swings round behind him; it slides in rather than pass through a wall or a tall shelf.
+   */
+  private placeShoulder(dt: number, px: number, pz: number, portrait: boolean): void {
+    const fw = this.world;
+    const c = this.camera;
+    this.camHeld += dt;
+    if (fw.moving && fw.alive && this.camHeld > 1.2) {
+      const want = Math.atan2(-Math.cos(fw.facing), Math.sin(fw.facing));
+      let d = want - this.shoulder.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      // Only swing round when he isn't walking towards the camera (that would spin the view).
+      if (Math.abs(d) < 2.4) this.shoulder.yaw += d * Math.min(1, dt * 1.6);
+    }
+    const ox = -fw.level.width / 2;
+    const W = fw.level.width;
+    const D = fw.level.depth;
+    this.shoulder.update(dt, px, pz, (x, z) => {
+      const lx = x - ox;
+      const ly = -z;
+      // Past the level's edge the walls are low (built for the top view), so the camera may stand a
+      // few metres out, as it does in the top view.
+      if (lx < -3 || lx > W + 3 || ly < -3 || ly > D + 3) return true;
+      for (const sh of fw.shelves) {
+        if (!TALL_KINDS.has(sh.kind)) continue;
+        if (Math.abs(lx - sh.x) < sh.hw + 0.2 && Math.abs(ly - sh.y) < sh.hh + 0.2) return true;
+      }
+      return false;
+    });
+    c.fov = portrait ? 72 : 60;
+    c.near = 0.1;
+    c.updateProjectionMatrix();
+    c.position.copy(this.shoulder.pos);
+    if (this.shake > 0) {
+      c.position.x += (Math.random() - 0.5) * this.shake * 0.012;
+      c.position.y += (Math.random() - 0.5) * this.shake * 0.012;
+    }
+    c.lookAt(this.shoulder.look);
   }
 
   /** In the building, Tanvi and Lara walk Raj's path a few steps behind him. */

@@ -58,6 +58,10 @@ export interface Settings {
   padGlyphs: 'auto' | 'xbox' | 'playstation';
   padRumble: boolean;
   padDead: number;
+  /** Driving camera: the classic top view, a chase view behind the ride, or the driver's seat. */
+  driveView: 'top' | 'chase' | 'cockpit';
+  /** On-foot camera: the classic top view, or over Raj's shoulder. */
+  footView: 'top' | 'third';
 }
 
 export type ResSetting = 'auto' | 100 | 75 | 50;
@@ -198,7 +202,7 @@ export function defaultSave(): SaveData {
       vibration: true, graphics: 'high', ultra: false, musicVol: 0.7, sfxVol: 0.9, voiceVol: 0.8, ambVol: 0.8, blood: false, tilt: false,
       textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false, fps: 60, showFps: false,
       easyFont: false, contrast: false, assist: false, speedo: false, res: 'auto', sens: 1,
-      padGlyphs: 'auto', padRumble: true, padDead: 0.25,
+      padGlyphs: 'auto', padRumble: true, padDead: 0.25, driveView: 'top', footView: 'top',
     },
     ownedMaps: ['mumbai'],
     selectedMap: 'mumbai',
@@ -370,6 +374,8 @@ export function parseSave(raw: string | null): SaveData {
       padGlyphs: s.padGlyphs === 'xbox' || s.padGlyphs === 'playstation' ? s.padGlyphs : 'auto',
       padRumble: s.padRumble !== false,
       padDead: typeof s.padDead === 'number' && Number.isFinite(s.padDead) ? Math.max(0.1, Math.min(0.45, s.padDead)) : 0.25,
+      driveView: s.driveView === 'chase' || s.driveView === 'cockpit' ? s.driveView : 'top',
+      footView: s.footView === 'third' ? 'third' : 'top',
     },
     ownedMaps,
     selectedMap: typeof d.selectedMap === 'string' && ownedMaps.includes(d.selectedMap) ? d.selectedMap : def.selectedMap,

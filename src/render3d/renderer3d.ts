@@ -43,6 +43,10 @@ import { ROAD_SIGN, type RoadSignId } from './signs';
 import type { Sight } from '../data/beats';
 import { buildShowroom, cutLineOfSight, TABLE_H } from './showroom';
 import type { SetPiece } from '../data/beats';
+import { ChaseCam, lowViewFog, viewAheadFor, type DriveView } from './views';
+import { Cockpit } from './cockpit';
+import { SkyDome, skyFor } from './atmosphere';
+import { SHADOW_ONLY } from './shadows';
 
 const BLOCK_VARIANTS = 6;
 const CHUNK_POOL = 8;
@@ -259,6 +263,19 @@ export class Renderer3D implements GameRenderer {
   private readonly coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   private camX = 0;
   private camRoll = 0;
+  /** Which driving view the player picked (see views.ts). Cut scenes, the menu and the garage ignore it. */
+  private driveView: DriveView = 'top';
+  private readonly chase = new ChaseCam();
+  /** The dashboard, wheel and bonnet for the cockpit view, built for the current ride when first needed. */
+  private cockpit: Cockpit | null = null;
+  /** Interior trim for the cockpit: smooth-shaded, not faceted like the street props. */
+  private readonly cockpitMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  /** True while the ride's outside is drawn only into the shadow map (the cockpit view). */
+  private outsideHidden = false;
+  /** The sky over the road, for the low views that look at the horizon (the top view never sees it). */
+  private readonly skyDome = new SkyDome(skyFor('day', '#9fb8d0'));
+  private readonly eyeTmp = new THREE.Vector3();
+  private readonly fwdTmp = new THREE.Vector3();
   private time = 0;
   private shake = 0;
   /** 1 normal; lower with the Less camera shake setting. */
@@ -275,6 +292,8 @@ export class Renderer3D implements GameRenderer {
     // PCFSoftShadowMap is gone from three; PCF with a radius gives the same soft edge.
     this.gl.shadowMap.type = THREE.PCFShadowMap;
     world.viewAhead = VIEW_AHEAD;
+    this.skyDome.mesh.visible = false;
+    this.scene.add(this.skyDome.mesh);
 
     this.scene.fog = new THREE.Fog('#000000', 40, 110);
     this.hemi = new THREE.HemisphereLight('#ffe7c4', '#6d5a46', 1.6);
@@ -293,7 +312,9 @@ export class Renderer3D implements GameRenderer {
 
     const groundMat = new THREE.MeshLambertMaterial({ color: '#a99273' });
     addSurfaces(groundMat, Surf.Generic);
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), groundMat);
+    // Rows of vertices every 10 m along the road, so the ground follows the road where bend.ts
+    // curves and lifts the way ahead (two big triangles tilted with it and swallowed the road).
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 1, 60), groundMat);
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.03;
     this.scene.add(this.ground);
@@ -556,6 +577,10 @@ export class Renderer3D implements GameRenderer {
     // A low sun at dawn and dusk: from further round and lower, so shadows run long.
     const k = L.sunLow ?? 0;
     this.sunOffset.set(SUN_OFFSET.x - 10 * k, SUN_OFFSET.y - 13 * k, SUN_OFFSET.z - 5 * k);
+    // The sky the low views see: built round the fog colour, its sun where the shadows say it is.
+    this.skyDome.set(skyFor(L.night ? 'night' : k > 0.3 ? 'dusk' : 'day', sky));
+    this.skyDome.sunAt(this.tmp.copy(this.sunOffset).normalize());
+    this.skyDome.setClouds(this.map.weather === 'rain' || this.map.weather === 'drizzle' ? 0.9 : L.night ? 0.35 : 0.6);
   }
 
   /** Warm workshop light: lamps overhead, a dark roof, whatever the weather outside. */
@@ -800,10 +825,21 @@ export class Renderer3D implements GameRenderer {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) mesh.geometry.dispose();
     });
+    this.cockpit?.dispose();
+    this.cockpit = null;
+    this.outsideHidden = false;
     this.auto = this.buildVehicle(id, paint);
     this.scene.add(this.auto);
   }
 
+
+  /** Picks the driving view (top, chase or cockpit; see views.ts). */
+  setDriveView(v: DriveView): void {
+    if (v === this.driveView) return;
+    this.driveView = v;
+    this.chase.reset();
+    this.warmNext = true;
+  }
 
   /** Scrap armour plates on Raj's SUV, one set per armour upgrade (0..3). */
   setArmour(level: number): void {
@@ -1047,7 +1083,7 @@ export class Renderer3D implements GameRenderer {
       const c = coins[i]!;
       const can = this.canMeshes[i]!;
       // Fares and drop-offs are drawn by FreeRunFx.
-      const show = !this.inGarage && c.active && !c.fare && !c.letter && c.y < cam + VIEW_AHEAD + 10;
+      const show = !this.inGarage && c.active && !c.fare && !c.letter && c.y < cam + this.world.viewAhead + 10;
       can.visible = show && c.fuel;
       if (can.visible) {
         can.position.set(c.x - this.roadW / 2, 0.75 + Math.sin(this.time * 3 + c.y) * 0.12, -c.y);
@@ -1389,6 +1425,12 @@ export class Renderer3D implements GameRenderer {
       this.tmp.copy(this.headlight.position).setY(0.95);
       this.beam.aim(this.tmp, this.headlight.target.position);
     }
+    // Rows of obstacles appear further up the road in the low views, which see into the haze;
+    // the change is eased so a switch mid-drive never drops a whole stretch of road in at once.
+    const low = mode === 'game' && !this.photo && this.driveView !== 'top';
+    const aheadWant = viewAheadFor(low ? this.driveView : 'top', this.quality === 'low');
+    world.viewAhead += Math.max(-40 * frameDt, Math.min(30 * frameDt, aheadWant - world.viewAhead));
+    this.syncCockpit(low && this.driveView === 'cockpit', steer, speedK, frameDt);
     this.placeCamera(cam, px, mode, frameDt);
     this.applyBend(cam, mode, frameDt);
     // Indoors in the garage: no rain or snow.
@@ -1442,7 +1484,7 @@ export class Renderer3D implements GameRenderer {
     for (let i = 0; i < obs.length; i++) {
       const o = obs[i]!;
       const m = this.potholes[i]!;
-      const show = !this.inGarage && o.active && o.y > cam - 30 && o.y < cam + VIEW_AHEAD + 10;
+      const show = !this.inGarage && o.active && o.y > cam - 30 && o.y < cam + this.world.viewAhead + 10;
       m.group.visible = show;
       if (!show) continue;
       const shape = this.shapes[o.kind]?.[o.variant];
@@ -1672,7 +1714,9 @@ export class Renderer3D implements GameRenderer {
       clearBend();
       return;
     }
-    const b = this.bendK;
+    // The low views see three times as far down the road: the same bend would sweep the far road
+    // off the side of the screen, so it is gentler there.
+    const b = this.bendK * (this.lowView() ? 0.38 : 1);
     // Slow drifts of different lengths, so bends come in an irregular run of lefts and rights.
     setBend(b * 0.009 * Math.sin(cam / 160 + 0.7), b * 0.00012 * Math.sin(cam / 93 + 2.1), -cam - 5, b * 0.0012 * Math.sin(cam / 210));
   }
@@ -1712,6 +1756,15 @@ export class Renderer3D implements GameRenderer {
       fog.far = 90;
       this.clipToFog(c, fog);
       return;
+    }
+    if (mode === 'game' && this.driveView !== 'top') {
+      this.placeLowCamera(cam, px, dt);
+      return;
+    }
+    this.skyDome.mesh.visible = false;
+    if (c.near !== 0.5) {
+      c.near = 0.5;
+      c.updateProjectionMatrix();
     }
     const menu = mode === 'menu';
     c.fov = menu ? 34 : 38 + this.speedFx * 9;
@@ -1767,6 +1820,97 @@ export class Renderer3D implements GameRenderer {
     this.hemi.intensity = this.map.light.hemi * (1 + this.flashK * 2.5);
   }
 
+  private lowView(): boolean {
+    return this.driveView !== 'top' && !this.photo && !this.inGarage;
+  }
+
+  /**
+   * The chase and cockpit views: low behind the ride, or at the driver's eyes, looking down the
+   * road to the horizon, with the sky above and the fog pushed out so the road ahead fades into haze.
+   */
+  private placeLowCamera(cam: number, px: number, dt: number): void {
+    const c = this.camera;
+    const def = VEHICLES[this.vehicleId];
+    const a = this.auto;
+    const portrait = c.aspect < 1;
+    let near = 0.3;
+    if (this.driveView === 'cockpit' && this.cockpit) {
+      a.updateMatrixWorld();
+      const eye = a.localToWorld(this.eyeTmp.copy(this.cockpit.eye));
+      // Look along the ride's nose, a little down, with half its pitch and roll (a head steadies itself).
+      this.fwdTmp.set(0, portrait ? 0.03 : -0.04, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y);
+      this.fwdTmp.y -= a.rotation.x * 0.5;
+      c.position.copy(eye);
+      c.lookAt(eye.x + this.fwdTmp.x, eye.y + this.fwdTmp.y, eye.z + this.fwdTmp.z);
+      c.rotateZ(a.rotation.z * 0.5);
+      c.fov = (portrait ? 68 : 60) + this.speedFx * 6;
+      near = 0.05;
+    } else {
+      const height = this.vehicleId === 'rig' ? 2.1 : ['scooter', 'bike', 'sportsbike'].includes(this.vehicleId) ? 1.5 : 1.7;
+      this.chase.update(dt, { x: a.position.x, y: 0, z: a.position.z, yaw: a.rotation.y, speedK: this.speedFx, length: def.length, height });
+      c.position.copy(this.chase.pos);
+      c.lookAt(this.chase.look);
+      c.fov = (portrait ? 72 : 56) + this.speedFx * 8;
+    }
+    if (this.shake > 0) {
+      c.position.x += (Math.random() - 0.5) * this.shake * 0.015;
+      c.position.y += (Math.random() - 0.5) * this.shake * 0.015;
+    }
+    if (c.near !== near) c.near = near;
+    c.updateProjectionMatrix();
+    seeThrough.on.value = 0;
+    this.skyDome.mesh.visible = true;
+    this.skyDome.update(c, this.time);
+    const fog = this.scene.fog as THREE.Fog;
+    const f = this.map.fog;
+    const k = this.fogK;
+    const lf = lowViewFog(f, this.quality === 'low');
+    fog.near = lf.near * (1 - k) + 3 * k;
+    fog.far = lf.far * (1 - k) + 26 * k;
+    this.clipToFog(c, fog);
+    this.hemi.intensity = this.map.light.hemi * (1 + this.flashK * 2.5);
+    void px;
+    void cam;
+  }
+
+  /**
+   * Shows the cockpit (dashboard, wheel, bonnet) and hides the ride's outside, which keeps casting
+   * its shadow from the shadow-only layer; or puts the outside back.
+   */
+  private syncCockpit(on: boolean, steer: number, speedK: number, dt: number): void {
+    if (on && !this.cockpit) {
+      this.cockpit = new Cockpit(this.vehicleId, this.vehiclePaint, { interior: this.cockpitMat, paint: this.paintMat, glow: this.glowMat });
+      this.auto.add(this.cockpit.group);
+      this.warmNext = true;
+    }
+    if (this.cockpit) {
+      this.cockpit.group.visible = on;
+      if (on) {
+        const fuel = this.world.fuel;
+        this.cockpit.update(dt, steer, speedK, fuel);
+      }
+    }
+    if (on === this.outsideHidden) return;
+    this.outsideHidden = on;
+    const keep = this.cockpit?.group;
+    this.auto.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || o === this.auto) return;
+      let p: THREE.Object3D | null = o;
+      while (p && p !== keep) p = p.parent;
+      if (p) return;
+      if (on) {
+        m.userData.layerMask = m.layers.mask;
+        // A shadow caster stays in the shadow pass; anything else simply goes.
+        if (m.castShadow) m.layers.set(SHADOW_ONLY);
+        else m.layers.disableAll();
+      } else if (m.userData.layerMask !== undefined) {
+        m.layers.mask = m.userData.layerMask as number;
+        delete m.userData.layerMask;
+      }
+    });
+  }
+
   /** The driving camera's angle now, eased toward camFor's. */
   private readonly camProf = { yaw: 0.3, elev: 0.92, ahead: 0, dist: 1 };
 
@@ -1819,7 +1963,7 @@ export class Renderer3D implements GameRenderer {
 
   /** The sun follows the player so its shadow map covers the screen, snapped so shadows don't shimmer. */
   private placeSun(px: number, cam: number): void {
-    followShadow(this.sun, this.sunAim.set(px, 0, -cam - 14), this.sunOffset);
+    followShadow(this.sun, this.sunAim.set(px, 0, -cam - (this.lowView() ? 22 : 14)), this.sunOffset);
   }
 
   private updateParticles(dt: number): void {
