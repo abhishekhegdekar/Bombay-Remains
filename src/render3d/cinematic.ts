@@ -341,6 +341,8 @@ export class Cinematic {
   /** The Gateway drone shot's reel (prologue shot 4) and the garage escape's. */
   private gwReel: Reel | null = null;
   private escReel: Reel | null = null;
+  private openReel: Reel | null = null;
+  private annReel: Reel | null = null;
   private blinkMesh: THREE.Mesh | null = null;
   /** The prologue shot the sky was last set up for. */
   private proShot = -1;
@@ -528,6 +530,7 @@ export class Cinematic {
 
   private buildOpening(): void {
     this.len = 31;
+    this.openReel = null;
     this.captions = [
       { from: 0.5, to: 6.5, text: 'Mumbai · 2:47 in the morning' },
       { from: 9.5, to: 15, text: 'The streets are not empty tonight.' },
@@ -1589,6 +1592,7 @@ export class Cinematic {
    */
   private buildAnnounce(): void {
     this.len = 16;
+    this.annReel = null;
     this.captions = [
       { from: 0.4, to: 4.8, text: 'Watchman Shinde, on the megaphone: “Everybody stay inside! Lock your doors!”' },
       { from: 5.0, to: 8.6, text: 'Society group, 2:58 am. B-204: “Desai aunty bit my husband. No ambulance is coming.”' },
@@ -2117,23 +2121,50 @@ export class Cinematic {
     ]);
   }
 
+  /**
+   * The opening on the shot grammar: a drone drop out of the night sky down the line of the street;
+   * down behind the infected walking it; a crane up the face of Raj's building; then a cut in close
+   * on his lit window, pushing in slowly while every phone in the building goes off.
+   */
+  private openingReel(): Reel {
+    const bx = ROAD_W / 2 + 9;
+    const bz = -40;
+    const at = new THREE.Vector3();
+    const w = (): THREE.Vector3 => {
+      const f = this.walkers[0]!;
+      return at.set(f.x, 0, f.z);
+    };
+    return new Reel([
+      // Straight down the line of the street, so the drop never passes through a building.
+      crane('establish', 9, [-1.5, 90, 80], [-1.2, 14, 14], [0, 0, -50], [1, 0, -20], undefined, 'Mumbai, 2:47 in the morning'),
+      custom('track', 7, (u, _l, out) => {
+        const k = ease(u);
+        const p = w();
+        out.pos.set(lerp(-1.2, -2.4, k), lerp(14, 2.2, k), lerp(14, p.z + 7, k));
+        out.look.set(p.x + 1, 1.4, p.z - 6);
+      }, 'down behind the walker'),
+      // Up the face of the building from across the road (never further out than the far kerb).
+      crane('establish', 7, [bx - 18, 4, bz + 8.5], [bx - 15.5, 11.4, bz + 0.5], [bx - 6, 6, bz - 1.5], [bx - 6, 11.2, bz - 1.5], undefined, 'Raj, Tanvi and Lara asleep'),
+      // In close on the lit window, a long lens, pushing in as the alerts come.
+      closeUp('close', 8, () => [bx - 6, 11.2, bz - 1.5], [-1, -0.04, 0.32], 6.2, { push: 1.6, rise: 0.05, beat: 'every phone screams at once' }),
+    ]);
+  }
+
+  /**
+   * The courtyard: low on the watchman shouting into the megaphone; a crane up across the
+   * balconies, neighbours on their phones; then over the family's shoulders, down at the gate.
+   */
+  private announceReel(): Reel {
+    return new Reel([
+      crane('track', 5, [-2.5, 1.4, -0.5], [-1.5, 2.2, 0.5], [0.5, 1.6, 3.5], [0.5, 1.6, 3.5], undefined, 'Shinde on the megaphone'),
+      crane('establish', 6, [-1.5, 2.2, 0.5], [6, 7, 4], [0, 4, -12], [-2, 9, -16], undefined, 'the society group, the balconies'),
+      crane('ots', 5, [6, 7, 4], [-2.4, 12.7, -16.75], [-2, 9, -16], [1.5, 0.6, 7.5], undefined, 'Raj looks down at the gate'),
+    ]);
+  }
+
   private stepAnnounce(t: number): void {
-    const c = this.camera;
-    // 0-5 s: low on the watchman shouting. 5-11 s: crane up across the balconies. 11-16 s: onto the family.
-    if (t < 5) {
-      const k = ease(t / 5);
-      c.position.set(lerp(-2.5, -1.5, k), lerp(1.4, 2.2, k), lerp(-0.5, 0.5, k));
-      c.lookAt(0.5, 1.6, 3.5);
-    } else if (t < 11) {
-      const k = ease((t - 5) / 6);
-      c.position.set(lerp(-1.5, 6, k), lerp(2.2, 7, k), lerp(0.5, 4, k));
-      c.lookAt(lerp(0, -2, k), lerp(4, 9, k), lerp(-12, -16, k));
-    } else {
-      const k = ease((t - 11) / 5);
-      // Over the family's shoulders, down at the gate.
-      c.position.set(lerp(6, -2.4, k), lerp(7, 12.7, k), lerp(4, -16.75, k));
-      c.lookAt(lerp(-2, 1.5, k), lerp(9, 0.6, k), lerp(-16, 7.5, k));
-    }
+    this.annReel ??= this.announceReel();
+    this.shoot(this.annReel, t);
     // The watchman shouts: arm up, a little bounce.
     const w = this.watchman;
     if (w) {
@@ -2165,29 +2196,8 @@ export class Cinematic {
   }
 
   private stepOpening(t: number): void {
-    const c = this.camera;
-    const bx = ROAD_W / 2 + 9;
-    const bz = -40;
-    // 0-9 s: drop out of the sky over the city. 9-16 s: down at the street behind the walker.
-    // 16-24 s: rise up the face of the building to Raj's window.
-    if (t < 9) {
-      const k = ease(t / 9);
-      // Straight down the line of the street, so the drop never passes through a building.
-      c.position.set(lerp(-1.5, -1.2, k), lerp(90, 14, k), lerp(80, 14, k));
-      c.lookAt(lerp(0, 1, k), 0, lerp(-50, -20, k));
-    } else if (t < 16) {
-      const k = ease((t - 9) / 7);
-      const w = this.walkers[0]!;
-      c.position.set(lerp(-1.2, -2.4, k), lerp(14, 2.2, k), lerp(14, w.z + 7, k));
-      c.lookAt(w.x + 1, 1.4, w.z - 6);
-    } else {
-      // Up the face of the building from across the road (never further out than the far kerb),
-      // then a slow push towards Raj's lit window while the alerts come in.
-      const k = ease((t - 16) / 7);
-      const hold = Math.max(0, t - 23) / 8;
-      c.position.set(bx - 6 - lerp(12, 9.5, k) + hold * 1.6, lerp(4, 11.4, k), bz - 1.5 + lerp(10, 2, k) - hold * 0.4);
-      c.lookAt(bx - 6, lerp(6, 11.2, k), bz - 1.5);
-    }
+    this.openReel ??= this.openingReel();
+    this.shoot(this.openReel, t);
     for (const w of this.windows) {
       const on = t > (w.userData.on as number);
       const m = w.material as THREE.MeshBasicMaterial;
