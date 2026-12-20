@@ -21,7 +21,7 @@ import { Rng } from '../core/rng';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
 import { buildGatewaySet, type GatewaySet } from './gateway';
 import { WaterMaterial } from './water';
-import { closeUp, crane, custom, DRIFT, LENS, overShoulder, portraitFov, Reel, track, type CamPose, type Shot } from './shots';
+import { closeUp, crane, custom, DRIFT, LENS, overShoulder, portraitFov, Reel, track, type CamPose, type Shot, type ShotKind } from './shots';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 /**
@@ -1019,6 +1019,11 @@ export class Cinematic {
     const c = this.camera;
     this.epiCam(t, c.position, this.aim);
     c.lookAt(this.aim);
+    // One unbroken take: a tracking shot behind the SUV that cranes up into the widest shot of the
+    // game, so the lens opens and the camera steadies as it rises, with no cut.
+    const rise = ease((t - 11) / 14);
+    this.use('track', lerp(LENS.track, LENS.establish, rise));
+    this.drift = lerp(DRIFT.track, DRIFT.establish, rise);
     // Snow drifting down and across.
     const s = this.snow!;
     const a = s.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -1538,6 +1543,12 @@ export class Cinematic {
    * Frames the camera from a reel at time t: position, aim, the shot kind's lens and drift, and a
    * blink on every cut between shots (even one that moves the camera only a little).
    */
+  /** For a scene that still frames itself by hand: take a shot kind's lens and drift for this frame. */
+  private use(kind: ShotKind, fov?: number): void {
+    this.lens = fov ?? LENS[kind];
+    this.drift = DRIFT[kind];
+  }
+
   private shoot(reel: Reel, t: number): void {
     this.pose.narrow = this.portrait;
     const a = reel.frame(t, this.pose);
@@ -2230,6 +2241,10 @@ export class Cinematic {
       const fx = suv.position.x + 3;
       const fz = suv.position.z + 9;
       const q = ease(Math.max(0, Math.min(1, (t - 7.5) / 8.5)));
+      // Grammar: tracking in behind the SUV, a cut in close on their faces, then the crane is wide.
+      // (The windscreen camera is close to the cab, so the close-up opens to 33° to keep both faces.)
+      if (t > 3.6 && t < 6.6) this.use('close', 33);
+      else this.use(t < 3.6 ? 'track' : 'establish');
       if (t > 3.6 && t < 6.6) {
         // Their faces through the windscreen as the camp comes into sight ahead of them.
         c.position.set(suv.position.x + 0.2, 1.45, suv.position.z - 3.4);
@@ -2270,6 +2285,7 @@ export class Cinematic {
     const drive = ease(Math.max(0, Math.min(1, (t - 9.5) / 4)));
     suv.position.z = lerp(gz + 10, gz - 11, drive);
     if (t > 14.5) for (const p of this.seated) p.visible = false;
+    this.use(t > 2.2 && t < 5.6 ? 'close' : 'establish');
     if (t > 2.2 && t < 5.6) {
       // The floodlights wash over their faces through the windscreen; a slow push in.
       // Far enough off the bonnet that it doesn't fill the frame, a little above the windscreen line.
