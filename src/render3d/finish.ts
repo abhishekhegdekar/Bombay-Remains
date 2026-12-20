@@ -132,3 +132,61 @@ float dirtNoise(vec2 p) {
     },
   };
 }
+
+/** Shared by the ride's paint: the sky it reflects and how glossy this ride's paint is. */
+export const paintUniforms = {
+  uPaintTop: { value: new THREE.Color('#9fb8d0') },
+  uPaintLow: { value: new THREE.Color('#c8d2da') },
+  uPaintGround: { value: new THREE.Color('#2c2a2a') },
+  uPaintLamps: { value: 0 },
+  uPaintGloss: { value: 1 },
+};
+
+/**
+ * Clear-coat paint on the ride: every panel mirrors the sky above and the road below with a
+ * fresnel rise towards glancing angles, a bright horizon line runs along the flanks, and at night
+ * the street lamps slide over the body as you drive under them. Dark trim and tyres take only a
+ * plastic sheen. One mesh, a few instructions: on every quality. Chains onto any earlier patch.
+ */
+export function addPaintGloss(mat: THREE.Material): void {
+  const prev = mat.onBeforeCompile.bind(mat);
+  const prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    Object.assign(shader.uniforms, paintUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPaintW;\nvarying vec3 vPaintN;')
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+  vPaintW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  vPaintN = normalize(mat3(modelMatrix) * objectNormal);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 uPaintTop;
+uniform vec3 uPaintLow;
+uniform vec3 uPaintGround;
+uniform float uPaintLamps;
+uniform float uPaintGloss;
+varying vec3 vPaintW;
+varying vec3 vPaintN;`)
+      .replace('#include <opaque_fragment>', `{
+    vec3 pn = normalize(vPaintN);
+    vec3 pv = normalize(cameraPosition - vPaintW);
+    float facing = clamp(dot(pn, pv), 0.0, 1.0);
+    float fres = 0.05 + 0.95 * pow(1.0 - facing, 5.0);
+    vec3 pr = reflect(-pv, pn);
+    vec3 sky = mix(uPaintLow, uPaintTop, smoothstep(0.0, 0.55, pr.y));
+    sky = mix(uPaintGround, sky, smoothstep(-0.22, 0.02, pr.y));
+    // The bright line where the sky meets the land, running along the flanks.
+    sky += uPaintLow * 0.45 * (1.0 - smoothstep(0.0, 0.09, abs(pr.y - 0.01)));
+    // Street lamps passing overhead at night.
+    float band = pow(0.5 + 0.5 * sin(vPaintW.z * 0.35 + pr.x * 2.0), 24.0) * smoothstep(0.1, 0.5, pr.y);
+    sky += vec3(1.0, 0.86, 0.62) * band * uPaintLamps;
+    // Paint gets the full coat; near-black trim and rubber only a sheen.
+    float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    float g = uPaintGloss * mix(0.25, 1.0, smoothstep(0.006, 0.05, lum));
+    outgoingLight = mix(outgoingLight, sky, clamp(fres * g * 0.75, 0.0, 0.6)) + sky * g * 0.03;
+  }
+  #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => `${prevKey()}|paint`;
+}
