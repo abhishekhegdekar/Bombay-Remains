@@ -409,9 +409,6 @@ const STAND_MAT = new THREE.MeshBasicMaterial();
  * skin that bone carries, bound to the same skeleton so it moves exactly as the body does. Lives
  * on SHADOW_ONLY, so the camera never draws it. About 1k triangles in place of 10–12k.
  */
-/** How dark a person's contact shadow is. */
-const L_CONTACT = 0.6;
-
 function shadowStandIn(bounds: THREE.Box3[], skeleton: THREE.Skeleton): THREE.SkinnedMesh | null {
   const geos: THREE.BufferGeometry[] = [];
   const size = new THREE.Vector3();
@@ -530,8 +527,14 @@ export class Figure {
 
   /** How street crowds are built: rounded limbs and bodies (Medium and High) or plain boxes (Low). */
   static crowdDetail: 'mid' | 'box' = 'mid';
-  /** Soft contact shadows under full-detail people, for qualities without a shadow map. */
-  static contactShadows = false;
+  /**
+   * Soft contact shadows under full-detail people. On every quality: a shadow map's shadow falls a
+   * body length off (or hides under the body when the sun is behind the camera), and only the dark
+   * patch right under the feet tells the eye someone stands on the ground.
+   */
+  static contactShadows = true;
+  /** How dark that patch is: lighter where a shadow map draws the shadow as well. */
+  static contactStrength = 0.7;
   /** The soft dark patch on the ground under this figure (null without one). */
   contact: THREE.Mesh | null = null;
 
@@ -563,8 +566,8 @@ export class Figure {
     if (!flat) this.skin(mat);
     // The living only: the infected come in crowds, and a draw call each on a slow phone is too dear.
     if (!flat && Figure.contactShadows && !look.eyes) {
-      const c = contactShadow(L_CONTACT);
-      c.scale.set(0.95, 1, 0.8);
+      const c = contactShadow(Figure.contactStrength);
+      c.scale.set(1.15, 1, 0.95);
       c.position.y = 0.04;
       this.root.add(c);
       this.contact = c;
@@ -1834,6 +1837,13 @@ export class Dog {
     this.body.add(this.tail);
     GeoBuilder.soft = wasSoft;
     if (skinned) this.skin(mat);
+    // The patch under him, long like his body, so he stands on the ground rather than over it.
+    if (skinned && Figure.contactShadows) {
+      const c = contactShadow(Figure.contactStrength * 0.9);
+      c.scale.set(0.42, 1, 0.95);
+      c.position.set(0, 0.035, -0.02);
+      this.root.add(c);
+    }
   }
 
   /** Rigid skinning: each part follows its own joint group, all in one mesh and one draw call. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Wind, WIND_PLACE, WIND_GLSL, WIND_GUST_GLSL, gustAt } from '../src/render3d/wind';
-import { LAMP_FAIL, lampLevel } from '../src/render3d/lamps';
+import { LAMP_FAIL, lampLevel, wetness } from '../src/render3d/lamps';
 import { buildBlock, lampSeed } from '../src/render3d/city';
 import { MAPS } from '../src/data/maps';
 
@@ -100,5 +100,22 @@ describe('failing street lamps', () => {
     expect([...poolSway].some((v) => v > 0 && v < 1)).toBe(true);
     const mainSway = g.main.getAttribute('sway').array as Float32Array;
     expect([...mainSway].some((v) => v === 2)).toBe(true);
+  });
+
+  it('each street lamp also lies on the road as a streak, shown as wet as the weather', () => {
+    const g = buildBlock(MAPS.mumbai.style, 7, 9);
+    const sway = g.pools.getAttribute('sway').array as Float32Array;
+    const pos = g.pools.getAttribute('position');
+    const streak = [...sway].map((v, i) => [v, i] as const).filter(([v]) => v >= 2);
+    expect(streak.length).toBeGreaterThan(0);
+    // Flagged 2 + the lamp's own seed, so it fails with its lamp; low on the road, inside the kerbs.
+    for (const [v, i] of streak) {
+      expect(v - 2).toBeLessThan(1);
+      expect(pos.getY(i)).toBeLessThan(0.1);
+      expect(Math.abs(pos.getX(i))).toBeLessThan(4.5);
+    }
+    expect(wetness('rain')).toBe(1);
+    expect(wetness('drizzle')).toBeGreaterThan(0);
+    expect(wetness('clear')).toBe(0);
   });
 });

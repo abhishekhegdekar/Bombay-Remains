@@ -503,6 +503,16 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       quads.sway = pools[i + 3]! > 1 ? pools[i + 3]! - 1 : 0;
       quads.add(g, pools[i + 3] ? '#ffcf8a' : '#ffb36b', pools[i]!, 0.2, pools[i + 1]!);
       quads.sway = 0;
+      // On a wet night a street lamp also lies on the road as a long streak running towards the
+      // viewer, the way light glances off wet asphalt. Flagged 2 + seed: shown only as wet as the
+      // road is (lamps.ts, uWet), and failing with its lamp.
+      if (pools[i + 3]! > 1) {
+        const st = new THREE.PlaneGeometry(1.1, 12);
+        st.rotateX(-Math.PI / 2);
+        quads.sway = 2 + (pools[i + 3]! - 1);
+        quads.add(st, '#ffd9a0', pools[i]! * 0.82, 0.05, pools[i + 1]! + 6.2);
+        quads.sway = 0;
+      }
     }
     return { main: b.build(), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
   }

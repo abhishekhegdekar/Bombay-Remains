@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { present, shadowRes, shadowSoft } from './post';
 import { clearBend, setBend } from './bend';
-import { addLampFlicker, lampUniforms, LAMP_FAIL } from './lamps';
+import { addLampFlicker, lampUniforms, LAMP_FAIL, wetness } from './lamps';
 import { wind, WIND_GLSL } from './wind';
 import { addGrime } from './grime';
 import { addSeeThrough, seeThrough } from './seeThrough';
@@ -9,6 +9,7 @@ import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
 import { contactShadow, followShadow, seeStandIns } from './shadows';
+import { BlobLayer, blobStrength } from './blobs';
 import { Toss } from '../systems/toss';
 import { GeoBuilder } from './geo';
 import { VehicleBody } from '../systems/vehicleBody';
@@ -254,12 +255,15 @@ export class Renderer3D implements GameRenderer {
   private readonly popLife = new Float32Array(POPUPS);
   private popNext = 0;
   private readonly tmp = new THREE.Vector3();
+  private readonly tmp2 = new THREE.Vector3();
   private w = 1;
   private h = 1;
   private dpr = 1;
   private quality: GraphicsQuality;
   /** The soft shadow under the player's ride where the shadow map is off. */
   private readonly contact = contactShadow(0.62);
+  /** Contact patches under people, zombies and cows on the road, one draw for them all. */
+  private readonly roadBlobs = new BlobLayer(96);
   private readonly coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   private camX = 0;
   private camRoll = 0;
@@ -541,7 +545,7 @@ export class Renderer3D implements GameRenderer {
     this.skySmoke = new SkySmoke(this.scene);
 
     this.auto = this.buildVehicle('auto');
-    this.scene.add(this.auto, this.contact);
+    this.scene.add(this.auto, this.contact, this.roadBlobs.mesh);
     this.freeFx = new FreeRunFx(this.scene, this.propMat, this.world.roadWidth);
     this.setMap(map);
 
@@ -975,6 +979,7 @@ export class Renderer3D implements GameRenderer {
     this.poolMat.opacity = L.night ? 0.38 : 0;
     // Lamps only fail at night (by day they are off anyway); far more on the outbreak roads.
     lampUniforms.uLampFail.value = !L.night ? 0 : map.style.outbreak ? LAMP_FAIL.outbreak : LAMP_FAIL.normal;
+    lampUniforms.uWet.value = wetness(map.weather);
     for (const c of this.chunks) c.pools.visible = L.night;
     this.headBase = L.night ? 140 : 0;
     this.headlight.intensity = this.headBase;
@@ -1118,7 +1123,7 @@ export class Renderer3D implements GameRenderer {
     setSurfacesOn(q !== 'low');
     const shadows = q === 'high';
     // Without a shadow map, soft contact shadows keep the ride and people on the ground.
-    Figure.contactShadows = !shadows;
+    Figure.contactStrength = shadows ? 0.52 : 0.7;
     this.gl.shadowMap.enabled = shadows;
     this.sun.castShadow = shadows;
     // Sharper shadows where there is power to spare; phones keep the lighter map.
@@ -1415,15 +1420,24 @@ export class Renderer3D implements GameRenderer {
       const broken = mode === 'game' && world.parts.includes('lights');
       this.headlight.intensity = mode === 'garage' ? 0 : broken ? this.headBase * (Math.sin(this.time * 17) * Math.sin(this.time * 5.3) > 0.6 ? 0.08 : 0.4) : this.headBase;
     }
+    // Seen from behind the wheel the road runs far ahead: the lamps throw further and tighter, as
+    // real headlights do (the top view only ever sees the first few metres).
+    const far = this.lowView();
+    const reach = far ? 34 : 14;
     if (this.headlight.intensity > 0) {
       const yaw = this.auto.rotation.y;
+      this.headlight.distance = far ? 64 : 34;
+      this.headlight.angle = far ? 0.42 : 0.55;
+      if (far) this.headlight.intensity *= 1.5;
       this.headlight.position.set(px - Math.sin(yaw) * 1.4, 1.0, -cam - 1.4);
-      this.headlight.target.position.set(px - Math.sin(yaw) * 14, 0, -cam - 14);
+      this.headlight.target.position.set(px - Math.sin(yaw) * reach, 0, -cam - reach);
     }
     this.beam.mesh.visible = this.headlight.intensity > 0 && mode !== 'garage';
     if (this.beam.mesh.visible) {
+      const yaw = this.auto.rotation.y;
       this.tmp.copy(this.headlight.position).setY(0.95);
-      this.beam.aim(this.tmp, this.headlight.target.position);
+      this.tmp2.set(px - Math.sin(yaw) * 14, 0, -cam - 14);
+      this.beam.aim(this.tmp, this.tmp2);
     }
     // Rows of obstacles appear further up the road in the low views, which see into the haze;
     // the change is eased so a switch mid-drive never drops a whole stretch of road in at once.
@@ -1481,6 +1495,7 @@ export class Renderer3D implements GameRenderer {
 
   private placePotholes(cam: number): void {
     const obs = this.world.obstacles;
+    this.roadBlobs.begin();
     for (let i = 0; i < obs.length; i++) {
       const o = obs[i]!;
       const m = this.potholes[i]!;
@@ -1645,7 +1660,41 @@ export class Renderer3D implements GameRenderer {
       // Yaw last, about the world's up: a thrown body spins round on the road and still lies flat,
       // instead of rolling onto its side. (Nothing else here tips on x, so for them it is the same.)
       m.group.rotation.set(rx, ry, rz, 'YXZ');
+      this.groundBlob(o, m.group.position, ry, rx);
     }
+    this.roadBlobs.end();
+  }
+
+  /** The soft patch under a person, zombie or cow on the road: under its feet, or under its body once down. */
+  private groundBlob(o: World['obstacles'][number], p: THREE.Vector3, ry: number, rx: number): void {
+    const k = o.kind;
+    const people = k === ObstacleKind.Zombie || k === ObstacleKind.Jaywalker;
+    if (!people && k !== ObstacleKind.Horde && k !== ObstacleKind.Cow) return;
+    const shadowMap = this.quality === 'high';
+    if (k === ObstacleKind.Cow) {
+      const lying = o.variant >= 3;
+      this.roadBlobs.add(p.x, 0.03, p.z, lying ? 1.5 : 1.15, lying ? 2.2 : 2.3, blobStrength(shadowMap) * 0.9, ry);
+      return;
+    }
+    // Lying down, the body spreads from the feet the way it tipped (rx < 0 lays it towards -z), so the patch does too.
+    const flat = Math.min(1, Math.abs(rx) / 1.5);
+    const lift = Math.max(0, p.y - 0.12 * flat);
+    const st = blobStrength(shadowMap, lift);
+    const sx = 0.7 + flat * 0.25;
+    const sz = 0.6 + flat * 1.3;
+    const back = Math.sign(rx) * flat * 0.75;
+    const c = Math.cos(ry);
+    const sn = Math.sin(ry);
+    const at = (dx: number, dz: number): void => {
+      const wx = dx * c + dz * sn;
+      const wz = -dx * sn + dz * c;
+      this.roadBlobs.add(p.x + wx, 0.03, p.z + wz, sx, sz, st, ry);
+    };
+    if (k === ObstacleKind.Horde) {
+      at(-1.15, 0.15 + back);
+      at(0.05, -0.3 + back);
+      at(1.15, 0.25 + back);
+    } else at(0, back);
   }
 
   /** The ability ring: the horn's wave rolls up the road; other abilities glow under the ride. */

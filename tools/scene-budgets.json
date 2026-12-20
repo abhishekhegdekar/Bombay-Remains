@@ -263,7 +263,7 @@
     "set-night": {
       "calls": 27,
       "tris": 155710,
-      "textures": 20,
+      "textures": 21,
       "geometries": 73
     },
     "foot-flat": {
@@ -279,7 +279,7 @@
       "geometries": 79
     },
     "foot-stairwell": {
-      "calls": 33,
+      "calls": 40,
       "tris": 148613,
       "textures": 25,
       "geometries": 65
@@ -287,7 +287,7 @@
     "foot-apartment": {
       "calls": 53,
       "tris": 251937,
-      "textures": 25,
+      "textures": 27,
       "geometries": 64
     },
     "set-garage": {

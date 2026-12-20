@@ -27,14 +27,28 @@ export interface Leader {
 
 const CRUMB = 0.4;
 const MAX_CRUMBS = 80;
-const RAD = 0.25;
 /** Trail kept between Sheru and Raj. */
 export const GAP_MIN = 1.2;
 export const GAP_MAX = 2.5;
-const WALK = 4.4;
-const RUN = 7.5;
+
+/** How a follower keeps up: trail kept behind the leader, walking and running pace, body radius. */
+export interface CompanionOptions {
+  gapMin: number;
+  gapMax: number;
+  walk: number;
+  run: number;
+  rad: number;
+}
+
+/** Sheru's: a dog's pace, a dog's width. */
+export const DOG: CompanionOptions = { gapMin: GAP_MIN, gapMax: GAP_MAX, walk: 4.4, run: 7.5, rad: 0.25 };
 
 export class Companion {
+  readonly opt: CompanionOptions;
+  constructor(opt: Partial<CompanionOptions> = {}) {
+    this.opt = { ...DOG, ...opt };
+  }
+
   x = 0;
   y = 0;
   /** Heading in the world's x/y plane (radians, atan2(dy, dx)). */
@@ -75,6 +89,13 @@ export class Companion {
     }
   }
 
+  /** Forgets the trail and heads straight for the leader: only when that walk is known to be clear. */
+  restart(leader: Leader): void {
+    this.trail = [[leader.x, leader.y]];
+    this.next = 0;
+    this.stuckFor = 0;
+  }
+
   /** The trail from Sheru to Raj, in metres. */
   gap(leader: Leader): number {
     const t = this.trail;
@@ -97,7 +118,8 @@ export class Companion {
     this.drop(leader);
     const gap = this.gap(leader);
     let want = 0;
-    if (leader.alive && gap > GAP_MIN) want = gap < GAP_MAX ? Math.min(WALK, 1.2 + (gap - GAP_MIN) * 3) : Math.min(RUN, WALK + (gap - GAP_MAX) * 1.5);
+    const { gapMin, gapMax, walk, run } = this.opt;
+    if (leader.alive && gap > gapMin) want = gap < gapMax ? Math.min(walk, 1.2 + (gap - gapMin) * 3) : Math.min(run, walk + (gap - gapMax) * 1.5);
     if (want === 0) {
       this.speed = 0;
       this.stuckFor = 0;
@@ -161,7 +183,7 @@ export class Companion {
     let d = Math.hypot(leader.x - t[t.length - 1]![0], leader.y - t[t.length - 1]![1]);
     for (let i = t.length - 1; i > this.next; i--) {
       if (i < t.length - 1) d += Math.hypot(t[i + 1]![0] - t[i]![0], t[i + 1]![1] - t[i]![1]);
-      if (d < GAP_MAX - 0.4) continue;
+      if (d < this.opt.gapMax - 0.4) continue;
       const [x, y] = t[i]!;
       if (!onScreen(x, y) && this.free(world, x, y)) {
         this.x = x;
@@ -197,19 +219,21 @@ export class Companion {
   /** A straight walk from here to (x, y) touches nothing. */
   private clear(world: CompanionWorld, x: number, y: number): boolean {
     const n = Math.ceil(Math.hypot(x - this.x, y - this.y) / 0.15);
-    for (let k = 1; k <= n; k++) if (world.blocked(this.x + ((x - this.x) * k) / n, this.y + ((y - this.y) * k) / n, RAD)) return false;
+    for (let k = 1; k <= n; k++) if (world.blocked(this.x + ((x - this.x) * k) / n, this.y + ((y - this.y) * k) / n, this.opt.rad)) return false;
     return true;
   }
 
   private free(world: CompanionWorld, x: number, y: number): boolean {
-    return x >= RAD && y >= RAD && x <= world.width - RAD && y <= world.depth - RAD && !world.blocked(x, y, RAD);
+    const r = this.opt.rad;
+    return x >= r && y >= r && x <= world.width - r && y <= world.depth - r && !world.blocked(x, y, r);
   }
 
   private move(world: CompanionWorld, dx: number, dy: number): void {
-    let nx = Math.max(RAD, Math.min(world.width - RAD, this.x + dx));
-    if (world.blocked(nx, this.y, RAD)) nx = this.x;
-    let ny = Math.max(RAD, Math.min(world.depth - RAD, this.y + dy));
-    if (world.blocked(nx, ny, RAD)) ny = this.y;
+    const r = this.opt.rad;
+    let nx = Math.max(r, Math.min(world.width - r, this.x + dx));
+    if (world.blocked(nx, this.y, r)) nx = this.x;
+    let ny = Math.max(r, Math.min(world.depth - r, this.y + dy));
+    if (world.blocked(nx, ny, r)) ny = this.y;
     this.x = nx;
     this.y = ny;
   }

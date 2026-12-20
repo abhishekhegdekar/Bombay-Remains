@@ -776,6 +776,24 @@ export class FootWorld {
   }
 
   /** Moves a circle by (dx, dy), sliding along shelves and walls. */
+  /**
+   * Someone at Raj's side (Tanvi with a shove, Sheru with a bite) holds zombie `i` off him: no
+   * damage, but its lunge is broken and it reels for `stagger` seconds, pushed `push` (relative to
+   * a bat blow) away from (fromX, fromY).
+   */
+  interfere(i: number, fromX: number, fromY: number, stagger: number, push: number): void {
+    const z = this.zombies[i];
+    if (!z || !z.active || z.down > 0) return;
+    const dx = z.x - fromX;
+    const dy = z.y - fromY;
+    const d = Math.hypot(dx, dy) || 1;
+    z.lunge = 0;
+    z.stagger = Math.max(z.stagger, stagger);
+    const p = ZOMBIES[z.type].knock * push * KNOCK_DAMP;
+    z.kx = (dx / d) * p;
+    z.ky = (dy / d) * p;
+  }
+
   private slide(p: { x: number; y: number }, dx: number, dy: number, rad: number): void {
     const W = this.level.width;
     const D = this.level.depth;
