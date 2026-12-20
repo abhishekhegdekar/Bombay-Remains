@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { present, shadowRes, shadowSoft } from './post';
 import { clearBend, setBend } from './bend';
-import { addLampFlicker, lampUniforms, LAMP_FAIL } from './lamps';
+import { addLampFlicker, lampUniforms, LAMP_FAIL, wetness } from './lamps';
 import { wind, WIND_GLSL } from './wind';
 import { addGrime } from './grime';
 import { addSeeThrough, seeThrough } from './seeThrough';
@@ -255,6 +255,7 @@ export class Renderer3D implements GameRenderer {
   private readonly popLife = new Float32Array(POPUPS);
   private popNext = 0;
   private readonly tmp = new THREE.Vector3();
+  private readonly tmp2 = new THREE.Vector3();
   private w = 1;
   private h = 1;
   private dpr = 1;
@@ -978,6 +979,7 @@ export class Renderer3D implements GameRenderer {
     this.poolMat.opacity = L.night ? 0.38 : 0;
     // Lamps only fail at night (by day they are off anyway); far more on the outbreak roads.
     lampUniforms.uLampFail.value = !L.night ? 0 : map.style.outbreak ? LAMP_FAIL.outbreak : LAMP_FAIL.normal;
+    lampUniforms.uWet.value = wetness(map.weather);
     for (const c of this.chunks) c.pools.visible = L.night;
     this.headBase = L.night ? 140 : 0;
     this.headlight.intensity = this.headBase;
@@ -1418,15 +1420,24 @@ export class Renderer3D implements GameRenderer {
       const broken = mode === 'game' && world.parts.includes('lights');
       this.headlight.intensity = mode === 'garage' ? 0 : broken ? this.headBase * (Math.sin(this.time * 17) * Math.sin(this.time * 5.3) > 0.6 ? 0.08 : 0.4) : this.headBase;
     }
+    // Seen from behind the wheel the road runs far ahead: the lamps throw further and tighter, as
+    // real headlights do (the top view only ever sees the first few metres).
+    const far = this.lowView();
+    const reach = far ? 34 : 14;
     if (this.headlight.intensity > 0) {
       const yaw = this.auto.rotation.y;
+      this.headlight.distance = far ? 64 : 34;
+      this.headlight.angle = far ? 0.42 : 0.55;
+      if (far) this.headlight.intensity *= 1.5;
       this.headlight.position.set(px - Math.sin(yaw) * 1.4, 1.0, -cam - 1.4);
-      this.headlight.target.position.set(px - Math.sin(yaw) * 14, 0, -cam - 14);
+      this.headlight.target.position.set(px - Math.sin(yaw) * reach, 0, -cam - reach);
     }
     this.beam.mesh.visible = this.headlight.intensity > 0 && mode !== 'garage';
     if (this.beam.mesh.visible) {
+      const yaw = this.auto.rotation.y;
       this.tmp.copy(this.headlight.position).setY(0.95);
-      this.beam.aim(this.tmp, this.headlight.target.position);
+      this.tmp2.set(px - Math.sin(yaw) * 14, 0, -cam - 14);
+      this.beam.aim(this.tmp, this.tmp2);
     }
     // Rows of obstacles appear further up the road in the low views, which see into the haze;
     // the change is eased so a switch mid-drive never drops a whole stretch of road in at once.

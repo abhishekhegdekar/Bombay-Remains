@@ -454,6 +454,15 @@ export class Foot3D {
       this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap });
     }
     this.torch = new THREE.SpotLight('#fff1c8', 60, 16, 0.6, 0.55, 1.3);
+    // On High the torch casts shadows: zombies throw long shapes away from its beam. Bodies cast
+    // with their cheap stand-ins, as for the moon.
+    seeStandIns(this.torch);
+    this.torch.shadow.mapSize.setScalar(1024);
+    this.torch.shadow.camera.near = 0.3;
+    this.torch.shadow.camera.far = 16;
+    this.torch.shadow.bias = -0.0006;
+    this.torch.shadow.normalBias = 0.02;
+    this.torch.shadow.radius = 3;
     this.scene.add(this.torch, this.torch.target);
 
     const bitGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
@@ -1652,6 +1661,9 @@ export class Foot3D {
     this.torch.target.position.set(px + fx * 8, 0, pz + fz * 8);
     const hasTorch = !fw.level.time && (fw.level.layout !== 'flat' || fw.crates.some((c) => c.kind === 'torch' && !c.active));
     this.torch.intensity = hasTorch ? 50 : 0;
+    // Only switched with the torch itself (a change recompiles the lit materials once).
+    const torchShadow = hasTorch && this.gl.shadowMap.enabled;
+    if (this.torch.castShadow !== torchShadow) this.torch.castShadow = torchShadow;
     for (let i = 0; i < this.tubes.length; i++) {
       const l = this.tubes[i]!;
       const base = l.userData.base as number;

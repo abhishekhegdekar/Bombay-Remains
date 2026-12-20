@@ -33,7 +33,7 @@ export function followShadow(light: THREE.DirectionalLight, target: THREE.Vector
 export const SHADOW_ONLY = 1;
 
 /** Lets a shadow-casting light see the stand-ins. Call once for each light that casts shadows. */
-export function seeStandIns(light: THREE.DirectionalLight): void {
+export function seeStandIns(light: THREE.DirectionalLight | THREE.SpotLight): void {
   light.shadow.camera.layers.enable(SHADOW_ONLY);
 }
 
