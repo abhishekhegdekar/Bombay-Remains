@@ -21,6 +21,7 @@ import { Rng } from '../core/rng';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
 import { buildGatewaySet, type GatewaySet } from './gateway';
 import { WaterMaterial } from './water';
+import { closeUp, crane, custom, DRIFT, LENS, overShoulder, portraitFov, Reel, track, type CamPose } from './shots';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 /**
@@ -167,7 +168,8 @@ export class Cinematic {
   resize(w: number, h: number): void {
     this.camera.aspect = w / h;
     // Portrait phones get a wider lens so the shots still read.
-    this.camera.fov = w < h ? 64 : 45;
+    this.portrait = w < h;
+    this.camera.fov = this.portrait ? portraitFov(this.lens) : this.lens;
     this.camera.updateProjectionMatrix();
   }
 
@@ -328,6 +330,17 @@ export class Cinematic {
   private readonly fwd = new THREE.Vector3();
   private readonly focus = new THREE.Vector3();
   private readonly camBase = new THREE.Quaternion();
+  /**
+   * The lens and handheld feel for this frame: a scene on a reel (see shots.ts) sets them per shot;
+   * the rest keep the old 45° and full drift. Portrait phones open every lens up (portraitFov).
+   */
+  private lens = 45;
+  private drift = 1;
+  private portrait = false;
+  private readonly pose: CamPose = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
+  /** The Gateway drone shot's reel (prologue shot 4) and the garage escape's. */
+  private gwReel: Reel | null = null;
+  private escReel: Reel | null = null;
   private blinkMesh: THREE.Mesh | null = null;
   /** The prologue shot the sky was last set up for. */
   private proShot = -1;
@@ -337,6 +350,7 @@ export class Cinematic {
     this.captions = PROLOGUE_CAPTIONS;
     this.pro = buildPrologueSets(this.scene, this.mat, this.glowMat);
     this.gw = buildGatewaySet(this.scene, this.mat, this.glowMat, SET_X[4]!);
+    this.gwReel = this.gatewayReel(this.gw);
     this.gwWater = new WaterMaterial();
     this.scene.add(new THREE.Mesh(this.gw.water, this.gwWater));
     this.proShot = -1;
@@ -459,6 +473,32 @@ export class Cinematic {
   }
 
   /**
+   * The Gateway on the shot grammar. A drone establishes the harbour and the crowd from far out,
+   * cranes up between the turrets and drops onto the plaza; then a cut down to one soldier of the
+   * cordon, over his shoulder: people running at the camera between the soldiers, the infected
+   * coming down the road behind them. The wide shots tell us where we are; the last one puts us
+   * in it.
+   */
+  private gatewayReel(g: GatewaySet): Reel {
+    const X = SET_X[4]!;
+    // The soldier nearest the runners' lanes right of the statue garden, clear of the trucks.
+    const soldier = g.cordon.reduce((a, b) => (Math.abs(b.x - (X + 9)) < Math.abs(a.x - (X + 9)) ? b : a));
+    const head = new THREE.Vector3(soldier.x, 1.62, soldier.z);
+    const road = new THREE.Vector3(soldier.x - 3, 1.3, soldier.z - 17);
+    return new Reel([
+      crane('establish', 5, [X + 70, 30, 290], [X + 14, 15, 70], [X + 6, 14, -12], [X, 9, -12], undefined, 'drone over the harbour, the ferries pulling out'),
+      crane('establish', 3, [X + 14, 15, 70], [X + 4, 28, -4], [X, 9, -12], [X - 6, 6, -40], undefined, 'up between the turrets'),
+      // Down behind it onto the plaza, staying high until clear of the parapet.
+      custom('establish', 2.2, (u, _l, out) => {
+        const k = ease(u);
+        out.pos.set(X + 4, 28 - 20 * k * k * k, -4 - 18 * k);
+        out.look.set(X - 6 - 32 * k, 6 + 9 * k, -40 - 30 * k);
+      }, 'down onto Apollo Bunder'),
+      overShoulder(1.8, () => head, () => road, { side: 1, back: 1.15, out: 0.55, up: 0.22, push: 0.3, beat: 'the cordon: a soldier, the crowd running at him' }),
+    ]);
+  }
+
+  /**
    * The drone shot: low and fast over the harbour towards the Gateway, past the ferries pulling
    * away, then up over its turrets and down onto Apollo Bunder: the army line, people running for
    * the water, the infected on the road, the helicopter's searchlight sweeping the crowd.
@@ -466,24 +506,8 @@ export class Cinematic {
   private stepGateway(local: number, t: number): void {
     const g = this.gw;
     if (!g) return;
-    const c = this.camera;
     const X = SET_X[4]!;
-    if (local < 6) {
-      const k = ease(local / 6);
-      c.position.set(lerp(X + 70, X + 14, k), lerp(30, 15, k) + Math.sin(local * 1.3) * 0.3, lerp(290, 70, k));
-      c.lookAt(lerp(X + 6, X, k), lerp(14, 9, k), -12);
-    } else if (local < 9.5) {
-      // Up over the Gateway, between its turrets.
-      const k = ease((local - 6) / 3.5);
-      c.position.set(lerp(X + 14, X + 4, k), lerp(15, 28, k), lerp(70, -4, k));
-      c.lookAt(lerp(X, X - 6, k), lerp(9, 6, k), lerp(-12, -40, k));
-    } else {
-      // Down behind it onto the plaza, staying high until clear of the parapet: people run at the
-      // camera, the infected come off the road, the Taj and its dome stand behind.
-      const u = ease(Math.min(1, (local - 9.5) / 2.5));
-      c.position.set(lerp(X + 4, X + 4, u), 28 - 20 * u * u * u, lerp(-4, -22, u));
-      c.lookAt(lerp(X - 6, X - 38, u), lerp(6, 15, u), lerp(-40, -70, u));
-    }
+    if (this.gwReel) this.shoot(this.gwReel, local);
     for (const f of g.ferries) {
       const s = f.userData.start as THREE.Vector3;
       f.position.z = s.z + local * 2.6;
@@ -1424,6 +1448,8 @@ export class Cinematic {
     this.t += dt;
     crowdClock.value = this.t;
     const t = this.t;
+    this.lens = 45;
+    this.drift = 1;
     if (this.kind === 'prologue') this.stepPrologue(t);
     else if (this.kind === 'menu') this.stepMenu(t);
     else if (this.kind === 'epilogue') this.stepEpilogue(t);
@@ -1484,6 +1510,11 @@ export class Cinematic {
       zombiePose(w.fig, w.kind ?? 'walker', w.phase, t, { lunge: 0, stagger: 0, windup: 1, move: 0 });
       w.fig.root.position.set(w.x, 0, w.z);
     }
+    const fov = this.portrait ? portraitFov(this.lens) : this.lens;
+    if (this.camera.fov !== fov) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
     this.flowCamera(t, dt);
     this.followKey();
     if (this.dome) {
@@ -1503,6 +1534,20 @@ export class Cinematic {
   }
 
   /**
+   * Frames the camera from a reel at time t: position, aim, the shot kind's lens and drift, and a
+   * blink on every cut between shots (even one that moves the camera only a little).
+   */
+  private shoot(reel: Reel, t: number): void {
+    this.pose.narrow = this.portrait;
+    const a = reel.frame(t, this.pose);
+    this.camera.position.copy(this.pose.pos);
+    this.camera.lookAt(this.pose.look);
+    this.lens = this.pose.fov ?? LENS[a.shot.kind];
+    this.drift = DRIFT[a.shot.kind];
+    if (a.cut) this.cutAt = this.t;
+  }
+
+  /**
    * Motion flow for every scene but the menu: a slow handheld drift on the camera (a few tenths of a
    * degree, so it breathes rather than shakes), and a soft blink on each hard cut. A cut is found
    * by the camera jumping further in one frame than any move in these scenes travels, so new shots
@@ -1516,8 +1561,9 @@ export class Cinematic {
     this.camBase.copy(c.quaternion);
     if (this.kind !== 'menu') {
       const a = t * 0.9;
-      c.rotateX((Math.sin(a * 0.71) + Math.sin(a * 1.37 + 1.2) * 0.5) * 0.0028);
-      c.rotateY((Math.sin(a * 0.53 + 2.1) + Math.sin(a * 1.11) * 0.5) * 0.0034);
+      const d = this.drift;
+      c.rotateX((Math.sin(a * 0.71) + Math.sin(a * 1.37 + 1.2) * 0.5) * 0.0028 * d);
+      c.rotateY((Math.sin(a * 0.53 + 2.1) + Math.sin(a * 1.11) * 0.5) * 0.0034 * d);
     }
     const k = 1 - (t - this.cutAt) / 0.26;
     if (this.kind === 'menu') return;
@@ -1775,6 +1821,7 @@ export class Cinematic {
   /** The stilt parking at night: the SUV starts, its headlights find the infected, and it breaks out through the barrier. */
   private buildEscape(paint: string | undefined): void {
     this.len = 12.5;
+    this.escReel = null;
     this.captions = [
       { from: 0.3, to: 2.6, text: 'Tanvi turns the dead Colonel’s key. The army SUV coughs once…' },
       { from: 2.8, to: 6.0, text: '…then roars. The headlights flood the parking.' },
@@ -2033,29 +2080,41 @@ export class Cinematic {
       this.boom.rotation.z = Math.max(-0.35, this.boom.rotation.z - 0.06);
     }
     this.sirens.forEach((p, i) => (p.intensity = i === 1 && Math.sin(t * 23) > 0.4 ? 1 : 6));
-    if (t < 1.9) {
-      // Through the windscreen, close on the two of them in the front as the key turns.
-      c.position.set(0.15 + Math.sin(t * 0.8) * 0.04, 1.42, 10 - 3.3 + t * 0.12);
-      c.lookAt(0.05, 1.18, 10 - 0.2);
-    } else if (t < 3.2) {
-      // Low, at the front bumper, looking up at the windscreen.
-      c.position.set(1.6, 0.7, 4.6);
-      c.lookAt(0, 1.3, 10);
-    } else if (t < 7.5) {
-      // Ahead of it, backing away as it comes.
-      const k = ease((t - 3.2) / 4.3);
-      c.position.set(lerp(1.6, 3.5, k), lerp(0.9, 1.6, k), suv.position.z - lerp(6, 9, k));
-      c.lookAt(suv.position.x, 1, suv.position.z);
-    } else {
+    this.escReel ??= this.escapeReel(suv);
+    this.shoot(this.escReel, t);
+  }
+
+  /**
+   * The garage escape on the shot grammar: close on the two of them through the windscreen as the
+   * key turns; an insert low at the bumper as the engine catches; over Raj's shoulder from the back
+   * seat as the headlights flood the parking and the infected turn into them; tracking ahead as it
+   * gathers speed; then wide from the street as it takes the barrier and swings away.
+   */
+  private escapeReel(suv: THREE.Group): Reel {
+    const local = (x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3 => suv.localToWorld(out.set(x, y, z));
+    const rajHead = new THREE.Vector3();
+    const ahead = new THREE.Vector3();
+    const at = new THREE.Vector3();
+    return new Reel([
+      // A longer lens from further out keeps both faces in frame and flattens the cab.
+      closeUp('close', 1.9, () => [0.05, 1.18, 9.8], [0.05, 0.1, -1], 5.2, { push: 0.3, rise: 0.02, beat: 'Tanvi turns the key' }),
+      custom('insert', 1.3, (u, _l, out) => {
+        out.pos.set(1.6 - 0.1 * u, 0.7, 4.6 - 0.15 * u);
+        out.look.set(0, 1.3, 10);
+      }, 'the engine catches, headlights on'),
+      overShoulder(2.2, () => local(0.42, 1.3, -0.25, rajHead), () => local(0.15, 1.0, -14, ahead), { side: -1, back: 0.55, out: 0.24, up: 0.2, push: 0.1, beat: 'over Raj: the beams on the infected' }),
+      track(2.1, () => at.copy(suv.position), [2.6, 1.1, -7], [3.5, 1.6, -9], [0, 1, 0], 'pulling away, the camera backing off ahead'),
       // Out on the street beside the exit, looking back in at the boom as the SUV comes through,
       // then panning with it as it swings away down the road.
-      const k = ease((t - 7.5) / 5);
-      c.position.set(4.6 - k * 0.8, 1.3 + k * 0.5, -31.5 - k * 1.5);
-      this.aim.set(suv.position.x, 1.1, suv.position.z + (suv.position.z > -30 ? 3 : 0));
-      if (t - 7.5 < 0.05) this.aimS.copy(this.aim);
-      else this.aimS.lerp(this.aim, 0.12);
-      c.lookAt(this.aimS);
-    }
+      custom('establish', 5, (u, local, out) => {
+        const k = u * u * (3 - 2 * u);
+        out.pos.set(4.6 - k * 0.8, 1.3 + k * 0.5, -31.5 - k * 1.5);
+        this.aim.set(suv.position.x, 1.1, suv.position.z + (suv.position.z > -30 ? 3 : 0));
+        if (local < 0.05) this.aimS.copy(this.aim);
+        else this.aimS.lerp(this.aim, 0.12);
+        out.look.copy(this.aimS);
+      }, 'the barrier folds; away down the road'),
+    ]);
   }
 
   private stepAnnounce(t: number): void {

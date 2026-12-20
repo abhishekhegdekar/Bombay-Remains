@@ -38,6 +38,8 @@ export interface GatewaySet {
   flood: LightBeam;
   /** Lights that flicker (the burning car). */
   fires: THREE.PointLight[];
+  /** Where each soldier of the cordon stands (feet), for the cut scene's over-the-shoulder shot. */
+  cordon: THREE.Vector3[];
 }
 
 const STONE = '#c6a26c';
@@ -488,8 +490,10 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     }
   }
   // The cordon: soldiers spaced along the line facing up the road, letting people through.
+  const cordon: THREE.Vector3[] = [];
   for (let i = 0; i < 14; i++) {
     const sx = X - 26 + i * 4 + rng.range(-0.4, 0.4);
+    cordon.push(new THREE.Vector3(sx, 0, -33.5));
     crowd.add(new Figure(soldierLook(i), BAKE, undefined, 'crowd'), sx, -33.5, Math.PI + rng.range(-0.3, 0.3), { mode: CrowdMode.Idle, seed: rng.range(0, 1) });
   }
   // People running down from the road towards the water, between the soldiers.
@@ -569,5 +573,6 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     heliBeam,
     flood,
     fires: [fire],
+    cordon,
   };
 }

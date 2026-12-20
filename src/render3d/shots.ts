@@ -25,6 +25,9 @@ export const LENS: Record<ShotKind, number> = { establish: 50, track: 42, ots: 3
 /** How much of the handheld drift each kind keeps: drones are steady, close work breathes. */
 export const DRIFT: Record<ShotKind, number> = { establish: 0.35, track: 0.8, ots: 1, close: 1.15, reaction: 1.1, insert: 0.7 };
 
+/** In a narrow frame, how far off centre (radians) an over-the-shoulder listener may sit and still be seen. */
+const NARROW_EDGE = 0.27;
+
 /** The shortest a shot may hold before the eye has read it (seconds). */
 export const MIN_HOLD = 1.2;
 
@@ -38,6 +41,8 @@ export interface CamPose {
   look: THREE.Vector3;
   /** Overrides the kind's lens for this frame, degrees. */
   fov?: number;
+  /** Set by the caller for a tall, narrow frame (a portrait phone): shots that frame two things side by side tighten up. */
+  narrow?: boolean;
 }
 
 export interface Shot {
@@ -65,6 +70,9 @@ export class Reel {
   private last = -1;
 
   constructor(readonly shots: readonly Shot[]) {
+    // A flash frame reads as a glitch, not a cut: every shot holds long enough to be seen.
+    const short = shots.find((x) => x.dur < MIN_HOLD);
+    if (short) throw new Error(`shot "${short.beat ?? short.kind}" holds ${short.dur}s, under ${MIN_HOLD}s`);
     this.len = shots.reduce((s, x) => s + x.dur, 0);
   }
 
@@ -163,6 +171,23 @@ export function overShoulder(dur: number, listener: () => V3, subject: () => V3,
       out.pos.copy(head).addScaledVector(fwd, -b).addScaledVector(right, side * outw);
       out.pos.y += up;
       out.look.copy(subj);
+      // A narrow frame (portrait) sees only a few degrees either side: swing the aim round towards
+      // the listener until their shoulder is back inside the edge of the frame.
+      if (out.narrow) {
+        const aSubj = Math.atan2(subj.x - out.pos.x, subj.z - out.pos.z);
+        const aHead = Math.atan2(head.x - out.pos.x, head.z - out.pos.z);
+        let gap = aHead - aSubj;
+        gap = Math.atan2(Math.sin(gap), Math.cos(gap));
+        const over = Math.abs(gap) - NARROW_EDGE;
+        if (over > 0) {
+          const turn = Math.sign(gap) * over;
+          const dx = subj.x - out.pos.x;
+          const dz = subj.z - out.pos.z;
+          const c = Math.cos(turn);
+          const sn = Math.sin(turn);
+          out.look.set(out.pos.x + dx * c + dz * sn, subj.y, out.pos.z - dx * sn + dz * c);
+        }
+      }
     },
   };
 }
