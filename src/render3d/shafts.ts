@@ -78,11 +78,11 @@ void main() {
   // Slow rolling dust.
   float dust = 0.72 + 0.28 * sin(vW.x * 2.3 + uTime * 0.31) * sin(vW.y * 1.7 - uTime * 0.23) * sin(vW.z * 2.1 + uTime * 0.17);
   // Motes: one in a few hundred cells lit, drifting slowly down.
-  vec3 c = vW * 7.0 + vec3(0.0, uTime * 0.35, 0.0);
+  vec3 c = vW * 11.0 + vec3(0.0, uTime * 0.5, 0.0);
   vec3 f = fract(c) - 0.5;
   float h = hash(floor(c));
-  float mote = step(0.992, h) * smoothstep(0.28, 0.05, length(f.xy)) * (0.5 + 0.5 * sin(uTime * 2.0 + h * 60.0));
-  float a = uStrength * vLevel * vNear * (along * edge * dust * 0.22 + mote * along * 0.9);
+  float mote = step(0.994, h) * smoothstep(0.2, 0.04, length(f.xy)) * (0.5 + 0.5 * sin(uTime * 2.0 + h * 60.0));
+  float a = uStrength * vLevel * vNear * (along * edge * dust * 0.22 + mote * along * edge * 0.9);
   gl_FragColor = vec4(vCol * a, 1.0);
   #include <colorspace_fragment>
 }
