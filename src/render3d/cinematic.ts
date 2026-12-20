@@ -21,7 +21,7 @@ import { Rng } from '../core/rng';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
 import { buildGatewaySet, type GatewaySet } from './gateway';
 import { WaterMaterial } from './water';
-import { closeUp, crane, custom, DRIFT, LENS, overShoulder, portraitFov, Reel, track, type CamPose } from './shots';
+import { closeUp, crane, custom, DRIFT, LENS, overShoulder, portraitFov, Reel, track, type CamPose, type Shot } from './shots';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 /**
@@ -338,10 +338,10 @@ export class Cinematic {
   private drift = 1;
   private portrait = false;
   private readonly pose: CamPose = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
-  /** The Gateway drone shot's reel (prologue shot 4) and the garage escape's. */
-  private gwReel: Reel | null = null;
+  /** The garage escape's reel. */
   private escReel: Reel | null = null;
   private openReel: Reel | null = null;
+  private proReel: Reel | null = null;
   private annReel: Reel | null = null;
   private blinkMesh: THREE.Mesh | null = null;
   /** The prologue shot the sky was last set up for. */
@@ -352,7 +352,7 @@ export class Cinematic {
     this.captions = PROLOGUE_CAPTIONS;
     this.pro = buildPrologueSets(this.scene, this.mat, this.glowMat);
     this.gw = buildGatewaySet(this.scene, this.mat, this.glowMat, SET_X[4]!);
-    this.gwReel = this.gatewayReel(this.gw);
+    this.proReel = null;
     this.gwWater = new WaterMaterial();
     this.scene.add(new THREE.Mesh(this.gw.water, this.gwWater));
     this.proShot = -1;
@@ -393,7 +393,6 @@ export class Cinematic {
   private stepPrologue(t: number): void {
     const p = this.pro;
     if (!p) return;
-    const c = this.camera;
     let shot = 0;
     SHOT_AT.forEach((at, i) => { if (t >= at) shot = i; });
     const local = t - SHOT_AT[shot]!;
@@ -428,50 +427,50 @@ export class Cinematic {
     // Lights kept off white: the hospital's pale walls burnt out to flat white before.
     if (this.hemi) this.hemi.intensity = (shot === 0 ? 1.5 : 0.9) + day * (shot === 2 ? 0.45 : 0.75);
     if (this.moon) this.moon.intensity = 0.9 + day * (shot === 3 ? 0.7 : 0.55);
-    const X = SET_X[shot]!;
-    if (shot === 0 && local < 4.6) {
-      // Under the title: low on the quay, looking along the ship's lit flank and the cranes over it.
-      const k = ease(local / 4.6);
-      c.position.set(X - 15 + k * 0.6, 2.2 + k * 0.9, 30 - k * 10);
-      c.lookAt(X - 23, 8 + k * 1.5, -48);
-      p.door.rotation.y = -0.9 - Math.sin(t * 1.3) * 0.08;
-    } else if (shot === 0) {
-      // Cut round: from the far end of the quay, a push towards the open container.
-      const k = Math.min(1, (local - 4.6) / 4.9);
-      const e = k * k * (3 - 2 * k);
-      c.position.set(X - 12 + e * 4, 6 - e * 3.4, -38 + e * 20);
-      c.lookAt(X - 8 + e * 2, 3 - e * 1.6, 0 - e * 7);
-      p.door.rotation.y = -0.9 - Math.sin(t * 1.3) * 0.08;
-    } else if (shot === 1) {
-      // The taxi comes down the empty street; the camera rides alongside, then lets it go.
-      p.taxi.position.z = -110 + local * 11;
-      const z = p.taxi.position.z;
-      c.position.set(X - 2.6, 1.5, Math.min(z + 7, -20));
-      c.lookAt(X + 2, 1, z);
-    } else if (shot === 2 && local < 4.5) {
-      const k = Math.min(1, local / 9);
-      c.position.set(X + 3 - k * 3, 3.5 - k * 1.2, 10 - k * 14);
-      c.lookAt(X, 2.6, -24);
-    } else if (shot === 2) {
-      // Dr Meera in the doorway, close, as she says it; a slow push in on her face.
-      const k = ease((local - 4.5) / 4.5);
-      const m = this.meeraAt;
-      c.position.set(m.x + 1.1 - k * 0.3, 1.66, m.z + 2.6 - k * 0.7);
-      c.lookAt(m.x + 0.05, 1.55, m.z);
-    } else if (shot === 3) {
-      c.position.set(X + 1.2, 2.6, 6 - local * 0.6);
-      c.lookAt(X - 0.5, 1.6, -40);
-    } else if (shot === 4) {
-      this.stepGateway(local, t);
-    } else {
-      // High on the hill at the north end of Marine Drive, looking down the curve of the bay.
-      const k = Math.min(1, local / 10);
-      c.position.set(X - 30 + k * 6, 60 - k * 2, 60 - k * 8);
-      c.lookAt(X + k * 10, 4, -220);
-      // Block by block, from one side of the city to the other, the windows go dark.
-      p.blackout.forEach((m, i) => (m.visible = local < 4.6 + i * 0.32));
-    }
+    // Set dressing that moves with the shots; the camera comes from the reel below.
+    if (shot === 0) p.door.rotation.y = -0.9 - Math.sin(t * 1.3) * 0.08;
+    else if (shot === 1) p.taxi.position.z = -110 + local * 11;
+    else if (shot === 4) this.stepGateway(local, t);
+    // Block by block, from one side of the city to the other, the windows go dark.
+    else if (shot === 5) p.blackout.forEach((m, i) => (m.visible = local < 4.6 + i * 0.32));
+    this.proReel ??= this.prologueReel();
+    this.shoot(this.proReel, t);
     p.blinkers.forEach((l, i) => (l.intensity = Math.sin(t * 9 + i * Math.PI) > 0 ? 40 : 4));
+  }
+
+  /**
+   * The prologue on the shot grammar, its six sets back to back (SHOT_AT): the docks under the title
+   * and a push to the open container; riding alongside Raj's taxi; the hospital, then close on Dr
+   * Meera as she says it; the station platform; the Gateway; the blackout seen from the hill.
+   */
+  private prologueReel(): Reel {
+    const X = SET_X;
+    const m = this.meeraAt;
+    const taxi = new THREE.Vector3();
+    const shots: Shot[] = [
+      // Under the title: low on the quay, looking along the ship's lit flank and the cranes over it.
+      crane('establish', 4.6, [X[0]! - 15, 2.2, 30], [X[0]! - 14.4, 3.1, 20], [X[0]! - 23, 8, -48], [X[0]! - 23, 9.5, -48], ease, 'the docks, after midnight'),
+      // Cut round: from the far end of the quay, a push towards the open container.
+      crane('establish', SHOT_AT[1]! - 4.6, [X[0]! - 12, 6, -38], [X[0]! - 8, 2.6, -18], [X[0]! - 8, 3, 0], [X[0]! - 6, 1.4, -7], ease, 'the container nobody expected'),
+      // The taxi comes down the empty street; the camera rides alongside, then lets it go.
+      custom('track', SHOT_AT[2]! - SHOT_AT[1]!, (_u, local, out) => {
+        const z = -110 + local * 11;
+        out.pos.set(X[1]! - 2.6, 1.5, Math.min(z + 7, -20));
+        out.look.copy(taxi.set(X[1]! + 2, 1, z));
+      }, 'Raj takes one last fare'),
+      crane('establish', 4.5, [X[2]! + 3, 3.5, 10], [X[2]! + 1.5, 2.9, 3], [X[2]!, 2.6, -24], [X[2]!, 2.6, -24], (k) => k, 'the casualty ward by morning'),
+      // Dr Meera in the doorway, close, as she says it; a slow push in on her face.
+      closeUp('close', 4.5, () => [m.x + 0.05, 1.55, m.z], [0.39, 0.04, 0.92], 2.9, { push: 0.8, rise: 0.02, beat: 'Dr Meera: they are getting up' }),
+      crane('track', SHOT_AT[4]! - SHOT_AT[3]!, [X[3]! + 1.2, 2.6, 6], [X[3]! + 1.2, 2.6, 6 - 9 * 0.6], [X[3]! - 0.5, 1.6, -40], [X[3]! - 0.5, 1.6, -40], (k) => k, 'day two, the trains'),
+      ...(this.gw ? this.gatewayShots(this.gw) : []),
+      // High on the hill at the north end of Marine Drive, looking down the curve of the bay.
+      custom('establish', PROLOGUE_LEN - SHOT_AT[5]!, (_u, local, out) => {
+        const k = Math.min(1, local / 10);
+        out.pos.set(X[5]! - 30 + k * 6, 60 - k * 2, 60 - k * 8);
+        out.look.set(X[5]! + k * 10, 4, -220);
+      }, 'the lights go out across the city'),
+    ];
+    return new Reel(shots);
   }
 
   /**
@@ -481,13 +480,13 @@ export class Cinematic {
    * coming down the road behind them. The wide shots tell us where we are; the last one puts us
    * in it.
    */
-  private gatewayReel(g: GatewaySet): Reel {
+  private gatewayShots(g: GatewaySet): Shot[] {
     const X = SET_X[4]!;
     // The soldier nearest the runners' lanes right of the statue garden, clear of the trucks.
     const soldier = g.cordon.reduce((a, b) => (Math.abs(b.x - (X + 9)) < Math.abs(a.x - (X + 9)) ? b : a));
     const head = new THREE.Vector3(soldier.x, 1.62, soldier.z);
     const road = new THREE.Vector3(soldier.x - 3, 1.3, soldier.z - 17);
-    return new Reel([
+    return [
       crane('establish', 5, [X + 70, 30, 290], [X + 14, 15, 70], [X + 6, 14, -12], [X, 9, -12], undefined, 'drone over the harbour, the ferries pulling out'),
       crane('establish', 3, [X + 14, 15, 70], [X + 4, 28, -4], [X, 9, -12], [X - 6, 6, -40], undefined, 'up between the turrets'),
       // Down behind it onto the plaza, staying high until clear of the parapet.
@@ -497,7 +496,7 @@ export class Cinematic {
         out.look.set(X - 6 - 32 * k, 6 + 9 * k, -40 - 30 * k);
       }, 'down onto Apollo Bunder'),
       overShoulder(1.8, () => head, () => road, { side: 1, back: 1.15, out: 0.55, up: 0.22, push: 0.3, beat: 'the cordon: a soldier, the crowd running at him' }),
-    ]);
+    ];
   }
 
   /**
@@ -509,7 +508,6 @@ export class Cinematic {
     const g = this.gw;
     if (!g) return;
     const X = SET_X[4]!;
-    if (this.gwReel) this.shoot(this.gwReel, local);
     for (const f of g.ferries) {
       const s = f.userData.start as THREE.Vector3;
       f.position.z = s.z + local * 2.6;
