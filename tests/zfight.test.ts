@@ -57,6 +57,9 @@ describe('no z-fighting', () => {
       }
       const big = f.filter((line) => Number(/area=([\d.]+)/.exec(line)![1]) >= FAIL_AREA);
       expect(big).toEqual([]);
-    });
+      // Each case builds and compares every face of a stretch of city, and the first one also
+      // pays for warming up the geometry code: 1.6 s here, but 5.4 s on a slow CI runner, past
+      // vitest's 5 s default. The check is about faces, not speed, so give it room.
+    }, 30_000);
   }
 });
