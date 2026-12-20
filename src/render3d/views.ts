@@ -114,10 +114,12 @@ export class ChaseCam {
 
   /** Where the camera wants to be for a target, with no smoothing (for tests and the first frame). */
   static want(t: ChaseTarget, pos: THREE.Vector3, look: THREE.Vector3): void {
-    const back = t.length * 0.5 + 5.0 + t.speedK * 1.4;
-    const up = t.height + 1.2 - t.speedK * 0.15;
-    pos.set(t.x - Math.sin(t.yaw) * back * 0.25, t.y + up, t.z + back);
-    look.set(t.x, t.y + t.height * 0.45, t.z - 13);
+    // High enough to see over the ride to the road 10 to 40 m ahead (where the potholes and coins
+    // are), with the ride low in the frame rather than in the middle of it.
+    const back = t.length * 0.5 + 5.2 + t.speedK * 1.4;
+    const up = t.height + 2.5 - t.speedK * 0.2;
+    pos.set(t.x - Math.sin(t.yaw) * back * 0.15, t.y + up, t.z + back);
+    look.set(t.x, t.y, t.z - 17);
   }
 
   update(dt: number, t: ChaseTarget): void {
