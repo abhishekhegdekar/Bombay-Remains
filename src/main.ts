@@ -233,6 +233,8 @@ function boot(): void {
   // On-foot sections draw with the same WebGL renderer (not available in the 2D fallback).
   const foot = new FootWorld(newSeed());
   const foot3d = renderer instanceof Renderer3D ? new Foot3D(renderer.webgl, foot, app) : null;
+  // Light shafts indoors are additive overdraw: off on Low.
+  if (foot3d) foot3d.shaftsOn = save.settings.graphics !== 'low';
   if (foot3d) foot3d.onBark = () => sfx.bark();
   // Tanvi and Lara speak up with a short voice: tense for a warning or a shove, warm for a find.
   if (foot3d) foot3d.onFamilyCall = (who, kind) => sfx.voice(who, kind === 'loot' ? 'warm' : 'tense');
@@ -2604,6 +2606,7 @@ function boot(): void {
     // Before setQuality, which sizes the shadow map for Ultra or not.
     applyUltra();
     renderer.setQuality(q);
+    if (foot3d) foot3d.shaftsOn = q !== 'low';
     resize();
     renderSettings();
   };

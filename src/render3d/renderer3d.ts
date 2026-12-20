@@ -29,7 +29,7 @@ import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, c
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
 import { captureGlass } from './cars';
-import { GlassMaterial, addRoadDirt } from './finish';
+import { GlassMaterial, addRoadDirt, addPaintGloss, paintUniforms } from './finish';
 import { FreeRunFx } from './freeRunFx';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Beacon } from './beacon';
@@ -387,6 +387,7 @@ export class Renderer3D implements GameRenderer {
     addSeeThrough(this.glowMat);
     addSurfaces(this.propMat, -1, 0.7);
     addSurfaces(this.paintMat, -1, 0.35);
+    addPaintGloss(this.paintMat);
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene);
     this.motes = new LightMotes(this.scene);
@@ -578,6 +579,12 @@ export class Renderer3D implements GameRenderer {
     this.sun.intensity = L.sunIntensity;
     this.gl.toneMappingExposure = L.exposure;
     this.glassMat.setSky(L.hemiSky, sky, !!L.night);
+    // The paint mirrors the same sky, the road below it, and the lamps at night.
+    if (L.night) paintUniforms.uPaintTop.value.copy(sky).multiplyScalar(0.6);
+    else paintUniforms.uPaintTop.value.set(L.hemiSky);
+    paintUniforms.uPaintLow.value.copy(sky).lerp(new THREE.Color('#ffffff'), L.night ? 0.05 : 0.25);
+    paintUniforms.uPaintGround.value.set(L.hemiGround).multiplyScalar(0.35);
+    paintUniforms.uPaintLamps.value = L.night ? 0.7 : 0;
     // A low sun at dawn and dusk: from further round and lower, so shadows run long.
     const k = L.sunLow ?? 0;
     this.sunOffset.set(SUN_OFFSET.x - 10 * k, SUN_OFFSET.y - 13 * k, SUN_OFFSET.z - 5 * k);
@@ -834,6 +841,8 @@ export class Renderer3D implements GameRenderer {
     this.outsideHidden = false;
     this.auto = this.buildVehicle(id, paint);
     this.scene.add(this.auto);
+    // Raj's rig wears matt military paint; everything else a polished coat.
+    paintUniforms.uPaintGloss.value = id === 'rig' ? 0.6 : 1;
   }
 
 

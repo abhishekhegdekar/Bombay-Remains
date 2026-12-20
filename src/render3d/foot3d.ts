@@ -34,6 +34,8 @@ import { waterStrip, WaterMaterial } from './water';
 import { palm } from './flora';
 import { addBoat, konkanLook } from './boats';
 import { BlobLayer, blobStrength } from './blobs';
+import { addSteelGlint, glintUniforms } from './finish';
+import { LightShafts, lampShaft, type ShaftSpec } from './shafts';
 import { Companion } from '../systems/companion';
 import { Family, type FamilyCall, type Member } from '../systems/family';
 import { ShoulderCam, type FootView } from './views';
@@ -261,6 +263,15 @@ const TALL_KINDS = new Set([0, 2, 3, 7, 9, 10, 21, 23, 26, 31, 32]);
 
 export class Foot3D {
   private readonly scene = new THREE.Scene();
+  /** The ceiling indoors and its light fittings: drawn only when the camera is down in the room. */
+  private ceiling: THREE.Mesh | null = null;
+  private ceilGlow: THREE.Mesh | null = null;
+  /** Dusty light shafts under the fittings and through the windows, indoors. */
+  private shafts: LightShafts | null = null;
+  /** Off on Low graphics (set by main). */
+  shaftsOn = true;
+  /** Ceiling fans in the flat and the apartment lobby: their blades turn slowly (the power flickers). */
+  private readonly fans: THREE.Object3D[] = [];
   /** Contact patches under the zombies, one draw for them all (the living have their own). */
   private readonly zBlobs = new BlobLayer(48);
   /** Compile every shader of a freshly built level before its first frame. */
@@ -269,6 +280,12 @@ export class Foot3D {
   private readonly moonAim = new THREE.Vector3();
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  /** Weapons: smooth shaded, bare steel reflecting the room and flashing as it turns. */
+  private readonly weaponMat = (() => {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    addSteelGlint(m);
+    return m;
+  })();
   /** The level's floors, walls and props: the same look plus procedural grime (characters stay clean). */
   private readonly levelMat = (() => {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -326,6 +343,11 @@ export class Foot3D {
   private readonly sniffAt = { x: 0, y: 0, alive: true };
   private walkPhase = 0;
   private stride = 0;
+  /** Raj's shown heading: it turns toward his facing instead of snapping, and he banks into turns. */
+  private rajYaw = Number.NaN;
+  private rajTurn = 0;
+  /** 0..1: weapon up and knees bent, with a zombie close. */
+  private readyK = 0;
   /** Called when Sheru barks at a runner, for the sound. */
   onBark: (() => void) | null = null;
   /** Tanvi or Lara said or did something (a warning, a find, a shove), for a sound. */
@@ -407,11 +429,11 @@ export class Foot3D {
     this.raj.add(this.rajFig.root);
     this.grip.position.set(0, -0.325, 0.012);
     this.armMeshes = {
-      bat: new THREE.Mesh(weaponGeo('bat'), this.mat),
-      machete: new THREE.Mesh(weaponGeo('machete'), this.mat),
-      axe: new THREE.Mesh(weaponGeo('axe'), this.mat),
+      bat: new THREE.Mesh(weaponGeo('bat'), this.weaponMat),
+      machete: new THREE.Mesh(weaponGeo('machete'), this.weaponMat),
+      axe: new THREE.Mesh(weaponGeo('axe'), this.weaponMat),
     };
-    this.pistol = new THREE.Mesh(pistolGeo(), this.mat);
+    this.pistol = new THREE.Mesh(pistolGeo(), this.weaponMat);
     this.pistol.visible = false;
     for (const m of [...Object.values(this.armMeshes), this.pistol]) {
       m.castShadow = true;
@@ -533,6 +555,9 @@ export class Foot3D {
     this.sniffed.clear();
     this.biting = 0;
     this.biteCd = 6;
+    this.rajYaw = Number.NaN;
+    this.rajTurn = 0;
+    this.readyK = 0;
     const layout = fw.level.layout;
     const indoor = layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
     // Daylight for the places to explore; the night levels keep the moon and Raj's torch.
@@ -542,6 +567,10 @@ export class Foot3D {
     this.hemi.intensity = day ? day.hemiI : 0.9;
     this.moon.color.set(day ? day.sun : '#a9bcff');
     this.moon.intensity = day ? day.sunI : 0.9;
+    // What steel on the weapons reflects: the lit ceiling indoors, the sky outside, and the key light.
+    glintUniforms.uGlintTop.value.set(day ? day.hemi : '#8fa0c8').lerp(new THREE.Color(indoor ? '#e8e4dc' : '#ffffff'), indoor ? 0.55 : day ? 0.3 : 0.1);
+    glintUniforms.uGlintLow.value.set(day ? day.ground : '#2a2622').multiplyScalar(0.5);
+    glintUniforms.uGlintCol.value.set(indoor ? '#fff2dc' : day ? day.sun : '#c8d4ff');
     const fog = this.scene.fog as THREE.Fog;
     fog.near = day ? day.fogNear : 22;
     fog.far = day ? 70 : 48;
@@ -640,6 +669,8 @@ export class Foot3D {
       this.scene.add(l);
       this.tubes.push(l);
     }
+    this.buildCeiling(indoor ? layout : null, W, D, lights);
+    this.buildShafts(indoor ? layout : null, W, lights);
     // Outdoors, a soft glow round each lamp and fire so they read from across the yard.
     if (this.halos.mesh) this.scene.remove(this.halos.mesh);
     this.halos.dispose();
@@ -800,7 +831,6 @@ export class Foot3D {
         b.box(W / 2 - 2, 0.04, 0.32, s * (W / 4 + 1), 1.0, 0.15, '#2a2e38');
       }
       for (let x = -W / 2 + 4; x < W / 2 - 2; x += 7) b.box(3, 0.7, 0.06, x, 3.2, -D + 0.03, SHELF_GOODS[Math.abs(Math.round(x)) % SHELF_GOODS.length]!);
-      g.box(1.2, 0.35, 0.05, 0, 1.4, 0.3, '#3fd07a');
       g.box(2.4, 0.3, 0.05, 0, 3.8, -D + 0.05, '#ff5a4a');
       return;
     }
@@ -1596,7 +1626,14 @@ export class Foot3D {
     this.stride += ((walking ? 1 : 0) - this.stride) * Math.min(1, dt * 10);
     this.walkPhase += dt * 9.5 * (0.3 + this.stride * 0.7);
     this.raj.position.set(px, 0, pz);
-    this.raj.rotation.y = Math.atan2(Math.cos(fw.facing), -Math.sin(fw.facing));
+    // Turn quickly but not in one frame, and keep the turn rate for the bank.
+    const wantYaw = Math.atan2(Math.cos(fw.facing), -Math.sin(fw.facing));
+    if (!Number.isFinite(this.rajYaw)) this.rajYaw = wantYaw;
+    const dYaw = Math.atan2(Math.sin(wantYaw - this.rajYaw), Math.cos(wantYaw - this.rajYaw));
+    const turn = dYaw * Math.min(1, dt * 16);
+    this.rajYaw += turn;
+    this.rajTurn += ((dt > 0 ? turn / dt : 0) - this.rajTurn) * Math.min(1, dt * 8);
+    this.raj.rotation.y = this.rajYaw;
     if (!fw.alive) this.raj.rotation.x = Math.max(this.raj.rotation.x - dt * 3, -1.4);
     else this.raj.rotation.x = 0;
     // Raj holds the pistol up for a moment after each shot; otherwise his melee weapon.
@@ -1613,7 +1650,30 @@ export class Foot3D {
       this.flashT -= dt;
     } else if (this.flash.visible) this.flash.visible = this.tracer.visible = false;
     const hurtK = Math.max(0, 1 - fw.hp / (fw.maxHp * 0.4));
-    this.rajFig.pose({ phase: this.walkPhase, stride: this.stride, time: this.time, slump: hurtK, lean: fw.dodgeT > 0 ? 0.35 : 0 });
+    // Guard up when a zombie is close: the nearest one within 4.5 m.
+    let near = 99;
+    for (const z of fw.zombies) {
+      if (!z.active || z.hp <= 0) continue;
+      near = Math.min(near, Math.hypot(z.x - fw.x, z.y - fw.y));
+    }
+    const ready = fw.alive && !aiming && near < 4.5 ? 1 : 0;
+    this.readyK += (ready - this.readyK) * Math.min(1, dt * (ready ? 7 : 3));
+    const rk = this.readyK;
+    // Walking he leans into the step a little; on guard, a touch more, over bent knees.
+    this.rajFig.pose({ phase: this.walkPhase, stride: this.stride, time: this.time, slump: hurtK * (1 - rk * 0.6), lean: fw.dodgeT > 0 ? 0.35 : this.stride * 0.06 + rk * 0.1 });
+    // Bank into turns: the body tips toward the inside, the head stays level.
+    const bank = THREE.MathUtils.clamp(-this.rajTurn * 0.03, -0.16, 0.16) * (0.4 + this.stride * 0.6);
+    this.rajFig.torso.rotation.z += bank;
+    this.rajFig.head.rotation.z -= bank * 0.7;
+    if (rk > 0.01 && fw.dodgeT <= 0) {
+      this.rajFig.hips.position.y -= 0.05 * rk;
+      this.rajFig.shinL.rotation.x += 0.22 * rk;
+      this.rajFig.shinR.rotation.x += 0.22 * rk;
+      this.rajFig.legL.rotation.x -= 0.12 * rk;
+      this.rajFig.legR.rotation.x -= 0.1 * rk;
+      this.rajFig.footL.rotation.x -= 0.1 * rk;
+      this.rajFig.footR.rotation.x -= 0.12 * rk;
+    }
     // Lean into a dodge hop, legs tucked.
     if (fw.dodgeT > 0 && fw.alive) {
       this.rajFig.legL.rotation.x = -0.6;
@@ -1642,13 +1702,28 @@ export class Foot3D {
       f.armR.quaternion.copy(this.swingQ);
       f.foreR.rotation.set(-0.12 - Math.sin(u * Math.PI) * 0.1, 0, 0);
       this.grip.rotation.set(1.05 + Math.sin(u * Math.PI) * 0.25, 0, 0);
+      // Wind up, then step into the blow: the body twists through, bends over it and the hips follow.
+      const drive = Math.sin(u * Math.PI);
       f.torso.rotation.y = 0.5 - u * 1.0;
-      f.armL.rotation.set(-0.6, 0, 0.5);
+      f.torso.rotation.x += drive * 0.2 + (u < 0.25 ? -0.08 * (1 - u * 4) : 0);
+      f.hips.rotation.y += (0.25 - u * 0.5) * 0.6;
+      f.hips.position.y -= drive * 0.04;
+      f.armL.rotation.set(-0.6 + drive * 0.3, 0, 0.5 + drive * 0.2);
+      f.foreL.rotation.set(-0.9, 0, 0);
     } else {
       const sway = Math.sin(this.walkPhase) * 0.08 * this.stride + Math.sin(this.time * 2) * 0.02;
-      f.armR.rotation.set(-0.18 + sway, 0, -0.12);
-      f.foreR.rotation.set(-1.15 - sway * 0.5, 0, 0);
-      this.grip.rotation.set(-0.8, 0, -0.18);
+      // Carried: hand at the waist, the weapon over the shoulder. On guard: raised across the body
+      // in front, the free hand up too, the blade bobbing with his breath.
+      const bob = Math.sin(this.time * 3.1) * 0.03 * rk;
+      f.armR.rotation.set(THREE.MathUtils.lerp(-0.18 + sway, -0.72 + bob, rk), 0.22 * rk, THREE.MathUtils.lerp(-0.12, -0.05, rk));
+      f.foreR.rotation.set(THREE.MathUtils.lerp(-1.15 - sway * 0.5, -1.25, rk), 0, 0);
+      this.grip.rotation.set(THREE.MathUtils.lerp(-0.8, -0.35, rk), 0, THREE.MathUtils.lerp(-0.18, -0.75, rk));
+      if (rk > 0.01) {
+        f.armL.rotation.set(THREE.MathUtils.lerp(f.armL.rotation.x, -0.5 - bob, rk), 0, THREE.MathUtils.lerp(f.armL.rotation.z, 0.28, rk));
+        f.foreL.rotation.set(THREE.MathUtils.lerp(f.foreL.rotation.x, -1.25, rk), 0, 0);
+        f.torso.rotation.y += 0.22 * rk;
+        f.setGrip('L', 0.45 * rk);
+      }
     }
     this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     this.drawSheru(dt);
@@ -1804,6 +1879,25 @@ export class Foot3D {
     // Camera: high and behind, looking forward into the store; or over Raj's shoulder.
     const c = this.camera;
     const portrait = c.aspect < 1;
+    const lid = this.footView === 'third';
+    if (this.ceiling) this.ceiling.visible = lid;
+    if (this.ceilGlow) this.ceilGlow.visible = lid;
+    for (const f of this.fans) {
+      f.visible = lid;
+      f.rotation.y += dt * 2.4;
+    }
+    if (this.shafts) {
+      const sh = this.shafts;
+      sh.mesh.visible = this.shaftsOn;
+      sh.uniforms.uTime.value = this.time;
+      // From above the beams are seen side-on through the open roof: keep them fainter there.
+      sh.uniforms.uStrength.value = lid ? 1 : 0.6;
+      for (let i = 0; i < this.tubes.length; i++) {
+        const l = this.tubes[i]!;
+        const base = l.userData.base as number;
+        sh.level(i, base > 0 ? l.intensity / base : l.intensity / 10);
+      }
+    }
     if (this.footView === 'third') this.placeShoulder(dt, px, pz, portrait);
     else {
       const dist = portrait ? 19 : 15;
@@ -2176,6 +2270,130 @@ export class Foot3D {
     this.sheru.pose(this.dogPhase, this.dogStride, this.time, this.bark, threat ? 0.2 : 1, this.dogSit);
     // Tugging at a leg: the whole dog jerks back and forth.
     if (this.biting > 0) dog.rotation.y += Math.sin(this.time * 26) * 0.12;
+  }
+
+  /**
+   * Indoors seen over Raj's shoulder the room needs a lid: a ceiling at the top of the walls with
+   * a fascia closing the gap down to the lower walls, a fitting at every light (tubes in the mall
+   * and stairwell, warm shades at home), ceiling tiles and a duct in the mall, and slow ceiling
+   * fans at home. The top view looks down through it, so it is only shown in third person.
+   */
+  private buildCeiling(layout: string | null, W: number, D: number, lights: ReadonlyArray<[number, number, string, number]>): void {
+    for (const m of [this.ceiling, this.ceilGlow]) {
+      if (!m) continue;
+      this.scene.remove(m);
+      m.geometry.dispose();
+    }
+    for (const f of this.fans) {
+      this.scene.remove(f);
+      for (const c of f.children) (c as THREE.Mesh).geometry.dispose();
+    }
+    this.fans.length = 0;
+    this.ceiling = this.ceilGlow = null;
+    if (!layout) return;
+    const mall = layout === 'mall';
+    const top = mall ? 4.02 : 3.75;
+    const b = new GeoBuilder();
+    const g = new GeoBuilder();
+    const plaster = mall ? '#c9c6bd' : layout === 'stairwell' ? '#a9a49a' : '#d8d0c2';
+    b.surface = Surf.Plaster;
+    b.box(W + 0.8, 0.06, D + 0.6, 0, top + 0.03, -D / 2, plaster);
+    // The fascia: from the lower walls up to the ceiling, all round.
+    if (!mall) {
+      for (const sx of [-1, 1]) b.box(0.4, top - 3.35, D + 0.6, sx * (W / 2 + 0.2), (top + 3.35) / 2, -D / 2, plaster);
+      b.box(W + 0.8, top - 2.2, 0.3, 0, (top + 2.2) / 2, -D - 0.15, plaster);
+    }
+    b.surface = Surf.Generic;
+    if (mall) {
+      // Suspended tiles: a grid of dark runners, and a silver duct down one side.
+      for (let x = -W / 2 + 2.4; x < W / 2; x += 2.4) b.box(0.04, 0.03, D, x, top - 0.02, -D / 2, '#8a877f');
+      for (let z = 2.4; z < D; z += 2.4) b.box(W, 0.03, 0.04, 0, top - 0.02, -z, '#8a877f');
+      b.surface = Surf.Metal;
+      b.box(0.9, 0.5, D - 2, W / 2 - 1.6, top - 0.32, -D / 2, '#a9adb2');
+      for (let z = 3; z < D - 1; z += 3) b.box(0.96, 0.06, 0.06, W / 2 - 1.6, top - 0.32, -z, '#7f8388');
+      b.surface = Surf.Generic;
+      // The exit sign hangs over the doors on two rods (from above, the mat on the floor marks the exit).
+      b.box(1.0, 0.34, 0.08, 0, 2.75, 0.34, '#22262c');
+      for (const sx of [-0.4, 0.4]) b.box(0.04, top - 2.92, 0.04, sx, (top + 2.92) / 2, 0.34, '#2a2e34');
+      g.box(0.86, 0.24, 0.03, 0, 2.75, 0.28, '#3fd07a');
+    }
+    for (const [x, y, col, i] of lights) {
+      if (i <= 0) continue;
+      const cool = col === '#dfe6ff' || col === '#e8f0ff' || col === '#f4f8ff';
+      if (cool) {
+        // A batten with its tube.
+        b.box(1.3, 0.06, 0.16, x, top - 0.04, -y, '#cfd2d6');
+        g.box(1.2, 0.05, 0.06, x, top - 0.09, -y, '#f4f8ff');
+      } else {
+        // A warm shade hanging on a short drop.
+        b.box(0.02, 0.4, 0.02, x, top - 0.2, -y, '#2a2a2e');
+        b.add(new THREE.CylinderGeometry(0.12, 0.26, 0.2, 12, 1, true), '#e8c890', x, top - 0.48, -y);
+        g.add(new THREE.SphereGeometry(0.08, 8, 6), '#fff1c8', x, top - 0.5, -y);
+      }
+    }
+    this.ceiling = new THREE.Mesh(b.build(), this.levelMat);
+    this.ceiling.receiveShadow = true;
+    this.ceilGlow = new THREE.Mesh(g.build(), this.glowMat);
+    this.scene.add(this.ceiling, this.ceilGlow);
+    if (layout === 'apartment' || layout === 'flat') {
+      const spots: Array<[number, number]> = layout === 'flat' ? [[-1.5, 5], [1.5, 12]] : [[3, 10], [-3, 17]];
+      for (const [x, y] of spots) {
+        const fan = new THREE.Group();
+        const fb = new GeoBuilder();
+        fb.box(0.03, 0.3, 0.03, 0, -0.15, 0, '#3a3a3e');
+        fb.add(new THREE.CylinderGeometry(0.1, 0.1, 0.1, 10), '#8a7e6a', 0, -0.33, 0);
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI * 2;
+          fb.box(0.6, 0.012, 0.11, Math.cos(a) * 0.38, -0.34, Math.sin(a) * 0.38, '#7a6a52', 0, -a, 0.06);
+        }
+        // No shadow: two more passes for a blur nobody would see turning.
+        const fm = new THREE.Mesh(fb.build(), this.levelMat);
+        fan.add(fm);
+        fan.position.set(x, top, -y);
+        this.scene.add(fan);
+        this.fans.push(fan);
+      }
+    }
+  }
+
+  /**
+   * Light shafts: a dusty cone under each ceiling fitting, and in Raj's flat the police lights'
+   * red and blue pouring up through the two windows. Each follows its light's level.
+   */
+  private buildShafts(layout: string | null, W: number, lights: ReadonlyArray<[number, number, string, number]>): void {
+    if (this.shafts) {
+      this.scene.remove(this.shafts.mesh);
+      this.shafts.dispose();
+      this.shafts = null;
+    }
+    if (!layout) return;
+    const top = layout === 'mall' ? 4.02 : 3.75;
+    const list: ShaftSpec[] = [];
+    lights.forEach(([x, y, col, i], k) => {
+      if (i <= 0) return;
+      if (layout === 'flat' && col === '#8fb4ff') return; // the TV's glow is low down, not a beam
+      const cool = col === '#dfe6ff' || col === '#e8f0ff' || col === '#f4f8ff';
+      if (cool) {
+        // Under a batten: long along the tube (x), narrow across it.
+        const s = lampShaft(x, -y, top - 0.1, col, k, 0, layout === 'mall' ? 1 : 0.8);
+        s.r0 = [0.12, 0.62];
+        s.r1 = layout === 'mall' ? [1.9, 2.7] : [1.4, 2.0];
+        list.push(s);
+      } else list.push(lampShaft(x, -y, top - 0.56, col, k, 1.7, 0.7));
+    });
+    if (layout === 'flat') {
+      // The police lights below the windows (lights 4 and 5) throw their colour up and in.
+      lights.forEach(([x, y, col, i], k) => {
+        if (i > 0 || k < 4) return;
+        list.push({
+          from: new THREE.Vector3(x - 0.1, 1.6, -y), to: new THREE.Vector3(W / 2 - 3.8, 2.9, -y),
+          r0: [1.1, 0.7], r1: [1.7, 1.2], sides: 4, colour: col, light: k, strength: 1.5,
+        });
+      });
+    }
+    if (!list.length) return;
+    this.shafts = new LightShafts(list);
+    this.scene.add(this.shafts.mesh);
   }
 
   /** Whether a ground point (scene coordinates) is in the camera's view, with a margin. */
