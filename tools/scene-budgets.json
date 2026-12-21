@@ -274,8 +274,8 @@
     },
     "set-building": {
       "calls": 53,
-      "tris": 597210,
-      "textures": 23,
+      "tris": 615000,
+      "textures": 25,
       "geometries": 79
     },
     "foot-stairwell": {
@@ -317,7 +317,7 @@
     "foot-roadblock": {
       "calls": 82,
       "tris": 300190,
-      "textures": 25,
+      "textures": 27,
       "geometries": 79
     },
     "drive-highway-dawn": {
@@ -377,13 +377,13 @@
     "set-camp": {
       "calls": 69,
       "tris": 242287,
-      "textures": 29,
+      "textures": 31,
       "geometries": 92
     },
     "foot-gates": {
       "calls": 87,
       "tris": 283590,
-      "textures": 30,
+      "textures": 32,
       "geometries": 90
     },
     "camp-hub": {

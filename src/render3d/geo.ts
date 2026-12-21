@@ -318,6 +318,17 @@ export class GeoBuilder {
     this.parts.push(g);
   }
 
+  /** Adds a geometry that carries its own vertex colours, where it stands. */
+  addPainted(geo: THREE.BufferGeometry): void {
+    const c = geo.getAttribute('color');
+    const keep = c ? (c.array as Float32Array).slice() : null;
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    const kc = g === geo ? keep : ((g.getAttribute('color')?.array as Float32Array | undefined)?.slice() ?? null);
+    this.add(g === geo ? geo : g, '#ffffff', 0, 0, 0);
+    const last = this.parts[this.parts.length - 1]!;
+    if (kc) last.setAttribute('color', new THREE.BufferAttribute(kc, 3));
+  }
+
   /** Adds a geometry that already carries colours (from another builder), moved by a matrix. */
   addBuilt(geo: THREE.BufferGeometry, matrix: THREE.Matrix4): void {
     const g = geo.clone();
