@@ -90,7 +90,7 @@ A game controller works too: the stick steers and walks, RT and LT boost and bra
 
 TypeScript, [Three.js](https://threejs.org), the Web Audio API and Vite, with Vitest for tests.
 
-Everything you see and hear is made in code: the city, the characters, the textures, the music, the voices and the sound effects. The only image files are the app icons.
+Everything you see and hear is made in code: the city, the textures, the music, the voices and the sound effects. The people's bodies start from the CC0 MakeHuman base mesh, baked and dressed in code (see [CREDITS.md](CREDITS.md)). The only image files are the app icons.
 
 ```
 src/

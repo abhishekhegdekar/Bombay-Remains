@@ -17,7 +17,7 @@ describe('Characters', () => {
       const bones = f.body!.skeleton.bones as THREE.Object3D[];
       for (const [shin, foot] of [[f.shinL, f.footL], [f.shinR, f.footR]] as const) expect(bones.includes(shin) || bones.includes(foot), name).toBe(true);
       expect(f.footL.parent, name).toBe(f.shinL);
-      expect(f.head.children.length, name).toBeGreaterThan(0);
+      expect(f.head.children.length + (f.morphFace ? 1 : 0), name).toBeGreaterThan(0);
       f.pose({ phase: 1, stride: 1, time: 2, reach: 0.5, limp: 0.5, slump: 0.5 });
       expect(Number.isFinite(f.legL.rotation.x)).toBe(true);
       expect(f.legL.rotation.x).not.toBe(f.legR.rotation.x);
@@ -50,7 +50,9 @@ describe('Characters', () => {
       f.pose({ phase: 0, stride: 0, time: i / 60 });
       let lids = false;
       f.head.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.visible) lids = true; });
-      if (!lids) shut++;
+      // Real bodies blink with a face shape instead of a lid mesh.
+      if (f.morphFace) lids = f.morphFace.morphTargetInfluences![5] === 1;
+      if (f.morphFace ? lids : !lids) shut++;
     }
     expect(shut).toBeGreaterThan(0);
     expect(shut).toBeLessThan(40);

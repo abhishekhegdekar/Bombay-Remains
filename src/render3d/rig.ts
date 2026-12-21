@@ -3,6 +3,10 @@ import { SHADOW_ONLY, contactShadow } from './shadows';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
+import { HUMAN_BONES, HUMAN_MORPHS, humanBody, type FaceData } from './human';
+import { driveFace, faceMaterial, faceOffset, noFace } from './faceMorph';
+import { bodySpecFor, dressBody } from './dress';
+import { humanKit } from './kit';
 
 /**
  * Jointed low-poly people and a dog. Each figure is a small tree of groups (hips, torso, head,
@@ -530,6 +534,16 @@ export class Figure {
   emph = 0;
   private exprName: Expression = 'neutral';
 
+  /**
+   * Full-detail people are real human bodies (human.ts: MakeHuman CC0 shapes, dressed in dress.ts,
+   * kit from kit.ts). Off, they fall back to the stylised parts built in `build`.
+   */
+  static humans = true;
+  /** The dressed body waiting to be skinned (figure frame), for human figures. */
+  private humanGeo: THREE.BufferGeometry | null = null;
+  /** The mesh whose morphs move a human figure's face (its skinned body). */
+  morphFace: THREE.Mesh | null = null;
+
   /** How street crowds are built: rounded limbs and bodies (Medium and High) or plain boxes (Low). */
   static crowdDetail: 'mid' | 'box' = 'mid';
   /**
@@ -562,13 +576,19 @@ export class Figure {
     GeoBuilder.soft = !flat;
     GeoBuilder.segCap = crowd && !boxes ? 8 : 0;
     try {
-      this.build(look, mat, glowMat, flat, crowd);
+      if (Figure.humans && !flat) this.buildHuman(look, mat, glowMat);
+      else this.build(look, mat, glowMat, flat, crowd);
     } finally {
       GeoBuilder.lowDetail = wasLow;
       GeoBuilder.soft = wasSoft;
       GeoBuilder.segCap = wasCap;
     }
     if (!flat) this.skin(mat);
+    if (this.morphFace) {
+      this.setExpression(this.exprName, true);
+      // The infected hang their jaws open.
+      if (look.eyes) this.faceWant[4] = 0.55;
+    }
     // The living only: the infected come in crowds, and a draw call each on a slow phone is too dear.
     if (!flat && Figure.contactShadows && !look.eyes) {
       const c = contactShadow(Figure.contactStrength);
@@ -593,7 +613,7 @@ export class Figure {
    */
   private skin(mat: THREE.Material): void {
     const parts = this.meshes.filter((m) => m.material === mat && m !== this.face && m !== this.lids && m.parent);
-    if (parts.length < 2) return;
+    if (parts.length < 2 && !this.humanGeo) return;
     this.root.updateMatrixWorld(true);
     const bones: THREE.Object3D[] = [];
     const boneOf = (o: THREE.Object3D): number => {
@@ -661,10 +681,50 @@ export class Figure {
       g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wt, 4));
       geos.push(g);
     }
+    let faceData: FaceData | null = null;
+    let faceScale = new THREE.Vector3(1, 1, 1);
+    if (this.humanGeo) {
+      // The real body: its skin weights name the joint groups; point them at this skeleton.
+      const g = this.humanGeo;
+      this.humanGeo = null;
+      faceScale = this.root.getWorldScale(new THREE.Vector3());
+      faceData = g.userData.face as FaceData;
+      g.applyMatrix4(this.root.matrixWorld);
+      const groups: Record<string, THREE.Object3D> = {
+        hips: this.hips, torso: this.torso, head: this.head, armL: this.armL, armR: this.armR, foreL: this.foreL, foreR: this.foreR,
+        fingersL: this.fingersL, fingersR: this.fingersR, legL: this.legL, legR: this.legR, shinL: this.shinL, shinR: this.shinR, footL: this.footL, footR: this.footR,
+      };
+      const si = g.getAttribute('skinIndex') as THREE.BufferAttribute;
+      const pos = g.getAttribute('position') as THREE.BufferAttribute;
+      // Without a right arm (a weapon arm is fitted), its unused vertices ride on the torso.
+      const noRight = this.look.rightArm === false;
+      const ids = HUMAN_BONES.map((name) => boneOf(noRight && /^(armR|foreR|fingersR)$/.test(name) ? this.torso : groups[name]!));
+      for (let i = 0; i < si.count; i++) {
+        for (let k = 0; k < 4; k++) si.setComponent(i, k, ids[si.getComponent(i, k)]!);
+        const bi = si.getComponent(i, 0);
+        (bounds[bi] ??= new THREE.Box3()).expandByPoint(v.fromBufferAttribute(pos, i));
+      }
+      // Kit parts merge with it: give them an index and still faces.
+      for (const pg of geos) {
+        const n = pg.getAttribute('position').count;
+        pg.setIndex(Array.from({ length: n }, (_, i) => i));
+        noFace(pg);
+      }
+      geos.unshift(g);
+    }
     const merged = mergeGeometries(geos, false);
     for (const g of geos) g.dispose();
     if (!merged) return;
-    const body = new THREE.SkinnedMesh(merged, mat);
+    const body = new THREE.SkinnedMesh(merged, faceData ? faceMaterial(mat, faceData, faceScale) : mat);
+    if (faceData) {
+      // Face shapes: the body's own material carries the weights (see faceMorph.ts).
+      merged.userData.face = faceData;
+      merged.userData.faceScale = faceScale;
+      body.morphTargetInfluences = HUMAN_MORPHS.map(() => 0);
+      body.onBeforeRender = () => driveFace(body);
+      merged.addEventListener('dispose', () => (body.material as THREE.Material).dispose());
+      this.morphFace = body;
+    }
     // The camera sees the full skin; the shadow pass draws the stand-in below instead. (Scenes that
     // switch shadows on for everything leave a `noCast` mesh alone.)
     body.castShadow = false;
@@ -704,7 +764,7 @@ export class Figure {
     this.exprName = e;
     const w = EXPRESSIONS[e];
     for (let i = 0; i < 5; i++) this.faceWant[i] = w[i]!;
-    const inf = this.face?.morphTargetInfluences;
+    const inf = (this.face ?? this.morphFace)?.morphTargetInfluences;
     if (now && inf) for (let i = 0; i < 5; i++) inf[i] = w[i]!;
   }
 
@@ -714,16 +774,82 @@ export class Figure {
 
   /** Eases the face towards its expression; called from pose(). */
   private stepFace(time: number): void {
-    const inf = this.face?.morphTargetInfluences;
+    const inf = (this.face ?? this.morphFace)?.morphTargetInfluences;
     if (!inf) return;
+    if (this.morphFace && this.look.eyes) {
+      // The infected: the jaw works slowly, open and shut.
+      inf[4] = 0.4 + 0.25 * Math.sin(time * 1.7 + this.blinkAt);
+      inf[3] = 0.6;
+      return;
+    }
     for (let i = 0; i < 5; i++) {
       const want = i === 4 ? Math.min(1, this.faceWant[i]! + this.talk) : i === 0 ? Math.min(1, this.faceWant[0]! + this.emph * 0.4) : this.faceWant[i]!;
       // Speech moves the mouth fast; the rest of the face settles more slowly.
       inf[i]! += (want - inf[i]!) * (i === 4 ? 0.6 : 0.12);
     }
+    if (this.morphFace) return;
     // Eyes hold still, then flick to a new spot every second or two.
     const g = Number.isNaN(this.gaze) ? Math.round(Math.sin(Math.floor((time + this.blinkAt) * 0.7) * 12.9898) * 2) / 3 : this.gaze;
     inf[SHAPE_GAZE]! += (g - inf[SHAPE_GAZE]!) * 0.5;
+  }
+
+  /**
+   * A real human body (human.ts) for a full-detail person: joints placed where that body's own
+   * joints are, the clothes painted on (dress.ts) and the kit laid on its surface (kit.ts).
+   */
+  private buildHuman(L: Look, mat: THREE.Material, glowMat: THREE.Material | undefined): void {
+    const sex = sexOf(L);
+    const child = (L.height ?? 1) < 0.8;
+    const fem = sex === 'f' && !child;
+    this.sway = fem ? 1 : child ? 0.6 : 0.4;
+    this.longSkirt = L.topStyle === 'sari' || L.topStyle === 'habit';
+    // Low quality: the coarse body and plainer kit (hair, straps), for slow phones.
+    const low = !GeoBuilder.leafFine;
+    const hb = humanBody({ ...bodySpecFor(L, sex), low });
+    const J = hb.joints;
+    const sides = [
+      ['L', this.legL, this.shinL, this.footL, this.armL, this.foreL, this.fingersL],
+      ['R', this.legR, this.shinR, this.footR, this.armR, this.foreR, this.fingersR],
+    ] as const;
+    for (const [s, leg, shin, foot, arm, fore, fingers] of sides) {
+      leg.position.copy(J['leg' + s]!);
+      shin.position.copy(J['shin' + s]!).sub(J['leg' + s]!);
+      foot.position.copy(J['foot' + s]!).sub(J['shin' + s]!);
+      shin.add(foot);
+      leg.add(shin);
+      this.hips.add(leg);
+      arm.position.copy(J['arm' + s]!).sub(J.torso!);
+      fore.position.copy(J['fore' + s]!).sub(J['arm' + s]!);
+      fingers.position.copy(J['fingers' + s]!).sub(J['fore' + s]!);
+      this.torso.add(arm);
+      // A weapon arm takes the right arm's place: that shoulder joint stays bare.
+      if (s === 'R' && L.rightArm === false) continue;
+      fore.add(fingers);
+      arm.add(fore);
+    }
+    this.torso.position.copy(J.torso!);
+    this.head.position.copy(J.head!).sub(J.torso!);
+    this.torso.add(this.head);
+    this.hips.add(this.torso);
+    this.root.add(this.hips);
+    const dressed = dressBody(hb, L, { dropRightArm: L.rightArm === false });
+    this.humanGeo = dressed.geometry;
+    const groups = { hips: this.hips, torso: this.torso, head: this.head, armL: this.armL, armR: this.armR, foreL: this.foreL, foreR: this.foreR };
+    const rest: Record<string, THREE.Vector3> = { hips: new THREE.Vector3(), torso: J.torso!, head: J.head!, armL: J.armL!, armR: J.armR!, foreL: J.foreL!, foreR: J.foreR! };
+    for (const k of humanKit(hb, L, dressed, low)) {
+      if (k.glow && !glowMat) {
+        k.geo.dispose();
+        continue;
+      }
+      const at = rest[k.joint]!;
+      k.geo.translate(-at.x, -at.y, -at.z);
+      const m = new THREE.Mesh(k.geo, k.glow ? glowMat! : mat);
+      m.castShadow = !k.glow;
+      groups[k.joint].add(m);
+      this.meshes.push(m);
+    }
+    // Real proportions: a child is a child's body, so the whole figure scales evenly.
+    this.root.scale.setScalar(L.height ?? 1);
   }
 
   private build(look: Look, mat: THREE.Material, glowMat: THREE.Material | undefined, low: boolean, split = false): void {
@@ -1273,11 +1399,6 @@ export class Figure {
       const H = headShape(L);
       const fz = (x: number, y: number): number => faceZ(H, x, y);
       const srx = H.rx;
-      const sry = H.ry * 0.86;
-      const srz = H.rz;
-      const sx = 0;
-      const sy = 0.19;
-      const sz = 0;
       if (low) b.ellipsoid(H.rx, H.ry, H.rz, 0, H.cy, 0, skin);
       else b.add(headGeometry(H, L.eyes ? 22 : 28), skin, 0, 0, 0);
       for (const s of [-1, 1]) {
@@ -1370,122 +1491,7 @@ export class Figure {
         }
         b.box(0.04, 0.008, 0.008, 0, EYE_Y + 0.008, gz, '#1c1c1e');
       }
-      const hair = L.hair;
-      // A crown of hair over the skull: it rides low at the back and leaves the face clear.
-      const crown = (lift = 0, theta = 1.75, tilt = 0.55): void => b.shell(srx + 0.02, sry + 0.022 + lift, srz + 0.02, theta, tilt, sx, sy + 0.006, sz - 0.004, hair, 16);
-      if (ex.has('fringe')) {
-        // A child's fringe, cut straight across the forehead.
-        for (const x of [-0.07, -0.025, 0.025, 0.07]) b.ellipsoid(0.034, 0.026, 0.02, x, 0.29, fz(x, 0.29) - 0.004, x === -0.025 ? shadeHex(hair, 1.12) : hair, 8);
-      }
-      switch (L.hairStyle) {
-        case 'side':
-          // Parted on the left, swept over, with a bit of height at the front.
-          crown();
-          b.ellipsoid(0.085, 0.024, 0.06, 0.02, 0.322, 0.06, hair, 10, 0.25, 0, -0.15);
-          for (const s of [-1, 1]) b.ellipsoid(0.012, 0.03, 0.016, s * (srx - 0.002), 0.2, 0.06, hair, 6);
-          if (wear > 0.7) b.ellipsoid(0.04, 0.025, 0.03, 0.06, 0.34, 0.02, hair, 6, 0.5, 0, 0.4);
-          break;
-        case 'short':
-          crown();
-          b.ellipsoid(0.08, 0.022, 0.05, 0.01, 0.315, 0.09, hair, 10, 0.3);
-          break;
-        case 'messy':
-          crown(0.01);
-          for (const [x, z, r] of [[0.06, 0.06, 0.4], [-0.05, 0.05, -0.3], [0.0, -0.06, 0.1], [0.08, -0.02, 0.6]] as const) b.ellipsoid(0.044, 0.022, 0.04, x, 0.325, z, shadeHex(hair, 0.96), 10, 0.25, 0, r * 0.6);
-          break;
-        case 'bun':
-          crown(0, 1.85, 0.5);
-          b.ellipsoid(0.062, 0.058, 0.055, 0, 0.29, -0.165, hair, 12);
-          if (ex.has('pencil')) {
-            // A pencil pushed through the bun: Tanvi keeps one there for marking up wiring.
-            b.add(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 6), '#e8b830', 0.02, 0.3, -0.17, 0.2, 0, 1.2);
-            b.add(new THREE.CylinderGeometry(0.003, 0.009, 0.025, 6), '#e8d0a0', -0.1, 0.35, -0.15, 0.2, 0, 1.2);
-          }
-          break;
-        case 'ponytail':
-          crown(0, 1.85, 0.5);
-          b.ellipsoid(0.022, 0.022, 0.022, 0, 0.27, -0.165, '#e04a8a', 8);
-          b.ellipsoid(0.045, 0.13, 0.05, 0, 0.16, -0.2, hair, 10, -0.3);
-          break;
-        case 'long':
-          crown(0, 1.95, 0.45);
-          b.ellipsoid(0.13, 0.2, 0.06, 0, 0.1, -0.1, hair, 12);
-          for (const s of [-1, 1]) b.ellipsoid(0.03, 0.15, 0.06, s * 0.12, 0.13, -0.01, hair, 8);
-          break;
-        case 'cap':
-          crown(-0.01, 1.6, 0.4);
-          b.shell(srx + 0.02, sry * 0.75, srz + 0.02, 1.45, 0.12, sx, sy + 0.075, sz, L.top2 ?? '#c8281f', 14);
-          b.ellipsoid(0.11, 0.008, 0.075, 0, 0.27, 0.15, L.top2 ?? '#c8281f', 12, -0.15);
-          break;
-        case 'helmet':
-          if (L.helmet) {
-            // A rider's full helmet: a round shell, a chin guard and a dark visor.
-            b.ellipsoid(0.17, 0.19, 0.18, 0, 0.21, -0.01, L.helmet, 16);
-            b.ellipsoid(0.12, 0.05, 0.03, 0, 0.21, 0.158, '#1c2430', 12);
-            b.ring(0.172, 0.182, 0.015, 0, 0.12, -0.01, shadeHex(L.helmet, 0.7), 16);
-          } else {
-            b.shell(0.155, 0.12, 0.165, 1.5, 0, 0, 0.29, 0, '#f2c230', 14);
-            b.ring(0.17, 0.18, 0.012, 0, 0.29, 0.005, '#e0b020', 16, 0.1);
-          }
-          break;
-        case 'veil': {
-          // A nun's veil: a white band across the brow, the cloth over the crown and down to the shoulders.
-          const v = L.cap ?? '#2a3e6a';
-          b.shell(srx + 0.025, sry + 0.02, srz + 0.022, 1.9, 0.35, sx, sy + 0.005, sz - 0.01, v, 16);
-          b.ring(srx + 0.02, srz + 0.016, 0.03, 0, 0.29, 0, '#f2efe6', 16);
-          for (const s of [-1, 1]) b.ellipsoid(0.03, 0.2, 0.1, s * 0.15, 0.12, -0.05, v, 10);
-          b.ellipsoid(0.16, 0.24, 0.06, 0, 0.07, -0.13, v, 12);
-          break;
-        }
-        case 'topi':
-          // Short hair under a white knitted skullcap.
-          crown(-0.01, 1.7, 0.5);
-          b.shell(srx + 0.018, sry * 0.6, srz + 0.018, 1.35, 0.05, sx, sy + 0.1, sz - 0.005, L.cap ?? '#f2efe6', 14);
-          break;
-        case 'turban': {
-          // A tied turban, rising to a peak over the brow.
-          const t = L.cap ?? '#e07a1f';
-          b.ellipsoid(0.158, 0.1, 0.165, 0, 0.34, -0.01, t, 16);
-          b.ellipsoid(0.12, 0.075, 0.13, 0, 0.42, -0.02, shadeHex(t, 1.06), 14);
-          b.ellipsoid(0.05, 0.08, 0.02, 0, 0.38, 0.15, shadeHex(t, 0.88), 8, -0.2);
-          break;
-        }
-        case 'headcloth': {
-          // A cotton cloth knotted round the head, the tail hanging at the back; grey hair below.
-          const t = L.cap ?? '#c8281f';
-          crown(-0.01, 1.75, 0.55);
-          b.shell(srx + 0.022, sry * 0.6, srz + 0.022, 1.25, 0.05, sx, sy + 0.1, sz, t, 14);
-          b.ring(srx + 0.024, srz + 0.024, 0.04, 0, 0.29, 0, shadeHex(t, 0.82), 16);
-          b.ellipsoid(0.03, 0.07, 0.015, 0.05, 0.23, -0.16, t, 8, 0.2);
-          break;
-        }
-        case 'beret':
-          // Hair pulled back into a low bun under a maroon beret, pulled down to the right.
-          crown(0, 1.85, 0.5);
-          b.ellipsoid(0.055, 0.05, 0.05, 0, 0.17, -0.16, hair, 10);
-          {
-            const c = L.cap ?? '#7a1f2b';
-            b.ring(srx + 0.016, srz + 0.016, 0.03, 0, 0.3, 0, shadeHex(c, 0.6), 16);
-            b.ellipsoid(0.17, 0.045, 0.165, 0.025, 0.345, -0.01, c, 16, 0, 0, -0.2);
-          }
-          // The cap badge over the left eye.
-          b.ellipsoid(0.022, 0.026, 0.006, -0.07, 0.325, 0.148, '#d8b040', 8);
-          break;
-        case 'police':
-          crown(-0.01, 1.6, 0.45);
-          b.ellipsoid(0.15, 0.055, 0.16, 0, 0.33, 0, '#2a3450', 14);
-          b.ellipsoid(0.11, 0.008, 0.07, 0, 0.29, 0.16, '#1a1e2a', 10, -0.15);
-          b.ellipsoid(0.022, 0.02, 0.006, 0, 0.33, 0.158, '#d8b040', 8);
-          break;
-        default:
-          break;
-      }
-      const comb = COMB[L.hairStyle];
-      if (comb && !low) {
-        // Hats cover the crown: only the hair below the band shows.
-        const under = { cap: 0.95, police: 1.0, topi: 0.8, beret: 0.85, headcloth: 1.05 }[L.hairStyle as string] ?? 0;
-        hairLocks(b, comb, hair, new THREE.Vector3(srx + 0.018, sry + 0.02, srz + 0.018), new THREE.Vector3(sx, sy + 0.006, sz - 0.004), L.hairStyle === 'messy' ? 0.8 : wear * 0.4, under, L.eyes ? 16 : 28);
-      }
+      drawHair(b, L, ex, wear, low);
       add(this.head, b);
       if (!L.eyes) {
         const lb = new GeoBuilder();
@@ -1581,7 +1587,7 @@ export class Figure {
     this.foreL.rotation.x = bend(this.armL);
     this.foreR.rotation.x = bend(this.armR);
     // Blink every two to six seconds, at no fixed beat, now and then twice in a row.
-    if (this.lids) this.lids.visible = blinking(p.time + this.blinkAt * 3.1);
+    this.setBlink(blinking(p.time + this.blinkAt * 3.1));
     this.stepFace(p.time);
   }
 
@@ -1685,7 +1691,14 @@ export class Figure {
     this.shinR.rotation.x = 1.1 * mid + 0.5 * ease * Math.abs(r(16));
     this.footL.rotation.x = 0.5 * ease;
     this.footR.rotation.x = 0.3 * ease;
-    if (this.lids) this.lids.visible = f >= 1;
+    this.setBlink(f >= 1);
+  }
+
+  /** Eyes shut (a blink, or knocked out). */
+  private setBlink(shut: boolean): void {
+    if (this.lids) this.lids.visible = shut;
+    const inf = this.morphFace?.morphTargetInfluences;
+    if (inf && !this.look.eyes) inf[5] = shut ? 1 : 0;
   }
 
   /** Puts every joint back to its rest pose (after a ragdoll took them over). */
@@ -2215,6 +2228,138 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
   }
 }
 
+
+/**
+ * Hair and headwear, drawn round the stylised head (headShape) in the head joint's space. Real
+ * human bodies (human.ts) draw it the same way and fit the result to their own skull.
+ */
+export function drawHair(b: GeoBuilder, L: Look, ex: Set<Extra>, wear: number, low: boolean): void {
+  const H = headShape(L);
+  const fz = (x: number, y: number): number => faceZ(H, x, y);
+  const srx = H.rx;
+  const sry = H.ry * 0.86;
+  const srz = H.rz;
+  const sx = 0;
+  const sy = 0.19;
+  const sz = 0;
+  const hair = L.hair;
+  // A crown of hair over the skull: it rides low at the back and leaves the face clear.
+  const crown = (lift = 0, theta = 1.75, tilt = 0.55): void => b.shell(srx + 0.02, sry + 0.022 + lift, srz + 0.02, theta, tilt, sx, sy + 0.006, sz - 0.004, hair, 16);
+  if (ex.has('fringe')) {
+    // A child's fringe, cut straight across the forehead.
+    for (const x of [-0.07, -0.025, 0.025, 0.07]) b.ellipsoid(0.034, 0.026, 0.02, x, 0.29, fz(x, 0.29) - 0.004, x === -0.025 ? shadeHex(hair, 1.12) : hair, 8);
+  }
+  switch (L.hairStyle) {
+    case 'side':
+      // Parted on the left, swept over, with a bit of height at the front.
+      crown();
+      b.ellipsoid(0.085, 0.024, 0.06, 0.02, 0.322, 0.06, hair, 10, 0.25, 0, -0.15);
+      for (const s of [-1, 1]) b.ellipsoid(0.012, 0.03, 0.016, s * (srx - 0.002), 0.2, 0.06, hair, 6);
+      if (wear > 0.7) b.ellipsoid(0.04, 0.025, 0.03, 0.06, 0.34, 0.02, hair, 6, 0.5, 0, 0.4);
+      break;
+    case 'short':
+      crown();
+      b.ellipsoid(0.08, 0.022, 0.05, 0.01, 0.315, 0.09, hair, 10, 0.3);
+      break;
+    case 'messy':
+      crown(0.01);
+      for (const [x, z, r] of [[0.06, 0.06, 0.4], [-0.05, 0.05, -0.3], [0.0, -0.06, 0.1], [0.08, -0.02, 0.6]] as const) b.ellipsoid(0.044, 0.022, 0.04, x, 0.325, z, shadeHex(hair, 0.96), 10, 0.25, 0, r * 0.6);
+      break;
+    case 'bun':
+      crown(0, 1.85, 0.5);
+      b.ellipsoid(0.062, 0.058, 0.055, 0, 0.29, -0.165, hair, 12);
+      if (ex.has('pencil')) {
+        // A pencil pushed through the bun: Tanvi keeps one there for marking up wiring.
+        b.add(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 6), '#e8b830', 0.02, 0.3, -0.17, 0.2, 0, 1.2);
+        b.add(new THREE.CylinderGeometry(0.003, 0.009, 0.025, 6), '#e8d0a0', -0.1, 0.35, -0.15, 0.2, 0, 1.2);
+      }
+      break;
+    case 'ponytail':
+      crown(0, 1.85, 0.5);
+      b.ellipsoid(0.022, 0.022, 0.022, 0, 0.27, -0.165, '#e04a8a', 8);
+      b.ellipsoid(0.045, 0.13, 0.05, 0, 0.16, -0.2, hair, 10, -0.3);
+      break;
+    case 'long':
+      crown(0, 1.95, 0.45);
+      b.ellipsoid(0.13, 0.2, 0.06, 0, 0.1, -0.1, hair, 12);
+      for (const s of [-1, 1]) b.ellipsoid(0.03, 0.15, 0.06, s * 0.12, 0.13, -0.01, hair, 8);
+      break;
+    case 'cap':
+      crown(-0.01, 1.6, 0.4);
+      b.shell(srx + 0.02, sry * 0.75, srz + 0.02, 1.45, 0.12, sx, sy + 0.075, sz, L.top2 ?? '#c8281f', 14);
+      b.ellipsoid(0.11, 0.008, 0.075, 0, 0.27, 0.15, L.top2 ?? '#c8281f', 12, -0.15);
+      break;
+    case 'helmet':
+      if (L.helmet) {
+        // A rider's full helmet: a round shell, a chin guard and a dark visor.
+        b.ellipsoid(0.17, 0.19, 0.18, 0, 0.21, -0.01, L.helmet, 16);
+        b.ellipsoid(0.12, 0.05, 0.03, 0, 0.21, 0.158, '#1c2430', 12);
+        b.ring(0.172, 0.182, 0.015, 0, 0.12, -0.01, shadeHex(L.helmet, 0.7), 16);
+      } else {
+        b.shell(0.155, 0.12, 0.165, 1.5, 0, 0, 0.29, 0, '#f2c230', 14);
+        b.ring(0.17, 0.18, 0.012, 0, 0.29, 0.005, '#e0b020', 16, 0.1);
+      }
+      break;
+    case 'veil': {
+      // A nun's veil: a white band across the brow, the cloth over the crown and down to the shoulders.
+      const v = L.cap ?? '#2a3e6a';
+      b.shell(srx + 0.025, sry + 0.02, srz + 0.022, 1.9, 0.35, sx, sy + 0.005, sz - 0.01, v, 16);
+      b.ring(srx + 0.02, srz + 0.016, 0.03, 0, 0.29, 0, '#f2efe6', 16);
+      for (const s of [-1, 1]) b.ellipsoid(0.03, 0.2, 0.1, s * 0.15, 0.12, -0.05, v, 10);
+      b.ellipsoid(0.16, 0.24, 0.06, 0, 0.07, -0.13, v, 12);
+      break;
+    }
+    case 'topi':
+      // Short hair under a white knitted skullcap.
+      crown(-0.01, 1.7, 0.5);
+      b.shell(srx + 0.018, sry * 0.6, srz + 0.018, 1.35, 0.05, sx, sy + 0.1, sz - 0.005, L.cap ?? '#f2efe6', 14);
+      break;
+    case 'turban': {
+      // A tied turban, rising to a peak over the brow.
+      const t = L.cap ?? '#e07a1f';
+      b.ellipsoid(0.158, 0.1, 0.165, 0, 0.34, -0.01, t, 16);
+      b.ellipsoid(0.12, 0.075, 0.13, 0, 0.42, -0.02, shadeHex(t, 1.06), 14);
+      b.ellipsoid(0.05, 0.08, 0.02, 0, 0.38, 0.15, shadeHex(t, 0.88), 8, -0.2);
+      break;
+    }
+    case 'headcloth': {
+      // A cotton cloth knotted round the head, the tail hanging at the back; grey hair below.
+      const t = L.cap ?? '#c8281f';
+      crown(-0.01, 1.75, 0.55);
+      b.shell(srx + 0.022, sry * 0.6, srz + 0.022, 1.25, 0.05, sx, sy + 0.1, sz, t, 14);
+      b.ring(srx + 0.024, srz + 0.024, 0.04, 0, 0.29, 0, shadeHex(t, 0.82), 16);
+      b.ellipsoid(0.03, 0.07, 0.015, 0.05, 0.23, -0.16, t, 8, 0.2);
+      break;
+    }
+    case 'beret':
+      // Hair pulled back into a low bun under a maroon beret, pulled down to the right.
+      crown(0, 1.85, 0.5);
+      b.ellipsoid(0.055, 0.05, 0.05, 0, 0.17, -0.16, hair, 10);
+      {
+        const c = L.cap ?? '#7a1f2b';
+        b.ring(srx + 0.016, srz + 0.016, 0.03, 0, 0.3, 0, shadeHex(c, 0.6), 16);
+        b.ellipsoid(0.17, 0.045, 0.165, 0.025, 0.345, -0.01, c, 16, 0, 0, -0.2);
+      }
+      // The cap badge over the left eye.
+      b.ellipsoid(0.022, 0.026, 0.006, -0.07, 0.325, 0.148, '#d8b040', 8);
+      break;
+    case 'police':
+      crown(-0.01, 1.6, 0.45);
+      b.ellipsoid(0.15, 0.055, 0.16, 0, 0.33, 0, '#2a3450', 14);
+      b.ellipsoid(0.11, 0.008, 0.07, 0, 0.29, 0.16, '#1a1e2a', 10, -0.15);
+      b.ellipsoid(0.022, 0.02, 0.006, 0, 0.33, 0.158, '#d8b040', 8);
+      break;
+    default:
+      break;
+  }
+  const comb = COMB[L.hairStyle];
+  if (comb && !low) {
+    // Hats cover the crown: only the hair below the band shows.
+    const under = { cap: 0.95, police: 1.0, topi: 0.8, beret: 0.85, headcloth: 1.05 }[L.hairStyle as string] ?? 0;
+    hairLocks(b, comb, hair, new THREE.Vector3(srx + 0.018, sry + 0.02, srz + 0.018), new THREE.Vector3(sx, sy + 0.006, sz - 0.004), L.hairStyle === 'messy' ? 0.8 : wear * 0.4, under, L.eyes ? 16 : 28);
+  }
+}
+
 /** Bakes a posed figure into a static builder (for road obstacles), at (x, z) turned by ry. */
 /** A copy of a morphing face with its current shape weights applied and the targets dropped. */
 export function frozenFace(m: THREE.Mesh): THREE.BufferGeometry {
@@ -2227,17 +2372,38 @@ export function frozenFace(m: THREE.Mesh): THREE.BufferGeometry {
     if (!w) return;
     for (let i = 0; i < pos.array.length; i++) (pos.array as Float32Array)[i]! += (t.array[i] as number) * w;
   });
+  if (g.getAttribute('aFaceI')) {
+    const d = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      faceOffset(m.geometry, i, inf, d);
+      if (d.x || d.y || d.z) pos.setXYZ(i, pos.getX(i) + d.x, pos.getY(i) + d.y, pos.getZ(i) + d.z);
+    }
+    stripFace(g);
+  }
   g.morphAttributes = {};
   g.morphTargetsRelative = false;
   return g;
 }
 
-/** A plain copy of a skinned body (one bone per vertex) as it is posed right now. */
+/** Drops a body's face attributes and data from a copy that bakes its face in. */
+function stripFace(g: THREE.BufferGeometry): void {
+  g.deleteAttribute('aFaceI');
+  g.deleteAttribute('aFaceW');
+  // A clone shares its source's userData: give the copy its own before dropping the face.
+  const { face: _f, faceScale: _s, ...rest } = g.userData;
+  g.userData = rest;
+}
+
+/** A plain copy of a skinned body as it is posed right now: face shapes applied, then skinned. */
 function posedBody(body: THREE.SkinnedMesh): THREE.BufferGeometry {
   const src = body.geometry;
   const g = src.clone();
   g.deleteAttribute('skinIndex');
   g.deleteAttribute('skinWeight');
+  stripFace(g);
+  const morphs = src.morphAttributes.position ?? [];
+  const inf = body.morphTargetInfluences ?? [];
+  g.morphAttributes = {};
   body.skeleton.update();
   const mats = body.skeleton.bones.map((bone, i) =>
     new THREE.Matrix4().multiplyMatrices(body.bindMatrixInverse, bone.matrixWorld).multiply(body.skeleton.boneInverses[i]!).multiply(body.bindMatrix),
@@ -2251,19 +2417,26 @@ function posedBody(body: THREE.SkinnedMesh): THREE.BufferGeometry {
   const a = new THREE.Vector3();
   const o = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
-    // Blend the two bones a joint shares, as the GPU does, so a bent knee bakes as a smooth bend.
-    const b0 = idx.getX(i);
-    const b1 = idx.getY(i);
-    const w0 = wt.getX(i);
-    const w1 = wt.getY(i);
     o.fromBufferAttribute(pos, i);
-    v.copy(o).applyMatrix4(mats[b0]!).multiplyScalar(w0);
-    if (w1 > 0) v.add(a.copy(o).applyMatrix4(mats[b1]!).multiplyScalar(w1));
+    morphs.forEach((m, k) => {
+      const w = inf[k] ?? 0;
+      if (w) o.set(o.x + m.getX(i) * w, o.y + m.getY(i) * w, o.z + m.getZ(i) * w);
+    });
+    if (src.userData.face) o.add(faceOffset(src, i, inf, a));
+    // Blend every bone on the vertex, as the GPU does, so a bent knee bakes as a smooth bend.
+    v.set(0, 0, 0);
+    for (let k = 0; k < 4; k++) {
+      const w = wt.getComponent(i, k);
+      if (w > 0) v.add(a.copy(o).applyMatrix4(mats[idx.getComponent(i, k)]!).multiplyScalar(w));
+    }
     pos.setXYZ(i, v.x, v.y, v.z);
     if (nor) {
       o.fromBufferAttribute(nor, i);
-      v.copy(o).applyMatrix3(nmats[b0]!).multiplyScalar(w0);
-      if (w1 > 0) v.add(a.copy(o).applyMatrix3(nmats[b1]!).multiplyScalar(w1));
+      v.set(0, 0, 0);
+      for (let k = 0; k < 4; k++) {
+        const w = wt.getComponent(i, k);
+        if (w > 0) v.add(a.copy(o).applyMatrix3(nmats[idx.getComponent(i, k)]!).multiplyScalar(w));
+      }
       v.normalize();
       nor.setXYZ(i, v.x, v.y, v.z);
     }
@@ -2304,7 +2477,7 @@ export function bakeFigure(f: Figure, b: GeoBuilder, x: number, z: number, ry: n
  * how far forward the body is at (x, y). The strip is `w` wide, its centre shifted `off` across
  * the line, and floats `lift` off the surface. Both faces are built, so it shows from either side.
  */
-function drapeRibbon(path: (q: number) => [number, number], surf: (x: number, y: number) => number, w: number, off: number, lift: number): THREE.BufferGeometry {
+export function drapeRibbon(path: (q: number) => [number, number], surf: (x: number, y: number) => number, w: number, off: number, lift: number): THREE.BufferGeometry {
   const N = 18;
   const pos: number[] = [];
   const pt = (q: number, side: number): THREE.Vector3 => {

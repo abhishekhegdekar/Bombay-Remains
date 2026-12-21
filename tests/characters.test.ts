@@ -10,9 +10,27 @@ const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 describe('Main characters', () => {
   it('gives full-detail people a moving face with six shapes, and none to crowds or the infected', () => {
     const raj = new Figure(LOOKS.raj, mat);
-    expect(raj.face).not.toBeNull();
-    expect(raj.face!.geometry.morphAttributes.position).toHaveLength(6);
-    expect(raj.face!.morphTargetInfluences).toHaveLength(6);
+    const face = raj.face ?? raj.morphFace;
+    expect(face).not.toBeNull();
+    expect(face!.morphTargetInfluences).toHaveLength(6);
+    if (raj.morphFace) {
+      // Real bodies read their face shapes from one texture per body type, not a morph texture each.
+      expect(face!.geometry.morphAttributes.position).toBeUndefined();
+      expect(face!.geometry.getAttribute('aFaceI')).toBeDefined();
+      const tanvi = new Figure(LOOKS.tanvi, mat);
+      expect((tanvi.morphFace!.material as THREE.Material).userData.face.uFaceTex.value).toBe((new Figure(LOOKS.meera, mat).morphFace!.material as THREE.Material).userData.face.uFaceTex.value);
+      // An open mouth moves the chin down when the face is baked.
+      const still = frozenFace(face!);
+      face!.morphTargetInfluences![4] = 1;
+      const open = frozenFace(face!);
+      const p0 = still.getAttribute('position');
+      const p1 = open.getAttribute('position');
+      let moved = 0;
+      for (let i = 0; i < p0.count; i++) moved = Math.max(moved, p0.getY(i) - p1.getY(i));
+      expect(moved).toBeGreaterThan(0.005);
+      expect(open.getAttribute('aFaceI')).toBeUndefined();
+      expect(face!.geometry.userData.face).toBeDefined();
+    } else expect(face!.geometry.morphAttributes.position).toHaveLength(6);
     expect(new Figure(LOOKS.raj, mat, undefined, true).face).toBeNull();
     expect(new Figure(zombieLook('walker', 1), mat, mat).face).toBeNull();
   });
@@ -21,7 +39,7 @@ describe('Main characters', () => {
     const f = new Figure(LOOKS.tanvi, mat);
     f.setExpression('sad');
     for (let i = 0; i < 60; i++) f.pose({ phase: 0, stride: 0, time: i / 60 });
-    const inf = f.face!.morphTargetInfluences!;
+    const inf = (f.face ?? f.morphFace)!.morphTargetInfluences!;
     expect(inf[0]).toBeCloseTo(EXPRESSIONS.sad[0], 2);
     expect(inf[3]).toBeCloseTo(EXPRESSIONS.sad[3], 2);
     f.talk = 0.7;
@@ -42,7 +60,7 @@ describe('Main characters', () => {
   it('bakes a statue with its face frozen, not a morphing mesh', () => {
     const f = new Figure(LOOKS.lara, mat);
     f.setExpression('afraid', true);
-    const g = frozenFace(f.face!);
+    const g = frozenFace((f.face ?? f.morphFace)!);
     expect(Object.keys(g.morphAttributes)).toHaveLength(0);
     const b = new GeoBuilder();
     bakeFigure(new Figure(LOOKS.meera, mat), b, 0, 0, 0);
@@ -60,6 +78,25 @@ describe('Main characters', () => {
     for (const look of [LOOKS.raj, LOOKS.tanvi, LOOKS.lara, LOOKS.kavita, LOOKS.meera]) {
       const f = new Figure({ ...look, rightArm: true }, mat);
       expect(tris(f)).toBeLessThan(16000);
+    }
+  });
+
+  it('gives Low quality a coarser real body with the same face shapes', () => {
+    const count = (f: Figure): number => {
+      let n = 0;
+      f.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && o.layers.test(new THREE.Layers())) n += (m.geometry.index ? m.geometry.index.count : m.geometry.getAttribute('position').count) / 3; });
+      return n;
+    };
+    const fine = new Figure(LOOKS.raj, mat);
+    if (!fine.morphFace) return;
+    GeoBuilder.leafFine = false;
+    try {
+      const low = new Figure(LOOKS.raj, mat);
+      expect(count(low)).toBeLessThan(count(fine) * 0.7);
+      expect(count(low)).toBeLessThan(7000);
+      expect(low.morphFace).not.toBeNull();
+    } finally {
+      GeoBuilder.leafFine = true;
     }
   });
 

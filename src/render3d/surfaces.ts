@@ -159,10 +159,21 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
       '#include <color_fragment>',
       `#include <color_fragment>
       surfDet = vec3(0.0, 0.0, 0.47);
+      // Surf + 16 is that surface woven in checks (a checked shirt): darker bands across and down.
+      float surfPlaid = step(15.5, vSurf);
+      float surfV = vSurf - surfPlaid * 16.0;
+      if (surfPlaid > 0.0) {
+        vec2 q = fract(vSurfPos.xy / 0.065 + vec2(0.5, 0.0));
+        float bx = smoothstep(0.24, 0.2, abs(q.x - 0.15));
+        float by = smoothstep(0.24, 0.2, abs(q.y - 0.15));
+        float thin = smoothstep(0.035, 0.015, abs(q.x - 0.62)) + smoothstep(0.035, 0.015, abs(q.y - 0.62));
+        diffuseColor.rgb *= (1.0 - 0.3 * bx) * (1.0 - 0.3 * by);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75), clamp(thin, 0.0, 1.0) * 0.25);
+      }
       // Surf.None (-1) marks parts that stay smooth, such as faces and hands.
-      surfUse = uSurfOn > 0.0 && (uSurfFixed >= 0.0 || vSurf > -0.5);
+      surfUse = uSurfOn > 0.0 && (uSurfFixed >= 0.0 || surfV > -0.5);
       if (surfUse) {
-        int li = int(uSurfFixed >= 0.0 ? uSurfFixed : floor(vSurf + 0.5));
+        int li = int(uSurfFixed >= 0.0 ? uSurfFixed : floor(surfV + 0.5));
         float layer = float(li);
         float tile = uSurfTile[li];
         vec3 nW = normalize(vSurfN);
