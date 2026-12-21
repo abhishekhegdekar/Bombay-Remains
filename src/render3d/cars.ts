@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { richWheel } from './wheels';
 import { GeoBuilder } from './geo';
+import { bodySurface, boxSurface, cabinSurface, exponentFor, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
 
 /**
- * Rounded low-poly cars. Each body is a side profile (length × height) extruded across the
- * width with a bevel, so edges come out soft instead of boxy. The glasshouse and roof are
- * a second, narrower profile on top. Noses point to -z when `dir` is -1.
+ * Rounded cars. Each body and glasshouse is a smooth lofted shell (loft.ts) shaped by the style's
+ * profile, with flush glass cut from the cabin surface. Noses point to -z when `dir` is -1.
  */
 
 const GLASS = '#2a3e52';
@@ -70,39 +70,8 @@ const PROFILES: Record<CarStyle, Profile> = {
   london: { base: 0.34, belt: 0.98, roof: 1.78, hood: 0.24, boot: 0.1, rakeF: 0.3, rakeR: 0.2, width: 1.74, wheelR: 0.35, bevel: 0.12 },
 };
 
-/** Extrudes a side profile (x = along the car, front at +x; y = up) across `width`. */
-function extrude(raw: Array<[number, number]>, width: number, bevel: number): THREE.BufferGeometry {
-  // Repeated points (a curve starting where the last segment ended) make the cap's triangulation
-  // fold over itself, and the overlapping triangles z-fight. Drop them.
-  const points = raw.filter((p, i) => {
-    const q = raw[(i + raw.length - 1) % raw.length]!;
-    return Math.abs(p[0] - q[0]) > 1e-4 || Math.abs(p[1] - q[1]) > 1e-4;
-  });
-  const shape = new THREE.Shape();
-  shape.moveTo(points[0]![0], points[0]![1]);
-  for (let i = 1; i < points.length; i++) shape.lineTo(points[i]![0], points[i]![1]);
-  shape.closePath();
-  const depth = Math.max(0.02, width - bevel * 2);
-  const g = new THREE.ExtrudeGeometry(shape, {
-    depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 2, curveSegments: 4,
-  });
-  g.translate(0, 0, -depth / 2);
-  return g;
-}
-
 function shadeK(hex: string, k: number): string {
   return `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
-}
-
-/** Points along a quadratic curve, for rounded bonnets and boots. */
-function curve(a: [number, number], c: [number, number], b: [number, number], n = 3): Array<[number, number]> {
-  const out: Array<[number, number]> = [];
-  for (let i = 1; i <= n; i++) {
-    const t = i / n;
-    const u = 1 - t;
-    out.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
-  }
-  return out;
 }
 
 /**
@@ -163,23 +132,14 @@ function plateText(b: GeoBuilder, x: number, y: number, z: number, faceZ: number
 }
 
 /**
- * The inside of a car whose windows are see-through: corner pillars holding up the roof, a dark
+ * The inside of a car whose windows are see-through (the pillars are in the cabin shell): a dark
  * floor at the beltline, front seats (right-hand drive, so the wheel is on the right), a rear bench
  * when the cabin is long enough, a dashboard and the steering wheel. Only what shows above the
  * doors is built.
  */
-function openCabin(b: GeoBuilder, p: Profile, x: number, z: number, dir: number, W: number, gFront: number, gRear: number, top: number, roof: string): void {
+function openCabin(b: GeoBuilder, p: Profile, x: number, z: number, dir: number, W: number, gFront: number, gRear: number): void {
   const at = (pz: number): number => z + dir * pz;
-  const hF = top - p.belt;
-  const tiltF = Math.atan2(p.rakeF, hF);
-  const tiltR = Math.atan2(p.rakeR, hF);
-  const lenF = Math.hypot(p.rakeF, hF);
-  const lenR = Math.hypot(p.rakeR, hF);
-  for (const s of [-1, 1]) {
-    const px = x + s * (W / 2 - 0.1);
-    b.box(0.08, lenF, 0.09, px, (p.belt + top) / 2, at(gFront - p.rakeF / 2), roof, -dir * tiltF);
-    b.box(0.1, lenR, 0.16, px, (p.belt + top) / 2, at(gRear + p.rakeR / 2), roof, dir * tiltR);
-  }
+  // The pillars are part of the lofted cabin shell (loft.ts).
   // The floor of the cabin, at the tops of the doors, in dark trim.
   b.box(W - 0.22, 0.02, gFront - gRear - 0.1, x, p.belt - 0.005, at((gFront + gRear) / 2), '#1a1a1d');
   // Dashboard under the windscreen, with the instrument hood on the driver's side.
@@ -213,80 +173,65 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   const W = p.width;
   const glassC = o.glass ?? GLASS;
 
-  // Lower body: flat bottom, rounded nose and tail, bonnet and boot curving into the beltline.
+  // Lower body and glasshouse: smooth lofted shells (loft.ts), not extruded slabs.
   const front = h - p.bevel;
   const rear = -h + p.bevel;
   const hoodEnd = front - L * p.hood;
   const bootEnd = rear + L * p.boot;
-  const lowPts: Array<[number, number]> = [
-    [rear, p.base], [front, p.base], [front, p.belt - 0.22],
-    ...curve([front, p.belt - 0.22], [front, p.belt - 0.02], [front - 0.3, p.belt - 0.01]),
-    [hoodEnd, p.belt + 0.02],
-    [bootEnd, p.belt + 0.02],
-    ...curve([bootEnd, p.belt + 0.02], [rear, p.belt], [rear, p.belt - 0.24]),
-  ];
-  b.add(extrude(lowPts, W, p.bevel), o.body, x, 0, z, 0, ry);
-
-  // Glasshouse: dark glass, a little narrower, with the roof slab on top.
   const gFront = hoodEnd - 0.02;
   const gRear = bootEnd + 0.02;
-  const top = p.roof - 0.08;
-  const glassPts: Array<[number, number]> = [
-    [gRear, p.belt], [gFront, p.belt], [gFront - p.rakeF, top], [gRear + p.rakeR, top],
+  const shape: LoftShape = {
+    // 4 mm inside the nominal width, so trim and props laid flush on W/2 never share its plane.
+    halfL: h, halfW: W / 2 - 0.004, base: p.base, belt: p.belt, roof: p.roof,
+    hoodEnd, bootEnd, gFront, gRear, rakeF: p.rakeF, rakeR: p.rakeR,
+    hoodDrop: o.style === 'suv' || o.style === 'london' ? 0.1 : 0.16,
+    bootDrop: p.boot > 0.1 ? 0.14 : 0.2,
+  };
+  // The player's ride (glass split out) is seen up close; traffic gets a coarser shell.
+  const hero = glassSink !== null;
+  const segs = hero ? 44 : 32;
+  const rows = hero ? 5 : 4;
+  b.add(grid(bodySurface(shape), -Math.PI, Math.PI, 0, 1, segs, hero ? 12 : 9, { wrap: true }), o.body, x, 0, z, 0, ry);
+  const cabin = cabinSurface(shape);
+  const win = windowSpans(shape);
+  const V0 = 0.02;
+  const V1 = ROOF_V;
+  // The roof, and a thin seal along the belt, all the way round.
+  b.add(grid(cabin, -Math.PI, Math.PI, V1, 1, segs, rows - 1, { wrap: true }), roof, x, 0, z, 0, ry);
+  b.add(grid(cabin, -Math.PI, Math.PI, 0, V0, segs, 1, { wrap: true }), roof, x, 0, z, 0, ry);
+  // Windows and pillars between them, round the cabin from the windscreen (θ = 0, the nose).
+  const panes: Array<[number, number]> = [
+    [-win.screen, win.screen],
+    win.sideF, win.sideR,
+    [Math.PI - win.rear, Math.PI + win.rear],
+    [-win.sideR[1], -win.sideR[0]], [-win.sideF[1], -win.sideF[0]],
   ];
-  // The cabin is painted; glass panes poke out through its sides and its raked ends. With the glass
-  // split out the cabin is open instead: pillars, a floor, seats, a dashboard and a steering wheel.
+  const order: Array<[number, number]> = [
+    [win.screen, win.sideF[0]], [win.sideF[1], win.sideR[0]], [win.sideR[1], Math.PI - win.rear],
+    [Math.PI + win.rear, 2 * Math.PI - win.sideR[1]], [2 * Math.PI - win.sideR[0], 2 * Math.PI - win.sideF[1]], [2 * Math.PI - win.sideF[0], 2 * Math.PI - win.screen],
+  ];
+  const steps = (a0: number, a1: number): number => Math.max(2, Math.round(((a1 - a0) / (2 * Math.PI)) * segs));
+  for (const [a0, a1] of order) b.add(grid(cabin, a0, a1, V0, V1, steps(a0, a1), rows), roof, x, 0, z, 0, ry);
+  for (const [a0, a1] of panes) {
+    glassInto(b).add(grid(cabin, a0, a1, V0, V1, steps(a0, a1), rows, { lift: 0.004 }), glassC, x, 0, z, 0, ry);
+  }
   const see = glassSink !== null;
-  if (!see) b.add(extrude(glassPts, W - 0.16, 0.06), roof, x, 0, z, 0, ry);
-  else openCabin(b, p, x, z, dir, W, gFront, gRear, top, roof);
-  const inset = 0.07;
-  const sidePts: Array<[number, number]> = [
-    [gRear + inset + 0.1, p.belt + 0.05], [gFront - inset - 0.1, p.belt + 0.05],
-    [gFront - p.rakeF - inset * 0.5, top - 0.07], [gRear + p.rakeR + inset * 0.5, top - 0.07],
-  ];
-  glassInto(b).add(extrude(sidePts, W - 0.13, 0.02), glassC, x, 0, z, 0, ry);
-  const k = 0.05;
-  const endPts: Array<[number, number]> = [
-    [gRear - k, p.belt + 0.05], [gFront + k, p.belt + 0.05],
-    [gFront - p.rakeF + k, top - 0.05], [gRear + p.rakeR - k, top - 0.05],
-  ];
-  glassInto(b).add(extrude(endPts, W - 0.4, 0.02), glassC, x, 0, z, 0, ry);
-  const roofPts: Array<[number, number]> = [
-    [gRear + p.rakeR - 0.04, top - 0.02], [gFront - p.rakeF + 0.04, top - 0.02], [gFront - p.rakeF - 0.02, p.roof], [gRear + p.rakeR + 0.02, p.roof],
-  ];
-  b.add(extrude(roofPts, W - 0.12, 0.06), roof, x, 0, z, 0, ry);
-
-  // Sky caught in the glass: a pale streak across each side and the windscreen.
-  const gl = gFront - gRear;
-  if (!o.glass && !see) for (const s of [-1, 1]) {
-    b.box(0.012, 0.07, gl * 0.34, x + s * (W / 2 - 0.055), p.belt + (top - p.belt) * 0.62, z + dir * (gRear + gl * 0.58), '#6e8aa4', s * 0.0, 0, 0);
-    b.box(0.012, 0.035, gl * 0.2, x + s * (W / 2 - 0.055), p.belt + (top - p.belt) * 0.42, z + dir * (gRear + gl * 0.3), '#5a7690');
-  }
-  if (!o.glass && see) for (const sx of [-0.28, 0.22]) b.box(0.5, 0.025, 0.025, x + sx, p.belt + 0.06, z + dir * (gFront - 0.06), '#1a1a1c', 0, 0, 0.12);
-  if (!o.glass && !see) {
-    const wy = (p.belt + top) / 2;
-    const wz = gFront - p.rakeF / 2 + 0.03;
-    const tilt = Math.atan2(p.rakeF, top - p.belt);
-    b.box(0.08, (top - p.belt) * 0.9, 0.012, x - (W - 0.4) * 0.22, wy, z + dir * wz, '#6e8aa4', -dir * tilt, 0, 0.0);
-    b.box(0.04, (top - p.belt) * 0.9, 0.012, x - (W - 0.4) * 0.12, wy, z + dir * wz, '#6e8aa4', -dir * tilt, 0, 0.0);
-    // Wipers resting at the base of the windscreen.
-    for (const sx of [-0.28, 0.22]) b.box(0.5, 0.025, 0.025, x + sx, p.belt + 0.06, z + dir * (gFront - 0.06), '#1a1a1c', 0, 0, 0.12);
-  }
+  if (see) openCabin(b, p, x, z, dir, W, gFront, gRear);
+  // Wipers resting at the base of the windscreen.
+  if (!o.glass) for (const sx of [-0.28, 0.22]) b.box(0.5, 0.025, 0.025, x + sx, p.belt + 0.06, z + dir * (gFront - 0.08), '#1a1a1c', 0, 0, 0.12);
   // Side skirts under the doors.
   for (const s of [-1, 1]) b.box(0.04, 0.08, L * 0.42, x + s * (W / 2 + 0.01), p.base + 0.05, z, TRIM);
 
-  // Centre pillars in the roof colour so the side windows read as two panes.
   const mid = (gFront + gRear) / 2;
-  for (const s of [-1, 1]) {
-    b.box(0.05, top - p.belt - 0.04, 0.12, x + s * (W / 2 - 0.07), (p.belt + top) / 2, z + dir * mid, roof);
-  }
   // A thin waist line and door seams.
   for (const s of [-1, 1]) {
     b.box(0.02, 0.05, L * 0.8, x + s * (W / 2 + 0.005), p.belt - 0.12, z, o.vintage ? CHROME : TRIM);
     for (const at of [mid + 0.05, mid - L * 0.22]) b.box(0.02, p.belt - p.base - 0.15, 0.025, x + s * (W / 2 + 0.005), (p.belt + p.base) / 2, z + dir * at, TRIM);
     // Door handles and mirrors.
     b.box(0.03, 0.04, 0.14, x + s * (W / 2 + 0.02), p.belt - 0.2, z + dir * (mid + 0.25), CHROME);
-    b.box(0.12, 0.08, 0.1, x + s * (W / 2 + 0.06), p.belt + 0.1, z + dir * (gFront - 0.1), o.vintage ? CHROME : TRIM);
+    // Mirror on a short stalk from the base of the A pillar.
+    b.box(0.1, 0.025, 0.03, x + s * (W / 2 - 0.05), p.belt + 0.05, z + dir * (gFront - 0.12), TRIM);
+    b.add(new THREE.SphereGeometry(0.065, 8, 6).scale(0.7, 0.75, 1.2), o.vintage ? CHROME : shadeK(o.body, 0.92), x + s * (W / 2 + 0.03), p.belt + 0.08, z + dir * (gFront - 0.13));
   }
 
   // Wheel arches and wheels.
@@ -356,8 +301,6 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   // Lamp detail: a bright bulb inside each headlamp, a darker band across each tail light.
   for (const s of [-1, 1]) {
     if (!o.vintage) b.box(0.3, 0.03, 0.02, x + s * (W / 2 - 0.24), p.belt - 0.2, rz - dir * 0.03, '#7a1410');
-    // Drip rails along the roof edge, and a fuel flap on the rear quarter.
-    b.box(0.03, 0.03, (gFront - p.rakeF) - (gRear + p.rakeR), x + s * (W / 2 - 0.08), p.roof - 0.02, z + dir * ((gFront - p.rakeF + gRear + p.rakeR) / 2), TRIM);
   }
   b.add(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 10), shadeK(o.body, 0.8), x + (W / 2 + 0.008), p.belt - 0.22, z - dir * L * 0.3, 0, 0, Math.PI / 2);
   if (o.grime) {
@@ -397,9 +340,18 @@ export function kaaliPeeli(b: GeoBuilder, x: number, z: number, dir: -1 | 1 = -1
   shapedCar(b, x, z, { style: 'classic', len: 4.05, body: '#18181b', roof: '#f3c316', dir, vintage: true, carrier: true });
 }
 
-/** A box with soft rounded edges (bus and truck bodies). Centre at (x, y, z), length along z. */
+/**
+ * A box with soft rounded edges (bus, van, truck and scooter panels), as one smooth shell
+ * (loft.ts boxSurface): rounded corners in plan and over the top, smooth shading across them.
+ * Centre at (x, y, z), length along z.
+ */
 export function roundedBox(b: GeoBuilder, w: number, h: number, d: number, x: number, y: number, z: number, colour: string, bevel = 0.14): void {
-  const hd = d / 2 - bevel;
-  const hh = h / 2 - bevel;
-  b.add(extrude([[-hd, -hh], [hd, -hh], [hd, hh], [-hd, hh]], w, bevel), colour, x, y, z, 0, Math.PI / 2);
+  const hl = d / 2;
+  const hw = w / 2;
+  const hh = h / 2;
+  const n = exponentFor(bevel, Math.min(hl, hw));
+  const m = exponentFor(bevel, Math.min(hh, Math.min(hl, hw)));
+  // Big panels get more segments round their corners; small parts stay cheap.
+  const big = Math.max(w, d) > 1.2;
+  b.add(grid(boxSurface(hl, hw, hh, n, m), -Math.PI, Math.PI, 0, 1, big ? 24 : 12, big ? 6 : 4, { wrap: true }), colour, x, y, z, 0, Math.PI / 2);
 }

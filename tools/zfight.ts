@@ -100,6 +100,11 @@ function overlap(a: Array<[number, number]>, b: Array<[number, number]>): number
  * Checks a set of named meshes for z-fighting. `minArea` ignores slivers (square metres).
  * Pairs of triangles from the same convex part never overlap, so any overlap is between parts.
  */
+const centroidV = new THREE.Vector3();
+function centroid(t: Tri): THREE.Vector3 {
+  return centroidV.copy(t.p[0]!).add(t.p[1]!).add(t.p[2]!).divideScalar(3);
+}
+
 export function findFights(parts: Array<{ name: string; geo: THREE.BufferGeometry; matrix?: THREE.Matrix4 }>, eps = 0.0008, minArea = 0.01): Fight[] {
   const all: Tri[] = [];
   for (const p of parts) tris(p.name, p.geo, p.matrix ?? null, all);
@@ -136,6 +141,9 @@ export function findFights(parts: Array<{ name: string; geo: THREE.BufferGeometr
       for (const o of list) {
         if (o === t || Math.abs(o.d - t.d) > eps || o.n.dot(t.n) < 0.999) continue;
         if (o.max[0] <= t.min[0] || o.min[0] >= t.max[0] || o.max[1] <= t.min[1] || o.min[1] >= t.max[1]) continue;
+        // Two planes a degree or two apart can match in offset at the origin and still lie
+        // centimetres apart where the triangles are: measure the gap at each triangle instead.
+        if (Math.abs(t.n.dot(centroid(o)) - t.d) > eps * 2 || Math.abs(o.n.dot(centroid(t)) - o.d) > eps * 2) continue;
         const a = overlap(t.q, o.q);
         if (a < minArea) continue;
         const id = t.p[0]!.toArray().join() + o.p[0]!.toArray().join();
