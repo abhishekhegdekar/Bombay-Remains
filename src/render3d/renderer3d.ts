@@ -149,7 +149,7 @@ export class Renderer3D implements GameRenderer {
    * Player cars and vans: lit like the props, but with a clear-coat sheen, so paint and glass catch
    * the sun, street lamps and headlights (a matte finish read as plastic).
    */
-  private readonly paintMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, specular: '#3c3c40', shininess: 55 });
+  private readonly paintMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#3c3c40', shininess: 55 });
   /** Where the garage's roof beams are cut away round the view of the ride. */
   private trussAim: THREE.Vector3 | null = null;
   /** See-through windows on the player's car, reflecting the sky and the street lights. */
@@ -397,6 +397,9 @@ export class Renderer3D implements GameRenderer {
     addSurfaces(this.propMat, -1, 0.7);
     addSurfaces(this.paintMat, -1, 0.35);
     addPaintGloss(this.paintMat);
+    // Traffic shells are smooth lofts (cars.ts): shade them smooth, with a softer clear coat.
+    this.trafficMat.flatShading = false;
+    addPaintGloss(this.trafficMat, { value: 0.55 });
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene);
     this.motes = new LightMotes(this.scene);

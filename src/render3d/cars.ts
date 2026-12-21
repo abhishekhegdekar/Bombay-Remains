@@ -188,10 +188,11 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     bootDrop: p.boot > 0.1 ? 0.14 : 0.2,
   };
   // The player's ride (glass split out) is seen up close; traffic gets a coarser shell.
+  // On Low (leafFine off) traffic drops to 24 segments; it is small on screen there.
   const hero = glassSink !== null;
-  const segs = hero ? 44 : 32;
-  const rows = hero ? 5 : 4;
-  b.add(grid(bodySurface(shape), -Math.PI, Math.PI, 0, 1, segs, hero ? 12 : 9, { wrap: true }), o.body, x, 0, z, 0, ry);
+  const segs = hero ? 44 : GeoBuilder.leafFine ? 32 : 24;
+  const rows = hero ? 5 : GeoBuilder.leafFine ? 4 : 3;
+  b.add(grid(bodySurface(shape), -Math.PI, Math.PI, 0, 1, segs, hero ? 12 : GeoBuilder.leafFine ? 9 : 7, { wrap: true }), o.body, x, 0, z, 0, ry);
   const cabin = cabinSurface(shape);
   const win = windowSpans(shape);
   const V0 = 0.02;
@@ -353,5 +354,5 @@ export function roundedBox(b: GeoBuilder, w: number, h: number, d: number, x: nu
   const m = exponentFor(bevel, Math.min(hh, Math.min(hl, hw)));
   // Big panels get more segments round their corners; small parts stay cheap.
   const big = Math.max(w, d) > 1.2;
-  b.add(grid(boxSurface(hl, hw, hh, n, m), -Math.PI, Math.PI, 0, 1, big ? 24 : 12, big ? 6 : 4, { wrap: true }), colour, x, y, z, 0, Math.PI / 2);
+  b.add(grid(boxSurface(hl, hw, hh, n, m), -Math.PI, Math.PI, 0, 1, big ? (GeoBuilder.leafFine ? 24 : 16) : 12, big ? 6 : 4, { wrap: true }), colour, x, y, z, 0, Math.PI / 2);
 }
