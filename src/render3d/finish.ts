@@ -147,13 +147,14 @@ export const paintUniforms = {
  * fresnel rise towards glancing angles, a bright horizon line runs along the flanks, and at night
  * the street lamps slide over the body as you drive under them. Dark trim and tyres take only a
  * plastic sheen. One mesh, a few instructions: on every quality. Chains onto any earlier patch.
+ * Traffic passes its own `gloss` so the ride's per-vehicle value doesn't change every car.
  */
-export function addPaintGloss(mat: THREE.Material): void {
+export function addPaintGloss(mat: THREE.Material, gloss: { value: number } = paintUniforms.uPaintGloss): void {
   const prev = mat.onBeforeCompile.bind(mat);
   const prevKey = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (shader, renderer) => {
     prev(shader, renderer);
-    Object.assign(shader.uniforms, paintUniforms);
+    Object.assign(shader.uniforms, paintUniforms, { uPaintGloss: gloss });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPaintW;\nvarying vec3 vPaintN;')
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>

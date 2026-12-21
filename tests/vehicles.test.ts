@@ -10,11 +10,12 @@ describe('Vehicles', () => {
   // room for detailed wheels, plates, armour and trim. Traffic shares one geometry per style.
   // Raj's SUV is the story's hero vehicle, on screen in every drive and cut scene: its bent-tube
   // bull bar, roll bar and roof rack get a little more room.
-  it('keeps every ride within the 6.5k triangle budget (7.5k for the story SUV)', () => {
+  // v4: car bodies are smooth lofted shells (about 900 triangles more than the extruded slabs).
+  it('keeps every ride within the 6.5k triangle budget (8.5k for the story SUV)', () => {
     for (const id of ['scooter', 'bike', 'sportsbike', 'hatch', 'suv', 'cab', 'rig']) {
       const n = tris(playerVehicleGeo(id));
       expect(n, id).toBeGreaterThan(500);
-      expect(n, id).toBeLessThanOrEqual(id === 'rig' ? 7500 : 6500);
+      expect(n, id).toBeLessThanOrEqual(id === 'rig' ? 8500 : 6500);
     }
   });
 
@@ -22,7 +23,7 @@ describe('Vehicles', () => {
     for (const style of ['classic', 'sedan', 'hatch', 'suv', 'london'] as CarStyle[]) {
       const b = new GeoBuilder();
       shapedCar(b, 0, 0, { style, len: 4, body: '#c0392b' });
-      expect(tris(b.build()), style).toBeLessThanOrEqual(4500);
+      expect(tris(b.build()), style).toBeLessThanOrEqual(5200);
     }
   });
 
