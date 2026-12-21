@@ -2,7 +2,7 @@ import { BALANCE as B } from '../data/balance';
 import { ObstacleKind, OBSTACLES, POTHOLES_ONLY, type ObstacleMix } from '../data/obstacles';
 import type { Rng } from '../core/rng';
 import { blocksLane, laneCenter } from './collision';
-import { doubleChanceAt, largeChanceAt } from './difficulty';
+import { clearRowChanceAt, doubleChanceAt, largeChanceAt } from './difficulty';
 
 export const MAX_PER_ROW = 3;
 
@@ -194,6 +194,13 @@ export class Spawner {
     }
 
     const staticSpecial = special !== null && !isMover(special) && special !== ObstacleKind.SpeedBreaker ? special : null;
+    // A stretch of good road: a plain pothole row is sometimes left empty.
+    if (special === null && this.rng.chance(clearRowChanceAt(t))) {
+      out.count = 0;
+      out.freeMask = open;
+      this.prevMask = open;
+      return;
+    }
     const pDouble = doubleChanceAt(t);
     const pLarge = largeChanceAt(t);
     for (let attempt = 0; attempt < 14; attempt++) {

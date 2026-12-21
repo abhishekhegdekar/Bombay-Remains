@@ -15,3 +15,6 @@ export function doubleChanceAt(t: number): number {
 export function largeChanceAt(t: number): number {
   return lerp(B.largeChanceStart, B.largeChanceMax, ease(t, 70));
 }
+export function clearRowChanceAt(t: number): number {
+  return lerp(B.clearRowStart, B.clearRowMin, ease(t, 70));
+}

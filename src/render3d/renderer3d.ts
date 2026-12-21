@@ -9,7 +9,8 @@ import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { warmScene } from './warm';
 import { contactShadow, followShadow, seeStandIns } from './shadows';
-import { HazardMarks } from './hazards';
+import { HOLE_DRAWN, PotholeDecals } from './potholes';
+import { pickupFade } from './pickups';
 import { BlobLayer, blobStrength } from './blobs';
 import { Toss } from '../systems/toss';
 import { GeoBuilder } from './geo';
@@ -169,6 +170,8 @@ export class Renderer3D implements GameRenderer {
   private nitroFlame!: THREE.Group;
   private readonly coinMat = new THREE.MeshLambertMaterial({ color: '#ffc21a', emissive: '#7a5200', emissiveIntensity: 0.8 });
   private readonly coinRimMat = new THREE.MeshLambertMaterial({ color: '#e09a00', emissive: '#5a3a00' });
+  /** Coins turn see-through in the low views (pickups.ts). */
+  private readonly coinFade = pickupFade();
   private readonly tracer: THREE.Line;
   private readonly flash: THREE.PointLight;
   private tracerT = 0;
@@ -266,7 +269,10 @@ export class Renderer3D implements GameRenderer {
   /** Contact patches under people, zombies and cows on the road, one draw for them all. */
   private readonly roadBlobs = new BlobLayer(96);
   /** Pale broken lips on potholes and puddles, so they read from the chase and cockpit views. */
-  private readonly hazards = new HazardMarks();
+  /** Every pothole and puddle on the road: one parallax decal each, in one draw. */
+  private readonly holes = new PotholeDecals();
+  /** 0 in the top view, easing to 1 in the chase and cockpit views. */
+  private lowK = 0;
   private readonly coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   private camX = 0;
   private camRoll = 0;
@@ -457,10 +463,15 @@ export class Renderer3D implements GameRenderer {
     const coinMat = this.coinMat;
     const rimGeo = new THREE.TorusGeometry(0.4, 0.05, 6, 18);
     const rimCoinMat = this.coinRimMat;
+    this.coinFade.apply(coinMat);
+    this.coinFade.apply(rimCoinMat);
     const canGeo = fuelCanGeo();
     for (let i = 0; i < world.coins.length; i++) {
       const m = new THREE.Mesh(coinGeo, coinMat);
-      m.add(new THREE.Mesh(rimGeo, rimCoinMat));
+      const rim = new THREE.Mesh(rimGeo, rimCoinMat);
+      // After the pothole decals, so a see-through coin never hides the hole behind it.
+      m.renderOrder = rim.renderOrder = 2;
+      m.add(rim);
       m.castShadow = true;
       m.visible = false;
       this.scene.add(m);
@@ -549,7 +560,7 @@ export class Renderer3D implements GameRenderer {
     this.skySmoke = new SkySmoke(this.scene);
 
     this.auto = this.buildVehicle('auto');
-    this.scene.add(this.auto, this.contact, this.roadBlobs.mesh, this.hazards.mesh);
+    this.scene.add(this.auto, this.contact, this.roadBlobs.mesh, this.holes.mesh);
     this.freeFx = new FreeRunFx(this.scene, this.propMat, this.world.roadWidth);
     this.setMap(map);
 
@@ -1096,10 +1107,13 @@ export class Renderer3D implements GameRenderer {
     if (this.shieldBubble.visible) (this.shieldBubble.material as THREE.MeshBasicMaterial).opacity = 0.16 + Math.sin(this.time * 6) * 0.06;
     this.nitroFlame.visible = w.powerT.nitro > 0 && w.alive;
     if (this.nitroFlame.visible) this.nitroFlame.scale.set(1, 1, 0.8 + Math.random() * 0.5);
-    // From the low views pickups are seen side-on and far off: bigger, higher and brighter there.
-    const big = this.hazards.uniforms.uOn.value;
-    const lift = 0.3 * big;
-    this.coinMat.emissiveIntensity = 0.8 + 0.35 * big;
+    // From the low views pickups stand right in the sightline to the road: there they are smaller,
+    // sit lower, and turn to see-through gold (coinFade) so the potholes behind them still show.
+    const low = this.lowK;
+    const lift = -0.22 * low;
+    const pickK = 1 - 0.18 * low;
+    this.coinFade.uniforms.uLow.value = low;
+    this.coinMat.emissiveIntensity = 0.8 - 0.3 * low;
     for (let i = 0; i < coins.length; i++) {
       const c = coins[i]!;
       const can = this.canMeshes[i]!;
@@ -1108,7 +1122,7 @@ export class Renderer3D implements GameRenderer {
       can.visible = show && c.fuel;
       if (can.visible) {
         can.position.set(c.x - this.roadW / 2, 0.75 + lift + Math.sin(this.time * 3 + c.y) * 0.12, -c.y);
-        can.scale.setScalar(1 + 0.3 * big);
+        can.scale.setScalar(pickK);
         can.rotation.y = this.time * 1.6;
       }
       const m = this.coinMeshes[i]!;
@@ -1120,7 +1134,7 @@ export class Renderer3D implements GameRenderer {
           g.position.set(c.x - this.roadW / 2, 0, -c.y);
           const icon = g.children[1]!;
           icon.position.y = 1.0 + lift + Math.sin(this.time * 3 + c.y) * 0.15;
-          g.scale.setScalar(1 + 0.3 * big);
+          g.scale.setScalar(pickK);
           icon.rotation.y = this.time * 2;
           const ring = g.children[0]!;
           ring.scale.setScalar(1 + Math.sin(this.time * 5) * 0.08);
@@ -1128,7 +1142,7 @@ export class Renderer3D implements GameRenderer {
       }
       if (!m.visible) continue;
       m.position.set(c.x - this.roadW / 2, 0.75 + lift + Math.sin(this.time * 4 + c.y) * 0.1, -c.y);
-      m.scale.setScalar(1 + 0.45 * big);
+      m.scale.setScalar(1 - 0.36 * low);
       m.rotation.y = this.time * 3 + c.y * 0.4;
     }
   }
@@ -1515,11 +1529,12 @@ export class Renderer3D implements GameRenderer {
   private placePotholes(cam: number): void {
     const obs = this.world.obstacles;
     this.roadBlobs.begin();
-    const hz = this.hazards;
-    const low = this.lowView();
-    hz.uniforms.uOn.value += ((low ? 1 : 0) - hz.uniforms.uOn.value) * 0.15;
+    const hz = this.holes;
+    this.lowK += ((this.lowView() ? 1 : 0) - this.lowK) * 0.15;
+    hz.uniforms.uLowView.value = this.lowK;
     hz.uniforms.uTime.value = this.time;
-    hz.uniforms.uRim.value = this.night ? 0.9 : 1;
+    hz.uniforms.uSun.value.copy(this.sun.position).sub(this.sun.target.position).normalize();
+    hz.uniforms.uSky.value.copy(this.hemi.color);
     hz.begin();
     for (let i = 0; i < obs.length; i++) {
       const o = obs[i]!;
@@ -1548,9 +1563,10 @@ export class Renderer3D implements GameRenderer {
         m.prop.customDepthMaterial = knocked ? m.hit!.depth : animated ? crowdDepthMaterial() : undefined;
       }
       m.group.position.set(o.x - this.roadW / 2, 0, -o.y);
-      if (hz.uniforms.uOn.value > 0.001 && POTHOLE_KINDS.has(o.kind)) {
+      if (POTHOLE_KINDS.has(o.kind)) {
         const d = OBSTACLES[o.kind];
-        hz.add(o.x - this.roadW / 2, -o.y, d.w, d.h, 1.4, o.kind === ObstacleKind.Puddle, o.variant * 13 + Math.floor(o.y));
+        const kind = o.kind === ObstacleKind.Puddle ? 'puddle' : o.kind === ObstacleKind.LargePothole ? 'large' : 'small';
+        hz.add(o.x - this.roadW / 2, -o.y, d.w * HOLE_DRAWN, d.h * HOLE_DRAWN, kind, o.variant * 13 + Math.floor(o.y));
       }
       // Cows stand at an angle; bikes wobble a little.
       let ry = 0;
@@ -1947,7 +1963,6 @@ export class Renderer3D implements GameRenderer {
     const lf = lowViewFog(f, this.quality === 'low');
     fog.near = lf.near * (1 - k) + 3 * k;
     fog.far = lf.far * (1 - k) + 26 * k;
-    this.hazards.uniforms.uFar.value = fog.far;
     this.clipToFog(c, fog);
     this.hemi.intensity = this.map.light.hemi * (1 + this.flashK * 2.5);
     void px;

@@ -55,10 +55,12 @@ import { formatDistance } from './ui/format';
 import { installGrade } from './render3d/grade';
 import { setUltra, ultraOn } from './render3d/post';
 import { installBend } from './render3d/bend';
+import { installShadowFilter } from './render3d/shadows';
 
 // One look for every scene: aerial perspective, valley haze and the colour grade (grade.ts).
 installGrade();
 installBend();
+installShadowFilter();
 
 type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
 

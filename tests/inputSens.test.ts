@@ -26,3 +26,41 @@ describe('steering sensitivity', () => {
     expect(drain(high)).toEqual([Action.Right]);
   });
 });
+
+describe('swipe steering', () => {
+  const press = (i: Input, type: 'onDown' | 'onMove' | 'onUp', x: number, y = 400): void => {
+    (i as unknown as Record<string, (e: unknown) => void>)[type]!({ pointerId: 1, clientX: x, clientY: y, preventDefault: () => undefined });
+  };
+  const drain = (i: Input): number[] => {
+    const out: number[] = [];
+    i.drain((a) => out.push(a));
+    return out;
+  };
+
+  it('a short flick changes one lane', () => {
+    const i = fakeInput();
+    press(i, 'onDown', 200);
+    press(i, 'onMove', 230);
+    press(i, 'onMove', 250);
+    press(i, 'onUp', 250);
+    expect(drain(i)).toEqual([Action.Right]);
+  });
+
+  it('a long drag the same way crosses two lanes, and no more', () => {
+    const i = fakeInput();
+    press(i, 'onDown', 300);
+    press(i, 'onMove', 270);
+    press(i, 'onMove', 225);
+    press(i, 'onMove', 150);
+    press(i, 'onMove', 40);
+    press(i, 'onUp', 40);
+    expect(drain(i)).toEqual([Action.Left, Action.Left]);
+  });
+
+  it('a quick tap still steers by screen half', () => {
+    const i = fakeInput();
+    press(i, 'onDown', 50);
+    press(i, 'onUp', 50);
+    expect(drain(i)).toEqual([Action.Left]);
+  });
+});

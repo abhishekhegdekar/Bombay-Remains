@@ -906,17 +906,22 @@ export function roadTexture(laneCount: number, roadW: number, zebra: boolean, se
     }
     ctx.stroke();
   }
-  // Oil stains, darker at the middle of each lane where vehicles drip.
+  // Oil drips: long faint smears down the middle of each lane. Round dark spots read as potholes
+  // from the chase eye, so they are stretched along the lane and kept light.
   const laneW = roadW / laneCount;
   for (let i = 0; i < laneCount * 2; i++) {
     const ox = m((rng.int(0, laneCount - 1) + 0.5) * laneW + rng.range(-0.4, 0.4));
     const oy = rng.range(0, c.height);
-    const r = m(rng.range(0.2, 0.55));
-    const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, r);
-    g.addColorStop(0, 'rgba(12,10,16,0.45)');
+    const r = m(rng.range(0.2, 0.5));
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(0.55, 2.4);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, 'rgba(12,10,16,0.24)');
     g.addColorStop(1, 'rgba(12,10,16,0)');
     ctx.fillStyle = g;
-    ctx.fillRect(ox - r, oy - r, r * 2, r * 2);
+    ctx.fillRect(-r, -r, r * 2, r * 2);
+    ctx.restore();
   }
   if (busLane) {
     // London-style red bus lane on the left, with BUS painted on it.
