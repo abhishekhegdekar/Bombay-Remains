@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { ALL_KINDS, ObstacleKind, OBSTACLES } from '../data/obstacles';
 import { GeoBuilder } from './geo';
+import { HOLE_DRAWN } from './potholes';
 import { Surf } from './surfaces';
 import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { captureGlass, kaaliPeeli, roundedBox, shapedCar, type CarStyle } from './cars';
@@ -278,103 +279,29 @@ function barricade(b: GeoBuilder, variant: number): void {
   b.box(0.18, 0.18, 0.18, -1.05, 1.22, 0, '#ff5a1f');
 }
 
-function puddle(b: GeoBuilder, variant: number): void {
-  const rng = new Rng(500 + variant);
-  const shape = (rx: number, rz: number, y: number, col: string): void => {
-    const s = new THREE.Shape();
-    const n = 16;
-    const pts = Array.from({ length: n }, () => rng.range(0.82, 1));
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      const x = Math.cos(a) * rx * pts[i]!;
-      const z = Math.sin(a) * rz * pts[i]!;
-      if (i === 0) s.moveTo(x, z);
-      else s.lineTo(x, z);
-    }
-    const g = new THREE.ShapeGeometry(s);
-    g.rotateX(-Math.PI / 2);
-    b.add(g, col, 0, y, 0);
-  };
-  shape(1.15, 0.95, 0.012, '#5b5246');
-  shape(1.0, 0.82, 0.02, '#6f8796');
-  shape(0.55, 0.42, 0.026, '#91a9b6');
-  shape(0.32, 0.22, 0.03, '#2b2722');
-}
-
-/** Flat irregular blob on the road, as one shape. `pts` sets the wobble of the edge. */
-function flatBlob(b: GeoBuilder, rx: number, rz: number, pts: number[], y: number, col: string, ox = 0, oz = 0): void {
-  const s = new THREE.Shape();
-  const n = pts.length;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const x = Math.cos(a) * rx * pts[i]! + ox;
-    const z = Math.sin(a) * rz * pts[i]! + oz;
-    if (i === 0) s.moveTo(x, -z);
-    else s.lineTo(x, -z);
-  }
-  const g = new THREE.ShapeGeometry(s);
-  // Lay it flat facing up; shape y was flipped above so `oz` and `z` keep their road meaning.
-  g.rotateX(-Math.PI / 2);
-  b.add(g, col, 0, y, 0);
-}
-
 /**
- * A pothole: a ragged rim of broken asphalt, a sunlit far wall, a dark floor, loose gravel,
- * hairline cracks running out from it, and sometimes muddy water at the bottom.
+ * Potholes and puddles are drawn by PotholeDecals (potholes.ts): one decal per hole that shows real
+ * depth from any eye. Here only the loose bits of broken road lie round the lip, in 3D, so the
+ * hole has something that stands up and catches the light.
  */
+function looseBits(b: GeoBuilder, rx: number, rz: number, count: number, maxSize: number, seed: number): void {
+  const rng = new Rng(seed);
+  for (let i = 0; i < count; i++) {
+    const a = rng.range(0, Math.PI * 2);
+    const d = rng.range(1.0, 1.35);
+    const sz = rng.range(0.04, maxSize);
+    b.box(sz, sz * 0.45, sz * rng.range(0.7, 1.3), Math.cos(a) * rx * d, sz * 0.2, Math.sin(a) * rz * d, rng.chance(0.5) ? '#6f6c67' : '#45433f', 0, rng.range(0, 3), 0);
+  }
+}
+
+function puddle(b: GeoBuilder, variant: number): void {
+  const def = OBSTACLES[ObstacleKind.Puddle];
+  looseBits(b, def.w / 2, def.h / 2, 3, 0.08, 500 + variant);
+}
+
 function pothole(b: GeoBuilder, large: boolean, variant: number): void {
   const def = OBSTACLES[large ? ObstacleKind.LargePothole : ObstacleKind.SmallPothole];
-  const rng = new Rng(900 + variant * 31 + (large ? 7 : 0));
-  const scale = rng.range(0.86, 1);
-  const rx = (def.w / 2) * scale * (large ? 0.92 : 1);
-  const rz = (def.h / 2) * scale;
-  const n = 26;
-  // Edge noise: a few big lumps plus small chips, so no two holes match.
-  const lumps = [rng.range(0, 6.28), rng.range(0, 6.28), rng.range(0, 6.28)];
-  const edge = Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2;
-    return 0.86 + 0.08 * Math.sin(a * 2 + lumps[0]!) + 0.05 * Math.sin(a * 3 + lumps[1]!) + rng.range(-0.06, 0.06);
-  });
-  const chips = edge.map((e) => e + rng.range(0.04, 0.2));
-  // Cracked, lighter asphalt around the hole, then the broken lip.
-  flatBlob(b, rx * 1.25, rz * 1.32, chips.map((c) => c + rng.range(-0.05, 0.08)), 0.008, '#525358');
-  flatBlob(b, rx * 1.08, rz * 1.1, chips, 0.012, '#66645f');
-  // The hole: far wall catches light, floor is dark, near wall falls into shadow.
-  flatBlob(b, rx, rz, edge, 0.016, '#5d5145');
-  flatBlob(b, rx * 0.93, rz * 0.84, edge, 0.02, '#342c25', 0, rz * 0.1);
-  flatBlob(b, rx * 0.78, rz * 0.62, edge, 0.024, '#211b16', 0, rz * 0.2);
-  if (rng.chance(large ? 0.6 : 0.35)) {
-    flatBlob(b, rx * 0.55, rz * 0.38, edge.map((e) => e * rng.range(0.85, 1.05)), 0.028, '#5f6a6e', rng.range(-0.1, 0.1), rz * 0.25);
-    flatBlob(b, rx * 0.3, rz * 0.16, edge, 0.031, '#8f9ea3', rng.range(-0.1, 0.1), rz * 0.18);
-  }
-  // Loose gravel and chunks of broken road around the rim.
-  const bits = large ? 16 : 9;
-  for (let i = 0; i < bits; i++) {
-    const a = rng.range(0, Math.PI * 2);
-    const d = rng.range(0.7, 1.4);
-    const sz = rng.range(0.05, large ? 0.2 : 0.14);
-    b.box(sz, sz * 0.5, sz * rng.range(0.7, 1.3), Math.cos(a) * rx * d, sz * 0.25, Math.sin(a) * rz * d, rng.chance(0.5) ? '#77746e' : '#4c4a47', 0, rng.range(0, 3), 0);
-  }
-  // Hairline cracks running out from the edge.
-  const cracks = rng.int(3, large ? 7 : 5);
-  for (let i = 0; i < cracks; i++) {
-    let a = rng.range(0, Math.PI * 2);
-    let x = Math.cos(a) * rx * 0.95;
-    let z = Math.sin(a) * rz * 0.95;
-    const segs = rng.int(2, 4);
-    for (let k = 0; k < segs; k++) {
-      a += rng.range(-0.6, 0.6);
-      const len = rng.range(0.18, large ? 0.5 : 0.3);
-      const nx = x + Math.cos(a) * len;
-      const nz = z + Math.sin(a) * len;
-      const g = new THREE.PlaneGeometry(0.035, len);
-      g.rotateX(-Math.PI / 2);
-      g.rotateY(-Math.atan2(nz - z, nx - x) + Math.PI / 2);
-      b.add(g, '#26272b', (x + nx) / 2, 0.01, (z + nz) / 2);
-      x = nx;
-      z = nz;
-    }
-  }
+  looseBits(b, (def.w / 2) * HOLE_DRAWN, (def.h / 2) * HOLE_DRAWN, large ? 9 : 5, large ? 0.16 : 0.11, 900 + variant * 31 + (large ? 7 : 0));
 }
 
 function speedBreaker(b: GeoBuilder, roadW: number): void {

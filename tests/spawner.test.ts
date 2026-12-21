@@ -42,8 +42,9 @@ describe('spawner fairness', () => {
       }
     }
     expect(failures.slice(0, 5)).toEqual([]);
-    // Sanity: the spawner really is placing obstacles, not just giving up.
-    expect(obstacles).toBeGreaterThan(10000 * 60);
+    // Sanity: the spawner really is placing obstacles, not just giving up (some rows are left
+    // as good road on purpose, so a bit under one per row on average).
+    expect(obstacles).toBeGreaterThan(10000 * 60 * 0.85);
   }, 30000);
 
   for (const id of MAP_ORDER) {
@@ -97,5 +98,32 @@ describe('spawner fairness', () => {
       expect(ra.count).toBe(rb.count);
       expect(ra.x.slice(0, ra.count)).toEqual(rb.x.slice(0, rb.count));
     }
+  });
+});
+
+describe('good road between broken stretches', () => {
+  it('leaves some plain pothole rows empty, more of them early in a run', () => {
+    const row = createRow();
+    const count = (t: number): { empty: number; holes: number } => {
+      let empty = 0;
+      let holes = 0;
+      for (let seed = 1; seed <= 400; seed++) {
+        const spawner = new Spawner(new Rng(seed), B.laneCount, V.width, V.laneChangeTime);
+        for (let i = 0; i < 20; i++) {
+          spawner.next(row, t, speedAt(t), rowIntervalAt(t));
+          if (row.count === 0) empty++;
+          holes += row.count;
+        }
+      }
+      return { empty: empty / 8000, holes: holes / 8000 };
+    };
+    const early = count(0);
+    const late = count(300);
+    expect(early.empty).toBeGreaterThan(0.22);
+    expect(early.empty).toBeLessThan(0.4);
+    expect(late.empty).toBeGreaterThan(0.05);
+    expect(late.empty).toBeLessThan(early.empty);
+    // Under one hole per row at the start, as on a worn (not wrecked) road.
+    expect(early.holes).toBeLessThan(0.95);
   });
 });

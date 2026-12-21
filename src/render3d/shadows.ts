@@ -87,3 +87,48 @@ export function contactShadow(opacity: number): THREE.Mesh {
   m.userData.shared = true;
   return m;
 }
+
+/**
+ * Steadier shadow edges for every material (call once, before any material compiles).
+ *
+ * three's PCF turns its 5 taps by a per-pixel noise (IGN) and leaves the noise for temporal
+ * anti-aliasing to smooth out. This game has none, so every soft edge was a grain of dots that
+ * crawled whenever the camera moved: the "glitching" shadows. Here the taps are 9 in a fixed
+ * pattern (each a hardware 2x2 compare), so an edge is a smooth, still ramp.
+ *
+ * The shadow map also covers only a box round the player. Where a tree's shadow left that box it
+ * used to vanish along a hard line; now shadows fade out over the outer 7% of the box.
+ */
+let filterInstalled = false;
+export const SHADOW_TAPS = 9;
+
+export function installShadowFilter(): void {
+  if (filterInstalled) return;
+  filterInstalled = true;
+  const C = THREE.ShaderChunk as unknown as Record<string, string>;
+  let s = C.shadowmap_pars_fragment!;
+  const pcfStart = s.indexOf('float getShadow( sampler2DShadow shadowMap');
+  if (pcfStart < 0) return;
+  const pcfEnd = s.indexOf('#elif', pcfStart);
+  let pcf = s.slice(pcfStart, pcfEnd);
+  const sum = /shadow = \(\s*[\s\S]*?\) \* 0\.2;/;
+  if (!sum.test(pcf)) return;
+  pcf = pcf
+    .replace('float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;', 'float phi = 0.61;')
+    .replace(
+      sum,
+      `shadow = 0.0;
+				for ( int i = 0; i < ${SHADOW_TAPS}; i ++ ) {
+					shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, ${SHADOW_TAPS}, phi ) * radius, shadowCoord.z ) );
+				}
+				shadow *= ${(1 / SHADOW_TAPS).toFixed(6)};`,
+    )
+    .replace(
+      'return mix( 1.0, shadow, shadowIntensity );',
+      `vec2 brEdge = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
+			float brFade = smoothstep( 0.0, 0.07, min( brEdge.x, brEdge.y ) );
+			return mix( 1.0, shadow, shadowIntensity * brFade );`,
+    );
+  s = s.slice(0, pcfStart) + pcf + s.slice(pcfEnd);
+  C.shadowmap_pars_fragment = s;
+}

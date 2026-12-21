@@ -23,9 +23,16 @@ export const BALANCE = {
   reactionTime: 0.3,
 
   doubleChanceStart: 0.15,
-  doubleChanceMax: 0.6,
-  largeChanceStart: 0.12,
-  largeChanceMax: 0.4,
+  doubleChanceMax: 0.45,
+  largeChanceStart: 0.1,
+  largeChanceMax: 0.3,
+  /**
+   * Chance that a plain pothole row is left as good road, at the start and at the hardest point.
+   * Real roads break up in stretches, not every ten metres: with the lower double and large chances
+   * this takes out about a quarter to a third of the holes.
+   */
+  clearRowStart: 0.3,
+  clearRowMin: 0.1,
   /** Seconds of driving before the first row. */
   firstRowDelay: 1.6,
 

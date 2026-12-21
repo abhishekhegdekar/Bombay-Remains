@@ -1105,3 +1105,48 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
 @media (prefers-reduced-motion: reduce) { .menu-modes > * { animation: none !important; } }
 /* Short landscape phones: the menu scrolls rather than pushing Support off the bottom. */
 @media (max-height: 640px) { .menu { overflow-y: auto; } .menu-modes > .menu-item.is-support { padding: 4px 12px; } }
+
+/* ---- Touch screens: narrow phones and tablets (v4) ---- */
+/* Narrow phones held upright: the whole top row fits, with Pause always on screen. */
+@media (max-width: 430px) {
+  .hud { gap: 8px; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  .hud-dist { font-size: 25px; }
+  .hud-right { gap: 5px; flex-shrink: 0; }
+  .hud-fuel { padding: 5px 7px; gap: 0; }
+  .fuel-bar { width: 30px; }
+  .hud-coins { padding: 5px 8px; font-size: 13px; gap: 4px; }
+  .dents { gap: 3px; }
+  .dent { width: 10px; height: 16px; border-width: 1.5px; border-radius: 4px 4px 3px 3px; }
+  .icon-btn { width: 40px; height: 40px; }
+  #btnView { top: 46px; }
+  .hud-quest { max-width: 52vw; font-size: 11.5px; }
+}
+/* Tablets and big phones in landscape: thumbs rest further in, so the controls grow and lift. */
+@media (pointer: coarse) and (min-width: 700px) and (min-height: 600px) {
+  .pedal { width: 92px; height: 92px; border-radius: 26px; font-size: 12px; }
+  .pedals { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 28px); padding-left: max(28px, env(safe-area-inset-left, 0px)); padding-right: max(28px, env(safe-area-inset-right, 0px)); }
+  .ability-btn { width: 80px; height: 80px; right: max(34px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 136px); font-size: 11px; }
+  .ability-btn .ab-ring { -webkit-mask: radial-gradient(circle, transparent 33px, #000 34px); mask: radial-gradient(circle, transparent 33px, #000 34px); }
+  .attack-btn { width: 118px; height: 118px; right: max(30px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 30px); font-size: 14px; }
+  .dodge-btn { width: 82px; height: 82px; right: calc(max(30px, env(safe-area-inset-right, 0px)) + 132px); bottom: calc(env(safe-area-inset-bottom, 0px) + 28px); }
+  .icon-btn { width: 52px; height: 52px; }
+  #btnView { top: 60px; width: 46px; height: 46px; }
+  .hud-coins, .hud-fuel { font-size: 14px; padding: 8px 12px; }
+  .fuel-bar { width: 84px; height: 9px; }
+  .dent { width: 20px; height: 25px; }
+  .hud-quest { font-size: 14px; max-width: min(380px, 40vw); }
+  .hud-speed { bottom: calc(env(safe-area-inset-bottom, 0px) + 140px); left: max(30px, env(safe-area-inset-left, 0px)); }
+}
+/* Short landscape phones: keep the pedals out of the middle of the road. */
+@media (pointer: coarse) and (max-height: 430px) {
+  .pedal { width: 66px; height: 66px; border-radius: 20px; }
+  .ability-btn { bottom: calc(env(safe-area-inset-bottom, 0px) + 88px); width: 58px; height: 58px; }
+  .ability-btn .ab-ring { -webkit-mask: radial-gradient(circle, transparent 23px, #000 24px); mask: radial-gradient(circle, transparent 23px, #000 24px); }
+  .hud-speed { bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); }
+}
+@media (max-width: 375px) {
+  .hud-dist { font-size: 22px; }
+  .fuel-bar { width: 22px; }
+  .hud-coins { padding: 4px 6px; }
+  .dent { width: 8px; height: 14px; }
+}

@@ -5,6 +5,9 @@ export type Action = (typeof Action)[keyof typeof Action];
 const QUEUE_SIZE = 16;
 const SWIPE_PX = 24;
 const TAP_MS = 350;
+/** One drag can cross this many lanes, each step past the first needing this much more drag. */
+const MAX_SWIPE_STEPS = 2;
+const NEXT_STEP = 1.6;
 /** Tilt past this many degrees to change lane; come back under the lower one to steer again. */
 const TILT_ON = 15;
 const TILT_OFF = 6;
@@ -29,6 +32,8 @@ export class Input {
   private downT = 0;
   private pointerId = -1;
   private swiped = false;
+  /** Lanes crossed by the drag in progress. */
+  private steps = 0;
   private readonly offs: Array<() => void> = [];
   private gasKey = false;
   private brakeKey = false;
@@ -216,16 +221,23 @@ export class Input {
     this.downY = e.clientY;
     this.downT = performance.now();
     this.swiped = false;
+    this.steps = 0;
     e.preventDefault();
   }
 
   private onMove(e: PointerEvent): void {
-    if (e.pointerId !== this.pointerId || this.swiped) return;
+    if (e.pointerId !== this.pointerId || this.steps >= MAX_SWIPE_STEPS) return;
     const dx = e.clientX - this.downX;
     const dy = e.clientY - this.downY;
-    if (Math.abs(dx) > SWIPE_PX / this.sensitivity && Math.abs(dx) > Math.abs(dy)) {
+    // Keep dragging the same way to cross another lane; the next step needs a longer drag so a
+    // single flick never jumps two lanes by accident.
+    const need = (SWIPE_PX / this.sensitivity) * (this.steps === 0 ? 1 : NEXT_STEP);
+    if (Math.abs(dx) > need && Math.abs(dx) > Math.abs(dy)) {
       this.push(dx < 0 ? Action.Left : Action.Right);
       this.swiped = true;
+      this.steps++;
+      this.downX = e.clientX;
+      this.downY = e.clientY;
     }
   }
 
