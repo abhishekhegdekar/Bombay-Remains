@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BEND_PARS, bendUniform } from './bend';
 
 /**
  * Finishes for the player's ride: see-through window glass that catches the sky and the street
@@ -10,12 +11,13 @@ varying vec3 vWorld;
 varying vec3 vNormalW;
 varying vec3 vColour;
 #include <fog_pars_vertex>
+${BEND_PARS}
 void main() {
   vColour = color;
   vec4 w = modelMatrix * vec4(position, 1.0);
   vWorld = w.xyz;
   vNormalW = normalize(mat3(modelMatrix) * normal);
-  vec4 mvPosition = viewMatrix * w;
+  vec4 mvPosition = viewMatrix * vec4(brBend(w.xyz), 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }
@@ -72,6 +74,7 @@ export class GlassMaterial extends THREE.ShaderMaterial {
           uSkyLow: { value: new THREE.Color('#5a6a78') },
           uLamps: { value: 0 },
           uTime: { value: 0 },
+          brB: bendUniform,
         },
       ]),
     });

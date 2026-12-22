@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BEND_PARS, bendUniform } from './bend';
 import { wind, WIND_GLSL } from './wind';
 
 /**
@@ -50,6 +51,7 @@ export class LightMotes {
         uFar: { value: 80 },
         uWind: wind.uWind,
         uWindT: wind.uWindT,
+        brB: bendUniform,
       },
       vertexShader: /* glsl */ `
         attribute float seed;
@@ -57,6 +59,7 @@ export class LightMotes {
         varying float vAlpha;
         varying float vMix;
         ${WIND_GLSL}
+        ${BEND_PARS}
         void main() {
           vec3 p = position;
           p.x += sign(p.x) * uHalf;
@@ -72,7 +75,7 @@ export class LightMotes {
           p.x += uWind.x * g * (0.6 + 0.6 * sin(uWindT * 0.3 + seed * 9.0));
           // Wrap along the road so the field of motes always surrounds the camera.
           p.z = uCenterZ + mod(p.z - uCenterZ + ${SPAN_Z / 2}.0, ${SPAN_Z}.0) - ${SPAN_Z / 2}.0;
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          vec4 mv = viewMatrix * vec4(brBend((modelMatrix * vec4(p, 1.0)).xyz), 1.0);
           float twinkle = 0.55 + 0.45 * sin(uTime * (1.5 + seed * 2.5) + seed * 60.0);
           float edge = 1.0 - smoothstep(${SPAN_Z / 2 - 6}.0, ${SPAN_Z / 2}.0, abs(p.z - uCenterZ));
           float dist = 1.0 - smoothstep(uFar * 0.6, uFar, -mv.z);

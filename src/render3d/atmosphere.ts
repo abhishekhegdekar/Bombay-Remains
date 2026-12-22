@@ -176,6 +176,8 @@ void main() {
 const shown = new THREE.Color();
 
 /** A sky dome that follows the camera. Add `mesh` to the scene; call `update` each frame. */
+const sunNow = new THREE.Vector3();
+
 export class SkyDome {
   readonly mesh: THREE.Mesh;
   private readonly mat: THREE.ShaderMaterial;
@@ -253,12 +255,14 @@ export class SkyDome {
   }
 
   /** Follows the camera, and lights this frame's haze and light rays from the sky's own sun. */
-  update(camera: THREE.Camera, time: number): void {
+  update(camera: THREE.Camera, time: number, turn = 0): void {
     const u = this.mat.uniforms;
+    // On a winding road the ride turns, so the whole sky swings round it the other way.
+    this.mesh.rotation.y = turn;
     this.mesh.position.copy(camera.position);
     u.uTime!.value = time;
     const day = 1 - (u.uNight!.value as number);
-    setAir(u.uSunDir!.value as THREE.Vector3, u.uSun!.value as THREE.Color, (u.uGlow!.value as number) * day * this.haze, (u.uRays!.value as number) * day);
+    setAir(sunNow.copy(u.uSunDir!.value as THREE.Vector3).applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn), u.uSun!.value as THREE.Color, (u.uGlow!.value as number) * day * this.haze, (u.uRays!.value as number) * day);
   }
 
   /** The fog's colour as the screen shows it: fog is mixed in after tone mapping, so the sky must be too. */

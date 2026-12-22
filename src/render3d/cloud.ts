@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BEND_PARS, bendUniform } from './bend';
 
 /**
  * Many soft round particles in one draw call: dust, sparks, smoke and exhaust.
@@ -14,10 +15,11 @@ uniform float uScale;
 varying float vAlpha;
 varying vec3 vTint;
 #include <fog_pars_vertex>
+${BEND_PARS}
 void main() {
   vAlpha = alpha;
   vTint = tint;
-  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  vec4 mvPosition = viewMatrix * vec4(brBend((modelMatrix * vec4(position, 1.0)).xyz), 1.0);
   gl_PointSize = alpha > 0.0 ? size * uScale / max(0.1, -mvPosition.z) : 0.0;
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -64,7 +66,7 @@ export class ParticleCloud {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 400 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 400 }, brB: bendUniform }]),
       transparent: true,
       depthWrite: false,
       fog: true,

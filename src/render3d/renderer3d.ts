@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { present, shadowRes, shadowSoft, setRays } from './post';
-import { clearBend, setBend } from './bend';
+import { bendPoint, clearBend, CURVES, roadCurve, roadHeading, setBend, SIDE } from './bend';
+import { cutAlongRoad } from './tessellate';
 import { addLampFlicker, lampUniforms, LAMP_FAIL, wetness } from './lamps';
 import { wind, WIND_GLSL } from './wind';
 import { addGrime } from './grime';
@@ -47,7 +48,7 @@ import { ROAD_SIGN, type RoadSignId } from './signs';
 import type { Sight } from '../data/beats';
 import { buildShowroom, cutLineOfSight, TABLE_H } from './showroom';
 import type { SetPiece } from '../data/beats';
-import { ChaseCam, lowViewFog, viewAheadFor, type DriveView } from './views';
+import { ChaseCam, lowViewFog, viewAheadFor, seatKind, type DriveView } from './views';
 import { Cockpit } from './cockpit';
 import { SkyDome, skyFor } from './atmosphere';
 import { cloudShade, setClouds } from './air';
@@ -338,9 +339,12 @@ export class Renderer3D implements GameRenderer {
 
     const groundMat = new THREE.MeshLambertMaterial({ color: '#a99273' });
     addSurfaces(groundMat, Surf.Generic);
-    // Rows of vertices every 10 m along the road, so the ground follows the road where bend.ts
-    // curves and lifts the way ahead (two big triangles tilted with it and swallowed the road).
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 1, 60), groundMat);
+    // Rows of vertices every 12 m along the road, and columns where the land stops turning with it,
+    // so the ground follows the winding road (see bend.ts).
+    const groundGeo = new THREE.PlaneGeometry(600, 480, 4, 40);
+    const gp = groundGeo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < gp.count; i++) if (Math.abs(gp.getX(i)) === 150) gp.setX(i, Math.sign(gp.getX(i)) * SIDE);
+    this.ground = new THREE.Mesh(groundGeo, groundMat);
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.03;
     this.scene.add(this.ground);
@@ -934,9 +938,18 @@ export class Renderer3D implements GameRenderer {
       const k0 = Math.ceil(s.from / CHUNK_M);
       const cell = s.sign ? this.atlas.cells.road[ROAD_SIGN[s.sign]] : undefined;
       const geos: BlockGeometry[] = [];
-      for (let part = 0; part < n; part++) geos.push(buildBlock(style, 5000 + k0 * 13 + part * 7, this.world.roadWidth, cells, sightHook(s.kind, part, n, cell)));
+      for (let part = 0; part < n; part++) geos.push(this.windable(buildBlock(style, 5000 + k0 * 13 + part * 7, this.world.roadWidth, cells, sightHook(s.kind, part, n, cell))));
       this.sights.push({ k0, geos, kind: s.kind });
     }
+  }
+
+  /** Gives a block's long walls, kerbs and verges corners to follow the bends with. */
+  private windable(g: BlockGeometry): BlockGeometry {
+    const t = this.map.style.terrain;
+    if (!CURVES[t]) return g;
+    const step = t === 'ghat' ? 6 : 12;
+    for (const k of ['main', 'glow', 'pools', 'signs', 'water'] as const) g[k] = cutAlongRoad(g[k], step);
+    return g;
   }
 
   private sightBlock(k: number): BlockGeometry | undefined {
@@ -974,7 +987,7 @@ export class Renderer3D implements GameRenderer {
     // Tree crowns: the rounder puffs on Medium and High; Low keeps 20-face ones (still smooth-lit).
     GeoBuilder.leafFine = this.quality !== 'low';
     GeoBuilder.facade = this.quality !== 'low';
-    for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs]));
+    for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(this.windable(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs])));
     this.obstacleGeos = buildObstacleGeos(this.roadW);
     const aniso = this.gl.capabilities.getMaxAnisotropy();
     const wet = map.weather === 'rain' ? '#a3a9b8' : map.weather === 'wet' ? '#b2b7c4' : map.weather === 'drizzle' ? '#c4c6cc' : map.weather === 'snow' ? '#d6d9e0' : '#ffffff';
@@ -995,7 +1008,7 @@ export class Renderer3D implements GameRenderer {
       addSurfaces(this.roadMats[this.roadMats.length - 1]!, Surf.Asphalt, 0.85);
     }
     this.roadGeo.dispose();
-    const roadGeo = new THREE.PlaneGeometry(this.roadW, CHUNK_M);
+    const roadGeo = new THREE.PlaneGeometry(this.roadW, CHUNK_M, 1, CURVES[map.style.terrain] ? 6 : 1);
     roadGeo.rotateX(-Math.PI / 2);
     roadGeo.translate(0, 0, -CHUNK_M / 2);
     // Kept, so the next map's call frees this one.
@@ -1359,6 +1372,7 @@ export class Renderer3D implements GameRenderer {
     this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.sun, this.hemi);
     this.shake = Math.max(0, this.shake - frameDt * 30);
     const cam = world.prevDist + (world.dist - world.prevDist) * alpha;
+    this.applyBend(cam, mode);
     const lane = world.prevLanePos + (world.lanePos - world.prevLanePos) * alpha;
     const px = laneCenter(lane) - this.roadW / 2;
     const speedK = world.alive ? Math.max(0, Math.min(1, (world.speed - 11) / (B.maxSpeed - 11))) : 0;
@@ -1397,6 +1411,9 @@ export class Renderer3D implements GameRenderer {
     const live = mode === 'game' && world.alive;
     const bx = live ? body.x : px;
     const def = VEHICLES[this.vehicleId];
+    // On a bend a car leans out and a two-wheeler leans in, more the faster it goes.
+    const pull = live ? roadCurve() * world.speed * world.speed : 0;
+    const lean = Math.max(-0.3, Math.min(0.3, pull * (seatKind(this.vehicleId) === 'bike' ? -0.075 : 0.011)));
     // Pivot on the wheels that stay down: the back wheel in a wheelie, the outside wheels as the
     // body rolls (bikes lean over their single track instead).
     let lift = live ? Math.max(0, body.heave + body.rattle(this.time, world.speed, running)) : 0;
@@ -1417,10 +1434,10 @@ export class Renderer3D implements GameRenderer {
     this.auto.rotation.set(
       live ? body.pitch : 0,
       world.alive ? (live ? body.yaw - steer * 0.12 : -steer * 0.4) : crashK * 2.7 * this.crashDir,
-      live ? body.roll : 0,
+      live ? body.roll + lean : 0,
     );
     // Wheels roll with the road speed, steer into lane changes and stay on the road under the body.
-    this.wheelRig?.update(frameDt, mode === 'garage' ? 0 : world.speed, live ? this.auto.rotation.y : 0, {
+    this.wheelRig?.update(frameDt, mode === 'garage' ? 0 : world.speed, live ? this.auto.rotation.y - roadHeading() : 0, {
       lift: this.auto.position.y - plinthH,
       pitch: this.auto.rotation.x,
       roll: this.auto.rotation.z,
@@ -1511,9 +1528,8 @@ export class Renderer3D implements GameRenderer {
     const low = mode === 'game' && !this.photo && this.driveView !== 'top';
     const aheadWant = viewAheadFor(low ? this.driveView : 'top', this.quality === 'low');
     world.viewAhead += Math.max(-40 * frameDt, Math.min(30 * frameDt, aheadWant - world.viewAhead));
-    this.syncCockpit(low && this.driveView === 'cockpit', steer, speedK, frameDt);
+    this.syncCockpit(low && this.driveView === 'cockpit', steer + (live ? roadCurve() * 48 : 0), speedK, frameDt);
     this.placeCamera(cam, px, mode, frameDt);
-    this.applyBend(cam, mode, frameDt);
     // Indoors in the garage: no rain or snow.
     this.rain.visible = !this.inGarage && this.rainCount > 0;
     this.snow.visible = !this.inGarage && this.map.weather === 'snow';
@@ -1562,7 +1578,8 @@ export class Renderer3D implements GameRenderer {
       c.road.material = this.roadMats[roadVariant(k)]!;
       for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water, c.crowd]) m.position.z = -k * CHUNK_M;
     }
-    this.ground.position.z = -cam;
+    // In steps of its own rows, so its corners stay put on the winding road.
+    this.ground.position.z = -Math.floor(cam / 12) * 12;
   }
 
   private placePotholes(cam: number): void {
@@ -1832,27 +1849,14 @@ export class Renderer3D implements GameRenderer {
   }
 
   /** How strongly the road ahead winds now (eased, so bridges and mode changes never snap). */
-  private bendK = 0;
-
   /**
-   * Winds the road ahead on ghats (strongly) and on the highway and coast (gently); see bend.ts.
-   * Bridges straighten out, and city streets, the garage and photo mode never bend.
+   * Lays the drive along its winding road: tight on ghats, open on the highway and coast (see
+   * bend.ts). City streets run straight, and the garage and the menu's street stand still.
    */
-  private applyBend(cam: number, mode: ViewMode, dt: number): void {
-    const t = this.map.style.terrain;
-    const k = Math.floor(cam / CHUNK_M);
-    const bridge = this.sights.some((sg) => (sg.kind === 'vashi' || sg.kind === 'savitri' || sg.kind === 'kali') && k >= sg.k0 - 4 && k < sg.k0 + sg.geos.length + 1);
-    const want = mode !== 'game' || bridge ? 0 : t === 'ghat' ? 1 : t === 'highway' || t === 'coast' ? 0.45 : 0;
-    this.bendK += (want - this.bendK) * Math.min(1, dt * 0.8);
-    if (this.bendK < 1e-3) {
-      clearBend();
-      return;
-    }
-    // The low views see three times as far down the road: the same bend would sweep the far road
-    // off the side of the screen, so it is gentler there.
-    const b = this.bendK * (this.lowView() ? 0.38 : 1);
-    // Slow drifts of different lengths, so bends come in an irregular run of lefts and rights.
-    setBend(b * 0.009 * Math.sin(cam / 160 + 0.7), b * 0.00012 * Math.sin(cam / 93 + 2.1), -cam - 5, b * 0.0012 * Math.sin(cam / 210));
+  private applyBend(cam: number, mode: ViewMode): void {
+    const curve = CURVES[this.map.style.terrain];
+    if (mode === 'game' && curve) setBend(curve, cam);
+    else clearBend();
   }
 
   private placeCamera(cam: number, px: number, mode: ViewMode, dt = 1 / 60): void {
@@ -1973,7 +1977,7 @@ export class Renderer3D implements GameRenderer {
       const eye = a.localToWorld(this.eyeTmp.copy(this.cockpit.eye));
       // Look down the road a little below the horizon, where the potholes are, along most of the
       // nose's turn; take only a little of its pitch and roll (a head steadies itself).
-      this.fwdTmp.set(0, portrait ? -0.05 : -0.1, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y * 0.7);
+      this.fwdTmp.set(0, portrait ? -0.05 : -0.1, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y * 0.7 - roadCurve() * 9);
       this.fwdTmp.y -= a.rotation.x * 0.35;
       c.position.copy(eye);
       c.lookAt(eye.x + this.fwdTmp.x, eye.y + this.fwdTmp.y, eye.z + this.fwdTmp.z);
@@ -1983,8 +1987,10 @@ export class Renderer3D implements GameRenderer {
     } else {
       const height = this.vehicleId === 'rig' ? 2.1 : ['scooter', 'bike', 'sportsbike'].includes(this.vehicleId) ? 1.5 : 1.7;
       this.chase.update(dt, { x: a.position.x, y: 0, z: a.position.z, yaw: a.rotation.y, speedK: this.speedFx, length: def.length, height });
+      // Look where the road goes: into the bend, not straight off its edge.
+      const into = bendPoint(this.fwdTmp.set(0, 0, a.position.z - 24)).x * 0.7;
       c.position.copy(this.chase.pos);
-      c.lookAt(this.chase.look);
+      c.lookAt(this.chase.look.x + into, this.chase.look.y, this.chase.look.z);
       c.fov = (portrait ? 72 : 56) + this.speedFx * 8;
     }
     if (this.shake > 0) {
@@ -1995,7 +2001,7 @@ export class Renderer3D implements GameRenderer {
     c.updateProjectionMatrix();
     seeThrough.on.value = 0;
     this.skyDome.mesh.visible = true;
-    this.skyDome.update(c, this.time);
+    this.skyDome.update(c, this.time, roadHeading());
     const fog = this.scene.fog as THREE.Fog;
     const f = this.map.fog;
     const k = this.fogK;
@@ -2138,7 +2144,8 @@ export class Renderer3D implements GameRenderer {
         el.hidden = true;
         continue;
       }
-      this.tmp.set(this.popX[i]! - this.roadW / 2, 2.4, -Math.max(this.popY[i]!, cam - 2)).project(this.camera);
+      this.tmp.set(this.popX[i]! - this.roadW / 2, 2.4, -Math.max(this.popY[i]!, cam - 2));
+      bendPoint(this.tmp).project(this.camera);
       const x = Math.max(70, Math.min(this.w - 70, (this.tmp.x * 0.5 + 0.5) * this.w));
       const y = (-this.tmp.y * 0.5 + 0.5) * this.h - (1 - life) * 50;
       el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${life > 0.85 ? 1 + (life - 0.85) * 2 : 1})`;
