@@ -761,7 +761,11 @@ export class Renderer3D implements GameRenderer {
   private tanviFig: Figure | null = null;
 
   private seatFamily(g: THREE.Group): void {
+    // The light bodies: on the road the family is only ever seen through the car's windows.
+    const fine = GeoBuilder.leafFine;
+    GeoBuilder.leafFine = false;
     this.seats = seatFamily(g, this.propMat);
+    GeoBuilder.leafFine = fine;
     this.applySeats();
   }
 
@@ -2010,7 +2014,7 @@ export class Renderer3D implements GameRenderer {
    */
   private syncCockpit(on: boolean, steer: number, speedK: number, dt: number): void {
     if (on && !this.cockpit) {
-      this.cockpit = new Cockpit(this.vehicleId, this.vehiclePaint, { interior: this.cockpitMat, paint: this.paintMat, glow: this.glowMat });
+      this.cockpit = new Cockpit(this.vehicleId, this.vehiclePaint, { interior: this.cockpitMat, paint: this.paintMat, glow: this.glowMat, person: this.propMat });
       this.auto.add(this.cockpit.group);
       this.warmNext = true;
     }
