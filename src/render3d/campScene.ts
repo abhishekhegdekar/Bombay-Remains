@@ -519,7 +519,7 @@ export class CampScene {
     const bake = (away: boolean): void => {
       const crowd = new CrowdBuilder();
       const rng = new Rng(52);
-      const n = few ? 34 : 84;
+      const n = few ? 30 : 58;
       for (let i = 0; i < n; i++) {
         const side = i % 2 ? 1 : -1;
         const row = i % 4;
@@ -541,7 +541,7 @@ export class CampScene {
     // And out of the dark behind them, once the camera is high enough to see it.
     const crowd = new CrowdBuilder();
     const rng = new Rng(93);
-    for (let i = 0; i < (few ? 9 : 22); i++) {
+    for (let i = 0; i < (few ? 8 : 14); i++) {
       const x = (i % 2 ? 1 : -1) * (3.4 + rng.next() * 9) + LANE_X;
       const z = STOP_Z - 3 + rng.next() * 17;
       const fig = new Figure(zombieLook(kindOf(i), rng.int(0, 60)), this.mat, undefined, 'crowd');

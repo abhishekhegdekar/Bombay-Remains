@@ -116,10 +116,10 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
     { at: ARRIVAL_AT.wide + 1.0, piece: 'shriek', len: 0.9 },
   ],
   gates: [
-    { at: GATES_AT.power - 1.0, piece: 'generator', len: 2.6 },
+    { at: GATES_AT.power - 1.0, piece: 'generator', len: 0.95 },
     { at: GATES_AT.power, piece: 'floods', len: 0.6 },
     { at: GATES_AT.power + 0.7, piece: 'zombie-groan', len: 1.5 },
-    { at: GATES_AT.reel + 0.4, piece: 'shriek', len: 0.9 },
+    { at: GATES_AT.reel + 0.8, piece: 'shriek', len: 0.9 },
     { at: GATES_AT.open, piece: 'gate-roll', len: GATES_AT.opened - GATES_AT.open },
     { at: GATES_AT.shut, piece: 'gate-roll', len: GATES_AT.slam - GATES_AT.shut },
     { at: GATES_AT.slam, piece: 'gate-slam', len: 0.8 },

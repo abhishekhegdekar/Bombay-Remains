@@ -1604,6 +1604,7 @@ function boot(): void {
     if (n === phoneShown) return;
     phoneShown = n;
     phoneEl.hidden = n === 0;
+    el('cine').classList.toggle('has-phone', n > 0);
     if (!n) return;
     const [kind, text] = ALERTS[n - 1]!;
     el('cpKind').textContent = kind;

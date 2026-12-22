@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALERT_AT, CINE_CUES, ESCAPE_AT, cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from '../src/audio/cineScore';
+import { ALERT_AT, ARRIVAL_AT, CINE_CUES, ESCAPE_AT, GATES_AT, cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from '../src/audio/cineScore';
 import { driveRevs } from '../src/audio/mix';
 import { PROLOGUE_LEN, SHOT_AT } from '../src/render3d/prologue';
 
@@ -42,6 +42,21 @@ describe('cut scene sound', () => {
     expect(ESCAPE_AT.catch).toBeLessThan(ESCAPE_AT.turn);
     expect(ESCAPE_AT.slam).toBeLessThan(ESCAPE_AT.wheels);
     expect(ESCAPE_AT.burst).toBeLessThan(ESCAPE_AT.road);
+  });
+
+  it('hears the camp on the frames it shows: the lamps, the gate rolling, the slam', () => {
+    const at = (kind: 'arrival' | 'gates', piece: string, n = 0): number => CINE_CUES[kind].filter((c) => c.piece === piece)[n]!.at;
+    expect(at('gates', 'floods')).toBeCloseTo(GATES_AT.power);
+    expect(at('gates', 'gate-roll')).toBeCloseTo(GATES_AT.open);
+    expect(at('gates', 'gate-roll', 1)).toBeCloseTo(GATES_AT.shut);
+    expect(at('gates', 'gate-slam')).toBeCloseTo(GATES_AT.slam);
+    // The gate is open before the SUV goes, and shut behind it before they climb out.
+    expect(GATES_AT.parked).toBeGreaterThan(GATES_AT.opened);
+    expect(GATES_AT.slam).toBeLessThan(GATES_AT.out);
+    expect(ARRIVAL_AT.stop).toBeLessThan(ARRIVAL_AT.notice);
+    for (const [kind, len] of [['arrival', ARRIVAL_AT.end], ['gates', GATES_AT.end]] as const) {
+      for (const c of CINE_CUES[kind]) expect(c.at + c.len).toBeLessThanOrEqual(len);
+    }
   });
 
   it('puts the prologue effects inside the scene', () => {

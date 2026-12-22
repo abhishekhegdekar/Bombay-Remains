@@ -30,7 +30,8 @@ const { clipId } = await load('/src/audio/clipId.ts');
 
 const STEP = 1 / 60;
 /** Seconds for each cut scene (Cinematic.len). */
-const CINE = { prologue: (await load('/src/render3d/prologue.ts')).PROLOGUE_LEN, opening: 31, announce: 16, escape: (await load('/src/audio/cineScore.ts')).ESCAPE_AT.end, arrival: 17, gates: 24, epilogue: 31 };
+const score = await load('/src/audio/cineScore.ts');
+const CINE = { prologue: (await load('/src/render3d/prologue.ts')).PROLOGUE_LEN, opening: 31, announce: 16, escape: score.ESCAPE_AT.end, arrival: score.ARRIVAL_AT.end, gates: score.GATES_AT.end, epilogue: 31 };
 const CREDITS = 26.5;
 
 // ---- Words ----
