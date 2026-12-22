@@ -65,6 +65,7 @@ import { addSteelGlint, glintUniforms } from './finish';
 import { LightShafts, lampShaft, type ShaftSpec } from './shafts';
 import { Companion } from '../systems/companion';
 import { crossesBox, LeaveWalk, routeRound, type CarBox, type Point, type WayOut } from '../systems/leave';
+import { FootTasks3D } from './footTasks3d';
 import { boardPose, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
 import { Family, type FamilyCall, type Member } from '../systems/family';
@@ -651,6 +652,8 @@ export class Foot3D {
     this.flood = new THREE.SpotLight('#f4f8ff', 160, 40, 0.9, 0.5, 1.2);
     this.scene.add(this.genLamp, this.flood, this.flood.target);
 
+    this.tasks = new FootTasks3D(this.scene, world, this.mat, this.glowMat, this.hemi, this.moon);
+
     const layer = document.createElement('div');
     layer.className = 'popups';
     host.appendChild(layer);
@@ -664,6 +667,8 @@ export class Foot3D {
     }
   }
 
+  /** What the level's mission looks like. */
+  private readonly tasks: FootTasks3D;
   private readonly moon: THREE.DirectionalLight;
   private readonly genLamp: THREE.Mesh;
   private readonly flood: THREE.SpotLight;
@@ -885,6 +890,7 @@ export class Foot3D {
       this.scene.add(grp);
       this.crateMeshes.push({ g: grp, bar, lid });
     }
+    this.tasks.build();
   }
 
   private makeZombie(type: ZombieKind, variant: number): ZombieSlot {
@@ -1902,7 +1908,7 @@ export class Foot3D {
 
   draw(alpha: number, dt: number, weapon: 'bat' | 'machete' | 'axe'): void {
     const fw = this.world;
-    const key = `${fw.level.layout}:${fw.level.width}x${fw.level.depth}:${fw.shelves.length}:${fw.shelves[0]?.y ?? 0}:${fw.crates[0]?.x ?? 0}`;
+    const key = `${fw.level.layout}:${fw.level.width}x${fw.level.depth}:${fw.shelves.length}:${fw.shelves[0]?.y ?? 0}:${fw.crates[0]?.x ?? 0}:${fw.zombies.length}:${fw.tasks.serial}`;
     if (this.builtFor !== fw || key !== this.layoutKey) {
       this.layoutKey = key;
       this.build();
@@ -2055,6 +2061,7 @@ export class Foot3D {
         f.setGrip('L', 0.45 * rk);
       }
     }
+    this.tasks.hands(f, this.grip, dt);
     this.easeArms(dt, aiming);
     this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     const lv = fw.leave;
@@ -2103,6 +2110,8 @@ export class Foot3D {
       l.intensity = fire ? base * (0.85 + Math.sin(this.time * 7 + i) * 0.08 + Math.sin(this.time * 13 + i * 2) * 0.05)
         : i === 1 ? base * dyingTube(this.time) : base;
     }
+
+    for (const l of this.tubes) l.intensity *= this.tasks.lights;
 
     // Police lights sweep through the flat's windows.
     if (fw.level.layout === 'flat' && this.tubes.length > 4) {
@@ -2207,6 +2216,7 @@ export class Foot3D {
         look = Math.atan2(Math.sin(toRaj - face), Math.cos(toRaj - face));
       }
       zombiePose(zm.fig, z.type, ph, this.time, { lunge: z.lunge, stagger: z.stagger, windup: def.windup, move: zm.move, alert: zm.alert, look, turn: zm.turn });
+      if (z.asleep) this.tasks.sleep(zm.fig, z.variant);
       // Brutes stomp; the camera feels it when one is close.
       if (z.type === 'brute' && Math.abs(Math.sin(ph)) < 0.06 && Math.hypot(z.x - fw.x, z.y - fw.y) < 7) this.addShake(2.5);
       m.rotation.set(0, face, 0);
@@ -2214,6 +2224,7 @@ export class Foot3D {
       const wide = m.scale.x * (z.type === 'brute' ? 1.25 : 1);
       this.zBlobs.add(m.position.x, 0.03, m.position.z, 0.95 * wide, 0.8 * wide, blobStrength(shadowMap), face);
     });
+    this.tasks.draw(dt, this.zBlobs, shadowMap);
     this.zBlobs.end();
     this.updateBits(dt);
 

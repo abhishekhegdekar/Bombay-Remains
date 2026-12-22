@@ -961,13 +961,106 @@ export class Sfx {
     });
   }
 
-  /** A footstep on tile, concrete, gravel or water. */
-  step(surface: 'tile' | 'concrete' | 'gravel' | 'water'): void {
+  /**
+   * Work with the hands, one beat of it (see footTasks.ts: a beat every 0.8 s): a switch thrown, a
+   * wheel that squeals round, a crank, a ratchet, a radio searching, cloth, digging.
+   */
+  work(kind: string, k: number): void {
+    this.play((c, t, out) => {
+      const v = 0.92 + Math.random() * 0.16;
+      switch (kind) {
+        case 'fuse': case 'panel':
+          this.noiseBurst(c, t, out, 0.03, 3800 * v, 0.2);
+          this.tone(c, t, out, 'triangle', 1500 * v, 1200, 0.03, 0.08);
+          this.tone(c, t + 0.05, out, 'sine', 100, 100, 0.3, 0.05 + k * 0.08);
+          if (Math.random() < 0.4) this.noiseBurst(c, t + 0.22, out, 0.05, 6500, 0.16);
+          break;
+        case 'valve': case 'winch':
+          this.tone(c, t, out, 'sawtooth', 620 * v, 880 * v, 0.34, 0.025);
+          this.tone(c, t + 0.02, out, 'sine', 1240 * v, 1700 * v, 0.3, 0.02);
+          this.ring(c, t + 0.36, out, [410 * v, 1130 * v], 0.12, 0.05);
+          break;
+        case 'crank': case 'engine':
+          for (const at of [0, 0.2, 0.4]) {
+            this.noiseBurst(c, t + at, out, 0.09, 520 * v, 0.28);
+            this.tone(c, t + at, out, 'triangle', 120 * v + k * 60, 70, 0.12, 0.26);
+          }
+          break;
+        case 'pump':
+          this.tone(c, t, out, 'sawtooth', 380 * v, 520 * v, 0.16, 0.03);
+          this.noiseBurst(c, t + 0.2, out, 0.3, 900 + k * 700, 0.1 + k * 0.12);
+          break;
+        case 'radio':
+          this.noiseBurst(c, t, out, 0.5, 2400 * v, 0.07);
+          this.tone(c, t + 0.1, out, 'sine', 900 + Math.random() * 900, 500 + Math.random() * 900, 0.4, 0.025);
+          break;
+        case 'rope': case 'bed': case 'stove': case 'grave':
+          this.noiseBurst(c, t, out, 0.16, 1100 * v, 0.16);
+          this.noiseBurst(c, t + 0.3, out, 0.12, 1700 * v, 0.1);
+          break;
+        case 'wire':
+          this.ring(c, t, out, [1750 * v, 2900 * v], 0.09, 0.07);
+          this.noiseBurst(c, t, out, 0.03, 5200, 0.18);
+          break;
+        default:
+          this.ring(c, t, out, [330 * v, 760 * v, 1480 * v], 0.16, 0.06);
+          this.noiseBurst(c, t, out, 0.05, 1900 * v, 0.2);
+      }
+    });
+  }
+
+  /** A temple bell struck, or a hand bell: a bright strike and a long hum. `near` 0..1. */
+  bell(near = 1): void {
+    this.play((c, t, out) => {
+      this.ring(c, t, out, [312, 624, 937, 1402, 1890], 2.6, 0.075 * near);
+      this.ring(c, t, out, [1250, 2510, 3340], 0.7, 0.04 * near);
+      this.noiseBurst(c, t, out, 0.02, 4200, 0.16 * near);
+    });
+  }
+
+  /** The lights going: a clunk, and everything that hummed winds down. */
+  lightsOut(): void {
+    this.play((c, t, out) => {
+      this.noiseBurst(c, t, out, 0.08, 500, 0.6);
+      this.tone(c, t, out, 'sine', 120, 28, 1.4, 0.3);
+      this.tone(c, t + 0.03, out, 'sawtooth', 100, 22, 1.1, 0.05);
+      for (let i = 0; i < 4; i++) this.noiseBurst(c, t + 0.1 + i * 0.13, out, 0.02, 6000, 0.08);
+    });
+  }
+
+  /** And coming back: relays, then tubes catching one after another. */
+  lightsOn(): void {
+    this.play((c, t, out) => {
+      this.noiseBurst(c, t, out, 0.05, 900, 0.5);
+      this.tone(c, t + 0.05, out, 'sine', 50, 100, 0.7, 0.16);
+      for (const at of [0.15, 0.24, 0.42, 0.5, 0.78]) {
+        this.noiseBurst(c, t + at, out, 0.025, 7000, 0.12);
+        this.tone(c, t + at, out, 'triangle', 2400, 2300, 0.03, 0.05);
+      }
+    });
+  }
+
+  /** A load picked up (a grunt of cloth and metal), or set down (the thud of its weight). */
+  load(down: boolean): void {
+    this.play((c, t, out) => {
+      if (down) {
+        this.noiseBurst(c, t, out, 0.14, 420, 0.5);
+        this.tone(c, t, out, 'sine', 110, 48, 0.16, 0.5);
+        this.ring(c, t + 0.03, out, [270, 610], 0.12, 0.03);
+      } else {
+        this.noiseBurst(c, t, out, 0.18, 1300, 0.18);
+        this.noiseBurst(c, t + 0.12, out, 0.1, 700, 0.18);
+      }
+    });
+  }
+
+  /** A footstep on tile, concrete, gravel or water. `soft`: put down with care. */
+  step(surface: 'tile' | 'concrete' | 'gravel' | 'water', soft = false): void {
     this.play((c, t, out) => {
       // No two steps alike: each varies a little in brightness and weight, and lands heel then toe,
       // so a walk doesn't tick like a clock.
-      const v = 0.85 + Math.random() * 0.3;
-      const w = 0.8 + Math.random() * 0.4;
+      const v = (0.85 + Math.random() * 0.3) * (soft ? 0.75 : 1);
+      const w = (0.8 + Math.random() * 0.4) * (soft ? 0.35 : 1);
       const toe = 0.035 + Math.random() * 0.025;
       if (surface === 'tile') {
         this.noiseBurst(c, t, out, 0.05, 3200 * v, 0.12 * w);

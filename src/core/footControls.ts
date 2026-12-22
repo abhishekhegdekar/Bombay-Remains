@@ -1,7 +1,7 @@
 /**
  * On-foot controls. Touch: a floating joystick on the left half of the screen and an attack
  * button and a dodge button on the right. Keyboard: WASD or arrow keys to walk, Space, J or K to
- * swing, Shift or L to dodge.
+ * swing, Shift or L to dodge, X held to walk softly (on a stick: push it half way).
  */
 /** How far of its way the stick is pushed before Raj moves. */
 const REST = 0.12;
@@ -47,7 +47,7 @@ export class FootControls {
         this.dodgeQueued = true;
         e.preventDefault();
       }
-      if (/^(Key[WASD]|Arrow)/.test(e.code)) this.keys.add(e.code);
+      if (/^(Key[WASDX]|Arrow)/.test(e.code)) this.keys.add(e.code);
       if ((e.code === 'KeyF' || e.code === 'KeyI') && !e.repeat) this.fireQueued = true;
       if (e.code === 'KeyR' && !e.repeat) this.reloadQueued = true;
     });
@@ -133,12 +133,17 @@ export class FootControls {
     this.release();
   }
 
+  /** X held on the keyboard: half his pace, which sleepers don't hear. */
+  private get soft(): number {
+    return this.keys.has('KeyX') ? 0.5 : 1;
+  }
+
   /** Stick across (-1..1, right is +). */
   get moveX(): number {
     let x = this.sx + this.padX;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) x -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) x += 1;
-    return Math.max(-1, Math.min(1, x));
+    return Math.max(-1, Math.min(1, x)) * this.soft;
   }
 
   /** Stick forward (-1..1, up the screen is +). */
@@ -146,7 +151,7 @@ export class FootControls {
     let y = -this.sy + this.padY;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) y += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) y -= 1;
-    return Math.max(-1, Math.min(1, y));
+    return Math.max(-1, Math.min(1, y)) * this.soft;
   }
 
   /** True once per tap, and repeatedly while the button is held. */

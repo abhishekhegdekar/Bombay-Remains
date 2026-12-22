@@ -39,6 +39,7 @@ const DONATE_URL: string = LINKS.donate;
 import { StoryStage } from './render3d/stage';
 import type { Region } from './render3d/checkpoints';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
+import { SOFT } from './systems/footTasks';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY, driveRevs } from './audio/mix';
 import { cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from './audio/cineScore';
 import { flagsAllow, forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
@@ -765,7 +766,12 @@ function boot(): void {
       foot.ammo = foot.hasPistol ? save.campaign.ammo ?? 0 : 0;
       zVoiceT.length = zLunging.length = 0;
       shownAmmo = '';
-      foot.reset(newSeed(), footLevel);
+      // Down part of the way through a mission, he goes in again where he had got to.
+      foot.reset(newSeed(), footLevel, foot.level === footLevel && !foot.alive ? foot.tasks.i : 0);
+      hideComms();
+      shownCount = '';
+      darkWas = foot.tasks.dark;
+      sayStep();
       foot.assist = inCampaign && save.settings.assist;
       foot.weapon = save.weapons.includes('axe') ? 'axe' : save.weapons.includes('machete') ? 'machete' : 'bat';
       footIn.reset();
@@ -802,6 +808,7 @@ function boot(): void {
   const questText = (): string | null => {
     if (mode === 'foot') {
       const n = node();
+      if (foot.tasks.step) return foot.tasks.step.goal;
       if (quest) return quest.goal;
       return n && n.kind === 'foot' ? n.goal : 'Find the supplies, then get back to the SUV.';
     }
@@ -815,11 +822,11 @@ function boot(): void {
   };
   /** On foot, the line turns green once everything is found. */
   const updateQuest = (): void => {
-    if (mode !== 'foot' || questDone || (!foot.level.goal && !foot.level.killGoal) || !foot.exitOpen) return;
+    if (mode !== 'foot' || questDone || (!foot.level.goal && !foot.level.killGoal && !foot.tasks.on) || !foot.exitOpen) return;
     questDone = true;
-    setQuest(quest ? quest.doneFlash : { flat: 'Got everything. Out by the front door!', stairwell: 'Down to the lobby!', gates: 'All three. Run to the generator!' }[foot.level.layout as string] ?? 'Got everything. Get back to the SUV!', true);
+    setQuest(foot.level.out ?? (quest ? quest.doneFlash : { flat: 'Got everything. Out by the front door!', stairwell: 'Down to the lobby!', gates: 'All three. Run to the generator!' }[foot.level.layout as string] ?? 'Got everything. Get back to the SUV!'), true);
     // A fence held: say so where the fight is, not only in the corner.
-    if (quest && !foot.level.goal) flash(quest.doneFlash, 2200);
+    if (quest && !foot.level.goal && !foot.tasks.on) flash(quest.doneFlash, 2200);
   };
 
   const pause = (): void => {
@@ -882,6 +889,7 @@ function boot(): void {
   };
   const gameOver = (): void => {
     state = 'over';
+    if (mode === 'foot') hideComms();
     for (const x of document.querySelectorAll<HTMLElement>('.stats-extra')) x.hidden = true;
     el('btnCredits').hidden = true;
     const d = world.dist;
@@ -1020,7 +1028,9 @@ function boot(): void {
     ['overFinalLabel', 'overL1', 'overL2', 'overL3'].forEach((id, i) => (el(id).textContent = labels[i]!));
     ui.btnAgain.textContent = mode === 'foot' ? 'Go in again' : 'Drive again';
     if (mode === 'foot') {
-      ui.overDist.textContent = foot.level.goal ? `${Math.min(foot.found, foot.level.goal)} of ${foot.level.goal} supplies` : 'On the stairs';
+      const q = foot.tasks;
+      if (q.on) el('overFinalLabel').textContent = 'You did';
+      ui.overDist.textContent = q.on ? `${q.i} of ${q.steps.length} jobs` : foot.level.goal ? `${Math.min(foot.found, foot.level.goal)} of ${foot.level.goal} supplies` : 'On the stairs';
       ui.overScore.textContent = String(foot.kills);
       ui.overNear.textContent = `${Math.round(foot.hp)}%`;
       ui.overCombo.textContent = String(foot.scrap);
@@ -1145,12 +1155,7 @@ function boot(): void {
       const start = beatQueue.length ? beatQueue[beatQueue.length - 1]!.at + 0.1 : 0;
       b.lines.forEach((line, i) => beatQueue.push({ line, at: start + i * 0.0001 }));
     }
-    commsT -= dt;
-    if (commsT <= 0) {
-      const next = beatQueue.shift();
-      if (next) sayLine(next.line);
-      else commsEl.hidden = true;
-    }
+    runStrip(dt);
   };
   /** The city card: name, mood and a driving tip, over the first seconds of a Free Run. */
   let cityCardTimer = 0;
@@ -1167,6 +1172,82 @@ function boot(): void {
     window.clearTimeout(cityCardTimer);
     cityCardTimer = window.setTimeout(() => (card.hidden = true), 3400);
   };
+  // ---- Missions on foot (systems/footTasks.ts): what is said, shown, heard and felt at each step ----
+  let shownCount = '';
+  let darkWas = false;
+  let tollT = 0;
+  /** What the step in hand opens with: its lines on the strip, its goal and its counter. */
+  const sayStep = (): void => {
+    const s = foot.tasks.step;
+    if (!s) return;
+    for (const line of s.say ?? []) beatQueue.push({ line, at: 0 });
+    if (commsEl.hidden) commsT = 0.6;
+    ui.hudLabel.textContent = t(s.label);
+  };
+  /** Steps through the lines waiting for the strip. */
+  const runStrip = (dt: number): void => {
+    commsT -= dt;
+    if (commsT > 0) return;
+    const next = beatQueue.shift();
+    if (next) sayLine(next.line);
+    else commsEl.hidden = true;
+  };
+  const updateTasks = (dt: number): void => {
+    const q = foot.tasks;
+    if (!q.on) return;
+    const e = q.events;
+    if (state === 'play') runStrip(dt);
+    if (e.tick && q.step) {
+      const kind = q.step.kind === 'work' ? q.step.prop : q.step.kind === 'hold' ? q.step.prop ?? '' : '';
+      if (kind === 'bell') sfx.bell();
+      else if (kind) sfx.work(kind, Math.max(...q.k));
+      if (kind) haptics.play(kind === 'bell' ? 'bell' : 'work');
+    }
+    if (e.take || e.drop || e.put) {
+      sfx.load(!e.take);
+      haptics.play(e.take ? 'lift' : 'setDown');
+    }
+    if (e.part || e.put) sfx.ding(2);
+    if (e.join || e.afraid) {
+      const p = q.person;
+      if (p) {
+        sfx.voice('survivor', e.afraid ? 'tense' : 'warm');
+        foot3d?.popText(e.afraid ? t('Raj! Behind you!') : t('I am coming with you'), p.brain.x, p.brain.y, e.afraid ? '#ffb0b0' : '#ffd27a');
+      }
+    }
+    if (e.woke) {
+      const g = groanAt(e.x - foot.x, e.y - foot.y, 14);
+      if (g) sfx.zombie('groan', g.pan, g.near);
+      foot3d?.popText('!', e.x, e.y, '#ff5a3a');
+      haptics.play('shriek');
+    }
+    // The bell goes on tolling while it pulls them.
+    if (q.lure.t > 0) {
+      tollT -= dt;
+      if (tollT <= 0) {
+        tollT = 1.7;
+        sfx.bell(Math.max(0.25, 1 - Math.hypot(q.lure.x - foot.x, q.lure.y - foot.y) / 30));
+      }
+    } else tollT = 0;
+    if (q.dark !== darkWas) {
+      darkWas = q.dark;
+      if (q.dark) sfx.lightsOut();
+      else sfx.lightsOn();
+      haptics.play(q.dark ? 'thunder' : 'ready');
+    }
+    if (!e.step) return;
+    sfx.ding(3);
+    haptics.play('prize');
+    if (e.over) {
+      updateQuest();
+      flash(foot.level.out ?? 'Done. Get out of here!', 2200);
+      return;
+    }
+    sayStep();
+    setQuest(q.step!.goal);
+    flash(q.step!.goal, 2600);
+  };
+
   const flash = (text: string, ms = 2200): void => {
     ui.banner.textContent = text;
     ui.banner.hidden = false;
@@ -3578,6 +3659,7 @@ function boot(): void {
       footMove.y = play ? footIn.moveY : 0;
     }
     foot.update(dt, footMove.x, footMove.y, play && footIn.takeAttack(), play && footIn.takeDodge(), play && footIn.takeFire(), play && footIn.takeReload());
+    updateTasks(dt);
     const ev = foot.events;
     if (ev.shot) {
       sfx.pistol();
@@ -3605,10 +3687,12 @@ function boot(): void {
       foot3d?.popText('!', ev.shriekX, ev.shriekY, '#ff5a3a');
     }
     if (play && foot.moving) {
-      stepT -= dt;
+      // (Softly, or with his arms full, the steps come further apart.)
+      const pace = Math.min(1, Math.hypot(footMove.x, footMove.y)) * foot.tasks.pace;
+      stepT -= dt * (0.45 + 0.55 * pace);
       if (stepT <= 0) {
         stepT = STEP_EVERY;
-        sfx.step(surfaceFor(footLevel.layout));
+        sfx.step(surfaceFor(footLevel.layout), pace < SOFT && foot.tasks.held < 0);
       }
     } else stepT = 0;
     // Every zombie in earshot has its own voice, on its own clock, from where it stands: a rasping
@@ -3685,7 +3769,7 @@ function boot(): void {
         store.save(save);
         flash(`${t('Found a clue:')} ${foot.level.clue.name}`, 2600);
       }
-      if (ev.loot !== 'scrap' && ev.loot !== 'med' && ev.loot !== 'clue' && ev.loot !== 'pistol' && ev.loot !== 'ammo' && foot.exitOpen) {
+      if (ev.loot !== 'scrap' && ev.loot !== 'med' && ev.loot !== 'clue' && ev.loot !== 'pistol' && ev.loot !== 'ammo' && foot.exitOpen && !foot.tasks.on) {
         flash(quest ? quest.doneFlash : { apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby', camp: 'Got it! Back to the gate', temple: 'That is everything. Back to the SUV', falls: 'That is everything. Back to the SUV', shore: 'That is everything. Back to the SUV' }[foot.level.layout], 1900);
       }
     }
@@ -4356,7 +4440,21 @@ function boot(): void {
       const stairs = foot.level.layout === 'stairwell';
       const floor = stairs ? Math.max(0, 3 - Math.floor((foot.y / foot.level.depth) * 3.4)) : 0;
       const sup = foot.found * 1000 + foot.kills + floor * 100000;
-      if (sup !== shownMeters) {
+      if (foot.tasks.on) {
+        // A mission's own counter: how many, how far along, how long still, or how strong the one with a name.
+        const boss = foot.tasks.boss;
+        const count = foot.tasks.over ? t('Get out') : `${boss ? `${boss.name}|` : ''}${foot.tasks.count()}`;
+        if (count !== shownCount) {
+          shownCount = count;
+          const [who, left] = boss ? count.split('|') : [undefined, count];
+          ui.dist.textContent = left!;
+          if (foot.tasks.step) ui.hudLabel.textContent = who ?? t(foot.tasks.step.label);
+        }
+        if (sup !== shownMeters) {
+          shownMeters = sup;
+          ui.score.textContent = `Zombies ${foot.kills}`;
+        }
+      } else if (sup !== shownMeters) {
         shownMeters = sup;
         const kg = foot.level.killGoal ?? 0;
         ui.dist.textContent = stairs

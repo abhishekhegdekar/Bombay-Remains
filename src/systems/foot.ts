@@ -1,4 +1,5 @@
 import { Rng } from '../core/rng';
+import { FootTasks, type Step } from './footTasks';
 import { LeaveWalk, routeRound, type CarBox, type Point, type WayOut } from './leave';
 
 /**
@@ -113,6 +114,13 @@ export interface Zombie {
   alert?: number;
   /** Wandering, this stretch is spent standing still (swaying) rather than shuffling on. */
   idle?: boolean;
+  /** Standing asleep, head down: wakes to a noise, a blow or footsteps (see footTasks.ts). */
+  asleep?: boolean;
+  /** Called in by a mission: it finds its way round the walls to Raj. */
+  called?: boolean;
+  /** One with a name, and the health it started with. */
+  name?: string;
+  hp0?: number;
 }
 
 /**
@@ -152,7 +160,7 @@ export interface Thing {
   y: number;
   hw: number;
   hh: number;
-  kind: 'crate' | 'trolley' | 'pot' | 'drum';
+  kind: 'crate' | 'trolley' | 'pot' | 'drum' | 'task';
   /** Which way it is turned (trolleys). */
   turn: number;
 }
@@ -248,6 +256,12 @@ export interface FootLevel {
   clue?: { name: string; flag: string; at?: [number, number] };
   /** The level where Raj finds the pistol (if he hasn't got it yet), and what it's called. */
   pistol?: { name: string; at?: [number, number] };
+  /** What there is to do here, step by step (see footTasks.ts). The way out opens after the last. */
+  tasks?: readonly Step[];
+  /** Said once they are all done: where to go now. */
+  out?: string;
+  /** The dead standing asleep when Raj comes in. */
+  sleepers?: ReadonlyArray<{ type: ZombieType; at?: readonly [number, number] }>;
 }
 
 /** The pistol: a magazine of 8, a short reload, and an aim that finds the nearest zombie ahead. */
@@ -352,6 +366,8 @@ export class FootWorld {
   private readonly rng = new Rng(1);
   private waveT = 0;
   private ambushed = false;
+  /** The mission of this level, if it has one. */
+  readonly tasks = new FootTasks(this);
 
   constructor(seed = 1, level: FootLevel = MALL_TEST) {
     this.reset(seed, level);
@@ -359,6 +375,7 @@ export class FootWorld {
 
   /** Where the HUD compass points: the nearest supply still needed, or the way out once the goal is met. */
   target(): { x: number; y: number } | null {
+    if (this.tasks.on && !this.exitOpen) return this.tasks.target();
     if (this.exitOpen) return this.way && !this.way.door ? { x: this.way.out.x, y: this.way.out.y } : { x: this.level.width / 2, y: this.level.exitBack ? this.level.depth : 0 };
     // Supplies first; once they are all found, the nearest of them still on its feet.
     if (this.found >= this.level.goal && this.level.killGoal) {
@@ -388,10 +405,19 @@ export class FootWorld {
   }
 
   get exitOpen(): boolean {
+    if (this.tasks.on) return this.tasks.over;
     return this.found >= this.level.goal && this.kills >= (this.level.killGoal ?? 0);
   }
 
-  reset(seed: number, level: FootLevel = this.level): void {
+  get width(): number {
+    return this.level.width;
+  }
+  get depth(): number {
+    return this.level.depth;
+  }
+
+  /** `from`: the step of the mission to start at, after Raj went down part of the way through. */
+  reset(seed: number, level: FootLevel = this.level, from = 0): void {
     this.level = level;
     this.rng.reset(seed);
     this.t = 0;
@@ -415,6 +441,23 @@ export class FootWorld {
     this.ambushed = false;
     this.buildLayout();
     this.clearEvents();
+    this.tasks.reset(level.tasks ?? [], from);
+    this.prevX = this.x;
+    this.prevY = this.y;
+  }
+
+  /** A roll of the level's own dice, for the mission. */
+  roll(): number {
+    return this.rng.range(0, 1);
+  }
+
+  /** Puts one of the waiting dead on its feet at (x, y). */
+  wakeSlot(z: Zombie, type: ZombieType, x: number, y: number, hp: number = ZOMBIES[type].hp): void {
+    Object.assign(z, {
+      active: true, type, x, y, hp, hp0: hp, facing: Math.atan2(this.y - y, this.x - x),
+      lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderT: 0.5, kx: 0, ky: 0, alert: 0, asleep: false, called: false, name: undefined,
+    });
+    z.wanderA = z.facing;
   }
 
   clearEvents(): void {
@@ -423,6 +466,7 @@ export class FootWorld {
     e.hits = e.kills = e.lootAmount = 0;
     e.loot = null;
     e.done = null;
+    this.tasks?.clearEvents();
   }
 
   /** Supermarket floor: checkout counters near the door, then rows of shelves with cross aisles. */
@@ -785,6 +829,21 @@ export class FootWorld {
         lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderA: 0, wanderT: 1, variant: v++,
       });
     }
+    // Sleepers, and the slots a mission calls them in on.
+    const steps = this.level.tasks ?? [];
+    for (const q of this.level.sleepers ?? []) {
+      const p = q.at && !this.blocked(q.at[0], q.at[1], ZOMBIES[q.type].radius + 0.1) ? q.at : this.freeSpot(Math.min(9, D * 0.35), D - 1.5, ZOMBIES[q.type].radius);
+      this.zombies.push({
+        active: true, type: q.type, x: p[0], y: p[1], hp: ZOMBIES[q.type].hp, facing: r.range(-Math.PI, Math.PI), asleep: true,
+        lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderA: r.range(0, Math.PI * 2), wanderT: 1, variant: v++,
+      });
+    }
+    for (let i = 0; i < FootTasks.pool(steps); i++) {
+      this.zombies.push({
+        active: false, type: 'walker', x: 0, y: D, hp: 0, facing: -Math.PI / 2,
+        lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderA: 0, wanderT: 1, variant: v++,
+      });
+    }
     this.waveT = this.level.waves?.every ?? 0;
     this.placeLow();
   }
@@ -969,6 +1028,8 @@ export class FootWorld {
     if (this.dodgeT <= 0) this.sinceDodge += dt;
     if (this.staminaWait > 0) this.staminaWait -= dt;
     else this.stamina = Math.min(1, this.stamina + STAMINA.regen * dt);
+    // Whatever he was carrying is put down first.
+    if (attack || fire || dodge) this.tasks.letGo();
     if (dodge && this.dodgeCd <= 0 && this.stamina < STAMINA.dodge) {
       this.events.tired = true;
       dodge = false;
@@ -1003,7 +1064,7 @@ export class FootWorld {
       const uy = my / len;
       this.facing = Math.atan2(uy, ux);
       // Slower while swinging.
-      const sp = PLAYER_SPEED * k * (this.swingK > 0.5 ? 0.55 : 1);
+      const sp = PLAYER_SPEED * k * this.tasks.pace * (this.swingK > 0.5 ? 0.55 : 1);
       this.slide(this, ux * sp * dt, uy * sp * dt, PLAYER_R);
     }
 
@@ -1014,6 +1075,7 @@ export class FootWorld {
     this.spawnWave(dt);
     this.updateZombies(dt);
     this.updateCrates(dt);
+    this.tasks.update(dt, Math.min(1, len));
 
     // Leaving through the door once the supplies are found.
     // The ambush: the moment the last supply is found, they come through the door.
@@ -1105,8 +1167,6 @@ export class FootWorld {
     this.swingCd = w.cooldown * (tired ? STAMINA.tiredCooldown : 1);
     this.swingK = 1;
     this.events.swing = true;
-    // The fight is loud: anything close enough to hear it comes to look.
-    this.noise(this.x, this.y, HEAR_SWING);
     let landed = false;
     // Turn toward the nearest zombie in reach, so taps on a phone still connect.
     let best: Zombie | null = null;
@@ -1140,6 +1200,9 @@ export class FootWorld {
       let dmg = w.damage + (comboHit ? w.comboBonus : 0);
       if (counter) dmg *= 2;
       if (tired) dmg = Math.max(1, Math.floor(dmg / 2));
+      // It never saw him coming.
+      if (z.asleep) dmg *= 3;
+      this.tasks.rouse(z);
       if (counter) this.events.counter = true;
       if (comboHit) this.events.combo = true;
       z.hp -= dmg;
@@ -1161,6 +1224,8 @@ export class FootWorld {
         this.events.kills++;
       }
     }
+    // The fight is loud: anything close enough to hear it comes to look.
+    this.noise(this.x, this.y, HEAR_SWING);
   }
 
   /** Starts a reload if there's room in the gun and rounds to put in it. */
@@ -1213,6 +1278,7 @@ export class FootWorld {
       const d = Math.hypot(dx, dy) || 1;
       this.facing = Math.atan2(dy, dx);
       target.hp -= PISTOL.damage;
+      this.tasks.rouse(target);
       target.lunge = 0;
       target.stagger = 0.3;
       const push = ZOMBIES[target.type].knock * PISTOL.knock * KNOCK_DAMP;
@@ -1263,6 +1329,7 @@ export class FootWorld {
         z.ky = (z.ky ?? 0) * fade;
         if (Math.hypot(z.kx, z.ky) < 0.05) z.kx = z.ky = 0;
       }
+      if (z.asleep) continue;
       const dx = this.x - z.x;
       const dy = this.y - z.y;
       const d = Math.hypot(dx, dy);
@@ -1297,7 +1364,7 @@ export class FootWorld {
       let vx: number;
       let vy: number;
       let sp = (this.assist ? def.speed * 0.8 : def.speed) * zombiePace(z) * zombieSurge(z, this.zClock);
-      const sees = d < def.sight && this.clearLine(z.x, z.y, this.x, this.y);
+      const sees = d < def.sight * this.tasks.sight(z) && this.clearLine(z.x, z.y, this.x, this.y);
       if (sees) {
         z.lastX = this.x;
         z.lastY = this.y;
@@ -1321,7 +1388,13 @@ export class FootWorld {
           }
         }
       } else if (z.hunt > 0) z.hunt -= dt;
-      if (sees || z.hunt > 0) {
+      // Drawn by a bell, or called in and looking for him round the walls.
+      const lead = sees ? null : this.tasks.lead(z);
+      if (lead) {
+        vx = lead.x;
+        vy = lead.y;
+        if (vx || vy) z.facing = Math.atan2(vy, vx);
+      } else if (sees || z.hunt > 0) {
         // Head for Raj (or where he was), and close in from its own side of him so a crowd surrounds.
         let tx = z.lastX;
         let ty = z.lastY;
@@ -1390,7 +1463,13 @@ export class FootWorld {
   noise(x: number, y: number, range: number): void {
     for (const z of this.zombies) {
       if (!z.active || z.down > 0 || z.hp < 0) continue;
-      if (Math.hypot(z.x - x, z.y - y) > range) continue;
+      const d = Math.hypot(z.x - x, z.y - y);
+      if (d > range) continue;
+      if (z.asleep) {
+        // A sleeper takes more waking.
+        if (d < range * 0.7) this.tasks.rouse(z);
+        continue;
+      }
       z.lastX = x;
       z.lastY = y;
       z.hunt = Math.max(z.hunt, HUNT_TIME);
@@ -1417,6 +1496,7 @@ export class FootWorld {
   private hurt(damage: number): void {
     this.hp = this.assist ? Math.max(1, this.hp - damage) : this.hp - damage;
     this.hurtFrom = this.lastHitBy;
+    this.tasks.letGo();
     this.invuln = HURT_INVULN;
     this.events.hurt = true;
     if (this.hp <= 0) {
