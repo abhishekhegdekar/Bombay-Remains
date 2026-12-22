@@ -263,8 +263,30 @@ export class Sfx {
 
   /** A set piece's sound: rotor thumps, a rumble, thunder, temple bells, a ship's horn. */
   setPiece(kind: string): void {
+    // Sounds the game already has, called by name from a cut scene's score.
+    if (kind === 'crash') return this.crash();
+    if (kind === 'squeal') return this.squeal();
+    if (kind === 'shriek') return this.shriek(0.2);
+    if (kind.startsWith('zombie-')) return this.zombie(kind.slice(7) as 'idle', (Math.random() - 0.5) * 0.5, 0.9);
     this.play((c, t, out) => {
       switch (kind) {
+        case 'starter':
+          // A starter motor turning a cold engine: six slowing chugs that come to nothing.
+          for (let i = 0; i < 6; i++) this.chug(c, t + i * 0.15 + i * i * 0.006, out, 1 - i * 0.09);
+          break;
+        case 'ignite':
+          // The same again, faster, and this time it catches.
+          for (let i = 0; i < 5; i++) this.chug(c, t + i * 0.13, out, 0.95 + i * 0.04);
+          this.noiseBurst(c, t + 0.72, out, 0.5, 260, 0.8);
+          this.tone(c, t + 0.72, out, 'sawtooth', 48, 92, 0.45, 0.22);
+          break;
+        case 'slam':
+          // Two palms and a forehead on a car window.
+          this.tone(c, t, out, 'sine', 150, 52, 0.2, 0.9);
+          this.noiseBurst(c, t, out, 0.12, 900, 0.7);
+          this.ring(c, t + 0.005, out, [1870, 2630, 3410], 0.22, 0.05);
+          this.noiseBurst(c, t + 0.09, out, 0.08, 700, 0.4);
+          break;
         case 'helicopter':
           for (let i = 0; i < 40; i++) this.noiseBurst(c, t + i * 0.11, out, 0.06, 260, 0.35 * Math.sin((i / 40) * Math.PI));
           break;
@@ -313,14 +335,35 @@ export class Sfx {
           this.noiseBurst(c, t, out, 0.5, 140, 0.55);
           this.swell(c, t, out, 'sine', 110, 38, 2.2, 0.1, 400, 0.02);
           break;
-        case 'gates':
-          // Floodlights clunk on, then the gate grinds open, then shut.
-          for (const at of [1.5, 1.7, 1.9]) this.noiseBurst(c, t + at, out, 0.12, 900, 0.5);
-          for (const at of [6.5, 18.5]) {
-            this.tone(c, t + at, out, 'sawtooth', 70, 52, 2.6, 0.12);
-            this.noiseBurst(c, t + at, out, 2.6, 420, 0.25);
+        case 'generator':
+          // A cold diesel generator: two coughs, then it catches and settles into its drone.
+          for (const at of [0, 0.42]) {
+            this.noiseBurst(c, t + at, out, 0.16, 300, 0.6);
+            this.tone(c, t + at, out, 'sawtooth', 46, 34, 0.2, 0.14);
           }
-          this.noiseBurst(c, t + 20.5, out, 0.3, 200, 0.7);
+          this.noiseBurst(c, t + 0.85, out, 0.4, 340, 0.7);
+          this.swell(c, t + 0.85, out, 'sawtooth', 44, 58, 2.6, 0.12, 420, 0.25);
+          break;
+        case 'floods':
+          // Two banks of floodlights: the clunk of each relay and the buzz of the lamps striking.
+          for (const at of [0, 0.2, 0.24, 0.44]) this.noiseBurst(c, t + at, out, 0.1, 900, 0.5);
+          this.swell(c, t + 0.05, out, 'sawtooth', 100, 100, 1.3, 0.035, 1600, 0.05);
+          break;
+        case 'gate-roll':
+          // A steel gate dragged along its rail.
+          this.tone(c, t, out, 'sawtooth', 70, 54, 1.9, 0.12);
+          this.noiseBurst(c, t, out, 2.0, 420, 0.28);
+          for (let i = 0; i < 7; i++) this.noiseBurst(c, t + 0.1 + i * 0.27, out, 0.05, 1500, 0.12);
+          break;
+        case 'gate-slam':
+          this.tone(c, t, out, 'sine', 96, 36, 0.5, 0.9);
+          this.noiseBurst(c, t, out, 0.3, 500, 0.8);
+          this.ring(c, t + 0.005, out, [233, 391, 672, 1120], 0.9, 0.08);
+          break;
+        case 'brake':
+          // Tyres and old brakes on grit, drawing up slowly.
+          this.noiseBurst(c, t, out, 0.7, 1500, 0.14);
+          this.tone(c, t + 0.1, out, 'triangle', 1180, 940, 0.55, 0.03);
           break;
         case 'flare':
           this.noiseBurst(c, t, out, 0.5, 3000, 0.3);
@@ -330,6 +373,12 @@ export class Sfx {
           break;
       }
     });
+  }
+
+  /** One turn of a starter motor: a whirr that sags under the load of each cylinder. */
+  private chug(c: Ctx, t: number, out: AudioNode, k: number): void {
+    this.tone(c, t, out, 'sawtooth', 122 * k, 84 * k, 0.12, 0.1);
+    this.noiseBurst(c, t, out, 0.1, 620 * k, 0.28);
   }
 
   /** Radio click before a line from Major Kavita. */

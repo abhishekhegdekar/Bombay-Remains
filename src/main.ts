@@ -1457,7 +1457,8 @@ function boot(): void {
       if (!pickCamp) return;
       save.campaign.camp = pickCamp;
       sfx.ding(3);
-      advance();
+      if (n.cine) playCine(n.cine, advance);
+      else advance();
       return;
     }
     if (!n) return;
@@ -1603,6 +1604,7 @@ function boot(): void {
     if (n === phoneShown) return;
     phoneShown = n;
     phoneEl.hidden = n === 0;
+    el('cine').classList.toggle('has-phone', n > 0);
     if (!n) return;
     const [kind, text] = ALERTS[n - 1]!;
     el('cpKind').textContent = kind;
@@ -4008,7 +4010,7 @@ function boot(): void {
       cineHeard = cine.time;
       sfx.setScore(cineMusic(ck, cine.time));
       const car = cine.car;
-      if (car) sfx.setEngine(true, cineRevs(car.speed), car.id, Math.min(1, Math.abs(car.speed) / 25), ck === 'escape' || ck === 'opening');
+      if (car) sfx.setEngine(true, car.rev ?? cineRevs(car.speed), car.id, Math.min(1, Math.abs(car.speed) / 25), ck === 'escape' || ck === 'opening');
       if (import.meta.env.DEV) (window as unknown as { __cineT: number }).__cineT = cine.time;
       if (playing) cineCaptions();
       else endCine();

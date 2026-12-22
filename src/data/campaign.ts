@@ -96,7 +96,7 @@ export interface SceneNode extends NodeBase {
   kind: 'scene';
   scene: Scene;
   /** A 3D cut scene that plays before the comic scene. */
-  cine?: 'opening' | 'announce' | 'escape' | 'arrival';
+  cine?: 'opening' | 'announce' | 'arrival';
 }
 /** The gate opens after the generator runs: the gates cut scene and the first half of the ending. */
 export interface GateNode extends NodeBase {
@@ -119,6 +119,8 @@ export interface GarageNode extends NodeBase {
 }
 export interface ChooseNode extends NodeBase {
   kind: 'choose';
+  /** A 3D cut scene that plays once the road is chosen. */
+  cine?: 'escape';
 }
 export interface EndNode extends NodeBase {
   kind: 'end';
@@ -245,7 +247,7 @@ const PROLOGUE: CampaignNode[] = [
     goal: 'Colonel Rathod’s keys are in the society office, Tanvi’s toolbox in her bay. Then get to his SUV in the government parking.',
   },
   {
-    kind: 'scene', place: 'Sion, Mumbai', at: MUMBAI, cine: 'escape',
+    kind: 'scene', place: 'Sion, Mumbai', at: MUMBAI,
     scene: {
       bg: 'garage',
       lines: [
@@ -259,7 +261,8 @@ const PROLOGUE: CampaignNode[] = [
       ],
     },
   },
-  { kind: 'choose', place: 'Sion, Mumbai', at: MUMBAI },
+  // The escape plays once the road is picked: they have the keys, the toolbox and somewhere to go.
+  { kind: 'choose', place: 'Sion, Mumbai', at: MUMBAI, cine: 'escape' },
 ];
 
 /** v1.4 put three nodes into the prologue (the flat, the announcement, the stairwell); older saves move along. */
