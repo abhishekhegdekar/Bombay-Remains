@@ -748,9 +748,9 @@ export const ANIMATED_KINDS: ReadonlySet<ObstacleKind> = new Set([ObstacleKind.Z
 /** Obstacles that drive along the road: drawn with the traffic material, which turns their wheels. */
 export const TRAFFIC_KINDS: ReadonlySet<ObstacleKind> = new Set(ALL_KINDS.filter((k) => OBSTACLES[k].motion !== 0));
 
-export function buildObstacleGeos(roadW: number): THREE.BufferGeometry[][] {
+export function buildObstacleGeos(roadW: number, kinds: readonly ObstacleKind[] = ALL_KINDS): THREE.BufferGeometry[][] {
   const out: THREE.BufferGeometry[][] = [];
-  for (const kind of ALL_KINDS) {
+  for (const kind of kinds) {
     const list: THREE.BufferGeometry[] = [];
     for (let v = 0; v < OBSTACLES[kind].variants; v++) {
       const b = new GeoBuilder();

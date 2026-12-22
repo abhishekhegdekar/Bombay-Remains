@@ -45,6 +45,10 @@ import type { GameRenderer } from './render/types';
 import { exportSave, importSave, SaveStore } from './storage/save';
 import { t } from './i18n';
 import { PerfWatch } from './systems/perf';
+import { shadersPending } from './render3d/warm';
+import { Veil } from './ui/veil';
+import { bodiesFor, qualityFor, readDevice } from './systems/device';
+import { keepBodies } from './render3d/bodyCache';
 import { DynamicResolution, FpsMeter } from './systems/frameRate';
 import { Gearbox } from './systems/vehicleBody';
 import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
@@ -201,6 +205,17 @@ function boot(): void {
   const world = new World(vehicle, newSeed(), map.laneCount, map.mix);
   // Free Run is the first mode: give the world this city's grip and road event from the start.
   world.configure(vehicle, map.laneCount, map.mix, freeRules(map));
+  // The first time on this device: pick the graphics level it can hold.
+  const pickLevel = (): void => {
+    const facts = readDevice();
+    save.settings.graphics = qualityFor(facts);
+    save.settings.gfxFor = facts.gpu.slice(0, 160) || 'unknown';
+    save.settings.ultra = false;
+    save.settings.autoLow = save.settings.graphics === 'low';
+    store.save(save);
+  };
+  if (save.settings.gfxAuto && !save.settings.gfxFor) pickLevel();
+  keepBodies(bodiesFor((navigator as Navigator & { deviceMemory?: number }).deviceMemory, matchMedia('(pointer: coarse)').matches));
   let renderer: GameRenderer;
   try {
     renderer = new Renderer3D(canvas, world, save.settings.graphics, map);
@@ -250,7 +265,10 @@ function boot(): void {
   const curtain = document.createElement('div');
   curtain.className = 'curtain';
   el('game').after(curtain);
+  /** The dark card over the work of building a new place. */
+  const veil = new Veil(app);
   const dip = (): void => {
+    if (veil.on) return;
     curtain.classList.remove('is-on');
     void curtain.offsetWidth;
     curtain.classList.add('is-on');
@@ -453,9 +471,12 @@ function boot(): void {
     const ultraNow = canUltra && save.settings.ultra && save.settings.graphics === 'high';
     ui.btnGfxUltra.hidden = !canUltra;
     ui.btnGfxUltra.setAttribute('aria-pressed', String(ultraNow));
-    ui.btnGfxHigh.setAttribute('aria-pressed', String(save.settings.graphics === 'high' && !ultraNow));
-    ui.btnGfxMed.setAttribute('aria-pressed', String(save.settings.graphics === 'medium'));
-    ui.btnGfxLow.setAttribute('aria-pressed', String(save.settings.graphics === 'low'));
+    const auto = save.settings.gfxAuto;
+    el('btnGfxAuto').setAttribute('aria-pressed', String(auto));
+    ui.btnGfxHigh.setAttribute('aria-pressed', String(!auto && save.settings.graphics === 'high' && !ultraNow));
+    ui.btnGfxMed.setAttribute('aria-pressed', String(!auto && save.settings.graphics === 'medium'));
+    ui.btnGfxLow.setAttribute('aria-pressed', String(!auto && save.settings.graphics === 'low'));
+    el('gfxNote').textContent = auto ? `${{ high: 'High', medium: 'Medium', low: 'Low' }[save.settings.graphics]} suits this device` : '';
     const st = save.settings;
     el('btnFps60').setAttribute('aria-pressed', String(st.fps === 60));
     el('btnFps30').setAttribute('aria-pressed', String(st.fps === 30));
@@ -620,6 +641,11 @@ function boot(): void {
 
   const start = (): void => {
     sfx.unlock();
+    // A road not built yet, or a level (a retry makes it again): behind the dark card.
+    if (!veil.on && (mode === 'foot' || renderer.roadDue)) veil.cover('', begin);
+    else begin();
+  };
+  const begin = (): void => {
     window.clearTimeout(overTimer);
     window.clearTimeout(bannerTimer);
     ui.banner.hidden = true;
@@ -1211,6 +1237,11 @@ function boot(): void {
     return undefined;
   };
   const playScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
+    veil.cover(place, () => setScene(scene, chapter, place, done), () => {
+      if (sceneDone === done && sceneLines.length) showLine(sceneLines[0]!);
+    });
+  };
+  const setScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
     const flags = save.campaign.flags;
     const c = camp();
     staged = !!stage;
@@ -1247,8 +1278,11 @@ function boot(): void {
     sceneI = 0;
     sceneDone = done;
     state = 'menu';
+    // The first line is said once the place is on screen (see playScene).
+    sc.line.textContent = '';
+    typing = null;
+    sceneLock = Infinity;
     show(sc.root);
-    showLine(sceneLines[0]!);
   };
   const endScene = (): void => {
     if (!sceneDone) return;
@@ -1490,7 +1524,8 @@ function boot(): void {
     const list = driveSights.map((r) => ({ kind: r.kind, sign: r.sign, from: r.at * full - offset + 60 })).filter((x) => x.from > 140);
     renderer.setSights?.(list);
   };
-  const startDrive = (picked: DriveNode): void => {
+  const startDrive = (picked: DriveNode): void => veil.cover(picked.place, () => setDrive(picked));
+  const setDrive = (picked: DriveNode): void => {
     // After the short-cut fork, the next drive is busier and shorter, or quieter and longer.
     const n = forkDrive(picked, save.campaign.road);
     driveNight = n.time === 'night';
@@ -1547,7 +1582,11 @@ function boot(): void {
     runFoot(n.level.layout === 'gates' ? gatesLevel(save.campaign.helpers) : scaleLevel(n.level, chapterAt(camp(), save.campaign.node)[0]), n.goal, n.label);
   };
   /** Raj on foot in `level`, with `goal` as the objective. */
-  const runFoot = (level: FootLevel, goal: string, label?: string): void => {
+  const runFoot = (level: FootLevel, goal: string, label?: string): void => veil.cover(goal, () => setFoot(level, label), () => {
+    flash(goal, 3200);
+    tip('foot');
+  });
+  const setFoot = (level: FootLevel, label?: string): void => {
     if (!foot3d) return;
     inCampaign = true;
     footLevel = level;
@@ -1558,8 +1597,6 @@ function boot(): void {
     foot3d.setWear(Math.min(1, Math.max(0, (chapterAt(camp(), save.campaign.node)[0] - 1) / 5)));
     ui.hudLabel.textContent = label ?? { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor', camp: 'Found', temple: 'Found', falls: 'Found', shore: 'Found' }[footLevel.layout];
     start();
-    flash(goal, 3200);
-    tip('foot');
   };
 
   // 3D cut scenes. Without WebGL they are skipped and the comic scene plays as before.
@@ -1573,6 +1610,10 @@ function boot(): void {
       done();
       return;
     }
+    veil.cover('', () => setCine(kind, done));
+  };
+  const setCine = (kind: CineKind, done: () => void): void => {
+    if (!cine) return;
     const c = camp();
     cine.resize(app.clientWidth, app.clientHeight);
     dip();
@@ -1762,6 +1803,9 @@ function boot(): void {
 
   /** Plays whatever the campaign is at now. */
   function runNode(): void {
+    veil.cover(node()?.place ?? '', setNode);
+  }
+  function setNode(): void {
     const n = node();
     inCampaign = false;
     quest = null;
@@ -1828,6 +1872,9 @@ function boot(): void {
   }
   /** The camp notice board: side quests, Camp Trust, and the way on to the final night. */
   function openBoard(): void {
+    veil.cover('', setBoard);
+  }
+  function setBoard(): void {
     const c = camp();
     if (!c) return;
     const cp = save.campaign;
@@ -2539,10 +2586,11 @@ function boot(): void {
           renderMaps();
           return;
         }
-        setMode('free');
-        useMap(m);
-        start();
-        showCityCard(m);
+        veil.cover(m.name, () => {
+          setMode('free');
+          useMap(m);
+          start();
+        }, () => showCityCard(m));
       });
       ui.mapList.appendChild(card);
     }
@@ -2665,8 +2713,18 @@ function boot(): void {
     input.addEventListener('input', onVol);
     input.addEventListener('change', () => store.save(save));
   }
-  ui.btnGfxUltra.addEventListener('click', () => setGfx('high', true));
-  ui.btnGfxHigh.addEventListener('click', () => setGfx('high'));
+  /** A level the player picks stays put; Auto measures the device again. */
+  const chooseGfx = (q: GraphicsQuality, ultra = false): void => {
+    save.settings.gfxAuto = false;
+    setGfx(q, ultra);
+  };
+  el('btnGfxAuto').addEventListener('click', () => {
+    save.settings.gfxAuto = true;
+    pickLevel();
+    setGfx(save.settings.graphics);
+  });
+  ui.btnGfxUltra.addEventListener('click', () => chooseGfx('high', true));
+  ui.btnGfxHigh.addEventListener('click', () => chooseGfx('high'));
   const setFps = (cap: 60 | 30): void => {
     save.settings.fps = cap;
     store.save(save);
@@ -2846,8 +2904,8 @@ function boot(): void {
       window.setTimeout(() => window.location.reload(), 700);
     });
   });
-  ui.btnGfxMed.addEventListener('click', () => setGfx('medium'));
-  ui.btnGfxLow.addEventListener('click', () => setGfx('low'));
+  ui.btnGfxMed.addEventListener('click', () => chooseGfx('medium'));
+  ui.btnGfxLow.addEventListener('click', () => chooseGfx('low'));
   // Tanvi's workshop: SUV upgrades, paint and the machete.
   const shop = el('workshop');
   const shopList = el('shopList');
@@ -3080,6 +3138,9 @@ function boot(): void {
   };
   const openGarage = (): void => {
     sfx.unlock();
+    veil.cover('', setGarage);
+  };
+  const setGarage = (): void => {
     setMode('free');
     browse = VEHICLE_ORDER.indexOf(vehicle.id);
     garageOpen = true;
@@ -3695,6 +3756,11 @@ function boot(): void {
     if (tgt) compassEl.style.setProperty('--a', `${foot3d ? foot3d.compassDeg(tgt.x - foot.x, tgt.y - foot.y) : 90 - (Math.atan2(tgt.y - foot.y, tgt.x - foot.x) * 180) / Math.PI}deg`);
   };
   const update = (dt: number): void => {
+    // Taps made while a place loads are not meant for what comes up.
+    if (veil.on) {
+      input.drain(() => undefined);
+      return;
+    }
     // Leaving a run mid-tutorial (to the menu, a map or the story) ends it.
     if (tut.step > 0 && (state === 'menu' || mode !== 'free')) endTutorial();
     readPad();
@@ -3963,6 +4029,11 @@ function boot(): void {
   const drawMenuBg = (frameDt: number): void => {
     if (!menuBg) return;
     if (!menuBg.active) {
+      // Back from a drive or a scene: the lookout is built again behind the card.
+      if (!veil.on && booted) {
+        veil.cover('', () => undefined);
+        return;
+      }
       menuBg.start('menu', { crew: 0, campName: '', everyone: false, paint: paintColour(save.paint) });
       menuBgW = 0;
     }
@@ -3973,7 +4044,35 @@ function boot(): void {
     }
     menuBg.draw(Math.min(frameDt, 0.05));
   };
+  // The browser can take the graphics chip away (a phone short of memory, a driver restart). three.js
+  // sets itself up again when it comes back; until then the game waits instead of running blind.
+  let lostPicture = false;
+  if (renderer instanceof Renderer3D) {
+    const view = renderer.webgl.domElement;
+    view.addEventListener('webglcontextlost', () => {
+      lostPicture = true;
+      if (state === 'play' || state === 'countdown') pause();
+      flash(t('Getting the picture back…'), 8000);
+    });
+    view.addEventListener('webglcontextrestored', () => {
+      lostPicture = false;
+      ui.banner.hidden = true;
+      renderer.warm?.();
+    });
+  }
+  /** The loading card at the very start has gone. */
+  let booted = false;
   const render = (alpha: number, frameDt: number): void => {
+    // Behind the dark card: nothing to draw until the new place is made, and no time passes in it
+    // until its shaders are ready and it has been on screen.
+    if (veil.waiting || lostPicture) {
+      music.update();
+      return;
+    }
+    renderNow(alpha, shadersPending() ? 0 : frameDt);
+    if (veil.on) veil.frame(!shadersPending());
+  };
+  const renderNow = (alpha: number, frameDt: number): void => {
     const running = state === 'play' && world.alive;
     const bolt = renderer.lightning ?? 0;
     lightningEl.style.opacity = bolt > 0.01 ? (bolt * 0.55).toFixed(2) : '0';
@@ -4241,12 +4340,18 @@ function boot(): void {
     render(alpha, frameDt);
     updateAmbience();
   }, () => save.settings.fps);
-  // The loading card goes once the first frames are on screen.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
+  // The loading card goes once the first frames are on screen, shaders and all.
+  const lift = (): void => {
+    if (shadersPending()) {
+      requestAnimationFrame(lift);
+      return;
+    }
+    booted = true;
     const card = el('loading');
     card.classList.add('is-done');
     window.setTimeout(() => (card.hidden = true), 400);
-  }));
+  };
+  requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(lift)));
   if (store.restored) flash('Your save was damaged. Restored the backup.', 3200);
 }
 

@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { clearAir, skyAlpha } from './air';
 import { GodRays } from './godrays';
+import { shadersPending } from './warm';
 
 /** The sun's light shafts, added to the finished scene before the passes that follow it. */
 class RayPass extends Pass {
@@ -124,8 +125,15 @@ export function ultraOn(): boolean {
   return ultra;
 }
 
-/** Draws a scene: through the Ultra chain when it is on, else straight to the screen. */
+/**
+ * Draws a scene: through the Ultra chain when it is on, else straight to the screen. While a new
+ * place's shaders are still linking it draws nothing (see warm.ts); the last picture stays up.
+ */
 export function present(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
+  if (shadersPending()) {
+    clearAir();
+    return;
+  }
   let strength = 0;
   if (raysOn) {
     rays ??= new GodRays();

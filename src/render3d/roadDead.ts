@@ -58,7 +58,7 @@ export class RoadDead {
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 
-  constructor(count: number, private readonly roadW: number) {
+  constructor(readonly count: number, readonly roadW: number) {
     // One of each of the looks the road's zombies come in, then again from the start.
     for (let i = 0; i < count; i++) {
       const look = i % (OBSTACLES[ObstacleKind.Zombie].variants + 1);
