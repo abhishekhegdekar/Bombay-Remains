@@ -117,6 +117,8 @@ export interface LoftShape {
   /** How far the bonnet and boot drop toward the nose and tail. */
   hoodDrop: number;
   bootDrop: number;
+  /** How far the sides lean in by the roof, as a share of the width (0.12 unless given). */
+  lean?: number;
 }
 
 /** Height of the top of the lower body at x: flat along the doors, falling over bonnet and boot. */
@@ -167,6 +169,7 @@ const ROOF_H = 0.9;
  */
 export function cabinSurface(s: LoftShape): Surface {
   const bw = s.halfW - 0.03;
+  const inward = s.lean ?? 0.12;
   return (theta, v, out) => {
     let hf: number;
     let wf: number;
@@ -183,7 +186,7 @@ export function cabinSurface(s: LoftShape): Surface {
     const cx = (x0 + x1) / 2;
     const a = (x1 - x0) / 2;
     const [px, pz] = squircle(theta, CABIN_N);
-    const lean = 1 - 0.12 * hf;
+    const lean = 1 - inward * hf;
     const x = cx + px * a * wf;
     const z = pz * bw * lean * wf;
     const y = s.belt + 0.01 + hf * (s.roof - s.belt - 0.01);
@@ -228,4 +231,62 @@ export function boxSurface(halfL: number, halfW: number, halfH: number, n: numbe
 /** Superellipse exponent for a corner of radius r on a side of half size h. */
 export function exponentFor(r: number, h: number): number {
   return Math.min(16, Math.max(2.6, (2.2 * h) / Math.max(0.01, r)));
+}
+
+/** One slice of a hull: where along z, half width, bottom and top height. */
+export type Station = readonly [z: number, halfW: number, lo: number, hi: number];
+
+/**
+ * A closed shell drawn through slices along z (a fuel tank, a scooter's tail, a fairing): each slice
+ * is a superellipse of exponent `n` (2 round, higher squarer), and the shell runs through them in one
+ * smooth curve, closing to a point at both ends.
+ */
+export function hull(stations: readonly Station[], n = 2.6, sides = 14, per = 3): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const rows: Station[] = [];
+  const last = stations.length - 1;
+  const s = (i: number, k: number): number => stations[Math.max(0, Math.min(last, i))]![k]!;
+  for (let i = 0; i < last; i++) {
+    for (let q = 0; q < per; q++) {
+      const t = q / per;
+      rows.push([0, 1, 2, 3].map((k) => {
+        // Catmull-Rom through the slices.
+        const [a, b, c, d] = [s(i - 1, k), s(i, k), s(i + 1, k), s(i + 2, k)];
+        return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+      }) as unknown as Station);
+    }
+  }
+  rows.push(stations[last]!);
+  for (const [z, w, lo, hi] of rows) {
+    for (let k = 0; k < sides; k++) {
+      const [cx, cy] = squircle((k / sides) * Math.PI * 2, n);
+      pos.push(cx * w, (lo + hi) / 2 + (cy * (hi - lo)) / 2, z);
+    }
+  }
+  const idx: number[] = [];
+  for (let j = 0; j + 1 < rows.length; j++) {
+    for (let k = 0; k < sides; k++) {
+      const a = j * sides + k;
+      const b = j * sides + ((k + 1) % sides);
+      idx.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+  }
+  const cap = (j: number, front: boolean): void => {
+    const [z, , lo, hi] = rows[j]!;
+    const c = pos.length / 3;
+    pos.push(0, (lo + hi) / 2, z);
+    for (let k = 0; k < sides; k++) {
+      const a = j * sides + k;
+      const b = j * sides + ((k + 1) % sides);
+      if (front) idx.push(c, b, a);
+      else idx.push(c, a, b);
+    }
+  };
+  cap(0, true);
+  cap(rows.length - 1, false);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }

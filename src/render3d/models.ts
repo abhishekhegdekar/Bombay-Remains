@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mergeByMaterial } from './merge';
 import { GeoBuilder } from './geo';
+import { plate as numberPlate } from './cars';
+import { boxSurface, grid, hull } from './loft';
+import { BodySkin, capturingLamps, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { richWheel } from './wheels';
 import { OBSTACLES, ObstacleKind } from '../data/obstacles';
 
@@ -15,25 +19,6 @@ function part(geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number
   mesh.rotation.set(rx, ry, rz);
   mesh.castShadow = true;
   return mesh;
-}
-
-/** Side profile (z, y pairs) extruded across the width, centred on x = 0. */
-function sideExtrude(points: ReadonlyArray<readonly [number, number]>, width: number, bevel = 0.04): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  points.forEach(([z, y], i) => (i === 0 ? shape.moveTo(z, y) : shape.lineTo(z, y)));
-  shape.closePath();
-  const g = new THREE.ExtrudeGeometry(shape, {
-    depth: width - bevel * 2,
-    bevelEnabled: bevel > 0,
-    bevelSize: bevel,
-    bevelThickness: bevel,
-    bevelSegments: 2,
-    curveSegments: 6,
-  });
-  // Shape x is our z; extrusion runs along local z. Turn it so the extrusion runs across x.
-  g.rotateY(-Math.PI / 2);
-  g.translate(width / 2 - bevel, 0, 0);
-  return g;
 }
 
 /** Shares the vertices of a bevelled extrusion and smooths its normals, so paint shades like a pressed panel instead of facets. */
@@ -77,7 +62,6 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   const glass = new THREE.MeshLambertMaterial({ color: '#34506b', transparent: true, opacity: 0.72 });
   const seat = mat('#2a2a30');
   const canvas = mat('#26262b');
-  const plate = mat('#f4e9a6');
   const head = mat('#fff4c8', { emissive: '#ffe9a0', emissiveIntensity: 1 });
   const tail = mat('#e8412c', { emissive: '#b01d10', emissiveIntensity: 0.7 });
   tail.name = 'tail';
@@ -85,50 +69,32 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   /** Small painted and trim parts, in vertex colours so they all draw together. */
   const deco = new GeoBuilder();
 
-  // Rear tub: the wide passenger section with a rounded back.
-  const tub = sideExtrude(
-    [
-      [-0.25, 0.3],
-      [1.05, 0.3],
-      ...arc(1.05, 0.5, 0.17, 0.2, -Math.PI / 2, 0, 3),
-      [1.22, 0.86],
-      [-0.25, 0.86],
-    ],
-    1.36,
-    0.06,
-  );
-  const tubS = smoothPanel(tub);
-  g.add(part(tubS, green, 0, 0, 0));
+  // Rear tub: the wide passenger section, one rounded pressing (its frame: front at +x).
+  const turn = Math.PI / 2;
+  const TUB = { l: 0.76, w: 0.7, h: 0.29, y: 0.58, z: 0.48 };
+  g.add(part(grid(boxSurface(TUB.l, TUB.w, TUB.h, 7, 5), -Math.PI, Math.PI, 0, 1, 32, 10, { wrap: true }), green, 0, TUB.y, TUB.z, 0, turn));
+  const tubSkin = BodySkin.box(TUB.l, TUB.w, TUB.h, TUB.y, 7, 5);
+  const onTub = (geo: THREE.BufferGeometry, colour: string): void => deco.add(geo, colour, 0, 0, TUB.z, 0, turn, 0);
   // Belt line trim along the tub.
-  g.add(part(new THREE.BoxGeometry(1.4, 0.06, 1.42), yellowDark, 0, 0.84, 0.5));
+  g.add(part(grid(boxSurface(0.775, 0.715, 0.03, 7, 3), -Math.PI, Math.PI, 0, 1, 32, 4, { wrap: true }), yellowDark, 0, 0.85, TUB.z, 0, turn));
 
-  // Front cowl: narrower, with the sloping nose that holds the headlight.
-  const cowl = sideExtrude(
-    [
-      [-0.2, 0.32],
-      [-0.2, 1.02],
-      [-0.62, 1.04],
-      [-0.86, 1.02],
-      [-1.06, 0.96],
-      [-1.22, 0.88],
-      [-1.34, 0.77],
-      [-1.41, 0.64],
-      [-1.42, 0.52],
-      [-1.39, 0.41],
-      [-1.22, 0.3],
-    ],
-    0.9,
-    0.08,
-  );
-  g.add(part(smoothPanel(cowl), green, 0, 0, 0));
-  // Dark kick panel under the nose and a chrome guard bar.
-  g.add(part(new THREE.BoxGeometry(0.7, 0.16, 0.12), greenDark, 0, 0.4, -1.42));
-  g.add(part(new THREE.CylinderGeometry(0.025, 0.025, 0.86, 6), chrome, 0, 0.5, -1.5, 0, 0, Math.PI / 2));
-  // Round headlight with a chrome ring, and two amber indicators.
-  g.add(part(new THREE.CylinderGeometry(0.125, 0.14, 0.12, 18), chrome, 0, 0.72, -1.42, Math.PI / 2 - 0.3));
-  g.add(part(new THREE.SphereGeometry(0.105, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), head, 0, 0.73, -1.47, -Math.PI / 2 - 0.3));
-  g.add(part(new THREE.BoxGeometry(0.09, 0.06, 0.05), amber, -0.32, 0.86, -1.26));
-  g.add(part(new THREE.BoxGeometry(0.09, 0.06, 0.05), amber, 0.32, 0.86, -1.26));
+  // Front cowl: a rounded prow that narrows to the lamp, drawn through slices from nose to cab.
+  g.add(part(hull([[-1.46, 0.07, 0.46, 0.66], [-1.4, 0.2, 0.37, 0.79], [-1.24, 0.33, 0.31, 0.93], [-1.0, 0.42, 0.3, 1.01], [-0.7, 0.47, 0.3, 1.05], [-0.4, 0.5, 0.3, 1.04], [-0.2, 0.52, 0.31, 1.0]], 3.6, 22), green, 0, 0, 0));
+  // A chrome guard bar bent round the nose.
+  g.add(part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.42, 0.52, -1.2], [-0.3, 0.47, -1.46], [0, 0.45, -1.54], [0.3, 0.47, -1.46], [0.42, 0.52, -1.2]].map((q) => new THREE.Vector3(...(q as [number, number, number])))), 18, 0.021, 7), chrome, 0, 0, 0));
+  // Round headlight set into the prow behind a chrome bezel, and amber blinkers on the shoulders.
+  const spill = new GeoBuilder();
+  const lamp = (k: Lamp, geo: THREE.BufferGeometry, x: number, y: number, z: number, m: THREE.Material): void => {
+    if (capturingLamps()) lampInto(spill, k).add(geo, LAMP_COLOUR[k], x, y, z);
+    else g.add(part(geo, m, x, y, z));
+  };
+  g.add(part(new THREE.CylinderGeometry(0.125, 0.15, 0.16, 20), green, 0, 0.75, -1.38, -Math.PI / 2 + 0.12));
+  g.add(part(new THREE.TorusGeometry(0.118, 0.018, 8, 24), chrome, 0, 0.76, -1.46, -0.12));
+  lamp('head', new THREE.SphereGeometry(1, 18, 10).scale(0.112, 0.112, 0.035).rotateX(-0.12), 0, 0.76, -1.462, head);
+  for (const sx of [-1, 1]) {
+    deco.add(new THREE.SphereGeometry(1, 12, 8).scale(0.055, 0.042, 0.05), '#18181c', sx * 0.33, 0.86, -1.215);
+    lamp(sx < 0 ? 'left' : 'right', new THREE.SphereGeometry(1, 12, 8).scale(0.044, 0.032, 0.045), sx * 0.335, 0.862, -1.235, amber);
+  }
 
   // Canopy: a curved yellow hood on an arch, the shape everyone knows.
   const outer = arc(0, 1.3, 0.72, 0.56, 0.18, Math.PI - 0.18, 14);
@@ -198,47 +164,38 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   g.add(part(new THREE.BoxGeometry(0.42, 0.02, 0.02), black, 0.1, 1.1, -0.63, 0, 0, 0.5));
   for (const sx of [-0.62, 0.62]) {
     g.add(part(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 4), black, sx, 1.14, -0.66, 0, 0, sx > 0 ? -0.6 : 0.6));
-    g.add(part(new THREE.BoxGeometry(0.12, 0.08, 0.03), chrome, sx * 1.12, 1.24, -0.68));
+    g.add(part(new THREE.SphereGeometry(1, 12, 8).scale(0.07, 0.05, 0.022), chrome, sx * 1.13, 1.24, -0.68));
   }
 
   // The handlebar with rubber grips, and the driver's seat.
   g.add(part(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 6), black, 0, 1.02, -0.48, 0, 0, Math.PI / 2));
-  g.add(part(new THREE.BoxGeometry(0.34, 0.12, 0.34), seat, 0, 0.92, -0.12));
-  // Driver in a khaki uniform shirt, leaning to the bar: rounded, like the people on foot.
-  {
-    const was = GeoBuilder.soft;
-    GeoBuilder.soft = true;
-    const d = deco;
-    d.limb(0.17, 0.15, 0.46, 0, 1.2, -0.16, '#b9a26b', 0.72, 12, -0.18);
-    d.limb(0.055, 0.05, 0.16, 0, 1.44, -0.2, '#7e5034', 1, 8);
-    d.ellipsoid(0.105, 0.125, 0.115, 0, 1.56, -0.22, '#8a5a3c', 14);
-    d.ellipsoid(0.11, 0.07, 0.115, 0, 1.63, -0.2, '#141012', 12);
-    d.ellipsoid(0.04, 0.012, 0.012, 0, 1.52, -0.33, '#141012', 6);
-    for (const sx of [-1, 1]) {
-      d.limb(0.05, 0.042, 0.3, sx * 0.19, 1.24, -0.32, '#b9a26b', 1, 8, 1.1, 0, sx * 0.12);
-      d.limb(0.04, 0.034, 0.28, sx * 0.24, 1.08, -0.44, '#8a5a3c', 1, 8, 0.4, 0, sx * 0.1);
-      d.ellipsoid(0.04, 0.035, 0.045, sx * 0.25, 1.03, -0.5, '#8a5a3c', 8);
-      d.limb(0.07, 0.06, 0.36, sx * 0.1, 0.98, -0.3, '#3a3a40', 1, 8, Math.PI / 2 - 0.1);
-    }
-    GeoBuilder.soft = was;
-  }
-
+  g.add(part(new RoundedBoxGeometry(0.34, 0.12, 0.34, 2, 0.04), seat, 0, 0.92, -0.12));
   // A footboard along each side between the wheels, and mud flaps behind the rear wheels.
   for (const sx of [-0.7, 0.7]) {
     deco.box(0.08, 0.04, 0.9, sx, 0.31, 0.1, '#2a2a2e');
     deco.box(0.2, 0.18, 0.015, sx * 0.88, 0.2, 1.08, '#141416');
   }
-  // A number plate on the nose.
-  deco.box(0.32, 0.1, 0.015, 0, 0.5, -1.49, '#f4e9a6');
+  // A number plate under the lamp.
+  deco.rbox(0.34, 0.1, 0.014, 0, 0.56, -1.5, '#f4e9a6', 0.006, 1);
+  for (let i = 0; i < 7; i++) deco.box(0.022, i % 3 ? 0.052 : 0.036, 0.004, -0.115 + i * 0.038, 0.56, -1.509, '#22252b');
   // Passenger bench with a backrest.
-  g.add(part(new THREE.BoxGeometry(1.2, 0.14, 0.48), seat, 0, 0.94, 0.72));
-  g.add(part(new THREE.BoxGeometry(1.2, 0.42, 0.1), seat, 0, 1.18, 1.0, 0.12));
+  g.add(part(new RoundedBoxGeometry(1.2, 0.14, 0.48, 2, 0.05), seat, 0, 0.94, 0.72));
+  g.add(part(new RoundedBoxGeometry(1.2, 0.42, 0.1, 2, 0.045), seat, 0, 1.18, 1.0, 0.12));
 
-  // Rear: tail lights, plate, bumper bar.
-  for (const sx of [-0.52, 0.52]) g.add(part(new THREE.BoxGeometry(0.16, 0.11, 0.05), tail, sx, 0.66, 1.275));
-  g.add(part(new THREE.BoxGeometry(0.42, 0.16, 0.03), plate, 0, 0.5, 1.275));
-  g.add(part(new THREE.BoxGeometry(0.34, 0.03, 0.035), black, 0, 0.52, 1.292));
-  g.add(part(new THREE.CylinderGeometry(0.025, 0.025, 1.2, 6), steel, 0, 0.36, 1.33, 0, 0, Math.PI / 2));
+  // Rear: lamps let into the corners of the tub, a plate, a tube bumper.
+  for (const s2 of [-1, 1]) {
+    onTub(panel(tubSkin.rear, s2 * 0.55, 0.64, 0.24, 0.2, { lift: 0.006, round: 0.4 }), '#1c1012');
+    const put = (k: Lamp, geo: THREE.BufferGeometry, m: THREE.Material): void => {
+      geo.rotateY(turn);
+      lamp(k, geo, 0, 0, TUB.z, m);
+    };
+    put('tail', panel(tubSkin.rear, s2 * 0.55, 0.675, 0.19, 0.085, { lift: 0.016, dome: 0.006, round: 0.4 }), tail);
+    put(s2 < 0 ? 'left' : 'right', panel(tubSkin.rear, s2 * 0.55, 0.585, 0.19, 0.05, { lift: 0.016, dome: 0.004, round: 0.4 }), amber);
+    // A pressed line down each flank.
+    onTub(panel(tubSkin.side(s2), 0, 0.62, 1.1, 0.05, { lift: 0.008, dome: 0.004, round: 0.5, nu: 4 }), `#${darker(bodyHex, 0.8).getHexString()}`);
+  }
+  numberPlate(onTub, tubSkin.rear, 0.5, 0.006, '#f4e9a6', 0, 0.42);
+  g.add(part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.62, 0.36, 1.12], [-0.52, 0.35, 1.31], [0, 0.35, 1.34], [0.52, 0.35, 1.31], [0.62, 0.36, 1.12]].map((q) => new THREE.Vector3(...(q as [number, number, number])))), 16, 0.022, 7), steel, 0, 0, 0));
 
   // Wheels: one at the front under a mudguard, two at the back. When the player's auto is built
   // they go apart so they can roll and steer (see wheels.ts); otherwise into one mesh here.

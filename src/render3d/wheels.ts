@@ -146,7 +146,9 @@ export function richWheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r:
   const rim = look.rim ?? '#d3d8de';
   const spokes = look.spokes ?? 5;
   const lite = look.lite === true && look.fixed === true;
-  const seg = lite ? 12 : 16;
+  // The player's own wheels get grooves, nuts and a rounder tyre; traffic's are never seen that close.
+  const full = look.fixed || capturingWheels();
+  const seg = lite ? 12 : full ? 22 : GeoBuilder.leafFine ? 18 : 14;
   const rot = [0, 0, Math.PI / 2] as const;
   if (lite) {
     b.add(new THREE.CylinderGeometry(r * 0.97, r * 0.97, w * 0.86, seg), TYRE_C, x, y, z, ...rot);
@@ -158,6 +160,8 @@ export function richWheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r:
     const sh = Math.min(w * 0.2, r * 0.12);
     // Two points per shoulder: smooth normals round the chamfer off, at a third of the cost of a true arc.
     prof.push(new THREE.Vector2(r * 0.97 - sh, -w / 2), new THREE.Vector2(r * 0.97, -w / 2 + sh));
+    // Two grooves run round the tread.
+    if (full && w > 0.15) for (const g of [-0.13, 0.13]) prof.push(new THREE.Vector2(r * 0.97, w * (g - 0.035)), new THREE.Vector2(r * 0.93, w * g), new THREE.Vector2(r * 0.97, w * (g + 0.035)));
     prof.push(new THREE.Vector2(r * 0.97, w / 2 - sh), new THREE.Vector2(r * 0.97 - sh, w / 2));
     prof.push(new THREE.Vector2(r * 0.62, w / 2));
     b.add(new THREE.LatheGeometry(prof, seg), TYRE_C, x, y, z, ...rot);
@@ -177,38 +181,38 @@ export function richWheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r:
     }
     return;
   }
-  // Tread blocks round the tyre, staggered so the edge reads as rubber, not a smooth drum.
-  const n = r > 0.3 ? 16 : 12;
-  const chunky = look.tread === 'chunky';
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const off = (i % 2 ? 1 : -1) * w * 0.14;
-    const bw = w * (chunky ? 0.5 : 0.42);
-    const bh = r * (chunky ? 0.09 : 0.06);
-    b.box(bw, bh, r * 0.17, x + off, y + Math.cos(a) * (r * 0.97), z + Math.sin(a) * (r * 0.97), TYRE_C, -a, 0, 0);
+  // Off-road tyres carry staggered blocks, low and close together, so the edge reads as rubber.
+  const n = r > 0.3 ? 20 : 16;
+  if (look.tread === 'chunky' && (full || GeoBuilder.leafFine)) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      b.box(w * 0.5, r * 0.06, r * 0.17, x + (i % 2 ? 1 : -1) * w * 0.17, y + Math.cos(a) * (r * 0.97), z + Math.sin(a) * (r * 0.97), TYRE_C, -a, 0, 0);
+    }
   }
   const faces = side === 0 ? [-1, 1] : [side];
   for (const s of faces) {
     const f = x + s * (w / 2);
     // Sidewall ring, then the rim lip, the dark well and the spokes on top. Every layer sits clear
     // of the one below it (at least 6 mm at the face), so no two faces share a depth and flicker.
-    b.add(new THREE.CylinderGeometry(r * 0.86, r * 0.86, 0.008, 16, 1, false), WALL_C, f + s * 0.002, y, z, ...rot);
+    const plateAt = (rad: number, n: number, d: number, colour: string): void => b.add(new THREE.CircleGeometry(rad, n), colour, f + s * d, y, z, 0, (s * Math.PI) / 2, 0);
+    plateAt(r * 0.86, full ? 20 : 16, 0.006, WALL_C);
     if (spokes > 0) {
       // An alloy: a dark barrel behind, and one cast face in front with a window cut between
       // each pair of spokes, so the spokes read as solid metal against the dark.
       b.add(new THREE.CircleGeometry(r * 0.66, 16), WELL_C_DEEP, f + s * 0.012, y, z, 0, (s * Math.PI) / 2, 0);
       b.add(alloyFace(r, spokes), rim, f + s * 0.02, y, z, 0, (s * Math.PI) / 2, 0);
     } else {
-      b.add(new THREE.CylinderGeometry(r * 0.66, r * 0.66, 0.016, 16), rim, f + s * 0.01, y, z, ...rot);
-      b.add(new THREE.CylinderGeometry(r * 0.58, r * 0.58, 0.014, 16), WELL_C, f + s * 0.016, y, z, ...rot);
+      plateAt(r * 0.66, 16, 0.018, rim);
+      plateAt(r * 0.58, 16, 0.024, WELL_C);
       // A plain steel wheel: a light disc with dark holes round it.
-      b.add(new THREE.CylinderGeometry(r * 0.56, r * 0.56, 0.012, 16), rim, f + s * 0.02, y, z, ...rot);
+      plateAt(r * 0.54, 16, 0.03, rim);
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        b.add(new THREE.CylinderGeometry(r * 0.08, r * 0.08, 0.012, 8), WELL_C, f + s * 0.026, y + Math.cos(a) * r * 0.36, z + Math.sin(a) * r * 0.36, ...rot);
+        b.add(new THREE.CircleGeometry(r * 0.08, 8), WELL_C, f + s * 0.036, y + Math.cos(a) * r * 0.36, z + Math.sin(a) * r * 0.36, 0, (s * Math.PI) / 2, 0);
       }
     }
     b.add(new THREE.CylinderGeometry(r * 0.17, r * 0.19, 0.03, 10), '#e9ecef', f + s * 0.036, y, z, ...rot);
+    if (!full) continue;
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2 + Math.PI / 5;
       b.box(0.012, r * 0.05, r * 0.05, f + s * 0.053, y + Math.cos(a) * r * 0.11, z + Math.sin(a) * r * 0.11, '#4a4e56', a);

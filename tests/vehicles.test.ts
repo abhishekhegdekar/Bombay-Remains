@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { playerVehicleGeo } from '../src/render3d/props';
+import { playerVehicleGeo, withoutRider } from '../src/render3d/props';
+import { captureWheels } from '../src/render3d/wheels';
 import { GeoBuilder } from '../src/render3d/geo';
 import { shapedCar, type CarStyle } from '../src/render3d/cars';
 
@@ -11,11 +12,13 @@ describe('Vehicles', () => {
   // Raj's SUV is the story's hero vehicle, on screen in every drive and cut scene: its bent-tube
   // bull bar, roll bar and roof rack get a little more room.
   // v4: car bodies are smooth lofted shells (about 900 triangles more than the extruded slabs).
-  it('keeps every ride within the 6.5k triangle budget (8.5k for the story SUV)', () => {
-    for (const id of ['scooter', 'bike', 'sportsbike', 'hatch', 'suv', 'cab', 'rig']) {
-      const n = tris(playerVehicleGeo(id));
+  // v4.1: lamps, bumpers, grilles and armour are curved parts of the skin instead of boxes on it.
+  it('keeps every ride within the 9k triangle budget (14k for the open jeep and the story SUV)', () => {
+    for (const id of ['scooter', 'bike', 'sportsbike', 'hatch', 'suv', 'cab', 'van', 'jeep', 'rig']) {
+      const { result, wheels } = captureWheels(() => withoutRider(() => playerVehicleGeo(id)));
+      const n = tris(result) + wheels.reduce((sum, w) => sum + tris(w.geo.build()), 0);
       expect(n, id).toBeGreaterThan(500);
-      expect(n, id).toBeLessThanOrEqual(id === 'rig' ? 8500 : 6500);
+      expect(n, id).toBeLessThanOrEqual(id === 'rig' || id === 'jeep' ? 14_000 : 9000);
     }
   });
 
@@ -23,7 +26,7 @@ describe('Vehicles', () => {
     for (const style of ['classic', 'sedan', 'hatch', 'suv', 'london'] as CarStyle[]) {
       const b = new GeoBuilder();
       shapedCar(b, 0, 0, { style, len: 4, body: '#c0392b' });
-      expect(tris(b.build()), style).toBeLessThanOrEqual(5200);
+      expect(tris(b.build()), style).toBeLessThanOrEqual(5800);
     }
   });
 

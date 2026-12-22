@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { present, shadowRes, shadowSoft, setRays } from './post';
 import { bendPoint, clearBend, CURVES, roadCurve, roadHeading, setBend, SIDE } from './bend';
 import { cutAlongRoad } from './tessellate';
+import { captureLamps } from './panels';
+import { Rider } from './riders';
 import { addLampFlicker, lampUniforms, LAMP_FAIL, wetness } from './lamps';
 import { wind, WIND_GLSL } from './wind';
 import { addGrime } from './grime';
@@ -28,7 +30,7 @@ import { MAPS, type MapDef } from '../data/maps';
 import { OBSTACLES, ObstacleKind, POTHOLE_KINDS } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
 import { buildAuto, type PotholeShape } from './models';
-import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
+import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo, withoutRider } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
 import { captureGlass } from './cars';
@@ -108,18 +110,6 @@ interface PotholeMesh {
 }
 
 /** 2.5D isometric view: a low-poly 3D street under an angled camera. */
-/** Where each player vehicle's headlamps sit (nose at -z). */
-const HEADLAMPS: Partial<Record<VehicleId, { xs: number[]; y: number; z: number; w: number; h: number }>> = {
-  scooter: { xs: [0], y: 1.06, z: -0.72, w: 0.18, h: 0.12 },
-  bike: { xs: [0], y: 0.96, z: -0.67, w: 0.16, h: 0.14 },
-  sportsbike: { xs: [-0.09, 0.09], y: 0.84, z: -0.93, w: 0.12, h: 0.08 },
-  hatch: { xs: [-0.55, 0.55], y: 0.7, z: -1.9, w: 0.4, h: 0.13 },
-  cab: { xs: [-0.61, 0.61], y: 0.68, z: -2.1, w: 0.22, h: 0.2 },
-  suv: { xs: [-0.67, 0.67], y: 1.0, z: -2.3, w: 0.4, h: 0.13 },
-  rig: { xs: [-0.67, 0.67], y: 1.0, z: -2.35, w: 0.4, h: 0.13 },
-  van: { xs: [-0.66, 0.66], y: 1.02, z: -2.36, w: 0.34, h: 0.18 },
-  jeep: { xs: [-0.5, 0.5], y: 0.95, z: -1.9, w: 0.2, h: 0.2 },
-};
 
 /** Where the sun sits relative to the point it aims at. */
 const SUN_OFFSET = new THREE.Vector3(-14, 26, 12);
@@ -700,21 +690,20 @@ export class Renderer3D implements GameRenderer {
     let g: THREE.Group;
     // The wheels are built apart from the body so they can roll, steer and ride the suspension.
     let glass: THREE.BufferGeometry | null = null;
-    const { result: built, wheels } = captureWheels(() => {
+    // The lamps too, so they can light up, brake and blink.
+    const { result: { result: built, lamps }, wheels } = captureWheels(() => captureLamps(() => {
       if (id === 'auto' || id === 'eauto') return id === 'eauto' ? buildAuto({ body: paint ?? VEHICLES.eauto.paint!, roof: '#ecebe4', electric: true }) : buildAuto({ body: paint });
-      const cap = captureGlass(() => playerVehicleGeo(id, paint));
+      const cap = captureGlass(() => withoutRider(() => playerVehicleGeo(id, paint)));
       glass = cap.glass;
       return cap.result;
-    });
+    }));
     this.wheelRig?.dispose();
     this.wheelRig = new WheelRig(wheels, this.propMat, wheelTravel(id));
     if (built instanceof THREE.Group) {
       g = built;
     } else {
       g = new THREE.Group();
-      // Two-wheelers carry their riders in the same mesh, so only enclosed vehicles get the gloss.
-      const glossy = !['scooter', 'bike', 'sportsbike'].includes(id);
-      const body = new THREE.Mesh(built, glossy ? this.paintMat : this.propMat);
+      const body = new THREE.Mesh(built, this.paintMat);
       body.castShadow = true;
       g.add(body);
       if (glass) {
@@ -723,30 +712,18 @@ export class Renderer3D implements GameRenderer {
         g.add(pane);
       }
       if (id === 'rig') this.seatFamily(g);
-      const def = VEHICLES[id];
-      const tail = new THREE.MeshLambertMaterial({ color: '#7a1410', emissive: '#ff2a1a', emissiveIntensity: 0.7, name: 'tail' });
-      const two = def.width > 1.2;
-      const lampGeo = new THREE.BoxGeometry(two ? 0.3 : 0.16, 0.1, 0.04);
-      for (const x of two ? [-def.width / 2 + 0.25, def.width / 2 - 0.25] : [0]) {
-        const lamp = new THREE.Mesh(lampGeo, tail);
-        lamp.position.set(x, two ? 0.78 : 0.9, def.length / 2 + 0.02);
-        g.add(lamp);
-      }
-      // Headlamps that glow: brighter at night.
-      const head = new THREE.MeshLambertMaterial({ color: '#d8d0b0', emissive: '#fff1c8', emissiveIntensity: 0.4, name: 'head' });
-      const hl = HEADLAMPS[id];
-      if (hl) {
-        const geo = new THREE.BoxGeometry(hl.w, hl.h, 0.03);
-        for (const x of hl.xs) {
-          const lamp = new THREE.Mesh(geo, head);
-          lamp.position.set(x, hl.y, hl.z);
-          g.add(lamp);
-        }
-      }
     }
+    const tail = new THREE.MeshLambertMaterial({ color: '#7a1410', emissive: '#ff2a1a', emissiveIntensity: 0.7, name: 'tail' });
+    // Headlamps that glow: brighter at night.
+    const head = new THREE.MeshLambertMaterial({ color: '#d8d0b0', emissive: '#fff1c8', emissiveIntensity: 0.4, name: 'head' });
+    if (lamps.tail) g.add(new THREE.Mesh(lamps.tail, tail));
+    if (lamps.head) g.add(new THREE.Mesh(lamps.head, head));
+    this.rider?.dispose();
+    this.rider = Rider.of(id, this.propMat);
+    if (this.rider) g.add(this.rider.root);
     g.add(this.wheelRig.group);
     this.dressing?.dispose();
-    this.dressing = new RideDressing(id, VEHICLES[id]);
+    this.dressing = new RideDressing(id, VEHICLES[id], lamps);
     this.dressing.setArmour(id === 'rig' ? this.armourLevel : 0);
     g.add(this.dressing.group);
     this.tailMat = null;
@@ -760,6 +737,8 @@ export class Renderer3D implements GameRenderer {
     return g;
   }
 
+  /** The person driving, on every ride but Raj's SUV (which seats the family). */
+  private rider: Rider | null = null;
   private seats: { tanvi: THREE.Group; survivors: THREE.Group[] } | null = null;
   private survivorCount = 0;
   private tanviFig: Figure | null = null;
@@ -1437,6 +1416,7 @@ export class Renderer3D implements GameRenderer {
       live ? body.roll + lean : 0,
     );
     // Wheels roll with the road speed, steer into lane changes and stay on the road under the body.
+    this.rider?.update(frameDt, live ? THREE.MathUtils.clamp((roadHeading() - this.auto.rotation.y) * 4, -1, 1) : 0);
     this.wheelRig?.update(frameDt, mode === 'garage' ? 0 : world.speed, live ? this.auto.rotation.y - roadHeading() : 0, {
       lift: this.auto.position.y - plinthH,
       pitch: this.auto.rotation.x,

@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import type { VehicleDef, VehicleId } from '../data/vehicles';
+import { GeoBuilder } from './geo';
+import { rideSkin } from './props';
+import { disc, panel, scuff, type Face, type LampSet } from './panels';
 import { Figure, zombieLook, zombiePose } from './rig';
 
 /**
@@ -9,39 +12,24 @@ import { Figure, zombieLook, zombiePose } from './rig';
  * vehicle's group, shown or hidden, so it costs almost nothing per frame.
  */
 
-/** Corner lamps: front (x, y, z) and rear (x, y, z), mirrored across the body. Nose at -z. */
-const INDICATORS: Partial<Record<VehicleId, [number, number, number, number, number, number]>> = {
-  auto: [0.32, 0.86, -1.29, 0.66, 0.66, 1.29],
-  eauto: [0.32, 0.86, -1.29, 0.66, 0.66, 1.29],
-  hatch: [0.76, 0.72, -1.87, 0.8, 0.82, 1.87],
-  cab: [0.74, 0.7, -2.1, 0.76, 0.78, 2.11],
-  suv: [0.88, 1.0, -2.29, 0.9, 0.96, 2.28],
-  rig: [0.88, 1.0, -2.34, 0.9, 0.96, 2.33],
-  van: [0.9, 1.02, -2.37, 0.92, 1.3, 2.42],
-  jeep: [0.72, 0.85, -1.88, 0.78, 0.86, 1.87],
-};
-
-/** Half the body's width at the doors, where dents and plates sit. */
+/** Half the body's width at the doors, for the bumper that comes loose. */
 const HALF_W: Partial<Record<VehicleId, number>> = {
-  auto: 0.69, eauto: 0.69, hatch: 0.86, cab: 0.83, suv: 0.98, rig: 0.98, van: 0.96, jeep: 0.86,
+  auto: 0.45, eauto: 0.45, hatch: 0.86, cab: 0.83, suv: 0.98, rig: 0.98, van: 0.96, jeep: 0.86,
 };
 
 /** Front bumper height and how far forward it sits. */
 const BUMPER: Partial<Record<VehicleId, [number, number]>> = {
-  auto: [0.42, -1.47], eauto: [0.42, -1.47], hatch: [0.4, -1.9], cab: [0.42, -2.14], suv: [0.62, -2.36], rig: [0.4, -2.5], van: [0.44, -2.44], jeep: [0.45, -1.99],
+  auto: [0.36, -1.44], eauto: [0.36, -1.44], hatch: [0.32, -1.9], cab: [0.34, -2.14], suv: [0.44, -2.36], rig: [0.4, -2.5], van: [0.34, -2.48], jeep: [0.42, -1.99],
 };
 
-/** Top of the bonnet (height, and how far forward), where a crumple shows from the street camera. */
-const BONNET: Partial<Record<VehicleId, [number, number]>> = {
-  auto: [1.06, -0.85], eauto: [1.06, -0.85], hatch: [0.94, -1.45], cab: [0.96, -1.62], suv: [1.22, -1.75], rig: [1.22, -1.8], van: [1.23, -1.85], jeep: [1.31, -1.15],
-};
-
-const DENT = new THREE.MeshLambertMaterial({ color: '#2c2a28', flatShading: true });
-const SCRATCH = new THREE.MeshLambertMaterial({ color: '#c9c4b8' });
-const BUMPER_MAT = new THREE.MeshLambertMaterial({ color: '#26262a', flatShading: true });
-const PLATE = new THREE.MeshLambertMaterial({ color: '#6d6458', flatShading: true });
-const RUST = new THREE.MeshLambertMaterial({ color: '#7a4a2c', flatShading: true });
-const BOLT = new THREE.MeshLambertMaterial({ color: '#b8bcc0' });
+/** Bare metal and scrapes, plates and bolts: one vertex-coloured material for the lot. */
+const WORN = new THREE.MeshLambertMaterial({ vertexColors: true });
+const DENT = '#4a463f';
+const PRIMER = '#7d776a';
+const SCRATCH = '#cfcabd';
+const PLATE = '#6d6458';
+const RUST = '#7a4a2c';
+const BOLT = '#b8bcc0';
 
 /** How beaten up a ride looks: 0 clean, then more damage as dents go. */
 export function damageStage(def: VehicleDef, dentsLeft: number): number {
@@ -58,129 +46,109 @@ export class RideDressing {
   private readonly dents: THREE.Object3D[] = [];
   private bumper: THREE.Object3D | null = null;
   private crumple: THREE.Object3D | null = null;
-  private readonly plates: THREE.Group[] = [];
+  private readonly plates: THREE.Object3D[] = [];
   private stage = -1;
   private armour = -1;
   /** Where smoke leaves the bonnet, in the ride's own frame (z ahead is negative). */
   readonly bonnetZ: number;
 
-  constructor(readonly id: VehicleId, def: VehicleDef) {
+  constructor(readonly id: VehicleId, def: VehicleDef, lamps?: LampSet) {
     const amber = { color: '#7a4a10', emissive: '#ff9d1c', emissiveIntensity: 0.15 };
     this.left = new THREE.MeshLambertMaterial(amber);
     this.right = new THREE.MeshLambertMaterial(amber);
     this.bonnetZ = -def.length / 2 + Math.min(1, def.length * 0.2);
-    const ind = INDICATORS[id];
-    if (ind) {
-      const geo = new THREE.BoxGeometry(0.12, 0.08, 0.05);
-      const [fx, fy, fz, rx, ry, rz] = ind;
-      for (const s of [-1, 1]) {
-        const m = s < 0 ? this.left : this.right;
-        const f = new THREE.Mesh(geo, m);
-        f.position.set(s * fx, fy, fz - 0.02);
-        const r = new THREE.Mesh(geo, m);
-        r.position.set(s * rx, ry, rz + 0.02);
-        this.group.add(f, r);
-      }
-    }
+    if (lamps?.left) this.group.add(new THREE.Mesh(lamps.left, this.left));
+    if (lamps?.right) this.group.add(new THREE.Mesh(lamps.right, this.right));
+    const skin = rideSkin(id);
     const hw = HALF_W[id];
-    if (hw !== undefined) {
-      // Dents: dark crumpled patches with a bright scratch, one more for each dent lost.
+    if (skin && hw !== undefined) {
+      // Scrapes down to the metal, lying in the panel itself: one more for each dent lost.
       const len = def.length;
-      const spots: Array<[number, number, number]> = [
-        [1, 0.62, -len * 0.18],
-        [-1, 0.7, len * 0.2],
-        [1, 0.55, len * 0.3],
-      ];
-      for (const [s, y, z] of spots) {
-        const d = new THREE.Group();
-        const patch = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 0.42), DENT);
-        patch.rotation.x = 0.3;
-        const scratch = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.025, 0.55), SCRATCH);
-        scratch.position.set(s * 0.012, 0.06, 0.05);
-        scratch.rotation.x = -0.18;
-        d.add(patch, scratch);
-        d.position.set(s * (hw + 0.012), y, z);
-        d.visible = false;
-        this.group.add(d);
+      const auto = id === 'auto' || id === 'eauto';
+      const spots: Array<[number, number, number]> = auto
+        ? [[1, 0.62, -0.1], [-1, 0.6, -0.5], [1, 0.56, -0.9]]
+        : [[1, 0.62, len * 0.1], [-1, 0.68, -len * 0.16], [1, 0.6, -len * 0.42]];
+      spots.forEach(([s, y, x], i) => {
+        const side = skin.side(s);
+        const d = this.worn((b) => {
+          const add = (g: THREE.BufferGeometry, c: string): void => b.add(g, c, 0, 0, 0, 0, Math.PI / 2);
+          add(scuff(side, x, y, 0.62, 0.26, i + 1, 0.026), PRIMER);
+          add(scuff(side, x - 0.03, y - 0.01, 0.4, 0.15, i + 4, 0.029), DENT);
+          for (let k = 0; k < 4; k++) add(panel(side, x + 0.08 * (k - 1.5), y + 0.05 - k * 0.035, 0.46 - k * 0.06, 0.007, { lift: 0.031, flat: true, round: 0, skew: 0.07 * (k - 1), nu: 3 }), SCRATCH);
+        });
         this.dents.push(d);
-      }
+      });
       const bp = BUMPER[id];
       if (bp) {
-        // The bumper hangs off one side, scraping the road.
-        const piv = new THREE.Group();
-        piv.position.set(hw * 0.85, bp[0], bp[1] - 0.06);
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(hw * 1.5, 0.12, 0.08), BUMPER_MAT);
-        bar.position.x = -hw * 0.75;
-        piv.add(bar);
-        piv.rotation.z = -0.28;
-        piv.visible = false;
-        this.group.add(piv);
+        // The valance under the bumper hangs off one side, scraping the road.
+        const piv = this.worn((b) => {
+          b.rbox(hw * 1.5, 0.1, 0.05, -hw * 0.75, 0, 0, '#2a2a2e', 0.02, 2);
+          b.rbox(0.1, 0.02, 0.09, -hw * 1.4, 0.05, 0.02, '#55565a', 0.008, 1);
+        });
+        piv.position.set(hw * 0.85, bp[0], bp[1] - 0.02);
+        piv.rotation.z = -0.2;
         this.bumper = piv;
       }
-    }
-    const bn = BONNET[id];
-    if (bn) {
-      // A crumpled bonnet: dark creased panels and a bright scrape, seen from above.
-      const c = new THREE.Group();
-      const a = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.03, 0.4), DENT);
-      a.rotation.set(0.12, 0.5, 0.06);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.3), DENT);
-      b.position.set(-0.32, -0.01, 0.12);
-      b.rotation.set(-0.1, -0.4, 0);
-      const sc = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.02, 0.03), SCRATCH);
-      sc.position.set(0.1, 0.02, -0.12);
-      sc.rotation.y = 0.35;
-      c.add(a, b, sc);
-      c.position.set(0.12, bn[0] + 0.01, bn[1]);
-      c.visible = false;
-      this.group.add(c);
-      this.crumple = c;
+      if (!auto) {
+        // A crumpled bonnet: scraped, creased paint with bright metal along the folds.
+        const x = len / 2 - 0.5;
+        this.crumple = this.worn((b) => {
+          const add = (g: THREE.BufferGeometry, c: string): void => b.add(g, c, 0, 0, 0, 0, Math.PI / 2);
+          add(scuff(skin.top, x, 0.12, 0.5, 0.9, 9, id === 'jeep' ? 0.04 : 0.016), PRIMER);
+          add(scuff(skin.top, x + 0.03, 0.05, 0.3, 0.6, 12, id === 'jeep' ? 0.043 : 0.019), DENT);
+          for (let k = 0; k < 3; k++) add(panel(skin.top, x - 0.1 + k * 0.1, 0.1, 0.012, 0.6 - k * 0.12, { lift: id === 'jeep' ? 0.046 : 0.022, flat: true, round: 0, nu: 1, nv: 4 }), SCRATCH);
+        });
+      }
     }
     if (id === 'rig') this.buildPlates(def);
     this.setDamage(0);
     this.setArmour(0);
   }
 
-  /** Scrap plates bolted on, one set per armour level. */
+  /** One hidden mesh of worn metal parts. */
+  private worn(build: (b: GeoBuilder) => void): THREE.Mesh {
+    const b = new GeoBuilder();
+    build(b);
+    const m = new THREE.Mesh(b.build(), WORN);
+    m.visible = false;
+    this.group.add(m);
+    return m;
+  }
+
+  /** Scrap plates bolted on, one set per armour level, each cut to lie on the panel under it. */
   private buildPlates(def: VehicleDef): void {
-    const hw = HALF_W.rig!;
-    const bolts = (g: THREE.Group, w: number, h: number, x: number, y: number, z: number, side: boolean): void => {
-      const geo = new THREE.BoxGeometry(0.05, 0.05, 0.05);
-      for (const a of [-1, 1]) for (const b of [-1, 1]) {
-        const m = new THREE.Mesh(geo, BOLT);
-        if (side) m.position.set(x, y + (b * h) / 2.6, z + (a * w) / 2.4);
-        else m.position.set(x + (a * w) / 2.4, y + 0.03, z + (b * h) / 2.6);
-        g.add(m);
-      }
-    };
-    const plate = (g: THREE.Group, mat: THREE.Material, sx: number, sy: number, sz: number, x: number, y: number, z: number, rx = 0, rz = 0): void => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
-      m.position.set(x, y, z);
-      m.rotation.set(rx, 0, rz);
+    const skin = rideSkin('rig')!;
+    const plates = (build: (add: (face: Face, p: number, y: number, w: number, h: number, colour: string, lift?: number) => void, b: GeoBuilder) => void): void => {
+      const m = this.worn((b) => build((face, p, y, w, h, colour, lift = 0.05) => {
+        const add = (g: THREE.BufferGeometry, c: string): void => b.add(g, c, 0, 0, 0, 0, Math.PI / 2);
+        add(panel(face, p, y, w, h, { lift, round: 0.05, nu: 4, nv: 2 }), colour);
+        for (const a of [-1, 1]) for (const v of [-1, 1]) add(disc(face, p + a * (w / 2 - 0.055), y + v * (h / 2 - 0.055), 0.022, { lift: lift + 0.006, dome: 0.006, seg: 8 }), BOLT);
+      }, b));
       m.castShadow = true;
-      g.add(m);
+      this.plates.push(m);
     };
-    // Level 1: plates over the doors, a little crooked.
-    const l1 = new THREE.Group();
-    for (const s of [-1, 1]) {
-      plate(l1, PLATE, 0.05, 0.5, 1.05, s * (hw + 0.04), 0.86, -0.35, 0.04 * s);
-      plate(l1, RUST, 0.05, 0.46, 0.9, s * (hw + 0.04), 0.84, 0.75, -0.05 * s);
-      bolts(l1, 1.05, 0.5, s * (hw + 0.07), 0.86, -0.35, true);
-    }
-    // Level 2: a plate over the bonnet and a grille over the windscreen.
-    const l2 = new THREE.Group();
-    plate(l2, PLATE, 1.5, 0.05, 0.9, 0, 1.25, -1.7, 0.08);
-    bolts(l2, 1.5, 0.9, 0, 1.26, -1.7, false);
-    for (const x of [-0.5, -0.17, 0.17, 0.5]) plate(l2, BUMPER_MAT, 0.04, 0.04, 0.7, x, 1.58, -1.0, 0.95);
-    // Level 3: the rear and the wheel arches plated too.
-    const l3 = new THREE.Group();
-    plate(l3, RUST, 1.5, 0.62, 0.05, 0, 1.0, def.length / 2 + 0.03);
-    bolts(l3, 1.5, 0.62, 0, 1.0, def.length / 2 + 0.06, false);
-    for (const s of [-1, 1]) for (const z of [-1.45, 1.45]) plate(l3, PLATE, 0.06, 0.24, 0.9, s * (hw + 0.05), 0.92, z);
-    for (const g of [l1, l2, l3]) {
-      this.plates.push(g);
-      this.group.add(g);
-    }
+    // Level 1: plates over the doors.
+    plates((add) => {
+      for (const s of [-1, 1]) {
+        add(skin.side(s), 0.5, 0.8, 1.0, 0.48, PLATE);
+        add(skin.side(s), -0.52, 0.78, 0.94, 0.44, RUST);
+      }
+    });
+    // Level 2: a plate over the bonnet and bars over the windscreen.
+    plates((add, b) => {
+      add(skin.top, def.length / 2 - 0.62, 0, 0.72, 1.3, PLATE, 0.03);
+      for (const x of [-0.54, -0.18, 0.18, 0.54]) b.tube([[x, 1.2, -1.2], [x, 1.5, -0.98], [x, 1.86, -0.7]], 0.018, '#26262a', 0.1, 6);
+      b.tube([[-0.66, 1.5, -0.98], [0.66, 1.5, -0.98]], 0.018, '#26262a', 0, 6);
+    });
+    // Level 3: the tail and the wings plated too.
+    plates((add) => {
+      add(skin.rear, -0.56, 0.98, 0.42, 0.4, RUST, 0.03);
+      add(skin.rear, 0.62, 0.98, 0.3, 0.4, PLATE, 0.03);
+      for (const s of [-1, 1]) {
+        add(skin.side(s), 2.06, 0.94, 0.3, 0.3, PLATE, 0.03);
+        add(skin.side(s), -2.02, 0.94, 0.34, 0.34, PLATE, 0.03);
+      }
+    });
   }
 
   setDamage(stage: number): void {
