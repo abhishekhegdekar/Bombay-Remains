@@ -71,9 +71,9 @@ function dims(style: WreckStyle): Dims {
 /** How much ground a wreck takes, for the placer. Turn it with the same yaw the wreck gets. */
 export function wreckSize(style: WreckStyle, pose: WreckPose): { hw: number; hl: number } {
   const d = dims(style);
-  // A car on its side lies across its own height.
+  // A car on its side lies across its own height. A truck's mirrors stand well out from its cab.
   const hw = pose === 'side' ? d.roof / 2 : d.hw + 0.15;
-  return { hw, hl: d.len / 2 + (pose === 'ditch' ? 0.4 : 0.1) };
+  return { hw: style === 'truck' ? hw + 0.15 : hw, hl: d.len / 2 + (pose === 'ditch' ? 0.4 : 0.1) };
 }
 
 export interface WreckOptions {
@@ -187,7 +187,8 @@ export function addWreck(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z
       break;
     case 'side':
       roll = (rng.chance(0.5) ? 1 : -1) * (Math.PI / 2 - 0.04);
-      y = d.hw + 0.02;
+      // A truck rests on its mirrors, pressed into the earth.
+      y = d.hw + (o.style === 'truck' ? 0.1 : 0.02);
       break;
     case 'roof':
       roll = Math.PI;

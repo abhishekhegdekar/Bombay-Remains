@@ -43,8 +43,8 @@ export function shopfront(b: GeoBuilder, glow: GeoBuilder, rng: Rng, face: numbe
     b.box(0.02, 0.62, 0.42, x(0.1), 1.1, kz, '#241a18');
     b.box(0.02, 0.24, 0.2, x(0.1), 1.54, kz, '#241a18');
   }
-  b.box(0.08, 0.8, cw, x(0.12), low + 0.4, at, '#4a3222');
-  b.box(0.1, 0.05, cw + 0.06, x(0.13), low + 0.82, at, '#7a5a3a');
+  b.box(0.07, 0.8, cw, x(0.125), low + 0.4, at, '#4a3222');
+  b.box(0.085, 0.05, cw + 0.06, x(0.1375), low + 0.82, at, '#7a5a3a');
   for (let i = 0; i < 3; i++) glow.box(0.04, 0.17, 0.12, x(0.15), low + 0.93, at + (i - 1) * 0.2, goods[i]!);
   // Frame and posts.
   const posts = Math.max(1, Math.round(w / 2.2));
