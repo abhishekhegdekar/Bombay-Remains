@@ -155,6 +155,7 @@ function village(b: GeoBuilder, glow: GeoBuilder, region: Region, sky: THREE.Col
   const wall = new THREE.Color(region === 'coast' ? '#5a4238' : '#4a4238').lerp(sky, 0.34 + haze);
   const roof = new THREE.Color(region === 'coast' ? '#5a2f26' : '#3a3632').lerp(sky, 0.3 + haze);
   const tree = new THREE.Color(region === 'deccan' ? '#3a4028' : '#22382a').lerp(sky, 0.3 + haze);
+  const fronds = GeoBuilder.leafFine ? 9 : 5;
   const n = 17;
   for (let at = 0; at < n; at++) {
     const i = at + seed;
@@ -177,8 +178,8 @@ function village(b: GeoBuilder, glow: GeoBuilder, region: Region, sky: THREE.Col
         b.box(0.14, 5.2 * s, 0.14, tx, 2.6 * s, tz, tree, 0, 0, (k - 0.5) * 0.12);
         // Fronds: up and out, then hanging.
         const [cx, cy] = [tx - (k - 0.5) * 0.6 * s, 5.15 * s];
-        for (let f = 0; f < 9; f++) {
-          const a = f * 0.7 + i;
+        for (let f = 0; f < fronds; f++) {
+          const a = f * (6.3 / fronds) + i;
           const lift = 0.28 + (f % 3) * 0.22;
           const e = 1.15 * s;
           b.tube([[cx, cy, tz], [cx + Math.cos(a) * e * 0.55, cy + lift, tz + Math.sin(a) * e * 0.55], [cx + Math.cos(a) * e * 1.15, cy + lift * 0.4, tz + Math.sin(a) * e * 1.15], [cx + Math.cos(a) * e * 1.5, cy - 0.7 + lift * 0.4, tz + Math.sin(a) * e * 1.5]], 0.075, tree, 0, 3);

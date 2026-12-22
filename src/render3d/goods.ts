@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GeoBuilder } from './geo';
 import { addHeroWindow } from './seeThrough';
 
 /**
@@ -168,6 +169,8 @@ export class Goods {
   private readonly m = new THREE.Matrix4();
   private readonly v = new THREE.Vector3();
   private readonly c = new THREE.Color();
+  /** Off on Low graphics: rounder bottles, and packets with backs. */
+  private readonly fine = GeoBuilder.facade;
 
   /** Turns and places everything added until the next call: at (x, y, z), turned `ry`, tipped `rx`. */
   private place(x: number, y: number, z: number, ry: number, rx: number): void {
@@ -198,7 +201,7 @@ export class Goods {
       for (const i of [0, 1, 2, 0, 2, 3]) this.vert(...p[i]!, ...n, u0 + e + t[i]![0] * (k - e * 2), v0 + e + t[i]![1] * (k - e * 2));
     };
     quad([[-w, 0, d], [w, 0, d], [w, h, d], [-w, h, d]], [0, 0, 1], [0, 1], [0, 1]);
-    quad([[w, 0, -d], [-w, 0, -d], [-w, h, -d], [w, h, -d]], [0, 0, -1], [0, 1], [0, 1]);
+    if (this.fine) quad([[w, 0, -d], [-w, 0, -d], [-w, h, -d], [w, h, -d]], [0, 0, -1], [0, 1], [0, 1]);
     quad([[w, 0, d], [w, 0, -d], [w, h, -d], [w, h, d]], [1, 0, 0], [0.955, 0.99], [0, 1]);
     quad([[-w, 0, -d], [-w, 0, d], [-w, h, d], [-w, h, -d]], [-1, 0, 0], [0.955, 0.99], [0, 1]);
     quad([[-w, h, d], [w, h, d], [w, h, -d], [-w, h, -d]], [0, 1, 0], [0.04, 0.3], [0.9, 0.985]);
@@ -211,7 +214,7 @@ export class Goods {
     const r = (jar ? 0.055 : 0.042) * size;
     const h = (jar ? 0.17 : 0.27) * size;
     this.place(x, y, z, ry, rx);
-    const n = 8;
+    const n = this.fine ? 8 : 5;
     const u0 = (cell % COLS) / COLS;
     const v0 = 1 - (Math.floor(cell / COLS) + 1) / COLS;
     const k = 1 / COLS;
@@ -221,7 +224,9 @@ export class Goods {
       [h * 0.55, r, h * (jar ? 0.8 : 0.7), r * (jar ? 0.96 : 0.92), body], [h * (jar ? 0.8 : 0.7), r * (jar ? 0.96 : 0.92), h * 0.88, r * (jar ? 0.8 : 0.36), body],
       [h * 0.88, r * (jar ? 0.86 : 0.42), h, r * (jar ? 0.86 : 0.4), cap],
     ];
-    for (const [ya, ra, yb, rb, col] of parts) {
+    // (Low graphics: the foot goes with the label, and the shoulder runs straight to the cap.)
+    const rings = this.fine ? parts : [[0, r, h * 0.66, r, null] as const, [h * 0.66, r, h, r * (jar ? 0.86 : 0.4), cap] as const];
+    for (const [ya, ra, yb, rb, col] of rings) {
       if (col) this.c.set(col);
       else this.c.setScalar(1);
       for (let i = 0; i < n; i++) {

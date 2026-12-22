@@ -98,7 +98,8 @@ export function longWall(b: GeoBuilder, p: Paint, h: number, d: number, x: numbe
  * (less than what is laid over it in turn).
  */
 export function coverWall(b: GeoBuilder, col: string, w: number, d: number, x: number, z: number, y0: number, y1: number, over: 'foot' | 'ends', cuts?: readonly number[], out = over === 'ends' ? 0.008 : 0.004): void {
-  const lap = 0.07;
+  // (Long and shallow, so that it leans too little to be shaded darker.)
+  const lap = over === 'ends' ? 0.3 : 0.6;
   const alongX = w >= d;
   const [len, thick] = alongX ? [w, d] : [d, w];
   const line = cuts?.map((c) => c + z) ?? [-len / 2, len / 2];
@@ -110,7 +111,7 @@ export function coverWall(b: GeoBuilder, col: string, w: number, d: number, x: n
     const u = Math.round(p.getX(i) + (at.length - 1) / 2);
     const v = Math.round(p.getY(i) + (ys.length - 1) / 2);
     const under = (over === 'foot' && v === 0) || (over === 'ends' && (u === 0 || u === at.length - 1));
-    const off = under ? -0.012 : out;
+    const off = under ? -0.004 : out;
     const end = over === 'ends' ? 0 : u === 0 ? -off : u === at.length - 1 ? off : 0;
     p.setXYZ(i, at[u]! + end, ys[v]!, Math.sign(p.getZ(i)) * (thick / 2 + off));
   }

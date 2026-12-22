@@ -1215,6 +1215,7 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
   if (hit) return hit;
   const g = new GeoBuilder();
   const plateC = extra % 2 ? '#f2c230' : '#f4f0e6';
+  const wasThin = GeoBuilder.thin;
   if (!capture) GeoBuilder.thin = thin;
   if (kind === 'scooter') scooterBody(g, colour, plateC);
   else commuterBody(g, colour, plateC);
@@ -1225,7 +1226,7 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
     // A dusty cover over the seat.
     g.rbox(0.46, 0.26, 0.86, 0, 0.82, 0.3, '#6a6e66', 0.1, 2);
   }
-  GeoBuilder.thin = 0;
+  GeoBuilder.thin = wasThin;
   const geo = g.build(!capture);
   if (!capture) twoWheelCache.set(key, geo);
   return geo;

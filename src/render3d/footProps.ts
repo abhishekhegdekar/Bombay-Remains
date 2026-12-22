@@ -603,7 +603,7 @@ export function pumpCanopy(b: GeoBuilder, glow: GeoBuilder, lit: ReadonlyArray<r
 
 /** Both slopes of a roof laid in courses from the eaves up: `rows` of `cols` pieces a side, each a shade off its neighbour and lapped over the row below. The ridge runs along x at height `y`. */
 function courses(b: GeoBuilder, cx: number, y: number, cz: number, w: number, run: number, pitch: number, rows: number, cols: number, thick: number, tones: readonly string[], rough: number, seed: number): void {
-  const [rn, cn] = GeoBuilder.lowDetail ? [2, 2] : [rows, cols];
+  const [rn, cn] = GeoBuilder.facade ? [rows, cols] : [Math.ceil(rows / 2), Math.ceil(cols / 3)];
   const [sp, cp] = [Math.sin(pitch), Math.cos(pitch)];
   const pw = w / cn;
   const ph = run / rn;
@@ -763,14 +763,16 @@ export function divider(b: GeoBuilder, cx: number, cz: number, hw: number, len: 
 
 /** A garland of marigolds hung from (x0, z) to (x1, z) at height y, sagging, mango leaves between. */
 export function garland(b: GeoBuilder, x0: number, x1: number, y: number, z: number, sag = 0.34): void {
-  const n = Math.round(Math.abs(x1 - x0) / 0.062);
+  // (Low graphics: fewer, longer flowers.)
+  const step = GeoBuilder.facade ? 0.062 : 0.12;
+  const n = Math.round(Math.abs(x1 - x0) / step);
   const was = b.surface;
   b.surface = Surf.Fabric;
   for (let i = 0; i <= n; i++) {
     const u = i / n;
     const yy = y - Math.sin(u * Math.PI) * sag;
     const x = x0 + (x1 - x0) * u;
-    b.ellipsoid(0.034, 0.04, 0.04, x, yy, z, Math.floor(i / 4) % 3 ? (i % 2 ? '#f0941e' : '#e8861a') : '#f4c430', 8, i, 0, i * 0.7);
+    b.ellipsoid(step * 0.55, 0.04, 0.04, x, yy, z, Math.floor(i / 4) % 3 ? (i % 2 ? '#f0941e' : '#e8861a') : '#f4c430', 8, i, 0, i * 0.7);
     if (i % 7 === 3) b.add(new THREE.ConeGeometry(0.022, 0.15, 6).scale(1, 1, 0.3), i % 2 ? '#3f7a3a' : '#356a32', x, yy - 0.1, z, Math.PI, 0, (chance(i) - 0.5) * 0.3);
   }
   b.surface = was;
@@ -983,7 +985,7 @@ export function fence(b: GeoBuilder, runs: readonly FenceRun[], h: number): THRE
     }
     for (const [y, r] of [[h, 0.028], [0.1, 0.02]] as const) b.tube([[x0, y, z0], [x1, y, z1]], r, '#8a9198', 0, 6);
     for (const y of [h + 0.18, h + 0.36]) b.box(0.012, 0.012, len, cx, y, cz, '#3f444a', 0, ry, 0);
-    if (!GeoBuilder.lowDetail) {
+    if (GeoBuilder.facade) {
       const pitch = 0.62;
       const turns = Math.floor(len / pitch);
       for (let q = 0; q < turns; q += 8) {

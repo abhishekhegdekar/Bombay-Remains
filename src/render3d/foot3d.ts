@@ -1467,13 +1467,18 @@ export class Foot3D {
    * round; on the smallest devices, and past the first few, they stand in the camp's crowd mesh.
    */
   private standPerson(cx: number, cz: number, seed: number): void {
-    const full = GeoBuilder.lowDetail ? 0 : GeoBuilder.facade ? 8 : 4;
+    const full = GeoBuilder.facade ? 8 : 0;
     if (this.campers.count < full) {
       this.campers.add(this.mat, cx, cz, seed);
       return;
     }
     const rng = new Rng(seed + 11);
+    // Rounded even on Low graphics: there are a dozen of them, and Raj walks right up to them.
+    const { thin } = GeoBuilder;
+    const detail = Figure.crowdDetail;
+    [GeoBuilder.thin, Figure.crowdDetail] = [0, 'mid'];
     this.peopleB?.add(new Figure(passerbyLook(rng, true), this.mat, undefined, 'crowd'), cx, cz, rng.range(0, Math.PI * 2), { mode: CrowdMode.Idle, seed: rng.range(0, 1) });
+    [GeoBuilder.thin, Figure.crowdDetail] = [thin, detail];
   }
 
   /** Raj's SUV parked at the edge, with the family inside. */
@@ -1751,7 +1756,11 @@ export class Foot3D {
     const key = `${fw.level.layout}:${fw.level.width}x${fw.level.depth}:${fw.shelves.length}:${fw.shelves[0]?.y ?? 0}:${fw.crates[0]?.x ?? 0}`;
     if (this.builtFor !== fw || key !== this.layoutKey) {
       this.layoutKey = key;
+      // (On Low graphics the place is made of the same things with fewer sides to them.)
+      const { thin, segCap } = GeoBuilder;
+      if (!GeoBuilder.facade) [GeoBuilder.thin, GeoBuilder.segCap] = [2, 7];
       this.build();
+      [GeoBuilder.thin, GeoBuilder.segCap] = [thin, segCap];
       this.warmNext = true;
       this.lastT = -1;
     }
