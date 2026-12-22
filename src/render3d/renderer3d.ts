@@ -579,7 +579,7 @@ export class Renderer3D implements GameRenderer {
     this.skySmoke = new SkySmoke(this.scene);
 
     this.auto = this.buildVehicle('auto');
-    this.scene.add(this.auto, this.contact, this.roadBlobs.mesh, this.holes.mesh);
+    this.scene.add(this.auto, this.contact, this.roadBlobs.mesh, this.holes.mesh, this.holes.markers.mesh);
     this.freeFx = new FreeRunFx(this.scene, this.propMat, this.world.roadWidth);
     this.setMap(map);
 
@@ -1641,6 +1641,8 @@ export class Renderer3D implements GameRenderer {
     hz.uniforms.uTime.value = this.time;
     hz.uniforms.uSun.value.copy(this.sun.position).sub(this.sun.target.position).normalize();
     hz.uniforms.uSky.value.copy(this.hemi.color);
+    // The markers and paint throw the headlamps back at night, and a little of them in murk.
+    hz.uniforms.uGlow.value = this.map.light.night ? 1 : THREE.MathUtils.clamp((1.6 - this.sun.intensity) * 0.3, 0, 0.35);
     hz.begin();
     for (let i = 0; i < obs.length; i++) {
       const o = obs[i]!;
@@ -1672,7 +1674,7 @@ export class Renderer3D implements GameRenderer {
       if (POTHOLE_KINDS.has(o.kind)) {
         const d = OBSTACLES[o.kind];
         const kind = o.kind === ObstacleKind.Puddle ? 'puddle' : o.kind === ObstacleKind.LargePothole ? 'large' : 'small';
-        hz.add(o.x - this.roadW / 2, -o.y, d.w * HOLE_DRAWN, d.h * HOLE_DRAWN, kind, o.variant * 13 + Math.floor(o.y));
+        hz.add(o.x - this.roadW / 2, -o.y, d.w * HOLE_DRAWN, d.h * HOLE_DRAWN, kind, o.variant * 13 + Math.floor(o.y), this.auto.position.x, this.auto.position.z);
       }
       // Cows stand at an angle; bikes wobble a little.
       let ry = 0;

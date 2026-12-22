@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { OBSTACLES, ObstacleKind } from '../data/obstacles';
+import { GeoBuilder } from './geo';
 
 /**
  * Potholes as real holes in the road.
@@ -45,6 +48,7 @@ uniform vec3 uSun;
 uniform vec3 uSky;
 uniform float uTime;
 uniform float uLowView;
+uniform float uGlow;
 varying vec4 vHole;
 varying vec3 vPW;
 varying vec2 vHoleUv;
@@ -72,6 +76,7 @@ float holeDepth(vec2 p, float s, float D) {
 `;
 
 const FRAG_BODY = /* glsl */ `
+vec3 holeGlow = vec3(0.0);
 {
   vec2 half_ = vHole.xy;
   float seed = vHole.z;
@@ -159,10 +164,28 @@ const FRAG_BODY = /* glsl */ `
   apronCol = mix(apronCol, vec3(0.012, 0.012, 0.014), puddle);
   apronA = max(apronA, puddle * apron * 0.45);
 
+  // From a low eye a hole is a sliver of dark on dark. Two things pick it out down there: the pale
+  // dust thrown up round the lip, and the ring of road paint the locals daub round every hole,
+  // patchy and brushed by hand. Far off both widen, so they never thin out to nothing.
+  float px = fwidth(e0);
+  float far = smoothstep(0.03, 0.2, px);
+  float dust = (1.0 - smoothstep(1.0, 1.13 + 0.1 * far, e0)) * (0.55 + 0.45 * grain) * uLowView;
+  apronCol = mix(apronCol, vec3(0.30, 0.27, 0.225), dust);
+  apronA = max(apronA, dust * 0.9);
+  float ringW = clamp(px * 0.9, 0.085, 0.16);
+  float ringA = 1.0 - smoothstep(ringW * 0.75, ringW, abs(e0 + 0.02 * sin(atan(p0.y, p0.x) * 9.0 + seed) - 1.2));
+  float worn = mix(smoothstep(0.12, 0.34, hNoise(p0 * half_ * 9.0 + seed * 4.0)), 1.0, far);
+  float paint = ringA * worn * outside * mix(0.35, 1.0, uLowView);
+  apronCol = mix(apronCol, vec3(0.82, 0.66, 0.22), paint);
+  apronA = max(apronA, paint);
+  holeGlow = paint * uGlow * vec3(0.85, 0.62, 0.16) + dust * outside * uGlow * 0.16 * vec3(1.0, 0.9, 0.75);
+
   col = mix(col, apronCol, outside);
   float alpha = mix(1.0, apronA, outside);
   // Low eyes read the lip by the light it catches: lift the sunlit far wall a little.
   col *= 1.0 + uLowView * 0.25 * wallness * step(0.0, n.z) * (1.0 - outside);
+  // ... and the inside goes darker still, against the paint and the dust.
+  col *= 1.0 - uLowView * 0.45 * (1.0 - outside) * (1.0 - wallness) * (1.0 - inWater);
   diffuseColor.rgb = col;
   diffuseColor.a *= alpha;
 }
@@ -181,7 +204,10 @@ export class PotholeDecals {
     uSky: { value: new THREE.Color('#a9c3d6') },
     uTime: { value: 0 },
     uLowView: { value: 0 },
+    /** The ride's own headlamps thrown back by the paint: 0 by day, up to 1 in the dark. */
+    uGlow: { value: 0 },
   };
+  readonly markers: HoleMarkers;
   private readonly hole: THREE.InstancedBufferAttribute;
   private n = 0;
 
@@ -201,22 +227,28 @@ export class PotholeDecals {
         .replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_BODY}`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>\n${FRAG_HEAD}`)
-        .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAG_BODY}`);
+        .replace('#include <map_fragment>', `#include <map_fragment>\n${FRAG_BODY}`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += holeGlow;');
     };
-    mat.customProgramCacheKey = () => 'pothole-pom-1';
+    mat.customProgramCacheKey = () => 'pothole-pom-2';
     this.mesh = new THREE.InstancedMesh(geo, mat, HOLE_MAX);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
     this.mesh.renderOrder = 1;
+    this.markers = new HoleMarkers(this.uniforms.uTime, this.uniforms.uGlow);
   }
 
   begin(): void {
     this.n = 0;
+    this.markers.begin();
   }
 
-  /** One hole at road (x, z), `w` across and `h` along the road (metres, the obstacle's drawn size). */
-  add(x: number, z: number, w: number, h: number, kind: HoleKind, seed: number): void {
+  /**
+   * One hole at road (x, z), `w` across and `h` along the road (metres, the obstacle's drawn size).
+   * The ride's own place knocks a marker flat as it runs over it.
+   */
+  add(x: number, z: number, w: number, h: number, kind: HoleKind, seed: number, rideX = 1e6, rideZ = 1e6): void {
     if (this.n >= HOLE_MAX) return;
     tmpP.set(x, 0.034, z);
     tmpQ.setFromAxisAngle(UP, 0);
@@ -225,9 +257,11 @@ export class PotholeDecals {
     // Seeds spread over a few radians so outlines differ.
     this.hole.setXYZW(this.n, w / 2, h / 2, ((seed * 2.399) % 6.283) + 0.5, KIND_CODE[kind]);
     this.n++;
+    if (this.uniforms.uLowView.value > 0.5) this.markers.add(x, z, kind, seed, rideX, rideZ);
   }
 
   end(): void {
+    this.markers.end();
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
     if (this.n) {
@@ -246,7 +280,162 @@ export class PotholeDecals {
   }
 
   dispose(): void {
+    this.markers.dispose();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
   }
+}
+
+/** Real sizes of the holes, for what stands round them. */
+const HOLE_SIZE: Record<HoleKind, { w: number; h: number }> = {
+  small: OBSTACLES[ObstacleKind.SmallPothole], large: OBSTACLES[ObstacleKind.LargePothole], puddle: OBSTACLES[ObstacleKind.Puddle],
+};
+
+/**
+ * What stands up round a hole, for eyes low on the road: lumps of broken tarmac thrown out over
+ * the rim, and the warning people leave in one, as they do all over India. A small hole gets a
+ * couple of whitewashed bricks; a wide one or a flooded one gets a bamboo stick with a red rag.
+ *
+ * A hole lying flat on the road is two pixels tall at 30 m, and these are what the driver sees
+ * first. All three sets are one geometry; each instance shows the set for its kind, so every
+ * marker on the road is one draw.
+ */
+export class HoleMarkers {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly info: THREE.InstancedBufferAttribute;
+  private n = 0;
+
+  constructor(uTime: { value: number }, uGlow: { value: number }) {
+    const geo = markerGeometry();
+    this.info = new THREE.InstancedBufferAttribute(new Float32Array(HOLE_MAX * 2), 2);
+    this.info.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aInfo', this.info);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    mat.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { uTime, uGlow });
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>
+attribute vec4 aPart; // set, height above its foot (0 = a loose stone), foot z, how free the cloth is
+attribute vec2 aInfo; // set shown, how far it has been knocked over
+uniform float uTime;
+varying float vSign;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+vSign = step(0.001, aPart.y);
+if (abs(aPart.x - aInfo.x) > 0.5) transformed = vec3(0.0, -50.0, 0.0);
+else if (vSign > 0.5) {
+  #ifdef USE_INSTANCING
+  float at = instanceMatrix[3].z;
+  #else
+  float at = 0.0;
+  #endif
+  float f = aPart.w;
+  transformed.z += sin(uTime * 7.0 + at + position.x * 9.0) * 0.05 * f;
+  transformed.y -= f * f * (0.05 + 0.03 * sin(uTime * 3.1 + at));
+  float a = aInfo.y * 1.5;
+  float up = transformed.y;
+  float dz = transformed.z - aPart.z;
+  transformed.y = up * cos(a) + dz * sin(a) + 0.02;
+  transformed.z = aPart.z - up * sin(a) + dz * cos(a);
+}`);
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uGlow;\nvarying float vSign;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (0.06 + uGlow * 0.75) * vSign + diffuseColor.rgb * uGlow * 0.07;');
+    };
+    mat.customProgramCacheKey = () => 'pothole-markers-1';
+    this.mesh = new THREE.InstancedMesh(geo, mat, HOLE_MAX);
+    this.mesh.count = 0;
+    this.mesh.visible = false;
+    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
+  }
+
+  begin(): void {
+    this.n = 0;
+  }
+
+  add(x: number, z: number, kind: HoleKind, seed: number, rideX: number, rideZ: number): void {
+    if (this.n >= HOLE_MAX) return;
+    // Turned about for variety, but the marker always stays at the far side of the hole.
+    this.mesh.setMatrixAt(this.n, tmpM.makeScale(seed % 2 ? 1 : -1, 1, 1).setPosition(x, 0.03, z));
+    const size = HOLE_SIZE[kind];
+    const inLine = Math.abs(x - rideX) < size.w / 2 + 0.7;
+    // The bumper is a couple of metres ahead of the ride's middle.
+    const ahead = rideZ - 2.3 - (z - size.h * 0.3);
+    this.info.setXY(this.n, KIND_CODE[kind], inLine ? 1 - Math.max(0, Math.min(1, ahead / 0.7)) : 0);
+    this.n++;
+  }
+
+  end(): void {
+    this.mesh.count = this.n;
+    this.mesh.visible = this.n > 0;
+    if (this.n) {
+      this.mesh.instanceMatrix.needsUpdate = true;
+      this.info.needsUpdate = true;
+    }
+  }
+
+  get count(): number {
+    return this.n;
+  }
+
+  /** How far marker `i` is knocked over, 0 to 1. */
+  tipAt(i: number): number {
+    return this.info.getY(i);
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+  }
+}
+
+/** All three sets in one geometry, each part tagged with its set, foot and how loosely it hangs. */
+function markerGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  let rnd = 77;
+  const r = (a: number, b: number): number => a + (b - a) * ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+  const tag = (b: GeoBuilder, set: number, foot: number | null, free: (x: number, y: number) => number = () => 0): void => {
+    const g = b.build();
+    const p = g.getAttribute('position');
+    const a = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) a.set([set, foot === null ? 0 : 1, foot ?? 0, free(p.getX(i), p.getY(i))], i * 4);
+    g.setAttribute('aPart', new THREE.BufferAttribute(a, 4));
+    parts.push(g.index ? g.toNonIndexed() : g);
+  };
+  (['small', 'large', 'puddle'] as const).forEach((kind, set) => {
+    const { w, h } = HOLE_SIZE[kind];
+    // Broken tarmac round the rim: more of it, and bigger, on the near and far edges.
+    const stones = new GeoBuilder();
+    const n = kind === 'large' ? 17 : 11;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + r(-0.15, 0.15);
+      const k = r(1.0, 1.16) * (HOLE_DRAWN / 2);
+      const s = r(0.05, 0.1) * (kind === 'large' ? 1.25 : 1);
+      stones.add(new THREE.DodecahedronGeometry(s, 0).scale(1.25, r(0.55, 0.85), 1), ['#7d766b', '#5f5a53', '#958c7d'][i % 3]!, Math.cos(a) * w * k, s * 0.35, Math.sin(a) * h * k, r(-0.4, 0.4), r(0, 6), r(-0.4, 0.4));
+    }
+    tag(stones, set, null);
+    const foot = -h * 0.3;
+    const sign = new GeoBuilder();
+    if (kind === 'small') {
+      // Two whitewashed bricks with a third across them, a red stripe on the top one.
+      for (const e of [-1, 1]) sign.box(0.1, 0.13, 0.2, e * 0.1, 0.065, foot, '#e6e0d0', 0, e * 0.12);
+      sign.box(0.3, 0.11, 0.13, 0, 0.19, foot, '#efe9da', 0, 0.1);
+      sign.box(0.09, 0.114, 0.134, 0, 0.19, foot, '#d2331f', 0, 0.1);
+      tag(sign, set, foot);
+      return;
+    }
+    const x = kind === 'large' ? 0.35 : 0.1;
+    const tall = 1.0;
+    sign.tube([[x, 0, foot], [x + 0.03, tall * 0.55, foot + 0.02], [x + 0.01, tall, foot]], 0.017, '#b08f55', 0, 5);
+    for (const [e, z] of [[-0.1, 0.04], [0.1, 0.05], [0, -0.1]] as const) sign.add(new THREE.DodecahedronGeometry(0.085, 0), '#e6e0d0', x + e, 0.05, foot + z);
+    // White bands, so the stick shows against a dark road.
+    for (const y of [0.3, 0.5]) sign.add(new THREE.CylinderGeometry(0.021, 0.021, 0.08, 6), '#f2ecdc', x + 0.022, y, foot + 0.012);
+    tag(sign, set, foot);
+    const rag = new GeoBuilder();
+    rag.add(new THREE.PlaneGeometry(0.42, 0.27, 5, 2).translate(0.21, 0, 0), '#e0301c', x + 0.02, tall - 0.14, foot);
+    tag(rag, set, foot, (px) => Math.max(0, (px - x - 0.02) / 0.42));
+  });
+  const out = mergeGeometries(parts)!;
+  for (const p of parts) p.dispose();
+  return out;
 }

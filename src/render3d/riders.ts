@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { carShape } from './cars';
+import { driverPlace, type CarStyle } from './cars';
 import { elbowAt, frameOf } from './driverArms';
 import { GeoBuilder } from './geo';
+import { JEEP_SEAT } from './props';
 import { Figure, LOOKS, type Look } from './rig';
 
 /**
@@ -20,8 +21,8 @@ interface SeatSpec {
   lean: number;
   /** Middle of each grip, left hand mirrored, from the driver's own middle; and how high the hands lead. */
   hand: [number, number, number];
-  /** On a wheel the palms press in from the sides; on bars they lie on top. */
-  wheel?: boolean;
+  /** On a wheel (this far from upright) the palms press in from the sides; on bars they lie on top. */
+  wheel?: number;
   /** Ankles, from the driver's own middle. */
   foot: [number, number, number];
   /** How far the knees splay. */
@@ -37,13 +38,16 @@ const rider = (top: string, helmet: string, more: Partial<Look> = {}): Look => (
 
 const LOOK_AUTO: Look = { ...LOOKS.raj, skin: '#8a5a3c', hairStyle: 'short', top: '#b9a26b', top2: '#a48f5c', topStyle: 'office', legs: '#3a3a40', extras: ['moustache'], scarf: undefined, longSleeves: false };
 
-/** A driver behind a car's wheel, placed from the car's own shape. */
-function inCar(style: 'hatch' | 'suv' | 'classic' | 'van', len: number, look: Look): SeatSpec {
-  const s = carShape(style, len);
-  const x = s.halfW * 2 * 0.22;
-  const wheelZ = -(s.gFront - 0.5);
-  const hipY = Math.min(s.belt - 0.32, s.roof - 1.0);
-  return { look, x, hipY, hipZ: wheelZ + 0.42, lean: -0.08, hand: [0.15, s.belt + 0.24, wheelZ + 0.02], wheel: true, foot: [0.12, Math.max(hipY - 0.2, s.base + 0.2), wheelZ - 0.34], splay: 0.15, indoors: true };
+/** A driver behind a car's wheel, on the seat the car was built with (cars.ts). */
+function inCar(style: CarStyle, len: number, look: Look): SeatSpec {
+  const p = driverPlace(style, len);
+  const { wheel, hip } = p;
+  // Hands at a quarter to three, on a wheel that leans away at the top.
+  return {
+    look: { ...look, height: (look.height ?? 1) * p.size }, x: p.x, hipY: hip.y, hipZ: -hip.at, lean: -p.recline,
+    hand: [wheel.r - 0.005, wheel.y + 0.03, -wheel.at - 0.015], wheel: wheel.tilt,
+    foot: [0.12, p.floor + 0.09, -(hip.at + 0.7 * p.size)], splay: 0.3, indoors: true,
+  };
 }
 
 const TOURIST: Look = { ...LOOKS.raj, hairStyle: 'short', top: '#3f7fd0', top2: '#33679f', topStyle: 'office', extras: ['watch'], scarf: undefined };
@@ -59,7 +63,7 @@ function seatFor(id: string): SeatSpec | null {
     case 'auto': case 'eauto':
       return { look: LOOK_AUTO, x: 0, hipY: 1.03, hipZ: -0.08, lean: 0.02, hand: [0.27, 1.04, -0.47], foot: [0.13, 0.62, -0.42], splay: 0.3 };
     case 'jeep':
-      return { look: TOURIST, x: 0.36, hipY: 1.29, hipZ: 0.26, lean: -0.08, hand: [0.15, 1.36, -0.26], wheel: true, foot: [0.12, 0.94, -0.36], splay: 0.15 };
+      return { look: TOURIST, x: JEEP_SEAT.x, hipY: JEEP_SEAT.hipY, hipZ: JEEP_SEAT.hipZ, lean: -JEEP_SEAT.recline, hand: [0.165, JEEP_SEAT.wheelY + 0.03, JEEP_SEAT.wheelZ - 0.015], wheel: JEEP_SEAT.tilt, foot: [0.12, JEEP_SEAT.floor + 0.09, JEEP_SEAT.hipZ - 0.72], splay: 0.3 };
     case 'hatch': return inCar('hatch', 3.7, { ...TOURIST, top: '#8a4a5c', top2: '#71394a' });
     case 'suv': return inCar('suv', 4.5, TOURIST);
     case 'cab': return inCar('classic', 4.05, { ...LOOK_AUTO, top: '#d9d2bf', top2: '#c2b99f' });
@@ -128,8 +132,8 @@ export class Rider {
       const grip = f.holdR.clone();
       if (own !== Math.sign(f.armR.position.x)) grip.x *= -1;
       const at = new THREE.Vector3(p.x + side * p.hand[0], p.hand[1], p.hand[2]);
-      const fingers = p.wheel ? new THREE.Vector3(0, 0.45, -1) : new THREE.Vector3(-side * 0.12, 0.05, -1);
-      const palm = p.wheel ? new THREE.Vector3(-side, 0, -0.35) : new THREE.Vector3(0, -1, -0.2);
+      const fingers = p.wheel !== undefined ? new THREE.Vector3(0, Math.cos(p.wheel) * 0.6, -1) : new THREE.Vector3(-side * 0.12, 0.05, -1);
+      const palm = p.wheel !== undefined ? new THREE.Vector3(-side, 0, -0.35) : new THREE.Vector3(0, -1, -0.2);
       this.limb(ride, upper, lower, end, at, new THREE.Vector3(side * 0.6, -1, 0.35), { fingers, palm, grip });
     }
     for (const [upper, lower, end] of [[f.legL, f.shinL, f.footL], [f.legR, f.shinR, f.footR]] as const) {

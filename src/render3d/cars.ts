@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Surf } from './surfaces';
 import { richWheel } from './wheels';
 import { GeoBuilder } from './geo';
-import { archWell, bodySurface, boxSurface, cabinSurface, cutArches, exponentFor, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
+import { archWell, bodySurface, boxSurface, cabinSurface, cutArches, cutDeck, exponentFor, grid, ROOF_V, windowSpans, type Hatch, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Face, type Lamp } from './panels';
 
 /**
@@ -130,35 +130,139 @@ export function plate(add: (g: THREE.BufferGeometry, colour: string) => void, fa
   marks.forEach((m, i) => add(panel(face, p - w * 0.42 + step * (i + 0.5), y, step * 0.6, 0.06 * m, { lift: lift + 0.0085, flat: true, round: 0 }), '#22252b'));
 }
 
+/** Where the front seats and the steering wheel are, in the car's own frame (`at` is forward of its middle). */
+export interface DriverPlace {
+  /** The driver's middle, right of the car's. */
+  x: number;
+  /** How big a person the cabin is built for, 1 for a tall one. */
+  size: number;
+  /** The hip joints, and how far the back leans back. */
+  hip: { y: number; at: number };
+  recline: number;
+  /** The middle of the wheel, its radius, and how far its top leans away from the driver. */
+  wheel: { y: number; at: number; r: number; tilt: number };
+  floor: number;
+}
+
 /**
- * The inside of a car whose windows are see-through (the pillars are in the cabin shell): a dark
- * floor at the beltline, front seats (right-hand drive, so the wheel is on the right), a rear bench
- * when the cabin is long enough, a dashboard and the steering wheel. Only what shows above the
- * doors is built.
+ * The driver sits on the floor of the car, not on its beltline: hips well below the window sill,
+ * the wheel in front of the chest with its rim under the chin, and the eyes looking over it.
  */
-function openCabin(b: GeoBuilder, p: Profile, x: number, z: number, dir: number, W: number, gFront: number, gRear: number): void {
-  const at = (pz: number): number => z + dir * pz;
-  // The pillars are part of the lofted cabin shell (loft.ts).
-  // The floor of the cabin, at the tops of the doors, in dark trim.
-  b.box(W - 0.22, 0.02, gFront - gRear - 0.1, x, p.belt - 0.005, at((gFront + gRear) / 2), '#1a1a1d');
+export function driverPlace(style: CarStyle, len: number): DriverPlace {
+  const s = carShape(style, len);
+  const van = style === 'van';
+  const size = style === 'hatch' ? 0.92 : style === 'classic' ? 0.95 : 1;
+  // From the hips to the top of the head is 0.88 m on a person of size 1.
+  const y = Math.min(s.belt - (van ? 0.16 : 0.3), s.roof - 0.1 - 0.88 * size);
+  const at = s.gFront - 0.5;
+  return {
+    x: s.halfW * 0.44, size, hip: { y, at: at - 0.45 * size }, recline: 0.2,
+    wheel: { y: y + 0.36 * size, at, r: 0.17, tilt: 0.45 },
+    // A van's driver sits over the front wheels; in a car the feet go down between them.
+    floor: van ? 2 * PROFILES.van.wheelR + 0.08 : s.base + 0.03,
+  };
+}
+
+/** A steering wheel facing the driver (+z) with its column running down and away under the dash. */
+export function steeringWheel(b: GeoBuilder, x: number, y: number, z: number, r: number, tilt: number, column = 0.3): void {
+  const w = new GeoBuilder();
+  w.surface = b.surface;
+  w.add(new THREE.TorusGeometry(r, 0.0145, 8, 32), '#17171a', 0, 0, 0);
+  for (const a of [0.12, Math.PI - 0.12, -Math.PI / 2]) {
+    w.add(new THREE.CapsuleGeometry(0.013, r - 0.05, 3, 6).rotateZ(Math.PI / 2).scale(1, 1, 0.6), '#33353a', (Math.cos(a) * r) / 2, (Math.sin(a) * r) / 2, -0.008, 0, 0, a);
+  }
+  w.add(new THREE.SphereGeometry(1, 14, 8).scale(0.056, 0.05, 0.026), '#232428', 0, 0, -0.006);
+  w.add(new THREE.CylinderGeometry(0.024, 0.036, column, 10).rotateX(Math.PI / 2), '#1b1b1e', 0, 0, -0.02 - column / 2);
+  for (const s of [-1, 1]) w.add(new THREE.CapsuleGeometry(0.007, 0.09, 3, 6).rotateZ(Math.PI / 2), '#1b1b1e', s * 0.085, 0.01, -0.06, 0, 0, s * 0.15);
+  b.addBuilt(w.build(), new THREE.Matrix4().makeRotationX(-tilt).setPosition(x, y, z));
+}
+
+/**
+ * A front seat for hips at (y, z), facing -z: a cushion rising to the knees, a padded back leaning
+ * `recline` with bolsters down its sides, and a headrest on two posts.
+ */
+export function frontSeat(b: GeoBuilder, x: number, y: number, z: number, recline: number, floor: number, colour: string, headrest = true, size = 1): void {
+  const top = y - 0.075;
+  const thick = Math.max(0.06, Math.min(0.15, top - floor));
+  b.rbox(0.47, thick, 0.5, x, top - thick / 2, z - 0.13, colour, 0.045, 2, 0.05);
+  if (top - thick > floor + 0.02) b.box(0.36, top - thick - floor, 0.4, x, (top - thick + floor) / 2, z - 0.1, '#141416');
+  const s = new GeoBuilder();
+  s.surface = b.surface;
+  const high = 0.67 * size;
+  s.rbox(0.45, high, 0.11, 0, high / 2 - 0.05, 0, colour, 0.05, 2);
+  for (const e of [-1, 1]) s.rbox(0.07, high * 0.72, 0.13, e * 0.205, high * 0.4 - 0.05, -0.035, shadeK(colour, 0.8), 0.032, 2);
+  if (headrest) {
+    for (const e of [-1, 1]) s.box(0.012, 0.1, 0.012, e * 0.05, high - 0.02, 0, '#8d9096');
+    s.rbox(0.25, 0.15, 0.09, 0, high + 0.09, -0.012, colour, 0.04, 2);
+  }
+  b.addBuilt(s.build(), new THREE.Matrix4().makeRotationX(recline).setPosition(x, y - 0.03, z + 0.135));
+}
+
+const SEATS: Record<CarStyle, string> = { classic: '#6a4632', sedan: '#3a3536', hatch: '#3b3a40', suv: '#5c4c3b', van: '#3d4249', london: '#2f3136' };
+
+/** The opening under a car's windows that its cabin sits in (see cutDeck). */
+function cabinHatch(s: LoftShape, van: boolean): Hatch {
+  return { x0: van ? (s.gFront + s.gRear) / 2 + 0.09 : s.gRear + 0.16, x1: s.gFront - 0.16, halfZ: s.halfW - 0.146, y: s.base + (s.belt - s.base) * 0.6 };
+}
+
+/**
+ * The inside of a car whose windows are see-through (the pillars are in the cabin shell): a tub let
+ * down through the body with door cards and a firewall, front seats on its floor (right-hand
+ * drive), rear benches between the wheel arches, a dashboard and the steering wheel.
+ */
+function openCabin(into: GeoBuilder, style: CarStyle, len: number, x: number, z: number, dir: number, archTop: number, archFront: number): void {
+  // Built nose to -z, and turned to suit at the end.
+  const b = new GeoBuilder();
+  b.surface = into.surface;
+  const s = carShape(style, len);
+  const van = style === 'van';
+  const hatch = cabinHatch(s, van);
+  const seat = driverPlace(style, len);
+  const { floor } = seat;
+  const cloth = SEATS[style];
+  const card = '#24252a';
+  const hw = hatch.halfZ;
+  // The firewall stands clear of the front arches, under the bonnet.
+  const nose = Math.min(s.gFront + 0.04, van ? 9 : archFront - 0.02);
+  const long = nose - hatch.x0;
+  const midZ = -(nose + hatch.x0) / 2;
+  b.box(hw * 2 + 0.06, 0.03, long, 0, floor - 0.015, midZ, '#17171a');
+  b.box(hw * 2 + 0.06, s.belt - floor, 0.03, 0, (s.belt + floor) / 2, -nose, '#121214');
+  for (const e of [-1, 1]) {
+    b.box(0.03, s.belt - floor, long, e * (hw + 0.015), (s.belt + floor) / 2, midZ, card);
+    // The sill rolls over from the door card to meet the glass.
+    b.rbox(0.09, 0.055, hatch.x1 - hatch.x0, e * (hw + 0.028), s.belt + 0.012, -(hatch.x1 + hatch.x0) / 2, card, 0.022, 2);
+    b.rbox(0.035, 0.045, 0.3, e * (hw - 0.015), s.belt - 0.13, -(seat.hip.at + 0.2), '#35363c', 0.015, 1);
+  }
   // Dashboard under the windscreen, with the instrument hood on the driver's side.
-  b.rbox(W - 0.3, 0.12, 0.32, x, p.belt + 0.05, at(gFront - 0.22), '#1c1c1f', 0.04, 2);
-  b.rbox(0.42, 0.08, 0.16, x + W * 0.22, p.belt + 0.14, at(gFront - 0.3), '#141416', 0.03, 2);
-  b.add(new THREE.TorusGeometry(0.16, 0.022, 5, 14), '#121214', x + W * 0.22, p.belt + 0.2, at(gFront - 0.5), -dir * 0.5, 0, 0);
-  b.box(0.04, 0.04, 0.2, x + W * 0.22, p.belt + 0.14, at(gFront - 0.42), '#121214', -dir * 0.5);
-  const seat = '#2c2824';
-  const rows = [gFront - 1.05, gFront - 2.0, gFront - 2.85].filter((r) => r > gRear + 0.25);
-  rows.forEach((pz, i) => {
-    if (i === 0) {
-      for (const s of [-1, 1]) {
-        b.rbox(0.48, 0.56, 0.14, x + s * W * 0.22, p.belt + 0.1, at(pz), seat, 0.06, 2, dir * 0.12);
-        b.rbox(0.26, 0.16, 0.1, x + s * W * 0.22, p.belt + 0.46, at(pz - 0.03), seat, 0.045, 2);
+  b.rbox(hw * 2, 0.3, 0.26, 0, s.belt - 0.055, -(s.gFront - 0.19), '#1f2024', 0.05, 2);
+  b.rbox(0.36, 0.08, 0.17, seat.x, s.belt + 0.115, -(s.gFront - 0.21), '#17171a', 0.035, 2);
+  steeringWheel(b, seat.x, seat.wheel.y, -seat.wheel.at, seat.wheel.r, seat.wheel.tilt);
+  for (const e of [-1, 1]) frontSeat(b, e * seat.x, seat.hip.y, -seat.hip.at, seat.recline, floor, cloth, true, seat.size);
+  // Gear lever and handbrake between them.
+  b.rbox(0.14, 0.12, 0.62, 0, floor + 0.06, -(seat.hip.at + 0.24), '#1b1b1e', 0.03, 1);
+  b.tube([[0, floor + 0.1, -(seat.hip.at + 0.42)], [0, floor + 0.3, -(seat.hip.at + 0.36)]], 0.008, '#8d9096', 0, 5);
+  b.add(new THREE.SphereGeometry(0.024, 8, 6), '#17171a', 0, floor + 0.31, -(seat.hip.at + 0.36));
+  const back = -hatch.x0;
+  if (van) {
+    // A steel bulkhead between the driver and the parcels.
+    b.rbox(s.halfW * 2 - 0.16, s.roof - floor - 0.16, 0.03, 0, (s.roof - 0.16 + floor) / 2, back - 0.02, '#8b8f95', 0.012, 1);
+    for (const e of [-1, 0, 1]) b.rbox(0.05, s.roof - s.belt - 0.35, 0.012, e * 0.45, (s.roof + s.belt) / 2 - 0.05, back - 0.041, '#7b7f85', 0.005, 1);
+  } else {
+    // The rear bench spans the wheel arches, with a shelf or a second bench behind it.
+    const front = -(s.gFront - 1.46);
+    const y = archTop + 0.03;
+    b.rbox(hw * 2, y - floor, back - front, 0, (y + floor) / 2, (back + front) / 2, cloth, 0.05, 2);
+    for (const pz of [s.gFront - 2.02, s.gFront - 2.87].filter((r) => -r < back + 0.02)) {
+      b.rbox(hw * 2 - 0.04, 0.56, 0.12, 0, y + 0.24, -pz, cloth, 0.05, 2, 0.2);
+      for (const e of [-1, 1]) {
+        b.box(0.012, 0.1, 0.012, e * hw * 0.52, y + 0.53, 0.055 - pz, '#8d9096', 0.2);
+        b.rbox(0.23, 0.13, 0.08, e * hw * 0.52, y + 0.6, 0.07 - pz, cloth, 0.036, 2, 0.2);
       }
-    } else {
-      b.rbox(W - 0.4, 0.5, 0.14, x, p.belt + 0.08, at(pz), seat, 0.06, 2, dir * 0.12);
-      for (const s of [-1, 1]) b.rbox(0.24, 0.14, 0.1, x + s * W * 0.24, p.belt + 0.4, at(pz - 0.03), seat, 0.045, 2);
     }
-  });
+    b.box(hw * 2 + 0.06, s.belt - y, 0.03, 0, (s.belt + y) / 2, back + 0.015, card);
+  }
+  into.addBuilt(b.build(), new THREE.Matrix4().makeRotationY(dir < 0 ? 0 : Math.PI).setPosition(x, 0, z));
 }
 
 /** The lofted shape of a car of this style and length (see loft.ts). */
@@ -211,7 +315,8 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   // Wheel arches are cut right through the shell, with a dark well behind each.
   const openings = axles.map((a) => ({ x: a, y: p.wheelR, r: p.wheelR + 0.065 }));
   const wellIn = W / 2 - 0.34;
-  b.add(cutArches(grid(bodySurface(shape), -Math.PI, Math.PI, 0, 1, segs, hero ? 12 : GeoBuilder.leafFine ? 9 : 7, { wrap: true }), openings, wellIn, hero ? 36 : 20), o.body, x, 0, z, 0, ry);
+  const shell = cutArches(grid(bodySurface(shape), -Math.PI, Math.PI, 0, 1, segs, hero ? 12 : GeoBuilder.leafFine ? 9 : 7, { wrap: true }), openings, wellIn, hero ? 36 : 20);
+  b.add(hero ? cutDeck(shell, cabinHatch(shape, o.style === 'van')) : shell, o.body, x, 0, z, 0, ry);
   const cabin = cabinSurface(shape);
   const win = windowSpans(shape);
   const V0 = 0.02;
@@ -251,7 +356,7 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     }
     glassInto(b).add(grid(cabin, a0, a1, V0, V1, steps(a0, a1), rows, { lift: 0.004 }), glassC, x, 0, z, 0, ry);
   });
-  if (hero) openCabin(b, p, x, z, dir, W, gFront, gRear);
+  if (hero) openCabin(b, o.style, L, x, z, dir, p.wheelR * 2 + 0.065, axle - p.wheelR - 0.065);
 
   // Everything else lies on the body's own skin (panels.ts), so it follows the car round its
   // corners. `add` puts a part in place; `lit` sends lamps to the ride's lamp materials.
@@ -283,8 +388,8 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     add(panel(side, (axles[0]! + axles[1]!) / 2, p.base + 0.05, axles[0]! - axles[1]! - p.wheelR * 2 - 0.16, 0.12, { lift: 0.022, round: 0.1, nu: 1 }), TRIM);
     add(panel(side, 0, p.belt - 0.16, L * 0.8, o.vintage ? 0.03 : 0.045, { lift: o.vintage ? 0.012 : 0.008, round: 0, nu: hero ? 6 : 3 }), o.vintage ? CHROME : shadeK(o.body, 0.72));
     const doors = van ? [gFront - 0.1, mid + 0.55, mid - 0.75] : [gFront - 0.16, mid + 0.03, mid - Math.min(L * 0.22, 0.95)];
-    if (fine) for (const d of doors) add(panel(side, d, (doorTop + doorLow) / 2, 0.012, doorTop - doorLow, { lift: 0.0025, flat: true, round: 0 }), seam);
-    if (hero) add(panel(side, (doors[0]! + doors[2]!) / 2, doorLow, doors[0]! - doors[2]!, 0.012, { lift: 0.0025, flat: true, round: 0, nu: 4 }), seam);
+    if (fine) for (const d of doors) add(panel(side, d, (doorTop + doorLow) / 2, 0.012, doorTop - doorLow, { lift: hero ? 0.007 : 0.0025, flat: true, round: 0, nv: hero ? 10 : 1 }), seam);
+    if (hero) add(panel(side, (doors[0]! + doors[2]!) / 2, doorLow, doors[0]! - doors[2]!, 0.012, { lift: 0.007, flat: true, round: 0, nu: 6 }), seam);
     for (const h of [doors[1]! + 0.14, doors[2]! + 0.14]) {
       if (hero) add(panel(side, h, p.belt - 0.235, 0.21, 0.075, { lift: 0.002, round: 0.6 }), seam);
       add(panel(side, h, p.belt - 0.232, 0.16, 0.03, { lift: 0.022, dome: 0.008, round: 0.6 }), o.vintage ? CHROME : hero ? shadeK(o.body, 0.9) : TRIM);

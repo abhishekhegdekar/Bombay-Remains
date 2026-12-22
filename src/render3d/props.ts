@@ -7,8 +7,8 @@ import { Surf } from './surfaces';
 import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { boxTruck, cityBus } from './heavy';
 import { commuterBody, scooterBody, sportsBody } from './bikes';
-import { carShape, carSkin, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, type CarStyle } from './cars';
-import { archWell, bodySurface, cabinSurface, cutArches, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
+import { carShape, carSkin, frontSeat, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, steeringWheel, type CarStyle } from './cars';
+import { archWell, bodySurface, cabinSurface, cutArches, cutDeck, grid, ROOF_V, windowSpans, type Hatch, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { CrowdBuilder, CrowdMode } from './crowd';
 import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, richWheel, wheelTarget, type WheelLook } from './wheels';
@@ -789,6 +789,11 @@ const JEEP: LoftShape = {
 };
 let jeepSkin: BodySkin | null = null;
 
+/** The jeep's driving seat (nose to -z): down in the tub, eyes just under the top of the screen. */
+export const JEEP_SEAT = { x: 0.36, floor: 0.54, hipY: 0.82, hipZ: 0.24, recline: 0.16, wheelY: 1.2, wheelZ: -0.22, tilt: 0.45 } as const;
+/** Where the tub is open: how far back and forward, and how wide. */
+const JEEP_TUB: Hatch = { x0: -1.72, x1: 0.38, halfZ: 0.66, y: 0.95 };
+
 /** An open-top jeep, nose to -z: slotted grille, folding screen, roll bar, a spare on the back. */
 function openJeep(b: GeoBuilder, body: string): void {
   const { add, lit } = onCar(b);
@@ -796,10 +801,20 @@ function openJeep(b: GeoBuilder, body: string): void {
   const seam = shade(body, 0.35);
   const steel = '#26272b';
   const arches = [1.22, -1.2].map((x) => ({ x, y: 0.4, r: 0.465 }));
-  add(cutArches(grid(bodySurface(JEEP), -Math.PI, Math.PI, 0, 1, 40, 12, { wrap: true }), arches, 0.5), body);
-  // The open tub: a dark well let into the deck, with a rolled rim.
-  add(panel(skin.top, -0.68, 0, 2.1, 1.34, { lift: 0.006, round: 0.12, nu: 5, nv: 4 }), '#1b1b1e');
-  for (const s of [-1, 1]) b.tube([[s * 0.72, 1.14, -0.4], [s * 0.72, 1.14, 1.68]], 0.03, body, 0, 7);
+  add(cutDeck(cutArches(grid(bodySurface(JEEP), -Math.PI, Math.PI, 0, 1, 40, 12, { wrap: true }), arches, 0.5), JEEP_TUB), body);
+  // The open tub: a steel floor and sides in the body's colour, with boxes over the rear wheels.
+  const { floor } = JEEP_SEAT;
+  const inner = shade(body, 0.62);
+  const tubZ = (from: number, to: number): [number, number] => [to - from, -(from + to) / 2];
+  const [tubL, tubMid] = tubZ(JEEP_TUB.x0, 0.7);
+  b.box(1.38, 0.03, tubL, 0, floor - 0.015, tubMid, '#26272a');
+  b.box(1.38, 1.1 - floor, 0.03, 0, (1.1 + floor) / 2, -0.7, '#141416');
+  b.box(1.38, 1.1 - floor, 0.03, 0, (1.1 + floor) / 2, -JEEP_TUB.x0 + 0.015, inner);
+  for (const s of [-1, 1]) {
+    b.box(0.03, 1.1 - floor, tubL, s * (JEEP_TUB.halfZ + 0.015), (1.1 + floor) / 2, tubMid, inner);
+    b.rbox(0.2, 0.9 - floor, 1.0, s * 0.58, (0.9 + floor) / 2, 1.22, inner, 0.04, 2);
+  }
+  for (const s of [-1, 1]) b.tube([[s * 0.7, 1.02, -0.43], [s * 0.7, 1.095, -0.36], [s * 0.7, 1.095, 1.66], [s * 0.7, 1.02, 1.74]], 0.032, body, 0.06, 8);
   // Bonnet: shut lines, a raised middle, latches, and vents by the screen.
   for (const s of [-1, 1]) {
     add(panel(skin.top, 1.1, s * 0.62, 1.15, 0.012, { lift: 0.002, flat: true, round: 0, nu: 5 }), seam);
@@ -819,8 +834,9 @@ function openJeep(b: GeoBuilder, body: string): void {
     lit(s < 0 ? 'left' : 'right', panel(skin.rear, s * 0.66, 0.755, 0.1, 0.06, { lift: 0.02, dome: 0.004, round: 0.4 }));
     const side = skin.side(s);
     // A cut-down door, its latch and strap, and black flares over the wheels.
-    add(panel(side, 0.0, 0.8, 0.78, 0.5, { lift: 0.003, round: 0.25, nu: 4 }), seam);
-    add(panel(side, 0.0, 0.8, 0.76, 0.48, { lift: 0.006, round: 0.25, nu: 4 }), body);
+    for (const x of [-0.4, 0.4]) add(panel(side, x, 0.82, 0.014, 0.44, { lift: 0.007, flat: true, round: 0, nv: 10 }), seam);
+    add(panel(side, 0, 0.6, 0.81, 0.014, { lift: 0.007, flat: true, round: 0, nu: 5 }), seam);
+    for (const y of [0.72, 0.95]) add(panel(side, 0.44, y, 0.1, 0.035, { lift: 0.02, dome: 0.004, round: 0.4 }), steel);
     add(panel(side, -0.26, 0.98, 0.13, 0.03, { lift: 0.022, dome: 0.006, round: 0.6 }), steel);
     for (const arch of arches) {
       const a = arch.x;
@@ -828,15 +844,15 @@ function openJeep(b: GeoBuilder, body: string): void {
       add(new THREE.TorusGeometry(0.48, 0.045, 6, 16, Math.PI * 1.02).rotateZ(-Math.PI * 0.01).scale(1, 0.95, 2.4).translate(a, 0.4, s * 0.84), steel);
       wheel(b, s * 0.79, 0.4, -a, 0.4, 0.26, { side: s < 0 ? -1 : 1, tread: 'chunky', style: 'steel', rim: '#d8d4c8', dish: 0.05 });
     }
-    // Front seats.
-    b.rbox(0.46, 0.14, 0.48, s * 0.36, 1.16, 0.2, '#3a3226', 0.05, 2);
-    b.rbox(0.46, 0.56, 0.13, s * 0.36, 1.42, 0.48, '#3a3226', 0.05, 2, 0.14);
+    frontSeat(b, s * JEEP_SEAT.x, JEEP_SEAT.hipY, JEEP_SEAT.hipZ, JEEP_SEAT.recline, floor, '#4a3f2e', false);
   }
-  b.rbox(1.2, 0.13, 0.42, 0, 1.16, 1.2, '#3a3226', 0.05, 2);
+  // A bench for two between the wheel boxes.
+  b.rbox(0.94, 0.13, 0.42, 0, 0.86, 1.14, '#4a3f2e', 0.05, 2);
+  b.rbox(0.94, 0.42, 0.1, 0, 1.08, 1.4, '#4a3f2e', 0.045, 2, 0.16);
   // Dashboard, wheel, folding screen in a tube frame, roll bar with back stays.
-  b.rbox(1.3, 0.16, 0.14, 0, 1.17, -0.42, '#1f2023', 0.05, 2);
-  b.add(new THREE.TorusGeometry(0.16, 0.016, 7, 20), '#141416', 0.36, 1.32, -0.24, -0.5, 0, 0);
-  b.tube([[0.36, 1.3, -0.25], [0.36, 1.18, -0.42]], 0.02, '#141416', 0, 6);
+  b.rbox(1.3, 0.26, 0.12, 0, 1.06, -0.43, '#1f2023', 0.04, 2);
+  for (const [dx, r] of [[-0.3, 0.046], [-0.39, 0.026], [-0.21, 0.026]] as const) b.add(new THREE.CylinderGeometry(r, r, 0.012, 16).rotateX(Math.PI / 2), '#d9d4c4', JEEP_SEAT.x + dx, 1.11, -0.366);
+  steeringWheel(b, JEEP_SEAT.x, JEEP_SEAT.wheelY, JEEP_SEAT.wheelZ, 0.17, JEEP_SEAT.tilt);
   b.tube([[-0.68, 1.1, -0.5], [-0.66, 1.68, -0.36], [0.66, 1.68, -0.36], [0.68, 1.1, -0.5]], 0.026, body, 0.07, 7);
   glassInto(b).add(new THREE.PlaneGeometry(1.3, 0.5).rotateX(-0.235).rotateY(Math.PI), GLASS, 0, 1.41, -0.425);
   glassInto(b).add(new THREE.PlaneGeometry(1.3, 0.5).rotateX(0.235), GLASS, 0, 1.41, -0.42);
@@ -859,7 +875,7 @@ function openJeep(b: GeoBuilder, body: string): void {
   b.add(new THREE.CylinderGeometry(0.1, 0.1, 1.24, 12), '#8a7d5a', 0, 2.03, 0.74, 0, 0, Math.PI / 2);
   for (const xx of [-0.45, 0.45]) b.add(new THREE.TorusGeometry(0.104, 0.014, 5, 14), '#3a3428', xx, 2.03, 0.74, 0, Math.PI / 2, 0);
   // Driver on the right.
-  rider(b, { ...riderLook('#3f7fd0', '#000000', 'office'), hairStyle: 'short', helmet: undefined }, { seat: 1.13, thigh: -1.42, knee: 1.05, lean: -0.06, arm: -0.95 }, 0.36, 0.26, -1);
+  rider(b, { ...riderLook('#3f7fd0', '#000000', 'office'), hairStyle: 'short', helmet: undefined }, { seat: JEEP_SEAT.hipY - 0.16, thigh: -1.3, knee: 0.9, lean: -0.12, arm: -0.95 }, JEEP_SEAT.x, JEEP_SEAT.hipZ, -1);
 }
 
 const RIG_LEN = 4.6;
