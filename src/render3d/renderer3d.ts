@@ -16,7 +16,7 @@ import { HOLE_DRAWN, PotholeDecals } from './potholes';
 import { pickupFade } from './pickups';
 import { BlobLayer, blobStrength } from './blobs';
 import { Toss } from '../systems/toss';
-import { GeoBuilder } from './geo';
+import { castLess, GeoBuilder } from './geo';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
 import { LightBeam } from './beam';
@@ -153,6 +153,7 @@ export class Renderer3D implements GameRenderer {
   private readonly paintMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#3c3c40', shininess: 55 });
   /** The garage floor's mirror (High only), the turntable, and how far the player has turned it. */
   private mirror: FloorMirror | null = null;
+  private garageArt: THREE.Texture | null = null;
   private garageFloor: THREE.Mesh | null = null;
   private turntable: THREE.Object3D | null = null;
   private garageTurn = 0;
@@ -432,6 +433,7 @@ export class Renderer3D implements GameRenderer {
     for (let i = 0; i < CHUNK_POOL; i++) {
       const block = new THREE.Mesh(empty, blockMat);
       block.castShadow = true;
+      castLess(block);
       block.receiveShadow = true;
       const glow = new THREE.Mesh(empty, this.glowMat);
       const pools = new THREE.Mesh(empty, this.poolMat);
@@ -678,7 +680,12 @@ export class Renderer3D implements GameRenderer {
       }
     }
     if (!on) {
-      if (this.showroom) this.showroom.visible = false;
+      if (this.showroom?.visible) {
+        this.showroom.visible = false;
+        // Out on the road the room's pictures only take up memory; coming back loads them again.
+        this.mirror?.free();
+        this.garageArt?.dispose();
+      }
       return;
     }
     if (!this.showroom) {
@@ -696,7 +703,7 @@ export class Renderer3D implements GameRenderer {
       for (const m of [main, floor, table]) m.receiveShadow = true;
       table.castShadow = true;
       const glow = new THREE.Mesh(geo.glow, this.glowMat);
-      const tex = new THREE.CanvasTexture(paintShowroomArt());
+      const tex = (this.garageArt = new THREE.CanvasTexture(paintShowroomArt()));
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
       const art = new THREE.Mesh(geo.art, new THREE.MeshBasicMaterial({ map: tex, fog: false }));

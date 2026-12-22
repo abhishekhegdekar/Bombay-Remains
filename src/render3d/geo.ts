@@ -17,6 +17,11 @@ export class GeoBuilder {
   static soft = false;
   /** When above 0, rounded parts (limbs, balls, bands, lathes) use at most this many sides: people baked into street crowds. */
   static segCap = 0;
+  /**
+   * How far to thin out things parked by the road, which are seen in passing and by the dozen:
+   * 0 = as modelled, 1 = fewer sides on tubes and shells, 2 = fewer still (Low graphics).
+   */
+  static thin: 0 | 1 | 2 = 0;
   private readonly parts: THREE.BufferGeometry[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -42,10 +47,11 @@ export class GeoBuilder {
 
   /** A box with rounded edges, for bodies and faces. The radius is kept below the smallest side. */
   rbox(w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, radius: number, segments = 1, rx = 0, ry = 0, rz = 0): void {
-    if (GeoBuilder.lowDetail) {
+    if (GeoBuilder.lowDetail || (GeoBuilder.thin && Math.min(w, h, d) < (GeoBuilder.thin === 2 ? 1 : 0.06))) {
       this.box(w, h, d, x, y, z, colour, rx, ry, rz);
       return;
     }
+    if (GeoBuilder.thin) segments = 1;
     const r = Math.min(radius, Math.min(w, h, d) * 0.48);
     this.add(new RoundedBoxGeometry(w, h, d, segments, r), colour, x, y, z, rx, ry, rz);
   }
@@ -144,6 +150,7 @@ export class GeoBuilder {
       }
       return;
     }
+    if (GeoBuilder.thin) radial = GeoBuilder.thin === 2 || r < 0.012 ? 3 : Math.min(radial, 5);
     const path = { curves: [] as THREE.Curve<THREE.Vector3>[], add(c: THREE.Curve<THREE.Vector3>): void { this.curves.push(c); } };
     let from = P[0]!.clone();
     for (let i = 1; i < P.length; i++) {
@@ -163,7 +170,7 @@ export class GeoBuilder {
       from = leave;
     }
     // One piece per straight run and per bend, so the bends get the segments, not the straights.
-    for (const c of path.curves) this.add(new THREE.TubeGeometry(c, c instanceof THREE.LineCurve3 ? 1 : 5, r, radial, false), colour, 0, 0, 0);
+    for (const c of path.curves) this.add(new THREE.TubeGeometry(c, c instanceof THREE.LineCurve3 ? 1 : [5, 3, 1][GeoBuilder.thin]!, r, radial, false), colour, 0, 0, 0);
   }
 
   /**
@@ -354,15 +361,45 @@ export class GeoBuilder {
     return this.parts.map((p) => p.getAttribute('position').count);
   }
 
-  build(): THREE.BufferGeometry {
+  /**
+   * Merges everything into one geometry. With `castersFirst`, parts too small or too thin for their
+   * shadow to show go last, and `userData.casters` holds how many vertices come before them: the
+   * shadow pass then stops there (see castLess).
+   */
+  build(castersFirst = false): THREE.BufferGeometry {
     if (this.parts.length === 0) return new THREE.BufferGeometry();
+    let casters = 0;
+    if (castersFirst) {
+      const [cast, rest]: [THREE.BufferGeometry[], THREE.BufferGeometry[]] = [[], []];
+      for (const p of this.parts) (tooSmallToCast(p) ? rest : cast).push(p);
+      this.parts.splice(0, this.parts.length, ...cast, ...rest);
+      for (const p of cast) casters += p.index ? p.index.count : p.getAttribute('position').count;
+    }
     const merged = mergeGeometries(this.parts, false);
     for (const p of this.parts) p.dispose();
     this.parts.length = 0;
     if (!merged) throw new Error('Could not merge geometry');
+    if (castersFirst) merged.userData.casters = casters;
     merged.computeBoundingSphere();
     return merged;
   }
+}
+
+/** Bars, trims, frames against a wall and anything lying on the ground: no shadow worth drawing. */
+function tooSmallToCast(p: THREE.BufferGeometry): boolean {
+  p.computeBoundingBox();
+  const { min, max } = p.boundingBox!;
+  const [thin, mid, long] = [max.x - min.x, max.y - min.y, max.z - min.z].sort((a, b) => a - b) as [number, number, number];
+  return long < 0.3 || mid < 0.09 || max.y < 0.08 || (thin < 0.09 && long < 2.2);
+}
+
+/** Stops a mesh's shadow pass after the parts of its geometry that cast one (GeoBuilder.build). */
+export function castLess(mesh: THREE.Mesh): void {
+  mesh.onBeforeShadow = (_r, _o, _c, _s, geo) => {
+    const n = (geo as THREE.BufferGeometry).userData.casters as number | undefined;
+    if (n !== undefined) geo.setDrawRange(0, n);
+  };
+  mesh.onAfterShadow = (_r, _o, _c, _s, geo) => geo.setDrawRange(0, Infinity);
 }
 
 /** Scales a geometry and keeps its normals right, so a squashed sphere still shades smoothly. */

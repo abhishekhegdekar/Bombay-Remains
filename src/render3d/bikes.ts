@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder } from './geo';
-import { hull } from './loft';
+import { hull as fullHull, type Station } from './loft';
 import { LAMP_COLOUR, lampInto, type Lamp } from './panels';
 import { richWheel } from './wheels';
 
@@ -18,12 +18,18 @@ const ENGINE = '#3a3c42';
 
 const shadeK = (hex: string, k: number): string => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
 
+/** A shell through slices, with fewer sides when it is one of a row parked by the road. */
+function hull(st: readonly Station[], n?: number, sides = 14, per = 3): THREE.BufferGeometry {
+  const t = GeoBuilder.thin;
+  return fullHull(st, n, t === 2 ? 8 : t ? Math.min(sides, 10) : sides, t === 2 ? 1 : t ? Math.min(per, 2) : per);
+}
+
 /** A mudguard: a strip of the wheel's own arc, rounded across, from `a0` to `a1` (0 = straight up, + = back). */
 function guard(g: GeoBuilder, r: number, wheelY: number, z: number, w: number, a0: number, a1: number, colour: string): void {
-  const n = 8;
+  const n = GeoBuilder.thin ? 5 : 8;
   const pos: number[] = [];
   const idx: number[] = [];
-  const across = [-1, -0.8, 0, 0.8, 1];
+  const across = GeoBuilder.thin === 2 ? [-1, 0, 1] : [-1, -0.8, 0, 0.8, 1];
   for (let i = 0; i <= n; i++) {
     const a = a0 + ((a1 - a0) * i) / n;
     for (const u of across) {
@@ -54,7 +60,10 @@ function guard(g: GeoBuilder, r: number, wheelY: number, z: number, w: number, a
 }
 
 const lit = (g: GeoBuilder, lamp: Lamp, geo: THREE.BufferGeometry, x: number, y: number, z: number): void => lampInto(g, lamp).add(geo, LAMP_COLOUR[lamp], x, y, z);
-const ball = (rx: number, ry: number, rz: number, seg = 10): THREE.BufferGeometry => new THREE.SphereGeometry(1, seg, Math.max(5, seg - 3)).scale(rx, ry, rz);
+const ball = (rx: number, ry: number, rz: number, seg = 10): THREE.BufferGeometry => {
+  const n = GeoBuilder.thin === 2 ? 6 : GeoBuilder.thin ? Math.min(seg, 8) : seg;
+  return new THREE.SphereGeometry(1, n, GeoBuilder.thin ? Math.max(4, n >> 1) : Math.max(5, seg - 3)).scale(rx, ry, rz);
+};
 
 /** Blinkers on short stalks either side at (y, z). */
 function blinkers(g: GeoBuilder, x: number, y: number, z: number): void {
@@ -84,7 +93,7 @@ function bars(g: GeoBuilder, half: number, y: number, z: number, back: number, d
 
 function numberPlate(g: GeoBuilder, y: number, z: number, colour: string, tilt = 0): void {
   g.rbox(0.21, 0.12, 0.012, 0, y, z, colour, 0.005, 1, tilt);
-  for (let i = 0; i < 4; i++) for (const dy of [-0.025, 0.025]) g.box(0.022, 0.032, 0.004, -0.06 + i * 0.04, y + dy, z + 0.007, '#22252b', tilt);
+  if (!GeoBuilder.thin) for (let i = 0; i < 4; i++) for (const dy of [-0.025, 0.025]) g.box(0.022, 0.032, 0.004, -0.06 + i * 0.04, y + dy, z + 0.007, '#22252b', tilt);
 }
 
 /** A step-through scooter: teardrop tail, floorboard, curved apron, cowled bars. */

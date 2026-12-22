@@ -145,10 +145,10 @@ export function richWheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r:
   const side = look.side ?? 0;
   const rim = look.rim ?? '#d3d8de';
   const spokes = look.spokes ?? 5;
-  const lite = look.lite === true && look.fixed === true;
+  const lite = (look.lite === true && look.fixed === true) || (GeoBuilder.thin === 2 && !capturingWheels());
   // The player's own wheels get grooves, nuts and a rounder tyre; traffic's are never seen that close.
   const full = look.fixed || capturingWheels();
-  const seg = lite ? 12 : full ? 22 : GeoBuilder.leafFine ? 18 : 14;
+  const seg = lite || GeoBuilder.thin ? 12 : full ? 22 : GeoBuilder.leafFine ? 18 : 14;
   const rot = [0, 0, Math.PI / 2] as const;
   if (lite) {
     b.add(new THREE.CylinderGeometry(r * 0.97, r * 0.97, w * 0.86, seg), TYRE_C, x, y, z, ...rot);

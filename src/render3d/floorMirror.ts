@@ -100,6 +100,12 @@ export class FloorMirror {
     this.uniforms.uMirrorK.value = 1;
   }
 
+  /** Gives its picture's memory back; the next render makes it again. */
+  free(): void {
+    this.off();
+    this.target.dispose();
+  }
+
   /** No mirror this frame: plain concrete. */
   off(): void {
     this.uniforms.uMirrorK.value = 0;

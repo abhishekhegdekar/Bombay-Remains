@@ -2082,6 +2082,8 @@ export class Cinematic {
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) m.geometry.dispose();
+      // A lamp's shadow map is a picture on the GPU too.
+      if ((o as THREE.Light).isLight) (o as THREE.Light).dispose();
       if (m.isMesh || (o as THREE.Points).isPoints) for (const mm of Array.isArray(m.material) ? m.material : [m.material]) if (mm) mats.add(mm);
     });
     for (const mm of mats) mm.dispose();

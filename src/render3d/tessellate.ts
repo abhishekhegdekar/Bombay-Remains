@@ -62,7 +62,11 @@ export function cutAlongRoad(geo: THREE.BufferGeometry, step: number): THREE.Buf
       for (const v of [poly[0]!, poly[i]!, poly[i + 1]!]) for (const x of v) out.push(x);
     }
   };
+  // The parts that cast shadows come first; keep count of where they end.
+  const casters = geo.userData.casters as number | undefined;
+  let cast = casters === undefined ? undefined : 0;
   for (let i = 0; i < count; i += 3) {
+    if (i === casters) cast = out.length / size;
     const tri = [read(at(i)), read(at(i + 1)), read(at(i + 2))];
     const zs = tri.map((v) => v[zAt]!);
     const lo = Math.min(...zs);
@@ -82,6 +86,7 @@ export function cutAlongRoad(geo: THREE.BufferGeometry, step: number): THREE.Buf
     fan(rest);
   }
   const n = out.length / size;
+  if (casters !== undefined && casters >= count) cast = n;
   const g = new THREE.BufferGeometry();
   let offset = 0;
   attrs.forEach((a, k) => {
@@ -91,7 +96,7 @@ export function cutAlongRoad(geo: THREE.BufferGeometry, step: number): THREE.Buf
     g.setAttribute(names[k]!, new THREE.BufferAttribute(arr, a.itemSize, a.normalized));
     offset += a.itemSize;
   });
-  g.userData = geo.userData;
+  g.userData = cast === undefined ? geo.userData : { ...geo.userData, casters: cast };
   g.computeBoundingSphere();
   geo.dispose();
   return g;

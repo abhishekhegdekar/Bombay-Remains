@@ -1103,13 +1103,16 @@ const twoWheelCache = new Map<string, THREE.BufferGeometry>();
  * Wheels, seat, mirrors, lights and a made-up number plate.
  */
 function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number): THREE.BufferGeometry {
-  const key = `${kind}|${colour}|${extra}`;
+  // Parked ones stand in rows and are passed in a moment: lighter, and lighter still on Low.
+  const thin = GeoBuilder.leafFine ? 1 : 2;
+  const key = `${kind}|${colour}|${extra}|${thin}`;
   // A player's bike is built with its wheels apart (to turn them), so it can't share the cache.
   const capture = capturingWheels();
   const hit = capture ? undefined : twoWheelCache.get(key);
   if (hit) return hit;
   const g = new GeoBuilder();
   const plateC = extra % 2 ? '#f2c230' : '#f4f0e6';
+  if (!capture) GeoBuilder.thin = thin;
   if (kind === 'scooter') scooterBody(g, colour, plateC);
   else commuterBody(g, colour, plateC);
   if (extra === 1) {
@@ -1119,6 +1122,7 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
     // A dusty cover over the seat.
     g.rbox(0.46, 0.26, 0.86, 0, 0.82, 0.3, '#6a6e66', 0.1, 2);
   }
+  GeoBuilder.thin = 0;
   const geo = g.build();
   if (!capture) twoWheelCache.set(key, geo);
   return geo;
