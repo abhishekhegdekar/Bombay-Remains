@@ -162,9 +162,11 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   // Windscreen, wiper and mirrors.
   g.add(part(new THREE.BoxGeometry(1.0, 0.56, 0.03), glass, 0, 1.32, -0.6, -0.12));
   g.add(part(new THREE.BoxGeometry(0.42, 0.02, 0.02), black, 0.1, 1.1, -0.63, 0, 0, 0.5));
-  for (const sx of [-0.62, 0.62]) {
-    g.add(part(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 4), black, sx, 1.14, -0.66, 0, 0, sx > 0 ? -0.6 : 0.6));
-    g.add(part(new THREE.SphereGeometry(1, 12, 8).scale(0.07, 0.05, 0.022), chrome, sx * 1.13, 1.24, -0.68));
+  for (const s of [-1, 1]) {
+    // Mirrors on arms clamped to the windscreen frame.
+    deco.tube([[s * 0.485, 1.06, -0.6], [s * 0.6, 1.1, -0.66], [s * 0.7, 1.24, -0.675]], 0.013, '#1c1c1f', 0.06, 7);
+    deco.rbox(0.045, 0.07, 0.05, s * 0.49, 1.06, -0.605, '#1c1c1f', 0.012, 1);
+    g.add(part(new THREE.SphereGeometry(1, 14, 9).scale(0.075, 0.052, 0.024), chrome, s * 0.7, 1.25, -0.68));
   }
 
   // The handlebar with rubber grips, and the driver's seat.
@@ -200,7 +202,7 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   // Wheels: one at the front under a mudguard, two at the back. When the player's auto is built
   // they go apart so they can roll and steer (see wheels.ts); otherwise into one mesh here.
   const wheel = (x: number, z: number): void => {
-    richWheel(deco, x, 0.25, z, 0.25, 0.16, { side: x > 0 ? 1 : x < 0 ? -1 : 0, rim: '#d0d5db' });
+    richWheel(deco, x, 0.25, z, 0.25, 0.16, { side: x > 0 ? 1 : x < 0 ? -1 : 0, rim: '#d0d5db', dish: 0.045 });
   };
   wheel(0, -1.06);
   wheel(-0.6, 0.78);

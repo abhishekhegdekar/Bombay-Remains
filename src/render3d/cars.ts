@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Surf } from './surfaces';
 import { richWheel } from './wheels';
 import { GeoBuilder } from './geo';
-import { bodySurface, boxSurface, cabinSurface, exponentFor, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
+import { archWell, bodySurface, boxSurface, cabinSurface, cutArches, exponentFor, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Face, type Lamp } from './panels';
 
 /**
@@ -78,15 +78,6 @@ const PROFILES: Record<CarStyle, Profile> = {
 function shadeK(hex: string, k: number): string {
   return `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
 }
-
-/**
- * A wheel seen from outside `side` (+1 right, -1 left): a rounded tyre with a lighter sidewall,
- * a dished rim with five spokes and a centre cap.
- */
-function wheel(b0: GeoBuilder, x0: number, y0: number, z0: number, r: number, w: number, chrome: boolean, side = 1, offroad = false): void {
-  richWheel(b0, x0, y0, z0, r, w, { side: side < 0 ? -1 : 1, rim: chrome ? '#eceff2' : '#d3d8de', tread: offroad ? 'chunky' : undefined });
-}
-
 
 export interface CarOptions {
   style: CarStyle;
@@ -214,7 +205,13 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   const hero = glassSink !== null;
   const segs = hero ? 44 : GeoBuilder.leafFine ? 32 : 24;
   const rows = hero ? 5 : GeoBuilder.leafFine ? 4 : 3;
-  b.add(grid(bodySurface(shape), -Math.PI, Math.PI, 0, 1, segs, hero ? 12 : GeoBuilder.leafFine ? 9 : 7, { wrap: true }), o.body, x, 0, z, 0, ry);
+  const axle = L * 0.33;
+  const axles = [axle, -axle * 0.95];
+  const track = o.track ?? 0;
+  // Wheel arches are cut right through the shell, with a dark well behind each.
+  const openings = axles.map((a) => ({ x: a, y: p.wheelR, r: p.wheelR + 0.065 }));
+  const wellIn = W / 2 - 0.34;
+  b.add(cutArches(grid(bodySurface(shape), -Math.PI, Math.PI, 0, 1, segs, hero ? 12 : GeoBuilder.leafFine ? 9 : 7, { wrap: true }), openings, wellIn, hero ? 36 : 20), o.body, x, 0, z, 0, ry);
   const cabin = cabinSurface(shape);
   const win = windowSpans(shape);
   const V0 = 0.02;
@@ -265,9 +262,6 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   const seg = hero ? 16 : fine ? 12 : 8;
   const hw = W / 2;
   const mid = (gFront + gRear) / 2;
-  const axle = L * 0.33;
-  const axles = [axle, -axle * 0.95];
-  const track = o.track ?? 0;
   const seam = shadeK(o.body, 0.32);
 
   // Wipers lie on the glass itself.
@@ -299,23 +293,30 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     const mx = gFront - 0.2;
     const my = p.belt + 0.1;
     const mz = s * (hw + 0.1);
-    add(new THREE.CylinderGeometry(0.016, 0.02, 0.15, 6).rotateX(s * (Math.PI / 2 - 0.35)).translate(mx, my - 0.045, s * (hw + 0.015)), TRIM);
+    // The arm grows out of a foot on the door's shoulder and runs right into the shell.
+    const from = new THREE.Vector3(mx, p.belt - 0.03, s * (hw - 0.07));
+    const to = new THREE.Vector3(mx, my - 0.01, mz - s * 0.035);
+    add(new THREE.CylinderGeometry(0.017, 0.026, from.distanceTo(to), fine ? 8 : 5).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize())).translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2), TRIM);
+    add(new THREE.SphereGeometry(1, fine ? 10 : 6, fine ? 6 : 4).scale(0.075, 0.03, 0.045).translate(mx, p.belt - 0.002, s * (hw - 0.07)), TRIM);
     add(new THREE.SphereGeometry(1, fine ? 10 : 7, fine ? 8 : 5).scale(0.055, 0.062, 0.095).translate(mx, my, mz), o.vintage ? CHROME : shadeK(o.body, 0.95));
     add(new THREE.CircleGeometry(1, fine ? 12 : 8).scale(0.082, 0.052, 1).rotateY(-Math.PI / 2).translate(mx - 0.056, my, mz), '#8fa4b6');
-    for (const a of axles) {
-      // The dark well, and a rolled lip round it: painted on a car, a black flare on an off-roader.
-      add(disc(side, a, p.wheelR, p.wheelR + 0.075, { lift: 0.004, seg, from: -0.12, arc: Math.PI + 0.24 }), '#0c0c0e');
+    axles.forEach((a, i) => {
+      add(archWell(openings[i]!, wellIn, hw - 0.012, s, p.base + 0.015, hero ? 18 : 8), '#0c0c0e');
+      // A rolled lip round the opening: painted on a car, a black flare on an off-roader.
       if (track > 0) {
         const R = p.wheelR + 0.09;
-        const arch = new THREE.TorusGeometry(R, 0.05, fine ? 6 : 4, hero ? 16 : 10, Math.PI * 1.06);
+        const arch = new THREE.TorusGeometry(R, 0.05, fine ? 6 : 4, hero ? 22 : 10, Math.PI * 1.06);
         arch.rotateZ(-Math.PI * 0.03).scale(1, 0.94, (track + 0.13) / 0.1).translate(a, p.wheelR, s * (hw + track / 2 - 0.02));
         add(arch, TRIM);
       } else {
-        add(disc(side, a, p.wheelR, p.wheelR + 0.115, { inner: p.wheelR + 0.06, lift: 0.02, dome: 0.004, seg, from: -0.1, arc: Math.PI + 0.2 }), o.vintage ? o.body : shadeK(o.body, 0.94));
+        add(disc(side, a, p.wheelR, p.wheelR + 0.115, { inner: p.wheelR + 0.055, lift: 0.02, dome: 0.004, seg: hero ? 24 : seg, from: -0.1, arc: Math.PI + 0.2 }), o.vintage ? o.body : shadeK(o.body, 0.94));
       }
-      // The tyre stands 1 cm proud of the body side: flush, its face would z-fight with the panel.
-      wheel(b, x + s * (hw - 0.11 + track), p.wheelR, z + dir * a, p.wheelR, 0.24 + track * 0.5, !!o.vintage, s, track > 0);
-    }
+      // The tyre's widest point is level with the body side.
+      richWheel(b, x + s * (hw - 0.12 + track), p.wheelR, z + dir * a, p.wheelR, 0.24 + track * 0.5, {
+        side: s < 0 ? -1 : 1, dish: 0.07,
+        ...(o.vintage ? { style: 'hubcap', rim: '#c3c7cc' } : track > 0.08 ? { style: 'six', rim: '#6b7077', tread: 'chunky' } : track > 0 ? { style: 'six', tread: 'chunky' } : van ? { style: 'steel', rim: '#c9ccd0' } : { style: 'twin' }),
+      });
+    });
   }
   if (hero) add(disc(skin.side(1), -L * 0.36, p.belt - 0.24, 0.075, { lift: 0.003, seg: 14 }), shadeK(o.body, 0.86));
 
@@ -330,14 +331,15 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   }
 
   // Nose and tail: moulded bumpers that wrap the corners, a grille between lamps let into the wings.
-  const wrap = hw + (o.style === 'suv' ? 0.16 : 0.26);
-  const by = p.base + 0.1;
+  // They stop short of the wheel arches.
+  const wrap = (a: number): number => hw + Math.min(o.style === 'suv' ? 0.16 : 0.26, L / 2 - a - p.wheelR - 0.135);
+  const by = p.base + 0.13;
   const bh = o.vintage ? 0.13 : 0.25;
   const bl = o.vintage ? 0.05 : 0.035;
   const bd = o.vintage ? 0.022 : 0.016;
   const moulded = o.vintage ? CHROME : o.style === 'suv' || van ? '#2b2c30' : o.body;
   const nb = hero ? 22 : fine ? 16 : 12;
-  for (const face of [skin.front, skin.rear]) add(panel(face, 0, by, wrap * 2, bh, { lift: bl, dome: bd, round: 0.12, nu: nb, nv: fine ? 2 : 1 }), moulded);
+  for (const [face, a] of [[skin.front, axle], [skin.rear, axle * 0.95]] as const) add(panel(face, 0, by, wrap(a) * 2, bh, { lift: bl, dome: bd, round: 0.12, nu: nb, nv: fine ? 2 : 1 }), moulded);
   const on = bl + bd * 0.9;
   if (o.vintage) {
     // Overriders on the chrome.

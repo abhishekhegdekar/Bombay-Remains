@@ -53,7 +53,7 @@ export class SceneRide {
     const amber = new THREE.MeshLambertMaterial({ color: '#c8741c', emissive: '#ff9a2a', emissiveIntensity: 0.12 });
     add(lamps.left, amber);
     add(lamps.right, amber);
-    this.wheels = new WheelRig(wheels, props, wheelTravel(id));
+    this.wheels = new WheelRig(wheels, body, wheelTravel(id));
     this.group.add(this.wheels.group);
     const rider = driver ? Rider.of(id, props) : null;
     if (rider) this.group.add(rider.root);

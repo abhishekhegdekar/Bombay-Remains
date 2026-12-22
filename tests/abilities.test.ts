@@ -147,7 +147,7 @@ describe('new rides and the look', () => {
       const n = playerVehicleGeo(id).getAttribute('position').count / 3;
       // Only one is ever drawn (parked ones are the thin versions), so a rounder body is affordable.
       // The jeep is open: its seats, cage and driver all show.
-      expect(n, id).toBeLessThanOrEqual(id === 'jeep' ? 13500 : 8500);
+      expect(n, id).toBeLessThanOrEqual(id === 'jeep' ? 24_000 : 20_000);
     }
   });
 
