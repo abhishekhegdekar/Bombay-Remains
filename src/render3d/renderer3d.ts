@@ -312,6 +312,9 @@ export class Renderer3D implements GameRenderer {
   constructor(canvas: HTMLCanvasElement, private readonly world: World, quality: GraphicsQuality, map: MapDef = MAPS.mumbai) {
     this.quality = quality;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'high-performance' });
+    // Reading each shader's log makes the page wait for it to link, which stopped the game for up to
+    // two seconds at every new place. Only the dev server asks.
+    this.gl.debug.checkShaderErrors = import.meta.hot !== undefined;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.05;
     // PCFSoftShadowMap is gone from three; PCF with a radius gives the same soft edge.
@@ -965,6 +968,7 @@ export class Renderer3D implements GameRenderer {
 
   /** Builds the real places of a Story drive into the road, each starting `from` metres along it. */
   setSights(list: Array<{ kind: Sight; from: number; sign?: RoadSignId }>): void {
+    this.pave();
     this.dropSights();
     const style = this.map.style;
     const cells = this.atlas.cells[style.signs];
@@ -992,14 +996,54 @@ export class Renderer3D implements GameRenderer {
     return undefined;
   }
 
-  setMap(map: MapDef): void {
-    this.beacon.set(false, false);
-    this.dropSights();
+  /** True when the road set last has not been built yet (see pave). */
+  private unpaved = false;
+  /** What the built road was made from: setting the same one again needs no building. */
+  private paved = '';
+
+  /** True when the next frame of the road has to build it first. */
+  get roadDue(): boolean {
+    return this.unpaved && this.paveKey() !== this.paved;
+  }
+
+  private paveKey(): string {
+    return `${this.quality}|${this.roadW}|${this.world.laneCount}|${JSON.stringify(this.map)}`;
+  }
+
+  /** Everything on the roads so far, by kind, road width and quality: built once, on first meeting. */
+  private readonly madeShapes = new Map<string, THREE.BufferGeometry[]>();
+
+  private obstacleShapes(kind: ObstacleKind): THREE.BufferGeometry[] {
+    const had = this.obstacleGeos[kind];
+    if (had) return had;
+    const key = `${kind}|${this.roadW}|${this.quality}`;
+    let list = this.madeShapes.get(key);
+    if (!list) {
+      list = buildObstacleGeos(this.roadW, [kind])[kind] ?? [];
+      this.madeShapes.set(key, list);
+    }
+    this.obstacleGeos[kind] = list;
+    return list;
+  }
+
+  /** How finely everything built from here on is made, in every place and not only on the road. */
+  private setDetail(): void {
+    // Street people are rounded on Medium and High; Low keeps the cheaper boxed bodies.
+    Figure.crowdDetail = this.quality === 'low' ? 'box' : 'mid';
+    // Tree crowns: the rounder puffs on Medium and High; Low keeps 20-face ones (still smooth-lit).
+    GeoBuilder.leafFine = this.quality !== 'low';
+    GeoBuilder.facade = this.quality !== 'low';
+  }
+
+  /** Builds the road set by setMap: its blocks, obstacles and tar. */
+  private pave(): void {
+    if (!this.unpaved) return;
+    this.unpaved = false;
+    const key = this.paveKey();
+    if (key === this.paved) return;
+    this.paved = key;
     this.warmNext = true;
-    this.map = map;
-    wind.setPlace(map.style.terrain, map.weather);
-    this.roadW = this.world.roadWidth;
-    this.freeFx?.buildGate(this.roadW);
+    const map = this.map;
     for (const g of this.blockGeos) {
       g.main.dispose();
       g.glow.dispose();
@@ -1013,17 +1057,15 @@ export class Renderer3D implements GameRenderer {
       if (m instanceof THREE.MeshPhongMaterial) m.specularMap?.dispose();
       m.dispose();
     }
+    // (Off the GPU; the shapes are kept, and drawn again they are sent again.)
     for (const list of this.obstacleGeos) for (const g of list ?? []) g.dispose();
     this.blockGeos = [];
     this.roadMats = [];
     const seedBase = map.id.length * 131;
-    // Street people are rounded on Medium and High; Low keeps the cheaper boxed bodies.
-    Figure.crowdDetail = this.quality === 'low' ? 'box' : 'mid';
-    // Tree crowns: the rounder puffs on Medium and High; Low keeps 20-face ones (still smooth-lit).
-    GeoBuilder.leafFine = this.quality !== 'low';
-    GeoBuilder.facade = this.quality !== 'low';
+    this.setDetail();
     for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(this.windable(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs])));
-    this.obstacleGeos = buildObstacleGeos(this.roadW);
+    this.obstacleGeos = [];
+    for (const kind of Object.keys(map.mix.specials)) this.obstacleShapes(Number(kind) as ObstacleKind);
     const aniso = this.gl.capabilities.getMaxAnisotropy();
     const wet = map.weather === 'rain' ? '#a3a9b8' : map.weather === 'wet' ? '#b2b7c4' : map.weather === 'drizzle' ? '#c4c6cc' : map.weather === 'snow' ? '#d6d9e0' : '#ffffff';
     const rainy = map.weather === 'rain' || map.weather === 'drizzle' || map.weather === 'wet';
@@ -1050,6 +1092,23 @@ export class Renderer3D implements GameRenderer {
     this.roadGeo = roadGeo;
     for (const c of this.chunks) {
       c.road.geometry = roadGeo;
+      c.k = -999;
+    }
+  }
+
+  setMap(map: MapDef): void {
+    this.beacon.set(false, false);
+    this.dropSights();
+    this.warmNext = true;
+    this.map = map;
+    wind.setPlace(map.style.terrain, map.weather);
+    this.roadW = this.world.roadWidth;
+    this.freeFx?.buildGate(this.roadW);
+    this.setDetail();
+    // The street itself is only built when it is about to be drawn: most stops of the story set a
+    // road that is never seen, or set two in a row.
+    this.unpaved = true;
+    for (const c of this.chunks) {
       c.k = -999;
       // At night the moon's shadows of people a few pixels tall aren't seen; save their shadow draws.
       c.crowd.castShadow = !map.light.night;
@@ -1415,7 +1474,8 @@ export class Renderer3D implements GameRenderer {
 
     // People on the footpaths look round at the ride and step back as it passes.
     crowdRide.value.set(px, -cam, world.noise ?? 0, mode === 'game' && world.alive ? Math.min(1, world.speed / 12) : 0);
-    this.placeChunks(cam);
+    if (mode !== 'garage') this.pave();
+    if (this.blockGeos.length) this.placeChunks(cam);
     // The garage is a clean showroom on the road: the buildings step away so the orbiting camera never clips them.
     const street = mode !== 'garage';
     this.inGarage = !street;
@@ -1659,7 +1719,7 @@ export class Renderer3D implements GameRenderer {
         m.deep.geometry = shape.deep;
         if (shape.water) m.water.geometry = shape.water;
       } else {
-        m.prop.geometry = this.obstacleGeos[o.kind]?.[o.variant] ?? m.prop.geometry;
+        m.prop.geometry = this.obstacleShapes(o.kind)[o.variant] ?? m.prop.geometry;
         // People and zombies are crowds: the shader moves their limbs, and their shadows with them.
         const animated = ANIMATED_KINDS.has(o.kind);
         // A zombie knocked down gets materials of its own for the slot, so its limbs can go limp.

@@ -6,8 +6,9 @@ import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
 import { HUMAN_BONES, HUMAN_MORPHS, humanBody, type FaceData } from './human';
 import { driveFace, faceMaterial, faceOffset, noFace, RELAXED, type Curl } from './faceMorph';
-import { bodySpecFor, dressBody } from './dress';
+import { bodySpecFor, dressBody, type Dressed } from './dress';
 import { humanKit } from './kit';
+import { finishedBody, keepBody, shareGeometry, type FinishedBody } from './bodyCache';
 import { BAND, CLOTH_UV, EYE_UV, FLOW_UV, HAIR_UV, SKIN_UV, hairAtlas } from './hair';
 import { SKIN_COLS } from './skinData';
 import { SOFT_CLOSE_LIGHT } from './finish';
@@ -661,6 +662,9 @@ export class Figure {
   static humans = true;
   /** The dressed body waiting to be skinned (figure frame), for human figures. */
   private humanGeo: THREE.BufferGeometry | null = null;
+  /** This look's finished body from an earlier figure, or the one being made to keep for the next. */
+  private finished: FinishedBody | null = null;
+  private keepAs: { key: string; dressed: FinishedBody['dressed']; glow: FinishedBody['glow'] } | null = null;
   /** The mesh whose morphs move a human figure's face (its skinned body). */
   morphFace: THREE.Mesh | null = null;
 
@@ -765,6 +769,14 @@ export class Figure {
    * face (it has morph targets), the eyelids (shown for a blink) and glowing parts stay separate.
    */
   private skin(mat: THREE.Material): void {
+    const had = this.finished;
+    if (had) {
+      this.finished = null;
+      const names = this.jointGroups();
+      this.root.updateMatrixWorld(true);
+      this.bind(shareGeometry(had.body), had.bones.map((n) => names[n]!), had.bounds, had.face, had.faceScale.clone(), mat, []);
+      return;
+    }
     const parts = this.meshes.filter((m) => m.material === mat && m !== this.face && m !== this.lids && m.parent);
     if (parts.length < 2 && !this.humanGeo) return;
     this.root.updateMatrixWorld(true);
@@ -844,10 +856,7 @@ export class Figure {
       faceScale = this.root.getWorldScale(new THREE.Vector3());
       faceData = g.userData.face as FaceData;
       g.applyMatrix4(this.root.matrixWorld);
-      const groups: Record<string, THREE.Object3D> = {
-        hips: this.hips, torso: this.torso, head: this.head, armL: this.armL, armR: this.armR, foreL: this.foreL, foreR: this.foreR,
-        handL: this.handL, handR: this.handR, legL: this.legL, legR: this.legR, shinL: this.shinL, shinR: this.shinR, footL: this.footL, footR: this.footR,
-      };
+      const groups = this.jointGroups();
       const si = g.getAttribute('skinIndex') as THREE.BufferAttribute;
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       // Without a right arm (a weapon arm is fitted), its unused vertices ride on the torso.
@@ -869,6 +878,28 @@ export class Figure {
     const merged = mergeGeometries(geos, false);
     for (const g of geos) g.dispose();
     if (!merged) return;
+    this.bind(merged, bones, bounds, faceData, faceScale, mat, parts);
+    if (this.keepAs && faceData) {
+      const names = Object.entries(this.jointGroups());
+      const { key, dressed, glow } = this.keepAs;
+      const named = bones.map((b) => names.find(([, g]) => g === b)?.[0] ?? '');
+      if (!named.includes('')) keepBody(key, { dressed, glow, body: shareGeometry(merged), bones: named, bounds, face: faceData, faceScale: faceScale.clone() });
+    }
+    this.keepAs = null;
+  }
+
+  /** The joint groups by the names the baked body knows them by. */
+  private jointGroups(): Record<string, THREE.Object3D> {
+    return {
+      hips: this.hips, torso: this.torso, head: this.head, armL: this.armL, armR: this.armR, foreL: this.foreL, foreR: this.foreR,
+      handL: this.handL, handR: this.handR, legL: this.legL, legR: this.legR, shinL: this.shinL, shinR: this.shinR, footL: this.footL, footR: this.footR,
+    };
+  }
+
+  /** Hangs the one-piece body on its joints, in place of the `parts` it was merged from. */
+  private bind(
+    merged: THREE.BufferGeometry, bones: THREE.Object3D[], bounds: THREE.Box3[], faceData: FaceData | null, faceScale: THREE.Vector3, mat: THREE.Material, parts: THREE.Mesh[],
+  ): void {
     const body = new THREE.SkinnedMesh(merged, faceData ? faceMaterial(mat, faceData, faceScale, this.look) : mat);
     if (faceData) {
       // Face shapes: the body's own material carries the weights (see faceMorph.ts).
@@ -886,8 +917,11 @@ export class Figure {
     body.castShadow = false;
     body.userData.noCast = true;
     // The joints move every frame; the bounds come from the rest pose, padded for a swing.
-    merged.computeBoundingSphere();
-    if (merged.boundingSphere) merged.boundingSphere.radius += 0.6;
+    // (A body from the cache brings its own, already padded.)
+    if (!merged.boundingSphere) {
+      merged.computeBoundingSphere();
+      merged.boundingSphere!.radius += 0.6;
+    }
     // Bones are the existing joint groups: anything that animates them moves the skin.
     const skeleton = new THREE.Skeleton(bones as THREE.Bone[]);
     // The skeleton holds a small bone texture on the GPU: free it with the body, whoever disposes it.
@@ -993,21 +1027,31 @@ export class Figure {
     this.torso.add(this.head);
     this.hips.add(this.torso);
     this.root.add(this.hips);
-    const dressed = dressBody(hb, L, { dropRightArm: L.rightArm === false });
-    this.humanGeo = dressed.geometry;
+    // Everything the finished body depends on: who, how fine, and whether anything on them glows.
+    const key = `${low ? 'low' : 'full'}|${glowMat ? 'glow' : ''}|${JSON.stringify(L)}`;
+    const had = finishedBody(key);
+    const dressed: Dressed | FinishedBody['dressed'] = had ? had.dressed : dressBody(hb, L, { dropRightArm: L.rightArm === false });
+    if (!had) this.humanGeo = (dressed as Dressed).geometry;
     const groups = { hips: this.hips, torso: this.torso, head: this.head, armL: this.armL, armR: this.armR, foreL: this.foreL, foreR: this.foreR };
     const rest: Record<string, THREE.Vector3> = { hips: new THREE.Vector3(), torso: J.torso!, head: J.head!, armL: J.armL!, armR: J.armR!, foreL: J.foreL!, foreR: J.foreR! };
-    for (const k of humanKit(hb, L, dressed, low)) {
+    const glows: FinishedBody['glow'] = [];
+    for (const k of had ? had.glow.map((g) => ({ ...g, geo: shareGeometry(g.geo), glow: true })) : humanKit(hb, L, dressed as Dressed, low)) {
       if (k.glow && !glowMat) {
         k.geo.dispose();
         continue;
       }
       const at = rest[k.joint]!;
-      k.geo.translate(-at.x, -at.y, -at.z);
+      if (!had) k.geo.translate(-at.x, -at.y, -at.z);
+      if (!had && k.glow) glows.push({ joint: k.joint, geo: shareGeometry(k.geo) });
       const m = new THREE.Mesh(k.geo, k.glow ? glowMat! : mat);
       m.castShadow = !k.glow;
       groups[k.joint].add(m);
       this.meshes.push(m);
+    }
+    if (had) this.finished = had;
+    else {
+      const { hemY, waistY, trunk, whole, puff } = dressed;
+      this.keepAs = { key, dressed: { hemY, waistY, trunk, whole, puff }, glow: glows };
     }
     // Real proportions: a child is a child's body, so the whole figure scales evenly.
     this.root.scale.setScalar(L.height ?? 1);
@@ -2401,6 +2445,9 @@ const ZOMBIE_OUTFITS: Array<Omit<Look, 'skin'>> = [
 
 /** The infected: body by type, clothes by variant. Brutes wear the heavy outfits. */
 export function zombieLook(kind: ZombieKind, variant: number): Look {
+  // Sixteen of each kind: more than are ever in sight together, few enough to be met again and
+  // reused (see bodyCache.ts).
+  variant = ((variant % 16) + 16) % 16;
   const pool = kind === 'brute' ? [2, 6, 7, 3, 9, 11, 15] : kind === 'runner' ? [0, 3, 5, 4, 1, 8, 10, 13] : kind === 'crawler' ? [0, 2, 4, 6, 12, 14] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
   const o = ZOMBIE_OUTFITS[pool[variant % pool.length]!]!;
   const skin = ZOMBIE_SKINS[variant % ZOMBIE_SKINS.length]!;
