@@ -31,6 +31,10 @@ export interface Settings {
   blood: boolean;
   /** Steer by tilting the phone. Off by default. */
   tilt: boolean;
+  /** Touch controls: steer by swipes and taps, or with arrows on the screen; how big the buttons are; and which hand has them. */
+  steerWith: 'swipe' | 'arrows';
+  buttons: ButtonSize;
+  lefty: boolean;
   /** Menu and HUD text size. */
   textSize: TextSize;
   /** Colours that read for red-green colour blindness. */
@@ -73,6 +77,7 @@ export interface Settings {
 export type ResSetting = 'auto' | 100 | 75 | 50;
 
 export type TextSize = 'm' | 'l' | 'xl';
+export type ButtonSize = 's' | 'm' | 'l';
 /** The game is English only; the field stays so older saves still load. */
 export type Lang = 'en';
 
@@ -205,7 +210,7 @@ export function defaultSave(): SaveData {
     points: 0,
     scrap: 0,
     settings: {
-      vibration: 'strong', graphics: 'high', gfxAuto: true, gfxFor: '', ultra: false, musicVol: 0.7, sfxVol: 0.9, voiceVol: 0.8, ambVol: 0.8, blood: false, tilt: false,
+      vibration: 'strong', graphics: 'high', gfxAuto: true, gfxFor: '', ultra: false, musicVol: 0.7, sfxVol: 0.9, voiceVol: 0.8, ambVol: 0.8, blood: false, tilt: false, steerWith: 'swipe', buttons: 'm', lefty: false,
       textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false, fps: 60, showFps: false,
       easyFont: false, contrast: false, assist: false, speedo: false, res: 'auto', sens: 1,
       padGlyphs: 'auto', padRumble: 'strong', padDead: 0.25, driveView: 'top', footView: 'top',
@@ -367,6 +372,9 @@ export function parseSave(raw: string | null): SaveData {
       ambVol: vol(s.ambVol, 0.8),
       blood: s.blood === true,
       tilt: s.tilt === true,
+      steerWith: s.steerWith === 'arrows' ? 'arrows' : 'swipe',
+      buttons: s.buttons === 's' || s.buttons === 'l' ? s.buttons : 'm',
+      lefty: s.lefty === true,
       textSize: s.textSize === 'l' || s.textSize === 'xl' ? s.textSize : 'm',
       colourBlind: s.colourBlind === true,
       captions: s.captions === true,

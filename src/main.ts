@@ -1,4 +1,5 @@
 import './style.css';
+import './controls.css';
 import { Action, Input } from './core/input';
 import { GLYPHS, Gamepad, padThrottle, type PadButton, type PadFamily } from './core/gamepad';
 import { ACHIEVEMENTS, unlock, type Feat } from './systems/achievements';
@@ -12,10 +13,10 @@ import {
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
 import { boardQuests, campTrust, nightReady, questOpen, type Quest } from './data/quests';
 import { routeMapSvg } from './ui/routeMap';
-import { defaultSave, newCampaign, type CampaignSave, type GraphicsQuality, type ResSetting } from './storage/save';
+import { defaultSave, newCampaign, type ButtonSize, type CampaignSave, type GraphicsQuality, type ResSetting } from './storage/save';
 import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
 import { FootWorld, MALL_TEST, PISTOL, type FootLevel } from './systems/foot';
-import { FootControls } from './core/footControls';
+import { FootControls, onStickSide } from './core/footControls';
 import { Heart, moodFor, setMood } from './render3d/mood';
 import { Foot3D } from './render3d/foot3d';
 import { nextDriveView, nextFootView, VIEW_NAMES } from './render3d/views';
@@ -49,6 +50,7 @@ import { shadersPending } from './render3d/warm';
 import { Veil } from './ui/veil';
 import { bodiesFor, qualityFor, readDevice } from './systems/device';
 import { keepBodies } from './render3d/bodyCache';
+import { Awake } from './core/awake';
 import { Haptics, PIECE_FEELINGS, phoneMotor, switchTick, type Strength } from './core/haptics';
 import { nextIn, wrapIn, type Box } from './ui/nav';
 import { DynamicResolution, FpsMeter } from './systems/frameRate';
@@ -311,6 +313,8 @@ function boot(): void {
       }
     },
   });
+  /** The words for what the player is holding: a controller, a touch screen, or a keyboard. */
+  const byHand = (forPad: string, forTouch: string, forKeys: string): string => (padUsed ? forPad : window.matchMedia('(hover: none)').matches ? forTouch : forKeys);
   const applyHaptics = (): void => {
     haptics.phone = save.settings.vibration;
     haptics.pad = save.settings.padRumble;
@@ -322,6 +326,8 @@ function boot(): void {
   };
   const input = new Input(el<HTMLCanvasElement>('game'));
   input.sensitivity = footIn.sensitivity = save.settings.sens;
+  input.bindSteer(el('steerLeft'), Action.Left);
+  input.bindSteer(el('steerRight'), Action.Right);
   input.bindPedal(el('pedalGas'), 'gas');
   input.bindPedal(el('pedalBrake'), 'brake');
   const abilityBtn = el('btnAbility');
@@ -358,6 +364,12 @@ function boot(): void {
     e.preventDefault();
     e.stopPropagation();
     footIn.pressFire();
+  });
+  const reloadBtn = el('btnReloadGun');
+  reloadBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    footIn.pressReload();
   });
   let road: MapDef = map;
   let garageOpen = false;
@@ -507,6 +519,9 @@ function boot(): void {
   const closeSettings = (): void => show(state === 'paused' ? ui.paused : ui.menu);
   const renderSettings = (): void => {
     toggle(ui.btnMute, !sfx.muted);
+    pickSeg('segSteer', save.settings.steerWith);
+    pickSeg('segButtons', save.settings.buttons);
+    toggle(el('btnLefty'), save.settings.lefty);
     pickSeg('segVibe', save.settings.vibration);
     el('vibeNote').textContent = { full: '', tick: 'Safari on iPhone allows only a light tick, and from iOS 26.5 on none', none: 'This device has nothing to vibrate' }[motor];
     toggle(ui.btnBlood, save.settings.blood);
@@ -1850,15 +1865,15 @@ function boot(): void {
    */
   const tutEl = el('tutorial');
   const tut = { step: 0, t: 0 };
-  const TUT: Array<[string, string]> = [
-    ['1 of 3 · Steer', 'Swipe or tap left and right (or ← →) to change lanes'],
-    ['2 of 3 · Speed', 'Hold Boost to go faster, Brake to slow down (↑ ↓)'],
-    ['3 of 3 · Near misses', 'Pass close to potholes and traffic for bonus points'],
+  const TUT: Array<[string, () => string]> = [
+    ['1 of 3 · Steer', () => byHand('Left stick or d-pad to change lanes', save.settings.steerWith === 'arrows' ? 'Press the arrows to change lanes' : 'Swipe, or tap a side of the road, to change lanes', '← → to change lanes')],
+    ['2 of 3 · Speed', () => byHand(`Hold ${GLYPHS[glyphFamily()].rt} to go faster, ${GLYPHS[glyphFamily()].lt} to slow down`, 'Hold Boost to go faster, Brake to slow down', '↑ to go faster, ↓ to slow down')],
+    ['3 of 3 · Near misses', () => 'Pass close to potholes and traffic for bonus points'],
   ];
   const showTut = (): void => {
     const [head, text] = TUT[tut.step - 1]!;
     tutEl.querySelector('strong')!.textContent = head;
-    tutEl.querySelector('span')!.textContent = text;
+    tutEl.querySelector('span')!.textContent = text();
     tutEl.hidden = false;
     replay(tutEl, 'is-on');
   };
@@ -2781,6 +2796,33 @@ function boot(): void {
       haptics.play('hit');
     });
   };
+  // The buttons on the screen: which way to steer, how big, and on which side.
+  const applyTouch = (): void => {
+    const st = save.settings;
+    document.body.dataset.steer = st.steerWith;
+    document.body.dataset.buttons = st.buttons;
+    document.body.classList.toggle('lefty', st.lefty);
+    footIn.lefty = st.lefty;
+  };
+  applyTouch();
+  const touchRow = (id: string, set: (v: string) => void): void => {
+    el(id).addEventListener('click', (e) => {
+      const v = (e.target as HTMLElement).closest('button')?.dataset.v;
+      if (!v) return;
+      set(v);
+      store.save(save);
+      applyTouch();
+      renderSettings();
+    });
+  };
+  touchRow('segSteer', (v) => (save.settings.steerWith = v as 'swipe'));
+  touchRow('segButtons', (v) => (save.settings.buttons = v as ButtonSize));
+  el('btnLefty').addEventListener('click', () => {
+    save.settings.lefty = !save.settings.lefty;
+    store.save(save);
+    applyTouch();
+    renderSettings();
+  });
   strengthRow('segVibe', (v) => (save.settings.vibration = v));
   strengthRow('segRumble', (v) => (save.settings.padRumble = v));
   const setGfx = (q: GraphicsQuality, ultra = false): void => {
@@ -2941,7 +2983,7 @@ function boot(): void {
   ui.footPad.addEventListener('pointerdown', (e) => {
     if (lookId !== -1 || e.target !== ui.footPad || !foot3d || foot3d.footView !== 'third') return;
     const r = ui.footPad.getBoundingClientRect();
-    if (e.clientX <= r.left + r.width * 0.6) return;
+    if (onStickSide(e.clientX, r.left, r.width, footIn.lefty)) return;
     lookId = e.pointerId;
     lookX = e.clientX;
     ui.footPad.setPointerCapture(e.pointerId);
@@ -3631,7 +3673,7 @@ function boot(): void {
         save.campaign.mag = foot.mag;
         save.campaign.ammo = foot.ammo;
         store.save(save);
-        flash(t('A pistol and eight rounds. Press F or Fire to shoot. Gunshots draw the infected.'), 3600);
+        flash(`A pistol and eight rounds. ${byHand(GLYPHS[glyphFamily()].rt, 'Press Fire', 'Press F')} to shoot. Gunshots draw the infected.`, 3600);
       }
       if (ev.loot === 'scrap') sfx.coin(2);
       else sfx.fuel();
@@ -3717,6 +3759,7 @@ function boot(): void {
     padUsed = on;
     document.body.classList.toggle('pad', on);
     applyGlyphs();
+    if (tut.step > 0) showTut();
   };
   // The screen, the mouse or a key takes over from the controller, and any button gives it back.
   window.addEventListener('pointerdown', (e) => {
@@ -4202,6 +4245,14 @@ function boot(): void {
   }
   /** The loading card at the very start has gone. */
   let booted = false;
+  // The screen stays on through play, scenes and cut scenes, and may sleep on menus and when paused.
+  const awake = new Awake(navigator as ConstructorParameters<typeof Awake>[0], () => !document.hidden);
+  window.setInterval(() => awake.keep(state === 'play' || state === 'countdown' || !el('scene').hidden || !el('cine').hidden || !el('credits').hidden), 2000);
+  // Two fingers on an iPhone would zoom the page, and a long press would open a menu, in the middle of a fight.
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  app.addEventListener('contextmenu', (e) => {
+    if (!(e.target as HTMLElement).closest('a, input')) e.preventDefault();
+  });
   const render = (alpha: number, frameDt: number): void => {
     haptics.step(performance.now());
     // Behind the dark card: nothing to draw until the new place is made, and no time passes in it
@@ -4295,6 +4346,7 @@ function boot(): void {
       if (ammoKey !== shownAmmo) {
         shownAmmo = ammoKey;
         fireBtn.hidden = !foot.hasPistol;
+        reloadBtn.hidden = !foot.hasPistol || foot.reloadT > 0 || foot.ammo <= 0 || foot.mag >= PISTOL.mag;
         fireAmmo.textContent = `${foot.mag} | ${foot.ammo}`;
         fireLabel.textContent = foot.reloadT > 0 ? t('Reload') : t('Fire');
         fireBtn.classList.toggle('is-empty', foot.mag === 0 && foot.ammo === 0);
