@@ -8,7 +8,7 @@ import { HUMAN_BONES, HUMAN_MORPHS, humanBody, type FaceData } from './human';
 import { driveFace, faceMaterial, faceOffset, noFace } from './faceMorph';
 import { bodySpecFor, dressBody } from './dress';
 import { humanKit } from './kit';
-import { HAIR_UV, hairAtlas } from './hair';
+import { CLOTH_UV, HAIR_UV, hairAtlas } from './hair';
 
 /**
  * Jointed low-poly people and a dog. Each figure is a small tree of groups (hips, torso, head,
@@ -490,10 +490,14 @@ function skinShading(mat: THREE.Material): void {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-      vec2 hUv = vec2(vHair.x - ${HAIR_UV.toFixed(1)}, vHair.y * 0.5);
+      bool isCloth = vHair.x > ${(CLOTH_UV - 0.5).toFixed(1)};
+      vec2 hUv = isCloth ? vec2(vHair.x - ${CLOTH_UV.toFixed(1)}, 0.6 + vHair.y * 0.4) : vec2(vHair.x - ${HAIR_UV.toFixed(1)}, vHair.y * 0.3);
       vec2 hDx = dFdx(hUv), hDy = dFdy(hUv);
-      if (vHair.x > ${(HAIR_UV - 0.5).toFixed(1)}) {
-        if (textureGrad(uHair, hUv + vec2(0.0, 0.5), hDx, hDy).r < 0.42) discard;
+      if (isCloth) {
+        // Real clothes: the folds, seams and fading, over the garment's own dye.
+        diffuseColor.rgb *= textureGrad(uHair, hUv, hDx, hDy).r * 2.0;
+      } else if (vHair.x > ${(HAIR_UV - 0.5).toFixed(1)}) {
+        if (textureGrad(uHair, hUv + vec2(0.0, 0.3), hDx, hDy).r < 0.42) discard;
         float hLum = textureGrad(uHair, hUv, hDx, hDy).r;
         // Black hair still shows its strands: lift the lights more than the tint alone would.
         diffuseColor.rgb = diffuseColor.rgb * hLum * 2.0 + vec3(0.05, 0.042, 0.036) * hLum * hLum;
@@ -522,7 +526,7 @@ function skinShading(mat: THREE.Material): void {
       }`,
     );
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|skin3`;
+  mat.customProgramCacheKey = () => `${prevKey()}|skin4`;
 }
 
 export class Figure {
@@ -650,6 +654,39 @@ export class Figure {
   private longSkirt = false;
 
   /**
+   * Hanging cloth (a sari, a kurta's or a coat's tails, a skirt) follows both legs: it stays with the
+   * hips at the top, moves with the thigh on each side further down, and stretches across between
+   * them, so a stride opens the skirt instead of poking through it.
+   */
+  private drape(pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, idx: Uint16Array, wt: Float32Array, hips: number, boneOf: (o: THREE.Object3D) => number): void {
+    const at = (o: THREE.Object3D): THREE.Vector3 => o.getWorldPosition(new THREE.Vector3());
+    const [leg, knee, foot] = [at(this.legR), at(this.shinR), at(this.footR)];
+    const mid = (leg.x + at(this.legL).x) / 2;
+    const reach = Math.max(0.03, Math.abs(leg.x - mid) * 0.8);
+    const ids = [this.legL, this.legR, this.shinL, this.shinR].map(boneOf);
+    const { smoothstep } = THREE.MathUtils;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const down = smoothstep(leg.y - y, -0.06, (leg.y - knee.y) * 0.42);
+      const right = smoothstep(pos.getX(i) - mid, -reach, reach);
+      const shin = smoothstep(knee.y - y, 0, knee.y - foot.y) * 0.75;
+      // Four at most: the hips let go before the shins take hold.
+      const w: Array<[number, number]> = [
+        [hips, 1 - down],
+        [ids[0]!, down * (1 - right) * (1 - shin)],
+        [ids[1]!, down * right * (1 - shin)],
+        [ids[2]!, down * (1 - right) * shin],
+        [ids[3]!, down * right * shin],
+      ];
+      w.sort((a, b) => b[1] - a[1]);
+      for (let k = 0; k < 4; k++) {
+        idx[i * 4 + k] = w[k]![0];
+        wt[i * 4 + k] = w[k]![1];
+      }
+    }
+  }
+
+  /**
    * Folds every body part into one skinned mesh whose bones are the joint groups, so a person is
    * one draw call (and one shadow draw) instead of a dozen, and still bends at every joint. The
    * face (it has morph targets), the eyelids (shown for a blink) and glowing parts stay separate.
@@ -697,7 +734,8 @@ export class Figure {
       const idx = new Uint16Array(n * 4);
       const wt = new Float32Array(n * 4);
       const mine = joints.filter((j) => j.ci === bi || j.pi === bi);
-      for (let i = 0; i < n; i++) {
+      if (m.geometry.userData.drape) this.drape(pos, idx, wt, bi, boneOf);
+      else for (let i = 0; i < n; i++) {
         idx[i * 4] = bi;
         wt[i * 4] = 1;
         for (const j of mine) {
