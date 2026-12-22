@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AIR_PARS, CLOUD_PARS, registerAir } from './air';
 
 /**
  * The game's one look, applied inside every material's own shader (no extra pass, so it costs
@@ -14,6 +15,8 @@ import * as THREE from 'three';
  *
  * The same grade runs as the last step of the Ultra post-processing chain (see post.ts), which
  * renders to a target and so skips the in-material tone mapping.
+ * * The haze also takes the sun's colour when you look towards it, and slow cloud shadows drift over
+ * the land: see air.ts.
  *
  * Call `installGrade()` once, before the first material compiles.
  */
@@ -46,28 +49,30 @@ export function installGrade(): void {
   C.fog_pars_vertex = /* glsl */ `
 #ifdef USE_FOG
 	varying float vFogDepth;
-	varying float vFogY;
+	varying vec3 vFogRay;
 #endif
 `;
-  // World height from the view-space position, so it works in every shader that has fog,
+  // The ray from the eye in world space, from the view-space position, so it works in every shader that has fog,
   // including plain ShaderMaterials that have no world position of their own.
   C.fog_vertex = /* glsl */ `
 #ifdef USE_FOG
 	vFogDepth = - mvPosition.z;
-	vFogY = ( transpose( mat3( viewMatrix ) ) * ( mvPosition.xyz - viewMatrix[ 3 ].xyz ) ).y;
+	vFogRay = transpose( mat3( viewMatrix ) ) * mvPosition.xyz;
 #endif
 `;
   C.fog_pars_fragment = /* glsl */ `
 #ifdef USE_FOG
 	uniform vec3 fogColor;
 	varying float vFogDepth;
-	varying float vFogY;
+	varying vec3 vFogRay;
 	#ifdef FOG_EXP2
 		uniform float fogDensity;
 	#else
 		uniform float fogNear;
 		uniform float fogFar;
 	#endif
+	${AIR_PARS}
+	${CLOUD_PARS}
 #endif
 `;
   C.fog_fragment = /* glsl */ `
@@ -80,18 +85,30 @@ export function installGrade(): void {
 		float fogMid = smoothstep( fogNear, fogFar, vFogDepth );
 	#endif
 	// Haze below the road, thickening with depth (valleys, rivers under bridges).
-	float fogLow = ( 1.0 - smoothstep( -26.0, -6.0, vFogY ) ) * smoothstep( 6.0, 30.0, vFogDepth );
+	float fogLow = ( 1.0 - smoothstep( -26.0, -6.0, vFogRay.y + cameraPosition.y ) ) * smoothstep( 6.0, 30.0, vFogDepth );
 	fogFactor = max( fogFactor, fogLow * 0.72 );
+	// Towards the sun the haze is lit, and thick enough to see.
+	vec3 fogDir = normalize( vFogRay );
+	float fogSun = pow( max( dot( fogDir, brAirSun.xyz ), 0.0 ), 6.0 ) * brAirSun.w;
 	// Air turns cooler and bluer on its way to the fog colour.
 	vec3 fogHaze = mix( fogColor, fogColor * vec3( 0.8, 0.93, 1.12 ) + vec3( 0.0, 0.008, 0.024 ), 0.65 );
-	vec3 fogTint = mix( fogHaze, fogColor, fogFactor * fogFactor );
-	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint, max( fogFactor, fogMid * 0.12 ) );
+	vec3 fogTint = brAir( mix( fogHaze, fogColor, fogFactor * fogFactor ), fogDir );
+	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint, max( fogFactor, fogMid * ( 0.12 + 0.25 * fogSun ) ) );
 #endif
 `;
+  // Drifting cloud shadows dim the sun, never the fill light.
+  C.lights_fragment_begin = C.lights_fragment_begin!.replace(
+    'getDirectionalLightInfo( directionalLight, directLight );',
+    `getDirectionalLightInfo( directionalLight, directLight );
+		#ifdef USE_FOG
+			directLight.color *= brCloudShade( vFogRay.xz + cameraPosition.xz );
+		#endif`,
+  );
   C.tonemapping_pars_fragment = C.tonemapping_pars_fragment + GRADE_GLSL;
   C.tonemapping_fragment = /* glsl */ `
 #if defined( TONE_MAPPING )
 	gl_FragColor.rgb = brGrade( toneMapping( gl_FragColor.rgb ) );
 #endif
 `;
+  registerAir();
 }
