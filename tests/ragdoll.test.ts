@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { Figure, zombieLook } from '../src/render3d/rig';
 import { Ragdoll, RagdollPool } from '../src/render3d/ragdoll';
@@ -87,6 +87,9 @@ describe('ragdoll', () => {
   });
 
   it('settles fast after landing: no slide, asleep within a second and a half', () => {
+    // Everyone stands a little differently (Figure draws a random posture): the same postures every run.
+    let r = 4242;
+    const random = vi.spyOn(Math, 'random').mockImplementation(() => ((r = (r * 16807) % 2147483647) / 2147483647));
     for (const [dx, dz, k, seed] of [[1, 0.3, 4, 2.3], [-1, 0, 3.4, 1.7], [0.2, 1, 6, 0.4], [0.7, 0.7, 8, 3.1]] as const) {
       const fig = new Figure(zombieLook('walker', 0), mat);
       new THREE.Scene().add(fig.root);
@@ -108,6 +111,7 @@ describe('ragdoll', () => {
       const [x, z] = hip();
       expect(Math.hypot(x - at1s[0], z - at1s[1])).toBeLessThan(0.05);
     }
+    random.mockRestore();
   });
 
   it('far away it runs fewer passes and still comes to rest in one piece', () => {
