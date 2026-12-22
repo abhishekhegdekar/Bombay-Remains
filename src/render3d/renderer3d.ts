@@ -35,6 +35,7 @@ import { GlassMaterial, addRoadDirt, addPaintGloss, paintUniforms } from './fini
 import { FreeRunFx } from './freeRunFx';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Beacon } from './beacon';
+import { Butterflies, BUTTERFLIES } from './butterflies';
 import { LightMotes, MOTES_HIGH, MOTES_MEDIUM } from './motes';
 import { Ambient } from './ambient';
 import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } from './wheels';
@@ -198,6 +199,9 @@ export class Renderer3D implements GameRenderer {
   /** Pollen by day and fireflies by night over the verges (Medium and High). */
   private readonly motes: LightMotes;
   private motesWanted = 0;
+  /** Butterflies over the verges on dry days (Medium and High). */
+  private readonly butterflies = new Butterflies();
+  private butterfliesWanted = 0;
   /** The camp's lighthouse beam on the final drives. */
   private readonly beacon: Beacon;
   private beaconGoal = 0;
@@ -412,6 +416,7 @@ export class Renderer3D implements GameRenderer {
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene);
     this.motes = new LightMotes(this.scene);
+    this.scene.add(this.butterflies.mesh);
     this.beacon = new Beacon(this.scene);
     this.signMat = new THREE.MeshLambertMaterial({ map: this.atlas.texture, side: THREE.DoubleSide });
     addSeeThrough(this.signMat);
@@ -756,7 +761,11 @@ export class Renderer3D implements GameRenderer {
   private tanviFig: Figure | null = null;
 
   private seatFamily(g: THREE.Group): void {
+    // The light bodies: on the road the family is only ever seen through the car's windows.
+    const fine = GeoBuilder.leafFine;
+    GeoBuilder.leafFine = false;
     this.seats = seatFamily(g, this.propMat);
+    GeoBuilder.leafFine = fine;
     this.applySeats();
   }
 
@@ -1046,6 +1055,8 @@ export class Renderer3D implements GameRenderer {
     const damp = map.weather === 'rain' || map.weather === 'drizzle' || map.weather === 'wet';
     this.motes.setMood(L.night, damp);
     this.motesWanted = map.weather === 'snow' ? 0 : map.style.terrain === 'city' ? 0.55 : 1;
+    // Flowers grow by the open road, not in a burning city, and nothing so light flies in the wet.
+    this.butterfliesWanted = L.night || damp || map.weather === 'snow' ? 0 : map.style.terrain === 'city' ? 0.3 : 1;
     this.applyMotes();
     if (this.snow.visible) for (let i = 0; i < SNOW_MAX; i++) this.resetFlake(i, Math.random() * 16);
   }
@@ -1208,6 +1219,7 @@ export class Renderer3D implements GameRenderer {
   private applyMotes(): void {
     const per = this.quality === 'high' ? MOTES_HIGH : this.quality === 'medium' ? MOTES_MEDIUM : 0;
     this.motes.setCount(Math.round(per * this.motesWanted));
+    this.butterflies.setCount(per === 0 ? 0 : BUTTERFLIES * this.butterfliesWanted * (per === MOTES_HIGH ? 1 : 0.6));
   }
 
   private applyLeafGlow(): void {
@@ -1512,6 +1524,10 @@ export class Renderer3D implements GameRenderer {
       const show = mode === 'game';
       this.beacon.group.visible = show;
       if (show) this.beacon.update(frameDt, -cam, this.beaconGoal - cam, this.roadW / 2 + 14);
+    }
+    if (this.butterflies.count > 0) {
+      this.butterflies.mesh.visible = mode !== 'garage';
+      this.butterflies.update(this.time, { z: -cam - 14, half: this.roadW / 2 + 0.6 });
     }
     if (this.motes.visibleCount > 0) {
       this.motes.points.visible = mode !== 'garage';
@@ -1998,7 +2014,7 @@ export class Renderer3D implements GameRenderer {
    */
   private syncCockpit(on: boolean, steer: number, speedK: number, dt: number): void {
     if (on && !this.cockpit) {
-      this.cockpit = new Cockpit(this.vehicleId, this.vehiclePaint, { interior: this.cockpitMat, paint: this.paintMat, glow: this.glowMat });
+      this.cockpit = new Cockpit(this.vehicleId, this.vehiclePaint, { interior: this.cockpitMat, paint: this.paintMat, glow: this.glowMat, person: this.propMat });
       this.auto.add(this.cockpit.group);
       this.warmNext = true;
     }

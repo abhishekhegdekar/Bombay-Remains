@@ -36,7 +36,11 @@ import { dressWeapons, weaponModel } from './weapons';
 import { armyTruck, campTent, car, playerVehicleGeo, stBus, twoWheeler, type TentStyle } from './props';
 import { Rng } from '../core/rng';
 import { waterStrip, WaterMaterial } from './water';
-import { palm } from './flora';
+import { addHeroWindow, heroWindow } from './seeThrough';
+import { Falls, wetRock } from './falls';
+import { ghatCliff } from './terrain';
+import { Butterflies, BUTTERFLIES } from './butterflies';
+import { canopyTree, palm, shrub, verge } from './flora';
 import { addBoat, konkanLook } from './boats';
 import { BlobLayer, blobStrength } from './blobs';
 import { addSteelGlint, glintUniforms } from './finish';
@@ -53,6 +57,8 @@ import { Dog, Figure, LOOKS, bakeFigure, wornLook, seatFamily, zombieLook, zombi
 const POPUPS = 6;
 
 /** Light for the places explored by day: sky and fog, the sun, the sky light, and the exposure. */
+/** The Igatpuri and Khandala falls: middle and width of each sheet of water. */
+const FALL_SHEETS = [[-2.4, 1.5], [0.4, 2.6], [3.1, 1.1]] as const;
 const DAY_LIGHT: Record<'dawn' | 'day' | 'dusk', { sky: string; hemi: string; ground: string; hemiI: number; sun: string; sunI: number; fogNear: number; exposure: number }> = {
   dawn: { sky: '#d8c0ae', hemi: '#ffe2c8', ground: '#5a4a3a', hemiI: 1.5, sun: '#ffc890', sunI: 1.9, fogNear: 20, exposure: 1.05 },
   day: { sky: '#b4cadc', hemi: '#eaf2ff', ground: '#6a5e48', hemiI: 1.7, sun: '#fff4e0', sunI: 2.4, fogNear: 26, exposure: 1.1 },
@@ -323,6 +329,7 @@ export class Foot3D {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     addGrime(m, 0.85);
     addSurfaces(m);
+    addHeroWindow(m);
     return m;
   })();
   private level: THREE.Mesh | null = null;
@@ -335,6 +342,8 @@ export class Foot3D {
   private readonly arm = new THREE.Group();
   /** The weapon in Raj's right hand: a child of his forearm, at the palm. */
   private readonly grip = new THREE.Group();
+  private readonly armFrom: THREE.Quaternion[] = [];
+  private wasAiming = false;
   private readonly swingQ = new THREE.Quaternion();
   /** Turns the helper's +z (where the weapon points) onto the arm's hanging -y. */
   private static readonly ARM_DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
@@ -386,6 +395,8 @@ export class Foot3D {
   private flashT = 0;
   /** The sea, river or pool on the open-air levels: the moving water shader the drives use. */
   private readonly waterMat = new WaterMaterial();
+  private falls: Falls | null = null;
+  private butterflies: Butterflies | null = null;
   private water: THREE.Mesh | null = null;
   /** The camp's survivors going about their day: one animated crowd mesh (idle, shifting, looking about). */
   private people: THREE.Mesh | null = null;
@@ -481,6 +492,8 @@ export class Foot3D {
     };
     this.pistol = new THREE.Mesh(weaponModel('pistol'), this.weaponMat);
     this.pistol.visible = false;
+    // Up and back in the fist, so the palm fills the grip and the first finger meets the trigger.
+    this.pistol.position.set(0, 0.045, -0.03);
     for (const m of [...Object.values(this.armMeshes), this.pistol]) {
       m.castShadow = true;
       this.grip.add(m);
@@ -510,7 +523,7 @@ export class Foot3D {
       this.beam.visible = false;
       this.scene.add(this.beam);
     }
-    this.rajFig.foreR.add(this.grip);
+    this.rajFig.handR.add(this.grip);
     this.grip.position.copy(this.rajFig.holdR);
     this.rajFig.setGrip('R', 1);
     this.scene.add(this.raj);
@@ -642,6 +655,10 @@ export class Foot3D {
     fog.near = day ? day.fogNear : 22;
     fog.far = day ? 70 : 48;
     this.waterGeo = null;
+    this.falls?.dispose();
+    this.falls = null;
+    this.butterflies?.dispose();
+    this.butterflies = null;
     this.lampAt = null;
     this.buildFloor(b, g, W, D);
     // (buildFloor sets lampAt when the level has a lighthouse.)
@@ -898,11 +915,15 @@ export class Foot3D {
       return;
     }
     if (layout === 'mall') {
+      // Polished tiles that catch the few lamps still working; painted plaster walls.
+      b.surface = Surf.Tile;
       for (let x = 0; x < W; x += 2) for (let y = 0; y < D; y += 2) {
         b.box(2, 0.05, 2, -W / 2 + x + 1, -0.025, -(y + 1), (x + y) % 4 === 0 ? '#8f897c' : '#7f796d');
       }
+      b.surface = Surf.Plaster;
       b.box(W + 1, 4.02, 0.4, 0, 2.01, -D - 0.2, '#6a6e78'); // 2 cm taller than the side walls, so their tops don't meet flush at the corners
       for (const s of [-1, 1]) b.box(0.4, 4, D + 1, s * (W / 2 + 0.2), 2, -D / 2, '#5e626c');
+      b.surface = Surf.Generic;
       for (const s of [-1, 1]) {
         b.box(W / 2 - 2, 1.0, 0.3, s * (W / 4 + 1), 0.5, 0.15, '#4a4e58');
         b.box(W / 2 - 2, 0.04, 0.32, s * (W / 4 + 1), 1.0, 0.15, '#2a2e38');
@@ -919,8 +940,10 @@ export class Foot3D {
         const col = park ? ((x * 3 + y * 5) % 7 < 3 ? '#6c6a66' : '#66645f')
           : office ? (y % 2 ? '#8a6a4a' : '#7f6243')
           : (x + y) % 2 ? '#d2ccbf' : '#c6bfb0';
+        b.surface = park ? Surf.Concrete : office ? Surf.Wood : Surf.Tile;
         b.box(1, 0.05, 1, -W / 2 + x + 0.5, -0.025, -(y + 0.5), col);
       }
+      b.surface = Surf.Generic;
       // Bay lines, bay numbers (painted blocks), oil stains, a yellow walkway down the middle.
       for (const sx of [-1, 1]) for (let y = 12; y < D - 4; y += 4.8) {
         b.box(4.2, 0.01, 0.1, sx * (W / 2 - 2.2), 0.006, -y, '#e8e4d8');
@@ -929,11 +952,13 @@ export class Foot3D {
       for (let i = 0; i < 10; i++) b.box(0.9, 0.01, 0.6, -W / 2 + 2.2 + (i % 2) * (W - 4.4), 0.008, -13 - i * 2.1, '#3a3836', 0, i, 0);
       for (const sx of [-1, 1]) b.box(0.12, 0.01, D - 13, sx * 2.6, 0.007, -(11 + (D - 13) / 2), '#d8b02a');
       // Walls round the lobby and the parking, the stairs at the front, the gate at the back.
+      b.surface = Surf.Plaster;
       b.box(0.4, 3.4, D + 1, -W / 2 - 0.2, 1.7, -D / 2, '#b8b0a2');
       b.box(0.4, 3.4, D + 1, W / 2 + 0.2, 1.7, -D / 2, '#b8b0a2');
       for (const sx of [-1, 1]) b.box(W / 2 - 1.2, 1, 0.3, sx * (W / 4 + 0.6), 0.5, 0.15, '#b8b0a2');
       b.box(2.4, 0.9, 1.2, 0, 0.45, 0.6, '#9a948a');
       for (const sx of [-1, 1]) b.box(W / 2 - 2, 2.2, 0.3, sx * (W / 4 + 1), 1.1, -D - 0.15, '#9a948a');
+      b.surface = Surf.Generic;
       // The boom barrier at the gate, down, striped red and white.
       b.box(0.4, 1.1, 0.4, -2.2, 0.55, -D + 0.2, '#e8e4d8');
       for (let i = 0; i < 6; i++) b.box(0.66, 0.1, 0.1, -1.6 + i * 0.66, 1.0, -D + 0.2, i % 2 ? '#c8281f' : '#f4f0e6');
@@ -945,7 +970,7 @@ export class Foot3D {
       b.box(1.6, 1, 0.06, -W / 2 + 9, 1.8, -10.1, '#5a3f2a');
       for (let i = 0; i < 5; i++) b.box(0.25, 0.32, 0.02, -W / 2 + 8.4 + i * 0.3, 1.8, -10.06, ['#f4f0e6', '#f2c230', '#e8d8b8'][i % 3]!);
       b.cylinder(0.3, 0.5, W / 2 - 1, 0.25, -8, '#a0522d', 8);
-      b.blob(0.6, W / 2 - 1, 1, -8, '#3f7a3a', 1.4);
+      shrub(b, new Rng(8), W / 2 - 1, -8, 1.1);
       b.box(1.6, 0.35, 0.05, -W / 2 + 7.03, 2.3, -7.8, '#2f5a98', 0, Math.PI / 2, 0);
       // The lock box on the office wall.
       b.box(0.5, 0.6, 0.15, -W / 2 + 5.4, 1.4, -5.6, '#5a5e66');
@@ -1169,6 +1194,7 @@ export class Foot3D {
       b.addBuilt(sheet, new THREE.Matrix4().makeTranslation(0, 0, -D / 2));
       sheet.dispose();
     }
+    if (layout === 'falls' || shore === 'lighthouse') this.dressMeadow(b, W, D);
     // The world beyond the edges: hills, fields or beach, so the view never ends in black.
     b.surface = layout === 'shore' && shore === 'sea' ? Surf.Sand : Surf.Grass;
     b.box(W + 80, 0.02, D + 80, 0, -0.07, -D / 2, layout === 'shore' && shore === 'sea' ? '#cdb88c' : layout === 'temple' ? '#56603e' : '#4e5e38');
@@ -1192,24 +1218,19 @@ export class Foot3D {
       return;
     }
     if (layout === 'falls') {
-      // The cliff at the back, dark wet rock, with the falls coming down it into the pool.
-      b.box(W + 30, 14, 3, 0, 7, -D - 1.5, '#4a4c48');
-      for (let x = -W / 2 - 14; x < W / 2 + 14; x += 3.4) b.box(3.2, 6 + ((Math.abs(x) * 7) % 5), 2.4, x, 14 + ((Math.abs(x) * 3) % 3), -D - 1.2, x % 2 ? '#56584f' : '#4e5048');
-      // The falls: many narrow ribbons of water, each a slightly different white, with wet dark
-      // rock showing between them.
-      for (const [x, w] of [[-1.6, 1.4], [0.4, 2.2], [2.6, 1.0]] as Array<[number, number]>) {
-        b.box(w + 0.4, 13, 0.2, x, 7.5, -D - 0.05, '#7a8e98');
-        for (let k = 0; k < Math.round(w / 0.22); k++) {
-          const sx = x - w / 2 + 0.11 + k * 0.22;
-          const h = hash2(sx * 7, 3);
-          g.box(0.16 + h * 0.08, 13 - h * 2, 0.08, sx, 7.5 + h, -D + 0.1 + h * 0.06, h > 0.5 ? '#eef6fa' : '#d4e4ec');
-        }
-      }
-      // Spray where it lands: soft mist, not blocks.
-      for (let i = 0; i < 14; i++) {
-        const h = hash2(i, 11);
-        g.ellipsoid(0.5 + h * 0.5, 0.35 + h * 0.3, 0.4, -3.6 + i * 0.55, 0.35 + h * 0.3, -D + 1.0 + (i % 3) * 0.35, '#eef4f6', 8);
-      }
+      // The cliff at the back: basalt in lava layers, ferns on its ledges and forest on top, darker
+      // where the falls (falls.ts) have run over it.
+      const cliff = new GeoBuilder();
+      ghatCliff(cliff, new Rng(L.depth * 13 + 5), -1, 0, W + 34);
+      const rock = cliff.build();
+      b.addBuilt(rock, new THREE.Matrix4().makeRotationY(-Math.PI / 2).premultiply(new THREE.Matrix4().makeTranslation(-(W + 34) / 2, 0, -D - 0.5)));
+      rock.dispose();
+      b.surface = Surf.Rock;
+      for (const [x, w] of FALL_SHEETS) wetRock(b, x, w, 13.4, -D - 0.15);
+      b.surface = Surf.Generic;
+      this.falls = new Falls({ sheets: FALL_SHEETS, height: 13.6, throwOut: 1.1, rainbow: true });
+      this.falls.mesh.position.set(0, 0, -D + 0.1);
+      this.scene.add(this.falls.mesh);
       this.waterGeo = waterStrip(-7, 7, -D + 0.4, -D + 5.6, 0.03, '#3f6f7c', false);
       // Rocks round the pool's rim.
       for (let i = 0; i < 9; i++) b.rock(0.45 + (i % 3) * 0.15, -7.4 + i * 1.85, 0.12, -D + 5.7 + (i % 2) * 0.2, i % 2 ? '#5a5c56' : '#4e504a', 0.55, i);
@@ -1243,6 +1264,35 @@ export class Foot3D {
         if (i % 2 === 0) g.rock(r * 0.5, x + 0.3, 0.05, z0 - 0.9 - (i % 3) * 0.7, '#e8f0f0', 0.25, i + 40);
       }
     }
+  }
+
+  /**
+   * Tall grass, wild flowers and flowering bushes, thickest along the edges and round whatever
+   * stands there, so the middle stays easy to read; and butterflies over the flowers.
+   */
+  private dressMeadow(b: GeoBuilder, W: number, D: number): void {
+    const fw = this.world;
+    const rng = new Rng(W * 7 + D);
+    const was = b.surface;
+    b.surface = 0;
+    const flowers: Array<[number, number]> = [];
+    const patches = GeoBuilder.leafFine ? 34 : 12;
+    for (let i = 0; i < patches; i++) {
+      const edge = i % 3 !== 0;
+      const x = edge ? (i % 2 ? rng.range(0.4, 3) : rng.range(W - 3, W - 0.4)) : rng.range(2, W - 2);
+      const y = rng.range(1.5, D - 7);
+      if (fw.blocked(x, y, 0.5)) continue;
+      const cx = x - W / 2;
+      verge(b, rng, cx - 1.1, cx + 1.1, -y - 1.1, -y + 1.1, GeoBuilder.leafFine ? 9 : 5);
+      if (edge && i % 4 === 1) shrub(b, rng, cx + (i % 2 ? -1.2 : 1.2), -y, rng.range(0.7, 1.1));
+      flowers.push([cx, -y]);
+    }
+    b.surface = was;
+    if (!GeoBuilder.leafFine || flowers.length === 0) return;
+    this.butterflies = new Butterflies();
+    this.butterflies.scatter(flowers);
+    this.butterflies.setCount(Math.min(BUTTERFLIES, flowers.length));
+    this.scene.add(this.butterflies.mesh);
   }
 
   /**
@@ -1673,9 +1723,7 @@ export class Foot3D {
         b.addBuilt(pg, new THREE.Matrix4().makeTranslation(cx, 0, cz).multiply(new THREE.Matrix4().makeScale(0.62, 0.62, 0.62)));
         pg.dispose();
       } else {
-        b.add(new THREE.CylinderGeometry(0.16, 0.24, 2.4, 7), '#5a4632', cx, 1.2, cz);
-        b.blob(1.3, cx, 3.2, cz, '#3e6a32', 0.8);
-        b.blob(0.9, cx + 0.6, 2.9, cz + 0.3, '#4a7a3a', 0.8);
+        canopyTree(b, new Rng(seed * 17 + 3), ['#2f6b34', '#3f7a3a', '#35702e'], '#4a3626', cx, cz, seed % 2 ? 1 : -1, 0.62, 0.4);
       }
     } else if (kind === 29) {
       // The shrine: a plinth, the sanctum with its doorway and lamp, and the tiered spire.
@@ -1768,6 +1816,21 @@ export class Foot3D {
   hidePopups(): void {
     for (const el of this.popEls) el.hidden = true;
     this.popLife.fill(0);
+  }
+
+  /** Raj's arms flow from one hold into the next instead of snapping: carry, guard, blow, aim. */
+  private easeArms(dt: number, aiming: boolean): void {
+    const f = this.rajFig;
+    const parts = [f.armL, f.foreL, f.handL, f.armR, f.foreR, f.handR, this.grip];
+    const swap = aiming !== this.wasAiming || this.armFrom.length === 0;
+    this.wasAiming = aiming;
+    const k = 1 - Math.exp(-dt * 24);
+    parts.forEach((p, i) => {
+      const q = (this.armFrom[i] ??= p.quaternion.clone());
+      // The gun and the blade sit differently in the hand: that change is not a movement.
+      if (swap && p === this.grip) q.copy(p.quaternion);
+      p.quaternion.copy(q.slerp(p.quaternion, k));
+    });
   }
 
   draw(alpha: number, dt: number, weapon: 'bat' | 'machete' | 'axe'): void {
@@ -1870,27 +1933,37 @@ export class Foot3D {
     }
     const k = fw.swingK;
     const f = this.rajFig;
+    f.handL.rotation.set(0, 0, 0);
+    f.setGrip('L', 0);
+    // The fingers close as far as the handle lets them.
+    const thin = this.armMeshes.machete.visible ? 0.92 : this.armMeshes.axe.visible ? 0.88 : 0.84;
+    f.setFingers('R', 0.82, thin, thin);
     // Raj's own right arm holds the weapon. Idle, it is carried over the shoulder, hand at the waist.
     // Swinging, the arm is raised over the shoulder and swept across with the wrist cocked, the body
     // twisting with it and the free arm pulling back.
     if (aiming) {
       // Both hands on the gun in front of the chest, level at the target, kicking up with each shot.
-      // The angles put both fists on the grip with the barrel straight ahead.
+      // Arms nearly straight, the left hand wrapped over the right, the first finger on the trigger.
       const kick = Math.pow(fw.aimK, 6) * 0.35;
-      f.armR.rotation.set(-0.914 - kick, 0, -0.135);
-      f.foreR.rotation.set(-1.031, 0, -0.611);
-      this.grip.rotation.set(2.009, 0.49, -0.164);
-      f.armL.rotation.set(-0.716 - kick, 0, -0.199);
-      f.foreL.rotation.set(-1.329, 0, 0.589);
-      f.setGrip('L', 0.9);
-      f.torso.rotation.y = 0.18;
+      f.armR.rotation.set(-1.2 - kick, 0, -0.3);
+      f.foreR.rotation.set(-0.35, 0, 0);
+      f.handR.rotation.set(0, 0, 0.3);
+      this.grip.rotation.set(Math.PI / 2, 0, 0);
+      f.setFingers('R', 0.7, 0.35, 0.95);
+      f.armL.rotation.set(-1.08 - kick, 0, 0.54);
+      f.foreL.rotation.set(-0.45, 0, 0.1);
+      f.handL.rotation.set(-0.1, 0.3, -0.6);
+      f.setFingers('L', 0.5, 0.8, 0.8);
+      f.torso.rotation.y = 0;
     } else if (k > 0) {
       const u = 1 - k;
       this.arm.rotation.set(-0.5 + Math.sin(u * Math.PI) * 0.5, 1.4 - u * 2.8, 0);
       this.swingQ.copy(this.arm.quaternion).multiply(Foot3D.ARM_DOWN);
       f.armR.quaternion.copy(this.swingQ);
       f.foreR.rotation.set(-0.12 - Math.sin(u * Math.PI) * 0.1, 0, 0);
-      this.grip.rotation.set(1.05 + Math.sin(u * Math.PI) * 0.25, 0, 0);
+      // The wrist cocks with the blow; the handle lies across the palm, through the closed fingers.
+      f.handR.rotation.set(0.5 + Math.sin(u * Math.PI) * 0.2, 0, 0);
+      this.grip.rotation.set(0.5, 0, 0);
       // Wind up, then step into the blow: the body twists through, bends over it and the hips follow.
       const drive = Math.sin(u * Math.PI);
       f.torso.rotation.y = 0.5 - u * 1.0;
@@ -1904,9 +1977,10 @@ export class Foot3D {
       // Carried: hand at the waist, the weapon over the shoulder. On guard: raised across the body
       // in front, the free hand up too, the blade bobbing with his breath.
       const bob = Math.sin(this.time * 3.1) * 0.03 * rk;
-      f.armR.rotation.set(THREE.MathUtils.lerp(-0.18 + sway, -0.72 + bob, rk), 0.22 * rk, THREE.MathUtils.lerp(-0.12, -0.05, rk));
-      f.foreR.rotation.set(THREE.MathUtils.lerp(-1.15 - sway * 0.5, -1.25, rk), 0, 0);
-      this.grip.rotation.set(THREE.MathUtils.lerp(-0.8, -0.35, rk), 0, THREE.MathUtils.lerp(-0.18, -0.75, rk));
+      f.armR.rotation.set(THREE.MathUtils.lerp(-0.1 + sway, -0.6 + bob, rk), 0.22 * rk, THREE.MathUtils.lerp(-0.1, -0.05, rk));
+      f.foreR.rotation.set(THREE.MathUtils.lerp(-1.95 - sway * 0.5, -1.2, rk), 0.4 * rk, 0);
+      f.handR.rotation.set(THREE.MathUtils.lerp(-0.12, 0.25, rk), 0, 0);
+      this.grip.rotation.set(THREE.MathUtils.lerp(-0.1, 0.2, rk), 0, THREE.MathUtils.lerp(-0.18, -0.4, rk));
       if (rk > 0.01) {
         f.armL.rotation.set(THREE.MathUtils.lerp(f.armL.rotation.x, -0.5 - bob, rk), 0, THREE.MathUtils.lerp(f.armL.rotation.z, 0.28, rk));
         f.foreL.rotation.set(THREE.MathUtils.lerp(f.foreL.rotation.x, -1.25, rk), 0, 0);
@@ -1914,6 +1988,7 @@ export class Foot3D {
         f.setGrip('L', 0.45 * rk);
       }
     }
+    this.easeArms(dt, aiming);
     this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     const lv = fw.leave;
     if (lv && this.ride && fw.way?.out.board && (lv.k > 0 || lv.aboard)) {
@@ -2151,6 +2226,9 @@ export class Foot3D {
     this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : sky);
     (this.scene.fog as THREE.Fog).color.set(sky);
     if (this.water) this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.moon, this.hemi);
+    heroWindow.value.set(px, 1, pz);
+    this.falls?.update(this.time);
+    this.butterflies?.update(this.time, null);
     if (this.beam.visible) this.beam.rotation.y = this.time * 0.6;
 
     // A darker exposure than the street views; put the street's back afterwards.
@@ -2256,12 +2334,12 @@ export class Foot3D {
     if (w === this.wear) return;
     this.wear = w;
     const old = this.rajFig;
-    old.foreR.remove(this.grip);
+    old.handR.remove(this.grip);
     this.raj.remove(old.root);
     old.dispose();
     this.rajFig = new Figure(armed(wornLook(LOOKS.raj, w)), this.mat, this.glowMat);
     this.raj.add(this.rajFig.root);
-    this.rajFig.foreR.add(this.grip);
+    this.rajFig.handR.add(this.grip);
     this.grip.position.copy(this.rajFig.holdR);
     this.rajFig.setGrip('R', 1);
     const looks = [LOOKS.tanvi, LOOKS.lara];

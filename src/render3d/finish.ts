@@ -206,6 +206,17 @@ export const glintUniforms = {
  * sharp highlight that flashes as the blade turns through a swing. Everything else on the weapon
  * (a willow bat, a rubber grip, red paint) gets a faint sheen only. For smooth-shaded geometry.
  */
+/**
+ * A lamp right beside a surface (a torch by the hand that swings through its beam) would burn it out
+ * to flat white. This eases the brightest direct light off, leaving everything up to full sun alone.
+ */
+export const SOFT_CLOSE_LIGHT = /* glsl */ `
+      {
+        // How strongly the lamps light it, whatever its own colour.
+        float cl = dot(reflectedLight.directDiffuse, vec3(0.3, 0.55, 0.15)) / max(0.004, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)));
+        if (cl > 1.05) reflectedLight.directDiffuse *= (1.05 + 0.4 * (1.0 - exp((1.05 - cl) / 0.4))) / cl;
+      }`;
+
 export function addSteelGlint(mat: THREE.Material): void {
   const prev = mat.onBeforeCompile.bind(mat);
   const prevKey = mat.customProgramCacheKey.bind(mat);
@@ -225,6 +236,7 @@ uniform vec3 uGlintCol;
 uniform vec3 uGlintDir;
 varying vec3 vGlintW;
 varying vec3 vGlintN;`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${SOFT_CLOSE_LIGHT}`)
       .replace('#include <opaque_fragment>', `{
     vec3 gn = normalize(vGlintN);
     if (!gl_FrontFacing) gn = -gn;
@@ -244,5 +256,5 @@ varying vec3 vGlintN;`)
   }
   #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|steel`;
+  mat.customProgramCacheKey = () => `${prevKey()}|steel2`;
 }

@@ -5,10 +5,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
 import { HUMAN_BONES, HUMAN_MORPHS, humanBody, type FaceData } from './human';
-import { driveFace, faceMaterial, faceOffset, noFace } from './faceMorph';
+import { driveFace, faceMaterial, faceOffset, noFace, RELAXED, type Curl } from './faceMorph';
 import { bodySpecFor, dressBody } from './dress';
 import { humanKit } from './kit';
-import { CLOTH_UV, HAIR_UV, hairAtlas } from './hair';
+import { BAND, CLOTH_UV, EYE_UV, FLOW_UV, HAIR_UV, SKIN_UV, hairAtlas } from './hair';
+import { SKIN_COLS } from './skinData';
+import { SOFT_CLOSE_LIGHT } from './finish';
 
 /**
  * Jointed low-poly people and a dog. Each figure is a small tree of groups (hips, torso, head,
@@ -16,13 +18,13 @@ import { CLOTH_UV, HAIR_UV, hairAtlas } from './hair';
  * Every part is one merged mesh with vertex colours; a figure is about 12 draw calls.
  */
 
-export type HairStyle = 'short' | 'side' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police' | 'beret' | 'veil' | 'topi' | 'turban' | 'headcloth';
+export type HairStyle = 'short' | 'side' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police' | 'beret' | 'veil' | 'topi' | 'turban' | 'headcloth' | 'braid' | 'braids' | 'french' | 'bangs';
 export type TopStyle = 'shirt' | 'checked' | 'overalls' | 'tshirt' | 'sari' | 'vest' | 'jacket' | 'uniform' | 'office' | 'kurta' | 'school' | 'habit';
 export type Extra =
   | 'satchel' | 'backpack' | 'toolbelt' | 'moustache' | 'beard' | 'torch' | 'tie' | 'glasses' | 'dupatta' | 'bindi'
   | 'badge' | 'torn' | 'oneShoe' | 'cross' | 'stripe' | 'reflective' | 'armband' | 'stubble' | 'watch'
   // Signature details of the main characters.
-  | 'lashes' | 'pencil' | 'fringe' | 'stethoscope' | 'labcoat' | 'pips' | 'holster'
+  | 'scarf' | 'lashes' | 'pencil' | 'fringe' | 'stethoscope' | 'labcoat' | 'pips' | 'holster'
   // Trades of the people met on the road.
   | 'crucifix' | 'net' | 'lathi'
   // Built sitting down (a sari drapes over the lap).
@@ -59,6 +61,8 @@ export interface Look {
   iris?: string;
   /** Lip colour (a darker shade of the skin by default). */
   lips?: string;
+  /** Colour of a scarf. */
+  scarf?: string;
   /** Colour of a beret, police cap, turban, headcloth or veil, where the style has a default. */
   cap?: string;
   /** Hands closed for good round something held. */
@@ -67,7 +71,7 @@ export interface Look {
   sex?: 'f' | 'm';
 }
 
-const FEMININE_HAIR: ReadonlySet<HairStyle> = new Set(['bun', 'ponytail', 'long', 'veil']);
+const FEMININE_HAIR: ReadonlySet<HairStyle> = new Set(['bun', 'ponytail', 'long', 'veil', 'braid', 'braids', 'french', 'bangs']);
 /** A look's body shape: as set, or read from the clothes, hair and details. */
 export function sexOf(L: Look): 'f' | 'm' {
   if (L.sex) return L.sex;
@@ -361,7 +365,7 @@ function hand(b: GeoBuilder, s: number, thick: number, k: number, skin: string, 
 
 /** Which way hair is combed: the crown whorl, swept back to a bun or tail, or parted on the left. */
 type Comb = 'whorl' | 'back' | 'part';
-const COMB: Partial<Record<HairStyle, Comb>> = { short: 'whorl', messy: 'whorl', side: 'part', bun: 'back', ponytail: 'back', long: 'back', beret: 'back', police: 'whorl', cap: 'whorl', topi: 'whorl', headcloth: 'back' };
+const COMB: Partial<Record<HairStyle, Comb>> = { short: 'whorl', messy: 'whorl', side: 'part', bun: 'back', ponytail: 'back', long: 'back', braid: 'back', braids: 'back', french: 'back', bangs: 'back', beret: 'back', police: 'whorl', cap: 'whorl', topi: 'whorl', headcloth: 'back' };
 
 /**
  * Locks of hair laid over the crown, each a long thin lens lying on the scalp along the way the
@@ -470,6 +474,9 @@ function shadowStandIn(bounds: THREE.Box3[], skeleton: THREE.Skeleton): THREE.Sk
   return m;
 }
 
+const f3 = (v: number): string => v.toFixed(6);
+/** GLSL: a height within one band of the shared picture. */
+const band = (b: keyof typeof BAND): string => `${f3(BAND[b][0])} + vHair.y * ${f3(BAND[b][1])}`;
 /**
  * Light under the skin. Bare skin, lips and hair (the parts with no surface texture) take a warm
  * glow where they turn away from the eye, as light scattered just under real skin does, so faces
@@ -482,22 +489,82 @@ function skinShading(mat: THREE.Material): void {
     prev(shader, renderer);
     // Real hair (hair.ts): strands from the shared picture, cut along their own soft edge.
     shader.uniforms.uHair = hairAtlas;
+    // A person's own skin and eyes (faceMaterial sets them): none on the shared material.
+    shader.uniforms.uSkin ??= { value: new THREE.Vector4() };
+    shader.uniforms.uIris ??= { value: new THREE.Color() };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vHair;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHair = uv;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vHair;\nuniform sampler2D uHair;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vHair;\nuniform sampler2D uHair;\nuniform vec4 uSkin;\nuniform vec3 uIris;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-      bool isCloth = vHair.x > ${(CLOTH_UV - 0.5).toFixed(1)};
-      vec2 hUv = isCloth ? vec2(vHair.x - ${CLOTH_UV.toFixed(1)}, 0.6 + vHair.y * 0.4) : vec2(vHair.x - ${HAIR_UV.toFixed(1)}, vHair.y * 0.3);
+      bool isPlain = vHair.x > ${(FLOW_UV - 1).toFixed(1)};
+      bool isEye = !isPlain && vHair.x > ${(EYE_UV - 2).toFixed(1)};
+      bool isFace = !isPlain && !isEye && vHair.x > ${(SKIN_UV - 0.5).toFixed(1)};
+      bool isCloth = !isPlain && !isEye && !isFace && vHair.x > ${(CLOTH_UV - 0.5).toFixed(1)};
+      vec2 hUv = isFace ? vec2(vHair.x - ${SKIN_UV.toFixed(1)}, ${band('skin')})
+        : isCloth ? vec2(vHair.x - ${CLOTH_UV.toFixed(1)}, ${band('cloth')})
+        : vec2(vHair.x - ${HAIR_UV.toFixed(1)}, ${band('shade')});
       vec2 hDx = dFdx(hUv), hDy = dFdy(hUv);
-      if (isCloth) {
+      if (isEye) {
+        // An eye: a soft white, shaded by the lid, round an iris with its fibres, dark rim and pupil.
+        if (uSkin.w > 0.75) {
+          vec2 e = vec2(vHair.x - ${EYE_UV.toFixed(1)}, vHair.y);
+          float r = length(e);
+          float px = max(fwidth(r), 0.02);
+          vec3 white = vec3(0.6, 0.55, 0.52) * (1.0 - 0.2 * smoothstep(0.35, 0.8, r));
+          float an = atan(e.y, e.x);
+          float fibre = 0.8 + 0.2 * sin(an * 23.0 + sin(an * 7.0) * 2.0);
+          // Light entering from above gathers in the lower half of the iris.
+          vec3 iris = uIris * (1.25 + 1.5 * smoothstep(0.1, -0.35, e.y)) * fibre;
+          iris *= 1.0 - 0.75 * smoothstep(0.35, 0.46, r);
+          iris *= smoothstep(0.17 - px, 0.17 + px, r) * 0.96 + 0.04;
+          vec3 eye = mix(iris, white, smoothstep(0.46 - px, 0.46 + px, r));
+          eye *= 1.0 - 0.6 * smoothstep(0.12, 0.55, e.y);
+          // The sky, caught as two small lights.
+          eye += vec3(1.5) * (1.0 - smoothstep(0.09 - px, 0.09 + px, length(e - vec2(0.15, 0.19))));
+          eye += vec3(0.35) * (1.0 - smoothstep(0.05 - px, 0.05 + px, length(e - vec2(-0.16, -0.17))));
+          diffuseColor.rgb = eye;
+        } else if (uSkin.w > 0.25) {
+          // The infected: clouded over, bloodshot at the rim, with a pinprick of a pupil that finds you.
+          vec2 e = vec2(vHair.x - ${EYE_UV.toFixed(1)}, vHair.y);
+          float r = length(e);
+          float an = atan(e.y, e.x);
+          float vein = smoothstep(0.75, 1.0, sin(an * 9.0 + sin(r * 21.0) * 0.9)) * smoothstep(0.3, 0.6, r);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.12, 0.1), max(vein * 0.8, smoothstep(0.42, 0.85, r) * 0.75));
+          diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.3, 0.38, r) * (1.0 - smoothstep(0.38, 0.46, r));
+          diffuseColor.rgb *= smoothstep(0.06, 0.12, r) * 0.95 + 0.05;
+        }
+      } else if (isFace) {
+        // Real skin: its pores, creases, lips, brows and beard, over the person's own tone.
+        vec3 sk = textureGrad(uHair, hUv, hDx, hDy).rgb * 2.0;
+        sk *= sk;
+        if (uSkin.w > 0.75) diffuseColor.rgb = uSkin.rgb * sk;
+        else if (uSkin.w > 0.25) {
+          // The infected: the same faces gone wrong. Sunken, bruised sockets, dark veins creeping out
+          // of them, skin mottled and split, and a mouth black with old filth.
+          vec2 f = vec2(fract((vHair.x - ${SKIN_UV.toFixed(1)}) * ${SKIN_COLS.toFixed(1)}), fract(vHair.y * 2.0));
+          float side = abs(f.x - 0.5);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(dot(sk, vec3(0.3, 0.55, 0.15))), 0.85);
+          float sock = length(vec2((side - 0.147) / 0.1, (f.y - 0.385) / 0.075));
+          float rot = sin(f.x * 31.0 + sin(f.y * 23.0) * 2.0) * sin(f.y * 37.0 + sin(f.x * 19.0) * 2.3);
+          vec2 vp = f * 9.0 + vec2(sin(f.y * 27.0), sin(f.x * 31.0)) * 0.55;
+          float vein = 1.0 - smoothstep(0.02, 0.1, abs(sin(vp.x * 1.7 + sin(vp.y * 1.3) * 1.6)) );
+          vein *= smoothstep(2.7, 1.1, sock);
+          float mouth = length(vec2(side / 0.13, (f.y - 0.69) / 0.085));
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.3, 0.22, 0.27), 1.0 - smoothstep(0.55, 1.35, sock));
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.45, 0.4, 0.55), vein * 0.75);
+          diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.15, 0.8, rot);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.2, 0.13, 0.11), (1.0 - smoothstep(0.6, 1.3 + rot * 0.25, mouth)) * 0.9);
+          diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.13, 0.22, side) * smoothstep(0.5, 0.6, f.y) * (1.0 - smoothstep(0.66, 0.8, f.y));
+        }
+      } else if (isCloth) {
         // Real clothes: the folds, seams and fading, over the garment's own dye.
         diffuseColor.rgb *= textureGrad(uHair, hUv, hDx, hDy).r * 2.0;
-      } else if (vHair.x > ${(HAIR_UV - 0.5).toFixed(1)}) {
-        if (textureGrad(uHair, hUv + vec2(0.0, 0.3), hDx, hDy).r < 0.42) discard;
+      } else if (!isPlain && vHair.x > ${(HAIR_UV - 0.5).toFixed(1)}) {
+        if (textureGrad(uHair, hUv + vec2(0.0, ${f3(BAND.cover[0])}), hDx, hDy).r < 0.42) discard;
         float hLum = textureGrad(uHair, hUv, hDx, hDy).r;
         // Black hair still shows its strands: lift the lights more than the tint alone would.
         diffuseColor.rgb = diffuseColor.rgb * hLum * 2.0 + vec3(0.05, 0.042, 0.036) * hLum * hLum;
@@ -505,7 +572,7 @@ function skinShading(mat: THREE.Material): void {
       );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
-      `#include <lights_fragment_end>
+      `#include <lights_fragment_end>${SOFT_CLOSE_LIGHT}
       if (vSurf < -0.5) {
         float sNdV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         float sEdge = pow(1.0 - sNdV, 2.0);
@@ -526,7 +593,7 @@ function skinShading(mat: THREE.Material): void {
       }`,
     );
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|skin4`;
+  mat.customProgramCacheKey = () => `${prevKey()}|skin8`;
 }
 
 export class Figure {
@@ -546,10 +613,16 @@ export class Figure {
   /** Ankles (full-detail people): the shoe rolls from heel to toe as they walk. */
   readonly footL = new THREE.Group();
   readonly footR = new THREE.Group();
-  /** Knuckles (full-detail people): the four fingers curl together to grip. */
-  readonly fingersL = new THREE.Group();
-  readonly fingersR = new THREE.Group();
-  /** Where a handle runs through the right fist, in the forearm's frame. */
+  /** Wrists, on real bodies (their fingers curl in the shader: see `curl`); the knuckles on the plainer ones. */
+  readonly handL = new THREE.Group();
+  readonly handR = new THREE.Group();
+  /** How far each finger is closed (faceMorph.ts), and where it rests. */
+  readonly curl: Curl = [...RELAXED];
+  /** What a scarf's loose ends stream by: its ripples so far, and the person's speed (0 still, 1 walking, 2 running). */
+  readonly flow: [number, number] = [0, 0];
+  private flowAt = 0;
+  private restCurl: Readonly<Curl> = RELAXED;
+  /** Where a handle runs through the right fist, in the hand's frame. */
   readonly holdR = new THREE.Vector3(0, -0.325, 0.012);
   private readonly meshes: THREE.Mesh[] = [];
   /** Each person's own walk: how far the arms swing and how much the body bobs. */
@@ -773,13 +846,13 @@ export class Figure {
       g.applyMatrix4(this.root.matrixWorld);
       const groups: Record<string, THREE.Object3D> = {
         hips: this.hips, torso: this.torso, head: this.head, armL: this.armL, armR: this.armR, foreL: this.foreL, foreR: this.foreR,
-        fingersL: this.fingersL, fingersR: this.fingersR, legL: this.legL, legR: this.legR, shinL: this.shinL, shinR: this.shinR, footL: this.footL, footR: this.footR,
+        handL: this.handL, handR: this.handR, legL: this.legL, legR: this.legR, shinL: this.shinL, shinR: this.shinR, footL: this.footL, footR: this.footR,
       };
       const si = g.getAttribute('skinIndex') as THREE.BufferAttribute;
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       // Without a right arm (a weapon arm is fitted), its unused vertices ride on the torso.
       const noRight = this.look.rightArm === false;
-      const ids = HUMAN_BONES.map((name) => boneOf(noRight && /^(armR|foreR|fingersR)$/.test(name) ? this.torso : groups[name]!));
+      const ids = HUMAN_BONES.map((name) => boneOf(noRight && /^(armR|foreR|handR)$/.test(name) ? this.torso : groups[name]!));
       for (let i = 0; i < si.count; i++) {
         for (let k = 0; k < 4; k++) si.setComponent(i, k, ids[si.getComponent(i, k)]!);
         const bi = si.getComponent(i, 0);
@@ -796,12 +869,14 @@ export class Figure {
     const merged = mergeGeometries(geos, false);
     for (const g of geos) g.dispose();
     if (!merged) return;
-    const body = new THREE.SkinnedMesh(merged, faceData ? faceMaterial(mat, faceData, faceScale) : mat);
+    const body = new THREE.SkinnedMesh(merged, faceData ? faceMaterial(mat, faceData, faceScale, this.look) : mat);
     if (faceData) {
       // Face shapes: the body's own material carries the weights (see faceMorph.ts).
       merged.userData.face = faceData;
       merged.userData.faceScale = faceScale;
       body.morphTargetInfluences = HUMAN_MORPHS.map(() => 0);
+      body.userData.curl = this.curl;
+      body.userData.flow = this.flow;
       body.onBeforeRender = () => driveFace(body);
       merged.addEventListener('dispose', () => (body.material as THREE.Material).dispose());
       this.morphFace = body;
@@ -864,7 +939,8 @@ export class Figure {
       return;
     }
     for (let i = 0; i < 5; i++) {
-      const want = i === 4 ? Math.min(1, this.faceWant[i]! + this.talk) : i === 0 ? Math.min(1, this.faceWant[0]! + this.emph * 0.4) : this.faceWant[i]!;
+      const want = i === 4 ? Math.min(1, this.faceWant[i]! + this.talk) : i === 0 ? Math.min(1, this.faceWant[0]! + this.emph * 0.4) : i === 2 && this.morphFace ? Math.max(this.faceWant[2]!, 0.22 - this.faceWant[3]! - this.faceWant[1]! * 0.5) : this.faceWant[i]!;
+      // A face at rest is soft, not blank: the corners of the mouth just lift, unless there is worry in it.
       // Speech moves the mouth fast; the rest of the face settles more slowly.
       inf[i]! += (want - inf[i]!) * (i === 4 ? 0.6 : 0.12);
     }
@@ -886,11 +962,11 @@ export class Figure {
     this.longSkirt = L.topStyle === 'sari' || L.topStyle === 'habit';
     // Low quality: the coarse body and plainer kit (hair, straps), for slow phones.
     const low = !GeoBuilder.leafFine;
-    const hb = humanBody({ ...bodySpecFor(L, sex), low, fist: L.fist });
+    const hb = humanBody({ ...bodySpecFor(L, sex), low });
     const J = hb.joints;
     const sides = [
-      ['L', this.legL, this.shinL, this.footL, this.armL, this.foreL, this.fingersL],
-      ['R', this.legR, this.shinR, this.footR, this.armR, this.foreR, this.fingersR],
+      ['L', this.legL, this.shinL, this.footL, this.armL, this.foreL, this.handL],
+      ['R', this.legR, this.shinR, this.footR, this.armR, this.foreR, this.handR],
     ] as const;
     for (const [s, leg, shin, foot, arm, fore, fingers] of sides) {
       leg.position.copy(J['leg' + s]!);
@@ -901,14 +977,17 @@ export class Figure {
       this.hips.add(leg);
       arm.position.copy(J['arm' + s]!).sub(J.torso!);
       fore.position.copy(J['fore' + s]!).sub(J['arm' + s]!);
-      fingers.position.copy(J['fingers' + s]!).sub(J['fore' + s]!);
+      fingers.position.copy(J['wrist' + s]!).sub(J['fore' + s]!);
       this.torso.add(arm);
       // A weapon arm takes the right arm's place: that shoulder joint stays bare.
       if (s === 'R' && L.rightArm === false) continue;
       fore.add(fingers);
       arm.add(fore);
     }
-    this.holdR.copy(J.holdR!).sub(J.foreR!);
+    this.holdR.copy(J.holdR!).sub(J.wristR!);
+    // The infected hold their hands like claws.
+    if (L.eyes) this.restCurl = [0.35, 0.3, 0.42, 0.3, 0.38, 0.34];
+    for (let i = 0; i < 6; i++) this.curl[i] = L.fist && (i < 3 || L.fist === 'both') ? 1 : this.restCurl[i]!;
     this.torso.position.copy(J.torso!);
     this.head.position.copy(J.head!).sub(J.torso!);
     this.torso.add(this.head);
@@ -1432,7 +1511,7 @@ export class Figure {
         const fg = new GeoBuilder();
         fg.surface = fb.surface;
         hand(fb, s, thick, hk, L.skin, !!L.eyes, fg);
-        const fingers = s < 0 ? this.fingersL : this.fingersR;
+        const fingers = s < 0 ? this.handL : this.handR;
         const at = knuckleAt(s, hk);
         fingers.position.copy(at);
         add(fingers, fg, mat, at);
@@ -1605,7 +1684,7 @@ export class Figure {
     // at game distance instead of a stick figure. Each part swells about its own joint's axis (the
     // skin bakes mesh scale in), and the shoulders move out with the wider chest so sleeves never sink.
     const limbS = child ? 1.12 : fem ? 1.14 : 1.18;
-    const limbs = [this.legL, this.legR, this.shinL, this.shinR, this.armL, this.armR, this.foreL, this.foreR, this.fingersL, this.fingersR];
+    const limbs = [this.legL, this.legR, this.shinL, this.shinR, this.armL, this.armR, this.foreL, this.foreR, this.handL, this.handR];
     for (const j of limbs) for (const c of j.children) if ((c as THREE.Mesh).isMesh) c.scale.set(limbS, 1, limbS);
     for (const j of [this.footL, this.footR]) for (const c of j.children) if ((c as THREE.Mesh).isMesh) c.scale.set(1.12, 1.1, 1.06);
     const chest = child ? 1.06 : 1.09;
@@ -1633,6 +1712,11 @@ export class Figure {
     const step = (this.longSkirt ? 0.36 : 0.7) * (1 + run * (this.longSkirt ? 0.2 : 0.4));
     const limpL = p.limpRight ? 0 : limp;
     const limpR = p.limpRight ? limp : 0;
+    // Loose cloth streams with speed: quicker ripples, and it takes a moment to rise and settle.
+    const dt = Math.min(0.1, Math.max(0, p.time - this.flowAt));
+    this.flowAt = p.time;
+    this.flow[1] += (Math.min(2, p.stride + run) - this.flow[1]) * Math.min(1, dt * 3);
+    this.flow[0] += dt * (2.2 + this.flow[1] * 3.6);
     this.legL.rotation.set(sw * step * (1 - limpL * 0.6), 0, 0.02 * shift);
     this.legR.rotation.set(-sw * step * (1 - limpR * 0.6), 0, 0.02 * shift);
     // Hips bob twice per cycle and roll with each step; a limp dips on one side.
@@ -1729,9 +1813,25 @@ export class Figure {
 
   /** Curls the fingers of one hand or both round something held: 0 relaxed, 1 a closed grip. */
   setGrip(side: 'L' | 'R' | 'both', k: number): void {
-    if (side !== 'R') this.fingersL.rotation.z = 1.35 * k;
-    // A hand built closed round its weapon (Look.fist) stays as it is.
-    if (side !== 'L' && !this.look.fist) this.fingersR.rotation.z = -1.35 * k;
+    if (!this.morphFace) {
+      if (side !== 'R') this.handL.rotation.z = 1.35 * k;
+      if (side !== 'L') this.handR.rotation.z = -1.35 * k;
+      return;
+    }
+    // Real hands: from a relaxed curl to closed, finger by finger. A hand that never lets go of its
+    // weapon (Look.fist) stays closed.
+    const from = this.restCurl;
+    const ease = (i: number): number => from[i]! + (1 - from[i]!) * k;
+    if (side !== 'L' && !this.look.fist) for (const i of [0, 1, 2]) this.curl[i] = ease(i);
+    if (side !== 'R' && this.look.fist !== 'both') for (const i of [3, 4, 5]) this.curl[i] = ease(i);
+  }
+
+  /** Sets one hand's fingers directly: thumb, index and the other three, 0 open to 1 closed. */
+  setFingers(side: 'L' | 'R', thumb: number, index: number, rest: number): void {
+    const o = side === 'R' ? 0 : 3;
+    this.curl[o] = thumb;
+    this.curl[o + 1] = index;
+    this.curl[o + 2] = rest;
   }
 
   /**
@@ -2109,19 +2209,19 @@ export class Dog {
 /** The family and the survivors. Colours match the comic portraits. */
 export const LOOKS = {
   raj: {
-    skin: '#b57d58', hair: '#1e1712', hairStyle: 'side', top: '#2f5f9a', top2: '#24497a', topStyle: 'checked',
-    legs: '#2c3a5a', shoes: '#3a2a1e', extras: ['moustache', 'satchel', 'torch', 'watch'], rightArm: false, longSleeves: false,
-    iris: '#2e1c10',
+    skin: '#b57d58', hair: '#1e1712', hairStyle: 'side', top: '#2f5688', top2: '#24497a', topStyle: 'checked',
+    legs: '#3d4458', shoes: '#4a3322', extras: ['moustache', 'satchel', 'torch', 'watch', 'scarf'], rightArm: false, longSleeves: false,
+    iris: '#3a2414', scarf: '#b9472a',
   },
   tanvi: {
-    skin: '#c48c66', hair: '#1a1210', hairStyle: 'bun', top: '#3d5a6e', top2: '#e0602a', topStyle: 'overalls',
-    legs: '#3d5a6e', shoes: '#2a2420', height: 0.95, build: 0.92, extras: ['toolbelt', 'bindi', 'lashes', 'pencil'],
-    iris: '#4a2e18', lips: '#8a4a40',
+    skin: '#c48c66', hair: '#1a1210', hairStyle: 'braid', top: '#44607a', top2: '#d9683c', topStyle: 'overalls',
+    legs: '#44607a', shoes: '#2a2420', height: 0.95, build: 0.92, extras: ['toolbelt', 'bindi', 'lashes', 'pencil', 'scarf'],
+    iris: '#5a3820', lips: '#8a4a40', scarf: '#d8a23a',
   },
   lara: {
-    skin: '#c99272', hair: '#1e1712', hairStyle: 'ponytail', top: '#f2c230', top2: '#c8281f', topStyle: 'tshirt',
-    legs: '#4a6a9a', shoes: '#e8e4da', height: 0.66, build: 0.9, headScale: 1.28, extras: ['backpack', 'fringe', 'lashes'],
-    iris: '#3a2412', lips: '#a8605a',
+    skin: '#c99272', hair: '#1e1712', hairStyle: 'braids', top: '#efbd45', top2: '#c8281f', topStyle: 'tshirt',
+    legs: '#54759c', shoes: '#c4503a', height: 0.66, build: 0.9, headScale: 1.28, extras: ['backpack', 'fringe', 'lashes', 'scarf'],
+    iris: '#4a2e18', lips: '#a8605a', scarf: '#c8412f',
   },
   /** Major Kavita, who runs the Nashik camp: olive uniform, maroon beret, rank on her shoulders. */
   kavita: {
@@ -2131,12 +2231,12 @@ export const LOOKS = {
   },
   /** Dr Meera: white coat over blue scrubs, glasses, a stethoscope round her neck. */
   meera: {
-    skin: '#b98260', hair: '#1a1210', hairStyle: 'bun', top: '#f4f2ee', top2: '#4f86a6', topStyle: 'office',
+    skin: '#b98260', hair: '#1a1210', hairStyle: 'french', top: '#f4f2ee', top2: '#4f86a6', topStyle: 'office',
     legs: '#3f6f8c', shoes: '#e8e4da', height: 0.95, build: 0.9, extras: ['glasses', 'labcoat', 'stethoscope', 'lashes', 'watch'],
     longSleeves: true, iris: '#3a2414', lips: '#8a4a42',
   },
   rider: {
-    skin: '#a87452', hair: '#1a1410', hairStyle: 'cap', top: '#e0602a', top2: '#2a2a2e', topStyle: 'jacket',
+    skin: '#a87452', hair: '#1a1410', hairStyle: 'cap', top: '#d2642f', top2: '#2a2a2e', topStyle: 'jacket',
     legs: '#2a2e38', shoes: '#1c1c1e', extras: ['reflective', 'beard', 'armband'], longSleeves: true,
   },
   auntie: {
@@ -2144,7 +2244,7 @@ export const LOOKS = {
     legs: '#2f8a6a', shoes: '#6b4a2f', height: 0.92, build: 1.05, extras: ['bindi', 'glasses', 'armband'],
   },
   student: {
-    skin: '#b98260', hair: '#1a1410', hairStyle: 'messy', top: '#7a3f8a', topStyle: 'tshirt',
+    skin: '#b98260', hair: '#1a1410', hairStyle: 'messy', top: '#74507f', topStyle: 'tshirt',
     legs: '#3a4a6a', shoes: '#e8e4da', height: 0.97, build: 0.9, extras: ['backpack', 'glasses', 'armband'],
   },
   guard: {
@@ -2505,6 +2605,10 @@ export function drawHair(b: GeoBuilder, L: Look, ex: Set<Extra>, wear: number, l
       b.ellipsoid(0.022, 0.022, 0.022, 0, 0.27, -0.165, '#e04a8a', 8);
       b.ellipsoid(0.045, 0.13, 0.05, 0, 0.16, -0.2, hair, 10, -0.3);
       break;
+    case 'braid':
+    case 'braids':
+    case 'french':
+    case 'bangs':
     case 'long':
       crown(0, 1.95, 0.45);
       b.ellipsoid(0.13, 0.2, 0.06, 0, 0.1, -0.1, hair, 12);
@@ -2602,7 +2706,7 @@ export function frozenFace(m: THREE.Mesh): THREE.BufferGeometry {
   if (g.getAttribute('aFaceI')) {
     const d = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
-      faceOffset(m.geometry, i, inf, d);
+      faceOffset(m.geometry, i, inf, d, m.userData.curl as Curl | undefined);
       if (d.x || d.y || d.z) pos.setXYZ(i, pos.getX(i) + d.x, pos.getY(i) + d.y, pos.getZ(i) + d.z);
     }
     stripFace(g);
@@ -2649,7 +2753,7 @@ function posedBody(body: THREE.SkinnedMesh): THREE.BufferGeometry {
       const w = inf[k] ?? 0;
       if (w) o.set(o.x + m.getX(i) * w, o.y + m.getY(i) * w, o.z + m.getZ(i) * w);
     });
-    if (src.userData.face) o.add(faceOffset(src, i, inf, a));
+    if (src.userData.face) o.add(faceOffset(src, i, inf, a, body.userData.curl as Curl | undefined));
     // Blend every bone on the vertex, as the GPU does, so a bent knee bakes as a smooth bend.
     v.set(0, 0, 0);
     for (let k = 0; k < 4; k++) {

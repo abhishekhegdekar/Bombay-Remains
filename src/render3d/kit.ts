@@ -3,8 +3,8 @@ import { GeoBuilder } from './geo';
 import { Surf } from './surfaces';
 import { hairFor, hairGeometry } from './hair';
 import { humanBody, type HumanBody } from './human';
-import { hangingCloth, pallu, type Dressed } from './dress';
-import { drapeRibbon, drawHair, headShape, shadeHex, mixHex, type Extra, type Look } from './rig';
+import { hangingCloth, pallu, scarf, type Dressed } from './dress';
+import { drapeRibbon, drawHair, headShape, shadeHex, type Extra, type Look } from './rig';
 
 /**
  * The kit a real human body (human.ts) wears over its painted clothes: hair and headwear fitted to
@@ -103,23 +103,13 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     b.surface = Surf.None;
     const eyeY = J.eyeL!.y;
     const ex0 = Math.abs(J.eyeL!.x);
-    const browC = zombie ? shadeHex(L.skin, 0.7) : mixHex(L.hair, L.skin, 0.15);
-    // Brows: a soft arch over each eye, thicker at the inner end.
-    for (const s of [-1, 1]) {
-      for (let k = 0; k < 6; k++) {
-        const q = k / 5;
-        const x = s * (ex0 - 0.017 + q * 0.034);
-        const y = eyeY + 0.017 + Math.sin(q * Math.PI * 0.8) * 0.004 - q * 0.001;
-        b.ellipsoid(0.0075, 0.0034 - q * 0.0012, 0.0028, x, y, fz(x, y) + 0.0014, browC, 6, 0, s * (q - 0.5) * 0.5, -s * (q - 0.4) * 0.25);
-      }
-    }
     if (ex.has('bindi') && !zombie) b.ellipsoid(0.0045, 0.0045, 0.002, 0, eyeY + 0.03, fz(0, eyeY + 0.03) + 0.001, '#c8281f', 6);
-    if (ex.has('lashes') && !zombie) for (const s of [-1, 1]) b.ellipsoid(0.013, 0.0022, 0.004, s * ex0, eyeY + 0.0075, fz(s * ex0, eyeY + 0.0075) + 0.002, '#140e0c', 6);
     if (ex.has('glasses')) {
-      const gz = fz(ex0, eyeY) + 0.014;
+      // They rest on the bridge of the nose, clear of the brows and lashes.
+      const gz = Math.max(fz(0, eyeY - 0.004), fz(ex0, eyeY + 0.02), fz(ex0, eyeY - 0.022)) + 0.006;
       for (const s of [-1, 1]) {
-        b.add(new THREE.TorusGeometry(0.019, 0.0022, 4, 14), '#1c1c1e', s * ex0, eyeY, gz);
-        b.box(0.004, 0.004, 0.1, s * (ex0 + 0.042), eyeY + 0.004, gz - 0.05, '#1c1c1e');
+        b.add(new THREE.TorusGeometry(0.0235, 0.0018, 5, 20), '#1c1c1e', s * ex0, eyeY, gz);
+        b.box(0.004, 0.004, 0.1, s * (ex0 + 0.032), eyeY + 0.004, gz - 0.05, '#1c1c1e');
       }
       b.box(0.022, 0.004, 0.004, 0, eyeY + 0.006, gz + 0.002, '#1c1c1e');
     }
@@ -251,6 +241,7 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       // A scarf over both shoulders, its ends down the back.
       for (const s of [-1, 1]) ribbon((q) => [s * (0.13 - q * 0.02), S.y + 0.02 - q * 0.3], 0.08, trim, 0.012, true);
     }
+    if (ex.has('scarf') && !zombie) out.push({ joint: 'torso', geo: scarf(torso, J.neck!, S, L.scarf ?? '#c4552d', ex.has('seated') || ex.has('backpack') ? 'none' : /braid|long|ponytail|french/.test(L.hairStyle) ? 'side' : 'both') });
     if (style === 'sari') {
       const p = new GeoBuilder();
       p.surface = Surf.Fabric;

@@ -44,6 +44,9 @@ const STYLES = {
   ponytail: { id: 'ponytail01', kinds: WOMEN, tris: 2200, low: 800 },
   bun: { id: 'rehmanpolanski_hair_bun_brown', kinds: WOMEN, tris: 2000, low: 700 },
   braid: { id: 'braid01', kinds: WOMEN, tris: 2400, low: 800 },
+  braids: { id: 'elvs_double_mh_braid', kinds: WOMEN, tris: 2400, low: 800 },
+  french: { id: 'elvs_french_braid_variation', kinds: WOMEN, tris: 2400, low: 800 },
+  bangs: { id: 'toigo_curled_under_bob_with_bangs', kinds: WOMEN, tris: 2000, low: 700 },
 };
 
 const base = path.join(CACHE, 'ara3d-data/package/assets');

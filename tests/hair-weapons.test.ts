@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { HAIR_UV, hairFor, hairGeometry } from '../src/render3d/hair';
-import { HUMAN_BONES, humanBody } from '../src/render3d/human';
+import { humanBody } from '../src/render3d/human';
 import { Figure, LOOKS } from '../src/render3d/rig';
 import { weaponModel } from '../src/render3d/weapons';
 
@@ -52,22 +52,17 @@ describe('weapons in the hand', () => {
     }
   });
 
-  it('go through a fist built closed round them', () => {
-    const open = humanBody({ kind: 'man', heavy: 0, lean: 0, muscle: 0 });
-    const shut = humanBody({ kind: 'man', heavy: 0, lean: 0, muscle: 0, fist: 'R' });
-    // The fingertips come up towards the palm; the left hand stays as it was.
-    let lowOpen = Infinity;
-    let lowShut = Infinity;
-    for (let i = 0; i < open.n; i++) {
-      const x = open.pos[i * 3]!;
-      if (x < 0) expect(shut.pos[i * 3 + 1]).toBe(open.pos[i * 3 + 1]);
-      if (open.bone[i] !== HUMAN_BONES.indexOf('fingersR')) continue;
-      lowOpen = Math.min(lowOpen, open.pos[i * 3 + 1]!);
-      lowShut = Math.min(lowShut, shut.pos[i * 3 + 1]!);
-    }
-    expect(lowShut).toBeGreaterThan(lowOpen + 0.03);
-    const f = new Figure({ ...LOOKS.raj, rightArm: true, fist: 'R' }, new THREE.MeshLambertMaterial({ vertexColors: true }));
-    expect(f.holdR.y).toBeLessThan(-0.25);
+  it('go through a hand that closes finger by finger, on a real wrist', () => {
+    const f = new Figure({ ...LOOKS.raj, rightArm: true }, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    // The handle runs through the hand, below the wrist and in front of the palm.
+    expect(f.holdR.y).toBeLessThan(-0.05);
+    expect(f.holdR.y).toBeGreaterThan(-0.15);
+    expect(f.handR.parent).toBe(f.foreR);
+    f.setFingers('R', 0.7, 0.35, 0.95);
+    for (let i = 0; i < 90; i++) f.pose({ phase: 0, stride: 0, time: i / 30 });
+    const curl = Array.from(f.curl);
+    expect(curl.some((c) => Math.abs(c - 0.35) < 0.1)).toBe(true);
+    expect(curl.some((c) => Math.abs(c - 0.95) < 0.1)).toBe(true);
     f.dispose();
   });
 });

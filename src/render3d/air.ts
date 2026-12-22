@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { moodUniforms } from './mood';
 
 /**
  * The air between the camera and everything else, shared by every material and by the sky:
@@ -102,5 +103,5 @@ export function clearAir(): void {
 
 /** Hands the uniforms to three's library, so every built-in material shares them. */
 export function registerAir(): void {
-  for (const lib of [...Object.values(THREE.ShaderLib).map((l) => l.uniforms), THREE.UniformsLib.fog]) Object.assign(lib, airUniforms());
+  for (const lib of [...Object.values(THREE.ShaderLib).map((l) => l.uniforms), THREE.UniformsLib.fog]) Object.assign(lib, airUniforms(), moodUniforms());
 }

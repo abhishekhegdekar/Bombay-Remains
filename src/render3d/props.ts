@@ -1091,7 +1091,7 @@ export function passerbyLook(rng: Rng, india: boolean): Look {
     sex: woman ? 'f' : 'm',
     skin: india ? pick(SKINS) : pick(['#e0b89a', '#c08a64', '#8a5a3c', '#f0cdb0']),
     hair: old ? pick(['#c8c4bc', '#a8a49c', '#e0dcd4']) : pick(['#1e1712', '#2a1d14', '#3a2a1a', '#5a4a3a']),
-    hairStyle: woman ? pick(['bun', 'ponytail', 'long', 'bun'] as const) : pick(old ? (['short', 'bald', 'side'] as const) : (['short', 'short', 'messy', 'cap', 'bald', 'side'] as const)),
+    hairStyle: woman ? pick(['bun', 'ponytail', 'long', 'braid', 'french', 'bangs'] as const) : pick(old ? (['short', 'bald', 'side'] as const) : (['short', 'short', 'messy', 'cap', 'bald', 'side'] as const)),
     top,
     top2: pick(['#f2c230', '#e8e4d8', '#1e1712', '#b03a2e']),
     topStyle,

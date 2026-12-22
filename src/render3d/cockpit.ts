@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { GeoBuilder } from './geo';
 import { VEHICLES, type VehicleId } from '../data/vehicles';
 import { cockpitEye, seatKind } from './views';
+import { barHolds, DriverArms, MAX_TURN, wheelHolds, type Hold } from './driverArms';
+import { LOOKS, type Look } from './rig';
 
 /**
  * What the driver sees of their own ride in the cockpit view: dashboard and gauges, the steering
- * wheel (handlebars on autos and two-wheelers) with the driver's hands on it, A-pillars, roof
+ * wheel (handlebars on autos and two-wheelers) with the driver's hands on it (driverArms.ts), A-pillars, roof
  * edge, mirrors and the bonnet in the ride's own paint.
  *
  * It replaces the outside of the ride while the cockpit view is on (the outside keeps casting its
@@ -16,13 +18,16 @@ export class Cockpit {
   readonly group = new THREE.Group();
   /** The wheel or handlebars, turned by `update`. */
   private readonly wheel = new THREE.Group();
+  /** Where the hands go on the wheel, set by the build below. */
+  private holds: { l: Hold; r: Hold } | null = null;
+  private readonly arms: DriverArms | null = null;
   private needle: THREE.Mesh | null = null;
   private fuelNeedle: THREE.Mesh | null = null;
   readonly eye: THREE.Vector3;
   private readonly owned: THREE.BufferGeometry[] = [];
   private steerNow = 0;
 
-  constructor(readonly id: VehicleId, paint: string | undefined, mats: { interior: THREE.Material; paint: THREE.Material; glow: THREE.Material }) {
+  constructor(readonly id: VehicleId, paint: string | undefined, mats: { interior: THREE.Material; paint: THREE.Material; glow: THREE.Material; person?: THREE.Material }) {
     const def = VEHICLES[id];
     const body = paint ?? def.paint ?? '#18181b';
     this.eye = cockpitEye(id);
@@ -61,6 +66,11 @@ export class Cockpit {
     add(glow, mats.glow, this.group);
     add(wheel, mats.interior, this.wheel);
     this.group.add(this.wheel);
+    if (this.holds && mats.person) {
+      this.arms = new DriverArms(driverLook(id), mats.person, this.eye, this.wheel, this.holds);
+      this.group.add(this.arms.root);
+      this.arms.update();
+    }
     // Needles: the speedometer and the fuel gauge, in front of the driver on cars.
     if (kind === 'car' || kind === 'open') {
       const e = this.eye;
@@ -89,31 +99,24 @@ export class Cockpit {
    */
   update(dt: number, steer: number, speedK: number, fuel: number): void {
     // The wheel turns quickly into a lane change and back; never more than about a third of a turn.
-    const want = Math.max(-1, Math.min(1, steer)) * 0.75;
+    const want = Math.max(-1, Math.min(1, steer)) * MAX_TURN;
     this.steerNow += (want - this.steerNow) * Math.min(1, dt * 12);
     this.wheel.rotation.z = -this.steerNow * (seatKind(this.id) === 'car' || seatKind(this.id) === 'open' ? 1 : 0.35);
+    this.arms?.update();
     if (this.needle) this.needle.rotation.z = 2.2 - Math.max(0, Math.min(1, speedK)) * 3.6;
     if (this.fuelNeedle) this.fuelNeedle.rotation.z = 1.2 - Math.max(0, Math.min(1, fuel)) * 2.4;
   }
 
+  /** How far each hand is from its place on the wheel (for tests). */
+  get handMisses(): number[] {
+    return this.arms?.misses() ?? [];
+  }
+
   dispose(): void {
+    this.arms?.dispose();
     for (const g of this.owned) g.dispose();
     (this.needle?.material as THREE.Material | undefined)?.dispose();
     this.group.removeFromParent();
-  }
-
-  /** Raj's (or the driver's) hands and forearms, reaching from below the view to two points. */
-  private hands(b: GeoBuilder, l: THREE.Vector3, r: THREE.Vector3, sleeve: string): void {
-    const skin = '#8a5a3c';
-    for (const [p, side] of [[l, -1], [r, 1]] as Array<[THREE.Vector3, number]>) {
-      // The forearm runs back and down towards the elbow, out of view below the eye.
-      const elbow: [number, number, number] = [p.x + side * 0.16, p.y - 0.3, p.z + 0.34];
-      b.tube([elbow, [p.x + side * 0.03, p.y - 0.06, p.z + 0.08]], 0.042, sleeve, 0.12, 8);
-      b.tube([[p.x + side * 0.03, p.y - 0.06, p.z + 0.08], [p.x, p.y - 0.01, p.z + 0.015]], 0.033, skin, 0.12, 8);
-      // A closed fist round the rim.
-      b.ellipsoid(0.042, 0.05, 0.045, p.x, p.y, p.z, skin, 8);
-      b.ellipsoid(0.02, 0.022, 0.03, p.x - side * 0.028, p.y + 0.02, p.z - 0.02, skin, 8);
-    }
   }
 
   private buildCar(inside: GeoBuilder, shell: GeoBuilder, glow: GeoBuilder, wheel: GeoBuilder, body: string, id: VehicleId, open: boolean): void {
@@ -200,7 +203,7 @@ export class Cockpit {
     wheel.add(new THREE.CylinderGeometry(0.028, 0.028, 0.01, 12), military ? '#c9b46a' : '#9aa0a8', 0, 0, 0.012, Math.PI / 2, 0, 0);
     // The steering column under the wheel.
     inside.tube([[e.x, e.y - 0.37, e.z - 0.5], [e.x, e.y - 0.5, e.z - 0.72]], 0.035, dark, 0.1, 8);
-    this.hands(wheel, new THREE.Vector3(-0.15, 0.09, 0.02), new THREE.Vector3(0.15, 0.09, 0.02), military ? '#2f5f9e' : '#3b4a5c');
+    this.holds = wheelHolds(0.185);
   }
 
   private buildAuto(inside: GeoBuilder, shell: GeoBuilder, glow: GeoBuilder, wheel: GeoBuilder, body: string, electric: boolean): void {
@@ -235,7 +238,7 @@ export class Cockpit {
     for (const s of [-1, 1]) wheel.add(new THREE.CylinderGeometry(0.022, 0.022, 0.11, 10), '#141414', s * 0.32, 0.016, 0.045, 0, 0, Math.PI / 2 - s * 0.2);
     wheel.box(0.12, 0.01, 0.015, 0.27, 0.035, 0.0, '#555a60', 0, -0.25, 0);
     wheel.cylinder(0.025, 0.3, 0, -0.15, -0.04, '#2a2a2a');
-    this.hands(wheel, new THREE.Vector3(-0.32, 0.03, 0.05), new THREE.Vector3(0.32, 0.03, 0.05), '#6a5c4a');
+    this.holds = barHolds(0.32, 0.016, 0.045);
   }
 
   private buildBike(inside: GeoBuilder, shell: GeoBuilder, glow: GeoBuilder, wheel: GeoBuilder, body: string, id: VehicleId): void {
@@ -260,7 +263,14 @@ export class Cockpit {
       wheel.rbox(0.1, 0.07, 0.02, s * 0.27, 0.27, -0.045, '#1a1a1c', 0.02, 1);
       wheel.box(0.085, 0.055, 0.004, s * 0.27, 0.27, -0.033, '#5d6b7a');
     }
-    this.hands(wheel, new THREE.Vector3(-0.3, 0.05, 0.05), new THREE.Vector3(0.3, 0.05, 0.05), '#3a3f4a');
+    this.holds = barHolds(0.3, 0.035, 0.04);
     void inside;
   }
+}
+
+/** Who is driving: Raj in the SUV; on the city's rides, a driver in what goes with the job. */
+function driverLook(id: VehicleId): Look {
+  if (id === 'rig') return LOOKS.raj;
+  const kind = seatKind(id);
+  return { ...LOOKS.raj, topStyle: 'office', longSleeves: true, top: kind === 'auto' ? '#a08a5c' : kind === 'bike' ? '#3a4250' : '#5c7690' };
 }

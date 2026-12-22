@@ -14,6 +14,8 @@ import { Placer, grow, type Footprint } from './placement';
 import { Rng } from '../core/rng';
 import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone, poles, regionTree, signMesh, type Region, type SignReq } from './checkpoints';
 import { waterStrip, WaterMaterial } from './water';
+import { Falls, wetRock } from './falls';
+import { Butterflies, BUTTERFLIES } from './butterflies';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { patchyGround } from './peaks';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, sexOf, type Expression, type Look, type Stance } from './rig';
@@ -104,6 +106,9 @@ const LIGHT: Record<TimeOfDay, { sky: string; hemiSky: string; hemiGround: strin
 const SUV_X = -10.5;
 const SUV_Z = -5.2;
 const SUV_YAW = Math.PI / 2 + 0.12;
+/** The falls at the viewpoint: middle and width of each sheet of water. */
+const STAGE_FALLS = [[3.6, 1.3], [6.2, 2.6], [8.7, 1.0]] as const;
+
 /**
  * Ground every set keeps clear: the SUV with room round it (so nothing parks against it or
  * stands right behind it in the wide shot), the people, and the space in front of them where the
@@ -383,6 +388,8 @@ export class StoryStage {
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   /** Drifting dust by day, embers and moths by night: one draw call of points. */
   private motes: THREE.Points | null = null;
+  private falls: Falls | null = null;
+  private butterflies: Butterflies | null = null;
   private moteBase: Float32Array | null = null;
   /** Fire barrels: a flickering light each. */
   private fires: THREE.PointLight[] = [];
@@ -483,6 +490,13 @@ export class StoryStage {
     this.buildSet(bg, dark, cast);
     this.backdrop(bg, L, dark);
     this.addMotes(dark);
+    // Butterflies over the flowers in the green places, in daylight.
+    if (time === 'day' && (bg === 'ghat' || bg === 'dawn')) {
+      this.butterflies = new Butterflies();
+      this.butterflies.scatter([[-4, 3.4], [5, 3.8], [-1.5, 4.6], [8, 3], [3.5, 4.8], [-7, 4]]);
+      this.butterflies.setCount(BUTTERFLIES * 0.5);
+      this.scene.add(this.butterflies.mesh);
+    }
     // The SUV, parked with its headlights on after dark.
     const suv = new THREE.Group();
     const glass = new GlassMaterial();
@@ -776,8 +790,21 @@ export class StoryStage {
       b.surface = Surf.Rock;
       for (let i = 0; i < 9; i++) b.blob(0.6 + (i % 3) * 0.35, -26 + i * 6.3, 0.4, -8.6 - (i % 2) * 0.4, i % 2 ? '#7a7060' : '#5e5648', 0.6);
       b.surface = Surf.Generic;
+      if (/fall/i.test(cast.place ?? '')) {
+        // The viewpoint by the falls: water over the cliff behind the family, into a pool by the road.
+        b.surface = Surf.Rock;
+        for (const [x, w] of STAGE_FALLS) wetRock(b, x, w, 13, -8.75);
+        for (let i = 0; i < 8; i++) b.rock(0.3 + (i % 3) * 0.12, 1.8 + i * 1.25, 0.08, -6.75 + (i % 2) * 0.12, i % 2 ? '#5a5c56' : '#4e504a', 0.55, i);
+        b.surface = Surf.Generic;
+        const pool = new THREE.Mesh(waterStrip(1.6, 10.8, -8.6, -6.8, 0.05, '#3f6f7c', false), this.waterMat);
+        pool.userData.backdrop = true;
+        this.scene.add(pool);
+        this.hasWater = true;
+        this.falls = new Falls({ sheets: STAGE_FALLS, height: 13, throwOut: 0.9, rainbow: !dark });
+        this.falls.mesh.position.set(0, 0, -8.55);
+        this.scene.add(this.falls.mesh);
+      } else tree(8, -11, 1.1);
       tree(-11, -10, 1.3);
-      tree(8, -11, 1.1);
       tree(14, -9);
     } else if (bg === 'pump') {
       // The canopy and its pump islands stand ahead of the SUV, with a lane's room in front of its bumper.
@@ -1339,6 +1366,8 @@ export class StoryStage {
     }
     this.sky?.update(this.camera, t);
     this.halos.update(t);
+    this.falls?.update(t);
+    this.butterflies?.update(t, null);
     if (this.hasWater && this.sun && this.hemi) this.waterMat.sync(t, this.scene.background as THREE.Color, this.sun, this.hemi);
     if (this.warmNext) {
       this.warmNext = false;
@@ -1368,6 +1397,8 @@ export class StoryStage {
     this.sky = null;
     this.sun = null;
     this.hemi = null;
+    this.falls = null;
+    this.butterflies = null;
     this.motes = null;
     this.moteBase = null;
     this.radio = null;

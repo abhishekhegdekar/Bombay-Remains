@@ -254,16 +254,50 @@ const SURFACES = {
       return [h, (1 - grout) * (0.44 + (t - 0.5) * 0.08 + glaze * 0.04) + grout * 0.34, 1 - grout * 0.5];
     };
   },
-  // Overlapping leaves for tree crowns and hedges: lit tops, dark gaps between them.
+  // Layer on layer of pointed leaves for tree crowns and hedges: the top ones catch the light, the
+  // ones below fall into shade, and here and there a dark gap shows into the crown.
   leaf(seed) {
     const n = makeNoise(seed);
-    const leaves = makeCells(seed + 7, 90);
+    const N = 6;
+    const LAYERS = 5;
+    const rnd = (k) => {
+      const v = Math.sin(k * 127.1 + seed * 311.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    const wrap = (i) => ((i % N) + N) % N;
     return (u, v) => {
-      const [d1, d2] = leaves(u, v);
-      const leaf = smooth(0.0, 0.25, d2 - d1);
-      const vein = smooth(0.02, 0.0, Math.abs(d2 - d1 - 0.12)) * 0.3;
-      const h = leaf * 0.7 + fbm(n, u, v, 32, 2) * 0.2 - vein * 0.2;
-      return [h, 0.32 + leaf * 0.2 + fbm(n, u, v, 6, 3) * 0.1 - vein * 0.05, 0.55 + 0.45 * leaf];
+      let h = 0.02;
+      let c = 0.13;
+      for (let l = 0; l < LAYERS; l++) {
+        // The top layer is thin, so the ones under it show.
+        const have = l === LAYERS - 1 ? 0.55 : 0.85;
+        const x = u * N + l * 0.37;
+        const y = v * N + l * 0.61;
+        for (let gy = -1; gy <= 1; gy++) for (let gx = -1; gx <= 1; gx++) {
+          const cx = Math.floor(x) + gx;
+          const cy = Math.floor(y) + gy;
+          const id = wrap(cx) + wrap(cy) * N + l * 57;
+          if (rnd(id) > have) continue;
+          const px = x - cx - 0.2 - rnd(id + 0.31) * 0.6;
+          const py = y - cy - 0.2 - rnd(id + 0.57) * 0.6;
+          const a = rnd(id + 0.83) * Math.PI * 2;
+          const along = px * Math.cos(a) + py * Math.sin(a);
+          const across = -px * Math.sin(a) + py * Math.cos(a);
+          const len = 0.62 + rnd(id + 0.13) * 0.22;
+          const t = along / len + 0.5;
+          if (t <= 0 || t >= 1) continue;
+          // Broad near the stalk, drawn out to a point.
+          const wide = 0.3 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.9);
+          const e = Math.abs(across) / wide;
+          if (e >= 1) continue;
+          const lift = l / (LAYERS - 1);
+          const rib = smooth(0.09, 0.0, e) * 0.5 + smooth(0.8, 1, Math.sin((t * 7 - e * 1.6) * Math.PI * 2)) * 0.12;
+          h = 0.12 + lift * 0.6 + (1 - e * e) * 0.1 + t * 0.06 - rib * 0.05;
+          // Each leaf has its own shade, one half a little lighter, darker where it tucks under.
+          c = 0.27 + lift * 0.27 + (rnd(id + 0.71) - 0.5) * 0.13 + (across > 0 ? 0.035 : -0.035) + (t - 0.5) * 0.1 - rib * 0.06 - smooth(0.82, 1, e) * 0.07;
+        }
+      }
+      return [h + fbm(n, u, v, 32, 2) * 0.03, c, 1];
     };
   },
 };

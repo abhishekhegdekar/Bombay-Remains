@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AIR_PARS, CLOUD_PARS, registerAir } from './air';
+import { MOOD_PARS } from './mood';
 
 /**
  * The game's one look, applied inside every material's own shader (no extra pass, so it costs
@@ -23,6 +24,7 @@ import { AIR_PARS, CLOUD_PARS, registerAir } from './air';
 
 /** The grade as a GLSL function of a tone-mapped, linear colour. Shared with post.ts. */
 export const GRADE_GLSL = /* glsl */ `
+${MOOD_PARS}
 vec3 brGrade(vec3 c) {
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   // Split tone: cool shade, warm light.
@@ -31,8 +33,13 @@ vec3 brGrade(vec3 c) {
   c *= mix(vec3(1.0), vec3(0.97, 0.95, 1.05), sh * 0.45);
   c *= mix(vec3(1.0), vec3(1.07, 1.01, 0.9), hi * 0.55);
   // Muted, never plastic: pull saturation back a little, most in the brightest colours.
-  float sat = 0.98 - hi * 0.06;
+  float sat = 0.98 - hi * 0.06 + brMood.y * 0.1;
+  // Fear drains the colour and chills the shade (mood.ts); red alone keeps its strength.
+  float red = smoothstep(0.06, 0.3, c.r - max(c.g, c.b));
+  sat *= 1.0 - 0.5 * brMood.x * (1.0 - red);
   c = mix(vec3(l), c, sat);
+  c *= mix(vec3(1.0), vec3(0.8, 0.9, 1.0) * (1.0 - 0.16 * sh), brMood.x * (1.0 - red * 0.8));
+  c *= mix(vec3(1.0), vec3(1.035, 1.01, 0.965), brMood.y * hi);
   // Blacks lift into deep blue rather than crushing to grey.
   c += vec3(0.003, 0.006, 0.014) * (1.0 - smoothstep(0.0, 0.2, l));
   return max(c, 0.0);

@@ -50,8 +50,6 @@ export interface BodySpec {
   muscle: number;
   /** The coarse mesh (Low quality): same vertices, about 2.4k body triangles instead of 5.5k. */
   low?: boolean;
-  /** Hands built closed round a handle (a weapon that is never put down). */
-  fist?: 'R' | 'both';
 }
 
 /**
@@ -69,6 +67,8 @@ export class HumanBody {
   readonly bone: Uint8Array;
   readonly feature: Uint8Array;
   readonly morphs: Float32Array[];
+  /** The head's place in the skin pictures (skin.ts); 0, 0 off the head. */
+  readonly uv: Float32Array;
   /** The face shapes packed for the GPU, shared by every body of this kind. */
   readonly face: FaceData;
   readonly joints: Record<string, THREE.Vector3>;
@@ -102,16 +102,9 @@ export class HumanBody {
       const dj = (HUMAN_META.buildJoints as Record<string, Record<string, readonly number[]>>)[name]!;
       for (const [j, v] of Object.entries(dj)) joints[j]!.addScaledVector(vec(v), w);
     }
-    if (spec.fist) {
-      const d = c.get('fist') as Int16Array;
-      for (let i = 0; i < this.n; i++) {
-        if (spec.fist === 'R' && base[i * 3]! < 0) continue;
-        for (let a = 0; a < 3; a++) pos[i * 3 + a]! += d[i * 3 + a]! / Q;
-      }
-    }
     // Where a handle runs through each fist.
-    joints.holdL = vec(HUMAN_META.hold.L);
-    joints.holdR = vec(HUMAN_META.hold.R);
+    joints.holdL = vec(HUMAN_META.hold[spec.kind].L);
+    joints.holdR = vec(HUMAN_META.hold[spec.kind].R);
     this.pos = pos;
     this.joints = joints;
     this.index = c.get(spec.low ? 'indexLow' : 'index') as Uint16Array;
@@ -130,7 +123,9 @@ export class HumanBody {
       for (let i = 0; i < d.length; i++) f[i] = (d[i]! / Q) * s;
       return f;
     });
-    this.face = faceData(spec.kind, this.morphs);
+    const uv = c.get('uv') as Uint16Array;
+    this.uv = Float32Array.from(uv, (v) => v / 65535);
+    this.face = faceData(spec.kind, this.morphs, base, Q);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setIndex(new THREE.BufferAttribute(this.index, 1));
@@ -304,8 +299,9 @@ export class DepthMap {
 const bodies = new Map<string, HumanBody>();
 /** The shared body for a spec (builds rounded so similar people share one). */
 /**
- * The face shapes of one body type, packed once for the GPU. Only the few hundred vertices a face
- * shape moves get a column (`slot`, 1-based, 0 for none); each shape is a row of xyz deltas. Every
+ * The face shapes and hand poses of one body type, packed once for the GPU. Only the vertices they
+ * move get a column (`slot`, 1-based, 0 for none); each shape is a row of xyz deltas. After the face
+ * shapes come the hands: half closed and closed, then the turn of the normals for each. Every
  * person of that type reads the same small texture, so a crowd of faces costs one texture per type,
  * not one per person (which is what three's own morph targets would cost: a texture per mesh).
  */
@@ -313,6 +309,8 @@ export interface FaceData {
   readonly kind: BodyKind;
   /** Base vertex -> column + 1, or 0 where no face shape moves it. */
   readonly slot: Int32Array;
+  /** Column -> the finger that moves it: 1 thumb, 2 index, 3 the rest, plus 3 on the left; 0 on a face. */
+  readonly digit: Uint8Array;
   /** Columns: vertices that move. */
   readonly count: number;
   /** Row k, column c at ((k * count) + c) * 3. */
@@ -322,32 +320,73 @@ export interface FaceData {
 
 const faces = new Map<BodyKind, FaceData>();
 
-function faceData(kind: BodyKind, morphs: Float32Array[]): FaceData {
+/** The first of the four hand rows, after the face shapes. */
+export const HAND_ROW = HUMAN_MORPHS.length;
+
+function faceData(kind: BodyKind, morphs: Float32Array[], base: Int16Array, Q: number): FaceData {
   const had = faces.get(kind);
   if (had) return had;
   const n = morphs[0]!.length / 3;
+  const c = decode();
+  const handAt = c.get('handAt') as Uint16Array;
+  const moved = c.get('digit') as Uint8Array;
   const slot = new Int32Array(n);
   let count = 0;
   for (let i = 0; i < n; i++) {
-    if (morphs.some((m) => m[i * 3] !== 0 || m[i * 3 + 1] !== 0 || m[i * 3 + 2] !== 0)) slot[i] = ++count;
+    if (moved[i] || morphs.some((m) => m[i * 3] !== 0 || m[i * 3 + 1] !== 0 || m[i * 3 + 2] !== 0)) slot[i] = ++count;
   }
-  const deltas = new Float32Array(morphs.length * count * 3);
+  const rows = morphs.length + 4;
+  const deltas = new Float32Array(rows * count * 3);
+  const digit = new Uint8Array(count);
+  {
+    // The hands: each pose's moves, and how far its normals turn.
+    const index = c.get('index') as Uint16Array;
+    const normals = (p: Float32Array): Float32Array => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      g.setIndex(new THREE.BufferAttribute(index, 1));
+      g.computeVertexNormals();
+      return g.getAttribute('normal').array as Float32Array;
+    };
+    const open = Float32Array.from(base, (v) => v / Q);
+    const n0 = normals(open);
+    ['half', 'fist'].forEach((pose, k) => {
+      const d = c.get(`${pose}:${kind}`) as Int16Array;
+      const p = open.slice();
+      handAt.forEach((i, h) => {
+        for (let a = 0; a < 3; a++) p[i * 3 + a]! += d[h * 3 + a]! / Q;
+      });
+      const n1 = normals(p);
+      handAt.forEach((i, h) => {
+        const at = slot[i]! - 1;
+        digit[at] = moved[i]!;
+        for (let a = 0; a < 3; a++) {
+          deltas[((HAND_ROW + k) * count + at) * 3 + a] = d[h * 3 + a]! / Q;
+          deltas[((HAND_ROW + 2 + k) * count + at) * 3 + a] = n1[i * 3 + a]! - n0[i * 3 + a]!;
+        }
+      });
+    });
+  }
   for (let i = 0; i < n; i++) {
-    const c = slot[i]! - 1;
-    if (c < 0) continue;
-    morphs.forEach((m, k) => deltas.set(m.subarray(i * 3, i * 3 + 3), (k * count + c) * 3));
+    const at = slot[i]! - 1;
+    if (at < 0) continue;
+    morphs.forEach((m, k) => deltas.set(m.subarray(i * 3, i * 3 + 3), (k * count + at) * 3));
   }
   let tex: THREE.DataTexture | null = null;
   const fd: FaceData = {
     kind,
     slot,
+    digit,
     count,
     deltas,
     texture: () => {
       if (tex) return tex;
-      const data = new Float32Array(Math.max(1, count) * morphs.length * 4);
-      for (let t = 0; t < morphs.length * count; t++) data.set(deltas.subarray(t * 3, t * 3 + 3), t * 4);
-      tex = new THREE.DataTexture(data, Math.max(1, count), morphs.length, THREE.RGBAFormat, THREE.FloatType);
+      const data = new Float32Array(Math.max(1, count) * rows * 4);
+      for (let t = 0; t < rows * count; t++) {
+        data.set(deltas.subarray(t * 3, t * 3 + 3), t * 4);
+        data[t * 4 + 3] = digit[t % count]!;
+      }
+      tex = new THREE.DataTexture(data, Math.max(1, count), rows, THREE.RGBAFormat, THREE.FloatType);
       tex.needsUpdate = true;
       return tex;
     },
@@ -359,8 +398,8 @@ function faceData(kind: BodyKind, morphs: Float32Array[]): FaceData {
 export function humanBody(spec: BodySpec): HumanBody {
   // Up to 1 is an ordinary person; brutes go past it.
   const r = (v: number): number => Math.round(Math.max(0, Math.min(1.8, v)) * 10) / 10;
-  const s: BodySpec = { kind: spec.kind, heavy: r(spec.heavy), lean: r(spec.lean), muscle: r(spec.muscle), low: !!spec.low, fist: spec.fist };
-  const key = `${s.kind}|${s.heavy}|${s.lean}|${s.muscle}|${s.low}|${s.fist ?? ''}`;
+  const s: BodySpec = { kind: spec.kind, heavy: r(spec.heavy), lean: r(spec.lean), muscle: r(spec.muscle), low: !!spec.low };
+  const key = `${s.kind}|${s.heavy}|${s.lean}|${s.muscle}|${s.low}`;
   let b = bodies.get(key);
   if (!b) {
     b = new HumanBody(s);
