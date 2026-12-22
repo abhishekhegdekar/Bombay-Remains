@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { OBSTACLES, ObstacleKind } from '../data/obstacles';
+import { SOFT_CLOSE_LIGHT } from './finish';
 import { GeoBuilder } from './geo';
 import { roadCone } from './indoorSets';
 import { roadWorks } from './roadSigns';
@@ -340,12 +341,15 @@ else if (vSign > 0.5) {
   float dz = transformed.z - aPart.z;
   transformed.y = up * cos(a) + dz * sin(a) + 0.02;
   transformed.z = aPart.z - up * sin(a) + dz * cos(a);
-}`);
+  // A rag or a brick is small and must shine out; the board is big enough to read as it is.
+  if (abs(aPart.x - LARGE) < 0.5) vSign = 0.3;
+}`.replace('LARGE', KIND_CODE.large.toFixed(1)));
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uGlow;\nvarying float vSign;')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (0.06 + uGlow * 0.75) * vSign + diffuseColor.rgb * uGlow * 0.07;');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (0.06 + uGlow * 0.75) * vSign + diffuseColor.rgb * uGlow * 0.07;')
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${SOFT_CLOSE_LIGHT}`);
     };
-    mat.customProgramCacheKey = () => 'pothole-markers-3';
+    mat.customProgramCacheKey = () => 'pothole-markers-4';
     this.mesh = new THREE.InstancedMesh(geo, mat, HOLE_MAX);
     this.mesh.count = 0;
     this.mesh.visible = false;
