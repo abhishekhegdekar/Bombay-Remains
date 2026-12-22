@@ -15,7 +15,7 @@ import { boardQuests, campTrust, nightReady, questOpen, type Quest } from './dat
 import { routeMapSvg } from './ui/routeMap';
 import { defaultSave, newCampaign, type ButtonSize, type CampaignSave, type GraphicsQuality, type ResSetting } from './storage/save';
 import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
-import { FootWorld, MALL_TEST, PISTOL, type FootLevel } from './systems/foot';
+import { FootWorld, MALL_TEST, PISTOL, stairFlights, type FootLevel } from './systems/foot';
 import { FootControls, onStickSide } from './core/footControls';
 import { Heart, moodFor, setMood } from './render3d/mood';
 import { Foot3D } from './render3d/foot3d';
@@ -4354,7 +4354,7 @@ function boot(): void {
       ui.hudHp.classList.toggle('is-low', foot.hp < 30);
       // The stairwell has nothing to find: count the floor instead (4th at the top, ground at the lobby).
       const stairs = foot.level.layout === 'stairwell';
-      const floor = stairs ? Math.max(0, 3 - Math.floor((foot.y / foot.level.depth) * 3.4)) : 0;
+      const floor = stairs ? 3 - stairFlights(foot.level.depth).filter(([a, b]) => foot.y > (a + b) / 2).length : 0;
       const sup = foot.found * 1000 + foot.kills + floor * 100000;
       if (sup !== shownMeters) {
         shownMeters = sup;

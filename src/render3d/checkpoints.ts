@@ -93,7 +93,7 @@ export function regionTree(b: GeoBuilder, rng: Rng, region: Region | undefined, 
 }
 
 /** A gable: a triangular prism `w` wide, `h` tall and `d` deep, its base at y. */
-function gable(b: GeoBuilder, w: number, h: number, d: number, x: number, y: number, z: number, col: string, ry = 0): void {
+export function gable(b: GeoBuilder, w: number, h: number, d: number, x: number, y: number, z: number, col: string, ry = 0): void {
   const g = new THREE.CylinderGeometry(1, 1, d, 3).rotateX(-Math.PI / 2);
   g.scale(w / 1.732, h / 1.5, 1);
   g.translate(0, h / 3, 0);
@@ -101,7 +101,7 @@ function gable(b: GeoBuilder, w: number, h: number, d: number, x: number, y: num
 }
 
 /** A sloped tin roof over a box w × d, ridge along x, its eaves at y. */
-function tinRoof(b: GeoBuilder, w: number, d: number, x: number, y: number, z: number, col: string, pitch = 0.22): void {
+export function tinRoof(b: GeoBuilder, w: number, d: number, x: number, y: number, z: number, col: string, pitch = 0.22): void {
   const half = d / 2 + 0.3;
   const run = half / Math.cos(pitch);
   const was = b.surface;
@@ -372,7 +372,7 @@ function bridge(k: SetKit): void {
 }
 
 /** A net hung out to dry between two poles: open mesh, slack in the middle, floats along the top rope. */
-function fishNet(b: GeoBuilder, x0: number, x1: number, y1: number, y0: number, z: number, col: string, seed: number): void {
+export function fishNet(b: GeoBuilder, x0: number, x1: number, y1: number, y0: number, z: number, col: string, seed: number): void {
   const [nx, ny] = [17, 9];
   const at = (u: number, v: number): [number, number, number] => {
     const sag = Math.sin(u * Math.PI);

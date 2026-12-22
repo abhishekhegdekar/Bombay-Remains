@@ -25,9 +25,9 @@ export function hillTemple(b: GeoBuilder, glow: GeoBuilder, x: number, z: number
   for (let i = 0; i < 3; i++) t.box(1.7, 0.24 * (3 - i), 0.34, 0, 0.12 * (3 - i), 2.92 + i * 0.34, i % 2 ? '#7a7266' : STONE);
   const base = 0.72;
   // The sanctum, with corner pilasters, a moulding at the foot and a cornice.
-  t.surface = Surf.Plaster;
-  t.box(2.7, 2.3, 2.6, 0, base + 1.15, -0.85, LIME);
   t.surface = Surf.Generic;
+  t.box(2.7, 2.3, 2.6, 0, base + 1.15, -0.85, LIME);
+  t.box(2.72, 0.34, 2.62, 0, base + 0.3, -0.85, '#d3c8ac');
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) t.box(0.26, 2.3, 0.26, sx * 1.3, base + 1.15, -0.85 + sz * 1.25, '#efe7d2');
   t.box(2.95, 0.16, 2.85, 0, base + 0.08, -0.85, TRIM);
   t.box(3.1, 0.16, 3.0, 0, base + 2.36, -0.85, '#efe7d2');

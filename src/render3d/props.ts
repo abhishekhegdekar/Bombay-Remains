@@ -575,7 +575,7 @@ export function stBus(b: GeoBuilder, x: number, z: number, len: number, seed: nu
   const rW = 0.52;
   // The body above the wheel arches, and the skirt below it in pieces between the arches, so the
   // wheels show in their openings instead of hiding behind a panel.
-  b.rbox(hw * 2, 1.85, len, x, 2.03, z, red, 0.22, 2);
+  b.rbox(hw * 2, 1.85, len, x, 2.03, z, red, 0.22, 3);
   const cuts = [back, axles[1]! - 0.68, axles[1]! + 0.68, axles[0]! - 0.68, axles[0]! + 0.68, front];
   for (let i = 0; i < cuts.length; i += 2) {
     const z0 = cuts[i]!;
@@ -584,24 +584,66 @@ export function stBus(b: GeoBuilder, x: number, z: number, len: number, seed: nu
   }
   // The arches' dark wells, inside the body behind each wheel.
   for (const wz of axles) b.box(hw * 2 - 0.5, 0.65, 1.3, x, 0.95, wz, '#141416');
-  b.box(hw * 2 + 0.03, 0.16, len - 0.2, x, 1.62, z, cream);
-  b.rbox(hw * 2 - 0.1, 0.16, len - 0.5, x, 3.0, z, shade(cream, 0.92), 0.06, 1);
+  // A cream band under the windows with a thin line below it, rub rails, and the domed cream roof.
+  b.box(hw * 2 + 0.03, 0.2, len - 0.3, x, 1.62, z, cream);
+  b.box(hw * 2 + 0.026, 0.035, len - 0.3, x, 1.46, z, cream);
+  for (const y of [1.2, 1.36]) b.box(hw * 2 + 0.03, 0.025, len - 0.3, x, y, z, shade(red, 0.78));
+  b.rbox(hw * 2 - 0.06, 0.24, len - 0.3, x, 2.99, z, shade(cream, 0.94), 0.11, 3);
+  for (let k = 1; k < 9; k++) b.box(hw * 2 - 0.3, 0.02, 0.03, x, 3.115, back + (k * len) / 9, shade(cream, 0.8));
+  // The door stands open on the left behind the front wheel: a dark well with its steps and pole, the leaf folded back against the side.
+  const door = front - 2.72;
+  const winBack = back + 0.55;
   for (const s of [-1, 1]) {
-    // Windows with pillars between, a few of them broken out.
-    b.box(0.04, 0.78, len - 1.6, x + s * (hw + 0.005), 2.2, z - 0.3, '#24313e');
-    for (let k = 0; k <= 9; k++) b.box(0.05, 0.8, 0.09, x + s * (hw + 0.01), 2.2, back + 0.5 + (k * (len - 1.6)) / 9, red);
-    b.box(0.03, 0.06, len - 1.6, x + s * (hw + 0.02), 2.62, z - 0.3, cream);
-    // Roof rack rails.
-    b.box(0.05, 0.12, len - 1.2, x + s * (hw - 0.15), 3.16, z, '#2a2a2e');
+    const face = x + s * (hw + 0.004);
+    const winFront = s < 0 ? door - 0.55 : front - 0.75;
+    const n = Math.round((winFront - winBack) / 0.95);
+    const w = (winFront - winBack) / n;
+    // Each window in its own rubber, some slid half open, with the three bars every state bus has.
+    for (let k = 0; k < n; k++) {
+      const wz = winBack + (k + 0.5) * w;
+      const drop = (k * 7 + seed) % 4 === 0 ? 0.3 : 0;
+      b.rbox(0.03, 0.8, w - 0.1, face, 2.22, wz, '#1a1b1d', 0.012, 1);
+      b.box(0.036, 0.7 - drop, w - 0.2, face, 2.22 - drop / 2, wz, ['#33424e', '#2c3a45', '#3b4a55'][(k + seed) % 3]!);
+      b.box(0.038, 0.22, w - 0.2, face, 2.45 - drop, wz, '#55656f');
+      for (const y of [2.05, 2.2, 2.35]) b.box(0.05, 0.014, w - 0.16, face, y, wz, '#8f959a');
+    }
+    b.box(0.03, 0.05, len - 1.0, x + s * (hw + 0.012), 2.7, z, cream);
+    b.box(0.05, 0.1, len - 1.4, x + s * (hw - 0.2), 3.17, z - 0.2, '#4a4e54');
   }
-  // The door, open, on the left behind the front wheel.
-  b.box(0.04, 1.9, 0.95, x - hw - 0.01, 1.4, front - 1.7, '#1a1e24');
-  b.box(0.08, 1.8, 0.45, x - hw - 0.3, 1.4, front - 2.1, '#24313e', 0, 0.9, 0);
+  for (let k = 0; k < 7; k++) b.box(hw * 2 - 0.4, 0.04, 0.05, x, 3.2, back + 0.6 + (k * (len - 1.6)) / 6, '#4a4e54');
+  const side = x - hw;
+  b.box(0.034, 2.02, 0.92, side - 0.004, 1.62, door, '#0f1113');
+  for (let k = 0; k < 3; k++) {
+    b.box(0.05, 0.1, 0.84, side - 0.006, 0.78 + k * 0.28, door, k % 2 ? '#3a3d42' : '#474b51');
+    b.box(0.056, 0.018, 0.84, side - 0.008, 0.835 + k * 0.28, door, '#9aa0a6');
+  }
+  b.box(0.05, 1.15, 0.03, side - 0.012, 2.0, door + 0.06, '#c9b04a');
+  for (const e of [-1, 1]) b.box(0.05, 2.1, 0.05, side - 0.012, 1.62, door + e * 0.48, shade(red, 0.7));
+  b.box(0.05, 0.05, 1.0, side - 0.012, 2.66, door, shade(red, 0.7));
+  // The leaf: red below, glazed above, hinged at the back edge and laid almost flat on the side.
+  const lx = side - 0.12;
+  b.rbox(0.05, 1.9, 0.8, lx, 1.62, door - 0.92, red, 0.02, 1, 0, 0.12, 0);
+  for (const f of [-1, 1]) {
+    b.box(0.02, 0.72, 0.58, lx + f * 0.024, 2.12, door - 0.92, '#33424e', 0, 0.12, 0);
+    b.box(0.02, 0.12, 0.62, lx + f * 0.024, 1.5, door - 0.92, cream, 0, 0.12, 0);
+  }
+  b.box(0.05, 0.03, 0.34, lx - 0.05, 1.66, door - 0.92, '#c9ccd0', 0, 0.12, 0);
   // Front: split windscreen, the board, lamps, the bumper and the plate.
-  for (const sx of [-1, 1]) b.box(hw - 0.15, 1.05, 0.05, x + sx * (hw / 2 - 0.02), 2.2, front + 0.005, '#2c3e50');
+  for (const sx of [-1, 1]) {
+    b.rbox(hw - 0.12, 1.08, 0.04, x + sx * (hw / 2 - 0.02), 2.18, front + 0.004, '#17181a', 0.015, 1);
+    b.box(hw - 0.2, 0.98, 0.05, x + sx * (hw / 2 - 0.02), 2.18, front + 0.006, '#30404c');
+    b.box(hw - 0.2, 0.3, 0.053, x + sx * (hw / 2 - 0.02), 2.5, front + 0.006, '#566771');
+    b.box(0.56, 0.016, 0.02, x + sx * (hw / 2 - 0.02), 1.86, front + 0.035, '#141416', 0, 0, sx * 0.5);
+  }
   b.box(0.08, 1.1, 0.06, x, 2.2, front + 0.01, red);
-  b.box(1.9, 0.32, 0.05, x, 2.92, front + 0.01, '#1a1a1c');
-  b.box(1.3, 0.16, 0.06, x, 2.92, front + 0.02, '#f2a020');
+  b.rbox(1.9, 0.36, 0.06, x, 2.93, front + 0.005, '#1a1a1c', 0.02, 1);
+  // Grille, headlamps in bright rims, mirrors on their arms.
+  for (let k = 0; k < 5; k++) b.box(1.0, 0.03, 0.03, x, 1.0 + k * 0.075, front + 0.01, '#8a2219');
+  for (const sx of [-1, 1]) {
+    b.add(new THREE.CylinderGeometry(0.155, 0.155, 0.04, 16), '#b8bcc0', x + sx * (hw - 0.3), 1.05, front + 0.015, Math.PI / 2, 0, 0);
+    b.tube([[x + sx * (hw - 0.08), 2.72, front - 0.05], [x + sx * (hw + 0.2), 2.74, front + 0.14], [x + sx * (hw + 0.22), 2.6, front + 0.16]], 0.016, '#1c1c1e', 0, 5);
+    b.rbox(0.2, 0.34, 0.05, x + sx * (hw + 0.22), 2.42, front + 0.16, '#1c1c1e', 0.03, 1);
+  }
   for (const sx of [-1, 1]) {
     b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 12), '#f4efd8', x + sx * (hw - 0.3), 1.05, front + 0.02, Math.PI / 2, 0, 0);
     b.box(0.26, 0.3, 0.05, x + sx * (hw - 0.3), 1.0, back - 0.01, '#d8321f');

@@ -68,10 +68,55 @@ export function paintedWall(b: GeoBuilder, p: Paint, w: number, h: number, d: nu
     const from = Math.max(y0, DADO);
     b.box(w, h - from, d, x, (h + from) / 2, z, p.wall);
   }
-  // Along the wall only: across its ends the trim would stick out into a doorway.
-  const [tw, td] = w > d ? [w, d + 0.024] : [w + 0.024, d];
+  const [tw, td] = [w + 0.024, d + 0.024];
   if (y0 < DADO && h > DADO) b.box(tw, 0.05, td, x, DADO, z, p.line);
   if (y0 === 0) b.box(tw, 0.1, td, x, 0.05, z, '#4a3a30');
+}
+
+/** A box from z1 (near) back to z0 with extra edges across it at `cuts`, so that one long wall can follow a change of level. */
+function cutBox(b: GeoBuilder, w: number, y0: number, y1: number, x: number, cuts: readonly number[], col: string): void {
+  const n = cuts.length - 1;
+  const g = new THREE.BoxGeometry(w, y1 - y0, n, 1, 1, n);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) p.setZ(i, -cuts[Math.round(n / 2 - p.getZ(i))]!);
+  b.add(g, col, x, (y0 + y1) / 2, 0);
+}
+
+/** `paintedWall` running the length of a level in one piece, bending at each of `cuts` (metres along it). */
+export function longWall(b: GeoBuilder, p: Paint, h: number, d: number, x: number, cuts: readonly number[]): void {
+  b.surface = Surf.Generic;
+  cutBox(b, d, 0, DADO, x, cuts, p.dado);
+  cutBox(b, d, DADO, h, x, cuts, p.wall);
+  cutBox(b, d + 0.024, DADO - 0.025, DADO + 0.025, x, cuts, p.line);
+  cutBox(b, d + 0.024, 0, 0.1, x, cuts, '#4a3a30');
+}
+
+/**
+ * Wall laid over the edges of other walls: a hair proud of them, and drawn in under their surface
+ * where it runs on into them (at its foot, or at both ends), so the join shows no line. `w` is
+ * along x, `d` along z; `cuts` as in longWall, for one that runs along the level; `out` how proud
+ * (less than what is laid over it in turn).
+ */
+export function coverWall(b: GeoBuilder, col: string, w: number, d: number, x: number, z: number, y0: number, y1: number, over: 'foot' | 'ends', cuts?: readonly number[], out = over === 'ends' ? 0.008 : 0.004): void {
+  const lap = 0.07;
+  const alongX = w >= d;
+  const [len, thick] = alongX ? [w, d] : [d, w];
+  const line = cuts?.map((c) => c + z) ?? [-len / 2, len / 2];
+  const at = over === 'ends' ? [line[0]! - lap, line[0]!, line[line.length - 1]!, line[line.length - 1]! + lap] : line;
+  const ys = over === 'foot' ? [y0 - lap, y0, y1] : [y0, y1];
+  const g = new THREE.BoxGeometry(at.length - 1, ys.length - 1, 1, at.length - 1, ys.length - 1, 1);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const u = Math.round(p.getX(i) + (at.length - 1) / 2);
+    const v = Math.round(p.getY(i) + (ys.length - 1) / 2);
+    const under = (over === 'foot' && v === 0) || (over === 'ends' && (u === 0 || u === at.length - 1));
+    const off = under ? -0.012 : out;
+    const end = over === 'ends' ? 0 : u === 0 ? -off : u === at.length - 1 ? off : 0;
+    p.setXYZ(i, at[u]! + end, ys[v]!, Math.sign(p.getZ(i)) * (thick / 2 + off));
+  }
+  b.surface = Surf.Generic;
+  if (!alongX) g.rotateY(Math.PI / 2);
+  b.add(g, col, x, 0, z);
 }
 
 /** Walls round three sides of a room behind the level's back wall, painted with a dado. */
