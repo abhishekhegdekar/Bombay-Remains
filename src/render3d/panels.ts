@@ -126,14 +126,14 @@ export function disc(face: Face, p: number, y: number, r: number, o: { lift?: nu
 
 /** A ragged patch lying on a skin: scraped paint, a dent, a splash. `seed` picks its outline. */
 export function scuff(face: Face, p: number, y: number, w: number, h: number, seed: number, lift = 0.003): THREE.BufferGeometry {
-  const seg = 14;
+  const seg = 20;
   const pos: number[] = [];
   const n0 = new THREE.Vector3();
   for (const q of [0, 0.55, 1]) {
     for (let i = 0; i <= seg; i++) {
       const a = (i / seg) * Math.PI * 2;
-      const k = (i % seg) + seed * 7.3;
-      const r = q * (0.78 + 0.3 * Math.sin(k * 2.4) * Math.sin(k * 5.1 + 1) + 0.14 * Math.sin(k * 9.7));
+      // Whole waves round the patch, so its outline closes; a little fine raggedness on top.
+      const r = q * (0.84 + 0.12 * Math.sin(a * 2 + seed * 1.7) + 0.09 * Math.sin(a * 3 + seed * 4.1) + 0.06 * Math.sin(a * 7 + seed * 2.3));
       face(p + (Math.cos(a) * r * w) / 2, y + (Math.sin(a) * r * h) / 2, at, out);
       n0.add(out);
       pos.push(at.x + out.x * lift, at.y + out.y * lift, at.z + out.z * lift);

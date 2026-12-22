@@ -52,6 +52,7 @@ import { buildShowroom, cutLineOfSight, TABLE_H } from './showroom';
 import type { SetPiece } from '../data/beats';
 import { ChaseCam, lowViewFog, viewAheadFor, seatKind, type DriveView } from './views';
 import { Cockpit } from './cockpit';
+import { NO_INFO, type DashInfo } from './dashScreen';
 import { SkyDome, skyFor } from './atmosphere';
 import { cloudShade, setClouds } from './air';
 import { SHADOW_ONLY } from './shadows';
@@ -285,6 +286,8 @@ export class Renderer3D implements GameRenderer {
   private readonly chase = new ChaseCam();
   /** The dashboard, wheel and bonnet for the cockpit view, built for the current ride when first needed. */
   private cockpit: Cockpit | null = null;
+  /** What the dials and the phone on the dash say; kept up to date by the game. */
+  readonly dash: DashInfo = { ...NO_INFO };
   /** Interior trim for the cockpit: smooth-shaded, not faceted like the street props. */
   private readonly cockpitMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   /** True while the ride's outside is drawn only into the shadow map (the cockpit view). */
@@ -846,6 +849,11 @@ export class Renderer3D implements GameRenderer {
   setPassengers(survivors: number): void {
     this.survivorCount = Math.max(0, Math.min(3, survivors));
     this.applySeats();
+  }
+
+  /** True while the cockpit view is on, when the dash is worth keeping up to date. */
+  get inCockpit(): boolean {
+    return this.outsideHidden;
   }
 
   /** Swaps the player's vehicle model. */
@@ -1508,7 +1516,7 @@ export class Renderer3D implements GameRenderer {
     const low = mode === 'game' && !this.photo && this.driveView !== 'top';
     const aheadWant = viewAheadFor(low ? this.driveView : 'top', this.quality === 'low');
     world.viewAhead += Math.max(-40 * frameDt, Math.min(30 * frameDt, aheadWant - world.viewAhead));
-    this.syncCockpit(low && this.driveView === 'cockpit', steer + (live ? roadCurve() * 48 : 0), speedK, frameDt);
+    this.syncCockpit(low && this.driveView === 'cockpit', steer + (live ? roadCurve() * 48 : 0), frameDt);
     this.placeCamera(cam, px, mode, frameDt);
     // Indoors in the garage: no rain or snow.
     this.rain.visible = !this.inGarage && this.rainCount > 0;
@@ -1998,7 +2006,7 @@ export class Renderer3D implements GameRenderer {
    * Shows the cockpit (dashboard, wheel, bonnet) and hides the ride's outside, which keeps casting
    * its shadow from the shadow-only layer; or puts the outside back.
    */
-  private syncCockpit(on: boolean, steer: number, speedK: number, dt: number): void {
+  private syncCockpit(on: boolean, steer: number, dt: number): void {
     if (on && !this.cockpit) {
       this.cockpit = new Cockpit(this.vehicleId, this.vehiclePaint, { interior: this.cockpitMat, paint: this.paintMat, glow: this.glowMat, person: this.propMat });
       this.auto.add(this.cockpit.group);
@@ -2007,8 +2015,9 @@ export class Renderer3D implements GameRenderer {
     if (this.cockpit) {
       this.cockpit.group.visible = on;
       if (on) {
-        const fuel = this.world.fuel;
-        this.cockpit.update(dt, steer, speedK, fuel);
+        const L = this.map.light;
+        this.cockpit.screen.setSky(L.hemiSky, L.sky, !!L.night);
+        this.cockpit.update(dt, steer, this.dash);
       }
     }
     if (on === this.outsideHidden) return;

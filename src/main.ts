@@ -3602,6 +3602,54 @@ function boot(): void {
       }
     }
   };
+  let dashIn = 0;
+  /** What the cockpit's dials and phone say: the next stop on the route and how the ride is doing. */
+  const updateDash = (dt: number): void => {
+    const dash = renderer.dash;
+    if (!dash || !renderer.inCockpit) return;
+    dash.speed = Math.max(0, world.speed * 3.6);
+    dashIn -= dt;
+    if (dashIn > 0) return;
+    dashIn = 0.2;
+    dash.topSpeed = 100;
+    dash.body = world.dents;
+    dash.bodyMax = world.vehicle.dents;
+    const n = inCampaign ? node() : undefined;
+    if (n?.kind === 'drive') {
+      const full = driveMetres(n);
+      const at = Math.min(full, world.dist + driveOffset);
+      const [from, to] = n.place.includes(' to ') ? (n.place.split(' to ') as [string, string]) : ['Start', n.place];
+      const km = (m: number): string => {
+        const k = (Math.max(0, m) / full) * n.km;
+        return k < 10 ? `${k.toFixed(1)} km` : `${Math.round(k)} km`;
+      };
+      const half = checkpoint && !checkpoint.passed && at < checkpoint.at;
+      Object.assign(dash, {
+        fuel: world.fuel, from, to, progress: at / full, mark: checkpoint ? checkpoint.at / full : null,
+        nextKind: half ? 'Next checkpoint' : 'Next stop',
+        next: half ? `Halfway to ${to}` : to,
+        nextDistance: km((half ? checkpoint!.at : full) - at),
+        clock: `${hoursLeft()} h left`, network: 'No service', radio: beaconOn ? 'CAMP BEACON' : 'NO SIGNAL',
+        odometer: 48210 + kmDone(camp()!, save.campaign.node) + (at / full) * n.km,
+      });
+      return;
+    }
+    // Free Run: a fare to drop off, the best run to beat, or simply the next kilometre.
+    const d = world.dist;
+    const best = save.bestDistance;
+    const fare = world.fare;
+    const goal = fare ? fare.dropY : d < best - 5 ? best : (Math.floor(d / 1000) + 1) * 1000;
+    const start = fare ? Math.min(d, goal - 300) : d < best - 5 ? 0 : goal - 1000;
+    const name = fare ? 'Drop-off' : d < best - 5 ? 'Your best run' : `${goal / 1000} km`;
+    const now = new Date();
+    Object.assign(dash, {
+      fuel: null, from: 'Start', to: name, progress: (d - start) / Math.max(1, goal - start), mark: null,
+      nextKind: fare ? 'Passenger aboard' : d < best - 5 ? 'Next to beat' : 'Next checkpoint',
+      next: name, nextDistance: formatDistance(Math.max(0, goal - d)),
+      clock: now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }), network: '4G', radio: 'FM 98.3',
+      odometer: 12640 + d / 1000,
+    });
+  };
   const speedEl = el('hudSpeed');
   const speedNum = el('hudSpeedNum');
   const compassEl = el('footCompass');
@@ -4014,6 +4062,7 @@ function boot(): void {
       shownCharge = charge;
       abilityBtn.style.setProperty('--c', world.activeAbility ? (world.abilityT / ABILITY.time[world.activeAbility]).toFixed(2) : charge.toFixed(2));
     }
+    if (state !== 'menu') updateDash(frameDt);
     const slow = state === 'over' && world.endReason === 'wreck' && world.crashT < SLOWMO_TIME ? SLOWMO_SCALE : 1;
     renderer.draw(alpha, state === 'paused' ? 0 : frameDt * slow, state === 'play', state === 'menu' ? (garageOpen ? 'garage' : 'menu') : 'game');
     const fx = Math.round(renderer.speedFx * 100) / 100;

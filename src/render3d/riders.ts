@@ -43,7 +43,7 @@ function inCar(style: 'hatch' | 'suv' | 'classic' | 'van', len: number, look: Lo
   const x = s.halfW * 2 * 0.22;
   const wheelZ = -(s.gFront - 0.5);
   const hipY = Math.min(s.belt - 0.32, s.roof - 1.0);
-  return { look, x, hipY, hipZ: wheelZ + 0.42, lean: -0.08, hand: [0.15, s.belt + 0.24, wheelZ + 0.02], wheel: true, foot: [0.12, hipY - 0.28, wheelZ - 0.28], splay: 0.15, indoors: true };
+  return { look, x, hipY, hipZ: wheelZ + 0.42, lean: -0.08, hand: [0.15, s.belt + 0.24, wheelZ + 0.02], wheel: true, foot: [0.12, Math.max(hipY - 0.2, s.base + 0.2), wheelZ - 0.34], splay: 0.15, indoors: true };
 }
 
 const TOURIST: Look = { ...LOOKS.raj, hairStyle: 'short', top: '#3f7fd0', top2: '#33679f', topStyle: 'office', extras: ['watch'], scarf: undefined };

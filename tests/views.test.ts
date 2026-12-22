@@ -92,10 +92,11 @@ describe('camera views', () => {
         tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3;
         expect(m.frustumCulled).toBe(false);
       });
-      expect(tris, id).toBeLessThan(5500);
+      // v4.1: a modelled dashboard fills a third of the screen here, while the ride's outside is not drawn.
+      expect(tris, id).toBeLessThan(18_000);
       expect(tris, id).toBeGreaterThan(300);
       const wheel = c.group.children.find((ch) => ch instanceof THREE.Group) as THREE.Group;
-      c.update(0.5, 1, 0.5, 1);
+      c.update(0.5, 1);
       expect(Math.abs(wheel.rotation.z)).toBeGreaterThan(0.05);
       c.dispose();
     }
