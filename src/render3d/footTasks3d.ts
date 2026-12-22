@@ -59,6 +59,8 @@ interface Shown {
   moving: THREE.Mesh | null;
   def: TaskProp;
   lamp: THREE.Mesh | null;
+  /** The winch's cable to the wreck, tight until it is hauled clear. */
+  cable: THREE.Mesh | null;
   turn: number;
 }
 
@@ -148,8 +150,9 @@ export class FootTasks3D {
       }
       const z = -p[1];
       root.position.set(p[0] - W / 2, this.floor(z), z);
+      const cable = kind === 'winch' ? this.haul(root, p) : null;
       this.root.add(root);
-      return { root, moving, def, lamp, turn: 0 };
+      return { root, moving, def, lamp, cable, turn: 0 };
     };
     w.tasks.steps.forEach((s, i) => {
       const at = w.tasks.at[i] ?? [];
@@ -159,6 +162,30 @@ export class FootTasks3D {
       this.into.push(s.kind === 'carry' && s.into && to ? put(s.into, to) : null);
     });
     this.trail();
+  }
+
+  /** Turns a winch to face the nearest wreck and hooks its cable on low, by the axle. */
+  private haul(root: THREE.Group, p: readonly [number, number]): THREE.Mesh | null {
+    let near: [number, number] | null = null;
+    let best = 5;
+    for (const s of this.world.shelves) {
+      if (s.kind !== 4 && s.kind !== 10) continue;
+      const x = THREE.MathUtils.clamp(p[0], s.x - s.hw * 0.7, s.x + s.hw * 0.7);
+      const y = THREE.MathUtils.clamp(p[1], s.y - s.hh * 0.94, s.y + s.hh * 0.94);
+      const d = Math.hypot(x - p[0], y - p[1]);
+      if (d < best) {
+        best = d;
+        near = [x, y];
+      }
+    }
+    if (!near) return null;
+    // The drum lies across the winch, so the cable runs off along its own z.
+    root.rotation.y = Math.atan2(near[0] - p[0], p[1] - near[1]);
+    const line = new THREE.LineCurve3(V(0, 0.68, 0.1), V(0, 0.36, best));
+    const cable = new THREE.Mesh(new THREE.TubeGeometry(line, 1, 0.02, 6), CABLE);
+    cable.castShadow = true;
+    root.add(cable);
+    return cable;
   }
 
   /** Footprints between the places of a step that has a trail. */
@@ -276,8 +303,8 @@ export class FootTasks3D {
     this.lights = approach(this.lights, t.dark ? 0.08 : 1, dt * (t.dark ? 3.5 : 1.6));
     // A last flicker on the way down.
     const flick = this.lights > 0.1 && this.lights < 0.95 && Math.sin(this.time * 41) > 0.2 ? 0.55 : 1;
-    this.hemi.intensity = this.hemi0 * (0.3 + 0.7 * this.lights * flick);
-    this.moon.intensity = this.moon0 * (0.35 + 0.65 * this.lights * flick);
+    this.hemi.intensity = this.hemi0 * THREE.MathUtils.lerp(BOUNCE, 1, this.lights * flick);
+    this.moon.intensity = this.moon0 * THREE.MathUtils.lerp(DIM, 1, this.lights * flick);
     this.root.visible = t.on;
     for (const r of this.rings) r.visible = false;
     this.mark.visible = this.wave.visible = false;
@@ -298,9 +325,20 @@ export class FootTasks3D {
       const at = t.at[i]![n]!;
       const now = i === t.i && t.busy && Math.hypot(at[0] - w.x, at[1] - w.y) < REACH.work;
       const rings = t.lure.t > 0 && t.lure.x === at[0] && t.lure.y === at[1];
+      if (p.cable) {
+        // Taut and trembling under load; gone once the wreck is out of the way.
+        p.cable.visible = k < 1;
+        p.cable.position.y = now ? Math.sin(this.time * 47) * 0.006 : 0;
+      }
       if (!p.moving) return;
-      p.turn += now || rings ? dt * 4.4 : 0;
       const m = p.def.moving!;
+      if (m.opens !== undefined) {
+        // Rattles while it is forced, then swings.
+        p.turn = approach(p.turn, k >= 1 ? 1 : 0, dt * 1.8);
+        p.moving.rotation[m.axis] = m.opens * ease(p.turn) + (now ? Math.sin(this.time * 31) * 0.012 : 0);
+        return;
+      }
+      p.turn += now || rings ? dt * 4.4 : 0;
       p.moving.rotation[m.axis] = m.swing ? Math.sin(p.turn * 1.3) * (rings ? 0.6 : 0.4) : p.turn;
     }));
     if (s) this.guide(s.kind, W);
@@ -441,6 +479,13 @@ export class FootTasks3D {
   }
 }
 
+/**
+ * With the lights out: what is left of the moonlight, and the torch's own light coming back off
+ * the walls, so that it is dark enough to need the torch but Raj and what is near him still read.
+ */
+const DIM = 0.7;
+const BOUNCE = 1.9;
+const CABLE = new THREE.MeshBasicMaterial({ color: '#868c92' });
 const LAMP = new THREE.SphereGeometry(0.035, 10, 8);
 const PRINT = (() => {
   const g = new THREE.CircleGeometry(0.055, 10).rotateX(-Math.PI / 2);

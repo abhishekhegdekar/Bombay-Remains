@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { APARTMENT, campaignNodes, FLAT, PROLOGUE_INSERTED, STAIRWELL } from '../src/data/campaign';
 import { FootWorld } from '../src/systems/foot';
 import { parseSave, PROLOGUE_SHIFT } from '../src/storage/save';
+import { BRISK, FootBot, playFoot, STEADY } from '../tools/footBot';
 
 /** Walks Raj straight at a point, swinging at anything in the way, for up to `sec` seconds. */
 function walkTo(w: FootWorld, x: number, y: number, sec: number): void {
@@ -21,7 +22,7 @@ describe('Story opening', () => {
     expect(PROLOGUE_INSERTED).toBe(PROLOGUE_SHIFT);
   });
 
-  it('the flat: the door stays shut until all three things are found, then Desai aunty comes in', () => {
+  it('the flat: three things first, and Desai aunty only comes in at the end', () => {
     const w = new FootWorld(7, FLAT);
     expect(w.zombies.filter((z) => z.active)).toHaveLength(0);
     expect(w.exitOpen).toBe(false);
@@ -32,22 +33,35 @@ describe('Story opening', () => {
       for (let i = 0; i < 90; i++) w.update(1 / 60, 0, 0, false);
     }
     expect(w.found).toBe(3);
-    w.update(1 / 60, 0, 0, false);
-    expect(w.zombies.filter((z) => z.active)).toHaveLength(1);
+    expect(w.tasks.i).toBeGreaterThan(0);
+    expect(w.exitOpen).toBe(false);
+    expect(w.zombies.filter((z) => z.active)).toHaveLength(0);
+    // Played on to the end, she is the last thing between him and the door.
+    const q = new FootWorld(7, FLAT);
+    let names = 0;
+    const bot = new FootBot(q, BRISK, 7);
+    for (let i = 0; i < 60 * 120 && !q.escaped; i++) {
+      bot.update();
+      if (q.zombies.some((z) => z.active && z.name === 'Desai aunty')) names++;
+      if (names === 1) expect(q.tasks.i).toBe(FLAT.tasks!.length - 1);
+      q.clearEvents();
+    }
+    expect(q.escaped).toBe(true);
+    expect(names).toBeGreaterThan(0);
   });
 
   it('the stairwell opens at the far end', () => {
     const w = new FootWorld(3, STAIRWELL);
-    expect(w.exitOpen).toBe(true);
+    expect(w.exitOpen).toBe(false);
     expect(w.y).toBeLessThan(3);
-    w.alive = true;
-    // Clear the way: no zombies, then walk down the middle.
-    for (const z of w.zombies) z.active = false;
-    walkTo(w, STAIRWELL.width / 2, STAIRWELL.depth - 0.5, 20);
-    expect(w.escaped).toBe(true);
+    // Its dead are asleep until something wakes them.
+    expect(w.zombies.filter((z) => z.active).every((z) => z.asleep)).toBe(true);
+    const r = playFoot(w, STEADY, 3);
+    expect(r.done, r.at).toBe(true);
+    expect(w.y).toBeGreaterThan(STAIRWELL.depth - 2);
   });
 
-  it('the parking: the alarm brings more only once the keys and toolbox are found, and the way out is at the back', () => {
+  it('the parking: nothing new comes in until the shutter is cranked, and the way out is at the back', () => {
     expect(APARTMENT.exitBack).toBe(true);
     const w = new FootWorld(5, APARTMENT);
     expect(w.y).toBeLessThan(3);
@@ -58,9 +72,13 @@ describe('Story opening', () => {
     for (let i = 0; i < 600; i++) w.update(1 / 60, 0, 0, false);
     expect(active()).toBe(0);
     expect(before).toBeGreaterThan(0);
-    // Once the goal is met, the car alarm calls them in from the far end.
-    w.found = APARTMENT.goal;
-    for (let i = 0; i < 600 && w.alive; i++) w.update(1 / 60, 0, 0, false);
+    // With the keys found, the noise of the crank calls them in from the far end.
+    w.found = 1;
+    w.update(1 / 60, 0, 0, false);
+    const crank = w.tasks.target()!;
+    w.x = crank.x;
+    w.y = crank.y - 0.9;
+    for (let i = 0; i < 300 && w.alive; i++) w.update(1 / 60, 0, 0, false);
     expect(active()).toBeGreaterThan(0);
   });
 

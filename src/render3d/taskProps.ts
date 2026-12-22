@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PropKind } from '../systems/footTasks';
+import { commuterBody } from './bikes';
 import { GeoBuilder } from './geo';
 import { Surf } from './surfaces';
 
@@ -11,7 +12,7 @@ import { Surf } from './surfaces';
 export interface TaskProp {
   still: THREE.BufferGeometry;
   /** The part that moves while it is worked at, and how: turned about an axis, or swung like a bell. */
-  moving?: { geo: THREE.BufferGeometry; at: [number, number, number]; axis: 'x' | 'y' | 'z'; swing?: boolean };
+  moving?: { geo: THREE.BufferGeometry; at: [number, number, number]; axis: 'x' | 'y' | 'z'; swing?: boolean; /** It stays where it is until the work is done, then turns this far. */ opens?: number };
   /** Where its little light sits (red until it is done, then green), if it has one. */
   lamp?: [number, number, number];
   /** Where his hands go, height above the ground. */
@@ -167,15 +168,54 @@ const MODELS: Record<PropKind, () => TaskProp> = {
     for (let i = 0; i < 9; i++) b.box(0.05, 0.05, 0.008, -0.7 + i * 0.175, 0.35 + (i % 5) * 0.27, 0, '#c8d0d8', 0, 0, 0.78);
     return { still: b.build(), hands: 0.9 };
   },
-  door: () => {
+  // A tin store cupboard of a shed with one door, which swings open when the lock gives.
+  shed: () => {
     const b = new GeoBuilder();
     b.surface = Surf.Metal;
-    b.rbox(1.1, 0.08, 0.12, 0, 2.05, 0, '#5a626a', 0.02);
-    for (const s of [-1, 1]) b.rbox(0.1, 2.05, 0.12, s * 0.52, 1.02, 0, '#5a626a', 0.02);
-    b.rbox(0.92, 1.96, 0.06, 0, 1.0, -0.02, '#7a3a30', 0.01);
-    b.box(0.04, 0.16, 0.06, 0.34, 1.0, 0.05, STEEL);
-    for (const y of [0.5, 1.5]) b.box(0.78, 0.05, 0.02, 0, y, 0.02, '#64302a');
-    return { still: b.build(), hands: 1.02 };
+    const [wall, rib] = ['#5f7a78', '#4f6866'];
+    for (const s of [-1, 1]) {
+      b.box(0.04, 2.02, 0.96, s * 0.62, 1.01, -0.02, wall);
+      for (let i = 0; i < 5; i++) b.box(0.02, 2.0, 0.05, s * 0.647, 1.01, -0.42 + i * 0.2, rib);
+    }
+    b.box(1.24, 2.02, 0.04, 0, 1.01, -0.48, wall);
+    b.box(1.2, 2.0, 0.02, 0, 1.0, 0.1, '#0c0e10');
+    for (const s of [-1, 1]) b.rbox(0.14, 2.04, 0.08, s * 0.57, 1.02, 0.45, rib, 0.01);
+    b.rbox(1.28, 0.14, 0.08, 0, 1.98, 0.45, rib, 0.01);
+    // The roof, a sheet with a fall to the back, and a lamp bracket under its lip.
+    b.box(1.44, 0.03, 1.2, 0, 2.12, 0.0, RUST, 0.07);
+    for (let i = 0; i < 8; i++) b.box(0.04, 0.03, 1.2, -0.63 + i * 0.18, 2.14, 0.0, '#79492f', 0.07);
+    b.surface = Surf.Wood;
+    b.box(1.24, 0.06, 0.94, 0, 0.03, -0.02, '#5e442c');
+    const m = new GeoBuilder();
+    m.surface = Surf.Metal;
+    m.rbox(0.98, 1.84, 0.045, 0.49, 0, 0, '#7a3a30', 0.01);
+    for (const y of [-0.6, 0.55]) m.box(0.9, 0.06, 0.02, 0.49, y, 0.03, '#64302a');
+    m.box(0.12, 0.05, 0.03, 0.9, 0.05, 0.04, STEEL);
+    m.box(0.07, 0.08, 0.04, 0.9, -0.03, 0.05, '#c8a24a');
+    return { still: b.build(), moving: { geo: m.build(), at: [-0.49, 0.98, 0.46], axis: 'y', opens: -1.9 }, lamp: [0, 1.98, 0.5], hands: 1.02 };
+  },
+  // The bus's door is held shut by air: a cock on a stand pipe, and the hose to the bus.
+  airline: () => {
+    const b = new GeoBuilder();
+    b.surface = Surf.Metal;
+    b.cylinder(0.15, 0.05, 0, 0.025, 0, DARK, 14);
+    b.cylinder(0.035, 0.95, 0, 0.5, 0, STEEL, 10);
+    b.rbox(0.2, 0.24, 0.14, 0, 1.0, 0, '#b8372a', 0.02);
+    b.add(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16).rotateX(Math.PI / 2), '#e8e2d0', 0, 1.05, 0.075);
+    b.surface = Surf.None;
+    b.tube([[0.1, 0.96, 0], [0.3, 0.7, 0], [0.42, 0.12, -0.02], [0.75, 0.05, -0.05], [1.15, 0.3, -0.05]], 0.022, '#23262b');
+    const m = new GeoBuilder();
+    m.surface = Surf.Metal;
+    m.box(0.2, 0.03, 0.03, 0.09, 0, 0, YELLOW);
+    return { still: b.build(), moving: { geo: m.build(), at: [0, 0.93, 0.09], axis: 'z', opens: -1.5 }, lamp: [0, 1.15, 0.0], hands: 1.0 };
+  },
+  // A motorbike on its stand, side on to whoever walks up to it.
+  bike: () => {
+    const body = new GeoBuilder();
+    commuterBody(body, '#a3281f');
+    const b = new GeoBuilder();
+    b.addBuilt(body.build(), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, Math.PI / 2, 0.09, 'YXZ')));
+    return { still: b.build(), hands: 0.86 };
   },
   bed: () => {
     const b = new GeoBuilder();

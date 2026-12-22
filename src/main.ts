@@ -11,7 +11,7 @@ import {
   type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene, type SceneBg,
 } from './data/campaign';
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
-import { boardQuests, campTrust, nightReady, questOpen, type Quest } from './data/quests';
+import { questsFor, boardQuests, campTrust, nightReady, questOpen, type Quest } from './data/quests';
 import { routeMapSvg } from './ui/routeMap';
 import { defaultSave, newCampaign, type ButtonSize, type CampaignSave, type GraphicsQuality, type ResSetting } from './storage/save';
 import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
@@ -795,7 +795,7 @@ function boot(): void {
   const setQuest = (text: string | null, done = false): void => {
     questEl.hidden = !text;
     questEl.classList.toggle('is-done', done);
-    // Full text when it changes, then it shrinks to two dim lines so it stays out of the way.
+    // Full text when it changes, then it shrinks to three dim lines so it stays out of the way.
     questEl.classList.remove('is-quiet');
     window.clearTimeout(questTimer);
     if (text) {
@@ -1054,6 +1054,10 @@ function boot(): void {
     route: ['The road to the camp', 'Each stop is a drive or a stop on foot. Fuel carries over between drives, so grab cans on the road.'],
     drive: ['Driving the SUV', 'Ram zombies with the bumper, but every ram wears it down. Red cans refill the tank; an empty tank ends the drive. The roof gun fires by itself.'],
     foot: ['On foot', 'Drag on the left to walk (or WASD). Swing hits the nearest zombie (Space). Dodge hops out of a lunge (Shift). Stand next to a crate to search it.'],
+    sleepers: ['They sleep standing up', 'Running wakes them, and so does a fight close by. Walk softly: push the stick only half way, or hold X.'],
+    carry: ['Both hands full', 'You are slower with a load. Swinging or dodging puts it down where you stand; step back to it to pick it up.'],
+    escort: ['Somebody is with you', 'They stop and crouch when one of them comes near. Clear the way, and don’t run too far ahead.'],
+    lure: ['Listen to that', 'The dead walk to the loudest thing they can hear. While it rings, they leave you alone.'],
     shop: ["Tanvi's workshop", 'Free Run points and Story scrap buy upgrades. They last for the whole story, so drive Free Run to earn more points.'],
   };
   let tipTimer = 0;
@@ -1176,6 +1180,9 @@ function boot(): void {
   let shownCount = '';
   let darkWas = false;
   let tollT = 0;
+  /** A first-time tip waiting for the strip and the goal to have their say. */
+  let tipSoon: string | null = null;
+  let tipIn = 0;
   /** What the step in hand opens with: its lines on the strip, its goal and its counter. */
   const sayStep = (): void => {
     const s = foot.tasks.step;
@@ -1183,6 +1190,9 @@ function boot(): void {
     for (const line of s.say ?? []) beatQueue.push({ line, at: 0 });
     if (commsEl.hidden) commsT = 0.6;
     ui.hudLabel.textContent = t(s.label);
+    const id = foot.zombies.some((z) => z.active && z.asleep) && !save.tips.includes('sleepers') ? 'sleepers' : s.kind === 'carry' || s.kind === 'escort' ? s.kind : null;
+    tipSoon = id && !save.tips.includes(id) ? id : null;
+    tipIn = 3;
   };
   /** Steps through the lines waiting for the strip. */
   const runStrip = (dt: number): void => {
@@ -1196,7 +1206,17 @@ function boot(): void {
     const q = foot.tasks;
     if (!q.on) return;
     const e = q.events;
-    if (state === 'play') runStrip(dt);
+    if (state === 'play') {
+      runStrip(dt);
+      if (tipSoon && (tipIn -= dt) <= 0 && tipEl.hidden) {
+        tip(tipSoon);
+        tipSoon = null;
+      }
+    }
+    if (e.rings) {
+      tipSoon = 'lure';
+      tipIn = 1.5;
+    }
     if (e.tick && q.step) {
       const kind = q.step.kind === 'work' ? q.step.prop : q.step.kind === 'hold' ? q.step.prop ?? '' : '';
       if (kind === 'bell') sfx.bell();
@@ -1208,6 +1228,11 @@ function boot(): void {
       haptics.play(e.take ? 'lift' : 'setDown');
     }
     if (e.part || e.put) sfx.ding(2);
+    // Something said about the place or the load just done, ahead of what the next step opens with.
+    if (e.line) {
+      beatQueue.push({ line: e.line, at: 0 });
+      if (commsEl.hidden) commsT = 0.35;
+    }
     if (e.join || e.afraid) {
       const p = q.person;
       if (p) {
@@ -1245,7 +1270,8 @@ function boot(): void {
     }
     sayStep();
     setQuest(q.step!.goal);
-    flash(q.step!.goal, 2600);
+    // The whole of it is on the goal card; the banner says only what to do.
+    flash(q.step!.goal.replace(/^.*(?:[^D]r|[^r])[.!?] (?=[A-Z])/, ''), 2600);
   };
 
   const flash = (text: string, ms = 2200): void => {
@@ -3777,6 +3803,12 @@ function boot(): void {
     if (foot.escaped && state === 'play') {
       if (ev.done) {
         leftFor = 0;
+        // Somebody he saved here is remembered.
+        const saved = foot.level.saves;
+        if (saved && inCampaign && !save.campaign.flags.includes(saved)) {
+          save.campaign.flags.push(saved);
+          store.save(save);
+        }
         app.classList.add('is-leaving');
         ui.footPad.hidden = true;
         sfx.ding(2);
@@ -4260,7 +4292,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;

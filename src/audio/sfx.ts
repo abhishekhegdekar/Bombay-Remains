@@ -980,7 +980,7 @@ export class Sfx {
           this.tone(c, t + 0.02, out, 'sine', 1240 * v, 1700 * v, 0.3, 0.02);
           this.ring(c, t + 0.36, out, [410 * v, 1130 * v], 0.12, 0.05);
           break;
-        case 'crank': case 'engine':
+        case 'crank': case 'engine': case 'bike':
           for (const at of [0, 0.2, 0.4]) {
             this.noiseBurst(c, t + at, out, 0.09, 520 * v, 0.28);
             this.tone(c, t + at, out, 'triangle', 120 * v + k * 60, 70, 0.12, 0.26);

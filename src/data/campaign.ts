@@ -1,4 +1,5 @@
 import type { FootLevel } from '../systems/foot';
+import { APARTMENT_MISSION, FLAT_MISSION, GATES_MISSION, MALL_MISSION, PUMP_MISSION, ROADBLOCK_MISSION, ROADBLOCK_NIGHT_MISSION, STAIRWELL_MISSION } from './footMissions';
 import { TRUST_HIGH } from './quests';
 import { GANPATIPULE_SHORE, GIRNA_RIVER, IGATPURI_FALLS, JAITAPUR_LIGHTHOUSE, KARAD_RIVER, KASARA_TEMPLE, KASHEDI_TEMPLE, KHAMBATKI_TEMPLE, KHANDALA_FALLS, gangAtPump, gangAtRoadblock } from './expansion';
 
@@ -150,25 +151,25 @@ const W_BAY = 19.6;
 export const FLAT: FootLevel = {
   layout: 'flat', width: 12, depth: 18, goal: 3, supplies: ['phone', 'inhaler', 'torch'], zombies: {}, crates: 3,
   supplySpots: [[6.4, 1.4], [9.4, 5.1], [10.2, 8.0]],
-  start: [6, 3], exitBack: true, ambush: [{ type: 'walker', x: 6, y: 16.6 }],
+  start: [6, 3], exitBack: true, ...FLAT_MISSION,
 };
 /** Down three floors of the stairwell to the lobby. */
 export const STAIRWELL: FootLevel = {
-  layout: 'stairwell', width: 9, depth: 34, goal: 0, supplies: [], zombies: { walker: 3, runner: 1 }, crates: 4,
-  start: [4.5, 1.6], exitBack: true,
+  layout: 'stairwell', width: 9, depth: 34, goal: 0, supplies: [], zombies: {}, crates: 4,
+  start: [4.5, 1.6], exitBack: true, ...STAIRWELL_MISSION,
 };
 /** The lobby, the society office and the stilt parking. Once the toolbox is out, a car alarm brings them in. */
 export const APARTMENT: FootLevel = {
   layout: 'apartment', width: 22, depth: 34, goal: 2, supplies: ['keys', 'tools'], zombies: { walker: 6, runner: 1 }, crates: 6,
   supplySpots: [[5.4, 6.4], [W_BAY, 27.2]],
-  start: [11, 1.6], exitBack: true,
-  waves: { every: 2.4, cap: 6, pool: 8, afterGoal: true },
+  start: [11, 1.6], exitBack: true, ...APARTMENT_MISSION,
 };
 export const PUMP: FootLevel = {
-  layout: 'pump', width: 26, depth: 30, goal: 3, supplies: ['fuel', 'fuel', 'fuel', 'fuel'], zombies: { walker: 8, runner: 3 }, crates: 8,
+  layout: 'pump', width: 26, depth: 30, goal: 2, supplies: ['fuel', 'fuel', 'fuel'], zombies: { walker: 5, runner: 2 }, crates: 8, ...PUMP_MISSION,
+  supplyNames: { fuel: 'Empty can!' },
 };
 export const MALL: FootLevel = {
-  layout: 'mall', width: 24, depth: 34, goal: 2, supplies: ['inhaler', 'fuel', 'fuel'], zombies: { walker: 10, runner: 3, brute: 1 }, crates: 9,
+  layout: 'mall', width: 24, depth: 34, goal: 2, supplies: ['inhaler', 'fuel', 'fuel'], zombies: { walker: 4, runner: 1 }, crates: 9, ...MALL_MISSION,
 };
 /** The supermarket on the road: a shipping manifest from the Nerina lies in the stock room. */
 /**
@@ -177,13 +178,15 @@ export const MALL: FootLevel = {
  */
 const MALL_CLUE: FootLevel = { ...MALL, clue: { name: 'A shipping manifest', flag: 'clue:manifest' }, pistol: { name: "The security guard's pistol" } };
 export const GATES: FootLevel = {
-  layout: 'gates', width: 28, depth: 32, goal: 3, supplies: ['part', 'part', 'part'], zombies: { walker: 8, runner: 4, brute: 2 }, crates: 7,
-  waves: { every: 2.6, cap: 12, pool: 18 },
+  layout: 'gates', width: 28, depth: 32, goal: 3, supplies: ['part', 'part', 'part'], zombies: { walker: 5, runner: 2, brute: 1 }, crates: 7, ...GATES_MISSION,
 };
 
 export const ROADBLOCK: FootLevel = {
-  layout: 'roadblock', width: 26, depth: 34, goal: 3, supplies: ['jack', 'jack', 'jack', 'jack'], zombies: { walker: 9, runner: 3, brute: 1 }, crates: 8,
-  waves: { every: 4.5, cap: 7, pool: 8 },
+  layout: 'roadblock', width: 26, depth: 34, goal: 2, supplies: ['jack', 'jack', 'jack'], zombies: { walker: 6, runner: 1 }, crates: 8, ...ROADBLOCK_MISSION,
+};
+/** The second jam, at night: far too many of them to fight, all asleep on their feet. */
+export const ROADBLOCK_NIGHT: FootLevel = {
+  layout: 'roadblock', width: 26, depth: 34, goal: 0, supplies: [], zombies: {}, crates: 7, ...ROADBLOCK_NIGHT_MISSION,
 };
 
 /** Later chapters send more zombies into the same places. */
@@ -191,7 +194,10 @@ export function scaleLevel(level: FootLevel, chapter: number): FootLevel {
   const k = 1 + 0.12 * Math.max(0, chapter - 2);
   const zombies: FootLevel['zombies'] = {};
   for (const [t, n] of Object.entries(level.zombies) as Array<[keyof FootLevel['zombies'], number]>) zombies[t] = Math.round(n * k);
-  return { ...level, zombies };
+  // What a mission calls in comes a little faster and thicker too.
+  const late = Math.max(0, Math.min(3, chapter - 2));
+  const tasks = level.tasks?.map((s) => (s.draws ? { ...s, draws: { ...s.draws, every: s.draws.every * (1 - 0.08 * late), cap: s.draws.cap + late } } : s));
+  return tasks ? { ...level, zombies, tasks } : { ...level, zombies };
 }
 
 /** The gates finale gets easier for each survivor who came along and fights beside Raj. */
@@ -199,8 +205,8 @@ export function gatesLevel(helpers: number): FootLevel {
   const h = Math.min(3, helpers);
   return {
     ...GATES,
-    zombies: { walker: 8 - h * 2, runner: 4 - h, brute: h >= 2 ? 1 : 2 },
-    waves: { every: 2.6 + h * 0.9, cap: 12 - h * 3, pool: 18 - h * 4 },
+    zombies: { walker: 5 - h, runner: 3 - h, brute: h >= 2 ? 0 : 1 },
+    tasks: GATES.tasks!.map((s) => (s.draws ? { ...s, draws: { ...s.draws, every: s.draws.every + h * 0.5, cap: s.draws.cap - h } } : s)),
   };
 }
 
@@ -398,7 +404,13 @@ function survivor(chapter: [number, string] | undefined, place: string, at: Plac
 
 const roadblock = (place: string, at: Place, chapter?: [number, string]): CampaignNode => ({
   kind: 'foot', chapter, place, at, level: ROADBLOCK,
-  goal: 'Wrecks block every lane. Find three car jacks to roll them aside, then get back to the SUV.',
+  goal: 'Wrecks block every lane. Make one wide enough for the SUV.',
+});
+
+/** The same thing at night, further on, where there are far too many of them to fight. */
+const nightBlock = (place: string, at: Place): CampaignNode => ({
+  kind: 'foot', skipIf: ['gang:camp', 'gang:tow'], place, at, level: ROADBLOCK_NIGHT,
+  goal: 'Wrecks across the road again, and the dead asleep between them. Make a lane without waking them all.',
 });
 
 const dhaba = (place: string, at: Place): CampaignNode => ({
@@ -463,7 +475,7 @@ export const CAMPS: Record<CampId, Camp> = {
       roadblock('Bhiwandi bypass', [73.1, 19.32]),
       { kind: 'drive', place: 'Bhiwandi to Shahapur', at: [73.33, 19.45], km: 45, theme: 'highway', time: 'dawn', danger: 0.45 },
       gangAtPump('Shahapur fuel pump', AT_SHAHAPUR),
-      { kind: 'foot', skipIf: ['gang:paid'], place: 'Shahapur fuel pump', at: [73.33, 19.45], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
+      { kind: 'foot', skipIf: ['gang:paid'], place: 'Shahapur fuel pump', at: [73.33, 19.45], level: PUMP, goal: 'The pumps have no power. Get two cans filled and back to the SUV.' },
       {
         kind: 'scene', chapter: [3, 'Kasara Ghat'], place: 'Kasara', at: [73.48, 19.64],
         scene: {
@@ -484,7 +496,7 @@ export const CAMPS: Record<CampId, Camp> = {
       { kind: 'drive', chapter: [4, 'Supplies'], place: 'Nashik to Chandwad', at: [74.25, 20.33], km: 65, theme: 'highway', time: 'day', danger: 0.55 },
       dhaba('Chandwad', [74.25, 20.33]),
       { kind: 'drive', place: 'Chandwad to Malegaon', at: [74.53, 20.55], km: 40, theme: 'highway', time: 'day', danger: 0.6 },
-      { kind: 'foot', place: 'Malegaon supermarket', at: [74.53, 20.55], level: MALL_CLUE, goal: 'Find Lara’s inhaler and a fuel can, then get out. Look out for anything about the ship.' },
+      { kind: 'foot', place: 'Malegaon supermarket', at: [74.53, 20.55], level: MALL_CLUE, goal: 'Find Lara’s inhaler and a can of fuel. Look out for anything about the ship.' },
       survivor(undefined, 'Malegaon', [74.53, 20.55], 'clinic', 'Dr Meera', 'meera', [
         'Please! I am a doctor. I was on duty when the first ones came in from the docks. My two nursing students are with me. We ran out of fuel.',
         'Where are you headed?',
@@ -494,7 +506,7 @@ export const CAMPS: Record<CampId, Camp> = {
       { kind: 'drive', place: 'Malegaon to Dhule', at: [74.77, 20.9], km: 50, theme: 'highway', time: 'dusk', danger: 0.65 },
       silence('Dhule', [74.77, 20.9]),
       gangAtRoadblock('Dhule flyover', [74.8, 20.92]),
-      { ...roadblock('Dhule flyover', [74.8, 20.92]), skipIf: ['gang:camp', 'gang:tow'] },
+      nightBlock('Dhule flyover', [74.8, 20.92]),
       { kind: 'drive', place: 'Dhule to Erandol', at: [75.33, 20.92], km: 85, theme: 'highway', time: 'night', danger: 0.8 },
       lastNight('Erandol', [75.33, 20.92]),
       { kind: 'drive', place: 'Erandol to Jalgaon', at: [75.56, 21.0], km: 55, theme: 'highway', time: 'night', danger: 0.9 },
@@ -519,7 +531,7 @@ export const CAMPS: Record<CampId, Camp> = {
       roadblock('Panvel toll plaza', [73.15, 18.95]),
       { kind: 'drive', place: 'Panvel to Khalapur', at: [73.28, 18.83], km: 30, theme: 'highway', time: 'dawn', danger: 0.4 },
       gangAtPump('Khalapur fuel pump', AT_KHALAPUR),
-      { kind: 'foot', skipIf: ['gang:paid'], place: 'Khalapur fuel pump', at: [73.28, 18.83], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
+      { kind: 'foot', skipIf: ['gang:paid'], place: 'Khalapur fuel pump', at: [73.28, 18.83], level: PUMP, goal: 'The pumps have no power. Get two cans filled and back to the SUV.' },
       {
         kind: 'scene', chapter: [3, 'Bhor Ghat'], place: 'Khopoli', at: [73.34, 18.79],
         scene: {
@@ -537,7 +549,7 @@ export const CAMPS: Record<CampId, Camp> = {
       garageScene('Lonavala', [73.4, 18.75]),
       { kind: 'garage', place: 'Lonavala', at: [73.4, 18.75] },
       { kind: 'drive', chapter: [4, 'Supplies'], place: 'Lonavala to Pune', at: [73.86, 18.52], km: 65, theme: 'city', time: 'day', danger: 0.6 },
-      { kind: 'foot', place: 'Pune supermarket', at: [73.86, 18.52], level: MALL_CLUE, goal: 'Find Lara’s inhaler and a fuel can, then get out. Look out for anything about the ship.' },
+      { kind: 'foot', place: 'Pune supermarket', at: [73.86, 18.52], level: MALL_CLUE, goal: 'Find Lara’s inhaler and a can of fuel. Look out for anything about the ship.' },
       survivor(undefined, 'Pune', [73.86, 18.52], 'bridge', 'Sergeant Bhosale', 'bhosale', [
         'Civilian vehicle, halt! …Sorry. Habit. My unit is gone. I am the only one left.',
         'We are going to Camp Ghataprabha.',
@@ -549,7 +561,7 @@ export const CAMPS: Record<CampId, Camp> = {
       { kind: 'drive', place: 'Shirwal to Satara', at: [74.0, 17.68], km: 50, theme: 'highway', time: 'dusk', danger: 0.6 },
       silence('Satara', [74.0, 17.68]),
       gangAtRoadblock('Karad bridge', [74.18, 17.29]),
-      { ...roadblock('Karad bridge', [74.18, 17.29]), skipIf: ['gang:camp', 'gang:tow'] },
+      nightBlock('Karad bridge', [74.18, 17.29]),
       ...KARAD_RIVER,
       { kind: 'drive', place: 'Karad to Kolhapur', at: [74.24, 16.7], km: 120, theme: 'highway', time: 'night', danger: 0.8 },
       lastNight('Kolhapur', [74.24, 16.7]),
@@ -575,7 +587,7 @@ export const CAMPS: Record<CampId, Camp> = {
       roadblock('Pen market', [73.09, 18.74]),
       { kind: 'drive', place: 'Pen to Mahad', at: [73.42, 18.08], km: 120, theme: 'highway', time: 'dawn', danger: 0.35 },
       gangAtPump('Mahad fuel pump', AT_MAHAD),
-      { kind: 'foot', skipIf: ['gang:paid'], place: 'Mahad fuel pump', at: [73.42, 18.08], level: PUMP, goal: 'The pumps have no power. Find three fuel cans in the station.' },
+      { kind: 'foot', skipIf: ['gang:paid'], place: 'Mahad fuel pump', at: [73.42, 18.08], level: PUMP, goal: 'The pumps have no power. Get two cans filled and back to the SUV.' },
       {
         kind: 'scene', chapter: [3, 'Kashedi Ghat'], place: 'Poladpur', at: [73.47, 17.98],
         scene: {
@@ -594,7 +606,7 @@ export const CAMPS: Record<CampId, Camp> = {
       { kind: 'garage', place: 'Chiplun', at: [73.52, 17.53] },
       { kind: 'drive', chapter: [4, 'Supplies'], place: 'Chiplun to Ratnagiri', at: [73.3, 16.99], km: 90, theme: 'coast', time: 'day', danger: 0.45 },
       ...GANPATIPULE_SHORE,
-      { kind: 'foot', place: 'Ratnagiri supermarket', at: [73.3, 16.99], level: MALL_CLUE, goal: 'Find Lara’s inhaler and a fuel can, then get out. Look out for anything about the ship.' },
+      { kind: 'foot', place: 'Ratnagiri supermarket', at: [73.3, 16.99], level: MALL_CLUE, goal: 'Find Lara’s inhaler and a can of fuel. Look out for anything about the ship.' },
       survivor(undefined, 'Ratnagiri', [73.3, 16.99], 'church', 'Sister Agnes', 'agnes', [
         'Please. I have three children from the school with me. We have been hiding in the church.',
         'There is not much room.',
@@ -606,7 +618,7 @@ export const CAMPS: Record<CampId, Camp> = {
       { kind: 'drive', place: 'Rajapur to Sawantwadi', at: [73.82, 15.9], km: 70, theme: 'coast', time: 'dusk', danger: 0.55 },
       silence('Sawantwadi', [73.82, 15.9]),
       gangAtRoadblock('Goa border check post', [73.85, 15.75]),
-      { ...roadblock('Goa border check post', [73.85, 15.75]), skipIf: ['gang:camp', 'gang:tow'] },
+      nightBlock('Goa border check post', [73.85, 15.75]),
       { kind: 'drive', place: 'Sawantwadi to Goa', at: [73.83, 15.49], km: 60, theme: 'coast', time: 'night', danger: 0.7 },
       lastNight('Goa', [73.83, 15.49]),
       { kind: 'drive', place: 'Goa to Karwar', at: [74.12, 14.81], km: 90, theme: 'coast', time: 'night', danger: 0.8 },
@@ -739,6 +751,9 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
     { who: 'narrator', text: 'Raj looks for three small children in school uniform in every truck that comes in. They never come.', if: 'left:agnes', mood: 'sad' },
     { who: 'narrator', text: 'Vikram Kale’s yellow pickup comes through the gate behind the SUV. He brings eleven people and a tanker of diesel, and works the fuel depot without being asked.', if: 'gang:camp', mood: 'warm' },
     { who: 'narrator', text: 'A boat from the Girna comes down the river one evening. Every boatman on it knows Sakharam’s name, and Raj’s.', if: 'boat:gave', mood: 'warm' },
+    { who: 'narrator', text: 'Imran limps in through the gate on his brother’s arm, in a clean shirt. He made it to the wedding. Half of it, he says.', if: 'saved:imran', mood: 'warm' },
+    { who: 'narrator', text: 'Sana came in on her father’s milk van. She runs the camp store now, and gives nobody credit except Lara.', if: 'saved:sana', mood: 'warm' },
+    { who: 'narrator', text: 'Every evening somebody blows a whistle for supper: three short, three long. Priya won’t let anyone else do it.', if: 'saved:priya', mood: 'warm' },
     { who: 'narrator', text: 'Shalini’s boat is already at the naval jetty when the SUV arrives. Her girls have saved Lara a shell.', if: 'boat:camp', mood: 'warm' },
   ];
   const night: Line[] = [

@@ -1875,6 +1875,8 @@ export class Foot3D {
   }
 
   popText(text: string, x: number, y: number, colour: string): void {
+    // Said by the same person a moment after something else: it takes the place of what they said.
+    this.popPos.forEach((p, k) => { if (Math.hypot(p.x - x + this.world.level.width / 2, p.z + y) < 0.9) this.popLife[k] = Math.min(this.popLife[k]!, 0.001); });
     const i = this.popNext;
     this.popNext = (i + 1) % POPUPS;
     const el = this.popEls[i]!;

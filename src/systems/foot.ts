@@ -260,6 +260,8 @@ export interface FootLevel {
   tasks?: readonly Step[];
   /** Said once they are all done: where to go now. */
   out?: string;
+  /** A story flag set when Raj gets out: somebody he saved here is remembered later. */
+  saves?: string;
   /** The dead standing asleep when Raj comes in. */
   sleepers?: ReadonlyArray<{ type: ZombieType; at?: readonly [number, number] }>;
 }
@@ -832,7 +834,8 @@ export class FootWorld {
     // Sleepers, and the slots a mission calls them in on.
     const steps = this.level.tasks ?? [];
     for (const q of this.level.sleepers ?? []) {
-      const p = q.at && !this.blocked(q.at[0], q.at[1], ZOMBIES[q.type].radius + 0.1) ? q.at : this.freeSpot(Math.min(9, D * 0.35), D - 1.5, ZOMBIES[q.type].radius);
+      const at = q.at;
+      const p = at && !this.blocked(at[0], at[1], ZOMBIES[q.type].radius + 0.1) && !this.crates.some((c) => Math.hypot(c.x - at[0], c.y - at[1]) < 1) ? at : this.freeSpot(Math.min(9, D * 0.35), D - 1.5, ZOMBIES[q.type].radius);
       this.zombies.push({
         active: true, type: q.type, x: p[0], y: p[1], hp: ZOMBIES[q.type].hp, facing: r.range(-Math.PI, Math.PI), asleep: true,
         lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderA: r.range(0, Math.PI * 2), wanderT: 1, variant: v++,

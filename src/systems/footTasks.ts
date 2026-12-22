@@ -15,14 +15,19 @@ export type Spot = readonly [number, number];
 
 /** What stands at a place where there is something to do, for the picture and the sound. */
 export type PropKind =
-  | 'fuse' | 'valve' | 'crank' | 'bell' | 'winch' | 'pump' | 'radio' | 'rope' | 'panel' | 'door' | 'bed' | 'lamp' | 'stove' | 'engine' | 'grave' | 'wire'
+  | 'fuse' | 'valve' | 'crank' | 'bell' | 'winch' | 'pump' | 'radio' | 'rope' | 'panel' | 'shed' | 'airline' | 'bed' | 'lamp' | 'stove' | 'engine' | 'bike' | 'grave' | 'wire'
   // Things that are carried.
   | 'can' | 'sack' | 'battery' | 'cylinder' | 'box' | 'plank' | 'water' | 'wood' | 'coil';
+
+/** Half the ground a thing to work at takes up, across and deep, where it is more than the usual box. */
+export const PROP_HALF: Partial<Record<PropKind, readonly [number, number]>> = { bike: [0.84, 0.3], shed: [0.66, 0.5] };
 
 export interface Someone {
   /** Their name over the comms strip and the HUD. */
   name: string;
   look: 'man' | 'woman' | 'elder' | 'child' | 'soldier' | 'nurse';
+  /** Hurt: they can only limp along. */
+  hurt?: boolean;
 }
 
 /** Where the dead come in from: the sides of the level as Raj sees it coming in (front is the entrance). */
@@ -61,6 +66,8 @@ interface StepBase {
   draws?: Draws;
   /** The lights go out as it begins, or come back. */
   lights?: 'out' | 'on';
+  /** Said as each place or load is done, in order (the last one's is said as the next step begins). */
+  parts?: readonly Line[];
 }
 
 export type Step = StepBase & (
@@ -83,7 +90,7 @@ export type Step = StepBase & (
 export type StepKind = Step['kind'];
 
 /** Raj's pace with his arms full. */
-export const CARRY_PACE = 0.62;
+export const CARRY_PACE = 0.55;
 /** Below this much of his full pace he is walking softly. */
 export const SOFT = 0.62;
 /** How near a sleeper hears him: running, walking softly, standing still. */
@@ -93,6 +100,10 @@ export const REACH = { work: 1.35, take: 1.15, put: 1.5, join: 1.8, home: 2.4 } 
 const TAKE_TIME = 0.45;
 /** Someone being walked out is afraid of the dead this near, and goes on once they are this far. */
 const AFRAID = { near: 3.4, far: 4.3 } as const;
+/** How fast people can be walked out, metres a second: walking, and hurrying to keep up. Raj has to wait for them. */
+const WALKS: Record<Someone['look'] | 'hurt', readonly [number, number]> = {
+  man: [2.6, 3.5], woman: [2.6, 3.5], soldier: [3, 4], nurse: [2.8, 3.7], child: [2.2, 3.1], elder: [1.35, 1.8], hurt: [1.3, 1.75],
+};
 /** The grid the dead (when called) and the checks find their way on, metres. */
 const CELL = 0.4;
 /** Most slots a mission adds for the dead it calls in. */
@@ -104,6 +115,8 @@ export interface TaskEvents {
   over: boolean;
   /** One of several places or things is done, with more to go. */
   part: boolean;
+  /** What somebody says as that place or thing is done. */
+  line: Line | null;
   /** A clank, a creak or a crackle from the work in hand. */
   tick: boolean;
   take: boolean;
@@ -224,6 +237,19 @@ export class Field {
     let best = d[c]!;
     let bi = -1;
     let bj = -1;
+    // Squeezed into a cell that counts as taken: to the nearest open one first.
+    if (best === Infinity) {
+      let near = Infinity;
+      for (let j = Math.max(0, cj - 3); j <= Math.min(rows - 1, cj + 3); j++) for (let i = Math.max(0, ci - 3); i <= Math.min(cols - 1, ci + 3); i++) {
+        if (d[j * cols + i] === Infinity) continue;
+        const far = Math.hypot((i + 0.5) * CELL - x, (j + 0.5) * CELL - y);
+        if (far >= near) continue;
+        near = far;
+        bi = i;
+        bj = j;
+      }
+      if (bi >= 0) return this.point(x, y, bi, bj, out);
+    }
     // The best cell within two steps that can be walked to straight.
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
       const i = ci + di;
@@ -238,9 +264,12 @@ export class Field {
       bi = i;
       bj = j;
     }
-    if (bi < 0) return false;
-    const dx = (bi + 0.5) * CELL - x;
-    const dy = (bj + 0.5) * CELL - y;
+    return bi >= 0 && this.point(x, y, bi, bj, out);
+  }
+
+  private point(x: number, y: number, i: number, j: number, out: { x: number; y: number }): boolean {
+    const dx = (i + 0.5) * CELL - x;
+    const dy = (j + 0.5) * CELL - y;
     const l = Math.hypot(dx, dy) || 1;
     out.x = dx / l;
     out.y = dy / l;
@@ -256,6 +285,8 @@ export interface Walker {
   /** Seconds until they cry out again, and until they can shove one off. */
   cry: number;
   shove: number;
+  /** Something stood in the way: they find their own way round to Raj until he is in clear reach. */
+  lost: boolean;
 }
 
 export class FootTasks {
@@ -283,7 +314,7 @@ export class FootTasks {
   busy = false;
   /** Whether a ground point is in view (set by the renderer; see Companion). */
   seen: ((x: number, y: number) => boolean) | undefined;
-  readonly events: TaskEvents = { step: false, over: false, part: false, tick: false, take: false, drop: false, put: false, join: false, afraid: false, rings: false, woke: false, x: 0, y: 0 };
+  readonly events: TaskEvents = { step: false, over: false, part: false, line: null, tick: false, take: false, drop: false, put: false, join: false, afraid: false, rings: false, woke: false, x: 0, y: 0 };
   /** Goes up each time a mission is set up, so the picture is made afresh. */
   serial = 0;
   private killed0 = 0;
@@ -317,6 +348,7 @@ export class FootTasks {
   clearEvents(): void {
     const e = this.events;
     e.step = e.over = e.part = e.tick = e.take = e.drop = e.put = e.join = e.afraid = e.rings = e.woke = false;
+    e.line = null;
   }
 
   /** How many extra slots for the dead this mission needs. */
@@ -356,18 +388,20 @@ export class FootTasks {
     this.field.from(w.x, w.y);
     for (const s of steps) {
       const props: Array<[number, number]> = [];
-      const place = (p: Spot, solid: boolean): [number, number] => {
-        const q = this.ground(p, solid ? 0.62 : 0.4);
-        if (solid) w.things.push({ kind: 'task', x: q[0], y: q[1], hw: 0.34, hh: 0.28, turn: 0 });
+      const place = (p: Spot, prop?: PropKind): [number, number] => {
+        const [hw, hh] = (prop && PROP_HALF[prop]) ?? [0.34, 0.28];
+        const more = Math.max(hw, hh) - 0.34;
+        const q = this.ground(p, prop ? 0.62 + more : 0.4, prop ? 1.08 + more : 0);
+        if (prop) w.things.push({ kind: 'task', x: q[0], y: q[1], hw, hh, turn: 0 });
         return q;
       };
-      if (s.kind === 'work') for (const p of s.at) props.push(place(p, true));
-      else if (s.kind === 'carry') for (const p of s.from) props.push(place(p, false));
-      else if (s.kind === 'reach') for (const p of s.at) props.push(place(p, false));
-      else if (s.kind === 'hold') props.push(place(s.at, !!s.prop));
-      else if (s.kind === 'escort') props.push(place(s.at, false));
+      if (s.kind === 'work') for (const p of s.at) props.push(place(p, s.prop));
+      else if (s.kind === 'carry') for (const p of s.from) props.push(place(p));
+      else if (s.kind === 'reach') for (const p of s.at) props.push(place(p));
+      else if (s.kind === 'hold') props.push(place(s.at, s.prop));
+      else if (s.kind === 'escort') props.push(place(s.at));
       this.at.push(props);
-      this.to.push(s.kind === 'carry' ? place(s.to, !!s.into) : s.kind === 'escort' ? place(s.to, false) : null);
+      this.to.push(s.kind === 'carry' ? place(s.to, s.into) : s.kind === 'escort' ? place(s.to) : null);
     }
     this.field.survey(w);
     this.i = Math.max(0, Math.min(from, steps.length));
@@ -375,10 +409,15 @@ export class FootTasks {
     if (!this.over) this.begin();
   }
 
-  /** The nearest open ground to a point that Raj can walk to. */
-  private ground(p: Spot, rad: number): [number, number] {
+  /**
+   * The nearest open ground to a point that Raj can walk to. `room`: metres to leave to every crate and
+   * low thing, so that he is never wedged between two of them.
+   */
+  private ground(p: Spot, rad: number, room = 0): [number, number] {
     const w = this.w;
-    const ok = (x: number, y: number): boolean => x > rad && y > rad && x < w.width - rad && y < w.depth - rad && !w.blocked(x, y, rad) && this.field!.dist(x, y) < Infinity;
+    const apart = (x: number, y: number): boolean => room <= 0 || w.things.every((t) => Math.hypot(Math.max(0, Math.abs(x - t.x) - t.hw), Math.max(0, Math.abs(y - t.y) - t.hh)) > room);
+    const alone = (x: number, y: number): boolean => room <= 0 || w.zombies.every((z) => !z.active || Math.hypot(x - z.x, y - z.y) > 0.95);
+    const ok = (x: number, y: number): boolean => x > rad && y > rad && x < w.width - rad && y < w.depth - rad && !w.blocked(x, y, rad) && this.field!.dist(x, y) < Infinity && apart(x, y) && alone(x, y);
     if (ok(p[0], p[1])) return [p[0], p[1]];
     for (let r = 0.3; r < 9; r += 0.3) {
       const n = Math.max(8, Math.round(r * 14));
@@ -448,17 +487,24 @@ export class FootTasks {
       }
     } else if (s.kind === 'reach') this.k.push(0);
     else if (s.kind === 'escort') {
-      const brain = new Companion({ gapMin: 1.3, gapMax: 2.6, walk: 3.4, run: 4.6, rad: 0.3 });
+      const [walk, run] = WALKS[s.who.hurt ? 'hurt' : s.who.look];
+      const brain = new Companion({ gapMin: 1.3, gapMax: 2.6, walk, run, rad: 0.3 });
       brain.x = spots[0]![0];
       brain.y = spots[0]![1];
       brain.heading = Math.atan2(w.y - brain.y, w.x - brain.x);
-      this.person = { who: s.who, brain, state: 'waiting', cry: 0, shove: 0 };
+      this.person = { who: s.who, brain, state: 'waiting', cry: 0, shove: 0, lost: false };
     }
     for (const r of s.rise ?? []) for (let n = 0; n < (r.n ?? 1); n++) this.call(r.type, r.at ?? null, r.from ?? 'any', r.hp, r.name);
   }
 
+  /** The line for the place or the load just done, if there is one. */
+  private tell(): void {
+    this.events.line = this.step?.parts?.[this.did - 1] ?? null;
+  }
+
   private finish(): void {
     const e = this.events;
+    if (this.step?.kind === 'work' || this.step?.kind === 'carry' || this.step?.kind === 'reach') this.tell();
     this.held = -1;
     this.person = null;
     this.busy = false;
@@ -578,6 +624,7 @@ export class FootTasks {
           if (s.rings) this.ring(spots[n]!, s.rings.sec, s.rings.range);
           if (this.did >= spots.length) return this.finish();
           this.events.part = true;
+          this.tell();
         }
       }
     } else if (s.kind === 'carry') this.carry(dt, s);
@@ -601,6 +648,7 @@ export class FootTasks {
         this.k[0] = (n + 1) / spots.length;
         if (n + 1 >= spots.length) return this.finish();
         this.events.part = true;
+        this.tell();
       }
     }
     if (this.step === s && s.draws) this.draw(dt, s.draws, s.kind !== 'work' || this.busy);
@@ -630,7 +678,10 @@ export class FootTasks {
       this.held = -1;
       this.events.put = true;
       if (this.did >= s.from.length) this.finish();
-      else this.events.part = true;
+      else {
+        this.events.part = true;
+        this.tell();
+      }
       return;
     }
     this.takeWait = Math.max(0, this.takeWait - dt);
@@ -653,6 +704,7 @@ export class FootTasks {
       b.heading = Math.atan2(w.y - b.y, w.x - b.x);
       if (Math.hypot(b.x - w.x, b.y - w.y) < REACH.join) {
         b.restart(w);
+        p.lost = !b.clear(w, w.x, w.y);
         p.state = 'walking';
         this.events.join = true;
       }
@@ -676,8 +728,9 @@ export class FootTasks {
       }
     } else if (p.state === 'afraid' && near > AFRAID.far) {
       p.state = 'walking';
-      // Raj may have gone round while they hid: walk his trail from here if it is not in clear sight.
+      // Raj may have gone round something while they hid.
       if (Math.hypot(b.x - w.x, b.y - w.y) < 6 && b.clear(w, w.x, w.y)) b.restart(w);
+      else p.lost = true;
     }
     if (p.state === 'afraid') {
       b.speed = 0;
@@ -687,9 +740,36 @@ export class FootTasks {
         p.shove = 2.4;
         w.interfere(who, b.x, b.y, 0.9, 1.1);
       }
-    } else b.update(dt, w, w, w.zombies.filter((z) => z.active && z.down === 0), this.seen);
+    } else if (p.lost) this.wayRound(dt, p);
+    else {
+      b.update(dt, w, w, w.zombies.filter((z) => z.active && z.down === 0), this.seen);
+      if (b.stuckFor > 0.4) p.lost = true;
+    }
     const to = this.to[this.i]!;
     if (Math.hypot(to[0] - w.x, to[1] - w.y) < REACH.home && Math.hypot(to[0] - b.x, to[1] - b.y) < REACH.home + 1.2 && p.state === 'walking') this.finish();
+  }
+
+  /** Round whatever is in the way to Raj, on the same map the dead use. */
+  private wayRound(dt: number, p: Walker): void {
+    const w = this.w;
+    const b = p.brain;
+    b.drop(w);
+    const far = Math.hypot(b.x - w.x, b.y - w.y);
+    if (far < 5 && b.clear(w, w.x, w.y)) {
+      p.lost = false;
+      b.restart(w);
+      return;
+    }
+    if (far < b.opt.gapMin || !this.field!.lead(b.x, b.y, this.dir)) {
+      b.speed = 0;
+      return;
+    }
+    const x0 = b.x;
+    const y0 = b.y;
+    b.move(w, this.dir.x * b.opt.walk * dt, this.dir.y * b.opt.walk * dt);
+    const moved = Math.hypot(b.x - x0, b.y - y0);
+    b.speed = moved / Math.max(dt, 1e-4);
+    if (moved > 1e-4) b.heading = Math.atan2(b.y - y0, b.x - x0);
   }
 
   /** Starts a bell or an alarm that pulls them. */
@@ -719,7 +799,7 @@ export class FootTasks {
     this.pathT -= dt;
     if (this.pathT > 0 || !this.field) return;
     this.pathT = 0.35;
-    if (w.zombies.some((z) => z.active && z.called && z.down === 0)) this.field.from(w.x, w.y);
+    if (this.person?.lost || w.zombies.some((z) => z.active && z.called && z.down === 0)) this.field.from(w.x, w.y);
   }
 
   /** How far one of the dead can see: shorter with a bell in its ears. */
@@ -794,6 +874,21 @@ export class FootTasks {
     return true;
   }
 
+  /** A point at the edge, or the first open ground in from it: out of the sea, or round what stands along the wall. */
+  private shore(x: number, y: number): [number, number] | null {
+    const w = this.w;
+    const f = this.field!;
+    if (!w.blocked(x, y, 0.45) && f.dist(x, y) < Infinity) return [x, y];
+    const dx = w.width / 2 - x;
+    const dy = w.depth / 2 - y;
+    // Straight in from whichever edge it is.
+    const across = Math.abs(dx) / w.width > Math.abs(dy) / w.depth;
+    const ux = across ? Math.sign(dx) : 0;
+    const uy = across ? 0 : Math.sign(dy);
+    for (let r = 0.5; r < 9; r += 0.5) if (!w.blocked(x + ux * r, y + uy * r, 0.45) && f.dist(x + ux * r, y + uy * r) < Infinity) return [x + ux * r, y + uy * r];
+    return null;
+  }
+
   /** Ground at the edge of the level where one of them can come in: away from Raj, out of his sight if possible. */
   private entry(from: Side): [number, number] {
     const w = this.w;
@@ -803,10 +898,12 @@ export class FootTasks {
     for (let n = 0; n < 24; n++) {
       const side = from === 'any' ? (['back', 'left', 'right', 'front'] as const)[Math.floor(w.roll() * 4)]! : from;
       const a = w.roll();
-      const x = side === 'left' ? edge : side === 'right' ? w.width - edge : edge + a * (w.width - edge * 2);
-      const y = side === 'back' ? w.depth - edge : side === 'front' ? edge : edge + a * (w.depth - edge * 2);
+      let x = side === 'left' ? edge : side === 'right' ? w.width - edge : edge + a * (w.width - edge * 2);
+      let y = side === 'back' ? w.depth - edge : side === 'front' ? edge : edge + a * (w.depth - edge * 2);
+      const p = this.shore(x, y);
+      if (!p) continue;
+      [x, y] = p;
       const d = Math.hypot(x - w.x, y - w.y);
-      if (w.blocked(x, y, 0.45) || !this.field || this.field.dist(x, y) === Infinity) continue;
       // Ten to eighteen metres off is far enough not to see it arrive and near enough to matter.
       const score = Math.min(d, 11) - Math.max(0, d - 18) * 0.5 + (w.clearLine(x, y, w.x, w.y) ? 0 : 3);
       if (score > bs) {

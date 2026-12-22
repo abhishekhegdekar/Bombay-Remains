@@ -26,6 +26,7 @@ import { patchyGround } from './peaks';
 import { softDots } from './softDots';
 import { guardHand, POINT, RADIO, waveHand, type Stance } from './stances';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, sexOf, type Expression, type Look } from './rig';
+import { MISSION_PEOPLE } from './missionPeople';
 import type { Act, SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import type { Mood, Shot } from '../systems/staging';
 
@@ -246,6 +247,7 @@ function groundDetail(b: GeoBuilder, rng: Rng, ground: string, wet: boolean, sky
 
 /** People met in the camp, dressed for their jobs. */
 const NAMED: Record<string, Look> = {
+  ...MISSION_PEOPLE,
   'Major Kavita': LOOKS.kavita,
   'Dr Meera': LOOKS.meera,
   'Havaldar More': {
@@ -353,7 +355,7 @@ const NAMED: Record<string, Look> = {
 };
 
 /** Speakers heard but not seen: nobody stands on the set for them. */
-export const VOICES: ReadonlySet<string> = new Set(['Radio voice']);
+export const VOICES: ReadonlySet<string> = new Set(['Radio voice', 'Joshi uncle']);
 
 /** School children who came with Sister Agnes. */
 const SCHOOLKIDS: Look[] = [

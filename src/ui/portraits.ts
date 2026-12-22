@@ -108,6 +108,36 @@ const PEOPLE: Record<string, () => string> = {
   radio: () => `<rect x="24" y="30" width="52" height="40" rx="6" fill="#2a2e36" stroke="#5a5e66" stroke-width="3"/>
     <path d="M30 30L58 12" stroke="#5a5e66" stroke-width="3"/><circle cx="40" cy="50" r="10" fill="#1a1c22"/><circle cx="40" cy="50" r="6" fill="#3a3e46"/>
     <rect x="56" y="40" width="14" height="6" rx="1" fill="#7ad08a"/><circle cx="60" cy="58" r="3" fill="#9aa2aa"/><circle cx="68" cy="58" r="3" fill="#9aa2aa"/>`,
+  desai: () => body('#7a4a6a', '<path d="M62 78q10 6 16 22" stroke="#e8d8c0" stroke-width="5" fill="none"/>') + face('#b98260', `
+    <path d="M26 50q-1-30 24-30t24 30q-4-16-24-18q-20 2-24 18z" fill="${GREY}"/><circle cx="50" cy="17" r="8" fill="${GREY}"/>
+    <circle cx="50" cy="41" r="2.2" fill="#7a1f2b"/>${specs}${mouth('#7a4a3a')}`),
+  /** Through the peephole, chain still on. */
+  joshi: () => body('#e8e4da', '<path d="M42 77l8 10 8-10z" fill="#c8c4b8"/>') + face('#b07a54', `
+    <path d="M27 46q2-20 10-22q-6 8-5 14q-3 2-5 8z M73 46q-2-20-10-22q6 8 5 14q3 2 5 8z" fill="${GREY}"/>${specs}${tash(GREY, 4)}`) + '<rect x="0" y="0" width="30" height="100" fill="#4a3424"/><rect x="26" y="0" width="4" height="100" fill="#2a1c12"/><path d="M28 60q12 8 24 2" stroke="#c8b070" stroke-width="2.5" stroke-dasharray="4 2" fill="none"/>',
+  imran: () => body('#c08a2e', '<path d="M40 77l10 10 10-10" fill="#9a6c20"/>') + face('#a06e4c', `
+    <path d="M26 48q-2-28 24-28t24 28q-4-8-9-10q-3 5-9 1q-6 6-13 1q-8 5-17 8z" fill="#1a1410"/>
+    <path d="M32 60q4 16 18 18q14-2 18-18" stroke="#3a2a1e" stroke-width="2" stroke-dasharray="1 2" fill="none"/>${mouth('#5a3a2a')}`),
+  sana: () => body('#b8322a', '<path d="M40 77l10 9 10-9" fill="#f2efe6"/><rect x="62" y="85" width="13" height="6" rx="1" fill="#f2efe6"/>') + face('#c08866', `
+    <path d="M25 52q-2-32 25-32t25 32q-4-18-25-21q-21 3-25 21z" fill="#1a1210"/><path d="M74 34q14 8 8 32q-6-4-10-20z" fill="#1a1210"/>${mouth('#8a3a3a')}`),
+  nana: () => body('#e8a03a', '<path d="M30 78q20 12 44 4" stroke="#c8681f" stroke-width="6" fill="none"/>') + face('#8f6244', `
+    <path d="M25 46q0-26 25-26t25 26q-25-9-50 0z" fill="#f2efe6"/><path d="M25 46q25-9 50 0" stroke="#d8d2c4" stroke-width="2.5" fill="none"/>
+    ${beard('#ece8e0')}${tash('#ece8e0', 5)}`),
+  priya: () => body('#6a4a9a', '<path d="M50 78v22" stroke="#4a3270" stroke-width="3"/><circle cx="58" cy="92" r="4" fill="#e8b04a"/><path d="M40 78q4 10 16 12" stroke="#c8c4bc" stroke-width="1.5" fill="none"/>') + face('#c99272', `
+    <path d="M23 76q-5-56 27-56t27 56q-5-10-6-26q-6-16-21-17q-15 1-21 17q-1 16-6 26z" fill="#15100e"/>${mouth('#8a3a3a')}`),
+  mohit: () => body('#d8762a', '<path d="M42 77q8 7 16 0" fill="#b05c1c"/>') + face('#a87452', `${shortHair('#1a1410')}<path d="M44 68q6 4 12 0" stroke="#6a3a2a" stroke-width="2.2" fill="none" stroke-linecap="round"/>`),
+  meenu: () => body('#f2f0ea', '<path d="M42 77l8 14 8-14z" fill="#8a2a3a"/>') + face('#9a6444', `
+    <path d="M27 48q-1-28 23-28t23 28q-6-14-23-15q-17 1-23 15z" fill="#1a1210"/><path d="M26 48q-8 14-4 34q6-6 7-28z M74 48q8 14 4 34q-6-6-7-28z" fill="#1a1210"/>
+    <circle cx="23" cy="80" r="3" fill="#f2f0ea"/><circle cx="77" cy="80" r="3" fill="#f2f0ea"/>${mouth('#7a3a30')}`),
+  tara: () => body('#3a9a8a', '<path d="M36 78q14 10 28 0" stroke="#f2c230" stroke-width="3" fill="none"/>') + face('#9a6444', `
+    <path d="M25 56q-2-36 25-36t25 36q-3-10-5-14q-20-5-40 0q-3 6-5 14z" fill="#1a1210"/><path d="M44 67q6 5 12 0" stroke="#7a3a30" stroke-width="2.4" fill="none" stroke-linecap="round"/>`),
+  chotu: () => body('#2e7ac8', '<path d="M30 80l8 20M70 80l-8 20" stroke="#f2c230" stroke-width="4"/>') + face('#b98260', `
+    <path d="M25 48q-2-28 25-28t25 28q-3-7-9-9q-4 5-9 0q-6 6-14 1q-8 5-18 8z" fill="#1a1410"/><path d="M43 67q7 6 14 0" stroke="#6a3a2a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <path d="M62 60l7 2" stroke="#e8c89a" stroke-width="4" stroke-linecap="round"/>`),
+  aarav: () => body('#6a7078', '<path d="M42 77l8 10 8-10z" fill="#f2f0ea"/><path d="M47 84h6l-3 14z" fill="#2a3a6a"/>') + face('#c99272', `
+    <path d="M27 47q0-27 23-27t23 27q-8-15-26-12q-11 2-20 12z" fill="#1a1410"/>${mouth('#7a3a30')}`),
+  mother: () => body('#2e5a48', '<path d="M36 78q14 12 28 0" stroke="#d8a530" stroke-width="3" fill="none"/>') + face('#c08866', `
+    <path d="M25 54q-2-34 25-34t25 34q-3-19-25-21q-22 2-25 21z" fill="#1a1210"/><path d="M72 50q10 18 2 40q-6-10-6-30z" fill="#1a1210"/>
+    <circle cx="50" cy="41" r="2.2" fill="#c8281f"/><path d="M36 59q4 3 8 0M56 59q4 3 8 0" stroke="#9a6a4a" stroke-width="1.6" fill="none"/>${mouth('#7a3a3a')}`),
   stranger: () => body('#8a4a3a', '<path d="M40 78l10 8 10-8" fill="#6a3a2a"/>') + face(SKIN, `
     <path d="M26 44q0-24 24-24t24 24q-2-10-24-12q-22 2-24 12z" fill="${HAIR}"/>
     <rect x="26" y="30" width="48" height="10" rx="4" fill="#d9a520"/>${tash(HAIR)}`),
@@ -122,6 +152,8 @@ export function portraitKey(name: string): string {
     ['sunita', 'sunita'], ['sewadar', 'sewadar'], ['father', 'father'], ['radio', 'radio'],
     ['kale', 'kale'], ['kamble', 'kamble'], ['sakharam', 'sakharam'], ['kulkarni', 'kulkarni'], ['ramdas', 'ramdas'],
     ['aaji', 'aaji'], ['shalini', 'shalini'], ['souza', 'keeper'],
+    ['desai', 'desai'], ['joshi', 'joshi'], ['imran', 'imran'], ['sana', 'sana'], ['nana', 'nana'], ['priya', 'priya'], ['mohit', 'mohit'],
+    ['meenu', 'meenu'], ['tara', 'tara'], ['chotu', 'chotu'], ['aarav', 'aarav'], ['their mother', 'mother'],
   ];
   for (const [k, v] of keys) if (n.includes(k)) return v;
   return 'stranger';

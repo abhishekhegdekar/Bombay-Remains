@@ -57,7 +57,8 @@ describe('Campaign', () => {
   it('survivors make the gates easier', () => {
     const a = gatesLevel(0);
     const b = gatesLevel(3);
-    expect(b.waves!.cap).toBeLessThan(a.waves!.cap);
+    const cap = (l: typeof a): number => Math.max(...l.tasks!.map((s) => s.draws?.cap ?? 0));
+    expect(cap(b)).toBeLessThan(cap(a));
     expect((b.zombies.walker ?? 0)).toBeLessThan(a.zombies.walker ?? 0);
   });
 

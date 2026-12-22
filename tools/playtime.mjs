@@ -5,7 +5,7 @@
 // Usage: node tools/playtime.mjs [--seeds 3] [--detail]
 //   "steady"  someone who reads or hears every line, looks in the crates and helps at every camp job
 //   "brisk"   someone who taps through the lines and takes the shortest way through everything
-// Retries after a failed drive or stop, the garage, menus and Free Run are not counted.
+// The bot on foot is tools/footBot.ts. Retries after a failed drive and Free Run are not counted.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createServer } from 'vite';
@@ -21,7 +21,8 @@ const { driveBeats } = await load('/src/data/beats.ts');
 const { legRoad } = await load('/src/data/story.ts');
 const { storyRules, storyVehicle } = await load('/src/data/upgrades.ts');
 const { World } = await load('/src/systems/world.ts');
-const { FootWorld, ZOMBIES } = await load('/src/systems/foot.ts');
+const { FootWorld } = await load('/src/systems/foot.ts');
+const { BRISK, STEADY, playFoot } = await load('/tools/footBot.ts');
 const { flagsAllow, forkMetres, visibleLines } = await load('/src/systems/staging.ts');
 const { laneCenter, obstacleHalfH, obstacleHalfW } = await load('/src/systems/collision.ts');
 const { OBSTACLES } = await load('/src/data/obstacles.ts');
@@ -103,145 +104,16 @@ function drive(n, flags, road, seed, style) {
 }
 
 // ---- On foot ----
-const CELL = 0.2;
-/** A path on a grid round the shelves, as the next point to walk to. */
-function nextStep(w, tx, ty) {
-  const W = Math.ceil(w.level.width / CELL);
-  const D = Math.ceil(w.level.depth / CELL);
-  const at = (x, y) => Math.max(0, Math.min(D - 1, Math.floor(y / CELL))) * W + Math.max(0, Math.min(W - 1, Math.floor(x / CELL)));
-  // (A crate is solid until it has been opened and stepped past, so the grid is made again as they go.)
-  if (w.gridOf !== w.things.length) {
-    w.gridOf = w.things.length;
-    w.grid = Uint8Array.from({ length: W * D }, (_, i) => (w.blocked(((i % W) + 0.5) * CELL, (Math.floor(i / W) + 0.5) * CELL, 0.36) ? 0 : 1));
-    w.fieldKey = '';
-  }
-  const free = w.grid;
-  const goal = at(tx, ty);
-  const start = at(w.x, w.y);
-  if (goal === start) return [tx, ty];
-  // Breadth first from the goal, so the first step from Raj's own cell is the way there.
-  const key = `${goal}`;
-  if (w.fieldKey !== key) {
-    w.fieldKey = key;
-    const f = (w.field = new Int32Array(W * D).fill(-1));
-    const q = [goal];
-    f[goal] = 0;
-    for (let h = 0; h < q.length; h++) {
-      const c = q[h];
-      const cx = c % W;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = cx + dx;
-        const ny = Math.floor(c / W) + dy;
-        if (nx < 0 || ny < 0 || nx >= W || ny >= D) continue;
-        const n = ny * W + nx;
-        if (f[n] >= 0 || (!free[n] && Math.hypot((nx + 0.5) * CELL - tx, (ny + 0.5) * CELL - ty) > 0.9)) continue;
-        f[n] = f[c] + 1;
-        q.push(n);
-      }
-    }
-  }
-  const f = w.field;
-  let best = null;
-  let bd = Infinity;
-  const cx = start % W;
-  const cy = Math.floor(start / W);
-  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-    if (Math.hypot(dx, dy) < 1.5) continue;
-    const nx = cx + dx;
-    const ny = cy + dy;
-    if (nx < 0 || ny < 0 || nx >= W || ny >= D) continue;
-    const d = f[ny * W + nx];
-    // Straight there without cutting a corner.
-    if (d >= 0 && d + Math.hypot(dx, dy) * 0.4 < bd && (!free[start] || [0.33, 0.67].every((k) => free[Math.round(cy + dy * k) * W + Math.round(cx + dx * k)]))) {
-      bd = d + Math.hypot(dx, dy) * 0.4;
-      best = [(nx + 0.5) * CELL, (ny + 0.5) * CELL];
-    }
-  }
-  return best ?? [tx, ty];
-}
-
-/** Another crowd when the bot wedges itself in a corner, where a player would just walk round. */
 function foot(level, chapter, seed, style, pistol) {
-  let r = walk(level, chapter, seed, style, pistol);
-  for (let i = 1; !r.done && i < 5; i++) r = walk(level, chapter, seed + i * 997, style, pistol);
-  return r;
-}
-
-function walk(level, chapter, seed, style, pistol) {
   const w = new FootWorld(seed, level);
   w.weapon = chapter >= 4 ? 'machete' : 'bat';
   w.assist = true;
   w.hasPistol = pistol;
   w.reset(seed, level);
-  let t = 0;
-  let stuck = 0;
-  let hurt = 0;
-  // A player who does not know the place walks slower than a bot that does, and stops to look.
-  const pace = style === 'brisk' ? 1 : 0.8;
-  while (t < 420 && !w.escaped) {
-    let near = null;
-    let nd = Infinity;
-    for (const z of w.zombies) {
-      if (!z.active || z.down > 0 || z.hp < 0) continue;
-      const d = Math.hypot(z.x - w.x, z.y - w.y) - ZOMBIES[z.type].radius;
-      if (d < nd) {
-        nd = d;
-        near = z;
-      }
-    }
-    let mx = 0;
-    let my = 0;
-    let attack = false;
-    let dodge = false;
-    if (near && nd < 1.5 && w.stamina > 0.15) attack = true;
-    if (near && near.lunge > 0 && nd < 1.2 && w.stamina > 0.4 && near.type === 'brute') dodge = true;
-    // A steady player opens every crate on show before leaving; a brisk one only what is asked for.
-    let goal = null;
-    if (style !== 'brisk') {
-      let bd = Infinity;
-      for (const c of w.crates) {
-        if (!c.active) continue;
-        const d = Math.hypot(c.x - w.x, c.y - w.y);
-        if (d < bd) {
-          bd = d;
-          goal = c;
-        }
-      }
-      if (w.level.waves && w.exitOpen) goal = null;
-    }
-    goal ??= w.target();
-    if (attack && nd < 1.1) {
-      // Hold ground while it is in reach.
-      mx = my = 0;
-    } else if (goal) {
-      const [px, py] = nextStep(w, goal.x, goal.y);
-      const d = Math.hypot(goal.x - w.x, goal.y - w.y);
-      const reach = w.exitOpen && goal === w.target() ? 0 : 0.7;
-      if (d > reach) {
-        const a = Math.atan2(py - w.y, px - w.x);
-        mx = Math.cos(a) * pace;
-        my = Math.sin(a) * pace;
-      }
-    }
-    if (stuck > 1.2) {
-      const a = seed * 7 + t * 3;
-      mx = Math.cos(a);
-      my = Math.sin(a);
-      if (stuck > 1.7) stuck = 0;
-    }
-    const x0 = w.x;
-    const y0 = w.y;
-    w.update(STEP, mx, my, attack, dodge);
-    if (Math.hypot(w.x - x0, w.y - y0) < 0.004 && Math.hypot(mx, my) > 0.3) stuck += STEP;
-    else if (Math.hypot(mx, my) <= 0.3 || stuck < 1.2) stuck = Math.max(0, stuck - STEP * 2);
-    else stuck += STEP;
-    if (w.events.hurt) hurt++;
-    w.clearEvents();
-    t += STEP;
-  }
-  if (!w.escaped && args.includes('--debug')) console.log('stuck', level.layout, { x: w.x, y: w.y, found: w.found, open: w.exitOpen, target: w.target(), crates: w.crates.filter((c) => c.active).map((c) => [c.kind, c.x.toFixed(1), c.y.toFixed(1), c.search]), near: w.zombies.filter((z) => z.active && z.down === 0).map((z) => [z.type, z.x.toFixed(1), z.y.toFixed(1)]).slice(0, 6) });
+  const r = playFoot(w, style === 'brisk' ? BRISK : STEADY, seed);
+  if (!r.done) console.log(`stuck in ${level.layout} (${style}, seed ${seed}): ${r.at}`);
   // The goal card at the start, a look round, Raj walking out, and the results.
-  return { sec: t + (style === 'brisk' ? 7 : 16), hurt, done: w.escaped };
+  return { sec: r.sec + (style === 'brisk' ? 7 : 16), hurt: r.hurt, done: r.done };
 }
 
 // ---- The whole story ----

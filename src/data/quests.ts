@@ -1,4 +1,5 @@
 import type { FootLevel } from '../systems/foot';
+import { CHOTU_JOB, FENCE_JOB, LIGHTS_JOB, MEDICINE_JOB, NOTE_JOB, ROAD_JOB, SIGNAL_JOB, SUPPER_JOB, WATER_JOB } from './footMissions';
 import type { Line, SceneBg } from './campaign';
 
 /**
@@ -48,15 +49,14 @@ export function questsFor(campName: string): Quest[] {
       blurb: 'The generator runs, but the fence lights are dark. It needs fuel from the motor pool.',
       intro: [
         { who: 'survivor', name: 'Havaldar More', text: 'Your wife got the generator going. Now it is thirsty, and the fence lights are still dark.' },
-        { who: 'survivor', name: 'Havaldar More', text: 'Three fuel cans in the motor pool, at the back. Two of them got in through the river side before we shut it.' },
-        { who: 'raj', text: 'Three cans. Keep the generator warm.' },
+        { who: 'survivor', name: 'Havaldar More', text: 'Two full cans are in the motor pool, at the back. And three breakers along the fence. Some of the dead got in by the river side before we shut it.' },
+        { who: 'raj', text: 'Cans, then breakers. Keep the generator warm.' },
       ],
       level: {
-        layout: 'camp', width: W, depth: D, goal: 3, supplies: ['fuel', 'fuel', 'fuel'], zombies: { walker: 3 }, crates: 6, people: 3,
-        supplyNames: { fuel: 'Fuel can!' },
+        layout: 'camp', width: W, depth: D, goal: 0, supplies: [], zombies: {}, crates: 5, people: 3, ...LIGHTS_JOB,
       },
-      goal: 'Bring three fuel cans from the back of the camp to the generator by the gate.',
-      label: 'Fuel cans', doneFlash: 'Three cans! Back to the generator', doneTitle: 'The fence lights blaze on!',
+      goal: 'Fuel the generator and get the fence lights burning.',
+      label: 'Fuel cans', doneFlash: 'The fence is lit! Back to the generator', doneTitle: 'The fence lights blaze on!',
       outro: [
         { who: 'narrator', text: 'The searchlights snap on one by one along the fence. For the first time, the camp sees what is waiting outside.' },
         { who: 'survivor', name: 'Havaldar More', text: 'Thousands. Out to the tree line. God help us.' },
@@ -73,10 +73,9 @@ export function questsFor(campName: string): Quest[] {
         { who: 'tanvi', text: 'Raj. Come back to us.', mood: 'sad' },
       ],
       level: {
-        layout: 'gates', width: W, depth: 32, goal: 0, supplies: [], zombies: { walker: 5, runner: 2 }, crates: 4, killGoal: 14,
-        waves: { every: 2.2, cap: 8, pool: 18 },
+        layout: 'gates', width: W, depth: 32, goal: 0, supplies: [], zombies: { walker: 4, runner: 1 }, crates: 4, ...FENCE_JOB,
       },
-      goal: 'Hold the north fence: put down fourteen of them, then fall back to the gate.',
+      goal: 'Hold the north fence until it can stand by itself.',
       label: 'Held back', doneFlash: 'The fence holds! Fall back to the gate', doneTitle: 'The north fence holds',
       outro: [
         { who: 'narrator', text: 'By two in the morning the fence is straight again, and the soldiers are passing Raj their water.' },
@@ -93,10 +92,10 @@ export function questsFor(campName: string): Quest[] {
         { who: 'raj', text: 'Write me a list. I will bring all of it.' },
       ],
       level: {
-        layout: 'mall', width: 24, depth: 34, goal: 3, supplies: ['inhaler', 'inhaler', 'inhaler', 'inhaler'], zombies: { walker: 9, runner: 3, brute: 1 }, crates: 9,
-        supplyNames: { inhaler: 'Box of medicine!' },
+        layout: 'mall', width: 24, depth: 34, goal: 3, supplies: ['inhaler', 'inhaler', 'inhaler', 'inhaler'], zombies: { walker: 2 }, crates: 9,
+        supplyNames: { inhaler: 'Box of medicine!' }, ...MEDICINE_JOB,
       },
-      goal: 'Find three boxes of medicine in the chemist and supermarket, then get back to the door.',
+      goal: 'Bring back everything on Dr. Farah’s list. Quietly.',
       label: 'Medicine', doneFlash: 'Enough medicine! Back to the door', doneTitle: 'Back with the medicine',
       outro: [
         { who: 'survivor', name: 'Dr. Farah', text: 'Inhalers, antibiotics, insulin. This is months, Raj. Months.' },
@@ -114,13 +113,13 @@ export function questsFor(campName: string): Quest[] {
         { who: 'raj', text: 'Give Sheru something of his. We will look in every tent.' },
       ],
       level: {
-        layout: 'camp', width: W, depth: D, goal: 3, supplies: ['phone', 'torch', 'keys'], zombies: {}, crates: 5, people: 8,
-        supplyNames: { phone: 'His slipper! Sheru has the scent', torch: 'His cricket ball!', keys: 'Small footprints, to the store shed!' },
+        layout: 'camp', width: W, depth: D, goal: 1, supplies: ['phone'], zombies: {}, crates: 5, people: 8,
+        supplyNames: { phone: 'His slipper! Sheru has the scent' }, ...CHOTU_JOB,
       },
-      goal: 'Follow Sheru and find three signs of Chotu around the tents, then bring the news back to the gate.',
+      goal: 'Follow Sheru and find Chotu.',
       label: 'Clues', doneFlash: 'Sheru is barking at the store shed! Back to Sunita', doneTitle: 'Chotu is found',
       outro: [
-        { who: 'narrator', text: 'Chotu is asleep in the store shed, curled up behind the rice sacks with Sheru licking his face.' },
+        { who: 'narrator', text: 'Sunita sees them coming up the lane: Chotu on Raj’s shoulders, and Sheru in front like a band leader.' },
         { who: 'survivor', name: 'Sunita', text: 'Chotu! You naughty, naughty boy. Thank you. Thank you, both of you.' },
         { who: 'lara', text: 'He gave me his cricket ball, Papa. He says Sheru is the best dog in the whole camp.', mood: 'warm' },
       ],
@@ -134,13 +133,13 @@ export function questsFor(campName: string): Quest[] {
         { who: 'raj', text: 'Clear the intake, bring the parts. Keep the pot warm, Bhau.' },
       ],
       level: {
-        layout: 'camp', width: W, depth: D, goal: 2, supplies: ['tools', 'part'], zombies: { walker: 5, runner: 2 }, crates: 6, people: 1, exitBack: true,
-        supplyNames: { tools: 'Pump valve!', part: 'Drive belt!' },
+        layout: 'camp', width: W, depth: D, goal: 2, supplies: ['tools', 'part'], zombies: { walker: 3 }, crates: 6, people: 1, exitBack: true,
+        supplyNames: { tools: 'Pump valve!', part: 'Drive belt!' }, ...WATER_JOB,
       },
-      goal: 'Find the pump valve and the drive belt, then clear the way to the intake at the back fence.',
+      goal: 'Get the river pump running again.',
       label: 'Pump parts', doneFlash: 'Both parts! Get them to the intake at the back', doneTitle: 'The pump is running',
       outro: [
-        { who: 'narrator', text: 'Tanvi fits the valve, the belt bites, and clean water gushes into the tanks. Half the camp comes running with buckets.' },
+        { who: 'narrator', text: 'The pipe coughs, coughs again, and then clean water gushes into the tanks. Half the camp comes running with buckets.' },
         { who: 'survivor', name: 'Bhau', text: 'Tonight everybody eats properly. Raj, you and your family sit at the front.' },
       ],
     },
@@ -153,13 +152,13 @@ export function questsFor(campName: string): Quest[] {
         { who: 'raj', text: 'Then let us hear the whole word.' },
       ],
       level: {
-        layout: 'camp', width: W, depth: D, goal: 3, supplies: ['part', 'part', 'tools'], zombies: { walker: 1 }, crates: 6, people: 6,
-        supplyNames: { part: 'Antenna section!', tools: 'Roll of cable!' },
+        layout: 'camp', width: W, depth: D, goal: 3, supplies: ['part', 'part', 'tools'], zombies: {}, crates: 6, people: 6,
+        supplyNames: { part: 'Antenna section!', tools: 'Roll of cable!' }, ...SIGNAL_JOB,
       },
-      goal: 'Find two antenna sections and the roll of cable, then bring them to Joseph by the gate.',
+      goal: 'Put the antenna back together, and listen.',
       label: 'Antenna', doneFlash: 'All of it! Back to Joseph', doneTitle: 'The radio crackles',
       outro: [
-        { who: 'narrator', text: 'At two in the morning the radio hisses, and a voice comes through clearly for the first time.' },
+        { who: 'narrator', text: 'The hiss clears. For the first time, the voice comes through whole.' },
         { who: 'alert', text: '…any camp still holding… we are alive… north, past the mountains… we have a way through… please answer…' },
         { who: 'survivor', name: 'Joseph', text: 'Another camp. Far away, but alive. Somebody has to go and answer that.', mood: 'tense' },
         { who: 'raj', text: 'Not tonight. But somebody will.' },
@@ -174,10 +173,10 @@ export function questsFor(campName: string): Quest[] {
         { who: 'tanvi', text: 'Yes. And do not come back with the wet wood.', mood: 'warm' },
       ],
       level: {
-        layout: 'camp', width: W, depth: D, goal: 3, supplies: ['keys', 'tools', 'torch'], zombies: {}, crates: 5, people: 10,
-        supplyNames: { keys: 'Sack of rice!', tools: 'Dal and spices!', torch: 'Dry firewood!' },
+        layout: 'camp', width: W, depth: D, goal: 2, supplies: ['keys', 'tools'], zombies: {}, crates: 5, people: 10,
+        supplyNames: { keys: 'Dal!', tools: 'Spices!' }, ...SUPPER_JOB,
       },
-      goal: 'Gather a sack of rice, the dal and dry firewood around the camp, then bring them to the gate.',
+      goal: 'Cook supper for two hundred people.',
       label: 'Supper', doneFlash: 'Everything! Back to Tanvi', doneTitle: 'Supper is on',
       outro: [
         { who: 'narrator', text: 'Under the string lights, two hundred people eat dal-chawal off steel plates. Somebody starts singing an old film song.' },
@@ -196,13 +195,12 @@ export function questsFor(campName: string): Quest[] {
         { who: 'raj', text: 'Cut it. I will clear it.' },
       ],
       level: {
-        layout: 'gates', width: W, depth: 32, goal: 0, supplies: [], zombies: { walker: 6, runner: 2 }, crates: 4, killGoal: 10,
-        waves: { every: 3, cap: 6, pool: 10 },
+        layout: 'gates', width: W, depth: 32, goal: 0, supplies: [], zombies: { walker: 5, runner: 1 }, crates: 4, ...NOTE_JOB,
       },
-      goal: 'Clear the fence gap: put down ten of them so the family can run in, then get back to the gate.',
+      goal: 'Get the family in the car through the wire.',
       label: 'Cleared', doneFlash: 'The gap is clear! Back to the gate', doneTitle: 'The family is inside',
       outro: [
-        { who: 'narrator', text: 'A mother, a father and two boys squeeze through the cut wire. The younger boy is holding Lara’s note.' },
+        { who: 'narrator', text: 'The wire is shut again. A mother, a father and two boys sit on an ammunition box and can’t stop shaking. The younger boy is still holding Lara’s note.' },
         { who: 'lara', text: 'You read it! "Head for the camp. Good luck. Lara and Sheru." That is me. And that is Sheru.', mood: 'warm' },
         { who: 'tanvi', text: 'One note, Raj. One piece of paper, and four people are alive.', mood: 'warm' },
       ],
@@ -217,10 +215,10 @@ export function questsFor(campName: string): Quest[] {
         { who: 'tanvi', text: 'Then the car is ready when we need it. Either way. Go.' },
       ],
       level: {
-        layout: 'camp', width: W, depth: D, goal: 3, supplies: ['part', 'tools', 'jack'], zombies: { walker: 2 }, crates: 6, people: 6,
-        supplyNames: { part: 'Spare alternator!', tools: 'Welding kit!', jack: 'Steel plate!' },
+        layout: 'camp', width: W, depth: D, goal: 2, supplies: ['part', 'tools'], zombies: {}, crates: 6, people: 6,
+        supplyNames: { part: 'Spare alternator!', tools: 'Welding kit!' }, ...ROAD_JOB,
       },
-      goal: 'Find a spare alternator, a welding kit and steel plate around the camp, then bring them to the gate.',
+      goal: 'Help Tanvi rebuild the SUV.',
       label: 'Parts', doneFlash: 'Everything Tanvi asked for! Back to the gate', doneTitle: 'The SUV is rebuilt',
       outro: [
         { who: 'narrator', text: 'Two days of welding later, the SUV has plated doors, a roof rack and a new grille. Tanvi has signed her name on the dashboard.' },
