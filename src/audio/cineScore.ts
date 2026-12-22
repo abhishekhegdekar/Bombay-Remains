@@ -76,11 +76,11 @@ export function cineBed(kind: CineName, t: number): AmbienceMix {
       return [{ sea: 0.5, wind: 0.3 }, { wind: 0.2 }, { wind: 0.25 }, { wind: 0.2 }, { sea: 0.45, wind: 0.3 }, { wind: 0.35 }][Math.max(0, shot)]!;
     }
     case 'opening':
-      return { rain: 0.5, wind: 0.2 };
+      return { rain: 0.4, wind: 0.2, city: 0.6 };
     case 'announce':
-      return { rain: 0.35, wind: 0.15 };
+      return { rain: 0.35, wind: 0.15, city: 0.45 };
     case 'escape':
-      return { rain: 0.3 };
+      return { rain: 0.3, city: 0.4 };
     case 'arrival':
     case 'gates':
       return { wind: 0.4, camp: 0.5 };

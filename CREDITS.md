@@ -12,3 +12,11 @@ Bombay Remains builds almost everything in code. Where it uses outside data, it 
 | MakeHuman base mesh hand (base mesh, skeleton and weights) | The driver's hands closed round the steering wheel, baked by `tools/bake-grip.mjs` into `src/render3d/gripData.ts` | [makehumancommunity/makehuman](https://github.com/makehumancommunity/makehuman), `makehuman/data/` | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (section C of its LICENSE.md) |
 | Animated Shiba Inu by Quaternius | Sheru's body and movements, baked by `tools/bake-dog.mjs` into `src/render3d/dogData.ts` | npm package [@netforge/asset-library-files](https://www.npmjs.com/package/@netforge/asset-library-files) 0.2.0, from [Quaternius](https://quaternius.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Machete, Wooden Axe 02, Service Pistol (models) and Baseball Bat (photo only) | The weapons, baked by `tools/bake-weapons.mjs` into `src/render3d/weaponData.ts`; the cricket bat's shape is the game's own | [Poly Haven](https://polyhaven.com/models) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+## Sound
+
+The spoken lines, the zombies' and Sheru's sounds and the background beds in `src/assets/audio` were generated with [ElevenLabs](https://elevenlabs.io) (elevenlabs.io) by `tools/audio-gen.mjs`, from the words and directions in `tools/audio-script.mjs`.
+
+**Made on the ElevenLabs free plan (Dec 22, 2026): non-commercial use only, with credit to elevenlabs.io.** Upgrading later doesn't change the licence of these files. Before any commercial release, make them again on a paid plan: delete `tools/.cache/audio` and `src/assets/audio`, then run the tool.
+
+Music, engines and the other effects are made in code.
