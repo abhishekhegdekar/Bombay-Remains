@@ -2363,6 +2363,20 @@ const SUV = 4.6;
 
 /** Someone settled in a seat of the SUV, baked where they sit into one mesh. They sit under the roof, so they cast no shadow. */
 function inSeat(look: Look, mat: THREE.Material, p: SeatPose, turn: number): THREE.Group {
+  const key = `${JSON.stringify(look)}|${JSON.stringify(p)}|${turn}`;
+  return still(seated.get(key) ?? keepSeated(key, () => sat(look, mat, p, turn)), mat);
+}
+
+/** Everyone who rides in the SUV, as they sit there: the same seven in every scene with the SUV, so baked once. */
+const seated = new Map<string, THREE.BufferGeometry>();
+
+function keepSeated(key: string, bake: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = bake();
+  seated.set(key, g);
+  return g;
+}
+
+function sat(look: Look, mat: THREE.Material, p: SeatPose, turn: number): THREE.BufferGeometry {
   // A full body, so the thigh lies on the seat and the knee bends over its edge. Bags would poke through the seat back.
   const f = new Figure({ ...look, rightArm: true, fist: undefined, extras: [...(look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch'), 'seated'] }, mat);
   const [thumb, index, rest] = p.lap ? [0.25, 0.3, 0.35] as const : [0.7, 0.92, 0.95] as const;
@@ -2372,13 +2386,13 @@ function inSeat(look: Look, mat: THREE.Material, p: SeatPose, turn: number): THR
   sitting(f, p, 0, turn);
   const b = new GeoBuilder();
   bakeFigure(f, b, 0, 0, 0);
-  return still(b, mat);
+  return b.build();
 }
 
-/** One mesh of everything in the builder (one draw call), in a group of its own. */
-function still(b: GeoBuilder, mat: THREE.Material): THREE.Group {
+/** One mesh (one draw call) in a group of its own, over arrays that are kept for the next time. */
+function still(kept: THREE.BufferGeometry, mat: THREE.Material): THREE.Group {
   const out = new THREE.Group();
-  const mesh = new THREE.Mesh(b.build(), mat);
+  const mesh = new THREE.Mesh(shareGeometry(kept), mat);
   mesh.castShadow = false;
   out.add(mesh);
   return out;
@@ -2401,6 +2415,11 @@ function posedGeometry(m: THREE.SkinnedMesh): THREE.BufferGeometry {
 
 /** Sheru up on the bench between the back seats, sitting, nose to the road. */
 function dogInSeat(mat: THREE.Material, y: number, z: number): THREE.Group {
+  const key = `sheru|${y}|${z}`;
+  return still(seated.get(key) ?? keepSeated(key, () => dogSat(mat, y, z)), mat);
+}
+
+function dogSat(mat: THREE.Material, y: number, z: number): THREE.BufferGeometry {
   const sheru = new Dog(mat, undefined, false);
   sheru.pose(0, 0, 0, 0, 0, 1);
   sheru.root.scale.setScalar(0.85);
@@ -2417,7 +2436,7 @@ function dogInSeat(mat: THREE.Material, y: number, z: number): THREE.Group {
       m.geometry.dispose();
     }
   });
-  return still(b, mat);
+  return b.build();
 }
 
 /** What the family took with them, stacked behind the back seats: rucksacks, bedding, water, a carton, a tin trunk. */
@@ -2461,7 +2480,7 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
   const bench = passengerSeat('suv', SUV, 1, 0);
   const things = new GeoBuilder();
   luggage(things, bench.hipY - 0.085, passengerSeat('suv', SUV, 2, 0).hipZ - 0.1);
-  const load = add(still(things, mat));
+  const load = add(still(things.build(), mat));
   const sheru = add(dogInSeat(mat, bench.hipY - 0.085, bench.hipZ - 0.02));
   return { tanvi, survivors, all: [raj, tanvi, lara, sheru, ...survivors], load };
 }
