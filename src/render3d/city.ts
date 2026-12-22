@@ -511,6 +511,9 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         st.rotateX(-Math.PI / 2);
         quads.sway = 2 + (pools[i + 3]! - 1);
         quads.add(st, '#ffd9a0', pools[i]! * 0.82, 0.05, pools[i + 1]! + 6.2);
+        // The light falling through dusty air: a soft cone from the head to the pool.
+        quads.sway = pools[i + 3]! - 1;
+        quads.add(lampCone(), '#ffd9a0', pools[i]!, 0, pools[i + 1]!);
         quads.sway = 0;
       }
     }
@@ -1022,6 +1025,24 @@ export function roadShine(w: number, h: number, puddles: Puddle[]): HTMLCanvasEl
     ctx.fill();
   }
   return c;
+}
+
+/**
+ * A lamp's cone of lit air: an upright card across the road, 0.5 m wide at the head and 5 m at the
+ * ground, mapped onto the lower half of the round light texture so it is brightest at the lamp and
+ * fades out at its sides and foot. Seen from straight above it is edge on, so the top view keeps
+ * its clear road.
+ */
+function lampCone(): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(1, 5.7, 4, 5);
+  const p = g.attributes.position!;
+  const uv = g.attributes.uv!;
+  for (let i = 0; i < p.count; i++) {
+    const down = 0.5 - p.getY(i) / 5.7;
+    p.setXY(i, p.getX(i) * (0.5 + 4.5 * down), p.getY(i) + 2.95);
+    uv.setY(i, 0.5 - 0.5 * down ** 1.5);
+  }
+  return g;
 }
 
 /** Soft round light for the night light pools. */

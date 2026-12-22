@@ -1,9 +1,24 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import { clearAir, skyAlpha } from './air';
+import { GodRays } from './godrays';
+
+/** The sun's light shafts, added to the finished scene before the passes that follow it. */
+class RayPass extends Pass {
+  draw: ((target: THREE.WebGLRenderTarget) => void) | null = null;
+  constructor() {
+    super();
+    this.needsSwap = false;
+  }
+  override render(_gl: THREE.WebGLRenderer, _write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget): void {
+    this.draw?.(read);
+  }
+}
 
 /**
  * The Ultra profile's finish, for desktops with power to spare: ambient occlusion in creases and
@@ -21,6 +36,7 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 class Post {
   private readonly composer: EffectComposer;
   private readonly scenePass: RenderPass;
+  private readonly rayPass = new RayPass();
   private readonly ao: GTAOPass;
   private readonly target: THREE.WebGLRenderTarget;
   private readonly sceneTarget: THREE.WebGLRenderTarget;
@@ -36,6 +52,7 @@ class Post {
     const cam = new THREE.PerspectiveCamera();
     this.scenePass = new RenderPass(dummy, cam);
     this.composer.addPass(this.scenePass);
+    this.composer.addPass(this.rayPass);
     // The scene always renders into the composer's read buffer (render() keeps it on the same one),
     // so ambient occlusion reads that buffer's depth.
     this.sceneTarget = this.composer.readBuffer;
@@ -53,7 +70,8 @@ class Post {
     this.composer.addPass(new SMAAPass());
   }
 
-  render(scene: THREE.Scene, camera: THREE.Camera): void {
+  render(scene: THREE.Scene, camera: THREE.Camera, sunRays: ((target: THREE.WebGLRenderTarget) => void) | null): void {
+    this.rayPass.draw = sunRays;
     const size = this.gl.getSize(new THREE.Vector2());
     const ratio = this.gl.getPixelRatio();
     if (size.x !== this.w || size.y !== this.h || ratio !== this.ratio) {
@@ -80,6 +98,17 @@ class Post {
 
 let post: Post | null = null;
 let ultra = false;
+let rays: GodRays | null = null;
+let raysOn = false;
+
+/** Light shafts from the sun and a soft bloom: on for High and Ultra, off for Medium and Low. */
+export function setRays(on: boolean): void {
+  raysOn = on;
+  if (!on) {
+    rays?.dispose();
+    rays = null;
+  }
+}
 
 /** Turns the Ultra finish on or off. Off frees its render targets. */
 export function setUltra(gl: THREE.WebGLRenderer, on: boolean): void {
@@ -97,8 +126,26 @@ export function ultraOn(): boolean {
 
 /** Draws a scene: through the Ultra chain when it is on, else straight to the screen. */
 export function present(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
-  if (ultra && post) post.render(scene, camera);
-  else gl.render(scene, camera);
+  let strength = 0;
+  if (raysOn) {
+    rays ??= new GodRays();
+    camera.updateMatrixWorld();
+    strength = rays.aim(camera);
+    if (strength <= 0.01) strength = 0;
+  }
+  skyAlpha.value = strength > 0 ? 0 : 1;
+  if (ultra && post) post.render(scene, camera, strength > 0 ? (t) => rays!.over(gl, t, strength) : null);
+  else {
+    gl.render(scene, camera);
+    if (rays) {
+      // Count these passes with the scene's own draws, so the bench sees the whole frame.
+      const reset = gl.info.autoReset;
+      gl.info.autoReset = false;
+      rays.overScreen(gl, strength);
+      gl.info.autoReset = reset;
+    }
+  }
+  clearAir();
 }
 
 /** Shadow map size for a scene's key light: 4096 on Ultra, 2048 on desktops, 1024 on phones. */

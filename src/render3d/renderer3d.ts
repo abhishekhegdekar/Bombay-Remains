@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { present, shadowRes, shadowSoft } from './post';
+import { present, shadowRes, shadowSoft, setRays } from './post';
 import { clearBend, setBend } from './bend';
 import { addLampFlicker, lampUniforms, LAMP_FAIL, wetness } from './lamps';
 import { wind, WIND_GLSL } from './wind';
@@ -49,6 +49,7 @@ import type { SetPiece } from '../data/beats';
 import { ChaseCam, lowViewFog, viewAheadFor, type DriveView } from './views';
 import { Cockpit } from './cockpit';
 import { SkyDome, skyFor } from './atmosphere';
+import { cloudShade, setClouds } from './air';
 import { SHADOW_ONLY } from './shadows';
 
 const BLOCK_VARIANTS = 6;
@@ -120,6 +121,12 @@ const HEADLAMPS: Partial<Record<VehicleId, { xs: number[]; y: number; z: number;
 
 /** Where the sun sits relative to the point it aims at. */
 const SUN_OFFSET = new THREE.Vector3(-14, 26, 12);
+/**
+ * The low views face the horizon, so there the sun moves round to the side by day, which keeps
+ * colours bright, and stands ahead at dawn and dusk, when it lights the haze and throws long rays.
+ */
+const SUN_AHEAD = new THREE.Vector3(-20, 25, -3);
+const SUN_AHEAD_LOW = new THREE.Vector3(-13, 7.5, -32);
 
 /** Ability glow colours: the ring under the ride, and the horn's wave. */
 /** Height of the garage's display plinth, metres. */
@@ -252,6 +259,8 @@ export class Renderer3D implements GameRenderer {
   private skySmoke!: SkySmoke;
   /** Where the sun sits relative to what it lights: lower at dawn and dusk. */
   private readonly sunOffset = SUN_OFFSET.clone();
+  /** The sun's place for the chase and cockpit views (see SUN_AHEAD). */
+  private readonly sunAhead = new THREE.Vector3().copy(SUN_AHEAD);
   private pNext = 0;
   private readonly popEls: HTMLDivElement[] = [];
   private readonly popX = new Float32Array(POPUPS);
@@ -606,8 +615,17 @@ export class Renderer3D implements GameRenderer {
     const k = L.sunLow ?? 0;
     this.sunOffset.set(SUN_OFFSET.x - 10 * k, SUN_OFFSET.y - 13 * k, SUN_OFFSET.z - 5 * k);
     // The sky the low views see: built round the fog colour, its sun where the shadows say it is.
-    this.skyDome.set(skyFor(L.night ? 'night' : k > 0.3 ? 'dusk' : 'day', sky));
-    this.skyDome.sunAt(this.tmp.copy(this.sunOffset).normalize());
+    const wet = this.map.weather === 'rain' || this.map.weather === 'drizzle';
+    const look = skyFor(k > 0.6 ? (L.night ? 'dusk' : 'dawn') : L.night ? 'night' : 'day', sky);
+    this.skyDome.set(look);
+    if (look.night) this.sunAhead.copy(this.sunOffset);
+    else this.sunAhead.lerpVectors(SUN_AHEAD, SUN_AHEAD_LOW, k);
+    // Painted lower in the sky than it casts from, so the low views see it over the road while
+    // shadows stay short enough to leave the road lit.
+    if (look.night) this.tmp.copy(look.sunDir);
+    else this.tmp.set(-0.5 + 0.24 * k, 0.3 - 0.15 * k, -0.86);
+    this.skyDome.sunAt(this.tmp.normalize(), new THREE.Color(look.night ? look.sun : L.sun), look.night ? 0 : (0.55 + 0.45 * k) * (wet ? 0.6 : 1));
+    this.skyDome.haze = wet ? 0.6 : 0.85;
     this.skyDome.setClouds(this.map.weather === 'rain' || this.map.weather === 'drizzle' ? 0.9 : L.night ? 0.35 : 0.6);
   }
 
@@ -992,7 +1010,7 @@ export class Renderer3D implements GameRenderer {
     if (this.garageLit) this.applyGarageLight();
     else this.applyMapLight();
     // Leaves: a warm sunlit glow by day, a cool luminous teal by night.
-    if (L.night) this.leafGlowBase.set('#58d8c0').multiplyScalar(0.42);
+    if (L.night) this.leafGlowBase.set('#58d8c0').multiplyScalar(0.17);
     else this.leafGlowBase.set(L.sun).lerp(new THREE.Color('#fff0b0'), 0.5).multiplyScalar(0.16);
     this.applyLeafGlow();
     // On a ghat the land beside the road drops to a valley 26 m down. The ground plane used to sit
@@ -1152,6 +1170,7 @@ export class Renderer3D implements GameRenderer {
 
   setQuality(q: GraphicsQuality): void {
     this.quality = q;
+    setRays(q === 'high');
     this.applyLeafGlow();
     this.applyMotes();
     // Surface textures on Medium and High: they load once, after the first frame, and fade in.
@@ -1500,6 +1519,7 @@ export class Renderer3D implements GameRenderer {
     }
     this.skySmoke.update(frameDt, -cam, this.roadW / 2, this.camera, this.gl.domElement.height);
     this.placeSun(px, cam);
+    if (!this.inGarage) setClouds(cloudShade(this.map.weather, !!this.map.light.night), this.time);
     if (this.warmNext) {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);
@@ -2062,7 +2082,7 @@ export class Renderer3D implements GameRenderer {
 
   /** The sun follows the player so its shadow map covers the screen, snapped so shadows don't shimmer. */
   private placeSun(px: number, cam: number): void {
-    followShadow(this.sun, this.sunAim.set(px, 0, -cam - (this.lowView() ? 22 : 14)), this.sunOffset);
+    followShadow(this.sun, this.sunAim.set(px, 0, -cam - (this.lowView() ? 22 : 14)), this.lowView() ? this.sunAhead : this.sunOffset);
   }
 
   private updateParticles(dt: number): void {
