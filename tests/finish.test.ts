@@ -30,7 +30,7 @@ describe('see-through glass and an open cabin', () => {
   });
 
   it('leaves rides without proper glass as they were', () => {
-    for (const id of ['scooter', 'bike', 'sportsbike', 'van', 'jeep']) expect(captureGlass(() => playerVehicleGeo(id)).glass, id).toBeNull();
+    for (const id of ['scooter', 'bike']) expect(captureGlass(() => playerVehicleGeo(id)).glass, id).toBeNull();
   });
 
   it('gives scenes a body mesh and a glass mesh that owns its material', () => {
@@ -126,25 +126,6 @@ describe('menu street life', () => {
     expect((m.material as THREE.ShaderMaterial).blending).toBe(THREE.AdditiveBlending);
     s.dispose();
     expect(s.count).toBe(0);
-  });
-});
-
-describe('garage roof beams', () => {
-  it('are built apart and cut away along the view of the ride', async () => {
-    const { buildShowroom, cutLineOfSight } = await import('../src/render3d/showroom');
-    const geo = buildShowroom();
-    expect(verts(geo.trusses)).toBeGreaterThan(0);
-    const mat = new THREE.MeshLambertMaterial();
-    const aim = cutLineOfSight(mat, 3);
-    const shader = {
-      uniforms: {} as Record<string, THREE.IUniform>,
-      vertexShader: THREE.ShaderLib.lambert.vertexShader,
-      fragmentShader: THREE.ShaderLib.lambert.fragmentShader,
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
-    mat.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
-    expect(shader.fragmentShader).toContain('discard');
-    aim.set(1, 2, 3);
-    expect((shader.uniforms.uCutTarget!.value as THREE.Vector3).toArray()).toEqual([1, 2, 3]);
   });
 });
 

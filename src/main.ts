@@ -3075,15 +3075,23 @@ function boot(): void {
     show(ui.menu);
   };
   ui.btnGarage.addEventListener('click', openGarage);
-  // Swipe across the open space above the card to flip through vehicles.
-  let swipeX = -1;
+  // Drag anywhere outside the card to turn the ride on its platform.
+  let turnX: number | null = null;
+  const endTurn = (): void => {
+    turnX = null;
+  };
   ui.garage.addEventListener('pointerdown', (e) => {
-    if (e.target === ui.garage) swipeX = e.clientX;
+    if (e.target !== ui.garage) return;
+    turnX = e.clientX;
+    ui.garage.setPointerCapture(e.pointerId);
   });
-  ui.garage.addEventListener('pointerup', (e) => {
-    if (swipeX >= 0 && Math.abs(e.clientX - swipeX) > 40) step(e.clientX < swipeX ? 1 : -1);
-    swipeX = -1;
+  ui.garage.addEventListener('pointermove', (e) => {
+    if (turnX === null) return;
+    renderer.turnRide?.((e.clientX - turnX) * 0.009);
+    turnX = e.clientX;
   });
+  ui.garage.addEventListener('pointerup', endTurn);
+  ui.garage.addEventListener('pointercancel', endTurn);
   el('btnGarageBack').addEventListener('click', closeGarage);
   el('btnVehPrev').addEventListener('click', () => step(-1));
   el('btnVehNext').addEventListener('click', () => step(1));
