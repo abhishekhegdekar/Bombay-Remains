@@ -515,7 +515,6 @@ function boot(): void {
     el('walletLevelBar').style.setProperty('--k', (lv.into / lv.need).toFixed(3));
     tickTo(ui.walletPoints, save.points);
     ui.mapsCoins.textContent = fmt(save.coins);
-    el('menuEyebrow').textContent = `${map.name} · ${map.conditions}`;
     ui.best.textContent = save.bestScore > 0 ? `Best score ${fmt(save.bestScore)} · Level ${lv.level}` : 'Watch the road. It bites.';
     // The story's card: where the story stands, and the way in.
     const started = save.campaign.started;
@@ -529,7 +528,10 @@ function boot(): void {
     // Continue sits in the card of the mode it carries on: the story, or the last Free Run.
     const before = cont?.startsWith('Free') ? el('btnStart') : ui.btnStory;
     if (btnCont.nextElementSibling !== before) before.before(btnCont);
-    ui.btnStory.classList.toggle('is-continue', cont === null && !started);
+    // Each card has one main way in; everything else in it sits smaller beside or below.
+    const inFree = before !== ui.btnStory;
+    ui.btnStory.classList.toggle('is-main', cont === null || inFree);
+    el('btnStart').classList.toggle('is-main', cont === null || !inFree);
   };
   renderSettings();
   renderWallet();
@@ -1103,7 +1105,7 @@ function boot(): void {
   };
 
   // Scene player: one line at a time, typed out; a tap finishes the line, the next tap goes on.
-  // With High graphics and the SUV on the road, the scene is staged in 3D behind the dialogue.
+  // The scene is staged in 3D behind the dialogue; the flat pictures are only for the 2D fallback.
   const sc = {
     root: el('scene'), bg: el('sceneBg'), chapter: el('sceneChapter'), chNum: el('sceneChNum'), chTitle: el('sceneChTitle'), place: el('scenePlace'),
     panel: el('scenePanel'), portrait: el('scenePortrait'), who: el('sceneWho'), line: el('sceneLine'), choices: el('sceneChoices'), tap: el('sceneTap'),
@@ -1201,7 +1203,9 @@ function boot(): void {
   const playScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
     const flags = save.campaign.flags;
     const c = camp();
-    staged = !!stage && save.settings.graphics !== 'low' && c !== null && scene.bg !== 'building';
+    staged = !!stage;
+    // The story's first scenes are indoors, in Raj's own building; later a garage is a workshop.
+    const indoor = scene.bg === 'building' ? 'landing' : scene.bg === 'garage' ? (c ? 'workshop' : 'basement') : scene.bg === 'night' && !c ? 'home' : undefined;
     sc.root.classList.toggle('is-staged', staged);
     sc.bg.className = `scene-bg live-${scene.bg}`;
     sceneBgNow = scene.bg;
@@ -1213,7 +1217,7 @@ function boot(): void {
       const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
       stage.resize(app.clientWidth, app.clientHeight);
       dip();
-      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), enters: scene.lines.some((l) => l.enter && l.who === 'survivor') });
+      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), indoor, enters: scene.lines.some((l) => l.enter && l.who === 'survivor') });
     } else {
       sc.bg.innerHTML = sceneArt(scene.bg);
     }
@@ -3075,15 +3079,23 @@ function boot(): void {
     show(ui.menu);
   };
   ui.btnGarage.addEventListener('click', openGarage);
-  // Swipe across the open space above the card to flip through vehicles.
-  let swipeX = -1;
+  // Drag anywhere outside the card to turn the ride on its platform.
+  let turnX: number | null = null;
+  const endTurn = (): void => {
+    turnX = null;
+  };
   ui.garage.addEventListener('pointerdown', (e) => {
-    if (e.target === ui.garage) swipeX = e.clientX;
+    if (e.target !== ui.garage) return;
+    turnX = e.clientX;
+    ui.garage.setPointerCapture(e.pointerId);
   });
-  ui.garage.addEventListener('pointerup', (e) => {
-    if (swipeX >= 0 && Math.abs(e.clientX - swipeX) > 40) step(e.clientX < swipeX ? 1 : -1);
-    swipeX = -1;
+  ui.garage.addEventListener('pointermove', (e) => {
+    if (turnX === null) return;
+    renderer.turnRide?.((e.clientX - turnX) * 0.009);
+    turnX = e.clientX;
   });
+  ui.garage.addEventListener('pointerup', endTurn);
+  ui.garage.addEventListener('pointercancel', endTurn);
   el('btnGarageBack').addEventListener('click', closeGarage);
   el('btnVehPrev').addEventListener('click', () => step(-1));
   el('btnVehNext').addEventListener('click', () => step(1));
@@ -3602,6 +3614,59 @@ function boot(): void {
       }
     }
   };
+  let dashIn = 0;
+  /** What the cockpit's dials and phone say: the next stop on the route and how the ride is doing. */
+  const updateDash = (dt: number): void => {
+    const view = renderer.inCockpit ? 'cockpit' : '';
+    if (document.body.dataset.view !== view) document.body.dataset.view = view;
+    const dash = renderer.dash;
+    if (!dash || !renderer.inCockpit) return;
+    dash.speed = Math.max(0, world.speed * 3.6);
+    dashIn -= dt;
+    if (dashIn > 0) return;
+    dashIn = 0.2;
+    dash.topSpeed = 100;
+    dash.body = world.dents;
+    dash.bodyMax = world.vehicle.dents;
+    const n = inCampaign ? node() : undefined;
+    if (n?.kind === 'drive') {
+      const full = driveMetres(n);
+      const at = Math.min(full, world.dist + driveOffset);
+      const [from, to] = n.place.includes(' to ') ? (n.place.split(' to ') as [string, string]) : ['Start', n.place];
+      const km = (m: number): string => {
+        const k = (Math.max(0, m) / full) * n.km;
+        return k < 10 ? `${k.toFixed(1)} km` : `${Math.round(k)} km`;
+      };
+      const half = checkpoint && !checkpoint.passed && at < checkpoint.at;
+      Object.assign(dash, {
+        fuel: world.fuel, from, to, progress: at / full, mark: checkpoint ? checkpoint.at / full : null,
+        nextKind: half ? 'Next checkpoint' : 'Next stop',
+        next: half ? `Halfway to ${to}` : to,
+        nextDistance: km((half ? checkpoint!.at : full) - at),
+        clock: `${hoursLeft()} h left`, network: 'No service', radio: beaconOn ? 'CAMP BEACON' : 'NO SIGNAL',
+        odometer: 48210 + kmDone(camp()!, save.campaign.node) + (at / full) * n.km,
+      });
+      return;
+    }
+    // Free Run: a fare to drop off, the best run to beat, or simply the next kilometre.
+    const d = world.dist;
+    const best = save.bestDistance;
+    const fare = world.fare;
+    const goal = fare ? fare.dropY : d < best - 5 ? best : (Math.floor(d / 1000) + 1) * 1000;
+    const start = fare ? Math.min(d, goal - 300) : d < best - 5 ? 0 : goal - 1000;
+    const name = fare ? 'Drop-off' : d < best - 5 ? 'Your best run' : `${goal / 1000} km`;
+    const now = new Date();
+    // The phone keeps the player's own time, but never two in the afternoon under street lamps.
+    const h = now.getHours();
+    if (renderer.nightDrive !== (h < 6 || h >= 19)) now.setHours((h + 12) % 24);
+    Object.assign(dash, {
+      fuel: null, from: 'Start', to: name, progress: (d - start) / Math.max(1, goal - start), mark: null,
+      nextKind: fare ? 'Passenger aboard' : d < best - 5 ? 'Next to beat' : 'Next checkpoint',
+      next: name, nextDistance: formatDistance(Math.max(0, goal - d)),
+      clock: now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }), network: '4G', radio: 'FM 98.3',
+      odometer: 12640 + d / 1000,
+    });
+  };
   const speedEl = el('hudSpeed');
   const speedNum = el('hudSpeedNum');
   const compassEl = el('footCompass');
@@ -3876,15 +3941,15 @@ function boot(): void {
     }
     return Math.min(1, t);
   };
-  /** Menu screens drawn over the rainy-street backdrop rather than the live road. */
+  /** Menu screens drawn over the lookout above the city rather than the live road. */
   const menuBgScreens = [ui.menu, ui.settings, el('controls'), el('exitAsk'), el('support'), el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick];
-  const menuBgOn = (): boolean => !!menuBg && state === 'menu' && save.settings.graphics !== 'low' && menuBgScreens.some((x) => !x.hidden);
+  const menuBgOn = (): boolean => !!menuBg && state === 'menu' && menuBgScreens.some((x) => !x.hidden);
   let menuBgW = 0;
   let menuBgH = 0;
   const drawMenuBg = (frameDt: number): void => {
     if (!menuBg) return;
     if (!menuBg.active) {
-      menuBg.start('menu', { crew: 0, campName: '', everyone: false });
+      menuBg.start('menu', { crew: 0, campName: '', everyone: false, paint: paintColour(save.paint) });
       menuBgW = 0;
     }
     if (app.clientWidth !== menuBgW || app.clientHeight !== menuBgH) {
@@ -3893,8 +3958,6 @@ function boot(): void {
       menuBg.resize(menuBgW, menuBgH);
     }
     menuBg.draw(Math.min(frameDt, 0.05));
-    const bolt = menuBg.flashLevel;
-    lightningEl.style.opacity = bolt > 0.6 ? ((bolt - 0.6) * 0.5).toFixed(2) : '0';
   };
   const render = (alpha: number, frameDt: number): void => {
     const running = state === 'play' && world.alive;
@@ -4014,6 +4077,7 @@ function boot(): void {
       shownCharge = charge;
       abilityBtn.style.setProperty('--c', world.activeAbility ? (world.abilityT / ABILITY.time[world.activeAbility]).toFixed(2) : charge.toFixed(2));
     }
+    if (state !== 'menu') updateDash(frameDt);
     const slow = state === 'over' && world.endReason === 'wreck' && world.crashT < SLOWMO_TIME ? SLOWMO_SCALE : 1;
     renderer.draw(alpha, state === 'paused' ? 0 : frameDt * slow, state === 'play', state === 'menu' ? (garageOpen ? 'garage' : 'menu') : 'game');
     const fx = Math.round(renderer.speedFx * 100) / 100;

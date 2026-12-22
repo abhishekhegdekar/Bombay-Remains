@@ -23,7 +23,8 @@ export function dispenserIsland(b: GeoBuilder, cx: number, cz: number, hw: numbe
     for (const y of [0.45, 0.85]) b.cylinder(0.095, 0.1, cx, y, cz + s * (hl + 0.5), '#1c1c1f', 10);
     b.surface = Surf.Concrete;
   }
-  b.surface = Surf.Generic;
+  // Painted sheet metal: smooth.
+  b.surface = Surf.None;
   for (const dz of [-0.8, 0.8]) {
     const z = cz + dz;
     // Plinth, body, and the brand band on top.

@@ -1,5 +1,6 @@
 import { GeoBuilder } from './geo';
 import { Rng } from '../core/rng';
+import { Surf } from './surfaces';
 
 /**
  * Dressing for a Mumbai housing society: the things that make a block of flats look lived in.
@@ -68,7 +69,7 @@ export function boxGrill(b: GeoBuilder, rng: Rng, f: Facing, wx: number, wz: num
     const a = along - w / 2 + 0.25 + (i * (w - 0.5)) / Math.max(1, n - 1);
     const [x, z] = place(f, wx, wz, a, out * 0.55);
     b.cylinder(0.1, 0.16, x, y - h / 2 + 0.1, z, '#a0522d', 6, 0.12);
-    b.blob(0.16, x, y - h / 2 + 0.3, z, pick(rng, ['#3f7a3a', '#4f8a3a', '#2f6a3a']), 1.1);
+    leafy(b, 0.16, x, y - h / 2 + 0.3, z, pick(rng, ['#3f7a3a', '#4f8a3a', '#2f6a3a']), 1.1);
   }
   if (rng.chance(0.35)) {
     for (let i = 0; i < 3; i++) wallBox(b, f, wx, wz, along - w / 3 + i * (w / 3), out + 0.03, y + h / 2 - 0.3, 0.26, 0.42, 0.02, pick(rng, CLOTHES));
@@ -116,7 +117,15 @@ export function laundry(b: GeoBuilder, rng: Rng, x0: number, z0: number, y: numb
 export function pot(b: GeoBuilder, rng: Rng, x: number, y: number, z: number, big = false): void {
   const r = big ? 0.28 : 0.16;
   b.cylinder(r * 0.8, r * 1.3, x, y + r * 0.65, z, pick(rng, ['#a0522d', '#8a4a2a', '#b8b0a2']), 8, r);
-  b.blob(r * 1.5, x, y + r * 1.3 + r * 0.9, z, pick(rng, ['#3f7a3a', '#4f8a3a', '#2f6a3a', '#5a8a2a']), 1.2);
+  leafy(b, r * 1.5, x, y + r * 1.3 + r * 0.9, z, pick(rng, ['#3f7a3a', '#4f8a3a', '#2f6a3a', '#5a8a2a']), 1.2);
+}
+
+/** A round head of leaves on a potted plant. */
+export function leafy(b: GeoBuilder, r: number, x: number, y: number, z: number, green: string, sy: number): void {
+  const was = b.surface;
+  b.surface = Surf.Leaf;
+  b.puff(r, x, y, z, green, sy);
+  b.surface = was;
 }
 
 /**
@@ -188,11 +197,27 @@ export function watchCabin(b: GeoBuilder, glow: GeoBuilder, x: number, z: number
   // A plastic chair outside.
   const cx = x + 1.2;
   const cz = z + faceZ * 0.9;
-  b.box(0.45, 0.05, 0.45, cx, 0.45, cz, '#e8e6e0');
-  b.box(0.45, 0.45, 0.05, cx, 0.7, cz - faceZ * 0.22, '#e8e6e0');
-  for (const sx of [-0.2, 0.2]) for (const sz of [-0.2, 0.2]) b.box(0.04, 0.45, 0.04, cx + sx, 0.22, cz + sz, '#d8d6cf');
+  plasticChair(b, cx, cz, faceZ > 0 ? 0 : Math.PI, '#e8e6e0');
   // A switch board and the bulb's wire on the wall.
   b.box(0.2, 0.3, 0.03, x + 0.7, 1.4, fz, '#e8e6e0');
+}
+
+/** The moulded plastic chair found everywhere: splayed legs, arms, a slatted back. Faces +z at ry 0. */
+export function plasticChair(b: GeoBuilder, x: number, z: number, ry: number, colour: string): void {
+  const c = Math.cos(ry);
+  const s = Math.sin(ry);
+  const at = (u: number, y: number, v: number): [number, number, number] => [x + u * c + v * s, y, z - u * s + v * c];
+  const was = b.surface;
+  b.surface = Surf.None;
+  const seat = at(0, 0.43, 0.01);
+  b.rbox(0.46, 0.05, 0.45, ...seat, colour, 0.02, 1, 0, ry, 0);
+  for (const u of [-1, 1]) {
+    b.tube([at(u * 0.25, 0, 0.25), at(u * 0.22, 0.43, 0.2), at(u * 0.25, 0.64, 0.16), at(u * 0.25, 0.66, -0.16)], 0.022, colour, 0, 5);
+    b.tube([at(u * 0.24, 0, -0.27), at(u * 0.2, 0.43, -0.2), at(u * 0.21, 0.88, -0.29)], 0.022, colour, 0, 5);
+  }
+  for (const u of [-0.1, 0, 0.1]) b.tube([at(u, 0.44, -0.2), at(u, 0.86, -0.285)], 0.026, colour, 0, 5);
+  b.tube([at(-0.21, 0.87, -0.285), at(0, 0.91, -0.3), at(0.21, 0.87, -0.285)], 0.03, colour, 0, 5);
+  b.surface = was;
 }
 
 /** The society notice board on its posts, papers pinned to it. */
@@ -235,7 +260,8 @@ export function tulsi(b: GeoBuilder, x: number, z: number): void {
   b.box(0.7, 0.9, 0.7, x, 0.45, z, '#e8e0d0');
   b.box(0.76, 0.12, 0.76, x, 0.95, z, '#c0392b');
   b.box(0.6, 0.15, 0.6, x, 1.08, z, '#8a5a3a');
-  b.blob(0.32, x, 1.4, z, '#3f7a3a', 1.3);
+  leafy(b, 0.32, x, 1.4, z, '#3f7a3a', 1.3);
+  leafy(b, 0.2, x + 0.14, 1.62, z - 0.08, '#4f8a3a', 1.2);
 }
 
 /**

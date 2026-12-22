@@ -3,11 +3,15 @@ import { present, shadowRes, shadowSoft } from './post';
 import { clearBend } from './bend';
 import { seeStandIns } from './shadows';
 import { warmScene } from './warm';
-import { GeoBuilder } from './geo';
+import { GeoBuilder, setMesh } from './geo';
+import { dispenserIsland } from './forecourt';
+import { plasticChair } from './society';
 import { verge } from './flora';
 import { ghatCliff } from './terrain';
-import { campTent, vehicleMeshes } from './props';
-import { GlassMaterial } from './finish';
+import { campTent } from './props';
+import { SceneRide } from './sceneRide';
+import { BUILD_INDOOR, INDOOR_LIGHT, INDOOR_SUV, WORKSHOP_AT, type Indoor } from './indoorSets';
+import { buildShowroom, paintShowroomArt, TABLE_H } from './showroom';
 import { addSurfaces, Surf } from './surfaces';
 import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
 import { Placer, grow, type Footprint } from './placement';
@@ -44,6 +48,8 @@ export interface StageCast {
   place?: string;
   /** The country it is in, for the shared sets' trees and ground. */
   region?: Region;
+  /** A room instead of a roadside stop (see indoorSets.ts). */
+  indoor?: Indoor;
   /** The survivor walks in on one of the lines, so starts off the set. */
   enters?: boolean;
 }
@@ -178,14 +184,18 @@ function groundDetail(b: GeoBuilder, rng: Rng, ground: string, wet: boolean, sky
   for (let k = 0; k < 10; k++) {
     for (const off of [-0.8, 0.8]) b.box(0.22, 0.004, 0.75, rx + off + k * 0.12, -0.009, 0.6 + k * 0.7, shade(0.76), 0, 0.17, 0);
   }
-  // Weeds along the kerb and in the corners: three crossed blades each.
+  // Weeds along the kerb and in the corners: a few thin blades leaning out from one root.
   for (let i = 0; i < 26; i++) {
     const x = rng.range(-10, 12);
     const z = i < 16 ? rng.range(0.35, 0.7) : rng.range(5, 11);
     if (!clear(x, z)) continue;
     const g = pick(['#5a6a2e', '#4a5a2a', '#6a7234', '#7a7a3a']);
     const h = rng.range(0.12, 0.3);
-    for (let k = 0; k < 3; k++) b.box(0.025, h, 0.12, x, h / 2, z, g, rng.range(-0.25, 0.25), (k * Math.PI) / 3, 0);
+    for (let k = 0; k < 7; k++) {
+      const len = h * rng.range(0.7, 1.35);
+      const blade = new THREE.ConeGeometry(0.016, len, 3, 1, true).translate(0, len / 2, 0).rotateX(rng.range(0.12, 0.6)).rotateY(k * 0.9 + rng.range(0, 0.5));
+      b.add(blade, k % 3 ? g : '#8a8a4a', x, 0, z);
+    }
   }
   // On grass, clumps of taller grass and wild flowers in the open ground, where nobody stands.
   if (col.g > col.r * 1.08) {
@@ -210,7 +220,7 @@ function groundDetail(b: GeoBuilder, rng: Rng, ground: string, wet: boolean, sky
     switch (i % 6) {
       case 0: b.ellipsoid(0.07, 0.05, 0.06, x, 0.03, z, '#e8e4da', 6); break; // crumpled paper
       case 1: b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 8).rotateZ(Math.PI / 2), pick(['#9ac8e0', '#cfe6d8', '#e8f0f4']), x, 0.035, z, 0, r, 0); break; // a bottle
-      case 2: b.box(0.1, 0.02, 0.26, x, 0.01, z, pick(['#3a5a8a', '#c8281f', '#2a2a2e']), 0, r, 0); break; // a slipper
+      case 2: b.box(0.1, 0.02, 0.26, x, 0.01, z, pick(['#3a5a8a', '#7a3a34', '#2a2a2e']), 0, r, 0); break; // a slipper
       case 3: b.box(rng.range(0.4, 0.7), 0.01, rng.range(0.3, 0.5), x, 0.006, z, '#a88a5a', 0, r, 0); break; // flattened cardboard
       case 4: b.ellipsoid(0.14, 0.05, 0.1, x, 0.03, z, pick(['#e8e4da', '#3a6a3a', '#5a5a9a']), 7, 0, r, 0); break; // a carrier bag
       default: b.box(0.21, 0.004, 0.3, x, 0.004, z, '#d8d2c2', 0, r, 0); // a sheet of newspaper
@@ -408,6 +418,8 @@ export class StoryStage {
   private lamps: THREE.PointLight[] = [];
   /** Soft glows round the set's lights, and the sky. */
   private halos = new HaloLayer();
+  /** The room this scene is in, or null by the roadside. */
+  private indoor: Indoor | null = null;
   private sky: SkyDome | null = null;
   private shamblers: Array<{ fig: Figure; x: number; z: number; phase: number }> = [];
   private warmNext = false;
@@ -449,7 +461,10 @@ export class StoryStage {
     this.active = true;
     this.warmNext = true;
     this.t = 0;
-    const L = LIGHT[time];
+    const room = cast.indoor;
+    this.indoor = room ?? null;
+    const lit = room ? INDOOR_LIGHT[room] : null;
+    const L = lit ? { ...LIGHT.night, sky: lit.dark, hemiSky: lit.top, hemiGround: lit.ground, hemi: lit.hemi, sun: lit.key, sunI: lit.keyI, fog: [20, 90] as [number, number] } : LIGHT[time];
     const sky = new THREE.Color(L.sky);
     this.scene.background = sky;
     this.scene.fog = new THREE.Fog(sky, bg === 'ghat' ? 10 : L.fog[0], bg === 'ghat' ? 45 : L.fog[1]);
@@ -460,7 +475,8 @@ export class StoryStage {
     this.sun = sun;
     // From the side rather than over the camera's shoulder: shadows fall across the ground beside
     // people, where they are seen, instead of hiding behind them.
-    sun.position.set(-24, 26, 4);
+    if (room) sun.position.set(-9, 26, 13);
+    else sun.position.set(-24, 26, 4);
     // Shadows when the game draws them: a small box around the group, so the map stays sharp.
     if (this.gl.shadowMap.enabled) {
       sun.castShadow = true;
@@ -482,30 +498,38 @@ export class StoryStage {
     this.scene.add(sun, sun.target);
     // A cool rim from behind, so people stand out from the set.
     const rim = new THREE.DirectionalLight(time === 'day' ? '#cfe2ff' : time === 'dawn' ? '#ffd0b0' : '#7d9cff', time === 'day' ? 0.55 : 0.8);
+    if (room) rim.intensity = 0.4;
     rim.position.set(6, 9, -22);
     this.scene.add(rim);
-    const dark = time === 'night' || time === 'dusk';
+    const dark = !!room || time === 'night' || time === 'dusk';
     this.placer = new Placer();
     for (const c of STAGE_CLEAR) this.placer.reserve(c.f, c.tag);
-    this.buildSet(bg, dark, cast);
-    this.backdrop(bg, L, dark);
+    if (room) this.buildIndoor(room);
+    else {
+      this.buildSet(bg, dark, cast);
+      this.backdrop(bg, L, dark);
+    }
     this.addMotes(dark);
     // Butterflies over the flowers in the green places, in daylight.
-    if (time === 'day' && (bg === 'ghat' || bg === 'dawn')) {
+    if (!room && time === 'day' && (bg === 'ghat' || bg === 'dawn')) {
       this.butterflies = new Butterflies();
       this.butterflies.scatter([[-4, 3.4], [5, 3.8], [-1.5, 4.6], [8, 3], [3.5, 4.8], [-7, 4]]);
       this.butterflies.setCount(BUTTERFLIES * 0.5);
       this.scene.add(this.butterflies.mesh);
     }
     // The SUV, parked with its headlights on after dark.
-    const suv = new THREE.Group();
-    const glass = new GlassMaterial();
-    glass.setSky(L.hemiSky, L.sky, dark);
-    suv.add(...vehicleMeshes('rig', cast.paint, this.mat, glass));
+    const ride = new SceneRide('rig', cast.paint, this.mat, { top: L.hemiSky, low: L.sky, ground: dark ? '#0c0c10' : '#4a443c', lamps: dark ? 0.4 : 0, night: dark });
+    ride.lamps(room ? 0.15 : dark ? 1 : 0, dark && !room ? 0.3 : 0);
+    const suv = ride.group;
     suv.rotation.y = SUV_YAW;
     suv.position.set(SUV_X, 0, SUV_Z);
-    this.scene.add(suv);
-    if (dark) {
+    const bay = room ? INDOOR_SUV[room] : undefined;
+    if (bay) {
+      suv.position.set(bay[0], room === 'workshop' ? TABLE_H : 0, bay[1]);
+      suv.rotation.y = bay[2];
+    }
+    if (!room || bay) this.scene.add(suv);
+    if (dark && !room) {
       const head = new THREE.SpotLight('#fff1c8', 120, 40, 0.5, 0.6, 1.2);
       head.position.set(0, 1, -2.4);
       head.target.position.set(0, 0, -16);
@@ -567,8 +591,10 @@ export class StoryStage {
       this.dog = d;
     }
     // The sky, and the glows round every light (after the people, so nothing is left out).
-    this.sky = new SkyDome(skyFor(time, L.sky));
-    this.scene.add(this.sky.mesh);
+    if (!room) {
+      this.sky = new SkyDome(skyFor(time, L.sky));
+      this.scene.add(this.sky.mesh);
+    }
     const halos = this.halos.build(dark ? 1 : 0.45);
     if (halos) this.scene.add(halos);
     // Everyone starts facing the middle of the group.
@@ -610,7 +636,41 @@ export class StoryStage {
   }
 
   private add(b: GeoBuilder, glow = false): void {
-    this.scene.add(new THREE.Mesh(b.build(), glow ? this.glowMat : this.mat));
+    this.scene.add(glow ? new THREE.Mesh(b.build(), this.glowMat) : setMesh(b, this.mat));
+  }
+
+  /** A room: its walls take shadows but never throw them, so its lamps and the key light reach in. */
+  private buildIndoor(room: Indoor): void {
+    if (room === 'workshop') {
+      const geo = buildShowroom();
+      const g = new THREE.Group();
+      g.position.set(WORKSHOP_AT[0], 0, WORKSHOP_AT[1]);
+      for (const part of [geo.main, geo.floor, geo.table]) {
+        const m = new THREE.Mesh(part, this.mat);
+        m.userData.noCast = part !== geo.table;
+        g.add(m);
+      }
+      const tex = new THREE.CanvasTexture(paintShowroomArt());
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const art = new THREE.Mesh(geo.art, new THREE.MeshBasicMaterial({ map: tex, fog: false }));
+      art.userData.backdrop = art.userData.ownsMaterial = true;
+      g.add(new THREE.Mesh(geo.glow, this.glowMat), art);
+      this.scene.add(g);
+      this.lamp(1.8, 3.6, 0.8, '#ffcf96', 16, false);
+      return;
+    }
+    const b = new GeoBuilder();
+    const shell = new GeoBuilder();
+    const glow = new GeoBuilder();
+    const signs: SignReq[] = [];
+    BUILD_INDOOR[room]({ b, shell, glow, lamp: (x, y, z, col, power, halo) => this.lamp(x, y, z, col, power, halo), sign: (q) => signs.push(q) });
+    this.add(b);
+    const walls = new THREE.Mesh(shell.build(), this.mat);
+    walls.userData.noCast = true;
+    this.scene.add(walls);
+    this.add(glow, true);
+    const sm = signMesh(signs);
+    if (sm) this.scene.add(sm);
   }
 
   /** The place: ground, a stretch of road behind the SUV, and the pieces that say where we are. */
@@ -765,7 +825,8 @@ export class StoryStage {
       for (const [x, z] of [[-3.5, 3.8], [-2.2, 4.4], [-4.6, 3.4]] as Array<[number, number]>) {
         b.box(0.9, 0.06, 0.9, x, 0.75, z, '#e8e4da');
         b.cylinder(0.06, 0.75, x, 0.37, z, '#e8e4da', 5);
-        b.box(0.45, 0.45, 0.45, x + 0.7, 0.22, z, '#d03a2a');
+        plasticChair(b, x + 0.75, z, -Math.PI / 2 + 0.25, '#b8382c');
+        plasticChair(b, x - 0.1, z + 0.8, Math.PI + 0.3, '#e4e0d6');
       }
       for (let i = 0; i < 9; i++) glow.box(0.12, 0.12, 0.12, -9.6 + i * 0.9, 2.55 - Math.sin((i / 8) * Math.PI) * 0.3, 4.2, i % 2 ? '#ffd36a' : '#ff8a5a');
       this.park(b, glow, 9, -6.5, { style: 'van', pose: 'parked', yaw: 0.2, door: 1, night: dark, paint: '#2f6b8a' }, 7);
@@ -808,30 +869,28 @@ export class StoryStage {
       tree(14, -9);
     } else if (bg === 'pump') {
       // The canopy and its pump islands stand ahead of the SUV, with a lane's room in front of its bumper.
+      // The concrete forecourt runs over the road here.
+      b.surface = Surf.Concrete;
+      b.box(17, 0.04, 7.9, 1.5, 0.012, -4, '#8f8b84');
+      b.surface = Surf.Generic;
       b.box(16, 0.4, 7, 1.5, 4.6, -4, '#e8e4da');
       b.box(16, 0.6, 0.2, 1.5, 4.6, -0.5, '#2f8a4a');
-      for (const x of [-4, 2, 6]) {
-        b.box(0.5, 4.4, 0.5, x, 2.2, -4, '#cfcac0');
-        b.box(0.7, 1.4, 0.5, x + 1.2, 0.7, -4, '#c8281f');
+      for (const x of [-4, 1.7, 7.4]) {
+        b.cylinder(0.2, 4.4, x, 2.2, -4, '#cfcac0', 14);
+        b.cylinder(0.215, 0.7, x, 0.4, -4, '#2f8a4a', 14);
       }
+      // The same islands as the pump you search on foot, turned to run along the road.
+      const island = new GeoBuilder();
+      dispenserIsland(island, 0, 0, 0.5, 1.45);
+      const pumps = island.build();
+      for (const x of [-1.15, 4.55]) b.addBuilt(pumps, new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(x, 0.02, -4));
+      pumps.dispose();
       // The pump's kiosk and its shutter stand back beyond the road, clear of the SUV.
       b.box(6, 3, 4, -14, 1.5, -11.5, '#d8d0c0');
       b.box(6.4, 0.2, 4.6, -14, 3.1, -11.3, '#2f8a4a');
       b.box(2.4, 2.0, 0.06, -15, 1.0, -9.48, '#8a8f96');
       b.box(1.2, 1.0, 0.06, -12.2, 1.6, -9.48, '#7fa6bc');
       if (dark) for (const x of [-4, 2, 6]) glow.box(1.4, 0.06, 1.4, x, 4.38, -4, '#f4f8ff');
-    } else if (bg === 'garage') {
-      // A roadside workshop: open shutter, the tool wall, tyres stacked, a work lamp.
-      b.box(10, 4, 0.3, 0, 2, -9, '#8a8f96');
-      b.box(0.3, 4, 8, -5, 2, -5, '#8a8f96');
-      b.box(0.3, 4, 8, 5, 2, -5, '#8a8f96');
-      b.box(10.6, 0.3, 8.6, 0, 4.1, -5, '#6a6f76', 0.05);
-      b.box(8.6, 0.6, 0.12, 0, 3.6, -1.1, '#4a4e58');
-      for (let i = 0; i < 10; i++) b.box(0.08, 0.5 + (i % 3) * 0.2, 0.06, -3.6 + i * 0.8, 2.3, -8.8, '#c8c2b4');
-      b.box(8, 1.4, 0.1, 0, 2.3, -8.86, '#5a4a3a');
-      for (let i = 0; i < 4; i++) b.cylinder(0.42, 0.22, 4, 0.12 + i * 0.24, -7, '#1c1c1e', 10);
-      b.box(2.4, 0.9, 1, -3, 0.45, -7.8, '#c8281f');
-      this.lamp(0, 3.4, -4, '#ffe2b0', 30);
     } else if (bg === 'camp' || bg === 'dawn') {
       // The camp fence, a watchtower and the gate.
       for (let x = -40; x <= 40; x += 3) if (Math.abs(x) > 3) b.box(0.12, 3, 0.12, x, 1.5, -16, '#6f747a');
@@ -880,9 +939,9 @@ export class StoryStage {
       tree(-10, -10);
       tree(10, -10);
     }
-    if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && bg !== 'garage' && !isCheckpointSet(bg)) this.dressRoadside(b, glow, bg, dark, cast);
+    if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && !isCheckpointSet(bg)) this.dressRoadside(b, glow, bg, dark, cast);
     // A milestone with the stop's name, on the verge to the right of the group.
-    if (cast.place && bg !== 'camp' && bg !== 'dawn' && bg !== 'garage') {
+    if (cast.place && bg !== 'camp' && bg !== 'dawn') {
       milestone(b, 9.2, 0.45);
       signs.push({ title: cast.place.toUpperCase(), bg: '#f2efe6', fg: '#1c2028', w: 0.62, h: 0.28, x: 9.2, y: 0.5, z: 0.60 });
     }
@@ -931,11 +990,17 @@ export class StoryStage {
       const z = rng.chance(0.5) ? rng.range(-12, -8.5) : rng.range(6, 12);
       if (Math.abs(x - 1.5) < 6 && z > 0) continue;
       const dry = region === 'deccan';
-      b.blob(rng.range(0.4, 0.9), x, 0.2, z, dry ? (rng.chance(0.5) ? '#7a7040' : '#8a7a48') : rng.chance(0.5) ? '#5a6a3a' : '#6a6a3e', 0.6);
+      const col = dry ? (rng.chance(0.5) ? '#7a7040' : '#8a7a48') : rng.chance(0.5) ? '#4f6a34' : '#626a38';
+      const r = rng.range(0.35, 0.7);
+      b.surface = Surf.Leaf;
+      b.puff(r, x, r * 0.45, z, col, 0.75, i);
+      b.puff(r * 0.7, x + r * 0.7, r * 0.35, z + r * 0.2, col, 0.75, i + 40);
+      b.puff(r * 0.6, x - r * 0.65, r * 0.3, z - r * 0.15, col, 0.7, i + 80);
+      b.surface = Surf.Generic;
     }
     // The region's own trees along the far verge.
     for (const tx of [-24, 3.5, 21]) regionTree(b, rng, region, tx + rng.range(-1.5, 1.5), rng.range(-18, -16), rng.range(0.9, 1.15));
-    for (let i = 0; i < 10; i++) b.box(rng.range(0.2, 0.5), 0.02, rng.range(0.2, 0.4), rng.range(-20, 20), 0.03, rng.range(-8.5, -0.6), ['#e8e4da', '#3a6aa8', '#c8281f'][i % 3]!, 0, rng.range(0, 3), 0);
+    for (let i = 0; i < 10; i++) b.box(rng.range(0.2, 0.5), 0.02, rng.range(0.2, 0.4), rng.range(-20, 20), 0.03, rng.range(-8.5, -0.6), ['#c8c4ba', '#5a7a9a', '#a89a7a'][i % 3]!, 0, rng.range(0, 3), 0);
     if (dark) glow.box(0.3, 0.12, 0.3, sx - 1.8, 2.6, sz + 1.6, '#ffb36b');
   }
 
@@ -1089,8 +1154,10 @@ export class StoryStage {
       this.camTo.copy(mid).addScaledVector(front, 3.0 * wideBack).setY(mid.y + 0.1);
     } else if (shot === 'wide' || !sp || !other) {
       this.lookAt.copy(groupHead).add(new THREE.Vector3(-0.6, -0.9, -0.8));
-      this.camFrom.set(c.x + 3.5 * wideBack, 3.0, c.z + 9.5 * wideBack);
-      this.camTo.set(c.x + 3.0 * wideBack, 2.7, c.z + 8.4 * wideBack);
+      // A room is small: the camera stays inside it, lower, under the ceiling.
+      const k = this.indoor ? (this.indoor === 'basement' || this.indoor === 'workshop' ? 0.76 : 0.64) : 1;
+      this.camFrom.set(c.x + 3.5 * wideBack * k, this.indoor ? 2.2 : 3.0, c.z + 9.5 * wideBack * k);
+      this.camTo.set(c.x + 3.0 * wideBack * k, this.indoor ? 2.0 : 2.7, c.z + 8.4 * wideBack * k);
     } else {
       const ph = head(sp);
       const oh = head(other);
@@ -1384,7 +1451,10 @@ export class StoryStage {
       const m = o as THREE.Mesh;
       if (m.isMesh || (o as THREE.Points).isPoints) m.geometry.dispose();
       if (o === this.motes) (m.material as THREE.Material).dispose();
-      else if (m.isMesh && m.material instanceof THREE.MeshBasicMaterial && m.material !== this.glowMat) m.material.dispose();
+      else if (m.isMesh && m.material instanceof THREE.MeshBasicMaterial && m.material !== this.glowMat) {
+        m.material.map?.dispose();
+        m.material.dispose();
+      }
       else if (m.isMesh && m.userData.ownsMaterial) {
         const mat = m.material as THREE.MeshLambertMaterial;
         mat.map?.dispose();

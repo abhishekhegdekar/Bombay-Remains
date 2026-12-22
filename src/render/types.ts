@@ -22,6 +22,13 @@ export interface GameRenderer {
   shot?(x: number, y: number): void;
   /** Swaps the player's vehicle model. */
   setVehicle?(id: VehicleId, paint?: string): void;
+  /** Pushes the garage's turntable round by an angle in radians (3D view only). */
+  turnRide?(by: number): void;
+  /** What the cockpit's dials and phone show, and whether that view is on (3D view only). */
+  readonly dash?: import('../render3d/dashScreen').DashInfo;
+  readonly inCockpit?: boolean;
+  /** True when the road being driven is a night one. */
+  readonly nightDrive?: boolean;
   setPassengers?(survivors: number): void;
   /** The camp's beacon on the final drives (3D view only). `goal` is the drive's length in metres. */
   setBeacon?(on: boolean, goal: number): void;

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { present, shadowRes, shadowSoft, setRays } from './post';
-import { clearBend, setBend } from './bend';
+import { bendPoint, clearBend, CURVES, roadCurve, roadHeading, setBend, SIDE } from './bend';
+import { cutAlongRoad } from './tessellate';
+import { captureLamps } from './panels';
+import { Rider } from './riders';
 import { addLampFlicker, lampUniforms, LAMP_FAIL, wetness } from './lamps';
 import { wind, WIND_GLSL } from './wind';
 import { addGrime } from './grime';
@@ -13,7 +16,7 @@ import { HOLE_DRAWN, PotholeDecals } from './potholes';
 import { pickupFade } from './pickups';
 import { BlobLayer, blobStrength } from './blobs';
 import { Toss } from '../systems/toss';
-import { GeoBuilder } from './geo';
+import { castLess, GeoBuilder } from './geo';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
 import { LightBeam } from './beam';
@@ -27,7 +30,7 @@ import { MAPS, type MapDef } from '../data/maps';
 import { OBSTACLES, ObstacleKind, POTHOLE_KINDS } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
 import { buildAuto, type PotholeShape } from './models';
-import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo } from './props';
+import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo, withoutRider } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
 import { captureGlass } from './cars';
@@ -45,10 +48,12 @@ import { SetPieces } from './setpieces';
 import { RIVER_Y, SIGHT_BLOCKS, sightHook } from './sights';
 import { ROAD_SIGN, type RoadSignId } from './signs';
 import type { Sight } from '../data/beats';
-import { buildShowroom, cutLineOfSight, TABLE_H } from './showroom';
+import { buildShowroom, paintShowroomArt, TABLE_H, TANVI_AT } from './showroom';
+import { FloorMirror } from './floorMirror';
 import type { SetPiece } from '../data/beats';
-import { ChaseCam, lowViewFog, viewAheadFor, type DriveView } from './views';
-import { Cockpit } from './cockpit';
+import { ChaseCam, lowViewFog, viewAheadFor, seatKind, type DriveView } from './views';
+import { Cockpit, screenShape } from './cockpit';
+import { NO_INFO, type DashInfo } from './dashScreen';
 import { SkyDome, skyFor } from './atmosphere';
 import { cloudShade, setClouds } from './air';
 import { SHADOW_ONLY } from './shadows';
@@ -107,18 +112,6 @@ interface PotholeMesh {
 }
 
 /** 2.5D isometric view: a low-poly 3D street under an angled camera. */
-/** Where each player vehicle's headlamps sit (nose at -z). */
-const HEADLAMPS: Partial<Record<VehicleId, { xs: number[]; y: number; z: number; w: number; h: number }>> = {
-  scooter: { xs: [0], y: 1.06, z: -0.72, w: 0.18, h: 0.12 },
-  bike: { xs: [0], y: 0.96, z: -0.67, w: 0.16, h: 0.14 },
-  sportsbike: { xs: [-0.09, 0.09], y: 0.84, z: -0.93, w: 0.12, h: 0.08 },
-  hatch: { xs: [-0.55, 0.55], y: 0.7, z: -1.9, w: 0.4, h: 0.13 },
-  cab: { xs: [-0.61, 0.61], y: 0.68, z: -2.1, w: 0.22, h: 0.2 },
-  suv: { xs: [-0.67, 0.67], y: 1.0, z: -2.3, w: 0.4, h: 0.13 },
-  rig: { xs: [-0.67, 0.67], y: 1.0, z: -2.35, w: 0.4, h: 0.13 },
-  van: { xs: [-0.66, 0.66], y: 1.02, z: -2.36, w: 0.34, h: 0.18 },
-  jeep: { xs: [-0.5, 0.5], y: 0.95, z: -1.9, w: 0.2, h: 0.2 },
-};
 
 /** Where the sun sits relative to the point it aims at. */
 const SUN_OFFSET = new THREE.Vector3(-14, 26, 12);
@@ -158,8 +151,13 @@ export class Renderer3D implements GameRenderer {
    * the sun, street lamps and headlights (a matte finish read as plastic).
    */
   private readonly paintMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#3c3c40', shininess: 55 });
-  /** Where the garage's roof beams are cut away round the view of the ride. */
-  private trussAim: THREE.Vector3 | null = null;
+  /** The garage floor's mirror (High only), the turntable, and how far the player has turned it. */
+  private mirror: FloorMirror | null = null;
+  private garageArt: THREE.Texture | null = null;
+  private garageFloor: THREE.Mesh | null = null;
+  private turntable: THREE.Object3D | null = null;
+  private garageTurn = 0;
+  private garageSpin = 0;
   /** See-through windows on the player's car, reflecting the sky and the street lights. */
   private readonly glassMat = new GlassMaterial();
   /** Road dirt on the player's paint: builds up through a drive, washed off for the next. */
@@ -242,7 +240,6 @@ export class Renderer3D implements GameRenderer {
   private inGarage = false;
   /** Whether the garage's own light is on (swapped back to the map's when the garage closes). */
   private garageLit = false;
-  private blockMat!: THREE.MeshLambertMaterial;
   private vehicleId: VehicleId = 'auto';
   private vehiclePaint: string | undefined;
   private readonly pX = new Float32Array(PARTICLES);
@@ -294,6 +291,8 @@ export class Renderer3D implements GameRenderer {
   private readonly chase = new ChaseCam();
   /** The dashboard, wheel and bonnet for the cockpit view, built for the current ride when first needed. */
   private cockpit: Cockpit | null = null;
+  /** What the dials and the phone on the dash say; kept up to date by the game. */
+  readonly dash: DashInfo = { ...NO_INFO };
   /** Interior trim for the cockpit: smooth-shaded, not faceted like the street props. */
   private readonly cockpitMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   /** True while the ride's outside is drawn only into the shadow map (the cockpit view). */
@@ -338,16 +337,18 @@ export class Renderer3D implements GameRenderer {
 
     const groundMat = new THREE.MeshLambertMaterial({ color: '#a99273' });
     addSurfaces(groundMat, Surf.Generic);
-    // Rows of vertices every 10 m along the road, so the ground follows the road where bend.ts
-    // curves and lifts the way ahead (two big triangles tilted with it and swallowed the road).
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 1, 60), groundMat);
+    // Rows of vertices every 12 m along the road, and columns where the land stops turning with it,
+    // so the ground follows the winding road (see bend.ts).
+    const groundGeo = new THREE.PlaneGeometry(600, 480, 4, 40);
+    const gp = groundGeo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < gp.count; i++) if (Math.abs(gp.getX(i)) === 150) gp.setX(i, Math.sign(gp.getX(i)) * SIDE);
+    this.ground = new THREE.Mesh(groundGeo, groundMat);
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.03;
     this.scene.add(this.ground);
 
     // Street blocks: a few designs per map, reused as the road scrolls.
     const blockMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    this.blockMat = blockMat;
     // Breeze: leaves and bunting carry a 'sway' weight and move with a gentle, uneven wind.
     blockMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.windTime;
@@ -432,6 +433,7 @@ export class Renderer3D implements GameRenderer {
     for (let i = 0; i < CHUNK_POOL; i++) {
       const block = new THREE.Mesh(empty, blockMat);
       block.castShadow = true;
+      castLess(block);
       block.receiveShadow = true;
       const glow = new THREE.Mesh(empty, this.glowMat);
       const pools = new THREE.Mesh(empty, this.poolMat);
@@ -634,17 +636,31 @@ export class Renderer3D implements GameRenderer {
     this.skyDome.setClouds(this.map.weather === 'rain' || this.map.weather === 'drizzle' ? 0.9 : L.night ? 0.35 : 0.6);
   }
 
-  /** Warm workshop light: lamps overhead, a dark roof, whatever the weather outside. */
+  /**
+   * Workshop light: a warm key from the lamps in front, a soft fill, and the cool evening through the
+   * open door behind the ride (the headlight's lamp does that job here, so no light is added and no
+   * shader has to be rebuilt).
+   */
   private applyGarageLight(): void {
-    const dark = new THREE.Color('#231d18');
+    const dark = new THREE.Color('#1c1a20');
     this.scene.background = dark;
     (this.scene.fog as THREE.Fog).color.copy(dark);
-    this.hemi.color.set('#ffe6c4');
-    this.hemi.groundColor.set('#4a3a2c');
-    this.hemi.intensity = 1.35;
-    this.sun.color.set('#ffd9a8');
-    this.sun.intensity = 1.5;
+    this.hemi.color.set('#ffe0bd');
+    this.hemi.groundColor.set('#4a3f3a');
+    this.hemi.intensity = 0.95;
+    this.sun.color.set('#ffd3a0');
+    this.sun.intensity = 1.9;
+    this.sunOffset.set(9, 21, 15);
+    this.headlight.color.set('#8fb0ff');
+    this.headlight.angle = 0.75;
+    this.headlight.distance = 20;
     this.gl.toneMappingExposure = 1.0;
+    this.glassMat.setSky(new THREE.Color('#ffdcb0').multiplyScalar(0.7), new THREE.Color('#5f6f9c'), true);
+    // Clear coat: the lamps' warm roof above, the evening low behind.
+    paintUniforms.uPaintTop.value.set('#d8a874').multiplyScalar(0.55);
+    paintUniforms.uPaintLow.value.set('#7f8dc0');
+    paintUniforms.uPaintGround.value.set('#1a1716');
+    paintUniforms.uPaintLamps.value = 0.8;
   }
 
   /**
@@ -654,36 +670,64 @@ export class Renderer3D implements GameRenderer {
   private showGarage(on: boolean, px: number, cam: number): void {
     if (on !== this.garageLit) {
       this.garageLit = on;
-      if (on) this.applyGarageLight();
-      else this.applyMapLight();
+      if (on) {
+        this.applyGarageLight();
+        this.garageTurn = 0;
+      } else {
+        this.headlight.color.set('#fff1c8');
+        this.camera.clearViewOffset();
+        this.applyMapLight();
+      }
     }
     if (!on) {
-      if (this.showroom) this.showroom.visible = false;
+      if (this.showroom?.visible) {
+        this.showroom.visible = false;
+        // Out on the road the room's pictures only take up memory; coming back loads them again.
+        this.mirror?.free();
+        this.garageArt?.dispose();
+      }
       return;
     }
     if (!this.showroom) {
       const geo = buildShowroom();
       const g = new THREE.Group();
-      const main = new THREE.Mesh(geo.main, this.blockMat);
-      main.receiveShadow = true;
-      const table = new THREE.Mesh(geo.table, this.blockMat);
+      const room = new THREE.MeshLambertMaterial({ vertexColors: true });
+      addSurfaces(room);
+      const polished = new THREE.MeshLambertMaterial({ vertexColors: true });
+      addSurfaces(polished);
+      this.mirror = new FloorMirror();
+      this.mirror.patch(polished);
+      const main = new THREE.Mesh(geo.main, room);
+      const floor = new THREE.Mesh(geo.floor, polished);
+      const table = new THREE.Mesh(geo.table, room);
+      for (const m of [main, floor, table]) m.receiveShadow = true;
       table.castShadow = true;
-      table.receiveShadow = true;
       const glow = new THREE.Mesh(geo.glow, this.glowMat);
-      const glass = new THREE.Mesh(geo.glass, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false }));
-      glass.renderOrder = 3;
-      const trussMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-      this.trussAim = cutLineOfSight(trussMat, 3.2);
-      const trusses = new THREE.Mesh(geo.trusses, trussMat);
-      g.add(main, table, glow, glass, trusses);
+      const tex = (this.garageArt = new THREE.CanvasTexture(paintShowroomArt()));
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      const art = new THREE.Mesh(geo.art, new THREE.MeshBasicMaterial({ map: tex, fog: false }));
+      g.add(main, floor, table, glow, art);
       this.scene.add(g);
       this.showroom = g;
+      this.garageFloor = floor;
+      this.turntable = table;
       // Compile the room's shaders now, before its first frame, so opening the garage never hitches.
       this.warmNext = true;
     }
     this.showroom.visible = true;
     this.showroom.position.set(px, 0, -cam);
-    this.trussAim?.set(px, 1.2, -cam);
+  }
+
+  /** The player drags the turntable round (radians); it keeps a little of the push. */
+  turnRide(by: number): void {
+    this.garageTurn += by;
+    this.garageSpin = by * 8;
+  }
+
+  /** True when the road being driven is a night one. */
+  get nightDrive(): boolean {
+    return !!this.map.light.night;
   }
 
   /** The shared WebGL renderer, for other views such as the on-foot sections. */
@@ -696,21 +740,20 @@ export class Renderer3D implements GameRenderer {
     let g: THREE.Group;
     // The wheels are built apart from the body so they can roll, steer and ride the suspension.
     let glass: THREE.BufferGeometry | null = null;
-    const { result: built, wheels } = captureWheels(() => {
+    // The lamps too, so they can light up, brake and blink.
+    const { result: { result: built, lamps }, wheels } = captureWheels(() => captureLamps(() => {
       if (id === 'auto' || id === 'eauto') return id === 'eauto' ? buildAuto({ body: paint ?? VEHICLES.eauto.paint!, roof: '#ecebe4', electric: true }) : buildAuto({ body: paint });
-      const cap = captureGlass(() => playerVehicleGeo(id, paint));
+      const cap = captureGlass(() => withoutRider(() => playerVehicleGeo(id, paint)));
       glass = cap.glass;
       return cap.result;
-    });
+    }));
     this.wheelRig?.dispose();
     this.wheelRig = new WheelRig(wheels, this.propMat, wheelTravel(id));
     if (built instanceof THREE.Group) {
       g = built;
     } else {
       g = new THREE.Group();
-      // Two-wheelers carry their riders in the same mesh, so only enclosed vehicles get the gloss.
-      const glossy = !['scooter', 'bike', 'sportsbike'].includes(id);
-      const body = new THREE.Mesh(built, glossy ? this.paintMat : this.propMat);
+      const body = new THREE.Mesh(built, this.paintMat);
       body.castShadow = true;
       g.add(body);
       if (glass) {
@@ -719,30 +762,18 @@ export class Renderer3D implements GameRenderer {
         g.add(pane);
       }
       if (id === 'rig') this.seatFamily(g);
-      const def = VEHICLES[id];
-      const tail = new THREE.MeshLambertMaterial({ color: '#7a1410', emissive: '#ff2a1a', emissiveIntensity: 0.7, name: 'tail' });
-      const two = def.width > 1.2;
-      const lampGeo = new THREE.BoxGeometry(two ? 0.3 : 0.16, 0.1, 0.04);
-      for (const x of two ? [-def.width / 2 + 0.25, def.width / 2 - 0.25] : [0]) {
-        const lamp = new THREE.Mesh(lampGeo, tail);
-        lamp.position.set(x, two ? 0.78 : 0.9, def.length / 2 + 0.02);
-        g.add(lamp);
-      }
-      // Headlamps that glow: brighter at night.
-      const head = new THREE.MeshLambertMaterial({ color: '#d8d0b0', emissive: '#fff1c8', emissiveIntensity: 0.4, name: 'head' });
-      const hl = HEADLAMPS[id];
-      if (hl) {
-        const geo = new THREE.BoxGeometry(hl.w, hl.h, 0.03);
-        for (const x of hl.xs) {
-          const lamp = new THREE.Mesh(geo, head);
-          lamp.position.set(x, hl.y, hl.z);
-          g.add(lamp);
-        }
-      }
     }
+    const tail = new THREE.MeshLambertMaterial({ color: '#7a1410', emissive: '#ff2a1a', emissiveIntensity: 0.7, name: 'tail' });
+    // Headlamps that glow: brighter at night.
+    const head = new THREE.MeshLambertMaterial({ color: '#d8d0b0', emissive: '#fff1c8', emissiveIntensity: 0.4, name: 'head' });
+    if (lamps.tail) g.add(new THREE.Mesh(lamps.tail, tail));
+    if (lamps.head) g.add(new THREE.Mesh(lamps.head, head));
+    this.rider?.dispose();
+    this.rider = Rider.of(id, this.propMat);
+    if (this.rider) g.add(this.rider.root);
     g.add(this.wheelRig.group);
     this.dressing?.dispose();
-    this.dressing = new RideDressing(id, VEHICLES[id]);
+    this.dressing = new RideDressing(id, VEHICLES[id], lamps);
     this.dressing.setArmour(id === 'rig' ? this.armourLevel : 0);
     g.add(this.dressing.group);
     this.tailMat = null;
@@ -756,6 +787,8 @@ export class Renderer3D implements GameRenderer {
     return g;
   }
 
+  /** The person driving, on every ride but Raj's SUV (which seats the family). */
+  private rider: Rider | null = null;
   private seats: { tanvi: THREE.Group; survivors: THREE.Group[] } | null = null;
   private survivorCount = 0;
   private tanviFig: Figure | null = null;
@@ -774,7 +807,7 @@ export class Renderer3D implements GameRenderer {
     this.seats.survivors.forEach((s, i) => (s.visible = i < this.survivorCount));
   }
 
-  /** In the workshop Tanvi climbs out and works on the SUV's front wheel with a spanner. */
+  /** In the workshop Tanvi stands by her bench wiping her hands, one eye on the ride. */
   private drawTanvi(show: boolean, px: number, cam: number): void {
     if (this.seats) this.seats.tanvi.visible = !show;
     if (!show) {
@@ -783,25 +816,27 @@ export class Renderer3D implements GameRenderer {
     }
     if (!this.tanviFig) {
       this.tanviFig = new Figure({ ...LOOKS.tanvi, rightArm: true }, this.propMat);
+      this.tanviFig.setExpression('warm');
       this.scene.add(this.tanviFig.root);
-      const spanner = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.36), new THREE.MeshLambertMaterial({ color: '#b8bec4' }));
-      spanner.position.set(0, -0.68, 0.14);
-      this.tanviFig.armR.add(spanner);
+      const rag = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), new THREE.MeshLambertMaterial({ color: '#b9583c' }));
+      rag.scale.set(1.2, 0.55, 1);
+      rag.position.set(0, -0.1, 0.03);
+      this.tanviFig.handR.add(rag);
     }
     const f = this.tanviFig;
+    const t = this.time;
     f.root.visible = true;
-    // At the front corner, by the ram bar, so the orbiting camera keeps her in view.
-    f.root.position.set(px + 1.05, 0, -cam - 2.95);
-    f.root.rotation.y = -0.45;
-    // Crouched at the wheel, working the spanner, glancing up now and then.
-    f.pose({ phase: 0, stride: 0, time: this.time, lean: 0.5 });
-    f.legL.rotation.x = -0.9;
-    f.legR.rotation.x = 0.4;
-    f.hips.position.y = -0.22;
-    const work = Math.sin(this.time * 5);
-    f.armR.rotation.set(-1.1 + work * 0.25, 0, -0.2);
-    f.armL.rotation.set(-0.8, 0, 0.3);
-    f.head.rotation.x = Math.sin(this.time * 0.6) > 0.85 ? -0.3 : 0.15;
+    f.root.position.set(px + TANVI_AT.x, 0, -cam + TANVI_AT.z);
+    f.root.rotation.y = TANVI_AT.yaw;
+    f.pose({ phase: 0, stride: 0, time: t, lean: 0 });
+    // Wiping one hand with the rag in the other, stopping now and then to look.
+    const busy = Math.sin(t * 0.5) > -0.55 ? 1 : 0.15;
+    const rub = Math.sin(t * 6.5) * 0.09 * busy;
+    f.armR.rotation.set(-0.5, 0, -0.1);
+    f.foreR.rotation.set(-1.15 + rub, 0, -0.62);
+    f.armL.rotation.set(-0.5, 0, 0.1);
+    f.foreL.rotation.set(-1.1, 0, 0.6);
+    f.head.rotation.set(0.12 + 0.14 * busy + Math.sin(t * 0.7) * 0.03, 0.18 - 0.2 * busy, 0.04);
   }
 
   private readonly pieces: SetPieces;
@@ -865,6 +900,11 @@ export class Renderer3D implements GameRenderer {
     this.applySeats();
   }
 
+  /** True while the cockpit view is on, when the dash is worth keeping up to date. */
+  get inCockpit(): boolean {
+    return this.outsideHidden;
+  }
+
   /** Swaps the player's vehicle model. */
   setVehicle(id: VehicleId, paint?: string): void {
     if (id === this.vehicleId && paint === this.vehiclePaint) return;
@@ -880,8 +920,7 @@ export class Renderer3D implements GameRenderer {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) mesh.geometry.dispose();
     });
-    this.cockpit?.dispose();
-    this.cockpit = null;
+    this.dropCockpit();
     this.outsideHidden = false;
     this.auto = this.buildVehicle(id, paint);
     this.scene.add(this.auto);
@@ -934,9 +973,18 @@ export class Renderer3D implements GameRenderer {
       const k0 = Math.ceil(s.from / CHUNK_M);
       const cell = s.sign ? this.atlas.cells.road[ROAD_SIGN[s.sign]] : undefined;
       const geos: BlockGeometry[] = [];
-      for (let part = 0; part < n; part++) geos.push(buildBlock(style, 5000 + k0 * 13 + part * 7, this.world.roadWidth, cells, sightHook(s.kind, part, n, cell)));
+      for (let part = 0; part < n; part++) geos.push(this.windable(buildBlock(style, 5000 + k0 * 13 + part * 7, this.world.roadWidth, cells, sightHook(s.kind, part, n, cell))));
       this.sights.push({ k0, geos, kind: s.kind });
     }
+  }
+
+  /** Gives a block's long walls, kerbs and verges corners to follow the bends with. */
+  private windable(g: BlockGeometry): BlockGeometry {
+    const t = this.map.style.terrain;
+    if (!CURVES[t]) return g;
+    const step = t === 'ghat' ? 6 : 12;
+    for (const k of ['main', 'glow', 'pools', 'signs', 'water'] as const) g[k] = cutAlongRoad(g[k], step);
+    return g;
   }
 
   private sightBlock(k: number): BlockGeometry | undefined {
@@ -974,7 +1022,7 @@ export class Renderer3D implements GameRenderer {
     // Tree crowns: the rounder puffs on Medium and High; Low keeps 20-face ones (still smooth-lit).
     GeoBuilder.leafFine = this.quality !== 'low';
     GeoBuilder.facade = this.quality !== 'low';
-    for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs]));
+    for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(this.windable(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs])));
     this.obstacleGeos = buildObstacleGeos(this.roadW);
     const aniso = this.gl.capabilities.getMaxAnisotropy();
     const wet = map.weather === 'rain' ? '#a3a9b8' : map.weather === 'wet' ? '#b2b7c4' : map.weather === 'drizzle' ? '#c4c6cc' : map.weather === 'snow' ? '#d6d9e0' : '#ffffff';
@@ -995,7 +1043,7 @@ export class Renderer3D implements GameRenderer {
       addSurfaces(this.roadMats[this.roadMats.length - 1]!, Surf.Asphalt, 0.85);
     }
     this.roadGeo.dispose();
-    const roadGeo = new THREE.PlaneGeometry(this.roadW, CHUNK_M);
+    const roadGeo = new THREE.PlaneGeometry(this.roadW, CHUNK_M, 1, CURVES[map.style.terrain] ? 6 : 1);
     roadGeo.rotateX(-Math.PI / 2);
     roadGeo.translate(0, 0, -CHUNK_M / 2);
     // Kept, so the next map's call frees this one.
@@ -1359,6 +1407,7 @@ export class Renderer3D implements GameRenderer {
     this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.sun, this.hemi);
     this.shake = Math.max(0, this.shake - frameDt * 30);
     const cam = world.prevDist + (world.dist - world.prevDist) * alpha;
+    this.applyBend(cam, mode);
     const lane = world.prevLanePos + (world.lanePos - world.prevLanePos) * alpha;
     const px = laneCenter(lane) - this.roadW / 2;
     const speedK = world.alive ? Math.max(0, Math.min(1, (world.speed - 11) / (B.maxSpeed - 11))) : 0;
@@ -1397,6 +1446,9 @@ export class Renderer3D implements GameRenderer {
     const live = mode === 'game' && world.alive;
     const bx = live ? body.x : px;
     const def = VEHICLES[this.vehicleId];
+    // On a bend a car leans out and a two-wheeler leans in, more the faster it goes.
+    const pull = live ? roadCurve() * world.speed * world.speed : 0;
+    const lean = Math.max(-0.3, Math.min(0.3, pull * (seatKind(this.vehicleId) === 'bike' ? -0.075 : 0.011)));
     // Pivot on the wheels that stay down: the back wheel in a wheelie, the outside wheels as the
     // body rolls (bikes lean over their single track instead).
     let lift = live ? Math.max(0, body.heave + body.rattle(this.time, world.speed, running)) : 0;
@@ -1416,11 +1468,12 @@ export class Renderer3D implements GameRenderer {
     }
     this.auto.rotation.set(
       live ? body.pitch : 0,
-      world.alive ? (live ? body.yaw - steer * 0.12 : -steer * 0.4) : crashK * 2.7 * this.crashDir,
-      live ? body.roll : 0,
+      mode === 'garage' ? this.turnTable(frameDt) : world.alive ? (live ? body.yaw - steer * 0.12 : -steer * 0.4) : crashK * 2.7 * this.crashDir,
+      live ? body.roll + lean : 0,
     );
     // Wheels roll with the road speed, steer into lane changes and stay on the road under the body.
-    this.wheelRig?.update(frameDt, mode === 'garage' ? 0 : world.speed, live ? this.auto.rotation.y : 0, {
+    this.rider?.update(frameDt, live ? THREE.MathUtils.clamp((roadHeading() - this.auto.rotation.y) * 4, -1, 1) : 0);
+    this.wheelRig?.update(frameDt, mode === 'garage' ? 0 : world.speed, live ? this.auto.rotation.y - roadHeading() : 0, {
       lift: this.auto.position.y - plinthH,
       pitch: this.auto.rotation.x,
       roll: this.auto.rotation.z,
@@ -1445,7 +1498,7 @@ export class Renderer3D implements GameRenderer {
     this.shieldBubble.position.copy(this.auto.position);
     this.nitroFlame.position.copy(this.auto.position);
     this.nitroFlame.rotation.copy(this.auto.rotation);
-    this.drawTanvi(mode === 'garage' && this.vehicleId === 'rig', px, cam);
+    this.drawTanvi(mode === 'garage', px, cam);
     this.fadeSplats(frameDt);
     const fx = this.pieces.update(frameDt, cam, this.time);
     if (fx.shake > 0) this.addShake(fx.shake);
@@ -1500,6 +1553,16 @@ export class Renderer3D implements GameRenderer {
       this.headlight.target.position.set(px - Math.sin(yaw) * reach, 0, -cam - reach);
     }
     this.beam.mesh.visible = this.headlight.intensity > 0 && mode !== 'garage';
+    if (mode === 'garage') {
+      // The evening through the door, on the ride's back; and the bench lamp's pool.
+      this.headlight.intensity = 60;
+      this.headlight.angle = 0.75;
+      this.headlight.distance = 20;
+      this.headlight.position.set(px + 1.2, 3.6, -cam - 7.2);
+      this.headlight.target.position.set(px, 0.5, -cam);
+      this.flash.intensity = 9;
+      this.flash.position.set(px - 4.9, 2.9, -cam - 3.9);
+    }
     if (this.beam.mesh.visible) {
       const yaw = this.auto.rotation.y;
       this.tmp.copy(this.headlight.position).setY(0.95);
@@ -1511,9 +1574,8 @@ export class Renderer3D implements GameRenderer {
     const low = mode === 'game' && !this.photo && this.driveView !== 'top';
     const aheadWant = viewAheadFor(low ? this.driveView : 'top', this.quality === 'low');
     world.viewAhead += Math.max(-40 * frameDt, Math.min(30 * frameDt, aheadWant - world.viewAhead));
-    this.syncCockpit(low && this.driveView === 'cockpit', steer, speedK, frameDt);
+    this.syncCockpit(low && this.driveView === 'cockpit', steer + (live ? roadCurve() * 48 : 0), frameDt);
     this.placeCamera(cam, px, mode, frameDt);
-    this.applyBend(cam, mode, frameDt);
     // Indoors in the garage: no rain or snow.
     this.rain.visible = !this.inGarage && this.rainCount > 0;
     this.snow.visible = !this.inGarage && this.map.weather === 'snow';
@@ -1540,6 +1602,10 @@ export class Renderer3D implements GameRenderer {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);
     }
+    if (this.inGarage && this.mirror && this.garageFloor) {
+      if (this.quality === 'high') this.mirror.render(this.gl, this.scene, this.camera, this.garageFloor);
+      else this.mirror.off();
+    }
     present(this.gl, this.scene, this.camera);
     // Other views (story sets, on foot, cut scenes) share the crowd material: no ride there.
     crowdRide.value.w = 0;
@@ -1562,7 +1628,8 @@ export class Renderer3D implements GameRenderer {
       c.road.material = this.roadMats[roadVariant(k)]!;
       for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water, c.crowd]) m.position.z = -k * CHUNK_M;
     }
-    this.ground.position.z = -cam;
+    // In steps of its own rows, so its corners stay put on the winding road.
+    this.ground.position.z = -Math.floor(cam / 12) * 12;
   }
 
   private placePotholes(cam: number): void {
@@ -1832,27 +1899,24 @@ export class Renderer3D implements GameRenderer {
   }
 
   /** How strongly the road ahead winds now (eased, so bridges and mode changes never snap). */
-  private bendK = 0;
-
   /**
-   * Winds the road ahead on ghats (strongly) and on the highway and coast (gently); see bend.ts.
-   * Bridges straighten out, and city streets, the garage and photo mode never bend.
+   * Lays the drive along its winding road: tight on ghats, open on the highway and coast (see
+   * bend.ts). City streets run straight, and the garage and the menu's street stand still.
    */
-  private applyBend(cam: number, mode: ViewMode, dt: number): void {
-    const t = this.map.style.terrain;
-    const k = Math.floor(cam / CHUNK_M);
-    const bridge = this.sights.some((sg) => (sg.kind === 'vashi' || sg.kind === 'savitri' || sg.kind === 'kali') && k >= sg.k0 - 4 && k < sg.k0 + sg.geos.length + 1);
-    const want = mode !== 'game' || bridge ? 0 : t === 'ghat' ? 1 : t === 'highway' || t === 'coast' ? 0.45 : 0;
-    this.bendK += (want - this.bendK) * Math.min(1, dt * 0.8);
-    if (this.bendK < 1e-3) {
-      clearBend();
-      return;
-    }
-    // The low views see three times as far down the road: the same bend would sweep the far road
-    // off the side of the screen, so it is gentler there.
-    const b = this.bendK * (this.lowView() ? 0.38 : 1);
-    // Slow drifts of different lengths, so bends come in an irregular run of lefts and rights.
-    setBend(b * 0.009 * Math.sin(cam / 160 + 0.7), b * 0.00012 * Math.sin(cam / 93 + 2.1), -cam - 5, b * 0.0012 * Math.sin(cam / 210));
+  private applyBend(cam: number, mode: ViewMode): void {
+    const curve = CURVES[this.map.style.terrain];
+    if (mode === 'game' && curve) setBend(curve, cam);
+    else clearBend();
+  }
+
+  /** The turntable's angle this frame: a slow turn of its own, plus the player's push dying away. */
+  private turnTable(dt: number): number {
+    this.garageSpin *= Math.exp(-dt * 2.4);
+    this.garageTurn += dt * (0.2 + this.garageSpin);
+    // Starts nose to the camera, a little to one side.
+    const yaw = Math.PI - 0.75 + this.garageTurn;
+    if (this.turntable) this.turntable.rotation.y = yaw;
+    return yaw;
   }
 
   private placeCamera(cam: number, px: number, mode: ViewMode, dt = 1 / 60): void {
@@ -1872,19 +1936,21 @@ export class Renderer3D implements GameRenderer {
       return;
     }
     if (mode === 'garage') {
-      // Slow orbit close around the vehicle, framed in the top half of the screen (the cards sit below).
-      c.fov = 34;
-      c.updateProjectionMatrix();
-      const a = 0.6 + this.time * 0.35;
-      // Far enough that the whole vehicle fits across the screen, even on a tall phone.
+      // Standing in the workshop, low and close, swaying a little while the ride turns. The card
+      // takes the right of a wide screen or the bottom of a tall one, so the picture shifts clear.
+      const tall = c.aspect < 1;
+      const w = 1000 * c.aspect;
+      c.fov = tall ? 40 : 30;
+      c.near = 0.5;
+      c.setViewOffset(w, 1000, tall ? 0 : w * 0.17, tall ? 215 : 20, w, 1000);
       const len = VEHICLES[this.vehicleId].length;
-      // Long, tall rides (the van) need a little more room.
-      const big = len > 4.6 ? 1.15 : 1;
-      const halfW = (c.aspect < 1 ? len * 0.6 + 0.8 : len * 0.9 + 1.5) * big;
-      const d = Math.max(6.5, halfW / (Math.tan((c.fov * Math.PI) / 360) * Math.min(c.aspect, 1.3)));
-      c.position.set(px + Math.sin(a) * d, d * (c.aspect < 1 ? 0.42 : 0.62), -cam + Math.cos(a) * d);
-      // On a phone the card covers the lower half, so aim below the vehicle to lift it up the screen.
-      c.lookAt(px, c.aspect < 1 ? -d * 0.2 : -d * 0.16, -cam);
+      const room = c.aspect * (tall ? 0.96 : 0.6);
+      const fit = (len * 0.5 + 0.35) / (Math.tan((c.fov * Math.PI) / 360) * room);
+      const d = Math.max(tall ? 7.5 : 6.6, fit + len * 0.18);
+      const a = 0.05 + Math.sin(this.time * 0.17) * 0.09;
+      const y = 1.5 + Math.sin(this.time * 0.13 + 1) * 0.12 + (tall ? 0.35 : 0);
+      c.position.set(px + Math.sin(a) * d, y, -cam + Math.cos(a) * d);
+      c.lookAt(px, 0.82, -cam);
       const fog = this.scene.fog as THREE.Fog;
       fog.near = 30;
       fog.far = 90;
@@ -1973,18 +2039,20 @@ export class Renderer3D implements GameRenderer {
       const eye = a.localToWorld(this.eyeTmp.copy(this.cockpit.eye));
       // Look down the road a little below the horizon, where the potholes are, along most of the
       // nose's turn; take only a little of its pitch and roll (a head steadies itself).
-      this.fwdTmp.set(0, portrait ? -0.05 : -0.1, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y * 0.7);
+      this.fwdTmp.set(0, portrait ? -0.12 : -0.1, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y * 0.7 - roadCurve() * 9);
       this.fwdTmp.y -= a.rotation.x * 0.35;
       c.position.copy(eye);
       c.lookAt(eye.x + this.fwdTmp.x, eye.y + this.fwdTmp.y, eye.z + this.fwdTmp.z);
       c.rotateZ(a.rotation.z * 0.3);
-      c.fov = (portrait ? 68 : 60) + this.speedFx * 6;
+      c.fov = (portrait ? 80 : 60) + this.speedFx * 6;
       near = 0.05;
     } else {
       const height = this.vehicleId === 'rig' ? 2.1 : ['scooter', 'bike', 'sportsbike'].includes(this.vehicleId) ? 1.5 : 1.7;
       this.chase.update(dt, { x: a.position.x, y: 0, z: a.position.z, yaw: a.rotation.y, speedK: this.speedFx, length: def.length, height });
+      // Look where the road goes: into the bend, not straight off its edge.
+      const into = bendPoint(this.fwdTmp.set(0, 0, a.position.z - 24)).x * 0.7;
       c.position.copy(this.chase.pos);
-      c.lookAt(this.chase.look);
+      c.lookAt(this.chase.look.x + into, this.chase.look.y, this.chase.look.z);
       c.fov = (portrait ? 72 : 56) + this.speedFx * 8;
     }
     if (this.shake > 0) {
@@ -1995,7 +2063,7 @@ export class Renderer3D implements GameRenderer {
     c.updateProjectionMatrix();
     seeThrough.on.value = 0;
     this.skyDome.mesh.visible = true;
-    this.skyDome.update(c, this.time);
+    this.skyDome.update(c, this.time, roadHeading());
     const fog = this.scene.fog as THREE.Fog;
     const f = this.map.fog;
     const k = this.fogK;
@@ -2008,21 +2076,30 @@ export class Renderer3D implements GameRenderer {
     void cam;
   }
 
+  private dropCockpit(): void {
+    this.cockpit?.dispose();
+    this.cockpit = null;
+  }
+
   /**
    * Shows the cockpit (dashboard, wheel, bonnet) and hides the ride's outside, which keeps casting
    * its shadow from the shadow-only layer; or puts the outside back.
    */
-  private syncCockpit(on: boolean, steer: number, speedK: number, dt: number): void {
+  private syncCockpit(on: boolean, steer: number, dt: number): void {
+    // Turning a phone or resizing the window can change which dash layout fits.
+    const shape = screenShape(this.camera.aspect);
+    if (on && this.cockpit && this.cockpit.shape !== shape) this.dropCockpit();
     if (on && !this.cockpit) {
-      this.cockpit = new Cockpit(this.vehicleId, this.vehiclePaint, { interior: this.cockpitMat, paint: this.paintMat, glow: this.glowMat, person: this.propMat });
+      this.cockpit = new Cockpit(this.vehicleId, this.vehiclePaint, { interior: this.cockpitMat, paint: this.paintMat, glow: this.glowMat, person: this.propMat }, shape);
       this.auto.add(this.cockpit.group);
       this.warmNext = true;
     }
     if (this.cockpit) {
       this.cockpit.group.visible = on;
       if (on) {
-        const fuel = this.world.fuel;
-        this.cockpit.update(dt, steer, speedK, fuel);
+        const L = this.map.light;
+        this.cockpit.screen.setSky(L.hemiSky, L.sky, !!L.night);
+        this.cockpit.update(dt, steer, this.dash);
       }
     }
     if (on === this.outsideHidden) return;
@@ -2098,6 +2175,10 @@ export class Renderer3D implements GameRenderer {
 
   /** The sun follows the player so its shadow map covers the screen, snapped so shadows don't shimmer. */
   private placeSun(px: number, cam: number): void {
+    if (this.inGarage) {
+      followShadow(this.sun, this.sunAim.set(px, 0, -cam), this.sunOffset);
+      return;
+    }
     followShadow(this.sun, this.sunAim.set(px, 0, -cam - (this.lowView() ? 22 : 14)), this.lowView() ? this.sunAhead : this.sunOffset);
   }
 
@@ -2138,7 +2219,8 @@ export class Renderer3D implements GameRenderer {
         el.hidden = true;
         continue;
       }
-      this.tmp.set(this.popX[i]! - this.roadW / 2, 2.4, -Math.max(this.popY[i]!, cam - 2)).project(this.camera);
+      this.tmp.set(this.popX[i]! - this.roadW / 2, 2.4, -Math.max(this.popY[i]!, cam - 2));
+      bendPoint(this.tmp).project(this.camera);
       const x = Math.max(70, Math.min(this.w - 70, (this.tmp.x * 0.5 + 0.5) * this.w));
       const y = (-this.tmp.y * 0.5 + 0.5) * this.h - (1 - life) * 50;
       el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${life > 0.85 ? 1 + (life - 0.85) * 2 : 1})`;

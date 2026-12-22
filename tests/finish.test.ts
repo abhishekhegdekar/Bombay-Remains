@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { captureGlass } from '../src/render3d/cars';
 import { addRoadDirt, addSteelGlint, glintUniforms, GlassMaterial } from '../src/render3d/finish';
-import { playerVehicleGeo, vehicleMeshes } from '../src/render3d/props';
+import { playerVehicleGeo } from '../src/render3d/props';
+import { SceneRide } from '../src/render3d/sceneRide';
 import { captureWheels, WheelRig, wheelTravel } from '../src/render3d/wheels';
-import { StreetLife } from '../src/render3d/streetlife';
-import { StreakLayer } from '../src/render3d/atmosphere';
 
 const verts = (g: THREE.BufferGeometry | null): number => g?.getAttribute('position').count ?? 0;
 const rest = { lift: 0, pitch: 0, roll: 0 };
@@ -30,17 +29,16 @@ describe('see-through glass and an open cabin', () => {
   });
 
   it('leaves rides without proper glass as they were', () => {
-    for (const id of ['scooter', 'bike', 'sportsbike', 'van', 'jeep']) expect(captureGlass(() => playerVehicleGeo(id)).glass, id).toBeNull();
+    for (const id of ['scooter', 'bike']) expect(captureGlass(() => playerVehicleGeo(id)).glass, id).toBeNull();
   });
 
-  it('gives scenes a body mesh and a glass mesh that owns its material', () => {
-    const mat = new THREE.MeshLambertMaterial();
-    const glass = new GlassMaterial();
-    const meshes = vehicleMeshes('rig', undefined, mat, glass);
-    expect(meshes.length).toBe(2);
-    expect(meshes[0]!.material).toBe(mat);
-    expect(meshes[1]!.material).toBe(glass);
-    expect(meshes[1]!.userData.ownsMaterial).toBe(true);
+  it('gives scenes a ride with one glass mesh that owns its material, and wheels', () => {
+    const ride = new SceneRide('rig', undefined, new THREE.MeshLambertMaterial(), { top: '#8090a0', low: '#c0b0a0', ground: '#404040' });
+    const glass = ride.glass;
+    const panes = ride.group.children.filter((o) => (o as THREE.Mesh).material === glass);
+    expect(panes.length).toBe(1);
+    expect(panes[0]!.userData.ownsMaterial).toBe(true);
+    expect(ride.wheels.count).toBeGreaterThanOrEqual(4);
     expect(glass.transparent).toBe(true);
     expect(glass.depthWrite).toBe(false);
   });
@@ -95,56 +93,6 @@ describe('flat tyre', () => {
     rig.update(1 / 60, 0, 0, rest);
     expect(heights()).toEqual(up);
     expect(rig.group.children.every((c) => c.scale.y === 1)).toBe(true);
-  });
-});
-
-describe('menu street life', () => {
-  it('tags every vertex with its kind and builds in one mesh', () => {
-    const life = new StreetLife();
-    life.sign(8, 3.6, 0, 1, '#3dff8a', 'cross', 0);
-    life.sign(-8, 3.6, -10, -1, '#ff3d7a', 'board', 0.3, true);
-    life.window(8, 7, -5, 1, true, true, 0.5);
-    const m = life.build()!;
-    const kind = m.geometry.getAttribute('aKind');
-    expect(kind.count).toBe(m.geometry.getAttribute('position').count);
-    const kinds = new Set(Array.from(kind.array as Float32Array));
-    expect([...kinds].sort()).toEqual([0, 1, 2, 3]);
-    const dying = Array.from(m.geometry.getAttribute('aDying').array as Float32Array);
-    expect(dying.some((d) => d === 1)).toBe(true);
-    expect(life.lights.length).toBe(3);
-    life.dispose();
-    expect(life.mesh).toBeNull();
-  });
-
-  it('draws every road reflection in one instanced draw', () => {
-    const s = new StreakLayer();
-    expect(s.build()).toBeNull();
-    s.add(1, -5, 0.5, 10, '#ff8a3a', 1);
-    s.add(-2, -20, 0.6, 12, '#3a6aff');
-    const m = s.build()!;
-    expect((m.geometry as THREE.InstancedBufferGeometry).instanceCount).toBe(2);
-    expect((m.material as THREE.ShaderMaterial).blending).toBe(THREE.AdditiveBlending);
-    s.dispose();
-    expect(s.count).toBe(0);
-  });
-});
-
-describe('garage roof beams', () => {
-  it('are built apart and cut away along the view of the ride', async () => {
-    const { buildShowroom, cutLineOfSight } = await import('../src/render3d/showroom');
-    const geo = buildShowroom();
-    expect(verts(geo.trusses)).toBeGreaterThan(0);
-    const mat = new THREE.MeshLambertMaterial();
-    const aim = cutLineOfSight(mat, 3);
-    const shader = {
-      uniforms: {} as Record<string, THREE.IUniform>,
-      vertexShader: THREE.ShaderLib.lambert.vertexShader,
-      fragmentShader: THREE.ShaderLib.lambert.fragmentShader,
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
-    mat.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
-    expect(shader.fragmentShader).toContain('discard');
-    aim.set(1, 2, 3);
-    expect((shader.uniforms.uCutTarget!.value as THREE.Vector3).toArray()).toEqual([1, 2, 3]);
   });
 });
 

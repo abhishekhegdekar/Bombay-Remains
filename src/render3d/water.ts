@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BEND_PARS, bendUniform } from './bend';
 import { wind, WIND_GUST_GLSL } from './wind';
 
 /**
@@ -49,12 +50,13 @@ varying vec3 vWorld;
 varying float vShore;
 varying vec3 vCol;
 #include <fog_pars_vertex>
+${BEND_PARS}
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorld = wp.xyz;
   vShore = shoreDist;
   vCol = color;
-  vec4 mvPosition = viewMatrix * wp;
+  vec4 mvPosition = viewMatrix * vec4(brBend(wp.xyz), 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }
@@ -142,6 +144,7 @@ export class WaterMaterial extends THREE.ShaderMaterial {
         THREE.UniformsLib.fog,
         {
           uTime: { value: 0 },
+          brB: bendUniform,
           uSky: { value: new THREE.Color('#9ec8e0') },
           uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() },
           uSunCol: { value: new THREE.Color('#ffffff') },
