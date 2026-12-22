@@ -3617,6 +3617,8 @@ function boot(): void {
   let dashIn = 0;
   /** What the cockpit's dials and phone say: the next stop on the route and how the ride is doing. */
   const updateDash = (dt: number): void => {
+    const view = renderer.inCockpit ? 'cockpit' : '';
+    if (document.body.dataset.view !== view) document.body.dataset.view = view;
     const dash = renderer.dash;
     if (!dash || !renderer.inCockpit) return;
     dash.speed = Math.max(0, world.speed * 3.6);

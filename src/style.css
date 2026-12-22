@@ -343,6 +343,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .maps-head h2 { margin: 0; flex: 1; font-family: var(--display); font-size: 24px; }
 .map-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .map-card { position: relative; display: flex; flex-direction: column; gap: 6px; min-height: 168px; padding: 16px; border-radius: 16px; border: 2px solid transparent; color: var(--chalk); text-align: left; cursor: pointer; overflow: hidden; font: inherit; }
+.map-card.story-main { grid-column: 1 / -1; min-height: 150px; }
 .map-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, rgba(0, 0, 0, 0.55)); pointer-events: none; }
 .map-card > * { position: relative; z-index: 1; }
 .map-card:focus-visible { outline: none; border-color: var(--saffron); }
@@ -721,6 +722,7 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
 .privacy-note a { color: var(--saffron); }
 
 /* Chapter select on the Story screen. */
+.chapter-pick:has(> [hidden]:first-child) { display: none; }
 .chapter-pick { display: flex; flex-direction: column; gap: 6px; }
 .chapter-head { margin: 4px 2px 0; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .chapter-list { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -736,6 +738,9 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
   width: min(calc(100% - 32px), 420px); padding: 12px 16px; border-radius: 14px; pointer-events: none; z-index: 25;
   background: rgba(21, 22, 26, 0.9); border: 2px solid var(--saffron); text-align: center; animation: fade 0.25s ease-out;
 }
+/* From the driver's seat the dials and the phone are down there, so the words sit over the sky. */
+[data-view='cockpit'] .tutorial { bottom: auto; top: 24%; }
+[data-view='cockpit'] .comms { bottom: auto; top: 22%; }
 .tutorial strong { display: block; color: var(--saffron); font-family: var(--display); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; }
 .tutorial span { display: block; font-size: 16px; font-weight: 700; margin-top: 2px; }
 
