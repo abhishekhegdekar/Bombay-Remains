@@ -34,7 +34,7 @@ const TILE_M = [5, 2.6, 3, 1.1, 2.4, 2.4, 0.35, 4, 2.4, 2.2, 2.2, 1.7, 2.1];
 const TINT = [0, 0.5, 0.6, 0.7, 0.6, 1, 0, 0.8, 0.8, 0.8, 0.7, 0.5, 0];
 /** How much each layer shines where the sun or a lamp catches it: glazed tile and metal, a worn road. */
 const GLOSS = [0, 0.16, 0.05, 0, 0, 0, 0, 0.07, 0.06, 0.5, 0, 0.6, 0.1];
-const BUMP = [0.45, 0.8, 0.42, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.32, 0.6, 0.5];
+const BUMP = [0.12, 0.8, 0.42, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.32, 0.6, 0.5];
 
 const GLSL = /* glsl */ `
 uniform highp sampler2DArray uSurfTex;

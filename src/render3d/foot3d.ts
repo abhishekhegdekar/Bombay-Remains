@@ -41,8 +41,9 @@ interface ZombieSlot {
 import { CAMP_BACK_TENT_Y, CAMP_FIRES, ZOMBIES, type FootLevel, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder, setMesh } from './geo';
 import { dispenserIsland, forecourtDetail } from './forecourt';
-import { flames } from './outbreak';
-import { HaloLayer } from './atmosphere';
+import { HaloLayer, SkyDome, skyFor } from './atmosphere';
+import { FireLayer } from './fire';
+import { edgeGreen, farRound } from './footAround';
 import { addGrime } from './grime';
 import { followShadow, seeStandIns } from './shadows';
 import { leafy, noticeBoard, plasticChair, pot } from './society';
@@ -499,6 +500,13 @@ export class Foot3D {
   private readonly tubes: THREE.PointLight[] = [];
   /** Soft glows round the outdoor lamps and fires. */
   private readonly halos = new HaloLayer();
+  /** The flames themselves: drums, tyres, the cooking fire. */
+  private readonly fires = new FireLayer();
+  /** Outdoors: the sky, and the hills and towns beyond the fog. */
+  private sky: SkyDome | null = null;
+  private far: THREE.Mesh | null = null;
+  /** The air's colour for this level: the fog, the horizon and the background. */
+  private readonly air = new THREE.Color('#0f1116');
   private readonly popEls: HTMLDivElement[] = [];
   private readonly popLife = new Float32Array(POPUPS);
   private readonly popPos: THREE.Vector3[] = [];
@@ -721,7 +729,12 @@ export class Foot3D {
     this.butterflies = null;
     this.lampAt = null;
     this.signs.length = 0;
+    if (this.fires.mesh) this.scene.remove(this.fires.mesh);
+    this.fires.dispose();
+    this.air.set(day ? day.sky : indoor ? '#0f1116' : layout === 'roadblock' ? '#131722' : '#151b29');
+    this.buildAround(indoor);
     this.buildFloor(b, g, W, D);
+    if (!indoor) edgeGreen(b, fw.level, W * 3 + D);
     // (buildFloor sets lampAt when the level has a lighthouse.)
     const lamp = this.lampAt as [number, number, number] | null;
     this.beam.visible = !!lamp;
@@ -835,6 +848,8 @@ export class Foot3D {
       }
       const m = this.halos.build(0.8);
       if (m) this.scene.add(m);
+      const flames = this.fires.build();
+      if (flames) this.scene.add(flames);
     }
 
     // Zombie figures, one per zombie slot.
@@ -885,6 +900,26 @@ export class Foot3D {
       this.scene.add(grp);
       this.crateMeshes.push({ g: grp, bar, lid });
     }
+  }
+
+  /** The sky and the far distance round a level in the open. */
+  private buildAround(indoor: boolean): void {
+    if (this.far) {
+      this.scene.remove(this.far);
+      this.far.geometry.dispose();
+      (this.far.material as THREE.Material).dispose();
+      this.far = null;
+    }
+    if (this.sky) this.sky.mesh.visible = !indoor;
+    if (indoor) return;
+    const look = skyFor(this.world.level.time ?? 'night', this.air);
+    if (this.sky) this.sky.set(look);
+    else {
+      this.sky = new SkyDome(look);
+      this.scene.add(this.sky.mesh);
+    }
+    this.far = farRound(this.world.level, this.air);
+    this.scene.add(this.far);
   }
 
   private makeZombie(type: ZombieKind, variant: number): ZombieSlot {
@@ -1142,8 +1177,7 @@ export class Foot3D {
       for (const [tx, tz, ty] of [[3.6, -D + 2.6, 0.12], [4.3, -D + 3.1, 0.12], [3.9, -D + 3.0, 0.36]] as Array<[number, number, number]>) {
         b.add(new THREE.TorusGeometry(0.34, 0.13, 6, 12), '#161616', tx, ty, tz, Math.PI / 2, 0, 0);
       }
-      flames(g, 3.95, 0.45, -D + 2.9, 1.3);
-      flames(g, 4.35, 0.2, -D + 3.3, 0.8);
+      this.fires.blaze(3.95, 0.3, -D + 2.9, 1.7, 0.42);
       b.box(3, 1.2, 0.1, -W / 2 + 2, 0.3, -D + 6, '#1f8a4f', -1.2, 0.3, 0);
       this.parkedRig(b, 0, 4.2);
       roadblockDressing(b, g, W, D, this.world.shelves, (x, y, r) => this.world.blocked(x + W / 2, y, r));
@@ -1227,7 +1261,7 @@ export class Foot3D {
     for (const t of this.world.things) {
       if (t.kind !== 'drum') continue;
       b.cylinder(0.4, 0.9, t.x - W / 2, 0.45, -t.y, '#3d4a3a', 14);
-      flames(g, t.x - W / 2, 0.9, -t.y, 1.1);
+      this.fires.blaze(t.x - W / 2, 0.82, -t.y, 1.15, 0.18);
     }
   }
 
@@ -1426,7 +1460,7 @@ export class Foot3D {
     const messX = -6;
     b.cylinder(0.55, 0.6, messX, 0.5, -(by - 3.2), '#3a3c40', 12, 0.6);
     for (let i = 0; i < 5; i++) b.box(0.08, 0.08, 0.9, messX + Math.cos(i * 1.26) * 0.3, 0.08, -(by - 3.2) + Math.sin(i * 1.26) * 0.3, '#5a3a20', 0, i * 1.26, 0);
-    flames(g, messX, 0.15, -(by - 3.2), 0.55);
+    this.fires.blaze(messX, 0.1, -(by - 3.2), 0.6, 0.3);
     b.cylinder(0.9, 2.2, messX - 3.6, 1.1, -(by - 2.6), '#2c5a8a', 12);
     // Plastic chairs and a table set out by the mess.
     for (let i = 0; i < 4; i++) plasticChair(b, messX + 2.2 + (i % 2) * 0.7, -(by - 3.6 - Math.floor(i / 2) * 0.8), i < 2 ? 0.2 : Math.PI, i % 2 ? '#d8d4ca' : '#c8552e');
@@ -1758,7 +1792,7 @@ export class Foot3D {
     } else if (kind === 24) {
       // Oil drum with a fire in it.
       b.cylinder(0.4, 0.9, cx, 0.45, cz, '#3d4a3a', 10);
-      flames(g, cx, 0.9, cz, 1.1);
+      this.fires.blaze(cx, 0.82, cz, 1.15, 0.18);
     } else if (kind === 25) {
       // A Konkan fishing canoe drawn up on the sand, keeled over a little, an oar across it.
       const rng = new Rng(seed * 31 + 7);
@@ -2290,9 +2324,10 @@ export class Foot3D {
     }
     followShadow(this.moon, this.moonAim.set(px, 0, pz), MOON_OFFSET);
     const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
-    const sky = day ? day.sky : fw.level.layout === 'pump' || gates || fw.level.layout === 'camp' ? '#151b29' : '#0f1116';
-    this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : sky);
-    (this.scene.fog as THREE.Fog).color.set(sky);
+    this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : this.air);
+    (this.scene.fog as THREE.Fog).color.copy(this.air);
+    if (this.sky?.mesh.visible) this.sky.update(c, this.time);
+    this.fires.update(this.time);
     if (this.water) this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.moon, this.hemi);
     heroWindow.value.set(px, 1, pz);
     this.falls?.update(this.time);

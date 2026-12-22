@@ -21,6 +21,49 @@ export function buildHorizon(b: GeoBuilder, glow: GeoBuilder, region: Region | u
   else skyline(b, glow, sky, far * 0.62, dark);
 }
 
+/** The far distance round a place on foot: which way things lie, in turns of the circle from +x towards +z. */
+export interface Round {
+  /** Open sea over this stretch, in radians from and to: the hills sink into it. */
+  sea?: [number, number];
+  /** Middles of the stretches with a town or a village on them. */
+  towns: number[];
+  town: 'city' | 'village';
+}
+
+/**
+ * The same hills, towns and villages all the way round a place that is walked through, where the
+ * camera turns every way and the fog is close: drawn unfogged, beyond it, in the air's own colour.
+ */
+export function buildRound(b: GeoBuilder, glow: GeoBuilder, region: Region, sky: THREE.Color, far: number, dark: boolean, o: Round): void {
+  const height = region === 'ghat' ? 1.7 : region === 'coast' ? 0.6 : 1.1;
+  const low = (a: number): number => {
+    if (!o.sea) return 1;
+    const mid = (o.sea[0] + o.sea[1]) / 2;
+    const d = Math.abs(Math.atan2(Math.sin(a - mid), Math.cos(a - mid))) - (o.sea[1] - o.sea[0]) / 2;
+    const k = Math.min(1, Math.max(0, d / 0.45));
+    return k * k * (3 - 2 * k);
+  };
+  for (let row = 0; row < 3; row++) {
+    const r = far * (0.72 + row * 0.16);
+    const col = new THREE.Color(region === 'coast' ? '#2f4632' : region === 'ghat' ? '#2f4a30' : '#3a4034').lerp(sky, 0.46 + row * 0.17);
+    ridge(b, r, r * (0.075 + row * 0.03) * height, col, sky, row * 11 + region.length * 3.1, region === 'coast' ? 0.2 : 0.65, low);
+  }
+  o.towns.forEach((a, i) => {
+    const t = new GeoBuilder();
+    const g = new GeoBuilder();
+    // Paler than on a set: there is all the fog between them and the yard.
+    if (o.town === 'city') skyline(t, g, sky, far * 0.6, dark, i * 5, 0.3);
+    else village(t, g, region, sky, far * 0.52, dark, i * 5, 0.22);
+    // Built along the back (-z); turned to where it lies.
+    const m = new THREE.Matrix4().makeRotationY(-Math.PI / 2 - a);
+    for (const [from, to] of [[t, b], [g, glow]] as const) {
+      const geo = from.build();
+      if (geo.getAttribute('position')) to.addBuilt(geo, m);
+      geo.dispose();
+    }
+  });
+}
+
 /** Smooth noise round the circle: `n` bumps, 0..1. */
 function round(a: number, n: number, seed: number): number {
   const h = (i: number): number => {
@@ -35,7 +78,7 @@ function round(a: number, n: number, seed: number): number {
 }
 
 /** One range of hills round the set. `mesa`: how flat its tops are cut, 0..1. */
-function ridge(b: GeoBuilder, r: number, top: number, col: THREE.Color, sky: THREE.Color, seed: number, mesa: number): void {
+function ridge(b: GeoBuilder, r: number, top: number, col: THREE.Color, sky: THREE.Color, seed: number, mesa: number, scale: (a: number) => number = () => 1): void {
   const n = 132;
   const pos: number[] = [];
   const rgb: number[] = [];
@@ -47,7 +90,8 @@ function ridge(b: GeoBuilder, r: number, top: number, col: THREE.Color, sky: THR
     // Lava plateaus: long level tops with steep shoulders.
     const s = Math.min(1, Math.max(0, (raw - 0.34) / 0.2));
     const flat = 0.36 + 0.5 * s * s * (3 - 2 * s) + raw * 0.14;
-    return [Math.cos(a) * r, top * (raw + (flat - raw) * mesa), Math.sin(a) * r];
+    const k = scale(a);
+    return [Math.cos(a) * r, top * (raw + (flat - raw) * mesa) * k - (1 - k) * 3.2, Math.sin(a) * r];
   };
   for (let i = 0; i < n; i++) {
     const p = at(i);
@@ -78,12 +122,14 @@ const spot = (i: number, n: number, r: number): [number, number] => {
   return [Math.cos(a) * r, Math.sin(a) * r];
 };
 
-function skyline(b: GeoBuilder, glow: GeoBuilder, sky: THREE.Color, r: number, dark: boolean): void {
-  const body = new THREE.Color('#23262c').lerp(sky, 0.35);
+/** `seed` shuffles which building is which; `haze` is how much more of the air lies in front of them. */
+function skyline(b: GeoBuilder, glow: GeoBuilder, sky: THREE.Color, r: number, dark: boolean, seed = 0, haze = 0): void {
+  const body = new THREE.Color('#23262c').lerp(sky, 0.35 + haze);
   const band = body.clone().multiplyScalar(dark ? 0.82 : 0.93);
   const n = 26;
-  for (let i = 0; i < n; i++) {
-    const [x, z] = spot(i, n, r + ((i * 5) % 3) * 3);
+  for (let at = 0; at < n; at++) {
+    const i = at + seed;
+    const [x, z] = spot(at, n, r + ((i * 5) % 3) * 3);
     const w = 4 + (i % 4) * 2;
     const floors = Math.round((3 + ((i * 13) % 7) * 1.1) * (i % 7 === 3 ? 1.9 : 1) / 1.1);
     const h = floors * 1.1;
@@ -105,13 +151,14 @@ function skyline(b: GeoBuilder, glow: GeoBuilder, sky: THREE.Color, r: number, d
   }
 }
 
-function village(b: GeoBuilder, glow: GeoBuilder, region: Region, sky: THREE.Color, r: number, dark: boolean): void {
-  const wall = new THREE.Color(region === 'coast' ? '#5a4238' : '#4a4238').lerp(sky, 0.34);
-  const roof = new THREE.Color(region === 'coast' ? '#5a2f26' : '#3a3632').lerp(sky, 0.3);
-  const tree = new THREE.Color(region === 'deccan' ? '#3a4028' : '#22382a').lerp(sky, 0.3);
+function village(b: GeoBuilder, glow: GeoBuilder, region: Region, sky: THREE.Color, r: number, dark: boolean, seed = 0, haze = 0): void {
+  const wall = new THREE.Color(region === 'coast' ? '#5a4238' : '#4a4238').lerp(sky, 0.34 + haze);
+  const roof = new THREE.Color(region === 'coast' ? '#5a2f26' : '#3a3632').lerp(sky, 0.3 + haze);
+  const tree = new THREE.Color(region === 'deccan' ? '#3a4028' : '#22382a').lerp(sky, 0.3 + haze);
   const n = 17;
-  for (let i = 0; i < n; i++) {
-    const [x, z] = spot(i, n, r + ((i * 7) % 5) * 1.6);
+  for (let at = 0; at < n; at++) {
+    const i = at + seed;
+    const [x, z] = spot(at, n, r + ((i * 7) % 5) * 1.6);
     const w = 3 + (i % 3) * 1.1;
     const h = 2.2 + (i % 4 === 1 ? 2.4 : 0);
     if (i % 5 !== 2) {
