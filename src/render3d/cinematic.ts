@@ -5,7 +5,8 @@ import { clearBend } from './bend';
 import { warmScene } from './warm';
 import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M } from './city';
-import { ESCAPE_AT } from '../audio/cineScore';
+import { ARRIVAL_AT, ESCAPE_AT, GATES_AT } from '../audio/cineScore';
+import { CampScene } from './campScene';
 import { EscapeScene } from './escapeScene';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { crowdClock, crowdMesh } from './crowd';
@@ -13,10 +14,9 @@ import { GeoBuilder, setMesh } from './geo';
 import { roomWindow } from './shopfront';
 import { mountainRange, rollingField, snowMaterial, snowRoad, valueNoise } from './peaks';
 import { addSurfaces, Surf } from './surfaces';
-import { campTent, car, twoWheeler } from './props';
+import { car, twoWheeler } from './props';
 import { acUnit, bicycle, bins, dish, drainPipe, dressFacade, laundry, noticeBoard, pot, societyGate, tulsi, watchCabin, type Facing } from './society';
 import type { WheelRig } from './wheels';
-import { LightBeam } from './beam';
 import { followShadow, seeStandIns } from './shadows';
 import { Rng } from '../core/rng';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
@@ -25,7 +25,7 @@ import { WaterMaterial } from './water';
 import { Lookout } from './lookout';
 import { SceneRide, type RideSky } from './sceneRide';
 import { closeUp, crane, custom, DRIFT, LENS, overShoulder, portraitFov, Reel, type CamPose, type Shot, type ShotKind } from './shots';
-import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { Dog, Figure, LOOKS, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 /**
  * Short 3D scenes that open and close the Story, drawn with the game's own renderer:
@@ -80,12 +80,6 @@ export class Cinematic {
   private walkers: Walker[] = [];
   private windows: THREE.Mesh[] = [];
   private sirens: THREE.PointLight[] = [];
-  private floods: THREE.SpotLight[] = [];
-  private floodGlow: THREE.Mesh[] = [];
-  private gateL: THREE.Object3D | null = null;
-  /** The passengers baked into the SUV: hidden once they climb out. */
-  private seated: THREE.Object3D[] = [];
-  private gateR: THREE.Object3D | null = null;
   private suv: THREE.Group | null = null;
   /** The SUV's wheels, turned by the distance the scene moves it. */
   private suvRig: WheelRig | null = null;
@@ -93,19 +87,15 @@ export class Cinematic {
   /** The SUV's speed, smoothed (m/s), and the scene time it last moved. */
   private carSpeed = 0;
   private carMoved = -10;
-  private torch: THREE.Mesh | null = null;
   private lookout: Lookout | null = null;
   private pro: PrologueSets | null = null;
   /** The prologue's Gateway of India shot, and the harbour's water. */
   private gw: GatewaySet | null = null;
   private gwWater: WaterMaterial | null = null;
-  /** The camp's beacon: a battery lamp turning on the radio mast, seen for the last 200 km. */
-  private mastBeam: THREE.Group | null = null;
   private family: Figure[] = [];
   private neighbours: Array<{ fig: Figure; phase: number }> = [];
   private watchman: Figure | null = null;
   private heads: THREE.SpotLight[] = [];
-  private crowd: Walker[] = [];
   private everyone = false;
   /** Rain in the opening: streaks that fall around the camera, one draw call. */
   private rain: THREE.LineSegments | null = null;
@@ -153,6 +143,8 @@ export class Cinematic {
       const e = this.escape;
       return e.engine ? { id: 'rig', speed: e.speed * e.slow, rev: e.rev >= 0 ? e.rev : undefined } : null;
     }
+    // Its engine runs all through the scenes at the camp, until they climb out.
+    if (this.camp) return this.kind === 'gates' && this.t > GATES_AT.out ? null : { id: 'rig', speed: this.camp.speed };
     if (!this.suv || this.t - this.carMoved > 2.5) return null;
     return { id: 'rig', speed: this.carSpeed };
   }
@@ -187,21 +179,14 @@ export class Cinematic {
     this.walkers = [];
     this.windows = [];
     this.sirens = [];
-    this.floods = [];
-    this.floodGlow = [];
-    this.crowd = [];
-    this.gateL = this.gateR = null;
-    this.seated = [];
     this.suv = null;
     this.suvRig = null;
     this.suvPrev = null;
     this.carSpeed = 0;
     this.carMoved = -10;
-    this.torch = null;
     this.pro = null;
     this.cutAt = -10;
     this.camPrev.set(0, -999, 0);
-    this.mastBeam = null;
     this.family = [];
     this.neighbours = [];
     this.watchman = null;
@@ -235,7 +220,7 @@ export class Cinematic {
     else if (kind === 'opening') this.buildOpening();
     else if (kind === 'announce') this.buildAnnounce();
     else if (kind === 'escape') this.buildEscape(opts.paint, opts.campName);
-    else this.buildCamp(kind, opts);
+    else if (kind === 'arrival' || kind === 'gates') this.buildCamp(kind, opts);
     this.setUpShadows();
   }
 
@@ -330,6 +315,8 @@ export class Cinematic {
   private readonly pose: CamPose = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   /** The escape from the parking. */
   private escape: EscapeScene | null = null;
+  /** The camp's gate, arriving and going in. */
+  private camp: CampScene | null = null;
   private openReel: Reel | null = null;
   private proReel: Reel | null = null;
   private annReel: Reel | null = null;
@@ -995,222 +982,27 @@ export class Cinematic {
     attr.needsUpdate = true;
   }
 
-  private buildCamp(kind: CineKind, opts: { paint?: string; crew: number; campName: string; everyone: boolean }): void {
-    const gates = kind === 'gates';
-    this.len = gates ? 24 : 17;
-    this.captions = gates
+  /** The camp's gate, from outside it: see campScene.ts. */
+  private buildCamp(kind: 'arrival' | 'gates', opts: { paint?: string; crew: number; campName: string; everyone: boolean }): void {
+    this.captions = kind === 'gates'
       ? [
-          { from: 1.0, to: 5, text: 'The generator catches. The floodlights burst on.' },
-          { from: 7, to: 12, text: opts.everyone ? 'The gate grinds open, wide enough for everyone.' : 'The gate opens just wide enough for the SUV.' },
+          { from: 0.3, to: GATES_AT.reel - 0.1, text: 'The generator catches. The floodlights burst on.' },
+          { from: GATES_AT.reel + 0.1, to: GATES_AT.faces - 0.1, text: 'After three nights in the dark, they cannot bear it.' },
+          { from: GATES_AT.gate + 0.3, to: GATES_AT.inside - 0.2, text: opts.everyone ? 'The gate grinds open, wide enough for everyone.' : 'The gate opens just wide enough for the SUV.' },
+          { from: GATES_AT.shut, to: GATES_AT.out - 0.1, text: 'It slams shut behind them.' },
           {
-            from: 13.5, to: 23,
-            text: opts.everyone ? 'The people Raj helped on the road climb out inside the wire, together.' : 'It slams shut behind them. The road outside goes dark.',
+            from: GATES_AT.out + 0.4, to: GATES_AT.end - 0.6,
+            text: opts.everyone ? 'The people Raj helped on the road climb out inside the wire, together.' : 'Three of them and a dog, on their own feet, inside the wire.',
           },
         ]
       : [
-          { from: 0.5, to: 5.5, text: `Day 3 · ${opts.campName}` },
-          { from: 7, to: 12, text: 'The gate is shut. The floodlights are dark.' },
-          { from: 12.5, to: 16.5, text: 'And they are everywhere.' },
+          { from: 0.4, to: ARRIVAL_AT.cab - 0.1, text: `Day 3 · ${opts.campName}` },
+          { from: ARRIVAL_AT.gate + 0.4, to: ARRIVAL_AT.turn - 0.2, text: 'The gate is shut. The floodlights are dark.' },
+          { from: ARRIVAL_AT.tower, to: ARRIVAL_AT.wide - 0.1, text: 'A torch, up in the tower. Somebody is alive in there.' },
+          { from: ARRIVAL_AT.wide + 0.4, to: ARRIVAL_AT.end - 0.4, text: 'But they are everywhere.' },
         ];
-    const gz = -70;
-    const g = new GeoBuilder();
-    g.box(400, 0.02, 400, 0, -0.05, -60, '#3a3428');
-    g.box(ROAD_W, 0.03, 140, 0, 0, 0, '#2e2f33');
-    for (let z = 60; z > gz; z -= 6) g.box(0.15, 0.03, 3, 0, 0.02, z, '#cfcac0');
-    // Fence across the road, a gateway in the middle: two concrete pillars under a steel header, the
-    // gate's leaves running on a rail behind the fence line so they slide clear of it.
-    for (let x = -60; x <= 60; x += 3) {
-      if (Math.abs(x) < 5) continue;
-      g.box(0.12, 3, 0.12, x, 1.5, gz, '#6f747a');
-      // Barbed wire on outriggers along the top.
-      g.box(0.05, 0.5, 0.05, x, 3.35, gz + 0.15, '#5a5e62', 0.5);
-    }
-    for (const s of [-1, 1]) {
-      // Chain-link panels, a top rail, three strands of wire above.
-      g.box(55.3, 2.6, 0.04, s * 32.3, 1.5, gz, '#8f969c');
-      g.box(55.3, 0.12, 0.12, s * 32.3, 2.85, gz, '#9aa0a6');
-      for (const y of [3.2, 3.4, 3.6]) g.box(55.3, 0.02, 0.02, s * 32.3, y, gz + 0.22, '#4a4e52');
-      // Sandbags banked against the fence either side of the gate.
-      for (let i = 0; i < 6; i++) for (let r = 0; r < 3 - (i > 3 ? 1 : 0); r++) {
-        g.ellipsoid(0.42, 0.16, 0.24, s * (5.4 + i * 0.8 + (r % 2) * 0.4), 0.16 + r * 0.3, gz - 1.1, r % 2 ? '#8a7a58' : '#7f704f', 6);
-      }
-      // Gate pillars: concrete, capped, with a hazard band and a lamp.
-      g.box(0.8, 4.4, 0.8, s * 4.4, 2.2, gz - 0.25, '#9a968c');
-      g.box(0.95, 0.18, 0.95, s * 4.4, 4.48, gz - 0.25, '#7a766c');
-      for (let k = 0; k < 4; k++) g.box(0.82, 0.18, 0.82, s * 4.4, 0.3 + k * 0.36, gz - 0.25, k % 2 ? '#e0b020' : '#1c1c1e');
-      g.box(0.3, 0.2, 0.25, s * 4.4, 4.0, gz + 0.25, '#2a2a2e');
-      // Watchtower on four legs, braced, with a roof and a parapet.
-      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) g.box(0.22, 9, 0.22, s * 7 + dx * 1.3, 4.5, gz - 2.5 + dz * 1.3, '#5a5448');
-      for (const y of [3, 6]) {
-        g.box(2.9, 0.1, 0.1, s * 7, y, gz - 1.2, '#5a5448', 0, 0, 0.7);
-        g.box(2.9, 0.1, 0.1, s * 7, y, gz - 3.8, '#5a5448', 0, 0, -0.7);
-      }
-      g.box(3.2, 0.25, 3.2, s * 7, 9, gz - 2.5, '#5a5448');
-      g.box(3.2, 1.1, 0.12, s * 7, 9.65, gz - 0.95, '#6a6458');
-      g.box(0.12, 1.1, 3.2, s * 7 + s * 1.55, 9.65, gz - 2.5, '#6a6458');
-      g.box(3.6, 0.2, 3.6, s * 7, 11, gz - 2.5, '#4a4438', 0.08);
-      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) g.box(0.12, 1.2, 0.12, s * 7 + dx * 1.5, 10.4, gz - 2.5 + dz * 1.5, '#4a4438');
-      // Floodlight masts.
-      g.box(0.3, 12, 0.3, s * 18, 6, gz - 4, '#5a5448');
-      g.box(2, 0.8, 0.6, s * 18, 12.2, gz - 3.8, '#2a2a2e');
-    }
-    // The steel header across the pillars, with the camp's board on it.
-    g.box(9.6, 0.5, 0.5, 0, 4.75, gz - 0.25, '#4a4e52');
-    g.box(4.2, 0.9, 0.08, 0, 5.4, gz + 0.02, '#2e4a32');
-    g.box(3.9, 0.08, 0.09, 0, 5.62, gz + 0.03, '#e8e4d8');
-    g.box(3.9, 0.08, 0.09, 0, 5.18, gz + 0.03, '#e8e4d8');
-    // The leaves run on a rail set in the road behind the fence line.
-    g.box(18, 0.04, 0.12, 0, 0.02, gz - 0.62, '#3a3c40');
-    // Inside: a lane up the middle, ridge tents in rows either side, a guard hut by the gate,
-    // jerrycans and crates, a water tank. Nothing stands in the lane the SUV drives up.
-    g.box(9, 0.03, 50, 0, 0.005, gz - 25, '#4a463c');
-    g.box(2.6, 2.4, 2.2, -8.5, 1.2, gz - 4.5, '#7a7464');
-    g.box(3, 0.15, 2.6, -8.5, 2.45, gz - 4.5, '#4a4438', 0.05);
-    g.box(1.2, 0.7, 0.05, -8.5, 1.5, gz - 3.38, '#e8d890');
-    g.cylinder(1.3, 2.6, 10, 1.6, gz - 8, '#3a5a8a', 14);
-    g.box(2.8, 0.3, 2.8, 10, 0.15, gz - 8, '#5a5448');
-    for (let i = 0; i < 8; i++) g.box(0.35, 0.5, 0.2, 6 + (i % 4) * 0.4, 0.25, gz - 5 - Math.floor(i / 4) * 0.3, i % 3 ? '#3a5a2a' : '#8a2a1e');
-    for (let row = 0; row < 3; row++)
-      for (const side of [-1, 1])
-        for (let k = 0; k < 3; k++) {
-          const x = side * (8 + k * 6);
-          const z = gz - 14 - row * 10;
-          // The camp's canvas tents, doors to the lane's end by the gate.
-          campTent(g, x, z, 3.2, 4.2, 0, row === 1 && k === 0 ? 'medical' : (row + k) % 2 ? 'relief' : 'army', row * 3 + k + (side > 0 ? 9 : 0));
-        }
-    this.add(g);
-    // Gate leaves: two steel panels behind the fence line that slide apart along the rail.
-    for (const s of [-1, 1]) {
-      const gb = new GeoBuilder();
-      gb.box(4.2, 3.2, 0.12, 0, 1.75, 0, '#5a6a56');
-      for (let x = -1.9; x <= 1.9; x += 0.38) gb.box(0.07, 3.2, 0.2, x, 1.75, 0, '#3e4a3c');
-      for (const y of [0.35, 1.75, 3.2]) gb.box(4.2, 0.14, 0.22, 0, y, 0, '#46523f');
-      gb.box(4.2, 0.12, 0.24, 0, 1.75, 0, '#46523f', 0, 0, s * 0.62);
-      // Rollers on the rail.
-      for (const x of [-1.6, 1.6]) gb.ellipsoid(0.13, 0.13, 0.05, x, 0.12, 0, '#2a2a2e', 10);
-      const leaf = new THREE.Mesh(gb.build(), this.mat);
-      leaf.position.set(s * 2.1, 0, gz - 0.62);
-      leaf.castShadow = true;
-      this.scene.add(leaf);
-      if (s < 0) this.gateL = leaf;
-      else this.gateR = leaf;
-    }
-    // Floodlights: dark until the power comes back.
-    for (const s of [-1, 1]) {
-      const sp = new THREE.SpotLight('#f4f8ff', 0, 90, 0.7, 0.5, 1.1);
-      sp.position.set(s * 18, 12.5, gz - 3.5);
-      sp.target.position.set(s * 4, 0, gz + 14);
-      this.scene.add(sp, sp.target);
-      this.floods.push(sp);
-      const lens = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 0.1), new THREE.MeshBasicMaterial({ color: '#2a2a2e' }));
-      lens.position.set(s * 18, 12.2, gz - 3.45);
-      this.scene.add(lens);
-      this.floodGlow.push(lens);
-    }
-    // A lamp over the lane inside, on the same circuit, so the people climbing out are seen.
-    {
-      const sp = new THREE.SpotLight('#ffe2b0', 0, 40, 0.9, 0.6, 1.2);
-      sp.position.set(-5, 9, gz - 10);
-      sp.target.position.set(1.5, 0, gz - 16);
-      this.scene.add(sp, sp.target);
-      this.floods.push(sp);
-    }
-    // The radio mast behind the gate, with the beacon lamp that has turned since they left
-    // the coast road: it runs off batteries, so it still turns while the floodlights are dark.
-    const mast = new GeoBuilder();
-    const mx = 12;
-    const mz = gz - 14;
-    const H = 13.5;
-    for (const [dx, dz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]] as const) mast.box(0.16, H, 0.16, mx + dx * 0.6, H / 2, mz + dz * 0.6, '#6a6458');
-    for (let y = 2; y < H; y += 2.2) {
-      mast.box(1.3, 0.08, 0.08, mx, y, mz - 0.55, '#6a6458', 0, 0, (y % 4.4 < 2.2 ? 1 : -1) * 0.9);
-      mast.box(1.3, 0.08, 0.08, mx, y, mz + 0.55, '#6a6458', 0, 0, (y % 4.4 < 2.2 ? -1 : 1) * 0.9);
-    }
-    mast.box(1.6, 0.2, 1.6, mx, H, mz, '#4a4438');
-    mast.cylinder(0.45, 0.8, mx, H + 0.5, mz, '#2a2a2e', 10);
-    this.add(mast);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), new THREE.MeshBasicMaterial({ color: '#f4fbff', fog: false }));
-    lamp.position.set(mx, H + 0.6, mz);
-    this.scene.add(lamp);
-    const pivot = new THREE.Group();
-    pivot.position.copy(lamp.position);
-    // A soft volumetric beam: it fades along its length and towards its edges, so seen side-on it
-    // is a gentle shaft of light instead of a flat white wedge.
-    const beam = new LightBeam(80, 4.5, '#dff4ff');
-    beam.mesh.visible = true;
-    beam.mesh.rotation.set(0.1, Math.PI / 2, 0, 'YXZ');
-    beam.strength = 0.42;
-    pivot.add(beam.mesh);
-    this.scene.add(pivot);
-    this.mastBeam = pivot;
-    // Kavita's torch blinking from the left tower.
-    this.torch = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff4c4' }));
-    this.torch.position.set(-7, 10.2, gz - 0.4);
-    this.scene.add(this.torch);
-    // The crowd pressed against the fence.
-    for (let i = 0; i < 22; i++) {
-      const kind: ZombieKind = i % 7 === 3 ? 'brute' : i % 4 === 1 ? 'runner' : 'walker';
-      const fig = new Figure(zombieLook(kind, i), this.mat, this.glowMat);
-      const x = ((i * 37) % 40) - 20 + (i % 3) * 0.4;
-      const z = gz + 1 + (i % 4) * 0.9;
-      fig.root.position.set(x, 0, z);
-      fig.root.rotation.y = Math.PI + ((i % 5) - 2) * 0.15;
-      this.scene.add(fig.root);
-      this.crowd.push({ fig, dog: null, kind, x, z, vx: 0, vz: 0, phase: i * 1.3, delay: 0 });
-    }
-    // The SUV with the family inside, and its headlights.
-    const suv = new THREE.Group();
-    const ride = this.ride(opts.paint, NIGHT_SKY);
-    suv.add(ride.group);
-    ride.lamps(1);
-    const seats = seatFamily(suv, this.mat);
-    seats.survivors.forEach((s, i) => (s.visible = i < opts.crew));
-    const head = new THREE.SpotLight('#fff1c8', 220, 60, 0.45, 0.5, 1.2);
-    head.position.set(0, 1, -2.4);
-    head.target.position.set(0, 0, -20);
-    suv.add(head, head.target);
-    const dome = new THREE.PointLight('#ffe2b0', 2.2, 2.6, 1.6);
-    dome.position.set(0, 1.55, -0.1);
-    suv.add(dome);
-    suv.position.set(1.8, 0, gates ? gz + 10 : 40);
-    this.scene.add(suv);
-    this.suv = suv;
-    if (gates) {
-      // Everyone rides in. Once the SUV has stopped inside the wire they climb out of their own
-      // doors and walk on up the lane: nobody walks through the car, the gate or a tent.
-      this.seated = seats.all;
-      const crew = opts.everyone ? Math.max(0, Math.min(3, opts.crew)) : 0;
-      seats.survivors.forEach((s, i) => (s.visible = i < Math.min(3, opts.crew)));
-      const sx = 1.8;
-      const stopZ = gz - 11;
-      // Door positions, beside the car (it faces -z): right side Raj and Lara, left side Tanvi.
-      const out: Array<{ look: Look; x: number; z: number; delay: number; hold?: number }> = [
-        { look: LOOKS.raj, x: sx + 1.35, z: stopZ - 0.3, delay: 14.6 },
-        { look: LOOKS.tanvi, x: sx - 1.35, z: stopZ - 0.3, delay: 14.8 },
-        { look: LOOKS.lara, x: sx + 1.3, z: stopZ + 0.9, delay: 15.2 },
-      ];
-      const spots = [
-        [sx - 1.35, stopZ + 0.9],
-        [sx - 1.45, stopZ + 1.8],
-        [sx + 1.45, stopZ + 1.8],
-      ] as const;
-      for (let i = 0; i < crew; i++) {
-        out.push({ look: LOOKS[SURVIVOR_LOOKS[[0, 1, 3][i]!]!], x: spots[i]![0], z: spots[i]![1], delay: 15.5 + i * 0.5 });
-      }
-      out.forEach(({ look, x, z, delay }, i) => {
-        const fam = i < 3;
-        const fig = new Figure({ ...look, rightArm: true, wear: fam ? 1 : 0.6 }, this.mat);
-        fig.setExpression(fam ? 'warm' : 'neutral');
-        fig.root.position.set(x, 0, z);
-        fig.root.visible = false;
-        this.scene.add(fig.root);
-        this.walkers.push({ fig, dog: null, x, z, vx: 0, vz: -1.25, phase: i, delay, stopZ: gz - 18 - (i % 3) * 0.8 });
-      });
-      const dog = new Dog(this.mat);
-      dog.root.visible = false;
-      this.scene.add(dog.root);
-      this.walkers.push({ fig: null, dog, x: sx + 1.4, z: stopZ + 1.6, vx: 0, vz: -1.5, phase: 0, delay: 15.3, stopZ: gz - 18.6 });
-    }
+    this.len = kind === 'gates' ? GATES_AT.end : ARRIVAL_AT.end;
+    this.camp = new CampScene(kind, this.scene, this.mat, this.glowMat, new SceneRide('rig', opts.paint, this.mat, NIGHT_SKY), this.hemi!, this.moon!, opts);
   }
 
   /** Advances and draws one frame. Returns false when the scene has ended. */
@@ -1273,14 +1065,6 @@ export class Cinematic {
         w.dog.root.rotation.y = Math.atan2(w.vx, w.vz);
         w.dog.pose(w.phase * 1.6, halted ? 0 : 1, t, 0);
       }
-    }
-    for (const w of this.crowd) {
-      if (!w.fig) continue;
-      // These stand in one place: sway and reach, feet planted. A walking stride here pedals the
-      // legs round while the body goes nowhere.
-      w.phase += dt * 3;
-      zombiePose(w.fig, w.kind ?? 'walker', w.phase, t, { lunge: 0, stagger: 0, windup: 1, move: 0 });
-      w.fig.root.position.set(w.x, 0, w.z);
     }
     const fov = this.portrait ? portraitFov(this.lens) : this.lens;
     if (this.camera.fov !== fov) {
@@ -1729,88 +1513,23 @@ export class Cinematic {
   }
 
   private stepCamp(t: number, dt: number): void {
-    const c = this.camera;
-    const gz = -70;
-    const suv = this.suv!;
-    if (this.mastBeam) this.mastBeam.rotation.y = t * 0.75;
-    if (this.kind === 'arrival') {
-      // The SUV rolls up the road and stops short of the crowd; the camera cranes up over it.
-      const k = Math.min(1, t / 9);
-      suv.position.z = lerp(40, gz + 16, ease(k));
-      // Follow the SUV in, then crane up and back: one continuous move with no cut.
-      const fx = suv.position.x + 3;
-      const fz = suv.position.z + 9;
-      const q = ease(Math.max(0, Math.min(1, (t - 7.5) / 8.5)));
-      // Grammar: tracking in behind the SUV, a cut in close on their faces, then the crane is wide.
-      // (The windscreen camera is close to the cab, so the close-up opens to 33° to keep both faces.)
-      if (t > 3.6 && t < 6.6) this.use('close', 33);
-      else this.use(t < 3.6 ? 'track' : 'establish');
-      if (t > 3.6 && t < 6.6) {
-        // Their faces through the windscreen as the camp comes into sight ahead of them.
-        c.position.set(suv.position.x + 0.2, 1.45, suv.position.z - 3.4);
-        c.lookAt(suv.position.x + 0.05, 1.2, suv.position.z - 0.2);
-      } else {
-        c.position.set(lerp(fx, -10, q), lerp(3, 22, q), lerp(fz, gz + 40, q));
-        c.lookAt(lerp(suv.position.x, -4, q), lerp(1.2, 4, q), lerp(suv.position.z - 12, gz, q));
-      }
-      if (this.torch) this.torch.visible = Math.floor(t * 3) % 3 !== 0;
-      return;
-    }
-    // Gates: power on at 1.5 s, the crowd scatters, the gate slides open, everyone walks in.
-    const power = t > 1.5;
-    for (const f of this.floods) f.intensity = power ? Math.min(340, (t - 1.5) * 900) * (t < 5.6 ? 0.45 : 1) : 0;
-    for (const g of this.floodGlow) (g.material as THREE.MeshBasicMaterial).color.set(power ? '#f4f8ff' : '#2a2a2e');
-    if (this.torch) this.torch.visible = !power;
-    if (power) {
-      // The light drives them off into the dark.
-      for (const w of this.crowd) {
-        const away = w.x >= 0 ? 1 : -1;
-        w.x += away * dt * (2.2 + (w.phase % 1));
-        w.z += dt * 0.8;
-        if (w.fig) {
-          w.fig.root.rotation.y = away * Math.PI / 2;
-          if (Math.abs(w.x) > 36) w.fig.root.visible = false;
-        }
-      }
-    }
-    // The gate rolls open (6.5 to 9.5 s). With everyone aboard it stays open until they are all out
-    // and walking; with the family alone it slams shut as soon as the SUV is through.
-    const open = t > 6.5 ? Math.min(1, (t - 6.5) / 3) : 0;
-    const shutAt = this.everyone ? 19.5 : 12.4;
-    const shut = t > shutAt ? Math.min(1, (t - shutAt) / (this.everyone ? 2.5 : 1.2)) : 0;
-    const gap = ease(open) * (1 - ease(shut)) * 4.3;
-    if (this.gateL) this.gateL.position.x = -2.1 - gap;
-    if (this.gateR) this.gateR.position.x = 2.1 + gap;
-    // The SUV pulls through (9.5 to 13.5 s) and stops in the lane, clear of the gate and the tents.
-    const drive = ease(Math.max(0, Math.min(1, (t - 9.5) / 4)));
-    suv.position.z = lerp(gz + 10, gz - 11, drive);
-    if (t > 14.5) for (const p of this.seated) p.visible = false;
-    this.use(t > 2.2 && t < 5.6 ? 'close' : 'establish');
-    if (t > 2.2 && t < 5.6) {
-      // The floodlights wash over their faces through the windscreen; a slow push in.
-      // Far enough off the bonnet that it doesn't fill the frame, a little above the windscreen line.
-      const k = ease((t - 2.2) / 3.4);
-      c.position.set(suv.position.x + 0.35 - k * 0.15, 1.68, suv.position.z - 4.6 + k * 0.5);
-      c.lookAt(suv.position.x + 0.05, 1.3, suv.position.z - 0.3);
-    } else if (t < 7) {
-      c.position.set(-6, 3, gz + 22);
-      c.lookAt(0, 3, gz);
-    } else {
-      const q = ease(Math.min(1, (t - 7) / 14));
-      c.position.set(lerp(-6, -2.5, q), lerp(3, 15, q), lerp(gz + 22, gz + 7, q));
-      c.lookAt(lerp(0, 1.5, q), lerp(3, 0.5, q), lerp(gz, gz - 16, q));
-    }
-    // Everyone in: the sky turns to dawn.
-    if (this.everyone && t > 14) {
-      const k = Math.min(1, (t - 14) / 7);
-      this.sky.copy(this.night).lerp(this.dawn, k);
-      (this.scene.fog as THREE.Fog).color.copy(this.sky);
-    }
+    const e = this.camp!;
+    e.step(t, dt);
+    this.shoot(e.reel, t);
+    // With everyone in, the first light comes up behind the hills.
+    const dawn = this.kind === 'gates' && this.everyone ? 0.34 * Math.max(0, Math.min(1, (t - GATES_AT.out) / 8)) : 0;
+    this.sky.copy(CAMP_NIGHT).lerp(this.dawn, dawn);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(this.sky);
+    fog.near = 30;
+    fog.far = 210;
+    e.commit(this.camera, this.gl.domElement.height);
   }
 
   dispose(): void {
     this.escape?.dispose();
     this.escape = null;
+    this.camp = null;
     // Free the shader programs too: the menu backdrop otherwise keeps its own set compiled while
     // the game compiles another. A material used again later simply compiles again.
     const mats = new Set<THREE.Material>();
@@ -1865,6 +1584,8 @@ const PRO_DUSK = new THREE.Color('#b98f7e');
 /** The Gateway shot: a hazy sunset over the city, seen from the harbour. */
 const PRO_SUNSET = new THREE.Color('#c99278');
 const PRO_CITY_GLOW = new THREE.Color('#2c2430');
+/** The sky over the camp: open country, no city glow, a little lighter than the ground. */
+const CAMP_NIGHT = new THREE.Color('#141a2c');
 
 function lerp(a: number, b: number, k: number): number {
   return a + (b - a) * k;

@@ -44,6 +44,37 @@ export const ESCAPE_AT = {
   burst: 16.7,
 } as const;
 
+/** The arrival at the camp, seconds: its shots, when the SUV stops, when they notice it, when the beacon crosses them. */
+export const ARRIVAL_AT = {
+  cab: 4.4,
+  gate: 7.2,
+  turn: 11.0,
+  tower: 14.8,
+  wide: 17.6,
+  end: 22.5,
+  stop: 10.6,
+  notice: 11.5,
+  sweep: 19.4,
+} as const;
+
+/** The gates opening, seconds: its shots, the lamps, the gate's run back and shut, the SUV's drive in. */
+export const GATES_AT = {
+  reel: 2.9,
+  faces: 5.4,
+  gate: 7.4,
+  inside: 10.8,
+  out: 16.0,
+  wide: 20.6,
+  end: 25.5,
+  power: 1.4,
+  open: 7.7,
+  opened: 10.3,
+  drive: 9.7,
+  parked: 14.6,
+  shut: 13.7,
+  slam: 15.5,
+} as const;
+
 export const CINE_CUES: Record<CineName, CineCue[]> = {
   // Docks: a ship's horn out on the water. Hospital: one ambulance. Trains: a horn as one pulls in.
   // The Gateway: the army helicopter over the crowd. The blackout: the city's hum dying.
@@ -77,8 +108,22 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
     { at: ESCAPE_AT.road + 0.6, piece: 'shriek', len: 0.9 },
     { at: ESCAPE_AT.road + 2.2, piece: 'siren', len: 2.4 },
   ],
-  arrival: [],
-  gates: [{ at: 0, piece: 'gates', len: 21 }],
+  arrival: [
+    { at: ARRIVAL_AT.gate + 1.3, piece: 'zombie-idle', len: 1.6 },
+    { at: ARRIVAL_AT.stop - 0.5, piece: 'brake', len: 0.8 },
+    { at: ARRIVAL_AT.notice + 0.3, piece: 'zombie-groan', len: 1.5 },
+    { at: ARRIVAL_AT.notice + 2.0, piece: 'zombie-attack', len: 0.8 },
+    { at: ARRIVAL_AT.wide + 1.0, piece: 'shriek', len: 0.9 },
+  ],
+  gates: [
+    { at: GATES_AT.power - 1.0, piece: 'generator', len: 2.6 },
+    { at: GATES_AT.power, piece: 'floods', len: 0.6 },
+    { at: GATES_AT.power + 0.7, piece: 'zombie-groan', len: 1.5 },
+    { at: GATES_AT.reel + 0.4, piece: 'shriek', len: 0.9 },
+    { at: GATES_AT.open, piece: 'gate-roll', len: GATES_AT.opened - GATES_AT.open },
+    { at: GATES_AT.shut, piece: 'gate-roll', len: GATES_AT.slam - GATES_AT.shut },
+    { at: GATES_AT.slam, piece: 'gate-slam', len: 0.8 },
+  ],
   menu: [],
   epilogue: [],
 };
