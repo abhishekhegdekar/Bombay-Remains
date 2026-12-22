@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SHADOW_ONLY, contactShadow } from './shadows';
+import { DogBody, type DogCoat } from './dogBody';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder } from './geo';
 import { addSurfaces, Surf } from './surfaces';
@@ -7,6 +8,7 @@ import { HUMAN_BONES, HUMAN_MORPHS, humanBody, type FaceData } from './human';
 import { driveFace, faceMaterial, faceOffset, noFace } from './faceMorph';
 import { bodySpecFor, dressBody } from './dress';
 import { humanKit } from './kit';
+import { HAIR_UV, hairAtlas } from './hair';
 
 /**
  * Jointed low-poly people and a dog. Each figure is a small tree of groups (hips, torso, head,
@@ -59,6 +61,8 @@ export interface Look {
   lips?: string;
   /** Colour of a beret, police cap, turban, headcloth or veil, where the style has a default. */
   cap?: string;
+  /** Hands closed for good round something held. */
+  fist?: 'R' | 'both';
   /** Body shape: a woman's (narrower shoulders, waist, hips, softer jaw) or a man's. Guessed when unset. */
   sex?: 'f' | 'm';
 }
@@ -287,6 +291,8 @@ export interface PoseInput {
   nod?: number;
   /** A drag on the left leg (0..1): it swings less and the hip dips. */
   limp?: number;
+  /** The limp is on the right leg instead. */
+  limpRight?: boolean;
   /** Shoulders slump when hurt (0..1). */
   slump?: number;
   /**
@@ -294,6 +300,14 @@ export interface PoseInput {
    * pitched forward, elbows bent tight and pumping, and a higher bounce.
    */
   run?: number;
+  /** How fast the body is turning (radians a second, + to the left): the head and shoulders lead into it. */
+  turn?: number;
+  /**
+   * Small things people do standing about (0 none, 1 full): look back over a shoulder, rub the
+   * neck, roll the shoulders, wipe the brow. Off by default: dialogue scenes and baked statues
+   * pose the arms themselves.
+   */
+  fidget?: number;
 }
 
 /**
@@ -466,6 +480,25 @@ function skinShading(mat: THREE.Material): void {
   const prevKey = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (shader, renderer) => {
     prev(shader, renderer);
+    // Real hair (hair.ts): strands from the shared picture, cut along their own soft edge.
+    shader.uniforms.uHair = hairAtlas;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vHair;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHair = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vHair;\nuniform sampler2D uHair;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+      vec2 hUv = vec2(vHair.x - ${HAIR_UV.toFixed(1)}, vHair.y * 0.5);
+      vec2 hDx = dFdx(hUv), hDy = dFdy(hUv);
+      if (vHair.x > ${(HAIR_UV - 0.5).toFixed(1)}) {
+        if (textureGrad(uHair, hUv + vec2(0.0, 0.5), hDx, hDy).r < 0.42) discard;
+        float hLum = textureGrad(uHair, hUv, hDx, hDy).r;
+        // Black hair still shows its strands: lift the lights more than the tint alone would.
+        diffuseColor.rgb = diffuseColor.rgb * hLum * 2.0 + vec3(0.05, 0.042, 0.036) * hLum * hLum;
+      }`,
+      );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
@@ -489,7 +522,7 @@ function skinShading(mat: THREE.Material): void {
       }`,
     );
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|skin2`;
+  mat.customProgramCacheKey = () => `${prevKey()}|skin3`;
 }
 
 export class Figure {
@@ -512,6 +545,8 @@ export class Figure {
   /** Knuckles (full-detail people): the four fingers curl together to grip. */
   readonly fingersL = new THREE.Group();
   readonly fingersR = new THREE.Group();
+  /** Where a handle runs through the right fist, in the forearm's frame. */
+  readonly holdR = new THREE.Vector3(0, -0.325, 0.012);
   private readonly meshes: THREE.Mesh[] = [];
   /** Each person's own walk: how far the arms swing and how much the body bobs. */
   private readonly gait = 0.85 + Math.random() * 0.3;
@@ -520,6 +555,14 @@ export class Figure {
   private readonly blinkAt = Math.random() * 4;
   /** Each person's own idle rhythm, so a crowd never sways in step. */
   private readonly idleRate = 0.75 + Math.random() * 0.5;
+  /**
+   * How each person carries themself, so no two walk alike: upright or a little stooped
+   * (-1..1), how much they bounce on each step, elbows held in or out, and toes turned out.
+   */
+  private readonly posture = Math.random() * 2 - 1;
+  private readonly bounce = 0.8 + Math.random() * 0.4;
+  private readonly elbowsOut = Math.random();
+  private readonly toeOut = 0.03 + Math.random() * 0.09;
   /** Women's hips roll a little more as they walk; children bounce more. */
   private sway = 0;
   /** The moving face (full-detail people only): brows, mouth and eyes as morph targets. */
@@ -805,7 +848,7 @@ export class Figure {
     this.longSkirt = L.topStyle === 'sari' || L.topStyle === 'habit';
     // Low quality: the coarse body and plainer kit (hair, straps), for slow phones.
     const low = !GeoBuilder.leafFine;
-    const hb = humanBody({ ...bodySpecFor(L, sex), low });
+    const hb = humanBody({ ...bodySpecFor(L, sex), low, fist: L.fist });
     const J = hb.joints;
     const sides = [
       ['L', this.legL, this.shinL, this.footL, this.armL, this.foreL, this.fingersL],
@@ -827,6 +870,7 @@ export class Figure {
       fore.add(fingers);
       arm.add(fore);
     }
+    this.holdR.copy(J.holdR!).sub(J.foreR!);
     this.torso.position.copy(J.torso!);
     this.head.position.copy(J.head!).sub(J.torso!);
     this.torso.add(this.head);
@@ -1549,14 +1593,16 @@ export class Figure {
     // A long skirt (sari, habit) means short steps: the legs stay inside the cloth.
     const run = (p.run ?? 0) * p.stride;
     const step = (this.longSkirt ? 0.36 : 0.7) * (1 + run * (this.longSkirt ? 0.2 : 0.4));
-    this.legL.rotation.set(sw * step * (1 - limp * 0.6), 0, 0.02 * shift);
-    this.legR.rotation.set(-sw * step, 0, 0.02 * shift);
+    const limpL = p.limpRight ? 0 : limp;
+    const limpR = p.limpRight ? limp : 0;
+    this.legL.rotation.set(sw * step * (1 - limpL * 0.6), 0, 0.02 * shift);
+    this.legR.rotation.set(-sw * step * (1 - limpR * 0.6), 0, 0.02 * shift);
     // Hips bob twice per cycle and roll with each step; a limp dips on one side.
-    this.hips.position.y = Math.abs(Math.cos(p.phase)) * (0.05 + run * 0.035) * p.stride - run * 0.03 - Math.max(0, -Math.sin(p.phase)) * limp * 0.06 - Math.abs(shift) * 0.008;
+    this.hips.position.y = Math.abs(Math.cos(p.phase)) * (0.05 + run * 0.035) * p.stride * this.bounce - run * 0.03 - Math.max(0, (p.limpRight ? 1 : -1) * Math.sin(p.phase)) * limp * 0.06 - Math.abs(shift) * 0.008;
     this.hips.position.x = shift * 0.025;
-    this.hips.rotation.set(0, -sw * 0.1 * (0.6 + this.sway * 0.4), limp * Math.sin(p.phase) * 0.06 + sw * 0.05 * this.sway - shift * 0.05);
+    this.hips.rotation.set(0, -sw * 0.1 * (0.6 + this.sway * 0.4), (p.limpRight ? -1 : 1) * limp * Math.sin(p.phase) * 0.06 + sw * 0.05 * this.sway - shift * 0.05);
     const breathe = Math.sin(p.time * 2.2) * 0.012;
-    this.torso.rotation.x = (p.lean ?? 0) + p.stride * 0.06 + run * 0.2 + (p.slump ?? 0) * 0.2;
+    this.torso.rotation.x = (p.lean ?? 0) + p.stride * 0.06 + run * 0.2 + (p.slump ?? 0) * 0.2 - this.posture * 0.035;
     // Shoulders turn against the hips; standing, the torso leans back over the planted foot.
     this.torso.rotation.y = sw * 0.12 + 0.04 * Math.sin(it * 0.31) * idle;
     this.torso.rotation.z = -this.hips.rotation.z * 0.7;
@@ -1565,15 +1611,22 @@ export class Figure {
     const armSwing = sw * 0.6 * this.gait * (1 - reach) * (1 + run * 0.5);
     const reachX = -reach * 1.45;
     const hang = Math.sin(it * 0.9) * 0.025 * idle;
-    this.armL.rotation.set(reachX - armSwing + Math.sin(p.time * 1.7) * 0.03 * reach + hang, 0, 0.06 + (p.slump ?? 0) * 0.1 + p.stride * 0.04);
-    this.armR.rotation.set(reachX + armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach - hang, 0, -0.06 - (p.slump ?? 0) * 0.1 - p.stride * 0.04);
+    const out = 0.06 + this.elbowsOut * 0.05 * (1 - reach);
+    this.armL.rotation.set(reachX - armSwing + Math.sin(p.time * 1.7) * 0.03 * reach + hang, 0, out + (p.slump ?? 0) * 0.1 + p.stride * 0.04);
+    this.armR.rotation.set(reachX + armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach - hang, 0, -out - (p.slump ?? 0) * 0.1 - p.stride * 0.04);
     // The head stays level over the step (it counters the torso) and, standing, looks about now and then.
     const look = idle * (Math.sin(it * 0.37) * 0.22 + Math.sin(it * 0.13 + 2) * 0.12);
-    this.head.rotation.set(-(p.nod ?? 0) - (p.lean ?? 0) * 0.4 + Math.sin(it * 0.29) * 0.03 * idle, sw * -0.08 - this.torso.rotation.y * 0.6 + look, (p.tilt ?? 0) - this.torso.rotation.z * 0.8);
+    this.head.rotation.set(-(p.nod ?? 0) - (p.lean ?? 0) * 0.4 + Math.sin(it * 0.29) * 0.03 * idle + this.posture * 0.03, sw * -0.08 - this.torso.rotation.y * 0.6 + look, (p.tilt ?? 0) - this.torso.rotation.z * 0.8);
+    // Turning, the eyes and head go first and the shoulders follow, then the hips.
+    const turn = THREE.MathUtils.clamp(p.turn ?? 0, -4, 4);
+    if (turn) {
+      this.head.rotation.y += THREE.MathUtils.clamp(turn * 0.14, -0.45, 0.45);
+      this.torso.rotation.y += THREE.MathUtils.clamp(turn * 0.05, -0.18, 0.18);
+    }
     // Knees fold as each leg swings through; standing, the unweighted knee relaxes.
     const c = Math.cos(p.phase);
-    this.shinL.rotation.x = p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, -c)) * (1 - limp * 0.7) + Math.max(0, -shift) * 0.12;
-    this.shinR.rotation.x = p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, c)) + Math.max(0, shift) * 0.12;
+    this.shinL.rotation.x = p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, -c)) * (1 - limpL * 0.7) + Math.max(0, -shift) * 0.12;
+    this.shinR.rotation.x = p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, c)) * (1 - limpR * 0.7) + Math.max(0, shift) * 0.12;
     // Feet roll from heel to toe: the heel strikes with the toes up, the sole lies flat through the
     // step and the heel lifts as the foot pushes off. Standing, they stay flat on the ground.
     // (Only full-detail people have ankles; for the rest these joints carry nothing.)
@@ -1581,20 +1634,66 @@ export class Figure {
     const roll = (q: number, back: number): number =>
       back > 0 ? (q > 0 ? 0.5 * Math.max(0, (q - 0.3) / 0.7) ** 2 : -0.25 * Math.max(0, (-q - 0.6) / 0.4) ** 2) : q > 0 ? 0.5 * q : 0.25 * q;
     const rk = p.stride * (this.longSkirt ? 0.5 : 1);
-    this.footL.rotation.x = roll(sn, c) * rk * (1 - limp * 0.7) - (this.legL.rotation.x + this.shinL.rotation.x);
-    this.footR.rotation.x = roll(-sn, -c) * rk - (this.legR.rotation.x + this.shinR.rotation.x);
+    this.footL.rotation.x = roll(sn, c) * rk * (1 - limpL * 0.7) - (this.legL.rotation.x + this.shinL.rotation.x);
+    this.footR.rotation.x = roll(-sn, -c) * rk * (1 - limpR * 0.7) - (this.legR.rotation.x + this.shinR.rotation.x);
+    this.footL.rotation.y = -this.toeOut;
+    this.footR.rotation.y = this.toeOut;
     const bend = (arm: THREE.Group): number => -(0.14 + p.stride * 0.22 + run * 0.95 + Math.max(0, -arm.rotation.x) * 0.45) * (1 - reach * 0.8);
     this.foreL.rotation.x = bend(this.armL);
     this.foreR.rotation.x = bend(this.armR);
+    if ((p.fidget ?? 0) > 0 && idle > 0.01) this.fidget(it, idle * p.fidget!);
     // Blink every two to six seconds, at no fixed beat, now and then twice in a row.
     this.setBlink(blinking(p.time + this.blinkAt * 3.1));
     this.stepFace(p.time);
   }
 
+  /**
+   * Now and then, standing about, a person does something small: looks back over a shoulder,
+   * rubs the back of the neck, rolls the shoulders, wipes the brow. One every seven seconds or so
+   * (at their own rhythm), eased in and out over a couple of seconds; some windows pass with nothing.
+   */
+  private fidget(it: number, k: number): void {
+    const win = 7;
+    const slot = Math.floor(it / win);
+    const x = it / win - slot;
+    if (x > 0.42) return;
+    const env = Math.sin((x / 0.42) * Math.PI) ** 2 * k;
+    const h = Math.sin((slot + this.blinkAt * 13.1) * 12.9898) * 43758.5453;
+    const pick = h - Math.floor(h);
+    const side = (slot + Math.floor(this.blinkAt * 10)) % 2 ? 1 : -1;
+    const to = (g: THREE.Group, rx: number, ry: number, rz: number): void => {
+      g.rotation.x += (rx - g.rotation.x) * env;
+      g.rotation.y += (ry - g.rotation.y) * env;
+      g.rotation.z += (rz - g.rotation.z) * env;
+    };
+    if (pick < 0.3) {
+      // A look back over the shoulder: the head most of the way, the shoulders a little.
+      this.head.rotation.y += side * 1.05 * env;
+      this.torso.rotation.y += side * 0.32 * env;
+    } else if (pick < 0.48) {
+      // Rubbing the back of the neck, head bowed.
+      to(this.armR, -2.55, 0, -0.55);
+      to(this.foreR, -1.9, 0, 0);
+      this.head.rotation.x += 0.2 * env;
+    } else if (pick < 0.62) {
+      // Rolling the shoulders back, chin up, a breath out.
+      this.torso.rotation.x -= 0.1 * env;
+      this.armL.rotation.z += 0.12 * env;
+      this.armR.rotation.z -= 0.12 * env;
+      this.head.rotation.x -= 0.16 * env;
+    } else if (pick < 0.76) {
+      // Wiping the brow with the back of the left hand: it's hot.
+      to(this.armL, -1.95, 0, 0.42);
+      to(this.foreL, -2.05, 0, 0);
+      this.head.rotation.x -= 0.08 * env;
+    }
+  }
+
   /** Curls the fingers of one hand or both round something held: 0 relaxed, 1 a closed grip. */
   setGrip(side: 'L' | 'R' | 'both', k: number): void {
     if (side !== 'R') this.fingersL.rotation.z = 1.35 * k;
-    if (side !== 'L') this.fingersR.rotation.z = -1.35 * k;
+    // A hand built closed round its weapon (Look.fist) stays as it is.
+    if (side !== 'L' && !this.look.fist) this.fingersR.rotation.z = -1.35 * k;
   }
 
   /**
@@ -1715,239 +1814,257 @@ export class Figure {
   }
 }
 
-/** Sheru: an Indian street dog, tan with a white chest, ears up, tail curled. */
+/** Everything Sheru can be doing at once, each 0..1 unless said otherwise. */
+export interface DogPose {
+  /** Legs: radians, 2π per stride. */
+  phase: number;
+  /** 0 standing, 1 a full walk or trot. */
+  stride: number;
+  /** 0 walking, 1 flat out. */
+  run: number;
+  time: number;
+  /** Counts down while he barks (seconds). */
+  bark: number;
+  /** How hard the tail goes: 0 still, 1 happy, 1.6 overjoyed. */
+  wag: number;
+  sit: number;
+  /** Lying down, head up, forelegs out. */
+  lie: number;
+  /** Nose to the ground. */
+  sniff: number;
+  /** Something is wrong: stiff, head up, ears forward, tail raised and still. */
+  alert: number;
+  /** Teeth showing: head low, shoulders down, ears back. */
+  growl: number;
+  /** Hind leg up against a post. */
+  mark: number;
+  /** Shaking himself off, nose to tail. */
+  shake: number;
+  /** Turns the head: radians, + to his left; and up or down (+ down). */
+  look: number;
+  nod: number;
+}
+
+const DOG_REST_POSE: DogPose = { phase: 0, stride: 0, run: 0, time: 0, bark: 0, wag: 1, sit: 0, lie: 0, sniff: 0, alert: 0, growl: 0, mark: 0, shake: 0, look: 0, nod: 0 };
+const DOG_COAT: DogCoat = { coat: '#a87440', light: '#dccbb0', saddle: '#5c3f27' };
+const DOG_X = new THREE.Vector3(1, 0, 0);
+const DOG_Y = new THREE.Vector3(0, 1, 0);
+const DOG_Z = new THREE.Vector3(0, 0, 1);
+
+/** The worn red collar with its brass tag, round the base of the neck (shared by every Sheru). */
+let collarGeo: THREE.BufferGeometry | null = null;
+function dogCollar(): THREE.BufferGeometry {
+  if (!collarGeo) {
+    const b = new GeoBuilder();
+    const wasSoft = GeoBuilder.soft;
+    GeoBuilder.soft = true;
+    // An oval square to the neck, fitted to the baked mesh there.
+    const ring: Array<[number, number, number]> = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = (i / 20) * Math.PI * 2;
+      const v = Math.sin(t) * 0.142 - 0.007;
+      ring.push([Math.cos(t) * 0.087, 0.63 - 0.57 * v, 0.4 + 0.82 * v]);
+    }
+    b.tube(ring, 0.013, '#a3261d', 0, 6);
+    b.ellipsoid(0.016, 0.02, 0.008, 0, 0.527, 0.52, '#c9a040', 8);
+    GeoBuilder.soft = wasSoft;
+    collarGeo = b.build();
+  }
+  return collarGeo;
+}
+
 /**
- * Sheru: an Indian pariah dog (an "indie"), stylised. A lean, deep-chested body turned as one
- * piece with a tucked waist, a wedge head with a long muzzle, big upright ears, a sickle tail
- * curled over the back, and legs in two parts each so the knees and hocks bend in the trot.
- * Everything in front of the hips hangs from `body`, which pivots at the hips to sit.
+ * Sheru: an Indian pariah dog (an "indie"), lean, ears up, tail curled over the back. His body and
+ * gaits come from dogBody.ts; this class mixes them and lays what he feels on top: the look of the
+ * head, the set of the ears and tail, sitting, lying down, growling, a leg up against a post.
  */
 export class Dog {
   readonly root = new THREE.Group();
-  /** Pivots at the hips: the torso, neck, head, forelegs and tail. */
-  readonly body = new THREE.Group();
-  readonly head = new THREE.Group();
-  readonly tail = new THREE.Group();
-  private readonly legs: THREE.Group[] = [];
-  private readonly knees: THREE.Group[] = [];
-  private readonly earL = new THREE.Group();
-  private readonly earR = new THREE.Group();
-  private readonly meshes: THREE.Mesh[] = [];
+  readonly head: THREE.Bone;
+  private readonly body: DogBody;
+  private readonly at: DogPose = { ...DOG_REST_POSE };
+  /** World (root-local) rotation and position of each bone, refreshed by `fk`. */
+  private readonly wq = new Map<THREE.Object3D, THREE.Quaternion>();
+  private readonly wp = new Map<THREE.Object3D, THREE.Vector3>();
+  private readonly q1 = new THREE.Quaternion();
+  private readonly q2 = new THREE.Quaternion();
 
-  static readonly HIP_Y = 0.42;
-  static readonly HIP_Z = -0.24;
-
-  /**
-   * `skinned` folds every part into one skinned mesh (one draw call, still bending at every
-   * joint); a dog that is baked still (in the SUV) keeps its parts separate.
-   */
-  constructor(baseMat: THREE.Material, coat = '#c08a4a', skinned = true) {
-    const mat = figureMaterial(baseMat);
-    const add = (parent: THREE.Object3D, b: GeoBuilder): void => {
-      const m = new THREE.Mesh(b.build(), mat);
-      m.castShadow = true;
-      parent.add(m);
-      this.meshes.push(m);
-    };
-    const light = '#eedfc6';
-    const dark = shadeHex(coat, 0.7);
-    const nose = '#1c1614';
-    const wasSoft = GeoBuilder.soft;
-    GeoBuilder.soft = true;
-    const hy = Dog.HIP_Y;
-    const hz = Dog.HIP_Z;
-    this.body.position.set(0, hy, hz);
-    this.root.add(this.body);
-    // Coordinates below are in the dog's standing frame; `bx` turns them into the body's frame.
-    const by = (y: number): number => y - hy;
-    const bz = (z: number): number => z - hz;
-    {
-      const b = new GeoBuilder();
-      // The torso turned along its length: narrow rump, tucked waist, deep chest.
-      const prof: Array<[number, number]> = [[0.02, -0.35], [0.07, -0.32], [0.095, -0.25], [0.088, -0.12], [0.092, -0.02], [0.115, 0.1], [0.128, 0.2], [0.118, 0.28], [0.075, 0.35], [0.02, 0.37]];
-      const torso = new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 16, 0, Math.PI * 2);
-      torso.scale(0.8, 1, 1).rotateX(Math.PI / 2);
-      b.add(torso, coat, 0, by(0.475), bz(0.0));
-      // The pale chest and belly, the keel of the chest hanging lower than the waist.
-      b.ellipsoid(0.075, 0.085, 0.12, 0, by(0.405), bz(0.2), light, 14);
-      b.ellipsoid(0.06, 0.04, 0.2, 0, by(0.395), bz(-0.02), light, 12);
-      // A darker brindle wash over the back half, sunk into the coat.
-      b.ellipsoid(0.07, 0.06, 0.16, 0, by(0.515), bz(-0.2), dark, 12);
-      // Shoulders and haunches grow out of the body so the legs are not pegs.
-      for (const sx of [-1, 1]) {
-        b.ellipsoid(0.045, 0.085, 0.07, sx * 0.07, by(0.435), bz(0.21), coat, 12);
-      }
-      // The neck, rising forward from the chest, and the collar round it.
-      b.limb(0.07, 0.058, 0.24, 0, by(0.595), bz(0.33), coat, 0.85, 12, 0.75);
-      b.add(new THREE.TorusGeometry(0.066, 0.014, 6, 14), '#c8281f', 0, by(0.615), bz(0.37), Math.PI / 2 - 0.75, 0, 0);
-      add(this.body, b);
+  /** `skinned` false: he is about to be baked still (in the SUV), so no patch under him. */
+  constructor(baseMat: THREE.Material, coat: DogCoat = DOG_COAT, skinned = true) {
+    this.body = new DogBody(figureMaterial(baseMat), coat, dogCollar());
+    this.root.add(this.body.root);
+    this.head = this.body.bone('Head');
+    for (const b of this.body.bones) {
+      this.wq.set(b, new THREE.Quaternion());
+      this.wp.set(b, new THREE.Vector3());
     }
-    const legSpec: Array<[number, number, boolean]> = [[-0.072, 0.22, false], [0.072, 0.22, false], [-0.072, hz, true], [0.072, hz, true]];
-    for (const [x, z, hind] of legSpec) {
-      const g = new THREE.Group();
-      const k = new THREE.Group();
-      const b = new GeoBuilder();
-      const kb = new GeoBuilder();
-      if (hind) {
-        // Thigh angled back to the hock, the cannon forward and down to the paw.
-        g.position.set(x, hy, z);
-        // The haunch rides on the thigh, so it folds down with it when the dog sits.
-        b.ellipsoid(0.056, 0.1, 0.1, 0, 0.01, -0.02, coat, 12);
-        b.limb(0.05, 0.034, 0.24, 0, -0.095, -0.03, coat, 1.1, 10, 0.25);
-        k.position.set(0, -0.2, -0.065);
-        kb.limb(0.034, 0.025, 0.23, 0, -0.095, 0.03, coat, 1, 10, -0.3);
-        kb.ellipsoid(0.03, 0.02, 0.046, 0, -0.195, 0.075, light, 10);
-        g.rotation.x = 0;
-        this.root.add(g);
-      } else {
-        // Forelegs hang from the body, so they tip with it when the dog sits.
-        g.position.set(x, by(hy), bz(z));
-        b.limb(0.044, 0.034, 0.25, 0, -0.095, 0, coat, 1.05, 10);
-        k.position.set(0, -0.2, 0);
-        kb.limb(0.032, 0.025, 0.23, 0, -0.095, 0.004, coat, 1, 10);
-        kb.ellipsoid(0.028, 0.019, 0.044, 0, -0.2, 0.02, light, 10);
-        this.body.add(g);
-      }
-      add(g, b);
-      add(k, kb);
-      g.add(k);
-      this.legs.push(g);
-      this.knees.push(k);
-    }
-    this.head.position.set(0, by(0.705), bz(0.45));
-    {
-      const b = new GeoBuilder();
-      // Skull, then the long muzzle tapering to the nose, its underside pale.
-      b.ellipsoid(0.092, 0.085, 0.1, 0, 0.02, 0, coat, 16);
-      b.limb(0.03, 0.052, 0.15, 0, -0.008, 0.1, coat, 0.82, 12, Math.PI / 2);
-      b.ellipsoid(0.04, 0.024, 0.075, 0, -0.035, 0.105, light, 10);
-      b.ellipsoid(0.022, 0.018, 0.016, 0, 0.004, 0.18, nose, 10);
-      b.ellipsoid(0.03, 0.006, 0.05, 0, -0.048, 0.12, '#3a2420', 8);
-      for (const sx of [-1, 1]) {
-        // Almond eyes under a pale brow spot, each with a catch-light.
-        b.ellipsoid(0.017, 0.013, 0.01, sx * 0.04, 0.042, 0.076, nose, 10, 0, 0, sx * -0.25);
-        b.ellipsoid(0.005, 0.005, 0.004, sx * 0.04 + 0.005, 0.047, 0.085, '#fffaf0', 6);
-        b.ellipsoid(0.013, 0.008, 0.008, sx * 0.042, 0.07, 0.07, light, 8);
-        b.ellipsoid(0.028, 0.02, 0.03, sx * 0.05, -0.02, 0.05, light, 8);
-      }
-      add(this.head, b);
-    }
-    for (const [ear, sx] of [[this.earL, -1], [this.earR, 1]] as Array<[THREE.Group, number]>) {
-      // Big upright ears: a flattened cone with a paler inside.
-      ear.position.set(sx * 0.052, 0.085, -0.02);
-      ear.rotation.z = sx * -0.32;
-      const b = new GeoBuilder();
-      const cone = new THREE.ConeGeometry(0.042, 0.12, 4).scale(1, 1, 0.38).rotateY(Math.PI / 4);
-      b.add(cone, coat, 0, 0.055, 0);
-      b.add(new THREE.ConeGeometry(0.03, 0.09, 4).scale(1, 1, 0.2).rotateY(Math.PI / 4), '#e8c0a8', 0, 0.048, 0.012);
-      add(ear, b);
-      this.head.add(ear);
-    }
-    this.body.add(this.head);
-    // The sickle tail curling up over the back, its tip pale.
-    this.tail.position.set(0, by(0.525), bz(-0.33));
-    {
-      const b = new GeoBuilder();
-      b.tube([[0, 0, 0], [0, 0.1, -0.08], [0, 0.2, -0.02]], 0.022, coat, 0.6, 8);
-      b.tube([[0, 0.2, -0.02], [0, 0.24, 0.03], [0, 0.22, 0.07]], 0.019, coat, 0.6, 8);
-      b.ellipsoid(0.02, 0.022, 0.03, 0, 0.215, 0.075, light, 8);
-      add(this.tail, b);
-    }
-    this.body.add(this.tail);
-    GeoBuilder.soft = wasSoft;
-    if (skinned) this.skin(mat);
     // The patch under him, long like his body, so he stands on the ground rather than over it.
     if (skinned && Figure.contactShadows) {
       const c = contactShadow(Figure.contactStrength * 0.9);
       c.scale.set(0.42, 1, 0.95);
-      c.position.set(0, 0.035, -0.02);
+      c.position.set(0, 0.035, 0.05);
       this.root.add(c);
     }
+    this.act({});
   }
 
-  /** Rigid skinning: each part follows its own joint group, all in one mesh and one draw call. */
-  private skin(mat: THREE.Material): void {
-    this.root.updateMatrixWorld(true);
-    const bones: THREE.Object3D[] = [];
-    const geos: THREE.BufferGeometry[] = [];
-    for (const m of this.meshes) {
-      const bone = m.parent!;
-      let bi = bones.indexOf(bone);
-      if (bi < 0) bi = bones.push(bone) - 1;
-      const g = m.geometry.clone();
-      g.applyMatrix4(m.matrixWorld);
-      const n = g.getAttribute('position').count;
-      const idx = new Uint16Array(n * 4);
-      const wt = new Float32Array(n * 4);
-      for (let i = 0; i < n; i++) {
-        idx[i * 4] = bi;
-        wt[i * 4] = 1;
-      }
-      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
-      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wt, 4));
-      geos.push(g);
-    }
-    const merged = mergeGeometries(geos, false);
-    for (const g of geos) g.dispose();
-    if (!merged) return;
-    merged.computeBoundingSphere();
-    if (merged.boundingSphere) merged.boundingSphere.radius += 0.3;
-    const mesh = new THREE.SkinnedMesh(merged, mat);
-    mesh.castShadow = true;
-    const skeleton = new THREE.Skeleton(bones as THREE.Bone[]);
-    merged.addEventListener('dispose', () => skeleton.dispose());
-    this.root.add(mesh);
-    mesh.bind(skeleton, new THREE.Matrix4());
-    for (const m of this.meshes) {
-      m.parent!.remove(m);
-      m.geometry.dispose();
-    }
-    this.meshes.length = 0;
-    this.meshes.push(mesh);
-  }
-
-  /**
-   * Trot cycle, or a sit when `sit` is 1. `bark` lifts the head and snaps the jaw; `wag` sets how
-   * hard the tail goes.
-   */
+  /** The short form, for scenes: a gait, a bark, a wag and a sit. */
   pose(phase: number, stride: number, time: number, bark: number, wag = 1, sit = 0): void {
-    const st = Math.max(0, Math.min(1, sit)) * (1 - stride);
-    const [fl, fr, hl, hr] = this.legs as [THREE.Group, THREE.Group, THREE.Group, THREE.Group];
-    const [kfl, kfr, khl, khr] = this.knees as [THREE.Group, THREE.Group, THREE.Group, THREE.Group];
-    // Diagonal pairs move together. A leg bends at the knee while it swings forward.
-    const a = phase;
-    const b = phase + Math.PI;
-    const swing = (p: number): number => Math.sin(p) * stride * 0.55;
-    const lift = (p: number): number => Math.max(0, Math.cos(p)) * stride;
-    fl.rotation.x = swing(a) - 0.0;
-    hr.rotation.x = swing(a);
-    fr.rotation.x = swing(b);
-    hl.rotation.x = swing(b);
-    kfl.rotation.x = lift(a) * 0.9;
-    kfr.rotation.x = lift(b) * 0.9;
-    khr.rotation.x = -lift(a) * 0.7;
-    khl.rotation.x = -lift(b) * 0.7;
-    // Sitting: the body tips up about the hips and drops, the forelegs stay upright, the hind legs fold.
-    const pitch = -0.62 * st;
-    this.body.rotation.x = pitch;
-    this.body.position.y = Dog.HIP_Y - 0.21 * st + Math.abs(Math.cos(phase)) * 0.025 * stride;
-    fl.rotation.x -= pitch;
-    fr.rotation.x -= pitch;
-    for (const [leg, knee] of [[hl, khl], [hr, khr]] as Array<[THREE.Group, THREE.Group]>) {
-      leg.position.y = Dog.HIP_Y - 0.21 * st;
-      leg.rotation.x += -1.05 * st;
-      knee.rotation.x += 1.75 * st;
+    this.act({ phase, stride, time, bark, wag, sit });
+  }
+
+  private fk(): void {
+    for (const b of this.body.bones) {
+      const q = this.wq.get(b)!;
+      const p = this.wp.get(b)!;
+      const par = b.parent && this.wq.get(b.parent);
+      if (!par) {
+        q.copy(b.quaternion);
+        p.copy(b.position);
+      } else {
+        q.copy(par).multiply(b.quaternion);
+        p.copy(b.position).applyQuaternion(par).add(this.wp.get(b.parent!)!);
+      }
     }
-    this.tail.rotation.y = Math.sin(time * (8 + wag * 6)) * 0.45 * wag;
-    this.tail.rotation.x = st * 0.5;
-    const bk = bark > 0 ? Math.abs(Math.sin(bark * 18)) : 0;
-    this.head.rotation.x = -bk * 0.35 + Math.sin(time * 1.3) * 0.04 - pitch * 0.6;
-    this.head.rotation.y = Math.sin(time * 0.7) * 0.2 * (1 - stride);
-    this.earL.rotation.x = this.earR.rotation.x = -bk * 0.3 + Math.sin(time * 2.1) * 0.03;
+  }
+
+  /** Turns a bone by `angle` about an axis of the dog (not of the bone). */
+  private turn(b: THREE.Bone, axis: THREE.Vector3, angle: number): void {
+    if (Math.abs(angle) < 1e-4) return;
+    const par = b.parent && this.wq.get(b.parent);
+    this.q1.setFromAxisAngle(axis, angle);
+    if (par) {
+      this.q2.copy(par).invert();
+      this.q1.premultiply(this.q2).multiply(par);
+    }
+    b.quaternion.premultiply(this.q1);
+  }
+
+  /** Swings the bone so that the line from it to `child` points at `angle` (0 ahead, π/2 up). */
+  private aim(b: THREE.Bone, child: THREE.Bone, angle: number, k: number): void {
+    this.fk();
+    const p = this.wp.get(b)!;
+    const c = this.wp.get(child)!;
+    let d = angle - Math.atan2(c.y - p.y, c.z - p.z);
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    // About +x a turn takes +y towards +z, the other way round from this angle.
+    this.turn(b, DOG_X, -d * k);
+  }
+
+  act(p: Partial<DogPose>): void {
+    const a = Object.assign(this.at, DOG_REST_POSE, p);
+    const B = this.body;
+    const bone = (n: Parameters<DogBody['bone']>[0]): THREE.Bone => B.bone(n);
+    const stride = THREE.MathUtils.clamp(a.stride, 0, 1);
+    const run = THREE.MathUtils.clamp(a.run, 0, 1) * stride;
+    const still = 1 - stride;
+    const down = THREE.MathUtils.clamp(Math.max(a.sit, a.lie), 0, 1) * still;
+    const lie = down > 0 ? (THREE.MathUtils.clamp(a.lie, 0, 1) * still) / Math.max(down, 1e-3) : 0;
+    const sniff = THREE.MathUtils.clamp(a.sniff, 0, 1) * (1 - down);
+    const u = a.phase / (Math.PI * 2);
+    B.play([
+      { clip: 'Idle', u: a.time / 3.33, w: still * (1 - sniff) + 0.001 },
+      { clip: 'Eating', u: a.time / 2.5, w: still * sniff },
+      { clip: 'Walk', u, w: stride * (1 - run) },
+      { clip: 'Gallop', u, w: run },
+    ]);
+    this.fk();
+    const back = bone('Back');
+    if (down > 0.005) this.settle(down, lie);
+    // Nose down on the move: the neck drops while the legs keep walking.
+    const drop = sniff * stride;
+    const low = a.growl * (1 - down);
+    if (drop > 0 || low > 0) {
+      for (const n of ['Neck1', 'Neck2', 'Neck3'] as const) this.turn(bone(n), DOG_X, drop * 0.42 + low * 0.2);
+      this.fk();
+      this.turn(bone('Head'), DOG_X, drop * 0.15 - low * 0.42);
+      back.position.y -= low * 0.03;
+    }
+    // Head: up when alert, thrown up with each bark, and wherever he is looking.
+    const bk = a.bark > 0 ? Math.abs(Math.sin(a.bark * 13)) : 0;
+    const yaw = THREE.MathUtils.clamp(a.look, -1.35, 1.35);
+    this.fk();
+    this.turn(bone('Neck1'), DOG_Y, yaw * 0.22);
+    this.turn(bone('Neck1'), DOG_X, -a.alert * 0.16 + bk * 0.1);
+    this.fk();
+    this.turn(bone('Neck3'), DOG_Y, yaw * 0.28);
+    this.fk();
+    this.turn(this.head, DOG_Y, yaw * 0.5);
+    this.turn(this.head, DOG_X, a.nod - bk * 0.42 + a.alert * 0.1);
+    this.turn(this.head, DOG_Z, Math.sin(a.time * 0.37) * 0.05 * still);
+    if (bk > 0) back.position.z += bk * 0.018;
+    // Ears: pricked forward when alert, laid back in a growl or flat out, one flicking now and then.
+    const back1 = Math.max(a.growl, run * 0.8) * 0.75 - a.alert * 0.2 + (a.wag > 1.2 ? 0.3 : 0);
+    const flick = Math.pow(Math.max(0, Math.sin(a.time * 0.9)), 40) * 0.5;
+    this.fk();
+    for (const [n, f] of [['Ear1L', flick], ['Ear1R', 0]] as const) this.turn(bone(n), DOG_X, -back1 - f);
+    // Tail: wags from the root, stiff and high on guard, low when he slinks.
+    const wag = Math.sin(a.time * (7 + a.wag * 6)) * 0.42 * a.wag * (1 - a.alert * 0.85) * (1 - a.growl);
+    this.turn(bone('Tail1'), DOG_Y, wag);
+    this.turn(bone('Tail1'), DOG_X, a.alert * 0.25 - a.growl * 0.7);
+    this.fk();
+    this.turn(bone('Tail2'), DOG_Y, wag * 0.7);
+    if (a.wag > 1.1) this.turn(back, DOG_Y, -wag * 0.12);
+    // A hind leg cocked against a post, weight on the other three.
+    if (a.mark > 0) {
+      const m = a.mark * still;
+      this.turn(back, DOG_Z, m * 0.14);
+      this.fk();
+      this.turn(bone('BackLegL'), DOG_Z, m * 1.15);
+      this.fk();
+      this.turn(bone('BackLowerLegL'), DOG_X, m * 0.7);
+    }
+    // Shaking himself off, from the head back.
+    if (a.shake > 0) {
+      const s = a.shake * Math.sin(a.time * 34);
+      this.fk();
+      this.turn(back, DOG_Z, s * 0.16);
+      this.turn(bone('Neck1'), DOG_Z, s * 0.4);
+      this.turn(bone('Ear1L'), DOG_Z, s * 0.6);
+      this.turn(bone('Ear1R'), DOG_Z, s * 0.6);
+    }
+  }
+
+  /** Folds him down: haunches under him, forelegs straight (a sit) or out in front (lying down). */
+  private settle(k: number, lie: number): void {
+    const B = this.body;
+    const back = B.bone('Back');
+    const mix = (s: number, l: number): number => s + (l - s) * lie;
+    back.position.y -= mix(0.315, 0.37) * k;
+    back.position.z -= mix(0.03, 0) * k;
+    this.turn(back, DOG_X, -mix(0.66, 0.02) * k);
+    this.fk();
+    // The head comes back to level.
+    for (const n of ['Torso3', 'Neck1'] as const) {
+      this.turn(B.bone(n), DOG_X, mix(0.18, -0.02) * k);
+      this.fk();
+    }
+    this.turn(B.bone('Neck3'), DOG_X, mix(0.2, 0) * k);
+    for (const s of ['L', 'R'] as const) {
+      const up = B.bone(`FrontUpperLeg${s}`);
+      const lo = B.bone(`FrontLowerLeg${s}`);
+      const paw = B.bone(`FF${s}`);
+      this.aim(up, lo, mix(-1.72, -0.95), k);
+      this.aim(lo, paw, mix(-1.5, -0.06), k);
+      const th = B.bone(`BackLeg${s}`);
+      const kn = B.bone(`BackUpperLeg${s}`);
+      const ho = B.bone(`BackLowerLeg${s}`);
+      const hp = B.bone(`FFB${s}`);
+      this.aim(th, kn, mix(1.15, 0.95), k);
+      this.aim(kn, ho, mix(-2.0, -2.5), k);
+      this.aim(ho, hp, -0.16, k);
+      // Haunches spread a little, as the weight comes down on them.
+      this.fk();
+      this.turn(th, DOG_Y, (s === 'L' ? 1 : -1) * 0.16 * k);
+    }
+    // The tail lies out behind instead of curling into the floor.
+    this.fk();
+    this.turn(B.bone('Tail1'), DOG_X, mix(0.5, 0.1) * k);
+    this.fk();
   }
 
   dispose(): void {
-    for (const m of this.meshes) m.geometry.dispose();
+    this.body.dispose();
   }
 }
 
@@ -2044,6 +2161,21 @@ function bakeSeated(s: ReturnType<typeof seatedFigure>, mat: THREE.Material): TH
   return out;
 }
 
+/** A skinned mesh's geometry as it is posed now, with the skeleton baked out. */
+function posedGeometry(m: THREE.SkinnedMesh): THREE.BufferGeometry {
+  const g = m.geometry.clone();
+  const p = g.getAttribute('position').clone() as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, ...m.getVertexPosition(i, v).toArray());
+  g.setAttribute('position', p);
+  g.deleteAttribute('skinIndex');
+  g.deleteAttribute('skinWeight');
+  g.computeVertexNormals();
+  const flat = g.toNonIndexed();
+  g.dispose();
+  return flat;
+}
+
 function bakeStill(obj: THREE.Object3D, mat: THREE.Material): THREE.Group {
   const holder = new THREE.Group();
   holder.add(obj);
@@ -2051,11 +2183,11 @@ function bakeStill(obj: THREE.Object3D, mat: THREE.Material): THREE.Group {
   const b = new GeoBuilder();
   obj.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (m.isMesh && m.visible) b.addBuilt(m.geometry, m.matrixWorld);
+    if (m.isMesh && m.visible) b.addBuilt((m as THREE.SkinnedMesh).isSkinnedMesh ? posedGeometry(m as THREE.SkinnedMesh) : m.geometry, m.matrixWorld);
   });
   obj.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (m.isMesh) m.geometry.dispose();
+    if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) m.geometry.dispose();
   });
   const out = new THREE.Group();
   const mesh = new THREE.Mesh(b.build(), mat);
@@ -2086,7 +2218,7 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
   // Sheru between the back seats, head up at the window.
   const dog = new THREE.Group();
   const sheru = new Dog(mat, undefined, false);
-  sheru.pose(0, 0, 0, 0, 0.4, 1);
+  sheru.pose(0, 0, 0, 0, 0, 1);
   sheru.root.scale.setScalar(0.9);
   sheru.root.rotation.y = Math.PI / 2;
   dog.add(sheru.root);
@@ -2111,7 +2243,7 @@ function grimy(hex: string): string {
 const ZOMBIE_OUTFITS: Array<Omit<Look, 'skin'>> = [
   { hair: '#2a2420', hairStyle: 'messy', top: '#c8d0d8', top2: '#5a2a2a', topStyle: 'office', legs: '#2c3140', shoes: '#1c1c1e', extras: ['tie', 'torn'] },
   { hair: '#2a2420', hairStyle: 'long', top: '#8a3a5a', top2: '#c8a040', topStyle: 'sari', legs: '#8a3a5a', shoes: '#4a3a2a', extras: [] },
-  { hair: '#1e1a16', hairStyle: 'bald', top: '#d8d4c8', topStyle: 'vest', legs: '#4a4038', shoes: '#3a2a1e', extras: ['oneShoe', 'torn'] },
+  { hair: '#1e1a16', hairStyle: 'bald', top: '#eef2f6', topStyle: 'vest', legs: '#4a4038', shoes: '#3a2a1e', extras: ['oneShoe', 'torn'] },
   { hair: '#1a1410', hairStyle: 'messy', top: '#e0602a', top2: '#2a2a2e', topStyle: 'jacket', legs: '#2a2e38', shoes: '#1c1c1e', extras: ['reflective', 'torn'] },
   { hair: '#2a2420', hairStyle: 'bun', top: '#8ac8c0', topStyle: 'shirt', legs: '#8ac8c0', shoes: '#e8e4da', extras: ['cross', 'torn'] },
   { hair: '#1e1712', hairStyle: 'messy', top: '#e8ecf0', top2: '#2a3a6a', topStyle: 'school', legs: '#2a3a6a', shoes: '#1c1c1e', extras: ['backpack', 'oneShoe'] },
@@ -2120,7 +2252,7 @@ const ZOMBIE_OUTFITS: Array<Omit<Look, 'skin'>> = [
   // 8 on: more of the city that was. A woman in a kurta, a fisherman, an office woman, an auto
   // driver in khaki, an old man in white, a girl in a salwar suit, a woman in a nightie, a cook.
   { hair: '#1a1410', hairStyle: 'long', top: '#2e7d6b', top2: '#d8a530', topStyle: 'kurta', legs: '#e8e0d0', shoes: '#4a3a2a', extras: ['dupatta', 'torn'], sex: 'f' },
-  { hair: '#8a8478', hairStyle: 'headcloth', cap: '#b03a2e', top: '#e8e4dc', topStyle: 'vest', legs: '#3a6a9a', shoes: '#5a4030', extras: ['oneShoe', 'stubble'], sex: 'm' },
+  { hair: '#8a8478', hairStyle: 'headcloth', cap: '#b03a2e', top: '#eef2f6', topStyle: 'vest', legs: '#3a6a9a', shoes: '#5a4030', extras: ['oneShoe', 'stubble'], sex: 'm' },
   { hair: '#1a1410', hairStyle: 'ponytail', top: '#f0eee8', top2: '#2a3450', topStyle: 'office', legs: '#2a3450', shoes: '#1c1c1e', extras: ['torn', 'watch'], sex: 'f' },
   { hair: '#1a1410', hairStyle: 'short', top: '#b49a62', topStyle: 'shirt', legs: '#b49a62', shoes: '#3a2a1e', extras: ['moustache', 'torn'], sex: 'm' },
   { hair: '#d0ccc4', hairStyle: 'bald', top: '#f2efe6', topStyle: 'kurta', legs: '#f2efe6', shoes: '#4a3a2a', extras: ['glasses', 'oneShoe'], sex: 'm' },
@@ -2155,7 +2287,47 @@ export function zombieLook(kind: ZombieKind, variant: number): Look {
 }
 
 /** Per-type movement: how they walk, reach and lean. */
-export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: number, s: { lunge: number; stagger: number; windup: number; move?: number }): void {
+export interface ZombieState {
+  lunge: number;
+  stagger: number;
+  windup: number;
+  /** 0 standing .. 1 at full speed. */
+  move?: number;
+  /** 0..1 just noticed someone: the head snaps round, the body straightens and the arms come up. */
+  alert?: number;
+  /** Where its prey is, radians from straight ahead (+ to the left); NaN or absent for none. */
+  look?: number;
+  /** How fast it is turning (radians a second, + to the left). */
+  turn?: number;
+}
+
+/**
+ * Each of the dead moves in its own broken way, fixed by its build and height so it stays the
+ * same one frame to the next: which leg drags, how hard; one arm hanging dead or both up; the
+ * head cocked to one side; a hitch in the step (one foot falls fast, the other slow); and how often
+ * a spasm jerks through it.
+ */
+function zombieTraits(f: Figure): { seed: number; side: number; hitch: number; cock: number; deadArm: number; spasm: number; hunch: number } {
+  const seed = ((f.look.build ?? 1) * 7.31 + (f.look.height ?? 1) * 3.7) % 1;
+  const h = (k: number): number => {
+    const v = Math.sin((seed + k) * 12.9898) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  return {
+    seed,
+    side: h(1) < 0.5 ? -1 : 1,
+    hitch: 0.15 + h(2) * 0.4,
+    cock: (h(3) - 0.5) * 0.7,
+    deadArm: h(4),
+    spasm: 0.6 + h(5) * 1.4,
+    hunch: h(6),
+  };
+}
+
+export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: number, s: ZombieState): void {
+  const tr = zombieTraits(f);
+  // A hitch in the step: the cycle runs fast through one stride and drags through the next.
+  if (kind !== 'crawler') phase += Math.sin(phase) * tr.hitch * (s.move ?? 1);
   const reach = kind === 'runner' ? 0.45 : kind === 'brute' ? 0.55 : 0.85;
   const lean = kind === 'runner' ? 0.5 : kind === 'brute' ? 0.22 : 0.34;
   const limp = kind === 'walker' ? 0.75 : 0;
@@ -2170,10 +2342,24 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
   }
   if (s.stagger > 0) nod = 0.7 * Math.min(1, s.stagger / 0.2);
   const move = s.move ?? 1;
-  f.pose({ phase, stride: (kind === 'brute' ? 0.7 : 1) * move, time, reach: r, lean: l, limp: limp * move, nod, tilt: kind === 'walker' ? 0.35 : 0.15 });
-  // Hunched: the head hangs forward and lolls.
-  f.head.rotation.x += 0.28 + Math.sin(time * 1.7 + phase * 0.3) * 0.08;
-  f.head.rotation.z += Math.sin(time * 1.1 + phase) * 0.12;
+  const alert = s.alert ?? 0;
+  l += tr.hunch * 0.12 - alert * 0.25;
+  r = Math.max(r, alert * 0.9);
+  f.pose({ phase, stride: (kind === 'brute' ? 0.7 : 1) * move, time, reach: r, lean: l, limp: limp * move, limpRight: tr.side > 0, nod, tilt: (kind === 'walker' ? 0.35 : 0.15) * Math.sign(tr.cock || 1) + tr.cock * 0.3, turn: s.turn });
+  // Hunched: the head hangs forward and lolls (less once it has seen you: then it stares).
+  f.head.rotation.x += (0.28 + Math.sin(time * 1.7 + phase * 0.3) * 0.08) * (1 - alert * 0.8);
+  f.head.rotation.z += Math.sin(time * 1.1 + phase) * 0.12 * (1 - alert * 0.6);
+  // Spasms: now and then a jerk runs through the neck and shoulders.
+  const jerk = Math.pow(Math.max(0, Math.sin(time * tr.spasm + tr.seed * 40)), 24);
+  f.head.rotation.z += jerk * 0.35 * tr.side;
+  f.head.rotation.y += jerk * 0.25 * -tr.side;
+  f.torso.rotation.z += jerk * 0.08 * tr.side;
+  // The head finds its prey: snapping round on first sight, then tracking it.
+  if (s.look !== undefined && !Number.isNaN(s.look)) {
+    const want = THREE.MathUtils.clamp(s.look, -1.2, 1.2);
+    f.head.rotation.y += want * (0.55 + 0.35 * alert);
+    f.torso.rotation.y += want * 0.2;
+  }
   if (s.stagger > 0) f.torso.rotation.x -= 0.4 * Math.min(1, s.stagger / 0.2);
   // The dead never walk smoothly. Every few steps the body lurches forward and catches itself; one
   // shoulder hangs lower than the other, and a walker lets one arm drop instead of reaching.
@@ -2183,7 +2369,7 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
     f.torso.rotation.x += 0.2 * lurch;
     f.head.rotation.x += 0.22 * lurch;
     f.torso.rotation.z += (seed - 0.5) * 0.2;
-    if (kind === 'walker' && s.lunge <= 0) (seed > 0.5 ? f.armL : f.armR).rotation.x += 0.55;
+    if (kind === 'walker' && s.lunge <= 0 && alert < 0.5) (seed > 0.5 ? f.armL : f.armR).rotation.x += 0.55 + (tr.deadArm > 0.6 ? 0.6 : 0);
   }
   if (s.lunge > 0 && kind !== 'crawler' && seed > 0.45) {
     // Some attack overhead instead of grabbing: both arms come up as it rears back, then claw down
@@ -2203,8 +2389,10 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
   }
   if (kind === 'brute') {
     // Arms swing wide and heavy instead of reaching.
-    f.armL.rotation.z = 0.35 + Math.sin(phase) * 0.15;
-    f.armR.rotation.z = -0.35 + Math.sin(phase) * 0.15;
+    // Arms swing wide and heavy; reaching (it has seen you), they come in straight, not crossed.
+    const wide = 0.35 * (1 - alert);
+    f.armL.rotation.z = wide + Math.sin(phase) * 0.15 * (1 - alert);
+    f.armR.rotation.z = -wide + Math.sin(phase) * 0.15 * (1 - alert);
   }
   if (kind === 'runner') {
     // Low and jerky: snap the head.
@@ -2296,8 +2484,9 @@ export function drawHair(b: GeoBuilder, L: Look, ex: Set<Extra>, wear: number, l
         b.ellipsoid(0.12, 0.05, 0.03, 0, 0.21, 0.158, '#1c2430', 12);
         b.ring(0.172, 0.182, 0.015, 0, 0.12, -0.01, shadeHex(L.helmet, 0.7), 16);
       } else {
-        b.shell(0.155, 0.12, 0.165, 1.5, 0, 0, 0.29, 0, '#f2c230', 14);
-        b.ring(0.17, 0.18, 0.012, 0, 0.29, 0.005, '#e0b020', 16, 0.1);
+        crown(-0.01, 1.6, 0.45);
+        b.shell(srx + 0.045, sry + 0.03, srz + 0.05, 1.5, 0, sx, sy + 0.05, sz, '#f2c230', 16);
+        b.ring(srx + 0.052, srz + 0.07, 0.012, 0, sy + 0.062, 0.012, '#e0b020', 18, 0.06);
       }
       break;
     case 'veil': {

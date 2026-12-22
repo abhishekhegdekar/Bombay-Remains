@@ -198,7 +198,8 @@ export class Companion {
     }
   }
 
-  private drop(leader: Leader): void {
+  /** Remembers where the leader walks, also while the follower is off doing something else. */
+  drop(leader: Leader): void {
     const t = this.trail;
     const last = t[t.length - 1]!;
     const d = Math.hypot(leader.x - last[0], leader.y - last[1]);
@@ -217,18 +218,19 @@ export class Companion {
   }
 
   /** A straight walk from here to (x, y) touches nothing. */
-  private clear(world: CompanionWorld, x: number, y: number): boolean {
+  clear(world: CompanionWorld, x: number, y: number): boolean {
     const n = Math.ceil(Math.hypot(x - this.x, y - this.y) / 0.15);
     for (let k = 1; k <= n; k++) if (world.blocked(this.x + ((x - this.x) * k) / n, this.y + ((y - this.y) * k) / n, this.opt.rad)) return false;
     return true;
   }
 
-  private free(world: CompanionWorld, x: number, y: number): boolean {
+  free(world: CompanionWorld, x: number, y: number): boolean {
     const r = this.opt.rad;
     return x >= r && y >= r && x <= world.width - r && y <= world.depth - r && !world.blocked(x, y, r);
   }
 
-  private move(world: CompanionWorld, dx: number, dy: number): void {
+  /** Slides by (dx, dy), stopping at walls. */
+  move(world: CompanionWorld, dx: number, dy: number): void {
     const r = this.opt.rad;
     let nx = Math.max(r, Math.min(world.width - r, this.x + dx));
     if (world.blocked(nx, this.y, r)) nx = this.x;

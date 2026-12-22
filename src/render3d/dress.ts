@@ -49,10 +49,11 @@ export function bodySpecFor(L: Look, sex: 'f' | 'm'): BodySpec {
   const bw = L.build ?? 1;
   return {
     kind,
-    heavy: Math.max(0, (bw - 1.02) * 2.4),
+    // A brute is past any ordinary person's size.
+    heavy: Math.max(0, (bw - 1.02) * (bw > 1.25 ? 4 : 2.4)),
     lean: Math.max(0, (0.97 - bw) * 6),
     // Uniformed men and brutes carry muscle.
-    muscle: sex === 'm' && (L.topStyle === 'uniform' || bw > 1.3) ? 0.6 : 0,
+    muscle: sex === 'm' && (L.topStyle === 'uniform' || bw > 1.25) ? (bw > 1.25 ? 1.2 : 0.6) : 0,
   };
 }
 
@@ -100,7 +101,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const hemY = tucked ? waistY - 0.01 : sari ? ankleY : style === 'kurta' || ex.has('labcoat') ? kneeY + 0.08 : hipY - 0.07;
   const sleeveTo =
     style === 'vest' ? -1 : style === 'tshirt' ? 0.5 : style === 'sari' ? 0.42 : L.longSleeves || style === 'habit' || ex.has('labcoat') ? 1.93 : 0.82;
-  const sleeveCol = style === 'sari' ? trim : ex.has('labcoat') ? col('#f6f5f0') : top;
+  const sleeveCol = style === 'sari' || style === 'overalls' ? trim : ex.has('labcoat') ? col('#f6f5f0') : top;
   const vNeck = style === 'shirt' || style === 'checked' || style === 'office' || style === 'kurta' || style === 'uniform';
   // Lips, for the moustache and beard lines.
   let lipTop = -Infinity;
@@ -128,8 +129,10 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const zN = J.neck!.z;
   const collarR = sexOf(L) === 'f' ? 0.08 : 0.074;
   /** Negative on the neck and the skin a collar leaves bare (a cone round the neck, widening up). */
-  const neckMask = (p: THREE.Vector3): number => Math.hypot(p.x, p.z - zN) - (collarR + (p.y - (neckY - 0.045)) * 1.4);
+  const neckMask = (p: THREE.Vector3): number => Math.min(Math.hypot(p.x, p.z - zN) - (collarR + (p.y - (neckY - 0.045)) * 1.4), neckY - 0.012 - p.y);
   const neckline = neckY - 0.035;
+  const strapOut = Math.abs(S.x) * 0.78;
+  const strapIn = Math.abs(S.x) * 0.42;
   /** Negative in an open collar's V, on the front of the chest. */
   const vMask = (p: THREE.Vector3): number => Math.max(Math.abs(p.x) - (p.y - (neckline - 0.09)) * 0.5, -p.z);
   const lipW = (sexOf(L) === 'f' ? 0.023 : 0.025) * (child ? 0.85 : 1);
@@ -172,7 +175,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
       return [skin, 0, skinSurf];
     }
     // Feet and the bottom of the shin: shoes.
-    if (bone.startsWith('foot') || ((bone.startsWith('shin') || bone.startsWith('leg')) && p.y < ankleY + 0.035)) {
+    if (/^(foot|shin|leg)/.test(bone) && p.y < ankleY + 0.035) {
       if (ex.has('oneShoe') && a.side < 0) return [skin, 0, skinSurf];
       if (p.y < 0.022) return [shade(shoes, 0.5), 0.009, Surf.Generic];
       return [p.y > ankleY + 0.02 ? shade(shoes, 0.85) : shoes, 0.009, Surf.Generic];
@@ -182,8 +185,8 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
       return [skin, 0, skinSurf];
     }
     // Legs, below the hem.
-    if (bone.startsWith('leg') || bone.startsWith('shin') || (bone === 'hips' && p.y < hemY)) {
-      if (p.y < hemY || bone.startsWith('shin')) {
+    if (/^(foot|shin|leg)/.test(bone) || ((bone === 'hips' || bone === 'torso') && p.y < hemY)) {
+      if (p.y < hemY || /^(foot|shin)/.test(bone)) {
         let c = legs;
         if (ex.has('reflective') && Math.abs(p.y - (kneeY - 0.1)) < 0.025) c = col('#d8e04a');
         // Trousers stand off the shin more than the thigh: cloth hangs from the knee.
@@ -193,17 +196,17 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     }
     // The body, from the hem up to the neckline.
     if (vNeck && vMask(p) < 0) return [skin, 0, skinSurf];
-    if (style === 'vest' && Math.abs(p.x) > S.x * 0.6 * Math.sign(S.x) * Math.sign(S.x) && p.y > S.y - 0.14) return [skin, 0, skinSurf];
-    if (style === 'vest' && p.z > 0.02 && p.y > neckline - 0.08 && Math.abs(p.x) < 0.07) return [skin, 0, skinSurf];
+    if (style === 'vest' && Math.abs(p.x) > strapOut && p.y > S.y - 0.13) return [skin, 0, skinSurf];
+    if (style === 'vest' && p.y > neckline - (p.z > 0 ? 0.1 : 0.05) && Math.abs(p.x) < strapIn) return [skin, 0, skinSurf];
     let c = top;
     // A shirt under overalls, a sari's blouse, a vest's skin above its line.
     const split = style === 'overalls' ? S.y - 0.16 : style === 'sari' ? S.y - 0.11 : 0;
     if (split && p.y > split) c = trim;
     // An open jacket shows the shirt down its front; a lab coat its scrubs in the V.
-    if (style === 'jacket' && p.z > 0.04 && Math.abs(p.x) < 0.035) c = trim;
+    if (style === 'jacket' && p.z > 0.02 && Math.abs(p.x) < 0.035) c = trim;
     if (ex.has('labcoat')) {
       c = col('#f6f5f0');
-      if (p.z > 0.04 && Math.abs(p.x) < Math.max(0, (p.y - (S.y - 0.25)) * 0.45)) c = trim;
+      if (p.z > 0.02 && Math.abs(p.x) < Math.min(0.085, Math.max(0, (p.y - (S.y - 0.25)) * 0.45))) c = trim;
     }
     if (tucked && Math.abs(p.y - waistY) < 0.022 && !ex.has('labcoat')) c = style === 'overalls' ? shade(top, 0.7) : col('#2a2420');
     if (ex.has('toolbelt') && Math.abs(p.y - waistY) < 0.03) c = col('#5a3e26');
@@ -308,13 +311,63 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     }
     tris = out;
   };
+  /**
+   * Halves the long edges near the zero line of `field` until they are `size` or shorter, so a curved
+   * or cornered edge (a neckline, a V, a coat front) is followed closely where the body is coarse.
+   * Whole edges are split for every triangle that shares them, so no crack opens.
+   */
+  const refine = (field: (i: number) => number, size: number): void => {
+    for (let pass = 0; pass < 6; pass++) {
+      const val = new Map<number, number>();
+      const f = (i: number): number => {
+        let v = val.get(i);
+        if (v === undefined) val.set(i, (v = field(i)));
+        return v;
+      };
+      const len = (a: number, b: number): number => Math.hypot(vp[a * 3]! - vp[b * 3]!, vp[a * 3 + 1]! - vp[b * 3 + 1]!, vp[a * 3 + 2]! - vp[b * 3 + 2]!);
+      const keyOf = (a: number, b: number): number => (a < b ? a * 1_000_000 + b : b * 1_000_000 + a);
+      const split = new Map<number, number>();
+      for (let t = 0; t < tris.length; t += 3) {
+        const v = [tris[t]!, tris[t + 1]!, tris[t + 2]!];
+        const l = [len(v[0]!, v[1]!), len(v[1]!, v[2]!), len(v[2]!, v[0]!)];
+        const m = Math.max(...l);
+        if (m <= size) continue;
+        const near = Math.min(...v.map((i) => Math.abs(f(i))).filter((x) => Number.isFinite(x)));
+        if (!(near < m)) continue;
+        const k = l.indexOf(m);
+        const [a, b] = [v[k]!, v[(k + 1) % 3]!];
+        const key = keyOf(a, b);
+        if (!split.has(key)) split.set(key, lerpVertex(Math.min(a, b), Math.max(a, b), 0.5));
+      }
+      if (!split.size) return;
+      const out: number[] = [];
+      const emit = (a: number, b: number, c: number): void => {
+        for (const [x, y, z] of [[a, b, c], [b, c, a], [c, a, b]] as const) {
+          const mid = split.get(keyOf(x, y));
+          if (mid === undefined) continue;
+          emit(x, mid, z);
+          emit(mid, y, z);
+          return;
+        }
+        out.push(a, b, c);
+      };
+      for (let t = 0; t < tris.length; t += 3) emit(tris[t]!, tris[t + 1]!, tris[t + 2]!);
+      tris = out;
+    }
+  };
   const onBones = (re: RegExp, fn: (p: THREE.Vector3, i: number) => number) => (i: number): number => (re.test(boneName(i)) && vf[i] !== Feature.Eye ? fn(P3(i), i) : Number.NaN);
   const BODY = /^(torso|hips|leg[LR]|shin[LR])$/;
   const vy = (y: number) => (p: THREE.Vector3): number => p.y - y;
   if (!sari) cut(onBones(BODY, vy(hemY)));
-  if (style !== 'habit') cut(onBones(/^(torso|head)$/, (p) => (p.y > neckY - 0.15 ? neckMask(p) : Number.NaN)));
+  // On Low the coarse edge is kept: these people stand small on a phone.
+  const fine = (field: (i: number) => number, size: number): ((i: number) => number) => {
+    // The infected come in crowds, so theirs are followed less closely.
+    if (!body.spec.low) refine(field, zombie ? size * 1.7 : size);
+    return field;
+  };
+  if (style !== 'habit') cut(fine(onBones(/^(torso|head|arm[LR])$/, (p) => (p.y > neckY - 0.15 ? neckMask(p) : Number.NaN)), 0.024));
   cut(onBones(/^head$/, (p) => (p.z > mz - 0.03 && Math.abs(p.y - my) < 0.03 ? lipMask(p) : Number.NaN)));
-  if (vNeck) cut(onBones(/^torso$/, (p) => (p.y > neckline - 0.14 ? vMask(p) : Number.NaN)));
+  if (vNeck) cut(fine(onBones(/^torso$/, (p) => (p.y > neckline - 0.14 && p.z > 0 ? vMask(p) : Number.NaN)), 0.018));
   if (sleeveTo > 0) {
     cut((i) => (tOf(i) >= 0 ? tOf(i) - sleeveTo : Number.NaN));
     cut((i) => (tOf(i) >= 0 ? tOf(i) - (sleeveTo - 0.08) : Number.NaN));
@@ -329,11 +382,12 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   if (style === 'overalls') cut(onBones(/^torso$/, vy(S.y - 0.16)));
   if (style === 'sari') cut(onBones(/^torso$/, vy(S.y - 0.11)));
   if (style === 'vest') {
-    cut(onBones(/^torso$/, (p) => Math.min(Math.abs(p.x) - Math.abs(S.x) * 0.6, p.y - (S.y - 0.14))));
-    cut(onBones(/^torso$/, (p) => (p.z > 0.02 ? Math.min(0.07 - Math.abs(p.x), p.y - (neckline - 0.08)) : Number.NaN)));
+    // Two broad straps over the shoulders, scooped at the neck and cut away at the arms.
+    cut(fine(onBones(/^(torso|arm[LR])$/, (p) => Math.min(Math.abs(p.x) - strapOut, p.y - (S.y - 0.13))), 0.026));
+    cut(fine(onBones(/^torso$/, (p) => Math.min(strapIn - Math.abs(p.x), p.y - (neckline - (p.z > 0 ? 0.1 : 0.05)))), 0.026));
   }
-  if (style === 'jacket') cut(onBones(/^(torso|hips)$/, (p) => (p.z > 0.04 ? Math.abs(p.x) - 0.035 : Number.NaN)));
-  if (ex.has('labcoat')) cut(onBones(/^torso$/, (p) => (p.z > 0.04 ? Math.abs(p.x) - Math.max(0, (p.y - (S.y - 0.25)) * 0.45) : Number.NaN)));
+  if (style === 'jacket') cut(fine(onBones(/^(torso|hips)$/, (p) => (p.z > 0.02 ? Math.abs(p.x) - 0.035 : Number.NaN)), 0.03));
+  if (ex.has('labcoat')) cut(fine(onBones(/^torso$/, (p) => (p.z > 0.02 ? Math.abs(p.x) - Math.min(0.085, Math.max(0, (p.y - (S.y - 0.25)) * 0.45)) : Number.NaN)), 0.026));
   if (ex.has('reflective')) {
     for (const y of [S.y - 0.15, S.y - 0.34]) for (const d of [-0.022, 0.022]) cut(onBones(/^(torso|hips)$/, vy(y + d)));
     for (const d of [-0.025, 0.025]) cut(onBones(/^(leg|shin)[LR]$/, vy(kneeY - 0.1 + d)));
@@ -390,7 +444,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
       c = mix(c, col('#a08a6a'), Math.max(0, dust - 0.55) * wear * 1.4);
     }
     // Checks are woven in the shader (surf + 16), pinned to the rest pose.
-    if (style === 'checked' && s === Surf.Fabric && key.endsWith(top.getHexString()) && !bone.startsWith('leg')) s = Surf.Fabric + 16;
+    if (style === 'checked' && s === Surf.Fabric && key.endsWith(top.getHexString()) && p.y >= hemY) s = Surf.Fabric + 16;
     return [c, push, s, key];
   };
   const out = { p: [] as number[], n: [] as number[], c: [] as number[], s: [] as number[], si: [] as number[], sw: [] as number[], fi: [] as number[], fw: [] as number[] };

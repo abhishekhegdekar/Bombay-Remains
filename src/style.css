@@ -830,6 +830,11 @@ body.hi-contrast .fuel-bar { background: #444; }
 /* Dip from black between 3D places. Sits under the scene text and buttons. */
 .curtain { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 0; }
 .curtain.is-on { animation: curtainUp 0.7s ease-out forwards; }
+.curtain.is-down { animation: curtainDown 0.32s ease-in forwards; }
+@keyframes curtainDown { from { opacity: 0; } to { opacity: 1; } }
+/* Raj is on his way out by himself: the counters and buttons step back. */
+#hud { transition: opacity 0.4s; }
+.is-leaving #hud { opacity: 0; pointer-events: none; }
 @keyframes curtainUp { from { opacity: 1; } to { opacity: 0; } }
 
 /* Settings tabs. */

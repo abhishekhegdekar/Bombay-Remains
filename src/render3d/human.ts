@@ -42,7 +42,7 @@ const vec = (a: readonly number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1
 /** How a body is built: the type, and how much heavier, leaner or more muscular than average. */
 export interface BodySpec {
   kind: BodyKind;
-  /** 0..1 */
+  /** 0..1, up to 1.8 for a brute. */
   heavy: number;
   /** 0..1 */
   lean: number;
@@ -50,6 +50,8 @@ export interface BodySpec {
   muscle: number;
   /** The coarse mesh (Low quality): same vertices, about 2.4k body triangles instead of 5.5k. */
   low?: boolean;
+  /** Hands built closed round a handle (a weapon that is never put down). */
+  fist?: 'R' | 'both';
 }
 
 /**
@@ -97,6 +99,16 @@ export class HumanBody {
       const dj = (HUMAN_META.buildJoints as Record<string, Record<string, readonly number[]>>)[name]!;
       for (const [j, v] of Object.entries(dj)) joints[j]!.addScaledVector(vec(v), w);
     }
+    if (spec.fist) {
+      const d = c.get('fist') as Int16Array;
+      for (let i = 0; i < this.n; i++) {
+        if (spec.fist === 'R' && base[i * 3]! < 0) continue;
+        for (let a = 0; a < 3; a++) pos[i * 3 + a]! += d[i * 3 + a]! / Q;
+      }
+    }
+    // Where a handle runs through each fist.
+    joints.holdL = vec(HUMAN_META.hold.L);
+    joints.holdR = vec(HUMAN_META.hold.R);
     this.pos = pos;
     this.joints = joints;
     this.index = c.get(spec.low ? 'indexLow' : 'index') as Uint16Array;
@@ -333,9 +345,10 @@ function faceData(kind: BodyKind, morphs: Float32Array[]): FaceData {
 }
 
 export function humanBody(spec: BodySpec): HumanBody {
-  const r = (v: number): number => Math.round(Math.max(0, Math.min(1, v)) * 10) / 10;
-  const s: BodySpec = { kind: spec.kind, heavy: r(spec.heavy), lean: r(spec.lean), muscle: r(spec.muscle), low: !!spec.low };
-  const key = `${s.kind}|${s.heavy}|${s.lean}|${s.muscle}|${s.low}`;
+  // Up to 1 is an ordinary person; brutes go past it.
+  const r = (v: number): number => Math.round(Math.max(0, Math.min(1.8, v)) * 10) / 10;
+  const s: BodySpec = { kind: spec.kind, heavy: r(spec.heavy), lean: r(spec.lean), muscle: r(spec.muscle), low: !!spec.low, fist: spec.fist };
+  const key = `${s.kind}|${s.heavy}|${s.lean}|${s.muscle}|${s.low}|${s.fist ?? ''}`;
   let b = bodies.get(key);
   if (!b) {
     b = new HumanBody(s);

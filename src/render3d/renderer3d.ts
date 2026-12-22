@@ -1334,7 +1334,7 @@ export class Renderer3D implements GameRenderer {
     this.speedFx += (speedK - this.speedFx) * Math.min(1, frameDt * 3);
 
     // People on the footpaths look round at the ride and step back as it passes.
-    crowdRide.value.set(px, -cam, 0, mode === 'game' && world.alive ? Math.min(1, world.speed / 12) : 0);
+    crowdRide.value.set(px, -cam, world.noise ?? 0, mode === 'game' && world.alive ? Math.min(1, world.speed / 12) : 0);
     this.placeChunks(cam);
     // The garage is a clean showroom on the road: the buildings step away so the orbiting camera never clips them.
     const street = mode !== 'garage';

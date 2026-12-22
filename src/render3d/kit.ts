@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GeoBuilder } from './geo';
 import { Surf } from './surfaces';
-import { type HumanBody } from './human';
+import { hairFor, hairGeometry } from './hair';
+import { humanBody, type HumanBody } from './human';
 import { hangingCloth, type Dressed } from './dress';
 import { drapeRibbon, drawHair, headShape, shadeHex, mixHex, type Extra, type Look } from './rig';
 
@@ -50,7 +51,11 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
   };
 
   // ---- Head: hair and headwear, drawn round the stylised head and fitted to this skull. ----
-  {
+  const strands = hairFor(L, hb.spec.kind);
+  const real = strands && hairGeometry(strands, hb, humanBody({ kind: hb.spec.kind, heavy: 0, lean: 0, muscle: 0, low: hb.spec.low }), L.hair, low || zombie);
+  if (real) {
+    out.push({ joint: 'head', geo: real });
+  } else {
     const b = new GeoBuilder();
     b.surface = Surf.None;
     drawHair(b, L, ex, wear, low);
@@ -146,19 +151,6 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       const l = lift + 0.009;
       b.add(drapeRibbon(path, backSide ? back : front, w, 0, backSide ? -l : l), colour, 0, 0, 0);
     };
-    const collar = (col: string): void => {
-      if (low) return;
-      for (const cs of [-1, 1]) {
-        const x = cs * 0.038;
-        const y = neckline + 0.012;
-        const tri = new THREE.CylinderGeometry(0.03, 0.03, 0.006, 3);
-        tri.rotateX(Math.PI / 2);
-        tri.rotateZ(cs * 0.35);
-        tri.scale(0.8, 1.2, 1);
-        tri.rotateX(-0.6);
-        b.add(tri, col, x, y, front(x, y) + 0.008);
-      }
-    };
     const button = (y: number, colour: string): void => b.ellipsoid(0.007, 0.007, 0.003, 0, y, front(0, y) + 0.009, colour, 6);
     const tuckBottom = style === 'office' || style === 'uniform' || style === 'school' ? waistY + 0.03 : dressed.hemY + 0.02;
     switch (style) {
@@ -167,7 +159,6 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       case 'office':
       case 'uniform':
       case 'school': {
-        collar(style === 'school' ? '#f0f0f0' : shadeHex(top, style === 'checked' ? 0.85 : 1.08));
         ribbon((q) => [0.0, vTip - q * (vTip - tuckBottom)], 0.026, shadeHex(top, 0.88), 0.008);
         for (let y = vTip - 0.03; y > tuckBottom + 0.02; y -= 0.09) button(y, style === 'checked' ? '#e8e4d8' : shadeHex(top, 0.75));
         if (style !== 'school' && !low) {
