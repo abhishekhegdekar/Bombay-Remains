@@ -237,7 +237,7 @@ function boot(): void {
   const foot3d = renderer instanceof Renderer3D ? new Foot3D(renderer.webgl, foot, app) : null;
   // Light shafts indoors are additive overdraw: off on Low.
   if (foot3d) foot3d.shaftsOn = save.settings.graphics !== 'low';
-  if (foot3d) foot3d.onBark = () => sfx.bark();
+  if (foot3d) foot3d.onBark = (k) => (k === 'growl' ? sfx.growl() : sfx.bark());
   // Tanvi and Lara speak up with a short voice: tense for a warning or a shove, warm for a find.
   if (foot3d) foot3d.onFamilyCall = (who, kind) => sfx.voice(who, kind === 'loot' ? 'warm' : 'tense');
   /** The 3D cut scenes: the opening over the city, the arrival at the camp, and the gates opening. */
@@ -253,6 +253,20 @@ function boot(): void {
     curtain.classList.remove('is-on');
     void curtain.offsetWidth;
     curtain.classList.add('is-on');
+  };
+  /** Fades to black, changes what is behind, and comes back up: from the road or a level to a scene. */
+  let cutting = false;
+  const softCut = (then: () => void): void => {
+    if (cutting) return;
+    cutting = true;
+    curtain.classList.remove('is-on');
+    curtain.classList.add('is-down');
+    window.setTimeout(() => {
+      cutting = false;
+      curtain.classList.remove('is-down');
+      dip();
+      then();
+    }, 340);
   };
   const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'));
   const input = new Input(el<HTMLCanvasElement>('game'));
@@ -537,7 +551,7 @@ function boot(): void {
     for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('support'), el('finale'), el('campBoard')]) o.hidden = o !== which;
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
-    ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over';
+    ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over' || foot.escaped;
   };
 
   /**
@@ -889,7 +903,7 @@ function boot(): void {
       overReady = true;
       show(ui.over);
       ui.btnAgain.focus({ preventScroll: true });
-    }, 1300);
+    }, mode === 'foot' && foot.escaped ? 250 : 1300);
   };
 
   // First-time tips: shown once each, tap to close.
@@ -1222,15 +1236,19 @@ function boot(): void {
     showLine(sceneLines[0]!);
   };
   const endScene = (): void => {
+    if (!sceneDone) return;
     const done = sceneDone;
     sceneDone = null;
+    softCut(() => closeScene(done));
+  };
+  const closeScene = (done: () => void): void => {
     typing = null;
     if (staged) {
       stage?.dispose();
       staged = false;
       sc.root.classList.remove('is-staged');
     }
-    done?.();
+    done();
   };
   const showChoices = (): void => {
     const ch = sceneChoice!;
@@ -2535,8 +2553,11 @@ function boot(): void {
       return;
     }
     if (overAction === 'continue') {
-      if (quest) finishQuest();
-      else advance();
+      ui.over.hidden = true;
+      softCut(() => {
+        if (quest) finishQuest();
+        else advance();
+      });
     } else if (overAction === 'restart') runNode();
     else {
       const drive = inCampaign && mode === 'story';
@@ -3351,6 +3372,7 @@ function boot(): void {
       sfx.pistol();
       foot3d?.muzzle(ev.shotX, ev.shotY, ev.shotHit);
       foot3d?.addShake(3);
+      foot3d?.startleSheru();
       vibrate(20);
     }
     if (ev.reload) sfx.reload();
@@ -3447,10 +3469,30 @@ function boot(): void {
         flash(quest ? quest.doneFlash : { apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby', camp: 'Got it! Back to the gate', temple: 'That is everything. Back to the SUV', falls: 'That is everything. Back to the SUV', shore: 'That is everything. Back to the SUV' }[foot.level.layout], 1900);
       }
     }
-    if (ev.done && state === 'play') gameOver();
+    // Down: the card at once. Out: Raj walks on to the car or through the door first, and only then.
+    if (foot.escaped && state === 'play') {
+      if (ev.done) {
+        leftFor = 0;
+        app.classList.add('is-leaving');
+        ui.footPad.hidden = true;
+        sfx.ding(2);
+      }
+      leftFor += dt;
+      if (foot.gone) waitFor += dt;
+      else waitFor = 0;
+      // The others get a moment to climb in too; a tap or a swing skips the rest.
+      const skip = leftFor > 0.6 && footIn.takeAttack();
+      if (skip || (foot.gone && (!foot3d || foot3d.allOut || waitFor > 2.5)) || leftFor > 9) {
+        app.classList.remove('is-leaving');
+        gameOver();
+      }
+    } else if (ev.done && state === 'play') gameOver();
     foot.clearEvents();
   };
 
+  /** Seconds since Raj reached the way out, and since he was in the car or through the door. */
+  let leftFor = 0;
+  let waitFor = 0;
   let tiredAt = 0;
   const laneCenterX = (): number => (world.lanePos + 0.5) * world.roadWidth / world.laneCount;
   // Game controller: the stick or d-pad steers, triggers drive and brake (as far as they are
@@ -3568,7 +3610,7 @@ function boot(): void {
     const showSpeed = playing && mode !== 'foot' && save.settings.speedo;
     speedEl.hidden = !showSpeed;
     if (showSpeed) speedNum.textContent = String(Math.round(world.speed * 3.6));
-    const tgt = playing && mode === 'foot' ? foot.target() : null;
+    const tgt = playing && mode === 'foot' && !foot.escaped ? foot.target() : null;
     compassEl.hidden = !tgt;
     if (tgt) compassEl.style.setProperty('--a', `${foot3d ? foot3d.compassDeg(tgt.x - foot.x, tgt.y - foot.y) : 90 - (Math.atan2(tgt.y - foot.y, tgt.x - foot.x) * 180) / Math.PI}deg`);
   };

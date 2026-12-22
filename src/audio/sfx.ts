@@ -331,6 +331,36 @@ export class Sfx {
     });
   }
 
+  /** Sheru, low in the throat: something is out there. */
+  growl(): void {
+    this.play((c, t, out) => {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(74, t);
+      o.frequency.linearRampToValueAtTime(92, t + 0.5);
+      o.frequency.linearRampToValueAtTime(68, t + 1.1);
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 420;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.13, t + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+      // The rattle in it.
+      const trem = c.createOscillator();
+      trem.type = 'square';
+      trem.frequency.value = 27;
+      const depth = c.createGain();
+      depth.gain.value = 0.045;
+      trem.connect(depth).connect(g.gain);
+      o.connect(lp).connect(g).connect(out);
+      o.start(t);
+      trem.start(t);
+      o.stop(t + 1.2);
+      trem.stop(t + 1.2);
+    });
+  }
+
   /** A long, low moo with a wobble. */
   moo(): void {
     this.play((c, t, out) => {

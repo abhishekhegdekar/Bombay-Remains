@@ -404,6 +404,34 @@ void crowdPose(inout vec3 p, inout vec3 n) {
     }
   }
 
+  // The dead notice the ride too, from further off the louder it is (uCrowdRide.z: the horn, crashes
+  // and the gun): the head snaps round to it, the body straightens, both arms come up and reach for
+  // it, and close by it lunges. Each one a beat apart.
+  if (zombie && uCrowdRide.w > 0.001 && uCrowdHit.w < 0.5) {
+    float a0 = aBody.z;
+    vec3 wp = (modelMatrix * vec4(aBody.x + sin(a0) * dist, 0.0, aBody.y + cos(a0) * dist, 1.0)).xyz;
+    vec2 d = uCrowdRide.xy - wp.xz;
+    float far = length(d);
+    float hear = 16.0 + uCrowdRide.z * 18.0;
+    float keen = smoothstep(hear, hear * 0.4, far) * min(1.0, uCrowdRide.w * 1.5);
+    keen *= smoothstep(0.0, 0.6, fract(seed * 7.3) + 0.25);
+    if (keen > 0.001) {
+      float a = a0 + turn;
+      float h = atan(d.x, d.y) - a;
+      h = atan(sin(h), cos(h));
+      headY = mix(headY, clamp(h, -1.3, 1.3), keen);
+      headX = mix(headX, 0.02, keen);
+      headZ = mix(headZ, headZ * 0.3, keen);
+      twist = mix(twist, clamp(h, -0.6, 0.6) * 0.5, keen);
+      lean = mix(lean, 0.3, keen);
+      float lunge = smoothstep(9.0, 4.0, far) * keen;
+      armL = mix(armL, -1.45 - 0.35 * lunge, keen); elbL = mix(elbL, -0.15, keen);
+      armR = mix(armR, -1.4 - 0.35 * lunge, keen); elbR = mix(elbR, -0.2, keen);
+      armOutL = mix(armOutL, 0.05 + 0.15 * clamp(h, -1.0, 1.0), keen);
+      armOutR = mix(armOutR, -0.05 + 0.15 * clamp(h, -1.0, 1.0), keen);
+    }
+  }
+
   // Limbs: a knee or elbow first, then the hip or shoulder above it (which carries the lower part).
   if (j > 6.5) {
     bool left = j < 8.5;

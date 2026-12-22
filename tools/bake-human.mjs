@@ -338,9 +338,11 @@ for (const [name, spec] of Object.entries(BODY_SPECS)) {
   const { P, joints } = repose(raw);
   const frame = frameOf(P, joints);
   const { G, j } = toGame(P, joints, frame);
-  bodies[name] = { G, joints: gameJoints(j), frame, raw };
+  bodies[name] = { G, joints: gameJoints(j), frame, raw, j };
   console.log(name, 'crown scale', frame.k.toFixed(4), 'height dm', (CROWN / frame.k).toFixed(2));
 }
+// Every original vertex of each body, for tools/bake-hair.mjs to hang MakeHuman's hair on.
+for (const [name, b] of Object.entries(bodies)) fs.writeFileSync(path.join(CACHE, `body-${name}.f32`), Float32Array.from(b.G));
 const builds = {};
 for (const [name, spec] of Object.entries(BUILD_SPECS)) {
   const base = BODY_SPECS[spec.body];
@@ -497,6 +499,65 @@ for (let n = 0; n < N; n++) {
   if (dy > 0.012 && dy < 0.03 && dx < 0.028 && p[2] > e[2] - 0.01 && weightOf(i, /^(oculi01|orbicularis)/) > 0.3) feature[n] = 3;
 }
 
+// ---------- a closed fist ----------
+
+/**
+ * Both hands closed round a handle: every finger bone bends about the row of knuckles and the thumb
+ * folds over the front. Stored as offsets, so a hand that holds something for good (a weapon) is
+ * built closed. `hold` is the middle of the handle in each fist.
+ */
+const hold = {};
+const fist = (() => {
+  const d = new Float64Array(N * 3);
+  const H = (bone) => man.j(skel.bones[bone].head);
+  for (const [gs, ms] of [['L', 'R'], ['R', 'L']]) {
+    const sx = gs === 'R' ? 1 : -1;
+    const row = norm(sub(H(`finger2-1.${ms}`), H(`finger5-1.${ms}`)));
+    const moves = new Map();
+    // The palm looks at the thigh: bending turns a hanging finger inward, towards -x on the right.
+    const bend = (a) => axisAngle(row, -sx * a);
+    for (const f of [2, 3, 4, 5]) {
+      const tight = 1 + (f - 2) * 0.05;
+      const r1 = rigid(bend(0.86 * tight), H(`finger${f}-1.${ms}`));
+      const j2 = applyRigid(r1, H(`finger${f}-2.${ms}`));
+      const r2 = chain(r1, rigid(bend(1.05), j2));
+      const j3 = applyAny(r2, H(`finger${f}-3.${ms}`));
+      const r3 = chain(r2, rigid(bend(0.85), j3));
+      moves.set(`finger${f}-1.${ms}`, r1);
+      moves.set(`finger${f}-2.${ms}`, r2);
+      moves.set(`finger${f}-3.${ms}`, r3);
+    }
+    // The thumb goes over the handle and folds down across the fingers: each bone aimed in turn.
+    const k1 = H(`finger1-1.${ms}`);
+    const [b2, b3, tip] = [H(`finger1-2.${ms}`), H(`finger1-3.${ms}`), man.j(skel.bones[`finger1-3.${ms}`].tail)];
+    const aim = (from, to) => between(from, [-sx * to[0], to[1], to[2]]);
+    const t1 = rigid(aim(sub(b2, k1), [0.3, -0.35, 0.85]), k1);
+    const t2 = chain(t1, rigid(aim(mulMV(t1.m, sub(b3, b2)), [0.83, -0.39, 0.39]), applyRigid(t1, b2)));
+    const t3 = chain(t2, rigid(aim(mulMV(t2.m, sub(tip, b3)), [0.36, -0.93, -0.1]), applyAny(t2, b3)));
+    moves.set(`finger1-1.${ms}`, t1);
+    moves.set(`finger1-2.${ms}`, t2);
+    moves.set(`finger1-3.${ms}`, t3);
+    for (let n = 0; n < N; n++) {
+      const i = used[n];
+      if (!vw[i].some(([b]) => moves.has(b))) continue;
+      const p = [man.G[i * 3], man.G[i * 3 + 1], man.G[i * 3 + 2]];
+      let q = [0, 0, 0];
+      let ws = 0;
+      for (const [b, w] of vw[i]) {
+        const m = moves.get(b);
+        q = add(q, scale(m ? applyAny(m, p) : p, w));
+        ws += w;
+      }
+      d.set(sub(scale(q, 1 / ws), p), n * 3);
+    }
+    // The middle of the handle: inside the curl, off the palm by its own radius.
+    const knuckles = scale([2, 3, 4, 5].map((f) => H(`finger${f}-1.${ms}`)).reduce(add), 1 / 4);
+    hold[gs] = add(knuckles, [-sx * 0.02, 0.012, 0]);
+    console.log('fist', gs, 'hold', hold[gs].map((x) => x.toFixed(3)), 'row', row.map((x) => x.toFixed(2)));
+  }
+  return d;
+})();
+
 // ---------- write ----------
 
 const chunks = [];
@@ -522,6 +583,7 @@ for (const [name, b] of Object.entries(builds)) {
   push('build:' + name, quant(d, (n) => used[n]));
 }
 for (const [name, d] of Object.entries(MORPHS)) push('morph:' + name, quant(d));
+push('fist', quant(fist));
 push('skinIndex', skinIndex);
 push('skinWeight', skinWeight);
 push('feature', feature);
@@ -539,7 +601,7 @@ for (const [name, b] of Object.entries(builds)) {
   const base = bodies[b.body].joints;
   buildJoints[name] = Object.fromEntries(Object.entries(b.joints).map(([k2, v]) => [k2, round(sub(v, base[k2]))]));
 }
-const meta = { vertices: N, triangles: index.length / 3, trianglesLow: indexLow.length / 3, quant: Q, crown: CROWN, bones: GAME_BONES, offsets, joints, buildJoints, builds: Object.fromEntries(Object.entries(builds).map(([n, b]) => [n, b.body])) };
+const meta = { vertices: N, triangles: index.length / 3, trianglesLow: indexLow.length / 3, quant: Q, crown: CROWN, bones: GAME_BONES, offsets, hold: { L: round(hold.L), R: round(hold.R) }, joints, buildJoints, builds: Object.fromEntries(Object.entries(builds).map(([n, b]) => [n, b.body])) };
 const b64 = Buffer.from(all).toString('base64');
 const ts = `// Generated by tools/bake-human.mjs from the MakeHuman base mesh, skeleton, weights and shape
 // targets, which are CC0 1.0 (makehumancommunity/makehuman, LICENSE.md section C). Do not edit.

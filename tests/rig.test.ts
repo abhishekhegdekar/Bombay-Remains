@@ -84,7 +84,7 @@ describe('Characters', () => {
   it('poses Sheru', () => {
     const d = new Dog(mat);
     d.pose(1, 1, 1, 0.3);
-    expect(Number.isFinite(d.head.rotation.x)).toBe(true);
+    expect(Number.isFinite(d.head.quaternion.x)).toBe(true);
   });
 });
 

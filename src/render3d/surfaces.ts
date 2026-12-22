@@ -163,7 +163,9 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
       float surfPlaid = step(15.5, vSurf);
       float surfV = vSurf - surfPlaid * 16.0;
       if (surfPlaid > 0.0) {
-        vec2 q = fract(vSurfPos.xy / 0.065 + vec2(0.5, 0.0));
+        // Woven round the body: across the chest and back, and front to back down the sides.
+        vec3 wn = abs(vSurfN);
+        vec2 q = fract(vec2(wn.x > wn.z ? vSurfPos.z : vSurfPos.x, vSurfPos.y) / 0.065 + vec2(0.5, 0.0));
         float bx = smoothstep(0.24, 0.2, abs(q.x - 0.15));
         float by = smoothstep(0.24, 0.2, abs(q.y - 0.15));
         float thin = smoothstep(0.035, 0.015, abs(q.x - 0.62)) + smoothstep(0.035, 0.015, abs(q.y - 0.62));

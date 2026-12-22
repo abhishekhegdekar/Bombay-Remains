@@ -1,4 +1,5 @@
 import { Rng } from '../core/rng';
+import { LeaveWalk, routeRound, type CarBox, type Point, type WayOut } from './leave';
 
 /**
  * On-foot sections of Story Mode: Raj leaves the SUV to search a building for supplies.
@@ -105,6 +106,31 @@ export interface Zombie {
   lastY: number;
   /** Has spotted Raj at least once (runners shriek the first time). */
   seen: boolean;
+  /**
+   * Seconds left of the beat it stands still on first noticing Raj (or a noise): the head snaps
+   * round, then it comes. Absent or 0 when not.
+   */
+  alert?: number;
+  /** Wandering, this stretch is spent standing still (swaying) rather than shuffling on. */
+  idle?: boolean;
+}
+
+/**
+ * A zombie's own pace, 0.88..1.12 of its kind's speed, fixed by its variant: a crowd spreads out
+ * as it comes instead of arriving in step.
+ */
+export function zombiePace(z: Zombie): number {
+  const k = (z.variant * 0.6180339) % 1;
+  return 0.88 + k * 0.24;
+}
+
+/**
+ * The dead don't walk at a steady speed: walkers and brutes come on in surges, a few quick
+ * steps, then a drag. Averages to 1 over a cycle, so the threat stays the same.
+ */
+export function zombieSurge(z: Zombie, t: number): number {
+  if (z.type === 'runner' || z.type === 'crawler') return 1;
+  return 1 + 0.3 * Math.sin(t * 1.3 + z.variant * 2.1);
 }
 
 export interface Crate {
@@ -307,7 +333,7 @@ export class FootWorld {
 
   /** Where the HUD compass points: the nearest supply still needed, or the way out once the goal is met. */
   target(): { x: number; y: number } | null {
-    if (this.exitOpen) return { x: this.level.width / 2, y: this.level.exitBack ? this.level.depth : 0 };
+    if (this.exitOpen) return this.way ? { x: this.way.out.x, y: this.way.out.y } : { x: this.level.width / 2, y: this.level.exitBack ? this.level.depth : 0 };
     // Supplies first; once they are all found, the nearest of them still on its feet.
     if (this.found >= this.level.goal && this.level.killGoal) {
       let near: Zombie | null = null;
@@ -347,6 +373,8 @@ export class FootWorld {
     this.found = this.scrap = this.kills = this.clues = 0;
     this.alive = true;
     this.escaped = false;
+    this.leave = null;
+    this.moving = false;
     this.invuln = 0;
     this.dodgeT = this.dodgeCd = 0;
     this.stamina = 1;
@@ -825,7 +853,11 @@ export class FootWorld {
       z.down += dt;
       if (z.down > 2.4) z.active = false;
     }
-    if (!this.alive || this.escaped) return;
+    if (this.escaped) {
+      this.stepOut(dt);
+      return;
+    }
+    if (!this.alive) return;
     this.t += dt;
     this.invuln = Math.max(0, this.invuln - dt);
     this.swingCd = Math.max(0, this.swingCd - dt);
@@ -891,10 +923,59 @@ export class FootWorld {
       }
     }
     const atDoor = this.level.exitBack ? this.y > this.level.depth - 1.4 : this.y < 1.4;
-    if (this.exitOpen && atDoor && Math.abs(this.x - this.level.width / 2) < EXIT_HALF) {
+    // Walking straight to the SUV counts as well as the middle of the way out.
+    const byCar = this.way !== null && Math.abs(this.x - this.way.out.x) < 2.5;
+    if (this.exitOpen && atDoor && (byCar || Math.abs(this.x - this.level.width / 2) < EXIT_HALF)) {
       this.escaped = true;
       this.events.done = 'escaped';
+      this.beginLeave();
     }
+  }
+
+  /** Raj's own last steps out of the level (see leave.ts); null until he reaches the way out. */
+  leave: LeaveWalk | null = null;
+  /** Where he goes: set by the renderer when it parks the SUV. Without one he walks on out. */
+  way: { out: WayOut; car: CarBox | null } | null = null;
+  private outFor = 0;
+
+  /** True once Raj is out of sight, in his seat, or has come to a stop. */
+  get gone(): boolean {
+    return this.escaped && (!this.leave || this.outFor > 0.35);
+  }
+
+  private beginLeave(): void {
+    const back = this.level.exitBack ? 1 : -1;
+    const line = this.level.exitBack ? this.level.depth : 0;
+    const out: WayOut = this.way?.out ?? { x: this.level.width / 2, y: line + back * 2.4, face: null, board: false };
+    const car = this.way?.car ?? null;
+    // Out through the middle of the doorway first, unless the SUV is parked this side of it.
+    const past = (out.y - line) * back > 0;
+    // (Beside a car there is no doorway: he steps off the edge of the level where he is.)
+    const door: Point = [car ? this.x : Math.max(this.level.width / 2 - 1.2, Math.min(this.level.width / 2 + 1.2, this.x)), line + back * 0.4];
+    const path = past ? [door, ...routeRound(door, [out.x, out.y], car)] : routeRound([this.x, this.y], [out.x, out.y], car);
+    this.swingK = this.aimK = this.dodgeT = this.reloadT = 0;
+    this.outFor = 0;
+    // A long way to the car he keeps running; a few steps he walks.
+    const far = Math.hypot(out.x - this.x, out.y - this.y);
+    this.leave = new LeaveWalk({ x: this.x, y: this.y, heading: this.facing, speed: this.moving ? PLAYER_SPEED : 0 }, path, out, PLAYER_SPEED * (far > 5 ? 1 : 0.72));
+  }
+
+  /** The level is done: Raj leaves by himself, and nothing can hurt him any more. */
+  private stepOut(dt: number): void {
+    const l = this.leave;
+    if (!l) {
+      this.moving = false;
+      return;
+    }
+    l.update(dt);
+    this.x = l.x;
+    this.y = l.y;
+    this.facing = l.heading;
+    this.moving = l.speed > 0.15;
+    if (l.stage === 'done') this.outFor += dt;
+    // The dead he leaves behind keep coming, but the fight is over.
+    this.invuln = 0.1;
+    if (l.k === 0) this.updateZombies(dt);
   }
 
   private spend(amount: number): void {
@@ -1054,7 +1135,11 @@ export class FootWorld {
     this.noise(this.x, this.y, 14);
   }
 
+  /** Seconds the zombies have been about (drives their surges). */
+  private zClock = 0;
+
   private updateZombies(dt: number): void {
+    this.zClock += dt;
     for (const z of this.zombies) {
       if (!z.active || z.down > 0) continue;
       const def = ZOMBIES[z.type];
@@ -1087,13 +1172,20 @@ export class FootWorld {
         continue;
       }
       if (d < reach) {
+        z.alert = 0;
         z.lunge = def.windup;
+        z.facing = Math.atan2(dy, dx);
+        continue;
+      }
+      if (z.alert && z.alert > 0) {
+        // Just noticed him: stands and stares a beat, turning to face him.
+        z.alert -= dt;
         z.facing = Math.atan2(dy, dx);
         continue;
       }
       let vx: number;
       let vy: number;
-      let sp = this.assist ? def.speed * 0.8 : def.speed;
+      let sp = (this.assist ? def.speed * 0.8 : def.speed) * zombiePace(z) * zombieSurge(z, this.zClock);
       const sees = d < def.sight && this.clearLine(z.x, z.y, this.x, this.y);
       if (sees) {
         z.lastX = this.x;
@@ -1108,6 +1200,12 @@ export class FootWorld {
             e.shriek = true;
             e.shriekX = z.x;
             e.shriekY = z.y;
+            continue;
+          }
+          // The rest stop and stare for a beat before they come (not when he's already close).
+          if (d > SURROUND_AT) {
+            z.alert = 0.35 + (z.variant % 3) * 0.1;
+            z.facing = Math.atan2(dy, dx);
             continue;
           }
         }
@@ -1135,15 +1233,18 @@ export class FootWorld {
         }
         if (!sees) sp *= 0.8;
       } else {
+        // Aimless: a few shuffling steps one way, a turn of the head, a while standing swaying,
+        // then off again, drifting rather than swinging round to a new heading.
         z.wanderT -= dt;
         if (z.wanderT <= 0) {
-          z.wanderA = this.rng.range(0, Math.PI * 2);
-          z.wanderT = this.rng.range(1, 3);
+          z.idle = !z.idle && this.rng.chance(0.4);
+          z.wanderA += this.rng.range(-1.3, 1.3);
+          z.wanderT = z.idle ? this.rng.range(1.5, 4) : this.rng.range(1.2, 3);
         }
         vx = Math.cos(z.wanderA);
         vy = Math.sin(z.wanderA);
         z.facing = z.wanderA;
-        sp *= 0.35;
+        sp *= z.idle ? 0 : 0.35;
       }
       const ox = z.x;
       const oy = z.y;
