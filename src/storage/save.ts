@@ -1,6 +1,7 @@
 import { MISSION_KINDS, type Mission } from '../systems/missions';
 import { isMapId } from '../data/maps';
 import { isCampId, migrateNode } from '../data/campaign';
+import { STRENGTHS, type Strength } from '../core/haptics';
 
 /** Versioned save data. Reads are validated; old versions are migrated, bad data is reset, never thrown. */
 export const SAVE_VERSION = 8;
@@ -12,7 +13,8 @@ export const PROLOGUE_SHIFT = 3;
 export type GraphicsQuality = 'high' | 'medium' | 'low';
 
 export interface Settings {
-  vibration: boolean;
+  /** How strongly the phone buzzes, and the controller rumbles (see core/haptics.ts). */
+  vibration: Strength;
   graphics: GraphicsQuality;
   /** The game picks the graphics level itself (see systems/device.ts); choosing one by hand turns this off. */
   gfxAuto: boolean;
@@ -58,9 +60,9 @@ export interface Settings {
   res: ResSetting;
   /** Steering and stick sensitivity, 0.5 to 1.5. */
   sens: number;
-  /** Controller: button prompt style, rumble, and the stick dead zone (0.1 to 0.45). */
+  /** Controller: button prompt style, and the stick dead zone (0.1 to 0.45). */
   padGlyphs: 'auto' | 'xbox' | 'playstation';
-  padRumble: boolean;
+  padRumble: Strength;
   padDead: number;
   /** Driving camera: the classic top view, a chase view behind the ride, or the driver's seat. */
   driveView: 'top' | 'chase' | 'cockpit';
@@ -203,10 +205,10 @@ export function defaultSave(): SaveData {
     points: 0,
     scrap: 0,
     settings: {
-      vibration: true, graphics: 'high', gfxAuto: true, gfxFor: '', ultra: false, musicVol: 0.7, sfxVol: 0.9, voiceVol: 0.8, ambVol: 0.8, blood: false, tilt: false,
+      vibration: 'strong', graphics: 'high', gfxAuto: true, gfxFor: '', ultra: false, musicVol: 0.7, sfxVol: 0.9, voiceVol: 0.8, ambVol: 0.8, blood: false, tilt: false,
       textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false, fps: 60, showFps: false,
       easyFont: false, contrast: false, assist: false, speedo: false, res: 'auto', sens: 1,
-      padGlyphs: 'auto', padRumble: true, padDead: 0.25, driveView: 'top', footView: 'top',
+      padGlyphs: 'auto', padRumble: 'strong', padDead: 0.25, driveView: 'top', footView: 'top',
     },
     ownedMaps: ['mumbai'],
     selectedMap: 'mumbai',
@@ -240,6 +242,8 @@ export function defaultSave(): SaveData {
 }
 
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0);
+/** Vibration was once just on or off. */
+const strength = (x: unknown): Strength => (STRENGTHS.includes(x as Strength) ? (x as Strength) : x === false ? 'off' : 'strong');
 const vol = (x: unknown, fallback: number): number =>
   typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : fallback;
 const int = (x: unknown): number => Math.floor(num(x));
@@ -351,7 +355,7 @@ export function parseSave(raw: string | null): SaveData {
     points: int(d.points),
     scrap: int(d.scrap),
     settings: {
-      vibration: s.vibration !== false,
+      vibration: strength(s.vibration),
       graphics: s.graphics === 'low' || s.graphics === 'medium' ? s.graphics : 'high',
       // A save from before Auto keeps the level it was played on.
       gfxAuto: s.gfxAuto === true || (s.gfxAuto === undefined && s.graphics === undefined),
@@ -379,7 +383,7 @@ export function parseSave(raw: string | null): SaveData {
       res: s.res === 100 || s.res === 75 || s.res === 50 ? s.res : 'auto',
       sens: typeof s.sens === 'number' && Number.isFinite(s.sens) ? Math.max(0.5, Math.min(1.5, s.sens)) : 1,
       padGlyphs: s.padGlyphs === 'xbox' || s.padGlyphs === 'playstation' ? s.padGlyphs : 'auto',
-      padRumble: s.padRumble !== false,
+      padRumble: strength(s.padRumble),
       padDead: typeof s.padDead === 'number' && Number.isFinite(s.padDead) ? Math.max(0.1, Math.min(0.45, s.padDead)) : 0.25,
       driveView: s.driveView === 'chase' || s.driveView === 'cockpit' ? s.driveView : 'top',
       footView: s.footView === 'third' ? 'third' : 'top',

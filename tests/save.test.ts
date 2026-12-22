@@ -28,7 +28,7 @@ const sample = (): SaveData => ({
   coins: 120,
   points: 4500,
   scrap: 7,
-  settings: { vibration: false, graphics: 'low', gfxAuto: false, gfxFor: 'Some GPU', ultra: true, musicVol: 0.25, sfxVol: 1, voiceVol: 0.5, ambVol: 0.3, blood: true, tilt: false, textSize: 'l', colourBlind: true, captions: true, reduceShake: true, lang: 'en', autoLow: false, guideSeen: true, fps: 30, showFps: true, easyFont: true, contrast: true, assist: true, speedo: true, res: 75, sens: 1.3, padGlyphs: 'playstation', padRumble: false, padDead: 0.35, driveView: 'cockpit', footView: 'third' },
+  settings: { vibration: 'light', graphics: 'low', gfxAuto: false, gfxFor: 'Some GPU', ultra: true, musicVol: 0.25, sfxVol: 1, voiceVol: 0.5, ambVol: 0.3, blood: true, tilt: false, textSize: 'l', colourBlind: true, captions: true, reduceShake: true, lang: 'en', autoLow: false, guideSeen: true, fps: 30, showFps: true, easyFont: true, contrast: true, assist: true, speedo: true, res: 75, sens: 1.3, padGlyphs: 'playstation', padRumble: 'off', padDead: 0.35, driveView: 'cockpit', footView: 'third' },
   ownedMaps: ['mumbai', 'bangalore'],
   selectedMap: 'bangalore',
   bestByMap: { mumbai: 990, bangalore: 40 },
@@ -45,6 +45,12 @@ describe('save', () => {
     const s = parseSave(JSON.stringify(raw));
     expect(s.ownedMaps).toEqual(['mumbai', 'london']);
     expect(s.selectedMap).toBe('mumbai');
+  });
+
+  it('turns the old on and off vibration switches into strengths', () => {
+    const with_ = (settings: object): SaveData['settings'] => parseSave(JSON.stringify({ ...sample(), settings })).settings;
+    expect(with_({ vibration: true, padRumble: false })).toMatchObject({ vibration: 'strong', padRumble: 'off' });
+    expect(with_({ vibration: 'light', padRumble: 'nonsense' })).toMatchObject({ vibration: 'light', padRumble: 'strong' });
   });
 
   it('keeps the campaign kill count, and starts it at zero for older saves', () => {

@@ -14,6 +14,8 @@ export class FootControls {
   /** Controller stick, set each frame by the gamepad poll. */
   padX = 0;
   padY = 0;
+  /** The controller's swing button is held: Raj keeps swinging. */
+  padAttack = false;
   private sy = 0;
   private attackQueued = false;
   private attackHeld = false;
@@ -106,7 +108,7 @@ export class FootControls {
 
   reset(): void {
     this.keys.clear();
-    this.attackQueued = this.attackHeld = this.dodgeQueued = this.fireQueued = this.reloadQueued = false;
+    this.attackQueued = this.attackHeld = this.padAttack = this.dodgeQueued = this.fireQueued = this.reloadQueued = false;
     this.release();
   }
 
@@ -128,7 +130,7 @@ export class FootControls {
 
   /** True once per tap, and repeatedly while the button is held. */
   takeAttack(): boolean {
-    const a = this.attackQueued || this.attackHeld;
+    const a = this.attackQueued || this.attackHeld || this.padAttack;
     this.attackQueued = false;
     return a;
   }

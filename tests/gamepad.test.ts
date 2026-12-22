@@ -52,8 +52,20 @@ describe('Controller', () => {
     g.read(fake({ rumble: log }));
     expect(g.rumble(200, 1, 0.5)).toBe(true);
     expect(log[0]).toEqual(['dual-rumble', { duration: 200, strongMagnitude: 1, weakMagnitude: 0.5 }]);
+    expect(g.motors).toBe('grips');
     g.read(fake());
     expect(g.rumble(200, 1, 0.5)).toBe(false);
+    expect(g.motors).toBe('none');
+  });
+
+  it('drives the motors in the triggers where the controller has them', () => {
+    const g = new Gamepad();
+    const log: unknown[] = [];
+    const xbox = fake({ rumble: log });
+    g.read({ ...xbox, vibrationActuator: { ...xbox.vibrationActuator, effects: ['dual-rumble', 'trigger-rumble'] } });
+    expect(g.motors).toBe('triggers');
+    expect(g.rumble(90, 0.7, 0.9, 0, 2)).toBe(true);
+    expect(log[0]).toEqual(['trigger-rumble', { duration: 90, strongMagnitude: 0.7, weakMagnitude: 0.9, leftTrigger: 0, rightTrigger: 1 }]);
   });
 
   it('lets a half-pressed trigger drive at part throttle, and keys still win at full', () => {

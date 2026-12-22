@@ -1048,6 +1048,19 @@ body.pad.pad-ps .pad-hint[data-pad="y"] { background: #5fd8b8; }
 body.pad .scene-tap .tap-word { display: none; }
 body.pad .scene-tap::after { content: 'Continue'; }
 /* Keyboard and controller focus must be easy to see on every screen. */
+/* With a controller in hand the buttons on screen are prompts, not targets: smaller, each with its button. */
+.pad-key { display: none; }
+body.pad .pad-key { display: grid; place-items: center; position: absolute; right: -8px; top: -10px; min-width: 34px; height: 34px; padding: 0 7px; border-radius: 999px; background: #15161a; color: var(--chalk); border: 2px solid rgba(255, 255, 255, 0.75); font: 800 15px/1 var(--body); font-style: normal; letter-spacing: 0; box-sizing: border-box; }
+body.pad .pad-key[data-pad="a"] { border-color: #6ccf6a; color: #9ff09c; }
+body.pad .pad-key[data-pad="b"] { border-color: #f0685a; color: #ff9c90; }
+body.pad .pad-key[data-pad="x"] { border-color: #6fc3ff; color: #a6dbff; }
+body.pad.pad-ps .pad-key[data-pad="a"] { border-color: #8fb6ff; color: #bcd3ff; }
+body.pad.pad-ps .pad-key[data-pad="b"] { border-color: #ff8a8a; color: #ffb3b3; }
+body.pad.pad-ps .pad-key[data-pad="x"] { border-color: #f0a0dc; color: #ffc6ee; }
+body.pad :is(.attack-btn, .dodge-btn, .fire-btn, .pedal) { transform: scale(0.7); transform-origin: 100% 100%; opacity: 0.85; }
+body.pad .pedal-brake { transform-origin: 0 100%; }
+body.pad .foot-hint, body.pad .ability-btn .ab-key { display: none; }
+body.pad .pedal { position: relative; }
 body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron); outline-offset: 3px; }
 
 /* ---- Main menu, revamp E: neon title, enamel street-sign buttons. ---- */

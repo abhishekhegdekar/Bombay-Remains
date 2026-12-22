@@ -48,8 +48,17 @@ export interface PadLike {
   id?: string;
   buttons: ReadonlyArray<{ pressed: boolean; value: number }>;
   axes: ReadonlyArray<number>;
-  vibrationActuator?: { playEffect?: (type: 'dual-rumble', params?: { duration?: number; strongMagnitude?: number; weakMagnitude?: number }) => Promise<unknown> } | null;
+  vibrationActuator?: PadMotor | null;
 }
+
+interface PadMotor {
+  /** The effects this controller can play, where the browser says ("dual-rumble", "trigger-rumble"). */
+  effects?: readonly string[];
+  playEffect?: (type: 'dual-rumble' | 'trigger-rumble', params?: { duration?: number; strongMagnitude?: number; weakMagnitude?: number; leftTrigger?: number; rightTrigger?: number }) => Promise<unknown>;
+}
+
+/** What a controller can do for the player's hands: motors in the triggers too, motors in the grips, or nothing. */
+export type PadMotors = 'triggers' | 'grips' | 'none';
 
 export function deadZone(v: number, dz: number): number {
   return Math.abs(v) < dz ? 0 : (v - Math.sign(v) * dz) / (1 - dz);
@@ -125,15 +134,26 @@ export class Gamepad {
     return this.read(pad);
   }
 
+  /** What the connected pad's motors can do, as far as the browser says. */
+  get motors(): PadMotors {
+    const act = this.pad?.vibrationActuator;
+    if (!act?.playEffect) return 'none';
+    return act.effects?.includes('trigger-rumble') ? 'triggers' : 'grips';
+  }
+
   /**
    * Rumbles the pad, if it can: `strong` drives the heavy motor (crashes), `weak` the light one
-   * (bumps). Returns false when the pad or the browser has no rumble.
+   * (bumps), `lt` and `rt` the motors in the triggers where there are any. A new rumble replaces the
+   * one before. Returns false when the pad or the browser has no rumble.
    */
-  rumble(ms: number, strong: number, weak: number): boolean {
+  rumble(ms: number, strong: number, weak: number, lt = 0, rt = 0): boolean {
     const act = this.pad?.vibrationActuator;
     if (!act?.playEffect) return false;
+    const cap = (v: number): number => Math.min(1, Math.max(0, v));
     try {
-      void act.playEffect('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) }).catch(() => undefined);
+      const both = { duration: ms, strongMagnitude: cap(strong), weakMagnitude: cap(weak) };
+      const done = this.motors === 'triggers' ? act.playEffect('trigger-rumble', { ...both, leftTrigger: cap(lt), rightTrigger: cap(rt) }) : act.playEffect('dual-rumble', both);
+      void done.catch(() => undefined);
       return true;
     } catch {
       return false;
