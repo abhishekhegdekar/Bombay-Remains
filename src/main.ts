@@ -1,4 +1,5 @@
 import './style.css';
+import './controls.css';
 import { Action, Input } from './core/input';
 import { GLYPHS, Gamepad, padThrottle, type PadButton, type PadFamily } from './core/gamepad';
 import { ACHIEVEMENTS, unlock, type Feat } from './systems/achievements';
@@ -12,10 +13,10 @@ import {
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
 import { boardQuests, campTrust, nightReady, questOpen, type Quest } from './data/quests';
 import { routeMapSvg } from './ui/routeMap';
-import { defaultSave, newCampaign, type CampaignSave, type GraphicsQuality, type ResSetting } from './storage/save';
+import { defaultSave, newCampaign, type ButtonSize, type CampaignSave, type GraphicsQuality, type ResSetting } from './storage/save';
 import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
-import { FootWorld, MALL_TEST, type FootLevel } from './systems/foot';
-import { FootControls } from './core/footControls';
+import { FootWorld, MALL_TEST, PISTOL, type FootLevel } from './systems/foot';
+import { FootControls, onStickSide } from './core/footControls';
 import { Heart, moodFor, setMood } from './render3d/mood';
 import { Foot3D } from './render3d/foot3d';
 import { nextDriveView, nextFootView, VIEW_NAMES } from './render3d/views';
@@ -49,6 +50,9 @@ import { shadersPending } from './render3d/warm';
 import { Veil } from './ui/veil';
 import { bodiesFor, qualityFor, readDevice } from './systems/device';
 import { keepBodies } from './render3d/bodyCache';
+import { Awake } from './core/awake';
+import { Haptics, PIECE_FEELINGS, phoneMotor, switchTick, type Strength } from './core/haptics';
+import { nextIn, wrapIn, type Box } from './ui/nav';
 import { DynamicResolution, FpsMeter } from './systems/frameRate';
 import { Gearbox } from './systems/vehicleBody';
 import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
@@ -127,7 +131,6 @@ function boot(): void {
     btnSettings: el('btnSettings'),
     btnSettingsDone: el('btnSettingsDone'),
     btnSettingsBack: el('btnSettingsBack'),
-    btnVibe: el('btnVibe'),
     btnBlood: el('btnBlood'),
     btnTilt: el('btnTilt'),
     tiltNote: el('tiltNote'),
@@ -288,8 +291,43 @@ function boot(): void {
     }, 340);
   };
   const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'));
+  const pad = new Gamepad();
+  pad.dead = save.settings.padDead;
+  let padOn = false;
+  /** The controller is what the player is using now, not the screen or the keys. */
+  let padUsed = false;
+  let padFam: PadFamily = 'xbox';
+  /** Everything the player feels: see core/haptics.ts. */
+  const motor = phoneMotor(navigator);
+  const tick = motor === 'tick' ? switchTick(document) : null;
+  const haptics = new Haptics({
+    padReady: () => padOn && padUsed && pad.motors !== 'none',
+    rumble: (q) => pad.rumble(q.ms, q.strong, q.weak, q.lt, q.rt),
+    vibrate: (pattern) => {
+      if (document.hidden) return false;
+      if (tick) return tick();
+      try {
+        return navigator.vibrate?.(pattern) ?? false;
+      } catch {
+        return false;
+      }
+    },
+  });
+  /** The words for what the player is holding: a controller, a touch screen, or a keyboard. */
+  const byHand = (forPad: string, forTouch: string, forKeys: string): string => (padUsed ? forPad : window.matchMedia('(hover: none)').matches ? forTouch : forKeys);
+  const applyHaptics = (): void => {
+    haptics.phone = save.settings.vibration;
+    haptics.pad = save.settings.padRumble;
+  };
+  applyHaptics();
+  const feelPiece = (kind: string): void => {
+    const f = PIECE_FEELINGS[kind];
+    if (f) haptics.play(f);
+  };
   const input = new Input(el<HTMLCanvasElement>('game'));
   input.sensitivity = footIn.sensitivity = save.settings.sens;
+  input.bindSteer(el('steerLeft'), Action.Left);
+  input.bindSteer(el('steerRight'), Action.Right);
   input.bindPedal(el('pedalGas'), 'gas');
   input.bindPedal(el('pedalBrake'), 'brake');
   const abilityBtn = el('btnAbility');
@@ -326,6 +364,12 @@ function boot(): void {
     e.preventDefault();
     e.stopPropagation();
     footIn.pressFire();
+  });
+  const reloadBtn = el('btnReloadGun');
+  reloadBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    footIn.pressReload();
   });
   let road: MapDef = map;
   let garageOpen = false;
@@ -463,9 +507,23 @@ function boot(): void {
     ];
     el('loadingTip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)]!;
   }
+  const pickSeg = (id: string, v: string): void => {
+    for (const b of Array.from(el(id).children)) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.v === v));
+  };
+  /** Settings open from the menu and from the pause screen, and go back to where they came from. */
+  const openSettings = (): void => {
+    el('btnResetAll').hidden = state === 'paused';
+    renderSettings();
+    show(ui.settings);
+  };
+  const closeSettings = (): void => show(state === 'paused' ? ui.paused : ui.menu);
   const renderSettings = (): void => {
     toggle(ui.btnMute, !sfx.muted);
-    toggle(ui.btnVibe, save.settings.vibration);
+    pickSeg('segSteer', save.settings.steerWith);
+    pickSeg('segButtons', save.settings.buttons);
+    toggle(el('btnLefty'), save.settings.lefty);
+    pickSeg('segVibe', save.settings.vibration);
+    el('vibeNote').textContent = { full: '', tick: 'Safari on iPhone allows only a light tick, and from iOS 26.5 on none', none: 'This device has nothing to vibrate' }[motor];
     toggle(ui.btnBlood, save.settings.blood);
     toggle(ui.btnTilt, save.settings.tilt);
     const ultraNow = canUltra && save.settings.ultra && save.settings.graphics === 'high';
@@ -487,7 +545,8 @@ function boot(): void {
     sens.value = String(Math.round(st.sens * 100));
     sens.style.setProperty('--fill', `${Math.round((st.sens - 0.5) * 100)}%`);
     el('btnPadGlyphs').textContent = st.padGlyphs === 'auto' ? 'Auto' : st.padGlyphs === 'xbox' ? 'Xbox' : 'PlayStation';
-    toggle(el('btnPadRumble'), st.padRumble);
+    pickSeg('segRumble', st.padRumble);
+    el('rumbleNote').textContent = !padOn ? '' : { triggers: 'Grips and triggers', grips: '', none: 'This controller has no rumble in this browser' }[pad.motors];
     const dead = el<HTMLInputElement>('volPadDead');
     dead.value = String(Math.round(st.padDead * 100));
     dead.style.setProperty('--fill', `${Math.round(((st.padDead - 0.1) / 0.35) * 100)}%`);
@@ -507,6 +566,7 @@ function boot(): void {
     }
   };
   const fmt = (n: number): string => n.toLocaleString('en-IN');
+  const countOf = (n: number, what: string): string => `${fmt(n)} ${what}${n === 1 ? '' : 's'}`;
   /** Story line under the menu's Story Mode button; set once the campaign code below is ready. */
   let storySub = (): string => 'The night of the siren. Get out of Mumbai.';
   /** The menu's Continue line, or null when there is nothing to continue. */
@@ -576,6 +636,29 @@ function boot(): void {
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
     ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over' || foot.escaped;
+    // With a controller in hand a new screen opens with its main button ready.
+    if (which && padUsed) window.setTimeout(padFocus, 0);
+  };
+  /** The button a screen opens on for a controller, where that is not its first. */
+  const OPENS_ON: Partial<Record<string, string>> = { exitAsk: 'btnExitNo', route: 'btnRouteGo', paused: 'btnResume', settings: 'setTabs', controls: 'btnControlsDone' };
+  const leftOn = new Map<string, HTMLElement>();
+  document.addEventListener('focusin', (e) => {
+    const root = navRoot();
+    if (root?.contains(e.target as Node)) leftOn.set(root.id, e.target as HTMLElement);
+  });
+  const padFocus = (): void => {
+    const root = navRoot();
+    if (!root || root.contains(document.activeElement)) return;
+    const first = OPENS_ON[root.id];
+    const list = navList(root);
+    // Back on a screen left a moment ago: where it was left.
+    const was = leftOn.get(root.id);
+    if (root === ui.menu && was && list.includes(was)) {
+      was.focus();
+      return;
+    }
+    const main = first ? (first === 'setTabs' ? el(first).querySelector<HTMLElement>('[aria-selected="true"]') : el(first)) : root === ui.menu ? list.find((b) => b.classList.contains('is-main')) : list.find((b) => !b.matches('.back-btn, .icon-btn'));
+    (main && list.includes(main) ? main : list[0])?.focus();
   };
 
   /**
@@ -586,31 +669,48 @@ function boot(): void {
   const navRoot = (): HTMLElement | null => navScreens().find((x) => !x.hidden && !x.closest('[hidden]')) ?? null;
   const navList = (root: HTMLElement): HTMLElement[] =>
     Array.from(root.querySelectorAll<HTMLElement>('button, a[href], input[type="range"]')).filter((b) => !(b as HTMLButtonElement).disabled && !b.closest('[hidden]') && b.getClientRects().length > 0);
-  const navMove = (dir: number): void => {
+  const navMove = (dir: number): void => void navGo(0, dir);
+  /** Moves the focus to the nearest button that way; up and down wrap round. False when there is none. */
+  const navGo = (dx: number, dy: number): boolean => {
     const root = navRoot();
-    if (!root) return;
+    if (!root) return false;
     const list = navList(root);
-    if (!list.length) return;
-    const i = list.indexOf(document.activeElement as HTMLElement);
-    const next = list[i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length]!;
+    if (!list.length) return false;
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    let next: HTMLElement | undefined;
+    if (at < 0) next = dy < 0 ? list[list.length - 1] : list[0];
+    else {
+      const boxes: Box[] = list.map((b) => b.getBoundingClientRect());
+      const i = nextIn(boxes[at]!, boxes.map((b, k) => (k === at ? { left: 1e6, right: 1e6, top: -1e6, bottom: -1e6 } : b)), dx, dy);
+      if (i >= 0) next = list[i];
+      else if (dy) next = list[wrapIn(boxes[at]!, boxes, dy)];
+    }
+    if (!next) return false;
     next.focus();
     next.scrollIntoView({ block: 'nearest' });
     sfx.uiMove();
+    haptics.play('move');
+    return true;
   };
   const navChoose = (): boolean => {
     const root = navRoot();
     const a = document.activeElement as HTMLElement | null;
     if (!root || !a || !root.contains(a) || a.tagName === 'INPUT') return false;
+    haptics.play('choose');
     a.click();
     return true;
   };
   window.addEventListener('keydown', (e) => {
     if (state === 'play' || state === 'countdown') return;
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    const side = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    if (!side && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     const root = navRoot();
     if (!root || root === ui.garage) return;
+    // Left and right step a slider, and turn the pages of the guide.
+    if (side && (root === el('guide') || (document.activeElement as HTMLInputElement | null)?.type === 'range')) return;
     e.preventDefault();
-    navMove(e.key === 'ArrowUp' ? -1 : 1);
+    if (side) navGo(side, 0);
+    else navMove(e.key === 'ArrowUp' ? -1 : 1);
   });
   // Every menu button answers with a sound: a tick when the mouse finds it, a thump when chosen.
   document.addEventListener('pointerover', (e) => {
@@ -629,6 +729,7 @@ function boot(): void {
     ui.count.classList.toggle('is-go', go);
     ui.count.innerHTML = `<span>${go ? 'GO!' : String(3 - beat)}</span>`;
     sfx.beep(go);
+    haptics.play(go ? 'go' : 'count');
   };
 
   const beginCountdown = (): void => {
@@ -734,6 +835,7 @@ function boot(): void {
       : '';
     show(ui.paused);
     sfx.suspend();
+    haptics.stop();
   };
 
   const resume = (): void => {
@@ -868,7 +970,7 @@ function boot(): void {
       : isBest ? 'New record!' : `${vehicle.id === 'auto' ? 'Auto' : vehicle.name} broke down!`;
     const earned: string[] = [];
     if (story) {
-      earned.push(`${world.kills} zombies knocked down`);
+      earned.push(`${countOf(world.kills, 'zombie')} knocked down`);
       if (world.coinCount > 0) earned.push(`+${fmt(world.coinCount)} scrap`);
     } else {
       if (world.coinCount + distBonus > 0) earned.push(`+${fmt(world.coinCount + distBonus)} coins (${fmt(distBonus)} for distance)`);
@@ -1034,6 +1136,7 @@ function boot(): void {
       if (b.fx) {
         renderer.stage?.(b.fx);
         sfx.setPiece(b.fx);
+        feelPiece(b.fx);
       }
       if (b.rush) {
         world.rush(6);
@@ -1085,7 +1188,7 @@ function boot(): void {
         save.campaign.parts = [...world.parts];
         save.scrap += 10;
         ui.overTitle.textContent = `Made it: ${n.place.split(' to ').pop()}`;
-        ui.overEarned.textContent = `${world.kills} zombies knocked down · +${fmt(world.coinCount + 10)} scrap`;
+        ui.overEarned.textContent = `${countOf(world.kills, 'zombie')} knocked down · +${fmt(world.coinCount + 10)} scrap`;
         ui.overDist.textContent = `${kmLeft()} km`;
         el('overFinalLabel').textContent = 'Left to the camp';
       } else if (n.kind === 'foot') {
@@ -1108,7 +1211,7 @@ function boot(): void {
         overAction = 'checkpoint';
         ui.btnAgain.textContent = 'Retry from checkpoint';
       }
-      if (mode !== 'foot') ui.overEarned.textContent = `${world.kills} zombies knocked down · ${kmLeft()} km still to go`;
+      if (mode !== 'foot') ui.overEarned.textContent = `${countOf(world.kills, 'zombie')} knocked down · ${kmLeft()} km still to go`;
     }
     ui.overBest.textContent = '';
     ui.overBadge.hidden = true;
@@ -1657,7 +1760,7 @@ function boot(): void {
     void phoneEl.offsetWidth;
     phoneEl.classList.add('is-buzz');
     sfx.alarm();
-    if (save.settings.vibration) vibrate(900);
+    haptics.play('phone');
   };
   const endCine = (): void => {
     cinePhone(0);
@@ -1762,15 +1865,15 @@ function boot(): void {
    */
   const tutEl = el('tutorial');
   const tut = { step: 0, t: 0 };
-  const TUT: Array<[string, string]> = [
-    ['1 of 3 · Steer', 'Swipe or tap left and right (or ← →) to change lanes'],
-    ['2 of 3 · Speed', 'Hold Boost to go faster, Brake to slow down (↑ ↓)'],
-    ['3 of 3 · Near misses', 'Pass close to potholes and traffic for bonus points'],
+  const TUT: Array<[string, () => string]> = [
+    ['1 of 3 · Steer', () => byHand('Left stick or d-pad to change lanes', save.settings.steerWith === 'arrows' ? 'Press the arrows to change lanes' : 'Swipe, or tap a side of the road, to change lanes', '← → to change lanes')],
+    ['2 of 3 · Speed', () => byHand(`Hold ${GLYPHS[glyphFamily()].rt} to go faster, ${GLYPHS[glyphFamily()].lt} to slow down`, 'Hold Boost to go faster, Brake to slow down', '↑ to go faster, ↓ to slow down')],
+    ['3 of 3 · Near misses', () => 'Pass close to potholes and traffic for bonus points'],
   ];
   const showTut = (): void => {
     const [head, text] = TUT[tut.step - 1]!;
     tutEl.querySelector('strong')!.textContent = head;
-    tutEl.querySelector('span')!.textContent = text;
+    tutEl.querySelector('span')!.textContent = text();
     tutEl.hidden = false;
     replay(tutEl, 'is-on');
   };
@@ -2681,12 +2784,47 @@ function boot(): void {
     });
   });
   if (save.settings.tilt) void input.setTilt(true);
-  ui.btnVibe.addEventListener('click', () => {
-    save.settings.vibration = !save.settings.vibration;
+  // How strongly the phone buzzes and the controller rumbles; picking one gives a taste of it.
+  const strengthRow = (id: string, set: (v: Strength) => void): void => {
+    el(id).addEventListener('click', (e) => {
+      const v = (e.target as HTMLElement).closest('button')?.dataset.v as Strength | undefined;
+      if (!v) return;
+      set(v);
+      store.save(save);
+      applyHaptics();
+      renderSettings();
+      haptics.play('hit');
+    });
+  };
+  // The buttons on the screen: which way to steer, how big, and on which side.
+  const applyTouch = (): void => {
+    const st = save.settings;
+    document.body.dataset.steer = st.steerWith;
+    document.body.dataset.buttons = st.buttons;
+    document.body.classList.toggle('lefty', st.lefty);
+    footIn.lefty = st.lefty;
+  };
+  applyTouch();
+  const touchRow = (id: string, set: (v: string) => void): void => {
+    el(id).addEventListener('click', (e) => {
+      const v = (e.target as HTMLElement).closest('button')?.dataset.v;
+      if (!v) return;
+      set(v);
+      store.save(save);
+      applyTouch();
+      renderSettings();
+    });
+  };
+  touchRow('segSteer', (v) => (save.settings.steerWith = v as 'swipe'));
+  touchRow('segButtons', (v) => (save.settings.buttons = v as ButtonSize));
+  el('btnLefty').addEventListener('click', () => {
+    save.settings.lefty = !save.settings.lefty;
     store.save(save);
+    applyTouch();
     renderSettings();
-    if (save.settings.vibration) vibrate(30);
   });
+  strengthRow('segVibe', (v) => (save.settings.vibration = v));
+  strengthRow('segRumble', (v) => (save.settings.padRumble = v));
   const setGfx = (q: GraphicsQuality, ultra = false): void => {
     save.settings.graphics = q;
     save.settings.ultra = ultra && q === 'high';
@@ -2775,12 +2913,6 @@ function boot(): void {
     renderSettings();
     applyGlyphs();
   });
-  el('btnPadRumble').addEventListener('click', () => {
-    save.settings.padRumble = !save.settings.padRumble;
-    store.save(save);
-    renderSettings();
-    padRumble(200, 0.6, 0.6);
-  });
   const deadInput = el<HTMLInputElement>('volPadDead');
   deadInput.addEventListener('input', () => {
     save.settings.padDead = Math.max(0.1, Math.min(0.45, Number(deadInput.value) / 100));
@@ -2851,7 +2983,7 @@ function boot(): void {
   ui.footPad.addEventListener('pointerdown', (e) => {
     if (lookId !== -1 || e.target !== ui.footPad || !foot3d || foot3d.footView !== 'third') return;
     const r = ui.footPad.getBoundingClientRect();
-    if (e.clientX <= r.left + r.width * 0.6) return;
+    if (onStickSide(e.clientX, r.left, r.width, footIn.lefty)) return;
     lookId = e.pointerId;
     lookX = e.clientX;
     ui.footPad.setPointerCapture(e.pointerId);
@@ -3189,9 +3321,10 @@ function boot(): void {
     useVehicle(v);
     renderGarage();
   });
-  ui.btnSettings.addEventListener('click', () => show(ui.settings));
-  ui.btnSettingsDone.addEventListener('click', () => show(ui.menu));
-  ui.btnSettingsBack.addEventListener('click', () => show(ui.menu));
+  ui.btnSettings.addEventListener('click', openSettings);
+  el('btnPauseSettings').addEventListener('click', openSettings);
+  ui.btnSettingsDone.addEventListener('click', closeSettings);
+  ui.btnSettingsBack.addEventListener('click', closeSettings);
   // Esc / Backspace leave Settings too (in fullscreen the first Esc may only exit fullscreen).
   window.addEventListener('keydown', (e) => {
     if (ui.settings.hidden || (e.key !== 'Escape' && e.key !== 'Backspace')) return;
@@ -3328,22 +3461,24 @@ function boot(): void {
   });
   window.addEventListener('blur', pause);
 
-  /** Controller rumble, when the pad and the browser support it and it is on in Settings. */
-  function padRumble(ms: number, strong: number, weak: number): void {
-    if (padOn && save.settings.padRumble) pad.rumble(ms, strong, weak);
-  }
-
-  function vibrate(ms: number): void {
-    // Short taps are light bumps on a controller; long ones (crashes) use the heavy motor.
-    padRumble(Math.max(60, ms * 1.5), ms >= 80 ? 0.9 : ms >= 35 ? 0.35 : 0.1, ms >= 35 ? 0.6 : 0.4);
-    if (!save.settings.vibration) return;
-    try {
-      navigator.vibrate?.(ms);
-    } catch {
-      /* not supported */
+  /** Screens that are just buttons: Enter / A chooses what has focus, Esc / B goes back. False when none is open. */
+  const onScreen = (a: Action): boolean => {
+    const navBack: Array<[HTMLElement, () => void]> = [
+      [el('exitAsk'), () => show(ui.menu)],
+      [el('support'), () => show(ui.menu)],
+      [el('controls'), () => show(controlsFrom)],
+      [ui.settings, closeSettings],
+    ];
+    for (const [scr, back] of navBack) {
+      if (scr.hidden) continue;
+      if (a === Action.Pause) {
+        sfx.uiBack();
+        back();
+      } else if (a === Action.Confirm) navChoose();
+      return true;
     }
-  }
-
+    return false;
+  };
   const onAction = (a: Action): void => {
     if (state === 'play') {
       if (a === Action.Pause) pause();
@@ -3358,23 +3493,11 @@ function boot(): void {
     } else if (state === 'paused') {
       if (renderer.photo) {
         if (a === Action.Pause || a === Action.Confirm) closePhoto();
-      } else if (a === Action.Pause || a === Action.Confirm) resume();
+      } else if (onScreen(a)) return;
+      else if (a === Action.Pause) resume();
+      else if (a === Action.Confirm && !navChoose()) resume();
     } else if (state === 'menu') {
-      // Screens that are just buttons: Enter / A chooses what has focus, Esc / B goes back.
-      const navBack: Array<[HTMLElement, () => void]> = [
-        [el('exitAsk'), () => show(ui.menu)],
-        [el('support'), () => show(ui.menu)],
-        [el('controls'), () => show(controlsFrom)],
-        [ui.settings, () => show(ui.menu)],
-      ];
-      for (const [scr, back] of navBack) {
-        if (scr.hidden) continue;
-        if (a === Action.Pause) {
-          sfx.uiBack();
-          back();
-        } else if (a === Action.Confirm) navChoose();
-        return;
-      }
+      if (onScreen(a)) return;
       if (!el('credits').hidden && !el('donate').hidden) {
         if (a === Action.Pause) el('btnDonateClose').click();
         else if (a === Action.Confirm) navChoose();
@@ -3435,7 +3558,7 @@ function boot(): void {
           }
         } else if (a === Action.Confirm) navMove(1);
       }
-    } else if (state === 'over' && overReady && a === Action.Confirm) {
+    } else if (state === 'over' && overReady && a === Action.Confirm && !navChoose()) {
       again();
     }
   };
@@ -3461,15 +3584,23 @@ function boot(): void {
       foot3d?.muzzle(ev.shotX, ev.shotY, ev.shotHit);
       foot3d?.addShake(3);
       foot3d?.startleSheru();
-      vibrate(20);
+      haptics.play('shot');
     }
-    if (ev.reload) sfx.reload();
+    if (ev.reload) {
+      sfx.reload();
+      haptics.play('reload');
+    }
     if (ev.dry) {
+      haptics.play('dry');
       sfx.dryFire();
       foot3d?.popText(t('Out of rounds'), foot.x, foot.y + 0.8, '#ff9a7a');
     }
-    if (ev.swing || ev.dodge) sfx.swish();
+    if (ev.swing || ev.dodge) {
+      sfx.swish();
+      haptics.play(ev.dodge ? 'dodge' : 'swing');
+    }
     if (ev.shriek) {
+      haptics.play('shriek');
       sfx.shriek(Math.max(-1, Math.min(1, (ev.shriekX - foot.x) / 8)));
       foot3d?.popText('!', ev.shriekX, ev.shriekY, '#ff5a3a');
     }
@@ -3508,7 +3639,7 @@ function boot(): void {
       const hv = groanAt(ev.hitX - foot.x, ev.hitY - foot.y, 14);
       if (hv) sfx.zombie(ev.kills > 0 ? 'death' : 'hit', hv.pan, hv.near);
       foot3d?.addShake(4);
-      vibrate(15);
+      if (!ev.shot) haptics.play(ev.counter || ev.combo || ev.kills > 0 ? 'heavy' : 'strike');
     }
     if (ev.kills > 0) foot3d?.popText(`+${ev.kills * 5}`, ev.hitX, ev.hitY, '#c9e08a');
     if (ev.counter) {
@@ -3526,9 +3657,10 @@ function boot(): void {
       sfx.thud();
       foot3d?.hurt();
       replay(ui.flash, 'is-on');
-      vibrate(40);
+      haptics.play('hurt');
     }
     if (ev.loot) {
+      haptics.play(ev.loot === 'scrap' ? 'found' : 'prize');
       const name = foot.level.supplyNames?.[ev.loot] ?? {
         scrap: `+${ev.lootAmount} scrap`, fuel: 'Fuel can!', med: 'Medkit +35', inhaler: "Lara's inhaler!",
         keys: "Colonel's keys!", tools: "Tanvi's toolbox!", part: 'Generator part!', jack: 'Car jack!',
@@ -3541,7 +3673,7 @@ function boot(): void {
         save.campaign.mag = foot.mag;
         save.campaign.ammo = foot.ammo;
         store.save(save);
-        flash(t('A pistol and eight rounds. Press F or Fire to shoot. Gunshots draw the infected.'), 3600);
+        flash(`A pistol and eight rounds. ${byHand(GLYPHS[glyphFamily()].rt, 'Press Fire', 'Press F')} to shoot. Gunshots draw the infected.`, 3600);
       }
       if (ev.loot === 'scrap') sfx.coin(2);
       else sfx.fuel();
@@ -3586,13 +3718,9 @@ function boot(): void {
   // Game controller: the stick or d-pad steers, triggers drive and brake (as far as they are
   // pressed), A/X swing or use the ability, B dodges, Start pauses. Every menu, scene, map and
   // cinematic takes the d-pad or stick to move, A to choose and B to go back.
-  const pad = new Gamepad();
-  pad.dead = save.settings.padDead;
-  let padOn = false;
   let padStick = 0;
   let padSide = 0;
   let padRepeat = 0;
-  let padFam: PadFamily = 'xbox';
   /** The prompt family on screen: the Settings choice, or the controller's own. */
   const glyphFamily = (): PadFamily => (save.settings.padGlyphs === 'auto' ? padFam : save.settings.padGlyphs);
   const applyGlyphs = (): void => {
@@ -3600,10 +3728,20 @@ function boot(): void {
     const names = GLYPHS[fam];
     document.body.classList.toggle('pad-ps', fam === 'playstation');
     for (const n of Array.from(document.querySelectorAll<HTMLElement>('[data-pad]'))) n.textContent = names[n.dataset.pad as PadButton] ?? n.textContent;
-    el('btnAbility').querySelector('.ab-key')!.textContent = padOn ? names.x : 'Space';
+    el('btnAbility').querySelector('.ab-key')!.textContent = padUsed ? names.x : 'Space';
     el('padStatus').textContent = padOn
       ? `${fam === 'playstation' ? 'PlayStation' : 'Xbox-style'} controller connected.`
       : 'No controller connected. Plug one in or pair it, then press any button.';
+  };
+  /** Scrolls the open screen, or the part of it that scrolls. */
+  const scrollScreen = (by: number): void => {
+    const root = navRoot() ?? (el('credits').hidden ? null : el('credits'));
+    if (!root) return;
+    for (const n of [root, ...Array.from(root.querySelectorAll<HTMLElement>('*'))]) {
+      if (n.scrollHeight <= n.clientHeight + 4 || !/auto|scroll/.test(getComputedStyle(n).overflowY)) continue;
+      n.scrollTop += by;
+      return;
+    }
   };
   /** Left and right on a focused slider move it a step, as the arrow keys do. */
   const nudgeSlider = (dir: number): boolean => {
@@ -3615,17 +3753,33 @@ function boot(): void {
     a.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
   };
+  /** Whether the prompts on screen are the controller's: it was the last thing touched. */
+  const usePad = (on: boolean): void => {
+    if (padUsed === on) return;
+    padUsed = on;
+    document.body.classList.toggle('pad', on);
+    applyGlyphs();
+    if (tut.step > 0) showTut();
+  };
+  // The screen, the mouse or a key takes over from the controller, and any button gives it back.
+  window.addEventListener('pointerdown', (e) => {
+    if (e.isTrusted) usePad(false);
+  }, true);
+  window.addEventListener('keydown', (e) => {
+    if (e.isTrusted) usePad(false);
+  }, true);
   const readPad = (): void => {
     const p = pad.poll();
     if (p.connected !== padOn || (p.connected && p.family !== padFam)) {
       const was = padOn;
       padOn = p.connected;
       padFam = p.family;
-      document.body.classList.toggle('pad', padOn);
+      usePad(padOn);
       applyGlyphs();
+      renderSettings();
       if (padOn && !was) {
         flash(`${padFam === 'playstation' ? 'PlayStation' : 'Xbox'} controller connected`, 1600);
-        padRumble(120, 0.2, 0.5);
+        haptics.play('go');
       } else if (!padOn && was && (state === 'play' || state === 'countdown')) {
         // Never leave the player driving blind: a lost controller pauses the game.
         pause();
@@ -3636,6 +3790,7 @@ function boot(): void {
       input.padThrottle = 0;
       return;
     }
+    if (p.pressed.size || pad.flick || Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.rx), Math.abs(p.ry), p.lt, p.rt) > 0.3) usePad(true);
     const has = (b: PadButton): boolean => p.pressed.has(b);
     if (has('start')) input.feed(Action.Pause);
     if (has('select') && (state === 'play' || state === 'countdown')) cycleView();
@@ -3643,12 +3798,17 @@ function boot(): void {
     if (mode === 'foot' && state === 'play') {
       footIn.padX = p.x + (p.held.has('right') ? 1 : 0) - (p.held.has('left') ? 1 : 0);
       footIn.padY = p.y + (p.held.has('up') ? 1 : 0) - (p.held.has('down') ? 1 : 0);
-      if (has('a') || has('x') || has('rb')) footIn.padPress('attack');
-      if (has('y')) footIn.padPress('fire');
-      if (has('b') || has('lb')) footIn.padPress('dodge');
+      // X reloads once Raj has the pistol and it wants rounds; until then it swings, as RT does.
+      const spare = foot.hasPistol && foot.ammo > 0 && foot.mag < PISTOL.mag;
+      if (has('a') || has('rb') || (has('x') && !spare) || (has('rt') && !foot.hasPistol)) footIn.padPress('attack');
+      footIn.padAttack = p.held.has('a') || p.held.has('rb');
+      if (has('x') && spare) footIn.padPress('reload');
+      if (foot.hasPistol && (has('y') || has('rt'))) footIn.padPress('fire');
+      if (has('b') || has('lb') || has('lt')) footIn.padPress('dodge');
       return;
     }
     footIn.padX = footIn.padY = 0;
+    footIn.padAttack = false;
     if (state === 'play') {
       if (pad.flick < 0 || has('left')) input.feed(Action.Left);
       if (pad.flick > 0 || has('right')) input.feed(Action.Right);
@@ -3678,7 +3838,14 @@ function boot(): void {
       const sideStick = p.x < -0.6 ? -1 : p.x > 0.6 ? 1 : 0;
       const sd = side || (sideStick !== padSide ? sideStick : 0);
       padSide = sideStick;
-      if (sd && !nudgeSlider(sd)) input.feed(sd < 0 ? Action.Left : Action.Right);
+      if (sd && !nudgeSlider(sd)) {
+        // Screens that turn sideways (garage, guide, a story scene) take it; on the rest it moves the focus.
+        const root = navRoot();
+        if (root && root !== ui.garage && root !== el('guide')) navGo(sd, 0);
+        else input.feed(sd < 0 ? Action.Left : Action.Right);
+      }
+      // The right stick scrolls whatever is longer than the screen.
+      if (Math.abs(p.ry) > 0.2) scrollScreen(-p.ry * 14);
       // Bumpers switch the Settings tabs.
       if (!ui.settings.hidden && (has('lb') || has('rb'))) {
         const tabs = Array.from(el('setTabs').querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -3785,6 +3952,13 @@ function boot(): void {
     } else if (mode === 'foot' && (state === 'play' || state === 'over')) {
       updateFoot(dt);
     } else if (state === 'play' || state === 'over') {
+      if (state === 'play' && world.alive) {
+        // The road through the controller: the brakes under one trigger, the engine under the other,
+        // and the dead dragging at the doors.
+        const pace = Math.min(1, world.speed / 25);
+        const drag = Math.min(2, world.clingers) * (0.1 + 0.08 * Math.sin(performance.now() / 90));
+        haptics.hum(drag, drag * 0.5, world.throttle < 0 ? -world.throttle * pace * 0.35 : 0, world.throttle > 0 ? world.throttle * 0.14 : 0);
+      }
       const slowmo = !world.alive && world.endReason === 'wreck' && world.crashT < SLOWMO_TIME;
       world.update(slowmo ? dt * SLOWMO_SCALE : dt);
       const ev = world.events;
@@ -3813,6 +3987,7 @@ function boot(): void {
         }
       }
       if (ev.laneChange !== 0) {
+        haptics.play('lane');
         sfx.swish();
         if (squeals(world.speed, B.maxSpeed) && performance.now() > squealAt) {
           squealAt = performance.now() + 900;
@@ -3821,6 +3996,7 @@ function boot(): void {
       }
       if (ev.nearMiss > 0) {
         sfx.ding(ev.nearMiss);
+        haptics.play('nearMiss', 0.7 + Math.min(3, ev.nearMiss) * 0.1);
         // A close pass by a cow gets a moo (not every time).
         if (performance.now() > mooAt && world.obstacles.some((o) => o.active && o.kind === ObstacleKind.Cow && Math.abs(o.y - ev.nearMissY) < 1.5)) {
           mooAt = performance.now() + 4000;
@@ -3859,7 +4035,7 @@ function boot(): void {
         sfx.coin(6);
         sfx.horn();
         renderer.popText(`+${ev.farePaid} ${t('fare')}`, laneCenterX(), world.dist + 2, '#3ad17a', 24);
-        vibrate(30);
+        haptics.play('prize');
       }
       if (ev.fareLost) {
         sfx.thud();
@@ -3872,10 +4048,11 @@ function boot(): void {
         else sfx.swish();
         renderer.ability?.(k);
         renderer.popText(t(ABILITY_UI[k].pop), laneCenterX(), world.dist + 2, ABILITY_UI[k].tint, 22);
-        vibrate(25);
+        haptics.play('ability');
       }
       if (ev.abilityReady) {
         sfx.ready();
+        haptics.play('ready');
         abilityBtn.classList.remove('is-denied');
       }
       if (ev.scrape) {
@@ -3884,10 +4061,11 @@ function boot(): void {
         renderer.jolt?.('hit', -ev.hitFrom * 0.5);
         renderer.addShake(5);
         renderer.popText(t('Squeezed through!'), ev.hitX, ev.hitY + 1.5, ABILITY_UI.jugaad.tint, 20);
-        vibrate(20);
+        haptics.play('scrape');
       }
       if (ev.shoved > 0 || ev.ploughed > 0) {
         sfx.whack();
+        haptics.play('ram');
         renderer.addShake(6);
         if (ev.shoved > 0) renderer.popText(t('Shoved!'), laneCenterX(), world.dist + 3, ABILITY_UI.shove.tint, 20);
       }
@@ -3903,17 +4081,20 @@ function boot(): void {
         coinStreak = coinStreakT > 0 ? coinStreak + ev.coins : 0;
         coinStreakT = 0.6;
         sfx.coin(coinStreak);
+        haptics.play('coin');
         replay(ui.hudCoins.parentElement!, 'pop');
       }
       coinStreakT -= dt;
       if (mode === 'story' && inCampaign) {
         if (ev.clung) {
           sfx.thud();
+          haptics.play('grabbed');
           renderer.addShake(4);
           bark('tanvi', world.clingers > 1 ? 'Another one on the doors! Hug the rail, scrape them off!' : 'One is hanging on my door! Get close to the rail or a wreck!');
         }
         if (ev.unclung > 0) renderer.popText('Scraped off!', laneCenterX(), world.dist + 2, '#ffc21a', 18);
         if (ev.partBroken) {
+          haptics.play('broken');
           const line: Record<Part, string> = {
             tyre: 'That was the front tyre. She will pull on every turn now.',
             lights: 'A headlight is smashed. Watch the road, Raj.',
@@ -3933,33 +4114,35 @@ function boot(): void {
         renderer.addShake(ev.rams > 1 ? 9 : 5);
         renderer.jolt?.('ram', ev.ramOff, ev.rams);
         renderer.popText(`+${ev.rams * 5}`, ev.ramX, ev.ramY + 1, '#c9e08a', 18);
-        vibrate(20);
+        haptics.play('ram', ev.rams > 1 ? 1 : 0.8);
       }
       if (ev.shot) {
         sfx.shot();
+        haptics.play('gun');
         renderer.shot?.(ev.shotX, ev.shotY);
       }
       if (ev.power) {
         const k = ev.power;
         sfx.ding(k === 'chest' ? 5 : 4);
-        vibrate(30);
+        haptics.play('prize');
         flash(POWER_NAMES[k], 1300);
         renderer.popText(k === 'chest' ? `+${CHEST_COINS}` : POWER_NAMES[k], laneCenterX(), world.dist + 1.5, POWER_COLOURS[k], 22);
       }
       if (ev.shieldPop) {
         sfx.thud();
         renderer.popText('Shield!', laneCenterX(), world.dist + 1.5, POWER_COLOURS.shield, 22);
-        vibrate(40);
+        haptics.play('shield');
       }
       if (ev.fuel) {
         sfx.fuel();
+        haptics.play('prize');
         renderer.popText(`Fuel +${Math.round(40 / world.rules.tank)}%`, laneCenterX(), world.dist + 2, '#ffc21a', 20);
       }
       if (ev.bump) {
         sfx.bump();
         renderer.jolt?.('bump');
         renderer.addShake(7);
-        vibrate(25);
+        haptics.play('bump');
       }
       if (ev.hit) {
         renderer.burst(ev.hitX, ev.hitY);
@@ -3974,7 +4157,7 @@ function boot(): void {
           renderer.jolt?.('hit', -ev.hitFrom);
           renderer.popText(mode === 'story' ? '−1 armour' : '−1 dent', ev.hitX, ev.hitY + 1, '#ff7a63', 20);
         }
-        vibrate(ev.crash ? 120 : 40);
+        haptics.play(ev.crash ? 'crash' : 'hit');
       }
       if ((ev.crash || ev.arrived) && state === 'play') {
         if (ev.arrived) {
@@ -4062,7 +4245,16 @@ function boot(): void {
   }
   /** The loading card at the very start has gone. */
   let booted = false;
+  // The screen stays on through play, scenes and cut scenes, and may sleep on menus and when paused.
+  const awake = new Awake(navigator as ConstructorParameters<typeof Awake>[0], () => !document.hidden);
+  window.setInterval(() => awake.keep(state === 'play' || state === 'countdown' || !el('scene').hidden || !el('cine').hidden || !el('credits').hidden), 2000);
+  // Two fingers on an iPhone would zoom the page, and a long press would open a menu, in the middle of a fight.
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  app.addEventListener('contextmenu', (e) => {
+    if (!(e.target as HTMLElement).closest('a, input')) e.preventDefault();
+  });
   const render = (alpha: number, frameDt: number): void => {
+    haptics.step(performance.now());
     // Behind the dark card: nothing to draw until the new place is made, and no time passes in it
     // until its shaders are ready and it has been on screen.
     if (veil.waiting || lostPicture) {
@@ -4085,6 +4277,8 @@ function boot(): void {
     const feel = moodFor(scary ? threat : 0, mode === 'free' || !driveNight);
     setMood(feel.dread, feel.wonder);
     dreadEl.style.opacity = heart.step(frameDt, feel.dread, calmMotion).toFixed(3);
+    // The heart is felt too, once things are bad.
+    if (heart.beat && feel.dread > 0.3 && state === 'play') haptics.play('heart', 0.4 + feel.dread * 0.6);
     const theme = themeFor({ mode, base: road.music, night: driveNight, ending: endingMusic });
     music.setMood(endingMusic ? 'run' : state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run', endingMusic ? 0 : threat, theme);
     sfx.duck(!commsEl.hidden || !sc.root.hidden);
@@ -4107,7 +4301,10 @@ function boot(): void {
       cinePhone(cine.alert);
       // The scene's sound: its effects on cue, the music stepping back under them, the car on screen.
       const ck = cine.current as CineName;
-      for (const cue of cuesBetween(ck, cineHeard, cine.time)) sfx.setPiece(cue.piece);
+      for (const cue of cuesBetween(ck, cineHeard, cine.time)) {
+        sfx.setPiece(cue.piece);
+        feelPiece(cue.piece);
+      }
       cineHeard = cine.time;
       sfx.setScore(cineMusic(ck, cine.time));
       const car = cine.car;
@@ -4149,6 +4346,7 @@ function boot(): void {
       if (ammoKey !== shownAmmo) {
         shownAmmo = ammoKey;
         fireBtn.hidden = !foot.hasPistol;
+        reloadBtn.hidden = !foot.hasPistol || foot.reloadT > 0 || foot.ammo <= 0 || foot.mag >= PISTOL.mag;
         fireAmmo.textContent = `${foot.mag} | ${foot.ammo}`;
         fireLabel.textContent = foot.reloadT > 0 ? t('Reload') : t('Fire');
         fireBtn.classList.toggle('is-empty', foot.mag === 0 && foot.ammo === 0);

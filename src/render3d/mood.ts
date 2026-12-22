@@ -35,14 +35,19 @@ export function moodFor(danger: number, safe: boolean): { dread: number; wonder:
 /** The dark that closes in at the edges of the screen, 0..1: it beats like a heart, faster with fear. */
 export class Heart {
   private phase = 0;
+  /** True on the frame the first of the two beats lands. */
+  beat = false;
 
   /** `still`: the player asked for less motion, so the dark closes in without beating. */
   step(dt: number, dread: number, still = false): number {
+    this.beat = false;
     if (dread < 0.02) {
       this.phase = 0;
       return 0;
     }
-    this.phase = (this.phase + dt * (1.1 + dread * 1.1)) % 1;
+    const was = this.phase;
+    this.phase = (was + dt * (1.1 + dread * 1.1)) % 1;
+    this.beat = was < 0.12 && this.phase >= 0.12;
     if (still) return dread * 0.7;
     // Two beats close together, then a rest.
     const beat = (at: number): number => Math.exp(-(((this.phase - at) / 0.07) ** 2));

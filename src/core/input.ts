@@ -11,6 +11,9 @@ const NEXT_STEP = 1.6;
 /** Tilt past this many degrees to change lane; come back under the lower one to steer again. */
 const TILT_ON = 15;
 const TILT_OFF = 6;
+/** A steering arrow held down: ms to the second lane, then between lanes. */
+const HOLD_FIRST = 380;
+const HOLD_NEXT = 300;
 
 type OrientationCtor = { requestPermission?: () => Promise<'granted' | 'denied'> };
 
@@ -134,6 +137,33 @@ export class Input {
       set(true);
     });
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) this.on(el, t, () => set(false));
+    this.on(el, 'contextmenu', (e) => e.preventDefault());
+  }
+
+  /**
+   * Wires a steering arrow: a lane at once on the press, and another each time it has been held a while
+   * longer. Nothing waits for the finger to lift, as a tap on the road has to.
+   */
+  bindSteer(el: HTMLElement, a: typeof Action.Left | typeof Action.Right): void {
+    let again = 0;
+    const stop = (): void => {
+      window.clearTimeout(again);
+      again = 0;
+      el.classList.remove('is-held');
+    };
+    const step = (wait: number): void => {
+      this.push(a);
+      again = window.setTimeout(() => step(HOLD_NEXT), wait);
+    };
+    this.on(el, 'pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      stop();
+      el.classList.add('is-held');
+      step(HOLD_FIRST);
+    });
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) this.on(el, t, stop);
+    this.on(window, 'blur', stop);
     this.on(el, 'contextmenu', (e) => e.preventDefault());
   }
 

@@ -3,17 +3,30 @@
  * button and a dodge button on the right. Keyboard: WASD or arrow keys to walk, Space, J or K to
  * swing, Shift or L to dodge.
  */
+/** How far of its way the stick is pushed before Raj moves. */
+const REST = 0.12;
+
+/** Whether a finger down at `x` is on the stick's part of the screen: the left six tenths, or the right for the left-handed. */
+export function onStickSide(x: number, left: number, width: number, lefty: boolean): boolean {
+  const k = (x - left) / width;
+  return lefty ? k >= 0.4 : k <= 0.6;
+}
+
 export class FootControls {
   private readonly keys = new Set<string>();
   private stickId = -1;
   /** Stick sensitivity from Settings (0.5 to 1.5): higher reaches full speed with a shorter drag. */
   sensitivity = 1;
+  /** Left-handed: the stick is on the right of the screen. */
+  lefty = false;
   private ox = 0;
   private oy = 0;
   private sx = 0;
   /** Controller stick, set each frame by the gamepad poll. */
   padX = 0;
   padY = 0;
+  /** The controller's swing button is held: Raj keeps swinging. */
+  padAttack = false;
   private sy = 0;
   private attackQueued = false;
   private attackHeld = false;
@@ -50,7 +63,7 @@ export class FootControls {
     pad.addEventListener('pointerdown', (e) => {
       if (this.stickId !== -1 || e.target !== pad) return;
       const r = pad.getBoundingClientRect();
-      if (e.clientX > r.left + r.width * 0.6) return;
+      if (!onStickSide(e.clientX, r.left, r.width, this.lefty)) return;
       this.stickId = e.pointerId;
       pad.setPointerCapture(e.pointerId);
       this.ox = e.clientX;
@@ -58,6 +71,7 @@ export class FootControls {
       this.sx = this.sy = 0;
       this.base.style.transform = `translate(${e.clientX - r.left}px, ${e.clientY - r.top}px)`;
       this.base.classList.add('is-on');
+      pad.classList.add('is-learned');
       this.knob.style.transform = 'translate(-50%, -50%)';
       e.preventDefault();
     });
@@ -68,11 +82,21 @@ export class FootControls {
       let dy = e.clientY - this.oy;
       const d = Math.hypot(dx, dy);
       if (d > max) {
-        dx = (dx / d) * max;
-        dy = (dy / d) * max;
+        // The stick comes along with a thumb that has gone past its edge, so turning back answers at
+        // once instead of after the way back to where the thumb first landed.
+        const over = (d - max) / d;
+        this.ox += dx * over;
+        this.oy += dy * over;
+        dx -= dx * over;
+        dy -= dy * over;
+        const r = pad.getBoundingClientRect();
+        this.base.style.transform = `translate(${this.ox - r.left}px, ${this.oy - r.top}px)`;
       }
-      this.sx = dx / max;
-      this.sy = dy / max;
+      // A thumb at rest is never quite still.
+      const pull = Math.min(d, max) / max;
+      const k = pull < REST ? 0 : (pull - REST) / (1 - REST) / pull;
+      this.sx = (dx / max) * k;
+      this.sy = (dy / max) * k;
       this.knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
     });
     const up = (e: PointerEvent): void => {
@@ -94,8 +118,7 @@ export class FootControls {
       e.preventDefault();
       e.stopPropagation();
     });
-    attackBtn.addEventListener('pointerup', off);
-    attackBtn.addEventListener('pointerleave', off);
+    for (const t of ['pointerup', 'pointerleave', 'pointercancel']) attackBtn.addEventListener(t, off);
   }
 
   private release(): void {
@@ -106,7 +129,7 @@ export class FootControls {
 
   reset(): void {
     this.keys.clear();
-    this.attackQueued = this.attackHeld = this.dodgeQueued = this.fireQueued = this.reloadQueued = false;
+    this.attackQueued = this.attackHeld = this.padAttack = this.dodgeQueued = this.fireQueued = this.reloadQueued = false;
     this.release();
   }
 
@@ -128,7 +151,7 @@ export class FootControls {
 
   /** True once per tap, and repeatedly while the button is held. */
   takeAttack(): boolean {
-    const a = this.attackQueued || this.attackHeld;
+    const a = this.attackQueued || this.attackHeld || this.padAttack;
     this.attackQueued = false;
     return a;
   }
@@ -144,6 +167,11 @@ export class FootControls {
   /** The fire button (touch) was pressed. */
   pressFire(): void {
     if (this.enabled) this.fireQueued = true;
+  }
+
+  /** The reload button (touch) was pressed. */
+  pressReload(): void {
+    if (this.enabled) this.reloadQueued = true;
   }
 
   /** Once per press of fire (F, the Fire button, controller Y). */

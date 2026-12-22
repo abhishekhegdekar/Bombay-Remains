@@ -58,38 +58,55 @@
 
       <div id="footPad" class="foot-pad" hidden>
         <div id="stickBase" class="stick-base" aria-hidden="true"><div id="stickKnob" class="stick-knob"></div></div>
-        <p class="foot-hint">Drag here to walk</p>
-        <button id="btnAttack" class="attack-btn" type="button" aria-label="Swing">
+        <p class="foot-hint at-off">Drag here to walk</p>
+        <button id="btnAttack" class="attack-btn at-main" type="button" aria-label="Swing">
           <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M5 19l9-9M14 10l2-6 4 4-6 2M4 20l2-2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span>Swing</span>
+          <i class="pad-key" data-pad="a" aria-hidden="true">A</i>
         </button>
-        <button id="btnFire" class="fire-btn" type="button" aria-label="Fire the pistol" hidden>
+        <button id="btnFire" class="fire-btn at-main" type="button" aria-label="Fire the pistol" hidden>
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 8h15l1 2h2v3h-7l-1 2h-2l-1 4H6l1.5-6H3z" fill="currentColor" /></svg>
           <span id="fireLabel">Fire</span>
           <b id="fireAmmo">8 | 0</b>
+          <i class="pad-key" data-pad="rt" aria-hidden="true">RT</i>
         </button>
-        <button id="btnDodge" class="dodge-btn" type="button" aria-label="Dodge">
+        <button id="btnReloadGun" class="reload-btn at-main" type="button" aria-label="Reload the pistol" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.2-5.1M17 2.5v4.6h-4.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <span>Reload</span>
+          <i class="pad-key" data-pad="x" aria-hidden="true">X</i>
+        </button>
+        <button id="btnDodge" class="dodge-btn at-main" type="button" aria-label="Dodge">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 16c4-8 10-10 16-8M16 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span>Dodge</span>
+          <i class="pad-key" data-pad="b" aria-hidden="true">B</i>
         </button>
       </div>
 
       <div id="pedals" class="pedals is-hidden">
-        <button id="pedalBrake" class="pedal pedal-brake" type="button" aria-label="Brake (hold)">
+        <button id="steerLeft" class="pedal pedal-steer at-off" type="button" aria-label="Steer left">
+          <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <button id="steerRight" class="pedal pedal-steer is-second at-off" type="button" aria-label="Steer right">
+          <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <button id="pedalBrake" class="pedal pedal-brake at-off" type="button" aria-label="Brake (hold)">
           <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 19V5M5 12l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span>Brake</span>
+          <i class="pad-key" data-pad="lt" aria-hidden="true">LT</i>
         </button>
-        <button id="btnAbility" class="ability-btn" type="button" aria-label="Ability">
+        <button id="btnAbility" class="ability-btn at-main" type="button" aria-label="Ability">
           <span class="ab-ring" aria-hidden="true"></span>
           <span id="abilityName" class="ab-name">Jugaad</span>
           <span class="ab-key" aria-hidden="true">Space</span>
+          <i class="pad-key" data-pad="x" aria-hidden="true">X</i>
         </button>
-        <button id="pedalGas" class="pedal pedal-gas" type="button" aria-label="Accelerate (hold)">
+        <button id="pedalGas" class="pedal pedal-gas at-main" type="button" aria-label="Accelerate (hold)">
           <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 5v14M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span>Boost</span>
+          <i class="pad-key" data-pad="rt" aria-hidden="true">RT</i>
         </button>
       </div>
-      <div id="hudSpeed" class="hud-speed" hidden aria-hidden="true"><b id="hudSpeedNum">0</b><span>km/h</span></div>
+      <div id="hudSpeed" class="hud-speed at-off" hidden aria-hidden="true"><b id="hudSpeedNum">0</b><span>km/h</span></div>
       <div id="footCompass" class="foot-compass" hidden aria-hidden="true"><i></i></div>
       <div id="hurtDir" class="hurt-dir" aria-hidden="true"></div>
       <div id="achToast" class="ach-toast" role="status" hidden><span class="ach-tag">Achievement</span><b id="achName"></b><span id="achDesc"></span></div>
@@ -198,7 +215,7 @@
             <div class="ctl-col">
               <h3>Driving</h3>
               <dl>
-                <dt>Change lane</dt><dd><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> · swipe or tap a side · left stick or d-pad</dd>
+                <dt>Change lane</dt><dd><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> · swipe or tap a side, or arrows on the screen (Settings) · left stick or d-pad</dd>
                 <dt>Boost</dt><dd><kbd>↑</kbd> or <kbd>W</kbd> · hold Gas · <span class="pad" data-pad="rt">RT</span> (press part way for a gentle boost) or <span class="pad" data-pad="a">A</span></dd>
                 <dt>Brake</dt><dd><kbd>↓</kbd> or <kbd>S</kbd> · hold Brake · <span class="pad" data-pad="lt">LT</span> (as hard as you squeeze) or <span class="pad" data-pad="b">B</span></dd>
                 <dt>Ability</dt><dd><kbd>E</kbd> or <kbd>Shift</kbd> · the round button · <span class="pad" data-pad="x">X</span>, <span class="pad" data-pad="y">Y</span> or <span class="pad" data-pad="rb">RB</span></dd>
@@ -209,18 +226,21 @@
               <h3>On foot</h3>
               <dl>
                 <dt>Walk</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows · drag on the left · left stick</dd>
-                <dt>Swing</dt><dd><kbd>Space</kbd>, <kbd>J</kbd> or <kbd>K</kbd> · Swing button · <span class="pad" data-pad="a">A</span>, <span class="pad" data-pad="x">X</span> or <span class="pad" data-pad="rb">RB</span></dd>
+                <dt>Swing</dt><dd><kbd>Space</kbd>, <kbd>J</kbd> or <kbd>K</kbd> · Swing button · <span class="pad" data-pad="a">A</span> or <span class="pad" data-pad="rb">RB</span> (hold to keep swinging)</dd>
                 <dt>Dodge</dt><dd><kbd>Shift</kbd> or <kbd>L</kbd> · Dodge button · <span class="pad" data-pad="b">B</span> or <span class="pad" data-pad="lb">LB</span></dd>
+                <dt>Pistol</dt><dd>Fire: <kbd>F</kbd> · Fire button · <span class="pad" data-pad="rt">RT</span> or <span class="pad" data-pad="y">Y</span>. Reload: <kbd>R</kbd> · <span class="pad" data-pad="x">X</span></dd>
+                <dt>Look round</dt><dd><kbd>Q</kbd> <kbd>E</kbd> · drag on the right · right stick (third person view)</dd>
                 <dt>Search</dt><dd>Stand inside a glowing ring</dd>
               </dl>
             </div>
             <div class="ctl-col">
               <h3>Menus</h3>
               <dl>
-                <dt>Move</dt><dd><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>Tab</kbd> · d-pad or left stick</dd>
+                <dt>Move</dt><dd>Arrow keys or <kbd>Tab</kbd> · d-pad or left stick. Right stick scrolls</dd>
                 <dt>Choose</dt><dd><kbd>Enter</kbd> · tap · <span class="pad" data-pad="a">A</span></dd>
                 <dt>Back</dt><dd><kbd>Esc</kbd> · Back button · <span class="pad" data-pad="b">B</span></dd>
-                <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd> · ❚❚ · <span class="pad">Start</span></dd>
+                <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd> · ❚❚ · <span class="pad" data-pad="start">Menu</span></dd>
+                <dt>Camera</dt><dd><kbd>C</kbd> · the camera button · <span class="pad" data-pad="select">View</span></dd>
                 <dt>Story text</dt><dd>Tap, click or <kbd>Enter</kbd> for the next line</dd>
               </dl>
             </div>
@@ -332,17 +352,40 @@
             </div>
           </div>
           <div class="set-group" data-tab="controls" role="tabpanel" hidden>
+            <div class="setting only-touch">
+              <span>Steering<small class="setting-note">Swipe or tap a side of the road, or press arrows on the screen</small></span>
+              <div id="segSteer" class="seg" role="group" aria-label="Steering">
+                <button type="button" data-v="swipe" aria-pressed="true">Swipe</button>
+                <button type="button" data-v="arrows" aria-pressed="false">Arrows</button>
+              </div>
+            </div>
+            <div class="setting only-touch">
+              <span>Button size</span>
+              <div id="segButtons" class="seg" role="group" aria-label="Button size">
+                <button type="button" data-v="s" aria-pressed="false">Small</button>
+                <button type="button" data-v="m" aria-pressed="true">Normal</button>
+                <button type="button" data-v="l" aria-pressed="false">Large</button>
+              </div>
+            </div>
+            <div class="setting only-touch">
+              <span>Left-handed<small class="setting-note">Swaps the sides: the stick on the right, the buttons on the left</small></span>
+              <button id="btnLefty" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
             <label class="setting">
               <span>Steering sensitivity<small class="setting-note">Swipe length, tilt angle and the on-foot stick</small></span>
               <input id="volSens" class="slider" type="range" min="50" max="150" step="10" value="100" />
             </label>
-            <div class="setting">
+            <div class="setting only-touch">
               <span>Tilt to steer<small id="tiltNote" class="setting-note" hidden></small></span>
               <button id="btnTilt" class="toggle" type="button" aria-pressed="false">Off</button>
             </div>
-            <div class="setting">
-              <span>Vibration</span>
-              <button id="btnVibe" class="toggle" type="button" aria-pressed="true">On</button>
+            <div class="setting only-touch">
+              <span>Phone vibration<small id="vibeNote" class="setting-note"></small></span>
+              <div id="segVibe" class="seg" role="group" aria-label="Phone vibration">
+                <button type="button" data-v="off" aria-pressed="false">Off</button>
+                <button type="button" data-v="light" aria-pressed="false">Light</button>
+                <button type="button" data-v="strong" aria-pressed="true">Strong</button>
+              </div>
             </div>
             <div class="setting">
               <span>Controller<small id="padStatus" class="setting-note">No controller connected. Plug one in or pair it, then press any button.</small></span>
@@ -352,8 +395,12 @@
               <button id="btnPadGlyphs" class="toggle" type="button">Auto</button>
             </div>
             <div class="setting">
-              <span>Controller rumble<small class="setting-note">Only on controllers and browsers that support it</small></span>
-              <button id="btnPadRumble" class="toggle" type="button" aria-pressed="true">On</button>
+              <span>Controller rumble<small id="rumbleNote" class="setting-note"></small></span>
+              <div id="segRumble" class="seg" role="group" aria-label="Controller rumble">
+                <button type="button" data-v="off" aria-pressed="false">Off</button>
+                <button type="button" data-v="light" aria-pressed="false">Light</button>
+                <button type="button" data-v="strong" aria-pressed="true">Strong</button>
+              </div>
             </div>
             <label class="setting">
               <span>Stick dead zone<small class="setting-note">Raise it if the car or Raj drifts on their own</small></span>
@@ -600,7 +647,7 @@
               <div class="guide-icon" aria-hidden="true">🛺</div>
               <h3>Free Run</h3>
               <ul>
-                <li><b>Steer:</b> swipe or tap left and right (← → on a keyboard).</li>
+                <li><b>Steer:</b> swipe or tap left and right (← → on a keyboard, the left stick on a controller).</li>
                 <li><b>Boost</b> for speed and more points. <b>Brake</b> for speed breakers.</li>
                 <li>Dodge potholes, cows, carts and traffic. Three dents and the run ends.</li>
                 <li>Pass close to things for <b>near misses</b>. They build your combo.</li>
@@ -811,6 +858,7 @@
             <button id="btnPhoto" class="btn btn-ghost" type="button">Photo mode</button>
             <button id="btnRestart" class="btn btn-ghost" type="button">Restart</button>
             <button id="btnRestartChapter" class="btn btn-ghost" type="button" hidden>Restart chapter</button>
+            <button id="btnPauseSettings" class="btn btn-ghost" type="button">Settings</button>
           </div>
           <button id="btnQuit" class="link-btn" type="button">Quit to menu</button>
           <p id="pauseNote" class="hint"></p>
@@ -839,7 +887,7 @@
           <button id="btnAgain" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Drive again</button>
           <button id="btnMenu" class="link-btn" type="button">Main menu</button>
           <button id="btnCredits" class="link-btn" type="button" hidden>Credits</button>
-          <p class="hint">Space or Enter also restarts</p>
+          <p class="hint only-keys">Space or Enter also restarts</p>
         </div>
       </section>
 

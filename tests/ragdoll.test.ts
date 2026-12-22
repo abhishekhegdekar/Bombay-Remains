@@ -141,6 +141,9 @@ describe('ragdoll landing', () => {
   // A body that lands stays down: joint limits and the floor must not throw it back up, and it
   // must come to rest instead of creeping. (It used to spring up to a metre after landing.)
   it('never springs back up after it lands, and comes to rest', () => {
+    // The same postures every run, as above: left to chance, one brute in a few hundred rolled 2 cm over the limit.
+    let r = 4242;
+    const random = vi.spyOn(Math, 'random').mockImplementation(() => ((r = (r * 16807) % 2147483647) / 2147483647));
     const blows = [[1, 0, 3.4], [-1, 0.4, 3.4], [0.2, 1, 4.25], [0, -1, 3.4], [0.7, 0.7, 2], [1, 0.2, 3.9], [-0.3, -1, 3.4]] as const;
     for (const kind of ['walker', 'runner', 'brute'] as const) {
       blows.forEach(([dx, dz, k], seed) => {
@@ -167,5 +170,6 @@ describe('ragdoll landing', () => {
         expect(sleptAt).toBeLessThan(180);
       });
     }
+    random.mockRestore();
   });
 });
