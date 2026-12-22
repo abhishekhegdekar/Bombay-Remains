@@ -7,8 +7,12 @@
  * layer only carries a normal (R, G) and a brightness detail around 0.47 (B) that multiplies the
  * colour (see surfaces.ts). So from each texture we take its height map, turned into a normal the
  * same way texgen.mjs does (so the bump reads the same way round), and the brightness of its
- * photo, levelled to an average of 0.47. The photo's own colours are not used: a road stays the
- * colour the map gives it, it just gains real grit, cracks and wear.
+ * photo, levelled to an average of 0.47. A road stays the colour the map gives it, it just gains
+ * real grit, cracks and wear.
+ *
+ * Alpha carries how much warmer (rust, clay, dry grass) or cooler (damp, moss, bare metal) than its
+ * own average each spot of the photo is: 0.8 is the average, 0.65 to 0.95 the range. It never goes
+ * low, because a 2D canvas loses colour precision under low alpha.
  *
  * Downloads are cached in CC0_CACHE (default /tmp/cc0-cache) and checked against Poly Haven's md5.
  */
@@ -29,6 +33,9 @@ export const CC0_LAYERS = {
   fabric: { id: 'rough_linen', bump: 0.7 },
   rock: { id: 'rock_face', bump: 1 },
   plaster: { id: 'worn_plaster_wall', bump: 0.7 },
+  wood: { id: 'weathered_brown_planks', bump: 0.8 },
+  metal: { id: 'corrugated_iron_02', bump: 0.6 },
+  tile: { id: 'tiled_floor_001', bump: 0.7 },
 };
 
 const SIZE = Number(process.env.TEX_SIZE || 1024);
@@ -84,6 +91,36 @@ for (const [layer, { id, bump }] of Object.entries(CC0_LAYERS)) {
       const hi = Math.max(lo + 1e-3, s[Math.floor(n * 0.98)]);
       for (let i = 0; i < n; i++) a[i] = Math.min(1, Math.max(0, (a[i] - lo) / (hi - lo)));
     };
+    // Warmth: red against blue for its brightness, softened to patches a few texels wide, since the
+    // eye reads hue in patches and a smooth alpha packs far smaller.
+    const Q = size / 4;
+    const W = new Float32Array(Q * Q);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      W[(y >> 2) * Q + (x >> 2)] += (d[i * 4] - d[i * 4 + 2]) / (L[i] + 24) / 16;
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      const s = Float32Array.from(W);
+      for (let y = 0; y < Q; y++) for (let x = 0; x < Q; x++) {
+        let sum = 0;
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) sum += s[((y + b + Q) % Q) * Q + ((x + a + Q) % Q)];
+        W[y * Q + x] = sum / 9;
+      }
+    }
+    const mid = W.reduce((a, b) => a + b, 0) / W.length;
+    const dev = Math.sqrt(W.reduce((a, b) => a + (b - mid) ** 2, 0) / W.length);
+    // The same strength for every photo that has any colour in it; none for a grey one.
+    const gain = dev > 0.004 ? 1 / Math.max(dev * 2.2, 0.05) : 0;
+    const warm = (x, y) => {
+      const fx = (x + 0.5) / 4 - 0.5;
+      const fy = (y + 0.5) / 4 - 0.5;
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const g = (a, b) => W[((b + Q) % Q) * Q + ((a + Q) % Q)];
+      const u = fx - x0;
+      const v = fy - y0;
+      return (g(x0, y0) * (1 - u) + g(x0 + 1, y0) * u) * (1 - v) + (g(x0, y0 + 1) * (1 - u) + g(x0 + 1, y0 + 1) * u) * v;
+    };
     level(L);
     level(H);
     let mean = 0;
@@ -107,7 +144,8 @@ for (const [layer, { id, bump }] of Object.entries(CC0_LAYERS)) {
       // Detail: brightness around 0.47, contrast kept inside what the shader uses (0.55-1.45 x).
       const det = 0.47 * (1 + Math.max(-0.42, Math.min(0.42, (L[i] - mean) * 0.9)));
       out[i * 4 + 2] = det * 255;
-      out[i * 4 + 3] = 255;
+      const wm = Math.max(-1, Math.min(1, (warm(x, y) - mid) * gain));
+      out[i * 4 + 3] = Math.round((0.8 + 0.15 * wm) * 255 / 2) * 2;
     }
     const c = document.createElement('canvas');
     c.width = c.height = size;

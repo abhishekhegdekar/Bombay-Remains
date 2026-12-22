@@ -28,9 +28,13 @@ export type Surf = (typeof Surf)[keyof typeof Surf];
 const URLS = [generic, asphalt, concrete, brick, sand, grass, fabric, rock, wood, metal, plaster, tile, leaf];
 const LAYERS = URLS.length;
 /** Metres covered by one tile of each surface. */
-const TILE_M = [5, 2.6, 3, 1.1, 2.4, 2.4, 0.35, 4, 2.4, 2.2, 2.2, 2.4, 2.1];
+const TILE_M = [5, 2.6, 3, 1.1, 2.4, 2.4, 0.35, 4, 2.4, 2.2, 2.2, 1.7, 2.1];
 /** How strongly each surface bends the light. */
-const BUMP = [0.45, 0.8, 0.6, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.55, 0.6, 0.5];
+/** How far each layer's warm and cool patches (its alpha) shift the colour. None on the generated ones. */
+const TINT = [0, 0.5, 0.6, 0.7, 0.6, 1, 0, 0.8, 0.8, 0.8, 0.7, 0.5, 0];
+/** How much each layer shines where the sun or a lamp catches it: glazed tile and metal, a worn road. */
+const GLOSS = [0, 0.16, 0.05, 0, 0, 0, 0, 0.07, 0.06, 0.5, 0, 0.6, 0.1];
+const BUMP = [0.45, 0.8, 0.42, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.32, 0.6, 0.5];
 
 const GLSL = /* glsl */ `
 uniform highp sampler2DArray uSurfTex;
@@ -38,6 +42,8 @@ uniform float uSurfOn;
 uniform float uSurfFixed;
 uniform float uSurfTile[${LAYERS}];
 uniform float uSurfBump[${LAYERS}];
+uniform float uSurfTint[${LAYERS}];
+uniform float uSurfGloss[${LAYERS}];
 varying vec3 vSurfPos;
 varying vec3 vSurfN;
 varying float vSurf;
@@ -55,7 +61,7 @@ const WEATHER = /* glsl */ `
           if (masonry || li == 9) {
             // Long vertical streaks: noise squashed tall, different on every face.
             float st = texture(uSurfTex, vec3(vec2(vSurfPos.x + vSurfPos.z, vSurfPos.y * 0.06) * 0.35, 0.0)).b;
-            float streak = smoothstep(0.5, 0.62, st) * wall;
+            float streak = smoothstep(0.44, 0.72, st) * wall;
             float blot = texture(uSurfTex, vec3((vSurfPos.xz + vSurfPos.y) * 0.05, 0.0)).b;
             float ground = 1.0 - smoothstep(0.0, 1.1 + blot * 0.8, vSurfPos.y);
             if (masonry) {
@@ -97,7 +103,10 @@ const GREEN = /* glsl */ `
           float along = at.x * uWind.x + at.z * uWind.y;
           float across = at.z * uWind.x - at.x * uWind.y;
           // Two trains of waves, bent and broken by noise, moving with the gust front.
-          float rag = texture(uSurfTex, vec3(at.xz * 0.021, 0.0)).b * 9.0;
+          float patchy = texture(uSurfTex, vec3(at.xz * 0.021, 0.0)).b;
+          // Meadows are never one green: drier and lusher patches, metres wide.
+          diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.8, 0.93, 0.82), vec3(1.2, 1.06, 0.82), smoothstep(0.36, 0.58, patchy)), k * 0.75);
+          float rag = patchy * 9.0;
           float w1 = sin(along * 0.42 - uWindT * 2.6 + rag + sin(across * 0.13) * 1.6);
           float w2 = sin(along * 0.95 - uWindT * 3.9 + rag * 1.7 + across * 0.21);
           float wave = smoothstep(0.35, 1.0, w1 * 0.72 + w2 * 0.38) * uWind.z * brGust(at);
@@ -110,6 +119,8 @@ const uniforms = {
   uSurfOn: { value: 0 },
   uSurfTile: { value: TILE_M.map((m) => 1 / m) },
   uSurfBump: { value: BUMP },
+  uSurfTint: { value: TINT },
+  uSurfGloss: { value: GLOSS },
 };
 
 let loading: Promise<void> | null = null;
@@ -186,7 +197,7 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
       vSurf = surf;`,
     );
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${GLSL}\nuniform float uSurfStrength;\n${objectSpace ? '' : WIND_GUST_GLSL}\nvec3 surfW; vec3 surfDet; vec3 surfN0; bool surfUse;${objectSpace ? '\nuniform mat3 normalMatrix;' : ''}`)
+    .replace('#include <common>', `#include <common>\n${GLSL}\nuniform float uSurfStrength;\n${objectSpace ? '' : WIND_GUST_GLSL}\nvec3 surfW; vec3 surfDet; vec3 surfN0; bool surfUse; float surfGloss = 0.0;${objectSpace ? '\nuniform mat3 normalMatrix;' : ''}`)
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
@@ -220,7 +231,11 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
         vec4 tz = texture(uSurfTex, vec3(p.xy, layer));
         float det = tx.b * surfW.x + ty.b * surfW.y + tz.b * surfW.z;
         float k = uSurfOn * uSurfStrength;
-        diffuseColor.rgb *= mix(1.0, clamp(det / 0.47, li == 12 ? 0.3 : 0.55, 1.45), k);${objectSpace ? '' : WEATHER + GREEN}
+        diffuseColor.rgb *= mix(1.0, clamp(det / 0.47, li == 12 ? 0.3 : 0.55, 1.45), k);
+        // Warm and cool patches from the photo.
+        float warm = (tx.a * surfW.x + ty.a * surfW.y + tz.a * surfW.z - 0.8) * 6.667 * uSurfTint[li] * k;
+        diffuseColor.rgb *= vec3(1.0 + 0.2 * warm, 1.0 + 0.02 * warm, 1.0 - 0.24 * warm);
+        surfGloss = uSurfGloss[li] * k * smoothstep(0.3, 0.55, det);${objectSpace ? '' : WEATHER + GREEN}
         // Whiteout blend of the three normal samples, in world space.
         float bump = uSurfBump[li] * k;
         vec2 nx = (tx.rg * 2.0 - 1.0) * bump;
@@ -232,6 +247,36 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
         surfDet = normalize(bx * surfW.x + by * surfW.y + bz * surfW.z);
       }`,
     )
+    // A soft shine on top of the matt light. Lambert has none of its own; how lit the spot already is
+    // (against how lit it would be in the open) stands in for the shadow.
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      if (surfGloss > 0.0) {
+        vec3 sL = directionalLights[0].direction;
+        vec3 sV = normalize(vViewPosition);
+        float open = max(dot(normal, sL), 0.0);
+        vec3 full = diffuseColor.rgb * directionalLights[0].color * open * RECIPROCAL_PI;
+        float seen = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(full, vec3(1.0)), 1e-4), 0.0, 1.0) * step(0.02, open);
+        float nh = max(dot(normal, normalize(sL + sV)), 0.0);
+        float rim = pow(1.0 - max(dot(normal, sV), 0.0), 4.0);
+        totalEmissiveRadiance += directionalLights[0].color * surfGloss * seen * (pow(nh, 40.0) * 0.5 + pow(nh, 10.0) * 0.08) * (1.0 + 3.0 * rim);
+      }
+      #endif
+      #if NUM_POINT_LIGHTS > 0
+      if (surfGloss > 0.0) {
+        // Lamps pool on a polished floor and stretch towards you.
+        vec3 pV = normalize(vViewPosition);
+        vec3 pL; float pD; float pN;
+        #pragma unroll_loop_start
+        for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+          pL = pointLights[i].position + vViewPosition;
+          pD = length(pL);
+          pN = max(dot(normal, normalize(pL / pD + pV)), 0.0);
+          totalEmissiveRadiance += pointLights[i].color * getDistanceAttenuation(pD, pointLights[i].distance, pointLights[i].decay) * surfGloss * (pow(pN, 60.0) * 0.6 + pow(pN, 12.0) * 0.07);
+        }
+        #pragma unroll_loop_end
+      }
+      #endif`)
     .replace(
       '#include <normal_fragment_maps>',
       `#include <normal_fragment_maps>
@@ -251,5 +296,5 @@ export function addSurfaces(mat: THREE.Material, fixed = -1, strength = 1, objec
     prev(shader, renderer);
     surfaceShader(shader, fixed, strength, objectSpace);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|surf2${fixed}:${strength}:${objectSpace}`;
+  mat.customProgramCacheKey = () => `${prevKey()}|surf5${fixed}:${strength}:${objectSpace}`;
 }

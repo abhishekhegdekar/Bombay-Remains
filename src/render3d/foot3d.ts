@@ -915,11 +915,15 @@ export class Foot3D {
       return;
     }
     if (layout === 'mall') {
+      // Polished tiles that catch the few lamps still working; painted plaster walls.
+      b.surface = Surf.Tile;
       for (let x = 0; x < W; x += 2) for (let y = 0; y < D; y += 2) {
         b.box(2, 0.05, 2, -W / 2 + x + 1, -0.025, -(y + 1), (x + y) % 4 === 0 ? '#8f897c' : '#7f796d');
       }
+      b.surface = Surf.Plaster;
       b.box(W + 1, 4.02, 0.4, 0, 2.01, -D - 0.2, '#6a6e78'); // 2 cm taller than the side walls, so their tops don't meet flush at the corners
       for (const s of [-1, 1]) b.box(0.4, 4, D + 1, s * (W / 2 + 0.2), 2, -D / 2, '#5e626c');
+      b.surface = Surf.Generic;
       for (const s of [-1, 1]) {
         b.box(W / 2 - 2, 1.0, 0.3, s * (W / 4 + 1), 0.5, 0.15, '#4a4e58');
         b.box(W / 2 - 2, 0.04, 0.32, s * (W / 4 + 1), 1.0, 0.15, '#2a2e38');
@@ -936,8 +940,10 @@ export class Foot3D {
         const col = park ? ((x * 3 + y * 5) % 7 < 3 ? '#6c6a66' : '#66645f')
           : office ? (y % 2 ? '#8a6a4a' : '#7f6243')
           : (x + y) % 2 ? '#d2ccbf' : '#c6bfb0';
+        b.surface = park ? Surf.Concrete : office ? Surf.Wood : Surf.Tile;
         b.box(1, 0.05, 1, -W / 2 + x + 0.5, -0.025, -(y + 0.5), col);
       }
+      b.surface = Surf.Generic;
       // Bay lines, bay numbers (painted blocks), oil stains, a yellow walkway down the middle.
       for (const sx of [-1, 1]) for (let y = 12; y < D - 4; y += 4.8) {
         b.box(4.2, 0.01, 0.1, sx * (W / 2 - 2.2), 0.006, -y, '#e8e4d8');
@@ -946,11 +952,13 @@ export class Foot3D {
       for (let i = 0; i < 10; i++) b.box(0.9, 0.01, 0.6, -W / 2 + 2.2 + (i % 2) * (W - 4.4), 0.008, -13 - i * 2.1, '#3a3836', 0, i, 0);
       for (const sx of [-1, 1]) b.box(0.12, 0.01, D - 13, sx * 2.6, 0.007, -(11 + (D - 13) / 2), '#d8b02a');
       // Walls round the lobby and the parking, the stairs at the front, the gate at the back.
+      b.surface = Surf.Plaster;
       b.box(0.4, 3.4, D + 1, -W / 2 - 0.2, 1.7, -D / 2, '#b8b0a2');
       b.box(0.4, 3.4, D + 1, W / 2 + 0.2, 1.7, -D / 2, '#b8b0a2');
       for (const sx of [-1, 1]) b.box(W / 2 - 1.2, 1, 0.3, sx * (W / 4 + 0.6), 0.5, 0.15, '#b8b0a2');
       b.box(2.4, 0.9, 1.2, 0, 0.45, 0.6, '#9a948a');
       for (const sx of [-1, 1]) b.box(W / 2 - 2, 2.2, 0.3, sx * (W / 4 + 1), 1.1, -D - 0.15, '#9a948a');
+      b.surface = Surf.Generic;
       // The boom barrier at the gate, down, striped red and white.
       b.box(0.4, 1.1, 0.4, -2.2, 0.55, -D + 0.2, '#e8e4d8');
       for (let i = 0; i < 6; i++) b.box(0.66, 0.1, 0.1, -1.6 + i * 0.66, 1.0, -D + 0.2, i % 2 ? '#c8281f' : '#f4f0e6');
@@ -962,7 +970,7 @@ export class Foot3D {
       b.box(1.6, 1, 0.06, -W / 2 + 9, 1.8, -10.1, '#5a3f2a');
       for (let i = 0; i < 5; i++) b.box(0.25, 0.32, 0.02, -W / 2 + 8.4 + i * 0.3, 1.8, -10.06, ['#f4f0e6', '#f2c230', '#e8d8b8'][i % 3]!);
       b.cylinder(0.3, 0.5, W / 2 - 1, 0.25, -8, '#a0522d', 8);
-      b.blob(0.6, W / 2 - 1, 1, -8, '#3f7a3a', 1.4);
+      shrub(b, new Rng(8), W / 2 - 1, -8, 1.1);
       b.box(1.6, 0.35, 0.05, -W / 2 + 7.03, 2.3, -7.8, '#2f5a98', 0, Math.PI / 2, 0);
       // The lock box on the office wall.
       b.box(0.5, 0.6, 0.15, -W / 2 + 5.4, 1.4, -5.6, '#5a5e66');
