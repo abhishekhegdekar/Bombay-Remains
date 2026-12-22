@@ -93,7 +93,7 @@ export function regionTree(b: GeoBuilder, rng: Rng, region: Region | undefined, 
 }
 
 /** A gable: a triangular prism `w` wide, `h` tall and `d` deep, its base at y. */
-function gable(b: GeoBuilder, w: number, h: number, d: number, x: number, y: number, z: number, col: string, ry = 0): void {
+export function gable(b: GeoBuilder, w: number, h: number, d: number, x: number, y: number, z: number, col: string, ry = 0): void {
   const g = new THREE.CylinderGeometry(1, 1, d, 3).rotateX(-Math.PI / 2);
   g.scale(w / 1.732, h / 1.5, 1);
   g.translate(0, h / 3, 0);
@@ -101,7 +101,7 @@ function gable(b: GeoBuilder, w: number, h: number, d: number, x: number, y: num
 }
 
 /** A sloped tin roof over a box w × d, ridge along x, its eaves at y. */
-function tinRoof(b: GeoBuilder, w: number, d: number, x: number, y: number, z: number, col: string, pitch = 0.22): void {
+export function tinRoof(b: GeoBuilder, w: number, d: number, x: number, y: number, z: number, col: string, pitch = 0.22): void {
   const half = d / 2 + 0.3;
   const run = half / Math.cos(pitch);
   const was = b.surface;
@@ -371,6 +371,28 @@ function bridge(k: SetKit): void {
   regionTree(b, rng, 'deccan', 30, -9);
 }
 
+/** A net hung out to dry between two poles: open mesh, slack in the middle, floats along the top rope. */
+export function fishNet(b: GeoBuilder, x0: number, x1: number, y1: number, y0: number, z: number, col: string, seed: number): void {
+  const [nx, ny] = [17, 9];
+  const at = (u: number, v: number): [number, number, number] => {
+    const sag = Math.sin(u * Math.PI);
+    return [x0 + (x1 - x0) * u, y1 + (y0 - y1) * v - sag * (0.16 + v * 0.1), z + Math.sin(u * 9 + seed + v * 2) * 0.05 * v + sag * v * 0.1];
+  };
+  const cord = (p: [number, number, number], q: [number, number, number], w: number, c: string): void => {
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    b.box(len, w, w * 0.5, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, c, 0, 0, Math.atan2(q[1] - p[1], q[0] - p[0]));
+  };
+  // Diamonds: from every knot a cord up and a cord down to the next column's knots.
+  for (let i = 0; i < nx; i++) for (let j = i % 2; j <= ny; j += 2) for (const d of [-1, 1]) {
+    if (j + d >= 0 && j + d <= ny) cord(at(i / nx, j / ny), at((i + 1) / nx, (j + d) / ny), 0.013, col);
+  }
+  for (let i = 0; i < 8; i++) {
+    cord(at(i / 8, 0), at((i + 1) / 8, 0), 0.028, '#c8b890');
+    const [fx, fy, fz] = at((i + 0.5) / 8, 0);
+    b.ellipsoid(0.055, 0.04, 0.04, fx, fy + 0.02, fz, i % 2 ? '#d8582e' : '#e8e0cc', 7);
+  }
+}
+
 /** Pen: the fishing creek. Koli huts with clay tiles, boats pulled up, nets drying, a jetty. */
 function jetty(k: SetKit): void {
   const { b, glow, rng, dark } = k;
@@ -412,7 +434,7 @@ function jetty(k: SetKit): void {
     const nx = -4 + i * 3.2;
     b.box(0.08, 2.2, 0.08, nx, 1.1, -10.6, '#a8945a');
     b.box(0.08, 2.2, 0.08, nx + 2.8, 1.1, -10.6, '#a8945a');
-    b.box(2.8, 1.5, 0.03, nx + 1.4, 1.35, -10.6, i % 2 ? '#2f6a5a' : '#3a5a7a');
+    fishNet(b, nx + 0.04, nx + 2.76, 2.12, 0.55, -10.6, i % 2 ? '#3f8a72' : '#4a7298', i);
   }
   b.surface = Surf.Generic;
   b.box(4, 0.06, 1.2, 6, 1.0, -10.2, '#a8945a');

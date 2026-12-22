@@ -176,11 +176,12 @@ export interface Shelf {
   /**
    * 0 shelf, 1 counter, 2 pillar, 3 wall, 4 parked car, 5 fuel pump, 6 sandbags, 7 tent,
    * 8 furniture, 9 kiosk, 10 truck, 11 generator, 12 median, 13 bed, 14 TV unit, 15 kitchen counter,
-   * 16 shoe rack, 17 stair flight (walk-through, drawn only), 18 dining table, 19 parked scooters,
+   * 16 shoe rack, 17 stair flight (walked down, drawn only), 18 dining table, 19 parked scooters,
    * 20 workbench, 21 Raj's SUV, 22 a survivor standing in the camp, 23 Raj's SUV with the family in it,
    * 24 an oil-drum fire, 25 a fishing boat on the sand, 26 a hut or cottage, 27 a net rack,
    * 28 a palm or tree, 29 a temple shrine, 30 a banyan tree, 31 a state bus, 32 a lighthouse,
-   * 33 a rock, 34 a railing, 35 water (the sea, the river or the falls' pool), 36 a bell post.
+   * 33 a rock, 34 a railing, 35 water (the sea, the river or the falls' pool), 36 a bell post,
+   * 38 a mattress on the floor.
    */
   kind: number;
 }
@@ -279,8 +280,8 @@ export const MALL_TEST: FootLevel = {
 };
 
 const PLAYER_R = 0.32;
-/** Blockers you can see over: handrails, counters, sandbags, medians, beds, shoe racks, tables, scooters, workbenches, fire drums. */
-const LOW_KINDS = new Set([1, 6, 12, 13, 16, 18, 19, 20, 24, 25, 27, 33, 34, 35, 36, 37]);
+/** Blockers you can see over: counters, sandbags, medians, beds, shoe racks, tables, scooters, workbenches, fire drums. */
+const LOW_KINDS = new Set([1, 6, 12, 13, 16, 18, 19, 20, 24, 25, 27, 33, 34, 35, 36, 38]);
 /** How far a swing is heard, and how long a zombie keeps hunting after losing him (seconds). */
 const HEAR_SWING = 7;
 const HUNT_TIME = 4;
@@ -298,6 +299,9 @@ const KNOCK_DAMP = 12;
 const DODGE_TIME = 0.2;
 const DODGE_SPEED = 13;
 const DODGE_COOLDOWN = 0.75;
+
+/** Where the flights of a stairwell run: from and to, in metres along the level. */
+export const stairFlights = (depth: number): Array<[number, number]> => [[8, 11.5], [19.5, 23], [depth - 3.5, depth - 0.6]];
 
 /** Does a circle touch a low thing? Measured to its box, so its corners are walked round, not caught on. */
 function overlaps(t: Thing, x: number, y: number, rad: number): boolean {
@@ -544,9 +548,10 @@ export class FootWorld {
     // Bedroom wall with a doorway in the middle.
     this.wall(0, 6, W / 2 - 0.9, 6);
     this.wall(W / 2 + 0.9, 6, W, 6);
-    this.shelves.push({ x: 3, y: 2.6, hw: 1.1, hh: 1.3, kind: 13 }); // bed
+    this.shelves.push({ x: 3, y: 1.45, hw: 1.0, hh: 1.3, kind: 13 }); // bed
+    this.shelves.push({ x: 8.8, y: 2.6, hw: 0.46, hh: 0.9, kind: 38 }); // Lara's mattress
     this.shelves.push({ x: W - 1, y: 2.2, hw: 0.45, hh: 1.1, kind: 8 }); // wardrobe
-    this.shelves.push({ x: 5, y: 1.1, hw: 0.3, hh: 0.3, kind: 16 }); // bedside table
+    this.shelves.push({ x: 4.4, y: 0.4, hw: 0.26, hh: 0.24, kind: 16 }); // bedside table
     // Hall: TV against the left wall, sofa facing it, dining table.
     this.shelves.push({ x: 0.5, y: 9.5, hw: 0.3, hh: 1.0, kind: 14 });
     this.shelves.push({ x: 3.2, y: 9.5, hw: 0.45, hh: 1.1, kind: 8 });
@@ -564,16 +569,14 @@ export class FootWorld {
   private buildStairwell(): void {
     const { width: W, depth: D } = this.level;
     const r = this.rng;
-    // Each flight is a narrow passage with walls on both sides; landings open out.
-    for (const [y0, y1] of [[8, 11.5], [19.5, 23], [D - 3.5, D - 0.6]] as Array<[number, number]>) {
-      this.wall(0, (y0 + y1) / 2, W / 2 - 1.6, (y0 + y1) / 2);
-      this.wall(W / 2 + 1.6, (y0 + y1) / 2, W, (y0 + y1) / 2);
-      this.decor.push({ x: W / 2, y: (y0 + y1) / 2, hw: 1.5, hh: (y1 - y0) / 2, kind: 17 });
-      // Its handrails: onto the stairs from the ends, not through the sides.
-      for (const s of [-1, 1]) this.shelves.push({ x: W / 2 + s * 1.5, y: (y0 + y1) / 2, hw: 0.04, hh: (y1 - y0) / 2, kind: 37 });
+    // Each flight is a narrow passage between solid walls; landings open out.
+    for (const [y0, y1] of stairFlights(D)) {
+      const [y, hh, hw] = [(y0 + y1) / 2, (y1 - y0) / 2, W / 4 - 0.8];
+      for (const x of [hw, W - hw]) this.shelves.push({ x, y, hw, hh, kind: 3 });
+      this.decor.push({ x: W / 2, y, hw: 1.6, hh, kind: 17 });
     }
-    // Shoe racks and plants outside the flats' doors.
-    for (const y of [3, 6, 14, 17, 26, 29]) {
+    // Shoe racks beside the flats' doors, never across one.
+    for (const y of [4.25, 7.3, 12.6, 18.75, 24.4, 27.75]) {
       const side = r.chance(0.5) ? 0.5 : W - 0.5;
       if (r.chance(0.75)) this.shelves.push({ x: side, y, hw: 0.3, hh: 0.55, kind: 16 });
     }
@@ -679,7 +682,7 @@ export class FootWorld {
   private buildTemple(): void {
     const { width: W, depth: D } = this.level;
     const r = this.rng;
-    this.shelves.push({ x: W / 2, y: D - 6, hw: 3.2, hh: 2.8, kind: 29 });
+    this.shelves.push({ x: W / 2, y: D - 6, hw: 2.6, hh: 3.3, kind: 29 });
     this.shelves.push({ x: 6, y: D * 0.55, hw: 1.1, hh: 1.1, kind: 30 });
     this.shelves.push({ x: W - 4.2, y: 13, hw: 1.3, hh: 5.2, kind: 31 });
     for (const y of [11, 16, 21]) for (const sx of [-1, 1]) this.shelves.push({ x: W / 2 + sx * 2.6, y, hw: 0.2, hh: 0.2, kind: 36 });
@@ -735,8 +738,8 @@ export class FootWorld {
       }
       return;
     }
-    // Boats pulled up the sand, bows to the water.
-    for (const x of [W * 0.3, W * 0.5, W * 0.72]) this.shelves.push({ x: x + r.range(-1, 1), y: D - 8 + r.range(-1, 1), hw: 0.75, hh: 2.3, kind: 25 });
+    // Boats pulled up the sand, bows to the water, each with its float out to one side.
+    for (const x of [W * 0.3, W * 0.5, W * 0.72]) this.shelves.push({ x: x + 0.55 + r.range(-0.7, 0.7), y: D - 8 + r.range(-1, 1), hw: 1.3, hh: 2.3, kind: 25 });
     // Huts along the left, net racks and palms (bamboo on the river) about the middle.
     for (const y of [9, 16, 23]) this.shelves.push({ x: 3.2, y, hw: 1.7, hh: 1.6, kind: 26 });
     for (const y of [12, 20]) this.shelves.push({ x: W / 2 + r.range(-3, 3), y, hw: 1.4, hh: 0.15, kind: 27 });
@@ -916,6 +919,8 @@ export class FootWorld {
       const x = this.rng.range(1, W - 1);
       const y = this.rng.range(y0, y1);
       if (this.blocked(x, y, rad + 0.25)) continue;
+      // Nothing stands about on the stairs.
+      if (this.level.layout === 'stairwell' && stairFlights(this.level.depth).some(([a, b]) => y > a - 0.5 && y < b + 0.5)) continue;
       if (this.crates.some((c) => Math.hypot(c.x - x, c.y - y) < 1.4)) continue;
       return [x, y];
     }

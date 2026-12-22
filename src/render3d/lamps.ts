@@ -39,6 +39,9 @@ export function lampLevel(seed: number, fail: number, t: number): number {
   return on * (0.86 + 0.14 * Math.sin(t * 50 + seed * 300));
 }
 
+/** A lamp's streak as it is built, metres: across and along the road, centred on the lamp's foot. */
+export const STREAK = { w: 0.9, len: 12 } as const;
+
 const VERT = /* glsl */ `
 attribute float sway;
 uniform float uLampFail;
@@ -54,6 +57,18 @@ const LEVEL = /* glsl */ `
   // alpha, since colour is tone-mapped before it is added and can't go past white.
   float brSeed = sway >= 2.0 ? sway - 2.0 : sway;
   vWetA = sway >= 2.0 ? uWet * 2.4 : 1.0;
+  if (sway >= 2.0) {
+    // The streak lies between the lamp's foot and whoever is looking, wherever they stand, as a
+    // reflection does: upright on the screen, under its lamp. (Built as a quad along the road.)
+    vec2 brAt = vec2(uv.x - 0.5, 0.5 - uv.y);
+    vec3 brFoot = (modelMatrix * vec4(transformed.x - brAt.x * ${STREAK.w.toFixed(1)}, transformed.y, transformed.z - brAt.y * ${STREAK.len.toFixed(1)}, 1.0)).xyz;
+    vec2 brTo = cameraPosition.xz - brFoot.xz;
+    float brD = max(length(brTo), 0.01);
+    brTo /= brD;
+    float brLen = clamp(brD * 0.45, 3.0, 16.0);
+    transformed.x += brTo.x * (brD * 0.5 + brAt.y * brLen) - brTo.y * brAt.x * ${STREAK.w.toFixed(1)} - brAt.x * ${STREAK.w.toFixed(1)};
+    transformed.z += brTo.y * (brD * 0.5 + brAt.y * brLen) + brTo.x * brAt.x * ${STREAK.w.toFixed(1)} - brAt.y * ${STREAK.len.toFixed(1)};
+  }
   if (brSeed > 0.0 && brSeed < uLampFail) {
     if (brSeed < uLampFail / 3.0) vLamp *= 0.06;
     else {
@@ -79,5 +94,5 @@ export function addLampFlicker(mat: THREE.Material): void {
       .replace('#include <common>', '#include <common>\nvarying float vLamp;\nvarying float vWetA;')
       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vLamp;\n  diffuseColor.a = min(1.0, diffuseColor.a * vWetA);');
   };
-  mat.customProgramCacheKey = () => `${prevKey()}-lamp`;
+  mat.customProgramCacheKey = () => `${prevKey()}-lamp2`;
 }

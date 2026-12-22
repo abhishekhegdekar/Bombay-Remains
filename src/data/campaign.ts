@@ -66,6 +66,8 @@ export interface ChoiceOption {
 
 export interface Scene {
   bg: SceneBg;
+  /** The light, when the words say another time of day than the backdrop or the last drive would. */
+  time?: TimeOfDay;
   lines: Line[];
   choice?: { prompt: string; options: ChoiceOption[] };
 }
@@ -353,6 +355,7 @@ const inside = (camp: string, place: string, at: Place): CampaignNode => ({
   kind: 'scene', chapter: [7, 'Inside the Wire'], place, at,
   scene: {
     bg: 'camp',
+    time: 'dawn',
     lines: [
       { who: 'narrator', text: `Morning at ${camp}. Rows of tents, smoke from the mess, children queueing for milk. Outside the wire, the dead still stand and wait.` },
       { who: 'survivor', name: 'Major Kavita', text: 'Raj. Finally a face to go with the voice. Sleep, eat, and then come to the notice board by the mess tent.' },

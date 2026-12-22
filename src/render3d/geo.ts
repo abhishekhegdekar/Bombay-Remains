@@ -2,6 +2,23 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
+/** True when a lathe profile runs from the top down, which would turn its faces to the inside. */
+function runsDown(pts: readonly THREE.Vector2[]): boolean {
+  let volume = 0;
+  let wide = 0;
+  let tall = 0;
+  for (let i = 0; i < pts.length; i++) {
+    wide = Math.max(wide, pts[i]!.x);
+    if (!i) continue;
+    const [a, b] = [pts[i - 1]!, pts[i]!];
+    volume += ((a.x * a.x + a.x * b.x + b.x * b.x) / 3) * (b.y - a.y);
+    tall += Math.abs(b.y - a.y) + Math.abs(b.x - a.x);
+  }
+  // A disc or a flat ring holds nothing: it faces up when it is drawn from the rim inward.
+  if (Math.abs(volume) < 0.05 * wide * wide * tall) return pts[pts.length - 1]!.x > pts[0]!.x;
+  return volume < 0;
+}
+
 /**
  * Collects many simple shapes, each with a flat colour, into ONE geometry with vertex colours.
  * A whole street block then draws in a single call, which keeps phones fast.
@@ -285,8 +302,12 @@ export class GeoBuilder {
     this.add(g, colour, x, y, z);
   }
 
-  /** A body turned on a lathe from a (radius, height) profile, flattened front to back by `depth`. */
-  lathe(profile: Array<[number, number]>, x: number, y: number, z: number, colour: THREE.ColorRepresentation, depth = 1, seg = 16): void {
+  /**
+   * A body turned on a lathe from a (radius, height) profile, flattened front to back by `depth`.
+   * The profile may run up or down: its faces look outward (a flat one looks up), or inward for a
+   * lining seen from `inside`.
+   */
+  lathe(profile: Array<[number, number]>, x: number, y: number, z: number, colour: THREE.ColorRepresentation, depth = 1, seg = 16, inside = false): void {
     if (GeoBuilder.lowDetail) {
       const r = Math.max(...profile.map((p) => p[0]));
       const y0 = Math.min(...profile.map((p) => p[1]));
@@ -294,7 +315,9 @@ export class GeoBuilder {
       this.box(r * 2, y1 - y0, r * 2 * depth, x, y + (y0 + y1) / 2, z, colour);
       return;
     }
-    const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(Math.max(1e-4, r), h)), GeoBuilder.sides(seg));
+    const pts = profile.map(([r, h]) => new THREE.Vector2(Math.max(1e-4, r), h));
+    if (runsDown(pts) !== inside) pts.reverse();
+    const g = new THREE.LatheGeometry(pts, GeoBuilder.sides(seg));
     if (depth !== 1) scaleSmooth(g, 1, 1, depth);
     this.add(g, colour, x, y, z);
   }

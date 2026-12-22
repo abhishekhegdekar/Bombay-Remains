@@ -67,7 +67,7 @@ export interface Profile {
 export const PROFILES: Record<CarStyle, Profile> = {
   // 1960s Mumbai taxi: tall rounded cabin, short bonnet and boot, narrow body.
   classic: { base: 0.34, belt: 0.92, roof: 1.5, hood: 0.27, boot: 0.22, rakeF: 0.42, rakeR: 0.38, width: 1.62, wheelR: 0.31, bevel: 0.12 },
-  sedan: { base: 0.3, belt: 0.86, roof: 1.38, hood: 0.3, boot: 0.22, rakeF: 0.62, rakeR: 0.48, width: 1.76, wheelR: 0.32, bevel: 0.1 },
+  sedan: { base: 0.3, belt: 0.86, roof: 1.4, hood: 0.245, boot: 0.135, rakeF: 0.58, rakeR: 0.5, width: 1.76, wheelR: 0.32, bevel: 0.1 },
   hatch: { base: 0.3, belt: 0.88, roof: 1.42, hood: 0.26, boot: 0.04, rakeF: 0.6, rakeR: 0.22, width: 1.7, wheelR: 0.31, bevel: 0.1 },
   suv: { base: 0.44, belt: 1.18, roof: 1.86, hood: 0.24, boot: 0.03, rakeF: 0.42, rakeR: 0.12, width: 1.94, wheelR: 0.42, bevel: 0.1 },
   // A delivery van: a short bonnet running up into a tall cargo body.
@@ -288,6 +288,27 @@ export function carSkin(style: CarStyle, len: number): BodySkin {
   return k;
 }
 
+const paneLow = new THREE.Color('#0f151b');
+const paneHigh = new THREE.Color('#4b6171');
+
+/**
+ * Gives a closed window the look of glass without seeing through it: the dark of the cabin at the
+ * sill, the sky in it towards the roof, and a soft slanting reflection. For traffic and parked cars.
+ */
+function shadePane(g: THREE.BufferGeometry, belt: number, roof: number): THREE.BufferGeometry {
+  const pos = g.getAttribute('position');
+  const col = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.max(0, Math.min(1, (pos.getY(i) - belt) / (roof - belt)));
+    const slant = 0.5 + 0.5 * Math.sin((pos.getX(i) - pos.getY(i) * 0.9) * 3.1 + 0.6);
+    c.copy(paneLow).lerp(paneHigh, Math.min(1, t * t * 0.8 + slant * slant * 0.26));
+    c.toArray(col, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
 /** Builds one rounded car at (x, z). */
 export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): void {
   const p = PROFILES[o.style];
@@ -354,7 +375,9 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
       }
       return;
     }
-    glassInto(b).add(grid(cabin, a0, a1, V0, V1, steps(a0, a1), rows, { lift: 0.004 }), glassC, x, 0, z, 0, ry);
+    const pane = grid(cabin, a0, a1, V0, V1, steps(a0, a1), rows, { lift: 0.004 });
+    if (hero || o.glass || GeoBuilder.lowDetail) glassInto(b).add(pane, glassC, x, 0, z, 0, ry);
+    else b.addPainted(shadePane(pane, p.belt, p.roof).rotateY(ry).translate(x, 0, z));
   });
   if (hero) openCabin(b, o.style, L, x, z, dir, p.wheelR * 2 + 0.065, axle - p.wheelR - 0.065);
 

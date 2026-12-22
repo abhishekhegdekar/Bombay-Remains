@@ -134,8 +134,9 @@ void main() {
   if (uClouds > 0.0) {
     float el = asin(clamp(up, -1.0, 1.0));
     float u = atan(d.z, d.x) / 6.2832 + 0.5;
-    vec3 lit = mix(vec3(1.03, 1.01, 0.97), uSun, 0.3) * (1.0 - 0.84 * uNight);
-    vec3 shade = mix(vec3(0.56, 0.61, 0.86), uHorizon, 0.2) * (1.0 - 0.72 * uNight);
+    // (At night only the moon is on them: a cold edge, hardly lighter than the sky.)
+    vec3 lit = mix(vec3(1.03, 1.01, 0.97), uSun, 0.3) * mix(vec3(1.0), vec3(0.085, 0.1, 0.135), uNight);
+    vec3 shade = mix(vec3(0.56, 0.61, 0.86), uHorizon, 0.2) * mix(vec3(1.0), vec3(0.09, 0.1, 0.12), uNight);
     float toSun = pow(max(dot(d, uSunDir), 0.0), 4.0);
     for (int L = 0; L < 2; L++) {
       float fl = float(L);
@@ -143,7 +144,7 @@ void main() {
       if (c.x <= 0.0) continue;
       vec3 cc = mix(shade, lit, smoothstep(0.25, 0.75, c.y));
       // A bright rim where the sun is behind or beside the cloud.
-      cc += uSun * toSun * (1.0 - smoothstep(0.0, 0.25, c.z)) * 0.6 * uGlow;
+      cc += uSun * toSun * (1.0 - smoothstep(0.0, 0.25, c.z)) * 0.6 * uGlow * (1.0 - 0.9 * uNight);
       // Far clouds sink into the horizon haze.
       cc = mix(cc, uHorizon, (0.25 + fl * 0.35) * (1.0 - smoothstep(0.0, 0.22, el)));
       col = mix(col, cc, c.x * (1.0 - 0.35 * uNight));

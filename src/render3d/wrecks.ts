@@ -242,7 +242,7 @@ export function addWreck(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z
 }
 
 /** A suitcase dropped on its side: rounded, strapped, with its handle, corners and a label. */
-function suitcase(b: GeoBuilder, x: number, z: number, yaw: number, colour: string): void {
+export function suitcase(b: GeoBuilder, x: number, z: number, yaw: number, colour: string): void {
   const c = new GeoBuilder();
   const paint = `#${new THREE.Color(colour).lerp(new THREE.Color('#4a4034'), 0.35).getHexString()}`;
   c.rbox(0.48, 0.24, 0.7, 0, 0.13, 0, paint, 0.045, 2);

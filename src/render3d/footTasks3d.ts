@@ -393,7 +393,7 @@ export class FootTasks3D {
     const r = 12;
     this.wave.visible = true;
     this.wave.scale.set(r * 2, 1, r * 2);
-    this.wave.position.set(l.x - W / 2, 0.04, -l.y);
+    this.wave.position.set(l.x - W / 2, 0.04 + this.floor(-l.y), -l.y);
     u.uSize!.value = r;
     u.uR!.value = r;
     u.uTime!.value = this.time;
@@ -475,7 +475,7 @@ export class FootTasks3D {
       }
       for (const q of [-1, 1]) f.hand(q < 0 ? 'L' : 'R', huddleHand(q, f.trunk), k, [0.4, 0.6, 0.65]);
     }
-    blobs?.add(f.root.position.x, 0.03, f.root.position.z, 0.8, 0.7, blobStrength(shadows), f.root.rotation.y);
+    blobs?.add(f.root.position.x, 0.03 + f.root.position.y, f.root.position.z, 0.8, 0.7, blobStrength(shadows), f.root.rotation.y);
   }
 }
 

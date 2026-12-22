@@ -34,7 +34,7 @@ const TILE_M = [5, 2.6, 3, 1.1, 2.4, 2.4, 0.35, 4, 2.4, 2.2, 2.2, 1.7, 2.1];
 const TINT = [0, 0.5, 0.6, 0.7, 0.6, 1, 0, 0.8, 0.8, 0.8, 0.7, 0.5, 0];
 /** How much each layer shines where the sun or a lamp catches it: glazed tile and metal, a worn road. */
 const GLOSS = [0, 0.16, 0.05, 0, 0, 0, 0, 0.07, 0.06, 0.5, 0, 0.6, 0.1];
-const BUMP = [0.45, 0.8, 0.42, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.32, 0.6, 0.5];
+const BUMP = [0.12, 0.8, 0.42, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.32, 0.6, 0.5];
 
 const GLSL = /* glsl */ `
 uniform highp sampler2DArray uSurfTex;
@@ -94,7 +94,9 @@ const GREEN = /* glsl */ `
           float facing = abs(dot(normalize((viewMatrix * vec4(nW, 0.0)).xyz), vV));
           float clump = texture(uSurfTex, vec3(vSurfPos.xz * 0.11 + vSurfPos.y * 0.13, 0.0)).b;
           // Seen edge on, only the outer leaves are left standing against the sky.
-          if (facing < 0.5 * k && det < 0.62 - facing * 1.15) discard;
+          // (Not on the flat underside of a crown: from below, the gaps draw out into long strands.)
+          float ragged = 1.0 - smoothstep(0.3, 0.6, abs(nW.y));
+          if (facing < 0.5 * k * ragged && det < (0.62 - facing * 1.15) * ragged) discard;
           diffuseColor.rgb *= mix(1.0, mix(0.72, 1.2, smoothstep(0.4, 0.56, clump)), k * 0.8);
           // Young leaves at the top of a clump are yellower.
           diffuseColor.rgb *= mix(vec3(1.0), vec3(1.14, 1.05, 0.72), k * smoothstep(0.5, 0.68, det) * max(nW.y, 0.0));
@@ -231,9 +233,15 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
         vec4 tz = texture(uSurfTex, vec3(p.xy, layer));
         float det = tx.b * surfW.x + ty.b * surfW.y + tz.b * surfW.z;
         float k = uSurfOn * uSurfStrength;
+        float worn = 1.0;
+        if (li == 10) {
+          // Plaster only comes away here and there: a whole street of bare patches reads as camouflage.
+          worn = smoothstep(0.53, 0.64, texture(uSurfTex, vec3(vec2(vSurfPos.x + vSurfPos.z, vSurfPos.y * 0.8) * 0.031, 0.0)).b);
+          det = mix(0.47 + (max(det, 0.42) - 0.47) * 0.6, max(det, 0.3), worn);
+        }
         diffuseColor.rgb *= mix(1.0, clamp(det / 0.47, li == 12 ? 0.3 : 0.55, 1.45), k);
         // Warm and cool patches from the photo.
-        float warm = (tx.a * surfW.x + ty.a * surfW.y + tz.a * surfW.z - 0.8) * 6.667 * uSurfTint[li] * k;
+        float warm = (tx.a * surfW.x + ty.a * surfW.y + tz.a * surfW.z - 0.8) * 6.667 * uSurfTint[li] * k * worn;
         diffuseColor.rgb *= vec3(1.0 + 0.2 * warm, 1.0 + 0.02 * warm, 1.0 - 0.24 * warm);
         surfGloss = uSurfGloss[li] * k * smoothstep(0.3, 0.55, det);${objectSpace ? '' : WEATHER + GREEN}
         // Whiteout blend of the three normal samples, in world space.
@@ -296,5 +304,5 @@ export function addSurfaces(mat: THREE.Material, fixed = -1, strength = 1, objec
     prev(shader, renderer);
     surfaceShader(shader, fixed, strength, objectSpace);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|surf5${fixed}:${strength}:${objectSpace}`;
+  mat.customProgramCacheKey = () => `${prevKey()}|surf8${fixed}:${strength}:${objectSpace}`;
 }

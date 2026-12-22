@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { SignReq } from './checkpoints';
+import type { Stain } from './stains';
 import type { CarStyle } from './cars';
 import type { GeoBuilder } from './geo';
 import { roomWindow } from './shopfront';
@@ -27,6 +28,8 @@ export interface IndoorKit {
   /** A soft glow round something bright. */
   halo(x: number, y: number, z: number, size: number, col: string): void;
   sign(s: SignReq): void;
+  /** A soft mark on the floor: oil, damp, a puddle. Sets without them do without. */
+  stain?(s: Stain): void;
 }
 
 /** How a room is lit before its own lamps: sky light, ground light, a key from above, the dark outside. */
@@ -55,19 +58,24 @@ export const WORKSHOP_AT = [-0.6, -4.2] as const;
 interface Room { x0: number; x1: number; z0: number; z1: number; h: number }
 
 /** Four sides of a room, with a painted dado, a skirting and a line between the two colours. */
-function shellOf(s: GeoBuilder, r: Room, wall: string, dado: string, line: string, ceiling: string): void {
+function shellOf(s: GeoBuilder, r: Room, wall: string, dado: string, line: string, ceiling: string, gap?: readonly [x0: number, x1: number]): void {
   const [w, d] = [r.x1 - r.x0, r.z1 - r.z0];
   const [cx, cz] = [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
   const cut = 1.15;
   s.surface = Surf.Generic;
   s.box(w, 0.2, d, cx, r.h + 0.1, cz, ceiling);
-  s.box(w, r.h - cut, 0.2, cx, (r.h + cut) / 2, r.z0 - 0.1, wall);
+  // `gap`: a full-height opening in the back wall.
+  const runs: Array<[number, number]> = gap ? [[r.x0, gap[0]], [gap[1], r.x1]] : [[r.x0, r.x1]];
+  for (const [a, e] of runs) {
+    const [rw, rx] = [e - a, (a + e) / 2];
+    s.box(rw, r.h - cut, 0.2, rx, (r.h + cut) / 2, r.z0 - 0.1, wall);
+    s.box(rw, cut, 0.2, rx, cut / 2, r.z0 - 0.1, dado);
+    s.box(rw, 0.05, 0.03, rx, cut, r.z0 + 0.01, line);
+    s.box(rw, 0.1, 0.03, rx, 0.05, r.z0 + 0.012, '#4a3a30');
+  }
   for (const x of [r.x0 - 0.1, r.x1 + 0.1]) s.box(0.2, r.h - cut, d, x, (r.h + cut) / 2, cz, wall);
-  s.box(w, cut, 0.2, cx, cut / 2, r.z0 - 0.1, dado);
   for (const x of [r.x0 - 0.1, r.x1 + 0.1]) s.box(0.2, cut, d, x, cut / 2, cz, dado);
-  s.box(w, 0.05, 0.03, cx, cut, r.z0 + 0.01, line);
   for (const [x, k] of [[r.x0, 1], [r.x1, -1]] as const) s.box(0.03, 0.05, d, x + k * 0.01, cut, cz, line);
-  s.box(w, 0.1, 0.03, cx, 0.05, r.z0 + 0.012, '#4a3a30');
   for (const [x, k] of [[r.x0, 1], [r.x1, -1]] as const) s.box(0.03, 0.1, d, x + k * 0.012, 0.05, cz, '#4a3a30');
 }
 
@@ -256,28 +264,82 @@ export function deadLift(k: Pick<IndoorKit, 'b' | 'shell' | 'glow' | 'sign'>, lx
   b.box(0.03, 0.02, 0.26, lx + 0.12, 0.012, z + 0.78, '#aeb4ba', 0, 0.7, 0);
 }
 
+/**
+ * A dog-leg stair in its well behind the back wall: nine steps down into the dark on the left, nine
+ * up to the half landing on the right, where the flight turns under a pierced window on the night.
+ */
+function stairwell(k: IndoorKit, w: { x0: number; x1: number; mid: number; z: number; back: number }, h: number): void {
+  const { b, shell, glow } = k;
+  const [rise, run, n] = [0.17, 0.27, 9];
+  const top = rise * n;
+  const wall = '#a29d7c';
+  // The well's own walls, on down below the floor, and its ceiling.
+  const deep = -2.4;
+  const cx = (w.x0 + w.x1) / 2;
+  // Behind the room's back wall, tucked into its thickness.
+  const front = w.z - 2.46;
+  shell.box(w.x1 - w.x0 + 0.2, h, 0.2, cx, h / 2, w.back - 0.1, wall);
+  shell.box(0.2, h, w.z - w.back, w.x1 + 0.1, h / 2, (w.z + w.back) / 2, wall);
+  shell.box(0.2, h, front - w.back, w.x0 - 0.1, h / 2, (w.back + front) / 2, wall);
+  // Below the floor the light gives out.
+  shell.box(w.x1 - w.x0, -deep, 0.1, cx, deep / 2, w.back + 0.05, '#28332d');
+  shell.box(0.1, -deep, w.z - w.back, w.x0 - 0.05, deep / 2, (w.z + w.back) / 2, '#48604f');
+  shell.box(0.1, -deep, w.z - w.back, w.mid + 0.05, deep / 2, (w.z + w.back) / 2, '#3c5044');
+  shell.box(w.x1 - w.x0 + 0.2, 0.2, front + 0.08 - w.back, cx, h + 0.101, (w.back + front + 0.08) / 2, '#8a8778');
+  // Down, each step darker than the one above it.
+  shell.surface = Surf.Concrete;
+  const wl = w.mid - w.x0 - 0.06;
+  for (let i = 0; i < n; i++) {
+    const c = new THREE.Color('#8d8776').multiplyScalar(Math.max(0.16, 1 - i * 0.1));
+    shell.box(wl, 0.4, run + 0.01, w.x0 + wl / 2, -rise * (i + 1) - 0.2, w.z - run * (i + 0.5), `#${c.getHexString()}`);
+  }
+  // Up: solid steps to the half landing, a nosing on each, a slab where it turns.
+  const wr = w.x1 - w.mid;
+  const ux = (w.mid + w.x1) / 2;
+  b.surface = Surf.Concrete;
+  for (let i = 0; i < n; i++) {
+    const y = rise * (i + 1);
+    b.box(wr, y, run, ux, y / 2, w.z - run * (i + 0.5), i % 2 ? '#97917f' : '#9d9785');
+    b.box(wr, 0.03, 0.05, ux, y - 0.012, w.z - run * i + 0.012, '#7d7768');
+  }
+  b.box(w.x1 - w.x0, 0.14, w.z - run * n - w.back, cx, top - 0.07, (w.z - run * n + w.back) / 2, '#97917f');
+  b.surface = Surf.Generic;
+  // The pierced window over the half landing, the night behind it.
+  const vx = cx + 0.2;
+  glow.box(1.1, 0.9, 0.02, vx, top + 1.02, w.back + 0.012, '#26344e');
+  for (let i = 0; i <= 5; i++) b.box(0.05, 0.96, 0.07, vx - 0.55 + i * 0.22, top + 1.02, w.back + 0.04, '#b9b49a');
+  for (let i = 0; i <= 4; i++) b.box(1.15, 0.05, 0.07, vx, top + 0.57 + i * 0.225, w.back + 0.04, '#b9b49a');
+  // Railings: up beside the flight, and round the open side of the well.
+  const rail = '#7a3428';
+  const post = (x: number, y: number, z: number, t = 0.9): void => b.box(0.028, t, 0.028, x, y + t / 2, z, '#3a5a50');
+  for (let i = 0; i < n; i++) post(w.mid, rise * (i + 1), w.z - run * (i + 0.5));
+  b.tube([[w.mid, rise + 0.9, w.z - run * 0.2], [w.mid, top + 0.98, w.z - run * n + 0.05]], 0.032, rail, 0, 10);
+  b.box(0.09, 1.12, 0.09, w.mid, 0.56, w.z + 0.06, rail);
+  b.add(new THREE.SphereGeometry(0.065, 12, 8), rail, w.mid, 1.16, w.z + 0.06);
+  for (let i = 0; i <= 11; i++) post(w.x0 - 0.02, 0, w.z - 0.04 - i * 0.2);
+  b.tube([[w.x0 - 0.02, 0.92, w.z + 0.05], [w.x0 - 0.02, 0.92, -2.86]], 0.032, rail, 0, 10);
+  b.box(0.08, 1.02, 0.08, w.x0 - 0.02, 0.51, w.z + 0.02, rail);
+  k.lamp(vx, top + 1.1, w.back + 0.7, '#7f9ad0', 1.6, false);
+}
+
 /** The landing outside: two doors, a dead lift, the stairs going down into the dark. */
 function landing(k: IndoorKit): void {
   const { b, shell } = k;
   const rng = new Rng(3021);
   const r: Room = { x0: -4.6, x1: 6.2, z0: -2.9, z1: 10.5, h: 3.05 };
-  shellOf(shell, r, '#b9b48e', '#5d7f6c', '#7a3428', '#b8b4a2');
+  // The stairwell opens the back wall on the right: down on its left side, up on its right.
+  const well = { x0: 3.4, x1: r.x1, mid: 4.76, z: r.z0 + 2.4, back: r.z0 - 1.5 };
+  shellOf(shell, r, '#b9b48e', '#5d7f6c', '#7a3428', '#b8b4a2', [well.x0, well.x1]);
   shell.surface = Surf.Tile;
-  shell.box(r.x1 - r.x0, 0.1, r.z1 - r.z0, 0.8, -0.05, 3.8, '#8f8a7c');
+  shell.box(well.x0 - r.x0, 0.1, r.z1 - r.z0, (r.x0 + well.x0) / 2, -0.05, 3.8, '#8f8a7c');
+  // (The two halves of the floor overlap, one a hair lower, so no light shows through the join.)
+  shell.box(r.x1 - well.x0 + 0.1, 0.1, r.z1 - well.z, (r.x1 + well.x0 - 0.1) / 2, -0.0515, (r.z1 + well.z) / 2, '#8f8a7c');
   shell.surface = Surf.Generic;
   flatDoor(k, -3.3, r.z0, '#7a4a2e', 'R. SAWANT');
   flatDoor(k, -1.1, r.z0, '#3f6a72', 'DESAI', 1.1);
   deadLift(k, 1.55, r.z0);
   k.sign({ title: '4', bg: '#7a3428', fg: '#f2ecdc', w: 0.32, h: 0.32, x: 2.95, y: 2.2, z: r.z0 + 0.03 });
-  // The stairs: a flight going down through a well on the right, one going up beside it.
-  const sx = 4.7;
-  shell.box(1.5, 0.02, 2.2, sx, 0.012, r.z0 + 1.15, '#08090b');
-  b.surface = Surf.Concrete;
-  for (let i = 0; i < 9; i++) b.box(1.25, 0.17, 0.3, sx, 0.085 + i * 0.17, r.z0 + 2.3 - i * 0.27 + 0.05, '#97917f');
-  b.box(1.25, 0.12, 2.9, sx, 0.62, r.z0 + 1.1, '#857f70', 0.56);
-  b.surface = Surf.Generic;
-  for (let i = 0; i < 6; i++) b.box(0.03, 0.85, 0.03, sx - 0.66, 0.55 + i * 0.27, r.z0 + 2.2 - i * 0.42, '#3a5a50');
-  b.tube([[sx - 0.66, 0.98, r.z0 + 2.25], [sx - 0.66, 2.36, r.z0 + 0.06]], 0.032, '#7a3428', 0, 10);
+  stairwell(k, well, r.h);
   // Meter board, a bulb of wires, the fire bucket, shoes by the doors, a plant, a fallen dabba.
   b.rbox(0.75, 0.6, 0.12, -2.2, 1.85, r.z0 + 0.06, '#5a4a3a', 0.02);
   for (let i = 0; i < 4; i++) {
@@ -326,15 +388,15 @@ function basement(k: IndoorKit): void {
     b.rbox(1.7, 0.13, 0.2, x, 0.065, -8.6, '#b9b7ac', 0.04);
     b.surface = Surf.Generic;
     k.sign({ title: `G ${11 + i}`, bg: '#6f7672', fg: '#e8d9a0', w: 0.6, h: 0.3, x, y: 0.85, z: r.z0 + 0.03 });
-    b.cylinder(rng.range(0.25, 0.55), 0.004, x + rng.range(-0.4, 0.4), 0.004, -6 + rng.range(-0.8, 0.8), '#4a4b4c', 18);
+    k.stain?.({ x: x + rng.range(-0.4, 0.4), z: -6 + rng.range(-0.8, 0.8), rx: rng.range(0.35, 0.8), rz: rng.range(0.3, 0.55), ry: rng.range(0, 3), col: '#17181a', a: 0.5 });
   }
   k.sign({ title: 'GOVERNMENT STAFF PARKING', bg: '#1f3f66', fg: '#f2ecdc', w: 3.6, h: 0.44, x: 1.9, y: 2.35, z: r.z0 + 0.04 });
   // Pipes and a cable tray along the slab, a leak and its puddle.
   for (const [y, z, rad, c] of [[2.88, -8.9, 0.08, '#b8281f'], [2.98, -8.5, 0.055, '#7f8a90'], [2.92, -9.2, 0.07, '#5f6a70']] as const) b.tube([[r.x0, y, z], [r.x1, y, z]], rad, c, 0, 10);
   b.box(r.x1 - r.x0, 0.05, 0.26, -0.5, 2.8, -7.9, '#4f555b');
-  b.surface = Surf.Tile;
-  b.cylinder(0.75, 0.006, 5.2, 0.005, -3.4, '#3d444c', 26);
-  b.surface = Surf.Generic;
+  k.stain?.({ x: 7.6, z: -5.2, rx: 1.5, rz: 1.0, ry: 0.4, col: '#1d2125', a: 0.55 });
+  k.stain?.({ x: 7.7, z: -5.2, rx: 0.8, rz: 0.5, ry: 0.4, col: '#2a3036', a: 0.85, water: true });
+  for (const [x, z, a] of [[-3.2, 0.6, 0.2], [2.4, 3.2, 0.9], [5.8, 1.4, 1.6], [-6.4, 5.8, 0.4]] as const) k.stain?.({ x, z, rx: 1.7, rz: 0.9, ry: a, col: '#2c2e30', a: 0.24 });
   // (The cars in the bays are real ones: PARKED below.) Stores, tyres, the guard's table and chair.
   for (let i = 0; i < 6; i++) b.rbox(0.62, 0.42, 0.5, 8.7 + (i % 2) * 0.1, 0.21 + Math.floor(i / 2) * 0.43, -7.6 + (i % 2) * 0.62, i % 3 ? '#6a5a3a' : '#5a6340', 0.02, 1, 0, (i % 3) * 0.08, 0);
   for (let i = 0; i < 4; i++) b.add(new THREE.TorusGeometry(0.27, 0.1, 10, 22).rotateX(Math.PI / 2), '#1a1b1d', -9.9, 0.1 + i * 0.2, -4.9);

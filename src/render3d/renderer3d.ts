@@ -2180,7 +2180,7 @@ export class Renderer3D implements GameRenderer {
       this.cockpit.group.visible = on;
       if (on) {
         const L = this.map.light;
-        this.cockpit.screen.setSky(L.hemiSky, L.sky, !!L.night);
+        this.cockpit.screen.setSky(L.hemiSky, L.sky, !!L.night, this.map.style.terrain);
         this.cockpit.update(dt, steer, this.dash);
       }
     }
