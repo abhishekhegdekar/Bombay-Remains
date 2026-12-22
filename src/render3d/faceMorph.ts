@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HAND_ROW, type FaceData } from './human';
+import { FLOW_UV } from './hair';
 
 /**
  * Face shapes for real bodies, on the GPU without three's morph targets. three packs a mesh's morph
@@ -29,6 +30,7 @@ interface FaceUniforms {
   /** The person's own skin, for the picture on their face; w is 1 for people, 0.5 for the infected. */
   uSkin: { value: THREE.Vector4 };
   uIris: { value: THREE.Color };
+  uFlow: { value: THREE.Vector2 };
 }
 
 /** Before the normal is skinned: work out this vertex's moves, and turn its normal with its finger. */
@@ -62,6 +64,15 @@ vec3 brFace = vec3(0.0);
     }
     brFace = fd * uFaceScale;
   }
+  if (uv.x > ${(FLOW_UV - 1).toFixed(1)}) {
+    // A scarf's end: it lifts and streams behind with speed, and stirs in the breeze when still.
+    float along = uv.y;
+    float fast = uFlow.y;
+    float side = uv.x - ${FLOW_UV.toFixed(1)};
+    float w = uFlow.x - along * 5.5 + side * 1.7;
+    float amp = along * along * (0.02 + 0.035 * fast);
+    brFace += vec3(sin(w + 1.0) * amp * 1.2, along * (0.09 * fast) + cos(w) * amp * 0.7, -along * (0.13 * fast) - sin(w) * amp - amp);
+  }
 #endif
 `;
 
@@ -82,6 +93,7 @@ export function faceMaterial(shared: THREE.Material, face: FaceData, scale: THRE
     uCurlL: { value: new THREE.Vector3(RELAXED[3], RELAXED[4], RELAXED[5]) },
     uSkin: { value: new THREE.Vector4(skin.r, skin.g, skin.b, L.eyes ? 0.5 : 1) },
     uIris: { value: new THREE.Color(L.iris ?? '#4a2a16') },
+    uFlow: { value: new THREE.Vector2() },
   };
   m.userData.face = u;
   m.onBeforeCompile = (shader, renderer) => {
@@ -90,12 +102,12 @@ export function faceMaterial(shared: THREE.Material, face: FaceData, scale: THRE
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec4 aFaceI;\nattribute vec4 aFaceW;\nuniform sampler2D uFaceTex;\nuniform vec3 uFaceA;\nuniform vec3 uFaceB;\nuniform vec3 uFaceScale;\nuniform vec3 uCurlR;\nuniform vec3 uCurlL;',
+        '#include <common>\nattribute vec4 aFaceI;\nattribute vec4 aFaceW;\nuniform sampler2D uFaceTex;\nuniform vec3 uFaceA;\nuniform vec3 uFaceB;\nuniform vec3 uFaceScale;\nuniform vec3 uCurlR;\nuniform vec3 uCurlL;\nuniform vec2 uFlow;',
       )
       .replace('#include <morphnormal_vertex>', '#include <morphnormal_vertex>\n' + FACE_NORMAL)
       .replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\ntransformed += brFace;');
   };
-  m.customProgramCacheKey = () => `${shared.customProgramCacheKey()}|face3`;
+  m.customProgramCacheKey = () => `${shared.customProgramCacheKey()}|face4`;
   return m;
 }
 
@@ -106,6 +118,8 @@ export function driveFace(mesh: THREE.Mesh): void {
   if (!u || !inf) return;
   u.uFaceA.value.set(inf[0] ?? 0, inf[1] ?? 0, inf[2] ?? 0);
   u.uFaceB.value.set(inf[3] ?? 0, inf[4] ?? 0, inf[5] ?? 0);
+  const flow = mesh.userData.flow as [number, number] | undefined;
+  if (flow) u.uFlow.value.set(flow[0] % (Math.PI * 200), flow[1]);
   const c = mesh.userData.curl as Curl | undefined;
   if (c) {
     u.uCurlR.value.set(c[0], c[1], c[2]);

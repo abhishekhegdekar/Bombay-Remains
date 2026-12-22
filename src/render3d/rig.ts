@@ -8,7 +8,7 @@ import { HUMAN_BONES, HUMAN_MORPHS, humanBody, type FaceData } from './human';
 import { driveFace, faceMaterial, faceOffset, noFace, RELAXED, type Curl } from './faceMorph';
 import { bodySpecFor, dressBody } from './dress';
 import { humanKit } from './kit';
-import { BAND, CLOTH_UV, EYE_UV, HAIR_UV, SKIN_UV, hairAtlas } from './hair';
+import { BAND, CLOTH_UV, EYE_UV, FLOW_UV, HAIR_UV, SKIN_UV, hairAtlas } from './hair';
 import { SKIN_COLS } from './skinData';
 import { SOFT_CLOSE_LIGHT } from './finish';
 
@@ -18,13 +18,13 @@ import { SOFT_CLOSE_LIGHT } from './finish';
  * Every part is one merged mesh with vertex colours; a figure is about 12 draw calls.
  */
 
-export type HairStyle = 'short' | 'side' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police' | 'beret' | 'veil' | 'topi' | 'turban' | 'headcloth';
+export type HairStyle = 'short' | 'side' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police' | 'beret' | 'veil' | 'topi' | 'turban' | 'headcloth' | 'braid' | 'braids' | 'french' | 'bangs';
 export type TopStyle = 'shirt' | 'checked' | 'overalls' | 'tshirt' | 'sari' | 'vest' | 'jacket' | 'uniform' | 'office' | 'kurta' | 'school' | 'habit';
 export type Extra =
   | 'satchel' | 'backpack' | 'toolbelt' | 'moustache' | 'beard' | 'torch' | 'tie' | 'glasses' | 'dupatta' | 'bindi'
   | 'badge' | 'torn' | 'oneShoe' | 'cross' | 'stripe' | 'reflective' | 'armband' | 'stubble' | 'watch'
   // Signature details of the main characters.
-  | 'lashes' | 'pencil' | 'fringe' | 'stethoscope' | 'labcoat' | 'pips' | 'holster'
+  | 'scarf' | 'lashes' | 'pencil' | 'fringe' | 'stethoscope' | 'labcoat' | 'pips' | 'holster'
   // Trades of the people met on the road.
   | 'crucifix' | 'net' | 'lathi'
   // Built sitting down (a sari drapes over the lap).
@@ -61,6 +61,8 @@ export interface Look {
   iris?: string;
   /** Lip colour (a darker shade of the skin by default). */
   lips?: string;
+  /** Colour of a scarf. */
+  scarf?: string;
   /** Colour of a beret, police cap, turban, headcloth or veil, where the style has a default. */
   cap?: string;
   /** Hands closed for good round something held. */
@@ -69,7 +71,7 @@ export interface Look {
   sex?: 'f' | 'm';
 }
 
-const FEMININE_HAIR: ReadonlySet<HairStyle> = new Set(['bun', 'ponytail', 'long', 'veil']);
+const FEMININE_HAIR: ReadonlySet<HairStyle> = new Set(['bun', 'ponytail', 'long', 'veil', 'braid', 'braids', 'french', 'bangs']);
 /** A look's body shape: as set, or read from the clothes, hair and details. */
 export function sexOf(L: Look): 'f' | 'm' {
   if (L.sex) return L.sex;
@@ -363,7 +365,7 @@ function hand(b: GeoBuilder, s: number, thick: number, k: number, skin: string, 
 
 /** Which way hair is combed: the crown whorl, swept back to a bun or tail, or parted on the left. */
 type Comb = 'whorl' | 'back' | 'part';
-const COMB: Partial<Record<HairStyle, Comb>> = { short: 'whorl', messy: 'whorl', side: 'part', bun: 'back', ponytail: 'back', long: 'back', beret: 'back', police: 'whorl', cap: 'whorl', topi: 'whorl', headcloth: 'back' };
+const COMB: Partial<Record<HairStyle, Comb>> = { short: 'whorl', messy: 'whorl', side: 'part', bun: 'back', ponytail: 'back', long: 'back', braid: 'back', braids: 'back', french: 'back', bangs: 'back', beret: 'back', police: 'whorl', cap: 'whorl', topi: 'whorl', headcloth: 'back' };
 
 /**
  * Locks of hair laid over the crown, each a long thin lens lying on the scalp along the way the
@@ -498,9 +500,10 @@ function skinShading(mat: THREE.Material): void {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-      bool isEye = vHair.x > ${(EYE_UV - 2).toFixed(1)};
-      bool isFace = !isEye && vHair.x > ${(SKIN_UV - 0.5).toFixed(1)};
-      bool isCloth = !isEye && !isFace && vHair.x > ${(CLOTH_UV - 0.5).toFixed(1)};
+      bool isPlain = vHair.x > ${(FLOW_UV - 1).toFixed(1)};
+      bool isEye = !isPlain && vHair.x > ${(EYE_UV - 2).toFixed(1)};
+      bool isFace = !isPlain && !isEye && vHair.x > ${(SKIN_UV - 0.5).toFixed(1)};
+      bool isCloth = !isPlain && !isEye && !isFace && vHair.x > ${(CLOTH_UV - 0.5).toFixed(1)};
       vec2 hUv = isFace ? vec2(vHair.x - ${SKIN_UV.toFixed(1)}, ${band('skin')})
         : isCloth ? vec2(vHair.x - ${CLOTH_UV.toFixed(1)}, ${band('cloth')})
         : vec2(vHair.x - ${HAIR_UV.toFixed(1)}, ${band('shade')});
@@ -560,7 +563,7 @@ function skinShading(mat: THREE.Material): void {
       } else if (isCloth) {
         // Real clothes: the folds, seams and fading, over the garment's own dye.
         diffuseColor.rgb *= textureGrad(uHair, hUv, hDx, hDy).r * 2.0;
-      } else if (vHair.x > ${(HAIR_UV - 0.5).toFixed(1)}) {
+      } else if (!isPlain && vHair.x > ${(HAIR_UV - 0.5).toFixed(1)}) {
         if (textureGrad(uHair, hUv + vec2(0.0, ${f3(BAND.cover[0])}), hDx, hDy).r < 0.42) discard;
         float hLum = textureGrad(uHair, hUv, hDx, hDy).r;
         // Black hair still shows its strands: lift the lights more than the tint alone would.
@@ -590,7 +593,7 @@ function skinShading(mat: THREE.Material): void {
       }`,
     );
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|skin7`;
+  mat.customProgramCacheKey = () => `${prevKey()}|skin8`;
 }
 
 export class Figure {
@@ -615,6 +618,9 @@ export class Figure {
   readonly handR = new THREE.Group();
   /** How far each finger is closed (faceMorph.ts), and where it rests. */
   readonly curl: Curl = [...RELAXED];
+  /** What a scarf's loose ends stream by: its ripples so far, and the person's speed (0 still, 1 walking, 2 running). */
+  readonly flow: [number, number] = [0, 0];
+  private flowAt = 0;
   private restCurl: Readonly<Curl> = RELAXED;
   /** Where a handle runs through the right fist, in the hand's frame. */
   readonly holdR = new THREE.Vector3(0, -0.325, 0.012);
@@ -870,6 +876,7 @@ export class Figure {
       merged.userData.faceScale = faceScale;
       body.morphTargetInfluences = HUMAN_MORPHS.map(() => 0);
       body.userData.curl = this.curl;
+      body.userData.flow = this.flow;
       body.onBeforeRender = () => driveFace(body);
       merged.addEventListener('dispose', () => (body.material as THREE.Material).dispose());
       this.morphFace = body;
@@ -932,7 +939,8 @@ export class Figure {
       return;
     }
     for (let i = 0; i < 5; i++) {
-      const want = i === 4 ? Math.min(1, this.faceWant[i]! + this.talk) : i === 0 ? Math.min(1, this.faceWant[0]! + this.emph * 0.4) : this.faceWant[i]!;
+      const want = i === 4 ? Math.min(1, this.faceWant[i]! + this.talk) : i === 0 ? Math.min(1, this.faceWant[0]! + this.emph * 0.4) : i === 2 && this.morphFace ? Math.max(this.faceWant[2]!, 0.22 - this.faceWant[3]! - this.faceWant[1]! * 0.5) : this.faceWant[i]!;
+      // A face at rest is soft, not blank: the corners of the mouth just lift, unless there is worry in it.
       // Speech moves the mouth fast; the rest of the face settles more slowly.
       inf[i]! += (want - inf[i]!) * (i === 4 ? 0.6 : 0.12);
     }
@@ -1704,6 +1712,11 @@ export class Figure {
     const step = (this.longSkirt ? 0.36 : 0.7) * (1 + run * (this.longSkirt ? 0.2 : 0.4));
     const limpL = p.limpRight ? 0 : limp;
     const limpR = p.limpRight ? limp : 0;
+    // Loose cloth streams with speed: quicker ripples, and it takes a moment to rise and settle.
+    const dt = Math.min(0.1, Math.max(0, p.time - this.flowAt));
+    this.flowAt = p.time;
+    this.flow[1] += (Math.min(2, p.stride + run) - this.flow[1]) * Math.min(1, dt * 3);
+    this.flow[0] += dt * (2.2 + this.flow[1] * 3.6);
     this.legL.rotation.set(sw * step * (1 - limpL * 0.6), 0, 0.02 * shift);
     this.legR.rotation.set(-sw * step * (1 - limpR * 0.6), 0, 0.02 * shift);
     // Hips bob twice per cycle and roll with each step; a limp dips on one side.
@@ -2196,19 +2209,19 @@ export class Dog {
 /** The family and the survivors. Colours match the comic portraits. */
 export const LOOKS = {
   raj: {
-    skin: '#b57d58', hair: '#1e1712', hairStyle: 'side', top: '#2f5f9a', top2: '#24497a', topStyle: 'checked',
-    legs: '#2c3a5a', shoes: '#3a2a1e', extras: ['moustache', 'satchel', 'torch', 'watch'], rightArm: false, longSleeves: false,
-    iris: '#2e1c10',
+    skin: '#b57d58', hair: '#1e1712', hairStyle: 'side', top: '#2f5688', top2: '#24497a', topStyle: 'checked',
+    legs: '#3d4458', shoes: '#4a3322', extras: ['moustache', 'satchel', 'torch', 'watch', 'scarf'], rightArm: false, longSleeves: false,
+    iris: '#3a2414', scarf: '#b9472a',
   },
   tanvi: {
-    skin: '#c48c66', hair: '#1a1210', hairStyle: 'bun', top: '#3d5a6e', top2: '#e0602a', topStyle: 'overalls',
-    legs: '#3d5a6e', shoes: '#2a2420', height: 0.95, build: 0.92, extras: ['toolbelt', 'bindi', 'lashes', 'pencil'],
-    iris: '#4a2e18', lips: '#8a4a40',
+    skin: '#c48c66', hair: '#1a1210', hairStyle: 'braid', top: '#44607a', top2: '#d9683c', topStyle: 'overalls',
+    legs: '#44607a', shoes: '#2a2420', height: 0.95, build: 0.92, extras: ['toolbelt', 'bindi', 'lashes', 'pencil', 'scarf'],
+    iris: '#5a3820', lips: '#8a4a40', scarf: '#d8a23a',
   },
   lara: {
-    skin: '#c99272', hair: '#1e1712', hairStyle: 'ponytail', top: '#f2c230', top2: '#c8281f', topStyle: 'tshirt',
-    legs: '#4a6a9a', shoes: '#e8e4da', height: 0.66, build: 0.9, headScale: 1.28, extras: ['backpack', 'fringe', 'lashes'],
-    iris: '#3a2412', lips: '#a8605a',
+    skin: '#c99272', hair: '#1e1712', hairStyle: 'braids', top: '#efbd45', top2: '#c8281f', topStyle: 'tshirt',
+    legs: '#54759c', shoes: '#c4503a', height: 0.66, build: 0.9, headScale: 1.28, extras: ['backpack', 'fringe', 'lashes', 'scarf'],
+    iris: '#4a2e18', lips: '#a8605a', scarf: '#c8412f',
   },
   /** Major Kavita, who runs the Nashik camp: olive uniform, maroon beret, rank on her shoulders. */
   kavita: {
@@ -2218,12 +2231,12 @@ export const LOOKS = {
   },
   /** Dr Meera: white coat over blue scrubs, glasses, a stethoscope round her neck. */
   meera: {
-    skin: '#b98260', hair: '#1a1210', hairStyle: 'bun', top: '#f4f2ee', top2: '#4f86a6', topStyle: 'office',
+    skin: '#b98260', hair: '#1a1210', hairStyle: 'french', top: '#f4f2ee', top2: '#4f86a6', topStyle: 'office',
     legs: '#3f6f8c', shoes: '#e8e4da', height: 0.95, build: 0.9, extras: ['glasses', 'labcoat', 'stethoscope', 'lashes', 'watch'],
     longSleeves: true, iris: '#3a2414', lips: '#8a4a42',
   },
   rider: {
-    skin: '#a87452', hair: '#1a1410', hairStyle: 'cap', top: '#e0602a', top2: '#2a2a2e', topStyle: 'jacket',
+    skin: '#a87452', hair: '#1a1410', hairStyle: 'cap', top: '#d2642f', top2: '#2a2a2e', topStyle: 'jacket',
     legs: '#2a2e38', shoes: '#1c1c1e', extras: ['reflective', 'beard', 'armband'], longSleeves: true,
   },
   auntie: {
@@ -2231,7 +2244,7 @@ export const LOOKS = {
     legs: '#2f8a6a', shoes: '#6b4a2f', height: 0.92, build: 1.05, extras: ['bindi', 'glasses', 'armband'],
   },
   student: {
-    skin: '#b98260', hair: '#1a1410', hairStyle: 'messy', top: '#7a3f8a', topStyle: 'tshirt',
+    skin: '#b98260', hair: '#1a1410', hairStyle: 'messy', top: '#74507f', topStyle: 'tshirt',
     legs: '#3a4a6a', shoes: '#e8e4da', height: 0.97, build: 0.9, extras: ['backpack', 'glasses', 'armband'],
   },
   guard: {
@@ -2592,6 +2605,10 @@ export function drawHair(b: GeoBuilder, L: Look, ex: Set<Extra>, wear: number, l
       b.ellipsoid(0.022, 0.022, 0.022, 0, 0.27, -0.165, '#e04a8a', 8);
       b.ellipsoid(0.045, 0.13, 0.05, 0, 0.16, -0.2, hair, 10, -0.3);
       break;
+    case 'braid':
+    case 'braids':
+    case 'french':
+    case 'bangs':
     case 'long':
       crown(0, 1.95, 0.45);
       b.ellipsoid(0.13, 0.2, 0.06, 0, 0.1, -0.1, hair, 12);

@@ -21,8 +21,10 @@ export const CLOTH_UV = 8;
 export const SKIN_UV = 16;
 /** Added to u on eyeballs, whose picture coordinates are the direction from the eye's middle. */
 export const EYE_UV = 32;
+/** Added to u on a scarf's loose ends; v runs from the knot (0) to the tip (1). They stream (faceMorph.ts). */
+export const FLOW_UV = 64;
 /** The shared picture's bands, top to bottom, as fractions of its height: where each starts, how tall it is. */
-export const BAND = { shade: [0, 3 / 13], cover: [3 / 13, 3 / 13], cloth: [6 / 13, 4 / 13], skin: [10 / 13, 3 / 13] } as const;
+export const BAND = { shade: [0, 9 / 32], cover: [9 / 32, 9 / 32], cloth: [18 / 32, 8 / 32], skin: [26 / 32, 6 / 32] } as const;
 
 /** Decodes a baked base64 chunk. */
 export const buf = (s: string): ArrayBuffer => {
@@ -53,7 +55,7 @@ function skull(hb: HumanBody): { rx: number; z0: number; z1: number; crown: numb
 export function hairFor(L: Look, kind: string): Style | null {
   const f = kind === 'woman' || kind === 'oldwoman' || kind === 'girl';
   const pick: Partial<Record<HairStyle, Style>> = f
-    ? { side: 'bob', short: 'bob', messy: 'bob', bun: 'bun', ponytail: 'ponytail', long: 'long' }
+    ? { side: 'bob', short: 'bob', messy: 'bob', bun: 'bun', ponytail: 'ponytail', long: 'long', braid: 'braid', braids: 'braids', french: 'french', bangs: 'bangs' }
     : { side: 'side', short: 'short', messy: 'curly' };
   return pick[L.hairStyle] ?? null;
 }
@@ -106,11 +108,11 @@ if (typeof Image !== 'undefined' && typeof document !== 'undefined') {
   const t = new THREE.Texture();
   const px = document.createElement('canvas');
   px.width = 1;
-  px.height = 13;
+  px.height = 32;
   const x = px.getContext('2d');
   if (x) {
     x.fillStyle = '#808080';
-    x.fillRect(0, 0, 1, 13);
+    x.fillRect(0, 0, 1, 32);
   }
   t.image = px;
   t.flipY = false;
@@ -128,7 +130,8 @@ if (typeof Image !== 'undefined' && typeof document !== 'undefined') {
     .then(([hair, clothes, skin]) => {
       const c = document.createElement('canvas');
       c.width = hair.width;
-      c.height = Math.round((hair.height / 6) * 13);
+      // 4096 tall: as large as every phone takes.
+      c.height = Math.round(hair.height / BAND.cloth[0]);
       const g = c.getContext('2d');
       if (!g) return;
       g.drawImage(hair, 0, 0);

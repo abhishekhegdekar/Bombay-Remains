@@ -3,7 +3,7 @@ import { GeoBuilder } from './geo';
 import { Surf } from './surfaces';
 import { hairFor, hairGeometry } from './hair';
 import { humanBody, type HumanBody } from './human';
-import { hangingCloth, pallu, type Dressed } from './dress';
+import { hangingCloth, pallu, scarf, type Dressed } from './dress';
 import { drapeRibbon, drawHair, headShape, shadeHex, type Extra, type Look } from './rig';
 
 /**
@@ -241,6 +241,7 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       // A scarf over both shoulders, its ends down the back.
       for (const s of [-1, 1]) ribbon((q) => [s * (0.13 - q * 0.02), S.y + 0.02 - q * 0.3], 0.08, trim, 0.012, true);
     }
+    if (ex.has('scarf') && !zombie) out.push({ joint: 'torso', geo: scarf(torso, J.neck!, S, L.scarf ?? '#c4552d', ex.has('seated') || ex.has('backpack') ? 'none' : /braid|long|ponytail|french/.test(L.hairStyle) ? 'side' : 'both') });
     if (style === 'sari') {
       const p = new GeoBuilder();
       p.surface = Surf.Fabric;

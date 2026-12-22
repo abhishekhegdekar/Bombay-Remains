@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Cloth, covers, hang, outfitFor, type Garment } from './clothes';
 import { Feature, HUMAN_BONES, type BodySpec, type DepthMap, type HumanBody } from './human';
 import { Surf } from './surfaces';
-import { EYE_UV, SKIN_UV } from './hair';
+import { EYE_UV, FLOW_UV, SKIN_UV } from './hair';
 import { SKIN_BOX, SKIN_COLS, SKIN_FACES } from './skinData';
 import { sexOf, type Look } from './rig';
 
@@ -1011,5 +1011,89 @@ export function pallu(map: DepthMap, waistY: number, shoulder: THREE.Vector3, co
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
   smoothNormals(g);
+  return g;
+}
+
+/**
+ * A long cotton scarf (a gamcha): wound loosely round the neck in soft rolls, higher behind and
+ * dipping in front, with two loose ends down the back that stream when the person moves
+ * (faceMorph.ts). It lies on the measured trunk, over any collar.
+ */
+export function scarf(map: DepthMap, neck: THREE.Vector3, shoulder: THREE.Vector3, colour: string, ends: 'both' | 'side' | 'none'): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const colr: number[] = [];
+  const uvs: number[] = [];
+  const main = col(colour);
+  const pale = mix(main, col('#f4e6cc'), 0.75);
+  const quad = (g: THREE.Vector3[][], i: number, k: number, c: THREE.Color, uv: ((i: number, k: number) => [number, number]) | null, both: boolean): void => {
+    const at = [[i, k], [i, k + 1], [i + 1, k], [i, k + 1], [i + 1, k + 1], [i + 1, k]] as const;
+    for (const back of both ? [false, true] : [false]) for (const [a, b] of back ? [...at].reverse() : at) {
+      const p = g[a]![b]!;
+      // The slope between neighbours, for a smooth normal.
+      const du = g[Math.min(g.length - 1, a + 1)]![b]!.clone().sub(g[Math.max(0, a - 1)]![b]!);
+      const dv = g[a]![Math.min(g[a]!.length - 1, b + 1)]!.clone().sub(g[a]![Math.max(0, b - 1)]!);
+      const n = dv.cross(du).normalize().multiplyScalar(back ? -1 : 1);
+      pos.push(p.x, p.y, p.z);
+      nor.push(n.x, n.y, n.z);
+      const t = back ? 0.7 : 1;
+      colr.push(c.r * t, c.g * t, c.b * t);
+      uvs.push(...(uv ? uv(a, b) : ([0, 0] as const)));
+    }
+  };
+  // The winding: rolls of cloth round the neck, each point pushed out clear of the chest and collar.
+  const AROUND = 28;
+  const ACROSS = 10;
+  const loop: THREE.Vector3[][] = [];
+  for (let i = 0; i <= AROUND; i++) {
+    const a = (i / AROUND) * Math.PI * 2;
+    const front = Math.max(0, Math.cos(a));
+    const row: THREE.Vector3[] = [];
+    for (let k = 0; k <= ACROSS; k++) {
+      const u = k / ACROSS;
+      // Two rolls and a bit, slipping over each other on the way round.
+      const roll = Math.abs(Math.sin(u * Math.PI * 2.5 + Math.sin(a) * 0.5)) * 0.011 + Math.sin(a * 5 + u * 7) * 0.0025;
+      const r = 0.062 + 0.036 * Math.sin(u * Math.PI * 0.62) + roll + front * 0.006;
+      const y = neck.y + 0.022 - u * (0.066 + front * 0.03) - front * front * 0.014;
+      const x = Math.sin(a) * r * 1.08;
+      let z = neck.z + Math.cos(a) * r;
+      if (u > 0.35 && Math.abs(Math.cos(a)) > 0.25) {
+        const skin = Math.cos(a) > 0 ? map.frontAt(x, y, Number.NaN) : map.backAt(x, y, Number.NaN);
+        if (Number.isFinite(skin)) z = Math.cos(a) > 0 ? Math.max(z, skin + 0.012 + roll) : Math.min(z, skin - 0.012 - roll);
+      }
+      row.push(new THREE.Vector3(x, y, z));
+    }
+    loop.push(row);
+  }
+  for (let i = 0; i < AROUND; i++) for (let k = 0; k < ACROSS; k++) quad(loop, i, k, k === ACROSS - 1 ? mix(main, pale, 0.5) : main, null, false);
+  // Beside a braid or a tail of hair there is room for one, off the shoulder.
+  const tails = ends === 'both' ? [[-0.052, 0.5, 0.05], [0.02, 0.4, 0.045]] : ends === 'side' ? [[-0.098, 0.48, 0.05]] : [];
+  for (const [x0, len, wide] of tails as Array<[number, number, number]>) {
+    const LONG = 12;
+    const strip: THREE.Vector3[][] = [];
+    for (let i = 0; i <= LONG; i++) {
+      const q = i / LONG;
+      const y = neck.y - 0.02 - q * len;
+      const row: THREE.Vector3[] = [];
+      for (let k = 0; k <= 4; k++) {
+        const u = k / 2 - 1;
+        const x = x0 * (1 + q * 0.6) - u * wide * (0.55 + 0.45 * Math.min(1, q * 2.2));
+        const skin = map.backAt(x, Math.min(y, shoulder.y + 0.02), -0.08);
+        row.push(new THREE.Vector3(x, y, Math.min(neck.z - 0.085, skin - 0.016) - Math.cos(u * 4) * 0.005 - q * 0.012));
+      }
+      strip.push(row);
+    }
+    const uv = (i: number, k: number): [number, number] => [FLOW_UV + (x0 < 0 ? 0 : 0.6) + k * 0.05, i / LONG];
+    // Woven bands near each tip, as a gamcha has.
+    for (let i = 0; i < LONG; i++) for (let k = 0; k < 4; k++) quad(strip, i, k, i === LONG - 1 || i === LONG - 3 ? pale : main, uv, true);
+  }
+  const g = new THREE.BufferGeometry();
+  const n = pos.length / 3;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(n).fill(Surf.Fabric), 1));
+  g.setAttribute('sway', new THREE.BufferAttribute(new Float32Array(n), 1));
   return g;
 }
