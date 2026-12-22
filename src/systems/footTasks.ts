@@ -865,7 +865,7 @@ export class FootTasks {
 
   /** One more of them comes in, and heads for Raj. */
   private call(type: ZombieType, at: Spot | null, from: Side, hp?: number, name?: string): boolean {
-    const z = this.w.zombies.find((q) => !q.active && q.hp !== -1);
+    const z = this.w.zombies.find((q) => !q.active && !q.waiting);
     if (!z) return false;
     const p = at ? this.ground(at, 0.5) : this.entry(from);
     this.w.wakeSlot(z, type, p[0], p[1], hp);

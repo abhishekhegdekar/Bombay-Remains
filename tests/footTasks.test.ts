@@ -165,6 +165,20 @@ describe('missions on foot', () => {
     for (const z of w.zombies) if (z.active) expect(Math.hypot(z.x - w.x, z.y - w.y)).toBeGreaterThan(4);
   });
 
+  it('keeps sending them in, however hard the last ones were hit', () => {
+    const w = new FootWorld(3, yard([{ kind: 'clear', goal: 'Clear', label: 'Left', n: 12, draws: { every: 0.2, cap: 3, total: 12 } }]));
+    for (let t = 0; t < 20 && !w.tasks.over; t += DT) {
+      for (const z of w.zombies) if (z.active) {
+        // One blow too many: a health of just -1 used to be taken for one lying in wait.
+        z.active = false;
+        z.hp = -1;
+        w.kills++;
+      }
+      w.update(DT, 0, 0, false);
+    }
+    expect(w.tasks.over).toBe(true);
+  });
+
   it('has a slot for everyone a step calls in', () => {
     expect(FootTasks.pool([
       { kind: 'clear', goal: '', label: '', n: 3, rise: [{ type: 'walker', n: 3 }, { type: 'brute' }], draws: { every: 1, cap: 4 } },

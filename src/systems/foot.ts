@@ -114,6 +114,8 @@ export interface Zombie {
   alert?: number;
   /** Wandering, this stretch is spent standing still (swaying) rather than shuffling on. */
   idle?: boolean;
+  /** Lying in wait for the ambush: not a free slot for anyone else. */
+  waiting?: boolean;
   /** Standing asleep, head down: wakes to a noise, a blow or footsteps (see footTasks.ts). */
   asleep?: boolean;
   /** Called in by a mission: it finds its way round the walls to Raj. */
@@ -823,7 +825,7 @@ export class FootWorld {
     // The ambush waits out of sight (hp -1 marks it) until the supplies are found.
     for (const a of this.level.ambush ?? []) {
       this.zombies.push({
-        active: false, type: a.type, x: a.x, y: a.y, hp: -1, facing: -Math.PI / 2,
+        active: false, waiting: true, type: a.type, x: a.x, y: a.y, hp: 0, facing: -Math.PI / 2,
         lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderA: -Math.PI / 2, wanderT: 0.2, variant: v++,
       });
     }
@@ -1089,8 +1091,9 @@ export class FootWorld {
     // The ambush: the moment the last supply is found, they come through the door.
     if (!this.ambushed && this.exitOpen && this.level.ambush) {
       this.ambushed = true;
-      for (const z of this.zombies) if (!z.active && z.hp === -1) {
+      for (const z of this.zombies) if (z.waiting) {
         z.active = true;
+        z.waiting = false;
         z.hp = ZOMBIES[z.type].hp;
         z.wanderT = 0.2;
       }
