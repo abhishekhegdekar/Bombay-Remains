@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Surf } from './surfaces';
 import { richWheel } from './wheels';
 import { GeoBuilder } from './geo';
 import { bodySurface, boxSurface, cabinSurface, exponentFor, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
@@ -201,6 +202,9 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   const roof = o.roof ?? o.body;
   const W = p.width;
   const glassC = o.glass ?? GLASS;
+  // Pressed, painted steel: no grain of plaster or brick on it.
+  const wasSurf = b.surface;
+  b.surface = Surf.None;
 
   // Lower body and glasshouse: smooth lofted shells (loft.ts), not extruded slabs.
   const shape = carShape(o.style, L);
@@ -446,6 +450,7 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     for (const s of [-1, 1]) for (const t of [-0.45, 0.45]) b.box(0.04, 0.12, 0.04, x + s * (W / 2 - 0.22), p.roof + 0.06, z + dir * (c + t * span), '#2a2a2e');
   }
   if (o.roofSign) b.box(0.7, 0.22, 0.3, x, p.roof + 0.11, z + dir * ((gFront - p.rakeF + gRear + p.rakeR) / 2), o.roofSign);
+  b.surface = wasSurf;
 }
 
 /** Mumbai's black-and-yellow taxi: a rounded 1960s sedan, black body, yellow roof, roof carrier. */

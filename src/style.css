@@ -27,7 +27,9 @@ body { font-family: var(--body); -webkit-tap-highlight-color: transparent; user-
   pointer-events: none; transition: opacity 0.2s;
 }
 .hud.is-hidden { opacity: 0; }
-.hud-label { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+/* A soft shade behind the top row, so the numbers read against a bright sky too. */
+.hud::before { content: ''; position: absolute; z-index: -1; inset: 0 0 auto 0; height: 130px; background: linear-gradient(rgba(12, 14, 22, 0.5), rgba(12, 14, 22, 0)); }
+.hud-label { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .hud-dist { font-family: var(--display); font-weight: 900; font-size: clamp(26px, 7vw, 38px); line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }
 .hud-right { display: flex; align-items: center; gap: 12px; }
 .dents { display: flex; gap: 6px; }
@@ -1178,7 +1180,11 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
   .dent { width: 10px; height: 16px; border-width: 1.5px; border-radius: 4px 4px 3px 3px; }
   .icon-btn { width: 40px; height: 40px; }
   #btnView { top: 46px; }
-  .hud-quest { max-width: 52vw; font-size: 11.5px; }
+  .hud-left { flex: 1 1 0; min-width: 0; }
+  /* Below the goal, which reaches across the middle here. */
+  .foot-compass { top: calc(env(safe-area-inset-top, 0px) + 146px); }
+  .hud-dist, .hud-label { white-space: nowrap; }
+  .hud-quest { width: max-content; max-width: 64vw; font-size: 11.5px; }
 }
 /* Tablets and big phones in landscape: thumbs rest further in, so the controls grow and lift. */
 @media (pointer: coarse) and (min-width: 700px) and (min-height: 600px) {

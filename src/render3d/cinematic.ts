@@ -7,7 +7,7 @@ import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M } from './city';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { crowdClock, crowdMesh } from './crowd';
-import { GeoBuilder } from './geo';
+import { GeoBuilder, setMesh } from './geo';
 import { roomWindow } from './shopfront';
 import { mountainRange, rollingField, snowMaterial, snowRoad, valueNoise } from './peaks';
 import { addSurfaces, Surf } from './surfaces';
@@ -302,7 +302,7 @@ export class Cinematic {
   }
 
   private add(b: GeoBuilder, glow = false): THREE.Mesh {
-    const m = new THREE.Mesh(b.build(), glow ? this.glowMat : this.mat);
+    const m = glow ? new THREE.Mesh(b.build(), this.glowMat) : setMesh(b, this.mat);
     this.scene.add(m);
     return m;
   }

@@ -208,7 +208,7 @@ export function addWreck(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z
     new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, o.yaw, roll, 'YXZ')),
     new THREE.Vector3(1, 1, 1),
   ).multiply(new THREE.Matrix4().makeTranslation(0, -cy, 0));
-  const g = car.build();
+  const g = car.build(true);
   b.addBuilt(g, m);
   g.dispose();
   const fg = fire.build();

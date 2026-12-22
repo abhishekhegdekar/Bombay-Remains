@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M } from './city';
-import { GeoBuilder } from './geo';
+import { GeoBuilder, setMesh } from './geo';
 import { SceneRide } from './sceneRide';
 import { Surf } from './surfaces';
 import { Rng } from '../core/rng';
@@ -92,7 +92,7 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
   const rng = new Rng(3301);
   const blinkers: THREE.PointLight[] = [];
   const add = (b: GeoBuilder, glow = false): THREE.Mesh => {
-    const m = new THREE.Mesh(b.build(), glow ? glowMat : mat);
+    const m = glow ? new THREE.Mesh(b.build(), glowMat) : setMesh(b, mat);
     scene.add(m);
     return m;
   };

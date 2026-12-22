@@ -1105,7 +1105,7 @@ function boot(): void {
   };
 
   // Scene player: one line at a time, typed out; a tap finishes the line, the next tap goes on.
-  // With High graphics and the SUV on the road, the scene is staged in 3D behind the dialogue.
+  // The scene is staged in 3D behind the dialogue; the flat pictures are only for the 2D fallback.
   const sc = {
     root: el('scene'), bg: el('sceneBg'), chapter: el('sceneChapter'), chNum: el('sceneChNum'), chTitle: el('sceneChTitle'), place: el('scenePlace'),
     panel: el('scenePanel'), portrait: el('scenePortrait'), who: el('sceneWho'), line: el('sceneLine'), choices: el('sceneChoices'), tap: el('sceneTap'),
@@ -1203,7 +1203,9 @@ function boot(): void {
   const playScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
     const flags = save.campaign.flags;
     const c = camp();
-    staged = !!stage && save.settings.graphics !== 'low' && c !== null && scene.bg !== 'building';
+    staged = !!stage;
+    // The story's first scenes are indoors, in Raj's own building; later a garage is a workshop.
+    const indoor = scene.bg === 'building' ? 'landing' : scene.bg === 'garage' ? (c ? 'workshop' : 'basement') : scene.bg === 'night' && !c ? 'home' : undefined;
     sc.root.classList.toggle('is-staged', staged);
     sc.bg.className = `scene-bg live-${scene.bg}`;
     sceneBgNow = scene.bg;
@@ -1215,7 +1217,7 @@ function boot(): void {
       const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
       stage.resize(app.clientWidth, app.clientHeight);
       dip();
-      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), enters: scene.lines.some((l) => l.enter && l.who === 'survivor') });
+      stage.build(scene.bg, stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), indoor, enters: scene.lines.some((l) => l.enter && l.who === 'survivor') });
     } else {
       sc.bg.innerHTML = sceneArt(scene.bg);
     }
@@ -3652,6 +3654,9 @@ function boot(): void {
     const start = fare ? Math.min(d, goal - 300) : d < best - 5 ? 0 : goal - 1000;
     const name = fare ? 'Drop-off' : d < best - 5 ? 'Your best run' : `${goal / 1000} km`;
     const now = new Date();
+    // The phone keeps the player's own time, but never two in the afternoon under street lamps.
+    const h = now.getHours();
+    if (renderer.nightDrive !== (h < 6 || h >= 19)) now.setHours((h + 12) % 24);
     Object.assign(dash, {
       fuel: null, from: 'Start', to: name, progress: (d - start) / Math.max(1, goal - start), mark: null,
       nextKind: fare ? 'Passenger aboard' : d < best - 5 ? 'Next to beat' : 'Next checkpoint',

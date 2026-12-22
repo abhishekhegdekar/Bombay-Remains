@@ -8,8 +8,8 @@ import { Figure, zombieLook, zombiePose } from './rig';
 /**
  * Dressing on the player's ride that changes during a run: indicators that blink in lane
  * changes, damage that builds up as dents are lost, and the scrap armour plates bolted to
- * Raj's SUV as its armour is upgraded. All of it is a handful of small boxes added to the
- * vehicle's group, shown or hidden, so it costs almost nothing per frame.
+ * Raj's SUV as its armour is upgraded. Each piece is moulded to the ride's own skin and is only
+ * shown or hidden, so it costs almost nothing per frame.
  */
 
 /** Half the body's width at the doors, for the bumper that comes loose. */

@@ -29,6 +29,11 @@ const PHONE_H = 0.199;
  * shadow). Everything is built in the ride's own space round the driver's eye (see cockpitEye), so
  * it leans, pitches and bounces with the body.
  */
+export type ScreenShape = 'wide' | 'square' | 'tall';
+
+/** Which of the three dash layouts suits a screen of this aspect (width over height). */
+export const screenShape = (aspect: number): ScreenShape => (aspect < 0.85 ? 'tall' : aspect < 1.5 ? 'square' : 'wide');
+
 export class Cockpit {
   readonly group = new THREE.Group();
   /** The wheel or handlebars, turned by `update`. */
@@ -49,7 +54,7 @@ export class Cockpit {
   private readonly owned: THREE.BufferGeometry[] = [];
   private steerNow = 0;
 
-  constructor(readonly id: VehicleId, paint: string | undefined, mats: { interior: THREE.Material; paint: THREE.Material; glow?: THREE.Material; person?: THREE.Material }) {
+  constructor(readonly id: VehicleId, paint: string | undefined, mats: { interior: THREE.Material; paint: THREE.Material; glow?: THREE.Material; person?: THREE.Material }, readonly shape: ScreenShape = 'wide') {
     const def = VEHICLES[id];
     const body = paint ?? def.paint ?? '#18181b';
     this.eye = cockpitEye(id);
@@ -235,8 +240,11 @@ export class Cockpit {
     this.dialNeedles(e.x, dy, dz, DIAL_W, DIAL_H, DIAL_TILT);
     // A small brass Ganesha on the dash, as in every Indian car, with a flower beside him.
     this.idol(inside, -0.03, top + 0.004, ws + 0.3, 1);
-    // The phone, within reach of the left hand.
-    this.phone(inside, e.x - 0.372, top + 0.05, near + 0.045, -0.2, 0.5, [e.x - 0.4, top + 0.006, near - 0.09]);
+    // The phone, within reach of the left hand. A tall screen sees little to the sides, so there it
+    // stands on the dash just left of the wheel; on a squarer one it sits clear of the touch buttons.
+    if (this.shape === 'tall') this.phone(inside, e.x - 0.135, top + 0.088, near - 0.03, -0.3, 0.2, [e.x - 0.15, top + 0.01, near - 0.12], 0.86);
+    else if (this.shape === 'square') this.phone(inside, e.x - 0.335, top + 0.088, near + 0.02, -0.24, 0.46, [e.x - 0.36, top + 0.008, near - 0.1]);
+    else this.phone(inside, e.x - 0.372, top + 0.05, near + 0.045, -0.2, 0.5, [e.x - 0.4, top + 0.006, near - 0.09]);
     // The cowl under the windscreen, its wipers at rest.
     inside.rbox(W - 0.08, 0.04, 0.12, 0, top - 0.045, ws - 0.05, '#17191c', 0.015, 1);
     for (const s of [-0.55, 0.12]) {
@@ -410,7 +418,8 @@ export class Cockpit {
     inside.rbox(0.082, 0.034, 0.004, -0.232, top + 0.05, e.z - 0.565, '#1b0f0d', 0.004, 1, -0.1, 0.25);
     for (let i = 0; i < 4; i++) inside.box(0.0085, 0.018, 0.002, -0.262 + i * 0.0185, top + 0.05, e.z - 0.5545 - i * 0.0045, '#ff4a30', -0.1, 0.25);
     inside.rbox(0.045, 0.02, 0.006, -0.24, top + 0.098, e.z - 0.6, '#c8281f', 0.004, 1, 0, 0.25);
-    this.phone(inside, 0.235, top + 0.075, e.z - 0.53, -0.25, -0.38, [0.25, top + 0.012, e.z - 0.62], 0.92);
+    const px = this.shape === 'tall' ? 0.15 : 0.235;
+    this.phone(inside, px, top + 0.075, e.z - 0.53, -0.25, this.shape === 'tall' ? -0.24 : -0.38, [px + 0.015, top + 0.012, e.z - 0.62], 0.92);
     this.idol(inside, 0.1, top + 0.012, e.z - 0.63, 0.9);
     // Windscreen frame, wiper, side poles and the canopy with its lining and fringe.
     const steel = '#3a3c42';

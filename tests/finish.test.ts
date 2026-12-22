@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { captureGlass } from '../src/render3d/cars';
 import { addRoadDirt, addSteelGlint, glintUniforms, GlassMaterial } from '../src/render3d/finish';
-import { playerVehicleGeo, vehicleMeshes } from '../src/render3d/props';
+import { playerVehicleGeo } from '../src/render3d/props';
+import { SceneRide } from '../src/render3d/sceneRide';
 import { captureWheels, WheelRig, wheelTravel } from '../src/render3d/wheels';
 
 const verts = (g: THREE.BufferGeometry | null): number => g?.getAttribute('position').count ?? 0;
@@ -31,14 +32,13 @@ describe('see-through glass and an open cabin', () => {
     for (const id of ['scooter', 'bike']) expect(captureGlass(() => playerVehicleGeo(id)).glass, id).toBeNull();
   });
 
-  it('gives scenes a body mesh and a glass mesh that owns its material', () => {
-    const mat = new THREE.MeshLambertMaterial();
-    const glass = new GlassMaterial();
-    const meshes = vehicleMeshes('rig', undefined, mat, glass);
-    expect(meshes.length).toBe(2);
-    expect(meshes[0]!.material).toBe(mat);
-    expect(meshes[1]!.material).toBe(glass);
-    expect(meshes[1]!.userData.ownsMaterial).toBe(true);
+  it('gives scenes a ride with one glass mesh that owns its material, and wheels', () => {
+    const ride = new SceneRide('rig', undefined, new THREE.MeshLambertMaterial(), { top: '#8090a0', low: '#c0b0a0', ground: '#404040' });
+    const glass = ride.glass;
+    const panes = ride.group.children.filter((o) => (o as THREE.Mesh).material === glass);
+    expect(panes.length).toBe(1);
+    expect(panes[0]!.userData.ownsMaterial).toBe(true);
+    expect(ride.wheels.count).toBeGreaterThanOrEqual(4);
     expect(glass.transparent).toBe(true);
     expect(glass.depthWrite).toBe(false);
   });

@@ -346,7 +346,20 @@ export class GeoBuilder {
       if (this.surface) sf.fill(this.surface);
       g.setAttribute('surf', new THREE.BufferAttribute(sf, 1));
     }
-    this.parts.push(g);
+    // Built with its casters first: keep the two kinds apart here too.
+    const cast = geo.userData.casters as number | undefined;
+    const n = g.getAttribute('position').count;
+    if (cast === undefined || g.index || cast <= 0 || cast >= n) {
+      this.parts.push(g);
+      return;
+    }
+    for (const [from, to, casts] of [[0, cast, true], [cast, n, false]] as const) {
+      const half = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(g.attributes)) half.setAttribute(name, new THREE.BufferAttribute(a.array.slice(from * a.itemSize, to * a.itemSize), a.itemSize, a.normalized));
+      half.userData.casts = casts;
+      this.parts.push(half);
+    }
+    g.dispose();
   }
 
   /** Adds a part whose texture coordinates point at one cell of a texture atlas. */
@@ -371,7 +384,7 @@ export class GeoBuilder {
     let casters = 0;
     if (castersFirst) {
       const [cast, rest]: [THREE.BufferGeometry[], THREE.BufferGeometry[]] = [[], []];
-      for (const p of this.parts) (tooSmallToCast(p) ? rest : cast).push(p);
+      for (const p of this.parts) ((p.userData.casts as boolean | undefined) ?? !tooSmallToCast(p) ? cast : rest).push(p);
       this.parts.splice(0, this.parts.length, ...cast, ...rest);
       for (const p of cast) casters += p.index ? p.index.count : p.getAttribute('position').count;
     }
@@ -391,6 +404,13 @@ function tooSmallToCast(p: THREE.BufferGeometry): boolean {
   const { min, max } = p.boundingBox!;
   const [thin, mid, long] = [max.x - min.x, max.y - min.y, max.z - min.z].sort((a, b) => a - b) as [number, number, number];
   return long < 0.3 || mid < 0.09 || max.y < 0.08 || (thin < 0.09 && long < 2.2);
+}
+
+/** One still mesh of everything in a builder, whose shadow pass skips the small stuff. */
+export function setMesh(b: GeoBuilder, mat: THREE.Material): THREE.Mesh {
+  const m = new THREE.Mesh(b.build(true), mat);
+  castLess(m);
+  return m;
 }
 
 /** Stops a mesh's shadow pass after the parts of its geometry that cast one (GeoBuilder.build). */

@@ -197,11 +197,27 @@ export function watchCabin(b: GeoBuilder, glow: GeoBuilder, x: number, z: number
   // A plastic chair outside.
   const cx = x + 1.2;
   const cz = z + faceZ * 0.9;
-  b.box(0.45, 0.05, 0.45, cx, 0.45, cz, '#e8e6e0');
-  b.box(0.45, 0.45, 0.05, cx, 0.7, cz - faceZ * 0.22, '#e8e6e0');
-  for (const sx of [-0.2, 0.2]) for (const sz of [-0.2, 0.2]) b.box(0.04, 0.45, 0.04, cx + sx, 0.22, cz + sz, '#d8d6cf');
+  plasticChair(b, cx, cz, faceZ > 0 ? 0 : Math.PI, '#e8e6e0');
   // A switch board and the bulb's wire on the wall.
   b.box(0.2, 0.3, 0.03, x + 0.7, 1.4, fz, '#e8e6e0');
+}
+
+/** The moulded plastic chair found everywhere: splayed legs, arms, a slatted back. Faces +z at ry 0. */
+export function plasticChair(b: GeoBuilder, x: number, z: number, ry: number, colour: string): void {
+  const c = Math.cos(ry);
+  const s = Math.sin(ry);
+  const at = (u: number, y: number, v: number): [number, number, number] => [x + u * c + v * s, y, z - u * s + v * c];
+  const was = b.surface;
+  b.surface = Surf.None;
+  const seat = at(0, 0.43, 0.01);
+  b.rbox(0.46, 0.05, 0.45, ...seat, colour, 0.02, 1, 0, ry, 0);
+  for (const u of [-1, 1]) {
+    b.tube([at(u * 0.25, 0, 0.25), at(u * 0.22, 0.43, 0.2), at(u * 0.25, 0.64, 0.16), at(u * 0.25, 0.66, -0.16)], 0.022, colour, 0, 5);
+    b.tube([at(u * 0.24, 0, -0.27), at(u * 0.2, 0.43, -0.2), at(u * 0.21, 0.88, -0.29)], 0.022, colour, 0, 5);
+  }
+  for (const u of [-0.1, 0, 0.1]) b.tube([at(u, 0.44, -0.2), at(u, 0.86, -0.285)], 0.026, colour, 0, 5);
+  b.tube([at(-0.21, 0.87, -0.285), at(0, 0.91, -0.3), at(0.21, 0.87, -0.285)], 0.03, colour, 0, 5);
+  b.surface = was;
 }
 
 /** The society notice board on its posts, papers pinned to it. */

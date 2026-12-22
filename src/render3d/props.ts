@@ -7,7 +7,7 @@ import { Surf } from './surfaces';
 import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { boxTruck, cityBus } from './heavy';
 import { commuterBody, scooterBody, sportsBody } from './bikes';
-import { captureGlass, carShape, carSkin, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, type CarStyle } from './cars';
+import { carShape, carSkin, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, type CarStyle } from './cars';
 import { bodySurface, cabinSurface, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { CrowdBuilder, CrowdMode } from './crowd';
@@ -307,7 +307,10 @@ function steamVent(b: GeoBuilder, variant: number): void {
 export function deliveryTruck(b: GeoBuilder, variant: number): void {
   const box = ['#f4f2ee', '#d9d4c8', '#c9d6df'][variant]!;
   const cab = ['#2b4a8a', '#c8281f', '#3a3a3e'][variant]!;
+  const was = b.surface;
+  b.surface = Surf.None;
   boxTruck(b, box, cab);
+  b.surface = was;
 }
 
 /** Someone standing in the road: half of them looking at a phone, the rest looking about. */
@@ -507,6 +510,8 @@ export function armyTruck(b: GeoBuilder, x: number, z: number, len: number, seed
  * board above, roof rack, bumpers, lamps, and proper wheels in arches.
  */
 export function stBus(b: GeoBuilder, x: number, z: number, len: number, seed: number): void {
+  const was = b.surface;
+  b.surface = Surf.None;
   const red = seed % 2 ? '#b8322a' : '#c23a2c';
   const cream = '#ece0c0';
   const hw = 1.25;
@@ -557,6 +562,7 @@ export function stBus(b: GeoBuilder, x: number, z: number, len: number, seed: nu
   for (const wz of axles) {
     for (const s of [-1, 1]) richWheel(b, x + s * (hw - 0.2), rW, wz, rW, 0.32, { side: s as 1 | -1, fixed: true, spokes: 0, rim: '#c9ccd0', lite: true });
   }
+  b.surface = was;
 }
 
 /** A red jerrycan: the fuel pickup in Story Mode. */
@@ -924,23 +930,6 @@ function rigArmour(b: GeoBuilder, body: string): void {
 /** The colour a ride is painted, or its stock colour. */
 const paintOr = (paint: string | undefined, stock: string): string => paint ?? stock;
 
-/**
- * A player ride as meshes: the body in `mat`, and its windows split out in `glass` (see-through,
- * with the cabin and passengers' seats behind them) when the ride has proper glass.
- */
-export function vehicleMeshes(id: string, paint: string | undefined, mat: THREE.Material, glass: THREE.Material): THREE.Mesh[] {
-  const cap = captureGlass(() => playerVehicleGeo(id, paint));
-  const out = [new THREE.Mesh(cap.result, mat)];
-  if (cap.glass) {
-    const pane = new THREE.Mesh(cap.glass, glass);
-    pane.renderOrder = 3;
-    // Scenes free the glass with the set (each scene makes its own, lit for its time of day).
-    pane.userData.ownsMaterial = true;
-    out.push(pane);
-  }
-  return out;
-}
-
 export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeometry {
   const b = new GeoBuilder();
   switch (id) {
@@ -1123,7 +1112,7 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
     g.rbox(0.46, 0.26, 0.86, 0, 0.82, 0.3, '#6a6e66', 0.1, 2);
   }
   GeoBuilder.thin = 0;
-  const geo = g.build();
+  const geo = g.build(!capture);
   if (!capture) twoWheelCache.set(key, geo);
   return geo;
 }

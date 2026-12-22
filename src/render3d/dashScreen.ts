@@ -363,6 +363,11 @@ export class DashScreen {
       g.addColorStop(1, this.sky.low);
       c.fillStyle = g;
       c.fillRect(0, 0, w, h);
+      if (night) {
+        // A mirror at night is mostly dark, with only the haze low down.
+        c.fillStyle = 'rgba(6,9,18,0.72)';
+        c.fillRect(0, 0, w, h);
+      }
       const mid = h * 0.52;
       c.fillStyle = night ? '#141a26' : '#6f7a5e';
       c.fillRect(0, mid, w, h);

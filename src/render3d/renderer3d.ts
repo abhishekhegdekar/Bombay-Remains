@@ -52,7 +52,7 @@ import { buildShowroom, paintShowroomArt, TABLE_H, TANVI_AT } from './showroom';
 import { FloorMirror } from './floorMirror';
 import type { SetPiece } from '../data/beats';
 import { ChaseCam, lowViewFog, viewAheadFor, seatKind, type DriveView } from './views';
-import { Cockpit } from './cockpit';
+import { Cockpit, screenShape } from './cockpit';
 import { NO_INFO, type DashInfo } from './dashScreen';
 import { SkyDome, skyFor } from './atmosphere';
 import { cloudShade, setClouds } from './air';
@@ -725,6 +725,11 @@ export class Renderer3D implements GameRenderer {
     this.garageSpin = by * 8;
   }
 
+  /** True when the road being driven is a night one. */
+  get nightDrive(): boolean {
+    return !!this.map.light.night;
+  }
+
   /** The shared WebGL renderer, for other views such as the on-foot sections. */
   get webgl(): THREE.WebGLRenderer {
     return this.gl;
@@ -915,8 +920,7 @@ export class Renderer3D implements GameRenderer {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) mesh.geometry.dispose();
     });
-    this.cockpit?.dispose();
-    this.cockpit = null;
+    this.dropCockpit();
     this.outsideHidden = false;
     this.auto = this.buildVehicle(id, paint);
     this.scene.add(this.auto);
@@ -2035,12 +2039,12 @@ export class Renderer3D implements GameRenderer {
       const eye = a.localToWorld(this.eyeTmp.copy(this.cockpit.eye));
       // Look down the road a little below the horizon, where the potholes are, along most of the
       // nose's turn; take only a little of its pitch and roll (a head steadies itself).
-      this.fwdTmp.set(0, portrait ? -0.05 : -0.1, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y * 0.7 - roadCurve() * 9);
+      this.fwdTmp.set(0, portrait ? -0.12 : -0.1, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y * 0.7 - roadCurve() * 9);
       this.fwdTmp.y -= a.rotation.x * 0.35;
       c.position.copy(eye);
       c.lookAt(eye.x + this.fwdTmp.x, eye.y + this.fwdTmp.y, eye.z + this.fwdTmp.z);
       c.rotateZ(a.rotation.z * 0.3);
-      c.fov = (portrait ? 68 : 60) + this.speedFx * 6;
+      c.fov = (portrait ? 80 : 60) + this.speedFx * 6;
       near = 0.05;
     } else {
       const height = this.vehicleId === 'rig' ? 2.1 : ['scooter', 'bike', 'sportsbike'].includes(this.vehicleId) ? 1.5 : 1.7;
@@ -2072,13 +2076,21 @@ export class Renderer3D implements GameRenderer {
     void cam;
   }
 
+  private dropCockpit(): void {
+    this.cockpit?.dispose();
+    this.cockpit = null;
+  }
+
   /**
    * Shows the cockpit (dashboard, wheel, bonnet) and hides the ride's outside, which keeps casting
    * its shadow from the shadow-only layer; or puts the outside back.
    */
   private syncCockpit(on: boolean, steer: number, dt: number): void {
+    // Turning a phone or resizing the window can change which dash layout fits.
+    const shape = screenShape(this.camera.aspect);
+    if (on && this.cockpit && this.cockpit.shape !== shape) this.dropCockpit();
     if (on && !this.cockpit) {
-      this.cockpit = new Cockpit(this.vehicleId, this.vehiclePaint, { interior: this.cockpitMat, paint: this.paintMat, glow: this.glowMat, person: this.propMat });
+      this.cockpit = new Cockpit(this.vehicleId, this.vehiclePaint, { interior: this.cockpitMat, paint: this.paintMat, glow: this.glowMat, person: this.propMat }, shape);
       this.auto.add(this.cockpit.group);
       this.warmNext = true;
     }

@@ -25,13 +25,13 @@ interface ZombieSlot {
   turn: number;
 }
 import { CAMP_BACK_TENT_Y, CAMP_FIRES, ZOMBIES, type FootLevel, type FootWorld, type LootKind } from '../systems/foot';
-import { GeoBuilder } from './geo';
+import { GeoBuilder, setMesh } from './geo';
 import { dispenserIsland, forecourtDetail } from './forecourt';
 import { flames } from './outbreak';
 import { HaloLayer } from './atmosphere';
 import { addGrime } from './grime';
 import { followShadow, seeStandIns } from './shadows';
-import { leafy } from './society';
+import { leafy, plasticChair } from './society';
 import { addSurfaces, Surf } from './surfaces';
 import { dressWeapons, weaponModel } from './weapons';
 import { armyTruck, campTent, car, playerVehicleGeo, stBus, twoWheeler, type TentStyle } from './props';
@@ -707,13 +707,13 @@ export class Foot3D {
     this.level?.geometry.dispose();
     this.glow?.geometry.dispose();
     if (!this.level) {
-      this.level = new THREE.Mesh(b.build(), this.levelMat);
+      this.level = setMesh(b, this.levelMat);
       this.level.receiveShadow = true;
       this.level.castShadow = true;
       this.glow = new THREE.Mesh(g.build(), this.glowMat);
       this.scene.add(this.level, this.glow);
     } else {
-      this.level.geometry = b.build();
+      this.level.geometry = b.build(true);
       this.glow!.geometry = g.build();
     }
     if (this.people) {
@@ -1366,7 +1366,7 @@ export class Foot3D {
     flames(g, messX, 0.15, -(by - 3.2), 0.55);
     b.cylinder(0.9, 2.2, messX - 3.6, 1.1, -(by - 2.6), '#2c5a8a', 12);
     // Plastic chairs and a table set out by the mess.
-    for (let i = 0; i < 4; i++) b.box(0.42, 0.45, 0.42, messX + 2.2 + (i % 2) * 0.7, 0.23, -(by - 3.6 - Math.floor(i / 2) * 0.8), i % 2 ? '#d8d4ca' : '#e05a2a');
+    for (let i = 0; i < 4; i++) plasticChair(b, messX + 2.2 + (i % 2) * 0.7, -(by - 3.6 - Math.floor(i / 2) * 0.8), i < 2 ? 0.2 : Math.PI, i % 2 ? '#d8d4ca' : '#c8552e');
     // Medical tent (its cross is on the tent): stretchers laid out beside it.
     const medX = 6;
     for (let i = 0; i < 3; i++) b.box(0.7, 0.4, 1.9, medX + 3.2, 0.2, -(by - 1 - i * 1.0) + 0.5, '#8a8f96');
