@@ -34,7 +34,12 @@ void main() {
   vec2 c = gl_PointCoord - 0.5;
   float d = dot(c, c) * 4.0;
   if (d > 1.0) discard;
-  float a = vAlpha * (1.0 - d * d);
+  #ifdef SOFT
+    // Smoke: thins out all the way from its middle, so overlapping puffs never show a rim.
+    float a = vAlpha * pow(1.0 - d, 1.7);
+  #else
+    float a = vAlpha * (1.0 - d * d);
+  #endif
   gl_FragColor = vec4(vTint, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -52,7 +57,8 @@ export class ParticleCloud {
   private readonly mat: THREE.ShaderMaterial;
   private readonly c = new THREE.Color();
 
-  constructor(readonly count: number) {
+  /** `soft` particles fade from the middle out (smoke seen close to); the others are small discs (dust, sparks). */
+  constructor(readonly count: number, soft = false) {
     this.pos = new Float32Array(count * 3);
     this.tint = new Float32Array(count * 3);
     this.size = new Float32Array(count);
@@ -66,6 +72,7 @@ export class ParticleCloud {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
+      defines: soft ? { SOFT: '' } : {},
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 400 }, brB: bendUniform }]),
       transparent: true,
       depthWrite: false,

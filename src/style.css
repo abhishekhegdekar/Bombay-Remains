@@ -949,7 +949,23 @@ span.pad { border-radius: 999px; background: rgba(111, 195, 255, 0.14); border-c
 .cp-from { margin: 10px 14px 0; font-size: 11px; font-weight: 700; color: #ffb0a4; letter-spacing: 0.04em; }
 .cp-text { margin: 6px 14px 10px; font-size: 14.5px; line-height: 1.42; color: #fff3f0; }
 .cp-ok { margin: 0; padding: 10px; text-align: center; font-weight: 800; color: #ffd4cc; border-top: 1px solid rgba(255, 90, 70, 0.25); }
-@media (max-width: 640px) { .cine-phone { left: 0; right: 0; margin-inline: auto; top: 42%; } }
+/* The caption keeps clear of it: beside the phone on a wide screen, above it on a tall one. */
+.cine.has-phone .cine-caption { left: 4vw; transform: none; width: min(560px, calc(100% - min(300px, 78vw) - 14vw)); }
+@media (orientation: portrait) {
+  .cine-phone { left: 0; right: 0; margin-inline: auto; top: 66%; }
+  .cine.has-phone .cine-caption { left: 50%; transform: translateX(-50%); width: min(calc(100% - 32px), 560px); bottom: auto; top: calc(11% + 18px); }
+}
+/* A phone on its side: a smaller handset, clear of the Skip button. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .cine-phone { width: min(248px, 40vw); top: calc(50% + 22px); padding: 7px 7px 9px; border-radius: 22px; right: max(3vw, env(safe-area-inset-right, 0px) + 12px); }
+  .cp-bar { padding: 1px 10px 5px; font-size: 11px; }
+  .cp-alert { border-radius: 15px; }
+  .cp-head { padding: 8px 11px; font-size: 12.5px; }
+  .cp-from { margin: 7px 11px 0; font-size: 10px; }
+  .cp-text { margin: 4px 11px 7px; font-size: 12.5px; line-height: 1.36; }
+  .cp-ok { padding: 6px; font-size: 13px; }
+  .cine.has-phone .cine-caption { width: calc(100% - min(248px, 40vw) - 10vw); }
+}
 @media (prefers-reduced-motion: reduce) { .cine-phone, .cine-phone.is-buzz, .cp-head { animation: none; } }
 
 /* Title cards in cut scenes (End of Part 1): big, spaced, in the middle of the screen. */

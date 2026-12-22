@@ -336,7 +336,7 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     }
     add(b);
     add(glow, true);
-    lamp('#e8f0ff', 90, 30, X, 5, -18);
+    lamp('#dceee2', 26, 26, X + 2.4, 3.7, -21);
   }
 
   // 4. The railway platform: a long canopy, a stopped local train, signboards.
@@ -482,6 +482,22 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
           const fx = BX + ca * (BR + 36);
           const fz = BZ + sa * (BR + 36);
           b.box(seg * 5.6, h, 14, fx, h / 2, fz, ['#8e8676', '#857c6c', '#8a7e72', '#828274'][i % 4]!, 0, -a + Math.PI / 2, 0);
+          // Balconies wrapped round the corners, dark glass between them, a stair tower up the middle,
+          // and the roof as it is seen from the hill: tarred, with its parapet, tanks and a hut.
+          const turned = -a + Math.PI / 2;
+          const w5 = seg * 5.6;
+          const put = (w: number, y0: number, hh: number, d: number, along: number, out: number, col: string): void =>
+            b.box(w, hh, d, fx - ca * out - sa * along, y0, fz - sa * out + ca * along, col, 0, turned, 0);
+          for (let f = 0; f < h / 3.2 - 0.4; f++) {
+            put(w5 + 0.7, f * 3.2 + 2.95, 0.5, 14.7, 0, 0, i % 4 ? '#a39a86' : '#97a097');
+            put(w5 + 0.12, f * 3.2 + 1.7, 1.5, 14.12, 0, 0, '#1a2029');
+          }
+          put(2.4, h / 2 + 1.2, h + 2.4, 1.2, 0, 7.2, '#a89f8a');
+          put(w5 + 0.5, h + 0.1, 0.3, 14.5, 0, 0, '#3a3b40');
+          for (const o of [-7, 7]) put(w5 + 0.6, h + 0.5, 0.9, 0.3, 0, o, '#8a8272');
+          for (const o of [-1, 1]) put(0.3, h + 0.5, 0.9, 14.3, (o * w5) / 2, 0, '#8a8272');
+          put(3, h + 1.5, 2.6, 3.4, w5 * 0.2, -3, '#7a7466');
+          b.cylinder(1.1, 1.8, fx - ca * 2 + sa * w5 * 0.22, h + 1.2, fz - sa * 2 - ca * w5 * 0.22, '#15161a', 10);
           for (let f = 1; f < h / 3.2; f++) if (rng.chance(0.6)) g.box(seg * 4.4, 0.9, 0.1, fx - ca * 7.1, f * 3.2, fz - sa * 7.1, rng.chance(0.6) ? '#ffd08a' : '#ffe8c0', 0, -a + Math.PI / 2, 0);
         }
       }
