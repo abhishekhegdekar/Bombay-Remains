@@ -78,11 +78,6 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
       b.sway = 0;
       x += step;
     }
-    // A dark wet seep running down the face.
-    if (rng.chance(0.35)) {
-      b.surface = Surf.Rock;
-      b.box(0.06, y * 0.8, rng.range(0.3, 0.7), side * (x0 - 0.03), y * 0.45, cz + rng.range(-seg / 3, seg / 3), '#5a4a46');
-    }
     // Boulders fallen to the foot.
     if (rng.chance(0.45)) {
       b.surface = Surf.Rock;

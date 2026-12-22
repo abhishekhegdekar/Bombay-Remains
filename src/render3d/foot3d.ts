@@ -1355,6 +1355,7 @@ export class Foot3D {
     this.butterflies = new Butterflies();
     this.butterflies.scatter(flowers);
     this.butterflies.setCount(Math.min(BUTTERFLIES, flowers.length));
+    this.butterflies.size = 0.5;
     this.scene.add(this.butterflies.mesh);
   }
 

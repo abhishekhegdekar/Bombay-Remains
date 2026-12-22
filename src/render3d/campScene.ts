@@ -63,7 +63,7 @@ interface Person {
 }
 
 /** A chain-link panel: real holes, so the camp shows through it. */
-function chainLink(w: number, h: number): THREE.Mesh | null {
+export function chainLink(w: number, h: number): THREE.Mesh | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = c.height = 64;

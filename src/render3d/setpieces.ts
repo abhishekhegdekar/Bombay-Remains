@@ -3,6 +3,7 @@ import { flames as flamesAt } from './outbreak';
 import type { SetPiece } from '../data/beats';
 import { GeoBuilder } from './geo';
 import { boatGeometry } from './boats';
+import { hillTemple } from './temple';
 import { Rng } from '../core/rng';
 import { Figure, LOOKS, SURVIVOR_LOOKS } from './rig';
 
@@ -165,21 +166,12 @@ export class SetPieces {
       }
       case 'temple': {
         const b = new GeoBuilder();
-        b.box(4, 0.6, 4, 0, 0.3, 0, '#c9c1ad');
-        b.box(3, 2.4, 3, 0, 1.8, 0, '#e8d8b8');
-        b.cylinder(1.9, 3.2, 0, 4.6, 0, '#e07a2a', 8, 0.3);
-        b.box(0.1, 0.9, 0.5, 0, 6.6, 0, '#c8281f');
-        b.box(0.9, 1.6, 0.06, -1.52, 1.4, 0, '#3a2418', 0, Math.PI / 2, 0);
-        // Bell on a frame by the road.
-        b.box(0.1, 2.2, 0.1, -2.4, 1.1, -1, '#5a3f2a');
-        b.box(0.1, 2.2, 0.1, -2.4, 1.1, 1, '#5a3f2a');
-        b.box(0.1, 0.1, 2.2, -2.4, 2.2, 0, '#5a3f2a');
-        b.cylinder(0.25, 0.4, -2.4, 1.85, 0, '#c9a040', 8, 0.1);
-        mesh(b);
+        // Its door and steps face the road.
         const lb = new GeoBuilder();
-        lb.blob(0.12, -1.56, 1.0, 0.5, '#ffd25a', 1.4);
+        hillTemple(b, lb, 0, 0, -Math.PI / 2, 1.05);
+        mesh(b);
         mesh(lb, true);
-        light('#ffd25a', 10, 10, -2, 1.5, 0.5);
+        light('#ffd25a', 10, 10, -3.2, 1.9, 0);
         g.position.set(half + 5.5, 0, -(cam + 55));
         break;
       }
