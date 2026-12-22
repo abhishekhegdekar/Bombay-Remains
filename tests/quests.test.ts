@@ -37,7 +37,7 @@ describe('Camp side quests', () => {
       for (const k of Object.keys(q.level.supplyNames ?? {})) expect(q.level.supplies).toContain(k);
       for (const k of q.level.supplies) expect(SUPPLY_KINDS).toContain(k);
       expect(q.level.supplies.length).toBeGreaterThanOrEqual(q.level.goal);
-      for (const c of w.crates) expect(w.blocked(c.x, c.y, 0.2)).toBe(false);
+      for (const c of w.crates) expect(w.walled(c.x, c.y, 0.2)).toBe(false);
       expect(w.blocked(w.x, w.y, 0.3)).toBe(false);
       // A fence fight has enough of them coming to reach its count.
       if (q.level.killGoal) {

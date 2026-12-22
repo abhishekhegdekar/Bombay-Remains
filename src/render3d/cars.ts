@@ -64,7 +64,7 @@ export interface Profile {
   bevel: number;
 }
 
-const PROFILES: Record<CarStyle, Profile> = {
+export const PROFILES: Record<CarStyle, Profile> = {
   // 1960s Mumbai taxi: tall rounded cabin, short bonnet and boot, narrow body.
   classic: { base: 0.34, belt: 0.92, roof: 1.5, hood: 0.27, boot: 0.22, rakeF: 0.42, rakeR: 0.38, width: 1.62, wheelR: 0.31, bevel: 0.12 },
   sedan: { base: 0.3, belt: 0.86, roof: 1.38, hood: 0.3, boot: 0.22, rakeF: 0.62, rakeR: 0.48, width: 1.76, wheelR: 0.32, bevel: 0.1 },

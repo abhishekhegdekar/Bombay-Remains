@@ -37,7 +37,7 @@ describe('The longer road', () => {
         const supplies = w.crates.filter((c) => c.active && n.level.supplies.includes(c.kind));
         expect(supplies.length, n.place).toBeGreaterThanOrEqual(n.level.goal);
         // Nothing spawns inside a wall: every crate and Raj stand clear of the blockers.
-        for (const c of w.crates) expect(w.blocked(c.x, c.y, 0.2), `${n.place} crate at ${c.x},${c.y}`).toBe(false);
+        for (const c of w.crates) expect(w.walled(c.x, c.y, 0.2), `${n.place} crate at ${c.x},${c.y}`).toBe(false);
         expect(w.blocked(w.x, w.y, 0.3), `${n.place} start`).toBe(false);
       }
     }

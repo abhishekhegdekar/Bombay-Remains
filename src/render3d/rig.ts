@@ -13,6 +13,7 @@ import { SKIN_COLS } from './skinData';
 import { SOFT_CLOSE_LIGHT } from './finish';
 import { frameOf } from './driverArms';
 import { placeHand, type HandPlace } from './limbs';
+import { driverSeat, passengerSeat, sitting, takeSeat, type SeatPose } from './seating';
 import { handsFor, PLAIN_TRUNK, type Hands, type Stance, type Trunk } from './stances';
 
 /**
@@ -2313,42 +2314,25 @@ export const LOOKS = {
 export type SurvivorLook = 'rider' | 'auntie' | 'student' | 'guard';
 export const SURVIVOR_LOOKS: SurvivorLook[] = ['rider', 'auntie', 'student', 'guard'];
 
-/**
- * A seated passenger seen through the SUV windows: head and shoulders, built in vehicle space.
- * `wave` raises the near arm (the caller rotates the returned arm group).
- */
-export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Group; arm: THREE.Group; head: THREE.Group; fig: Figure } {
-  // A full (skinned) figure, so the trouser leg bends at the knee and the thigh lies on the seat
-  // instead of sticking out straight through the dashboard. Bags would poke through the seat back.
-  const f = new Figure(
-    { ...look, rightArm: true, extras: [...(look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch'), 'seated'] },
-    mat,
-  );
-  f.legL.rotation.x = -1.45;
-  f.legR.rotation.x = -1.45;
-  f.shinL.rotation.x = 1.4;
-  f.shinR.rotation.x = 1.4;
-  f.legL.rotation.z = 0.05;
-  f.legR.rotation.z = -0.05;
-  f.foreL.rotation.x = -0.7;
-  f.foreR.rotation.x = -0.7;
-  f.armL.rotation.x = -0.35;
-  f.armR.rotation.x = -0.35;
-  // Sit: drop the hips to the seat.
-  f.root.position.y = -0.4 * (look.height ?? 1);
-  const root = new THREE.Group();
-  root.add(f.root);
-  return { root, arm: f.armR, head: f.head, fig: f };
+/** Raj's SUV, as cars.ts builds it. */
+const SUV = 4.6;
+
+/** Someone settled in a seat of the SUV, baked where they sit into one mesh. They sit under the roof, so they cast no shadow. */
+function inSeat(look: Look, mat: THREE.Material, p: SeatPose, turn: number): THREE.Group {
+  // A full body, so the thigh lies on the seat and the knee bends over its edge. Bags would poke through the seat back.
+  const f = new Figure({ ...look, rightArm: true, fist: undefined, extras: [...(look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch'), 'seated'] }, mat);
+  const [thumb, index, rest] = p.lap ? [0.25, 0.3, 0.35] as const : [0.7, 0.92, 0.95] as const;
+  f.setFingers('L', thumb, index, rest);
+  f.setFingers('R', thumb, index, rest);
+  takeSeat(f, p);
+  sitting(f, p, 0, turn);
+  const b = new GeoBuilder();
+  bakeFigure(f, b, 0, 0, 0);
+  return still(b, mat);
 }
 
-/** Seats the family (and up to 3 survivors, hidden at first) in the SUV, which faces -z. */
-/**
- * Merges everything under `obj` into one mesh (one draw call), in `obj`'s own space. For people
- * who never move a limb, like passengers. They sit under the roof, so they cast no shadow.
- */
-function bakeSeated(s: ReturnType<typeof seatedFigure>, mat: THREE.Material): THREE.Group {
-  const b = new GeoBuilder();
-  bakeFigure(s.fig, b, 0, 0, 0);
+/** One mesh of everything in the builder (one draw call), in a group of its own. */
+function still(b: GeoBuilder, mat: THREE.Material): THREE.Group {
   const out = new THREE.Group();
   const mesh = new THREE.Mesh(b.build(), mat);
   mesh.castShadow = false;
@@ -2371,54 +2355,71 @@ function posedGeometry(m: THREE.SkinnedMesh): THREE.BufferGeometry {
   return flat;
 }
 
-function bakeStill(obj: THREE.Object3D, mat: THREE.Material): THREE.Group {
-  const holder = new THREE.Group();
-  holder.add(obj);
-  holder.updateMatrixWorld(true);
-  const b = new GeoBuilder();
-  obj.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (m.isMesh && m.visible) b.addBuilt((m as THREE.SkinnedMesh).isSkinnedMesh ? posedGeometry(m as THREE.SkinnedMesh) : m.geometry, m.matrixWorld);
-  });
-  obj.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) m.geometry.dispose();
-  });
-  const out = new THREE.Group();
-  const mesh = new THREE.Mesh(b.build(), mat);
-  mesh.castShadow = false;
-  out.add(mesh);
-  return out;
-}
-
-export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[]; all: THREE.Group[] } {
-  // Each passenger is baked into a single mesh: six people and a dog cost seven draw calls, not ninety.
-  const seat = (raw: THREE.Group | ReturnType<typeof seatedFigure>, x: number, y: number, z: number): THREE.Group => {
-    const root = 'fig' in raw ? bakeSeated(raw, mat) : bakeStill(raw, mat);
-    root.position.set(x, y, z);
-    root.rotation.y = Math.PI;
-    g.add(root);
-    return root;
-  };
-  // Right-hand drive: Raj on the right.
-  const raj = seat(seatedFigure(LOOKS.raj, mat), 0.42, 0.31, -0.25);
-  const tanvi = seat(seatedFigure(LOOKS.tanvi, mat), -0.42, 0.33, -0.25);
-  const lara = seat(seatedFigure(LOOKS.lara, mat), 0.42, 0.5, 0.8);
-  const survivors = [
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[0]!], mat), -0.42, 0.31, 0.8),
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[1]!], mat), -0.36, 0.34, 1.65),
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[3]!], mat), 0.36, 0.31, 1.65),
-  ];
-  for (const s of survivors) s.visible = false;
-  // Sheru between the back seats, head up at the window.
-  const dog = new THREE.Group();
+/** Sheru up on the bench between the back seats, sitting, nose to the road. */
+function dogInSeat(mat: THREE.Material, y: number, z: number): THREE.Group {
   const sheru = new Dog(mat, undefined, false);
   sheru.pose(0, 0, 0, 0, 0, 1);
-  sheru.root.scale.setScalar(0.9);
-  sheru.root.rotation.y = Math.PI / 2;
-  dog.add(sheru.root);
-  const sheruSeat = seat(dog, 0.02, 0.42, 0.85);
-  return { tanvi, survivors, all: [raj, tanvi, lara, sheruSeat, ...survivors] };
+  sheru.root.scale.setScalar(0.85);
+  sheru.root.rotation.y = Math.PI;
+  sheru.root.position.set(0, y, z);
+  sheru.root.updateMatrixWorld(true);
+  const b = new GeoBuilder();
+  sheru.root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.visible) return;
+    if ((m as THREE.SkinnedMesh).isSkinnedMesh) b.addBuilt(posedGeometry(m as THREE.SkinnedMesh), m.matrixWorld);
+    else {
+      b.addBuilt(m.geometry, m.matrixWorld);
+      m.geometry.dispose();
+    }
+  });
+  return still(b, mat);
+}
+
+/** What the family took with them, stacked behind the back seats: rucksacks, bedding, water, a carton, a tin trunk. */
+function luggage(b: GeoBuilder, y: number, z: number): void {
+  b.rbox(0.62, 0.26, 0.4, -0.34, y + 0.13, z, '#3d5566', 0.02, 2);
+  for (const e of [-1, 1]) b.box(0.03, 0.27, 0.41, -0.34 + e * 0.2, y + 0.131, z, '#8d9096');
+  b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.6, 14).rotateZ(Math.PI / 2), '#8a3f3a', -0.34, y + 0.38, z);
+  for (const e of [-1, 1]) b.add(new THREE.CylinderGeometry(0.124, 0.124, 0.03, 14).rotateZ(Math.PI / 2), '#d8c9a4', -0.34 + e * 0.18, y + 0.38, z);
+  b.rbox(0.38, 0.32, 0.36, 0.2, y + 0.16, z, '#a57f52', 0.012, 1);
+  b.box(0.06, 0.322, 0.362, 0.2, y + 0.161, z, '#c9ab7c');
+  // A rucksack leaning on the carton, and two water cans.
+  b.rbox(0.32, 0.36, 0.22, 0.2, y + 0.49, z + 0.02, '#5b6b3a', 0.08, 2, 0.12);
+  b.rbox(0.24, 0.16, 0.08, 0.2, y + 0.42, z + 0.15, '#4c5a30', 0.03, 1, 0.12);
+  for (const e of [0, 1]) {
+    b.rbox(0.17, 0.3, 0.2, 0.52, y + 0.15, z - 0.12 + e * 0.23, '#8fb3c4', 0.04, 2);
+    b.cylinder(0.03, 0.04, 0.52, y + 0.32, z - 0.12 + e * 0.23, '#2f5f8a', 8);
+  }
+}
+
+/**
+ * Seats the family (and up to 3 survivors, hidden at first) in the SUV, which faces -z: Raj at the
+ * wheel on the right, Tanvi beside him, Lara behind with Sheru, and their things in the back. Each is
+ * one mesh: six people and a dog cost seven draw calls, not ninety. `load` shows while the back is free.
+ */
+export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[]; all: THREE.Group[]; load: THREE.Group } {
+  const add = (o: THREE.Group): THREE.Group => {
+    g.add(o);
+    return o;
+  };
+  const wheel = driverSeat('suv', SUV);
+  const beside = (row: 0 | 1 | 2, x: number, look: Look, turn: number): THREE.Group => add(inSeat(look, mat, passengerSeat('suv', SUV, row, x, look.height ?? 1), turn));
+  const raj = add(inSeat(LOOKS.raj, mat, wheel, 0));
+  const tanvi = beside(0, -wheel.x, LOOKS.tanvi, -0.12);
+  const lara = beside(1, 0.5, LOOKS.lara, -0.45);
+  const survivors = [
+    beside(1, -0.5, LOOKS[SURVIVOR_LOOKS[0]!], 0.35),
+    beside(2, -0.38, LOOKS[SURVIVOR_LOOKS[1]!], 0.2),
+    beside(2, 0.38, LOOKS[SURVIVOR_LOOKS[3]!], -0.2),
+  ];
+  for (const s of survivors) s.visible = false;
+  const bench = passengerSeat('suv', SUV, 1, 0);
+  const things = new GeoBuilder();
+  luggage(things, bench.hipY - 0.085, passengerSeat('suv', SUV, 2, 0).hipZ - 0.1);
+  const load = add(still(things, mat));
+  const sheru = add(dogInSeat(mat, bench.hipY - 0.085, bench.hipZ - 0.02));
+  return { tanvi, survivors, all: [raj, tanvi, lara, sheru, ...survivors], load };
 }
 
 export type ZombieKind = 'walker' | 'runner' | 'brute' | 'crawler';
@@ -2432,6 +2433,10 @@ function grimy(hex: string): string {
   const c = new THREE.Color(hex);
   c.lerp(new THREE.Color('#4a4434'), 0.38);
   c.multiplyScalar(0.86);
+  // White does not stay white: past a mid grey the dirt takes most of what is left, so a shirt in
+  // the headlamps is a filthy shirt and not a white patch.
+  const lum = c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
+  if (lum > 0.24) c.multiplyScalar((0.24 + (lum - 0.24) * 0.35) / lum).lerp(new THREE.Color('#6b5c44'), 0.18);
   return `#${c.getHexString()}`;
 }
 /** Who they were: office worker, sari, vest, delivery rider, nurse, school kid, police, builder. */

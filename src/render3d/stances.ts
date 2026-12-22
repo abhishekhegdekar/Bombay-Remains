@@ -76,3 +76,17 @@ export const POINT: HandPlace = { at: V(0.29, 0.44, 0.55), fingers: V(0.12, 0.06
 export const guardHand = (s: number): HandPlace => ({ at: V(s * 0.17, 0.36, 0.33), fingers: V(-s * 0.12, 1, 0.2), palm: V(-s * 0.15, -0.15, 1), pole: V(s * 0.8, -1, 0) });
 /** Waving, `swing` -1..1. */
 export const waveHand = (swing: number): HandPlace => ({ at: V(0.36 + swing * 0.07, 0.72, 0.16), fingers: V(swing * 0.4, 1, 0.1), palm: V(-0.1, -0.05, 1), pole: V(0.7, -1, -0.1) });
+
+/** Both hands out in a shove, palms first. */
+export const shoveHand = (s: number): HandPlace => ({ at: V(s * 0.14, 0.35, 0.5), fingers: V(-s * 0.1, 1, 0.35), palm: V(0, -0.2, 1), pole: V(s * 0.9, -0.8, 0) });
+/** An arm held out low across whoever is behind, the palm turned back to them. */
+export const shieldHand = (s: number): HandPlace => ({ at: V(s * 0.46, 0.08, 0.2), fingers: V(s * 1, -0.75, 0.25), palm: V(s * 0.2, -0.1, -1), pole: V(s * 0.4, -0.5, -0.9) });
+/** Hands drawn up under the chin, frightened. */
+export const huddleHand = (s: number, t: Trunk): HandPlace => ({ at: V(s * 0.045, 0.37 + s * 0.012, Math.max(t.front(s * 0.04, 0.37), t.front(s * 0.04, 0.28)) + 0.07), fingers: V(-s * 0.45, 1, 0.1), palm: V(-s * 0.35, 0, -1), pole: V(s * 0.7, -1, -0.1) });
+/** Pointing `a` radians to the side (towards +x), with the arm on that side. */
+export const pointHand = (a: number): HandPlace => {
+  const s = a < 0 ? -1 : 1;
+  const x = Math.sin(a);
+  const z = Math.cos(a);
+  return { at: V(s * 0.18 + x * 0.52, 0.42, 0.05 + z * 0.52), fingers: V(x, 0.05, z), palm: V(-s * 0.3 * z, -1, s * 0.3 * x), pole: V(s * 0.6, -1, -0.2) };
+};

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { frozenFace, type Figure } from './rig';
+import { SOFT_CLOSE_LIGHT } from './finish';
 import { SHADOW_ONLY } from './shadows';
 
 /**
@@ -492,7 +493,8 @@ function inject(shader: THREE.WebGLProgramParametersWithUniforms, depth: boolean
       .replace('#include <begin_vertex>', 'vec3 transformed = crP;');
     // A soft rim on the edges facing away from the camera, so people stand out from a dark footpath
     // at night instead of melting into it.
-    shader.fragmentShader = shader.fragmentShader.replace(
+    // Headlamps close by keep their colours instead of bleaching them white.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${SOFT_CLOSE_LIGHT}`).replace(
       '#include <opaque_fragment>',
       'outgoingLight += diffuseColor.rgb * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0) * 0.35;\n#include <opaque_fragment>',
     );

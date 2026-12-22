@@ -81,7 +81,7 @@ function tube(k: IndoorKit, x: number, y: number, z: number, alongX: boolean, on
 }
 
 /** A panelled flat door in its frame, on a wall facing +z, with a name plate, a peephole and a latch. */
-function flatDoor(k: IndoorKit, x: number, z: number, colour: string, name: string | null, open = 0): void {
+export function flatDoor(k: Pick<IndoorKit, 'b' | 'shell' | 'sign'>, x: number, z: number, colour: string, name: string | null, open = 0): void {
   const { b } = k;
   b.surface = Surf.Wood;
   for (const s of [-1, 1]) b.box(0.1, 2.2, 0.14, x + s * 0.52, 1.1, z + 0.05, '#4a2f1e');
@@ -223,9 +223,42 @@ function home(k: IndoorKit): void {
   k.lamp(wx, 1.9, r.z0 + 1.1, '#ff5a4a', 2, false);
 }
 
+/**
+ * A lift that hasn't run for weeks, on a wall facing +z: a collapsible gate over a dark shaft, the
+ * call plate, the maintenance board tied across it with tape, a cone and the lift man's open toolbox.
+ */
+export function deadLift(k: Pick<IndoorKit, 'b' | 'shell' | 'glow' | 'sign'>, lx: number, z: number): void {
+  const { b } = k;
+  k.shell.box(1.3, 2.25, 0.02, lx, 1.12, z + 0.012, '#0a0b0d');
+  for (const s of [-1, 1]) b.box(0.14, 2.35, 0.12, lx + s * 0.72, 1.17, z + 0.06, '#6f747a');
+  b.box(1.58, 0.16, 0.12, lx, 2.4, z + 0.06, '#6f747a');
+  for (let i = 0; i <= 8; i++) b.box(0.022, 2.2, 0.03, lx - 0.6 + i * 0.15, 1.12, z + 0.1, '#4a4f55');
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 8; i++) b.box(0.012, 0.56, 0.012, lx - 0.525 + i * 0.15, 0.32 + j * 0.54, z + 0.125, '#3a3e44', 0, 0, (i + j) % 2 ? 0.27 : -0.27);
+  b.rbox(0.12, 0.24, 0.03, lx + 0.95, 1.25, z + 0.02, '#c2c7ce', 0.01);
+  k.glow.box(0.03, 0.03, 0.01, lx + 0.95, 1.2, z + 0.04, '#ff3a2a');
+  // Out of use: a board tied across the gate, tape, and the lift man's cone and open toolbox.
+  k.sign({ title: 'LIFT UNDER MAINTENANCE', sub: 'PLEASE USE THE STAIRS', bg: '#f2c230', fg: '#1c1c1e', w: 1.02, h: 0.36, x: lx, y: 1.55, z: z + 0.2 });
+  b.box(1.08, 0.42, 0.02, lx, 1.55, z + 0.185, '#1c1c1e');
+  for (const s of [-1, 1]) b.tube([[lx + s * 0.44, 1.76, z + 0.19], [lx + s * 0.4, 1.95, z + 0.13]], 0.006, '#d8d2c2', 0, 6);
+  for (const [y0, y1] of [[0.62, 0.98], [1.02, 0.66]] as const) {
+    const len = Math.hypot(1.5, y1 - y0);
+    const a = Math.atan2(y1 - y0, 1.5);
+    b.box(len, 0.075, 0.006, lx, (y0 + y1) / 2, z + 0.15 + (y0 > y1 ? 0.012 : 0), '#f2c230', 0, 0, a);
+    for (let i = 0; i < 9; i++) {
+      const u = (i - 4) * (len / 9);
+      b.box(0.05, 0.076, 0.004, lx + Math.cos(a) * u, (y0 + y1) / 2 + Math.sin(a) * u, z + 0.155 + (y0 > y1 ? 0.012 : 0), '#1c1c1e', 0, 0, a);
+    }
+  }
+  roadCone(b, lx - 0.62, z + 0.62);
+  b.rbox(0.42, 0.16, 0.22, lx + 0.5, 0.08, z + 0.6, '#b8281f', 0.02, 1, 0, 0.25, 0);
+  b.box(0.36, 0.02, 0.16, lx + 0.5, 0.165, z + 0.6, '#26282c', 0, 0.25, 0);
+  b.box(0.42, 0.012, 0.2, lx + 0.46, 0.25, z + 0.49, '#b8281f', -1.2, 0.25, 0);
+  b.box(0.03, 0.02, 0.26, lx + 0.12, 0.012, z + 0.78, '#aeb4ba', 0, 0.7, 0);
+}
+
 /** The landing outside: two doors, a dead lift, the stairs going down into the dark. */
 function landing(k: IndoorKit): void {
-  const { b, shell, glow } = k;
+  const { b, shell } = k;
   const rng = new Rng(3021);
   const r: Room = { x0: -4.6, x1: 6.2, z0: -2.9, z1: 10.5, h: 3.05 };
   shellOf(shell, r, '#b9b48e', '#5d7f6c', '#7a3428', '#b8b4a2');
@@ -234,33 +267,7 @@ function landing(k: IndoorKit): void {
   shell.surface = Surf.Generic;
   flatDoor(k, -3.3, r.z0, '#7a4a2e', 'R. SAWANT');
   flatDoor(k, -1.1, r.z0, '#3f6a72', 'DESAI', 1.1);
-  // The lift: a collapsible gate over a dark shaft, the call plate, an old notice.
-  const lx = 1.55;
-  shell.box(1.3, 2.25, 0.02, lx, 1.12, r.z0 + 0.012, '#0a0b0d');
-  for (const s of [-1, 1]) b.box(0.14, 2.35, 0.12, lx + s * 0.72, 1.17, r.z0 + 0.06, '#6f747a');
-  b.box(1.58, 0.16, 0.12, lx, 2.4, r.z0 + 0.06, '#6f747a');
-  for (let i = 0; i <= 8; i++) b.box(0.022, 2.2, 0.03, lx - 0.6 + i * 0.15, 1.12, r.z0 + 0.1, '#4a4f55');
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 8; i++) b.box(0.012, 0.56, 0.012, lx - 0.525 + i * 0.15, 0.32 + j * 0.54, r.z0 + 0.125, '#3a3e44', 0, 0, (i + j) % 2 ? 0.27 : -0.27);
-  b.rbox(0.12, 0.24, 0.03, lx + 0.95, 1.25, r.z0 + 0.02, '#c2c7ce', 0.01);
-  glow.box(0.03, 0.03, 0.01, lx + 0.95, 1.2, r.z0 + 0.04, '#ff3a2a');
-  // Out of use: a board tied across the gate, tape, and the lift man's cone and open toolbox.
-  k.sign({ title: 'LIFT UNDER MAINTENANCE', sub: 'PLEASE USE THE STAIRS', bg: '#f2c230', fg: '#1c1c1e', w: 1.02, h: 0.36, x: lx, y: 1.55, z: r.z0 + 0.2 });
-  b.box(1.08, 0.42, 0.02, lx, 1.55, r.z0 + 0.185, '#1c1c1e');
-  for (const s of [-1, 1]) b.tube([[lx + s * 0.44, 1.76, r.z0 + 0.19], [lx + s * 0.4, 1.95, r.z0 + 0.13]], 0.006, '#d8d2c2', 0, 6);
-  for (const [y0, y1] of [[0.62, 0.98], [1.02, 0.66]] as const) {
-    const len = Math.hypot(1.5, y1 - y0);
-    const a = Math.atan2(y1 - y0, 1.5);
-    b.box(len, 0.075, 0.006, lx, (y0 + y1) / 2, r.z0 + 0.15 + (y0 > y1 ? 0.012 : 0), '#f2c230', 0, 0, a);
-    for (let i = 0; i < 9; i++) {
-      const u = (i - 4) * (len / 9);
-      b.box(0.05, 0.076, 0.004, lx + Math.cos(a) * u, (y0 + y1) / 2 + Math.sin(a) * u, r.z0 + 0.155 + (y0 > y1 ? 0.012 : 0), '#1c1c1e', 0, 0, a);
-    }
-  }
-  roadCone(b, lx - 0.62, r.z0 + 0.62);
-  b.rbox(0.42, 0.16, 0.22, lx + 0.5, 0.08, r.z0 + 0.6, '#b8281f', 0.02, 1, 0, 0.25, 0);
-  b.box(0.36, 0.02, 0.16, lx + 0.5, 0.165, r.z0 + 0.6, '#26282c', 0, 0.25, 0);
-  b.box(0.42, 0.012, 0.2, lx + 0.46, 0.25, r.z0 + 0.49, '#b8281f', -1.2, 0.25, 0);
-  b.box(0.03, 0.02, 0.26, lx + 0.12, 0.012, r.z0 + 0.78, '#aeb4ba', 0, 0.7, 0);
+  deadLift(k, 1.55, r.z0);
   k.sign({ title: '4', bg: '#7a3428', fg: '#f2ecdc', w: 0.32, h: 0.32, x: 2.95, y: 2.2, z: r.z0 + 0.03 });
   // The stairs: a flight going down through a well on the right, one going up beside it.
   const sx = 4.7;

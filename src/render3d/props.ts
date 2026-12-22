@@ -11,6 +11,9 @@ import { carShape, carSkin, frontSeat, glassInto, kaaliPeeli, plate, roundedBox,
 import { archWell, bodySurface, cabinSurface, cutArches, cutDeck, grid, ROOF_V, windowSpans, type Hatch, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { CrowdBuilder, CrowdMode } from './crowd';
+import { roadCone } from './indoorSets';
+import { roadWorks, words } from './roadSigns';
+import { addWreck, type WreckOptions } from './wrecks';
 import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, richWheel, wheelTarget, type WheelLook } from './wheels';
 
 /**
@@ -228,34 +231,92 @@ export function cowPivots(variant: number): { head: [number, number, number]; ta
   return { head: [0, 1.48 + y0, -1.02], tail: [0, 1.45 + y0, 0.86] };
 }
 
+/** A fruit seller's cart left on the road: a plank bed on two spoked wheels, shafts, crates of fruit and a canvas shade. */
 function handcart(b: GeoBuilder, variant: number): void {
-  b.box(1.3, 0.12, 1.9, 0, 0.85, 0, '#8a6038');
-  for (const s of [-1, 1]) b.box(0.08, 0.2, 1.9, s * 0.65, 0.97, 0, '#6d4a2b');
-  for (const s of [-1, 1]) b.add(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 14), '#5a3d24', s * 0.72, 0.55, 0.15, 0, 0, Math.PI / 2);
-  b.box(0.06, 0.06, 1.0, -0.3, 0.8, -1.4, '#6d4a2b');
-  b.box(0.06, 0.06, 1.0, 0.3, 0.8, -1.4, '#6d4a2b');
-  b.box(0.1, 0.75, 0.1, 0, 0.45, 0.9, '#6d4a2b');
-  const loads = [['#e0412c', '#f08a24', '#e0412c'], ['#4f9a3a', '#7cbc4a', '#3f7d32'], ['#f2c230', '#e8a020', '#f6d84a']][variant]!;
-  const rng = new Rng(variant + 9);
-  for (let i = 0; i < 14; i++) {
-    b.blob(0.17, rng.range(-0.45, 0.45), 1.05 + rng.range(0, 0.2), rng.range(-0.75, 0.75), loads[i % 3]!, 0.9);
+  const plain = b.surface;
+  const [wood, dark] = ['#8a6038', '#6d4a2b'];
+  b.surface = Surf.Wood;
+  for (let i = 0; i < 6; i++) b.rbox(0.2, 0.045, 1.9, -0.55 + i * 0.22, 0.88, 0, shade(wood, 0.9 + ((i * 5) % 4) * 0.07), 0.008);
+  for (const s of [-1, 1]) {
+    b.rbox(0.07, 0.1, 2.0, s * 0.5, 0.81, 0, dark, 0.012);
+    b.rbox(0.045, 0.16, 1.9, s * 0.67, 0.97, 0, dark, 0.012);
+    b.tube([[s * 0.42, 0.8, -0.9], [s * 0.38, 0.82, -1.5], [s * 0.36, 0.86, -1.85]], 0.03, dark, 0, 7);
   }
-  // Canvas shade on a pole.
-  b.box(0.05, 1.4, 0.05, 0.5, 1.6, 0.7, '#3a3632');
-  b.box(1.2, 0.05, 1.1, 0.2, 2.3, 0.4, variant === 1 ? '#2e6fb7' : '#d8432f', 0.15);
+  for (const z of [-0.93, 0.93]) b.rbox(1.3, 0.16, 0.045, 0, 0.97, z, dark, 0.012);
+  b.rbox(0.08, 0.72, 0.08, 0, 0.45, -0.86, dark, 0.012);
+  // Cart wheels: a wooden rim with an iron tyre, spokes and a hub on a square axle.
+  b.box(1.36, 0.07, 0.07, 0, 0.55, 0.15, dark);
+  b.surface = Surf.None;
+  for (const s of [-1, 1]) {
+    const x = s * 0.76;
+    b.add(new THREE.TorusGeometry(0.5, 0.032, 5, 18).rotateY(Math.PI / 2), '#5a3d24', x, 0.55, 0.15);
+    b.add(new THREE.TorusGeometry(0.535, 0.018, 4, 18).rotateY(Math.PI / 2).scale(1.7, 1, 1), '#3a3632', x, 0.55, 0.15);
+    for (let k = 0; k < 5; k++) b.add(new THREE.CylinderGeometry(0.018, 0.018, 0.98, 6), '#6a4a2e', x, 0.55, 0.15, (k / 5) * Math.PI);
+    b.add(new THREE.CylinderGeometry(0.07, 0.07, 0.14, 10).rotateZ(Math.PI / 2), '#3a2c20', x, 0.55, 0.15);
+  }
+  // Fruit heaped in two rows of low crates.
+  const loads = [['#c8452c', '#d98a2c', '#b23a28'], ['#4f8f3a', '#79ac48', '#3f7d32'], ['#e0b030', '#d99a28', '#e8c84a']][variant]!;
+  const rng = new Rng(variant + 9);
+  const fruit = (r: number, x: number, y: number, z: number, colour: string): void => b.add(new THREE.SphereGeometry(r, 7, 5), colour, x, y, z, rng.range(0, 3));
+  for (const cx of [-0.32, 0.32]) for (const cz of [-0.6, 0, 0.6]) {
+    b.surface = Surf.Wood;
+    for (const s of [-1, 1]) {
+      b.box(0.02, 0.13, 0.54, cx + s * 0.27, 0.975, cz, '#a5824f');
+      b.box(0.56, 0.13, 0.02, cx, 0.975, cz + s * 0.27, '#a5824f');
+    }
+    b.surface = Surf.None;
+    const r = variant === 1 ? 0.105 : 0.072;
+    const n = variant === 1 ? 2 : 3;
+    for (let ix = 0; ix < n; ix++) for (let iz = 0; iz < n; iz++) {
+      fruit(r, cx + (ix - (n - 1) / 2) * r * 2.15 + rng.range(-0.012, 0.012), 1.0 + rng.range(0, 0.035), cz + (iz - (n - 1) / 2) * r * 2.15 + rng.range(-0.012, 0.012), loads[rng.int(0, 3)]!);
+    }
+    fruit(r, cx + rng.range(-0.05, 0.05), 1.0 + r * 1.5, cz + rng.range(-0.05, 0.05), loads[1]!);
+  }
+  // A canvas shade on two bamboo poles, sagging in the middle, with a scalloped edge.
+  const cloth = ['#b8442f', '#2e6a9c', '#c9a03a'][variant]!;
+  for (const s of [-1, 1]) b.cylinder(0.022, 1.45, s * 0.6, 1.6, 0.82, '#b59355', 7);
+  const sheet = new THREE.PlaneGeometry(1.5, 1.35, 10, 8).rotateX(-Math.PI / 2);
+  const p = sheet.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const [u, v] = [p.getX(i) / 0.75, p.getZ(i) / 0.675];
+    p.setY(i, -0.1 * (1 - u * u) + v * 0.16 + (Math.abs(v) > 0.99 ? -0.05 - 0.04 * Math.abs(Math.sin(u * 9)) : 0));
+  }
+  sheet.computeVertexNormals();
+  b.add(sheet, cloth, 0, 2.3, 0.35);
+  b.add(sheet.clone().scale(1, -1, 1).rotateX(0), shade(cloth, 0.6), 0, 2.294 - 0.1, 0.35);
+  b.surface = plain;
 }
 
+/** Road blocks: the police's steel barricade on its castors, or two plastic water barriers with a lamp. */
 function barricade(b: GeoBuilder, variant: number): void {
-  const a = variant === 0 ? '#2d5fa8' : '#f07a1a';
-  for (const s of [-1, 1]) {
-    b.box(0.08, 1.1, 0.5, s * 1.05, 0.55, 0, '#3a3a3e', 0.35);
-    b.box(0.08, 1.1, 0.5, s * 1.05, 0.55, 0, '#3a3a3e', -0.35);
+  const plain = b.surface;
+  b.surface = Surf.None;
+  if (variant === 0) {
+    const steel = '#d9a51e';
+    for (const y of [0.32, 1.12]) b.add(new THREE.CylinderGeometry(0.022, 0.022, 2.2, 8).rotateZ(Math.PI / 2), steel, 0, y, 0);
+    for (const x of [-1.1, 0, 1.1]) b.cylinder(0.022, 0.84, x, 0.72, 0, steel, 8);
+    // The two steel sheets: the force's name on one, red and white bars on the other.
+    b.rbox(1.02, 0.52, 0.018, -0.55, 0.8, 0, '#1f3f86', 0.006);
+    words(b, 'POLICE', -0.55, 0.74, 0.011, 0.16, 0.032, '#f2efe6');
+    for (let i = 0; i < 4; i++) b.box(1.02, 0.13, 0.018, 0.55, 0.605 + i * 0.13, 0, i % 2 ? '#efe9da' : '#c0301f');
+    for (const s of [-1, 1]) {
+      b.tube([[s * 0.95, 0.1, -0.33], [s * 0.95, 0.34, 0], [s * 0.95, 0.1, 0.33]], 0.02, steel, 0, 7);
+      for (const e of [-1, 1]) b.add(new THREE.CylinderGeometry(0.06, 0.06, 0.035, 12).rotateZ(Math.PI / 2), '#1c1c1e', s * 0.95, 0.06, e * 0.33);
+    }
+    b.cylinder(0.055, 0.1, -1.1, 1.2, 0, '#c8281f', 10);
+  } else {
+    // Jersey barriers: wide at the foot, waisted, with a slot for the fork lift and reflectors.
+    const outline = new THREE.Shape([[-0.27, 0], [0.27, 0], [0.27, 0.1], [0.13, 0.32], [0.09, 0.86], [-0.09, 0.86], [-0.13, 0.32], [-0.27, 0.1]].map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const s of [-1, 1]) {
+      const g = new THREE.ExtrudeGeometry(outline, { depth: 1.04, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.03, bevelSegments: 2 }).rotateY(Math.PI / 2);
+      b.add(g, s < 0 ? '#d9601c' : '#e4dfd2', s * 0.56 - 0.52, 0.025, 0);
+      for (const e of [-0.3, 0.3]) b.box(0.18, 0.08, 0.57, s * 0.56 + e, 0.055, 0, '#1b1b1d');
+      for (const e of [-0.36, 0.36]) b.box(0.1, 0.05, 0.02, s * 0.56 + e, 0.66, 0.13, '#f2c230');
+      b.cylinder(0.045, 0.04, s * 0.56, 0.93, 0, '#1b1b1d', 10);
+    }
+    b.cylinder(0.06, 0.12, -1.0, 0.95, 0, '#ffb020', 10);
   }
-  for (let i = 0; i < 8; i++) {
-    b.box(0.28, 0.32, 0.06, -0.98 + i * 0.28, 0.95, 0, i % 2 ? '#f4f2ee' : a);
-    b.box(0.28, 0.2, 0.06, -0.98 + i * 0.28, 0.55, 0, i % 2 ? a : '#f4f2ee');
-  }
-  b.box(0.18, 0.18, 0.18, -1.05, 1.22, 0, '#ff5a1f');
+  b.surface = plain;
 }
 
 /**
@@ -348,19 +409,17 @@ function cyclist(b: GeoBuilder, variant: number): void {
   for (const s of [-1, 1]) b.box(0.09, 0.09, 0.5, s * 0.2, 1.2, -0.3, jacket, 0.6);
 }
 
-/** Cones, a red-and-white barrier and a dug-up patch of road. */
+/** Men at work: a trench with its spoil heaped beside it, a shovel left in it, the board and cones all round. */
 function roadworks(b: GeoBuilder, variant: number): void {
-  b.box(2.0, 0.02, 1.6, 0, 0.012, 0, '#5a4a3a');
-  b.box(1.2, 0.03, 0.8, 0.2, 0.02, 0.1, '#3a2e24');
-  for (const [cx, cz] of [[-1.05, -0.95], [1.05, -0.95], [-1.05, 0.95], [1.05, 0.95]] as const) {
-    b.cylinder(0.2, 0.7, cx, 0.36, cz, '#f07a1a', 10, 0.04);
-    b.cylinder(0.14, 0.12, cx, 0.42, cz, '#f4f2ee', 10, 0.12);
-    b.box(0.42, 0.05, 0.42, cx, 0.025, cz, '#2a2a2e');
-  }
-  const bar = variant === 0 ? '#c8281f' : '#f07a1a';
-  for (let i = 0; i < 7; i++) b.box(0.3, 0.22, 0.05, -0.9 + i * 0.3, 0.85, -1.0, i % 2 ? '#f4f2ee' : bar);
-  for (const s of [-1, 1]) b.box(0.06, 0.9, 0.06, s * 0.95, 0.45, -1.0, '#3a3a3e');
-  b.box(0.2, 0.15, 0.2, 0.95, 1.0, -1.0, '#ffb020');
+  const side = variant ? 1 : -1;
+  b.rbox(1.9, 0.03, 1.5, 0, 0.012, 0, '#4e4136', 0.012);
+  b.box(1.15, 0.02, 0.75, -side * 0.15, 0.022, 0.05, '#1f1813');
+  for (const [x, z, r] of [[0.72, -0.25, 0.34], [0.62, 0.2, 0.38], [0.8, 0.5, 0.26]] as const) b.blob(r, side * x, 0.05, z, '#6a5440', 0.62);
+  b.tube([[side * 0.66, 0.24, 0.05], [side * 0.5, 0.95, -0.12]], 0.018, '#a5824f', 0, 6);
+  b.add(new THREE.TorusGeometry(0.06, 0.014, 5, 10), '#33353a', side * 0.485, 1.0, -0.135);
+  // The board faces the traffic coming up to it.
+  b.addBuilt(roadWorks(0, 0).build(), new THREE.Matrix4().setPosition(0, 0, 0.98));
+  for (const [cx, cz] of [[-1.05, 0.75], [1.05, 0.75], [-1.05, -0.9], [1.05, -0.9]] as const) roadCone(b, cx, cz, 0, 1.1);
 }
 
 const CAR_COLOURS = ['#c9ccd2', '#9a2b2b', '#2b4a8a', '#e8e4da', '#3c3f45'];
@@ -376,9 +435,14 @@ const DELIVERY = ['#f07a1a', '#2f9e74', '#d8432f'];
  */
 const bakeMat = new THREE.MeshBasicMaterial();
 
-/** A road zombie, posed mid-shamble and baked into the obstacle mesh. */
+/** What a road zombie of variant `v` is. */
+export function roadZombieKind(v: number): ZombieKind {
+  return v % 5 === 4 ? 'brute' : v % 3 === 2 ? 'runner' : 'walker';
+}
+
+/** A road zombie as the ride first sees it, far off: part of the crowd (near by, see roadDead.ts). */
 function zombie(crowd: CrowdBuilder, x: number, z: number, v: number): void {
-  const kind: ZombieKind = v % 5 === 4 ? 'brute' : v % 3 === 2 ? 'runner' : 'walker';
+  const kind = roadZombieKind(v);
   const f = new Figure(zombieLook(kind, v), bakeMat, undefined, 'crowd');
   // Road zombies face the oncoming SUV (+z) and shuffle on the spot towards it.
   crowd.add(f, x, z, (v % 3) * 0.25 - 0.25, { mode: CrowdMode.ZombieShuffle, seed: (v * 0.618 + 0.13) % 1 });
@@ -410,24 +474,14 @@ function horde(crowd: CrowdBuilder, v: number): void {
   zombie(crowd, 1.15, 0.25, v + 4);
 }
 
-/** Burnt-out car: scorched paint, rust, broken glass, a flat tyre. */
+/** Cars left where they stopped: a sedan burnt to its rims, a hatchback with a door hanging open, a taxi. */
+const ROAD_WRECKS: ReadonlyArray<Pick<WreckOptions, 'style' | 'pose' | 'yaw' | 'door' | 'paint'>> = [
+  { style: 'sedan', pose: 'burnt', yaw: 0.06, door: 0 },
+  { style: 'hatch', pose: 'parked', yaw: -0.08, door: 1, paint: '#7a2a3a' },
+  { style: 'taxi', pose: 'parked', yaw: 0.09, door: -1 },
+];
 function wreck(b: GeoBuilder, v: number): void {
-  const paint = ['#3a3430', '#4a3a2e', '#33383c'][v]!;
-  b.box(1.8, 0.6, 4.0, 0, 0.55, 0, paint, 0, 0, v === 1 ? 0.06 : -0.04);
-  b.box(1.6, 0.55, 2.1, 0, 1.12, 0.2, shade(paint, 0.85), 0, 0, v === 1 ? 0.06 : -0.04);
-  b.box(1.5, 0.45, 0.05, 0, 1.12, -0.86, '#1a1a1c', 0.4);
-  for (const s of [-1, 1]) b.box(0.05, 0.4, 1.8, s * 0.81, 1.13, 0.2, '#1c1c1e');
-  // Rust and scorch patches.
-  b.box(0.7, 0.04, 0.9, 0.3, 0.87, -1.3, '#7a3f22');
-  b.box(0.5, 0.04, 0.6, -0.4, 1.41, 0.5, '#6b3a20');
-  b.box(0.9, 0.05, 0.5, -0.2, 0.86, 1.5, '#1e1a18');
-  // Crumpled bonnet up at an angle.
-  b.box(1.6, 0.06, 1.0, 0, 0.98, -1.55, shade(paint, 1.1), -0.35);
-  for (const sx of [-1, 1]) for (const zz of [1.3, -1.3]) {
-    const flat = sx === 1 && zz > 0;
-    wheel(b, sx * 0.82, flat ? 0.26 : 0.34, zz, 0.34, 0.24, { rim: '#7a6a5c' });
-  }
-  if (v === 2) b.box(0.4, 0.3, 0.4, -1.2, 0.15, 1.6, '#5a5048');
+  addWreck(b, new GeoBuilder(), new Rng(40 + v), 0, 0, { ...ROAD_WRECKS[v]!, night: false });
 }
 
 /** One zombie on its own (on-foot sections), facing +z. */

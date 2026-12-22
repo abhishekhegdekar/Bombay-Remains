@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { OBSTACLES, ObstacleKind } from '../data/obstacles';
 import { GeoBuilder } from './geo';
+import { roadCone } from './indoorSets';
+import { roadWorks } from './roadSigns';
 
 /**
  * Potholes as real holes in the road.
@@ -257,7 +259,8 @@ export class PotholeDecals {
     // Seeds spread over a few radians so outlines differ.
     this.hole.setXYZW(this.n, w / 2, h / 2, ((seed * 2.399) % 6.283) + 0.5, KIND_CODE[kind]);
     this.n++;
-    if (this.uniforms.uLowView.value > 0.5) this.markers.add(x, z, kind, seed, rideX, rideZ);
+    // From above a small hole shows for itself; road works are road works from anywhere.
+    if (this.uniforms.uLowView.value > 0.5 || kind === 'large') this.markers.add(x, z, kind, seed, rideX, rideZ);
   }
 
   end(): void {
@@ -294,7 +297,8 @@ const HOLE_SIZE: Record<HoleKind, { w: number; h: number }> = {
 /**
  * What stands up round a hole, for eyes low on the road: lumps of broken tarmac thrown out over
  * the rim, and the warning people leave in one, as they do all over India. A small hole gets a
- * couple of whitewashed bricks; a wide one or a flooded one gets a bamboo stick with a red rag.
+ * couple of whitewashed bricks, a flooded one a bamboo stick with a red rag, and a wide one has the
+ * road men's board, ROAD WORK IN PROGRESS, on its trestle between two cones.
  *
  * A hole lying flat on the road is two pixels tall at 30 m, and these are what the driver sees
  * first. All three sets are one geometry; each instance shows the set for its kind, so every
@@ -341,7 +345,7 @@ else if (vSign > 0.5) {
         .replace('#include <common>', '#include <common>\nuniform float uGlow;\nvarying float vSign;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (0.06 + uGlow * 0.75) * vSign + diffuseColor.rgb * uGlow * 0.07;');
     };
-    mat.customProgramCacheKey = () => 'pothole-markers-1';
+    mat.customProgramCacheKey = () => 'pothole-markers-3';
     this.mesh = new THREE.InstancedMesh(geo, mat, HOLE_MAX);
     this.mesh.count = 0;
     this.mesh.visible = false;
@@ -355,8 +359,8 @@ else if (vSign > 0.5) {
 
   add(x: number, z: number, kind: HoleKind, seed: number, rideX: number, rideZ: number): void {
     if (this.n >= HOLE_MAX) return;
-    // Turned about for variety, but the marker always stays at the far side of the hole.
-    this.mesh.setMatrixAt(this.n, tmpM.makeScale(seed % 2 ? 1 : -1, 1, 1).setPosition(x, 0.03, z));
+    // Turned about for variety (not a board with words on it), but the marker always stays at the far side of the hole.
+    this.mesh.setMatrixAt(this.n, tmpM.makeScale(kind === 'large' || seed % 2 ? 1 : -1, 1, 1).setPosition(x, 0.03, z));
     const size = HOLE_SIZE[kind];
     const inLine = Math.abs(x - rideX) < size.w / 2 + 0.7;
     // The bumper is a couple of metres ahead of the ride's middle.
@@ -424,7 +428,16 @@ function markerGeometry(): THREE.BufferGeometry {
       tag(sign, set, foot);
       return;
     }
-    const x = kind === 'large' ? 0.35 : 0.1;
+    if (kind === 'large') {
+      tag(roadWorks(foot), set, foot);
+      for (const e of [-1, 1]) {
+        const cone = new GeoBuilder();
+        roadCone(cone, e * w * 0.56, h * 0.12, 0, 1.15);
+        tag(cone, set, h * 0.12);
+      }
+      return;
+    }
+    const x = 0.1;
     const tall = 1.0;
     sign.tube([[x, 0, foot], [x + 0.03, tall * 0.55, foot + 0.02], [x + 0.01, tall, foot]], 0.017, '#b08f55', 0, 5);
     for (const [e, z] of [[-0.1, 0.04], [0.1, 0.05], [0, -0.1]] as const) sign.add(new THREE.DodecahedronGeometry(0.085, 0), '#e6e0d0', x + e, 0.05, foot + z);
