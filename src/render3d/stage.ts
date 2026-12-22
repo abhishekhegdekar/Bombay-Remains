@@ -9,8 +9,9 @@ import { plasticChair } from './society';
 import { verge } from './flora';
 import { ghatCliff } from './terrain';
 import { campTent } from './props';
+import { shapedCar } from './cars';
 import { SceneRide } from './sceneRide';
-import { BUILD_INDOOR, INDOOR_LIGHT, INDOOR_SUV, WORKSHOP_AT, type Indoor } from './indoorSets';
+import { BUILD_INDOOR, INDOOR_LIGHT, INDOOR_SUV, PARKED, WORKSHOP_AT, type Indoor } from './indoorSets';
 import { buildShowroom, paintShowroomArt, TABLE_H } from './showroom';
 import { addSurfaces, Surf } from './surfaces';
 import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
@@ -22,7 +23,9 @@ import { Falls, wetRock } from './falls';
 import { Butterflies, BUTTERFLIES } from './butterflies';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { patchyGround } from './peaks';
-import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, sexOf, type Expression, type Look, type Stance } from './rig';
+import { softDots } from './softDots';
+import { guardHand, POINT, RADIO, waveHand, type Stance } from './stances';
+import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, zombieLook, zombiePose, sexOf, type Expression, type Look } from './rig';
 import type { Act, SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import type { Mood, Shot } from '../systems/staging';
 
@@ -68,6 +71,9 @@ interface Actor {
   /** Where they stand when not walking in or hugging. */
   mx: number;
   mz: number;
+  /** Where they stand on this line: their mark, or in someone's arms. */
+  tx: number;
+  tz: number;
   /** Seconds into a walk-in (NaN when not walking; -1 waiting off the set). */
   walk: number;
   /** How far the head is turned toward whoever is talking (eased). */
@@ -75,7 +81,16 @@ interface Actor {
   /** How they hold their arms while listening, and how far into it they are (eased 0..1). */
   stance?: Stance;
   stanceK?: number;
+  /** How much their hands talk (eased), so an arm comes down as the line ends instead of dropping. */
+  gest?: number;
 }
+
+const UP = new THREE.Vector3(0, 1, 0);
+/** How far to either side the camera may go in each room. */
+const ROOM_X: Record<Indoor, [number, number]> = { home: [-3.5, 5.2], landing: [-4.2, 5.8], basement: [-10, 9], workshop: [-7, 7] };
+
+/** A hand held out low to a dog, palm up. */
+const KNEEL_REACH = { at: new THREE.Vector3(0.12, 0.02, 0.44), fingers: new THREE.Vector3(-0.1, -0.35, 1), palm: new THREE.Vector3(-0.2, 1, 0.3), pole: new THREE.Vector3(0.5, -1, -0.3) };
 
 /** A repeatable 0..1 from two numbers, so the same line always plays the same way. */
 function hash01(a: number, b: number): number {
@@ -529,6 +544,16 @@ export class StoryStage {
       suv.rotation.y = bay[2];
     }
     if (!room || bay) this.scene.add(suv);
+    if (room === 'basement') for (const c of PARKED) {
+      const car = new SceneRide(() => {
+        const g = new GeoBuilder();
+        shapedCar(g, 0, 0, c);
+        return g.build();
+      }, undefined, this.mat, { top: L.hemiSky, low: L.sky, ground: '#0c0c10', lamps: 0.3, night: true });
+      car.group.position.set(c.x, 0, c.z);
+      car.group.rotation.y = c.yaw;
+      this.scene.add(car.group);
+    }
     if (dark && !room) {
       const head = new THREE.SpotLight('#fff1c8', 120, 40, 0.5, 0.6, 1.2);
       head.position.set(0, 1, -2.4);
@@ -548,21 +573,24 @@ export class StoryStage {
       const fig = new Figure({ ...look, rightArm: true }, this.mat);
       fig.root.position.set(mark[0], 0, mark[1]);
       this.scene.add(fig.root);
-      this.actors.push({ who, fig, x: mark[0], z: mark[1], face: 0, phase: Math.random() * 6, mx: mark[0], mz: mark[1], walk: Number.NaN });
+      this.actors.push({ who, fig, x: mark[0], z: mark[1], face: 0, phase: Math.random() * 6, mx: mark[0], mz: mark[1], tx: mark[0], tz: mark[1], walk: Number.NaN });
     };
     add('raj', LOOKS.raj, MARK.raj!);
     {
       const rb = new GeoBuilder();
-      rb.box(0.09, 0.2, 0.05, 0, 0, 0, '#22252a');
-      rb.box(0.07, 0.06, 0.005, 0, 0.04, 0.027, '#5a6a5a');
-      rb.box(0.018, 0.13, 0.018, 0.028, 0.16, 0, '#16181c');
+      // An army walkie-talkie, small enough for the fist: a speaker grille, a dial, a rubber aerial.
+      rb.rbox(0.062, 0.17, 0.038, 0, 0.035, 0, '#262a26', 0.008, 2);
+      rb.rbox(0.048, 0.052, 0.006, 0, 0.082, 0.019, '#15171a', 0.002, 1);
+      for (let i = 0; i < 4; i++) rb.box(0.036, 0.004, 0.003, 0, 0.066 + i * 0.011, 0.0225, '#4a504a');
+      rb.cylinder(0.009, 0.018, -0.018, 0.126, 0, '#3a3f3a', 10);
+      rb.cylinder(0.0065, 0.13, 0.019, 0.182, -0.004, '#121316', 10, 0.0045);
+      rb.box(0.008, 0.04, 0.02, -0.033, 0.045, 0, '#8a3a2a');
       const radio = new THREE.Mesh(rb.build(), this.mat);
-      const led = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.006), this.glowLed);
-      led.position.set(-0.025, 0.085, 0.027);
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.007, 0.004), this.glowLed);
+      led.position.set(-0.022, 0.116, 0.019);
       radio.add(led);
-      radio.position.set(0, -0.28, 0.06);
       radio.visible = false;
-      this.actors[0]!.fig.foreR.add(radio);
+      this.actors[0]!.fig.holdInFist(radio, 0.7);
       this.radio = radio;
     }
     add('tanvi', LOOKS.tanvi, MARK.tanvi!);
@@ -663,7 +691,7 @@ export class StoryStage {
     const shell = new GeoBuilder();
     const glow = new GeoBuilder();
     const signs: SignReq[] = [];
-    BUILD_INDOOR[room]({ b, shell, glow, lamp: (x, y, z, col, power, halo) => this.lamp(x, y, z, col, power, halo), sign: (q) => signs.push(q) });
+    BUILD_INDOOR[room]({ b, shell, glow, lamp: (x, y, z, col, power, halo) => this.lamp(x, y, z, col, power, halo), halo: (x, y, z, size, col) => this.halos.add(x, y, z, size, col), sign: (q) => signs.push(q) });
     this.add(b);
     const walls = new THREE.Mesh(shell.build(), this.mat);
     walls.userData.noCast = true;
@@ -1069,7 +1097,9 @@ export class StoryStage {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(base.slice(), 3));
-    const m = new THREE.PointsMaterial({ color: dark ? '#ffb070' : '#fff4dc', size: dark ? 0.05 : 0.035, transparent: true, opacity: dark ? 0.8 : 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
+    // Embers over the fires outside; indoors only dust in the lamplight, finer and paler.
+    const dust = !!this.indoor;
+    const m = softDots(new THREE.PointsMaterial({ color: dust ? '#d8d2c0' : dark ? '#ffb070' : '#fff4dc', size: dust ? 0.026 : dark ? 0.06 : 0.045, transparent: true, opacity: dust ? 0.35 : dark ? 0.8 : 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.motes = new THREE.Points(g, m);
     this.moteBase = base;
     this.scene.add(this.motes);
@@ -1089,6 +1119,67 @@ export class StoryStage {
 
   private actor(who: Speaker): Actor | null {
     return this.actors.find((a) => a.who === who) ?? null;
+  }
+
+  /** Two people into each other's arms: half way each, or the child runs to the grown-up. Whoever stands close by makes room. */
+  private meet(a: Actor, b: Actor): void {
+    const [dx, dz] = [b.mx - a.mx, b.mz - a.mz];
+    const d = Math.hypot(dx, dz) || 1;
+    const [ha, hb] = [a.fig.root.scale.x, b.fig.root.scale.x];
+    const go = Math.max(0, d - StoryStage.hugGap(a, b));
+    const ka = ha < hb - 0.2 ? 0.85 : ha > hb + 0.2 ? 0.15 : 0.5;
+    a.tx += (dx / d) * go * ka;
+    a.tz += (dz / d) * go * ka;
+    b.tx -= (dx / d) * go * (1 - ka);
+    b.tz -= (dz / d) * go * (1 - ka);
+    // Anyone else close by stands back beside the grown-up, out of the picture's middle.
+    let n = 0;
+    for (const o of this.actors) {
+      if (o === a || o === b || o.who === 'crew' || Math.hypot(o.mx - a.tx, o.mz - a.tz) > 2.4) continue;
+      const [g, s] = hb > ha ? [b, 1] : [a, -1];
+      const away = 1.25 + n++ * 0.8;
+      o.tx = g.tx + (dx / d) * s * away - Math.abs(dz / d) * 0.35;
+      o.tz = g.tz + (dz / d) * s * away - Math.abs(dx / d) * 0.35;
+    }
+  }
+
+  /**
+   * Swings the camera round its subject until nobody else stands behind or in front of them, as an
+   * operator would step to the side: the smallest swing that gives a clean picture wins.
+   */
+  private clearShot(subjects: Actor[], x0: number, x1: number, pair = 0): void {
+    const pivot = this.lookAt;
+    const turn = (v: THREE.Vector3, a: number): THREE.Vector3 => v.clone().sub(pivot).applyAxisAngle(UP, a).add(pivot);
+    let best = Infinity;
+    let pick = 0;
+    for (const a of [0, 0.22, -0.22, 0.42, -0.42, 0.62, -0.62, 0.85, -0.85]) {
+      const cam = turn(this.camTo, a);
+      let cost = Math.abs(a) * 0.6 + (cam.x < x0 || cam.x > x1 ? 3 : 0);
+      for (const s of subjects) {
+        const [lx, lz] = [s.tx - cam.x, s.tz - cam.z];
+        const l = Math.hypot(lx, lz) || 1;
+        for (const o of this.actors) {
+          if (subjects.includes(o) || o.walk === -1) continue;
+          const [ox, oz] = [o.tx - cam.x, o.tz - cam.z];
+          const along = (ox * lx + oz * lz) / l;
+          if (along < 0.2) continue;
+          // How far apart they look, at the subject's distance.
+          const off = (Math.abs(ox * lz - oz * lx) / l) * (l / along);
+          cost += Math.max(0, 1 - off / 0.62) * 2;
+        }
+      }
+      // And the two of them side by side, not one behind the other.
+      if (subjects.length === 2) {
+        const [p, q] = subjects as [Actor, Actor];
+        const [dx, dz] = [q.tx - p.tx, q.tz - p.tz];
+        const [vx, vz] = [pivot.x - cam.x, pivot.z - cam.z];
+        cost += (Math.abs(dx * vx + dz * vz) / ((Math.hypot(dx, dz) || 1) * (Math.hypot(vx, vz) || 1))) * pair;
+      }
+      if (cost < best - 1e-6) [best, pick] = [cost, a];
+    }
+    if (!pick) return;
+    this.camFrom.copy(turn(this.camFrom, pick));
+    this.camTo.copy(turn(this.camTo, pick));
   }
 
   /** A new line: who says it, how it feels, and the shot it gets. */
@@ -1120,6 +1211,10 @@ export class StoryStage {
         }
       }
       this.actWith = near;
+      for (const a of this.actors) [a.tx, a.tz] = [a.mx, a.mz];
+      if (by && near) this.meet(by, near);
+      // A new line is a new shot: whoever has moved for it is there when it cuts, not sliding over.
+      for (const a of this.actors) if (Number.isNaN(a.walk) && !(near && (a === by || a === near))) [a.x, a.z] = [a.tx, a.tz];
       // Anyone still waiting off the set walks in when they first speak (or are told to).
       for (const a of this.actors) if (a.walk === -1 && a === by) {
         a.walk = 0;
@@ -1129,13 +1224,13 @@ export class StoryStage {
     for (const a of this.actors) a.fig.setExpression(faceFor(a.who, who, mood, text));
     if (who === 'sheru') this.dogBark = 0.6;
     // Eye height from the figure itself: hips, torso and neck, scaled by the figure's height.
-    const head = (a: Actor): THREE.Vector3 => new THREE.Vector3(a.mx, 1.72 * (a.fig.look.height ?? 1), a.mz);
+    const head = (a: Actor): THREE.Vector3 => new THREE.Vector3(a.tx, 1.72 * (a.fig.look.height ?? 1), a.tz);
     const c = this.centre().clone();
     const groupHead = new THREE.Vector3(c.x, 1.3, c.z);
     const sp = this.actor(who);
     // The listener: whoever else stands nearest the open side, so the camera behind them stays clear of the SUV.
     let other: Actor | null = null;
-    for (const a of this.actors) if (a !== sp && a.who !== 'crew' && (!other || a.mz > other.mz)) other = a;
+    for (const a of this.actors) if (a !== sp && a.who !== 'crew' && (!other || a.tz > other.tz)) other = a;
     const wideBack = this.portrait ? 1.35 : 1;
     // The dialogue box covers the lower third, so faces sit high in the frame: aim a little below them.
     const low = (v: THREE.Vector3, d: number): THREE.Vector3 => v.clone().setY(v.y - d);
@@ -1182,9 +1277,15 @@ export class StoryStage {
       } else {
         const mid = ph.clone().lerp(oh, 0.5);
         this.lookAt.copy(low(mid, 0.4));
-        this.camFrom.copy(mid).addScaledVector(side, 5.6 * wideBack).setY(mid.y + 0.5);
-        this.camTo.copy(mid).addScaledVector(side, 4.8 * wideBack).setY(mid.y + 0.4);
+        // Two in each other's arms take less room than two talking.
+        const near = act === 'hug' ? 0.7 : 0.92;
+        this.camFrom.copy(mid).addScaledVector(side, 5.6 * near * wideBack).setY(mid.y + 0.5 * near);
+        this.camTo.copy(mid).addScaledVector(side, 4.8 * near * wideBack).setY(mid.y + 0.4 * near);
       }
+    }
+    if (sp && other && shot !== 'wide' && !this.radioUp) {
+      const [x0, x1] = this.indoor ? ROOM_X[this.indoor] : [-Infinity, Infinity];
+      this.clearShot(shot === 'close' ? [sp] : [sp, other], x0, x1, shot === 'two' ? (act === 'hug' ? 2.4 : 0.8) : 0);
     }
     if (who === 'sheru' && this.dog) {
       const d = this.dog.root.position;
@@ -1202,29 +1303,29 @@ export class StoryStage {
         a.fig.root.visible = true;
         continue;
       }
-      const p = new THREE.Vector3(a.mx, 1.0, a.mz).sub(camEnd);
+      const p = new THREE.Vector3(a.tx, 1.0, a.tz).sub(camEnd);
       const along = p.dot(seg);
       const off = p.clone().addScaledVector(seg, -along).setY(0).length();
       a.fig.root.visible = !(a !== sp && a !== other && along > 0 && along < len - 0.4 && off < 0.55) && !(shot !== 'two' && along < 0.3 && off < 1);
     }
     if (shot === 'close' || shot === 'radio') for (const a of this.actors) if (a !== sp && a.fig.root.visible) {
-      const p = new THREE.Vector3(a.mx, 1.0, a.mz).sub(camEnd);
+      const p = new THREE.Vector3(a.tx, 1.0, a.tz).sub(camEnd);
       const along = p.dot(seg);
       const off = p.clone().addScaledVector(seg, -along).setY(0).length();
       if (along > 0 && along < len - 0.3 && off < 0.6) a.fig.root.visible = false;
     }
     // Everyone turns to the speaker.
     const rajA = this.actor('raj');
-    const target = sp ? new THREE.Vector3(sp.mx, 0, sp.mz) : who === 'sheru' && this.dog ? this.dog.root.position.clone() : this.radioUp && rajA ? new THREE.Vector3(rajA.mx, 0, rajA.mz) : null;
+    const target = sp ? new THREE.Vector3(sp.tx, 0, sp.tz) : who === 'sheru' && this.dog ? this.dog.root.position.clone() : this.radioUp && rajA ? new THREE.Vector3(rajA.tx, 0, rajA.tz) : null;
     for (const a of this.actors) {
-      if (target && a !== sp) a.face = Math.atan2(target.x - a.mx, target.z - a.mz);
+      if (target && a !== sp) a.face = Math.atan2(target.x - a.tx, target.z - a.tz);
       else if (a === sp) {
         // The speaker talks to the listener, turned a little toward the camera.
-        const lx = other ? other.mx - a.mx : c.x - a.mx;
-        const lz = other ? other.mz - a.mz : c.z - a.mz;
+        const lx = other ? other.tx - a.tx : c.x - a.tx;
+        const lz = other ? other.tz - a.tz : c.z - a.tz;
         const ll = Math.hypot(lx, lz) || 1;
-        const cx = camEnd.x - a.mx;
-        const cz = camEnd.z - a.mz;
+        const cx = camEnd.x - a.tx;
+        const cz = camEnd.z - a.tz;
         const cl = Math.hypot(cx, cz) || 1;
         a.face = Math.atan2((lx / ll) * 0.55 + (cx / cl) * 0.45, (lz / ll) * 0.55 + (cz / cl) * 0.45);
       }
@@ -1244,13 +1345,7 @@ export class StoryStage {
     const e = k * k * (3 - 2 * k);
     switch (act) {
       case 'hug':
-        f.armL.rotation.set(-1.2 * e, 0.5 * e, 0.35 * e);
-        f.armR.rotation.set(-1.2 * e, -0.5 * e, -0.35 * e);
-        f.foreL.rotation.x = -0.9 * e;
-        f.foreR.rotation.x = -0.9 * e;
-        f.torso.rotation.x += 0.12 * e;
-        f.head.rotation.z += 0.25 * e;
-        f.head.rotation.x += 0.1 * e;
+        this.hug(a, a === this.actBy ? this.actWith : this.actBy, e);
         break;
       case 'kneel':
         f.hips.position.y -= 0.42 * e;
@@ -1259,32 +1354,62 @@ export class StoryStage {
         f.legR.rotation.x = 0.12 * e;
         f.shinR.rotation.x = 1.55 * e;
         f.torso.rotation.x += 0.18 * e;
-        f.armR.rotation.x = -0.7 * e;
-        f.foreR.rotation.x = -0.6 * e;
+        f.hand('R', KNEEL_REACH, e, [0.1, 0.12, 0.2]);
         break;
       case 'point':
-        f.armR.rotation.set(-1.5 * e, 0, -0.12 * e);
-        f.foreR.rotation.x = -0.08 * e;
-        f.torso.rotation.y -= 0.18 * e;
-        f.head.rotation.y -= 0.15 * e;
+        f.torso.rotation.y += 0.12 * e;
+        f.head.rotation.y -= 0.05 * e;
+        f.hand('R', POINT, e, [0.55, 0.02, 0.92]);
         break;
       case 'flinch': {
         // A sharp start that settles into a guard.
         const jolt = Math.exp(-this.lineT * 4) * Math.min(1, this.lineT * 12);
         f.torso.rotation.x -= 0.22 * jolt + 0.08 * e;
-        f.armL.rotation.set(-1.05 * e, 0, 0.25 * e);
-        f.armR.rotation.set(-1.05 * e, 0, -0.25 * e);
-        f.foreL.rotation.x = -1.55 * e;
-        f.foreR.rotation.x = -1.55 * e;
+        f.hand('L', guardHand(-1), e, [0.1, 0.12, 0.18]);
+        f.hand('R', guardHand(1), e, [0.1, 0.12, 0.18]);
         f.head.rotation.x -= 0.15 * jolt;
         break;
       }
       case 'wave':
-        f.armR.rotation.set(-2.7 * e, 0, -0.35 * e);
-        f.foreR.rotation.x = -0.35 * e;
-        f.foreR.rotation.z = Math.sin(t * 9) * 0.45 * e;
+        f.hand('R', waveHand(Math.sin(t * 7)), e, [0.1, 0.06, 0.1]);
         break;
     }
+  }
+
+  /** How far apart two people stand in a hug: chest to chest, or a child's face at a grown-up's waist. */
+  private static hugGap(a: Actor, b: Actor): number {
+    const deep = (x: Actor): number => (x.fig.torso.position.z + x.fig.trunk.front(0, 0.2)) * x.fig.root.scale.x;
+    return deep(a) + deep(b) + (Math.abs(a.fig.root.scale.x - b.fig.root.scale.x) > 0.2 ? 0.05 : 0.02);
+  }
+
+  /** `a`'s arms go round `o`: hands on their real back; a child holds on round the waist. */
+  private hug(a: Actor, o: Actor | null, e: number): void {
+    if (!o) return;
+    const f = a.fig;
+    const g = o.fig;
+    const [sa, so] = [f.root.scale.x, g.root.scale.x];
+    // A place on the other one's trunk, in the world; and directions in their frame.
+    const on = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y + g.torso.position.y, z + g.torso.position.z).multiplyScalar(so).applyEuler(g.root.rotation).add(g.root.position);
+    const way = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z).applyEuler(g.root.rotation);
+    const child = sa < so - 0.2;
+    const parent = sa > so + 0.2;
+    f.torso.rotation.x += (parent ? 0.2 : child ? 0.03 : 0.07) * e;
+    // They face each other, so this one's right hand is on the other's left side.
+    for (const [side, s] of [['L', 1], ['R', -1]] as const) {
+      if (child) {
+        const y = -0.02;
+        f.handOn(side, { at: on(s * (g.trunk.half(y) * 0.9), y, g.trunk.back(s * 0.11, y) + 0.03), fingers: way(-s * 0.6, 0.15, -0.8), palm: way(-s * 0.8, 0, 0.6), pole: way(s, -0.35, 0.2) }, e, [0.15, 0.2, 0.25]);
+      } else if (parent && side === 'R') {
+        // One hand on the back of the child's head, holding it close.
+        f.handOn(side, { at: on(s * 0.035, g.head.position.y + 0.085, g.head.position.z - 0.125), fingers: way(-s * 0.55, -0.75, -0.1), palm: way(-s * 0.1, 0, 1), pole: way(s, 0.1, 0.5) }, e, [0.12, 0.2, 0.26]);
+      } else {
+        const y = parent ? 0.27 : s > 0 ? 0.3 : 0.17;
+        f.handOn(side, { at: on(s * 0.045, y, g.trunk.back(s * 0.045, y) - 0.03), fingers: way(-s * 0.85, parent ? -0.45 : 0.25, 0), palm: way(0, 0, 1), pole: way(s, -0.25, 0.3) }, e, [0.12, 0.18, 0.24]);
+      }
+    }
+    f.head.rotation.y = f.head.rotation.y * (1 - e) + (child ? 0.95 : 0) * e;
+    f.head.rotation.z += (child ? 0 : 0.16) * e;
+    f.head.rotation.x += (parent ? 0.36 : child ? 0.02 : 0.12) * e;
   }
 
   /** One frame. */
@@ -1326,22 +1451,12 @@ export class StoryStage {
         if (k < 1) f.root.rotation.y = Math.atan2(-ENTER_FROM[0], -ENTER_FROM[1]);
         else a.walk = Number.NaN;
       } else if (a.walk !== -1) {
-        const hugging = this.act === 'hug' && (a === this.actBy || a === this.actWith) && this.actBy && this.actWith;
-        let tx = a.mx;
-        let tz = a.mz;
-        if (hugging) {
-          const o = a === this.actBy ? this.actWith! : this.actBy!;
-          const dx = o.mx - a.mx;
-          const dz = o.mz - a.mz;
-          const dl = Math.hypot(dx, dz) || 1;
-          // Each covers half the gap, stopping a body's width apart, and they face each other.
-          const go = Math.max(0, (dl - 0.42) / 2);
-          tx += (dx / dl) * go;
-          tz += (dz / dl) * go;
-          a.face = Math.atan2(dx, dz);
+        if (this.act === 'hug' && this.actBy && this.actWith && (a === this.actBy || a === this.actWith)) {
+          const o = a === this.actBy ? this.actWith : this.actBy;
+          a.face = Math.atan2(o.tx - a.tx, o.tz - a.tz);
         }
-        a.x += (tx - a.x) * Math.min(1, dt * 4);
-        a.z += (tz - a.z) * Math.min(1, dt * 4);
+        a.x += (a.tx - a.x) * Math.min(1, dt * 4);
+        a.z += (a.tz - a.z) * Math.min(1, dt * 4);
       }
       f.root.position.x = a.x;
       f.root.position.z = a.z;
@@ -1367,6 +1482,7 @@ export class StoryStage {
       const sk = busy ? 0 : Math.min(1, Math.max(0, this.lineT - 0.5) * 1.2);
       a.stanceK = (a.stanceK ?? 0) + (sk - (a.stanceK ?? 0)) * Math.min(1, dt * 3);
       f.emph = 0;
+      let gest = 0;
       if (speaking && talking) {
         // Syllables: the jaw opens and closes three or four times a second, wider on stressed ones,
         // closing for a breath between phrases.
@@ -1377,25 +1493,23 @@ export class StoryStage {
         // The brows lift on the stressed words.
         f.emph = Math.max(0, (stress - 0.7) / 0.3) * phrase;
         // Hands move in phrases: bigger when it is tense, gentler when sad.
-        const g = Math.min(1, this.lineT * 3) * (tense ? 1 : this.mood === 'sad' ? 0.45 : 0.75);
-        if (!(this.radioUp && a.who === 'raj')) f.gesture(t, g, a.phase);
+        if (!(this.radioUp && a.who === 'raj')) gest = Math.min(1, this.lineT * 3) * (tense ? 1 : this.mood === 'sad' ? 0.45 : 0.75);
       } else {
         f.talk = 0;
         if (sp) f.listen(t, 1, a.phase);
       }
-      f.foreR.rotation.z = 0;
-      if (a.who === 'raj') f.setGrip('R', 0);
+      a.gest = (a.gest ?? 0) + (gest - (a.gest ?? 0)) * Math.min(1, dt * 5);
+      if (a.gest > 0.01) f.gesture(t, a.gest, a.phase);
+      f.setGrip('both', 0);
       // After the per-frame resets above, so the stance holds both arms and the grip.
       if (a.stance) f.stance(a.stance, a.stanceK ?? 0);
       if (this.act && (a === this.actBy || (this.act === 'hug' && a === this.actWith))) this.doAct(a, this.act, t);
       // Raj holds the radio up by his face, leaning in to hear it.
       if (this.radioUp && a.who === 'raj') {
         const g = Math.min(1, this.lineT * 2.5);
-        f.armR.rotation.x = -0.85 * g;
-        f.armR.rotation.z = 0.3 * g;
-        f.setGrip('R', g);
-        f.foreR.rotation.x = -1.75 * g;
-        f.head.rotation.z = 0.12 * g;
+        f.hand('R', RADIO, g * g * (3 - 2 * g), [0.75, 0.7, 0.78]);
+        f.head.rotation.z -= 0.1 * g;
+        f.head.rotation.x += 0.06 * g;
       }
     }
     if (this.dog) {

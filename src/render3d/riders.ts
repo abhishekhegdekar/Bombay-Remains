@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { driverPlace, type CarStyle } from './cars';
-import { elbowAt, frameOf } from './driverArms';
 import { GeoBuilder } from './geo';
+import { placeHand, placeLimb } from './limbs';
 import { JEEP_SEAT } from './props';
 import { Figure, LOOKS, type Look } from './rig';
 
@@ -71,8 +71,6 @@ function seatFor(id: string): SeatSpec | null {
     default: return null;
   }
 }
-
-const v = (): THREE.Vector3 => new THREE.Vector3();
 
 export class Rider {
   private readonly fig: Figure;
@@ -146,30 +144,11 @@ export class Rider {
   private limb(ride: THREE.Matrix4, upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, at: THREE.Vector3, pole: THREE.Vector3, hand: { fingers: THREE.Vector3; palm: THREE.Vector3; grip: THREE.Vector3 } | null): void {
     const toBody = ride.clone().multiply(upper.parent!.matrixWorld).invert();
     const turn = new THREE.Matrix3().setFromMatrix4(toBody);
-    const upperDir = lower.position.clone().normalize();
-    const lowerDir = end.position.clone().normalize();
     const want = at.clone().applyMatrix4(toBody);
-    let q: THREE.Quaternion | null = null;
-    if (hand) {
-      const rest = frameOf(lowerDir, hand.grip).invert();
-      q = frameOf(hand.fingers.applyMatrix3(turn), hand.palm.applyMatrix3(turn)).multiply(rest);
-      want.sub(hand.grip.clone().applyQuaternion(q));
-    }
-    const bend = elbowAt(upper.position, want, lower.position.length(), end.position.length(), pole.applyMatrix3(turn));
-    const qUpper = new THREE.Quaternion().setFromUnitVectors(upperDir, v().copy(bend).sub(upper.position).normalize());
-    const qLower = new THREE.Quaternion().setFromUnitVectors(lowerDir.clone().applyQuaternion(qUpper), v().copy(want).sub(bend).normalize()).multiply(qUpper);
-    if (q) {
-      // The forearm rolls half way with the hand, so the wrist is never wrung.
-      const rel = qLower.clone().invert().multiply(q);
-      const roll = 2 * Math.atan2(lowerDir.x * rel.x + lowerDir.y * rel.y + lowerDir.z * rel.z, rel.w);
-      qLower.multiply(new THREE.Quaternion().setFromAxisAngle(lowerDir, Math.atan2(Math.sin(roll), Math.cos(roll)) * 0.5));
-    } else {
-      // Feet flat, toes ahead and a little out.
-      q = new THREE.Quaternion().setFromRotationMatrix(toBody.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI)));
-    }
-    upper.quaternion.copy(qUpper);
-    lower.quaternion.copy(qUpper.clone().invert().multiply(qLower));
-    end.quaternion.copy(qLower.clone().invert().multiply(q));
+    pole.applyMatrix3(turn);
+    if (hand) placeHand(upper, lower, end, hand.grip, { at: want, fingers: hand.fingers.applyMatrix3(turn), palm: hand.palm.applyMatrix3(turn), pole });
+    // Feet flat, toes ahead and a little out.
+    else placeLimb(upper, lower, end, want, pole, new THREE.Quaternion().setFromRotationMatrix(toBody.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI))), 1, false);
   }
 
   dispose(): void {

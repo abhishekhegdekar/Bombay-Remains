@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { SignReq } from './checkpoints';
+import type { CarStyle } from './cars';
 import type { GeoBuilder } from './geo';
 import { roomWindow } from './shopfront';
 import { noticeBoard, pot } from './society';
@@ -23,6 +24,8 @@ export interface IndoorKit {
   shell: GeoBuilder;
   glow: GeoBuilder;
   lamp(x: number, y: number, z: number, col: string, power: number, halo?: boolean): void;
+  /** A soft glow round something bright. */
+  halo(x: number, y: number, z: number, size: number, col: string): void;
   sign(s: SignReq): void;
 }
 
@@ -39,6 +42,12 @@ export const INDOOR_SUV: Partial<Record<Indoor, [number, number, number]>> = {
   basement: [-2.9, -3.6, -2.15],
   workshop: [-0.6, -4.2, -2.3],
 };
+
+/** The other cars in the staff parking: x, z, yaw, and what they are. An officer's old Ambassador, a jeep, a hatchback. */
+export const PARKED: ReadonlyArray<{ x: number; z: number; yaw: number; style: CarStyle; len: number; body: string; vintage?: boolean; hero?: boolean }> = [
+  { x: 4.55, z: -6.15, yaw: Math.PI + 0.03, style: 'classic', len: 4.3, body: '#e6e2d6', vintage: true, hero: true },
+  { x: -7.85, z: -6.3, yaw: -0.02, style: 'hatch', len: 3.7, body: '#7a2f2a' },
+];
 
 /** Where the workshop's room sits, so its ride stands on its turntable behind the family. */
 export const WORKSHOP_AT = [-0.6, -4.2] as const;
@@ -67,6 +76,8 @@ function tube(k: IndoorKit, x: number, y: number, z: number, alongX: boolean, on
   const [w, d] = alongX ? [1.25, 0.06] : [0.06, 1.25];
   k.b.box(w + 0.06, 0.06, d + 0.04, x, y + 0.05, z, '#d8d6cc');
   (on ? k.glow : k.b).box(w, 0.045, d, x, y, z, on ? col : '#8f959a');
+  // The glow sits round the tube itself, not in the air where the set's light hangs.
+  if (on) for (const s of [-1, 0, 1]) k.halo(x + (alongX ? s * 0.42 : 0), y - 0.03, z + (alongX ? 0 : s * 0.42), 0.62, '#9fb0ac');
 }
 
 /** A panelled flat door in its frame, on a wall facing +z, with a name plate, a peephole and a latch. */
@@ -97,6 +108,13 @@ function flatDoor(k: IndoorKit, x: number, z: number, colour: string, name: stri
 }
 
 const knob = (): THREE.BufferGeometry => new THREE.SphereGeometry(0.035, 12, 8);
+
+/** An orange road cone with its white sleeve. */
+export function roadCone(b: GeoBuilder, x: number, z: number, y = 0, k = 1): void {
+  b.rbox(0.34 * k, 0.035 * k, 0.34 * k, x, y + 0.018 * k, z, '#c8481c', 0.012 * k, 1);
+  b.cylinder(0.125 * k, 0.5 * k, x, y + 0.28 * k, z, '#e8641e', 14, 0.026 * k);
+  b.cylinder(0.092 * k, 0.12 * k, x, y + 0.3 * k, z, '#f2efe6', 14, 0.069 * k);
+}
 
 /** Raj's flat, a quarter to three in the morning: the sirens outside, one lamp lit. */
 function home(k: IndoorKit): void {
@@ -225,7 +243,24 @@ function landing(k: IndoorKit): void {
   for (let j = 0; j < 4; j++) for (let i = 0; i < 8; i++) b.box(0.012, 0.56, 0.012, lx - 0.525 + i * 0.15, 0.32 + j * 0.54, r.z0 + 0.125, '#3a3e44', 0, 0, (i + j) % 2 ? 0.27 : -0.27);
   b.rbox(0.12, 0.24, 0.03, lx + 0.95, 1.25, r.z0 + 0.02, '#c2c7ce', 0.01);
   glow.box(0.03, 0.03, 0.01, lx + 0.95, 1.2, r.z0 + 0.04, '#ff3a2a');
-  k.sign({ title: 'LIFT NOT WORKING', bg: '#f2ecdc', fg: '#b8281f', w: 0.72, h: 0.2, x: lx, y: 1.6, z: r.z0 + 0.15 });
+  // Out of use: a board tied across the gate, tape, and the lift man's cone and open toolbox.
+  k.sign({ title: 'LIFT UNDER MAINTENANCE', sub: 'PLEASE USE THE STAIRS', bg: '#f2c230', fg: '#1c1c1e', w: 1.02, h: 0.36, x: lx, y: 1.55, z: r.z0 + 0.2 });
+  b.box(1.08, 0.42, 0.02, lx, 1.55, r.z0 + 0.185, '#1c1c1e');
+  for (const s of [-1, 1]) b.tube([[lx + s * 0.44, 1.76, r.z0 + 0.19], [lx + s * 0.4, 1.95, r.z0 + 0.13]], 0.006, '#d8d2c2', 0, 6);
+  for (const [y0, y1] of [[0.62, 0.98], [1.02, 0.66]] as const) {
+    const len = Math.hypot(1.5, y1 - y0);
+    const a = Math.atan2(y1 - y0, 1.5);
+    b.box(len, 0.075, 0.006, lx, (y0 + y1) / 2, r.z0 + 0.15 + (y0 > y1 ? 0.012 : 0), '#f2c230', 0, 0, a);
+    for (let i = 0; i < 9; i++) {
+      const u = (i - 4) * (len / 9);
+      b.box(0.05, 0.076, 0.004, lx + Math.cos(a) * u, (y0 + y1) / 2 + Math.sin(a) * u, r.z0 + 0.155 + (y0 > y1 ? 0.012 : 0), '#1c1c1e', 0, 0, a);
+    }
+  }
+  roadCone(b, lx - 0.62, r.z0 + 0.62);
+  b.rbox(0.42, 0.16, 0.22, lx + 0.5, 0.08, r.z0 + 0.6, '#b8281f', 0.02, 1, 0, 0.25, 0);
+  b.box(0.36, 0.02, 0.16, lx + 0.5, 0.165, r.z0 + 0.6, '#26282c', 0, 0.25, 0);
+  b.box(0.42, 0.012, 0.2, lx + 0.46, 0.25, r.z0 + 0.49, '#b8281f', -1.2, 0.25, 0);
+  b.box(0.03, 0.02, 0.26, lx + 0.12, 0.012, r.z0 + 0.78, '#aeb4ba', 0, 0.7, 0);
   k.sign({ title: '4', bg: '#7a3428', fg: '#f2ecdc', w: 0.32, h: 0.32, x: 2.95, y: 2.2, z: r.z0 + 0.03 });
   // The stairs: a flight going down through a well on the right, one going up beside it.
   const sx = 4.7;
@@ -254,7 +289,7 @@ function landing(k: IndoorKit): void {
   // One good tube, one dead, and the torch-dark well.
   tube(k, 0.4, 2.86, 0.8, true, true);
   tube(k, -3.2, 2.86, 3.2, true, false);
-  k.lamp(0.4, 2.2, 1.9, '#dff4ea', 8);
+  k.lamp(1.2, 2.5, 3.6, '#dff4ea', 9, false);
   k.lamp(-1.1, 1.4, r.z0 + 0.5, '#ff8a5a', 1.2, false);
 }
 
@@ -288,17 +323,12 @@ function basement(k: IndoorKit): void {
   }
   k.sign({ title: 'GOVERNMENT STAFF PARKING', bg: '#1f3f66', fg: '#f2ecdc', w: 3.6, h: 0.44, x: 1.9, y: 2.35, z: r.z0 + 0.04 });
   // Pipes and a cable tray along the slab, a leak and its puddle.
-  for (const [y, z, rad, c] of [[2.88, -8.9, 0.08, '#b8281f'], [2.98, -8.5, 0.055, '#7f8a90'], [2.92, 3.6, 0.07, '#7f8a90']] as const) b.tube([[r.x0, y, z], [r.x1, y, z]], rad, c, 0, 10);
+  for (const [y, z, rad, c] of [[2.88, -8.9, 0.08, '#b8281f'], [2.98, -8.5, 0.055, '#7f8a90'], [2.92, -9.2, 0.07, '#5f6a70']] as const) b.tube([[r.x0, y, z], [r.x1, y, z]], rad, c, 0, 10);
   b.box(r.x1 - r.x0, 0.05, 0.26, -0.5, 2.8, -7.9, '#4f555b');
   b.surface = Surf.Tile;
   b.cylinder(0.75, 0.006, 5.2, 0.005, -3.4, '#3d444c', 26);
   b.surface = Surf.Generic;
-  // A car asleep under its dust sheet, a scooter's worth of stores, the guard's table and chair.
-  b.surface = Surf.Fabric;
-  b.rbox(1.75, 0.75, 4.1, 5.0, 0.62, -6.6, '#8b9098', 0.3, 4);
-  b.rbox(1.45, 0.62, 2.1, 5.0, 1.12, -6.5, '#8b9098', 0.28, 4);
-  b.surface = Surf.Generic;
-  for (const s of [-1, 1]) for (const z of [-7.85, -5.4]) b.add(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 18).rotateZ(Math.PI / 2), '#18191b', 5.0 + s * 0.78, 0.3, z);
+  // (The cars in the bays are real ones: PARKED below.) Stores, tyres, the guard's table and chair.
   for (let i = 0; i < 6; i++) b.rbox(0.62, 0.42, 0.5, 8.7 + (i % 2) * 0.1, 0.21 + Math.floor(i / 2) * 0.43, -7.6 + (i % 2) * 0.62, i % 3 ? '#6a5a3a' : '#5a6340', 0.02, 1, 0, (i % 3) * 0.08, 0);
   for (let i = 0; i < 4; i++) b.add(new THREE.TorusGeometry(0.27, 0.1, 10, 22).rotateX(Math.PI / 2), '#1a1b1d', -9.9, 0.1 + i * 0.2, -4.9);
   b.surface = Surf.Wood;
@@ -310,9 +340,9 @@ function basement(k: IndoorKit): void {
   roomWindow(b, glow, [0, 1], 8.0, 1.75, r.z0 + 0.01, 1.2, 0.9, 10);
   // Lights: every other tube is out.
   for (const [x, z, on] of [[-3.7, -2.2, true], [3.2, -2.2, false], [-3.7, 4.5, false], [3.2, 4.2, true], [-8.8, -6, false], [3.2, -8.3, true]] as const) tube(k, x, 3.02, z, true, on);
-  k.lamp(-3.7, 2.4, -0.6, '#dcecf6', 15);
+  k.lamp(-3.7, 2.6, -1.4, '#dcecf6', 15, false);
   k.lamp(3.2, 2.4, 4.6, '#dcecf6', 12, false);
-  k.lamp(3.2, 2.1, -6.4, '#e8e4c8', 6);
+  k.lamp(3.2, 2.5, -6.6, '#e8e4c8', 7, false);
 }
 
 export const BUILD_INDOOR: Record<Exclude<Indoor, 'workshop'>, (k: IndoorKit) => void> = { home, landing, basement };

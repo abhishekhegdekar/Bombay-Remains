@@ -1,0 +1,78 @@
+import * as THREE from 'three';
+import type { HandPlace } from './limbs';
+
+/**
+ * How people hold their arms when they are not busy: hands clasped in front, arms folded, hands on
+ * the hips. Each hand is placed on the person's own body (its real front and sides, clothes
+ * included), so it lies on them and never through them, whatever their size or build.
+ */
+export type Stance = 'none' | 'clasp' | 'fold' | 'hips';
+
+/** A person's own trunk, in the torso's space: how far forward it comes, and half its width. */
+export interface Trunk {
+  front(x: number, y: number): number;
+  back(x: number, y: number): number;
+  half(y: number): number;
+}
+/** For figures with no measured body (the plain crowd). */
+export const PLAIN_TRUNK: Trunk = { front: (x) => 0.15 - Math.abs(x) * 0.25, back: (x) => -0.13 + Math.abs(x) * 0.25, half: () => 0.19 };
+
+/** Both hands of a stance, left (at -x) then right, and how far their fingers close: thumb, index, rest. */
+export interface Hands {
+  L: HandPlace;
+  R: HandPlace;
+  curlL: [number, number, number];
+  curlR: [number, number, number];
+}
+
+const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+
+/** The front-most of the body over a strip, so a forearm laid across it clears it all along. */
+function clear(t: Trunk, x0: number, x1: number, y: number, r: number): number {
+  let z = 0;
+  for (let i = 0; i <= 6; i++) for (const dy of [-r, 0, r]) z = Math.max(z, t.front(x0 + ((x1 - x0) * i) / 6, y + dy));
+  return z;
+}
+
+export function handsFor(kind: Exclude<Stance, 'none'>, t: Trunk): Hands {
+  switch (kind) {
+    case 'clasp': {
+      // Low in front, one hand laid over the back of the other.
+      const y = -0.1;
+      const z = clear(t, -0.08, 0.08, y, 0.05);
+      return {
+        L: { at: V(-0.004, y - 0.012, z + 0.04), fingers: V(0.8, -0.62, 0.05), palm: V(0.05, 0.05, -1), pole: V(-0.8, -0.5, -0.75) },
+        R: { at: V(0.006, y + 0.012, z + 0.078), fingers: V(-0.8, -0.6, 0), palm: V(-0.1, 0, -1), pole: V(0.8, -0.5, -0.75) },
+        curlL: [0.25, 0.3, 0.38],
+        curlR: [0.3, 0.42, 0.5],
+      };
+    }
+    case 'fold': {
+      // Forearms across the ribs, the left one under, each hand on the other arm.
+      const y = 0.145;
+      const z = clear(t, -0.13, 0.13, y, 0.05);
+      const w = t.half(y);
+      return {
+        L: { at: V(w - 0.045, y + 0.03, z + 0.02), fingers: V(1, 0.32, -0.45), palm: V(-0.35, 0.05, -1), pole: V(-0.75, -1, 0.1) },
+        R: { at: V(-w + 0.03, y + 0.065, z + 0.075), fingers: V(-1, 0.25, -0.5), palm: V(0.4, -0.1, -1), pole: V(0.75, -1, 0.1) },
+        curlL: [0.2, 0.3, 0.35],
+        curlR: [0.2, 0.35, 0.4],
+      };
+    }
+    case 'hips': {
+      const y = -0.035;
+      const w = t.half(y);
+      const one = (s: number): HandPlace => ({ at: V(s * (w + 0.022), y, 0.035), fingers: V(-s * 0.3, -0.42, 0.85), palm: V(-s, 0, -0.1), pole: V(s, 0.15, -0.7) });
+      return { L: one(-1), R: one(1), curlL: [0.3, 0.32, 0.4], curlR: [0.3, 0.32, 0.4] };
+    }
+  }
+}
+
+/** A radio at the ear: up by the mouth in the fist, the elbow down. */
+export const RADIO: HandPlace = { at: V(0.105, 0.545, 0.225), fingers: V(-0.28, 0.6, 0.72), palm: V(-0.9, 0.1, -0.42), pole: V(0.55, -1, -0.25) };
+/** Pointing: the arm out in front and a little to the side, the first finger straight. */
+export const POINT: HandPlace = { at: V(0.29, 0.44, 0.55), fingers: V(0.12, 0.06, 1), palm: V(-0.45, -1, 0), pole: V(0.6, -1, 0) };
+/** Hands thrown up in front of the chest, palms out. `s` is the side: -1 left, 1 right. */
+export const guardHand = (s: number): HandPlace => ({ at: V(s * 0.17, 0.36, 0.33), fingers: V(-s * 0.12, 1, 0.2), palm: V(-s * 0.15, -0.15, 1), pole: V(s * 0.8, -1, 0) });
+/** Waving, `swing` -1..1. */
+export const waveHand = (swing: number): HandPlace => ({ at: V(0.36 + swing * 0.07, 0.72, 0.16), fingers: V(swing * 0.4, 1, 0.1), palm: V(-0.1, -0.05, 1), pole: V(0.7, -1, -0.1) });
