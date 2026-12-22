@@ -3,24 +3,23 @@ import { present, shadowRes, shadowSoft } from './post';
 import { clearBend } from './bend';
 import { warmScene } from './warm';
 import { STORY_ROAD } from '../data/story';
-import { buildBlock, CHUNK_M, lastBlockHalos } from './city';
-import { HaloLayer, SkyDome, skyFor, StreakLayer } from './atmosphere';
-import { StreetLife } from './streetlife';
+import { buildBlock, CHUNK_M } from './city';
+import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { crowdClock, crowdMesh } from './crowd';
 import { GeoBuilder } from './geo';
 import { mountainRange, rollingField, valueNoise } from './peaks';
 import { addSurfaces, Surf } from './surfaces';
-import { campTent, car, playerVehicleGeo, twoWheeler, vehicleRig } from './props';
+import { campTent, car, twoWheeler } from './props';
 import { acUnit, bicycle, bins, dish, drainPipe, dressFacade, laundry, noticeBoard, pot, societyGate, tulsi, watchCabin, type Facing } from './society';
 import type { WheelRig } from './wheels';
-import { GlassMaterial } from './finish';
 import { LightBeam } from './beam';
 import { followShadow, seeStandIns } from './shadows';
-import { abandonedCar, barrelFire, barricade, brokenTruck, droppedThings, overturnedCar, saggingWires } from './outbreak';
 import { Rng } from '../core/rng';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
 import { buildGatewaySet, type GatewaySet } from './gateway';
 import { WaterMaterial } from './water';
+import { Lookout } from './lookout';
+import { SceneRide, type RideSky } from './sceneRide';
 import { closeUp, crane, custom, DRIFT, LENS, overShoulder, portraitFov, Reel, track, type CamPose, type Shot, type ShotKind } from './shots';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
@@ -33,7 +32,7 @@ import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, zombieLook, zombiePose,
  * - arrival: the SUV reaches the dark camp, the crowd pressed against the fence.
  * - gates: the floodlights burst on, the gate opens, and everyone walks in.
  * - epilogue: after the ending, out of the dark into snow mountains, the SUV on the road on.
- * - menu: behind the main menu, a slow drift down an abandoned street in the rain, endlessly.
+ * - menu: behind the main menu, the family at a lookout above the city, endlessly (lookout.ts).
  * Each has a few captions; the caller shows them and offers Skip.
  */
 export type CineKind = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue';
@@ -90,6 +89,9 @@ export class Cinematic {
   private carSpeed = 0;
   private carMoved = -10;
   private torch: THREE.Mesh | null = null;
+  private lookout: Lookout | null = null;
+  /** The SUV whose lamps come on during the escape. */
+  private sceneRide: SceneRide | null = null;
   private pro: PrologueSets | null = null;
   /** The prologue's Gateway of India shot, and the harbour's water. */
   private gw: GatewaySet | null = null;
@@ -100,7 +102,6 @@ export class Cinematic {
   private neighbours: Array<{ fig: Figure; phase: number }> = [];
   private watchman: Figure | null = null;
   private heads: THREE.SpotLight[] = [];
-  private lenses: THREE.Mesh[] = [];
   private boom: THREE.Object3D | null = null;
   private crowd: Walker[] = [];
   private everyone = false;
@@ -108,15 +109,7 @@ export class Cinematic {
   private rain: THREE.LineSegments | null = null;
   /** A police car that races down the street in the opening, lights going. */
   private patrol: { car: THREE.Group; red: THREE.PointLight; blue: THREE.PointLight } | null = null;
-  /** Menu backdrop: fire lights that flicker, police lights that blink, the light the lightning lifts. */
-  private flicker: Array<{ light: THREE.PointLight; base: number; seed: number }> = [];
-  private blink: Array<{ light: THREE.PointLight; base: number; phase: number }> = [];
-  /** The menu street's glows, wet-road reflections, neon signs and lit windows (null elsewhere). */
-  private menuGlow: { halos: HaloLayer; streaks: StreakLayer; life: StreetLife } | null = null;
   private hemi: THREE.HemisphereLight | null = null;
-  private boltAt = 0;
-  private bolt = 0;
-  private wetMat: THREE.MeshPhongMaterial | null = null;
   /** Epilogue: falling snow, the sun that lights it, and the road the SUV follows. */
   private snow: THREE.Points | null = null;
   private sun: THREE.DirectionalLight | null = null;
@@ -130,7 +123,6 @@ export class Cinematic {
   private domeDeep = 0.72;
   private domeNight = 1;
   private dawn = new THREE.Color('#d99a86');
-  private readonly lightning = new THREE.Color('#9aa8c8');
   private night = new THREE.Color('#0d0f1a');
   active = false;
   captions: Caption[] = [];
@@ -209,7 +201,6 @@ export class Cinematic {
     this.neighbours = [];
     this.watchman = null;
     this.heads = [];
-    this.lenses = [];
     this.boom = null;
     this.rain = null;
     this.patrol = null;
@@ -218,8 +209,7 @@ export class Cinematic {
     this.dawn.set('#d99a86');
     this.scene.background = this.sky.copy(this.night);
     this.scene.fog = new THREE.Fog(this.night, 40, 220);
-    // The menu backdrop keeps its own hazy rain sky (and stays alive behind every menu, so it
-    // carries nothing it doesn't need).
+    // The menu brings a sky of its own.
     this.dome = kind === 'menu' ? null : new SkyDome(skyFor('night', this.night));
     this.domeToward.set('#04050b');
     this.domeDeep = 0.72;
@@ -227,9 +217,8 @@ export class Cinematic {
     if (this.dome) this.scene.add(this.dome.mesh);
     this.hemi = new THREE.HemisphereLight('#7f8fc0', '#2a2622', 0.9);
     this.scene.add(this.hemi);
-    this.flicker = [];
-    this.menuGlow = null;
-    this.blink = [];
+    this.lookout = null;
+    this.sceneRide = null;
     const moon = new THREE.DirectionalLight('#a9bcff', 0.9);
     moon.position.set(-30, 60, 20);
     this.scene.add(moon);
@@ -238,7 +227,7 @@ export class Cinematic {
     this.sun = null;
     this.roadPath = null;
     if (kind === 'prologue') this.buildPrologue();
-    else if (kind === 'menu') this.buildMenu();
+    else if (kind === 'menu') this.buildMenu(opts.paint);
     else if (kind === 'epilogue') this.buildEpilogue(opts.paint);
     else if (kind === 'opening') this.buildOpening();
     else if (kind === 'announce') this.buildAnnounce();
@@ -252,11 +241,10 @@ export class Cinematic {
    * the moon by night and the sun in the epilogue, with a tight box that follows what the camera
    * looks at so the map stays sharp. Merged sets cast and receive; people cast through their
    * low-poly shadow stand-ins (see shadows.ts) and receive on their real bodies; glows never cast.
-   * The menu backdrop runs behind every menu, so it keeps none.
    */
   private setUpShadows(): void {
     this.shadowKey = null;
-    if (!this.gl.shadowMap.enabled || this.kind === 'menu') return;
+    if (!this.gl.shadowMap.enabled) return;
     const key = this.kind === 'epilogue' ? this.sun : this.moon;
     if (!key) return;
     key.castShadow = true;
@@ -265,7 +253,7 @@ export class Cinematic {
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     key.shadow.mapSize.setScalar(shadowRes(coarse));
     const sc = key.shadow.camera;
-    const half = this.kind === 'epilogue' ? 48 : 30;
+    const half = this.kind === 'epilogue' ? 48 : this.kind === 'menu' ? 14 : 30;
     sc.left = -half;
     sc.right = half;
     sc.top = half;
@@ -276,7 +264,7 @@ export class Cinematic {
     key.shadow.normalBias = 0.04;
     key.shadow.radius = shadowSoft(3);
     if (!key.target.parent) this.scene.add(key.target);
-    this.shadowOffset.copy(this.kind === 'epilogue' ? EPI_SUN_DIR : new THREE.Vector3(-30, 60, 20).normalize()).multiplyScalar(160);
+    this.shadowOffset.copy(this.kind === 'epilogue' ? EPI_SUN_DIR : this.kind === 'menu' ? key.position.clone().normalize() : new THREE.Vector3(-30, 60, 20).normalize()).multiplyScalar(160);
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh) return;
@@ -668,143 +656,11 @@ export class Cinematic {
     this.walkers.push({ fig: fig2, dog: null, kind: 'runner', x: 3, z: -70, vx: 0.4, vz: 1.4, phase: 1, delay: 6 });
   }
 
-  /**
-   * The main menu's backdrop: a Mumbai street some nights after the siren. Cars left where they
-   * stopped, doors open; a truck slewed across a lane; a police barricade still blinking with nobody
-   * at it; fires in oil drums; wires down; rubble where a facade came away. Rain on wet asphalt that
-   * catches every light, a low haze, lightning now and then, and the infected drifting up the road.
-   * The camera breathes forward and back along the street for as long as the menu is open.
-   */
-  private buildMenu(): void {
+  /** Behind the main menu: the family at the lookout above the city (see lookout.ts). */
+  private buildMenu(paint?: string): void {
     this.len = Infinity;
     this.captions = [];
-    const haze = new THREE.Color('#151c22');
-    this.night.copy(haze);
-    this.scene.background = this.sky.copy(haze);
-    this.scene.fog = new THREE.Fog(haze, 10, 115);
-    this.hemi!.color.set('#6c84a6');
-    this.hemi!.groundColor.set('#1c1712');
-    this.hemi!.intensity = 0.55;
-    this.boltAt = 6 + Math.random() * 5;
-    const rng = new Rng(6203);
-    const style = { ...STORY_ROAD.style, litRate: 0.015 };
-    /** Every light in the street: x, y, z, halo size, colour, flicker. */
-    const glowSpots: Array<[number, number, number, number, THREE.Color, number]> = [];
-    for (let i = 0; i < 6; i++) {
-      const g = buildBlock(style, 7300 + i * 7, ROAD_W);
-      const z = -i * CHUNK_M + 44;
-      const m = new THREE.Mesh(g.main, this.mat);
-      m.position.z = z;
-      const gl = new THREE.Mesh(g.glow, this.glowMat);
-      gl.position.z = z;
-      const cr = crowdMesh(g.crowd);
-      cr.position.z = z;
-      this.scene.add(m, gl, cr);
-      g.pools.dispose();
-      g.signs.dispose();
-      g.water.dispose();
-      // The street lamps still burning: a halo round each and its streak on the wet road.
-      const h = lastBlockHalos();
-      for (let k = 0; k < h.length; k += 5) {
-        const c = new THREE.Color(h[k + 4]!);
-        glowSpots.push([h[k]!, h[k + 1]!, h[k + 2]! + z, 1.6, c, 0]);
-      }
-    }
-    this.buildMenuLife(rng, glowSpots);
-    // Wet asphalt: a glossy layer that throws back the fires, the barricade and the lamps.
-    this.wetMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: new THREE.Color('#4a5462') });
-    const wet = new GeoBuilder();
-    wet.box(ROAD_W, 0.02, 200, 0, 0.005, -50, '#1d1f24');
-    // Worn lane paint: gaps where it has gone.
-    for (let z = 44; z > -150; z -= 6) if (rng.chance(0.75)) wet.box(0.14, 0.025, 2.6, 0, 0.012, z, '#a9a59c');
-    // Puddles: darker, glassier patches.
-    for (let i = 0; i < 26; i++) wet.box(rng.range(0.8, 2.6), 0.022, rng.range(0.8, 3.4), rng.range(-ROAD_W / 2 + 0.6, ROAD_W / 2 - 0.6), 0.014, rng.range(-120, 40), '#101216', 0, rng.range(0, 3), 0);
-    const road = new THREE.Mesh(wet.build(), this.wetMat);
-    road.userData.backdrop = true;
-    this.scene.add(road);
-    const ground = new GeoBuilder();
-    ground.surface = Surf.Concrete;
-    ground.box(600, 0.02, 600, 0, -0.2, -60, '#22252a');
-    this.add(ground);
-    this.buildSkyline();
-    this.buildRain();
-    // What was left in the street.
-    const b = new GeoBuilder();
-    const glow = new GeoBuilder();
-    const pools: number[] = [];
-    const cars: Array<[number, number, number]> = [
-      [-2.6, -6, 1], [2.4, -12, -1], [-1.8, -21, 1], [2.6, -18, -1], [-2.4, -40, 1], [1.4, -62, -1], [-2.2, -78, 1], [2.8, -96, -1],
-    ];
-    for (const [x, z, side] of cars) abandonedCar(b, glow, rng, x, z, side, true);
-    // One on its roof, nose in the kerb.
-    overturnedCar(b, rng, 3.4, -46, glow);
-    brokenTruck(b, -1.6, -28, 1);
-    barricade(b, glow, 0.8, -52, true);
-    barricade(b, glow, -1.6, -53, true);
-    barrelFire(b, glow, -3.6, -8, pools);
-    barrelFire(b, glow, 3.7, -34, pools);
-    barrelFire(b, glow, -3.4, -70, pools);
-    droppedThings(b, rng, -ROAD_W / 2 + 0.5, ROAD_W / 2 - 0.5);
-    for (let i = 0; i < 18; i++) {
-      const k = rng.int(0, 3);
-      const x = rng.range(-ROAD_W / 2, ROAD_W / 2);
-      const z = rng.range(-110, 40);
-      if (k === 0) b.box(0.45, 0.3, 0.6, x, 0.15, z, '#5a3e26', 0, rng.range(0, 3), 0);
-      else if (k === 1) b.box(0.3, 0.01, 0.22, x, 0.012, z, '#d8d2c4', 0, rng.range(0, 3), 0);
-      else b.box(0.7, 0.03, 0.5, x, 0.02, z, '#3a4a6a', 0, rng.range(0, 3), 0);
-    }
-    saggingWires(b, ROAD_W / 2 + 1, -12);
-    saggingWires(b, ROAD_W / 2 + 1, -58);
-    // A lamp post down across the road, over a car roof.
-    b.box(8, 0.16, 0.16, 0.4, 1.3, -40, '#55575c', 0, 0.35, 0.12);
-    // Rubble where facades came away, spilling off the footpath.
-    for (const [x, z] of [[-6.6, 12], [6.8, -22], [-6.9, -46], [6.5, -84]] as Array<[number, number]>) {
-      for (let i = 0; i < 9; i++) b.blob(rng.range(0.4, 1.1), x + rng.range(-1.6, 1.6), rng.range(-0.1, 0.4), z + rng.range(-2.4, 2.4), rng.chance(0.5) ? '#6a6660' : '#7a756c', 0.6);
-      for (let i = 0; i < 4; i++) b.box(rng.range(1, 2.4), 0.18, 0.3, x + rng.range(-1.4, 1.4), rng.range(0.3, 0.8), z + rng.range(-2, 2), '#3a3c40', rng.range(-0.6, 0.6), rng.range(0, 3), rng.range(-0.4, 0.4));
-    }
-    // An auto-rickshaw on its side.
-    const auto = new THREE.Mesh(playerVehicleGeo('auto'), this.mat);
-    auto.position.set(-3.1, 0.62, -30);
-    auto.rotation.set(0, 0.8, Math.PI / 2);
-    this.scene.add(auto);
-    this.add(b);
-    this.add(glow, true);
-    // Lights: three fires, two blinking barricade lamps, one street lamp still on.
-    for (let i = 0; i < pools.length; i += 4) {
-      const p = new THREE.PointLight('#ff7a2a', 16, 15, 1.6);
-      p.position.set(pools[i]!, 1.6, pools[i + 1]!);
-      this.scene.add(p);
-      this.flicker.push({ light: p, base: 16, seed: i * 1.7 });
-    }
-    for (const [x, col, phase] of [[0.8, '#ff3a2a', 0], [-1.6, '#3a6aff', Math.PI]] as Array<[number, string, number]>) {
-      const p = new THREE.PointLight(col, 22, 18, 1.5);
-      p.position.set(x, 1.6, -52.5);
-      this.scene.add(p);
-      this.blink.push({ light: p, base: 22, phase });
-    }
-    const lamp = new THREE.PointLight('#ffb36b', 12, 18, 1.6);
-    lamp.position.set(ROAD_W / 2 + 0.6, 6, 14);
-    this.scene.add(lamp);
-    const mg = this.menuGlow!;
-    for (let i = 0; i < pools.length; i += 4) {
-      mg.halos.add(pools[i]!, 1.2, pools[i + 1]!, 1.8, '#ff8a3a', 1);
-      mg.streaks.add(pools[i]!, pools[i + 1]! + 0.4, 0.5, 9, '#ff7a2a', 1);
-    }
-    for (const [x, col] of [[0.8, '#ff3a2a'], [-1.6, '#3a6aff']] as Array<[number, string]>) {
-      mg.halos.add(x, 1.4, -52.5, 1.2, col);
-      mg.streaks.add(x, -52.1, 0.35, 10, col);
-    }
-    mg.halos.add(lamp.position.x - 0.4, 5.8, lamp.position.z, 1.6, '#ffd9a0');
-    mg.streaks.add(ROAD_W / 2 - 0.5, lamp.position.z + 1, 0.7, 12, '#ffb36b');
-    for (const m of [mg.halos.build(1), mg.streaks.build(0.9)]) if (m) this.scene.add(m);
-    // The infected, walking up the street out of the haze.
-    for (let i = 0; i < 7; i++) {
-      const kind: ZombieKind = i % 3 === 2 ? 'runner' : 'walker';
-      const fig = new Figure(zombieLook(kind, 10 + i), this.mat, this.glowMat);
-      this.scene.add(fig.root);
-      const z = -100 + i * 14 + rng.range(-4, 4);
-      this.walkers.push({ fig, dog: null, kind, x: rng.range(-3.4, 3.4), z, vx: rng.range(-0.06, 0.06), vz: rng.range(0.35, 0.6), phase: rng.range(0, 6), delay: 0 });
-    }
+    this.lookout = new Lookout(this.scene, this.mat, this.glowMat, this.hemi!, this.moon!, paint);
   }
 
   /**
@@ -948,9 +804,9 @@ export class Cinematic {
     this.add(b);
     // The SUV, still going, headlights on in the blue light.
     this.suv = new THREE.Group();
-    const drive = vehicleRig('rig', paint, this.mat, this.glass());
-    this.suv.add(...drive.meshes, drive.rig.group);
-    this.suvRig = drive.rig;
+    const ride = this.ride(paint, { top: '#5f7098', low: '#c8b4b8', ground: '#8a93a6' });
+    this.suv.add(ride.group);
+    ride.lamps(1);
     for (const sx of [-0.6, 0.6]) {
       const head = new THREE.SpotLight('#fff1c8', 70, 55, 0.45, 0.6, 1.2);
       head.position.set(sx, 1, -2.4);
@@ -1037,92 +893,11 @@ export class Cinematic {
     a.needsUpdate = true;
   }
 
-  /**
-   * Life left in the menu street: neon shop signs on the ground floors (two of them dying), a few
-   * lit windows upstairs with someone standing in them, and every light's halo and its streak on
-   * the wet road. One draw each for the signs, the haloes and the streaks.
-   */
-  private buildMenuLife(rng: Rng, spots: Array<[number, number, number, number, THREE.Color, number]>): void {
-    const halos = new HaloLayer();
-    const streaks = new StreakLayer();
-    // Reflections only show on the asphalt, not on the raised footpaths.
-    const onRoad = (x: number): number => THREE.MathUtils.clamp(x, -ROAD_W / 2 + 0.5, ROAD_W / 2 - 0.5);
-    const life = new StreetLife();
-    this.menuGlow = { halos, streaks, life };
-    const face = ROAD_W / 2 + 0.35 + 2.6 + 0.55;
-    const signs: Array<[number, -1 | 1, string, 'cross' | 'board' | 'blade', boolean]> = [
-      [6, 1, '#3dff8a', 'cross', false],
-      [-4, -1, '#ff3d7a', 'board', true],
-      [-14, 1, '#ffb43d', 'blade', false],
-      [-26, -1, '#3dc8ff', 'blade', false],
-      [-37, 1, '#ff5a3d', 'board', false],
-      [-58, -1, '#c86aff', 'board', true],
-      [-74, 1, '#3dff8a', 'cross', false],
-    ];
-    signs.forEach(([z, side, col, shape, dying], i) => life.sign(side * face, shape === 'blade' ? 4.4 : 3.6, z, side, col, shape, i * 0.37, dying));
-    for (let i = 0; i < 14; i++) {
-      const side: -1 | 1 = i % 2 ? 1 : -1;
-      const z = 10 - i * 7.5 + rng.range(-1.5, 1.5);
-      const floor = rng.int(2, 5);
-      life.window(side * (face - 0.02), floor * 3 + 1.6, z, side, rng.chance(0.75), rng.chance(0.45), rng.range(0, 1));
-    }
-    const lifeMesh = life.build();
-    if (lifeMesh) this.scene.add(lifeMesh);
-    for (const [x, y, z, size, col] of life.lights) {
-      halos.add(x, y, z, size, col);
-      // Only the signs low enough to reach the road throw a streak.
-      if (y < 5) streaks.add(onRoad(x), z + 0.5, 0.45, 8, new THREE.Color(col).multiplyScalar(0.7));
-    }
-    for (const [x, y, z, size, col, fl] of spots) {
-      halos.add(x, y, z, size, col, fl);
-      streaks.add(onRoad(x), z + 0.8, 0.6, 11, col, fl);
-    }
-  }
-
-  private stepMenu(t: number): void {
-    // Drift along the street and back, slowly, never quite still.
-    const z = 16 + Math.sin(t * 0.045) * 11;
-    const x = -1.2 + Math.sin(t * 0.06 + 1) * 1.1;
-    this.camera.position.set(x, 1.7 + Math.sin(t * 0.21) * 0.05, z);
-    const portrait = this.camera.aspect < 1;
-    this.camera.lookAt(portrait ? 0.4 : 2.4, 2.1, z - 30);
-    for (const f of this.flicker) {
-      const n = Math.sin(t * 13 + f.seed) * 0.5 + Math.sin(t * 29 + f.seed * 2) * 0.3 + Math.sin(t * 5.3 + f.seed) * 0.2;
-      f.light.intensity = f.base * (0.8 + n * 0.22);
-    }
-    for (const b of this.blink) b.light.intensity = b.base * (Math.sin(t * 5 + b.phase) > 0 ? 1 : 0.05);
-    if (this.menuGlow) {
-      this.menuGlow.halos.update(t);
-      this.menuGlow.streaks.update(t);
-      this.menuGlow.life.update(t);
-    }
-    // Lightning: a double flicker every so often, the street going white for a moment.
-    if (t >= this.boltAt) {
-      this.bolt = 1;
-      this.boltAt = t + 9 + Math.random() * 10;
-    }
-    const since = this.bolt > 0 ? 1 - this.bolt : 1;
-    this.bolt = Math.max(0, this.bolt - 0.025);
-    const flash = this.bolt > 0 ? (since < 0.08 ? 1 : since < 0.16 ? 0.15 : since < 0.24 ? 0.7 : Math.max(0, 0.5 - since)) : 0;
-    this.hemi!.intensity = 0.55 + flash * 2.4;
-    this.sky.copy(this.night).lerp(this.lightning, flash * 0.6);
-    (this.scene.fog as THREE.Fog).color.copy(this.sky);
-    // Walkers that reach the camera go back into the haze.
-    for (const w of this.walkers) if (w.z > z + 6) w.z -= 120;
-    this.stepRain(t);
-  }
-
-  /** Window glass for the SUV in this scene, reflecting its sky (a fresh one per scene; dispose frees it). */
-  private glass(): GlassMaterial {
-    const g = new GlassMaterial();
-    const sky = this.scene.background instanceof THREE.Color ? this.scene.background : new THREE.Color('#1a2230');
-    g.setSky(sky.clone().lerp(new THREE.Color('#ffffff'), 0.15), sky, sky.getHSL({ h: 0, s: 0, l: 0 }).l < 0.25);
-    return g;
-  }
-
-  /** A moment of lightning on the menu (0 when none), so the page can flash with it. */
-  get flashLevel(): number {
-    return this.bolt;
+  /** Raj's SUV for this scene: glossy paint, lamps that light, wheels that roll. */
+  private ride(paint: string | undefined, sky: RideSky): SceneRide {
+    const r = new SceneRide('rig', paint, this.mat, sky);
+    this.suvRig = r.wheels;
+    return r;
   }
 
   /**
@@ -1395,9 +1170,9 @@ export class Cinematic {
     }
     // The SUV with the family inside, and its headlights.
     const suv = new THREE.Group();
-    const drive = vehicleRig('rig', opts.paint, this.mat, this.glass());
-    suv.add(...drive.meshes, drive.rig.group);
-    this.suvRig = drive.rig;
+    const ride = this.ride(opts.paint, NIGHT_SKY);
+    suv.add(ride.group);
+    ride.lamps(1);
     const seats = seatFamily(suv, this.mat);
     seats.survivors.forEach((s, i) => (s.visible = i < opts.crew));
     const head = new THREE.SpotLight('#fff1c8', 220, 60, 0.45, 0.5, 1.2);
@@ -1457,7 +1232,7 @@ export class Cinematic {
     this.lens = 45;
     this.drift = 1;
     if (this.kind === 'prologue') this.stepPrologue(t);
-    else if (this.kind === 'menu') this.stepMenu(t);
+    else if (this.kind === 'menu') this.lookout!.step(t, this.camera);
     else if (this.kind === 'epilogue') this.stepEpilogue(t);
     else if (this.kind === 'opening') this.stepOpening(t);
     else if (this.kind === 'announce') this.stepAnnounce(t);
@@ -1882,9 +1657,10 @@ export class Cinematic {
     this.boom = boom;
     // The SUV, family inside (Sheru is not with them yet).
     const suv = new THREE.Group();
-    const drive = vehicleRig('rig', paint, this.mat, this.glass());
-    suv.add(...drive.meshes, drive.rig.group);
-    this.suvRig = drive.rig;
+    const ride = this.ride(paint, NIGHT_SKY);
+    suv.add(ride.group);
+    ride.lamps(0);
+    this.sceneRide = ride;
     seatFamily(suv, this.mat);
     suv.children[suv.children.length - 1]!.visible = false;
     for (const sx of [-0.62, 0.62]) {
@@ -1893,10 +1669,6 @@ export class Cinematic {
       head.target.position.set(sx * 2, 0, -18);
       suv.add(head, head.target);
       this.heads.push(head);
-      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.04), new THREE.MeshBasicMaterial({ color: '#2a2a2e' }));
-      lens.position.set(sx, 0.85, -2.32);
-      suv.add(lens);
-      this.lenses.push(lens);
     }
     // The dome light in the cab, so the faces show through the windscreen.
     const dome = new THREE.PointLight('#ffe2b0', 2.2, 2.6, 1.6);
@@ -2049,7 +1821,7 @@ export class Cinematic {
     // Engine catches at 1.6 s: the headlights snap on.
     const on = t > 1.6;
     for (const h of this.heads) h.intensity = on ? 260 : 0;
-    for (const l of this.lenses) (l.material as THREE.MeshBasicMaterial).color.set(on ? '#fff6d8' : '#2a2a2e');
+    this.sceneRide?.lamps(on ? 1 : 0);
     // A shudder on the start, then it rolls out and speeds up toward the gate; out in the street it
     // swings left on a tight arc and away down the road instead of driving on into the buildings.
     const go = Math.max(0, t - 3.2);
@@ -2325,8 +2097,6 @@ export class Cinematic {
     }
     for (const w of this.windows) (w.material as THREE.Material).dispose();
     this.windows = [];
-    this.wetMat?.dispose();
-    this.wetMat = null;
     if (this.snow) {
       this.snow.geometry.dispose();
       (this.snow.material as THREE.Material).dispose();
@@ -2344,6 +2114,9 @@ export class Cinematic {
     this.active = false;
   }
 }
+
+/** City night in the SUV's paint: a dark sky, a little street glow low down. */
+const NIGHT_SKY: RideSky = { top: '#141a2c', low: '#4a4a5c', ground: '#0c0c10', lamps: 0.5, night: true };
 
 const EPI_BLUE = new THREE.Color('#33405e');
 const EPI_DAWN = new THREE.Color('#e7b49a');

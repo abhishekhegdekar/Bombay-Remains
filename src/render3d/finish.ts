@@ -136,28 +136,33 @@ float dirtNoise(vec2 p) {
   };
 }
 
-/** Shared by the ride's paint: the sky it reflects and how glossy this ride's paint is. */
-export const paintUniforms = {
+const paintSet = () => ({
   uPaintTop: { value: new THREE.Color('#9fb8d0') },
   uPaintLow: { value: new THREE.Color('#c8d2da') },
   uPaintGround: { value: new THREE.Color('#2c2a2a') },
   uPaintLamps: { value: 0 },
   uPaintGloss: { value: 1 },
-};
+});
+export type PaintUniforms = ReturnType<typeof paintSet>;
+/** Shared by the ride's paint on the road: the sky it reflects and how glossy this ride's paint is. */
+export const paintUniforms: PaintUniforms = paintSet();
+/** A set of its own for a ride somewhere else (a cut scene, the menu), under another sky. */
+export const newPaintUniforms: () => PaintUniforms = paintSet;
 
 /**
  * Clear-coat paint on the ride: every panel mirrors the sky above and the road below with a
  * fresnel rise towards glancing angles, a bright horizon line runs along the flanks, and at night
  * the street lamps slide over the body as you drive under them. Dark trim and tyres take only a
  * plastic sheen. One mesh, a few instructions: on every quality. Chains onto any earlier patch.
- * Traffic passes its own `gloss` so the ride's per-vehicle value doesn't change every car.
+ * Traffic passes its own `gloss` so the ride's per-vehicle value doesn't change every car; scenes
+ * pass a whole `set` of their own.
  */
-export function addPaintGloss(mat: THREE.Material, gloss: { value: number } = paintUniforms.uPaintGloss): void {
+export function addPaintGloss(mat: THREE.Material, gloss?: { value: number }, set: PaintUniforms = paintUniforms): void {
   const prev = mat.onBeforeCompile.bind(mat);
   const prevKey = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (shader, renderer) => {
     prev(shader, renderer);
-    Object.assign(shader.uniforms, paintUniforms, { uPaintGloss: gloss });
+    Object.assign(shader.uniforms, set, { uPaintGloss: gloss ?? set.uPaintGloss });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPaintW;\nvarying vec3 vPaintN;')
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>

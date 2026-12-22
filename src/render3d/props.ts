@@ -11,7 +11,7 @@ import { captureGlass, carShape, carSkin, glassInto, kaaliPeeli, plate, roundedB
 import { bodySurface, cabinSurface, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { CrowdBuilder, CrowdMode } from './crowd';
-import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, richWheel, WheelRig, wheelTarget, wheelTravel, type WheelLook } from './wheels';
+import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, richWheel, wheelTarget, type WheelLook } from './wheels';
 
 /**
  * Low-poly obstacles and roadside vehicles, each built as one vertex-coloured geometry.
@@ -939,23 +939,6 @@ export function vehicleMeshes(id: string, paint: string | undefined, mat: THREE.
     out.push(pane);
   }
   return out;
-}
-
-/**
- * A player vehicle for a cut scene that drives it: the body and glass as meshes, and its wheels apart
- * in a `WheelRig` (add `rig.group` to the same parent) so they can roll with the distance the
- * scene moves it. `vehicleMeshes` bakes the wheels into the body, which is right for a parked one.
- */
-export function vehicleRig(id: string, paint: string | undefined, mat: THREE.Material, glass: THREE.Material): { meshes: THREE.Mesh[]; rig: WheelRig } {
-  const { result: cap, wheels } = captureWheels(() => captureGlass(() => playerVehicleGeo(id, paint)));
-  const meshes = [new THREE.Mesh(cap.result, mat)];
-  if (cap.glass) {
-    const pane = new THREE.Mesh(cap.glass, glass);
-    pane.renderOrder = 3;
-    pane.userData.ownsMaterial = true;
-    meshes.push(pane);
-  }
-  return { meshes, rig: new WheelRig(wheels, mat, wheelTravel(id)) };
 }
 
 export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeometry {

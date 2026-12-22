@@ -515,7 +515,6 @@ function boot(): void {
     el('walletLevelBar').style.setProperty('--k', (lv.into / lv.need).toFixed(3));
     tickTo(ui.walletPoints, save.points);
     ui.mapsCoins.textContent = fmt(save.coins);
-    el('menuEyebrow').textContent = `${map.name} · ${map.conditions}`;
     ui.best.textContent = save.bestScore > 0 ? `Best score ${fmt(save.bestScore)} · Level ${lv.level}` : 'Watch the road. It bites.';
     // The story's card: where the story stands, and the way in.
     const started = save.campaign.started;
@@ -529,7 +528,10 @@ function boot(): void {
     // Continue sits in the card of the mode it carries on: the story, or the last Free Run.
     const before = cont?.startsWith('Free') ? el('btnStart') : ui.btnStory;
     if (btnCont.nextElementSibling !== before) before.before(btnCont);
-    ui.btnStory.classList.toggle('is-continue', cont === null && !started);
+    // Each card has one main way in; everything else in it sits smaller beside or below.
+    const inFree = before !== ui.btnStory;
+    ui.btnStory.classList.toggle('is-main', cont === null || inFree);
+    el('btnStart').classList.toggle('is-main', cont === null || !inFree);
   };
   renderSettings();
   renderWallet();
@@ -3932,15 +3934,15 @@ function boot(): void {
     }
     return Math.min(1, t);
   };
-  /** Menu screens drawn over the rainy-street backdrop rather than the live road. */
+  /** Menu screens drawn over the lookout above the city rather than the live road. */
   const menuBgScreens = [ui.menu, ui.settings, el('controls'), el('exitAsk'), el('support'), el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick];
-  const menuBgOn = (): boolean => !!menuBg && state === 'menu' && save.settings.graphics !== 'low' && menuBgScreens.some((x) => !x.hidden);
+  const menuBgOn = (): boolean => !!menuBg && state === 'menu' && menuBgScreens.some((x) => !x.hidden);
   let menuBgW = 0;
   let menuBgH = 0;
   const drawMenuBg = (frameDt: number): void => {
     if (!menuBg) return;
     if (!menuBg.active) {
-      menuBg.start('menu', { crew: 0, campName: '', everyone: false });
+      menuBg.start('menu', { crew: 0, campName: '', everyone: false, paint: paintColour(save.paint) });
       menuBgW = 0;
     }
     if (app.clientWidth !== menuBgW || app.clientHeight !== menuBgH) {
@@ -3949,8 +3951,6 @@ function boot(): void {
       menuBg.resize(menuBgW, menuBgH);
     }
     menuBg.draw(Math.min(frameDt, 0.05));
-    const bolt = menuBg.flashLevel;
-    lightningEl.style.opacity = bolt > 0.6 ? ((bolt - 0.6) * 0.5).toFixed(2) : '0';
   };
   const render = (alpha: number, frameDt: number): void => {
     const running = state === 'play' && world.alive;

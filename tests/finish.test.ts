@@ -4,8 +4,6 @@ import { captureGlass } from '../src/render3d/cars';
 import { addRoadDirt, addSteelGlint, glintUniforms, GlassMaterial } from '../src/render3d/finish';
 import { playerVehicleGeo, vehicleMeshes } from '../src/render3d/props';
 import { captureWheels, WheelRig, wheelTravel } from '../src/render3d/wheels';
-import { StreetLife } from '../src/render3d/streetlife';
-import { StreakLayer } from '../src/render3d/atmosphere';
 
 const verts = (g: THREE.BufferGeometry | null): number => g?.getAttribute('position').count ?? 0;
 const rest = { lift: 0, pitch: 0, roll: 0 };
@@ -95,37 +93,6 @@ describe('flat tyre', () => {
     rig.update(1 / 60, 0, 0, rest);
     expect(heights()).toEqual(up);
     expect(rig.group.children.every((c) => c.scale.y === 1)).toBe(true);
-  });
-});
-
-describe('menu street life', () => {
-  it('tags every vertex with its kind and builds in one mesh', () => {
-    const life = new StreetLife();
-    life.sign(8, 3.6, 0, 1, '#3dff8a', 'cross', 0);
-    life.sign(-8, 3.6, -10, -1, '#ff3d7a', 'board', 0.3, true);
-    life.window(8, 7, -5, 1, true, true, 0.5);
-    const m = life.build()!;
-    const kind = m.geometry.getAttribute('aKind');
-    expect(kind.count).toBe(m.geometry.getAttribute('position').count);
-    const kinds = new Set(Array.from(kind.array as Float32Array));
-    expect([...kinds].sort()).toEqual([0, 1, 2, 3]);
-    const dying = Array.from(m.geometry.getAttribute('aDying').array as Float32Array);
-    expect(dying.some((d) => d === 1)).toBe(true);
-    expect(life.lights.length).toBe(3);
-    life.dispose();
-    expect(life.mesh).toBeNull();
-  });
-
-  it('draws every road reflection in one instanced draw', () => {
-    const s = new StreakLayer();
-    expect(s.build()).toBeNull();
-    s.add(1, -5, 0.5, 10, '#ff8a3a', 1);
-    s.add(-2, -20, 0.6, 12, '#3a6aff');
-    const m = s.build()!;
-    expect((m.geometry as THREE.InstancedBufferGeometry).instanceCount).toBe(2);
-    expect((m.material as THREE.ShaderMaterial).blending).toBe(THREE.AdditiveBlending);
-    s.dispose();
-    expect(s.count).toBe(0);
   });
 });
 
