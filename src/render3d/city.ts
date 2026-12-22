@@ -1,3 +1,4 @@
+import { shopfront } from './shopfront';
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import type { CityStyle } from '../data/maps';
@@ -156,7 +157,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   const landmarkHere = !!style.landmark && !bridge && rng.chance(0.14);
 
   const windowAt = (x: number, y: number, z: number, w: number, h: number, side: number): void => {
-    if (rng.chance(style.litRate)) glow.box(0.08, h, w, x, y, z, style.windowLit);
+    if (rng.chance(style.litRate)) {
+      glow.box(0.08, h, w, x, y, z, style.windowLit);
+      b.box(0.1, h, 0.07, x, y, z, '#3a332c');
+    }
     else b.box(0.08, h, w, x, y, z, style.window);
     void side;
   };
@@ -298,7 +302,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
           // Ground-floor shop: open and lit, or shuttered, with a sloped awning over the footpath.
           if (rng.chance(0.75)) {
             if (rng.chance(0.55)) {
-              glow.box(0.1, 2.2, width - 1.2, face - side * 0.03, 1.2, cz, pick(['#ffe2a8', '#fff3d6', '#ffd0a0']));
+              shopfront(b, glow, rng, face, side, cz, width - 1.2, pick(['#ffe2a8', '#fff3d6', '#ffd0a0']));
               pools.push(face - side * 1.6, cz, 2.6, 0);
             } else {
               b.box(0.1, 2.2, width - 1.2, face - side * 0.03, 1.2, cz, rng.chance(0.5) ? '#8e9399' : '#5a4636');
@@ -1100,7 +1104,14 @@ function buildSkyscraper(
     b.cylinder(1.05, 0.9, tx, h + 4.6, cz, '#4a3a2c', 10, 0.1);
   }
   // Lobby: lit glass doors and a sign over them.
-  if (width > 3) glow.box(0.1, 2.6, width - 2.5, face - side * 0.03, 1.4, cz, '#ffe9c0');
+  if (width > 3) {
+    const lw = width - 2.5;
+    glow.box(0.1, 2.6, lw, face - side * 0.03, 1.4, cz, '#b08a52');
+    glow.box(0.05, 0.5, lw, face - side * 0.07, 2.4, cz, '#ffe2a8');
+    const bars = Math.max(2, Math.round(lw / 1.2));
+    for (let i = 0; i <= bars; i++) b.box(0.1, 2.6, 0.07, face - side * 0.09, 1.4, cz - lw / 2 + (i / bars) * lw, '#2f3236');
+    b.box(0.1, 0.07, lw, face - side * 0.09, 2.12, cz, '#2f3236');
+  }
   if (sign) sign(Math.min(5, width - 2), 1.1, face - side * 0.14, 3.0, cz, side);
   return width;
 }
@@ -1139,7 +1150,7 @@ function buildTerrace(
     }
   }
   if (shop) {
-    glow.box(0.12, 2.0, width - 1.2, face - side * 0.02, 1.2, cz, '#ffe2a8');
+    shopfront(b, glow, rng, face, side, cz, width - 1.2, '#ffe2a8', 2.2);
     b.box(0.3, 0.7, width - 0.6, face - side * 0.15, 2.65, cz, pick(rng, style.awnings));
     sign(width - 1.0, 0.55, face - side * 0.32, 2.65, cz, side);
     pools.push(face - side * 1.6, cz, 2.2, 0);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { present, shadowRes, shadowSoft } from './post';
 import { clearBend } from './bend';
 import { warmScene } from './warm';
@@ -7,7 +8,8 @@ import { buildBlock, CHUNK_M } from './city';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { crowdClock, crowdMesh } from './crowd';
 import { GeoBuilder } from './geo';
-import { mountainRange, rollingField, valueNoise } from './peaks';
+import { roomWindow } from './shopfront';
+import { mountainRange, rollingField, snowMaterial, snowRoad, valueNoise } from './peaks';
 import { addSurfaces, Surf } from './surfaces';
 import { campTent, car, twoWheeler } from './props';
 import { acUnit, bicycle, bins, dish, drainPipe, dressFacade, laundry, noticeBoard, pot, societyGate, tulsi, watchCabin, type Facing } from './society';
@@ -71,6 +73,7 @@ export class Cinematic {
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private kind: CineKind = 'opening';
   private t = 0;
+  private dt = 0;
   private len = 0;
   private walkers: Walker[] = [];
   private windows: THREE.Mesh[] = [];
@@ -417,7 +420,10 @@ export class Cinematic {
     if (this.moon) this.moon.intensity = 0.9 + day * (shot === 3 ? 0.7 : 0.55);
     // Set dressing that moves with the shots; the camera comes from the reel below.
     if (shot === 0) p.door.rotation.y = -0.9 - Math.sin(t * 1.3) * 0.08;
-    else if (shot === 1) p.taxi.position.z = -110 + local * 11;
+    else if (shot === 1) {
+      p.taxi.position.z = -110 + local * 11;
+      p.taxiRide.wheels.update(this.dt, 11, 0, { lift: 0, pitch: 0, roll: 0 });
+    }
     else if (shot === 4) this.stepGateway(local, t);
     // Block by block, from one side of the city to the other, the windows go dark.
     else if (shot === 5) p.blackout.forEach((m, i) => (m.visible = local < 4.6 + i * 0.32));
@@ -552,11 +558,15 @@ export class Cinematic {
     this.buildSkyline();
     this.buildRain();
     // A patrol car tearing down the street, lights going, while the camera is down at the road.
-    const pg = new GeoBuilder();
-    car(pg, 0, 0, '#e8e4da', 1, false, 4.2);
-    pg.box(1.2, 0.18, 0.35, 0, 1.62, 0, '#2a2a3a');
     const patrol = new THREE.Group();
-    patrol.add(new THREE.Mesh(pg.build(), this.mat));
+    const police = new SceneRide(() => {
+      const pg = new GeoBuilder();
+      car(pg, 0, 0, '#e8e4da', 1, false, 4.2);
+      pg.rbox(1.2, 0.16, 0.32, 0, 1.6, 0, '#2a2a3a', 0.05, 2);
+      return pg.build();
+    }, undefined, this.mat, NIGHT_SKY);
+    police.lamps(1);
+    patrol.add(police.group);
     const red = new THREE.PointLight('#ff3a2a', 40, 22, 1.4);
     red.position.set(-0.4, 2, 0);
     const blue = new THREE.PointLight('#3a6aff', 40, 22, 1.4);
@@ -712,41 +722,19 @@ export class Cinematic {
       return z < along[along.length - 1]!.z - 20 ? Math.max(Math.sqrt(best), 60) : Math.sqrt(best);
     };
     // Snow fields that roll away from the road into drifts and knolls, with rock showing on the
-    // steeper banks and blue shade in the hollows.
-    const snowA = new THREE.Color('#eef3f8');
-    const snowB = new THREE.Color('#d9e3ee');
-    const rockC = new THREE.Color('#5e646e');
-    const tmp = new THREE.Color();
-    const field = rollingField({
-      x: 0, z: -300, width: 1000, depth: 760, nx: 72, nz: 58, seed: 41, lift: 26, flatNear: roadDist,
-      colour: (x, z, y, slope) => {
-        if (slope > 0.42 && valueNoise(x * 0.08, z * 0.08, 3) > 0.45) return tmp.copy(rockC);
-        return tmp.copy(snowA).lerp(snowB, Math.min(1, Math.max(0, 0.5 - y * 0.05 + slope)));
-      },
-    });
-    b.addBuilt(field.geo, new THREE.Matrix4());
-    field.geo.dispose();
+    // steeper banks.
+    const field = rollingField({ x: 0, z: -300, width: 1000, depth: 760, nx: 110, nz: 88, seed: 41, lift: 26, flatNear: roadDist, rock: '#5e646e', snow: '#e6edf5' });
+    const land = [field.geo, snowRoad(along, '#eef3f8')];
     for (let i = 0; i < n; i++) {
       const a = along[i]!;
       const c = along[i + 1]!;
-      const len = a.distanceTo(c) + 0.3;
       const yaw = Math.atan2(c.x - a.x, c.z - a.z);
       const mx = (a.x + c.x) / 2;
       const mz = (a.z + c.z) / 2;
       const off = (d: number): [number, number] => [mx + Math.cos(yaw) * d, mz - Math.sin(yaw) * d];
-      // Packed snow on the road, two darker ruts where tyres have run, and banks ploughed up each side.
-      b.box(6, 0.04, len, mx, 0.01, mz, '#9aa2ac', 0, yaw, 0);
-      for (const d of [-1.05, 1.05]) {
-        const [x, z] = off(d);
-        b.box(0.42, 0.045, len, x, 0.02, z, '#6c737e', 0, yaw, 0);
-      }
-      for (const d of [-3.4, 3.4]) {
-        const [x, z] = off(d);
-        b.box(1.1, 0.32 + Math.sin(i * 1.7) * 0.08, len, x, 0.1, z, '#f4f8fb', 0, yaw, 0);
-      }
       // Snow poles on the verge, orange and black, so the road shows when the snow covers it.
       if (i % 6 === 0) {
-        for (const d of [-4.3, 4.3]) {
+        for (const d of [-4.9, 4.9]) {
           const [x, z] = off(d);
           b.box(0.07, 1.5, 0.07, x, 0.75, z, '#1c1c1e');
           b.box(0.075, 0.5, 0.075, x, 1.25, z, '#e8621f');
@@ -792,15 +780,18 @@ export class Cinematic {
     }
     // The range: three rows, the far ones higher, paler and bluer in the haze.
     const rows: Array<[number, number, number, number, number, string, string, string | null]> = [
-      [-470, 2000, 300, 230, 96, '#68707e', '#f3f7fb', '#3f5552'],
-      [-640, 2400, 320, 360, 74, '#727e90', '#e9f0f7', null],
-      [-860, 2900, 360, 520, 60, '#7a8aa0', '#e2ebf5', null],
+      [-470, 2000, 300, 230, 190, '#5d6573', '#f3f7fb', '#33463f'],
+      [-640, 2400, 320, 360, 150, '#69758a', '#e9f0f7', null],
+      [-860, 2900, 360, 520, 120, '#7a8aa0', '#e2ebf5', null],
     ];
     rows.forEach(([z, w, d, h, nx, rock, snow, forest], r) => {
-      const g = mountainRange({ x: (r - 1) * 120, z, width: w, depth: d, height: h, seed: 300 + r * 17, nx, nz: Math.round(nx * 0.3), rock, snow, forest, snowLine: 0.36 + r * 0.04 });
-      b.addBuilt(g, new THREE.Matrix4());
-      g.dispose();
+      land.push(mountainRange({ x: (r - 1) * 120, z, width: w, depth: d, height: h, seed: 300 + r * 17, nx, nz: Math.round(nx * 0.3), rock, snow, forest, snowLine: 0.36 + r * 0.04 }));
     });
+    const ground = mergeGeometries(land);
+    for (const g of land) g.dispose();
+    const earth = new THREE.Mesh(ground, snowMaterial());
+    earth.receiveShadow = true;
+    this.scene.add(earth);
     this.add(b);
     // The SUV, still going, headlights on in the blue light.
     this.suv = new THREE.Group();
@@ -1227,6 +1218,7 @@ export class Cinematic {
   draw(dt: number): boolean {
     if (!this.active) return false;
     this.t += dt;
+    this.dt = dt;
     crowdClock.value = this.t;
     const t = this.t;
     this.lens = 45;
@@ -1389,7 +1381,9 @@ export class Cinematic {
     b.box(60, 0.05, 60, 0, -0.03, -6, '#4a4844');
     for (let x = -10; x <= 10; x += 2) for (let z = -18; z <= 6; z += 2) b.box(1.9, 0.02, 1.9, x, 0.0, z, (x + z) % 4 === 0 ? '#5a5650' : '#56524c');
     b.box(6, 0.4, 2, 0, 0.2, -8, '#5a3f2a');
-    for (let i = 0; i < 5; i++) b.blob(0.6, -2.4 + i * 1.2, 0.8, -8, '#3f7a3a', 1.1);
+    b.surface = Surf.Leaf;
+    for (let i = 0; i < 5; i++) b.puff(0.6, -2.4 + i * 1.2, 0.8, -8, i % 2 ? '#3f7a3a' : '#356f30', 1.1, i);
+    b.surface = Surf.Generic;
     car(b, -7, -2, '#c0392b', 1, false, 4.2);
     car(b, 7, -4, '#e8e4da', 1, false, 4.2);
     const rng = new Rng(77);
@@ -1429,7 +1423,7 @@ export class Cinematic {
             b.box(3.2, 0.06, 0.08, x, y + 1.2, z + 1.18, '#4a4e58');
             b.box(3.2, 0.25, 0.06, x, y + 0.42, z + 1.18, '#9a8e76');
             for (let q = -1.5; q <= 1.5; q += 0.25) b.box(0.03, 0.75, 0.03, x + q, y + 0.82, z + 1.18, '#4a4e58');
-            if ((f * 5 + k * 3) % 4 !== 0) glow.box(2.2, 1.5, 0.05, x, y + 1.4, z + 0.03, (f + k) % 3 ? '#ffe2a8' : '#cfe8ff');
+            if ((f * 5 + k * 3) % 4 !== 0) roomWindow(b, glow, [0, 1], x, y + 1.4, z, 2.2, 1.5, f * 7 + k * 3, (f + k) % 3 === 0);
           } else {
             const z = cz + off;
             const x = cx + (face * w) / 2;
@@ -1437,7 +1431,7 @@ export class Cinematic {
             b.box(0.08, 0.06, 3.2, x + face * 1.18, y + 1.2, z, '#4a4e58');
             b.box(0.06, 0.25, 3.2, x + face * 1.18, y + 0.42, z, '#9a8e76');
             for (let q = -1.5; q <= 1.5; q += 0.25) b.box(0.03, 0.75, 0.03, x + face * 1.18, y + 0.82, z + q, '#4a4e58');
-            if ((f * 3 + k * 5) % 4 !== 1) glow.box(0.05, 1.5, 2.2, x + face * 0.03, y + 1.4, z, (f + k) % 3 ? '#ffe2a8' : '#cfe8ff');
+            if ((f * 3 + k * 5) % 4 !== 1) roomWindow(b, glow, [face, 0], x, y + 1.4, z, 2.2, 1.5, f * 5 + k * 3 + 1, (f + k) % 3 === 0);
           }
         }
       }
@@ -1486,6 +1480,7 @@ export class Cinematic {
     this.scene.add(w.root);
     this.watchman = w;
     const mega = new GeoBuilder();
+    mega.surface = Surf.None;
     // In his right hand, the horn pointing out along the raised forearm.
     mega.add(new THREE.CylinderGeometry(0.06, 0.2, 0.42, 14), '#d8d2c4', 0, -0.53, 0.04);
     mega.add(new THREE.CylinderGeometry(0.17, 0.17, 0.01, 14), '#9a9c98', 0, -0.745, 0.04);
@@ -1555,7 +1550,7 @@ export class Cinematic {
       const w = across.range(5, 9);
       const h = across.range(7, 15);
       b.box(w - 0.3, h, 5, x + w / 2, h / 2, 20, ['#8a7a64', '#6a7a8a', '#9a8a7a', '#7a6a6a'][Math.floor(across.next() * 4)]!);
-      for (let fy = 2; fy < h - 1; fy += 3) for (let wx2 = x + 1; wx2 < x + w - 1; wx2 += 2) if (across.chance(0.3)) glow.box(0.9, 1.1, 0.05, wx2 + 0.4, fy, 17.48, across.chance(0.6) ? '#ffe2a8' : '#cfe8ff');
+      for (let fy = 2; fy < h - 1; fy += 3) for (let wx2 = x + 1; wx2 < x + w - 1; wx2 += 2) if (across.chance(0.3)) glow.box(0.9, 1.1, 0.05, wx2 + 0.4, fy, 17.48, across.chance(0.6) ? '#a8854c' : '#6d8494');
       x += w;
     }
     b.cylinder(0.07, 6, -7, 3, 16.2, '#3a3c42', 6);

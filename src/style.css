@@ -594,6 +594,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .cine::after { bottom: 0; }
 .cine-caption { position: absolute; left: 50%; bottom: calc(11% + 18px); transform: translateX(-50%); width: min(calc(100% - 32px), 560px); margin: 0; text-align: center; font-family: var(--display); font-size: clamp(16px, 4.2vw, 22px); line-height: 1.35; color: var(--chalk); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85); opacity: 0; transition: opacity 0.35s; }
 .cine-caption.is-on { opacity: 1; }
+/* A soft dark pool behind the words, so they read over a white coat or a bright sky. */
+.cine-caption:not(.is-title)::before { content: ''; position: absolute; inset: -22px -60px; z-index: -1; background: radial-gradient(closest-side, rgba(5, 5, 10, 0.66), rgba(5, 5, 10, 0.4) 55%, transparent); }
 .cine-skip { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); right: 16px; z-index: 31; pointer-events: auto; padding: 8px 16px; border: 1px solid rgba(247, 242, 231, 0.35); border-radius: 999px; background: rgba(21, 22, 26, 0.6); color: var(--chalk); font: 700 13px/1 var(--body, sans-serif); letter-spacing: 0.06em; cursor: pointer; }
 .cine-skip:hover, .cine-skip:focus-visible { background: rgba(21, 22, 26, 0.9); }
 

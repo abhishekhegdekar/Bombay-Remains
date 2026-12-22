@@ -290,7 +290,7 @@ function blurTex(): THREE.CanvasTexture | null {
 
 export class WheelRig {
   readonly group = new THREE.Group();
-  private readonly blurMat: THREE.MeshBasicMaterial;
+  private readonly blurMat: THREE.MeshLambertMaterial;
   private blurNow = 0;
   private readonly wheels: Wheel[] = [];
   /** Distance between the front and rear axles, metres. */
@@ -306,7 +306,8 @@ export class WheelRig {
     private readonly travel: number,
     blurTint: THREE.ColorRepresentation = '#ffffff',
   ) {
-    this.blurMat = new THREE.MeshBasicMaterial({
+    // Lit like the rim it stands in for, or the wheels glow white at night.
+    this.blurMat = new THREE.MeshLambertMaterial({
       map: blurTex(), color: blurTint, transparent: true, opacity: 0, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });

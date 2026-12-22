@@ -31,6 +31,7 @@ import { flames } from './outbreak';
 import { HaloLayer } from './atmosphere';
 import { addGrime } from './grime';
 import { followShadow, seeStandIns } from './shadows';
+import { leafy } from './society';
 import { addSurfaces, Surf } from './surfaces';
 import { dressWeapons, weaponModel } from './weapons';
 import { armyTruck, campTent, car, playerVehicleGeo, stBus, twoWheeler, type TentStyle } from './props';
@@ -1614,7 +1615,7 @@ export class Foot3D {
         b.box(hw * 2, 0.6, hh * 2, cx, 0.3, cz, '#6a4a32');
         for (let i = 0; i < 4; i++) b.box(0.14, 0.1, 0.28, cx + (hw > hh ? -hw + 0.25 + i * 0.4 : 0), 0.66, cz + (hw > hh ? 0 : -hh + 0.2 + i * 0.3), SHELF_GOODS[(seed + i) % SHELF_GOODS.length]!);
         b.cylinder(0.16, 0.3, cx, 0.15, cz + (hw > hh ? 0 : hh + 0.3), '#a0522d', 8);
-        b.blob(0.28, cx, 0.5, cz + (hw > hh ? 0 : hh + 0.3), '#3f7a3a', 1.2);
+        leafy(b, 0.28, cx, 0.5, cz + (hw > hh ? 0 : hh + 0.3), '#3f7a3a', 1.2);
       } else {
         b.box(hw * 2, 0.55, hh * 2, cx, 0.28, cz, '#6a4a32');
         b.cylinder(0.1, 0.3, cx, 0.7, cz, '#e8d8b8', 8, 0.05);
@@ -1743,7 +1744,7 @@ export class Foot3D {
         const a = (i / 8) * Math.PI * 2;
         b.box(0.05, 2.6, 0.05, cx + Math.cos(a) * 2.2, 2.6, cz + Math.sin(a) * 2.2, '#6a5a44');
       }
-      for (const [dx, dz, r2] of [[0, 0, 3.0], [1.8, 0.8, 2.0], [-1.6, -0.6, 2.2], [0.4, -1.8, 1.8]] as Array<[number, number, number]>) b.blob(r2, cx + dx, 4.8, cz + dz, '#3a6430', 0.55);
+      for (const [dx, dz, r2] of [[0, 0, 3.0], [1.8, 0.8, 2.0], [-1.6, -0.6, 2.2], [0.4, -1.8, 1.8]] as Array<[number, number, number]>) leafy(b, r2, cx + dx, 4.8, cz + dz, '#3a6430', 0.55);
     } else if (kind === 31) {
       // A state transport bus, red and cream, stalled with its door open.
       stBus(b, cx, cz, hh * 2, seed);

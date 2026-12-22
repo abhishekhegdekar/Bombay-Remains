@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder } from './geo';
 import { HaloLayer, SkyDome } from './atmosphere';
 import { Rng } from '../core/rng';
@@ -218,7 +219,6 @@ export class Lookout {
    */
   private city(scene: THREE.Scene, rng: Rng): void {
     const b = new GeoBuilder();
-    const lit = new GeoBuilder();
     for (const [z, col, count, lo, hi, lights] of [[-900, '#b77f86', 60, 26, 92, 0], [-760, '#8d6680', 54, 20, 84, 0.5], [-620, '#5d4c70', 46, 12, 58, 1]] as const) {
       for (let i = 0; i < count; i++) {
         const u = (i / (count - 1)) * 2 - 1;
@@ -238,7 +238,7 @@ export class Lookout {
           if (rng.chance(0.18)) b.box(0.7, 14, 1, x, base + h + 7, z, col);
         }
         const windows = Math.round(h * 0.09 * lights);
-        for (let k = 0; k < windows; k++) if (rng.chance(0.55)) lit.box(1.1, 1.3, 0.2, x + rng.range(-w * 0.4, w * 0.4), base + rng.range(3, h * 0.92), z + 4.2, rng.chance(0.8) ? '#ffcf8a' : '#ffe9c8');
+        for (let k = 0; k < windows; k++) if (rng.chance(0.55)) b.box(1.1, 1.3, 0.2, x + rng.range(-w * 0.4, w * 0.4), base + rng.range(3, h * 0.92), z + 4.2, rng.chance(0.8) ? '#ffcf8a' : '#ffe9c8');
       }
     }
     // The shore flats in front, low roofs.
@@ -261,11 +261,9 @@ export class Lookout {
     b.box(52, 1.5, 3, bx + 52, -48.5, bz, '#51446a');
     b.box(13, 1.5, 3, bx + 7, -52.5, bz, '#51446a', 0, 0, -0.72);
     const flat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    for (const g of [b, lit]) {
-      const m = new THREE.Mesh(g.build(), flat);
-      m.userData.backdrop = true;
-      scene.add(m);
-    }
+    const m = new THREE.Mesh(b.build(), flat);
+    m.userData.backdrop = true;
+    scene.add(m);
     for (const [x, z, s] of FIRES) {
       this.halos.add(x, -54, z + 8, s, '#ff6a2a', 1);
       this.halos.add(x + s * 0.5, -56, z + 9, s * 0.6, '#ffb04a', 1);
@@ -328,17 +326,11 @@ void main() {
   #include <colorspace_fragment>
 }`,
     });
-    const quads = FIRES.slice(0, 4).map(([x, z, s]) => {
-      const g = new THREE.PlaneGeometry(s * 7, s * 11);
-      g.translate(x + s * 1.4, -60 + s * 5.5, z + 7);
-      return g;
-    });
-    for (const g of quads) {
-      const m = new THREE.Mesh(g, mat);
-      m.userData.backdrop = true;
-      m.renderOrder = 1;
-      scene.add(m);
-    }
+    const quads = mergeGeometries(FIRES.slice(0, 4).map(([x, z, s]) => new THREE.PlaneGeometry(s * 7, s * 11).translate(x + s * 1.4, -60 + s * 5.5, z + 7)));
+    const m = new THREE.Mesh(quads, mat);
+    m.userData.backdrop = true;
+    m.renderOrder = 1;
+    scene.add(m);
   }
 
   /** Fireflies over the grass, wandering and winking. */

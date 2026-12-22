@@ -1,5 +1,6 @@
 import { GeoBuilder } from './geo';
 import { Rng } from '../core/rng';
+import { Surf } from './surfaces';
 
 /**
  * Dressing for a Mumbai housing society: the things that make a block of flats look lived in.
@@ -68,7 +69,7 @@ export function boxGrill(b: GeoBuilder, rng: Rng, f: Facing, wx: number, wz: num
     const a = along - w / 2 + 0.25 + (i * (w - 0.5)) / Math.max(1, n - 1);
     const [x, z] = place(f, wx, wz, a, out * 0.55);
     b.cylinder(0.1, 0.16, x, y - h / 2 + 0.1, z, '#a0522d', 6, 0.12);
-    b.blob(0.16, x, y - h / 2 + 0.3, z, pick(rng, ['#3f7a3a', '#4f8a3a', '#2f6a3a']), 1.1);
+    leafy(b, 0.16, x, y - h / 2 + 0.3, z, pick(rng, ['#3f7a3a', '#4f8a3a', '#2f6a3a']), 1.1);
   }
   if (rng.chance(0.35)) {
     for (let i = 0; i < 3; i++) wallBox(b, f, wx, wz, along - w / 3 + i * (w / 3), out + 0.03, y + h / 2 - 0.3, 0.26, 0.42, 0.02, pick(rng, CLOTHES));
@@ -116,7 +117,15 @@ export function laundry(b: GeoBuilder, rng: Rng, x0: number, z0: number, y: numb
 export function pot(b: GeoBuilder, rng: Rng, x: number, y: number, z: number, big = false): void {
   const r = big ? 0.28 : 0.16;
   b.cylinder(r * 0.8, r * 1.3, x, y + r * 0.65, z, pick(rng, ['#a0522d', '#8a4a2a', '#b8b0a2']), 8, r);
-  b.blob(r * 1.5, x, y + r * 1.3 + r * 0.9, z, pick(rng, ['#3f7a3a', '#4f8a3a', '#2f6a3a', '#5a8a2a']), 1.2);
+  leafy(b, r * 1.5, x, y + r * 1.3 + r * 0.9, z, pick(rng, ['#3f7a3a', '#4f8a3a', '#2f6a3a', '#5a8a2a']), 1.2);
+}
+
+/** A round head of leaves on a potted plant. */
+export function leafy(b: GeoBuilder, r: number, x: number, y: number, z: number, green: string, sy: number): void {
+  const was = b.surface;
+  b.surface = Surf.Leaf;
+  b.puff(r, x, y, z, green, sy);
+  b.surface = was;
 }
 
 /**
@@ -235,7 +244,8 @@ export function tulsi(b: GeoBuilder, x: number, z: number): void {
   b.box(0.7, 0.9, 0.7, x, 0.45, z, '#e8e0d0');
   b.box(0.76, 0.12, 0.76, x, 0.95, z, '#c0392b');
   b.box(0.6, 0.15, 0.6, x, 1.08, z, '#8a5a3a');
-  b.blob(0.32, x, 1.4, z, '#3f7a3a', 1.3);
+  leafy(b, 0.32, x, 1.4, z, '#3f7a3a', 1.3);
+  leafy(b, 0.2, x + 0.14, 1.62, z - 0.08, '#4f8a3a', 1.2);
 }
 
 /**

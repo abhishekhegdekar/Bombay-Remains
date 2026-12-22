@@ -389,7 +389,9 @@ function goaChurch(): SightHook {
         b.cylinder(0.18, h, x, h / 2, z + dz, '#6b5a44', 6, 0.14);
         for (let f = 0; f < 6; f++) b.box(2.6, 0.08, 0.6, x + Math.cos(f * 1.05) * 1.2, h, z + dz + Math.sin(f * 1.05) * 1.2, '#3f7a3a', 0, -f * 1.05, -0.38);
       }
-      b.blob(1.3, half + 3.6, 1.8, z + 8, '#4f7a3a', 0.8);
+      b.surface = Surf.Leaf;
+      b.puff(1.3, half + 3.6, 1.8, z + 8, '#4f7a3a', 0.8);
+      b.surface = Surf.Generic;
       for (let i = 0; i < 5; i++) b.blob(0.16, half + 3.2 + (i % 3) * 0.4, 2.2 + (i % 2) * 0.4, z + 7.4 + i * 0.3, '#fff4e0', 0.7);
     },
   };

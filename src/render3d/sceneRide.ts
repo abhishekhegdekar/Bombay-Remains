@@ -3,6 +3,7 @@ import { addPaintGloss, GlassMaterial, newPaintUniforms, type PaintUniforms } fr
 import { captureGlass } from './cars';
 import { captureLamps } from './panels';
 import { playerVehicleGeo, withoutRider } from './props';
+import { Rider } from './riders';
 import { addSurfaces } from './surfaces';
 import { captureWheels, wheelTravel, WheelRig } from './wheels';
 
@@ -29,11 +30,14 @@ export class SceneRide {
   private readonly head = new THREE.MeshLambertMaterial({ color: '#d8d0b0', emissive: '#fff1c8', emissiveIntensity: 0.15 });
   private readonly tail = new THREE.MeshLambertMaterial({ color: '#7a1410', emissive: '#ff2a1a', emissiveIntensity: 0.3 });
 
-  constructor(id: string, paint: string | undefined, props: THREE.Material, sky: RideSky) {
+  /** `ride` is one of the player's rides by id, or anything else that builds a car. */
+  constructor(ride: string | (() => THREE.BufferGeometry), paint: string | undefined, props: THREE.Material, sky: RideSky, driver = false) {
+    const id = typeof ride === 'string' ? ride : 'hatch';
+    const make = typeof ride === 'string' ? (): THREE.BufferGeometry => playerVehicleGeo(ride, paint) : ride;
     const body = new THREE.MeshLambertMaterial({ vertexColors: true });
     addSurfaces(body, -1, 0.35);
     addPaintGloss(body, undefined, this.paint);
-    const { result: { result: cap, lamps }, wheels } = captureWheels(() => captureLamps(() => captureGlass(() => withoutRider(() => playerVehicleGeo(id, paint)))));
+    const { result: { result: cap, lamps }, wheels } = captureWheels(() => captureLamps(() => captureGlass(() => withoutRider(make))));
     const add = (geo: THREE.BufferGeometry | null, mat: THREE.Material, solid = true): void => {
       if (!geo) return;
       const m = new THREE.Mesh(geo, mat);
@@ -51,6 +55,8 @@ export class SceneRide {
     add(lamps.right, amber);
     this.wheels = new WheelRig(wheels, props, wheelTravel(id));
     this.group.add(this.wheels.group);
+    const rider = driver ? Rider.of(id, props) : null;
+    if (rider) this.group.add(rider.root);
     this.sky(sky);
   }
 

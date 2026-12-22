@@ -1,5 +1,8 @@
 import * as THREE from 'three';
+import { STORY_ROAD } from '../data/story';
+import { buildBlock, CHUNK_M } from './city';
 import { GeoBuilder } from './geo';
+import { SceneRide } from './sceneRide';
 import { Surf } from './surfaces';
 import { Rng } from '../core/rng';
 import { car } from './props';
@@ -49,17 +52,40 @@ export interface PrologueSets {
   blinkers: THREE.PointLight[];
   /** Raj's taxi, which drives through shot 2. */
   taxi: THREE.Group;
+  taxiRide: SceneRide;
   /** The broken container door in shot 1, which swings. */
   door: THREE.Mesh;
 }
 
 const CONTAINER = ['#b5361d', '#2e6fb7', '#2f8a6a', '#d8a530', '#8a8f96', '#6a3f8a', '#c86a2a'];
 
-/** Container: a ribbed steel box. */
+/** One container's pressed-steel skin, folded once and shared: ribbed sides and end, flat roof. */
+let ribs: { side: THREE.BufferGeometry; end: THREE.BufferGeometry } | null = null;
+function pressed(len: number, h: number, folds: number): THREE.BufferGeometry {
+  // Trapezoid ribs, as they are rolled: out, along, in, along.
+  const n = folds * 4;
+  const g = new THREE.PlaneGeometry(len, h, n, 1);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) p.setZ(i, (i % (n + 1)) % 4 < 2 ? 0 : -0.07);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A shipping container: corner posts and rails round ribbed steel, lock rods on its door end. */
 function container(b: GeoBuilder, x: number, y: number, z: number, col: string, ry = 0): void {
-  b.box(2.4, 2.6, 6, x, y + 1.3, z, col, 0, ry, 0);
-  const c = new THREE.Color(col).multiplyScalar(0.8).getStyle();
-  for (const s of [-1, 1]) b.box(0.06, 2.4, 5.6, x + s * 1.22, y + 1.3, z, c, 0, ry, 0);
+  ribs ??= { side: pressed(5.7, 2.36, 11), end: pressed(2.16, 2.36, 4) };
+  const was = b.surface;
+  b.surface = Surf.None;
+  const dark = new THREE.Color(col).multiplyScalar(0.78).getStyle();
+  for (const s of [-1, 1]) {
+    b.add(ribs.side.clone(), col, x + s * 1.18, y + 1.3, z, 0, (s * Math.PI) / 2 + ry, 0);
+    b.add(ribs.end.clone(), col, x, y + 1.3, z + s * 2.97, 0, (s > 0 ? 0 : Math.PI) + ry, 0);
+    for (const e of [-1, 1]) b.box(0.13, 2.6, 0.13, x + s * 1.14, y + 1.3, z + e * 2.94, dark);
+    for (const ey of [0.07, 2.53]) b.box(0.12, 0.13, 5.9, x + s * 1.15, y + ey, z, dark);
+  }
+  b.box(2.2, 0.05, 5.86, x, y + 2.55, z, col);
+  for (const dx of [-0.72, -0.3, 0.3, 0.72]) b.box(0.04, 2.3, 0.04, x + dx, y + 1.3, z + 3.02, '#b8b4aa');
+  b.surface = was;
 }
 
 export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowMat: THREE.Material): PrologueSets {
@@ -93,10 +119,12 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     // The ship: a long black hull, a red band at the waterline, containers stacked on deck.
     const sx = X - 30;
     // Weathered steel, lit from the quay: rust runs down from the deck and the hull plates show.
+    b.surface = Surf.None;
     b.box(16, 9, 100, sx, 3, -60, '#3e4652');
     b.box(16.1, 1.6, 100.1, sx, -0.6, -60, '#7a2a22');
     b.add(new THREE.CylinderGeometry(8, 8, 9, 3, 1).rotateY(Math.PI / 6), '#3e4652', sx, 3, -112);
-    b.box(16.2, 0.4, 100.2, sx, 7.6, -60, '#d8d4c8');
+    b.surface = Surf.Generic;
+    b.box(16.2, 0.4, 100.2, sx, 7.6, -60, '#a8a498');
     for (let z = -14; z > -108; z -= 6.5) {
       b.box(0.06, 9, 0.12, sx + 8.02, 3, z, '#353c46');
       if (rng.chance(0.6)) b.box(0.05, rng.range(1.5, 4), rng.range(0.2, 0.6), sx + 8.04, 7.6 - rng.range(1, 2.2), z + rng.range(1, 5), '#6a4a34');
@@ -131,9 +159,27 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
       }
     }
     // Bridge at the stern, with a band of lit windows.
-    b.box(14, 12, 9, sx, 13.5, -4, '#e8e4da');
-    b.box(15, 0.5, 10, sx, 19.7, -4, '#c8c4b8');
+    b.surface = Surf.None;
+    b.box(14, 12, 9, sx, 13.5, -4, '#cfcabd');
+    b.box(15, 0.5, 10, sx, 19.7, -4, '#b2ada0');
     glow.box(14.1, 1.2, 9.1, sx, 17.5, -4, '#ffe2a8');
+    // Four decks of accommodation: a walkway and rail at each, cabin windows, a stair between them.
+    for (let d = 0; d < 3; d++) {
+      const y = 8.2 + d * 2.9;
+      b.box(15.6, 0.16, 10.6, sx, y + 2.75, -4, '#8f8b80');
+      for (const h of [0.5, 0.95]) b.box(15.7, 0.05, 10.7, sx, y + 2.8 + h, -4, '#5b5e63');
+      for (let k = -3; k <= 3; k++) {
+        const on = rng.chance(0.3);
+        (on ? glow : b).box(1, 0.8, 0.06, sx + k * 1.9, y + 1.4, 0.53, on ? '#ffd89a' : '#1f2730');
+        if (Math.abs(k) < 3) (on ? glow : b).box(0.06, 0.8, 0.9, sx + 7.03, y + 1.4, -4 + k * 1.4, on ? '#ffd89a' : '#1f2730');
+      }
+      b.box(0.14, 3.6, 0.7, sx + 7.6, y + 1.4, -5 + (d % 2) * 2, '#6d6f73', d % 2 ? 0.75 : -0.75, 0, 0);
+    }
+    // Radar mast and the funnel behind it.
+    b.box(3.4, 5, 3.4, sx - 2.6, 22, -6.4, '#7a2a22');
+    b.box(3.5, 0.9, 3.5, sx - 2.6, 23.4, -6.4, '#d8d2c2');
+    b.box(3.2, 0.2, 0.3, sx, 25.4, -2, '#c8c4b8', 0, 0.5, 0);
+    b.surface = Surf.Generic;
     b.box(1.2, 6, 1.2, sx, 23, -2, '#c8281f');
     // Two gantry cranes over the quay, booms out over the ship.
     for (const cz of [-30, -70]) {
@@ -188,16 +234,18 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     s.surface = Surf.Generic;
     for (let z = 40; z > -160; z -= 6) s.box(0.15, 0.03, 3, X2, 0.01, z, '#cfcac0');
     s.box(300, 0.02, 300, X2, -0.2, -60, '#1e2024');
-    for (const side of [-1, 1]) {
-      s.box(3, 0.18, 220, X2 + side * 6, 0.09, -60, '#6a6660');
-      for (let z = 30; z > -150; z -= rng.range(9, 15)) {
-        const h = rng.range(9, 22);
-        const w = rng.range(8, 13);
-        s.box(8, h, w, X2 + side * 12, h / 2, z, ['#6a5a4a', '#5a5a62', '#6a6250', '#4f5a5a'][rng.int(0, 4)]!);
-        // Shutters down on the shops; a few windows lit upstairs.
-        s.box(0.1, 2.6, w - 1.5, X2 + side * 7.95, 1.4, z, '#7a7a80');
-        for (let f = 1; f < h / 3.2; f++) if (rng.chance(0.25)) sg.box(0.08, 1.2, 1.2, X2 + side * 7.95, f * 3.2 + 1, z + rng.range(-w / 3, w / 3), '#ffd08a');
+    // The city's own blocks, as on the drives: shops with their shutters down, balconies, trees.
+    for (let i = 0; i < 7; i++) {
+      const g = buildBlock({ ...STORY_ROAD.style, litRate: 0.12 }, 5200 + i * 7, 9);
+      const z = 28 - i * CHUNK_M;
+      for (const [geo, m] of [[g.main, mat], [g.glow, glowMat]] as const) {
+        const mesh = new THREE.Mesh(geo, m);
+        mesh.position.set(X2, 0, z);
+        scene.add(mesh);
       }
+      for (const geo of [g.pools, g.signs, g.water]) geo.dispose();
+    }
+    for (const side of [-1, 1]) {
       for (let z = 20; z > -140; z -= 24) {
         s.box(0.16, 6, 0.16, X2 + side * 5, 3, z, '#2a2c30');
         sg.box(0.5, 0.15, 0.3, X2 + side * 4.6, 6, z, '#fff0c4');
@@ -207,10 +255,11 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     add(s);
     add(sg, true);
   }
-  const tb = new GeoBuilder();
-  car(tb, 0, 0, '#1d1d21', 1, true);
   const taxi = new THREE.Group();
-  taxi.add(new THREE.Mesh(tb.build(), mat));
+  const taxiRide = new SceneRide('cab', undefined, mat, { top: '#1c2438', low: '#8a7a6a', ground: '#101014', lamps: 0.8, night: true }, true);
+  taxiRide.group.rotation.y = Math.PI;
+  taxiRide.lamps(1);
+  taxi.add(taxiRide.group);
   // Headlights pooled on the road ahead of it.
   const head = new THREE.SpotLight('#fff2d8', 90, 30, 0.5, 0.6, 1.2);
   head.position.set(0, 0.8, 1.8);
@@ -229,9 +278,8 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     b.surface = Surf.Generic;
     // Cream plaster with a teal band per floor; by day the windows are glass that holds the grey
     // sky (lit only where a ward light is on), not glowing panels that burn the shot out to white.
-    b.surface = Surf.Plaster;
     b.box(60, 18, 16, X, 9, -36, '#d6cfbd');
-    b.surface = Surf.Generic;
+    b.box(60.12, 1.15, 16.12, X, 0.57, -36, '#5f8f8a');
     for (let f = 0; f < 5; f++) {
       b.box(60.2, 0.3, 16.2, X, 3.4 + f * 3.4, -36, '#5f8f8a');
       for (let k = -9; k <= 9; k++) {
@@ -349,7 +397,20 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
       const z = 20 - i * 21;
       b.box(3.6, 3.6, 20.4, X + 7.7, 2.3, z, '#8a2f3a');
       b.box(3.62, 0.5, 20.42, X + 7.7, 3.2, z, '#f2c230');
-      glow.box(3.64, 0.9, 18, X + 7.7, 2.6, z, '#ffe8b0');
+      // The window band: lit from the ceiling, bars across it, people standing inside.
+      const side = X + 7.7 - 1.8;
+      glow.box(0.04, 0.95, 18, side - 0.01, 2.6, z, '#86724e');
+      glow.box(0.04, 0.26, 18, side - 0.02, 2.95, z, '#d8c08c');
+      b.box(0.06, 0.07, 18, side - 0.03, 3.09, z, '#5c1f28');
+      b.box(0.06, 0.07, 18, side - 0.03, 2.11, z, '#5c1f28');
+      for (let w = -9; w <= 9; w += 1.5) b.box(0.06, 0.95, 0.28, side - 0.03, 2.6, z + w, '#7a2a34');
+      for (const bar of [2.35, 2.52, 2.69]) b.box(0.03, 0.025, 18, side - 0.035, bar, z, '#3a2a2a');
+      for (let w = 0; w < 14; w++) {
+        const at = z - 8.4 + ((w * 7 + i * 5) % 17) + (w % 3) * 0.2;
+        const tall = 2.66 + ((w * 5 + i) % 4) * 0.05;
+        b.box(0.02, tall - 2.12, 0.4, side - 0.022, (2.12 + tall) / 2 - 0.09, at, '#241c1e');
+        b.ellipsoid(0.02, 0.13, 0.1, side - 0.022, tall + 0.02, at, '#1c1517', 8);
+      }
       for (const dz of [-6, 6]) b.box(3.66, 2.6, 1.4, X + 7.7, 1.9, z + dz, '#1c1c1e');
       b.box(3.4, 0.3, 20.2, X + 7.7, 4.25, z, '#6a6a70');
     }
@@ -461,5 +522,5 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     add(b);
     for (const g of glows) blackout.push(add(g, true));
   }
-  return { blackout, blinkers, taxi, door };
+  return { blackout, blinkers, taxi, taxiRide, door };
 }
