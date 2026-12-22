@@ -196,6 +196,7 @@ export class EscapeScene {
         lights.push([at(x, z, y), col, power]);
         if (halo !== false) halos.add(x, y + 0.45, z, 0.8, col);
       },
+      halo: (x, y, z, size, col) => halos.add(x, y, z, size, col),
       sign: (q) => signs.push(q),
     });
     const room = new THREE.Group();

@@ -11,6 +11,10 @@ import { humanKit } from './kit';
 import { BAND, CLOTH_UV, EYE_UV, FLOW_UV, HAIR_UV, SKIN_UV, hairAtlas } from './hair';
 import { SKIN_COLS } from './skinData';
 import { SOFT_CLOSE_LIGHT } from './finish';
+import { frameOf } from './driverArms';
+import { placeHand, type HandPlace } from './limbs';
+import { driverSeat, passengerSeat, sitting, takeSeat, type SeatPose } from './seating';
+import { handsFor, PLAIN_TRUNK, type Hands, type Stance, type Trunk } from './stances';
 
 /**
  * Jointed low-poly people and a dog. Each figure is a small tree of groups (hips, torso, head,
@@ -240,13 +244,7 @@ export function blinking(u: number): boolean {
   return (at >= 0 && at < 0.11) || (r > 0.8 && at >= 0.26 && at < 0.36);
 }
 
-export type Stance = 'none' | 'clasp' | 'fold' | 'hips';
-/** Arm angles per stance, for the left side (the right is mirrored): shoulder and elbow x, y, z; finger grip. */
-const STANCES: Record<Exclude<Stance, 'none'>, { arm: [number, number, number]; fore: [number, number, number]; grip: number }> = {
-  clasp: { arm: [-0.28, 0, 0.2], fore: [-0.95, 0, 0.55], grip: 0.5 },
-  fold: { arm: [-0.42, 0, 0.16], fore: [-1.85, 0, 1.05], grip: 0.3 },
-  hips: { arm: [-0.1, 0, -0.62], fore: [-0.9, 0, 1.35], grip: 0.6 },
-};
+export type { Stance } from './stances';
 
 /** Mixes a colour toward road dust. */
 function dusty(hex: string, k: number): string {
@@ -596,6 +594,9 @@ function skinShading(mat: THREE.Material): void {
   mat.customProgramCacheKey = () => `${prevKey()}|skin8`;
 }
 
+/** The left fist's handle line, mirrored from the right's. */
+const HOLD_L = new THREE.Vector3();
+
 export class Figure {
   readonly root = new THREE.Group();
   readonly hips = new THREE.Group();
@@ -624,6 +625,9 @@ export class Figure {
   private restCurl: Readonly<Curl> = RELAXED;
   /** Where a handle runs through the right fist, in the hand's frame. */
   readonly holdR = new THREE.Vector3(0, -0.325, 0.012);
+  /** This person's own trunk, clothes and all: what their hands rest on. */
+  trunk: Trunk = PLAIN_TRUNK;
+  private readonly stanceHands: Partial<Record<Stance, Hands>> = {};
   private readonly meshes: THREE.Mesh[] = [];
   /** Each person's own walk: how far the arms swing and how much the body bobs. */
   private readonly gait = 0.85 + Math.random() * 0.3;
@@ -995,6 +999,9 @@ export class Figure {
     this.root.add(this.hips);
     const dressed = dressBody(hb, L, { dropRightArm: L.rightArm === false });
     this.humanGeo = dressed.geometry;
+    const bare = hb.depth(['torso', 'hips']);
+    const [ty, tz] = [J.torso!.y, J.torso!.z];
+    this.trunk = { front: (x, y) => dressed.whole.frontAt(x, y + ty) - tz, back: (x, y) => dressed.whole.backAt(x, y + ty) - tz, half: (y) => bare.halfWidth(y + ty) + 0.012 };
     const groups = { hips: this.hips, torso: this.torso, head: this.head, armL: this.armL, armR: this.armR, foreL: this.foreL, foreR: this.foreR };
     const rest: Record<string, THREE.Vector3> = { hips: new THREE.Vector3(), torso: J.torso!, head: J.head!, armL: J.armL!, armR: J.armR!, foreL: J.foreL!, foreR: J.foreR! };
     for (const k of humanKit(hb, L, dressed, low)) {
@@ -1733,9 +1740,12 @@ export class Figure {
     const armSwing = sw * 0.6 * this.gait * (1 - reach) * (1 + run * 0.5);
     const reachX = -reach * 1.45;
     const hang = Math.sin(it * 0.9) * 0.025 * idle;
-    const out = 0.06 + this.elbowsOut * 0.05 * (1 - reach);
-    this.armL.rotation.set(reachX - armSwing + Math.sin(p.time * 1.7) * 0.03 * reach + hang, 0, out + (p.slump ?? 0) * 0.1 + p.stride * 0.04);
-    this.armR.rotation.set(reachX + armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach - hang, 0, -out - (p.slump ?? 0) * 0.1 - p.stride * 0.04);
+    // Real arms hang clear of the hips, the hands beside the thighs; the plain figures' straight ones
+    // start wide and lean in.
+    const real = !!this.morphFace;
+    const out = real ? -0.02 - (this.elbowsOut * 0.05 + p.stride * 0.03) * (1 - reach) : 0.06 + this.elbowsOut * 0.05 * (1 - reach) + (p.slump ?? 0) * 0.1 + p.stride * 0.04;
+    this.armL.rotation.set(reachX - armSwing + Math.sin(p.time * 1.7) * 0.03 * reach + hang, 0, out);
+    this.armR.rotation.set(reachX + armSwing + Math.sin(p.time * 1.9 + 1) * 0.03 * reach - hang, 0, -out);
     // The head stays level over the step (it counters the torso) and, standing, looks about now and then.
     const look = idle * (Math.sin(it * 0.37) * 0.22 + Math.sin(it * 0.13 + 2) * 0.12);
     this.head.rotation.set(-(p.nod ?? 0) - (p.lean ?? 0) * 0.4 + Math.sin(it * 0.29) * 0.03 * idle + this.posture * 0.03, sw * -0.08 - this.torso.rotation.y * 0.6 + look, (p.tilt ?? 0) - this.torso.rotation.z * 0.8);
@@ -1761,8 +1771,16 @@ export class Figure {
     this.footL.rotation.y = -this.toeOut;
     this.footR.rotation.y = this.toeOut;
     const bend = (arm: THREE.Group): number => -(0.14 + p.stride * 0.22 + run * 0.95 + Math.max(0, -arm.rotation.x) * 0.45) * (1 - reach * 0.8);
-    this.foreL.rotation.x = bend(this.armL);
-    this.foreR.rotation.x = bend(this.armR);
+    // Forearms and wrists start fresh each frame: a twist left over from folded arms would carry a
+    // hand through the body once the arm hangs again.
+    // (Hanging, the palms face the thighs.)
+    const turned = real ? 0.36 * (1 - reach) : 0;
+    this.foreL.rotation.set(bend(this.armL), turned, 0);
+    this.foreR.rotation.set(bend(this.armR), -turned, 0);
+    if (real) {
+      this.handL.rotation.set(0.14 * (1 - reach), turned * 0.8, 0);
+      this.handR.rotation.set(0.14 * (1 - reach), -turned * 0.8, 0);
+    }
     if ((p.fidget ?? 0) > 0 && idle > 0.01) this.fidget(it, idle * p.fidget!);
     // Blink every two to six seconds, at no fixed beat, now and then twice in a row.
     this.setBlink(blinking(p.time + this.blinkAt * 3.1));
@@ -1857,15 +1875,29 @@ export class Figure {
     const up = (0.35 + r(2) * 0.45) * env * k;
     const open = (r(3) - 0.3) * 0.5 * env * k;
     const beatNod = Math.max(0, Math.sin(u * Math.PI * 2)) * 0.07 * k;
-    if (right) {
-      this.armR.rotation.x -= up;
-      this.armR.rotation.z -= 0.15 * up + open * 0.4;
-      this.foreR.rotation.x -= 0.6 * up + Math.sin(time * 9 + seed) * 0.08 * up;
-    }
-    if (left) {
-      this.armL.rotation.x -= up * (both ? 0.8 : 1);
-      this.armL.rotation.z += 0.15 * up + open * 0.4;
-      this.foreL.rotation.x -= 0.6 * up + Math.sin(time * 8 + seed + 1) * 0.08 * up;
+    if (this.morphFace) {
+      // The elbow stays by the ribs and the forearm comes up, the hand open and a little out to the side.
+      const lift = (arm: THREE.Group, fore: THREE.Group, hand: THREE.Group, s: number, u: number, w: number): void => {
+        arm.rotation.x -= 0.42 * u;
+        arm.rotation.z += s * (0.06 * u + Math.max(-0.02, open) * 0.5);
+        fore.rotation.x -= 1.5 * u + Math.sin(w) * 0.08 * u;
+        fore.rotation.y += s * (0.28 * u + open * 0.5);
+        hand.rotation.x -= 0.2 * u;
+        hand.rotation.y += s * 0.3 * u;
+      };
+      if (right) lift(this.armR, this.foreR, this.handR, 1, up, time * 9 + seed);
+      if (left) lift(this.armL, this.foreL, this.handL, -1, up * (both ? 0.85 : 1), time * 8 + seed + 1);
+    } else {
+      if (right) {
+        this.armR.rotation.x -= up;
+        this.armR.rotation.z -= 0.15 * up + open * 0.4;
+        this.foreR.rotation.x -= 0.6 * up + Math.sin(time * 9 + seed) * 0.08 * up;
+      }
+      if (left) {
+        this.armL.rotation.x -= up * (both ? 0.8 : 1);
+        this.armL.rotation.z += 0.15 * up + open * 0.4;
+        this.foreL.rotation.x -= 0.6 * up + Math.sin(time * 8 + seed + 1) * 0.08 * up;
+      }
     }
     this.head.rotation.x += beatNod - 0.03 * k;
     this.head.rotation.z += (r(4) - 0.5) * 0.12 * env * k;
@@ -1879,17 +1911,43 @@ export class Figure {
    */
   stance(kind: Stance, k: number): void {
     if (k <= 0 || kind === 'none') return;
-    const S = STANCES[kind];
-    const mix = (g: THREE.Group, x: number, y: number, z: number): void => {
-      g.rotation.x += (x - g.rotation.x) * k;
-      g.rotation.y += (y - g.rotation.y) * k;
-      g.rotation.z += (z - g.rotation.z) * k;
-    };
-    mix(this.armL, S.arm[0], -S.arm[1], S.arm[2]);
-    mix(this.armR, S.arm[0], S.arm[1], -S.arm[2]);
-    mix(this.foreL, S.fore[0], -S.fore[1], S.fore[2]);
-    mix(this.foreR, S.fore[0], S.fore[1], -S.fore[2]);
-    this.setGrip('both', S.grip * k);
+    const h = (this.stanceHands[kind] ??= handsFor(kind, this.trunk));
+    this.hand('L', h.L, k, h.curlL);
+    this.hand('R', h.R, k, h.curlR);
+  }
+
+  /**
+   * Puts one hand somewhere in the torso's space, the elbow bending to suit, `k` 0..1 of the way
+   * from how the arm is held now; `curl` closes the fingers with it (thumb, index, rest).
+   */
+  hand(side: 'L' | 'R', at: HandPlace, k = 1, curl?: readonly [number, number, number]): void {
+    if (k <= 0) return;
+    const r = side === 'R';
+    const grip = r ? this.holdR : HOLD_L.copy(this.holdR).setX(-this.holdR.x);
+    placeHand(r ? this.armR : this.armL, r ? this.foreR : this.foreL, r ? this.handR : this.handL, grip, at, k);
+    if (!curl || !this.morphFace || this.look.fist === 'both' || (r && this.look.fist)) return;
+    const o = r ? 0 : 3;
+    for (let i = 0; i < 3; i++) this.curl[o + i] = this.restCurl[i]! + (curl[i]! - this.restCurl[i]!) * k;
+  }
+
+  /**
+   * Hangs a held thing in the right fist: its own up along the handle line, its front to the person's
+   * face, `twist` radians round.
+   */
+  holdInFist(o: THREE.Object3D, twist = 0): void {
+    const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0));
+    o.position.copy(this.holdR);
+    o.quaternion.copy(frameOf(this.handR.position, this.holdR)).multiply(new THREE.Quaternion().setFromRotationMatrix(m)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), twist));
+    this.handR.add(o);
+  }
+
+  /** A hand on something in the world: a back, another hand. `fingers`, `palm` and `pole` are world directions. */
+  handOn(side: 'L' | 'R', at: HandPlace, k = 1, curl?: readonly [number, number, number]): void {
+    if (k <= 0) return;
+    this.torso.updateWorldMatrix(true, false);
+    const inv = this.torso.matrixWorld.clone().invert();
+    const turn = new THREE.Matrix3().setFromMatrix4(inv);
+    this.hand(side, { at: at.at.clone().applyMatrix4(inv), fingers: at.fingers.clone().applyMatrix3(turn), palm: at.palm.clone().applyMatrix3(turn), pole: at.pole.clone().applyMatrix3(turn) }, k, curl);
   }
 
   /** A listener's small nods and head tilt while someone else talks. */
@@ -2256,42 +2314,25 @@ export const LOOKS = {
 export type SurvivorLook = 'rider' | 'auntie' | 'student' | 'guard';
 export const SURVIVOR_LOOKS: SurvivorLook[] = ['rider', 'auntie', 'student', 'guard'];
 
-/**
- * A seated passenger seen through the SUV windows: head and shoulders, built in vehicle space.
- * `wave` raises the near arm (the caller rotates the returned arm group).
- */
-export function seatedFigure(look: Look, mat: THREE.Material): { root: THREE.Group; arm: THREE.Group; head: THREE.Group; fig: Figure } {
-  // A full (skinned) figure, so the trouser leg bends at the knee and the thigh lies on the seat
-  // instead of sticking out straight through the dashboard. Bags would poke through the seat back.
-  const f = new Figure(
-    { ...look, rightArm: true, extras: [...(look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch'), 'seated'] },
-    mat,
-  );
-  f.legL.rotation.x = -1.45;
-  f.legR.rotation.x = -1.45;
-  f.shinL.rotation.x = 1.4;
-  f.shinR.rotation.x = 1.4;
-  f.legL.rotation.z = 0.05;
-  f.legR.rotation.z = -0.05;
-  f.foreL.rotation.x = -0.7;
-  f.foreR.rotation.x = -0.7;
-  f.armL.rotation.x = -0.35;
-  f.armR.rotation.x = -0.35;
-  // Sit: drop the hips to the seat.
-  f.root.position.y = -0.4 * (look.height ?? 1);
-  const root = new THREE.Group();
-  root.add(f.root);
-  return { root, arm: f.armR, head: f.head, fig: f };
+/** Raj's SUV, as cars.ts builds it. */
+const SUV = 4.6;
+
+/** Someone settled in a seat of the SUV, baked where they sit into one mesh. They sit under the roof, so they cast no shadow. */
+function inSeat(look: Look, mat: THREE.Material, p: SeatPose, turn: number): THREE.Group {
+  // A full body, so the thigh lies on the seat and the knee bends over its edge. Bags would poke through the seat back.
+  const f = new Figure({ ...look, rightArm: true, fist: undefined, extras: [...(look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch'), 'seated'] }, mat);
+  const [thumb, index, rest] = p.lap ? [0.25, 0.3, 0.35] as const : [0.7, 0.92, 0.95] as const;
+  f.setFingers('L', thumb, index, rest);
+  f.setFingers('R', thumb, index, rest);
+  takeSeat(f, p);
+  sitting(f, p, 0, turn);
+  const b = new GeoBuilder();
+  bakeFigure(f, b, 0, 0, 0);
+  return still(b, mat);
 }
 
-/** Seats the family (and up to 3 survivors, hidden at first) in the SUV, which faces -z. */
-/**
- * Merges everything under `obj` into one mesh (one draw call), in `obj`'s own space. For people
- * who never move a limb, like passengers. They sit under the roof, so they cast no shadow.
- */
-function bakeSeated(s: ReturnType<typeof seatedFigure>, mat: THREE.Material): THREE.Group {
-  const b = new GeoBuilder();
-  bakeFigure(s.fig, b, 0, 0, 0);
+/** One mesh of everything in the builder (one draw call), in a group of its own. */
+function still(b: GeoBuilder, mat: THREE.Material): THREE.Group {
   const out = new THREE.Group();
   const mesh = new THREE.Mesh(b.build(), mat);
   mesh.castShadow = false;
@@ -2314,54 +2355,71 @@ function posedGeometry(m: THREE.SkinnedMesh): THREE.BufferGeometry {
   return flat;
 }
 
-function bakeStill(obj: THREE.Object3D, mat: THREE.Material): THREE.Group {
-  const holder = new THREE.Group();
-  holder.add(obj);
-  holder.updateMatrixWorld(true);
-  const b = new GeoBuilder();
-  obj.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (m.isMesh && m.visible) b.addBuilt((m as THREE.SkinnedMesh).isSkinnedMesh ? posedGeometry(m as THREE.SkinnedMesh) : m.geometry, m.matrixWorld);
-  });
-  obj.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) m.geometry.dispose();
-  });
-  const out = new THREE.Group();
-  const mesh = new THREE.Mesh(b.build(), mat);
-  mesh.castShadow = false;
-  out.add(mesh);
-  return out;
-}
-
-export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[]; all: THREE.Group[] } {
-  // Each passenger is baked into a single mesh: six people and a dog cost seven draw calls, not ninety.
-  const seat = (raw: THREE.Group | ReturnType<typeof seatedFigure>, x: number, y: number, z: number): THREE.Group => {
-    const root = 'fig' in raw ? bakeSeated(raw, mat) : bakeStill(raw, mat);
-    root.position.set(x, y, z);
-    root.rotation.y = Math.PI;
-    g.add(root);
-    return root;
-  };
-  // Right-hand drive: Raj on the right.
-  const raj = seat(seatedFigure(LOOKS.raj, mat), 0.42, 0.31, -0.25);
-  const tanvi = seat(seatedFigure(LOOKS.tanvi, mat), -0.42, 0.33, -0.25);
-  const lara = seat(seatedFigure(LOOKS.lara, mat), 0.42, 0.5, 0.8);
-  const survivors = [
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[0]!], mat), -0.42, 0.31, 0.8),
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[1]!], mat), -0.36, 0.34, 1.65),
-    seat(seatedFigure(LOOKS[SURVIVOR_LOOKS[3]!], mat), 0.36, 0.31, 1.65),
-  ];
-  for (const s of survivors) s.visible = false;
-  // Sheru between the back seats, head up at the window.
-  const dog = new THREE.Group();
+/** Sheru up on the bench between the back seats, sitting, nose to the road. */
+function dogInSeat(mat: THREE.Material, y: number, z: number): THREE.Group {
   const sheru = new Dog(mat, undefined, false);
   sheru.pose(0, 0, 0, 0, 0, 1);
-  sheru.root.scale.setScalar(0.9);
-  sheru.root.rotation.y = Math.PI / 2;
-  dog.add(sheru.root);
-  const sheruSeat = seat(dog, 0.02, 0.42, 0.85);
-  return { tanvi, survivors, all: [raj, tanvi, lara, sheruSeat, ...survivors] };
+  sheru.root.scale.setScalar(0.85);
+  sheru.root.rotation.y = Math.PI;
+  sheru.root.position.set(0, y, z);
+  sheru.root.updateMatrixWorld(true);
+  const b = new GeoBuilder();
+  sheru.root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.visible) return;
+    if ((m as THREE.SkinnedMesh).isSkinnedMesh) b.addBuilt(posedGeometry(m as THREE.SkinnedMesh), m.matrixWorld);
+    else {
+      b.addBuilt(m.geometry, m.matrixWorld);
+      m.geometry.dispose();
+    }
+  });
+  return still(b, mat);
+}
+
+/** What the family took with them, stacked behind the back seats: rucksacks, bedding, water, a carton, a tin trunk. */
+function luggage(b: GeoBuilder, y: number, z: number): void {
+  b.rbox(0.62, 0.26, 0.4, -0.34, y + 0.13, z, '#3d5566', 0.02, 2);
+  for (const e of [-1, 1]) b.box(0.03, 0.27, 0.41, -0.34 + e * 0.2, y + 0.131, z, '#8d9096');
+  b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.6, 14).rotateZ(Math.PI / 2), '#8a3f3a', -0.34, y + 0.38, z);
+  for (const e of [-1, 1]) b.add(new THREE.CylinderGeometry(0.124, 0.124, 0.03, 14).rotateZ(Math.PI / 2), '#d8c9a4', -0.34 + e * 0.18, y + 0.38, z);
+  b.rbox(0.38, 0.32, 0.36, 0.2, y + 0.16, z, '#a57f52', 0.012, 1);
+  b.box(0.06, 0.322, 0.362, 0.2, y + 0.161, z, '#c9ab7c');
+  // A rucksack leaning on the carton, and two water cans.
+  b.rbox(0.32, 0.36, 0.22, 0.2, y + 0.49, z + 0.02, '#5b6b3a', 0.08, 2, 0.12);
+  b.rbox(0.24, 0.16, 0.08, 0.2, y + 0.42, z + 0.15, '#4c5a30', 0.03, 1, 0.12);
+  for (const e of [0, 1]) {
+    b.rbox(0.17, 0.3, 0.2, 0.52, y + 0.15, z - 0.12 + e * 0.23, '#8fb3c4', 0.04, 2);
+    b.cylinder(0.03, 0.04, 0.52, y + 0.32, z - 0.12 + e * 0.23, '#2f5f8a', 8);
+  }
+}
+
+/**
+ * Seats the family (and up to 3 survivors, hidden at first) in the SUV, which faces -z: Raj at the
+ * wheel on the right, Tanvi beside him, Lara behind with Sheru, and their things in the back. Each is
+ * one mesh: six people and a dog cost seven draw calls, not ninety. `load` shows while the back is free.
+ */
+export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[]; all: THREE.Group[]; load: THREE.Group } {
+  const add = (o: THREE.Group): THREE.Group => {
+    g.add(o);
+    return o;
+  };
+  const wheel = driverSeat('suv', SUV);
+  const beside = (row: 0 | 1 | 2, x: number, look: Look, turn: number): THREE.Group => add(inSeat(look, mat, passengerSeat('suv', SUV, row, x, look.height ?? 1), turn));
+  const raj = add(inSeat(LOOKS.raj, mat, wheel, 0));
+  const tanvi = beside(0, -wheel.x, LOOKS.tanvi, -0.12);
+  const lara = beside(1, 0.5, LOOKS.lara, -0.45);
+  const survivors = [
+    beside(1, -0.5, LOOKS[SURVIVOR_LOOKS[0]!], 0.35),
+    beside(2, -0.38, LOOKS[SURVIVOR_LOOKS[1]!], 0.2),
+    beside(2, 0.38, LOOKS[SURVIVOR_LOOKS[3]!], -0.2),
+  ];
+  for (const s of survivors) s.visible = false;
+  const bench = passengerSeat('suv', SUV, 1, 0);
+  const things = new GeoBuilder();
+  luggage(things, bench.hipY - 0.085, passengerSeat('suv', SUV, 2, 0).hipZ - 0.1);
+  const load = add(still(things, mat));
+  const sheru = add(dogInSeat(mat, bench.hipY - 0.085, bench.hipZ - 0.02));
+  return { tanvi, survivors, all: [raj, tanvi, lara, sheru, ...survivors], load };
 }
 
 export type ZombieKind = 'walker' | 'runner' | 'brute' | 'crawler';
@@ -2375,6 +2433,10 @@ function grimy(hex: string): string {
   const c = new THREE.Color(hex);
   c.lerp(new THREE.Color('#4a4434'), 0.38);
   c.multiplyScalar(0.86);
+  // White does not stay white: past a mid grey the dirt takes most of what is left, so a shirt in
+  // the headlamps is a filthy shirt and not a white patch.
+  const lum = c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
+  if (lum > 0.24) c.multiplyScalar((0.24 + (lum - 0.24) * 0.35) / lum).lerp(new THREE.Color('#6b5c44'), 0.18);
   return `#${c.getHexString()}`;
 }
 /** Who they were: office worker, sari, vest, delivery rider, nurse, school kid, police, builder. */

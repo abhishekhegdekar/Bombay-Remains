@@ -33,8 +33,9 @@ import { buildAuto, type PotholeShape } from './models';
 import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo, withoutRider } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
+import { creep, RoadDead } from './roadDead';
 import { captureGlass } from './cars';
-import { GlassMaterial, addRoadDirt, addPaintGloss, paintUniforms } from './finish';
+import { GlassMaterial, addRoadDirt, addPaintGloss, addSoftCloseLight, paintUniforms } from './finish';
 import { FreeRunFx } from './freeRunFx';
 import { createSignAtlas, type SignAtlas } from './signs';
 import { Beacon } from './beacon';
@@ -219,6 +220,8 @@ export class Renderer3D implements GameRenderer {
   private readonly knocked = new Map<object, { t0: number; dir: number; toss?: Toss; last?: number }>();
   /** Indicators, damage and armour plates on the ride. */
   private dressing: RideDressing | null = null;
+  /** The zombies near the ride, with full bodies (null on roads without any). */
+  private dead: RoadDead | null = null;
   /** Headlight strength for this map, before damage. */
   private headBase = 0;
   private armourLevel = 0;
@@ -409,6 +412,7 @@ export class Renderer3D implements GameRenderer {
     addSeeThrough(blockMat, true);
     addSeeThrough(this.glowMat);
     addSurfaces(this.propMat, -1, 0.7);
+    addSoftCloseLight(this.propMat);
     addSurfaces(this.paintMat, -1, 0.35);
     addPaintGloss(this.paintMat);
     // Traffic shells are smooth lofts (cars.ts): shade them smooth, with a softer clear coat.
@@ -579,7 +583,7 @@ export class Renderer3D implements GameRenderer {
     this.skySmoke = new SkySmoke(this.scene);
 
     this.auto = this.buildVehicle('auto');
-    this.scene.add(this.auto, this.contact, this.roadBlobs.mesh, this.holes.mesh);
+    this.scene.add(this.auto, this.contact, this.roadBlobs.mesh, this.holes.mesh, this.holes.markers.mesh);
     this.freeFx = new FreeRunFx(this.scene, this.propMat, this.world.roadWidth);
     this.setMap(map);
 
@@ -789,7 +793,7 @@ export class Renderer3D implements GameRenderer {
 
   /** The person driving, on every ride but Raj's SUV (which seats the family). */
   private rider: Rider | null = null;
-  private seats: { tanvi: THREE.Group; survivors: THREE.Group[] } | null = null;
+  private seats: { tanvi: THREE.Group; survivors: THREE.Group[]; load: THREE.Group } | null = null;
   private survivorCount = 0;
   private tanviFig: Figure | null = null;
 
@@ -805,6 +809,7 @@ export class Renderer3D implements GameRenderer {
   private applySeats(): void {
     if (!this.seats) return;
     this.seats.survivors.forEach((s, i) => (s.visible = i < this.survivorCount));
+    this.seats.load.visible = this.survivorCount < 2;
   }
 
   /** In the workshop Tanvi stands by her bench wiping her hands, one eye on the ride. */
@@ -1024,6 +1029,12 @@ export class Renderer3D implements GameRenderer {
     GeoBuilder.facade = this.quality !== 'low';
     for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(this.windable(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs])));
     this.obstacleGeos = buildObstacleGeos(this.roadW);
+    this.dead?.dispose();
+    this.dead = null;
+    if (map.mix.specials[ObstacleKind.Zombie]) {
+      this.dead = new RoadDead(this.quality === 'high' ? 9 : this.quality === 'medium' ? 6 : 2, this.roadW);
+      this.scene.add(this.dead.group);
+    }
     const aniso = this.gl.capabilities.getMaxAnisotropy();
     const wet = map.weather === 'rain' ? '#a3a9b8' : map.weather === 'wet' ? '#b2b7c4' : map.weather === 'drizzle' ? '#c4c6cc' : map.weather === 'snow' ? '#d6d9e0' : '#ffffff';
     const rainy = map.weather === 'rain' || map.weather === 'drizzle' || map.weather === 'wet';
@@ -1427,7 +1438,7 @@ export class Renderer3D implements GameRenderer {
       }
       this.ground.visible = street;
     }
-    this.placePotholes(cam);
+    this.placePotholes(cam, frameDt);
     this.placeCoins(cam);
     this.freeFx.update(world, cam, this.time, this.roadW, mode === 'game');
 
@@ -1549,7 +1560,9 @@ export class Renderer3D implements GameRenderer {
       this.headlight.distance = far ? 64 : 34;
       this.headlight.angle = far ? 0.42 : 0.55;
       if (far) this.headlight.intensity *= 1.5;
-      this.headlight.position.set(px - Math.sin(yaw) * 1.4, 1.0, -cam - 1.4);
+      // Ahead of the bumper and any guard bar, or the lamp whitens the ride's own nose.
+      const nose = Math.max(1.4, VEHICLES[this.vehicleId].length / 2 + 0.35);
+      this.headlight.position.set(px - Math.sin(yaw) * nose, 1.0, -cam - nose);
       this.headlight.target.position.set(px - Math.sin(yaw) * reach, 0, -cam - reach);
     }
     this.beam.mesh.visible = this.headlight.intensity > 0 && mode !== 'garage';
@@ -1632,7 +1645,7 @@ export class Renderer3D implements GameRenderer {
     this.ground.position.z = -Math.floor(cam / 12) * 12;
   }
 
-  private placePotholes(cam: number): void {
+  private placePotholes(cam: number, dt: number): void {
     const obs = this.world.obstacles;
     this.roadBlobs.begin();
     const hz = this.holes;
@@ -1641,7 +1654,14 @@ export class Renderer3D implements GameRenderer {
     hz.uniforms.uTime.value = this.time;
     hz.uniforms.uSun.value.copy(this.sun.position).sub(this.sun.target.position).normalize();
     hz.uniforms.uSky.value.copy(this.hemi.color);
+    // The markers and paint throw the headlamps back at night, and a little of them in murk.
+    hz.uniforms.uGlow.value = this.map.light.night ? 1 : THREE.MathUtils.clamp((1.6 - this.sun.intensity) * 0.3, 0, 0.35);
     hz.begin();
+    if (this.dead) {
+      this.dead.group.visible = !this.inGarage;
+      const def = VEHICLES[this.vehicleId];
+      if (!this.inGarage) this.dead.update(obs, this.auto.position.x, cam, def.width, def.length, dt, this.time, this.roadBlobs, this.quality === 'high');
+    }
     for (let i = 0; i < obs.length; i++) {
       const o = obs[i]!;
       const m = this.potholes[i]!;
@@ -1652,7 +1672,7 @@ export class Renderer3D implements GameRenderer {
       const isHole = shape !== undefined;
       m.rim.visible = m.hole.visible = m.deep.visible = isHole;
       m.water.visible = isHole && shape.water !== null;
-      m.prop.visible = !isHole;
+      m.prop.visible = !isHole && !this.dead?.drawn(o);
       if (shape) {
         m.rim.geometry = shape.rim;
         m.hole.geometry = shape.hole;
@@ -1672,7 +1692,7 @@ export class Renderer3D implements GameRenderer {
       if (POTHOLE_KINDS.has(o.kind)) {
         const d = OBSTACLES[o.kind];
         const kind = o.kind === ObstacleKind.Puddle ? 'puddle' : o.kind === ObstacleKind.LargePothole ? 'large' : 'small';
-        hz.add(o.x - this.roadW / 2, -o.y, d.w * HOLE_DRAWN, d.h * HOLE_DRAWN, kind, o.variant * 13 + Math.floor(o.y));
+        hz.add(o.x - this.roadW / 2, -o.y, d.w * HOLE_DRAWN, d.h * HOLE_DRAWN, kind, o.variant * 13 + Math.floor(o.y), this.auto.position.x, this.auto.position.z);
       }
       // Cows stand at an angle; bikes wobble a little.
       let ry = 0;
@@ -1739,6 +1759,7 @@ export class Renderer3D implements GameRenderer {
           rz = Math.sin(ph) * 0.03;
           ry = Math.sin(ph * 0.5) * 0.2;
           m.group.position.x += Math.sin(ph * 0.5) * 0.12;
+          m.group.position.z -= creep(o.y - cam);
         }
       }
       // Carts, barricades and roadworks that get hit (or ploughed with nitro) are knocked aside along
@@ -1811,7 +1832,7 @@ export class Renderer3D implements GameRenderer {
       // Yaw last, about the world's up: a thrown body spins round on the road and still lies flat,
       // instead of rolling onto its side. (Nothing else here tips on x, so for them it is the same.)
       m.group.rotation.set(rx, ry, rz, 'YXZ');
-      this.groundBlob(o, m.group.position, ry, rx);
+      if (!this.dead?.drawn(o)) this.groundBlob(o, m.group.position, ry, rx);
     }
     this.roadBlobs.end();
     hz.end();

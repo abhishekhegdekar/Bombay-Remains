@@ -5,6 +5,20 @@ import { warmScene } from './warm';
 import { Ragdoll, RagdollPool } from './ragdoll';
 
 /** One zombie's figure, and its ragdoll while it's down. */
+/** Tanvi or Lara as drawn: where they are, their walk, and how far into each way of holding the arms. */
+interface Follower {
+  fig: Figure;
+  x: number;
+  y: number;
+  face: number;
+  phase: number;
+  stride: number;
+  gap: number;
+  turn: number;
+  run: number;
+  arms: { hold: number; clasp: number; hide: number; guard: number; point: number; pointA: number; shove: number };
+}
+
 interface ZombieSlot {
   fig: Figure;
   type: string;
@@ -31,7 +45,10 @@ import { flames } from './outbreak';
 import { HaloLayer } from './atmosphere';
 import { addGrime } from './grime';
 import { followShadow, seeStandIns } from './shadows';
-import { leafy, plasticChair } from './society';
+import { leafy, noticeBoard, plasticChair, pot } from './society';
+import { signMesh, type SignReq } from './checkpoints';
+import { deadLift } from './indoorSets';
+import { PAINTS, against, buildEntry, buildExit, buildExitLid, paintedWall, type Annex } from './footExits';
 import { addSurfaces, Surf } from './surfaces';
 import { dressWeapons, weaponModel } from './weapons';
 import { armyTruck, campTent, car, playerVehicleGeo, stBus, twoWheeler, type TentStyle } from './props';
@@ -47,13 +64,14 @@ import { BlobLayer, blobStrength } from './blobs';
 import { addSteelGlint, glintUniforms } from './finish';
 import { LightShafts, lampShaft, type ShaftSpec } from './shafts';
 import { Companion } from '../systems/companion';
-import { LeaveWalk, routeRound, type CarBox, type Point, type WayOut } from '../systems/leave';
+import { crossesBox, LeaveWalk, routeRound, type CarBox, type Point, type WayOut } from '../systems/leave';
 import { boardPose, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
 import { Family, type FamilyCall, type Member } from '../systems/family';
 import { ShoulderCam, type FootView } from './views';
 import { CrowdBuilder, CrowdMode, crowdClock, crowdMesh, crowdRide } from './crowd';
 import { Dog, Figure, LOOKS, bakeFigure, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { guardHand, huddleHand, pointHand, shieldHand, shoveHand } from './stances';
 
 const POPUPS = 6;
 
@@ -174,6 +192,41 @@ function roadblockDressing(
   }
 }
 
+/** A wire shopping trolley, a few things left in it. */
+function trolley(b: GeoBuilder, i: number, x: number, z: number, r: number): void {
+  const [c, s] = [Math.cos(r), Math.sin(r)];
+  const at = (dx: number, dz: number): [number, number] => [x + dx * c + dz * s, z - dx * s + dz * c];
+  const bar = (dx: number, y: number, dz: number, w: number, h: number, d: number, col = '#b8bec4'): void => {
+    const [px, pz] = at(dx, dz);
+    b.box(w, h, d, px, y, pz, col, 0, r, 0);
+  };
+  // The basket: rails round the top and bottom, wires between them.
+  for (const [y, w, d] of [[0.42, 0.44, 0.7], [0.86, 0.52, 0.84]] as const) {
+    for (const k of [-1, 1]) {
+      bar((k * w) / 2, y, 0, 0.022, 0.022, d);
+      bar(0, y, (k * d) / 2, w, 0.022, 0.022);
+    }
+  }
+  bar(0, 0.42, 0, 0.44, 0.012, 0.7, '#8f969c');
+  for (let k = 0; k < 9; k++) for (const e of [-1, 1]) bar(e * 0.24, 0.64, -0.36 + k * 0.09, 0.008, 0.44, 0.008);
+  for (let k = 0; k < 5; k++) for (const e of [-1, 1]) bar(-0.2 + k * 0.1, 0.64, e * 0.385, 0.008, 0.44, 0.008);
+  bar(0, 1.0, 0.5, 0.54, 0.035, 0.035, '#c8281f');
+  for (const e of [-1, 1]) {
+    bar(e * 0.25, 0.93, 0.45, 0.02, 0.16, 0.02);
+    bar(e * 0.21, 0.26, 0, 0.022, 0.022, 0.72);
+    bar(e * 0.21, 0.34, 0.3, 0.02, 0.18, 0.02);
+    for (const f of [-1, 1]) {
+      const [px, pz] = at(e * 0.21, f * 0.32);
+      b.cylinder(0.055, 0.03, px, 0.06, pz, '#1c1c1f', 10);
+      b.box(0.02, 0.2, 0.02, px, 0.16, pz, '#8f969c', 0, r, 0);
+    }
+  }
+  for (let k = 0; k < 3; k++) {
+    const [px, pz] = at(-0.1 + (k % 2) * 0.2, -0.2 + k * 0.18);
+    b.rbox(0.16, 0.22, 0.12, px, 0.54, pz, SHELF_GOODS[(i * 3 + k * 2) % SHELF_GOODS.length]!, 0.015, 1, 0, r + k, 0);
+  }
+}
+
 /** Muted colours for luggage and bags people dropped. */
 const BAG_COLOURS = ['#3a4250', '#5a3a2e', '#2f4a3a', '#6a5a48', '#44383e', '#7a2e2a'];
 
@@ -201,12 +254,12 @@ function govtSign(): THREE.Group {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const board = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshBasicMaterial({ map: tex, color: '#b8b4a8' }));
-    board.position.set(1.7, 1.75, 1.6);
+    board.position.set(1.5, 1.75, 3.15);
     board.rotation.x = -0.35;
     grp.add(board);
   }
   const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.08), new THREE.MeshLambertMaterial({ color: '#3a3c42' }));
-  post.position.set(1.7, 0.75, 1.55);
+  post.position.set(1.5, 0.75, 3.1);
   grp.add(post);
   return grp;
 }
@@ -285,8 +338,8 @@ function exitSign(b: GeoBuilder, g: GeoBuilder, x: number, y: number, z: number,
   b.box(0.86, 0.3, 0.07, x, y, z, '#22262c');
   g.box(0.78, 0.22, 0.02, x, y, z + face * 0.035, '#0f6a3c');
   const f = z + face * 0.05;
-  g.box(0.035, 0.12, 0.01, x + 0.24, y + 0.015, f, '#dff5e6');
-  for (const s of [-1, 1]) g.box(0.03, 0.08, 0.01, x + 0.24 + s * 0.022, y - 0.045, f, '#dff5e6', 0, 0, s * -0.75);
+  g.box(0.035, 0.12, 0.01, x + 0.24 * face, y + 0.015, f, '#dff5e6');
+  for (const s of [-1, 1]) g.box(0.03, 0.08, 0.01, x + 0.24 * face + s * 0.022, y - 0.045, f, '#dff5e6', 0, 0, s * -0.75);
   // E X I T, in plain strokes.
   const w = (dx: number, dy: number, sx: number, sy: number, r = 0): void => {
     g.box(sx, sy, 0.01, x + (dx - 0.1) * face, y + dy, f, '#dff5e6', 0, 0, r * face);
@@ -334,6 +387,12 @@ export class Foot3D {
     return m;
   })();
   private level: THREE.Mesh | null = null;
+  /** The painted boards of the level, in one mesh. */
+  private readonly signs: SignReq[] = [];
+  private signMesh: THREE.Mesh | null = null;
+  /** The place beyond the way out, and how deep the bay is where the family came in (both indoors only). */
+  private annex: Annex | null = null;
+  private entry = 0;
   private glow: THREE.Mesh | null = null;
   private readonly raj = new THREE.Group();
   private rajFig: Figure;
@@ -350,7 +409,7 @@ export class Foot3D {
   private static readonly ARM_DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
   private readonly sheru: Dog;
   /** Tanvi and Lara, following Raj down through the building. */
-  private readonly followers: Array<{ fig: Figure; x: number; y: number; face: number; phase: number; stride: number; gap: number; turn: number; run: number }> = [];
+  private readonly followers: Follower[] = [];
   /** Tanvi and Lara's minds (systems/family.ts), and the level they were last set up for. */
   private readonly family = new Family();
   private familyFor: FootLevel | null = null;
@@ -534,7 +593,7 @@ export class Foot3D {
       const fig = new Figure(look, this.mat, this.glowMat);
       fig.root.visible = false;
       this.scene.add(fig.root);
-      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap, turn: 0, run: 0 });
+      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap, turn: 0, run: 0, arms: { hold: 0, clasp: 0, hide: 0, guard: 0, point: 0, pointA: 0, shove: 0 } });
     }
     this.torch = new THREE.SpotLight('#fff1c8', 60, 16, 0.6, 0.55, 1.3);
     // On High the torch casts shadows: zombies throw long shapes away from its beam. Bodies cast
@@ -661,6 +720,7 @@ export class Foot3D {
     this.butterflies?.dispose();
     this.butterflies = null;
     this.lampAt = null;
+    this.signs.length = 0;
     this.buildFloor(b, g, W, D);
     // (buildFloor sets lampAt when the level has a lighthouse.)
     const lamp = this.lampAt as [number, number, number] | null;
@@ -676,18 +736,7 @@ export class Foot3D {
     }
     // Shopping trolleys left mid-aisle, goods knocked off the shelves, a red emergency strip.
     if (layout === 'mall') {
-      for (let i = 0; i < 5; i++) {
-        const x = ox + 2 + ((i * 9.1) % (W - 4));
-        const y = 6 + ((i * 13.3) % (D - 12));
-        if (fw.blocked(x - ox, y, 0.7)) continue;
-        const r = i * 1.3;
-        b.box(0.6, 0.04, 0.9, x, 0.35, -y, '#9aa2aa', 0, r, 0);
-        for (const [dx, dz] of [[-0.28, 0], [0.28, 0]] as Array<[number, number]>) b.box(0.03, 0.5, 0.9, x + dx * Math.cos(r), 0.6, -y - dx * Math.sin(r) + dz, '#b8bec4', 0, r, 0);
-        b.box(0.6, 0.5, 0.03, x + Math.sin(r) * 0.44, 0.6, -y + Math.cos(r) * 0.44, '#b8bec4', 0, r, 0);
-        b.box(0.62, 0.05, 0.05, x - Math.sin(r) * 0.5, 0.95, -y - Math.cos(r) * 0.5, '#c8281f', 0, r, 0);
-        for (const k of [-1, 1]) for (const m of [-1, 1]) b.cylinder(0.06, 0.05, x + k * 0.25, 0.06, -y + m * 0.35, '#1c1c1f', 6);
-        b.box(0.3, 0.25, 0.3, x, 0.5, -y, SHELF_GOODS[(i * 3) % SHELF_GOODS.length]!, 0, r, 0);
-      }
+      fw.things.forEach((t, i) => t.kind === 'trolley' && trolley(b, i, ox + t.x, -t.y, t.turn));
       for (let i = 0; i < 18; i++) {
         const x = ox + ((i * 5.3) % (W - 2)) + 1;
         const y = 5 + ((i * 7.9) % (D - 8));
@@ -740,8 +789,8 @@ export class Foot3D {
     for (const l of this.tubes) this.scene.remove(l);
     this.tubes.length = 0;
     const lights: Array<[number, number, string, number]> =
-      layout === 'mall' ? [[-W / 4, 8, '#dfe6ff', 14], [W / 4, 15, '#dfe6ff', 14], [-W / 4, 22, '#dfe6ff', 14], [W / 4, 29, '#dfe6ff', 14]]
-      : layout === 'apartment' ? [[0, 3, '#ffe2b0', 10], [-W / 2 + 3.5, 7.5, '#ffcf8a', 7], [-5, 20, '#dfe6ff', 10], [5, 26, '#dfe6ff', 9], [0, 32, '#ffe2b0', 9]]
+      layout === 'mall' ? [[-W / 4, 8, '#dfe6ff', 14], [W / 4, 15, '#dfe6ff', 14], [-W / 4, 22, '#dfe6ff', 14], [W / 4, 29, '#dfe6ff', 14], [1.6, -2.4, '#ffd9a0', 36]]
+      : layout === 'apartment' ? [[0, 3, '#ffe2b0', 10], [-W / 2 + 3.5, 7.5, '#ffcf8a', 7], [-5, 20, '#dfe6ff', 10], [5, 26, '#dfe6ff', 9], [0, D + 3, '#ffe2b0', 12]]
       // The flat: the bedside lamp, the TV's cold glow, the kitchen tube, and the hall bulb by the door.
       : layout === 'flat' ? [[0, 2, '#ffcf8a', 7], [-W / 2 + 1.2, 9.5, '#8fb4ff', 9], [W / 2 - 1.5, 9, '#e8f0ff', 6], [0, D - 1.5, '#ffe2b0', 6]]
       // The stairwell: one dim tube per landing, the middle one dying.
@@ -765,6 +814,15 @@ export class Foot3D {
       this.tubes.push(l);
     }
     this.buildCeiling(indoor ? layout : null, W, D, lights);
+    if (this.signMesh) {
+      this.scene.remove(this.signMesh);
+      this.signMesh.geometry.dispose();
+      const m = this.signMesh.material as THREE.MeshLambertMaterial;
+      m.map?.dispose();
+      m.dispose();
+    }
+    this.signMesh = signMesh(this.signs);
+    if (this.signMesh) this.scene.add(this.signMesh);
     this.buildShafts(indoor ? layout : null, W, lights);
     // Outdoors, a soft glow round each lamp and fire so they read from across the yard.
     if (this.halos.mesh) this.scene.remove(this.halos.mesh);
@@ -911,6 +969,9 @@ export class Foot3D {
   /** Floor, outer walls and the way out, for each kind of place. */
   private buildFloor(b: GeoBuilder, g: GeoBuilder, W: number, D: number): void {
     const layout = this.world.level.layout;
+    const sign = (q: SignReq): void => void this.signs.push(q);
+    this.annex = buildExit(layout, { b, glow: g, sign }, W, D);
+    this.entry = buildEntry(layout, { b, glow: g, sign }, W);
     if (layout === 'temple' || layout === 'falls' || layout === 'shore') {
       this.buildOpenGround(b, g, W, D);
       return;
@@ -931,6 +992,8 @@ export class Foot3D {
       }
       for (let x = -W / 2 + 4; x < W / 2 - 2; x += 7) b.box(3, 0.7, 0.06, x, 3.2, -D + 0.03, SHELF_GOODS[Math.abs(Math.round(x)) % SHELF_GOODS.length]!);
       g.box(2.4, 0.3, 0.05, 0, 3.8, -D + 0.05, '#ff5a4a');
+      // The SUV waits outside, by the doors.
+      this.parkedRig(b, -5.2, 3.7);
       return;
     }
     if (layout === 'apartment') {
@@ -953,25 +1016,25 @@ export class Foot3D {
       for (let i = 0; i < 10; i++) b.box(0.9, 0.01, 0.6, -W / 2 + 2.2 + (i % 2) * (W - 4.4), 0.008, -13 - i * 2.1, '#3a3836', 0, i, 0);
       for (const sx of [-1, 1]) b.box(0.12, 0.01, D - 13, sx * 2.6, 0.007, -(11 + (D - 13) / 2), '#d8b02a');
       // Walls round the lobby and the parking, the stairs at the front, the gate at the back.
-      b.surface = Surf.Plaster;
-      b.box(0.4, 3.4, D + 1, -W / 2 - 0.2, 1.7, -D / 2, '#b8b0a2');
-      b.box(0.4, 3.4, D + 1, W / 2 + 0.2, 1.7, -D / 2, '#b8b0a2');
-      for (const sx of [-1, 1]) b.box(W / 2 - 1.2, 1, 0.3, sx * (W / 4 + 0.6), 0.5, 0.15, '#b8b0a2');
-      b.box(2.4, 0.9, 1.2, 0, 0.45, 0.6, '#9a948a');
-      for (const sx of [-1, 1]) b.box(W / 2 - 2, 2.2, 0.3, sx * (W / 4 + 1), 1.1, -D - 0.15, '#9a948a');
+      const paint = PAINTS.apartment!;
+      for (const sx of [-1, 1]) {
+        paintedWall(b, paint, 0.4, 3.4, D + 0.3, sx * (W / 2 + 0.2), -D / 2 - 0.15);
+        paintedWall(b, paint, W / 2 - 1.2, 1, 0.3, sx * (W / 4 + 0.6), 0.15);
+      }
+      for (const sx of [-1, 1]) paintedWall(b, paint, W / 2 - 2, 2.2, 0.3, sx * (W / 4 + 1), -D - 0.15);
       b.surface = Surf.Generic;
-      // The boom barrier at the gate, down, striped red and white.
-      b.box(0.4, 1.1, 0.4, -2.2, 0.55, -D + 0.2, '#e8e4d8');
-      for (let i = 0; i < 6; i++) b.box(0.66, 0.1, 0.1, -1.6 + i * 0.66, 1.0, -D + 0.2, i % 2 ? '#c8281f' : '#f4f0e6');
       // Shutter half up between the lobby and the parking.
       b.box(6, 0.9, 0.12, 0, 2.95, -11, '#8a8e96');
       for (let i = 0; i < 4; i++) b.box(6, 0.04, 0.14, 0, 2.55 + i * 0.22, -11, '#6a6e76');
       // Lobby: letter boxes, the society notice board, a potted palm, the office's sign.
-      for (let i = 0; i < 6; i++) b.box(0.35, 0.3, 0.12, W / 2 - 4.4 + i * 0.4, 1.5, -0.3, i % 2 ? '#3f6aa8' : '#2f5a98');
-      b.box(1.6, 1, 0.06, -W / 2 + 9, 1.8, -10.1, '#5a3f2a');
-      for (let i = 0; i < 5; i++) b.box(0.25, 0.32, 0.02, -W / 2 + 8.4 + i * 0.3, 1.8, -10.06, ['#f4f0e6', '#f2c230', '#e8d8b8'][i % 3]!);
-      b.cylinder(0.3, 0.5, W / 2 - 1, 0.25, -8, '#a0522d', 8);
-      shrub(b, new Rng(8), W / 2 - 1, -8, 1.1);
+      for (let i = 0; i < 6; i++) {
+        b.rbox(0.14, 0.32, 0.36, W / 2 - 0.07, 1.6 - (i % 2) * 0.34, -4.6 - Math.floor(i / 2) * 0.38, i % 5 === 3 ? '#7a3428' : '#3f6aa8', 0.012, 1);
+        b.box(0.01, 0.022, 0.22, W / 2 - 0.145, 1.67 - (i % 2) * 0.34, -4.6 - Math.floor(i / 2) * 0.38, '#1c1f24');
+      }
+      noticeBoard(b, new Rng(23), 5.4, -10.72, 0);
+      pot(b, new Rng(8), W / 2 - 1, 0, -8, true);
+      // The dead lift in its shaft, facing the lobby, out of use like the one upstairs.
+      against({ b, glow: g, sign }, W / 2 - 4.31, -2.2, -Math.PI / 2, (k) => deadLift(k, 0, 0));
       b.box(1.6, 0.35, 0.05, -W / 2 + 7.03, 2.3, -7.8, '#2f5a98', 0, Math.PI / 2, 0);
       // The lock box on the office wall.
       b.box(0.5, 0.6, 0.15, -W / 2 + 5.4, 1.4, -5.6, '#5a5e66');
@@ -994,23 +1057,25 @@ export class Foot3D {
           : '#b8ae9c';
         b.box(1, 0.05, 1, -W / 2 + x + 0.5, -0.025, -(y + 0.5), col);
       }
-      b.surface = Surf.Plaster;
-      const wall = '#d9cbb0';
+      const paint = PAINTS.flat!;
       // Side walls, with windows on the right where the police lights come in.
-      b.box(0.3, 3, D, -W / 2 - 0.15, 1.5, -D / 2, wall);
-      for (const [y0, y1] of [[0, 2.8], [5.2, 9.6], [12.4, D]] as Array<[number, number]>) b.box(0.3, 3, y1 - y0, W / 2 + 0.15, 1.5, -(y0 + y1) / 2, wall);
+      paintedWall(b, paint, 0.3, 3, D, -W / 2 - 0.15, -D / 2);
+      for (const [y0, y1] of [[0, 2.8], [5.2, 9.6], [12.4, D]] as Array<[number, number]>) paintedWall(b, paint, 0.3, 3, y1 - y0, W / 2 + 0.15, -(y0 + y1) / 2);
       for (const y of [4, 11]) {
-        b.box(0.3, 0.9, 2.4, W / 2 + 0.15, 0.45, -y, wall);
-        b.box(0.3, 0.6, 2.4, W / 2 + 0.15, 2.7, -y, wall);
-        g.box(0.06, 1.4, 2.2, W / 2 + 0.2, 1.6, -y, '#1a2a4a');
-        // Curtains pulled half across.
-        for (const s2 of [-1, 1]) b.box(0.08, 1.6, 0.5, W / 2 - 0.05, 1.6, -y + s2 * 1.0, '#8a3f4a');
+        paintedWall(b, paint, 0.3, 0.9, 2.4, W / 2 + 0.15, -y);
+        paintedWall(b, paint, 0.3, 3, 2.4, W / 2 + 0.15, -y, 2.4);
+        g.box(0.06, 1.5, 2.4, W / 2 + 0.2, 1.65, -y, '#1a2a4a');
+        // Its frame and bars, and curtains pulled half across, in folds.
+        for (const s2 of [-1, 0, 1]) b.box(0.07, 1.5, 0.05, W / 2 + 0.12, 1.65, -y + s2 * 1.17, '#e2d8bc');
+        for (const v of [0.93, 2.37]) b.box(0.09, 0.06, 2.4, W / 2 + 0.11, v, -y, '#e2d8bc');
+        for (let i = 1; i < 6; i++) b.box(0.02, 0.02, 2.3, W / 2 + 0.16, 0.92 + i * 0.245, -y, '#3a3e44');
+        b.tube([[W / 2 - 0.09, 2.52, -y - 1.4], [W / 2 - 0.09, 2.52, -y + 1.4]], 0.018, '#c8a050', 0, 6);
+        for (const s2 of [-1, 1]) for (let i = 0; i < 6; i++) b.box(0.05 + (i % 2) * 0.03, 1.72, 0.1, W / 2 - 0.09, 1.65, -y + s2 * (1.28 - i * 0.09), i % 2 ? '#8a3f4a' : '#7a3540');
       }
       // Front wall low, so the camera sees in; the back wall has the front door.
-      b.box(W + 0.6, 1, 0.3, 0, 0.5, 0.15, wall);
-      for (const s2 of [-1, 1]) b.box(W / 2 - 1, 3, 0.3, s2 * (W / 4 + 0.5), 1.5, -D - 0.15, wall);
-      b.box(2, 0.6, 0.3, 0, 2.7, -D - 0.15, wall);
-      b.surface = Surf.Generic;
+      paintedWall(b, paint, W + 0.6, 1, 0.3, 0, 0.15);
+      for (const s2 of [-1, 1]) paintedWall(b, paint, W / 2 - 1, 3, 0.3, s2 * (W / 4 + 0.5), -D - 0.15);
+      paintedWall(b, paint, 2, 3, 0.3, 0, -D - 0.15, 2.4);
       // The front door hangs open, a marigold toran over it, the nameplate beside it.
       b.box(0.08, 2.3, 1.0, -0.5, 1.15, -D + 0.45, '#6a4a32', 0, 0.9, 0);
       for (let i = 0; i < 9; i++) b.blob(0.07, -0.9 + i * 0.22, 2.35 - Math.sin((i / 8) * Math.PI) * 0.12, -D + 0.05, i % 2 ? '#f2a020' : '#e0701a');
@@ -1031,12 +1096,11 @@ export class Foot3D {
         b.box(1, 0.05, 1, -W / 2 + x + 0.5, -0.025, -(y + 0.5), (x * 3 + y * 7) % 5 < 2 ? '#8e8a82' : '#86827a');
       }
       for (const s2 of [-1, 1]) {
-        b.box(0.3, 3.2, D, s2 * (W / 2 + 0.15), 1.6, -D / 2, '#c9c0a8');
-        b.box(0.04, 0.9, D, s2 * (W / 2 - 0.01), 0.45, -D / 2, '#5e6a5a');
+        paintedWall(b, PAINTS.stairwell!, 0.3, 3.2, D, s2 * (W / 2 + 0.15), -D / 2);
       }
-      for (const s2 of [-1, 1]) b.box(W / 2 - 1, 3.2, 0.3, s2 * (W / 4 + 0.5), 1.6, -D - 0.15, '#c9c0a8');
-      b.box(2, 0.7, 0.3, 0, 2.85, -D - 0.15, '#c9c0a8');
-      b.box(W + 0.6, 1, 0.3, 0, 0.5, 0.15, '#c9c0a8');
+      for (const s2 of [-1, 1]) paintedWall(b, PAINTS.stairwell!, W / 2 - 1, 3.2, 0.3, s2 * (W / 4 + 0.5), -D - 0.15);
+      paintedWall(b, PAINTS.stairwell!, 2, 3.2, 0.3, 0, -D - 0.15, 2.5);
+      for (const s2 of [-1, 1]) paintedWall(b, PAINTS.stairwell!, W / 2 - 0.9, 1, 0.3, s2 * (W / 4 + 0.75), 0.15);
       // Doors of the flats on each landing, some left open, nameplates and torans.
       let k = 0;
       for (const y of [2.5, 6, 14, 17.5, 26, 29.5]) {
@@ -1050,10 +1114,8 @@ export class Foot3D {
           if (open) g.box(0.03, 1.8, 0.5, x + s2 * 0.02, 1.0, -y + 0.1, '#3a4a6a');
         }
       }
-      // The lift on the middle landing, taped off.
-      b.box(0.1, 2.4, 1.6, -W / 2 + 0.05, 1.2, -15.5, '#9aa0a8');
-      b.box(0.12, 0.08, 1.8, -W / 2 + 0.06, 1.3, -15.5, '#f2c230', 0.3, 0, 0);
-      b.box(0.12, 0.08, 1.8, -W / 2 + 0.06, 1.3, -15.5, '#1e1712', -0.3, 0, 0);
+      // The lift on the middle landing, under maintenance: board, tape, a cone and the lift man's tools.
+      against({ b, glow: g, sign }, -W / 2 + 0.01, -15.6, Math.PI / 2, (k) => deadLift(k, 0, 0));
       // Floor numbers painted by each flight.
       for (const [y, n] of [[7.4, 3], [19, 2], [30.2, 1]] as Array<[number, number]>) {
         for (let i = 0; i < n; i++) b.box(0.04, 0.5, 0.12, W / 2 - 0.02, 2.2, -y + i * 0.2, '#c8281f');
@@ -1162,10 +1224,10 @@ export class Foot3D {
     }
     this.parkedRig(b, -W / 2 + 4.5, -3.5);
     // Oil drums with fires in them, the only light in the yard.
-    for (const [x, y] of [[-W / 2 + 4, 14], [W / 2 - 5, 24], [-3, 28]] as Array<[number, number]>) {
-      if (this.world.blocked(x + W / 2, y, 0.5)) continue;
-      b.cylinder(0.4, 0.9, x, 0.45, -y, '#3d4a3a', 10);
-      flames(g, x, 0.9, -y, 1.1);
+    for (const t of this.world.things) {
+      if (t.kind !== 'drum') continue;
+      b.cylinder(0.4, 0.9, t.x - W / 2, 0.45, -t.y, '#3d4a3a', 14);
+      flames(g, t.x - W / 2, 0.9, -t.y, 1.1);
     }
   }
 
@@ -1453,12 +1515,16 @@ export class Foot3D {
       sheru.visible = false;
     }
     // Where Raj goes once the level is done.
-    if (this.ride && fw.level.layout !== 'gates') fw.way = { out: this.ride.way(SEATS.raj), car: this.ride.box };
+    if (this.ride && fw.level.layout !== 'gates') fw.way = { out: this.ride.way(SEATS.raj), car: this.ride.box, door: fw.level.layout === 'mall' };
     else if (fw.level.layout === 'gates' && this.genAt) {
       // To the generator, a hand on the panel.
       fw.way = { out: { x: this.genAt[0] + fw.level.width / 2, y: -this.genAt[1] - 0.62, face: Math.PI / 2, board: false }, car: null };
     } else if (fw.level.layout === 'camp') {
       fw.way = { out: { x: fw.level.width / 2, y: fw.level.exitBack ? fw.level.depth - 0.9 : 0.8, face: null, board: false }, car: null };
+    } else if (this.annex) {
+      // Out on the landing Raj turns to the stairs; in the lobby he walks on in.
+      const [x, y] = fw.level.layout === 'flat' ? [1.75, fw.level.depth + 1.45] : [0.7, fw.level.depth + 2.7];
+      fw.way = { out: { x: fw.level.width / 2 + x, y, face: fw.level.layout === 'flat' ? 0 : null, board: false }, car: null, door: true };
     } else fw.way = null;
   }
 
@@ -1491,10 +1557,10 @@ export class Foot3D {
       const line = fw.level.exitBack ? fw.level.depth : 0;
       const ride = this.ride && fw.level.layout !== 'gates' ? this.ride : null;
       const slot = who === 'tanvi' ? -0.7 : who === 'lara' ? 0.1 : 0.8;
-      const out: WayOut = ride ? ride.way(seat) : { x: fw.level.width / 2 + slot, y: line + back * 1.5, face: null, board: false };
+      const out: WayOut = ride ? ride.way(seat) : { x: fw.level.width / 2 + slot - 0.5, y: line + back * 1.6, face: null, board: false };
       const box: CarBox | null = ride ? ride.box : null;
       const from: Point = [b.x, b.y];
-      const door: Point = [ride ? b.x : fw.level.width / 2 + slot * 0.6, line + back * 0.3];
+      const door: Point = [ride && !fw.way?.door ? b.x : fw.level.width / 2 + slot * 0.6, line + back * 0.45];
       const past = (out.y - line) * back > 0;
       const path = past ? [door, ...routeRound(door, [out.x, out.y], box)] : routeRound(from, [out.x, out.y], box);
       w = new LeaveWalk({ x: b.x, y: b.y, heading: b.heading, speed: b.speed }, path, out, who === 'sheru' ? 5.2 : who === 'lara' ? 3.4 : 3.2);
@@ -1521,6 +1587,7 @@ export class Foot3D {
   /** One blocker: shelves, walls, cars and the rest, by kind. */
   private buildShelf(b: GeoBuilder, g: GeoBuilder, cx: number, cz: number, hw: number, hh: number, kind: number, sx: number, sy: number): void {
     const seed = Math.abs(Math.floor(sx * 7 + sy * 13));
+    if (kind === 37) return; // Handrails are drawn with their flight.
     if (kind === 0) {
       // Grey shelf unit with rows of goods on both faces; some knocked over.
       b.box(hw * 2, 1.9, hh * 2, cx, 0.95, cz, '#7a7f88');
@@ -1544,9 +1611,8 @@ export class Foot3D {
       const wh = hw > hh ? 4.02 : 4;
       b.box(hw * 2, wh, hh * 2, cx, wh / 2, cz, '#8a8e96');
     } else if (kind === 3) {
-      // Plastered wall with a dark skirting.
-      b.box(hw * 2, 2.6, hh * 2, cx, 1.3, cz, '#d8cfbf');
-      b.box(hw * 2 + 0.04, 0.18, hh * 2 + 0.04, cx, 0.09, cz, '#6a5a4a');
+      // A painted wall. Those that run along x stand 2 cm taller, so where two cross their tops aren't coplanar.
+      paintedWall(b, PAINTS[this.world.level.layout] ?? PAINTS.apartment!, hw * 2, hw > hh ? 2.62 : 2.6, hh * 2, cx, cz);
     } else if (kind === 4) {
       const cols = ['#c0392b', '#e8e4d8', '#2c6fb0', '#3d3f44', '#d98e04', '#6a7a5a'];
       car(b, cx, cz, cols[seed % cols.length]!, seed % 2 ? 1 : -1, false, hh * 2 - 0.1, null, seed % 3 === 0 ? 'hatch' : 'sedan');
@@ -2166,7 +2232,7 @@ export class Foot3D {
 
     // The way out: a soft light on the ground once the supplies are found, and the SUV's hazards.
     const open = fw.exitOpen && !fw.escaped;
-    const calls = this.ride !== null && fw.way?.out.board === true;
+    const calls = this.ride !== null && fw.way?.out.board === true && !fw.way.door;
     if (calls) this.exit.position.set(fw.way!.out.x - fw.level.width / 2, 0.04, -fw.way!.out.y);
     else this.exit.position.set(0, 0.04, fw.level.exitBack ? -(fw.level.depth - 0.9) : -0.9);
     this.hazards.visible = calls && open;
@@ -2303,21 +2369,8 @@ export class Foot3D {
       // Only swing round when he isn't walking towards the camera (that would spin the view).
       if (Math.abs(d) < 2.4) this.shoulder.yaw += d * Math.min(1, dt * 1.6);
     }
-    const ox = -fw.level.width / 2;
     const W = fw.level.width;
-    const D = fw.level.depth;
-    this.shoulder.update(dt, px, pz, (x, z) => {
-      const lx = x - ox;
-      const ly = -z;
-      // Past the level's edge the walls are low (built for the top view), so the camera may stand a
-      // few metres out, as it does in the top view.
-      if (lx < -3 || lx > W + 3 || ly < -3 || ly > D + 3) return true;
-      for (const sh of fw.shelves) {
-        if (!TALL_KINDS.has(sh.kind)) continue;
-        if (Math.abs(lx - sh.x) < sh.hw + 0.2 && Math.abs(ly - sh.y) < sh.hh + 0.2) return true;
-      }
-      return false;
-    });
+    this.shoulder.update(dt, px, pz, (x, z) => this.camBlocked(x, z));
     c.fov = portrait ? 72 : 60;
     c.near = 0.1;
     c.updateProjectionMatrix();
@@ -2326,7 +2379,89 @@ export class Foot3D {
       c.position.x += (Math.random() - 0.5) * this.shake * 0.012;
       c.position.y += (Math.random() - 0.5) * this.shake * 0.012;
     }
-    c.lookAt(this.shoulder.look);
+    const look = this.shoulder.look;
+    if (!fw.leave) this.sideAt = undefined;
+    else if (this.sideAt === undefined) {
+      this.sideAt = this.sideView();
+      // With the car in between, a cut rather than a ride through it.
+      const car = fw.way?.car;
+      if (this.sideAt && car && crossesBox([c.position.x + W / 2, -c.position.z], [this.sideAt.x + W / 2, -this.sideAt.z], car, 0.3)) this.sideK = 1;
+    }
+    this.sideK = this.sideAt ? Math.min(1, this.sideK + dt / 1.1) : 0;
+    if (this.sideAt && this.sideK > 0) {
+      const k = THREE.MathUtils.smootherstep(this.sideK, 0, 1);
+      const car = fw.way!.car!;
+      const at = this.sideLook.set((px * 2 + car.x - W / 2) / 3, 1.05, (pz * 2 - car.y) / 3);
+      c.position.lerp(this.sideAt, k);
+      look.lerp(at, k);
+    }
+    c.lookAt(look);
+  }
+
+  /** Where the camera stands while they get in (undefined until they leave, null without a car). */
+  private sideAt: THREE.Vector3 | null | undefined = undefined;
+  private sideK = 0;
+  private readonly sideLook = new THREE.Vector3();
+
+  /** Is a scene point inside a wall, a tall shelf or the SUV, where the camera must not go? */
+  private camBlocked(x: number, z: number): boolean {
+    const fw = this.world;
+    const W = fw.level.width;
+    const D = fw.level.depth;
+    const lx = x + W / 2;
+    const ly = -z;
+    const a = this.annex;
+    if (a) {
+      // Indoors the walls are walls: it stays in the room, in the bay the family came in by, in the
+      // doorway or in the place beyond it.
+      const m = 0.22;
+      const inside = lx > m && lx < W - m && ly < D - m && ly > (this.entry > 0 ? m - this.entry : m);
+      const beyond = x > a.x0 + m && x < a.x1 - m && z > a.z0 + m && z < a.z1 - m;
+      const door = x > a.door[0] + 0.12 && x < a.door[1] - 0.12 && (fw.level.exitBack ? ly > D - 1 && ly < D + 1 : ly > -1 && ly < 1);
+      if (!inside && !beyond && !door) return true;
+    } else if (lx < -3 || lx > W + 3 || ly < -3 || ly > D + 3) {
+      // In the open it may stand a few metres out, as it does in the top view.
+      return true;
+    }
+    const car = this.ride?.box;
+    if (car && Math.abs(lx - car.x) < car.hw + 0.25 && Math.abs(ly - car.y) < car.hd + 0.25) return true;
+    for (const sh of fw.shelves) {
+      if (!TALL_KINDS.has(sh.kind)) continue;
+      if (Math.abs(lx - sh.x) < sh.hw + 0.2 && Math.abs(ly - sh.y) < sh.hh + 0.2) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Getting into the SUV, the camera leaves Raj's shoulder for a spot off the car's side with a
+   * clear view of his door: squeezed between a wall and the car it would see neither.
+   */
+  private sideView(): THREE.Vector3 | null {
+    const fw = this.world;
+    const out = fw.way?.out;
+    const car = fw.way?.car;
+    if (!out || !car) return null;
+    const x = out.x - fw.level.width / 2;
+    const z = -out.y;
+    // Away from the car's side at the door.
+    const away = Math.atan2(z + car.y, x - (car.x - fw.level.width / 2));
+    const side = Math.abs(Math.cos(away)) * car.hd > Math.abs(Math.sin(away)) * car.hw ? (Math.cos(away) > 0 ? 0 : Math.PI) : Math.sin(away) > 0 ? Math.PI / 2 : -Math.PI / 2;
+    let best: THREE.Vector3 | null = null;
+    let score = -Infinity;
+    for (let i = -7; i <= 7; i++) {
+      const a = side + i * 0.17;
+      let d = 0.4;
+      while (d < 4.6 && !this.camBlocked(x + Math.cos(a) * (d + 0.2), z + Math.sin(a) * (d + 0.2))) d += 0.2;
+      // A three-quarter view beats square on, and the nearer to where the camera is, the less it swings.
+      const px = x + Math.cos(a) * d;
+      const pz = z + Math.sin(a) * d;
+      const s = Math.min(d, 4.2) * 1.4 - Math.abs(Math.abs(i * 0.17) - 0.65) * 2 - Math.hypot(px - this.camera.position.x, pz - this.camera.position.z) * 0.12;
+      if (d > 1.8 && s > score) {
+        score = s;
+        best = new THREE.Vector3(px, 1.75, pz);
+      }
+    }
+    return best;
   }
 
   /** Dresses Raj, Tanvi and Lara for how far the story has come: 0 at home, 1 at the gates. */
@@ -2430,7 +2565,7 @@ export class Foot3D {
       fig.root.rotation.y = Math.atan2(Math.cos(f.face), -Math.sin(f.face));
       const scared = m.mood === 'hide' ? 0.3 : m.mood === 'guard' ? 0.14 : 0.06;
       // Waiting about, they fidget (looking back, rubbing a neck); not while hiding or fighting.
-      const calm = m.mood === 'hide' || m.mood === 'shove' || m.mood === 'guard' ? 0 : 0.85;
+      const calm = m.mood === 'hide' || m.mood === 'shove' || m.mood === 'guard' ? 0 : 0.85 * (1 - Math.max(f.arms.clasp, f.arms.hold));
       fig.pose({ phase: f.phase, stride: f.stride, time: this.time + i * 1.7, lean: scared + (m.mood === 'shove' ? 0.25 : 0), run: f.run, turn: Number.isNaN(m.look) ? f.turn : 0, fidget: calm });
       // Bank into turns while walking, head level.
       const bank = THREE.MathUtils.clamp(-f.turn * 0.025, -0.12, 0.12) * f.stride;
@@ -2442,66 +2577,83 @@ export class Foot3D {
         h = Math.atan2(Math.sin(h), Math.cos(h));
         fig.head.rotation.y += Math.max(-1.1, Math.min(1.1, h));
       }
-      this.familyArms(fig, m, i === 0, f);
+      this.familyArms(m, i === 0, f, dt);
       const w = out[i];
       if (w && this.ride && w.k > 0) {
         const seat: Seat = i ? SEATS.lara : SEATS.tanvi;
         fig.root.visible = boardPose(fig, fig.root, this.ride, seat, w.k, fig.root.position.x, fig.root.position.z, fig.root.rotation.y, i ? 0.66 : 0.95) && !w.aboard;
       }
     });
+    this.holdHands();
   }
 
-  /** Arms on top of the walk: hand in hand, an arm out in front of Lara, hiding, pointing, shoving. */
-  private familyArms(fig: Figure, m: Member, tanvi: boolean, f: { x: number; y: number; face: number }): void {
-    const fam = this.family;
-    const other = tanvi ? fam.lara : fam.tanvi;
-    // Which side of this one the other is on: +1 to the left, -1 to the right.
-    const fx = Math.cos(f.face);
-    const fy = Math.sin(f.face);
-    const side = Math.sign(fx * (other.y - f.y) - fy * (other.x - f.x)) || 1;
-    const arm = side > 0 ? fig.armL : fig.armR;
-    const fore = side > 0 ? fig.foreL : fig.foreR;
-    const out = side > 0 ? 1 : -1;
-    switch (m.mood) {
-      case 'shove':
-        // Both hands out, palms first.
-        fig.armL.rotation.set(-1.45, 0, 0.12);
-        fig.armR.rotation.set(-1.45, 0, -0.12);
-        fig.foreL.rotation.x = fig.foreR.rotation.x = -0.15;
-        return;
-      case 'point': {
-        let a = m.pointAt - f.face;
-        a = Math.atan2(Math.sin(a), Math.cos(a));
-        const right = a < 0;
-        const pa = right ? fig.armR : fig.armL;
-        const pf = right ? fig.foreR : fig.foreL;
-        pa.rotation.set(-1.35, 0, Math.max(-0.9, Math.min(0.9, a)) * 0.8);
-        pf.rotation.x = -0.1;
-        return;
-      }
-      case 'guard':
-        // The arm on Lara's side held out across her, the other ready in front.
-        arm.rotation.set(-0.5, 0, out * 0.75);
-        fore.rotation.x = -0.2;
-        (side > 0 ? fig.armR : fig.armL).rotation.x = -0.7;
-        return;
-      case 'hide':
-        // Hands up at the chest, holding on to her mother if she can reach.
-        fig.armL.rotation.set(-0.75, 0, 0.1);
-        fig.armR.rotation.set(-0.75, 0, -0.1);
-        fig.foreL.rotation.x = fig.foreR.rotation.x = -1.25;
-        if (Math.hypot(other.x - f.x, other.y - f.y) < 0.8) {
-          arm.rotation.set(-0.55, 0, out * 0.45);
-          fore.rotation.x = -0.35;
-        }
-        return;
-      default:
-        if (fam.holding) {
-          // Hand in hand: Lara reaches up, Tanvi reaches down and out, the swing damped.
-          arm.rotation.set(tanvi ? -0.12 : -0.42, 0, out * (tanvi ? 0.32 : 0.38));
-          fore.rotation.x = tanvi ? -0.12 : -0.3;
-        }
+  /**
+   * Arms on top of the walk: hand in hand, an arm out in front of Lara, hiding, pointing, shoving,
+   * hands clasped while they wait. Each eases in and out, and the hands are placed rather than the
+   * joints turned, so an arm never swings through a body or a hand through a hand.
+   */
+  private familyArms(m: Member, tanvi: boolean, f: Follower, dt: number): void {
+    const { fig, arms } = f;
+    const [mother, child] = this.followers as [Follower, Follower];
+    const ease = (from: number, on: boolean, rate: number): number => from + ((on ? 1 : 0) - from) * Math.min(1, dt * rate);
+    arms.shove = ease(arms.shove, m.mood === 'shove', 16);
+    arms.point = ease(arms.point, m.mood === 'point', 9);
+    arms.guard = ease(arms.guard, m.mood === 'guard', 7);
+    arms.hide = ease(arms.hide, m.mood === 'hide', 7);
+    // Both faces must be turned roughly the same way, or an arm would have to reach round a back.
+    const facing = Math.cos(mother.face - child.face) > 0.2;
+    arms.hold = ease(arms.hold, this.family.holding && facing && (m.mood === 'walk' || m.mood === 'idle'), 6);
+    arms.clasp = ease(arms.clasp, m.mood === 'idle' && f.stride < 0.15 && !this.family.holding, 3);
+    const K = (k: number): number => (k < 0.01 ? 0 : THREE.MathUtils.smoothstep(k, 0, 1));
+
+    // Which side the other one is on: 1 at this one's left (+x), -1 at the right.
+    const other = tanvi ? child : mother;
+    const side = Math.sign(Math.cos(f.face) * (other.y - f.y) - Math.sin(f.face) * (other.x - f.x)) || 1;
+    const near = side > 0 ? 'R' : 'L';
+    const far = side > 0 ? 'L' : 'R';
+    fig.stance('clasp', K(arms.clasp));
+    if (arms.hide > 0.01) for (const s of [-1, 1]) fig.hand(s < 0 ? 'L' : 'R', huddleHand(s, fig.trunk), K(arms.hide), [0.4, 0.6, 0.65]);
+    if (arms.guard > 0.01) {
+      fig.hand(near, shieldHand(side), K(arms.guard), [0.2, 0.15, 0.2]);
+      fig.hand(far, guardHand(-side), K(arms.guard) * 0.8, [0.2, 0.1, 0.15]);
     }
+    if (arms.point > 0.01) {
+      const a = Math.atan2(Math.sin(m.pointAt - f.face), Math.cos(m.pointAt - f.face));
+      if (m.mood === 'point') arms.pointA = THREE.MathUtils.clamp(a, -1.5, 1.5);
+      fig.hand(arms.pointA < 0 ? 'L' : 'R', pointHand(arms.pointA), K(arms.point), [0.5, 0, 0.85]);
+    }
+    if (arms.shove > 0.01) for (const s of [-1, 1]) fig.hand(s < 0 ? 'L' : 'R', shoveHand(s), K(arms.shove), [0.1, 0.05, 0.05]);
+  }
+
+  /** Mother and daughter hand in hand: where their hands meet, between the two, with a small swing. */
+  private holdHands(): void {
+    const [t, l] = this.followers as [Follower, Follower];
+    const k = Math.min(t.arms.hold, l.arms.hold);
+    if (k < 0.01 || !t.fig.root.visible || !l.fig.root.visible) return;
+    const K = THREE.MathUtils.smoothstep(k, 0, 1);
+    const dx = l.fig.root.position.x - t.fig.root.position.x;
+    const dz = l.fig.root.position.z - t.fig.root.position.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const across = new THREE.Vector3(dx / d, 0, dz / d);
+    const ahead = new THREE.Vector3(Math.cos(t.face), 0, -Math.sin(t.face));
+    const swing = Math.sin(t.phase) * 0.05 * t.stride;
+    // Nearer the mother than the child: her arm hangs, the child's reaches.
+    const at = new THREE.Vector3(t.fig.root.position.x, 0.775, t.fig.root.position.z).addScaledVector(across, Math.min(0.3, d * 0.55)).addScaledVector(ahead, 0.05 + swing);
+    const ofT = Math.sign(-Math.sin(t.face) * (l.x - t.x) + Math.cos(t.face) * (l.y - t.y)) || 1;
+    const ofL = Math.sign(-Math.sin(l.face) * (t.x - l.x) + Math.cos(l.face) * (t.y - l.y)) || 1;
+    const down = new THREE.Vector3(0, -1, 0);
+    t.fig.handOn(ofT > 0 ? 'R' : 'L', {
+      at: at.clone().addScaledVector(across, -0.006),
+      fingers: down.clone().addScaledVector(across, 0.35).addScaledVector(ahead, 0.1),
+      palm: across.clone().multiplyScalar(0.8).addScaledVector(ahead, -0.6),
+      pole: across.clone().multiplyScalar(0.35).addScaledVector(ahead, -1),
+    }, K, [0.45, 0.55, 0.6]);
+    l.fig.handOn(ofL > 0 ? 'R' : 'L', {
+      at: at.clone().addScaledVector(across, 0.006).add(new THREE.Vector3(0, -0.004, 0)),
+      fingers: across.clone().multiplyScalar(-1).add(new THREE.Vector3(0, 0.55, 0)).addScaledVector(ahead, 0.25),
+      palm: across.clone().multiplyScalar(-0.5).addScaledVector(ahead, 0.9),
+      pole: across.clone().multiplyScalar(0.4).add(new THREE.Vector3(0, -1, 0)).addScaledVector(ahead, -0.4),
+    }, K, [0.5, 0.65, 0.7]);
   }
 
   /** A fresh Sheru for a level, and what there is in it for his nose. */
@@ -2643,15 +2795,26 @@ export class Foot3D {
     const top = mall ? 4.02 : 3.75;
     const b = new GeoBuilder();
     const g = new GeoBuilder();
-    const plaster = mall ? '#c9c6bd' : layout === 'stairwell' ? '#a9a49a' : '#d8d0c2';
-    b.surface = Surf.Plaster;
-    b.box(W + 0.8, 0.06, D + 0.6, 0, top + 0.03, -D / 2, plaster);
-    // The fascia: from the lower walls up to the ceiling, all round.
-    if (!mall) {
-      for (const sx of [-1, 1]) b.box(0.4, top - 3.35, D + 0.6, sx * (W / 2 + 0.2), (top + 3.35) / 2, -D / 2, plaster);
-      b.box(W + 0.8, top - 2.2, 0.3, 0, (top + 2.2) / 2, -D - 0.15, plaster);
+    const plaster = mall ? '#23262b' : layout === 'flat' ? '#45433d' : layout === 'stairwell' ? '#3a3c38' : '#32343a';
+    // Unlit: the lamps hang just under it, so shaded it would be black but for a spot round each.
+    g.box(W + 0.8, 0.06, D + 0.6, 0, top + 0.03, -D / 2, plaster);
+    // The walls carried on up to the ceiling, all round and over the rooms' own walls and doorways.
+    const paint = PAINTS[this.world.level.layout];
+    if (paint) {
+      const [side, back] = layout === 'apartment' ? [3.4, 2.2] : layout === 'flat' ? [3, 3] : [3.2, 3.2];
+      const thick = layout === 'apartment' ? 0.4 : 0.3;
+      for (const sx of [-1, 1]) paintedWall(b, paint, thick, top, D, sx * (W / 2 + thick / 2), -D / 2, side);
+      if (layout === 'apartment') {
+        for (const sx of [-1, 1]) paintedWall(b, paint, W / 2 - 2, top, 0.3, sx * (W / 4 + 1), -D - 0.15, back);
+        paintedWall(b, paint, 4, top, 0.3, 0, -D - 0.15, back);
+      } else paintedWall(b, paint, W + 0.6, top, 0.3, 0, -D - 0.15, back);
+      for (const sh of this.world.shelves) if (sh.kind === 3) paintedWall(b, paint, sh.hw * 2, top, sh.hh * 2, sh.x - W / 2, -sh.y, sh.hw > sh.hh ? 2.62 : 2.6);
+      // Over the openings between them: [middle x, y, half width, height of the opening].
+      const gaps: Array<[number, number, number, number]> = layout === 'flat' ? [[0, 6, 0.9, 2.3], [0, 14.2, 1, 2.3]]
+        : layout === 'stairwell' ? [8, 19.5, D - 3.5].map((y, i) => [0, y + (i === 2 ? 1.45 : 1.75), 1.6, 2.62] as [number, number, number, number])
+        : [[0, 11, 3, 3.38]];
+      for (const [x, y, half, h] of gaps) paintedWall(b, paint, half * 2, top, 0.3, x, -y, h);
     }
-    b.surface = Surf.Generic;
     if (mall) {
       // Suspended tiles: a grid of dark runners, and a silver duct down one side.
       for (let x = -W / 2 + 2.4; x < W / 2; x += 2.4) b.box(0.04, 0.03, D, x, top - 0.02, -D / 2, '#8a877f');
@@ -2665,7 +2828,8 @@ export class Foot3D {
       exitSign(b, g, 0, 2.75, 0.34, -1);
     }
     for (const [x, y, col, i] of lights) {
-      if (i <= 0) continue;
+      // (Lamps outside have their own posts.)
+      if (i <= 0 || y < 0 || y > D) continue;
       const cool = col === '#dfe6ff' || col === '#e8f0ff' || col === '#f4f8ff';
       if (cool) {
         // A batten with its tube.
@@ -2678,6 +2842,7 @@ export class Foot3D {
         g.add(new THREE.SphereGeometry(0.08, 8, 6), '#fff1c8', x, top - 0.5, -y);
       }
     }
+    buildExitLid(this.world.level.layout, { b, glow: g, sign: (q) => void this.signs.push(q) }, W, this.annex, top);
     this.ceiling = new THREE.Mesh(b.build(), this.levelMat);
     this.ceiling.receiveShadow = true;
     this.ceilGlow = new THREE.Mesh(g.build(), this.glowMat);
@@ -2717,7 +2882,7 @@ export class Foot3D {
     const top = layout === 'mall' ? 4.02 : 3.75;
     const list: ShaftSpec[] = [];
     lights.forEach(([x, y, col, i], k) => {
-      if (i <= 0) return;
+      if (i <= 0 || y < 0 || y > this.world.level.depth) return;
       if (layout === 'flat' && col === '#8fb4ff') return; // the TV's glow is low down, not a beam
       const cool = col === '#dfe6ff' || col === '#e8f0ff' || col === '#f4f8ff';
       if (cool) {

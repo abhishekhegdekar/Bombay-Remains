@@ -143,6 +143,22 @@ export interface Crate {
   search: number;
 }
 
+/**
+ * Something knee or waist high standing about: people walk round it, but see, swing and shoot over
+ * it. Supply crates (searched or not), and the odd trolley, plant pot or oil drum.
+ */
+export interface Thing {
+  x: number;
+  y: number;
+  hw: number;
+  hh: number;
+  kind: 'crate' | 'trolley' | 'pot' | 'drum';
+  /** Which way it is turned (trolleys). */
+  turn: number;
+}
+/** Half the size of a supply crate on the floor (the renderer draws it to match). */
+export const CRATE_HALF = { w: 0.42, h: 0.32 } as const;
+
 export interface Shelf {
   x: number;
   y: number;
@@ -247,8 +263,8 @@ export const MALL_TEST: FootLevel = {
 };
 
 const PLAYER_R = 0.32;
-/** Blockers you can see over: counters, sandbags, medians, beds, shoe racks, tables, scooters, workbenches, fire drums. */
-const LOW_KINDS = new Set([1, 6, 12, 13, 16, 18, 19, 20, 24, 25, 27, 33, 34, 35, 36]);
+/** Blockers you can see over: handrails, counters, sandbags, medians, beds, shoe racks, tables, scooters, workbenches, fire drums. */
+const LOW_KINDS = new Set([1, 6, 12, 13, 16, 18, 19, 20, 24, 25, 27, 33, 34, 35, 36, 37]);
 /** How far a swing is heard, and how long a zombie keeps hunting after losing him (seconds). */
 const HEAR_SWING = 7;
 const HUNT_TIME = 4;
@@ -267,10 +283,20 @@ const DODGE_TIME = 0.2;
 const DODGE_SPEED = 13;
 const DODGE_COOLDOWN = 0.75;
 
+/** Does a circle touch a low thing? Measured to its box, so its corners are walked round, not caught on. */
+function overlaps(t: Thing, x: number, y: number, rad: number): boolean {
+  const dx = Math.max(0, Math.abs(x - t.x) - t.hw);
+  const dy = Math.max(0, Math.abs(y - t.y) - t.hh);
+  return dx * dx + dy * dy < rad * rad;
+}
+const overlapsAny = (things: readonly Thing[], x: number, y: number, rad: number): boolean => things.some((t) => overlaps(t, x, y, rad));
+
 export class FootWorld {
   readonly zombies: Zombie[] = [];
   readonly crates: Crate[] = [];
   readonly shelves: Shelf[] = [];
+  /** Low things people walk round but see over: see Thing. */
+  readonly things: Thing[] = [];
   /** Drawn but walk-through: stair flights. */
   readonly decor: Shelf[] = [];
   readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null, dodge: false, counter: false, combo: false, tired: false, shriek: false, shriekX: 0, shriekY: 0, shot: false, shotHit: false, shotX: 0, shotY: 0, dry: false, reload: false };
@@ -333,7 +359,7 @@ export class FootWorld {
 
   /** Where the HUD compass points: the nearest supply still needed, or the way out once the goal is met. */
   target(): { x: number; y: number } | null {
-    if (this.exitOpen) return this.way ? { x: this.way.out.x, y: this.way.out.y } : { x: this.level.width / 2, y: this.level.exitBack ? this.level.depth : 0 };
+    if (this.exitOpen) return this.way && !this.way.door ? { x: this.way.out.x, y: this.way.out.y } : { x: this.level.width / 2, y: this.level.exitBack ? this.level.depth : 0 };
     // Supplies first; once they are all found, the nearest of them still on its feet.
     if (this.found >= this.level.goal && this.level.killGoal) {
       let near: Zombie | null = null;
@@ -497,6 +523,8 @@ export class FootWorld {
       this.wall(0, (y0 + y1) / 2, W / 2 - 1.6, (y0 + y1) / 2);
       this.wall(W / 2 + 1.6, (y0 + y1) / 2, W, (y0 + y1) / 2);
       this.decor.push({ x: W / 2, y: (y0 + y1) / 2, hw: 1.5, hh: (y1 - y0) / 2, kind: 17 });
+      // Its handrails: onto the stairs from the ends, not through the sides.
+      for (const s of [-1, 1]) this.shelves.push({ x: W / 2 + s * 1.5, y: (y0 + y1) / 2, hw: 0.04, hh: (y1 - y0) / 2, kind: 37 });
     }
     // Shoe racks and plants outside the flats' doors.
     for (const y of [3, 6, 14, 17, 26, 29]) {
@@ -675,6 +703,7 @@ export class FootWorld {
 
   private buildLayout(): void {
     this.shelves.length = 0;
+    this.things.length = 0;
     this.decor.length = 0;
     const L = this.level;
     if (L.layout === 'roadblock') this.buildRoadblock();
@@ -757,6 +786,42 @@ export class FootWorld {
       });
     }
     this.waveT = this.level.waves?.every ?? 0;
+    this.placeLow();
+  }
+
+  /**
+   * The low things on the floor, last of all, so that they change nothing about where the crates and
+   * the dead are put.
+   */
+  private placeLow(): void {
+    const { width: W, depth: D, layout } = this.level;
+    const add = (kind: Thing['kind'], x: number, y: number, hw: number, hh: number, turn = 0): void => void this.things.push({ kind, x, y, hw, hh, turn });
+    for (const c of this.crates) add('crate', c.x, c.y, CRATE_HALF.w, CRATE_HALF.h);
+    if (layout === 'mall') {
+      // Shopping trolleys left mid-aisle, where there is still room to get by.
+      for (let i = 0; i < 5; i++) {
+        const x = 2 + ((i * 9.1) % (W - 4));
+        const y = 6 + ((i * 13.3) % (D - 12));
+        if (!this.blocked(x, y, 0.75) && !this.things.some((t) => Math.hypot(t.x - x, t.y - y) < 1.8)) add('trolley', x, y, 0.36, 0.36, i * 1.3);
+      }
+    } else if (layout === 'apartment') add('pot', W - 1, 8, 0.3, 0.3);
+    else if (layout === 'gates') {
+      // Oil drums with fires in them.
+      for (const [x, y] of [[4, 14], [W - 5, 24], [W / 2 - 3, 28]] as const) if (!this.blocked(x, y, 0.5)) add('drum', x, y, 0.38, 0.38);
+    }
+    // A brute is wide: any of them that would start with a leg in a box stands beside it instead.
+    for (const z of this.zombies) {
+      const r = ZOMBIES[z.type].radius;
+      if (!z.active || !this.blocked(z.x, z.y, r)) continue;
+      const [x0, y0] = [z.x, z.y];
+      for (let k = 0; k < 40; k++) {
+        const d = 0.15 * (1 + (k >> 3));
+        const a = (k & 7) * (Math.PI / 4);
+        z.x = x0 + Math.cos(a) * d;
+        z.y = y0 + Math.sin(a) * d;
+        if (!this.blocked(z.x, z.y, r)) break;
+      }
+    }
   }
 
   /** Calls in the next zombie of a wave at the far end. */
@@ -795,15 +860,19 @@ export class FootWorld {
     return [W / 2, (y0 + y1) / 2];
   }
 
-  /** True when a circle at (x, y) overlaps a shelf. */
+  /** True when a circle at (x, y) overlaps a wall, a shelf or anything else standing on the floor. */
   blocked(x: number, y: number, rad: number): boolean {
+    return this.walled(x, y, rad) || this.things.some((t) => overlaps(t, x, y, rad));
+  }
+
+  /** Walls, shelves, vehicles: what stops a bullet as well as a person. */
+  walled(x: number, y: number, rad: number): boolean {
     for (const s of this.shelves) {
       if (Math.abs(x - s.x) < s.hw + rad && Math.abs(y - s.y) < s.hh + rad) return true;
     }
     return false;
   }
 
-  /** Moves a circle by (dx, dy), sliding along shelves and walls. */
   /**
    * Someone at Raj's side (Tanvi with a shove, Sheru with a bite) holds zombie `i` off him: no
    * damage, but its lunge is broken and it reels for `stagger` seconds, pushed `push` (relative to
@@ -822,13 +891,47 @@ export class FootWorld {
     z.ky = (dy / d) * p;
   }
 
+  /** Moves a circle by (dx, dy), sliding along shelves and walls and round the low things between them. */
   private slide(p: { x: number; y: number }, dx: number, dy: number, rad: number): void {
     const W = this.level.width;
     const D = this.level.depth;
+    const x0 = p.x;
+    const y0 = p.y;
     let nx = Math.max(rad, Math.min(W - rad, p.x + dx));
-    if (this.blocked(nx, p.y, rad)) nx = p.x;
+    if (this.walled(nx, p.y, rad)) nx = p.x;
     let ny = Math.max(rad, Math.min(D - rad, p.y + dy));
-    if (this.blocked(nx, ny, rad)) ny = p.y;
+    if (this.walled(nx, ny, rad)) ny = p.y;
+    for (const t of this.things) {
+      if (!overlaps(t, nx, ny, rad)) continue;
+      // Out by the nearest way: along a corner that carries him round, off a flat side it stops him.
+      const cx = Math.max(t.x - t.hw, Math.min(t.x + t.hw, nx));
+      const cy = Math.max(t.y - t.hh, Math.min(t.y + t.hh, ny));
+      let ux = nx - cx;
+      let uy = ny - cy;
+      const d = Math.hypot(ux, uy);
+      if (d < 1e-6) {
+        // (Knocked right into it: back the way he came.)
+        nx = x0;
+        ny = y0;
+        continue;
+      }
+      ux /= d;
+      uy /= d;
+      const out = rad - d + 1e-4;
+      nx += ux * out;
+      ny += uy * out;
+      // Walking into the end of a flat side, he steps round it rather than leaning on it.
+      const off = Math.abs(ux) > Math.abs(uy) ? (ny - t.y) / t.hh : (nx - t.x) / t.hw;
+      if (d > 0 && Math.max(Math.abs(ux), Math.abs(uy)) > 0.999 && Math.abs(off) > 0.35) {
+        const step = Math.sign(off) * out * 0.6;
+        if (Math.abs(ux) > Math.abs(uy)) ny += step;
+        else nx += step;
+      }
+    }
+    if ((nx !== p.x || ny !== p.y) && this.things.length && !overlapsAny(this.things, x0, y0, rad) && (this.blocked(nx, ny, rad) || nx < rad || ny < rad || nx > W - rad || ny > D - rad)) {
+      nx = x0;
+      ny = y0;
+    }
     p.x = nx;
     p.y = ny;
   }
@@ -924,7 +1027,7 @@ export class FootWorld {
     }
     const atDoor = this.level.exitBack ? this.y > this.level.depth - 1.4 : this.y < 1.4;
     // Walking straight to the SUV counts as well as the middle of the way out.
-    const byCar = this.way !== null && Math.abs(this.x - this.way.out.x) < 2.5;
+    const byCar = this.way !== null && !this.way.door && Math.abs(this.x - this.way.out.x) < 2.5;
     if (this.exitOpen && atDoor && (byCar || Math.abs(this.x - this.level.width / 2) < EXIT_HALF)) {
       this.escaped = true;
       this.events.done = 'escaped';
@@ -934,8 +1037,11 @@ export class FootWorld {
 
   /** Raj's own last steps out of the level (see leave.ts); null until he reaches the way out. */
   leave: LeaveWalk | null = null;
-  /** Where he goes: set by the renderer when it parks the SUV. Without one he walks on out. */
-  way: { out: WayOut; car: CarBox | null } | null = null;
+  /**
+   * Where he goes: set by the renderer when it parks the SUV. Without one he walks on out. `door`: the
+   * place is outside, reached only through the doorway in the middle.
+   */
+  way: { out: WayOut; car: CarBox | null; door?: boolean } | null = null;
   private outFor = 0;
 
   /** True once Raj is out of sight, in his seat, or has come to a stop. */
@@ -951,8 +1057,13 @@ export class FootWorld {
     // Out through the middle of the doorway first, unless the SUV is parked this side of it.
     const past = (out.y - line) * back > 0;
     // (Beside a car there is no doorway: he steps off the edge of the level where he is.)
-    const door: Point = [car ? this.x : Math.max(this.level.width / 2 - 1.2, Math.min(this.level.width / 2 + 1.2, this.x)), line + back * 0.4];
-    const path = past ? [door, ...routeRound(door, [out.x, out.y], car)] : routeRound([this.x, this.y], [out.x, out.y], car);
+    const mid = this.level.width / 2;
+    const wide = this.level.layout === 'mall' ? 1.6 : 0.55;
+    const beside = car && !this.way?.door;
+    const door: Point = [beside ? this.x : Math.max(mid - wide, Math.min(mid + wide, this.x)), line + back * 0.45];
+    // Lined up with the opening before he goes through it, so no shoulder meets the frame.
+    const inner: Point[] = beside ? [] : [[door[0], line - back * 0.4]];
+    const path = past ? [...inner, door, ...routeRound(door, [out.x, out.y], car)] : routeRound([this.x, this.y], [out.x, out.y], car);
     this.swingK = this.aimK = this.dodgeT = this.reloadT = 0;
     this.outFor = 0;
     // A long way to the car he keeps running; a few steps he walks.
@@ -1125,7 +1236,7 @@ export class FootWorld {
       let y = this.y;
       const cx = Math.cos(this.facing) * 0.25;
       const cy = Math.sin(this.facing) * 0.25;
-      for (let i = 0; i < PISTOL.range * 4 && !this.blocked(x + cx, y + cy, 0.05); i++) {
+      for (let i = 0; i < PISTOL.range * 4 && !this.walled(x + cx, y + cy, 0.05); i++) {
         x += cx;
         y += cy;
       }

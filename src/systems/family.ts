@@ -78,6 +78,11 @@ export const SPOT_RANGE = 7.5;
 export const WARN_RANGE = 7;
 export const WARN_COOLDOWN = 9;
 
+/** How near to one another they ever stand, middle to middle (metres). */
+export const ROOM = { rajTanvi: 0.62, rajLara: 0.55, tanviLara: 0.42 } as const;
+/** Between mother and daughter, walking hand in hand. */
+const BESIDE = 0.5;
+
 export class Family {
   readonly tanvi = new Member(1.0, 2.1);
   readonly lara = new Member(0.45, 0.95);
@@ -93,6 +98,82 @@ export class Family {
   private stillFor = 0;
   private readonly near: Array<{ x: number; y: number }> = [];
   private readonly laraLeader = { x: 0, y: 0, alive: true };
+  /** Which side of her mother Lara walks on: 1 left, -1 right. */
+  private side = 1;
+
+  /** Lara's place at her mother's side: hand in hand, half a step back. */
+  private place(side: number): [number, number] {
+    const t = this.tanvi;
+    const fx = Math.cos(t.brain.heading);
+    const fy = Math.sin(t.brain.heading);
+    return [t.x - fy * side * BESIDE - fx * 0.06, t.y + fx * side * BESIDE - fy * 0.06];
+  }
+
+  /**
+   * On open floor Lara walks beside her mother rather than behind her, so that they can hold hands.
+   * False where there is no room for two abreast (a doorway, an aisle): then she falls in behind.
+   */
+  private walkBeside(dt: number, world: CompanionWorld): boolean {
+    const t = this.tanvi;
+    const l = this.lara;
+    const apart = Math.hypot(l.x - t.x, l.y - t.y);
+    if (t.brain.speed < 0.3) {
+      // Standing: she stays where she is, as long as that is by her mother.
+      if (apart > 0.85 || apart < ROOM.tanviLara) return false;
+      l.brain.speed = 0;
+      l.brain.heading = t.brain.heading;
+      l.brain.restart(this.laraLeader);
+      return true;
+    }
+    const now = Math.sign((l.y - t.y) * Math.cos(t.brain.heading) - (l.x - t.x) * Math.sin(t.brain.heading)) || 1;
+    if (apart < 1.2) this.side = now;
+    for (const side of [this.side, -this.side]) {
+      const [x, y] = this.place(side);
+      const d = Math.hypot(x - l.x, y - l.y);
+      // Crossing over to the other hand is only worth it from behind.
+      if (d > 1.3 || (side !== now && apart < 0.6)) continue;
+      if (!l.brain.free(world, x, y) || !l.brain.clear(world, x, y)) continue;
+      this.side = side;
+      const x0 = l.x;
+      const y0 = l.y;
+      const step = Math.min(d, Math.min(6.2, t.brain.speed + d * 5) * dt);
+      if (d > 1e-4) l.brain.move(world, ((x - l.x) / d) * step, ((y - l.y) / d) * step);
+      l.brain.speed = Math.hypot(l.x - x0, l.y - y0) / Math.max(dt, 1e-4);
+      l.brain.heading = d > 0.35 ? Math.atan2(y - y0, x - x0) : t.brain.heading;
+      l.brain.stuckFor = 0;
+      l.brain.restart(this.laraLeader);
+      return true;
+    }
+    return false;
+  }
+
+  /** Lara is within arm's reach at her mother's side, not in front of or behind her. */
+  private atSide(): boolean {
+    const t = this.tanvi;
+    const dx = this.lara.x - t.x;
+    const dy = this.lara.y - t.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 0.8 || d < 0.2) return false;
+    return Math.abs(dx * Math.cos(t.brain.heading) + dy * Math.sin(t.brain.heading)) < d * 0.75;
+  }
+
+  /** Steps `m` away from someone standing too close, along the walls where there is no way back. */
+  private part(world: CompanionWorld, m: Member, o: { x: number; y: number }, room: number): void {
+    const dx = m.x - o.x;
+    const dy = m.y - o.y;
+    const d = Math.hypot(dx, dy);
+    if (d >= room) return;
+    const ux = d > 1e-3 ? dx / d : Math.cos(m.brain.heading);
+    const uy = d > 1e-3 ? dy / d : Math.sin(m.brain.heading);
+    const need = room - d;
+    const x0 = m.x;
+    const y0 = m.y;
+    m.brain.move(world, ux * need, uy * need);
+    if (Math.hypot(m.x - x0, m.y - y0) > need * 0.5) return;
+    // Backed against something: round the side instead.
+    const s = Math.sign(-uy * Math.cos(m.brain.heading) + ux * Math.sin(m.brain.heading)) || 1;
+    m.brain.move(world, -uy * need * s, ux * need * s);
+  }
 
   reset(world: CompanionWorld, raj: RajLike): void {
     this.tanvi.brain.reset(world, raj, raj.facing);
@@ -143,6 +224,7 @@ export class Family {
     this.near.push(t, raj);
     this.laraLeader.x = t.x;
     this.laraLeader.y = t.y;
+    const beside = !threat && this.walkBeside(dt, world);
     if (threat) {
       // Hide: Lara heads for the side of her mother away from the zombie.
       const ax = t.x - threat.x;
@@ -155,9 +237,13 @@ export class Family {
         this.laraLeader.y = hy;
       }
     }
-    l.brain.update(dt, world, this.laraLeader, this.near, onScreen);
+    if (!beside) l.brain.update(dt, world, this.laraLeader, this.near, onScreen);
     this.near.length = 0;
-    this.holding = !threat && Math.hypot(l.x - t.x, l.y - t.y) < 1.0 && (t.brain.speed > 0.4 || l.brain.speed > 0.4);
+    // Nobody stands inside anybody else, however tight the corner Raj backs them into.
+    this.part(world, t, raj, ROOM.rajTanvi);
+    this.part(world, l, raj, ROOM.rajLara);
+    this.part(world, l, t, ROOM.tanviLara);
+    this.holding = !threat && this.atSide();
 
     // Moods and where they look.
     for (const m of [t, l]) {
