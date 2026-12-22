@@ -335,6 +335,8 @@ export class Foot3D {
   private readonly arm = new THREE.Group();
   /** The weapon in Raj's right hand: a child of his forearm, at the palm. */
   private readonly grip = new THREE.Group();
+  private readonly armFrom: THREE.Quaternion[] = [];
+  private wasAiming = false;
   private readonly swingQ = new THREE.Quaternion();
   /** Turns the helper's +z (where the weapon points) onto the arm's hanging -y. */
   private static readonly ARM_DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
@@ -481,6 +483,8 @@ export class Foot3D {
     };
     this.pistol = new THREE.Mesh(weaponModel('pistol'), this.weaponMat);
     this.pistol.visible = false;
+    // Up and back in the fist, so the palm fills the grip and the first finger meets the trigger.
+    this.pistol.position.set(0, 0.045, -0.03);
     for (const m of [...Object.values(this.armMeshes), this.pistol]) {
       m.castShadow = true;
       this.grip.add(m);
@@ -510,7 +514,7 @@ export class Foot3D {
       this.beam.visible = false;
       this.scene.add(this.beam);
     }
-    this.rajFig.foreR.add(this.grip);
+    this.rajFig.handR.add(this.grip);
     this.grip.position.copy(this.rajFig.holdR);
     this.rajFig.setGrip('R', 1);
     this.scene.add(this.raj);
@@ -1770,6 +1774,21 @@ export class Foot3D {
     this.popLife.fill(0);
   }
 
+  /** Raj's arms flow from one hold into the next instead of snapping: carry, guard, blow, aim. */
+  private easeArms(dt: number, aiming: boolean): void {
+    const f = this.rajFig;
+    const parts = [f.armL, f.foreL, f.handL, f.armR, f.foreR, f.handR, this.grip];
+    const swap = aiming !== this.wasAiming || this.armFrom.length === 0;
+    this.wasAiming = aiming;
+    const k = 1 - Math.exp(-dt * 24);
+    parts.forEach((p, i) => {
+      const q = (this.armFrom[i] ??= p.quaternion.clone());
+      // The gun and the blade sit differently in the hand: that change is not a movement.
+      if (swap && p === this.grip) q.copy(p.quaternion);
+      p.quaternion.copy(q.slerp(p.quaternion, k));
+    });
+  }
+
   draw(alpha: number, dt: number, weapon: 'bat' | 'machete' | 'axe'): void {
     const fw = this.world;
     const key = `${fw.level.layout}:${fw.level.width}x${fw.level.depth}:${fw.shelves.length}:${fw.shelves[0]?.y ?? 0}:${fw.crates[0]?.x ?? 0}`;
@@ -1870,27 +1889,37 @@ export class Foot3D {
     }
     const k = fw.swingK;
     const f = this.rajFig;
+    f.handL.rotation.set(0, 0, 0);
+    f.setGrip('L', 0);
+    // The fingers close as far as the handle lets them.
+    const thin = this.armMeshes.machete.visible ? 0.92 : this.armMeshes.axe.visible ? 0.88 : 0.84;
+    f.setFingers('R', 0.82, thin, thin);
     // Raj's own right arm holds the weapon. Idle, it is carried over the shoulder, hand at the waist.
     // Swinging, the arm is raised over the shoulder and swept across with the wrist cocked, the body
     // twisting with it and the free arm pulling back.
     if (aiming) {
       // Both hands on the gun in front of the chest, level at the target, kicking up with each shot.
-      // The angles put both fists on the grip with the barrel straight ahead.
+      // Arms nearly straight, the left hand wrapped over the right, the first finger on the trigger.
       const kick = Math.pow(fw.aimK, 6) * 0.35;
-      f.armR.rotation.set(-0.914 - kick, 0, -0.135);
-      f.foreR.rotation.set(-1.031, 0, -0.611);
-      this.grip.rotation.set(2.009, 0.49, -0.164);
-      f.armL.rotation.set(-0.716 - kick, 0, -0.199);
-      f.foreL.rotation.set(-1.329, 0, 0.589);
-      f.setGrip('L', 0.9);
-      f.torso.rotation.y = 0.18;
+      f.armR.rotation.set(-1.2 - kick, 0, -0.3);
+      f.foreR.rotation.set(-0.35, 0, 0);
+      f.handR.rotation.set(0, 0, 0.3);
+      this.grip.rotation.set(Math.PI / 2, 0, 0);
+      f.setFingers('R', 0.7, 0.35, 0.95);
+      f.armL.rotation.set(-1.08 - kick, 0, 0.54);
+      f.foreL.rotation.set(-0.45, 0, 0.1);
+      f.handL.rotation.set(-0.1, 0.3, -0.6);
+      f.setFingers('L', 0.5, 0.8, 0.8);
+      f.torso.rotation.y = 0;
     } else if (k > 0) {
       const u = 1 - k;
       this.arm.rotation.set(-0.5 + Math.sin(u * Math.PI) * 0.5, 1.4 - u * 2.8, 0);
       this.swingQ.copy(this.arm.quaternion).multiply(Foot3D.ARM_DOWN);
       f.armR.quaternion.copy(this.swingQ);
       f.foreR.rotation.set(-0.12 - Math.sin(u * Math.PI) * 0.1, 0, 0);
-      this.grip.rotation.set(1.05 + Math.sin(u * Math.PI) * 0.25, 0, 0);
+      // The wrist cocks with the blow; the handle lies across the palm, through the closed fingers.
+      f.handR.rotation.set(0.5 + Math.sin(u * Math.PI) * 0.2, 0, 0);
+      this.grip.rotation.set(0.5, 0, 0);
       // Wind up, then step into the blow: the body twists through, bends over it and the hips follow.
       const drive = Math.sin(u * Math.PI);
       f.torso.rotation.y = 0.5 - u * 1.0;
@@ -1904,9 +1933,10 @@ export class Foot3D {
       // Carried: hand at the waist, the weapon over the shoulder. On guard: raised across the body
       // in front, the free hand up too, the blade bobbing with his breath.
       const bob = Math.sin(this.time * 3.1) * 0.03 * rk;
-      f.armR.rotation.set(THREE.MathUtils.lerp(-0.18 + sway, -0.72 + bob, rk), 0.22 * rk, THREE.MathUtils.lerp(-0.12, -0.05, rk));
-      f.foreR.rotation.set(THREE.MathUtils.lerp(-1.15 - sway * 0.5, -1.25, rk), 0, 0);
-      this.grip.rotation.set(THREE.MathUtils.lerp(-0.8, -0.35, rk), 0, THREE.MathUtils.lerp(-0.18, -0.75, rk));
+      f.armR.rotation.set(THREE.MathUtils.lerp(-0.1 + sway, -0.6 + bob, rk), 0.22 * rk, THREE.MathUtils.lerp(-0.1, -0.05, rk));
+      f.foreR.rotation.set(THREE.MathUtils.lerp(-1.95 - sway * 0.5, -1.2, rk), 0.4 * rk, 0);
+      f.handR.rotation.set(THREE.MathUtils.lerp(-0.12, 0.25, rk), 0, 0);
+      this.grip.rotation.set(THREE.MathUtils.lerp(-0.1, 0.2, rk), 0, THREE.MathUtils.lerp(-0.18, -0.4, rk));
       if (rk > 0.01) {
         f.armL.rotation.set(THREE.MathUtils.lerp(f.armL.rotation.x, -0.5 - bob, rk), 0, THREE.MathUtils.lerp(f.armL.rotation.z, 0.28, rk));
         f.foreL.rotation.set(THREE.MathUtils.lerp(f.foreL.rotation.x, -1.25, rk), 0, 0);
@@ -1914,6 +1944,7 @@ export class Foot3D {
         f.setGrip('L', 0.45 * rk);
       }
     }
+    this.easeArms(dt, aiming);
     this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     const lv = fw.leave;
     if (lv && this.ride && fw.way?.out.board && (lv.k > 0 || lv.aboard)) {
@@ -2256,12 +2287,12 @@ export class Foot3D {
     if (w === this.wear) return;
     this.wear = w;
     const old = this.rajFig;
-    old.foreR.remove(this.grip);
+    old.handR.remove(this.grip);
     this.raj.remove(old.root);
     old.dispose();
     this.rajFig = new Figure(armed(wornLook(LOOKS.raj, w)), this.mat, this.glowMat);
     this.raj.add(this.rajFig.root);
-    this.rajFig.foreR.add(this.grip);
+    this.rajFig.handR.add(this.grip);
     this.grip.position.copy(this.rajFig.holdR);
     this.rajFig.setGrip('R', 1);
     const looks = [LOOKS.tanvi, LOOKS.lara];

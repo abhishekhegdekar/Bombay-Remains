@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Cloth, covers, hang, outfitFor, type Garment } from './clothes';
 import { Feature, HUMAN_BONES, type BodySpec, type DepthMap, type HumanBody } from './human';
 import { Surf } from './surfaces';
+import { EYE_UV, SKIN_UV } from './hair';
+import { SKIN_BOX, SKIN_COLS, SKIN_FACES } from './skinData';
 import { sexOf, type Look } from './rig';
 
 /**
@@ -80,6 +82,22 @@ interface At {
   /** Along the arm: 0 shoulder, 1 elbow, 2 wrist, more on the hand. -1 off the arm. */
   t: number;
   side: -1 | 1;
+}
+
+/** Which face on the sheet (tools/bake-skin.mjs) a person wears. */
+function faceCell(L: Look, kind: string): number {
+  const ex = new Set(L.extras ?? []);
+  const old = kind === 'oldman' || kind === 'oldwoman';
+  const name: (typeof SKIN_FACES)[number] =
+    kind === 'woman' || kind === 'girl' ? 'woman'
+    : kind === 'oldwoman' ? 'oldwoman'
+    : old ? (ex.has('beard') || ex.has('moustache') ? 'oldbeard' : 'oldman')
+    : kind === 'boy' ? 'man'
+    : ex.has('beard') ? 'beard'
+    : ex.has('moustache') ? 'moustache'
+    : ex.has('stubble') ? 'stubble'
+    : 'man';
+  return SKIN_FACES.indexOf(name);
 }
 
 export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boolean } = {}): Dressed {
@@ -251,7 +269,11 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const vm: Array<Array<[number, number]>> = [];
   const vb: number[] = [];
   const vf: number[] = [];
+  /** Where each vertex lies on the picture of a face (0..1 across it), or far outside. */
+  const vu: number[] = [];
   for (let i = 0; i < body.n; i++) {
+    const [u, v] = [body.uv[i * 2]!, body.uv[i * 2 + 1]!];
+    vu.push(...(u > 0 ? [1 - (v - SKIN_BOX.v) / SKIN_BOX.size, (u - SKIN_BOX.u) / SKIN_BOX.size] : [-9, -9]));
     vp.push(body.pos[i * 3]!, body.pos[i * 3 + 1]!, body.pos[i * 3 + 2]!);
     const w = new Array<number>(NB).fill(0);
     for (let k = 0; k < 4; k++) w[body.skinIndex[i * 4 + k]!]! += body.skinWeight[i * 4 + k]!;
@@ -264,7 +286,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   let tris: number[] = Array.from(body.index);
   if (opts.dropRightArm) {
     // A weapon arm is fitted at the right shoulder instead: leave the right arm off.
-    const isRightArm = (v: number): boolean => /^(armR|foreR|fingersR)$/.test(HUMAN_BONES[vb[v]!]!);
+    const isRightArm = (v: number): boolean => /^(armR|foreR|handR)$/.test(HUMAN_BONES[vb[v]!]!);
     const keep: number[] = [];
     for (let t = 0; t < tris.length; t += 3) if (!(isRightArm(tris[t]!) && isRightArm(tris[t + 1]!) && isRightArm(tris[t + 2]!))) keep.push(tris[t]!, tris[t + 1]!, tris[t + 2]!);
     tris = keep;
@@ -272,7 +294,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   /** A sleeve cut short of the garment's own cuff. */
   const sleeveCut = fit.top === 'shirt' ? Math.min(sleeveTo, 1.84) : Infinity;
   /** Positive where a vest's cloth is cut away: off the shoulders, and scooped at the neck. */
-  const vestSide = (p: THREE.Vector3, bone: string): number => (/^(arm|fore|fingers)/.test(bone) ? Math.abs(p.x) - strapOut : Math.min(Math.abs(p.x) - strapOut, p.y - (S.y - 0.13)));
+  const vestSide = (p: THREE.Vector3, bone: string): number => (/^(arm|fore|hand)/.test(bone) ? Math.abs(p.x) - strapOut : Math.min(Math.abs(p.x) - strapOut, p.y - (S.y - 0.13)));
   const vestNeck = (p: THREE.Vector3): number => Math.min(strapIn - Math.abs(p.x), p.y - (neckline - (p.z > 0 ? 0.1 : 0.05)));
   const barefoot = (p: THREE.Vector3): boolean => ex.has('oneShoe') && p.x < 0;
   {
@@ -282,7 +304,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     for (let i = 0; i < body.n; i++) {
       at.set(vp[i * 3]!, vp[i * 3 + 1]!, vp[i * 3 + 2]!);
       const bone = HUMAN_BONES[vb[i]!]!;
-      const t = /^(arm|fore|fingers)/.test(bone) ? armT(at, bone, at.x < 0 ? 'L' : 'R') : -1;
+      const t = /^(arm|fore|hand)/.test(bone) ? armT(at, bone, at.x < 0 ? 'L' : 'R') : -1;
       // (Each outfit's list covers its shirt and its trousers alike: keep to this garment's part.)
       const onLeg = t < 0 && (/^(leg|shin|foot)/.test(bone) || at.y < hipY + 0.05);
       const top = !!fit.top && covers(fit.top, i) && (fit.top === 'dungarees' || !onLeg) && !(at.y > neckline - 0.04 && Math.abs(at.x) < 0.11) && t < sleeveCut - 0.16 && !(style === 'vest' && Math.max(vestSide(at, bone), vestNeck(at)) > -0.035);
@@ -317,7 +339,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const P3 = (i: number): THREE.Vector3 => new THREE.Vector3(vp[i * 3], vp[i * 3 + 1], vp[i * 3 + 2]);
   const boneName = (i: number): string => HUMAN_BONES[vb[i]!]!;
   const sideOf = (x: number): 'L' | 'R' => (x < 0 ? 'L' : 'R');
-  const isArmBone = (b: string): boolean => b.startsWith('arm') || b.startsWith('fore') || b.startsWith('fingers');
+  const isArmBone = (b: string): boolean => b.startsWith('arm') || b.startsWith('fore') || b.startsWith('hand');
   const tOf = (i: number): number => {
     const b = boneName(i);
     return isArmBone(b) ? armT(P3(i), b, sideOf(vp[i * 3]!)) : -1;
@@ -328,6 +350,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     for (let c = 0; c < 3; c++) vp.push(vp[a * 3 + c]! + (vp[b * 3 + c]! - vp[a * 3 + c]!) * t);
     for (let c = 0; c < NB; c++) vsk.push(vsk[a * NB + c]! + (vsk[b * NB + c]! - vsk[a * NB + c]!) * t);
     vm.push(mixSources(vm[a]!, vm[b]!, t));
+    for (let c = 0; c < 2; c++) vu.push(vu[a * 2 + c]! + (vu[b * 2 + c]! - vu[a * 2 + c]!) * t);
     vb.push(t < 0.5 ? vb[a]! : vb[b]!);
     vf.push(t < 0.5 ? vf[a]! : vf[b]!);
     return id;
@@ -441,7 +464,8 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     return field;
   };
   if (style !== 'habit' && topPaint) cut(fine(onBones(/^(torso|head|arm[LR])$/, (p) => (p.y > neckY - 0.15 ? neckMask(p) : Number.NaN)), 0.024));
-  cut(onBones(/^head$/, (p) => (p.z > mz - 0.03 && Math.abs(p.y - my) < 0.03 ? lipMask(p) : Number.NaN)));
+  // (The infected come in crowds: the picture of the face is mouth enough for them.)
+  if (!zombie) cut(onBones(/^head$/, (p) => (p.z > mz - 0.03 && Math.abs(p.y - my) < 0.03 ? lipMask(p) : Number.NaN)));
   if (vNeck && topPaint) cut(fine(onBones(/^torso$/, (p) => (p.y > neckline - 0.14 && p.z > 0 ? vMask(p) : Number.NaN)), 0.018));
   if (sleeveTo > 0 && topPaint) {
     cut((i) => (tOf(i) >= 0 ? tOf(i) - sleeveTo : Number.NaN));
@@ -478,6 +502,10 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     let [c, push, s] = paint({ p, n, bone, t: isArmBone(bone) ? armT(p, bone, sd) : -1, side });
     const key = `${push}|${s}|${c.getHexString()}`;
     const face = bone === 'head' && p.z > J.head!.z + 0.02;
+    // (What follows is what baked crowds show: up close the picture of a face replaces it.)
+    if (!zombie && bone === 'head' && Math.abs(p.y - eyeY - 0.021) < 0.006 && Math.abs(Math.abs(p.x) - Math.abs(J.eyeL!.x)) < 0.022 && p.z > J.head!.z + 0.04) c = mix(skin, hair, 0.55);
+    // Close-cropped hair under caps and at the temples, where the drawn hair or a hat leaves a gap.
+    if (bone === 'head' && L.hairStyle !== 'bald') c = mix(c, hair, 0.85 * THREE.MathUtils.smoothstep(p.y, eyeY - 0.004, eyeY + 0.012) * (1 - THREE.MathUtils.smoothstep(p.z, J.head!.z + 0.012, J.head!.z + 0.04)));
     if (face && !zombie) {
       const under = p.y < eyeY - 0.05 && p.y > lipBot - 0.07;
       if (ex.has('beard') && under && p.y < lipTop + 0.004 && Math.abs(p.x) < 0.075) c = mix(skin, hair, 0.9);
@@ -516,7 +544,16 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const triMid: Array<ReturnType<typeof look>> = new Array(nt);
   const triF = new Uint8Array(nt);
   const triB = new Uint8Array(nt);
+  const triFace: boolean[] = new Array(nt);
   const minPush = new Map<number, number>();
+  const bald = L.hairStyle === 'bald';
+  const onFace = (i: number): boolean => {
+    const [u, v] = [vu[i * 2]!, vu[i * 2 + 1]!];
+    // The picture's hairline is left off a bald head.
+    if (bald && (v < 0.22 || (v < 0.46 && Math.abs(u - 0.5) > 0.3))) return false;
+    return u > 0 && u < 1 && v > 0 && v < 1;
+  };
+  const cell = faceCell(L, body.spec.kind);
   const keysAt = new Map<number, string>();
   const seam = new Set<number>();
   for (let t = 0; t < nt; t++) {
@@ -530,7 +567,9 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     na.fromArray(wn, ids[0]! * 3);
     const mid = look(cen.clone(), na, bm, fm);
     triMid[t] = mid;
-    triKey[t] = mid[3] + '|' + fm;
+    // Bare skin on the front of the face wears the skin's picture; the edge of it is plain.
+    triFace[t] = fm !== Feature.Eye && HUMAN_BONES[bm] === 'head' && mid[1] === 0 && ids.every(onFace);
+    triKey[t] = mid[3] + '|' + fm + (triFace[t] ? '|f' : '');
     triF[t] = fm;
     triB[t] = bm;
     for (const i of ids) {
@@ -561,9 +600,24 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
         const c = own[3] === mid[3] ? own[0] : mid[0];
         const push = seam.has(i) ? minPush.get(i)! : mid[1];
         out.p.push(vp[i * 3]! + na.x * push, vp[i * 3 + 1]! + na.y * push, vp[i * 3 + 2]! + na.z * push);
+        if (triFace[t]) {
+          // Under the nose the mesh is coarse, and its shade reads as a dark notch: light it with the lip.
+          const under = Math.max(0, 1 - Math.hypot((vu[i * 2]! - 0.5) / 0.05, (vu[i * 2 + 1]! - 0.57) / 0.045));
+          if (under > 0) na.lerp(pa.set(0, 0, 1), Math.min(0.75, under * 1.6)).normalize();
+        }
         out.n.push(na.x, na.y, na.z);
         out.c.push(c.r, c.g, c.b);
         out.s.push(mid[2]);
+        if (triFace[t]) {
+          out.uv[o * 2] = SKIN_UV + ((cell % SKIN_COLS) + vu[i * 2]!) / SKIN_COLS;
+          out.uv[o * 2 + 1] = (Math.floor(cell / SKIN_COLS) + vu[i * 2 + 1]!) / Math.ceil(SKIN_FACES.length / SKIN_COLS);
+        } else if (triF[t] === Feature.Eye) {
+          pa.copy(P3(i)).sub(eyeC[sideOf(vp[i * 3]!)]).normalize();
+          // The back of the ball never shows: keep it out of the iris.
+          if (pa.z < 0) pa.setLength(1 / Math.max(0.2, Math.hypot(pa.x, pa.y)));
+          out.uv[o * 2] = EYE_UV + pa.x;
+          out.uv[o * 2 + 1] = pa.y;
+        }
         const ws = Array.from({ length: NB }, (_, k) => [k, vsk[i * NB + k]!] as const).sort((x, y) => y[1] - x[1]).slice(0, 4);
         const sum = ws.reduce((a2, [, w]) => a2 + w, 0) || 1;
         for (const [k, w] of ws) {
@@ -593,7 +647,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     const cloth = new Cloth(hang(name, body, !!body.spec.low));
     if (opts.dropRightArm) {
       const T = cloth.tris;
-      const right = Array.from({ length: cloth.weld.length }, (_, i) => /^(armR|foreR|fingersR)$/.test(cloth.bone(i)));
+      const right = Array.from({ length: cloth.weld.length }, (_, i) => /^(armR|foreR|handR)$/.test(cloth.bone(i)));
       cloth.tris = [];
       for (let t = 0; t < T.length; t += 3) if (!(right[T[t]!] && right[T[t + 1]!] && right[T[t + 2]!])) cloth.tris.push(T[t]!, T[t + 1]!, T[t + 2]!);
     }

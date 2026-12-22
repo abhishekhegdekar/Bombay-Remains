@@ -30,7 +30,7 @@ const SRC = 'https://raw.githubusercontent.com/makehumancommunity/makehuman/mast
 const OUT = path.join(ROOT, 'src/render3d/humanData.ts');
 
 /** Triangles kept for the body (the eyes come on top). */
-const TARGET_TRIS = Number(process.env.TRIS ?? 5400);
+const TARGET_TRIS = Number(process.env.TRIS ?? 6900);
 /** Crown height of every baked body in figure units (the Look's height scales it in game). */
 const CROWN = 1.78;
 /** Fixed-point scale for positions: 1/8000 m steps. */
@@ -53,20 +53,29 @@ async function get(rel) {
 
 function parseObj(text) {
   const v = [];
+  const vt = [];
+  const headUv = new Map();
   const groups = new Map();
   let g = '';
   for (const line of text.split('\n')) {
     if (line.startsWith('v ')) {
       const p = line.split(/\s+/);
       v.push(+p[1], +p[2], +p[3]);
+    } else if (line.startsWith('vt ')) {
+      const p = line.split(/\s+/);
+      vt.push(+p[1], +p[2]);
     } else if (line.startsWith('g ')) g = line.slice(2).trim();
     else if (line.startsWith('f ')) {
-      const f = line.trim().split(/\s+/).slice(1).map((t) => parseInt(t, 10) - 1);
+      const corners = line.trim().split(/\s+/).slice(1).map((t) => t.split('/').map((x) => parseInt(x, 10) - 1));
+      const f = corners.map((c) => c[0]);
+      // Picture coordinates, for the head alone: its island is one piece in front (the seam is at the
+      // back, under the hair), so one pair a vertex is enough.
+      if (g === 'body' && corners.every((c) => vt[c[1] * 2] > 0.63 && vt[c[1] * 2 + 1] > 0.14 && vt[c[1] * 2 + 1] < 0.84)) for (const [i, t] of corners) if (!headUv.has(i)) headUv.set(i, [vt[t * 2], 1 - vt[t * 2 + 1]]);
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(f);
     }
   }
-  return { v: Float64Array.from(v), groups };
+  return { v: Float64Array.from(v), groups, headUv };
 }
 
 function parseTarget(text) {
@@ -82,7 +91,7 @@ function parseTarget(text) {
 
 const targetCache = new Map();
 async function target(rel) {
-  if (!targetCache.has(rel)) targetCache.set(rel, parseTarget(await get('targets/macrodetails/' + rel)));
+  if (!targetCache.has(rel)) targetCache.set(rel, parseTarget(await get(rel.startsWith('/') ? 'targets' + rel : 'targets/macrodetails/' + rel)));
   return targetCache.get(rel);
 }
 
@@ -258,28 +267,43 @@ function repose(P) {
 }
 
 /** The game's joint groups, and which MakeHuman bones fold onto each (by side: the game's L is -x). */
-const GAME_BONES = ['hips', 'torso', 'head', 'armL', 'armR', 'foreL', 'foreR', 'fingersL', 'fingersR', 'legL', 'legR', 'shinL', 'shinR', 'footL', 'footR'];
+const GAME_BONES = ['hips', 'torso', 'head', 'armL', 'armR', 'foreL', 'foreR', 'handL', 'handR', 'legL', 'legR', 'shinL', 'shinR', 'footL', 'footR'];
 function gameBone(mhBone, x) {
   const side = mhBone.endsWith('.L') ? 'R' : mhBone.endsWith('.R') ? 'L' : x < 0 ? 'L' : 'R';
   const b = mhBone.replace(/\.(L|R)$/, '');
   if (b === 'root' || b === 'pelvis' || b === 'spine05') return 'hips';
   if (/^spine0[1-4]$/.test(b) || b === 'clavicle' || b === 'breast' || b === 'shoulder01' || b === 'neck01') return 'torso';
   if (b === 'upperarm01' || b === 'upperarm02') return 'arm' + side;
-  if (b === 'lowerarm01' || b === 'lowerarm02' || b === 'wrist' || b.startsWith('metacarpal') || b.startsWith('finger1-')) return 'fore' + side;
-  if (b.startsWith('finger')) return 'fingers' + side;
+  if (b === 'lowerarm01' || b === 'lowerarm02') return 'fore' + side;
+  if (b === 'wrist' || b.startsWith('metacarpal') || b.startsWith('finger')) return 'hand' + side;
   if (b === 'upperleg01' || b === 'upperleg02') return 'leg' + side;
   if (b === 'lowerleg01' || b === 'lowerleg02') return 'shin' + side;
   if (b === 'foot' || b.startsWith('toe')) return 'foot' + side;
   return 'head';
 }
 
+const ideal = (sex, age, w) => [[`proportions/${sex}-${age}-averagemuscle-averageweight-idealproportions.target`, w]];
+/** The same shape on both sides of the face. */
+const pair = (rel, w) => ['l', 'r'].map((s) => [`/${rel.replace('*', s)}.target`, w]);
+const one = (rel, w) => [[`/${rel}.target`, w]];
+/**
+ * The game's own faces, on top of the plain average: eyes a little larger and more open, a finer
+ * nose, fuller lips and clean cheekbones, so people read as warm and drawn with care.
+ */
+const FACE = {
+  man: [...pair('eyes/*-eye-scale-incr', 0.4), ...pair('eyes/*-eye-height2-incr', 0.35), ...one('nose/nose-scale-horiz-decr', 0.3), ...one('nose/nose-flaring-decr', 0.4), ...one('chin/chin-prominent-incr', 0.25), ...one('chin/chin-bones-incr', 0.3), ...pair('cheek/*-cheek-bones-incr', 0.35), ...one('head/head-fat-decr', 0.35), ...one('mouth/mouth-lowerlip-volume-incr', 0.2)],
+  woman: [...pair('eyes/*-eye-scale-incr', 0.75), ...pair('eyes/*-eye-height2-incr', 0.5), ...pair('eyes/*-eye-corner1-up', 0.3), ...one('nose/nose-scale-horiz-decr', 0.55), ...one('nose/nose-flaring-decr', 0.5), ...one('nose/nose-point-up', 0.25), ...one('head/head-oval', 0.45), ...one('chin/chin-width-decr', 0.4), ...pair('cheek/*-cheek-bones-incr', 0.35), ...one('mouth/mouth-lowerlip-volume-incr', 0.35), ...one('mouth/mouth-upperlip-volume-incr', 0.3), ...one('mouth/mouth-angles-up', 0.2)],
+  child: [...pair('eyes/*-eye-scale-incr', 0.8), ...pair('eyes/*-eye-height2-incr', 0.5), ...one('nose/nose-scale-horiz-decr', 0.3), ...pair('cheek/*-cheek-volume-incr', 0.3), ...one('mouth/mouth-angles-up', 0.25)],
+  old: [...pair('eyes/*-eye-scale-incr', 0.4), ...pair('eyes/*-eye-height2-incr', 0.3), ...one('mouth/mouth-angles-up', 0.3)],
+};
+
 const BODY_SPECS = {
-  man: raceMix('male', 'young'),
-  woman: raceMix('female', 'young'),
-  boy: raceMix('male', 'child'),
-  girl: raceMix('female', 'child'),
-  oldman: raceMix('male', 'old'),
-  oldwoman: raceMix('female', 'old'),
+  man: [...raceMix('male', 'young'), ...ideal('male', 'young', 0.45), ...FACE.man],
+  woman: [...raceMix('female', 'young'), ...ideal('female', 'young', 0.4), ...FACE.woman],
+  boy: [...raceMix('male', 'child'), ...ideal('male', 'child', 0.3), ...FACE.child],
+  girl: [...raceMix('female', 'child'), ...ideal('female', 'child', 0.3), ...FACE.child],
+  oldman: [...raceMix('male', 'old'), ...ideal('male', 'old', 0.3), ...FACE.old],
+  oldwoman: [...raceMix('female', 'old'), ...ideal('female', 'old', 0.3), ...FACE.old],
 };
 /** Build deltas, added on top of an adult body: heavier, leaner, more muscular. */
 const BUILD_SPECS = {
@@ -334,7 +358,7 @@ function gameJoints(j) {
     out['fore' + gs] = H(`lowerarm01.${ms}`);
     out['wrist' + gs] = H(`wrist.${ms}`);
     const k = [2, 3, 4, 5].map((f) => H(`finger${f}-1.${ms}`));
-    out['fingers' + gs] = scale(k.reduce(add), 1 / 4);
+    out['knuckles' + gs] = scale(k.reduce(add), 1 / 4);
     out['eye' + gs] = H(`eye.${ms}`);
   }
   out.hips = [0, 0, 0];
@@ -381,8 +405,8 @@ for (let i = 0; i < NV; i++) {
   let best = 0;
   for (const [b, w] of vw[i]) if (w > best) [dom, best] = [b, w];
   const g = gameBone(dom || 'root', p[0]);
-  if (g === 'head' && p[1] > man.joints.neck[1]) p = add(headC, scale(sub(p, headC), 3.2));
-  else if (g.startsWith('fingers') || g.startsWith('fore') && p[1] < man.joints.wristL[1] + 0.02) p = scale(p, 1.5);
+  if (g === 'head' && p[1] > man.joints.neck[1]) p = add(headC, scale(sub(p, headC), 3.7));
+  else if (g.startsWith('hand')) p = scale(p, 3);
   else if (g.startsWith('foot')) p = scale(p, 1.3);
   metric.set(p, i * 3);
 }
@@ -534,13 +558,19 @@ for (let n = 0; n < N; n++) {
 
 // ---------- a closed fist ----------
 
+const round = (v) => v.map((x) => Math.round(x * 10000) / 10000);
+
 /**
  * Both hands closed round a handle: every finger bone bends about the row of knuckles and the thumb
- * folds over the front. Stored as offsets, so a hand that holds something for good (a weapon) is
- * built closed. `hold` is the middle of the handle in each fist.
+ * folds over the front. Baked for each body, half closed (k 0.5) and fully closed (k 1), as offsets
+ * for the vertices that move; the game curves smoothly through the three, finger by finger.
+ * `hold` is the middle of the handle in each fist.
  */
 const hold = {};
-const fist = (() => {
+/** Which finger moves each vertex: 1 thumb, 2 index, 3 the rest; plus 3 on the left hand. */
+const digit = new Uint8Array(N);
+const fistOf = (kind, k) => {
+  const man = bodies[kind];
   const d = new Float64Array(N * 3);
   const H = (bone) => man.j(skel.bones[bone].head);
   for (const [gs, ms] of [['L', 'R'], ['R', 'L']]) {
@@ -548,7 +578,7 @@ const fist = (() => {
     const row = norm(sub(H(`finger2-1.${ms}`), H(`finger5-1.${ms}`)));
     const moves = new Map();
     // The palm looks at the thigh: bending turns a hanging finger inward, towards -x on the right.
-    const bend = (a) => axisAngle(row, -sx * a);
+    const bend = (a) => axisAngle(row, -sx * a * k);
     for (const f of [2, 3, 4, 5]) {
       const tight = 1 + (f - 2) * 0.05;
       const r1 = rigid(bend(0.86 * tight), H(`finger${f}-1.${ms}`));
@@ -563,10 +593,10 @@ const fist = (() => {
     // The thumb goes over the handle and folds down across the fingers: each bone aimed in turn.
     const k1 = H(`finger1-1.${ms}`);
     const [b2, b3, tip] = [H(`finger1-2.${ms}`), H(`finger1-3.${ms}`), man.j(skel.bones[`finger1-3.${ms}`].tail)];
-    const aim = (from, to) => between(from, [-sx * to[0], to[1], to[2]]);
-    const t1 = rigid(aim(sub(b2, k1), [0.3, -0.35, 0.85]), k1);
-    const t2 = chain(t1, rigid(aim(mulMV(t1.m, sub(b3, b2)), [0.83, -0.39, 0.39]), applyRigid(t1, b2)));
-    const t3 = chain(t2, rigid(aim(mulMV(t2.m, sub(tip, b3)), [0.36, -0.93, -0.1]), applyAny(t2, b3)));
+    const aim = (from, to) => between(from, norm(add(scale(norm(from), 1 - k), scale([-sx * to[0], to[1], to[2]], k))));
+    const t1 = rigid(aim(sub(b2, k1), [0.5, -0.5, 0.7]), k1);
+    const t2 = chain(t1, rigid(aim(mulMV(t1.m, sub(b3, b2)), [0.45, -0.88, 0.1]), applyRigid(t1, b2)));
+    const t3 = chain(t2, rigid(aim(mulMV(t2.m, sub(tip, b3)), [-0.12, -0.97, -0.2]), applyAny(t2, b3)));
     moves.set(`finger1-1.${ms}`, t1);
     moves.set(`finger1-2.${ms}`, t2);
     moves.set(`finger1-3.${ms}`, t3);
@@ -582,14 +612,23 @@ const fist = (() => {
         ws += w;
       }
       d.set(sub(scale(q, 1 / ws), p), n * 3);
+      const by = [0, 0, 0];
+      for (const [b, w] of vw[i]) if (moves.has(b)) by[b[6] === '1' ? 0 : b[6] === '2' ? 1 : 2] += w;
+      digit[n] = 1 + by.indexOf(Math.max(...by)) + (gs === 'L' ? 3 : 0);
     }
     // The middle of the handle: inside the curl, off the palm by its own radius.
     const knuckles = scale([2, 3, 4, 5].map((f) => H(`finger${f}-1.${ms}`)).reduce(add), 1 / 4);
-    hold[gs] = add(knuckles, [-sx * 0.02, 0.012, 0]);
-    console.log('fist', gs, 'hold', hold[gs].map((x) => x.toFixed(3)), 'row', row.map((x) => x.toFixed(2)));
+    (hold[kind] ??= {})[gs] = round(add(knuckles, [-sx * 0.02, 0.012, 0]));
   }
   return d;
+};
+const handAt = (() => {
+  fistOf('man', 1);
+  return Uint16Array.from([...digit.keys()].filter((n) => digit[n]));
 })();
+console.log('hand vertices', handAt.length);
+/** A pose's offsets for the hand vertices alone. */
+const handQ = (d) => Int16Array.from([...handAt].flatMap((n) => [0, 1, 2].map((c) => Math.round(d[n * 3 + c] * Q))));
 
 // ---------- write ----------
 
@@ -616,7 +655,14 @@ for (const [name, b] of Object.entries(builds)) {
   push('build:' + name, quant(d, (n) => used[n]));
 }
 for (const [name, d] of Object.entries(MORPHS)) push('morph:' + name, quant(d));
-push('fist', quant(fist));
+push('handAt', handAt);
+push('digit', digit);
+for (const name of Object.keys(bodies)) {
+  push('half:' + name, handQ(fistOf(name, 0.5)));
+  push('fist:' + name, handQ(fistOf(name, 1)));
+}
+// The head's place in MakeHuman's skin pictures (0, 0 off the head).
+push('uv', Uint16Array.from(used.flatMap((i) => (obj.headUv.get(i) ?? [0, 0]).map((x) => Math.round(x * 65535)))));
 push('skinIndex', skinIndex);
 push('skinWeight', skinWeight);
 push('feature', feature);
@@ -626,7 +672,6 @@ for (const c of chunks) {
   all.set(c, o);
   o += c.byteLength;
 }
-const round = (v) => v.map((x) => Math.round(x * 10000) / 10000);
 const joints = {};
 for (const [name, b] of Object.entries(bodies)) joints[name] = Object.fromEntries(Object.entries(b.joints).map(([k2, v]) => [k2, round(v)]));
 const buildJoints = {};
@@ -634,7 +679,7 @@ for (const [name, b] of Object.entries(builds)) {
   const base = bodies[b.body].joints;
   buildJoints[name] = Object.fromEntries(Object.entries(b.joints).map(([k2, v]) => [k2, round(sub(v, base[k2]))]));
 }
-const meta = { vertices: N, triangles: index.length / 3, trianglesLow: indexLow.length / 3, quant: Q, crown: CROWN, bones: GAME_BONES, offsets, hold: { L: round(hold.L), R: round(hold.R) }, joints, buildJoints, builds: Object.fromEntries(Object.entries(builds).map(([n, b]) => [n, b.body])) };
+const meta = { vertices: N, triangles: index.length / 3, trianglesLow: indexLow.length / 3, quant: Q, crown: CROWN, bones: GAME_BONES, offsets, hold, joints, buildJoints, builds: Object.fromEntries(Object.entries(builds).map(([n, b]) => [n, b.body])) };
 const b64 = Buffer.from(all).toString('base64');
 const ts = `// Generated by tools/bake-human.mjs from the MakeHuman base mesh, skeleton, weights and shape
 // targets, which are CC0 1.0 (makehumancommunity/makehuman, LICENSE.md section C). Do not edit.

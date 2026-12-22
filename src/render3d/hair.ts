@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HAIR_ATLAS, HAIR_MESH, HAIR_Q } from './hairData';
 import { CLOTHES_ATLAS } from './clothesData';
+import { SKIN_ATLAS } from './skinData';
 import { HUMAN_BONES, type HumanBody } from './human';
 import type { HairStyle, Look } from './rig';
 
@@ -16,6 +17,12 @@ type Style = keyof typeof HAIR_MESH;
 export const HAIR_UV = 4;
 /** Added to u on real clothes (clothes.ts). */
 export const CLOTH_UV = 8;
+/** Added to u on the front of a real face (dress.ts): the skin's detail, brows, lips and beard. */
+export const SKIN_UV = 16;
+/** Added to u on eyeballs, whose picture coordinates are the direction from the eye's middle. */
+export const EYE_UV = 32;
+/** The shared picture's bands, top to bottom, as fractions of its height: where each starts, how tall it is. */
+export const BAND = { shade: [0, 3 / 13], cover: [3 / 13, 3 / 13], cloth: [6 / 13, 4 / 13], skin: [10 / 13, 3 / 13] } as const;
 
 /** Decodes a baked base64 chunk. */
 export const buf = (s: string): ArrayBuffer => {
@@ -90,20 +97,20 @@ export function hairGeometry(style: Style, hb: HumanBody, plain: HumanBody, colo
 }
 
 /**
- * One picture for hair and clothes, so a dressed person still reads a single extra texture: the
- * strands' shade on the top 30%, their coverage on the next 30%, and the clothes' folds
- * (clothes.ts) on the last 40%. Grey and solid until it loads.
+ * One picture for hair, clothes and faces, so a dressed person still reads a single extra texture:
+ * the strands' shade, their coverage, the clothes' folds (clothes.ts) and the faces' skin
+ * (tools/bake-skin.mjs), in the bands of BAND. Grey and solid until it loads.
  */
 export const hairAtlas: { value: THREE.Texture | null } = { value: null };
 if (typeof Image !== 'undefined' && typeof document !== 'undefined') {
   const t = new THREE.Texture();
   const px = document.createElement('canvas');
   px.width = 1;
-  px.height = 5;
+  px.height = 13;
   const x = px.getContext('2d');
   if (x) {
     x.fillStyle = '#808080';
-    x.fillRect(0, 0, 1, 5);
+    x.fillRect(0, 0, 1, 13);
   }
   t.image = px;
   t.flipY = false;
@@ -117,15 +124,16 @@ if (typeof Image !== 'undefined' && typeof document !== 'undefined') {
       img.onerror = no;
       img.src = src;
     });
-  void Promise.all([load(HAIR_ATLAS), load(CLOTHES_ATLAS)])
-    .then(([hair, clothes]) => {
+  void Promise.all([load(HAIR_ATLAS), load(CLOTHES_ATLAS), load(SKIN_ATLAS)])
+    .then(([hair, clothes, skin]) => {
       const c = document.createElement('canvas');
       c.width = hair.width;
-      c.height = Math.round(hair.height / 0.6);
+      c.height = Math.round((hair.height / 6) * 13);
       const g = c.getContext('2d');
       if (!g) return;
       g.drawImage(hair, 0, 0);
-      g.drawImage(clothes, 0, hair.height, c.width, c.height - hair.height);
+      g.drawImage(clothes, 0, c.height * BAND.cloth[0], c.width, c.height * BAND.cloth[1]);
+      g.drawImage(skin, 0, c.height * BAND.skin[0], c.width, c.height * BAND.skin[1]);
       // A new size needs a new upload, so the small stand-in is let go first.
       t.dispose();
       t.image = c;
