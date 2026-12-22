@@ -22,6 +22,42 @@ const BASALT = ['#9c897e', '#8f7b71', '#a6948a', '#857168'];
 const MOSS = ['#3a5a2e', '#44663a', '#33522b', '#4c6e3a'];
 const CANOPY = ['#2f5a2a', '#3a6a30', '#2a4f26', '#44753a', '#355f2c'];
 
+const HILLS = ['#6f7d52', '#7d8558', '#5f6e4a'];
+
+/**
+ * A far hill: a broad foot steepening to a rounded top, its sides folded into spurs with darker,
+ * greener gullies between them.
+ */
+export function farHill(b: GeoBuilder, rng: Rng, x: number, z: number): void {
+  const [h, r, top] = [rng.range(14, 26), rng.range(17, 25), rng.range(2, 6)];
+  const col = pick(rng, HILLS);
+  if (GeoBuilder.lowDetail) {
+    b.cylinder(r, h, x, h / 2 - 1, z, col, 7, top);
+    return;
+  }
+  const [s1, s2, s3] = [rng.range(0, 6.28), rng.range(0, 6.28), rng.range(0, 6.28)];
+  const [rings, seg] = [6, 18];
+  const g = new THREE.CylinderGeometry(1, 1, 1, seg, rings, true);
+  const p = g.getAttribute('position');
+  const cols = new Float32Array(p.count * 3);
+  const [slope, gully, crest, c] = [new THREE.Color(col), new THREE.Color(col).multiplyScalar(0.62).lerp(new THREE.Color('#3f5a34'), 0.35), new THREE.Color(col).lerp(new THREE.Color('#b0a678'), 0.35), new THREE.Color()];
+  for (let i = 0; i < p.count; i++) {
+    const [ring, k] = [Math.floor(i / (seg + 1)), i % (seg + 1)];
+    const a = ((k % seg) / seg) * Math.PI * 2;
+    // From the crest (0) down to the foot (1); the first ring closes the top.
+    const t = Math.max(0, ring - 1) / (rings - 1);
+    const fold = 0.55 * Math.sin(a * 3 + s1) + 0.3 * Math.sin(a * 5 + s2 + t * 0.8) + 0.25 * Math.sin(a * 8 + s3);
+    const rad = ring === 0 ? 0 : (top + (r - top) * t ** 1.4) * (1 + fold * 0.17 * (0.5 + t * 0.5));
+    const y = ring === 0 ? h * 1.03 : h * (1 - t) * (1 + (1 - t) * 0.06 * Math.sin(a * 2 + s2)) - 1;
+    p.setXYZ(i, x + Math.cos(a) * rad, y, z - Math.sin(a) * rad);
+    c.copy(slope).lerp(gully, THREE.MathUtils.clamp(-fold * 0.9, 0, 1) * t).lerp(crest, (1 - t) ** 2 * 0.7);
+    c.toArray(cols, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  g.computeVertexNormals();
+  b.addPainted(g);
+}
+
 /**
  * Deccan trap basalt: the rock comes in flat lava layers, so the cliff is a stack of tiers, each
  * stepped back a little from the one below, moss and ferns on every ledge, dark seeps of
