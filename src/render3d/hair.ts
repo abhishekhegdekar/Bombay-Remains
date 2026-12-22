@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HAIR_ATLAS, HAIR_MESH, HAIR_Q } from './hairData';
+import { CLOTHES_ATLAS } from './clothesData';
 import { HUMAN_BONES, type HumanBody } from './human';
 import type { HairStyle, Look } from './rig';
 
@@ -13,8 +14,11 @@ import type { HairStyle, Look } from './rig';
 type Style = keyof typeof HAIR_MESH;
 /** Added to u on hair vertices, so the shader can tell them from skin and cloth. */
 export const HAIR_UV = 4;
+/** Added to u on real clothes (clothes.ts). */
+export const CLOTH_UV = 8;
 
-const buf = (s: string): ArrayBuffer => {
+/** Decodes a baked base64 chunk. */
+export const buf = (s: string): ArrayBuffer => {
   const bin = atob(s);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -85,29 +89,48 @@ export function hairGeometry(style: Style, hb: HumanBody, plain: HumanBody, colo
   return g;
 }
 
-/** The strands' picture: shade on the top half, coverage on the bottom half. Grey until it loads. */
+/**
+ * One picture for hair and clothes, so a dressed person still reads a single extra texture: the
+ * strands' shade on the top 30%, their coverage on the next 30%, and the clothes' folds
+ * (clothes.ts) on the last 40%. Grey and solid until it loads.
+ */
 export const hairAtlas: { value: THREE.Texture | null } = { value: null };
 if (typeof Image !== 'undefined' && typeof document !== 'undefined') {
   const t = new THREE.Texture();
   const px = document.createElement('canvas');
   px.width = 1;
-  px.height = 2;
+  px.height = 5;
   const x = px.getContext('2d');
   if (x) {
     x.fillStyle = '#808080';
-    x.fillRect(0, 0, 1, 2);
+    x.fillRect(0, 0, 1, 5);
   }
   t.image = px;
   t.flipY = false;
   t.anisotropy = 4;
   t.needsUpdate = true;
   hairAtlas.value = t;
-  const img = new Image();
-  img.onload = () => {
-    // A new size needs a new upload, so the small stand-in is let go first.
-    t.dispose();
-    t.image = img;
-    t.needsUpdate = true;
-  };
-  img.src = HAIR_ATLAS;
+  const load = (src: string): Promise<HTMLImageElement> =>
+    new Promise((ok, no) => {
+      const img = new Image();
+      img.onload = () => ok(img);
+      img.onerror = no;
+      img.src = src;
+    });
+  void Promise.all([load(HAIR_ATLAS), load(CLOTHES_ATLAS)])
+    .then(([hair, clothes]) => {
+      const c = document.createElement('canvas');
+      c.width = hair.width;
+      c.height = Math.round(hair.height / 0.6);
+      const g = c.getContext('2d');
+      if (!g) return;
+      g.drawImage(hair, 0, 0);
+      g.drawImage(clothes, 0, hair.height, c.width, c.height - hair.height);
+      // A new size needs a new upload, so the small stand-in is let go first.
+      t.dispose();
+      t.image = c;
+      t.needsUpdate = true;
+    })
+    // Without the picture people keep their plain colours.
+    .catch(() => undefined);
 }

@@ -156,10 +156,18 @@ const obj = parseObj(await get('3dobjs/base.obj'));
 const skel = JSON.parse(await get('rigs/default.mhskel'));
 const mhw = JSON.parse(await get('rigs/default_weights.mhw')).weights;
 const NV = obj.v.length / 3;
+/** The person's own vertices come first; the rest are helper shapes. */
+const BODY_VERTS = 13380;
 
 // Per-vertex MakeHuman weights.
 const vw = Array.from({ length: NV }, () => []);
 for (const [bone, list] of Object.entries(mhw)) for (const [i, w] of list) vw[i].push([bone, w]);
+// The helper shapes that clothes hang on (tights, a skirt) come with weights that add up to about
+// half: brought up to one, so clothes follow the arms and legs all the way.
+for (let i = BODY_VERTS; i < NV; i++) {
+  const sum = vw[i].reduce((s, [, w]) => s + w, 0);
+  if (sum > 0 && sum < 0.95) vw[i] = vw[i].map(([b, w]) => [b, w / sum]);
+}
 
 const jointAt = (P, name) => {
   const ids = skel.joints[name];
@@ -212,7 +220,13 @@ function repose(P) {
     for (const b of LEG) moves.set(`${b}.${sd}`, rl);
   }
   const out = Float64Array.from(P);
+  /** How each vertex's surroundings turned (3 x 3), for the clothes that stand off it. */
+  const turn = new Float32Array(NV * 9);
   for (let i = 0; i < NV; i++) {
+    for (const [b, w] of vw[i]) {
+      const m = moves.get(b)?.m ?? [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      for (let k = 0; k < 9; k++) turn[i * 9 + k] += m[k] * w;
+    }
     const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
     let acc = [0, 0, 0];
     let wsum = 0;
@@ -240,7 +254,7 @@ function repose(P) {
     return r ? applyAny(r, p) : p;
   };
   const joints = (name) => jointMoves(name, jointAt(P, name));
-  return { P: out, joints };
+  return { P: out, joints, turn };
 }
 
 /** The game's joint groups, and which MakeHuman bones fold onto each (by side: the game's L is -x). */
@@ -335,10 +349,10 @@ function gameJoints(j) {
 const bodies = {};
 for (const [name, spec] of Object.entries(BODY_SPECS)) {
   const raw = await shape(obj.v, spec);
-  const { P, joints } = repose(raw);
+  const { P, joints, turn } = repose(raw);
   const frame = frameOf(P, joints);
   const { G, j } = toGame(P, joints, frame);
-  bodies[name] = { G, joints: gameJoints(j), frame, raw, j };
+  bodies[name] = { G, joints: gameJoints(j), frame, raw, j, turn };
   console.log(name, 'crown scale', frame.k.toFixed(4), 'height dm', (CROWN / frame.k).toFixed(2));
 }
 // Every original vertex of each body, for tools/bake-hair.mjs to hang MakeHuman's hair on.
@@ -347,10 +361,10 @@ const builds = {};
 for (const [name, spec] of Object.entries(BUILD_SPECS)) {
   const base = BODY_SPECS[spec.body];
   const raw = await shape(obj.v, [...base, ...spec.t]);
-  const { P, joints } = repose(raw);
+  const { P, joints, turn } = repose(raw);
   // In the parent body's frame, so the delta is purely the build.
   const { G, j } = toGame(P, joints, bodies[spec.body].frame);
-  builds[name] = { G, joints: gameJoints(j), body: spec.body };
+  builds[name] = { G, joints: gameJoints(j), body: spec.body, raw, turn, frame: bodies[spec.body].frame };
 }
 
 // ---------- simplify the shared topology ----------
@@ -420,6 +434,25 @@ for (let n = 0; n < N; n++) {
     let lip = 0;
     for (const [b, w] of vw[i]) if (/^oris/.test(b)) lip += w;
     if (lip > 0.5) feature[n] = 1;
+  }
+}
+
+// For tools/bake-clothes.mjs: every original vertex's weight on each game joint, every build, and
+// which original vertices the baked body keeps.
+{
+  const W = new Float32Array(NV * GAME_BONES.length);
+  for (let i = 0; i < NV; i++) {
+    let sum = 0;
+    for (const [, w] of vw[i]) sum += w;
+    for (const [b, w] of vw[i]) W[i * GAME_BONES.length + GAME_BONES.indexOf(gameBone(b, man.G[i * 3]))] += w / (sum || 1);
+  }
+  fs.writeFileSync(path.join(CACHE, 'skin.f32'), W);
+  fs.writeFileSync(path.join(CACHE, 'used.json'), JSON.stringify(used));
+  for (const [name, b] of Object.entries(builds)) fs.writeFileSync(path.join(CACHE, `body-${name}.f32`), Float32Array.from(b.G));
+  // The body before its arms were lowered, at the game's size, and how each part turned.
+  for (const [name, b] of Object.entries({ ...bodies, ...builds })) {
+    fs.writeFileSync(path.join(CACHE, `raw-${name}.f32`), Float32Array.from(b.raw, (v) => v * b.frame.k));
+    fs.writeFileSync(path.join(CACHE, `turn-${name}.f32`), b.turn);
   }
 }
 

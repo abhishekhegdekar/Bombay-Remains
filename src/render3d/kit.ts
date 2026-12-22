@@ -3,7 +3,7 @@ import { GeoBuilder } from './geo';
 import { Surf } from './surfaces';
 import { hairFor, hairGeometry } from './hair';
 import { humanBody, type HumanBody } from './human';
-import { hangingCloth, type Dressed } from './dress';
+import { hangingCloth, pallu, type Dressed } from './dress';
 import { drapeRibbon, drawHair, headShape, shadeHex, mixHex, type Extra, type Look } from './rig';
 
 /**
@@ -35,7 +35,7 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
   const kneeY = J.shinL!.y;
   const ankleY = J.footL!.y;
   const waistY = dressed.waistY;
-  const torso = hb.depth(['torso', 'hips']);
+  const torso = dressed.trunk;
   /** The top of the shoulder at x: the highest row the torso covers there. */
   const topAt = (x: number): number => {
     for (let y = neckY; y > S.y - 0.2; y -= 0.005) if (torso.frontAt(x, y, Number.NaN) === torso.frontAt(x, y, Number.NaN) && Number.isFinite(torso.frontAt(x, y, Number.NaN))) return y;
@@ -147,8 +147,8 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     const neckline = neckY - 0.035;
     const vTip = neckline - 0.09;
     const ribbon = (path: (q: number) => [number, number], w: number, colour: string, lift = 0.008, backSide = false): void => {
-      // Clothes stand ~7 mm off the measured skin; straps and plackets lie on top of them.
-      const l = lift + 0.009;
+      // Painted clothes stand off the measured surface; straps and plackets lie on top of them.
+      const l = lift + dressed.puff;
       b.add(drapeRibbon(path, backSide ? back : front, w, 0, backSide ? -l : l), colour, 0, 0, 0);
     };
     const button = (y: number, colour: string): void => b.ellipsoid(0.007, 0.007, 0.003, 0, y, front(0, y) + 0.009, colour, 6);
@@ -159,14 +159,15 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       case 'office':
       case 'uniform':
       case 'school': {
-        ribbon((q) => [0.0, vTip - q * (vTip - tuckBottom)], 0.026, shadeHex(top, 0.88), 0.008);
-        for (let y = vTip - 0.03; y > tuckBottom + 0.02; y -= 0.09) button(y, style === 'checked' ? '#e8e4d8' : shadeHex(top, 0.75));
-        if (style !== 'school' && !low) {
-          // Chest pockets on a shirt and a uniform.
-          for (const x of style === 'uniform' ? [-0.09, 0.09] : [0.09]) {
+        const open = ex.has('labcoat') ? S.y - 0.27 : vTip;
+        ribbon((q) => [0.0, open - q * (open - tuckBottom)], 0.026, shadeHex(ex.has('labcoat') ? '#f6f5f0' : top, 0.88), 0.008);
+        for (let y = open - 0.03; y > tuckBottom + 0.02; y -= 0.09) button(y, style === 'checked' ? '#e8e4d8' : shadeHex(top, 0.75));
+        if (style === 'uniform' && !low) {
+          // Chest pockets.
+          for (const x of [-0.09, 0.09]) {
             const y = S.y - 0.12;
-            ribbon((q) => [x, y + 0.05 - q * 0.1], 0.085, shadeHex(top, style === 'uniform' ? 0.85 : 0.93), 0.009);
-            ribbon((q) => [x, y + 0.055 - q * 0.03], 0.09, shadeHex(top, 0.8), 0.011);
+            ribbon((q) => [x, y + 0.05 - q * 0.1], 0.085, shadeHex(top, 0.85), 0.012);
+            ribbon((q) => [x, y + 0.055 - q * 0.03], 0.09, shadeHex(top, 0.75), 0.016);
           }
         }
         if (style === 'uniform') {
@@ -179,12 +180,6 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
         }
         break;
       }
-      case 'overalls': {
-        // The bib's straps over the shoulders, and its pocket.
-        for (const s of [-1, 1]) ribbon((q) => [s * 0.09, S.y - 0.15 + q * 0.17], 0.04, shadeHex(top, 0.75), 0.01);
-        ribbon((q) => [0, S.y - 0.2 - q * 0.08], 0.11, shadeHex(top, 0.85), 0.01);
-        break;
-      }
       case 'jacket': {
         // Zip down the open front and a high collar.
         ribbon((q) => [0.036, neckline - q * (neckline - dressed.hemY - 0.02)], 0.012, shadeHex(top, 0.7), 0.009);
@@ -194,20 +189,6 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       case 'kurta':
         ribbon((q) => [0, neckline - q * 0.16], 0.03, trim, 0.008);
         break;
-      case 'sari': {
-        // The pallu: over the body from the right hip up across the chest to the left shoulder.
-        const border = L.top2 ?? '#d8a530';
-        const path = (q: number): [number, number] => [0.15 - q * 0.29, waistY - 0.02 + q * (S.y + 0.02 - waistY)];
-        b.add(drapeRibbon(path, front, 0.15, 0, 0.012), top, 0, 0, 0);
-        b.add(drapeRibbon(path, front, 0.03, -0.065, 0.014), border, 0, 0, 0);
-        // ...and down the back from the left shoulder.
-        for (let k = 0; k <= 6; k++) {
-          const y = S.y - 0.02 - k * 0.075;
-          const x = -0.12 + k * 0.008;
-          b.ellipsoid(0.075, 0.065, 0.014, x, y, back(x, y) - 0.01, top, 8);
-        }
-        break;
-      }
       default:
         break;
     }
@@ -216,12 +197,7 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       ribbon((q) => [0, neckline - 0.03 - q * (neckline - 0.03 - waistY - 0.04)], 0.045, col, 0.012);
       b.ellipsoid(0.018, 0.016, 0.01, 0, neckline - 0.022, front(0, neckline - 0.022) + 0.012, col, 8);
     }
-    if (ex.has('badge')) b.box(0.05, 0.06, 0.01, -0.1, S.y - 0.09, front(-0.1, S.y - 0.09) + 0.01, '#d8b040');
-    if (ex.has('labcoat')) {
-      // Lapels down the open V.
-      const coat = '#f6f5f0';
-      for (const s of [-1, 1]) ribbon((q) => [s * (0.05 - q * 0.04), neckline - 0.02 - q * 0.22], 0.05, shadeHex(coat, 0.92), 0.012);
-    }
+    if (ex.has('badge')) b.box(0.05, 0.06, 0.01, -0.1, S.y - 0.09, front(-0.1, S.y - 0.09) + 0.014, '#d8b040');
     if (ex.has('stethoscope')) {
       const tube = '#25292f';
       for (const s of [-1, 1]) ribbon((q) => [s * (0.055 + q * 0.01), neckline + 0.01 - q * 0.2], 0.014, tube, 0.016);
@@ -251,7 +227,8 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       const bz = back(0, y) - 0.085;
       b.box(0.3, 0.38, 0.16, 0, y, bz, pc);
       b.box(0.24, 0.12, 0.04, 0, y - 0.1, bz - 0.09, shadeHex(pc, 0.75));
-      for (const s of [-1, 1]) ribbon((q) => [s * 0.1, S.y + 0.0 - q * 0.26], 0.04, '#2a2a2e', 0.012);
+      const y0 = topAt(0.09 * wk) - 0.004;
+      for (const s of [-1, 1]) ribbon((q) => [s * (0.09 + q * q * 0.05), y0 - q * 0.34], 0.036, '#2a2a2e', 0.01);
     }
     if (ex.has('toolbelt')) {
       for (const s of [-1, 1]) {
@@ -274,16 +251,11 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       // A scarf over both shoulders, its ends down the back.
       for (const s of [-1, 1]) ribbon((q) => [s * (0.13 - q * 0.02), S.y + 0.02 - q * 0.3], 0.08, trim, 0.012, true);
     }
-    if (zombie && ex.has('torn') && !sari && !low) {
-      // Rags hanging at the hem.
-      for (let k = 0; k < 6; k++) {
-        const x = -0.15 + k * 0.06;
-        const len = 0.035 + ((k * 37) % 5) * 0.01;
-        const tri = new THREE.CylinderGeometry(len * 0.6, len * 0.6, 0.005, 3);
-        tri.rotateX(Math.PI / 2);
-        tri.scale(0.7, 1.3, 1);
-        b.add(tri, mixHex(shadeHex(top, 0.8), '#33291f', 0.35), x, dressed.hemY - len * 0.3, front(x, dressed.hemY + 0.01) + 0.006);
-      }
+    if (style === 'sari') {
+      const p = new GeoBuilder();
+      p.surface = Surf.Fabric;
+      p.addPainted(pallu(torso, waistY, J.armL!, top, L.top2 ?? '#d8a530', dressed.puff + 0.008));
+      part('torso', p);
     }
     {
       const geo = b.build();
@@ -307,15 +279,26 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
   // ---- Hanging cloth from the hips: a sari's or habit's skirt, kurta and coat tails, a skirt. ----
   {
     const cloth: THREE.BufferGeometry[] = [];
-    if (sari && !ex.has('seated')) cloth.push(hangingCloth(hb, waistY, ankleY - 0.035, top, 1.3, { border: style === 'sari' ? L.top2 ?? '#d8a530' : undefined }));
-    if (style === 'kurta') cloth.push(hangingCloth(hb, hipY - 0.02, kneeY + 0.08, top, 1.12, { border: L.top2 ? shadeHex(L.top2, 1) : undefined, folds: 7 }));
-    if (ex.has('labcoat')) cloth.push(hangingCloth(hb, hipY - 0.0, kneeY + 0.02, '#f6f5f0', 1.12, { open: true, folds: 6 }));
-    if (style === 'school') cloth.push(hangingCloth(hb, waistY - 0.02, kneeY + 0.1, L.top2 ?? '#2a3a6a', 1.2, { folds: 12 }));
+    if (sari && !ex.has('seated')) cloth.push(hangingCloth(hb, waistY, ankleY - 0.035, top, 1.16, { map: dressed.whole, border: style === 'sari' ? L.top2 ?? '#d8a530' : undefined }));
+    if (style === 'kurta') cloth.push(hangingCloth(hb, Math.max(hipY - 0.02, dressed.hemY + 0.07), kneeY + 0.08, top, 1.12, { map: dressed.whole, lined: true, border: L.top2 ? shadeHex(L.top2, 1) : undefined, folds: 7 }));
+    if (ex.has('labcoat')) cloth.push(hangingCloth(hb, Math.max(hipY, dressed.hemY + 0.04), kneeY + 0.02, '#f6f5f0', 1.12, { map: dressed.whole, open: true, folds: 6 }));
+    if (style === 'school') cloth.push(hangingCloth(hb, waistY - 0.02, kneeY + 0.1, L.top2 ?? '#2a3a6a', 1.2, { map: dressed.whole, lined: true, folds: 12 }));
+    // A belt round a tucked shirt, or a tool belt.
+    const belted = (style === 'office' || style === 'uniform' || style === 'school') && !ex.has('labcoat');
+    if (belted || ex.has('toolbelt')) {
+      const half = ex.has('toolbelt') ? 0.03 : 0.02;
+      const belt = new GeoBuilder();
+      belt.surface = Surf.Fabric;
+      belt.addPainted(hangingCloth(hb, waistY - 0.026 + half, waistY - 0.026 - half, ex.has('toolbelt') ? '#5a3e26' : '#2a2420', 1.02, { map: dressed.whole, snug: true, folds: 0 }));
+      part('hips', belt);
+    }
     for (const g of cloth) {
       const b = new GeoBuilder();
       b.surface = Surf.Fabric;
       b.addPainted(g);
       part('hips', b);
+      // It swings with the legs under it (Figure.skin).
+      out[out.length - 1]!.geo.userData.drape = true;
     }
   }
   void wear;

@@ -72,6 +72,8 @@ export class HumanBody {
   /** The face shapes packed for the GPU, shared by every body of this kind. */
   readonly face: FaceData;
   readonly joints: Record<string, THREE.Vector3>;
+  /** The build shapes mixed in, with their weights (clothes take the same). */
+  readonly builds: ReadonlyArray<readonly [string, number]>;
   private maps = new Map<string, DepthMap>();
 
   constructor(readonly spec: BodySpec) {
@@ -90,6 +92,7 @@ export class HumanBody {
       [male ? 'leanM' : 'leanF', spec.lean * k],
       ['muscleM', male ? spec.muscle * k : 0],
     ];
+    this.builds = builds;
     const joints: Record<string, THREE.Vector3> = {};
     for (const [name, v] of Object.entries(HUMAN_META.joints[spec.kind] as Record<string, readonly number[]>)) joints[name] = vec(v);
     for (const [name, w] of builds) {
@@ -180,10 +183,12 @@ export class DepthMap {
       y0 = Math.min(y0, P[i * 3 + 1]!);
       y1 = Math.max(y1, P[i * 3 + 1]!);
     }
-    this.x0 = Math.floor(x0 / C) * C - C;
-    this.y0 = Math.floor(y0 / C) * C - C;
-    this.w = Math.ceil((x1 - this.x0) / C) + 2;
-    this.h = Math.ceil((y1 - this.y0) / C) + 2;
+    // Room all round for the clothes laid over it (copy, then raster).
+    const M = 8;
+    this.x0 = (Math.floor(x0 / C) - M) * C;
+    this.y0 = (Math.floor(y0 / C) - M) * C;
+    this.w = Math.ceil((x1 - this.x0) / C) + M;
+    this.h = Math.ceil((y1 - this.y0) / C) + M;
     this.front = new Float32Array(this.w * this.h).fill(-Infinity);
     this.back = new Float32Array(this.w * this.h).fill(Infinity);
     const I = body.index;
@@ -203,7 +208,14 @@ export class DepthMap {
     }
   }
 
-  private raster(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3): void {
+  /** A map of its own with the same depths, to lay clothes over. */
+  copy(): DepthMap {
+    const m = Object.create(DepthMap.prototype) as DepthMap;
+    return Object.assign(m, this, { front: this.front.slice(), back: this.back.slice() });
+  }
+
+  /** Lays one triangle in. */
+  raster(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3): void {
     const C = DepthMap.CELL;
     const minX = Math.max(0, Math.floor((Math.min(a.x, b.x, c.x) - this.x0) / C));
     const maxX = Math.min(this.w - 1, Math.ceil((Math.max(a.x, b.x, c.x) - this.x0) / C));
