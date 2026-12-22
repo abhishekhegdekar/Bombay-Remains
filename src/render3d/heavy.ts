@@ -42,7 +42,7 @@ function axles(b: GeoBuilder, s: Shell | null, halfW: number, z: number, at: rea
   for (const side of [-1, 1]) {
     for (const wz of at) {
       if (s) s.add(disc(s.skin.side(side), z - wz, r, r * 1.22, { lift: 0.006, seg: 10, from: -0.1, arc: Math.PI + 0.2 }), '#0e0e10');
-      richWheel(b, side * (halfW - w * 0.42), r, wz, r, w, { side: side < 0 ? -1 : 1, spokes: 0, rim: '#c9ccd0' });
+      richWheel(b, side * (halfW - w * 0.42), r, wz, r, w, { side: side < 0 ? -1 : 1, style: 'steel', rim: '#c9ccd0' });
     }
   }
 }

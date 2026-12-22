@@ -13,12 +13,14 @@ describe('Vehicles', () => {
   // bull bar, roll bar and roof rack get a little more room.
   // v4: car bodies are smooth lofted shells (about 900 triangles more than the extruded slabs).
   // v4.1: lamps, bumpers, grilles and armour are curved parts of the skin instead of boxes on it.
-  it('keeps every ride within the 9k triangle budget (14k for the open jeep and the story SUV)', () => {
+  // Tyres with a cut tread, rims with real depth, open arches and full two-wheelers cost more again:
+  // about 2.5k a wheel, once, for the one ride the player is on.
+  it('keeps every ride within the 20k triangle budget (28k for the open jeep and the story SUV)', () => {
     for (const id of ['scooter', 'bike', 'sportsbike', 'hatch', 'suv', 'cab', 'van', 'jeep', 'rig']) {
       const { result, wheels } = captureWheels(() => withoutRider(() => playerVehicleGeo(id)));
       const n = tris(result) + wheels.reduce((sum, w) => sum + tris(w.geo.build()), 0);
       expect(n, id).toBeGreaterThan(500);
-      expect(n, id).toBeLessThanOrEqual(id === 'rig' || id === 'jeep' ? 14_000 : 9000);
+      expect(n, id).toBeLessThanOrEqual(id === 'rig' || id === 'jeep' ? 28_000 : 20_000);
     }
   });
 
@@ -26,7 +28,7 @@ describe('Vehicles', () => {
     for (const style of ['classic', 'sedan', 'hatch', 'suv', 'london'] as CarStyle[]) {
       const b = new GeoBuilder();
       shapedCar(b, 0, 0, { style, len: 4, body: '#c0392b' });
-      expect(tris(b.build()), style).toBeLessThanOrEqual(5800);
+      expect(tris(b.build()), style).toBeLessThanOrEqual(6600);
     }
   });
 

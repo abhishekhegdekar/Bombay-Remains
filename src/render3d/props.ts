@@ -8,7 +8,7 @@ import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, t
 import { boxTruck, cityBus } from './heavy';
 import { commuterBody, scooterBody, sportsBody } from './bikes';
 import { carShape, carSkin, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, type CarStyle } from './cars';
-import { bodySurface, cabinSurface, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
+import { archWell, bodySurface, cabinSurface, cutArches, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { CrowdBuilder, CrowdMode } from './crowd';
 import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, richWheel, wheelTarget, type WheelLook } from './wheels';
@@ -498,7 +498,7 @@ export function armyTruck(b: GeoBuilder, x: number, z: number, len: number, seed
   // Wheels: one axle at the front, two at the back with mudguards over them.
   for (const wz of [front - 0.75, back + 0.8, back + 1.9]) {
     for (const s of [-1, 1]) {
-      richWheel(b, x + s * (hw - 0.22), rWheel, wz, rWheel, 0.34, { side: s as 1 | -1, fixed: true, spokes: 0, rim: '#4a5236', tread: 'chunky', lite: true });
+      richWheel(b, x + s * (hw - 0.22), rWheel, wz, rWheel, 0.34, { side: s as 1 | -1, fixed: true, style: 'steel', rim: '#4a5236', tread: 'chunky', lite: true });
       if (wz < front - 1) b.rbox(0.42, 0.08, 1.2, x + s * (hw - 0.22), rWheel * 2 + 0.06, wz, dark, 0.03, 1);
     }
   }
@@ -560,7 +560,7 @@ export function stBus(b: GeoBuilder, x: number, z: number, len: number, seed: nu
   for (let k = 0; k < 6; k++) b.box(0.4, 0.04, 0.05, x + 0.7, 1.0 + k * 0.35, back - 0.06, '#2a2a2e');
   // Wheels in their arches.
   for (const wz of axles) {
-    for (const s of [-1, 1]) richWheel(b, x + s * (hw - 0.2), rW, wz, rW, 0.32, { side: s as 1 | -1, fixed: true, spokes: 0, rim: '#c9ccd0', lite: true });
+    for (const s of [-1, 1]) richWheel(b, x + s * (hw - 0.2), rW, wz, rW, 0.32, { side: s as 1 | -1, fixed: true, style: 'steel', rim: '#c9ccd0', lite: true });
   }
   b.surface = was;
 }
@@ -735,7 +735,7 @@ export function buildObstacleGeos(roadW: number): THREE.BufferGeometry[][] {
         list.push(crowd.build());
       } else if (motion !== 0) {
         // Moving traffic: wheels turn with the distance it covers (see wheels.ts).
-        const { wheels } = captureWheels(draw);
+        const { wheels } = captureWheels(draw, false);
         list.push(bakeSpinningWheels(b.build(), wheels, motion));
       } else {
         draw();
@@ -795,7 +795,8 @@ function openJeep(b: GeoBuilder, body: string): void {
   const skin = (jeepSkin ??= BodySkin.body(JEEP));
   const seam = shade(body, 0.35);
   const steel = '#26272b';
-  add(grid(bodySurface(JEEP), -Math.PI, Math.PI, 0, 1, 40, 12, { wrap: true }), body);
+  const arches = [1.22, -1.2].map((x) => ({ x, y: 0.4, r: 0.465 }));
+  add(cutArches(grid(bodySurface(JEEP), -Math.PI, Math.PI, 0, 1, 40, 12, { wrap: true }), arches, 0.5), body);
   // The open tub: a dark well let into the deck, with a rolled rim.
   add(panel(skin.top, -0.68, 0, 2.1, 1.34, { lift: 0.006, round: 0.12, nu: 5, nv: 4 }), '#1b1b1e');
   for (const s of [-1, 1]) b.tube([[s * 0.72, 1.14, -0.4], [s * 0.72, 1.14, 1.68]], 0.03, body, 0, 7);
@@ -821,10 +822,11 @@ function openJeep(b: GeoBuilder, body: string): void {
     add(panel(side, 0.0, 0.8, 0.78, 0.5, { lift: 0.003, round: 0.25, nu: 4 }), seam);
     add(panel(side, 0.0, 0.8, 0.76, 0.48, { lift: 0.006, round: 0.25, nu: 4 }), body);
     add(panel(side, -0.26, 0.98, 0.13, 0.03, { lift: 0.022, dome: 0.006, round: 0.6 }), steel);
-    for (const a of [1.22, -1.2]) {
-      add(disc(side, a, 0.4, 0.47, { lift: 0.004, seg: 16, from: -0.12, arc: Math.PI + 0.24 }), '#0c0c0e');
+    for (const arch of arches) {
+      const a = arch.x;
+      add(archWell(arch, 0.5, 0.78, s, 0.515, 18), '#0c0c0e');
       add(new THREE.TorusGeometry(0.48, 0.045, 6, 16, Math.PI * 1.02).rotateZ(-Math.PI * 0.01).scale(1, 0.95, 2.4).translate(a, 0.4, s * 0.84), steel);
-      wheel(b, s * 0.79, 0.4, -a, 0.4, 0.26, { side: s < 0 ? -1 : 1, tread: 'chunky', spokes: 0, rim: '#d8d4c8' });
+      wheel(b, s * 0.79, 0.4, -a, 0.4, 0.26, { side: s < 0 ? -1 : 1, tread: 'chunky', style: 'steel', rim: '#d8d4c8', dish: 0.05 });
     }
     // Front seats.
     b.rbox(0.46, 0.14, 0.48, s * 0.36, 1.16, 0.2, '#3a3226', 0.05, 2);
@@ -846,12 +848,12 @@ function openJeep(b: GeoBuilder, body: string): void {
   plate(add, skin.front, 0.63, 0.01, '#f4f2ea', 0, 0.42);
   plate(add, skin.rear, 0.7, 0.01, '#f4f2ea', -0.36, 0.34);
   for (const s of [-1, 1]) {
-    b.tube([[s * 0.7, 1.16, -0.46], [s * 0.88, 1.28, -0.48]], 0.012, steel, 0, 5);
+    b.tube([[s * 0.7, 1.04, -0.46], [s * 0.76, 1.2, -0.47], [s * 0.91, 1.31, -0.482]], 0.019, steel, 0.05, 7);
     b.rbox(0.15, 0.11, 0.04, s * 0.93, 1.32, -0.48, steel, 0.018, 2);
     b.add(new THREE.PlaneGeometry(0.125, 0.085), '#8fa4b6', s * 0.93, 1.32, -0.458);
   }
   const spare = new GeoBuilder();
-  richWheel(spare, 0, 0, 0, 0.36, 0.2, { side: 1, rim: '#d8d4c8', spokes: 0, tread: 'chunky', fixed: true });
+  richWheel(spare, 0, 0, 0, 0.36, 0.2, { side: 1, rim: '#d8d4c8', style: 'steel', dish: 0.05, tread: 'chunky', fixed: true });
   b.addBuilt(spare.build(), new THREE.Matrix4().compose(new THREE.Vector3(0.12, 0.98, 1.97), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)), new THREE.Vector3(1, 1, 1)));
   // The canvas top, rolled up and strapped to the roll bar.
   b.add(new THREE.CylinderGeometry(0.1, 0.1, 1.24, 12), '#8a7d5a', 0, 2.03, 0.74, 0, 0, Math.PI / 2);
@@ -922,7 +924,7 @@ function rigArmour(b: GeoBuilder, body: string): void {
   roundedBox(b, 0.09, 0.13, 0.11, -0.865, 1.96, -0.62, '#1c1d20', 0.03);
   // Spare wheel on the back door, on a bracket.
   const spare = new GeoBuilder();
-  richWheel(spare, 0, 0, 0, 0.36, 0.22, { side: 1, rim: '#3a3e44', spokes: 5, tread: 'chunky', fixed: true });
+  richWheel(spare, 0, 0, 0, 0.36, 0.22, { side: 1, rim: '#3a3e44', style: 'six', dish: 0.05, tread: 'chunky', fixed: true });
   b.addBuilt(spare.build(), new THREE.Matrix4().compose(new THREE.Vector3(0.12, 1.14, 2.46), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)), new THREE.Vector3(1, 1, 1)));
   roundedBox(b, 0.4, 0.1, 0.08, 0.12, 1.14, 2.32, '#2a2a2e', 0.02);
 }

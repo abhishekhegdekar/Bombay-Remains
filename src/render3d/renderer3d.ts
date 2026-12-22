@@ -748,7 +748,7 @@ export class Renderer3D implements GameRenderer {
       return cap.result;
     }));
     this.wheelRig?.dispose();
-    this.wheelRig = new WheelRig(wheels, this.propMat, wheelTravel(id));
+    this.wheelRig = new WheelRig(wheels, this.paintMat, wheelTravel(id));
     if (built instanceof THREE.Group) {
       g = built;
     } else {

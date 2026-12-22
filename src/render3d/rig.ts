@@ -2622,9 +2622,22 @@ export function drawHair(b: GeoBuilder, L: Look, ex: Set<Extra>, wear: number, l
     case 'helmet':
       if (L.helmet) {
         // A rider's full helmet: a round shell, a chin guard and a dark visor.
-        b.ellipsoid(0.17, 0.19, 0.18, 0, 0.21, -0.01, L.helmet, 16);
-        b.ellipsoid(0.12, 0.05, 0.03, 0, 0.21, 0.158, '#1c2430', 12);
-        b.ring(0.172, 0.182, 0.015, 0, 0.12, -0.01, shadeHex(L.helmet, 0.7), 16);
+        const n = GeoBuilder.segCap > 0 ? 0.4 : 1;
+        const part = (k: number, from: number, wide: number, top: number, tall: number, c: string, seg: number): void => {
+          const g = new THREE.SphereGeometry(1, Math.max(4, Math.round(seg * n)), Math.max(2, Math.round((tall / Math.PI) * 22 * n)), from, wide, top, tall);
+          g.scale(0.17 * k, 0.205 * k, 0.19 * k);
+          b.add(g, c, 0, 0.19, 0.006);
+        };
+        // The front is at a quarter turn round the ball. A shell open at the neck and over the eyes.
+        const F = Math.PI / 2;
+        const gap = 1.12;
+        part(1, 0, Math.PI * 2, 0, 1.2, L.helmet, 28);
+        part(1, F + gap, Math.PI * 2 - gap * 2, 1.2, 1.3, L.helmet, 20);
+        part(1.012, F - gap, gap * 2, 1.76, 0.74, L.helmet, 14);
+        // The visor over the opening, a rubber edge above and below it, and round the neck.
+        part(1.012, F - gap, gap * 2, 1.2, 0.56, '#161c26', 14);
+        for (const t of [1.17, 1.75]) part(1.02, F - gap, gap * 2, t, 0.035, '#0f1013', 14);
+        part(1.018, 0, Math.PI * 2, 2.47, 0.05, shadeHex(L.helmet, 0.45), 22);
       } else {
         crown(-0.01, 1.6, 0.45);
         b.shell(srx + 0.045, sry + 0.03, srz + 0.05, 1.5, 0, sx, sy + 0.05, sz, '#f2c230', 16);

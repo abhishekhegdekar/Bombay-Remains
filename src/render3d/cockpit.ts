@@ -264,7 +264,10 @@ export class Cockpit {
       shell.add(hull([[-0.1, 0.05, -0.04, 0.045], [-0.05, 0.1, -0.066, 0.07], [0, 0.108, -0.072, 0.076], [0.012, 0.106, -0.07, 0.074]], 4, 18, 3), body, mx, my, mz);
       inside.rbox(0.196, 0.128, 0.008, mx, my + 0.002, mz + 0.011, black, 0.03, 1, 0, -s * 0.1);
       this.show('mirror', 0.18, 0.112, mx, my + 0.002, mz + 0.0165, 0, -s * 0.1, 0, 0.45);
-      inside.tube([[s * (W / 2 - 0.02), top + 0.01, mz + 0.05], [mx - s * 0.05, my - 0.055, mz - 0.03]], 0.017, black, 0, 8);
+      // The arm: a moulded foot bolted to the top of the door, a stout neck, and into the shell.
+      const footX = s * (W / 2 - 0.045);
+      inside.add(hull([[-0.12, 0.012, -0.03, 0.004], [-0.08, 0.034, -0.03, 0.026], [0.0, 0.04, -0.03, 0.034], [0.07, 0.03, -0.03, 0.02], [0.1, 0.01, -0.03, 0.002]], 3, 14, 3), black, footX, top - 0.034, mz);
+      inside.tube([[footX, top - 0.03, mz - 0.03], [footX + s * 0.04, my - 0.07, mz - 0.04], [mx - s * 0.02, my - 0.02, mz - 0.045]], 0.024, black, 0.05, 10);
     }
     if (open) {
       // The open jeep: an upright windscreen frame and no roof.
@@ -272,7 +275,7 @@ export class Cockpit {
     } else {
       // Pillars, padded and fatter at the foot; the headliner; visors; the mirror and what hangs off it.
       const liner = military ? '#8a8c74' : '#d8d1c2';
-      for (const s of [-1, 1]) inside.tube([[s * (W / 2 - 0.09), top - 0.03, ws + 0.02], [s * (W / 2 - 0.115), e.y - 0.02, (ws + e.z - 0.42) / 2 - 0.02], [s * (W / 2 - 0.16), e.y + 0.31, e.z - 0.42]], 0.031, light, 0.2, 10);
+      for (const s of [-1, 1]) inside.tube([[s * (W / 2 - 0.085), top - 0.1, ws - 0.01], [s * (W / 2 - 0.115), e.y - 0.02, (ws + e.z - 0.42) / 2 - 0.02], [s * (W / 2 - 0.16), e.y + 0.31, e.z - 0.42]], 0.031, light, 0.2, 10);
       inside.rbox(W - 0.18, 0.06, 0.86, 0, e.y + 0.315, e.z - 0.02, liner, 0.028, 1);
       for (const s of [-1, 1]) {
         inside.rbox(0.38, 0.018, 0.16, s * W * 0.23, e.y + 0.275, e.z - 0.35, shade(liner, 0.94), 0.009, 1, 0.12);
@@ -427,7 +430,7 @@ export class Cockpit {
     inside.tube([[-0.1, top + 0.005, e.z - 0.7], [0.18, top + 0.03, e.z - 0.69]], 0.005, '#15171a', 0, 6);
     for (const s of [-1, 1]) {
       inside.tube([[s * 0.66, e.y - 0.55, e.z - 0.42], [s * 0.66, e.y + 0.32, e.z - 0.35]], 0.017, '#d8b430', 0.1, 9);
-      inside.tube([[s * 0.55, e.y - 0.02, e.z - 0.62], [s * 0.7, e.y - 0.05, e.z - 0.66], [s * 0.76, e.y - 0.07, e.z - 0.64]], 0.007, steel, 0.03, 6);
+      inside.tube([[s * 0.55, e.y - 0.02, e.z - 0.62], [s * 0.7, e.y - 0.05, e.z - 0.66], [s * 0.76, e.y - 0.07, e.z - 0.655]], 0.012, steel, 0.03, 6);
       inside.rbox(0.13, 0.09, 0.016, s * 0.77, e.y - 0.07, e.z - 0.65, '#202226', 0.03, 2, 0, -s * 0.15);
       this.show('mirror', 0.115, 0.076, s * 0.77, e.y - 0.07, e.z - 0.6405, 0, -s * 0.15, 0, 0.7);
     }
@@ -501,7 +504,7 @@ export class Cockpit {
     // Mirrors on bent stalks.
     for (const s of [-1, 1]) {
       const [my, mz] = [e.y - 0.33, e.z - 0.59];
-      inside.tube([[s * 0.19, my + 0.01, mz], [s * 0.21, my + 0.11, mz - 0.03], [s * 0.27, my + 0.165, mz - 0.04]], 0.006, '#2b2d31', 0.05, 7);
+      inside.tube([[s * 0.19, my + 0.01, mz], [s * 0.21, my + 0.11, mz - 0.03], [s * 0.27, my + 0.165, mz - 0.045]], 0.0085, '#2b2d31', 0.05, 7);
       inside.add(new THREE.SphereGeometry(1, 18, 10).scale(0.062, 0.042, 0.016), '#2b2d31', s * 0.292, my + 0.185, mz - 0.045, 0, -s * 0.12, 0);
       this.show('mirror', 0.108, 0.07, s * 0.292, my + 0.185, mz - 0.0275, 0, -s * 0.12, 0, 1);
     }
