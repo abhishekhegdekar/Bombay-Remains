@@ -14,6 +14,10 @@ export type GraphicsQuality = 'high' | 'medium' | 'low';
 export interface Settings {
   vibration: boolean;
   graphics: GraphicsQuality;
+  /** The game picks the graphics level itself (see systems/device.ts); choosing one by hand turns this off. */
+  gfxAuto: boolean;
+  /** The graphics chip that level was picked for, '' before the first check. */
+  gfxFor: string;
   /** Ultra: High plus ambient occlusion, bloom, SMAA and 4096 shadows. Desktop only; needs High. */
   ultra: boolean;
   /** Volumes from 0 to 1. */
@@ -199,7 +203,7 @@ export function defaultSave(): SaveData {
     points: 0,
     scrap: 0,
     settings: {
-      vibration: true, graphics: 'high', ultra: false, musicVol: 0.7, sfxVol: 0.9, voiceVol: 0.8, ambVol: 0.8, blood: false, tilt: false,
+      vibration: true, graphics: 'high', gfxAuto: true, gfxFor: '', ultra: false, musicVol: 0.7, sfxVol: 0.9, voiceVol: 0.8, ambVol: 0.8, blood: false, tilt: false,
       textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false, fps: 60, showFps: false,
       easyFont: false, contrast: false, assist: false, speedo: false, res: 'auto', sens: 1,
       padGlyphs: 'auto', padRumble: true, padDead: 0.25, driveView: 'top', footView: 'top',
@@ -349,6 +353,9 @@ export function parseSave(raw: string | null): SaveData {
     settings: {
       vibration: s.vibration !== false,
       graphics: s.graphics === 'low' || s.graphics === 'medium' ? s.graphics : 'high',
+      // A save from before Auto keeps the level it was played on.
+      gfxAuto: s.gfxAuto === true || (s.gfxAuto === undefined && s.graphics === undefined),
+      gfxFor: typeof s.gfxFor === 'string' ? s.gfxFor.slice(0, 160) : '',
       ultra: s.ultra === true,
       musicVol: vol(s.musicVol, 0.7),
       sfxVol: vol(s.sfxVol, 0.9),
