@@ -263,8 +263,30 @@ export class Sfx {
 
   /** A set piece's sound: rotor thumps, a rumble, thunder, temple bells, a ship's horn. */
   setPiece(kind: string): void {
+    // Sounds the game already has, called by name from a cut scene's score.
+    if (kind === 'crash') return this.crash();
+    if (kind === 'squeal') return this.squeal();
+    if (kind === 'shriek') return this.shriek(0.2);
+    if (kind.startsWith('zombie-')) return this.zombie(kind.slice(7) as 'idle', (Math.random() - 0.5) * 0.5, 0.9);
     this.play((c, t, out) => {
       switch (kind) {
+        case 'starter':
+          // A starter motor turning a cold engine: six slowing chugs that come to nothing.
+          for (let i = 0; i < 6; i++) this.chug(c, t + i * 0.15 + i * i * 0.006, out, 1 - i * 0.09);
+          break;
+        case 'ignite':
+          // The same again, faster, and this time it catches.
+          for (let i = 0; i < 5; i++) this.chug(c, t + i * 0.13, out, 0.95 + i * 0.04);
+          this.noiseBurst(c, t + 0.72, out, 0.5, 260, 0.8);
+          this.tone(c, t + 0.72, out, 'sawtooth', 48, 92, 0.45, 0.22);
+          break;
+        case 'slam':
+          // Two palms and a forehead on a car window.
+          this.tone(c, t, out, 'sine', 150, 52, 0.2, 0.9);
+          this.noiseBurst(c, t, out, 0.12, 900, 0.7);
+          this.ring(c, t + 0.005, out, [1870, 2630, 3410], 0.22, 0.05);
+          this.noiseBurst(c, t + 0.09, out, 0.08, 700, 0.4);
+          break;
         case 'helicopter':
           for (let i = 0; i < 40; i++) this.noiseBurst(c, t + i * 0.11, out, 0.06, 260, 0.35 * Math.sin((i / 40) * Math.PI));
           break;
@@ -330,6 +352,12 @@ export class Sfx {
           break;
       }
     });
+  }
+
+  /** One turn of a starter motor: a whirr that sags under the load of each cylinder. */
+  private chug(c: Ctx, t: number, out: AudioNode, k: number): void {
+    this.tone(c, t, out, 'sawtooth', 122 * k, 84 * k, 0.12, 0.1);
+    this.noiseBurst(c, t, out, 0.1, 620 * k, 0.28);
   }
 
   /** Radio click before a line from Major Kavita. */

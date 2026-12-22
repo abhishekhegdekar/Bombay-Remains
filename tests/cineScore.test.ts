@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALERT_AT, CINE_CUES, cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from '../src/audio/cineScore';
+import { ALERT_AT, CINE_CUES, ESCAPE_AT, cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from '../src/audio/cineScore';
 import { driveRevs } from '../src/audio/mix';
 import { PROLOGUE_LEN, SHOT_AT } from '../src/render3d/prologue';
 
@@ -27,6 +27,21 @@ describe('cut scene sound', () => {
 
   it('keeps the opening sirens clear of the phone alerts', () => {
     for (const c of CINE_CUES.opening) expect(c.at + c.len).toBeLessThan(ALERT_AT[0]!);
+  });
+
+  it('hears the escape on the frames it shows: the engine, the window, the barrier', () => {
+    const cue = (piece: string): number => CINE_CUES.escape.find((c) => c.piece === piece)!.at;
+    // The starter's last turns lead into the engine catching (0.75 s into the sound).
+    expect(cue('ignite') + 0.75).toBeCloseTo(ESCAPE_AT.catch);
+    expect(cue('slam')).toBeCloseTo(ESCAPE_AT.slam);
+    expect(cue('crash')).toBeCloseTo(ESCAPE_AT.burst);
+    for (const c of CINE_CUES.escape) expect(c.at + c.len).toBeLessThanOrEqual(ESCAPE_AT.end);
+    // Every beat falls inside the shot that shows it.
+    expect(ESCAPE_AT.cough).toBeGreaterThan(ESCAPE_AT.key);
+    expect(ESCAPE_AT.catch).toBeGreaterThan(ESCAPE_AT.lamps);
+    expect(ESCAPE_AT.catch).toBeLessThan(ESCAPE_AT.turn);
+    expect(ESCAPE_AT.slam).toBeLessThan(ESCAPE_AT.wheels);
+    expect(ESCAPE_AT.burst).toBeLessThan(ESCAPE_AT.road);
   });
 
   it('puts the prologue effects inside the scene', () => {
