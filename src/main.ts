@@ -985,11 +985,15 @@ function boot(): void {
     el('commsText').textContent = l.text;
     replay(commsEl, 'comms');
     if (l.who === 'kavita' || l.who === 'narrator' || l.who === 'alert') sfx.radio();
-    if (l.who === 'sheru') sfx.bark();
-    else if (l.who !== 'narrator' && l.who !== 'alert') sfx.voice(l.who, moodOf(l), l.text.trim().endsWith('?'));
     commsT = 3.4 + l.text.length * 0.025;
+    // The line stays up until it has been said.
+    const spoken = sfx.say(l, (sec) => (commsT = Math.max(commsT, sec + 0.5)));
+    if (l.who === 'sheru') sfx.bark();
+    else if (!spoken && l.who !== 'narrator' && l.who !== 'alert') sfx.voice(l.who, moodOf(l), l.text.trim().endsWith('?'));
+    sfx.prepare(beatQueue[0]?.line);
   };
   const hideComms = (): void => {
+    if (!commsEl.hidden) sfx.hush();
     commsEl.hidden = true;
     beatQueue = [];
     beats = [];
@@ -1162,7 +1166,11 @@ function boot(): void {
     const name = l.who === 'survivor' ? l.name ?? '' : SPEAKER_NAMES[l.who];
     sc.who.textContent = name;
     sceneLog.push({ who: name, text: l.text });
-    if (!narr && l.who !== 'alert' && l.who !== 'sheru') sfx.voice(l.who, mood, l.text.trim().endsWith('?'));
+    if (!sfx.say(l)) {
+      if (l.who === 'sheru') sfx.bark();
+      else if (!narr && l.who !== 'alert') sfx.voice(l.who, mood, l.text.trim().endsWith('?'));
+    }
+    sfx.prepare(sceneLines[sceneI + 1]);
     if (sceneLog.length > 60) sceneLog.shift();
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduce) {
@@ -1248,6 +1256,7 @@ function boot(): void {
   };
   const closeScene = (done: () => void): void => {
     typing = null;
+    sfx.hush();
     if (staged) {
       stage?.dispose();
       staged = false;
@@ -1316,6 +1325,7 @@ function boot(): void {
     if (sceneChoice) {
       sceneI = sceneLines.length - 1;
       showLine(sceneLines[sceneI]!);
+      sfx.hush();
       finishTyping();
       showChoices();
     } else endScene();
@@ -4188,7 +4198,9 @@ function boot(): void {
     const t = r.style.terrain;
     return {
       rain: r.weather === 'rain' ? 1 : r.weather === 'drizzle' ? 0.45 : 0,
-      wind: r.weather === 'snow' ? 0.9 : t === 'highway' || t === 'ghat' ? 0.6 : 0.25,
+      wind: r.weather === 'snow' ? 0.9 : t === 'ghat' ? 0.4 : t === 'highway' ? 0.6 : 0.25,
+      hills: t === 'ghat' ? 0.6 : 0,
+      city: r.style.outbreak && t === 'city' ? 0.7 : 0,
       sea: t === 'coast' || r.style.lake ? 0.7 : 0,
     };
   };
@@ -4198,7 +4210,7 @@ function boot(): void {
       mix = cineBed(cine.current as CineName, cine.time);
     } else if (!el('scene').hidden || !el('campBoard').hidden) {
       const bg = el('campBoard').hidden ? sceneBgNow : 'camp';
-      mix = bg === 'camp' ? { camp: 0.9, wind: 0.2 } : bg === 'dawn' ? { wind: 0.4, camp: 0.3 } : bg === 'garage' || bg === 'building' ? { rain: 0.3 } : bg === 'jetty' ? { sea: 0.8, wind: 0.3 } : bg === 'bridge' ? { sea: 0.35, wind: 0.5 } : roadBed(road);
+      mix = bg === 'camp' ? { camp: 0.9, wind: 0.2 } : bg === 'dawn' ? { wind: 0.4, camp: 0.3 } : bg === 'garage' || bg === 'building' ? { rain: 0.3, city: camp() ? 0 : 0.35 } : bg === 'jetty' ? { sea: 0.8, wind: 0.3 } : bg === 'bridge' ? { sea: 0.35, wind: 0.5 } : roadBed(road);
     } else if (state === 'menu') {
       // The rainy street behind the main menu.
       mix = !ui.menu.hidden && menuBg?.active ? { rain: 0.5, wind: 0.2 } : {};
@@ -4209,8 +4221,10 @@ function boot(): void {
       const shore = foot.level.shore ?? 'sea';
       mix = lay === 'camp' ? { camp: 1, wind: 0.2 } : lay === 'gates' ? { wind: 0.5, camp: 0.3 } : lay === 'pump' || lay === 'roadblock' ? { wind: 0.6 }
         : lay === 'shore' ? (shore === 'river' ? { sea: 0.3, wind: 0.35 } : { sea: 0.9, wind: 0.35 })
-        : lay === 'falls' ? { sea: 0.65, wind: 0.2 } : lay === 'temple' ? { wind: 0.45 }
-        : { rain: 0.2 };
+        : lay === 'falls' ? { sea: 0.65, wind: 0.15, hills: 0.4 } : lay === 'temple' ? { wind: 0.3, hills: 0.6 }
+        : lay === 'mall' ? { rain: 0.2 }
+        // Home in Sion: the evacuation, through the walls.
+        : { rain: 0.2, city: 0.35 };
     } else {
       mix = roadBed(road);
     }

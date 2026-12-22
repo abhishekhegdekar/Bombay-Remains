@@ -1,5 +1,17 @@
 /** Sound effects generated in code with Web Audio. Audio errors never break the game. */
+import type { Line } from '../data/campaign';
+import { clipId } from './clipId';
+import { Clips, clipNames, hasClip } from './clips';
 import { EngineSound } from './engine';
+
+/** Takes of one recorded sound, by name: `zombie-groan` has several, so it never repeats exactly. */
+const TAKES = new Map<string, string[]>();
+for (const n of clipNames()) if (n.startsWith('sfx/')) {
+  const key = n.slice(4).replace(/-\d+$/, '');
+  TAKES.set(key, [...(TAKES.get(key) ?? []), n]);
+}
+/** Recorded creatures heard at once; past this the farthest breaths and groans are left out. */
+const MAX_CREATURES = 6;
 
 type Ctx = AudioContext;
 
@@ -32,6 +44,11 @@ export class Sfx {
   private readonly lastAt = new Map<string, number>();
   private engine: EngineSound | null = null;
   private readonly listeners: Array<() => void> = [];
+  readonly clips = new Clips();
+  /** The line being spoken, and a count that goes stale when another line starts. */
+  private speech: { src: AudioBufferSourceNode; g: GainNode } | null = null;
+  private speechTurn = 0;
+  private creatures = 0;
 
   get muted(): boolean {
     return this._muted;
@@ -199,6 +216,8 @@ export class Sfx {
         this.roomVerb = room;
         this.applyVolumes();
         for (const fn of this.listeners.splice(0)) fn();
+        // The short sounds are wanted without warning, so they are read in now.
+        for (const names of TAKES.values()) for (const n of names) void this.clips.load(this.ctx, n);
       }
       if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
     } catch {
@@ -323,6 +342,7 @@ export class Sfx {
 
   /** Sheru: two short woofs that drop in pitch. */
   bark(): void {
+    if (this.creature('dog-bark', this.sfxBus, 0.5, Math.random())) return;
     this.play((c, t, out) => {
       for (const at of [0, 0.17]) {
         this.tone(c, t + at, out, 'sawtooth', 520, 240, 0.09, 0.16);
@@ -333,6 +353,7 @@ export class Sfx {
 
   /** Sheru, low in the throat: something is out there. */
   growl(): void {
+    if (this.creature('dog-growl', this.sfxBus, 0.5, Math.random())) return;
     this.play((c, t, out) => {
       const o = c.createOscillator();
       o.type = 'sawtooth';
@@ -547,6 +568,104 @@ export class Sfx {
   }
 
   /**
+   * Speaks a line of dialogue in its recorded voice, cutting off whoever was talking. Returns false
+   * when nobody has recorded it (the caller then uses `voice`). `onStart` gets its length in seconds.
+   */
+  say(l: Line, onStart?: (seconds: number) => void): boolean {
+    this.hush();
+    const name = `voice/${clipId(l)}`;
+    const c = this.ctx;
+    if (!c || !hasClip(name)) return false;
+    const turn = this.speechTurn;
+    const asked = performance.now();
+    void this.clips.load(c, name).then((buf) => {
+      // Too late, or the scene has moved on: better silent than out of step with the words.
+      if (!buf || turn !== this.speechTurn || performance.now() - asked > 1500) return;
+      this.playOn(this.voiceBus, (ctx, t, out) => {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const g = ctx.createGain();
+        let tail: AudioNode = src;
+        if (l.who === 'kavita' || l.who === 'alert') {
+          // Over the radio or a phone speaker: the band is narrow, so it needs a little more level.
+          for (const [type, f] of [['highpass', 420], ['lowpass', 3200]] as const) {
+            const n = ctx.createBiquadFilter();
+            n.type = type;
+            n.frequency.value = f;
+            tail = tail.connect(n);
+          }
+          g.gain.value = 1.35;
+        }
+        tail.connect(g).connect(out);
+        src.onended = () => {
+          if (this.speech?.src === src) this.speech = null;
+          g.disconnect();
+        };
+        src.start(t);
+        this.speech = { src, g };
+        onStart?.(buf.duration);
+      });
+    });
+    return true;
+  }
+
+  /** Reads in a line that is about to be said. */
+  prepare(l: Line | undefined): void {
+    if (l && this.ctx) void this.clips.load(this.ctx, `voice/${clipId(l)}`);
+  }
+
+  /** Stops whoever is talking, without a click. */
+  hush(): void {
+    this.speechTurn++;
+    const s = this.speech;
+    this.speech = null;
+    if (!s || !this.ctx) return;
+    try {
+      s.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+      s.src.stop(this.ctx.currentTime + 0.12);
+    } catch {
+      /* already over */
+    }
+  }
+
+  /**
+   * Plays a take of a recorded creature sound. `seed` 0..1 picks the take and shifts its pitch, so
+   * each zombie keeps a voice of its own. `place` puts it in the world: distance lowers it and takes
+   * the top off. False when there is no recording ready.
+   */
+  private creature(key: string, bus: GainNode | null, vol: number, seed: number, place?: { pan: number; near: number }, must = true): boolean {
+    const takes = TAKES.get(key)?.filter((n) => this.clips.ready(n)) ?? [];
+    if (!takes.length) return false;
+    if (!must && this.creatures >= MAX_CREATURES) return true;
+    const u = Math.abs(seed * 7.31) % 1;
+    this.playOn(bus, (c, t, out) => {
+      const src = c.createBufferSource();
+      src.buffer = this.clips.ready(takes[Math.floor(u * takes.length)]!);
+      src.playbackRate.value = 0.88 + ((u * 13.7) % 1) * 0.24;
+      const g = c.createGain();
+      g.gain.value = vol * (place ? 0.12 + 0.88 * place.near : 1);
+      let end: AudioNode = g;
+      if (place) {
+        const air = c.createBiquadFilter();
+        air.type = 'lowpass';
+        air.frequency.value = 1100 + place.near * place.near * 12000;
+        const pan = c.createStereoPanner();
+        pan.pan.value = Math.max(-1, Math.min(1, place.pan));
+        end = g.connect(air).connect(pan);
+      }
+      src.connect(g);
+      end.connect(out);
+      this.creatures++;
+      src.onended = () => {
+        this.creatures--;
+        end.disconnect();
+      };
+      src.start(t);
+    });
+    return true;
+  }
+
+  /**
    * A short wordless voice for a line of dialogue: a vowel sung through two formant filters,
    * pitched for each person and shaped by the mood (a rise for a question, a drop when sad,
    * a sharp bark when tense). Kavita and alerts come through a radio band.
@@ -602,6 +721,7 @@ export class Sfx {
    */
   /** A runner spotting Raj: a rising, rasping shriek, panned to where it stands. */
   shriek(pan: number): void {
+    if (this.creature('zombie-shriek', this.ambBus, 0.6, Math.random(), { pan, near: 0.8 })) return;
     this.playOn(this.ambBus, (c, t, out) => {
       const p = c.createStereoPanner();
       p.pan.value = Math.max(-1, Math.min(1, pan));
@@ -633,8 +753,9 @@ export class Sfx {
     });
   }
 
-  groan(pan: number, near: number): void {
+  groan(pan: number, near: number, seed = Math.random()): void {
     if (this.crowded()) return;
+    if (this.creature('zombie-groan', this.ambBus, 0.6, seed, { pan, near }, false)) return;
     this.playOn(this.ambBus, (c, t, out) => {
       const p = c.createStereoPanner();
       p.pan.value = Math.max(-1, Math.min(1, pan));
@@ -678,9 +799,10 @@ export class Sfx {
     // Far idle breaths and groans give way first when the crowd is loud; attacks and deaths always play.
     if (kind === 'idle' && this.crowded()) return;
     if (kind === 'groan') {
-      this.groan(pan, near);
+      this.groan(pan, near, seed);
       return;
     }
+    if (this.creature(`zombie-${kind}`, this.ambBus, kind === 'idle' ? 0.35 : 0.7, seed, { pan, near }, kind !== 'idle')) return;
     this.playOn(this.ambBus, (c, t, out) => {
       const p = c.createStereoPanner();
       p.pan.value = Math.max(-1, Math.min(1, pan));

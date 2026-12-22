@@ -1,3 +1,4 @@
+import { hasClip, seamless } from './clips';
 import type { Sfx } from './sfx';
 
 /**
@@ -11,13 +12,24 @@ export interface AmbienceMix {
   wind?: number;
   sea?: number;
   camp?: number;
+  /** The city falling, heard from a way off: sirens, horns, people. Recorded only. */
+  city?: number;
+  /** Forest on the ghats: crickets, birds, water. Recorded only. */
+  hills?: number;
 }
 
 type Bed = keyof AmbienceMix;
-const BEDS: Bed[] = ['rain', 'wind', 'sea', 'camp'];
+const BEDS: Bed[] = ['rain', 'wind', 'sea', 'camp', 'city', 'hills'];
+/** Beds with a recording, and how loud it plays at 1. Until it has loaded, the bed made in code stands in. */
+const RECORDED: Partial<Record<Bed, { file: string; level: number }>> = {
+  sea: { file: 'bed/shore', level: 0.55 },
+  camp: { file: 'bed/camp', level: 0.6 },
+  city: { file: 'bed/city', level: 0.5 },
+  hills: { file: 'bed/hills', level: 0.5 },
+};
 
 /** Loudness of each bed at 1, before the Background slider. */
-const LEVEL: Record<Bed, number> = { rain: 0.1, wind: 0.09, sea: 0.12, camp: 0.16 };
+const LEVEL: Record<Bed, number> = { rain: 0.1, wind: 0.09, sea: 0.12, camp: 0.16, city: 1, hills: 1 };
 
 export class Ambience {
   private gains: Partial<Record<Bed, GainNode>> = {};
@@ -27,6 +39,9 @@ export class Ambience {
     return this.key;
   }
   private started = false;
+  /** Each bed's sound made in code, so a recording can take its place. */
+  private readonly inner: Partial<Record<Bed, GainNode>> = {};
+  private readonly asked = new Set<Bed>();
   /** Beds wired to the output now. A silent bed is cut off, so its noise loops and filters stop running. */
   private readonly live = new Set<Bed>();
   private readonly offTimers: Partial<Record<Bed, number>> = {};
@@ -51,10 +66,34 @@ export class Ambience {
         const want = (mix[b] ?? 0) * LEVEL[b];
         g.gain.setTargetAtTime(want, t, 0.8);
         this.wire(b, g, want > 0);
+        if (want > 0) this.useRecording(c, b, g);
       }
     } catch {
       /* audio never breaks the game */
     }
+  }
+
+  /** Swaps a bed's sound made in code for its recording, the first time the bed is heard. */
+  private useRecording(c: AudioContext, b: Bed, bed: GainNode): void {
+    const r = RECORDED[b];
+    if (!r || this.asked.has(b) || !hasClip(r.file)) return;
+    this.asked.add(b);
+    void this.sfx.clips.load(c, r.file).then((buf) => {
+      if (!buf) return;
+      const src = c.createBufferSource();
+      src.buffer = seamless(c, buf);
+      src.loop = true;
+      const g = c.createGain();
+      const t = c.currentTime;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(r.level / LEVEL[b], t + 1.5);
+      src.connect(g).connect(bed);
+      src.start(t);
+      const old = this.inner[b];
+      if (!old) return;
+      old.gain.linearRampToValueAtTime(0, t + 1.5);
+      window.setTimeout(() => old.disconnect(), 1700);
+    }).catch(() => undefined);
   }
 
   /**
@@ -141,8 +180,13 @@ export class Ambience {
       g.gain.value = 0;
       // Connected when the bed is first asked for (see wire).
       this.gains[b] = g;
-      return g;
+      const inner = c.createGain();
+      inner.connect(g);
+      this.inner[b] = inner;
+      return inner;
     };
+    bed('city');
+    bed('hills');
 
     // Rain, in layers, kept soft: the far wash of rain on the whole city (a band of noise with
     // the harsh top taken off), a low rumble under it, and close drops, each a short ping at its
