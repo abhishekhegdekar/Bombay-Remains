@@ -16,6 +16,7 @@ import { defaultSave, newCampaign, type CampaignSave, type GraphicsQuality, type
 import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
 import { FootWorld, MALL_TEST, type FootLevel } from './systems/foot';
 import { FootControls } from './core/footControls';
+import { Heart, moodFor, setMood } from './render3d/mood';
 import { Foot3D } from './render3d/foot3d';
 import { nextDriveView, nextFootView, VIEW_NAMES } from './render3d/views';
 import { RIDE_PAINTS, VEHICLES, VEHICLE_ORDER, isVehicleId, ridePaintColour, type AbilityKind, type VehicleDef } from './data/vehicles';
@@ -3851,6 +3852,9 @@ function boot(): void {
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
+  const heart = new Heart();
+  const calmMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const dreadEl = el('dread');
   const threatNow = (): number => {
     if (state !== 'play') return 0.1;
     let t = 0;
@@ -3900,6 +3904,11 @@ function boot(): void {
     // road and builds only when zombies close in or the SUV (or Raj) is hurting.
     const want = mode === 'free' ? Math.min(1, renderer.speedFx * 0.8 + Math.min(world.combo, 6) * 0.035) : threatNow();
     threat += (want - threat) * Math.min(1, frameDt * (want > threat ? 2.5 : 0.5));
+    // The same danger drains the picture and closes the dark in round the edges (mood.ts).
+    const scary = mode !== 'free' && state === 'play';
+    const feel = moodFor(scary ? threat : 0, mode === 'free' || !driveNight);
+    setMood(feel.dread, feel.wonder);
+    dreadEl.style.opacity = heart.step(frameDt, feel.dread, calmMotion).toFixed(3);
     const theme = themeFor({ mode, base: road.music, night: driveNight, ending: endingMusic });
     music.setMood(endingMusic ? 'run' : state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run', endingMusic ? 0 : threat, theme);
     sfx.duck(!commsEl.hidden || !sc.root.hidden);

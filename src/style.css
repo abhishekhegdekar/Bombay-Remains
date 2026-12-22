@@ -300,7 +300,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .level-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--k, 0) * 100%); background: var(--saffron); }
 .fare-chip.is-low { animation: ab-pulse 0.6s ease-in-out infinite; }
 /* Photo mode: the HUD steps aside and a bar of filters sits at the bottom. */
-.photo-on #hud, .photo-on #pedals, .photo-on .popups, .photo-on #fpsMeter, .photo-on #comms, .photo-on #banner, .photo-on #speedfx, .photo-on .vignette, .photo-on #captions { visibility: hidden; }
+.photo-on #hud, .photo-on #pedals, .photo-on .popups, .photo-on #fpsMeter, .photo-on #comms, .photo-on #banner, .photo-on #speedfx, .photo-on .vignette, .photo-on .dread, .photo-on #captions { visibility: hidden; }
 .photo-bar { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 18px; background: rgba(21, 22, 26, 0.72); backdrop-filter: blur(6px); z-index: 30; }
 .photo-bar[hidden] { display: none; }
 .photo-hint { margin: 0; font-size: 12px; opacity: 0.7; }
@@ -558,6 +558,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .comms.is-alert strong { color: #ff7a63; }
 @keyframes comms-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .lightning { position: absolute; inset: 0; pointer-events: none; background: #eaf2ff; opacity: 0; mix-blend-mode: screen; }
+/* Fear (render3d/mood.ts): the dark closes in from the edges and beats. Above the picture, under the HUD. */
+.dread { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse 78% 72% at 50% 52%, rgba(10, 4, 12, 0) 45%, rgba(12, 3, 8, 0.55) 78%, rgba(8, 0, 4, 0.92) 100%); }
 /* A soft camera vignette that pulls the eye to the middle of the road. */
 .vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 85% 75% at 50% 52%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.32) 100%); }
 

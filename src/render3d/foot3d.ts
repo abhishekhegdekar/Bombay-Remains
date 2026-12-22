@@ -36,7 +36,11 @@ import { dressWeapons, weaponModel } from './weapons';
 import { armyTruck, campTent, car, playerVehicleGeo, stBus, twoWheeler, type TentStyle } from './props';
 import { Rng } from '../core/rng';
 import { waterStrip, WaterMaterial } from './water';
-import { palm } from './flora';
+import { addHeroWindow, heroWindow } from './seeThrough';
+import { Falls, wetRock } from './falls';
+import { ghatCliff } from './terrain';
+import { Butterflies, BUTTERFLIES } from './butterflies';
+import { canopyTree, palm, shrub, verge } from './flora';
 import { addBoat, konkanLook } from './boats';
 import { BlobLayer, blobStrength } from './blobs';
 import { addSteelGlint, glintUniforms } from './finish';
@@ -53,6 +57,8 @@ import { Dog, Figure, LOOKS, bakeFigure, wornLook, seatFamily, zombieLook, zombi
 const POPUPS = 6;
 
 /** Light for the places explored by day: sky and fog, the sun, the sky light, and the exposure. */
+/** The Igatpuri and Khandala falls: middle and width of each sheet of water. */
+const FALL_SHEETS = [[-2.4, 1.5], [0.4, 2.6], [3.1, 1.1]] as const;
 const DAY_LIGHT: Record<'dawn' | 'day' | 'dusk', { sky: string; hemi: string; ground: string; hemiI: number; sun: string; sunI: number; fogNear: number; exposure: number }> = {
   dawn: { sky: '#d8c0ae', hemi: '#ffe2c8', ground: '#5a4a3a', hemiI: 1.5, sun: '#ffc890', sunI: 1.9, fogNear: 20, exposure: 1.05 },
   day: { sky: '#b4cadc', hemi: '#eaf2ff', ground: '#6a5e48', hemiI: 1.7, sun: '#fff4e0', sunI: 2.4, fogNear: 26, exposure: 1.1 },
@@ -323,6 +329,7 @@ export class Foot3D {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     addGrime(m, 0.85);
     addSurfaces(m);
+    addHeroWindow(m);
     return m;
   })();
   private level: THREE.Mesh | null = null;
@@ -388,6 +395,8 @@ export class Foot3D {
   private flashT = 0;
   /** The sea, river or pool on the open-air levels: the moving water shader the drives use. */
   private readonly waterMat = new WaterMaterial();
+  private falls: Falls | null = null;
+  private butterflies: Butterflies | null = null;
   private water: THREE.Mesh | null = null;
   /** The camp's survivors going about their day: one animated crowd mesh (idle, shifting, looking about). */
   private people: THREE.Mesh | null = null;
@@ -646,6 +655,10 @@ export class Foot3D {
     fog.near = day ? day.fogNear : 22;
     fog.far = day ? 70 : 48;
     this.waterGeo = null;
+    this.falls?.dispose();
+    this.falls = null;
+    this.butterflies?.dispose();
+    this.butterflies = null;
     this.lampAt = null;
     this.buildFloor(b, g, W, D);
     // (buildFloor sets lampAt when the level has a lighthouse.)
@@ -1173,6 +1186,7 @@ export class Foot3D {
       b.addBuilt(sheet, new THREE.Matrix4().makeTranslation(0, 0, -D / 2));
       sheet.dispose();
     }
+    if (layout === 'falls' || shore === 'lighthouse') this.dressMeadow(b, W, D);
     // The world beyond the edges: hills, fields or beach, so the view never ends in black.
     b.surface = layout === 'shore' && shore === 'sea' ? Surf.Sand : Surf.Grass;
     b.box(W + 80, 0.02, D + 80, 0, -0.07, -D / 2, layout === 'shore' && shore === 'sea' ? '#cdb88c' : layout === 'temple' ? '#56603e' : '#4e5e38');
@@ -1196,24 +1210,19 @@ export class Foot3D {
       return;
     }
     if (layout === 'falls') {
-      // The cliff at the back, dark wet rock, with the falls coming down it into the pool.
-      b.box(W + 30, 14, 3, 0, 7, -D - 1.5, '#4a4c48');
-      for (let x = -W / 2 - 14; x < W / 2 + 14; x += 3.4) b.box(3.2, 6 + ((Math.abs(x) * 7) % 5), 2.4, x, 14 + ((Math.abs(x) * 3) % 3), -D - 1.2, x % 2 ? '#56584f' : '#4e5048');
-      // The falls: many narrow ribbons of water, each a slightly different white, with wet dark
-      // rock showing between them.
-      for (const [x, w] of [[-1.6, 1.4], [0.4, 2.2], [2.6, 1.0]] as Array<[number, number]>) {
-        b.box(w + 0.4, 13, 0.2, x, 7.5, -D - 0.05, '#7a8e98');
-        for (let k = 0; k < Math.round(w / 0.22); k++) {
-          const sx = x - w / 2 + 0.11 + k * 0.22;
-          const h = hash2(sx * 7, 3);
-          g.box(0.16 + h * 0.08, 13 - h * 2, 0.08, sx, 7.5 + h, -D + 0.1 + h * 0.06, h > 0.5 ? '#eef6fa' : '#d4e4ec');
-        }
-      }
-      // Spray where it lands: soft mist, not blocks.
-      for (let i = 0; i < 14; i++) {
-        const h = hash2(i, 11);
-        g.ellipsoid(0.5 + h * 0.5, 0.35 + h * 0.3, 0.4, -3.6 + i * 0.55, 0.35 + h * 0.3, -D + 1.0 + (i % 3) * 0.35, '#eef4f6', 8);
-      }
+      // The cliff at the back: basalt in lava layers, ferns on its ledges and forest on top, darker
+      // where the falls (falls.ts) have run over it.
+      const cliff = new GeoBuilder();
+      ghatCliff(cliff, new Rng(L.depth * 13 + 5), -1, 0, W + 34);
+      const rock = cliff.build();
+      b.addBuilt(rock, new THREE.Matrix4().makeRotationY(-Math.PI / 2).premultiply(new THREE.Matrix4().makeTranslation(-(W + 34) / 2, 0, -D - 0.5)));
+      rock.dispose();
+      b.surface = Surf.Rock;
+      for (const [x, w] of FALL_SHEETS) wetRock(b, x, w, 13.4, -D - 0.15);
+      b.surface = Surf.Generic;
+      this.falls = new Falls({ sheets: FALL_SHEETS, height: 13.6, throwOut: 1.1, rainbow: true });
+      this.falls.mesh.position.set(0, 0, -D + 0.1);
+      this.scene.add(this.falls.mesh);
       this.waterGeo = waterStrip(-7, 7, -D + 0.4, -D + 5.6, 0.03, '#3f6f7c', false);
       // Rocks round the pool's rim.
       for (let i = 0; i < 9; i++) b.rock(0.45 + (i % 3) * 0.15, -7.4 + i * 1.85, 0.12, -D + 5.7 + (i % 2) * 0.2, i % 2 ? '#5a5c56' : '#4e504a', 0.55, i);
@@ -1247,6 +1256,35 @@ export class Foot3D {
         if (i % 2 === 0) g.rock(r * 0.5, x + 0.3, 0.05, z0 - 0.9 - (i % 3) * 0.7, '#e8f0f0', 0.25, i + 40);
       }
     }
+  }
+
+  /**
+   * Tall grass, wild flowers and flowering bushes, thickest along the edges and round whatever
+   * stands there, so the middle stays easy to read; and butterflies over the flowers.
+   */
+  private dressMeadow(b: GeoBuilder, W: number, D: number): void {
+    const fw = this.world;
+    const rng = new Rng(W * 7 + D);
+    const was = b.surface;
+    b.surface = 0;
+    const flowers: Array<[number, number]> = [];
+    const patches = GeoBuilder.leafFine ? 34 : 12;
+    for (let i = 0; i < patches; i++) {
+      const edge = i % 3 !== 0;
+      const x = edge ? (i % 2 ? rng.range(0.4, 3) : rng.range(W - 3, W - 0.4)) : rng.range(2, W - 2);
+      const y = rng.range(1.5, D - 7);
+      if (fw.blocked(x, y, 0.5)) continue;
+      const cx = x - W / 2;
+      verge(b, rng, cx - 1.1, cx + 1.1, -y - 1.1, -y + 1.1, GeoBuilder.leafFine ? 9 : 5);
+      if (edge && i % 4 === 1) shrub(b, rng, cx + (i % 2 ? -1.2 : 1.2), -y, rng.range(0.7, 1.1));
+      flowers.push([cx, -y]);
+    }
+    b.surface = was;
+    if (!GeoBuilder.leafFine || flowers.length === 0) return;
+    this.butterflies = new Butterflies();
+    this.butterflies.scatter(flowers);
+    this.butterflies.setCount(Math.min(BUTTERFLIES, flowers.length));
+    this.scene.add(this.butterflies.mesh);
   }
 
   /**
@@ -1677,9 +1715,7 @@ export class Foot3D {
         b.addBuilt(pg, new THREE.Matrix4().makeTranslation(cx, 0, cz).multiply(new THREE.Matrix4().makeScale(0.62, 0.62, 0.62)));
         pg.dispose();
       } else {
-        b.add(new THREE.CylinderGeometry(0.16, 0.24, 2.4, 7), '#5a4632', cx, 1.2, cz);
-        b.blob(1.3, cx, 3.2, cz, '#3e6a32', 0.8);
-        b.blob(0.9, cx + 0.6, 2.9, cz + 0.3, '#4a7a3a', 0.8);
+        canopyTree(b, new Rng(seed * 17 + 3), ['#2f6b34', '#3f7a3a', '#35702e'], '#4a3626', cx, cz, seed % 2 ? 1 : -1, 0.62, 0.4);
       }
     } else if (kind === 29) {
       // The shrine: a plinth, the sanctum with its doorway and lamp, and the tiered spire.
@@ -2182,6 +2218,9 @@ export class Foot3D {
     this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : sky);
     (this.scene.fog as THREE.Fog).color.set(sky);
     if (this.water) this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.moon, this.hemi);
+    heroWindow.value.set(px, 1, pz);
+    this.falls?.update(this.time);
+    this.butterflies?.update(this.time, null);
     if (this.beam.visible) this.beam.rotation.y = this.time * 0.6;
 
     // A darker exposure than the street views; put the street's back afterwards.

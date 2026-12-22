@@ -12,6 +12,7 @@ import metal from '../assets/tex/metal.webp?url';
 import plaster from '../assets/tex/plaster.webp?url';
 import tile from '../assets/tex/tile.webp?url';
 import leaf from '../assets/tex/leaf.webp?url';
+import { wind, WIND_GUST_GLSL } from './wind';
 
 /**
  * Surface detail for the low-poly world: a texture array of tileable surfaces (made by
@@ -27,9 +28,9 @@ export type Surf = (typeof Surf)[keyof typeof Surf];
 const URLS = [generic, asphalt, concrete, brick, sand, grass, fabric, rock, wood, metal, plaster, tile, leaf];
 const LAYERS = URLS.length;
 /** Metres covered by one tile of each surface. */
-const TILE_M = [5, 2.6, 3, 1.1, 2.4, 2.4, 0.35, 4, 2.4, 2.2, 2.2, 2.4, 1.6];
+const TILE_M = [5, 2.6, 3, 1.1, 2.4, 2.4, 0.35, 4, 2.4, 2.2, 2.2, 2.4, 2.1];
 /** How strongly each surface bends the light. */
-const BUMP = [0.45, 0.8, 0.6, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.55, 0.6, 0.7];
+const BUMP = [0.45, 0.8, 0.6, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.55, 0.6, 0.5];
 
 const GLSL = /* glsl */ `
 uniform highp sampler2DArray uSurfTex;
@@ -74,6 +75,33 @@ const WEATHER = /* glsl */ `
             float foot = 1.0 - smoothstep(0.0, 0.8, vSurfPos.y);
             diffuseColor.rgb *= 1.0 - k * 0.2 * foot * wall;
           }
+        }`;
+
+/**
+ * Living green (not on people). Crowns break up into leaves at their edges and show dark gaps
+ * between lit clumps, so a few smooth shapes read as foliage; and each gust runs over open grass
+ * as a pale wave of bent blades, on the same wind that sways the trees.
+ */
+const GREEN = /* glsl */ `
+        if (li == 12) {
+          vec3 vV = normalize(vViewPosition);
+          float facing = abs(dot(normalize((viewMatrix * vec4(nW, 0.0)).xyz), vV));
+          float clump = texture(uSurfTex, vec3(vSurfPos.xz * 0.11 + vSurfPos.y * 0.13, 0.0)).b;
+          // Seen edge on, only the outer leaves are left standing against the sky.
+          if (facing < 0.5 * k && det < 0.62 - facing * 1.15) discard;
+          diffuseColor.rgb *= mix(1.0, mix(0.72, 1.2, smoothstep(0.4, 0.56, clump)), k * 0.8);
+          // Young leaves at the top of a clump are yellower.
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(1.14, 1.05, 0.72), k * smoothstep(0.5, 0.68, det) * max(nW.y, 0.0));
+        } else if (li == 5 && nW.y > 0.5) {
+          vec3 at = vec3(vSurfPos.x, 0.0, vSurfPos.z);
+          float along = at.x * uWind.x + at.z * uWind.y;
+          float across = at.z * uWind.x - at.x * uWind.y;
+          // Two trains of waves, bent and broken by noise, moving with the gust front.
+          float rag = texture(uSurfTex, vec3(at.xz * 0.021, 0.0)).b * 9.0;
+          float w1 = sin(along * 0.42 - uWindT * 2.6 + rag + sin(across * 0.13) * 1.6);
+          float w2 = sin(along * 0.95 - uWindT * 3.9 + rag * 1.7 + across * 0.21);
+          float wave = smoothstep(0.35, 1.0, w1 * 0.72 + w2 * 0.38) * uWind.z * brGust(at);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.42, 1.38, 1.02) + vec3(0.012, 0.016, 0.004), clamp(wave, 0.0, 1.0) * k * 0.6);
         }`;
 
 /** Shared uniforms: every material that uses surfaces sees the same texture and fade. */
@@ -141,6 +169,10 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
   Object.assign(shader.uniforms, uniforms);
   shader.uniforms.uSurfFixed = { value: fixed };
   shader.uniforms.uSurfStrength = { value: strength };
+  if (!objectSpace) {
+    shader.uniforms.uWind = wind.uWind;
+    shader.uniforms.uWindT = wind.uWindT;
+  }
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nattribute float surf;\nvarying vec3 vSurfPos;\nvarying vec3 vSurfN;\nvarying float vSurf;')
     .replace(
@@ -154,7 +186,7 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
       vSurf = surf;`,
     );
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${GLSL}\nuniform float uSurfStrength;\nvec3 surfW; vec3 surfDet; vec3 surfN0; bool surfUse;${objectSpace ? '\nuniform mat3 normalMatrix;' : ''}`)
+    .replace('#include <common>', `#include <common>\n${GLSL}\nuniform float uSurfStrength;\n${objectSpace ? '' : WIND_GUST_GLSL}\nvec3 surfW; vec3 surfDet; vec3 surfN0; bool surfUse;${objectSpace ? '\nuniform mat3 normalMatrix;' : ''}`)
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
@@ -188,7 +220,7 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
         vec4 tz = texture(uSurfTex, vec3(p.xy, layer));
         float det = tx.b * surfW.x + ty.b * surfW.y + tz.b * surfW.z;
         float k = uSurfOn * uSurfStrength;
-        diffuseColor.rgb *= mix(1.0, clamp(det / 0.47, 0.55, 1.45), k);${objectSpace ? '' : WEATHER}
+        diffuseColor.rgb *= mix(1.0, clamp(det / 0.47, li == 12 ? 0.3 : 0.55, 1.45), k);${objectSpace ? '' : WEATHER + GREEN}
         // Whiteout blend of the three normal samples, in world space.
         float bump = uSurfBump[li] * k;
         vec2 nx = (tx.rg * 2.0 - 1.0) * bump;
@@ -219,5 +251,5 @@ export function addSurfaces(mat: THREE.Material, fixed = -1, strength = 1, objec
     prev(shader, renderer);
     surfaceShader(shader, fixed, strength, objectSpace);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|surf${fixed}:${strength}:${objectSpace}`;
+  mat.customProgramCacheKey = () => `${prevKey()}|surf2${fixed}:${strength}:${objectSpace}`;
 }

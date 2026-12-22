@@ -62,3 +62,34 @@ export function addSeeThrough(mat: THREE.Material, leaves = false): void {
   };
   mat.customProgramCacheKey = () => `${prevKey()}-see`;
 }
+
+/**
+ * On foot: anything high up (a tree's crown) that comes between the camera and Raj thins out in a
+ * soft round window about him, so he is never lost under a tree.
+ */
+export const heroWindow = { value: new THREE.Vector3(0, 1, 0) };
+
+export function addHeroWindow(mat: THREE.Material): void {
+  const prev = mat.onBeforeCompile.bind(mat);
+  const prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    shader.uniforms.uHero = heroWindow;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHeroW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHeroW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHeroW;\nuniform vec3 uHero;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (vHeroW.y > 2.1) {
+        vec3 line = uHero - cameraPosition;
+        float along = dot(vHeroW - cameraPosition, line) / dot(line, line);
+        if (along > 0.0 && along < 0.97) {
+          float off = length(vHeroW - cameraPosition - line * along);
+          float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          if ((1.0 - smoothstep(0.9, 1.9, off)) * smoothstep(2.1, 2.5, vHeroW.y) > n) discard;
+        }
+      }`);
+  };
+  mat.customProgramCacheKey = () => `${prevKey()}-hero`;
+}
