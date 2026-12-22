@@ -26,7 +26,7 @@ describe('FootWorld', () => {
     for (let seed = 1; seed < 50; seed++) {
       const w = new FootWorld(seed);
       for (const z of w.zombies) expect(w.blocked(z.x, z.y, ZOMBIES[z.type].radius)).toBe(false);
-      for (const c of w.crates) expect(w.blocked(c.x, c.y, 0.3)).toBe(false);
+      for (const c of w.crates) expect(w.walled(c.x, c.y, 0.3)).toBe(false);
       expect(w.blocked(w.x, w.y, 0.32)).toBe(false);
       expect(w.zombies.every((z) => z.y > 8)).toBe(true);
     }

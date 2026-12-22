@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { GeoBuilder } from './geo';
 import { Rng } from '../core/rng';
 import { Surf } from './surfaces';
@@ -117,7 +118,54 @@ export function laundry(b: GeoBuilder, rng: Rng, x0: number, z0: number, y: numb
 export function pot(b: GeoBuilder, rng: Rng, x: number, y: number, z: number, big = false): void {
   const r = big ? 0.28 : 0.16;
   b.cylinder(r * 0.8, r * 1.3, x, y + r * 0.65, z, pick(rng, ['#a0522d', '#8a4a2a', '#b8b0a2']), 8, r);
-  leafy(b, r * 1.5, x, y + r * 1.3 + r * 0.9, z, pick(rng, ['#3f7a3a', '#4f8a3a', '#2f6a3a', '#5a8a2a']), 1.2);
+  const green = pick(rng, ['#3f7a3a', '#4f8a3a', '#2f6a3a', '#5a8a2a']);
+  if (GeoBuilder.lowDetail) {
+    leafy(b, r * 1.5, x, y + r * 1.3 + r * 0.9, z, green, 1.2);
+    return;
+  }
+  b.cylinder(r * 0.86, 0.02, x, y + r * 1.27, z, '#3a2a1e', 8);
+  fronds(b, rng, x, y + r * 1.25, z, r * (big ? 2.7 : 2.4), green, big ? 15 : 9);
+}
+
+/** Broad leaves arching out of a pot, each a bent blade seen from both sides, the young ones upright. */
+export function fronds(b: GeoBuilder, rng: Rng, x: number, y: number, z: number, len: number, green: string, n: number): void {
+  const was = b.surface;
+  b.surface = Surf.None;
+  const base = new THREE.Color(green);
+  const c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const k = i / n;
+    const L = len * (0.75 + k * 0.4) * rng.range(0.88, 1.1);
+    const w = L * 0.17;
+    const droop = 0.55 + (1 - k) * 1.25;
+    const g = new THREE.PlaneGeometry(1, 1, 2, 4);
+    const p = g.getAttribute('position');
+    let [py, pz, a] = [0, 0, 0.12 + (1 - k) * 0.4];
+    for (let row = 4; row >= 0; row--) {
+      const u = (4 - row) / 4;
+      if (u > 0) {
+        a += droop / 4;
+        py += Math.cos(a) * (L / 4);
+        pz += Math.sin(a) * (L / 4);
+      }
+      // Widest a third of the way up, to a point; folded a little along the rib.
+      const half = w * Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.88)) ** 0.7;
+      for (let col = 0; col < 3; col++) p.setXYZ(row * 3 + col, (col - 1) * half, py + (col === 1 ? 0 : half * 0.35), pz);
+    }
+    g.computeVertexNormals();
+    const back = g.clone();
+    const idx = back.getIndex()!;
+    for (let t = 0; t < idx.count; t += 3) {
+      const [p0, p1] = [idx.getX(t), idx.getX(t + 1)];
+      idx.setX(t, p1);
+      idx.setX(t + 1, p0);
+    }
+    back.computeVertexNormals();
+    const ry = i * 2.399 + rng.range(-0.2, 0.2);
+    b.add(g, `#${c.copy(base).multiplyScalar(0.85 + k * 0.45).getHexString()}`, x, y, z, 0, ry, 0);
+    b.add(back, `#${c.copy(base).multiplyScalar(0.62 + k * 0.3).getHexString()}`, x, y, z, 0, ry, 0);
+  }
+  b.surface = was;
 }
 
 /** A round head of leaves on a potted plant. */

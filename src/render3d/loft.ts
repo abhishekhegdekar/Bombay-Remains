@@ -314,47 +314,61 @@ export interface Opening {
   r: number;
 }
 
+/** A corner being cut: position, then normal. */
+type Corner = readonly number[];
+
+/** Splits a polygon by the sign of `f`: [where f >= 0, where f < 0]. */
+function split(poly: Corner[], f: (v: Corner) => number): [Corner[], Corner[]] {
+  const a: Corner[] = [];
+  const b: Corner[] = [];
+  poly.forEach((v, i) => {
+    const w = poly[(i + 1) % poly.length]!;
+    const [fv, fw] = [f(v), f(w)];
+    (fv >= 0 ? a : b).push(v);
+    if (fv >= 0 !== fw >= 0) {
+      const t = fv / (fv - fw);
+      const c = v.map((q, k) => q + (w[k]! - q) * t);
+      a.push(c);
+      b.push(c);
+    }
+  });
+  return [a, b];
+}
+
+/** Runs every triangle of a shell through `cut`, which hands back the pieces to keep. */
+function carve(geo: THREE.BufferGeometry, cut: (tri: Corner[], keep: (poly: Corner[]) => void) => void): THREE.BufferGeometry {
+  const src = geo.index ? geo.toNonIndexed() : geo;
+  const P = src.getAttribute('position');
+  const N = src.getAttribute('normal');
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const keep = (poly: Corner[]): void => {
+    for (let i = 1; i + 1 < poly.length; i++) for (const v of [poly[0]!, poly[i]!, poly[i + 1]!]) {
+      pos.push(v[0]!, v[1]!, v[2]!);
+      nor.push(v[3]!, v[4]!, v[5]!);
+    }
+  };
+  for (let i = 0; i < P.count; i += 3) cut([0, 1, 2].map((k) => [P.getX(i + k), P.getY(i + k), P.getZ(i + k), N.getX(i + k), N.getY(i + k), N.getZ(i + k)]), keep);
+  if (src !== geo) src.dispose();
+  geo.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
+}
+
 /**
  * Cuts wheel arches out of a car shell (x along, y up, z across). Everything further out than
  * `depth` from the middle and inside a circle goes, cut cleanly along the circle, so the wheel
  * stands in a real hole instead of in front of a dark patch. `sides` is how round the circle is.
  */
 export function cutArches(geo: THREE.BufferGeometry, holes: readonly Opening[], depth: number, sides = 36): THREE.BufferGeometry {
-  const src = geo.index ? geo.toNonIndexed() : geo;
-  const P = src.getAttribute('position');
-  const N = src.getAttribute('normal');
-  type V = readonly number[];
-  const pos: number[] = [];
-  const nor: number[] = [];
-  const emit = (poly: V[]): void => {
-    for (let i = 1; i + 1 < poly.length; i++) for (const v of [poly[0]!, poly[i]!, poly[i + 1]!]) {
-      pos.push(v[0]!, v[1]!, v[2]!);
-      nor.push(v[3]!, v[4]!, v[5]!);
-    }
-  };
-  /** Splits a polygon by the sign of `f`: [where f >= 0, where f < 0]. */
-  const split = (poly: V[], f: (v: V) => number): [V[], V[]] => {
-    const a: V[] = [];
-    const b: V[] = [];
-    poly.forEach((v, i) => {
-      const w = poly[(i + 1) % poly.length]!;
-      const [fv, fw] = [f(v), f(w)];
-      (fv >= 0 ? a : b).push(v);
-      if (fv >= 0 !== fw >= 0) {
-        const t = fv / (fv - fw);
-        const c = v.map((q, k) => q + (w[k]! - q) * t);
-        a.push(c);
-        b.push(c);
-      }
-    });
-    return [a, b];
-  };
-  for (let i = 0; i < P.count; i += 3) {
-    let rest: V[] = [0, 1, 2].map((k) => [P.getX(i + k), P.getY(i + k), P.getZ(i + k), N.getX(i + k), N.getY(i + k), N.getZ(i + k)]);
+  return carve(geo, (tri, keep) => {
+    let rest = tri;
     const hole = holes.find((h) => Math.min(...rest.map((v) => v[0]!)) < h.x + h.r && Math.max(...rest.map((v) => v[0]!)) > h.x - h.r && Math.min(...rest.map((v) => v[1]!)) < h.y + h.r);
     if (!hole || rest.every((v) => Math.abs(v[2]!) < depth)) {
-      emit(rest);
-      continue;
+      keep(rest);
+      return;
     }
     // The part near the middle of the car stays; the rest is carved one side of the circle at a time.
     for (const s of [1, -1]) {
@@ -365,18 +379,35 @@ export function cutArches(geo: THREE.BufferGeometry, holes: readonly Opening[], 
         const a = ((k + 0.5) / sides) * Math.PI * 2;
         const [c, q] = [Math.cos(a), Math.sin(a)];
         const [out, within] = split(left, (v) => (v[0]! - hole.x) * c + (v[1]! - hole.y) * q - hole.r * Math.cos(Math.PI / sides));
-        emit(out);
+        keep(out);
         left = within;
       }
     }
-    emit(rest);
-  }
-  if (src !== geo) src.dispose();
-  geo.dispose();
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  return g;
+    keep(rest);
+  });
+}
+
+/** A square opening in the top of a shell: from `x0` to `x1` along it, `halfZ` either side, above `y`. */
+export interface Hatch {
+  x0: number;
+  x1: number;
+  halfZ: number;
+  y: number;
+}
+
+/** Opens the top of a car shell, so there is a real cabin below the windows and not a lid. */
+export function cutDeck(geo: THREE.BufferGeometry, h: Hatch): THREE.BufferGeometry {
+  const sides: Array<(v: Corner) => number> = [(v) => h.x0 - v[0]!, (v) => v[0]! - h.x1, (v) => v[2]! - h.halfZ, (v) => -h.halfZ - v[2]!];
+  return carve(geo, (tri, keep) => {
+    let left = tri;
+    if (tri.every((v) => v[1]! > h.y)) {
+      for (const f of sides) {
+        const [out, within] = split(left, f);
+        keep(out);
+        left = within;
+      }
+    } else keep(left);
+  });
 }
 
 /** The inside of an arch on side `s`: a dark tunnel from the skin at `out` in to a wall at `depth`, down to height `floor`. */

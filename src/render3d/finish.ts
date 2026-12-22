@@ -209,12 +209,6 @@ export const glintUniforms = {
 };
 
 /**
- * Bare steel on weapons: a machete blade, an axe's ground edge, a pistol's sights. Light grey,
- * unsaturated colours reflect the room (bright above, dark below, like brushed metal) and catch a
- * sharp highlight that flashes as the blade turns through a swing. Everything else on the weapon
- * (a willow bat, a rubber grip, red paint) gets a faint sheen only. For smooth-shaded geometry.
- */
-/**
  * A lamp right beside a surface (a torch by the hand that swings through its beam) would burn it out
  * to flat white. This eases the brightest direct light off, leaving everything up to full sun alone.
  */
@@ -225,6 +219,23 @@ export const SOFT_CLOSE_LIGHT = /* glsl */ `
         if (cl > 1.05) reflectedLight.directDiffuse *= (1.05 + 0.4 * (1.0 - exp((1.05 - cl) / 0.4))) / cl;
       }`;
 
+/** The same for a plain material: boards, cones and carts in the headlamps keep their colours. */
+export function addSoftCloseLight(mat: THREE.Material): void {
+  const prev = mat.onBeforeCompile.bind(mat);
+  const prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${SOFT_CLOSE_LIGHT}`);
+  };
+  mat.customProgramCacheKey = () => `${prevKey()}|soft`;
+}
+
+/**
+ * Bare steel on weapons: a machete blade, an axe's ground edge, a pistol's sights. Light grey,
+ * unsaturated colours reflect the room (bright above, dark below, like brushed metal) and catch a
+ * sharp highlight that flashes as the blade turns through a swing. Everything else on the weapon
+ * (a willow bat, a rubber grip, red paint) gets a faint sheen only. For smooth-shaded geometry.
+ */
 export function addSteelGlint(mat: THREE.Material): void {
   const prev = mat.onBeforeCompile.bind(mat);
   const prevKey = mat.customProgramCacheKey.bind(mat);

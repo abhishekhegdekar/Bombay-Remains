@@ -85,7 +85,7 @@ describe('Campaign', () => {
         const w = new FootWorld(seed, lvl);
         expect(w.blocked(w.x, w.y, 0.32)).toBe(false);
         for (const z of w.zombies) if (z.active) expect(w.blocked(z.x, z.y, ZOMBIES[z.type].radius)).toBe(false);
-        for (const c of w.crates) expect(w.blocked(c.x, c.y, 0.3)).toBe(false);
+        for (const c of w.crates) expect(w.walled(c.x, c.y, 0.3)).toBe(false);
         expect(w.crates.filter((c) => c.kind !== 'scrap' && c.kind !== 'med').length).toBeGreaterThanOrEqual(lvl.goal);
       }
     }

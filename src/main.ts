@@ -696,6 +696,8 @@ function boot(): void {
       questTimer = window.setTimeout(() => questEl.classList.add('is-quiet'), 7000);
     }
   };
+  /** What the card says when Raj gets out of a level: where he has got to. */
+  const footOut = (layout: string): string => ({ flat: 'Out of the flat!', stairwell: 'Down in the lobby!', apartment: 'In the SUV!', gates: 'The generator roars to life!', camp: 'Job done!' })[layout] ?? 'Back to the SUV!';
   const questText = (): string | null => {
     if (mode === 'foot') {
       const n = node();
@@ -714,7 +716,7 @@ function boot(): void {
   const updateQuest = (): void => {
     if (mode !== 'foot' || questDone || (!foot.level.goal && !foot.level.killGoal) || !foot.exitOpen) return;
     questDone = true;
-    setQuest(quest ? quest.doneFlash : 'Got everything. Get back to the SUV!', true);
+    setQuest(quest ? quest.doneFlash : { flat: 'Got everything. Out by the front door!', stairwell: 'Down to the lobby!', gates: 'All three. Run to the generator!' }[foot.level.layout as string] ?? 'Got everything. Get back to the SUV!', true);
     // A fence held: say so where the fight is, not only in the corner.
     if (quest && !foot.level.goal) flash(quest.doneFlash, 2200);
   };
@@ -922,7 +924,7 @@ function boot(): void {
       ui.overCombo.textContent = String(foot.scrap);
       ui.overBadge.hidden = true;
       ui.overBest.textContent = '';
-      ui.overTitle.textContent = foot.escaped ? 'Back to the SUV!' : 'Raj is down. Tanvi pulls him out.';
+      ui.overTitle.textContent = foot.escaped ? footOut(foot.level.layout) : 'Raj is down. Tanvi pulls him out.';
       ui.overEarned.textContent = foot.escaped ? `+${foot.scrap + 15} scrap (+15 for getting out)` : `+${Math.floor(foot.scrap / 2)} scrap`;
     }
     overAction = 'again';
@@ -1096,7 +1098,7 @@ function boot(): void {
           save.scrap += 15;
           ui.overEarned.textContent += ' · +15 more from the people you helped';
         }
-        ui.overTitle.textContent = n.level.layout === 'gates' ? 'The generator roars to life!' : n.level.layout === 'apartment' ? 'Down to the SUV!' : 'Back to the SUV!';
+        ui.overTitle.textContent = footOut(n.level.layout);
       }
       overAction = 'continue';
       ui.btnAgain.textContent = 'Continue';

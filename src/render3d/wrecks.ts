@@ -226,7 +226,8 @@ export function addWreck(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z
   }
   if (o.door !== 0 && o.pose === 'parked') {
     const [sx, sz] = at(o.door * (d.hw + 0.95), d.doorZ + 1.1);
-    b.box(0.5, 0.34, 0.7, sx, 0.17, sz, BAG[rng.int(0, BAG.length)]!, 0, rng.range(0, 3), 0);
+    const colour = BAG[rng.int(0, BAG.length)]!;
+    suitcase(b, sx, sz, rng.range(0, 3), colour);
   }
   if (o.pose === 'burnt') {
     const [sx, sz] = at(0, 0);
@@ -238,6 +239,18 @@ export function addWreck(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z
   }
   const size = wreckSize(o.style, o.pose);
   return { x, z, hw: size.hw, hl: size.hl, yaw: o.yaw };
+}
+
+/** A suitcase dropped on its side: rounded, strapped, with its handle, corners and a label. */
+function suitcase(b: GeoBuilder, x: number, z: number, yaw: number, colour: string): void {
+  const c = new GeoBuilder();
+  const paint = `#${new THREE.Color(colour).lerp(new THREE.Color('#4a4034'), 0.35).getHexString()}`;
+  c.rbox(0.48, 0.24, 0.7, 0, 0.13, 0, paint, 0.045, 2);
+  c.box(0.485, 0.012, 0.705, 0, 0.13, 0, '#2a2622');
+  for (const e of [-0.2, 0.2]) c.box(0.49, 0.248, 0.045, 0, 0.13, e, '#4a3524');
+  c.tube([[0.24, 0.13, -0.09], [0.3, 0.13, -0.07], [0.3, 0.13, 0.07], [0.24, 0.13, 0.09]], 0.012, '#2a2622', 0, 5);
+  c.box(0.1, 0.004, 0.07, -0.05, 0.256, 0.02, '#e4dcc4', 0, 0.3, 0);
+  b.addBuilt(c.build(), new THREE.Matrix4().makeRotationY(yaw).setPosition(x, 0, z));
 }
 
 /** A random wreck for a stretch of roadside: mostly cars, the odd van or truck, mostly parked. */

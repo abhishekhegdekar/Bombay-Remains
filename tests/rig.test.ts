@@ -78,7 +78,8 @@ describe('Characters', () => {
     const g = new THREE.Group();
     const seats = seatFamily(g, mat);
     expect(seats.survivors.every((s) => !s.visible)).toBe(true);
-    expect(g.children.length).toBe(7);
+    // Six people, a dog and their luggage: a mesh each.
+    expect(g.children.length).toBe(8);
   });
 
   it('poses Sheru', () => {

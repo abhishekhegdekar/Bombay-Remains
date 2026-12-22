@@ -7,10 +7,13 @@ import { Surf } from './surfaces';
 import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { boxTruck, cityBus } from './heavy';
 import { commuterBody, scooterBody, sportsBody } from './bikes';
-import { carShape, carSkin, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, type CarStyle } from './cars';
-import { archWell, bodySurface, cabinSurface, cutArches, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
+import { carShape, carSkin, frontSeat, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, steeringWheel, type CarStyle } from './cars';
+import { archWell, bodySurface, cabinSurface, cutArches, cutDeck, grid, ROOF_V, windowSpans, type Hatch, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { CrowdBuilder, CrowdMode } from './crowd';
+import { roadCone } from './indoorSets';
+import { roadWorks, words } from './roadSigns';
+import { addWreck, type WreckOptions } from './wrecks';
 import { bakeSpinningWheels, captureWheels, capturingWheels, pushWheel, richWheel, wheelTarget, type WheelLook } from './wheels';
 
 /**
@@ -228,34 +231,92 @@ export function cowPivots(variant: number): { head: [number, number, number]; ta
   return { head: [0, 1.48 + y0, -1.02], tail: [0, 1.45 + y0, 0.86] };
 }
 
+/** A fruit seller's cart left on the road: a plank bed on two spoked wheels, shafts, crates of fruit and a canvas shade. */
 function handcart(b: GeoBuilder, variant: number): void {
-  b.box(1.3, 0.12, 1.9, 0, 0.85, 0, '#8a6038');
-  for (const s of [-1, 1]) b.box(0.08, 0.2, 1.9, s * 0.65, 0.97, 0, '#6d4a2b');
-  for (const s of [-1, 1]) b.add(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 14), '#5a3d24', s * 0.72, 0.55, 0.15, 0, 0, Math.PI / 2);
-  b.box(0.06, 0.06, 1.0, -0.3, 0.8, -1.4, '#6d4a2b');
-  b.box(0.06, 0.06, 1.0, 0.3, 0.8, -1.4, '#6d4a2b');
-  b.box(0.1, 0.75, 0.1, 0, 0.45, 0.9, '#6d4a2b');
-  const loads = [['#e0412c', '#f08a24', '#e0412c'], ['#4f9a3a', '#7cbc4a', '#3f7d32'], ['#f2c230', '#e8a020', '#f6d84a']][variant]!;
-  const rng = new Rng(variant + 9);
-  for (let i = 0; i < 14; i++) {
-    b.blob(0.17, rng.range(-0.45, 0.45), 1.05 + rng.range(0, 0.2), rng.range(-0.75, 0.75), loads[i % 3]!, 0.9);
+  const plain = b.surface;
+  const [wood, dark] = ['#8a6038', '#6d4a2b'];
+  b.surface = Surf.Wood;
+  for (let i = 0; i < 6; i++) b.rbox(0.2, 0.045, 1.9, -0.55 + i * 0.22, 0.88, 0, shade(wood, 0.9 + ((i * 5) % 4) * 0.07), 0.008);
+  for (const s of [-1, 1]) {
+    b.rbox(0.07, 0.1, 2.0, s * 0.5, 0.81, 0, dark, 0.012);
+    b.rbox(0.045, 0.16, 1.9, s * 0.67, 0.97, 0, dark, 0.012);
+    b.tube([[s * 0.42, 0.8, -0.9], [s * 0.38, 0.82, -1.5], [s * 0.36, 0.86, -1.85]], 0.03, dark, 0, 7);
   }
-  // Canvas shade on a pole.
-  b.box(0.05, 1.4, 0.05, 0.5, 1.6, 0.7, '#3a3632');
-  b.box(1.2, 0.05, 1.1, 0.2, 2.3, 0.4, variant === 1 ? '#2e6fb7' : '#d8432f', 0.15);
+  for (const z of [-0.93, 0.93]) b.rbox(1.3, 0.16, 0.045, 0, 0.97, z, dark, 0.012);
+  b.rbox(0.08, 0.72, 0.08, 0, 0.45, -0.86, dark, 0.012);
+  // Cart wheels: a wooden rim with an iron tyre, spokes and a hub on a square axle.
+  b.box(1.36, 0.07, 0.07, 0, 0.55, 0.15, dark);
+  b.surface = Surf.None;
+  for (const s of [-1, 1]) {
+    const x = s * 0.76;
+    b.add(new THREE.TorusGeometry(0.5, 0.032, 5, 18).rotateY(Math.PI / 2), '#5a3d24', x, 0.55, 0.15);
+    b.add(new THREE.TorusGeometry(0.535, 0.018, 4, 18).rotateY(Math.PI / 2).scale(1.7, 1, 1), '#3a3632', x, 0.55, 0.15);
+    for (let k = 0; k < 5; k++) b.add(new THREE.CylinderGeometry(0.018, 0.018, 0.98, 6), '#6a4a2e', x, 0.55, 0.15, (k / 5) * Math.PI);
+    b.add(new THREE.CylinderGeometry(0.07, 0.07, 0.14, 10).rotateZ(Math.PI / 2), '#3a2c20', x, 0.55, 0.15);
+  }
+  // Fruit heaped in two rows of low crates.
+  const loads = [['#c8452c', '#d98a2c', '#b23a28'], ['#4f8f3a', '#79ac48', '#3f7d32'], ['#e0b030', '#d99a28', '#e8c84a']][variant]!;
+  const rng = new Rng(variant + 9);
+  const fruit = (r: number, x: number, y: number, z: number, colour: string): void => b.add(new THREE.SphereGeometry(r, 7, 5), colour, x, y, z, rng.range(0, 3));
+  for (const cx of [-0.32, 0.32]) for (const cz of [-0.6, 0, 0.6]) {
+    b.surface = Surf.Wood;
+    for (const s of [-1, 1]) {
+      b.box(0.02, 0.13, 0.54, cx + s * 0.27, 0.975, cz, '#a5824f');
+      b.box(0.56, 0.13, 0.02, cx, 0.975, cz + s * 0.27, '#a5824f');
+    }
+    b.surface = Surf.None;
+    const r = variant === 1 ? 0.105 : 0.072;
+    const n = variant === 1 ? 2 : 3;
+    for (let ix = 0; ix < n; ix++) for (let iz = 0; iz < n; iz++) {
+      fruit(r, cx + (ix - (n - 1) / 2) * r * 2.15 + rng.range(-0.012, 0.012), 1.0 + rng.range(0, 0.035), cz + (iz - (n - 1) / 2) * r * 2.15 + rng.range(-0.012, 0.012), loads[rng.int(0, 3)]!);
+    }
+    fruit(r, cx + rng.range(-0.05, 0.05), 1.0 + r * 1.5, cz + rng.range(-0.05, 0.05), loads[1]!);
+  }
+  // A canvas shade on two bamboo poles, sagging in the middle, with a scalloped edge.
+  const cloth = ['#b8442f', '#2e6a9c', '#c9a03a'][variant]!;
+  for (const s of [-1, 1]) b.cylinder(0.022, 1.45, s * 0.6, 1.6, 0.82, '#b59355', 7);
+  const sheet = new THREE.PlaneGeometry(1.5, 1.35, 10, 8).rotateX(-Math.PI / 2);
+  const p = sheet.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const [u, v] = [p.getX(i) / 0.75, p.getZ(i) / 0.675];
+    p.setY(i, -0.1 * (1 - u * u) + v * 0.16 + (Math.abs(v) > 0.99 ? -0.05 - 0.04 * Math.abs(Math.sin(u * 9)) : 0));
+  }
+  sheet.computeVertexNormals();
+  b.add(sheet, cloth, 0, 2.3, 0.35);
+  b.add(sheet.clone().scale(1, -1, 1).rotateX(0), shade(cloth, 0.6), 0, 2.294 - 0.1, 0.35);
+  b.surface = plain;
 }
 
+/** Road blocks: the police's steel barricade on its castors, or two plastic water barriers with a lamp. */
 function barricade(b: GeoBuilder, variant: number): void {
-  const a = variant === 0 ? '#2d5fa8' : '#f07a1a';
-  for (const s of [-1, 1]) {
-    b.box(0.08, 1.1, 0.5, s * 1.05, 0.55, 0, '#3a3a3e', 0.35);
-    b.box(0.08, 1.1, 0.5, s * 1.05, 0.55, 0, '#3a3a3e', -0.35);
+  const plain = b.surface;
+  b.surface = Surf.None;
+  if (variant === 0) {
+    const steel = '#d9a51e';
+    for (const y of [0.32, 1.12]) b.add(new THREE.CylinderGeometry(0.022, 0.022, 2.2, 8).rotateZ(Math.PI / 2), steel, 0, y, 0);
+    for (const x of [-1.1, 0, 1.1]) b.cylinder(0.022, 0.84, x, 0.72, 0, steel, 8);
+    // The two steel sheets: the force's name on one, red and white bars on the other.
+    b.rbox(1.02, 0.52, 0.018, -0.55, 0.8, 0, '#1f3f86', 0.006);
+    words(b, 'POLICE', -0.55, 0.74, 0.011, 0.16, 0.032, '#f2efe6');
+    for (let i = 0; i < 4; i++) b.box(1.02, 0.13, 0.018, 0.55, 0.605 + i * 0.13, 0, i % 2 ? '#efe9da' : '#c0301f');
+    for (const s of [-1, 1]) {
+      b.tube([[s * 0.95, 0.1, -0.33], [s * 0.95, 0.34, 0], [s * 0.95, 0.1, 0.33]], 0.02, steel, 0, 7);
+      for (const e of [-1, 1]) b.add(new THREE.CylinderGeometry(0.06, 0.06, 0.035, 12).rotateZ(Math.PI / 2), '#1c1c1e', s * 0.95, 0.06, e * 0.33);
+    }
+    b.cylinder(0.055, 0.1, -1.1, 1.2, 0, '#c8281f', 10);
+  } else {
+    // Jersey barriers: wide at the foot, waisted, with a slot for the fork lift and reflectors.
+    const outline = new THREE.Shape([[-0.27, 0], [0.27, 0], [0.27, 0.1], [0.13, 0.32], [0.09, 0.86], [-0.09, 0.86], [-0.13, 0.32], [-0.27, 0.1]].map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const s of [-1, 1]) {
+      const g = new THREE.ExtrudeGeometry(outline, { depth: 1.04, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.03, bevelSegments: 2 }).rotateY(Math.PI / 2);
+      b.add(g, s < 0 ? '#d9601c' : '#e4dfd2', s * 0.56 - 0.52, 0.025, 0);
+      for (const e of [-0.3, 0.3]) b.box(0.18, 0.08, 0.57, s * 0.56 + e, 0.055, 0, '#1b1b1d');
+      for (const e of [-0.36, 0.36]) b.box(0.1, 0.05, 0.02, s * 0.56 + e, 0.66, 0.13, '#f2c230');
+      b.cylinder(0.045, 0.04, s * 0.56, 0.93, 0, '#1b1b1d', 10);
+    }
+    b.cylinder(0.06, 0.12, -1.0, 0.95, 0, '#ffb020', 10);
   }
-  for (let i = 0; i < 8; i++) {
-    b.box(0.28, 0.32, 0.06, -0.98 + i * 0.28, 0.95, 0, i % 2 ? '#f4f2ee' : a);
-    b.box(0.28, 0.2, 0.06, -0.98 + i * 0.28, 0.55, 0, i % 2 ? a : '#f4f2ee');
-  }
-  b.box(0.18, 0.18, 0.18, -1.05, 1.22, 0, '#ff5a1f');
+  b.surface = plain;
 }
 
 /**
@@ -348,19 +409,17 @@ function cyclist(b: GeoBuilder, variant: number): void {
   for (const s of [-1, 1]) b.box(0.09, 0.09, 0.5, s * 0.2, 1.2, -0.3, jacket, 0.6);
 }
 
-/** Cones, a red-and-white barrier and a dug-up patch of road. */
+/** Men at work: a trench with its spoil heaped beside it, a shovel left in it, the board and cones all round. */
 function roadworks(b: GeoBuilder, variant: number): void {
-  b.box(2.0, 0.02, 1.6, 0, 0.012, 0, '#5a4a3a');
-  b.box(1.2, 0.03, 0.8, 0.2, 0.02, 0.1, '#3a2e24');
-  for (const [cx, cz] of [[-1.05, -0.95], [1.05, -0.95], [-1.05, 0.95], [1.05, 0.95]] as const) {
-    b.cylinder(0.2, 0.7, cx, 0.36, cz, '#f07a1a', 10, 0.04);
-    b.cylinder(0.14, 0.12, cx, 0.42, cz, '#f4f2ee', 10, 0.12);
-    b.box(0.42, 0.05, 0.42, cx, 0.025, cz, '#2a2a2e');
-  }
-  const bar = variant === 0 ? '#c8281f' : '#f07a1a';
-  for (let i = 0; i < 7; i++) b.box(0.3, 0.22, 0.05, -0.9 + i * 0.3, 0.85, -1.0, i % 2 ? '#f4f2ee' : bar);
-  for (const s of [-1, 1]) b.box(0.06, 0.9, 0.06, s * 0.95, 0.45, -1.0, '#3a3a3e');
-  b.box(0.2, 0.15, 0.2, 0.95, 1.0, -1.0, '#ffb020');
+  const side = variant ? 1 : -1;
+  b.rbox(1.9, 0.03, 1.5, 0, 0.012, 0, '#4e4136', 0.012);
+  b.box(1.15, 0.02, 0.75, -side * 0.15, 0.022, 0.05, '#1f1813');
+  for (const [x, z, r] of [[0.72, -0.25, 0.34], [0.62, 0.2, 0.38], [0.8, 0.5, 0.26]] as const) b.blob(r, side * x, 0.05, z, '#6a5440', 0.62);
+  b.tube([[side * 0.66, 0.24, 0.05], [side * 0.5, 0.95, -0.12]], 0.018, '#a5824f', 0, 6);
+  b.add(new THREE.TorusGeometry(0.06, 0.014, 5, 10), '#33353a', side * 0.485, 1.0, -0.135);
+  // The board faces the traffic coming up to it.
+  b.addBuilt(roadWorks(0, 0).build(), new THREE.Matrix4().setPosition(0, 0, 0.98));
+  for (const [cx, cz] of [[-1.05, 0.75], [1.05, 0.75], [-1.05, -0.9], [1.05, -0.9]] as const) roadCone(b, cx, cz, 0, 1.1);
 }
 
 const CAR_COLOURS = ['#c9ccd2', '#9a2b2b', '#2b4a8a', '#e8e4da', '#3c3f45'];
@@ -376,9 +435,14 @@ const DELIVERY = ['#f07a1a', '#2f9e74', '#d8432f'];
  */
 const bakeMat = new THREE.MeshBasicMaterial();
 
-/** A road zombie, posed mid-shamble and baked into the obstacle mesh. */
+/** What a road zombie of variant `v` is. */
+export function roadZombieKind(v: number): ZombieKind {
+  return v % 5 === 4 ? 'brute' : v % 3 === 2 ? 'runner' : 'walker';
+}
+
+/** A road zombie as the ride first sees it, far off: part of the crowd (near by, see roadDead.ts). */
 function zombie(crowd: CrowdBuilder, x: number, z: number, v: number): void {
-  const kind: ZombieKind = v % 5 === 4 ? 'brute' : v % 3 === 2 ? 'runner' : 'walker';
+  const kind = roadZombieKind(v);
   const f = new Figure(zombieLook(kind, v), bakeMat, undefined, 'crowd');
   // Road zombies face the oncoming SUV (+z) and shuffle on the spot towards it.
   crowd.add(f, x, z, (v % 3) * 0.25 - 0.25, { mode: CrowdMode.ZombieShuffle, seed: (v * 0.618 + 0.13) % 1 });
@@ -410,24 +474,14 @@ function horde(crowd: CrowdBuilder, v: number): void {
   zombie(crowd, 1.15, 0.25, v + 4);
 }
 
-/** Burnt-out car: scorched paint, rust, broken glass, a flat tyre. */
+/** Cars left where they stopped: a sedan burnt to its rims, a hatchback with a door hanging open, a taxi. */
+const ROAD_WRECKS: ReadonlyArray<Pick<WreckOptions, 'style' | 'pose' | 'yaw' | 'door' | 'paint'>> = [
+  { style: 'sedan', pose: 'burnt', yaw: 0.06, door: 0 },
+  { style: 'hatch', pose: 'parked', yaw: -0.08, door: 1, paint: '#7a2a3a' },
+  { style: 'taxi', pose: 'parked', yaw: 0.09, door: -1 },
+];
 function wreck(b: GeoBuilder, v: number): void {
-  const paint = ['#3a3430', '#4a3a2e', '#33383c'][v]!;
-  b.box(1.8, 0.6, 4.0, 0, 0.55, 0, paint, 0, 0, v === 1 ? 0.06 : -0.04);
-  b.box(1.6, 0.55, 2.1, 0, 1.12, 0.2, shade(paint, 0.85), 0, 0, v === 1 ? 0.06 : -0.04);
-  b.box(1.5, 0.45, 0.05, 0, 1.12, -0.86, '#1a1a1c', 0.4);
-  for (const s of [-1, 1]) b.box(0.05, 0.4, 1.8, s * 0.81, 1.13, 0.2, '#1c1c1e');
-  // Rust and scorch patches.
-  b.box(0.7, 0.04, 0.9, 0.3, 0.87, -1.3, '#7a3f22');
-  b.box(0.5, 0.04, 0.6, -0.4, 1.41, 0.5, '#6b3a20');
-  b.box(0.9, 0.05, 0.5, -0.2, 0.86, 1.5, '#1e1a18');
-  // Crumpled bonnet up at an angle.
-  b.box(1.6, 0.06, 1.0, 0, 0.98, -1.55, shade(paint, 1.1), -0.35);
-  for (const sx of [-1, 1]) for (const zz of [1.3, -1.3]) {
-    const flat = sx === 1 && zz > 0;
-    wheel(b, sx * 0.82, flat ? 0.26 : 0.34, zz, 0.34, 0.24, { rim: '#7a6a5c' });
-  }
-  if (v === 2) b.box(0.4, 0.3, 0.4, -1.2, 0.15, 1.6, '#5a5048');
+  addWreck(b, new GeoBuilder(), new Rng(40 + v), 0, 0, { ...ROAD_WRECKS[v]!, night: false });
 }
 
 /** One zombie on its own (on-foot sections), facing +z. */
@@ -789,6 +843,11 @@ const JEEP: LoftShape = {
 };
 let jeepSkin: BodySkin | null = null;
 
+/** The jeep's driving seat (nose to -z): down in the tub, eyes just under the top of the screen. */
+export const JEEP_SEAT = { x: 0.36, floor: 0.54, hipY: 0.82, hipZ: 0.24, recline: 0.16, wheelY: 1.2, wheelZ: -0.22, tilt: 0.45 } as const;
+/** Where the tub is open: how far back and forward, and how wide. */
+const JEEP_TUB: Hatch = { x0: -1.72, x1: 0.38, halfZ: 0.66, y: 0.95 };
+
 /** An open-top jeep, nose to -z: slotted grille, folding screen, roll bar, a spare on the back. */
 function openJeep(b: GeoBuilder, body: string): void {
   const { add, lit } = onCar(b);
@@ -796,10 +855,20 @@ function openJeep(b: GeoBuilder, body: string): void {
   const seam = shade(body, 0.35);
   const steel = '#26272b';
   const arches = [1.22, -1.2].map((x) => ({ x, y: 0.4, r: 0.465 }));
-  add(cutArches(grid(bodySurface(JEEP), -Math.PI, Math.PI, 0, 1, 40, 12, { wrap: true }), arches, 0.5), body);
-  // The open tub: a dark well let into the deck, with a rolled rim.
-  add(panel(skin.top, -0.68, 0, 2.1, 1.34, { lift: 0.006, round: 0.12, nu: 5, nv: 4 }), '#1b1b1e');
-  for (const s of [-1, 1]) b.tube([[s * 0.72, 1.14, -0.4], [s * 0.72, 1.14, 1.68]], 0.03, body, 0, 7);
+  add(cutDeck(cutArches(grid(bodySurface(JEEP), -Math.PI, Math.PI, 0, 1, 40, 12, { wrap: true }), arches, 0.5), JEEP_TUB), body);
+  // The open tub: a steel floor and sides in the body's colour, with boxes over the rear wheels.
+  const { floor } = JEEP_SEAT;
+  const inner = shade(body, 0.62);
+  const tubZ = (from: number, to: number): [number, number] => [to - from, -(from + to) / 2];
+  const [tubL, tubMid] = tubZ(JEEP_TUB.x0, 0.7);
+  b.box(1.38, 0.03, tubL, 0, floor - 0.015, tubMid, '#26272a');
+  b.box(1.38, 1.1 - floor, 0.03, 0, (1.1 + floor) / 2, -0.7, '#141416');
+  b.box(1.38, 1.1 - floor, 0.03, 0, (1.1 + floor) / 2, -JEEP_TUB.x0 + 0.015, inner);
+  for (const s of [-1, 1]) {
+    b.box(0.03, 1.1 - floor, tubL, s * (JEEP_TUB.halfZ + 0.015), (1.1 + floor) / 2, tubMid, inner);
+    b.rbox(0.2, 0.9 - floor, 1.0, s * 0.58, (0.9 + floor) / 2, 1.22, inner, 0.04, 2);
+  }
+  for (const s of [-1, 1]) b.tube([[s * 0.7, 1.02, -0.43], [s * 0.7, 1.095, -0.36], [s * 0.7, 1.095, 1.66], [s * 0.7, 1.02, 1.74]], 0.032, body, 0.06, 8);
   // Bonnet: shut lines, a raised middle, latches, and vents by the screen.
   for (const s of [-1, 1]) {
     add(panel(skin.top, 1.1, s * 0.62, 1.15, 0.012, { lift: 0.002, flat: true, round: 0, nu: 5 }), seam);
@@ -819,8 +888,9 @@ function openJeep(b: GeoBuilder, body: string): void {
     lit(s < 0 ? 'left' : 'right', panel(skin.rear, s * 0.66, 0.755, 0.1, 0.06, { lift: 0.02, dome: 0.004, round: 0.4 }));
     const side = skin.side(s);
     // A cut-down door, its latch and strap, and black flares over the wheels.
-    add(panel(side, 0.0, 0.8, 0.78, 0.5, { lift: 0.003, round: 0.25, nu: 4 }), seam);
-    add(panel(side, 0.0, 0.8, 0.76, 0.48, { lift: 0.006, round: 0.25, nu: 4 }), body);
+    for (const x of [-0.4, 0.4]) add(panel(side, x, 0.82, 0.014, 0.44, { lift: 0.007, flat: true, round: 0, nv: 10 }), seam);
+    add(panel(side, 0, 0.6, 0.81, 0.014, { lift: 0.007, flat: true, round: 0, nu: 5 }), seam);
+    for (const y of [0.72, 0.95]) add(panel(side, 0.44, y, 0.1, 0.035, { lift: 0.02, dome: 0.004, round: 0.4 }), steel);
     add(panel(side, -0.26, 0.98, 0.13, 0.03, { lift: 0.022, dome: 0.006, round: 0.6 }), steel);
     for (const arch of arches) {
       const a = arch.x;
@@ -828,15 +898,15 @@ function openJeep(b: GeoBuilder, body: string): void {
       add(new THREE.TorusGeometry(0.48, 0.045, 6, 16, Math.PI * 1.02).rotateZ(-Math.PI * 0.01).scale(1, 0.95, 2.4).translate(a, 0.4, s * 0.84), steel);
       wheel(b, s * 0.79, 0.4, -a, 0.4, 0.26, { side: s < 0 ? -1 : 1, tread: 'chunky', style: 'steel', rim: '#d8d4c8', dish: 0.05 });
     }
-    // Front seats.
-    b.rbox(0.46, 0.14, 0.48, s * 0.36, 1.16, 0.2, '#3a3226', 0.05, 2);
-    b.rbox(0.46, 0.56, 0.13, s * 0.36, 1.42, 0.48, '#3a3226', 0.05, 2, 0.14);
+    frontSeat(b, s * JEEP_SEAT.x, JEEP_SEAT.hipY, JEEP_SEAT.hipZ, JEEP_SEAT.recline, floor, '#4a3f2e', false);
   }
-  b.rbox(1.2, 0.13, 0.42, 0, 1.16, 1.2, '#3a3226', 0.05, 2);
+  // A bench for two between the wheel boxes.
+  b.rbox(0.94, 0.13, 0.42, 0, 0.86, 1.14, '#4a3f2e', 0.05, 2);
+  b.rbox(0.94, 0.42, 0.1, 0, 1.08, 1.4, '#4a3f2e', 0.045, 2, 0.16);
   // Dashboard, wheel, folding screen in a tube frame, roll bar with back stays.
-  b.rbox(1.3, 0.16, 0.14, 0, 1.17, -0.42, '#1f2023', 0.05, 2);
-  b.add(new THREE.TorusGeometry(0.16, 0.016, 7, 20), '#141416', 0.36, 1.32, -0.24, -0.5, 0, 0);
-  b.tube([[0.36, 1.3, -0.25], [0.36, 1.18, -0.42]], 0.02, '#141416', 0, 6);
+  b.rbox(1.3, 0.26, 0.12, 0, 1.06, -0.43, '#1f2023', 0.04, 2);
+  for (const [dx, r] of [[-0.3, 0.046], [-0.39, 0.026], [-0.21, 0.026]] as const) b.add(new THREE.CylinderGeometry(r, r, 0.012, 16).rotateX(Math.PI / 2), '#d9d4c4', JEEP_SEAT.x + dx, 1.11, -0.366);
+  steeringWheel(b, JEEP_SEAT.x, JEEP_SEAT.wheelY, JEEP_SEAT.wheelZ, 0.17, JEEP_SEAT.tilt);
   b.tube([[-0.68, 1.1, -0.5], [-0.66, 1.68, -0.36], [0.66, 1.68, -0.36], [0.68, 1.1, -0.5]], 0.026, body, 0.07, 7);
   glassInto(b).add(new THREE.PlaneGeometry(1.3, 0.5).rotateX(-0.235).rotateY(Math.PI), GLASS, 0, 1.41, -0.425);
   glassInto(b).add(new THREE.PlaneGeometry(1.3, 0.5).rotateX(0.235), GLASS, 0, 1.41, -0.42);
@@ -859,7 +929,7 @@ function openJeep(b: GeoBuilder, body: string): void {
   b.add(new THREE.CylinderGeometry(0.1, 0.1, 1.24, 12), '#8a7d5a', 0, 2.03, 0.74, 0, 0, Math.PI / 2);
   for (const xx of [-0.45, 0.45]) b.add(new THREE.TorusGeometry(0.104, 0.014, 5, 14), '#3a3428', xx, 2.03, 0.74, 0, Math.PI / 2, 0);
   // Driver on the right.
-  rider(b, { ...riderLook('#3f7fd0', '#000000', 'office'), hairStyle: 'short', helmet: undefined }, { seat: 1.13, thigh: -1.42, knee: 1.05, lean: -0.06, arm: -0.95 }, 0.36, 0.26, -1);
+  rider(b, { ...riderLook('#3f7fd0', '#000000', 'office'), hairStyle: 'short', helmet: undefined }, { seat: JEEP_SEAT.hipY - 0.16, thigh: -1.3, knee: 0.9, lean: -0.12, arm: -0.95 }, JEEP_SEAT.x, JEEP_SEAT.hipZ, -1);
 }
 
 const RIG_LEN = 4.6;
