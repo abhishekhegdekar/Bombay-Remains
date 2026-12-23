@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ALERT_AT, ARRIVAL_AT, CINE_CUES, ESCAPE_AT, GATES_AT, cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from '../src/audio/cineScore';
+import { ANNOUNCE_AT, ARRIVAL_AT, CINE_CUES, ESCAPE_AT, GATES_AT, OPENING_AT, cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from '../src/audio/cineScore';
 import { driveRevs } from '../src/audio/mix';
 import { PROLOGUE_LEN, SHOT_AT } from '../src/render3d/prologue';
+import { PATROL } from '../src/render3d/openingStreet';
 
 const KINDS = Object.keys(CINE_CUES) as CineName[];
 
@@ -25,8 +26,25 @@ describe('cut scene sound', () => {
     }
   });
 
-  it('keeps the opening sirens clear of the phone alerts', () => {
-    for (const c of CINE_CUES.opening) expect(c.at + c.len).toBeLessThan(ALERT_AT[0]!);
+  it('keeps the opening quiet before the phones, and hears the car as it goes by', () => {
+    const phones = CINE_CUES.opening.filter((c) => c.piece === 'phones');
+    expect(phones[0]!.at).toBe(OPENING_AT.phones);
+    for (const c of CINE_CUES.opening) {
+      if (c.piece !== 'phones') expect(c.at + c.len).toBeLessThan(OPENING_AT.phones - 0.5);
+      expect(c.at + c.len).toBeLessThanOrEqual(OPENING_AT.end + 0.3);
+    }
+    // The siren is up while the patrol car is on screen, and what it wakes is heard once it is past.
+    const siren = CINE_CUES.opening.find((c) => c.piece === 'siren')!;
+    const passes = PATROL.from + (0 - PATROL.z) / PATROL.speed;
+    expect(siren.at).toBeLessThan(passes);
+    expect(siren.at + siren.len).toBeGreaterThan(passes - 1);
+  });
+
+  it('shows the order to leave while the family is on screen, and what is at the gate after it', () => {
+    expect(ANNOUNCE_AT.order).toBeGreaterThan(ANNOUNCE_AT.family);
+    expect(ANNOUNCE_AT.gate - ANNOUNCE_AT.order).toBeGreaterThan(5);
+    expect(ANNOUNCE_AT.turn).toBeGreaterThan(ANNOUNCE_AT.gate);
+    for (const c of CINE_CUES.announce) expect(c.at + c.len).toBeLessThanOrEqual(ANNOUNCE_AT.end);
   });
 
   it('hears the escape on the frames it shows: the engine, the window, the barrier', () => {

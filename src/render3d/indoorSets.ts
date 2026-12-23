@@ -152,25 +152,22 @@ function home(k: IndoorKit): void {
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.cylinder(0.07, 1.75, wx + s * (1.0 + i * 0.085 - 0.2), 1.68, wz + 0.2 + (i % 2) * 0.03, i % 2 ? '#8a5a3e' : '#9c6a48', 8, 0.055);
   b.surface = Surf.Generic;
   b.tube([[wx - 1.45, 2.58, wz + 0.2], [wx + 1.45, 2.58, wz + 0.2]], 0.018, '#c2a060', 0, 8);
-  // The bed, sheets thrown back, and a trunk under it.
+  // The bed. What is on it, the lamp's shade and the phone change with the scene: see bedroom.ts.
   b.surface = Surf.Wood;
   b.rbox(1.9, 0.3, 2.3, -2.7, 0.32, 0.2, '#5a3a26', 0.03);
   b.rbox(1.95, 0.95, 0.09, -2.7, 0.62, -0.98, '#6a4630', 0.04);
   b.surface = Surf.Fabric;
   b.rbox(1.82, 0.2, 2.2, -2.7, 0.56, 0.22, '#d8d2c4', 0.08, 3);
   for (const s of [-1, 1]) b.rbox(0.68, 0.17, 0.44, -2.7 + s * 0.44, 0.73, -0.6, s < 0 ? '#e8e2d2' : '#c9d6d2', 0.08, 3, 0.12, s * 0.12, 0);
-  b.rbox(1.2, 0.14, 1.2, -2.95, 0.7, 0.75, '#3a5f86', 0.07, 3, 0.03, 0.3, 0.05);
-  b.rbox(0.7, 0.16, 0.6, -2.35, 0.74, 1.05, '#3a5f86', 0.08, 3, -0.1, -0.4, 0.1);
   b.surface = Surf.Generic;
-  // Bedside: a lamp left on, a glass of water, the phone's charger.
+  // Bedside: the lamp's foot, a glass of water.
   b.surface = Surf.Wood;
   b.rbox(0.5, 0.55, 0.45, -1.35, 0.28, -0.85, '#6a4630', 0.02);
   b.surface = Surf.Generic;
   b.cylinder(0.08, 0.04, -1.35, 0.58, -0.9, '#8a6a3a', 14);
   b.cylinder(0.018, 0.24, -1.35, 0.7, -0.9, '#8a6a3a', 8);
-  glow.cylinder(0.16, 0.2, -1.35, 0.9, -0.9, '#e8b468', 18, 0.1);
   b.cylinder(0.03, 0.1, -1.2, 0.6, -0.74, '#a8c0c8', 10);
-  k.lamp(-1.35, 1.15, -0.3, '#ffb866', 6);
+  k.lamp(-1.35, 1.15, -0.3, '#ffb866', 6, false);
   // The steel cupboard every Mumbai flat has, a suitcase on top, a mirror on its door.
   b.rbox(1.05, 2.0, 0.5, -0.05, 1.0, r.z0 + 0.3, '#6f8590', 0.03);
   b.box(0.012, 1.86, 0.01, -0.05, 1.0, r.z0 + 0.556, '#3a464c');

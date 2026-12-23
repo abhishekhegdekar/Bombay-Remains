@@ -43,7 +43,7 @@ export const PROLOGUE_CAPTIONS: Caption[] = [
   { from: 36.8, to: 41, text: 'Day three, sunset. The army closes off South Mumbai.' },
   { from: 41.4, to: 47.4, text: 'At the Gateway of India, thousands wait for the last ferries out.' },
   { from: 48.6, to: 52.4, text: 'That night. 2:40 in the morning.' },
-  { from: 52.8, to: 57.6, text: 'The lights go out across the city.' },
+  { from: 52.8, to: 57.6, text: 'The lights start going out, one suburb at a time. Not Sion. Not yet.' },
 ];
 
 export interface PrologueSets {

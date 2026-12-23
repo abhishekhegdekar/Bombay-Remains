@@ -12,6 +12,8 @@ import { campGate, campYard, type CampSmoke } from './campSet';
 import { crowdClock } from './crowd';
 import { shapedCar } from './cars';
 import { SceneRide } from './sceneRide';
+import { Bedroom, holdInBed } from './bedroom';
+import { BEATS, type Beat, type BeatName, type Mark } from './blocking';
 import { BUILD_INDOOR, INDOOR_LIGHT, INDOOR_SUV, PARKED, WORKSHOP_AT, type Indoor } from './indoorSets';
 import { buildShowroom, paintShowroomArt, TABLE_H } from './showroom';
 import { addSurfaces, Surf } from './surfaces';
@@ -33,7 +35,7 @@ import { buildHorizon } from './horizon';
 import { hillTemple } from './temple';
 import { handRadio } from './handRadio';
 import { guardHand, POINT, RADIO, waveHand, type Stance } from './stances';
-import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, sexOf, type Expression, type Look } from './rig';
+import { Dog, Figure, LOOKS, NIGHT_LOOKS, SURVIVOR_LOOKS, sexOf, type Expression, type Look } from './rig';
 import { MISSION_PEOPLE } from './missionPeople';
 import type { Act, SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import { byFalls, type Mood, type Shot } from '../systems/staging';
@@ -482,6 +484,12 @@ export class StoryStage {
   private flames = new FireLayer();
   /** The room this scene is in, or null by the roadside. */
   private indoor: Indoor | null = null;
+  /** Raj and Tanvi's bed, in the first scene. */
+  private bedroom: Bedroom | null = null;
+  /** This line's blocking, where it has any (blocking.ts). */
+  private beat: Beat | null = null;
+  /** The room's own light, before a beat turns it down. */
+  private readonly roomLight = { hemi: 1, key: 1 };
   private exposure = 1;
   private sky: SkyDome | null = null;
   private smoke: CampSmoke | null = null;
@@ -564,6 +572,7 @@ export class StoryStage {
       sun.shadow.normalBias = 0.03;
     }
     this.scene.add(sun, sun.target);
+    [this.roomLight.hemi, this.roomLight.key] = [L.hemi, L.sunI];
     // A cool rim from behind, so people stand out from the set.
     const rim = new THREE.DirectionalLight(time === 'day' ? '#cfe2ff' : time === 'dawn' ? '#ffd0b0' : '#7d9cff', time === 'day' ? 0.55 : 0.8);
     if (room) rim.intensity = 0.4;
@@ -630,7 +639,9 @@ export class StoryStage {
       this.scene.add(fig.root);
       this.actors.push({ who, fig, x: mark[0], z: mark[1], face: 0, phase: Math.random() * 6, mx: mark[0], mz: mark[1], tx: mark[0], tz: mark[1], walk: Number.NaN });
     };
-    add('raj', LOOKS.raj, MARK.raj!);
+    // At home they are in what they slept in.
+    const wear = room === 'home' ? NIGHT_LOOKS : LOOKS;
+    add('raj', wear.raj, MARK.raj!);
     {
       const radio = new THREE.Mesh(handRadio(), this.mat);
       const led = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.007, 0.004), this.glowLed);
@@ -640,8 +651,8 @@ export class StoryStage {
       this.actors[0]!.fig.holdInFist(radio, 0.7);
       this.radio = radio;
     }
-    add('tanvi', LOOKS.tanvi, MARK.tanvi!);
-    add('lara', LOOKS.lara, MARK.lara!);
+    add('tanvi', wear.tanvi, MARK.tanvi!);
+    add('lara', wear.lara, MARK.lara!);
     if (cast.survivor && !VOICES.has(cast.survivor)) {
       add('survivor', lookFor(cast.survivor), MARK.survivor!);
       if (cast.enters) {
@@ -746,6 +757,7 @@ export class StoryStage {
     const stains: Stain[] = [];
     BUILD_INDOOR[room]({ b, shell, glow, lamp: (x, y, z, col, power, halo) => this.lamp(x, y, z, col, power, halo), halo: (x, y, z, size, col) => this.halos.add(x, y, z, size, col), sign: (q) => signs.push(q), stain: (q) => stains.push(q) });
     this.lay(stains, [], new THREE.Color('#5c6a72'));
+    if (room === 'home') this.bedroom = new Bedroom(this.scene, this.mat, this.glowMat, this.lamps[0]!);
     this.add(b);
     const walls = new THREE.Mesh(shell.build(), this.mat);
     walls.userData.noCast = true;
@@ -1245,7 +1257,7 @@ export class StoryStage {
   }
 
   /** A new line: who says it, how it feels, and the shot it gets. */
-  speak(who: Speaker, mood: Mood, shot: Shot, act?: Act, text = ''): void {
+  speak(who: Speaker, mood: Mood, shot: Shot, act?: Act, text = '', beat?: BeatName): void {
     this.speaker = who;
     this.mood = mood;
     this.lineT = 0;
@@ -1404,6 +1416,39 @@ export class StoryStage {
     }
     // Nobody waiting off the set shows up early, and whoever has not arrived yet is not filmed.
     for (const a of this.actors) if (a.walk === -1) a.fig.root.visible = false;
+    this.block(beat ? BEATS[beat] : null);
+  }
+
+  /** Puts people where the line's beat has them, and the camera where it can see that. */
+  private block(beat: Beat | null): void {
+    this.beat = beat;
+    if (!beat) return;
+    for (const a of this.actors) {
+      const m = a.who === 'raj' || a.who === 'tanvi' || a.who === 'lara' ? beat[a.who] : undefined;
+      if (m === undefined) continue;
+      a.fig.root.visible = !!m;
+      if (!m) continue;
+      [a.x, a.z] = [a.tx, a.tz] = m.at;
+      a.fig.root.rotation.y = a.face = m.face;
+      a.stance = 'none';
+    }
+    const v = this.portrait ? beat.tall ?? beat.view : beat.view;
+    this.camFrom.set(...v.from);
+    this.camTo.set(...v.to);
+    this.lookAt.set(...v.look);
+    this.radioUp = false;
+    if (this.radio) this.radio.visible = false;
+    // With the lamp off the room has only the window and the phone.
+    if (this.bedroom) {
+      this.bedroom.set(beat);
+      this.hemi!.intensity = this.roomLight.hemi * (beat.lamp ? 1 : 0.6);
+      this.sun!.intensity = this.roomLight.key * (beat.lamp ? 1 : 0.3);
+    }
+  }
+
+  /** How the beat holds this one, if it says. */
+  private markOf(a: Actor): Mark | null {
+    return (a.who === 'raj' || a.who === 'tanvi' || a.who === 'lara' ? this.beat?.[a.who] : null) ?? null;
   }
 
   /**
@@ -1534,8 +1579,9 @@ export class StoryStage {
         a.x += (a.tx - a.x) * Math.min(1, dt * 4);
         a.z += (a.tz - a.z) * Math.min(1, dt * 4);
       }
-      f.root.position.x = a.x;
-      f.root.position.z = a.z;
+      f.root.position.set(a.x, 0, a.z);
+      f.root.rotation.x = f.root.rotation.z = 0;
+      if (this.bedroom) for (const foot of [f.footL, f.footR]) foot.scale.setScalar(1);
       f.pose({ phase: a.phase, stride, time: t + a.phase, slump: this.mood === 'sad' ? 0.6 : 0 });
       const speaking = a.who === this.speaker;
       // Listeners' eyes go to whoever is talking; the speaker's wander as they think.
@@ -1587,6 +1633,9 @@ export class StoryStage {
         f.head.rotation.z -= 0.1 * g;
         f.head.rotation.x += 0.06 * g;
       }
+      const m = this.markOf(a);
+      if (m?.hold === 'kneel') this.doAct(a, 'kneel', t);
+      else if (m?.hold && m.hold !== 'stand') holdInBed(f, m.hold, a.x, a.z, m.face, this.lineT);
     }
     if (this.dog) {
       this.dogBark = Math.max(0, this.dogBark - dt);
@@ -1605,6 +1654,7 @@ export class StoryStage {
       }
       this.dog.root.rotation.y = Math.atan2(fx, fz);
     }
+    this.bedroom?.update(this.lineT);
     crowdClock.value = t;
     this.smoke?.update(t, this.camera, this.gl.domElement.height);
     if (this.motes && this.moteBase) {
@@ -1681,6 +1731,8 @@ export class StoryStage {
     this.actors = [];
     this.dog = null;
     this.lamps = [];
+    this.bedroom = null;
+    this.beat = null;
     this.active = false;
   }
 }

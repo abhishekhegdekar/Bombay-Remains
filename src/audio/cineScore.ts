@@ -32,6 +32,18 @@ export const PROLOGUE_AT = {
 } as const;
 
 /**
+ * The opening, seconds: its first line is spoken, the shot up the house, the shot in on Raj's window,
+ * and the moment every phone in the building goes off.
+ */
+export const OPENING_AT = { told: 0.9, house: 16, close: 21, phones: 21.6, end: 26 } as const;
+
+/**
+ * The courtyard, seconds: the balconies, the family and the order to leave on Raj's phone, the gate and
+ * what comes in by it.
+ */
+export const ANNOUNCE_AT = { balconies: 4.8, family: 9.4, order: 9.9, gate: 16.4, comes: 13.2, turn: 17.8, end: 20.4 } as const;
+
+/**
  * The escape's beats, seconds: its shots and the moments in them. The picture (escapeScene.ts) and the
  * sound below read the same list, so a crash is heard on the frame it is seen.
  */
@@ -114,13 +126,19 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
     { at: PROLOGUE_AT.shots[1] + 0.62, piece: 'shriek', len: 0.7 },
     { at: 53, piece: 'powerdown', len: 2.5 },
   ],
-  // Two police cars going past far off while the camera drops, then quiet before the phones.
+  // A siren far off, the patrol car going by under the camera, then quiet before the phones: two waves
+  // of them, as they wake floor by floor.
   opening: [
-    { at: 2.5, piece: 'siren', len: 5 },
-    { at: 10.5, piece: 'siren', len: 5 },
+    { at: 9.4, piece: 'siren', len: 5 },
+    { at: 14.4, piece: 'zombie-groan', len: 1.5 },
+    { at: OPENING_AT.phones, piece: 'phones', len: 2 },
+    { at: OPENING_AT.phones + 2.1, piece: 'phones', len: 2 },
   ],
-  // Police lights going past in the street below the courtyard.
-  announce: [{ at: 6.5, piece: 'siren', len: 5 }],
+  // Police lights going past in the street below the courtyard; what is at the gate is heard first.
+  announce: [
+    { at: 5.4, piece: 'siren', len: 4.4 },
+    { at: ANNOUNCE_AT.gate + 0.5, piece: 'zombie-groan', len: 1.5 },
+  ],
   escape: [
     { at: 1.0, piece: 'zombie-idle', len: 1.6 },
     { at: ESCAPE_AT.cough, piece: 'starter', len: 1.1 },
@@ -164,9 +182,6 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
   epilogue: [],
 };
 
-/** The phone alerts in the opening (Cinematic.alert switches at these times). */
-export const ALERT_AT = [20.4, 26.6];
-
 /** Cues whose start falls in (from, to]: call once a frame with the last and current scene time. */
 export function cuesBetween(kind: CineName, from: number, to: number): CineCue[] {
   return CINE_CUES[kind].filter((c) => c.at > from && c.at <= to);
@@ -180,7 +195,7 @@ export function cineMusic(kind: CineName, t: number): number {
   // Under captions and effects the music is a bed, not a tune to follow.
   let base = kind === 'tower' ? (t < TOWER_AT.rise ? 0.6 : 1) : kind === 'prologue' ? 0.6 : kind === 'opening' || kind === 'announce' ? 0.55 : 0.75;
   // The phones screaming: the music all but stops.
-  if (kind === 'opening' && t >= ALERT_AT[0]! - 0.5) base = 0.22;
+  if (kind === 'opening' && t >= OPENING_AT.phones - 0.5) base = 0.22;
   // The parking is played almost without music, so the starter and the breathing carry it.
   if (kind === 'escape' && t < ESCAPE_AT.catch) base = 0.25;
   const busy = CINE_CUES[kind].some((c) => t >= c.at - 0.3 && t < c.at + c.len);

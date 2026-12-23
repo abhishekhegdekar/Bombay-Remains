@@ -5,7 +5,10 @@ import { clearBend } from './bend';
 import { warmScene } from './warm';
 import type { SightHook } from './city';
 import { signMesh } from './checkpoints';
-import { ALERT_AT, ARRIVAL_AT, ESCAPE_AT, GATES_AT, PROLOGUE_AT } from '../audio/cineScore';
+import { ANNOUNCE_AT, ARRIVAL_AT, ESCAPE_AT, GATES_AT, OPENING_AT, PROLOGUE_AT } from '../audio/cineScore';
+import { OPENING_LINE, type Line } from '../data/campaign';
+import { AlertPhone, readPhone } from './alertPhone';
+import { PARKED_POLICE, PATROL, patrolAt, STREET_WALKERS, walkerAt, type WalkerNow } from './openingStreet';
 import { CampScene } from './campScene';
 import { EscapeScene } from './escapeScene';
 import { NightStreet } from './nightStreet';
@@ -35,7 +38,8 @@ import { Dog, Figure, LOOKS, zombieLook, zombiePose, type Look, type ZombieKind 
  * Short 3D scenes that open and close the Story, drawn with the game's own renderer:
  * - prologue: "Three Days Before", five shots of how the outbreak reached Mumbai (see prologue.ts).
  * - opening: the camera drops out of the night sky onto Raj's building as every phone lights up.
- * - announce: the courtyard wakes up: the watchman on his megaphone, neighbours on every balcony.
+ * - announce: the courtyard after the power has gone: the watchman on his megaphone, neighbours on
+ *   every balcony, the order to leave on Raj's phone, and what comes in by the gate.
  * - escape: the SUV starts in the parking, the infected turn round, and it breaks out onto the road (escapeScene.ts).
  * - arrival: the SUV reaches the dark camp, the crowd pressed against the fence.
  * - gates: the floodlights burst on, the gate opens, and everyone walks in.
@@ -49,6 +53,8 @@ export interface Caption {
   from: number;
   to: number;
   text: string;
+  /** A line of the script that is spoken here; the scene that follows then leaves it out. */
+  say?: Line;
 }
 
 interface Walker {
@@ -67,9 +73,42 @@ interface Walker {
   stopZ?: number;
   /** Height of the floor they walk on (a railway platform), 0 for the ground. */
   y?: number;
+  /** Where they are at a moment of the scene, for those whose way is written down beforehand. */
+  path?: (t: number) => WalkerNow;
 }
 
 const ROAD_W = 9;
+
+/** A phone's screen lighting the room behind a window. */
+const PHONE_LIGHT = '#cfe8ff';
+
+/** A dark room seen through its window with a phone lit in it: bright low down where it lies, up the wall behind, dark in the corners. */
+function phoneLitPane(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#39465e';
+  g.fillRect(0, 0, 64, 64);
+  const r = g.createRadialGradient(34, 50, 2, 34, 44, 46);
+  r.addColorStop(0, '#ffffff');
+  r.addColorStop(0.25, '#a9c6ee');
+  r.addColorStop(1, 'rgba(57,70,94,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Lara's arm out over the railing, down at the gate. */
+const POINT_DOWN = { at: new THREE.Vector3(0.2, 0.3, 0.52), fingers: new THREE.Vector3(0.1, -0.35, 1), palm: new THREE.Vector3(-0.45, -1, -0.2), pole: new THREE.Vector3(0.6, -1, 0) };
+
+/** A window of a house without power: dark glass and curtains, or, in one in seven, a candle behind them. */
+function candleWindow(b: GeoBuilder, glow: GeoBuilder, halo: HaloLayer, out: readonly [number, number], x: number, y: number, z: number, w: number, h: number, seed: number): void {
+  const lit = (seed * seed + seed * 3) % 11 === 7;
+  roomWindow(b, lit ? glow : b, out, x, y, z, w, h, seed, !lit, lit ? 0.2 : 0.3);
+  if (lit) halo.add(x + out[0] * 0.2, y - 0.35, z + out[1] * 0.2, 0.7, '#ffa552');
+}
 
 export class Cinematic {
   private scene = new THREE.Scene();
@@ -97,6 +136,8 @@ export class Cinematic {
   private gw: GatewaySet | null = null;
   private gwWater: WaterMaterial | null = null;
   private family: Figure[] = [];
+  /** The order to leave the city, on Raj's phone in the courtyard scene. */
+  private order: AlertPhone | null = null;
   private neighbours: Array<{ fig: Figure; phase: number }> = [];
   private watchman: Figure | null = null;
   private heads: THREE.SpotLight[] = [];
@@ -131,13 +172,9 @@ export class Cinematic {
     addSurfaces(this.mat);
   }
 
-  /**
-   * Which government alert is on the phone screen in the opening: 0 none, 1 the first (stay
-   * inside), 2 the second (leave the city).
-   */
+  /** 1 while the order to leave the city is held up on the screen, as Raj reads it on his phone; else 0. */
   get alert(): number {
-    if (this.kind !== 'opening' || !this.active) return 0;
-    return this.t >= ALERT_AT[1]! ? 2 : this.t >= ALERT_AT[0]! ? 1 : 0;
+    return this.active && this.kind === 'announce' && this.t >= ANNOUNCE_AT.order && this.t < ANNOUNCE_AT.gate ? 1 : 0;
   }
 
   /**
@@ -197,6 +234,7 @@ export class Cinematic {
     this.camPrev.set(0, -999, 0);
     this.camSpeed = 0;
     this.family = [];
+    this.order = null;
     this.neighbours = [];
     this.watchman = null;
     this.heads = [];
@@ -332,7 +370,6 @@ export class Cinematic {
   /** The story's own street, in the scenes that play on one. */
   private street: NightStreet | null = null;
   /** The lights in the bedroom behind the fourth-floor window. */
-  private rajsRoom: { lamp: THREE.PointLight; phone: THREE.PointLight; shade: THREE.Mesh; screen: THREE.Mesh } | null = null;
   /** The camp's gate, arriving and going in. */
   private camp: CampScene | null = null;
   private openReel: Reel | null = null;
@@ -532,13 +569,14 @@ export class Cinematic {
   }
 
   private buildOpening(): void {
-    this.len = 31;
+    this.len = OPENING_AT.end;
     this.openReel = null;
     this.captions = [
-      { from: 0.5, to: 6.5, text: 'Mumbai · 2:47 in the morning' },
-      { from: 9.5, to: 15, text: 'The streets are not empty tonight.' },
-      { from: 16, to: 19.3, text: 'On the fourth floor, Raj, Tanvi and Lara are asleep.' },
-      { from: 19.8, to: 23.2, text: 'Then every phone in the building screams at once.' },
+      // The story's own first line, spoken over the city; the scene in the bedroom then goes on from it.
+      { from: OPENING_AT.told, to: 9.1, text: OPENING_LINE.text, say: OPENING_LINE },
+      { from: 9.9, to: 15, text: 'The streets are not empty tonight.' },
+      { from: OPENING_AT.house + 0.3, to: OPENING_AT.phones - 0.4, text: 'On the fourth floor, all three of them are fast asleep.' },
+      { from: OPENING_AT.phones + 0.4, to: OPENING_AT.end - 0.1, text: 'Then every phone in the building screams at once.' },
     ];
     // The street the first drive is played on, wet from the rain, with Raj's building in it.
     this.street = new NightStreet(this.gl, this.mat, ROAD_W, { from: 40, blocks: 8, seed: 9100, hooks: new Map([[3, { bare: false, clear: 1, build: () => undefined }]]), litRate: 0.08 });
@@ -564,7 +602,7 @@ export class Cinematic {
     const blue = new THREE.PointLight('#3a6aff', 40, 22, 1.4);
     blue.position.set(0.4, 2, 0);
     patrol.add(red, blue);
-    patrol.position.set(2.2, 0, -160);
+    patrol.position.set(PATROL.x, 0, PATROL.z);
     patrol.rotation.y = Math.PI;
     this.scene.add(patrol);
     this.patrol = { car: patrol, red, blue };
@@ -572,18 +610,7 @@ export class Cinematic {
     const bx = ROAD_W / 2 + 9;
     const bz = -40;
     const b = new GeoBuilder();
-    // Solid but for one room on the fourth floor, behind Raj's window.
-    const wall = '#b8a78c';
-    const [wy, wz] = [11, bz - 1.5];
-    const [lo, hi] = [9.65, 12.5];
-    b.box(12, lo, 14, bx, lo / 2, bz, wall);
-    b.box(12, 22 - hi, 14, bx, (22 + hi) / 2, bz, wall);
-    b.box(8.6, hi - lo, 14, bx + 1.7, (lo + hi) / 2, bz, wall);
-    for (const [z0, z1] of [[bz - 7, wz - 2.3], [wz + 2.3, bz + 7]] as const) b.box(3.4, hi - lo, z1 - z0, bx - 4.3, (lo + hi) / 2, (z0 + z1) / 2, wall);
-    b.box(0.2, wy - 0.7 - lo, 4.6, bx - 5.9, (lo + wy - 0.7) / 2, wz, wall);
-    b.box(0.2, hi - wy - 0.7, 4.6, bx - 5.9, (hi + wy + 0.7) / 2, wz, wall);
-    for (const dz of [-1.5, 1.5]) b.box(0.2, 1.4, 1.6, bx - 5.9, wy, wz + dz, wall);
-    this.buildRajsRoom(bx, wz, lo, hi);
+    b.box(12, 22, 14, bx, 11, bz, '#b8a78c');
     // The house next door, a floor lower, washing out on every window.
     b.box(11, 18.4, 8.4, bx + 0.6, 9.2, bz - 11.6, '#8f9a92');
     for (let f = 0; f < 6; f++) {
@@ -609,14 +636,6 @@ export class Cinematic {
         fr.box(0.08, 0.1, 1.6, x, y + 0.75, z, '#5a4e40');
         fr.box(0.14, 0.12, 1.7, x - 0.04, y - 0.76, z, '#6e6252');
         for (const dz of [-0.75, 0.75]) fr.box(0.08, 1.6, 0.1, x, y, z + dz, '#5a4e40');
-        // Raj's stands open to the night, so nothing crosses their faces.
-        if (f === 3 && k === 1) {
-          for (const s2 of [-1, 1]) {
-            fr.box(0.62, 1.36, 0.05, x - 0.3, y, z + s2 * 0.76, '#5a4e40');
-            fr.box(0.48, 1.16, 0.06, x - 0.3, y, z + s2 * 0.76, '#2c3a48');
-          }
-          continue;
-        }
         fr.box(0.06, 0.06, 1.4, x - 0.01, y + 0.1, z, '#3a3228');
         fr.box(0.06, 1.4, 0.06, x - 0.01, y, z, '#3a3228');
         // Curtains: one side or both, in a few colours.
@@ -627,9 +646,9 @@ export class Cinematic {
       }
     }
     // Lived-in: window box grills with plants and washing, AC units, a dish or two, drain pipes,
-    // and the society's name board lit over the entrance. Raj's own window stays clear.
+    // and the society's name board lit over the entrance.
     const wins: Array<[number, number]> = [];
-    for (let f = 0; f < 7; f++) for (let k = 0; k < 4; k++) if (!(f === 3 && k === 1)) wins.push([-4.5 + k * 3, 2 + f * 3]);
+    for (let f = 0; f < 7; f++) for (let k = 0; k < 4; k++) wins.push([-4.5 + k * 3, 2 + f * 3]);
     dressFacade(fr, new Rng(2747), '-x', bx - 6, bz, wins, 1.6, 1.6);
     for (const dz of [-6, 0, 6]) drainPipe(fr, '-x', bx - 6, bz, dz, 0, 22, 3);
     fr.box(0.1, 0.62, 3.4, bx - 6.25, 3.25, bz + 3, '#1f3a6a');
@@ -642,114 +661,41 @@ export class Cinematic {
     this.add(lamp, true);
     // Windows facing the street: they light up one by one, the phones going off.
     const winGeo = new THREE.PlaneGeometry(1.4, 1.4);
+    const pane = phoneLitPane();
     for (let f = 0; f < 7; f++) {
       for (let k = 0; k < 4; k++) {
-        if (f === 3 && k === 1) continue;
-        const w = new THREE.Mesh(winGeo, new THREE.MeshBasicMaterial({ color: '#232838' }));
+        const w = new THREE.Mesh(winGeo, new THREE.MeshBasicMaterial({ color: '#232838', map: pane }));
         w.position.set(bx - 6.05, 1.8 + f * 3 + 0.2, bz - 4.5 + k * 3);
         w.rotation.y = -Math.PI / 2;
-        w.userData.on = 19.3 + ((f * 7 + k * 5) % 13) * 0.12 + Math.random() * 0.3;
+        // Raj's is the last of them, with the camera already going in on it.
+        w.userData.on = OPENING_AT.phones + (f === 3 && k === 1 ? 1.75 : ((f * 7 + k * 5) % 13) * 0.11 + Math.random() * 0.2);
         this.scene.add(w);
         this.windows.push(w);
       }
     }
-    // Police cars stopped at the end of the street, lights flashing. Both stand in the near lane:
-    // the patrol car races up the far lane (x 2.2) and used to drive straight through the second.
+    // Police cars stopped at the end of the street, lights flashing, both in the near lane: the patrol
+    // car races up the other one.
     const pc = new GeoBuilder();
-    const parked: Array<[number, number, string]> = [[-2.1, -95, '#ff3a2a'], [-2.4, -101.5, '#3a6aff']];
-    car(pc, parked[0]![0], parked[0]![1], '#e8e4da', 1, false, 4.2);
-    car(pc, parked[1]![0], parked[1]![1], '#e8e4da', -1, false, 4.2);
-    this.add(pc);
-    for (const [x, z, col] of parked) {
+    for (const [x, z, col, dir] of PARKED_POLICE) {
+      car(pc, x, z, '#e8e4da', dir, false, 4.2);
       const p = new THREE.PointLight(col, 60, 30, 1.4);
       p.position.set(x, 2.2, z);
       this.scene.add(p);
       this.sirens.push(p);
     }
+    this.add(pc);
     // Two of the street's lamps for real, where the camera comes down; the rest are painted light.
     for (const [x, z] of [[-ROAD_W / 2 - 1, -14], [ROAD_W / 2 - 1.2, -27]] as const) {
       const p = new THREE.PointLight('#ffb36b', 22, 20, 1.5);
       p.position.set(x, 6, z);
       this.scene.add(p);
     }
-    // A figure shuffling down the middle of the road towards the building.
-    const kind: ZombieKind = 'walker';
-    const fig = new Figure(zombieLook(kind, 1), this.mat, this.glowMat);
-    this.scene.add(fig.root);
-    this.walkers.push({ fig, dog: null, kind, x: -1, z: -10, vx: 0.05, vz: -1.15, phase: 0, delay: 0 });
-    const fig2 = new Figure(zombieLook('runner', 3), this.mat, this.glowMat);
-    this.scene.add(fig2.root);
-    this.walkers.push({ fig: fig2, dog: null, kind: 'runner', x: 3, z: -70, vx: 0.4, vz: 1.4, phase: 1, delay: 6 });
-    // It is not alone: they come out of the side lanes and drift the same way.
-    const more: Array<[ZombieKind, number, number, number, number, number]> = [
-      ['walker', 6, 1.7, -14.5, 0.02, -0.95], ['walker', 9, -3.4, -19, 0.12, -0.9], ['brute', 2, 0.4, -24, -0.03, -0.8], ['walker', 12, 3.2, -28, -0.1, -0.9], ['walker', 14, -2.6, -31, 0.05, -0.85],
-    ];
-    for (const [k, v, x, z, vx, vz] of GeoBuilder.lowDetail ? more.slice(0, 2) : more) {
-      const f3 = new Figure(zombieLook(k, v), this.mat, this.glowMat);
-      this.scene.add(f3.root);
-      this.walkers.push({ fig: f3, dog: null, kind: k, x, z, vx, vz, phase: v, delay: 0 });
-    }
-  }
-
-  /**
-   * The bedroom behind the fourth-floor window: a bed, a cupboard, a calendar on the wall, and the
-   * three of them, up out of bed, reading what every phone in the city has just been sent.
-   */
-  private buildRajsRoom(bx: number, z: number, lo: number, hi: number): void {
-    const b = new GeoBuilder();
-    const front = bx - 5.8;
-    const back = bx - 2.62;
-    b.box(0.04, hi - lo, 4.6, back, (lo + hi) / 2, z, '#7f9a94');
-    b.box(0.05, 0.12, 4.6, back - 0.02, lo + 0.1, z, '#5a4a3a');
-    for (const s of [-1, 1]) b.box(back - front, hi - lo, 0.04, (front + back) / 2, (lo + hi) / 2, z + s * 2.28, '#8aa39c');
-    b.box(back - front, 0.04, 4.6, (front + back) / 2, lo + 0.03, z, '#6a5244');
-    b.box(back - front, 0.04, 4.6, (front + back) / 2, hi - 0.03, z, '#b9b4a6');
-    // Cupboard with a suitcase on top, a calendar, a wall clock, a picture with a garland.
-    b.rbox(0.6, 2.1, 1.1, back - 0.34, lo + 1.07, z + 1.6, '#6a4a30', 0.03);
-    b.box(0.02, 1.9, 0.02, back - 0.65, lo + 1.07, z + 1.6, '#3a2818');
-    b.rbox(0.42, 0.26, 0.8, back - 0.34, lo + 2.26, z + 1.6, '#7a2f2a', 0.05);
-    b.box(0.02, 0.62, 0.44, back - 0.04, lo + 1.75, z + 0.55, '#efe8d6');
-    b.box(0.025, 0.22, 0.44, back - 0.045, lo + 1.95, z + 0.55, '#c8562e');
-    b.box(0.03, 0.4, 0.32, back - 0.04, lo + 1.95, z - 0.42, '#c89a3a');
-    b.box(0.035, 0.3, 0.22, back - 0.045, lo + 1.95, z - 0.42, '#5a6a7a');
-    for (let i = 0; i < 9; i++) b.ellipsoid(0.03, 0.03, 0.03, back - 0.07, lo + 2.16 - Math.sin((i / 8) * Math.PI) * 0.16, z - 0.6 + i * 0.045, '#f0a020', 6);
-    // The bed they got out of, the lamp beside it.
-    b.rbox(1.9, 0.42, 1.5, back - 1.1, lo + 0.26, z - 1.45, '#d8d0bc', 0.08);
-    b.rbox(1.3, 0.16, 1.54, back - 1.4, lo + 0.5, z - 1.45, '#8a4a5a', 0.07);
-    b.cylinder(0.03, 0.4, back - 0.3, lo + 0.85, z - 0.5, '#8a6a3a', 6);
-    this.add(b);
-    const g = new GeoBuilder();
-    g.cylinder(0.14, 0.2, back - 0.3, lo + 1.12, z - 0.5, '#ffd9a0', 10);
-    const shade = this.add(g, true);
-    const lamp = new THREE.PointLight('#ffcf94', 0, 5.5, 1.5);
-    lamp.position.set(back - 0.7, lo + 1.7, z - 0.35);
-    const phone = new THREE.PointLight('#9fc4ff', 0, 2.4, 1.6);
-    phone.position.set(front + 0.12, lo + 1.45, z + 0.12);
-    this.scene.add(lamp, phone);
-    // Raj at the window with the phone, Tanvi behind his shoulder, Lara between them.
-    const put = (look: Look, x: number, dz: number, yaw: number, mood: 'tense' | 'afraid'): Figure => {
-      const f = new Figure(look, this.mat, this.glowMat);
-      f.root.position.set(x, lo + 0.05, z + dz);
-      f.root.rotation.y = yaw;
-      f.setExpression(mood);
-      this.scene.add(f.root);
-      this.family.push(f);
-      return f;
-    };
-    const raj = put({ ...(LOOKS.raj as Look), rightArm: true }, front + 0.62, 0.08, -Math.PI / 2 + 0.2, 'tense');
-    put(LOOKS.tanvi as Look, front + 1.05, -0.4, -Math.PI / 2 - 0.1, 'tense');
-    put(LOOKS.lara as Look, front + 0.52, -0.46, -Math.PI / 2 - 0.35, 'afraid');
-    const set = new GeoBuilder();
-    set.rbox(0.078, 0.158, 0.012, 0, 0, 0, '#16181c', 0.006);
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.068, 0.146), new THREE.MeshBasicMaterial({ color: '#ff6a4a' }));
-    const cell = new THREE.Group();
-    cell.add(new THREE.Mesh(set.build(), this.mat), screen);
-    screen.position.z = 0.0075;
-    cell.position.set(0, -0.34, 0.06);
-    cell.rotation.set(-1.2, 0, 0);
-    raj.foreR.add(cell);
-    raj.setGrip('R', 0.7);
-    this.rajsRoom = { lamp, phone, shade, screen };
+    // The infected in the road. Where they walk, and that the car keeps clear of them: openingStreet.ts.
+    STREET_WALKERS.slice(0, GeoBuilder.lowDetail ? 4 : undefined).forEach((w, i) => {
+      const fig = new Figure(zombieLook(w.kind, w.look), this.mat, this.glowMat);
+      this.scene.add(fig.root);
+      this.walkers.push({ fig, dog: null, kind: w.kind, x: w.x, z: w.z, vx: w.vx, vz: w.vz, phase: i * 2.1, delay: w.delay, path: (t) => walkerAt(i, t) });
+    });
   }
 
   /** Behind the main menu: the family at the lookout above the city (see lookout.ts). */
@@ -1142,18 +1088,22 @@ export class Cinematic {
       if (t < w.delay) continue;
       if (w.fig) w.fig.root.visible = true;
       if (w.dog) w.dog.root.visible = true;
+      const now = w.path?.(t);
+      if (now) [w.x, w.z, w.vx, w.vz] = [now.x, now.z, Math.sin(now.face) * now.speed, Math.cos(now.face) * now.speed];
       const halted = w.stopZ !== undefined && w.z <= w.stopZ;
       // The step follows the ground covered: a slow shuffler takes shorter, slower steps instead of
       // a full stride that slides its feet back like a treadmill.
       const pace = halted ? 0 : Math.min(1, Math.hypot(w.vx, w.vz) / (w.kind === 'runner' ? 2.4 : w.kind ? 1 : 1.25));
       if (!halted) {
-        w.x += w.vx * dt;
-        w.z += w.vz * dt;
+        if (!now) {
+          w.x += w.vx * dt;
+          w.z += w.vz * dt;
+        }
         w.phase += dt * (w.kind === 'runner' ? 9 : 5.5) * Math.sqrt(pace);
       }
       if (w.fig) {
         w.fig.root.position.set(w.x, w.y ?? 0, w.z);
-        w.fig.root.rotation.y = Math.atan2(w.vx, w.vz);
+        w.fig.root.rotation.y = now ? now.face : Math.atan2(w.vx, w.vz);
         // A stopped zombie stands and sways; it doesn't keep stepping on the spot.
         if (w.kind) {
           zombiePose(w.fig, w.kind, w.phase, t, { lunge: 0, stagger: 0, windup: 1, move: Math.sqrt(pace) });
@@ -1268,13 +1218,13 @@ export class Cinematic {
    * phones lit, the watchman on his megaphone by the gate, police lights going past in the street.
    */
   private buildAnnounce(): void {
-    this.len = 16;
+    this.len = ANNOUNCE_AT.end;
     this.annReel = null;
     this.captions = [
-      { from: 0.4, to: 4.8, text: 'Watchman Shinde, on the megaphone: “Everybody stay inside! Lock your doors!”' },
-      { from: 5.0, to: 8.6, text: 'Society group, 2:58 am. B-204: “Desai aunty bit my husband. No ambulance is coming.”' },
-      { from: 8.8, to: 12.0, text: 'Secretary: “Police say leave the city. The lift is not working. Use the stairs.”' },
-      { from: 12.2, to: 15.8, text: 'From the fourth floor they can see the gate. Something is coming through it.' },
+      { from: 0.4, to: 4.7, text: 'Watchman Shinde, on the megaphone: “The lift is dead! Lock your doors! Stay inside!”' },
+      { from: 5.0, to: 9.2, text: 'Society group, 2:58 am. B-204: “Desai aunty bit my husband. No ambulance is coming.”' },
+      { from: ANNOUNCE_AT.order + 0.2, to: ANNOUNCE_AT.gate - 0.2, text: 'Two minutes later, every phone in Sion says the opposite.' },
+      { from: ANNOUNCE_AT.gate + 0.1, to: ANNOUNCE_AT.end - 0.2, text: 'From the fourth floor they can see the gate. Something is coming through it.' },
     ];
     const b = new GeoBuilder();
     const glow = new GeoBuilder();
@@ -1296,8 +1246,11 @@ export class Cinematic {
       b.box(9.1, 0.1, 0.42, s2 * 7.5, 2.05, 7, '#a89c80');
       for (let q = 0; q < 3; q++) b.box(0.4, 2.1, 0.42, s2 * (4.5 + q * 3), 1.05, 7, '#b8b0a2');
     }
-    societyGate(b, glow, 0, 7, 3, -Math.PI / 2 + 0.15);
+    // The power is out, as it was up in the flat: the gate's lamps are dark, and so is the house, but for
+    // a candle here and there.
+    societyGate(b, b, 0, 7, 3, -Math.PI / 2 + 0.15);
     this.dressSociety(b, glow);
+    const halo = new HaloLayer();
     // The building: back block and two wings, five floors, balconies with railings.
     const wall = '#d9cbb0';
     const blocks: Array<[number, number, number, number, number]> = [
@@ -1324,7 +1277,7 @@ export class Cinematic {
             b.box(3.2, 0.06, 0.08, x, y + 1.2, z + 1.18, '#4a4e58');
             b.box(3.2, 0.25, 0.06, x, y + 0.42, z + 1.18, '#9a8e76');
             for (let q = -1.5; q <= 1.5; q += 0.25) b.box(0.03, 0.75, 0.03, x + q, y + 0.82, z + 1.18, '#4a4e58');
-            if ((f * 5 + k * 3) % 4 !== 0) roomWindow(b, glow, [0, 1], x, y + 1.4, z, 2.2, 1.5, f * 7 + k * 3, (f + k) % 3 === 0);
+            candleWindow(b, glow, halo, [0, 1], x, y + 1.4, z, 2.2, 1.5, f * 7 + k * 3);
           } else {
             const z = cz + off;
             const x = cx + (face * w) / 2;
@@ -1332,7 +1285,7 @@ export class Cinematic {
             b.box(0.08, 0.06, 3.2, x + face * 1.18, y + 1.2, z, '#4a4e58');
             b.box(0.06, 0.25, 3.2, x + face * 1.18, y + 0.42, z, '#9a8e76');
             for (let q = -1.5; q <= 1.5; q += 0.25) b.box(0.03, 0.75, 0.03, x + face * 1.18, y + 0.82, z + q, '#4a4e58');
-            if ((f * 3 + k * 5) % 4 !== 1) roomWindow(b, glow, [face, 0], x, y + 1.4, z, 2.2, 1.5, f * 5 + k * 3 + 1, (f + k) % 3 === 0);
+            candleWindow(b, glow, halo, [face, 0], x, y + 1.4, z, 2.2, 1.5, f * 5 + k * 3 + 1);
           }
         }
       }
@@ -1352,7 +1305,6 @@ export class Cinematic {
       [-4.7, fl(1), -16.5, 0], [3.7, fl(2), -16.5, 0], [7.9, fl(0), -16.5, 0], [-8.9, fl(3), -16.5, 0],
       [-8.5, fl(2), -11.7, Math.PI / 2], [-8.5, fl(1), -7.5, Math.PI / 2], [8.5, fl(3), -7.5, -Math.PI / 2], [8.5, fl(0), -11.7, -Math.PI / 2],
     ];
-    const halo = new HaloLayer();
     spots.forEach(([x, y, z, ry], i) => {
       const fig = new Figure(looks[i % looks.length]!, this.mat, this.glowMat);
       fig.root.position.set(x, y + 0.3, z);
@@ -1378,6 +1330,10 @@ export class Cinematic {
       this.scene.add(fig.root);
       this.family.push(fig);
     });
+    // The order comes to Raj's phone, in his hand at the railing.
+    this.order = new AlertPhone(this.mat, '2:59', 'EVACUATION|ORDER', 'Leave the city now by road, with water and fuel. Survivor camps are being set up outside Mumbai.');
+    this.order.light(0);
+    this.family[0]!.torso.add(this.order.group);
     // The watchman by the gate with his megaphone, his torch on the ground.
     const w = new Figure({ ...(LOOKS.guard as Look), rightArm: true }, this.mat, this.glowMat);
     // Turned up towards the far wing, so the camera sees his face past the megaphone.
@@ -1399,7 +1355,7 @@ export class Cinematic {
     // Someone stumbling in at the gate.
     const z = new Figure(zombieLook('walker', 5), this.mat, this.glowMat);
     this.scene.add(z.root);
-    this.walkers.push({ fig: z, dog: null, kind: 'walker', x: 2.2, z: 11, vx: -0.05, vz: -0.55, phase: 0, delay: 9 });
+    this.walkers.push({ fig: z, dog: null, kind: 'walker', x: 2.2, z: 11, vx: -0.05, vz: -0.55, phase: 0, delay: ANNOUNCE_AT.comes });
     z.root.visible = false;
     // Police lights going past in the street beyond the wall, and the courtyard lamps.
     for (const [x, col] of [[-6, '#ff3a2a'], [6, '#3a6aff']] as Array<[number, string]>) {
@@ -1408,9 +1364,10 @@ export class Cinematic {
       this.scene.add(p);
       this.sirens.push(p);
     }
-    for (const [x, z2] of [[-8, -6], [8, -14], [0, 2]] as Array<[number, number]>) {
-      const p = new THREE.PointLight('#ffb36b', 16, 14, 1.6);
-      p.position.set(x, 4, z2);
+    // No lamps: candlelight off one wing, phones off the other, and Shinde's torch on the paving.
+    for (const [x, y, z2, col, power] of [[-7.2, 6.5, -10, '#ffb873', 5], [7.6, 7, -9, '#a9c4ff', 8], [-0.9, 1.5, 4.6, '#fff0cc', 13]] as Array<[number, number, number, string, number]>) {
+      const p = new THREE.PointLight(col, power, 14, 1.6);
+      p.position.set(x, y, z2);
       this.scene.add(p);
     }
   }
@@ -1433,12 +1390,12 @@ export class Cinematic {
     // The stair entrance in the back block: a dark doorway, a bulb over it, letter boxes beside.
     b.box(1.0, 2.2, 0.1, 1.6, 1.1, -16.97, '#1a1c22');
     b.box(1.2, 0.12, 0.5, 1.6, 2.35, -16.75, '#8a8274');
-    glow.blob(0.1, 1.6, 2.2, -16.6, '#ffe2a8');
+    b.blob(0.1, 1.6, 2.2, -16.6, '#c9c4b4');
     for (let r = 0; r < 3; r++) for (let c2 = 0; c2 < 4; c2++) b.box(0.18, 0.14, 0.06, 2.45 + c2 * 0.2, 1.1 + r * 0.17, -16.95, r % 2 ? '#3a5a6a' : '#4a4e58');
     // A lamp post in the courtyard, and the electric meter box on the wing.
     b.cylinder(0.06, 4, -9.2, 2, -4, '#3a3c42', 6);
     b.box(0.7, 0.08, 0.12, -8.9, 4, -4, '#3a3c42');
-    glow.box(0.3, 0.08, 0.16, -8.65, 3.94, -4, '#ffe2a8');
+    b.box(0.3, 0.08, 0.16, -8.65, 3.94, -4, '#c9c4b4');
     b.box(0.9, 1.2, 0.3, -8.85, 1.4, -1.0, '#6a6e72');
     // Parking bays painted on the paving, and rainwater pooled where the paving dips.
     for (const [x, z2] of [[-7, -2], [7, -4], [-7, -12], [7, -12.5]] as Array<[number, number]>) {
@@ -1447,7 +1404,7 @@ export class Cinematic {
     for (const [x, z2, r] of [[2.6, -1.5, 1.1], [-2.2, 3.2, 0.8], [4.8, -9, 0.9]] as Array<[number, number, number]>) b.ellipsoid(r, 0.006, r * 0.6, x, 0.03, z2, '#3e4450', 12, 0, r, 0);
     // The street outside the gate is the story's own, turned to run past the wall.
     const near: SightHook = { bare: false, clear: 1, build: () => undefined };
-    this.street = new NightStreet(this.gl, this.mat, 7, { from: 48, blocks: 4, seed: 9310, hooks: new Map([0, 1, 2, 3].map((i) => [i, near])), litRate: 0.12, crowd: false });
+    this.street = new NightStreet(this.gl, this.mat, 7, { from: 48, blocks: 4, seed: 9310, hooks: new Map([0, 1, 2, 3].map((i) => [i, near])), litRate: 0, crowd: false });
     this.street.group.rotation.y = Math.PI / 2;
     this.street.group.position.z = 14.2;
     this.scene.add(this.street.group);
@@ -1530,36 +1487,32 @@ export class Cinematic {
 
   /**
    * The opening on the shot grammar: a drone drop out of the night sky down the line of the street;
-   * down behind the infected walking it; a crane up the face of Raj's building; then a cut in close
-   * on his lit window, pushing in slowly while every phone in the building goes off.
+   * down behind the infected walking it, as the patrol car goes by and they all come round after it; a
+   * crane up the face of Raj's building; then in on his dark window while every phone in the house
+   * goes off. It ends there: the bedroom itself is the story's first scene (bedroom.ts).
    */
   private openingReel(): Reel {
     const bx = ROAD_W / 2 + 9;
     const bz = -40;
-    const at = new THREE.Vector3();
-    const w = (): THREE.Vector3 => {
-      const f = this.walkers[0]!;
-      return at.set(f.x, 0, f.z);
-    };
-    const near = closeUp('close', 8, () => [bx - 5.2, 11.05, bz - 1.45], [-1, -0.02, 0.2], 5.4, { push: 1.9, rise: 0.03 });
     return new Reel([
       // Straight down the line of the street, so the drop never passes through a building.
       crane('establish', 9, [-1.4, 44, 66], [-1.2, 12, 14], [0, 16, -60], [1, 1, -24], undefined, 'Mumbai, 2:47 in the morning'),
-      custom('track', 7, (u, _l, out) => {
+      custom('track', OPENING_AT.house - 9, (u, _l, out) => {
         const k = ease(u);
-        const p = w();
-        out.pos.set(lerp(-1.2, -2.0, k), lerp(12, 1.7, k), lerp(14, p.z + 5.2, k));
-        out.look.set(p.x + 1, 1.4, p.z - 6);
+        // On the way they were going, not round after them as they turn.
+        const p = STREET_WALKERS[0]!;
+        const z = p.z + p.vz * (9 + u * (OPENING_AT.house - 9));
+        out.pos.set(lerp(-1.2, -2.0, k), lerp(12, 1.7, k), lerp(14, z + 5.6, k));
+        out.look.set(p.x + 1.2, 1.4, z - 6);
       }, 'down behind the walker'),
       // Up the face of the building from across the road (never further out than the far kerb).
-      crane('establish', 7, [bx - 18, 4, bz + 8.5], [bx - 15.5, 11.4, bz + 0.5], [bx - 6, 6, bz - 1.5], [bx - 6, 11.2, bz - 1.5], undefined, 'Raj, Tanvi and Lara asleep'),
-      // In close on the lit window, a long lens, pushing in as the alerts come.
-      custom('close', 8, (u, l, out) => {
-        near.frame(u, l, out);
-        // The alert is held up beside them (landscape) or below them (portrait): leave it that room.
-        const far = out.pos.distanceTo(out.look);
-        if (out.narrow) out.look.y -= far * 0.15;
-        else out.look.z += far * 0.15 * Math.min(1.5, this.camera.aspect / 1.6);
+      crane('establish', OPENING_AT.close - OPENING_AT.house, [bx - 18, 4, bz + 8.5], [bx - 16, 11.2, bz + 1.5], [bx - 6, 6, bz - 1.5], [bx - 6, 11, bz - 1.5], undefined, 'Raj, Tanvi and Lara asleep'),
+      // The whole face of the house as the windows come on, then in on the one that comes last.
+      custom('track', OPENING_AT.end - OPENING_AT.close, (u, _l, out) => {
+        const k = ease((u - 0.3) / 0.7);
+        out.pos.set(lerp(bx - 17, bx - 12.8, k), lerp(11.2, 11.1, k), lerp(bz + 1.2, bz - 0.8, k));
+        out.look.set(bx - 6, 11, lerp(bz - 0.4, bz - 1.5, k));
+        out.fov = lerp(56, 34, k);
       }, 'every phone screams at once'),
     ]);
   }
@@ -1571,15 +1524,18 @@ export class Cinematic {
   private announceReel(): Reel {
     return new Reel([
       // A little under his eye line, the horn towards us, the lit street behind the gate.
-      crane('track', 4.8, [-2.3, 1.35, 0.3], [-1.7, 1.75, 0.9], [0.45, 1.62, 3.5], [0.5, 1.7, 3.6], undefined, 'Shinde on the megaphone'),
-      crane('establish', 5.4, [-1.5, 2.2, 0.5], [3.2, 7.4, 2], [0, 4, -12], [-1.4, 9, -16], undefined, 'the society group, the balconies'),
-      // Their faces at the railing; then what they are looking at.
-      custom('reaction', 2.2, (u, _l, out) => {
-        out.pos.set(2.3 - 0.3 * u, 11.1 + 0.1 * u, -11.9 - 0.3 * u);
+      crane('track', ANNOUNCE_AT.balconies, [-2.3, 1.35, 0.3], [-1.7, 1.75, 0.9], [0.45, 1.62, 3.5], [0.5, 1.7, 3.6], undefined, 'Shinde on the megaphone'),
+      crane('establish', ANNOUNCE_AT.family - ANNOUNCE_AT.balconies, [-1.5, 2.2, 0.5], [3.2, 7.4, 2], [0, 4, -12], [-1.4, 9, -16], undefined, 'the society group, the balconies'),
+      // Their faces at the railing, over the phone in his hand; then what they are looking at. The order
+      // is held up beside them (landscape) or below them (portrait): the picture leaves it that room.
+      custom('reaction', ANNOUNCE_AT.gate - ANNOUNCE_AT.family, (u, _l, out) => {
+        out.pos.set(2.3 - 0.7 * ease(u), 11.5, -11.9 - 0.6 * ease(u));
         out.look.set(-0.45, 11.3, -16.3);
+        if (out.narrow) out.look.y -= 0.7;
+        else out.look.x += 0.62 * Math.min(1.5, this.camera.aspect / 1.6);
         out.fov = 27;
-      }, 'three faces at the railing'),
-      custom('ots', 3.6, (u, _l, out) => {
+      }, 'three faces and a phone'),
+      custom('ots', ANNOUNCE_AT.end - ANNOUNCE_AT.gate, (u, _l, out) => {
         out.pos.set(-0.6, 12.1 - 0.2 * u, -15.1 + 1.2 * ease(u));
         out.look.set(1.3, 0.5, 6.8);
         out.fov = 27 - 5 * ease(u);
@@ -1594,7 +1550,7 @@ export class Cinematic {
     const w = this.watchman;
     if (w) {
       // Until he hears it behind him.
-      const turn = ease((t - 13.4) / 0.7);
+      const turn = ease((t - ANNOUNCE_AT.turn) / 0.7);
       w.root.rotation.y = Math.PI - 0.6 + 2.6 * turn;
       w.pose({ phase: 0, stride: 0, time: t });
       // The megaphone up at his mouth, turned a little across his body.
@@ -1610,11 +1566,22 @@ export class Cinematic {
     }
     this.family.forEach((f, i) => {
       f.pose({ phase: 0, stride: 0, time: t + i });
-      // They lean over the railing to look down at the gate.
-      f.torso.rotation.x = 0.16;
-      f.head.rotation.x = 0.3;
-      if (i === 2) f.armR.rotation.set(-1.2, 0, 0); // Lara points.
+      // They read the order on Raj's phone; then Lara sees it first, and all of them lean over the
+      // railing to look down at the gate.
+      const down = ease((t - ANNOUNCE_AT.gate + 1.1 - (i === 2 ? 0.7 : i * 0.15)) / 0.6);
+      f.torso.rotation.x = 0.03 + 0.13 * down;
+      if (i === 0) {
+        f.head.rotation.set(0.42 - 0.12 * down, 0, 0);
+        readPhone(f, this.order!, 1 - 0.55 * down);
+      } else {
+        // Tanvi and Lara turn to it from either side of him.
+        f.head.rotation.y = (i === 1 ? -0.72 : -0.6) * (1 - down);
+        f.head.rotation.x = (i === 1 ? 0.3 : -0.1) * (1 - down) + 0.3 * down;
+        if (i === 2) f.hand('R', POINT_DOWN, down, [0.55, 0.02, 0.92]);
+      }
     });
+    // It lights up as it comes in, and stays lit in his hand.
+    this.order?.light(t < ANNOUNCE_AT.order ? 0 : 0.85 + 0.15 * Math.sin(Math.min(2.5, t - ANNOUNCE_AT.order) * 16));
     this.street!.update(t);
     this.sky.copy(PRO_CITY_GLOW);
     (this.scene.fog as THREE.Fog).color.copy(this.sky);
@@ -1634,7 +1601,8 @@ export class Cinematic {
       const on = t > (w.userData.on as number);
       const m = w.material as THREE.MeshBasicMaterial;
       // Phone glow: a cold blue flicker as the alert goes off.
-      m.color.set(on ? (Math.sin(t * 9 + w.position.y) > -0.2 ? '#cfe8ff' : '#7fa0d8') : '#232838');
+      m.color.set(on ? PHONE_LIGHT : '#232838');
+      if (on) m.color.multiplyScalar(0.75 + 0.25 * Math.sin((t - (w.userData.on as number)) * 9));
     }
     this.sirens.forEach((p, i) => (p.intensity = Math.sin(t * 9 + i * Math.PI) > 0 ? 60 : 4));
     this.street!.update(t);
@@ -1644,39 +1612,16 @@ export class Cinematic {
     fog.color.copy(this.sky);
     fog.near = 30;
     fog.far = 210;
-    this.stepRajsRoom(t);
     this.stepRain(t);
     if (this.patrol) {
-      // Races up the far lane from 8.5 s and is gone past the camera by about 13 s.
-      const k = Math.max(0, t - 8.5);
-      this.patrol.car.position.z = -160 + k * 26;
-      this.patrol.car.visible = t > 8.5 && this.patrol.car.position.z < 60;
+      // Races up the far lane and is past the camera by about 14 s.
+      const at = patrolAt(t);
+      this.patrol.car.visible = !!at;
+      if (at) this.patrol.car.position.set(at.x, 0, at.z);
       const on = Math.sin(t * 14) > 0;
       this.patrol.red.intensity = on ? 40 : 0;
       this.patrol.blue.intensity = on ? 0 : 40;
     }
-  }
-
-  /** Dark; then the phone lights a face; then the bedside lamp, and all three of them. */
-  private stepRajsRoom(t: number): void {
-    const r = this.rajsRoom!;
-    const rings = t > ALERT_AT[0]!;
-    r.phone.intensity = rings ? 1.5 + 0.4 * Math.sin(t * 9) : 0;
-    r.screen.visible = rings;
-    const lit = t > ALERT_AT[0]! + 1.3;
-    r.lamp.intensity = lit ? 7 : 0;
-    r.shade.visible = lit;
-    this.family.forEach((f, i) => {
-      f.root.visible = rings;
-      f.pose({ phase: 0, stride: 0, time: t + i * 1.7 });
-      // Raj reads it; when the second one comes he looks up and out, at the street.
-      const up = ease((t - ALERT_AT[1]! - 0.9 - i * 0.25) / 0.5);
-      if (i === 0) {
-        f.armR.rotation.set(-0.75, 0.1, -0.12);
-        f.foreR.rotation.set(-1.25, 0, 0);
-        f.head.rotation.x = 0.36 * (1 - up);
-      } else f.head.rotation.y = (i === 1 ? 0.5 : 0.35) * (1 - up);
-    });
   }
 
   private stepCamp(t: number, dt: number): void {
@@ -1699,7 +1644,6 @@ export class Cinematic {
     this.camp = null;
     this.street?.dispose();
     this.street = null;
-    this.rajsRoom = null;
     // Free the shader programs too: the menu backdrop otherwise keeps its own set compiled while
     // the game compiles another. A material used again later simply compiles again.
     const mats = new Set<THREE.Material>();
