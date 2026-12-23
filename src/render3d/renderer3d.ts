@@ -16,7 +16,8 @@ import { HOLE_DRAWN, PotholeDecals } from './potholes';
 import { pickupFade } from './pickups';
 import { BlobLayer, blobStrength } from './blobs';
 import { Toss } from '../systems/toss';
-import { castLess, GeoBuilder } from './geo';
+import { GeoBuilder } from './geo';
+import { castLess, roughFar } from './farShape';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
 import { LightBeam } from './beam';
@@ -62,6 +63,8 @@ import { SHADOW_ONLY } from './shadows';
 
 const BLOCK_VARIANTS = 6;
 const CHUNK_POOL = 8;
+/** Metres from which a street block shows rough copies of what is parked along it. */
+const ROUGH_FROM: Record<GraphicsQuality, number> = { low: 18, medium: 28, high: 40 };
 /** Seconds a rammed zombie spends in the air. */
 const ZOMBIE_AIR = 0.46;
 /** Obstacles that get knocked aside when hit. */
@@ -235,7 +238,7 @@ export class Renderer3D implements GameRenderer {
   private freeFx!: FreeRunFx;
   private roadW = 9;
   private readonly slots: ObstacleMesh[] = [];
-  private auto: THREE.Group;
+  private auto = new THREE.Group();
   private wheelRig: WheelRig | null = null;
   /** Tanvi's workshop, shown instead of the road in the garage (built the first time it opens). */
   private showroom: THREE.Group | null = null;
@@ -443,6 +446,7 @@ export class Renderer3D implements GameRenderer {
       const block = new THREE.Mesh(empty, blockMat);
       block.castShadow = true;
       castLess(block);
+      roughFar(block, CHUNK_M, () => ROUGH_FROM[this.quality]);
       block.receiveShadow = true;
       const glow = new THREE.Mesh(empty, this.glowMat);
       const pools = new THREE.Mesh(empty, this.poolMat);
@@ -577,8 +581,7 @@ export class Renderer3D implements GameRenderer {
     this.skySmoke = new SkySmoke(this.scene);
     this.scene.add(this.roadFires.build(24)!);
 
-    this.auto = this.buildVehicle('auto');
-    this.scene.add(this.auto, this.contact, this.roadBlobs.mesh, this.holes.mesh, this.holes.markers.mesh);
+    this.scene.add(this.contact, this.roadBlobs.mesh, this.holes.mesh, this.holes.markers.mesh);
     this.freeFx = new FreeRunFx(this.scene, this.propMat, this.world.roadWidth);
     this.setMap(map);
 
@@ -852,6 +855,7 @@ export class Renderer3D implements GameRenderer {
 
   readyPieces(kinds: readonly SetPiece[]): void {
     this.pieces.ready(kinds, this.roadW);
+    this.mount();
     this.dressing?.readyClingers();
     this.warmNext = true;
   }
@@ -870,10 +874,7 @@ export class Renderer3D implements GameRenderer {
   setBlood(on: boolean): void {
     this.blood = on;
     if (!on) for (const s of this.splats) s.m.visible = false;
-  }
-
-  private splat(x: number, z: number): void {
-    if (this.splats.length === 0) {
+    else if (this.splats.length === 0) {
       const geo = new THREE.CircleGeometry(0.8, 10);
       geo.rotateX(-Math.PI / 2);
       geo.scale(1, 1, 1.8);
@@ -884,7 +885,11 @@ export class Renderer3D implements GameRenderer {
         this.scene.add(m);
         this.splats.push({ m, life: 0 });
       }
+      this.warmNext = true;
     }
+  }
+
+  private splat(x: number, z: number): void {
     const s = this.splats[this.splatNext]!;
     this.splatNext = (this.splatNext + 1) % this.splats.length;
     s.m.position.set(x, 0.03, z);
@@ -915,17 +920,26 @@ export class Renderer3D implements GameRenderer {
     return this.outsideHidden;
   }
 
-  /** Swaps the player's vehicle model. */
+  /** Swaps the player's vehicle model (see mount). */
   setVehicle(id: VehicleId, paint?: string): void {
     if (id === this.vehicleId && paint === this.vehiclePaint) return;
-    this.warmNext = true;
-    const old = this.vehicleId;
     this.vehicleId = id;
     this.body.setVehicle(id);
     this.vehiclePaint = paint;
+    this.rideDue = true;
+  }
+
+  /** True until the ride set last is built: that waits for the road to be drawn. */
+  private rideDue = true;
+
+  /** Builds the ride set by setVehicle. */
+  private mount(): void {
+    if (!this.rideDue) return;
+    this.rideDue = false;
+    this.warmNext = true;
+    const [id, paint] = [this.vehicleId, this.vehiclePaint];
     this.scene.remove(this.auto);
     // Every build makes its own geometry (the autos too), so free it all.
-    void old;
     this.auto.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) mesh.geometry.dispose();
@@ -1008,9 +1022,9 @@ export class Renderer3D implements GameRenderer {
   /** What the built road was made from: setting the same one again needs no building. */
   private paved = '';
 
-  /** True when the next frame of the road has to build it first. */
+  /** True when the next frame of the road has to build it, or the ride, first. */
   get roadDue(): boolean {
-    return this.unpaved && this.paveKey() !== this.paved;
+    return this.rideDue || (this.unpaved && this.paveKey() !== this.paved);
   }
 
   private paveKey(): string {
@@ -1491,6 +1505,8 @@ export class Renderer3D implements GameRenderer {
     // People on the footpaths look round at the ride and step back as it passes.
     crowdRide.value.set(px, -cam, world.noise ?? 0, mode === 'game' && world.alive ? Math.min(1, world.speed / 12) : 0);
     if (mode !== 'garage') this.pave();
+    this.mount();
+    if (world.rules.fares) this.freeFx.ready();
     if (this.blockGeos.length) this.placeChunks(cam);
     // The garage is a clean showroom on the road: the buildings step away so the orbiting camera never clips them.
     const street = mode !== 'garage';

@@ -347,7 +347,7 @@ export class Foot3D {
   private entry = 0;
   private glow: THREE.Mesh | null = null;
   private readonly raj = new THREE.Group();
-  private rajFig: Figure;
+  private rajFig!: Figure;
   /** How worn the family's clothes are (by chapter). */
   private wear = 0;
   /** Where the swing points Raj's right arm (an unparented helper: only its rotation is used). */
@@ -359,7 +359,7 @@ export class Foot3D {
   private readonly swingQ = new THREE.Quaternion();
   /** Turns the helper's +z (where the weapon points) onto the arm's hanging -y. */
   private static readonly ARM_DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
-  private readonly sheru: Dog;
+  private sheru!: Dog;
   /** Tanvi and Lara, following Raj down through the building. */
   private readonly followers: Follower[] = [];
   /** Tanvi and Lara's minds (systems/family.ts), and the level they were last set up for. */
@@ -399,9 +399,9 @@ export class Foot3D {
   onBark: ((kind: 'bark' | 'growl') => void) | null = null;
   /** Tanvi or Lara said or did something (a warning, a find, a shove), for a sound. */
   onFamilyCall: ((who: 'tanvi' | 'lara', kind: FamilyCall['kind']) => void) | null = null;
-  private readonly armMeshes: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
+  private armMeshes!: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
   /** The pistol in Raj's hand while he aims, a muzzle flash and a tracer for each shot. */
-  private readonly pistol: THREE.Mesh;
+  private pistol!: THREE.Mesh;
   private readonly flash: THREE.Mesh;
   private readonly tracer: THREE.Mesh;
   private flashT = 0;
@@ -508,22 +508,6 @@ export class Foot3D {
     this.scene.add(moon, moon.target);
     this.moon = moon;
 
-    // Raj with his torch.
-    this.rajFig = new Figure(armed(LOOKS.raj), this.mat, this.glowMat);
-    this.raj.add(this.rajFig.root);
-    this.armMeshes = {
-      bat: new THREE.Mesh(weaponModel('bat'), this.weaponMat),
-      machete: new THREE.Mesh(weaponModel('machete'), this.weaponMat),
-      axe: new THREE.Mesh(weaponModel('axe'), this.weaponMat),
-    };
-    this.pistol = new THREE.Mesh(weaponModel('pistol'), this.weaponMat);
-    this.pistol.visible = false;
-    // Up and back in the fist, so the palm fills the grip and the first finger meets the trigger.
-    this.pistol.position.set(0, 0.045, -0.03);
-    for (const m of [...Object.values(this.armMeshes), this.pistol]) {
-      m.castShadow = true;
-      this.grip.add(m);
-    }
     {
       // A star of crossed petals for the flash, and a thin streak for the tracer; both unlit.
       const g = new GeoBuilder();
@@ -549,18 +533,7 @@ export class Foot3D {
       this.beam.visible = false;
       this.scene.add(this.beam);
     }
-    this.rajFig.handR.add(this.grip);
-    this.grip.position.copy(this.rajFig.holdR);
-    this.rajFig.setGrip('R', 1);
     this.scene.add(this.raj);
-    this.sheru = new Dog(this.mat);
-    this.scene.add(this.sheru.root);
-    for (const [look, gap] of [[LOOKS.tanvi, 1.5], [LOOKS.lara, 2.7]] as Array<[Look, number]>) {
-      const fig = new Figure(look, this.mat, this.glowMat);
-      fig.root.visible = false;
-      this.scene.add(fig.root);
-      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap, turn: 0, run: 0, arms: { hold: 0, clasp: 0, hide: 0, guard: 0, point: 0, pointA: 0, shove: 0 } });
-    }
     this.torch = new THREE.SpotLight('#fff1c8', 60, 16, 0.6, 0.55, 1.3);
     // On High the torch casts shadows: zombies throw long shapes away from its beam. Bodies cast
     // with their cheap stand-ins, as for the moon.
@@ -640,6 +613,37 @@ export class Foot3D {
   private readonly genLamp: THREE.Mesh;
   private readonly flood: THREE.SpotLight;
   private readonly hemi: THREE.HemisphereLight;
+
+  /** Raj, his weapons, the family and Sheru: made for the first stop on foot, not while the game loads. */
+  private castAll(): void {
+    if (this.rajFig) return;
+    this.rajFig = new Figure(armed(wornLook(LOOKS.raj, this.wear)), this.mat, this.glowMat);
+    this.raj.add(this.rajFig.root);
+    this.armMeshes = {
+      bat: new THREE.Mesh(weaponModel('bat'), this.weaponMat),
+      machete: new THREE.Mesh(weaponModel('machete'), this.weaponMat),
+      axe: new THREE.Mesh(weaponModel('axe'), this.weaponMat),
+    };
+    this.pistol = new THREE.Mesh(weaponModel('pistol'), this.weaponMat);
+    this.pistol.visible = false;
+    // Up and back in the fist, so the palm fills the grip and the first finger meets the trigger.
+    this.pistol.position.set(0, 0.045, -0.03);
+    for (const m of [...Object.values(this.armMeshes), this.pistol]) {
+      m.castShadow = true;
+      this.grip.add(m);
+    }
+    this.rajFig.handR.add(this.grip);
+    this.grip.position.copy(this.rajFig.holdR);
+    this.rajFig.setGrip('R', 1);
+    this.sheru = new Dog(this.mat);
+    this.scene.add(this.sheru.root);
+    for (const [look, gap] of [[LOOKS.tanvi, 1.5], [LOOKS.lara, 2.7]] as Array<[Look, number]>) {
+      const fig = new Figure(wornLook(look, this.wear), this.mat, this.glowMat);
+      fig.root.visible = false;
+      this.scene.add(fig.root);
+      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap, turn: 0, run: 0, arms: { hold: 0, clasp: 0, hide: 0, guard: 0, point: 0, pointA: 0, shove: 0 } });
+    }
+  }
 
   resize(w: number, h: number): void {
     this.w = w;
@@ -1825,6 +1829,7 @@ export class Foot3D {
   }
 
   draw(alpha: number, dt: number, weapon: 'bat' | 'machete' | 'axe'): void {
+    this.castAll();
     const fw = this.world;
     const key = `${fw.level.layout}:${fw.level.width}x${fw.level.depth}:${fw.shelves.length}:${fw.shelves[0]?.y ?? 0}:${fw.crates[0]?.x ?? 0}:${fw.zombies.length}:${fw.tasks.serial}`;
     if (this.builtFor !== fw || key !== this.layoutKey) {
@@ -2424,6 +2429,7 @@ export class Foot3D {
     if (w === this.wear) return;
     this.wear = w;
     const old = this.rajFig;
+    if (!old) return;
     old.handR.remove(this.grip);
     this.raj.remove(old.root);
     old.dispose();

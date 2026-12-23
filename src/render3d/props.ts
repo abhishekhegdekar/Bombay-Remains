@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { ALL_KINDS, ObstacleKind, OBSTACLES } from '../data/obstacles';
 import { GeoBuilder } from './geo';
+import { farShape } from './farShape';
 import { HOLE_DRAWN } from './potholes';
 import { Surf } from './surfaces';
 import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
@@ -39,8 +40,19 @@ export function car(b: GeoBuilder, x: number, z: number, body: string, dir: -1 |
   shapedCar(b, x, z, { style, len, body, dir, roofSign });
 }
 
+const taxiCache = new Map<number, THREE.BufferGeometry>();
+
 export function parkedTaxi(b: GeoBuilder, x: number, z: number, side: number): void {
-  car(b, x, z, '#1d1d21', side < 0 ? -1 : 1, true);
+  const key = GeoBuilder.leafFine ? 1 : 2;
+  let geo = taxiCache.get(key);
+  if (!geo) {
+    const own = new GeoBuilder();
+    car(own, 0, 0, '#1d1d21', -1, true);
+    geo = own.build();
+    geo.userData.rough = farShape(geo, 0.14);
+    taxiCache.set(key, geo);
+  }
+  b.addBuilt(geo, twM.makeRotationY(side < 0 ? 0 : Math.PI).setPosition(x, 0, z));
 }
 
 /** Red city bus, 9 m long. Variant 1 is a double-decker, as in Mumbai and London. */
@@ -1228,7 +1240,10 @@ function twoWheelerGeo(kind: 'scooter' | 'bike', colour: string, extra: number):
   }
   GeoBuilder.thin = wasThin;
   const geo = g.build(!capture);
-  if (!capture) twoWheelCache.set(key, geo);
+  if (!capture) {
+    geo.userData.rough = farShape(geo, 0.12);
+    twoWheelCache.set(key, geo);
+  }
   return geo;
 }
 

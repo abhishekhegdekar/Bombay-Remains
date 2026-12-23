@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawNear, tiersOf, type Tiers } from './farShape';
 
 /**
  * Cuts the long triangles of a street block across the road every `step` metres, so walls, kerbs,
@@ -62,11 +63,11 @@ export function cutAlongRoad(geo: THREE.BufferGeometry, step: number): THREE.Buf
       for (const v of [poly[0]!, poly[i]!, poly[i + 1]!]) for (const x of v) out.push(x);
     }
   };
-  // The parts that cast shadows come first; keep count of where they end.
-  const casters = geo.userData.casters as number | undefined;
-  let cast = casters === undefined ? undefined : 0;
+  // Where each run of the parts begins and ends moves along with the corners added before it.
+  const tiers = tiersOf(geo);
+  const moved = new Map<number, number>(tiers ? Object.values(tiers).flatMap((t: Tiers['near']) => [[t[0], 0], [t[1], 0]] as const) : []);
   for (let i = 0; i < count; i += 3) {
-    if (i === casters) cast = out.length / size;
+    if (moved.has(i)) moved.set(i, out.length / size);
     const tri = [read(at(i)), read(at(i + 1)), read(at(i + 2))];
     const zs = tri.map((v) => v[zAt]!);
     const lo = Math.min(...zs);
@@ -86,7 +87,7 @@ export function cutAlongRoad(geo: THREE.BufferGeometry, step: number): THREE.Buf
     fan(rest);
   }
   const n = out.length / size;
-  if (casters !== undefined && casters >= count) cast = n;
+  moved.set(count, n);
   const g = new THREE.BufferGeometry();
   let offset = 0;
   attrs.forEach((a, k) => {
@@ -96,7 +97,12 @@ export function cutAlongRoad(geo: THREE.BufferGeometry, step: number): THREE.Buf
     g.setAttribute(names[k]!, new THREE.BufferAttribute(arr, a.itemSize, a.normalized));
     offset += a.itemSize;
   });
-  g.userData = cast === undefined ? geo.userData : { ...geo.userData, casters: cast };
+  g.userData = { ...geo.userData };
+  if (tiers) {
+    const run = ([from, to]: Tiers['near']): Tiers['near'] => [moved.get(from)!, moved.get(to)!];
+    g.userData.tiers = { near: run(tiers.near), far: run(tiers.far), cast: run(tiers.cast) } satisfies Tiers;
+    drawNear(g);
+  }
   g.computeBoundingSphere();
   geo.dispose();
   return g;

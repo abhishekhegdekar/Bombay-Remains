@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Rng } from '../core/rng';
 import { carProfile, carStations, kaaliPeeli, shapedCar, type CarStyle } from './cars';
+import { farShape } from './farShape';
 import { GeoBuilder } from './geo';
 import { deliveryTruck, deliveryVan } from './props';
 import type { Footprint } from './placement';
@@ -209,9 +210,12 @@ export function addWreck(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z
     new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, o.yaw, roll, 'YXZ')),
     new THREE.Vector3(1, 1, 1),
   ).multiply(new THREE.Matrix4().makeTranslation(0, -cy, 0));
-  const g = car.build(true);
+  const g = car.build();
+  const rough = farShape(g, 0.14);
+  g.userData.rough = rough;
   b.addBuilt(g, m);
   g.dispose();
+  rough.dispose();
   const fg = fire.build();
   if (fg.getAttribute('position')) glow.addBuilt(fg, m);
   fg.dispose();

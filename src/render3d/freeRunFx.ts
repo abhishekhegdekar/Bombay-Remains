@@ -15,7 +15,7 @@ const FARE_LOOK: Look = {
 const GREEN = '#3ad17a';
 
 export class FreeRunFx {
-  private readonly fareFig: Figure;
+  private fareFig: Figure | null = null;
   private readonly fareRing: THREE.Mesh;
   private readonly gate = new THREE.Group();
   /** The word hunt letter: a glowing disc with the letter on it, drawn on a small canvas. */
@@ -24,10 +24,7 @@ export class FreeRunFx {
   private readonly letterTex: THREE.CanvasTexture;
   private letterShown = '';
 
-  constructor(scene: THREE.Scene, mat: THREE.Material, roadW: number) {
-    this.fareFig = new Figure(FARE_LOOK, mat);
-    this.fareFig.root.visible = false;
-    scene.add(this.fareFig.root);
+  constructor(private readonly scene: THREE.Scene, private readonly mat: THREE.Material, roadW: number) {
     const ringGeo = new THREE.RingGeometry(0.7, 0.95, 32);
     ringGeo.rotateX(-Math.PI / 2);
     this.fareRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -44,6 +41,14 @@ export class FreeRunFx {
     this.letterSprite.scale.set(1.3, 1.3, 1);
     this.letterSprite.visible = false;
     scene.add(this.letterSprite);
+  }
+
+  /** Makes the passenger, once there is a road to stand by. */
+  ready(): void {
+    if (this.fareFig) return;
+    this.fareFig = new Figure(FARE_LOOK, this.mat);
+    this.fareFig.root.visible = false;
+    this.scene.add(this.fareFig.root);
   }
 
   /** The drop-off: two lit posts at the kerbs, a banner between them and a band on the road. */
@@ -81,8 +86,9 @@ export class FreeRunFx {
       if (c.fare === 2) drop = c;
     }
     const f = this.fareFig;
-    f.root.visible = this.fareRing.visible = show && pick !== null;
-    if (pick && show) {
+    this.fareRing.visible = show && pick !== null;
+    if (f) f.root.visible = this.fareRing.visible;
+    if (f && pick && show) {
       const x = pick.x - roadW / 2;
       f.root.position.set(x, 0, -pick.y);
       f.root.rotation.y = Math.PI * 0.85;
