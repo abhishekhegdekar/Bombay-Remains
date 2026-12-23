@@ -49,11 +49,16 @@ export class Lookout {
     addSurfaces(ground);
     const near = new GeoBuilder();
     const glow = new GeoBuilder();
-    this.hillside(near, rng);
-    this.gulmohar(near, rng, 6.4, -3.4);
+    // What grows goes on the material that moves with the wind.
+    const green = new GeoBuilder();
+    this.hillside(near, green, rng);
+    this.gulmohar(near, green, rng, 6.4, -3.4);
     const land = new THREE.Mesh(near.build(), ground);
     land.castShadow = land.receiveShadow = true;
     scene.add(land);
+    const plants = new THREE.Mesh(green.build(), props);
+    plants.castShadow = plants.receiveShadow = true;
+    scene.add(plants);
     this.city(scene, rng);
     this.sea(scene);
     this.smoke(scene);
@@ -99,12 +104,14 @@ export class Lookout {
     scene.add(this.dog.root);
 
     this.fireflies(scene, rng);
+    this.petals(scene, rng);
+    this.birds(scene, rng);
     const hm = this.halos.build(0.9);
     if (hm) scene.add(hm);
   }
 
   /** The lay-by, its barrier and grass, the slope falling away, ridges on either hand. */
-  private hillside(b: GeoBuilder, rng: Rng): void {
+  private hillside(b: GeoBuilder, green: GeoBuilder, rng: Rng): void {
     b.surface = Surf.Asphalt;
     b.box(60, 0.04, 9, 0, -0.03, 7.6, '#4a4552');
     b.surface = Surf.Sand;
@@ -127,10 +134,10 @@ export class Lookout {
     edge.computeVertexNormals();
     b.add(edge, '#5d7040', 0, 0, 0);
     b.surface = Surf.None;
-    verge(b, rng, -9, 9, -3.4, -4.7, 210);
-    verge(b, rng, -14, -4.2, -2.4, -3.6, 70);
-    verge(b, rng, 4.8, 12, 1.2, -2.6, 60);
-    for (const [x, z, s] of [[-6.6, -4.3, 1.1], [-9.4, -3.6, 1.4], [9.8, -3.2, 1.3], [7.8, -4.4, 0.9]] as const) shrub(b, rng, x, z, s);
+    verge(green, rng, -9, 9, -3.4, -4.7, 210);
+    verge(green, rng, -14, -4.2, -2.4, -3.6, 70);
+    verge(green, rng, 4.8, 12, 1.2, -2.6, 60);
+    for (const [x, z, s] of [[-6.6, -4.3, 1.1], [-9.4, -3.6, 1.4], [9.8, -3.2, 1.3], [7.8, -4.4, 0.9]] as const) shrub(green, rng, x, z, s);
     b.surface = Surf.Rock;
     for (const [x, z, r] of [[-4.9, -3.1, 0.45], [-5.6, -2.7, 0.3], [4.9, -4.3, 0.4], [10.6, 0.4, 0.7]] as const) b.rock(r, x, r * 0.3, z, '#8d7468', 0.7, x);
     b.surface = Surf.None;
@@ -169,42 +176,61 @@ export class Lookout {
     b.surface = Surf.None;
   }
 
-  /** A gulmohar: a leaning grey trunk that forks, an umbrella crown, half leaf and half flame. */
-  private gulmohar(b: GeoBuilder, rng: Rng, x: number, z: number): void {
+  /**
+   * A gulmohar: a leaning grey trunk that forks into a wide umbrella of feathery leaves, in full
+   * flower. It fills a corner of the first picture anyone sees, so its leaves and petals are real
+   * shapes, gathered in clumps on the branch tips with the sky between them.
+   */
+  private gulmohar(b: GeoBuilder, green: GeoBuilder, rng: Rng, x: number, z: number): void {
     const bark = '#6d5a52';
-    b.tube([[x, -0.3, z], [x - 0.1, 1.2, z], [x - 0.45, 2.5, z + 0.1], [x - 0.9, 3.5, z + 0.2]], 0.24, bark, 0.4, 12);
-    b.lathe([[0.26, 0.5], [0.34, 0.2], [0.55, -0.1]], x, 0, z, bark, 1, 12);
-    const tips: Array<[number, number, number]> = [];
+    b.tube([[x, -0.3, z], [x - 0.1, 1.2, z], [x - 0.45, 2.5, z + 0.1], [x - 0.9, 3.5, z + 0.2]], 0.24, bark, 0.4, 14);
+    b.lathe([[0.26, 0.5], [0.34, 0.2], [0.55, -0.1]], x, 0, z, bark, 1, 14);
     const fork = [x - 0.85, 3.4, z + 0.2] as const;
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2 + rng.range(-0.2, 0.2);
-      const r = rng.range(1.7, 3.1);
-      const tip: [number, number, number] = [fork[0] - 0.7 + Math.cos(a) * r, 4.6 + rng.range(0, 0.7), fork[2] + Math.sin(a) * r * 0.8];
-      b.tube([[...fork], [(fork[0] * 1.2 + tip[0]) / 2.2, 4.3, (fork[2] + tip[2]) / 2], tip], 0.09, bark, 0.3, 8);
-      tips.push(tip);
+    const mid: Spot = [fork[0] - 0.7, 4.7, fork[2]];
+    const clumps: Spot[] = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + rng.range(-0.2, 0.2);
+      const r = rng.range(1.9, 3.2);
+      const tip: Spot = [mid[0] + Math.cos(a) * r, 4.65 + rng.range(0, 0.55), mid[2] + Math.sin(a) * r * 0.8];
+      const knee: Spot = [(fork[0] * 1.2 + tip[0]) / 2.2, 4.25, (fork[2] + tip[2]) / 2];
+      b.tube([[...fork], knee, tip], 0.085, bark, 0.3, 9);
+      // Two lighter boughs off each, reaching the rim.
+      for (const side of [-0.45, 0.45]) {
+        const out: Spot = [mid[0] + Math.cos(a + side) * (r + 0.8), tip[1] - rng.range(0.05, 0.35), mid[2] + Math.sin(a + side) * (r + 0.8) * 0.8];
+        b.tube([knee, [(knee[0] + out[0]) / 2, 4.62, (knee[2] + out[2]) / 2], out], 0.035, bark, 0.3, 6);
+        clumps.push(out);
+      }
+      clumps.push(tip);
     }
-    b.surface = Surf.Leaf;
-    b.sway = 0.7;
-    const leaf = ['#3f6a34', '#4d7a3a', '#355c30'];
-    const bloom = ['#ff5230', '#ff7038', '#f04022', '#ff8f42'];
-    for (const [i, [tx, ty, tz]] of [...tips, [fork[0] - 0.7, 5.3, fork[2]] as [number, number, number]].entries()) {
-      for (let k = 0; k < 4; k++) {
-        const px = tx + rng.range(-0.9, 0.9);
-        const pz = tz + rng.range(-0.8, 0.8);
-        b.puff(rng.range(0.7, 1.05), px, ty + rng.range(-0.1, 0.25), pz, leaf[(i + k) % 3]!, 0.34, i * 5 + k);
-        b.puff(rng.range(0.4, 0.75), px + rng.range(-0.4, 0.4), ty + rng.range(0.15, 0.5), pz + rng.range(-0.3, 0.6), bloom[(i * 3 + k) % 4]!, 0.36, i * 7 + k);
+    for (let i = 0; i < 9; i++) clumps.push([mid[0] + rng.range(-1.7, 1.7), 5.35 + rng.range(-0.15, 0.3), mid[2] + rng.range(-1.2, 1.2)]);
+
+    const fine = GeoBuilder.leafFine;
+    const leaves = new Sprays();
+    const flowers = new Sprays();
+    const leaf = ['#56813c', '#6b9444', '#47702f', '#84a54e'].map((c) => new THREE.Color(c));
+    const bloom = ['#ff5230', '#ff7038', '#f04022', '#ff9a4a'].map((c) => new THREE.Color(c));
+    for (const [cx, cy, cz] of clumps) {
+      const wide = rng.range(0.75, 1.05);
+      for (let k = fine ? 46 : 20; k > 0; k--) {
+        // Out from the middle of the clump, flat on top, the tips bending down.
+        const a = rng.range(0, Math.PI * 2);
+        const lift = rng.range(-0.25, 0.75);
+        const from = rng.range(0.05, 0.6) * wide;
+        leaves.frond([cx + Math.cos(a) * from, cy + lift * 0.42, cz + Math.sin(a) * from], a, rng.range(0.42, 0.72), rng.range(0.1, 0.4), lift * 0.5, leaf[Math.floor(rng.next() * leaf.length)]!, fine ? 5 : 3);
+      }
+      const col = bloom[Math.floor(rng.next() * bloom.length)]!;
+      for (let k = fine ? 9 : 5; k > 0; k--) {
+        const a = rng.range(0, Math.PI * 2);
+        const r = rng.range(0.25, 1.05) * wide;
+        flowers.bunch([cx + Math.cos(a) * r, cy + rng.range(-0.22, 0.38) * (1.3 - r), cz + Math.sin(a) * r], rng.range(0.11, 0.2), rng, col, fine ? 7 : 4);
       }
     }
-    // Sprays of flower hanging at the rim, where we see up into it.
-    for (let i = 0; i < 46; i++) {
-      const a = rng.range(0, Math.PI * 2);
-      const r = rng.range(2.1, 3.7);
-      const px = fork[0] - 0.7 + Math.cos(a) * r;
-      const pz = fork[2] + Math.sin(a) * r * 0.8;
-      b.puff(rng.range(0.22, 0.42), px, 4.75 + rng.range(-0.25, 0.3), pz, bloom[i % 4]!, 0.6, i);
-    }
-    b.sway = 0;
-    b.surface = Surf.None;
+    green.sway = 0.7;
+    // The heart of each clump, dark and out of sight, so no hole shows straight through.
+    for (const [i, [cx, cy, cz]] of clumps.entries()) green.puff(0.55, cx, cy + 0.06, cz, '#2f4d2a', 0.32, i);
+    green.sway = 0;
+    green.addPainted(leaves.build(0.45));
+    green.addPainted(flowers.build(0.5));
     // Fallen petals under it.
     for (let i = 0; i < 90; i++) {
       const a = rng.range(0, Math.PI * 2);
@@ -253,7 +279,8 @@ export class Lookout {
           const L = k * 3.6;
           const y0 = -10 - k * 0.7;
           const len = Math.hypot(L, y0 + 48);
-          b.box(0.22, len, 0.22, px + (s * L) / 2, (y0 - 48) / 2, bz, '#6b5878', 0, 0, s * Math.atan2(L, y0 + 48));
+          // (Drawn wider than they are, in a paler colour: a line thinner than a pixel sparkles as the picture moves.)
+          b.box(0.5, len, 0.22, px + (s * L) / 2, (y0 - 48) / 2, bz, '#96748a', 0, 0, s * Math.atan2(L, y0 + 48));
         }
       }
     }
@@ -276,7 +303,7 @@ export class Lookout {
     g.rotateX(-Math.PI / 2);
     g.translate(0, -62, -1160);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uTime: this.clock, uFar: { value: HORIZON.clone().lerp(new THREE.Color('#ffd9b0'), 0.25) }, uNear: { value: new THREE.Color('#59508a') }, uSunX: { value: SUN.x / -SUN.z } },
+      uniforms: { uTime: this.clock, uFar: { value: new THREE.Color('#dd9382') }, uNear: { value: new THREE.Color('#59508a') }, uSunX: { value: SUN.x / -SUN.z } },
       vertexShader: 'varying vec3 vW;\nvoid main() { vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `
 uniform float uTime; uniform vec3 uFar; uniform vec3 uNear; uniform float uSunX;
@@ -367,11 +394,102 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float a = exp(-r * r 
     scene.add(m);
   }
 
+  /** Petals coming down off the gulmohar, one here and there, turning as they fall. */
+  private petals(scene: THREE.Scene, rng: Rng): void {
+    const n = 26;
+    const pos: number[] = [];
+    const at: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const x = 4.6 + rng.range(-3.6, 3);
+      const z = -2.6 + rng.range(-2.2, 2.6);
+      const seed = rng.next();
+      for (const [cx, cy] of [[-1, -0.7], [1, -0.7], [1, 0.7], [-1, -0.7], [1, 0.7], [-1, 0.7]] as const) {
+        pos.push(cx * 0.035, cy * 0.035, 0);
+        at.push(x, z, seed);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('at', new THREE.Float32BufferAttribute(at, 3));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(4, 2, -2), 12);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      uniforms: { uTime: this.clock },
+      vertexShader: /* glsl */ `
+attribute vec3 at; uniform float uTime; varying float vK;
+void main() {
+  float life = fract(uTime * (0.045 + at.z * 0.03) + at.z * 7.0);
+  float a = uTime * (1.4 + at.z) + at.z * 40.0;
+  float c = cos(a), s = sin(a);
+  vec3 p = vec3(position.x * c, position.y, position.x * s);
+  p = vec3(p.x, p.y * cos(a * 0.7) - p.z * sin(a * 0.7), p.y * sin(a * 0.7) + p.z * cos(a * 0.7));
+  // They grow in and fade out by size, so none pops.
+  p *= smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.94, 1.0, life));
+  p += vec3(at.x - life * 1.7 + sin(a * 0.6) * 0.22, 4.7 * (1.0 - life) + 0.02, at.y + cos(a * 0.5) * 0.18);
+  vK = 0.75 + 0.35 * c;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}`,
+      fragmentShader: `varying float vK;
+void main() {
+  gl_FragColor = vec4(vec3(0.95, 0.2, 0.08) * vK, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+    }));
+    m.userData.ownsMaterial = true;
+    scene.add(m);
+  }
+
+  /** Birds going home over the bay in a loose line, beating slowly. */
+  private birds(scene: THREE.Scene, rng: Rng): void {
+    const pos: number[] = [];
+    const at: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const row = Math.ceil(i / 2) * (i % 2 ? 1 : -1);
+      const place = [-Math.abs(row) * 4.4 + rng.range(-1, 1), row * 1.5 + rng.range(-0.8, 0.8), rng.next()] as const;
+      // Two wings, two pieces each: the hand bends after the arm.
+      for (const s of [-1, 1]) {
+        for (const v of [[0, 0, 0.5], [s * 1.1, 0, 0.15], [0, 0, -0.45], [s * 1.1, 0, 0.15], [s * 2.3, 0, -0.35], [0, 0, -0.45]] as const) {
+          pos.push(...v);
+          at.push(...place);
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('at', new THREE.Float32BufferAttribute(at, 3));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 30, -260), 260);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      uniforms: { uTime: this.clock },
+      vertexShader: /* glsl */ `
+attribute vec3 at; uniform float uTime;
+void main() {
+  float beat = sin(uTime * (3.1 + at.z * 0.7) + at.z * 30.0 - abs(position.x) * 0.55);
+  // They glide now and then.
+  beat *= 0.35 + 0.65 * smoothstep(-0.2, 0.5, sin(uTime * 0.31 + at.z * 9.0));
+  vec3 p = position;
+  p.y += abs(position.x) * (0.12 + 0.42 * beat);
+  float go = mod(uTime * 5.2 + 130.0, 420.0) - 210.0;
+  p += vec3(go + at.x, 34.0 + at.y + sin(uTime * 0.4 + at.z * 6.0) * 0.8 + go * 0.03, -250.0 + at.x * 0.6);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}`,
+      fragmentShader: `void main() {
+  gl_FragColor = vec4(0.16, 0.11, 0.2, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+    }));
+    m.userData.backdrop = m.userData.ownsMaterial = true;
+    scene.add(m);
+  }
+
   step(t: number, camera: THREE.PerspectiveCamera): void {
     this.clock.value = t;
     this.halos.update(t);
     this.dome.update(camera, t);
-    this.lantern.intensity = 9 + Math.sin(t * 9) * 0.5 + Math.sin(t * 23) * 0.35;
+    // It breathes. A quick flicker here lit half the picture on and off, and read as a fault.
+    this.lantern.intensity = 9 + Math.sin(t * 1.3) * 0.22 + Math.sin(t * 2.1 + 1) * 0.14;
 
     // Raj, a hand on the barrier side, weight on one leg; now and then he looks round at them.
     const look = smooth(Math.sin(t * 0.23) * 3 - 1.7);
@@ -407,6 +525,68 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float a = exp(-r * r 
       camera.setViewOffset(w, 1000, tall ? 0 : -w * 0.15, tall ? 190 : 0, w, 1000);
     }
     camera.updateProjectionMatrix();
+  }
+}
+
+type Spot = [number, number, number];
+
+/** Leaves and flowers by the hundred, written straight into one painted shape. */
+class Sprays {
+  private readonly pos: number[] = [];
+  private readonly nor: number[] = [];
+  private readonly col: number[] = [];
+
+  /** One triangle, both ways round, lit as the clump it belongs to is (its own facing would sparkle). */
+  private tri(a: Spot, b: Spot, c: Spot, n: Spot, k: THREE.Color, shade: number): void {
+    this.pos.push(...a, ...b, ...c, ...a, ...c, ...b);
+    for (let i = 0; i < 6; i++) {
+      this.nor.push(...n);
+      this.col.push(k.r * shade, k.g * shade, k.b * shade);
+    }
+  }
+
+  /** A feather of a leaf: pairs of leaflets along a rib that leaves `from` and bends down. */
+  frond(from: Spot, turn: number, len: number, droop: number, rise: number, colour: THREE.Color, pairs: number): void {
+    const [dx, dz] = [Math.cos(turn), Math.sin(turn)];
+    const rib = (u: number): Spot => [from[0] + dx * len * u, from[1] + rise * len * u - droop * len * u * u * 1.6, from[2] + dz * len * u];
+    const n: Spot = [dx * 0.55, 0.8, dz * 0.55];
+    for (let i = 0; i < pairs; i++) {
+      const u = (i + 0.35) / pairs;
+      const [a, b] = [rib(u - 0.32 / pairs), rib(u + 0.36 / pairs)];
+      const w = len * 0.3 * Math.sin((0.16 + u * 0.8) * Math.PI);
+      const o = rib(Math.min(1.12, u + 0.62 / pairs));
+      const shade = 0.72 + u * 0.5;
+      for (const s of [-1, 1]) this.tri(a, b, [o[0] - dz * w * s, o[1] - w * 0.22, o[2] + dx * w * s], n, colour, shade);
+    }
+    const [p, q] = [rib(0.94), rib(1.2)];
+    this.tri([p[0] - dz * 0.03, p[1], p[2] + dx * 0.03], [p[0] + dz * 0.03, p[1], p[2] - dx * 0.03], q, n, colour, 1.25);
+  }
+
+  /** A head of flowers: petals round a ball, brightest at their edges. */
+  bunch(at: Spot, r: number, rng: Rng, colour: THREE.Color, petals: number): void {
+    for (let i = 0; i < petals; i++) {
+      const y = rng.range(-0.7, 1);
+      const a = i * 2.4 + rng.range(-0.3, 0.3);
+      const f = Math.sqrt(Math.max(0, 1 - y * y));
+      const d: Spot = [Math.cos(a) * f, y, Math.sin(a) * f];
+      const side: Spot = [-Math.sin(a) * 0.62, rng.range(-0.3, 0.3), Math.cos(a) * 0.62];
+      const root: Spot = [at[0] + d[0] * r * 0.15, at[1] + d[1] * r * 0.15, at[2] + d[2] * r * 0.15];
+      const L: Spot = [at[0] + (d[0] * 0.8 + side[0]) * r, at[1] + (d[1] * 0.8 + side[1]) * r, at[2] + (d[2] * 0.8 + side[2]) * r];
+      const R: Spot = [at[0] + (d[0] * 0.8 - side[0]) * r, at[1] + (d[1] * 0.8 - side[1]) * r, at[2] + (d[2] * 0.8 - side[2]) * r];
+      const tip: Spot = [at[0] + d[0] * r * 1.25, at[1] + d[1] * r * 1.25, at[2] + d[2] * r * 1.25];
+      const n: Spot = [d[0] * 0.5, 0.75, d[2] * 0.5];
+      this.tri(root, L, R, n, colour, 0.85);
+      this.tri(L, tip, R, n, colour, 1.2);
+    }
+  }
+
+  build(sway: number): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('sway', new THREE.Float32BufferAttribute(new Float32Array(this.pos.length / 3).fill(sway), 1));
+    return g;
   }
 }
 

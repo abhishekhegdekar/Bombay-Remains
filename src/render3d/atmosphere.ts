@@ -48,6 +48,7 @@ uniform float uNight;
 uniform float uRays;
 uniform float uTime;
 uniform float uClouds;
+uniform vec3 uCloudTone;
 uniform vec3 uFog;
 uniform float uSkyAlpha;
 varying vec3 vDir;
@@ -142,7 +143,7 @@ void main() {
       float fl = float(L);
       vec4 c = cloudRing(u + uTime * (0.0006 + fl * 0.0004), el, 13.0 + fl * 5.0, mix(0.12, 0.03, fl), mix(0.3, 0.1, fl), mix(1.0, 0.8, fl), fl * 100.0);
       if (c.x <= 0.0) continue;
-      vec3 cc = mix(shade, lit, smoothstep(0.25, 0.75, c.y));
+      vec3 cc = mix(shade, lit, smoothstep(0.25, 0.75, c.y)) * uCloudTone;
       // A bright rim where the sun is behind or beside the cloud.
       cc += uSun * toSun * (1.0 - smoothstep(0.0, 0.25, c.z)) * 0.6 * uGlow * (1.0 - 0.9 * uNight);
       // Far clouds sink into the horizon haze.
@@ -203,6 +204,7 @@ export class SkyDome {
         uRays: { value: 0 },
         uTime: { value: 0 },
         uClouds: { value: 0 },
+        uCloudTone: { value: new THREE.Color(1, 1, 1) },
         uFog: { value: new THREE.Vector3() },
         uSkyAlpha: skyAlpha,
         ...airUniforms(),
@@ -227,6 +229,11 @@ export class SkyDome {
     u.uNight!.value = look.night;
     u.uRays!.value = look.rays;
     u.uClouds!.value = look.clouds ?? 0;
+  }
+
+  /** What falls on the clouds: white by day, less and warmer while the sun is still under the hills. */
+  cloudTone(c: THREE.Color): void {
+    (this.mat.uniforms.uCloudTone!.value as THREE.Color).copy(c);
   }
 
   /** Sets how much of the sky the clouds cover (0..1). */
@@ -391,6 +398,11 @@ export class HaloLayer {
 
   update(time: number): void {
     if (this.mat) this.mat.uniforms.uTime!.value = time;
+  }
+
+  /** Turns every halo up or down together. */
+  strength(k: number): void {
+    if (this.mat) this.mat.uniforms.uStrength!.value = k;
   }
 
   dispose(): void {

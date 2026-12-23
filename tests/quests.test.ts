@@ -7,9 +7,9 @@ import { parseSave, SAVE_VERSION } from '../src/storage/save';
 describe('Camp side quests', () => {
   const all = questsFor('Camp Tapi');
 
-  it('nine quests, two of them needed for the final night', () => {
-    expect(all.length).toBe(9);
-    expect(new Set(all.map((q) => q.id)).size).toBe(9);
+  it('ten quests, two of them needed for the final night', () => {
+    expect(all.length).toBe(10);
+    expect(new Set(all.map((q) => q.id)).size).toBe(10);
     expect(all.filter((q) => q.required).map((q) => q.id).sort()).toEqual(['fence', 'lights']);
     expect(nightReady([])).toBe(false);
     expect(nightReady(['lights'])).toBe(false);
@@ -32,15 +32,20 @@ describe('Camp side quests', () => {
 
   it('every quest level builds, and its job can be finished', () => {
     for (const q of all) {
-      const w = new FootWorld(3, q.level);
-      // Every supply named on pick-up is one the level actually holds.
-      for (const k of Object.keys(q.level.supplyNames ?? {})) expect(q.level.supplies).toContain(k);
-      for (const k of q.level.supplies) expect(SUPPLY_KINDS).toContain(k);
-      expect(q.level.supplies.length).toBeGreaterThanOrEqual(q.level.goal);
-      for (const c of w.crates) expect(w.walled(c.x, c.y, 0.2)).toBe(false);
-      expect(w.blocked(w.x, w.y, 0.3)).toBe(false);
-      // Every job is a small story: several things to do, not one.
-      expect(q.level.tasks!.length).toBeGreaterThan(2);
+      const level = q.level;
+      // The relay tower is climbed, not walked: tests/climb.test.ts plays it through.
+      if (!level) expect(q.id).toBe('tower');
+      else {
+        const w = new FootWorld(3, level);
+        // Every supply named on pick-up is one the level actually holds.
+        for (const k of Object.keys(level.supplyNames ?? {})) expect(level.supplies).toContain(k);
+        for (const k of level.supplies) expect(SUPPLY_KINDS).toContain(k);
+        expect(level.supplies.length).toBeGreaterThanOrEqual(level.goal);
+        for (const c of w.crates) expect(w.walled(c.x, c.y, 0.2)).toBe(false);
+        expect(w.blocked(w.x, w.y, 0.3)).toBe(false);
+        // Every job is a small story: several things to do, not one.
+        expect(level.tasks!.length).toBeGreaterThan(2);
+      }
       expect(q.intro.length).toBeGreaterThan(1);
       expect(q.outro.length).toBeGreaterThan(1);
       // At most one named survivor per scene: the staged set has one survivor's mark.
@@ -50,15 +55,15 @@ describe('Camp side quests', () => {
 
   it('the camp has room to walk, people about, and the way out stays open', () => {
     const q = all.find((x) => x.id === 'supper')!;
-    const w = new FootWorld(5, q.level);
-    expect(w.shelves.filter((s) => s.kind === 22).length).toBe(q.level.people);
+    const w = new FootWorld(5, q.level!);
+    expect(w.shelves.filter((s) => s.kind === 22).length).toBe(q.level!.people);
     // The lane up the middle is clear from the gate to the back.
-    for (let y = 1; y < q.level.depth - 13; y += 0.5) expect(w.walled(q.level.width / 2, y, 0.3)).toBe(false);
+    for (let y = 1; y < q.level!.depth - 13; y += 0.5) expect(w.walled(q.level!.width / 2, y, 0.3)).toBe(false);
   });
 
   it('a fence fight opens the way out only once the fence stands', () => {
     const q = all.find((x) => x.id === 'fence')!;
-    const w = new FootWorld(2, q.level);
+    const w = new FootWorld(2, q.level!);
     expect(w.exitOpen).toBe(false);
     // The compass points at the nearest one still standing.
     const t = w.target();

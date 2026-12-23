@@ -22,19 +22,19 @@ export interface PadState {
   family: PadFamily;
 }
 
-export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right';
+export type PadButton = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'start' | 'select' | 'ls' | 'up' | 'down' | 'left' | 'right';
 export type PadFamily = 'xbox' | 'playstation';
 /** The prompt style chosen in Settings: follow the controller, or force one. */
 export type PadGlyphs = 'auto' | PadFamily;
 
 /** Standard mapping button indexes. */
-const INDEX: Record<PadButton, number> = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, select: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
+const INDEX: Record<PadButton, number> = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, select: 8, start: 9, ls: 10, up: 12, down: 13, left: 14, right: 15 };
 export const DEFAULT_DEAD = 0.25;
 
 /** On-screen names for each button, per controller family. */
 export const GLYPHS: Record<PadFamily, Record<PadButton, string>> = {
-  xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', start: 'Menu', select: 'View', up: '↑', down: '↓', left: '←', right: '→' },
-  playstation: { a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', start: 'Options', select: 'Create', up: '↑', down: '↓', left: '←', right: '→' },
+  xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', start: 'Menu', select: 'View', ls: 'LS', up: '↑', down: '↓', left: '←', right: '→' },
+  playstation: { a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', start: 'Options', select: 'Create', ls: 'L3', up: '↑', down: '↓', left: '←', right: '→' },
 };
 
 /** Sony's vendor id and product names, as browsers report them in Gamepad.id. */

@@ -800,6 +800,7 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
       ? [{ who: 'narrator' as const, text: 'Half the camp comes to sit by the family’s fire. People Raj helped bring chai, a blanket, biscuits for Sheru.' }]
       : []),
     ...(did('chotu') ? [{ who: 'lara' as const, text: 'Chotu taught me to bowl, Papa. I got him out twice.', mood: 'warm' as const }] : []),
+    ...(did('tower') ? [{ who: 'narrator' as const, text: 'On the relay tower the beacon turns. All down the valley, one by one, small lights answer it.', mood: 'warm' as const }] : []),
     ...(did('medicine') ? [{ who: 'tanvi' as const, text: 'Dr. Farah says Lara’s chest is the clearest it has been in a year.', mood: 'warm' as const }] : []),
   ];
   // Part 2's thread: another ship, if Raj brought back anything about the first one.

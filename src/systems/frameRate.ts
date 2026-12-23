@@ -80,8 +80,12 @@ export class DynamicResolution {
     return this.scale <= RES.min + 1e-6;
   }
 
-  /** Feed one drawn frame. Returns the new scale when it changes, else null. */
-  feed(frameDt: number, target: number, active: boolean): number | null {
+  /**
+   * Feed one drawn frame. Returns the new scale when it changes, else null. With `hold` it may come
+   * down but never goes up again: on a still picture, such as the menu's, every step up and back is
+   * seen as the whole screen going sharp and soft.
+   */
+  feed(frameDt: number, target: number, active: boolean, hold = false): number | null {
     if (!active) {
       this.settle();
       return null;
@@ -118,7 +122,7 @@ export class DynamicResolution {
       this.sinceUp = Infinity;
       return this.scale;
     }
-    if (this.room >= RES.roomFor && this.scale < Math.min(1, this.ceiling) - 1e-6) {
+    if (!hold && this.room >= RES.roomFor && this.scale < Math.min(1, this.ceiling) - 1e-6) {
       this.scale = Math.min(1, this.ceiling, round(this.scale + RES.up));
       this.room = 0;
       this.grace = 0.5;

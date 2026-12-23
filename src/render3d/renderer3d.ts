@@ -324,7 +324,7 @@ export class Renderer3D implements GameRenderer {
 
   constructor(canvas: HTMLCanvasElement, private readonly world: World, quality: GraphicsQuality, map: MapDef = MAPS.mumbai) {
     this.quality = quality;
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'high-performance' });
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
     // Reading each shader's log makes the page wait for it to link, which stopped the game for up to
     // two seconds at every new place. Only the dev server asks.
     this.gl.debug.checkShaderErrors = import.meta.hot !== undefined;

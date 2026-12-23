@@ -69,6 +69,7 @@ uniform vec3 uSunDir;
 uniform vec3 uSunCol;
 uniform vec3 uAmbient;
 uniform float uDetail;
+uniform float uCalm;
 uniform vec3 uPathDir;
 uniform vec3 uPathCol;
 ${WIND_GUST_GLSL}
@@ -93,6 +94,8 @@ float waves(vec2 p, float t) {
   h += sin(dot(p, vec2(-0.33, 0.74)) * 1.7 + t * 1.7) * 0.3 * left(4.6);
   h += sin(dot(p, vec2(0.91, -0.4)) * 2.9 + t * 2.3) * 0.15 * left(2.2);
   h += (vnoise(p * 1.6 + t * 0.4) - 0.5) * 0.5 * uDetail * left(1.2);
+  // A slow river has no waves in ranks: long slicks that slide over each other instead.
+  if (uCalm > 0.0) h = h * (1.0 - uCalm * 0.86) + (vnoise(p * vec2(0.16, 0.1) + vec2(t * 0.05, t * 0.11)) + 0.5 * vnoise(p * 0.37 - t * 0.09) - 0.75) * 1.1 * uCalm * left(9.0);
   // Chop raised by the shared wind: short waves running downwind, stronger as a gust passes,
   // so the gust fronts that bend the palms darken and roughen the water in bands.
   float wk = uWind.z * brGust(vec3(p.x, 0.0, p.y));
@@ -127,7 +130,7 @@ void main() {
     vec3 rough = normalize(vec3(n.x * 1.7, 1.0, n.z * 1.7));
     float d = max(dot(rough, normalize(uPathDir + view)), 0.0);
     // A wide soft sheen that the swell moves through, and small glints that come and go on its crests.
-    float spark = smoothstep(0.5, 0.85, vnoise(p * vec2(1.6, 4.2) + vec2(t * 0.35, -t * 0.8)));
+    float spark = smoothstep(0.5, 0.85, vnoise(p * vec2(1.6, 4.2) * (1.0 - 0.7 * uCalm) + vec2(t * 0.35, -t * 0.8)));
     col += uPathCol * (0.21 * pow(d, 9.0) + 0.42 * spark * pow(d, 110.0));
   }
 
@@ -171,6 +174,8 @@ export class WaterMaterial extends THREE.ShaderMaterial {
           uSunCol: { value: new THREE.Color('#ffffff') },
           uAmbient: { value: new THREE.Color('#6a7a88') },
           uDetail: { value: 1 },
+          // 1: a slow river, with no waves in ranks.
+          uCalm: { value: 0 },
           uPathDir: { value: MOON_LOW.clone() },
           uPathCol: { value: new THREE.Color(0) },
         },

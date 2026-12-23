@@ -1,0 +1,173 @@
+/* The main menu: one quiet column over the lookout above the city, a sheet at the bottom on phones held upright.
+   One warm button is the way on (Continue, or New Game); everything else steps back from it.
+   Nothing here blinks, buzzes or blurs: the picture behind is alive, the page over it holds still. */
+.menu {
+  position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr auto; align-items: end;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) max(20px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(clamp(20px, 4vw, 64px), env(safe-area-inset-left, 0px));
+  background:
+    linear-gradient(0deg, rgba(14, 10, 20, 0.42), rgba(14, 10, 20, 0) 20%),
+    linear-gradient(90deg, rgba(22, 13, 32, 0.86) 0%, rgba(22, 13, 32, 0.62) 24%, rgba(22, 13, 32, 0) 52%);
+  animation: menu-in 0.7s ease-out;
+  overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none;
+}
+.menu::-webkit-scrollbar { display: none; }
+@keyframes menu-in { from { opacity: 0; } to { opacity: 1; } }
+.menu > * { min-width: 0; }
+
+/* The wallet, top right. */
+.menu-top { display: flex; justify-content: flex-end; align-self: start; }
+.wallet { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  background: rgba(16, 13, 20, 0.72); border: 1px solid rgba(247, 242, 231, 0.14); font-variant-numeric: tabular-nums;
+}
+.chip-dot { width: 10px; height: 10px; border-radius: 50%; }
+.chip-coin { background: var(--saffron); box-shadow: 0 0 0 2px rgba(255, 194, 26, 0.3); }
+.chip-points { background: #6fc3ff; box-shadow: 0 0 0 2px rgba(111, 195, 255, 0.3); }
+
+/* The name. */
+.menu-panel { width: min(100%, 420px); display: flex; flex-direction: column; gap: 10px; align-self: center; padding: 8px 0; }
+.menu-eyebrow { margin: 0; font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; color: #ffb08a; font-weight: 800; }
+.menu-title { margin: 0; display: flex; flex-direction: column; font-family: var(--display); font-weight: 900; text-transform: uppercase; line-height: 0.88; }
+.menu-title .mt-a { font-size: 76px; letter-spacing: 0.035em; color: var(--chalk); text-shadow: 0 4px 26px rgba(20, 8, 30, 0.55); }
+/* The evening's own colours, light at the top of the letters and burning at their feet. */
+.menu-title .mt-b {
+  font-size: 52px; letter-spacing: 0.315em; margin-top: 5px; color: var(--saffron);
+  background: linear-gradient(180deg, #ffe08a 12%, #ffc21a 48%, #ff7a3d 92%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.menu-title::after { content: ''; height: 2px; width: 100%; margin-top: 12px; background: linear-gradient(90deg, #ff7a3d, rgba(255, 194, 26, 0.75) 40%, rgba(255, 194, 26, 0)); }
+.menu-part { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(247, 242, 231, 0.78); }
+
+/* Two ways to play, one card each. */
+.menu-modes { display: flex; flex-direction: column; gap: 10px; }
+.mode-card {
+  position: relative; display: grid; gap: 6px; padding: 14px; border-radius: 16px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(24, 17, 32, 0.8), rgba(16, 11, 22, 0.74)); border: 1px solid rgba(255, 236, 214, 0.12);
+  box-shadow: 0 14px 34px rgba(10, 4, 18, 0.34);
+}
+.mode-story { --mode: #ffc21a; grid-template-columns: 1fr 1fr; }
+.mode-free { --mode: #5fd8c8; grid-template-columns: repeat(3, 1fr); }
+.mode-card > .mode-head, .mode-card > .is-main { grid-column: 1 / -1; }
+/* A lone second button takes the whole row; one beside a pair takes the first place. */
+.mode-story:has(> #btnContinue[hidden]) > #btnLoad, .mode-story:not(:has(> #btnContinue)) > #btnLoad { grid-column: 1 / -1; }
+.mode-free > .menu-row { grid-column: 2 / -1; }
+.mode-head { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 12px; padding: 0 2px 4px; }
+.mode-kicker { grid-column: 1; font-size: 10.5px; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; color: var(--mode); }
+.mode-title { grid-column: 1; margin: 3px 0 0; font-family: var(--display); font-weight: 900; font-size: 20px; letter-spacing: 0.03em; color: var(--chalk); line-height: 1.1; }
+.mode-info { grid-column: 1 / -1; margin: 4px 0 0; font-size: 13px; color: rgba(247, 242, 231, 0.72); line-height: 1.35; }
+/* How much of the road is behind them. */
+.road-done { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; margin-top: 8px; font-size: 11.5px; font-weight: 700; color: rgba(247, 242, 231, 0.78); font-variant-numeric: tabular-nums; }
+.road-done[hidden] { display: none; }
+.road-line { position: relative; height: 4px; border-radius: 2px; background: rgba(247, 242, 231, 0.16); }
+.road-line i { position: absolute; inset: 0 auto 0 0; width: calc(var(--k, 0) * 100%); border-radius: 2px; background: linear-gradient(90deg, #ff7a3d, var(--mode)); }
+.road-line i::after { content: ''; position: absolute; right: -5px; top: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--chalk); box-shadow: 0 0 0 3px rgba(255, 194, 26, 0.35); }
+
+.menu-item, .menu-mini {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px 10px; cursor: pointer;
+  border-radius: 11px; border: 1px solid rgba(255, 236, 214, 0.1); background: rgba(255, 240, 224, 0.07); color: var(--chalk); font: 700 13.5px/1.1 var(--body);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.menu-item:hover, .menu-item:focus-visible, .menu-mini:hover, .menu-mini:focus-visible { background: rgba(255, 240, 224, 0.16); border-color: rgba(255, 214, 150, 0.5); outline: none; }
+.menu-item:focus-visible, .menu-mini:focus-visible { box-shadow: 0 0 0 2px rgba(255, 194, 26, 0.65); }
+.menu-item:active, .menu-mini:active { transform: scale(0.98); }
+.menu-item[aria-disabled='true'] { opacity: 0.6; }
+.menu-item svg, .menu-mini svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; opacity: 0.82; }
+.mi-name { display: inline-flex; align-items: center; gap: 8px; }
+.mi-sub { display: none; }
+/* A card's way in: the card's colour round its edge, the words on the left, an arrow on the right. */
+.menu-item.is-main {
+  flex-direction: column; align-items: flex-start; gap: 3px; min-height: 54px; padding: 10px 44px 10px 16px; text-align: left;
+  border-color: color-mix(in srgb, var(--mode) 55%, transparent); background: color-mix(in srgb, var(--mode) 13%, transparent);
+}
+.menu-item.is-main .mi-name { font: 900 17px/1.1 var(--display); letter-spacing: 0.03em; }
+.menu-item.is-main .mi-sub { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: rgba(247, 242, 231, 0.74); }
+.menu-item.is-main::after {
+  content: ''; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; margin-top: -5px; border-top: 2.5px solid var(--mode); border-right: 2.5px solid var(--mode);
+  transform: rotate(45deg); transition: right 0.16s ease;
+}
+.menu-item.is-main:hover, .menu-item.is-main:focus-visible { background: color-mix(in srgb, var(--mode) 24%, transparent); border-color: var(--mode); }
+.menu-item.is-main:hover::after, .menu-item.is-main:focus-visible::after { right: 13px; }
+/* The one warm button on the page. */
+.menu-item.is-main.is-hero {
+  min-height: 60px; border-color: transparent; color: #24141c; background: linear-gradient(100deg, #ffd45a, #ffb52e 55%, #ff9345);
+  box-shadow: 0 8px 26px rgba(255, 150, 50, 0.28);
+}
+.menu-item.is-main.is-hero .mi-name { font-size: 20px; }
+.menu-item.is-main.is-hero .mi-sub { color: rgba(36, 20, 28, 0.82); }
+.menu-item.is-main.is-hero::after { border-color: #24141c; }
+.menu-item.is-main.is-hero:hover, .menu-item.is-main.is-hero:focus-visible { background: linear-gradient(100deg, #ffe07e, #ffc34e 55%, #ffa35c); }
+
+.menu-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mini-dot { position: absolute; top: 5px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--signal, #e5432f); box-shadow: 0 0 0 2px rgba(21, 16, 26, 0.9); }
+.mini-dot[hidden] { display: none; }
+/* The rest, without boxes. */
+.menu-more { display: grid; grid-template-columns: repeat(5, auto); gap: 2px; }
+.menu-more .menu-mini { flex-direction: column; gap: 6px; padding: 9px 2px; border-color: transparent; background: transparent; font-size: 11.5px; font-weight: 700; white-space: nowrap; color: rgba(247, 242, 231, 0.86); }
+.menu-more .menu-mini svg { width: 19px; height: 19px; }
+.menu-more .menu-mini:hover, .menu-more .menu-mini:focus-visible { background: rgba(255, 240, 224, 0.12); }
+.menu-more .is-support { color: #ffc9d2; }
+.menu-more .is-support svg { fill: #ff6a80; stroke: none; opacity: 1; }
+.menu-modes > .menu-item { background: transparent; border-color: transparent; }
+.menu-note { margin: 0; font-size: 13px; color: var(--saffron); }
+.menu-note:empty { display: none; }
+.menu .menu-version { justify-self: end; margin: 0; font-size: 10.5px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(247, 242, 231, 0.5); }
+.soon { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: rgba(247, 242, 231, 0.14); color: var(--chalk); }
+
+/* The support card's own few things. */
+.support-links { display: flex; gap: 18px; justify-content: center; margin: 4px 0 0; }
+.support-links a { color: var(--saffron); font-weight: 700; }
+.support-thanks { margin: 6px 0 0; font-family: var(--display); color: #ffd6dc; text-align: center; }
+.support-note { color: var(--saffron); overflow-wrap: anywhere; }
+.mi-heart { color: #ff6a80; font-size: 0.9em; }
+.support-card h2 { font-size: clamp(18px, 4.6vw, 24px); }
+
+/* The cards arrive one after the other, once. */
+.menu:not([hidden]) .menu-modes > * { animation: itemIn 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.menu-modes > .mode-free { animation-delay: 0.07s !important; }
+.menu-modes > .menu-more { animation-delay: 0.14s !important; }
+@keyframes itemIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .menu, .menu-modes > * { animation: none !important; } }
+
+/* A laptop. */
+@media (max-height: 780px) and (min-width: 641px) {
+  .menu-panel { gap: 7px; padding: 0; }
+  .menu-title .mt-a { font-size: 60px; }
+  .menu-title .mt-b { font-size: 41px; }
+  .menu-title::after { margin-top: 9px; }
+  .menu-modes { gap: 8px; }
+  .mode-card { padding: 11px 12px; }
+  .menu .menu-version { position: absolute; right: 20px; bottom: 12px; }
+}
+/* Upright phones: the name in the sky, the cards at the bottom, the family between them. */
+@media (max-width: 640px) and (min-height: 641px), (max-width: 559px) {
+  .menu { background: linear-gradient(0deg, rgba(14, 10, 20, 0.62), rgba(14, 10, 20, 0) 40%), linear-gradient(180deg, rgba(24, 12, 36, 0.8), rgba(24, 12, 36, 0.5) 18%, rgba(24, 12, 36, 0) 34%); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .menu-panel { align-self: stretch; height: 100%; padding: 10px 0 0; margin: 0 auto; }
+  .menu-title .mt-a { font-size: min(15vw, 64px); }
+  .menu-title .mt-b { font-size: min(10.25vw, 43.6px); }
+  .menu-eyebrow, .mode-title { display: none; }
+  .menu-list { margin-top: auto; }
+  .menu-modes { gap: 8px; }
+  .mode-card { padding: 11px; }
+  .mode-info { font-size: 12.5px; }
+  .mode-free .mode-info { display: none; }
+  .menu .menu-version { justify-self: center; }
+}
+/* Phones on their side: the two cards beside each other, all of it on one screen. */
+@media (max-height: 640px) and (min-width: 560px) {
+  .menu { padding-top: calc(env(safe-area-inset-top, 0px) + 10px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+  .menu-top { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px); right: max(16px, env(safe-area-inset-right, 0px)); }
+  .menu-panel { width: min(100%, 700px); gap: 6px; }
+  .menu-eyebrow, .menu-part, .mode-title { display: none; }
+  .menu-title .mt-a { font-size: 44px; }
+  .menu-title .mt-b { font-size: 30px; margin-top: 3px; }
+  .menu-title::after { width: 60%; margin-top: 7px; }
+  .menu-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
+  .menu-modes > .menu-more, .menu-modes > .menu-item { grid-column: 1 / -1; }
+  .mode-card { padding: 9px 10px; align-content: space-between; }
+  .mode-info { font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .road-done { margin-top: 5px; }
+  .menu-item.is-main, .menu-item.is-main.is-hero { min-height: 48px; padding-block: 7px; }
+  .menu-more .menu-mini { flex-direction: row; gap: 7px; padding: 6px 2px; }
+}
+@media (max-height: 340px) { .mode-info, .road-done { display: none; } }
+@media (pointer: coarse) { .menu-item, .menu-mini { min-height: 42px; } }
