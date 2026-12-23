@@ -409,6 +409,16 @@ export const NAMED: Record<string, Look> = {
     legs: '#3a7a4a', shoes: '#6b4a2f', height: 0.86, build: 0.9, extras: ['glasses', 'bindi'], sex: 'f',
   },
   /** A Koli fisherwoman: bright sari tucked up for work, hair in a bun with flowers. */
+  /** Fifteen and a half, in her father's jacket from the ropeway, its sleeves turned up twice. */
+  Asmita: {
+    skin: '#a06e4c', hair: '#17110f', hairStyle: 'braid', top: '#8a6a34', top2: '#e8d9b0', topStyle: 'jacket',
+    legs: '#2f4256', shoes: '#3a2a1e', height: 0.9, build: 0.9, extras: ['lashes', 'watch', 'toolbelt'], longSleeves: true, sex: 'f', wear: 0.4,
+  },
+  /** Nine, and speaks for all six of them. */
+  Om: {
+    skin: '#a87452', hair: '#1a1410', hairStyle: 'cap', cap: '#f0b41e', top: '#9cc4e0', top2: '#27406b', topStyle: 'school',
+    legs: '#27406b', shoes: '#1c1c1e', height: 0.6, build: 0.84, headScale: 1.3, extras: ['glasses'], sex: 'm', wear: 0.35,
+  },
   Shalini: {
     skin: '#9a6444', hair: '#1a1210', hairStyle: 'bun', top: '#c8281f', top2: '#2e6fb7', topStyle: 'sari',
     legs: '#c8281f', shoes: '#5a4030', height: 0.92, build: 0.96, extras: ['bindi', 'lashes'], sex: 'f', wear: 0.2,

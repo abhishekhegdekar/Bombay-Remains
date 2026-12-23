@@ -11,6 +11,8 @@ const KIDS: ReadonlyArray<Pick<Look, 'skin' | 'hairStyle' | 'height' | 'sex' | '
 
 /** Ramdas's schoolchildren in white shirts, maroon shorts and skirts; Nalini Miss's in bottle green. */
 const pupil = (i: number, cloth = '#8a2a3a'): Look => ({ ...KIDS[i]!, hair: '#1a1410', top: '#f2f0ea', top2: cloth, topStyle: 'school', legs: cloth, shoes: '#1c1c1e', build: 0.83, extras: KIDS[i]!.sex === 'f' ? ['lashes'] : [], wear: 0.2 });
+/** The school trip from Akola: sky-blue shirts, navy, and a yellow cap for whoever still has theirs. */
+const trip = (i: number, cap = false): Look => ({ ...pupil(i, '#27406b'), top: '#9cc4e0', ...(cap ? { hairStyle: 'cap', cap: '#f0b41e' } : {}), wear: 0.35 });
 /** The same children in life jackets far too big for them. */
 const jacket = (i: number): Look => ({ ...KIDS[i]!, hair: '#1a1410', top: '#e8641e', top2: '#f0e6c8', topStyle: 'vest', legs: '#8a2a3a', shoes: '#1c1c1e', build: 0.98, extras: ['reflective'], sex: KIDS[i]!.sex, wear: 0.2 });
 
@@ -43,6 +45,7 @@ export const EXTRA_LOOKS: Record<string, Look> = {
   boatboy2: { skin: '#825436', hair: '#1a1410', hairStyle: 'messy', top: '#3f7a8a', topStyle: 'vest', legs: '#5a4a38', shoes: '#825436', height: 0.54, build: 0.82, headScale: 1.33, extras: [], sex: 'm', wear: 0.4 },
   pupil1: pupil(0), pupil2: pupil(1), pupil3: pupil(2), pupil4: pupil(3), pupil5: pupil(4),
   class1: pupil(3, '#1f5a44'), class2: pupil(0, '#1f5a44'), class3: pupil(1, '#1f5a44'), class4: pupil(4, '#1f5a44'),
+  trip1: trip(1), trip2: trip(4, true), trip3: trip(3), trip4: trip(2), trip5: trip(0, true),
   jacket1: jacket(3), jacket2: jacket(2),
   /** Shalini's elder girl. */
   elder: { skin: '#9a6444', hair: '#1a1210', hairStyle: 'braid', top: '#d8762a', top2: '#2e6fb7', topStyle: 'kurta', legs: '#8a3a5a', shoes: '#9a6444', height: 0.64, build: 0.83, headScale: 1.27, extras: ['lashes'], sex: 'f', wear: 0.3 },

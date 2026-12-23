@@ -9,7 +9,7 @@
  */
 import type { AmbienceMix } from './ambience';
 
-export type CineName = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue' | 'tower' | 'dam' | 'lamp';
+export type CineName = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue' | 'tower' | 'dam' | 'lamp' | 'rope';
 
 /** A set-piece sound (Sfx.setPiece kind) at a time in the scene, seconds. */
 export interface CineCue {
@@ -147,6 +147,26 @@ export const LAMP_AT = {
   end: 33,
 } as const;
 
+/**
+ * The last of the wire at Tiger Point, seconds: the cabin comes in; each strand that goes, and lets it
+ * down a hand's breadth; the first of the six jumps, and how long after each other they do; Raj; the
+ * wire parts; the cabin goes into the cloud; nobody speaks; somebody does; all of them at the rail.
+ */
+export const ROPE_AT = {
+  dock: 4.2,
+  strands: [5.1, 7.4],
+  jump: 5.5,
+  every: 0.72,
+  raj: 9.9,
+  part: 11.4,
+  down: 12.8,
+  into: 15,
+  still: 17.4,
+  again: 20.4,
+  rail: 23.4,
+  end: 30.5,
+} as const;
+
 export const CINE_CUES: Record<CineName, CineCue[]> = {
   // Docks: a ship's horn out on the water. Hospital: one ambulance. Trains: a horn as one pulls in.
   // The Gateway: the army helicopter over the crowd. The blackout: the city's hum dying.
@@ -235,6 +255,14 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
     { at: LAMP_AT.dark + 0.8, piece: 'shipgroan', len: 3.4 },
     { at: LAMP_AT.lit - 0.2, piece: 'lamplit', len: 1.2 },
   ],
+  rope: [
+    { at: 0.4, piece: 'winch', len: 3 },
+    { at: ROPE_AT.dock, piece: 'cabinbump', len: 0.6 },
+    { at: ROPE_AT.strands[0], piece: 'strand', len: 0.8 },
+    { at: ROPE_AT.strands[1], piece: 'strand', len: 0.8 },
+    { at: ROPE_AT.part, piece: 'wirepart', len: 2.4 },
+    { at: ROPE_AT.into, piece: 'intocloud', len: 1.6 },
+  ],
   menu: [],
   epilogue: [],
 };
@@ -250,7 +278,7 @@ export function cineMusic(kind: CineName, t: number): number {
   if (kind === 'epilogue' || kind === 'menu') return 1;
   // Up on the tower it swells as the picture opens out.
   // Under captions and effects the music is a bed, not a tune to follow.
-  let base = kind === 'tower' ? (t < TOWER_AT.rise ? 0.6 : 1) : kind === 'dam' ? (t < DAM_AT.after ? 0.75 : 1) : kind === 'lamp' ? (t < LAMP_AT.again ? 0.45 : 1) : kind === 'prologue' ? 0.6 : kind === 'opening' || kind === 'announce' ? 0.55 : 0.75;
+  let base = kind === 'tower' ? (t < TOWER_AT.rise ? 0.6 : 1) : kind === 'dam' ? (t < DAM_AT.after ? 0.75 : 1) : kind === 'lamp' ? (t < LAMP_AT.again ? 0.45 : 1) : kind === 'rope' ? (t < ROPE_AT.part ? 0.7 : t < ROPE_AT.again ? 0.05 : 1) : kind === 'prologue' ? 0.6 : kind === 'opening' || kind === 'announce' ? 0.55 : 0.75;
   // The phones screaming: the music all but stops.
   if (kind === 'opening' && t >= OPENING_AT.phones - 0.5) base = 0.22;
   // The parking is played almost without music, so the starter and the breathing carry it.
@@ -286,6 +314,9 @@ export function cineBed(kind: CineName, t: number): AmbienceMix {
     case 'lamp':
       // Close under her side the sea is all there is; in the dark it is only the wind.
       return t < LAMP_AT.hull ? { sea: 0.7, wind: 0.5 } : t < LAMP_AT.cover ? { sea: 1, wind: 0.4 } : t < LAMP_AT.lit ? { sea: 0.6, wind: 0.7 } : { sea: 0.7, wind: 0.3 };
+    case 'rope':
+      // After it has gone there is only the wind.
+      return { wind: t < ROPE_AT.part ? 0.6 : t < ROPE_AT.rail ? 0.35 : 0.8, hills: t < ROPE_AT.rail ? 0.2 : 0.6 };
     case 'tower':
       return t < TOWER_AT.ride ? { wind: 0.5, hills: 0.5 } : { wind: 0.9, camp: 0.3 };
     default:
