@@ -35,7 +35,7 @@ export const MISSION_PEOPLE: Record<string, Look> = {
   /** One of Ramdas's schoolchildren: two braids, a white shirt and an orange life jacket's worth of courage. */
   Meenu: {
     skin: '#9a6444', hair: '#1a1210', hairStyle: 'braids', top: '#f2f0ea', top2: '#8a2a3a', topStyle: 'school',
-    legs: '#8a2a3a', shoes: '#1c1c1e', height: 0.57, build: 0.82, headScale: 1.32, extras: ['lashes'], sex: 'f', wear: 0.2,
+    legs: '#e6e2d8', shoes: '#1c1c1e', height: 0.57, build: 0.82, headScale: 1.32, extras: ['lashes'], sex: 'f', wear: 0.2,
   },
   /** Shalini's younger girl: a sea-green frock, sand to the knees. */
   Tara: {

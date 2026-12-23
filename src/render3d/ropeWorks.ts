@@ -107,6 +107,21 @@ export function station(b: GeoBuilder, glow: GeoBuilder): void {
     b.box(0.06, 1.1, 1.5, -2.79, 1.75, z, TEAL);
     glow.box(0.02, 0.94, 1.32, -2.755, 1.75, z, '#ffd690');
   }
+  // To the car park it is the ticket window, its shutter half down, and what a ride used to cost.
+  b.box(1.36, 0.95, 0.06, -5.42, 1.62, 6.11, DARK);
+  b.surface = Surf.Metal;
+  b.box(1.36, 0.52, 0.05, -5.42, 1.86, 6.14, '#8fa3a0');
+  b.surface = Surf.Wood;
+  b.box(1.5, 0.06, 0.36, -5.42, 1.12, 6.26, '#9a6a3c');
+  b.surface = Surf.None;
+  b.box(1.5, 0.42, 0.05, -5.42, 2.52, 6.12, '#b8432c');
+  words(b, 'TICKETS', -5.42, 2.42, 6.15, 0.2, 0.036, CREAM);
+  b.box(0.95, 1.2, 0.04, -3.55, 1.55, 6.12, '#f4c93a');
+  for (let i = 0; i < 4; i++) b.box(i ? 0.6 - (i % 2) * 0.14 : 0.72, i ? 0.055 : 0.1, 0.02, -3.55, 1.97 - i * 0.24, 6.15, '#8a1f1a');
+  // A door and a window down the side of it.
+  b.box(0.06, 2.1, 0.95, -6.21, 1.05, 2.2, TEAL);
+  b.box(0.05, 0.9, 1.3, -6.21, 1.75, 4.5, TEAL);
+  glow.box(0.02, 0.74, 1.12, -6.245, 1.75, 4.5, '#ffd690');
   const { x, z } = LEVERS;
   roundedBox(b, 0.62, 0.95, 1.15, x + 0.62, 0.475, z - 0.1, '#4c6a5c', 0.05);
   b.box(0.7, 0.04, 1.25, x + 0.62, 0.96, z - 0.1, STEEL);

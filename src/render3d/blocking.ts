@@ -8,10 +8,10 @@ export type V3 = readonly [x: number, y: number, z: number];
 /**
  * How someone is on a beat. By the road and in a house (posed in poses.ts): standing, down on one
  * knee, a palm flat on the ground, sitting (on whatever is `y` high), both arms up, waving, leaning
- * into something heavy, holding a lamp up, counting with a finger, ringing a bell by its rope. In a bed (see bedroom.ts): asleep, being woken,
+ * into something heavy, holding a lamp up, counting with a finger, ringing a bell by its rope, jumping on the spot. In a bed (see bedroom.ts): asleep, being woken,
  * shaking somebody, sitting up, on its edge.
  */
-export type Hold = 'stand' | 'kneel' | 'palm' | 'sit' | 'cheer' | 'wave' | 'push' | 'lamp' | 'count' | 'ring' | BedHold;
+export type Hold = 'stand' | 'kneel' | 'palm' | 'sit' | 'cheer' | 'wave' | 'push' | 'lamp' | 'count' | 'ring' | 'hop' | BedHold;
 export type BedHold = 'asleep' | 'waking' | 'shake' | 'sitting' | 'edge';
 export const IN_BED: ReadonlySet<Hold> = new Set<Hold>(['asleep', 'waking', 'shake', 'sitting', 'edge']);
 
@@ -309,6 +309,41 @@ export const BEATS = {
   /** Close by him in his chair. */
   keeper: {
     view: { from: [-3.9, 1.35, -96.6], to: [-4.2, 1.3, -97.1], look: [-5.6, 1.12, -99.2] }, tall: { from: [-4.1, 1.4, -96.4], to: [-4.4, 1.35, -96.9], look: [-5.6, 1.08, -99.2] },
+  },
+
+  // ---- Tiger Point: the station of the ropeway is behind the group on the right, the valley behind them all ----
+  /** Over the car park and the rail: cloud as far as there is, and the wire going out over it. */
+  overcloud: {
+    view: { from: [-1.9, 3.1, 11], to: [-1.4, 2.8, 10], look: [4.4, 2.5, -30] }, tall: { from: [-0.6, 3.1, 11.5], to: [-0.3, 2.9, 10.6], look: [5.2, 2.9, -30] },
+  },
+  /** Out there beside it: a yellow cabin on a wire, and somebody at every window. */
+  cabinfour: {
+    view: { from: [18.6, -3.0, -200.6], to: [17.6, -3.3, -202.2], look: [11.7, -4.0, -209.4] }, tall: { from: [19.6, -2.8, -199.4], to: [18.8, -3.1, -200.8], look: [12, -4.0, -209.2] },
+  },
+  /** From the platform: the plank, its two wheels, and the wire it goes out on. */
+  plank: {
+    view: { from: [14.4, 2.9, -11.2], to: [14.1, 2.8, -11.7], look: [11.7, 2.95, -15.6] }, tall: { from: [14.5, 3.1, -10.6], to: [14.2, 3.0, -11.1], look: [11.8, 3.0, -15.4] },
+  },
+  /** Feet on the ground: six of them, and one who tries it out. */
+  solidground: {
+    raj: null, tanvi: null, lara: null, dog: null, crew: null,
+    survivor: { at: [2.7, 1.5], face: -0.1, hold: 'count' },
+    view: { from: [1.0, 1.15, 5.6], to: [1.5, 1.1, 5.0], look: [3.3, 0.75, 0.6] }, tall: { from: [2.4, 1.3, 7.2], to: [2.6, 1.25, 6.6], look: [3.3, 0.85, 0.6] },
+  },
+  /** Om in front of Raj, with something to say. */
+  thankyou: {
+    survivor: { at: [2.85, 1.55], face: -1.85 }, raj: { at: [1.55, 1.15], face: 1.3, hold: 'kneel' }, tanvi: { at: [0.45, 0.35], face: 1.2 }, lara: { at: [0.75, 1.75], face: 1.5 }, dog: { at: [0.1, 2.3], face: 1.5 }, keep: true,
+    view: { from: [1.0, 1.35, 4.1], to: [1.25, 1.25, 3.75], look: [2.5, 0.92, 1.1] }, tall: { from: [1.6, 1.4, 4.9], to: [1.75, 1.3, 4.5], look: [2.3, 0.95, 1.2] },
+  },
+  /** Asmita at the rail over the valley, looking at a pylon with nothing on this side of it. */
+  wireend: {
+    raj: { at: [1.55, 1.15], face: 1.3 }, tanvi: { at: [0.9, -10.6], face: 2.2, from: [-0.6, -7], secs: 3.4 }, others: { Asmita: { at: [2.35, -11], face: 3.0 } }, keep: true,
+    view: { from: [0.7, 1.95, -6.9], to: [0.9, 1.85, -7.4], look: [4.8, 2.2, -40] }, tall: { from: [1.3, 2.0, -6.4], to: [1.4, 1.9, -6.9], look: [4.6, 2.4, -40] },
+  },
+  /** The two of them there, against the cloud. */
+  empty: {
+    tanvi: { at: [1.4, -10.75], face: 1.5 }, others: { Asmita: { at: [2.35, -11], face: -1.35 } }, keep: true,
+    view: { from: [1.1, 1.62, -7.9], to: [1.3, 1.6, -8.3], look: [2.15, 1.32, -11.4] }, tall: { from: [1.35, 1.65, -7.4], to: [1.5, 1.62, -7.8], look: [1.95, 1.2, -11] },
   },
 
   // ---- Jaitapur: the light over the headland, and the boats that came in by it ----

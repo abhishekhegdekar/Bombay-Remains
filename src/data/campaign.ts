@@ -3,7 +3,7 @@ import type { BeatName } from '../render3d/blocking';
 import type { CompanyName } from '../render3d/company';
 import { APARTMENT_MISSION, FLAT_MISSION, GATES_MISSION, MALL_MISSION, PUMP_MISSION, ROADBLOCK_MISSION, ROADBLOCK_NIGHT_MISSION, STAIRWELL_MISSION } from './footMissions';
 import { DARK_FATES, hospital, IGATPURI_TUNNEL, KAMSHET_TUNNEL, KOLHAPUR_HALL, LAST_STAND, lastStand, NIGHT_MAIL, PAROLA_FARM, RATHOD_HOUSE, SIOLIM_VILLA } from './darkRoads';
-import { HIGH_FATES, JAITAPUR_LAMP, VAITARNA_DAM } from './highPlaces';
+import { HIGH_FATES, JAITAPUR_LAMP, TIGER_POINT, VAITARNA_DAM } from './highPlaces';
 import { TRUST_HIGH } from './quests';
 import { GANPATIPULE_SHORE, GIRNA_RIVER, IGATPURI_FALLS, JAITAPUR_LIGHTHOUSE, KARAD_RIVER, KASARA_TEMPLE, KASHEDI_TEMPLE, KHAMBATKI_TEMPLE, KHANDALA_FALLS, gangAtPump, gangAtRoadblock } from './expansion';
 
@@ -22,8 +22,8 @@ export type SceneBg = 'night' | 'building' | 'garage' | 'radio' | 'toll' | 'road
   | 'farm' | 'wada' | 'hall' | 'villa' | 'tunnel' | 'rail' | 'bluehouse' | 'riverbank' | 'beach' | 'headland'
   // Kale's wrecks: on the flyover, the bridge or at the border.
   | 'roadblock'
-  // The turn of the road at the near end of the dam.
-  | 'dam'
+  // The turn of the road at the near end of the dam; the car park of the ropeway at Tiger Point.
+  | 'dam' | 'ropeway'
   // Inside the SUV, on the move, at night.
   | 'ride';
 export type Theme = 'city' | 'highway' | 'ghat' | 'coast';
@@ -140,7 +140,7 @@ export interface FootNode extends NodeBase {
 /** A place with rules of its own instead of a level (ui/placePlay.ts). Its cut scene follows by itself. */
 export interface PlaceNode extends NodeBase {
   kind: 'place';
-  play: 'lamp';
+  play: 'lamp' | 'rope';
   goal: string;
   /** What its counter is called. */
   label: string;
@@ -605,6 +605,7 @@ export const CAMPS: Record<CampId, Camp> = {
       inhalerScene('Lonavala', [73.4, 18.75]),
       garageScene('Lonavala', [73.4, 18.75]),
       { kind: 'garage', place: 'Lonavala', at: [73.4, 18.75] },
+      ...TIGER_POINT,
       { kind: 'drive', since: 9, place: 'Lonavala to Kamshet', at: [73.55, 18.76], km: 15, theme: 'highway', time: 'day', danger: 0.5 },
       ...KAMSHET_TUNNEL,
       { kind: 'drive', chapter: [4, 'Supplies'], place: 'Kamshet to Pune', at: [73.86, 18.52], km: 65, theme: 'city', time: 'day', danger: 0.6 },

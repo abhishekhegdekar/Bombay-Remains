@@ -1328,7 +1328,7 @@ export class Figure {
         case 'school':
           collar('#f0f0f0');
           b.box(0.03, 0.52, 0.01, 0, 0.3, 0.152, shadeHex(top, 0.85));
-          b.ring(rAt(0) + 0.012, rAt(0) * dep + 0.012, 0.22, 0, -0.07, 0, L.top2 ?? '#2a3a6a', 16, 0.1);
+          if (sexOf(L) === 'f') b.ring(rAt(0) + 0.012, rAt(0) * dep + 0.012, 0.22, 0, -0.07, 0, L.top2 ?? '#2a3a6a', 16, 0.1);
           break;
         default:
           // A round neckline.

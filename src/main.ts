@@ -44,6 +44,7 @@ import { DamFilm } from './render3d/damFilm';
 import { taskProp } from './render3d/taskProps';
 import { WideScene, type Film } from './render3d/wideScene';
 import { LampPlay } from './ui/lampPlay';
+import { RopePlay } from './ui/ropePlay';
 import { PLACES, type PlaceId, type PlacePlay, type PlaceStage } from './ui/placePlay';
 import { TowerPlay } from './ui/towerPlay';
 import { Climb } from './systems/climb';
@@ -1219,6 +1220,7 @@ function boot(): void {
     drive: ['Driving the SUV', 'Ram zombies with the bumper, but every ram wears it down. Red cans refill the tank; an empty tank ends the drive. The roof gun fires by itself.'],
     climb: ['Up the relay tower', 'Push up to climb (W), and stand still by a dead relay box to mend it. When the wind howls, let go of the stick and hold on. The big button (Space) jumps a gap.'],
     lamp: ['The old lamp', 'Push left and right to turn the light, up and down to reach further out or closer in (or drag the picture). A boat follows a light that stays close to her bow. The big button (Space) pumps.'],
+    rope: ['Out on the wire', 'Push up to crank yourself along (W), and lean left and right against the swing (A and D, or drag the picture). Wind takes your grip, and a pylon has to be passed hanging straight. The big button (Space) steps across and hits.'],
     foot: ['On foot', 'Drag on the left to walk (or WASD). Swing hits the nearest zombie (Space). Dodge hops out of a lunge (Shift). Stand next to a crate to search it.'],
     sleepers: ['They sleep standing up', 'Running wakes them, and so does a fight close by. Walk softly: push the stick only half way, or sneak (X).'],
     sneak: ['It has not seen you', 'Sneak (X) and come up from behind: one blow is enough, and quiet. Dodge throws a stone while you are down, and they go to look.'],
@@ -2054,7 +2056,12 @@ function boot(): void {
       flash: (text, ms) => flash(t(text), ms),
       button: (word) => byHand('Press A', `Tap ${word}`, 'Press Space'),
     };
-    spot = id === 'tower' ? new TowerPlay(new TowerScene(renderer.webgl, look), on) : new LampPlay(new LampScene(renderer.webgl, look), on);
+    const { webgl } = renderer;
+    spot = {
+      tower: () => new TowerPlay(new TowerScene(webgl, look), on),
+      lamp: () => new LampPlay(new LampScene(webgl, look), on),
+      rope: () => new RopePlay(new RopeScene(webgl, look), on),
+    }[id]();
     spot.scene.resize(app.clientWidth, app.clientHeight);
     setMode('foot');
     app.classList.add('is-spot');

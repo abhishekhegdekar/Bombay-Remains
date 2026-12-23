@@ -1,21 +1,19 @@
 import * as THREE from 'three';
 import { ROPE_AT, type CineName } from '../audio/cineScore';
-import { Rng } from '../core/rng';
 import { BLOWS, CABIN, DOCK, LAST, PYLONS, REACH, type Ride } from '../systems/ride';
 import type { Caption } from './cinematic';
-import { CrowdBuilder, crowdMesh, CrowdMode } from './crowd';
-import { EXTRA_LOOKS } from './extraLooks';
 import { GeoBuilder } from './geo';
 import { gustLines } from './gusts';
 import { crouch } from './hunt3d';
 import { InHand } from './held';
 import { strike } from './poses';
 import { Dog, Figure, LOOKS, wornLook, zombieLook, zombiePose, type ZombieKind } from './rig';
+import { atWindows, panes, SEAT, SIX, WINDOWS } from './ropeCabin';
 import { CLOUD, RopeSite, wireY } from './ropeSite';
 import { BRAKE, cabin, CABIN_FLOOR, CABIN_HALF, CRANK, crank, EDGE, farStation, HANGER, LEDGE, LEVERS, PLANK, pylons, ROOF, SLOT, station, trolley, wire } from './ropeWorks';
 import { custom, ease, portraitFov, Reel } from './shots';
 import { hiss } from './sparks';
-import { NAMED } from './stage';
+import { NAMED } from './namedLooks';
 import { shoveHand } from './stances';
 import { span, WideScene } from './wideScene';
 import { leafLight } from './wind';
@@ -51,10 +49,6 @@ const STANDS: Record<Stand, { at: THREE.Vector3; yaw: number }> = {
   brake: { at: V(0.66, ROOF, 0.44), yaw: Math.atan2(BRAKE[0] - 0.66, BRAKE[2] - 0.44) },
   roof: { at: V(0, ROOF, -0.5), yaw: 0 },
 };
-
-/** The school trip from Akola, Om last; and where each of them stands in the cabin: across, along, and which way. */
-const SIX = [...['trip1', 'trip2', 'trip3', 'trip4', 'trip5'].map((k) => EXTRA_LOOKS[k]!), NAMED.Om!];
-const WINDOWS: ReadonlyArray<readonly [number, number, number]> = [[0.72, 0.85, 0.9], [0.74, -0.8, 1.9], [-0.7, 0.75, -1.2], [-0.72, -0.75, -1.9], [0.25, 1.12, 0.1], [-0.3, 1.1, -0.2]];
 
 /** The camera from the wire over whatever it follows: how far it stands off, and what it looks at. */
 interface Eye { off: THREE.Vector3; to: THREE.Vector3; lens: number }
@@ -167,11 +161,8 @@ export class RopeScene extends WideScene {
     this.trolley.add(this.mesh(tb, true), this.crank);
     const [yb, gb] = [new GeoBuilder(), new GeoBuilder()];
     cabin(yb, gb);
-    const pane = new THREE.Mesh(gb.build(), new THREE.MeshBasicMaterial({ color: '#d8eef6', transparent: true, opacity: 0.16, depthWrite: false }));
-    pane.renderOrder = 3;
-    pane.userData.backdrop = true;
-    this.inside = this.children(opts.low);
-    this.cabin.add(this.mesh(yb, true), pane, this.inside);
+    this.inside = atWindows(this.mat, opts.low);
+    this.cabin.add(this.mesh(yb, true), panes(gb), this.inside);
     s.add(this.trolley, this.cabin, this.gusts.mesh, this.sparks.mesh);
     this.strap = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 5).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: '#d8622a' }));
     this.strap.userData.ownsMaterial = true;
@@ -196,21 +187,6 @@ export class RopeScene extends WideScene {
     this.reel = this.shots();
   }
 
-  /** Those in the cabin, at its windows, up on the benches: all in one draw, for far off. */
-  private children(low: boolean): THREE.Mesh {
-    const rng = new Rng(616);
-    const crowd = new CrowdBuilder();
-    SIX.forEach((look, i) => {
-      if (low && i % 2) return;
-      const [x, z, ry] = WINDOWS[i]!;
-      crowd.add(new Figure(look, this.mat, undefined, 'crowd'), x, z, ry, { mode: i % 3 ? CrowdMode.Idle : CrowdMode.Cheer, seed: rng.next() }, CABIN_FLOOR + 0.3);
-    });
-    const m = crowdMesh(crowd.build());
-    m.frustumCulled = false;
-    m.castShadow = false;
-    return m;
-  }
-
   /** The same six as themselves, while he is close enough to see their faces. */
   private aboard(close: boolean, dt: number): void {
     this.inside.visible = !close;
@@ -218,7 +194,7 @@ export class RopeScene extends WideScene {
       f.root.visible = close;
       if (!close) return;
       const [x, z, ry] = WINDOWS[i]!;
-      f.root.position.copy(this.cabin.localToWorld(V(x, CABIN_FLOOR + 0.3, z)));
+      f.root.position.copy(this.cabin.localToWorld(V(x, SEAT, z)));
       f.root.quaternion.copy(this.cabin.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, ry));
       f.pose({ phase: 0, stride: 0, time: this.t + i * 1.7, lean: 0.04 });
       if (i % 3 === 0) strike(f, 'cheer', 0, 0, undefined, null, this.t, 9, i);

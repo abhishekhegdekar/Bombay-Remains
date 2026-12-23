@@ -175,6 +175,17 @@ export const COMPANY = {
       class4: { look: 'class4', at: [3.6, -1.95], face: -0.1 },
     },
   },
+  // ---- Tiger Point: everybody who was in the cabin, and the girl who wound them home ----
+  trip: {
+    people: {
+      Asmita: { look: 'Asmita', at: [5.2, 0.9], face: -0.9 },
+      trip1: { look: 'trip1', at: [3.9, 0.75], face: -0.5, hold: 'hop' },
+      trip2: { look: 'trip2', at: [4.55, -0.25], face: -0.6 },
+      trip3: { look: 'trip3', at: [3.3, -0.35], face: -0.3 },
+      trip4: { look: 'trip4', at: [5.6, -0.9], face: -0.7 },
+      trip5: { look: 'trip5', at: [4.0, -1.25], face: -0.35 },
+    },
+  },
 } satisfies Record<string, Company>;
 
 export type CompanyName = keyof typeof COMPANY;

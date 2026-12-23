@@ -417,6 +417,46 @@ export class Sfx {
           this.swell(c, t + 0.05, out, 'sawtooth', 240, 620, 2.6, 0.045, 2200, 0.8);
           this.noiseBurst(c, t + 0.1, out, 2.6, 900, 0.3);
           break;
+        case 'winch':
+          // The winch taking up the load: the motor comes in under it, and the drum goes round tooth by tooth.
+          this.tone(c, t, out, 'sine', 90, 44, 0.3, 0.5);
+          this.noiseBurst(c, t, out, 0.14, 700, 0.4);
+          this.swell(c, t + 0.1, out, 'sawtooth', 52, 74, 2.8, 0.1, 480, 0.35);
+          this.swell(c, t + 0.2, out, 'triangle', 208, 296, 2.6, 0.03, 1200, 0.5);
+          for (let i = 0; i < 13; i++) this.ring(c, t + 0.3 + i * (0.22 - i * 0.0035), out, [620 + (i % 3) * 30, 1410], 0.05, 0.035);
+          break;
+        case 'cabinbump':
+          // Tin and glass coming up against something: the knock, and every window in its rubber.
+          this.tone(c, t, out, 'sine', 132, 58, 0.26, 0.7);
+          this.noiseBurst(c, t, out, 0.1, 900, 0.5);
+          this.ring(c, t + 0.01, out, [287, 451, 733], 0.4, 0.07);
+          for (const at of [0.07, 0.13, 0.21, 0.31]) this.noiseBurst(c, t + at, out, 0.03, 3600, 0.11);
+          break;
+        case 'strand':
+          // One strand of a wire rope giving up: a crack, and the note of it running away down the wire.
+          this.noiseBurst(c, t, out, 0.05, 4600, 0.7);
+          this.tone(c, t, out, 'square', 1900, 420, 0.09, 0.12);
+          this.ring(c, t + 0.02, out, [1870, 2790, 4210], 0.7, 0.07);
+          this.swell(c, t + 0.03, out, 'sine', 940, 310, 0.7, 0.07, 2400, 0.02);
+          break;
+        case 'wirepart':
+          // The whole wire: the crack goes across the valley and comes back, and then its two ends whip through the air.
+          this.noiseBurst(c, t, out, 0.09, 3800, 0.95);
+          this.tone(c, t, out, 'sine', 150, 34, 0.6, 0.9);
+          this.ring(c, t + 0.01, out, [980, 1470, 2330], 1.5, 0.08);
+          for (const [at, v] of [[0.42, 0.3], [0.78, 0.17], [1.2, 0.09]] as const) this.noiseBurst(c, t + at, out, 0.12, 1700, v);
+          for (const [at, f] of [[0.2, 900], [0.62, 1300], [1.0, 760]] as const) {
+            this.noiseBurst(c, t + at, out, 0.3, f, 0.3);
+            this.swell(c, t + at, out, 'sine', f, f * 0.42, 0.32, 0.035, 2600, 0.08);
+          }
+          this.noiseBurst(c, t + 1.5, out, 0.85, 480, 0.25);
+          break;
+        case 'intocloud':
+          // Something big going into something soft: there is no blow to hear, only the air moving over.
+          this.noiseBurst(c, t, out, 1.5, 240, 0.6);
+          this.noiseBurst(c, t + 0.15, out, 1.3, 760, 0.16);
+          this.swell(c, t, out, 'sine', 66, 40, 1.5, 0.22, 200, 0.35);
+          break;
         case 'conch':
           // A conch blown from a boat, as they do when they come in: it finds its note, and holds it.
           this.swell(c, t, out, 'triangle', 196, 247, 0.5, 0.12, 900, 0.18);

@@ -184,6 +184,12 @@ const PEOPLE: Record<string, () => string> = {
   subedar: () => body('#77694a', '<path d="M42 77l8 9 8-9z" fill="#5a4e36"/><rect x="60" y="86" width="4" height="8" fill="#c23a34"/><rect x="65" y="86" width="4" height="8" fill="#e8e4da"/><rect x="70" y="86" width="4" height="8" fill="#3f7a4a"/>') + face('#9a6a4a', `
     <path d="M24 42q-4-14 12-20q22-8 38 6q8 8 2 13q-24-6-52 1z" fill="#2f4a38"/><path d="M24 42q26-7 52-1" stroke="#1e3024" stroke-width="3" fill="none"/><circle cx="36" cy="34" r="3.6" fill="#d8c04a"/>
     <path d="M50 63q-8-3-15 2q-6 3-9-3q2 9 11 7q8-1 13-4q5 3 13 4q9 2 11-7q-3 6-9 3q-7-5-15-2z" fill="#ece8e0"/><path d="M27 47q-1 8 1 12M73 47q1 8-1 12" stroke="#ece8e0" stroke-width="3" fill="none"/>`),
+  asmita: () => body('#8a6a34', '<path d="M42 77l8 10 8-10z" fill="#e8d9b0"/><path d="M50 87v13" stroke="#5e4620" stroke-width="2"/><rect x="58" y="86" width="10" height="7" rx="1.5" fill="#7a5c2a"/>') + face('#a06e4c', `
+    <path d="M26 50q-3-31 24-31t24 31q-5-17-15-20q-13 4-22 2q-8 6-11 18z" fill="#17110f"/><path d="M71 46q9 18 3 40l-7 2q5-20-1-34z" fill="#17110f"/><rect x="67" y="84" width="8" height="4" rx="2" fill="#c8332a"/>
+    <path d="M44 68q6 3 12-1" stroke="#7a3a30" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M62 61l6 3" stroke="#4a4038" stroke-width="2.4" stroke-linecap="round" opacity="0.6"/>`),
+  om: () => body('#9cc4e0', '<path d="M41 77l9 9 9-9z" fill="#27406b"/><path d="M50 86v14" stroke="#27406b" stroke-width="4"/>') + face('#a87452', `
+    <path d="M27 46q3-8 23-8t23 8l-2-7H29z" fill="#1a1410"/><path d="M26 41q0-22 24-22t24 22q-24-7-48 0z" fill="#f0b41e"/><path d="M27 40q23-8 46 0q-6 5-23 4q-17 1-23-4z" fill="#d89a12"/><circle cx="50" cy="19" r="2.4" fill="#d89a12"/>
+    ${specs}<path d="M43 67q7 6 14 0" stroke="#6a3a2a" stroke-width="2.4" fill="none" stroke-linecap="round"/>`),
   veer: () => body('#4f5f3a', '<path d="M38 77q12 12 24 0" stroke="#3a4a2a" stroke-width="3" fill="none"/><path d="M42 80l8 14 8-14" stroke="#a8aeb2" stroke-width="1.6" fill="none"/><rect x="46" y="91" width="8" height="6" rx="2" fill="#c2c8cc"/>') + face('#b07a54', `
     ${shortHair('#1a1410')}<path d="M45 69h10" stroke="#6a3a2a" stroke-width="2.2" stroke-linecap="round"/><path d="M34 45q5-3 9-1M66 45q-5-3-9-1" stroke="#1a1410" stroke-width="2" fill="none"/>`),
   stranger: () => body('#8a4a3a', '<path d="M40 78l10 8 10-8" fill="#6a3a2a"/>') + face(SKIN, `
@@ -199,13 +205,15 @@ export function portraitKey(name: string): string {
     ['ganpat', 'ganpat'], ['agnes', 'agnes'], ['havaldar more', 'more'], ['pawar', 'pawar'], ['bhau', 'bhau'], ['joseph', 'joseph'],
     ['sunita', 'sunita'], ['sewadar', 'sewadar'], ['father', 'father'], ['radio', 'radio'],
     ['kale', 'kale'], ['kamble', 'kamble'], ['sakharam', 'sakharam'], ['kulkarni', 'kulkarni'], ['ramdas', 'ramdas'],
-    ['aaji', 'aaji'], ['shalini', 'shalini'], ['souza', 'keeper'], ['baban', 'baban'], ['khalil', 'khalil'], ['nalini', 'nalini'],
+    ['aaji', 'aaji'], ['shalini', 'shalini'], ['souza', 'keeper'], ['baban', 'baban'], ['khalil', 'khalil'], ['nalini', 'nalini'], ['asmita', 'asmita'],
     ['desai', 'desai'], ['joshi', 'joshi'], ['imran', 'imran'], ['sana', 'sana'], ['nana', 'nana'], ['priya', 'priya'], ['mohit', 'mohit'],
     ['meenu', 'meenu'], ['tara', 'tara'], ['chotu', 'chotu'], ['aarav', 'aarav'], ['their mother', 'mother'],
     ['latha', 'latha'], ['rekha', 'rekha'], ['rohan', 'rohan'], ['sonali', 'sonali'], ['kabir', 'kabir'], ['nair', 'nair'], ['kashibai', 'kashibai'], ['patil kaka', 'kaka'],
     ['patil kaki', 'kaki'], ['vastad', 'vastad'], ['nandu', 'nandu'], ['philomena', 'philomena'], ['rathod', 'subedar'], ['veer', 'veer'],
   ];
   for (const [k, v] of keys) if (n.includes(k)) return v;
+  // (Too short to look for inside other names.)
+  if (n === 'om') return 'om';
   return 'stranger';
 }
 
@@ -747,6 +755,16 @@ export function sceneArt(bg: SceneBg): string {
         `<rect x="272" y="172" width="7" height="60" fill="#958f7f"/>` + Array.from({ length: 21 }, (_, i) => `<rect x="${i * 20}" y="160" width="2" height="9" fill="#d9b13a"/>`).join('') + `<path d="M0 161h400" stroke="#d9b13a" stroke-width="1.6"/>` +
         `<path d="M340 168v-20h34v20z" fill="#e3dcc8"/><path d="M334 149L357 134L380 149z" fill="#9c4f38"/>` +
         `<path d="M0 214q70 14 110 44l20 42H0zM400 214q-70 14-110 44l-20 42h130z" fill="#4a7a3e"/><path d="M110 258h180l-20 42H130z" fill="#8b867a"/><path d="M186 258q10 20-6 42h44q-16-20-6-42z" fill="#4f7a70"/>`;
+      break;
+    case 'ropeway':
+      // Tiger Point: cloud up to the brim of the valley, a yellow cabin on its wire, the station on the right.
+      sky = '#6fa6dc,#dbe9f2';
+      haze = '#ffffff';
+      art = `<path d="M40 150l6-34h58l8 34zM236 158l5-22h44l6 22z" fill="#8f8f86"/><path d="M44 126h62l2 10H42zM238 142h50l1 6h-52z" fill="#7a7a70" opacity="0.6"/><path d="M46 116h58l-2-5H50zM241 136h44l-3-4h-38z" fill="#6f8a4e"/>` +
+        [[158, '#dfe8f2'], [178, '#eef3f8'], [204, '#ffffff']].map(([y, c], j) => `<path d="M0 ${y}${Array.from({ length: 11 }, () => `q${(9 + r() * 4).toFixed(0)} ${(-10 - r() * 12 - j * 3).toFixed(0)} ${j % 2 ? 40 : 38} ${(r() * 4 - 2).toFixed(0)}`).join('')}V300H0z" fill="${c}"/>`).join('') +
+        `<path d="M318 92Q200 116 60 84" stroke="#3f4247" stroke-width="2" fill="none"/><path d="M196 104v18" stroke="#3f4247" stroke-width="2.4"/><rect x="176" y="120" width="40" height="34" rx="8" fill="#f0b41e"/><rect x="180" y="126" width="32" height="13" rx="3" fill="#bfe0ee"/><circle cx="187" cy="134" r="3.4" fill="#a87452"/><circle cx="196" cy="135" r="3.4" fill="#8a5a3c"/><circle cx="205" cy="134" r="3.4" fill="#a87452"/><path d="M176 146h40" stroke="#c98a12" stroke-width="3"/>` +
+        `<path d="M288 236q50-16 112-14v78H270z" fill="#6f8a4e"/><path d="M302 226h98v14h-98z" fill="#a39c8f"/><path d="M310 226V96M392 226V96M352 226v-126" stroke="#2f7f82" stroke-width="6"/><path d="M294 98L350 78L400 92v12z" fill="#9c6a50"/><rect x="306" y="100" width="94" height="16" fill="#e8e2cf"/><text x="353" y="112" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1f2a33">TIGER POINT</text>` +
+        `<path d="M302 208h98M302 194h98" stroke="#2f7f82" stroke-width="2.4"/>`;
       break;
     case 'villa':
       // Siolim: an old villa over the beach, a white cross before it, palms and the sea.

@@ -16,7 +16,7 @@ import { armyTruck, campTent, passerbyLook } from './props';
 import { bigDish, boxLamp, dishPost, LADDER_OUT, offFace, relayBox, relayTower, RUNG } from './relayTower';
 import { Dog, Figure, LOOKS, wornLook, zombieLook, zombiePose } from './rig';
 import { closeUp, crane, custom, ease, Reel } from './shots';
-import { NAMED } from './stage';
+import { NAMED } from './namedLooks';
 import { RADIO } from './stances';
 import { Egrets } from './sunrise';
 import { Surf } from './surfaces';

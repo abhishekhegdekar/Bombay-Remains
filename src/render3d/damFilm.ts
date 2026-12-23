@@ -10,7 +10,7 @@ import { damCrest } from './damTop';
 import { GeoBuilder } from './geo';
 import { Dog, Figure, LOOKS, wornLook } from './rig';
 import { custom, ease, Reel } from './shots';
-import { NAMED } from './stage';
+import { NAMED } from './namedLooks';
 import { waveHand } from './stances';
 import { Egrets } from './sunrise';
 import { Surf } from './surfaces';

@@ -7,7 +7,7 @@ import type { Mark } from './compass';
 
 /**
  * A place that is played in a way of its own instead of on foot: the climb up the relay tower, the
- * lamp at Jaitapur, the cable at Tiger Point. Each has its rules (systems), its picture (render3d) and
+ * lamp at Jaitapur, the wire at Tiger Point. Each has its rules (systems), its picture (render3d) and
  * its play (this, in ui); main.ts feeds it the stick and one button, and draws what it says here.
  */
 export interface PlacePlay {
@@ -67,5 +67,6 @@ export interface Gauge {
 export const PLACES = {
   tower: { hint: 'Push up here to climb', word: 'Jump', bars: ['Health', 'Breath'], tip: 'climb' },
   lamp: { hint: 'Push here to move the light', word: 'Pump', bars: ['Boat', 'Lamp'], tip: 'lamp' },
+  rope: { hint: 'Push up here to ride, sideways to lean', word: 'Hit', bars: ['Health', 'Grip'], tip: 'rope' },
 } as const;
 export type PlaceId = keyof typeof PLACES;

@@ -13,7 +13,7 @@ import { DECK, nerina, type Nerina } from './nerina';
 import { passerbyLook } from './props';
 import { Dog, Figure, LOOKS, wornLook, zombiePose } from './rig';
 import { custom, ease, portraitFov, Reel } from './shots';
-import { NAMED } from './stage';
+import { NAMED } from './namedLooks';
 import { Shaft } from './shaft';
 import { WideScene } from './wideScene';
 import { leafLight } from './wind';

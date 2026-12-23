@@ -8,6 +8,7 @@ import { shrub, sward, verge } from './flora';
 import { GeoBuilder } from './geo';
 import { patchyGround } from './peaks';
 import { Surf } from './surfaces';
+import type { Vista } from './vista';
 
 /** Where the near end of the dam comes to the road the SUV stands on, in the story scene's own metres. */
 export const DAM_AT_STOP = [-2.5, -10.4] as const;
@@ -28,7 +29,7 @@ const LOW_SUN = new THREE.Vector3(-0.86, 0.46, 0.2).normalize();
  * mission are told: the same lake, wall and gorge as on foot (damSite.ts, damTop.ts), all of it
  * standing behind the group, with the dead on the low bridge before, and a clean bridge after.
  */
-export class DamStop {
+export class DamStop implements Vista {
   readonly group = new THREE.Group();
   private readonly site: DamSite;
   private readonly bow: Bow | null;
@@ -51,7 +52,7 @@ export class DamStop {
     this.near(k);
   }
 
-  /** The rainbow stands where the camera has it, so it is not part of what moves with the dam. */
+  /** The rainbow. */
   get sky(): THREE.Object3D | null {
     return this.bow?.mesh ?? null;
   }

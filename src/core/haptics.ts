@@ -96,6 +96,7 @@ export const PIECE_FEELINGS: Readonly<Record<string, FeelingName | undefined>> =
   crash: 'crash', slam: 'hit', starter: 'engine', ignite: 'catch', helicopter: 'rotor', quake: 'rumble', blaze: 'rumble',
   shriek: 'shriek', 'gate-slam': 'hit', 'gate-roll': 'rumble', generator: 'engine', powerdown: 'thunder', horn: 'thunder', brake: 'bump', squeal: 'scrape', floods: 'go', 'radio-in': 'found', zip: 'scrape', phones: 'phone',
   bump: 'hit', shipgroan: 'rumble', shutter: 'hit', lamplit: 'go',
+  winch: 'engine', cabinbump: 'bump', strand: 'broken', wirepart: 'crash', intocloud: 'thunder',
 };
 
 /** How much of a pulse each strength lets through on a controller. */

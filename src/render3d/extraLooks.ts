@@ -9,8 +9,9 @@ const KIDS: ReadonlyArray<Pick<Look, 'skin' | 'hairStyle' | 'height' | 'sex' | '
   { skin: '#b07a54', hairStyle: 'side', height: 0.57, sex: 'm', headScale: 1.32 },
 ];
 
-/** Ramdas's schoolchildren in white shirts, maroon shorts and skirts; Nalini Miss's in bottle green. */
-const pupil = (i: number, cloth = '#8a2a3a'): Look => ({ ...KIDS[i]!, hair: '#1a1410', top: '#f2f0ea', top2: cloth, topStyle: 'school', legs: cloth, shoes: '#1c1c1e', build: 0.83, extras: KIDS[i]!.sex === 'f' ? ['lashes'] : [], wear: 0.2 });
+const SOCKS = '#e6e2d8';
+/** Ramdas's schoolchildren in white shirts, maroon trousers and skirts; Nalini Miss's in bottle green. */
+const pupil = (i: number, cloth = '#8a2a3a'): Look => ({ ...KIDS[i]!, hair: '#1a1410', top: '#f2f0ea', top2: cloth, topStyle: 'school', legs: KIDS[i]!.sex === 'f' ? SOCKS : cloth, shoes: '#1c1c1e', build: 0.83, extras: KIDS[i]!.sex === 'f' ? ['lashes'] : [], wear: 0.2 });
 /** The school trip from Akola: sky-blue shirts, navy, and a yellow cap for whoever still has theirs. */
 const trip = (i: number, cap = false): Look => ({ ...pupil(i, '#27406b'), top: '#9cc4e0', ...(cap ? { hairStyle: 'cap', cap: '#f0b41e' } : {}), wear: 0.35 });
 /** The same children in life jackets far too big for them. */

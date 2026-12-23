@@ -4,8 +4,8 @@ import type { CampaignNode, Line } from './campaign';
 import { stop } from './expansion';
 
 /**
- * The high places of the road (save v10), one on each way out of the city: the dam on the north road
- * and the lamp of the Jaitapur lighthouse on the coast road.
+ * The high places of the road (save v10), one on each way out of the city: the dam on the north road,
+ * the ropeway at Tiger Point on the south road, and the lamp of the Jaitapur lighthouse on the coast road.
  * Each has its own country to look out over, its own work to do there, and a cut scene of what comes
  * of it. Every node here is marked `since: 10`, so older saves can be moved to the same spot in the
  * longer story.
@@ -127,6 +127,72 @@ export const VAITARNA_DAM: CampaignNode[] = stop({
   },
 }, SINCE);
 
+// ---- South: the ropeway over the cloud at Tiger Point, above Lonavala ----
+
+const ASMITA = 'Asmita';
+const OM = 'Om';
+const ROPEWAY: Pick<CampaignNode, 'since' | 'place' | 'at'> = { since: SINCE, place: 'Tiger Point', at: [73.36, 18.67] };
+
+export const TIGER_POINT: CampaignNode[] = [
+  {
+    kind: 'scene', ...ROPEWAY,
+    scene: {
+      bg: 'ropeway', time: 'day',
+      lines: [
+        { who: 'narrator', text: 'Since Khandala, a girl has been calling on the wireless: “Tiger Point ropeway. Anybody. Please.” So they turn off the road.', beat: 'overcloud' },
+        { ...other(ASMITA, 'You came! I am Asmita. This is my Baba’s ropeway. He went down the hill on Sunday to get help. I have had the winch since.'), enter: true },
+        { ...other(ASMITA, 'That is our cabin number four, with six children in it. A school trip, from Akola. The brake jammed, and there they stopped.', 'tense'), beat: 'cabinfour' },
+        lara('Since Sunday? What do they eat?'),
+        other(ASMITA, 'Chikki. Forty boxes of it were going over to the other side with them. Om says he will never look at a peanut again.', 'warm'),
+        raj('Is there any way out to them?'),
+        { ...other(ASMITA, 'The service trolley. It is a plank with two wheels, and you wind it along by hand. You are going to hate it.'), beat: 'plank' },
+        other(ASMITA, 'I would go myself. But I promised Baba that I would not go on the wire. And somebody has to work the winch.', 'sad'),
+        { who: 'tanvi', text: 'How old are you, Asmita?' },
+        other(ASMITA, 'Fifteen and a half.'),
+        { who: 'tanvi', text: 'Then I will stand at the winch with you. Raj, put the harness on. And check it twice.', mood: 'tense' },
+      ],
+    },
+  },
+  { kind: 'place', ...ROPEWAY, play: 'rope', goal: 'Ride the wire out to the stuck cabin, and bring six children home.', label: 'Wire' },
+  {
+    kind: 'scene', ...ROPEWAY,
+    scene: {
+      bg: 'ropeway', time: 'day', company: 'trip',
+      lines: [
+        { who: 'narrator', text: 'Six children stand on solid ground. One of them jumps on it a few times, to be sure.', beat: 'solidground', mood: 'warm' },
+        { ...other(OM, 'Uncle, our teacher says a thank-you must be in writing. I have no pen. So this is only for now: thank you.', 'warm'), beat: 'thankyou' },
+        raj('That one will do very well, Om.', 'warm'),
+        { ...other(ASMITA, 'Forty years, and it never dropped anybody. And today I dropped Baba’s best cabin into a cloud.', 'sad'), beat: 'wireend' },
+        { who: 'tanvi', text: 'It was empty, Asmita. That is the only thing he will ask about.', mood: 'warm', beat: 'empty' },
+        lara('He will have to walk up. And you will be able to see him from all the way up here.', 'warm'),
+      ],
+      choice: {
+        prompt: 'Six children, forty boxes of chikki, and a girl waiting for her father.',
+        options: [
+          {
+            label: 'Radio the camp to send a truck for them', kind: true, flag: 'chikki:camp',
+            reply: [
+              { who: 'kavita', text: 'I have a truck near Khopoli, driver. It can be with them in an hour. And tell that girl that I need somebody who knows a winch.' },
+              other(ASMITA, 'I will paint it on the winch house, for Baba. In the biggest letters we have.', 'warm'),
+            ],
+          },
+          {
+            label: 'Leave them your food and a wireless, to wait for him', kind: true, morale: 6, flag: 'chikki:wait',
+            reply: [
+              other(ASMITA, 'He said four days. It is not even four days yet.', 'sad'),
+              raj('Then lock the gate, and open it only to somebody who knows your name.', 'warm'),
+            ],
+          },
+          {
+            label: 'Take some chikki for the road', morale: 4, flag: 'chikki:box',
+            reply: [other(OM, 'Take ten boxes. Please. Take twenty.'), lara('Papa, he means it. Look at his face.', 'warm')],
+          },
+        ],
+      },
+    },
+  },
+];
+
 // ---- Coast: the lamp at Jaitapur, after the stop at the foot of it (JAITAPUR_LIGHTHOUSE) ----
 
 const KEEPER = 'Keeper D’Souza';
@@ -176,6 +242,9 @@ export const HIGH_FATES: Line[] = [
   { who: 'narrator', text: 'The school below Vaitarna calls in every Monday. The water is good and the gates are good. The gatekeeper would like to know if anybody has more ginger.', if: 'baban:tea', mood: 'warm' },
   { who: 'narrator', text: 'Two boys went out to Vaitarna with the supply truck. The next day the wireless said: one of them can make tea. He is the other shift now.', if: 'baban:camp', mood: 'warm' },
   { who: 'narrator', text: 'There is a blue mark on the Major’s map, on the river at Vaitarna. Every Sunday at noon a siren goes there, and then the gates. Always in that order.', if: 'baban:diesel', mood: 'warm' },
+  { who: 'narrator', text: 'The big gate at Ghataprabha is wound up and down by a girl of fifteen and a half. One evening a thin man with a coil of rope asks for her there, by name.', if: 'chikki:camp', mood: 'warm' },
+  { who: 'narrator', text: 'A man comes up the old road to Tiger Point on foot, with a bandaged hand. He stops to count the faces at the winch house window. Seven.', if: 'chikki:wait', mood: 'warm' },
+  { who: 'narrator', text: 'Nobody in this family will eat chikki for a year. Lara has kept the tin. Inside the lid it says, in very careful letters: “Thank you, Uncle. In writing. Om.”', if: 'chikki:box', mood: 'warm' },
   { who: 'narrator', text: 'Three fishing boats come round the point in a line, the smallest in the middle. Nalini Miss has the register open before her feet are dry.', if: 'boats:camp', mood: 'warm' },
   { who: 'narrator', text: 'Every night at eight the camp’s radio finds a headland a long way north. Eleven small voices say the same thing: the light is burning.', if: 'boats:light', mood: 'warm' },
   { who: 'narrator', text: 'The navy finds the Nerina adrift off Karwar, and sinks her in deep water. Nobody on the jetty cheers.', if: 'boats:camp|boats:light|boats:diesel', mood: 'sad' },

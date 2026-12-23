@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { Held } from './company';
 import type { Hold } from './blocking';
+import { crouch } from './hunt3d';
 import type { Figure } from './rig';
 import { RADIO, waveHand } from './stances';
 
@@ -98,6 +99,17 @@ export function strike(f: Figure, hold: Hold, seat: number, floor: number, has: 
       f.hand('R', { ...r, at: r.at.clone().setY(0.78 + 0.03 * s) }, e, [0.1, 0.06, 0.1]);
       f.hand('L', { at: l.at.clone().setX(-l.at.x).setY(0.77), fingers: l.fingers.clone().setX(-l.fingers.x), palm: V(0.1, -0.05, 1), pole: V(-0.7, -1, -0.1) }, e, [0.1, 0.06, 0.1]);
       f.head.rotation.x -= 0.1;
+      return;
+    }
+    case 'hop': {
+      // Three small jumps, both feet together, and a rest to think about it.
+      const u = (t * 0.8 + seed) % 2;
+      const beat = u < 1.2 ? (u % 0.4) / 0.4 : 0;
+      const up = Math.max(0, Math.sin(Math.PI * Math.min(1, beat / 0.8)));
+      const bend = u < 1.2 ? 1 - up : 0.15;
+      f.root.position.y += 0.19 * up;
+      crouch(f, 0.3 * bend, 0, 0);
+      for (const [side, s] of [['L', -1], ['R', 1]] as const) f.hand(side, { at: V(s * (0.26 + 0.12 * up), 0.12 + 0.3 * up, 0.14), fingers: V(s * 0.3, -0.7 + up, 0.5), palm: V(-s, 0, 0), pole: V(s, -0.2, -0.6) }, e, [0.4, 0.45, 0.5]);
       return;
     }
     case 'wave':

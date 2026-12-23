@@ -28,10 +28,11 @@ export function outfitFor(L: Look, female: boolean): Outfit {
   const skirt = s === 'sari' || s === 'habit';
   if (s === 'overalls') return { top: 'dungarees', under: tee, legs: null, shoes: true };
   return {
+    // (Schoolgirls wear a skirt and the boys trousers.)
     // A sari's blouse and a nun's habit fit close: those stay painted.
     top: skirt ? null : s === 'tshirt' || s === 'vest' ? tee : 'shirt',
     under: null,
-    legs: skirt || s === 'school' ? null : 'jeans',
+    legs: skirt || (s === 'school' && female) ? null : 'jeans',
     shoes: true,
   };
 }
