@@ -1233,6 +1233,7 @@ function boot(): void {
   const tipEl = el('tip');
   const hideTip = (): void => {
     tipEl.hidden = true;
+    document.body.classList.remove('has-tip');
     window.clearTimeout(tipTimer);
   };
   tipEl.addEventListener('click', hideTip);
@@ -1243,6 +1244,7 @@ function boot(): void {
     el('tipTitle').textContent = TIPS[id]![0];
     el('tipText').textContent = TIPS[id]![1];
     tipEl.hidden = false;
+    document.body.classList.add('has-tip');
     window.clearTimeout(tipTimer);
     tipTimer = window.setTimeout(hideTip, 7500);
   };

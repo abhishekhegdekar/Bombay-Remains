@@ -49,7 +49,7 @@ export const DAM_MISSION: Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves'
         raj('Kaka, who is left to warn?'),
         other(BABAN, 'There are people in the school below us. And the others will come to it, like flies. Down into the river.', 'tense'),
       ],
-      parts: [raj('One. This wall is longer than it looks.')],
+      parts: [raj('One. This wall is longer than it looks.'), other(BABAN, 'And two! She has not had a new battery since my hair was black.', 'warm')],
     },
     {
       kind: 'work', at: [[7.2, DAM.siren[1]]], sec: 7, prop: 'siren', loud: 12, label: 'Flood siren', goal: 'Wind up the flood siren.',
@@ -61,7 +61,7 @@ export const DAM_MISSION: Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves'
       lure: { kind: 'siren', at: [7.2, DAM.siren[1]] },
       draws: { every: 3, cap: 5, total: 9, from: 'back' },
       say: [raj('Look at them. They are walking off the bridge, straight into the river bed.', 'tense'), other(BABAN, 'Now the first gate. Slowly. Let the river wake up before you shout at it.')],
-      parts: [other(BABAN, 'Listen to her! She has been holding her breath since Monday.', 'warm')],
+      parts: [other(BABAN, 'Listen to her! She has been holding her breath since Monday.', 'warm'), raj('Two open. It is up to their knees down there.', 'tense')],
     },
     {
       kind: 'clear', n: 5, label: 'The other shift', goal: 'Tukaram keeps the last gate shut. He runs straight at you: step aside and let him hit the wall.',

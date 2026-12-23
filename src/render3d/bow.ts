@@ -3,7 +3,7 @@ import * as THREE from 'three';
 /**
  * A rainbow: some 42 degrees round the point straight across from the sun, wherever it is looked at from,
  * so it always stands where a real one would. It is drawn on a ring a set way off, and the hills
- * nearer than that hide it. `fade` says where in the world there is spray to make it from.
+ * nearer than that hide it. `spray` says where in the world there is water in the air to make it from.
  */
 export class Bow {
   readonly mesh: THREE.Mesh;

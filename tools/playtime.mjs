@@ -23,6 +23,8 @@ const { storyRules, storyVehicle } = await load('/src/data/upgrades.ts');
 const { World } = await load('/src/systems/world.ts');
 const { FootWorld } = await load('/src/systems/foot.ts');
 const { BRISK, STEADY, playFoot } = await load('/tools/footBot.ts');
+const { SURE, EASY, playLamp } = await load('/tools/lampBot.ts');
+const { STEADY: ON_WIRE, LOOSE, playRide } = await load('/tools/rideBot.ts');
 const { flagsAllow, forkMetres, visibleLines } = await load('/src/systems/staging.ts');
 const { laneCenter, obstacleHalfH, obstacleHalfW } = await load('/src/systems/collision.ts');
 const { OBSTACLES } = await load('/src/data/obstacles.ts');
@@ -32,7 +34,7 @@ const { clipId } = await load('/src/audio/clipId.ts');
 const STEP = 1 / 60;
 /** Seconds for each cut scene (Cinematic.len). */
 const score = await load('/src/audio/cineScore.ts');
-const CINE = { prologue: (await load('/src/render3d/prologue.ts')).PROLOGUE_LEN, opening: score.OPENING_AT.end, announce: score.ANNOUNCE_AT.end, escape: score.ESCAPE_AT.end, arrival: score.ARRIVAL_AT.end, gates: score.GATES_AT.end, dam: score.DAM_AT.end, epilogue: 31 };
+const CINE = { prologue: (await load('/src/render3d/prologue.ts')).PROLOGUE_LEN, opening: score.OPENING_AT.end, announce: score.ANNOUNCE_AT.end, escape: score.ESCAPE_AT.end, arrival: score.ARRIVAL_AT.end, gates: score.GATES_AT.end, dam: score.DAM_AT.end, lamp: score.LAMP_AT.end, rope: score.ROPE_AT.end, epilogue: 31 };
 const CREDITS = 26.5;
 
 // ---- Words ----
@@ -116,6 +118,14 @@ function foot(level, chapter, seed, style, pistol) {
   return { sec: r.sec + (style === 'brisk' ? 7 : 16), hurt: r.hurt, done: r.done };
 }
 
+// ---- The places with rules of their own ----
+function place(id, style) {
+  const r = id === 'lamp' ? playLamp(style === 'brisk' ? EASY : SURE) : playRide(style === 'brisk' ? LOOSE : ON_WIRE);
+  if (!r.done) console.log(`stuck at the ${id} (${style})`);
+  // The goal card, the countdown, a look round, and the moment before the cut scene.
+  return { sec: r.secs + (style === 'brisk' ? 8 : 16), done: r.done };
+}
+
 // ---- The whole story ----
 function play(camp, style, seed) {
   const list = campaignNodes(camp);
@@ -156,6 +166,11 @@ function play(camp, style, seed) {
       if (n.level.pistol) pistol = true;
       if (n.level.clue) flags.push(n.level.clue.flag);
       add('foot', `${n.place} (${n.level.layout})${r.done ? '' : ' UNFINISHED'}`, r.sec);
+      add('menus', 'route map', style === 'brisk' ? 2 : 6);
+    } else if (n.kind === 'place') {
+      const r = place(n.play, style);
+      add('foot', `${n.place} (${n.play})${r.done ? '' : ' UNFINISHED'}`, r.sec);
+      add('cine', n.play, CINE[n.play]);
       add('menus', 'route map', style === 'brisk' ? 2 : 6);
     } else if (n.kind === 'garage') add('menus', 'workshop', style === 'brisk' ? 8 : 45);
     else if (n.kind === 'choose') add('menus', 'choose a road', style === 'brisk' ? 4 : 20);

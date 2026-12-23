@@ -83,7 +83,7 @@ body[data-steer='arrows'] .comms { bottom: calc(var(--lift) + var(--p) * var(--t
 .stick-base { position: absolute; left: 0; top: 0; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); border: 2px solid rgba(255, 255, 255, 0.25); opacity: 0; transition: opacity 0.12s; pointer-events: none; }
 .stick-base.is-on { opacity: 1; }
 .stick-knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; border-radius: 50%; background: rgba(255, 194, 26, 0.85); transform: translate(-50%, -50%); }
-.foot-hint { bottom: calc(var(--lift) + 24px); margin: 0; font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, 0.55); pointer-events: none; transition: opacity 0.4s; }
+.foot-hint { bottom: calc(var(--lift) + 24px); max-width: 170px; margin: 0; line-height: 1.25; text-wrap: balance; font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, 0.55); pointer-events: none; transition: opacity 0.4s; }
 .foot-pad.is-learned .foot-hint { opacity: 0; }
 @media (hover: hover) and (pointer: fine) { .foot-hint { display: none; } }
 .attack-btn { --s: calc(var(--a) * var(--tb)); bottom: calc(var(--lift) + 4px); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(200, 40, 31, 0.78); gap: 2px; font: 800 13px var(--body); letter-spacing: 0.06em; }

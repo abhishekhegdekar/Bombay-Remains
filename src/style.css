@@ -437,6 +437,9 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .scene-panel.is-narrator { min-height: 0; }
 /* First-time tips: a card at the top that goes away on tap or after a few seconds. */
 .tip { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 112px); left: 50%; transform: translateX(-50%); width: min(calc(100% - 32px), 460px); padding: 12px 16px; border-radius: 12px; background: rgba(21, 22, 26, 0.94); border: 2px solid var(--saffron); color: var(--chalk); font-size: 14px; line-height: 1.4; z-index: 30; animation: fade 0.25s ease-out; cursor: pointer; }
+/* On a small screen it lies over the goal: that waits until the tip has gone. */
+@media (max-width: 1000px) { body.has-tip .hud-quest { opacity: 0; } }
+@media (max-width: 560px) { .tip { top: calc(env(safe-area-inset-top, 0px) + 128px); } }
 .tip strong { display: block; color: var(--saffron); font-family: var(--display); font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 2px; }
 
 /* Lines spoken during a drive: who is talking, and what they say. */
