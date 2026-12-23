@@ -116,7 +116,7 @@ export type Step = StepBase & (
   /** Walk somebody to a place. They stop and crouch when one of the dead is near. */
   | { kind: 'escort'; at: Spot; to: Spot; who: Someone }
   /** Stay by a place until the time is up. `hush`: the time only runs while he keeps still or walks softly, and they hardly see him if he does. */
-  | { kind: 'hold'; at: Spot; r: number; sec: number; prop?: PropKind; hush?: boolean }
+  | { kind: 'hold'; at: Spot; r: number; sec: number; prop?: PropKind; hush?: boolean; /** A boat crosses the river and back while he holds the bank. */ ferry?: boolean }
   /** Put down `n` of them (or everyone standing, if fewer are left). */
   | { kind: 'clear'; n: number }
   /** Get to each place in turn. `prints`: a trail is drawn between them, of footprints or of flower petals. */

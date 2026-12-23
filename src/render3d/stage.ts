@@ -24,6 +24,7 @@ import { waterStrip, WaterMaterial } from './water';
 import { Falls, wetRock } from './falls';
 import { Butterflies, BUTTERFLIES } from './butterflies';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
+import { FireLayer } from './fire';
 import { patchyGround } from './peaks';
 import { softDots } from './softDots';
 import { stainMesh, type Stain, type Trail } from './stains';
@@ -463,6 +464,7 @@ export class StoryStage {
   private lamps: THREE.PointLight[] = [];
   /** Soft glows round the set's lights, and the sky. */
   private halos = new HaloLayer();
+  private flames = new FireLayer();
   /** The room this scene is in, or null by the roadside. */
   private indoor: Indoor | null = null;
   private exposure = 1;
@@ -656,6 +658,8 @@ export class StoryStage {
       this.sky = new SkyDome(skyFor(time, L.sky));
       this.scene.add(this.sky.mesh);
     }
+    const flames = this.flames.build();
+    if (flames) this.scene.add(flames);
     const halos = this.halos.build(dark ? 1 : 0.45);
     if (halos) this.scene.add(halos);
     // Everyone starts facing the middle of the group.
@@ -784,8 +788,8 @@ export class StoryStage {
       b.surface = Surf.Rock;
       b.cylinder(0.32, 0.9, x, 0.45, z, '#5a3a2a', 10);
       b.surface = Surf.Generic;
-      glow.blob(0.26, x, 0.95, z, '#ff9a3a', 0.6);
-      glow.blob(0.16, x, 1.12, z, '#ffd36a', 0.9);
+      glow.cylinder(0.28, 0.03, x, 0.915, z, '#ff7a22', 10);
+      this.flames.add(x, 0.86, z, 0.95);
       const f = new THREE.PointLight('#ff8a3a', 14, 12, 1.6);
       f.position.set(x, 1.4, z);
       this.scene.add(f);
@@ -1598,6 +1602,7 @@ export class StoryStage {
       }
       pos.needsUpdate = true;
     }
+    this.flames.update(t);
     for (const [i, f] of this.fires.entries()) f.intensity = 14 * (0.75 + Math.sin(t * 13 + i) * 0.12 + Math.sin(t * 29 + i * 3) * 0.1);
     // The working street lamp flickers.
     for (const [i, l] of this.lamps.entries()) {
@@ -1645,6 +1650,7 @@ export class StoryStage {
     this.smoke = null;
     // The traverse above freed their geometry and material; forget them.
     this.halos = new HaloLayer();
+    this.flames = new FireLayer();
     this.sky = null;
     this.sun = null;
     this.hemi = null;

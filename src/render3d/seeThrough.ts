@@ -70,17 +70,54 @@ export function addSeeThrough(mat: THREE.Material, leaves = false): void {
  */
 export const heroWindow = { value: new THREE.Vector3(0, 1, 0) };
 
+/**
+ * At night Raj carries a little light of his own: his torch throws its beam ahead and leaves him
+ * black in the views from above. This warms him, and the ground within a few steps, just enough to
+ * read. Black by day. Worked out in the materials, so it costs no light.
+ */
+export const heroGlow = { value: new THREE.Color(0) };
+
+/** Where the pixel is in the world, and Raj: once per material, whichever of the two asks first. */
+function heroPars(shader: THREE.WebGLProgramParametersWithUniforms): void {
+  if (shader.uniforms.uHero) return;
+  shader.uniforms.uHero = heroWindow;
+  shader.uniforms.uHeroGlow = heroGlow;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vHeroW;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvHeroW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vHeroW;\nuniform vec3 uHero;\nuniform vec3 uHeroGlow;')
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      {
+        float far = length((vHeroW - uHero) * vec3(1.0, 0.8, 1.0));
+        reflectedLight.directDiffuse += diffuseColor.rgb * uHeroGlow * (1.0 - smoothstep(0.2, 3.2, far)) * (0.55 + 0.45 * max(normal.z, 0.0));
+      }`);
+}
+
+/** The glow alone, for people and what they carry. */
+export function addHeroGlow(mat: THREE.Material): void {
+  const prev = mat.onBeforeCompile.bind(mat);
+  const prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    heroPars(shader);
+    // And a rim of light round his own edges: he wears dark clothes on dark ground.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `{
+        float rim = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
+        outgoingLight += uHeroGlow * rim * rim * 0.6 * (1.0 - smoothstep(0.75, 1.15, length(vHeroW - uHero)));
+      }
+      #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => `${prevKey()}-glow2`;
+}
+
 export function addHeroWindow(mat: THREE.Material): void {
   const prev = mat.onBeforeCompile.bind(mat);
   const prevKey = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (shader, renderer) => {
     prev(shader, renderer);
-    shader.uniforms.uHero = heroWindow;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHeroW;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvHeroW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    heroPars(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHeroW;\nuniform vec3 uHero;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       // Heights above the floor he stands on (uHero is 1 m up from it).
       float up = vHeroW.y - uHero.y + 1.0;
@@ -99,5 +136,5 @@ export function addHeroWindow(mat: THREE.Material): void {
         }
       }`);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}-hero5`;
+  mat.customProgramCacheKey = () => `${prevKey()}-hero6`;
 }

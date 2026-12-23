@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M } from './city';
+import { FireLayer } from './fire';
 import { GeoBuilder, setMesh } from './geo';
 import { SceneRide } from './sceneRide';
 import { Surf } from './surfaces';
@@ -55,6 +56,8 @@ export interface PrologueSets {
   taxiRide: SceneRide;
   /** The broken container door in shot 1, which swings. */
   door: THREE.Mesh;
+  /** What burns in the taxi's street. */
+  streetFires: FireLayer;
 }
 
 const CONTAINER = ['#b5361d', '#2e6fb7', '#2f8a6a', '#d8a530', '#8a8f96', '#6a3f8a', '#c86a2a'];
@@ -104,6 +107,7 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
   };
 
   let door!: THREE.Mesh;
+  let streetFires!: FireLayer;
   // 1. The docks.
   {
     const X = SET_X[0]!;
@@ -234,6 +238,7 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     s.surface = Surf.Generic;
     for (let z = 40; z > -160; z -= 6) s.box(0.15, 0.03, 3, X2, 0.01, z, '#cfcac0');
     s.box(300, 0.02, 300, X2, -0.2, -60, '#1e2024');
+    const fires = new FireLayer();
     // The city's own blocks, as on the drives: shops with their shutters down, balconies, trees.
     for (let i = 0; i < 7; i++) {
       const g = buildBlock({ ...STORY_ROAD.style, litRate: 0.12 }, 5200 + i * 7, 9);
@@ -243,8 +248,12 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
         mesh.position.set(X2, 0, z);
         scene.add(mesh);
       }
-      for (const geo of [g.pools, g.signs, g.water]) geo.dispose();
+      for (const geo of [g.pools, g.signs, g.water, g.crowd]) geo.dispose();
+      for (let f = 0; f < g.fires.length; f += 4) fires.add(X2 + g.fires[f]!, g.fires[f + 1]!, z + g.fires[f + 2]!, g.fires[f + 3]!);
     }
+    const burning = fires.build();
+    if (burning) scene.add(burning);
+    streetFires = fires;
     for (const side of [-1, 1]) {
       for (let z = 20; z > -140; z -= 24) {
         s.box(0.16, 6, 0.16, X2 + side * 5, 3, z, '#2a2c30');
@@ -538,5 +547,5 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     add(b);
     for (const g of glows) blackout.push(add(g, true));
   }
-  return { blackout, blinkers, taxi, taxiRide, door };
+  return { blackout, blinkers, taxi, taxiRide, door, streetFires };
 }

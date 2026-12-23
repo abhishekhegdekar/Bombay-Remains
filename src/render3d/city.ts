@@ -9,7 +9,7 @@ import { waterStrip } from './water';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
 import { CrowdBuilder } from './crowd';
-import { outbreakProps } from './outbreak';
+import { outbreakProps, takeFires } from './outbreak';
 import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
 import { canopyTree, palm, shrub, verge } from './flora';
@@ -35,6 +35,8 @@ export interface BlockGeometry {
   water: THREE.BufferGeometry;
   /** People and footpath zombies, animated by the crowd shader. */
   crowd: THREE.BufferGeometry;
+  /** Fires burning in it, as x, y, z, height runs (see FireLayer). */
+  fires: number[];
 }
 
 /**
@@ -532,9 +534,9 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         quads.sway = 0;
       }
     }
-    return { main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
+    return { main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build(), fires: takeFires() };
   }
-  return { main: b.build(true), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater(), crowd: crowd.build() };
+  return { main: b.build(true), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater(), crowd: crowd.build(), fires: takeFires() };
 }
 
 /**
@@ -616,7 +618,7 @@ function assembleBlock(b: GeoBuilder, glow: GeoBuilder, signs: GeoBuilder, pools
     quads.add(g, pools[i + 3] ? '#ffcf8a' : '#ffb36b', pools[i]!, 0.2, pools[i + 1]!);
   }
   quads.sway = 0;
-  return { main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build() };
+  return { main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build(), fires: takeFires() };
 }
 
 /** A lakefront: a promenade railing, benches, and water out to the hills. */
@@ -1510,5 +1512,5 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     quads.add(g, '#ffcf8a', pools[i]!, 0.2, pools[i + 1]!);
   }
   quads.sway = 0;
-  return { main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: new THREE.BufferGeometry() };
+  return { main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: new THREE.BufferGeometry(), fires: takeFires() };
 }

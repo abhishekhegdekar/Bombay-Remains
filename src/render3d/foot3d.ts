@@ -62,7 +62,7 @@ import { dressWeapons, weaponModel } from './weapons';
 import { armyTruck, campTent, car, playerVehicleGeo, stBus, twoWheeler, passerbyLook, type TentStyle } from './props';
 import { Rng } from '../core/rng';
 import { waterStrip, WaterMaterial } from './water';
-import { addHeroWindow, heroWindow } from './seeThrough';
+import { addHeroGlow, addHeroWindow, heroGlow, heroWindow } from './seeThrough';
 import { Falls, wetRock } from './falls';
 import { ghatCliff } from './terrain';
 import { Butterflies, BUTTERFLIES } from './butterflies';
@@ -76,7 +76,7 @@ import { crossesBox, LeaveWalk, routeRound, type CarBox, type Point, type WayOut
 import { FootTasks3D } from './footTasks3d';
 import { Sunrise } from './sunrise';
 import { TALL_PLACE_KINDS } from '../systems/footPlaces';
-import { PLACES, type PlaceKit } from './footPlaces3d';
+import { lantern, PLACES, type PlaceKit } from './footPlaces3d';
 import { placeProp } from './placeProps';
 import { boardPose, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
@@ -251,6 +251,13 @@ const MOON_OFFSET = new THREE.Vector3(-8, 20, 6);
 /** Shelf kinds tall enough to block the shoulder camera (see Shelf.kind in systems/foot.ts). */
 /** Where the stalled state buses were going. */
 const BUS_BOARDS = ['PUNE - MAHABALESHWAR', 'MUMBAI - IGATPURI', 'THANE - LONAVALA'];
+/** Lanterns along the river by night: at the head of the ghat steps, by the net racks and by two huts. */
+const RIVER_LAMP_Y = 1.95;
+const RIVER_LAMPS = (W: number, D: number): Array<[number, number, string, number]> => [
+  [W / 2 - 5.5, D - 6.5, '#ffb860', 15], [-1.6, D - 5.9, '#ffb860', 15], [-W / 2 + 5.3, 21, '#ffb860', 13], [-W / 2 + 5.3, 13.6, '#ffb860', 10],
+];
+/** What the river mirrors at night: the sky behind it is all but black. */
+const NIGHT_WATER = new THREE.Color('#22304c');
 /** Where the lamp over a camp's gate hangs: x in the scene, and metres into the level. */
 const GATE_LAMP: readonly [number, number] = [2.75, -0.1];
 const TALL_KINDS = new Set([0, 2, 3, 5, 7, 9, 10, 21, 23, 26, 31, 32, ...TALL_PLACE_KINDS]);
@@ -308,7 +315,11 @@ export class Foot3D {
   private warmNext = true;
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.3, 200);
   private readonly moonAim = new THREE.Vector3();
-  private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private readonly mat = (() => {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    addHeroGlow(m);
+    return m;
+  })();
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   /** Weapons: smooth shaded, bare steel reflecting the room and flashing as it turns. */
   private readonly weaponMat = (() => {
@@ -791,13 +802,14 @@ export class Foot3D {
       : layout === 'camp' ? [...CAMP_FIRES(W, D).map(([x, y]) => [x - W / 2, y, '#ff9a40', 18] as [number, number, string, number]), [...GATE_LAMP, '#ffd9a0', 16], [-6, CAMP_BACK_TENT_Y(D) - 3.2, '#ff9a40', 14]]
       // The temple's lamp before the shrine; daylight does the rest out there.
       : layout === 'temple' ? [[0, D - 8.6, '#ffb050', 3]]
+      : layout === 'shore' && !fw.level.time ? RIVER_LAMPS(W, D)
       : layout === 'falls' || layout === 'shore' ? []
       : [[-W / 2 + 4, 14, '#ff9a40', 22], [W / 2 - 5, 24, '#ff9a40', 22], [...GATE_LAMP, '#ffd9a0', 18], [-3, 28, '#ff9a40', 18]];
     // Red and blue from the police cars below, through the flat's windows.
     if (layout === 'flat') lights.push([W / 2 + 0.3, 4, '#ff3a2a', 0], [W / 2 + 0.3, 11, '#3a6aff', 0]);
     for (const [x, y, col, i] of lights) {
       const l = new THREE.PointLight(col, i, indoor ? 11 : 13, 1.4);
-      l.position.set(x, place ? place.lampY : indoor ? 3.6 : layout === 'pump' && col === '#f4f8ff' ? 4.2 : layout === 'temple' ? 1.7 : 3.2, -y);
+      l.position.set(x, place ? place.lampY : layout === 'shore' ? RIVER_LAMP_Y : indoor ? 3.6 : layout === 'pump' && col === '#f4f8ff' ? 4.2 : layout === 'temple' ? 1.7 : 3.2, -y);
       l.userData.base = i;
       this.scene.add(l);
       this.tubes.push(l);
@@ -824,7 +836,7 @@ export class Foot3D {
         // (The pump's canopy lamps are flat panels; the shop's has its own shade over the sign. The
         // shrine's lamp is a small flame inside its porch.)
         if ((layout === 'pump' && y < D - 2) || layout === 'temple') continue;
-        this.halos.add(x, fire ? 1.2 : (place?.lampY ?? 3.2), -y, fire ? 1.6 : place ? 0.6 : 1.1 + Math.min(1, i / 20) * 0.8, col, fire ? 1 : 0);
+        this.halos.add(x, fire ? 1.2 : (place?.lampY ?? (layout === 'shore' ? RIVER_LAMP_Y : 3.2)), -y, fire ? 1.6 : place || layout === 'shore' ? 0.6 : 1.1 + Math.min(1, i / 20) * 0.8, col, fire ? 1 : 0);
       }
       const m = this.halos.build(0.8);
       if (m) this.scene.add(m);
@@ -1460,6 +1472,16 @@ export class Foot3D {
         b.rbox(0.54, 0.12, 0.54, W / 2 - 2.8 + e * 2.7, 0.64, -D + 6.5, '#9a9284', 0.03, 1);
       }
       b.box(W + 80, 1.2, 10, 0, 0.3, -D - 30, '#5a6a3e');
+      if (!this.world.level.time) {
+        // By night: storm lanterns on bamboo at the head of the steps and by two of the huts.
+        for (const [x, y] of RIVER_LAMPS(W, D)) {
+          const s = x > 0 ? 1 : -1;
+          b.surface = Surf.Wood;
+          b.cylinder(0.035, 2.3, x + s * 0.26, 1.15, -y, '#a08a54', 8, 0.03);
+          b.tube([[x + s * 0.26, 2.2, -y], [x + s * 0.12, 2.26, -y], [x, 2.16, -y]], 0.016, '#8f7a48', 0.3, 6);
+          lantern(b, g, x, RIVER_LAMP_Y + 0.14, -y);
+        }
+      }
     }
     if (shore === 'lighthouse') {
       // Black basalt along the headland's edge, the sea breaking white against it.
@@ -2206,8 +2228,13 @@ export class Foot3D {
     (this.scene.fog as THREE.Fog).color.copy(this.air);
     if (this.sky?.mesh.visible) this.sky.update(c, this.time);
     this.fires.update(this.time);
-    if (this.water) this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.moon, this.hemi);
+    if (this.water) {
+      this.waterMat.sync(this.time, day ? (this.scene.background as THREE.Color) : NIGHT_WATER, this.moon, this.hemi);
+      this.waterMat.path(day ? null : undefined);
+    }
     heroWindow.value.set(px, 1, pz);
+    if (day) heroGlow.value.setScalar(0);
+    else heroGlow.value.set('#ffcf98').multiplyScalar(PLACES[fw.level.layout]?.indoor || !this.sky?.mesh.visible ? 0.25 : 0.55);
     this.falls?.update(this.time);
     this.butterflies?.update(this.time, null);
     if (this.beam.visible) this.beam.rotation.y = this.time * 0.6;

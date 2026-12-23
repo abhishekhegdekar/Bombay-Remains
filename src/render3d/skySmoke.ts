@@ -45,6 +45,11 @@ export class SkySmoke {
     for (const c of this.cols) c.z = 1e9;
   }
 
+  /** Where the debris under each column is burning. */
+  fires(put: (x: number, y: number, z: number, h: number) => void): void {
+    if (this.on) for (const c of this.cols) if (c.z < 1e8) put(c.x, 0.1, c.z, 1.1);
+  }
+
   /** `camZ` is the road position under the camera (negative z ahead); `half` the road's half width. */
   update(dt: number, camZ: number, half: number, camera: THREE.PerspectiveCamera, heightPx: number): void {
     if (!this.on) return;
@@ -73,9 +78,9 @@ export class SkySmoke {
         if (a > 1) a -= 1;
         this.age[i] = a;
         if (k < 4) {
-          // The fire at the foot: small, orange, flickering.
-          const fl = 0.6 + 0.4 * Math.sin(this.t * 13 + i * 2.1);
-          this.cloud.set(i, col.x + (k - 1.5) * 0.35, 0.35 + k * 0.25, col.z + (k % 2) * 0.3, k % 2 ? '#ff7a1a' : '#ffc04a', 1 + k * 0.2, 0.9 * fl);
+          // Sparks off the fire at its foot (the flame itself is the road's: see fires).
+          const up = (this.t * (0.5 + k * 0.13) + k * 0.31) % 1;
+          this.cloud.set(i, col.x + Math.sin(this.t * 3 + k * 2.3) * 0.25 * (0.4 + up), 0.5 + up * 1.8, col.z + (k % 2) * 0.2, '#ffb04a', 0.14, 0.9 * (1 - up));
           continue;
         }
         // Smoke: rises, spreads, leans with the wind, fades at the top.

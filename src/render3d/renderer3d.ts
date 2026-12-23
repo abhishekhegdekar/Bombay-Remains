@@ -20,6 +20,7 @@ import { castLess, GeoBuilder } from './geo';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
 import { LightBeam } from './beam';
+import { FireLayer } from './fire';
 import { SkySmoke } from './skySmoke';
 import { BALANCE as B } from '../data/balance';
 import { laneCenter } from '../systems/collision';
@@ -92,6 +93,7 @@ interface Chunk {
   block: THREE.Mesh;
   glow: THREE.Mesh;
   pools: THREE.Mesh;
+  fires: number[];
   signs: THREE.Mesh;
   road: THREE.Mesh;
   water: THREE.Mesh;
@@ -261,6 +263,8 @@ export class Renderer3D implements GameRenderer {
   private readonly beam = new LightBeam();
   /** Smoke columns over a burning city (Story roads only). */
   private skySmoke!: SkySmoke;
+  /** Every fire along the stretch of road in view: braziers in the blocks, debris under the smoke. */
+  private readonly roadFires = new FireLayer();
   /** Where the sun sits relative to what it lights: lower at dawn and dusk. */
   private readonly sunOffset = SUN_OFFSET.clone();
   /** The sun's place for the chase and cockpit views (see SUN_AHEAD). */
@@ -453,7 +457,7 @@ export class Renderer3D implements GameRenderer {
       water.renderOrder = 1;
       const crowd = crowdMesh(empty);
       this.scene.add(block, glow, pools, signs, road, water, crowd);
-      this.chunks.push({ k: -999, block, glow, pools, signs, road, water, crowd });
+      this.chunks.push({ k: -999, block, glow, pools, signs, road, water, crowd, fires: [] });
     }
 
     // Obstacles: pothole meshes plus one prop mesh per slot in the world's pool.
@@ -584,6 +588,7 @@ export class Renderer3D implements GameRenderer {
     this.headlight = new THREE.SpotLight('#fff1c8', 0, 34, 0.55, 0.65, 1.1);
     this.scene.add(this.headlight, this.headlight.target, this.beam.mesh);
     this.skySmoke = new SkySmoke(this.scene);
+    this.scene.add(this.roadFires.build(24)!);
 
     this.auto = this.buildVehicle('auto');
     this.scene.add(this.auto, this.contact, this.roadBlobs.mesh, this.holes.mesh, this.holes.markers.mesh);
@@ -1678,6 +1683,7 @@ export class Renderer3D implements GameRenderer {
       this.motes.update(this.time, -cam - 10, this.roadW / 2 + 0.6, this.gl.domElement.height, this.camera.fov, (this.scene.fog as THREE.Fog).far);
     }
     this.skySmoke.update(frameDt, -cam, this.roadW / 2, this.camera, this.gl.domElement.height);
+    this.lightFires();
     this.placeSun(px, cam);
     if (!this.inGarage) setClouds(cloudShade(this.map.weather, !!this.map.light.night), this.time);
     if (this.warmNext) {
@@ -1694,6 +1700,15 @@ export class Renderer3D implements GameRenderer {
     this.updatePopups(cam, frameDt);
   }
 
+  private lightFires(): void {
+    this.roadFires.update(this.time);
+    this.roadFires.refill((put) => {
+      if (this.inGarage) return;
+      for (const c of this.chunks) for (let i = 0; i < c.fires.length; i += 4) put(c.fires[i]!, c.fires[i + 1]!, c.fires[i + 2]! + c.block.position.z, c.fires[i + 3]!);
+      this.skySmoke.fires(put);
+    });
+  }
+
   private placeChunks(cam: number): void {
     const first = Math.floor((cam - 40) / CHUNK_M);
     for (let k = first; k < first + CHUNK_POOL; k++) {
@@ -1707,6 +1722,7 @@ export class Renderer3D implements GameRenderer {
       c.signs.geometry = g.signs;
       c.water.geometry = g.water;
       c.crowd.geometry = g.crowd;
+      c.fires = g.fires;
       c.road.material = this.roadMats[roadVariant(k)]!;
       for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water, c.crowd]) m.position.z = -k * CHUNK_M;
     }

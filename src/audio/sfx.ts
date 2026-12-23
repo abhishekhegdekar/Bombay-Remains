@@ -268,6 +268,7 @@ export class Sfx {
     // Sounds the game already has, called by name from a cut scene's score.
     if (kind === 'crash') return this.crash();
     if (kind === 'squeal') return this.squeal();
+    if (kind === 'shot') return this.shot();
     if (kind === 'shriek') return this.shriek(0.2);
     if (kind.startsWith('zombie-')) return this.zombie(kind.slice(7) as 'idle', (Math.random() - 0.5) * 0.5, 0.9);
     this.play((c, t, out) => {

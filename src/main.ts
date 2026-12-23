@@ -862,11 +862,7 @@ function boot(): void {
   };
 
   const milestone = (m: number): void => {
-    ui.banner.textContent = `${formatDistance(m)}!`;
-    ui.banner.hidden = false;
-    replay(ui.banner, 'is-on');
-    window.clearTimeout(bannerTimer);
-    bannerTimer = window.setTimeout(() => (ui.banner.hidden = true), 1700);
+    flash(`${formatDistance(m)}!`, 1700);
     sfx.horn();
   };
 
@@ -1343,6 +1339,12 @@ function boot(): void {
 
   const flash = (text: string, ms = 2200): void => {
     ui.banner.textContent = text;
+    // A sentence stays up long enough to be read.
+    const long = text.length > 34;
+    const up = long ? Math.min(5200, 900 + text.length * 42) : 1600;
+    if (long) ms = Math.max(ms, up + 100);
+    ui.banner.classList.toggle('is-long', long);
+    ui.banner.style.setProperty('--up', `${up}ms`);
     ui.banner.hidden = false;
     replay(ui.banner, 'is-on');
     window.clearTimeout(bannerTimer);

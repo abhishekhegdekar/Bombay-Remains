@@ -4,6 +4,7 @@ import { Field, REACH, type PropKind, type Someone } from '../systems/footTasks'
 import type { BlobLayer } from './blobs';
 import { blobStrength } from './blobs';
 import { Rng } from '../core/rng';
+import { Ferry } from './ferry';
 import { GeoBuilder } from './geo';
 import { Figure, type Look } from './rig';
 import { huddleHand } from './stances';
@@ -97,6 +98,9 @@ export class FootTasks3D {
   private personIs = '';
   private readonly gait = { phase: 0, stride: 0, face: 0, crouch: 0, turn: 0 };
   private prints: THREE.InstancedMesh | null = null;
+  /** The boat going to and fro behind him, and the step it belongs to. */
+  private ferry: Ferry | null = null;
+  private ferryStep = -1;
   private printEnd: number[] = [];
   /** 0..1: arms round a load, and hands on the work. */
   private carryK = 0;
@@ -140,6 +144,13 @@ export class FootTasks3D {
     this.prints?.removeFromParent();
     this.prints?.dispose();
     this.prints = null;
+    this.ferry?.dispose();
+    this.ferry = null;
+    this.ferryStep = w.tasks.steps.findIndex((s) => s.kind === 'hold' && s.ferry);
+    if (this.ferryStep >= 0) {
+      this.ferry = new Ferry(this.mat, 1.9, -w.level.depth + 1.3, 22.8);
+      this.root.add(this.ferry.root);
+    }
     const W = w.level.width;
     const put = (kind: PropKind, p: readonly [number, number]): Shown => {
       const def = taskProp(kind);
@@ -460,6 +471,7 @@ export class FootTasks3D {
       p.moving.rotation[m.axis] = m.swing ? Math.sin(p.turn * 1.3) * (rings ? 0.6 : 0.4) : p.turn;
     }));
     if (this.boards.length) this.boarding(dt);
+    this.ferry?.update(t.i < this.ferryStep ? 0 : t.i === this.ferryStep ? t.k[0]! : 1, this.time, t.i > 0);
     this.streakT -= dt;
     this.streak.visible = this.streakT > 0;
     if (s) this.guide(s.kind, W);

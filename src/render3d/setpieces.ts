@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { flames as flamesAt } from './outbreak';
+import { FireLayer } from './fire';
 import type { SetPiece } from '../data/beats';
 import { GeoBuilder } from './geo';
 import { boatGeometry } from './boats';
@@ -21,6 +21,7 @@ interface Live {
   group: THREE.Group | null;
   lights: THREE.PointLight[];
   extra: THREE.Object3D[];
+  blaze?: FireLayer;
   people: Figure[];
 }
 
@@ -90,6 +91,7 @@ export class SetPieces {
     }
     for (const e of l.extra) this.scene.remove(e);
     for (const p of l.people) p.dispose();
+    l.blaze?.dispose();
   }
 
   /** Starts a set piece; `cam` is the SUV's road distance, `roadW` the road width. */
@@ -166,11 +168,11 @@ export class SetPieces {
         b.box(2.2, 2.0, 2.0, 0, 1.0, -4.6, '#3a2e26', 0, 0, 0.4);
         for (const zz of [-4.5, -1.5, 2.5]) b.cylinder(0.5, 0.3, -1.1, 1.8, zz, '#18181b', 10);
         mesh(b);
-        const fb = new GeoBuilder();
-        // Flames licking along the tanker: tall cones, not glowing balls.
-        for (let i = 0; i < 7; i++) flamesAt(fb, (i % 3) * 0.5 - 0.5, 2.1, -3 + i * 1.05, 2.4 + (i % 3) * 0.6);
-        const flames = mesh(fb, true);
-        flames.name = 'flames';
+        // Flames licking along the tanker, and off the spill on the ground beside it.
+        const blaze = (l.blaze = new FireLayer());
+        for (let i = 0; i < 6; i++) blaze.add((i % 3) * 0.5 - 0.5, 1.7, -3 + i * 1.25, 2.2 + ((i * 2) % 3) * 0.7);
+        for (let i = 0; i < 4; i++) blaze.add(-1.9 - (i % 2) * 0.6, 0.02, -2.6 + i * 1.7, 0.9 + (i % 3) * 0.35);
+        g.add(blaze.build()!);
         light('#ff8a2a', 60, 26, 0, 4, 0);
         g.position.set(half + 3.5, 0, -(cam + 55));
         break;
@@ -347,8 +349,7 @@ export class SetPieces {
       // Flicker fire and flashing lights; wave the villagers' arms.
       if (l.kind === 'blaze' && g) {
         for (const p of l.lights) p.intensity = (p.userData.base as number) * (0.75 + Math.sin(time * 13) * 0.15 + Math.sin(time * 29) * 0.1);
-        const f = g.getObjectByName('flames');
-        if (f) f.scale.y = 1 + Math.sin(time * 11) * 0.08;
+        l.blaze?.update(time);
       }
       if (l.kind === 'checkpoint') l.lights.forEach((p, k) => (p.intensity = Math.sin(time * 8 + k * Math.PI) > 0 ? (p.userData.base as number) : 0));
       if (l.kind === 'village') {
