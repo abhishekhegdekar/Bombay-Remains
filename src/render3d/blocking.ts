@@ -311,6 +311,26 @@ export const BEATS = {
     view: { from: [-3.9, 1.35, -96.6], to: [-4.2, 1.3, -97.1], look: [-5.6, 1.12, -99.2] }, tall: { from: [-4.1, 1.4, -96.4], to: [-4.4, 1.35, -96.9], look: [-5.6, 1.08, -99.2] },
   },
 
+  // ---- Jaitapur: the light over the headland, and the boats that came in by it ----
+  /** From the grass, up at the tower with its light going round. */
+  beacon: {
+    view: { from: [8.4, 1.1, -10.6], to: [7.6, 1.0, -11.6], look: [2.2, 5.0, -31.5] }, tall: { from: [5.6, 1.1, -9.4], to: [5.3, 1.05, -10.2], look: [3.4, 5.6, -31.5] },
+  },
+  /** The same light, nearer, as it goes. */
+  lightout: {
+    view: { from: [0.4, 1.7, -15.2], to: [0.7, 1.8, -16.4], look: [3.2, 6.4, -31.5] }, tall: { from: [1.4, 1.7, -14.6], to: [1.6, 1.8, -15.6], look: [3.4, 6.2, -31.5] },
+  },
+  /** Over the edge of the rocks: three boats with their lamps lit, and the light standing over them. */
+  boatsin: {
+    raj: null, tanvi: null, lara: null, dog: null, crew: null, survivor: null,
+    view: { from: [-11.5, 3.4, -25.5], to: [-10.2, 3.2, -26.4], look: [-6.4, 0.2, -44] }, tall: { from: [-9.4, 4.4, -24.5], to: [-8.6, 4.2, -25.3], look: [-6.6, 0.9, -44] },
+  },
+  /** Nalini Miss with a finger out, and as many of them as will stand still. */
+  counted: {
+    survivor: { at: [3.2, -0.55], face: 2.2, hold: 'count' }, raj: { at: [1.0, 0.6], face: 2.2 },
+    view: { from: [1.15, 1.5, -1.0], to: [1.45, 1.45, -1.15], look: [4.6, 0.95, -1.75] }, tall: { from: [1.0, 1.65, -0.9], to: [1.25, 1.6, -1.05], look: [4.1, 0.95, -1.7] },
+  },
+
   // ---- The night drive, in the SUV's own frame: nose to -z, Raj on the right ----
   /** From ahead of her: two headlights on an empty road. */
   highway: {

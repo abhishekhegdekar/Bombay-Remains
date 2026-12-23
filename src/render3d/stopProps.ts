@@ -11,6 +11,7 @@ import type { Extra, PropName } from './company';
 import { CrowdBuilder, crowdMesh, CrowdMode } from './crowd';
 import { GeoBuilder } from './geo';
 import { pickup } from './heavy';
+import { beacon, landing } from './lampStop';
 import { deliveryVan, passerbyLook, stBus } from './props';
 import { Dog, Figure, figureMaterial, zombieLook } from './rig';
 import { bullock } from './storySets';
@@ -253,4 +254,6 @@ export const STOP_PROPS: Record<PropName, (k: PropKit) => void> = {
     k.blaze(x, z, 1.9);
   },
   horde,
+  beacon,
+  landing,
 };

@@ -14,16 +14,19 @@ export interface Hand { ahead: number; slack: number; pumpAt: number }
 export const SURE: Hand = { ahead: 15, slack: 2.5, pumpAt: 0.45 };
 export const EASY: Hand = { ahead: 19, slack: 5.5, pumpAt: 0.36 };
 
-export function playLamp(hand: Hand, limit = 900): { secs: number; knocks: number; done: boolean } {
-  const g = new Beam();
-  const dt = 1 / 60;
+/** One of them, deciding afresh every step where the stick goes and whether to pump. */
+export function lampHand(hand: Hand, dt: number): (g: Beam) => { x: number; y: number; pump: boolean } {
   let leg = 0;
   let boat = -1;
   let hold = 0;
   let pumping = false;
-  while (!g.done && g.t < limit) {
-    const b = g.boat!;
-    if (g.i !== boat) [boat, leg] = [g.i, 0];
+  let was = 0;
+  return (g) => {
+    const b = g.boat;
+    if (!b) return { x: 0, y: 0, pump: false };
+    // (Holed, she starts again from where she came.)
+    if (g.i !== boat || Math.hypot(b.x, b.z) > was + 20) [boat, leg] = [g.i, 0];
+    was = Math.hypot(b.x, b.z);
     const way = WAYS[g.i]!;
     let to = way[Math.min(leg, way.length - 1)]!;
     if (leg < way.length - 1 && Math.hypot(b.x - to[0], b.z - to[1]) < 13) to = way[++leg]!;
@@ -41,9 +44,17 @@ export function playLamp(hand: Hand, limit = 900): { secs: number; knocks: numbe
     hold -= dt;
     const pump = pumping && hold <= 0;
     if (pump) hold = 0.3;
-    g.step(dt, stick(ex), stick(ey), pump);
-    // (Holed, she starts again from where she came.)
-    if (g.events.holed) leg = 0;
+    return { x: stick(ex), y: stick(ey), pump };
+  };
+}
+
+export function playLamp(hand: Hand, limit = 900): { secs: number; knocks: number; done: boolean } {
+  const g = new Beam();
+  const dt = 1 / 60;
+  const at = lampHand(hand, dt);
+  while (!g.done && g.t < limit) {
+    const { x, y, pump } = at(g);
+    g.step(dt, x, y, pump);
     g.clearEvents();
   }
   return { secs: g.t, knocks: g.knocks, done: g.done };

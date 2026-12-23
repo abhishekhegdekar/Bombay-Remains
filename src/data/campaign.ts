@@ -3,7 +3,7 @@ import type { BeatName } from '../render3d/blocking';
 import type { CompanyName } from '../render3d/company';
 import { APARTMENT_MISSION, FLAT_MISSION, GATES_MISSION, MALL_MISSION, PUMP_MISSION, ROADBLOCK_MISSION, ROADBLOCK_NIGHT_MISSION, STAIRWELL_MISSION } from './footMissions';
 import { DARK_FATES, hospital, IGATPURI_TUNNEL, KAMSHET_TUNNEL, KOLHAPUR_HALL, LAST_STAND, lastStand, NIGHT_MAIL, PAROLA_FARM, RATHOD_HOUSE, SIOLIM_VILLA } from './darkRoads';
-import { HIGH_FATES, VAITARNA_DAM } from './highPlaces';
+import { HIGH_FATES, JAITAPUR_LAMP, VAITARNA_DAM } from './highPlaces';
 import { TRUST_HIGH } from './quests';
 import { GANPATIPULE_SHORE, GIRNA_RIVER, IGATPURI_FALLS, JAITAPUR_LIGHTHOUSE, KARAD_RIVER, KASARA_TEMPLE, KASHEDI_TEMPLE, KHAMBATKI_TEMPLE, KHANDALA_FALLS, gangAtPump, gangAtRoadblock } from './expansion';
 
@@ -137,6 +137,14 @@ export interface FootNode extends NodeBase {
   /** What the found counter is called, where it isn't the place's usual. */
   label?: string;
 }
+/** A place with rules of its own instead of a level (ui/placePlay.ts). Its cut scene follows by itself. */
+export interface PlaceNode extends NodeBase {
+  kind: 'place';
+  play: 'lamp';
+  goal: string;
+  /** What its counter is called. */
+  label: string;
+}
 export interface GarageNode extends NodeBase {
   kind: 'garage';
 }
@@ -148,7 +156,7 @@ export interface ChooseNode extends NodeBase {
 export interface EndNode extends NodeBase {
   kind: 'end';
 }
-export type CampaignNode = DriveNode | SceneNode | FootNode | GarageNode | ChooseNode | GateNode | HubNode | EndNode;
+export type CampaignNode = DriveNode | SceneNode | FootNode | PlaceNode | GarageNode | ChooseNode | GateNode | HubNode | EndNode;
 
 export interface Camp {
   id: CampId;
@@ -673,6 +681,7 @@ export const CAMPS: Record<CampId, Camp> = {
       ], 'Then we make room. Children in the back.', 'Thank you, my son. We will wait for the next car.', 'Papa, they were so small…'),
       { kind: 'drive', place: 'Ratnagiri to Rajapur', at: [73.52, 16.65], km: 60, theme: 'coast', time: 'day', danger: 0.5 },
       ...JAITAPUR_LIGHTHOUSE,
+      ...JAITAPUR_LAMP,
       dhaba('Rajapur', [73.52, 16.65], 'dusk'),
       { kind: 'drive', place: 'Rajapur to Sawantwadi', at: [73.82, 15.9], km: 70, theme: 'coast', time: 'dusk', danger: 0.55 },
       silence('Sawantwadi', [73.82, 15.9]),

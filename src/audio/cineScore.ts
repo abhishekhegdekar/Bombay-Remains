@@ -216,11 +216,11 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
   ],
   // The siren is still going when it starts; the gate, then the water, that gets nearer until it is on top of the lens.
   dam: [
-    { at: 0.1, piece: 'siren', len: 2.2 },
+    { at: 0.1, piece: 'siren', len: 2 },
     { at: DAM_AT.give - 0.2, piece: 'floodgate', len: 2 },
-    { at: DAM_AT.bed + 0.2, piece: 'flood', len: 4.8 },
-    { at: DAM_AT.bed + 1.4, piece: 'zombie-groan', len: 1.5 },
-    { at: DAM_AT.gorge + 0.2, piece: 'flood', len: 4.8 },
+    { at: DAM_AT.bed + 0.2, piece: 'flood', len: 3 },
+    { at: DAM_AT.bed + 3.2, piece: 'zombie-groan', len: 1.5 },
+    { at: DAM_AT.gorge + 0.2, piece: 'flood', len: 3 },
     { at: DAM_AT.strike, piece: 'crash', len: 1.2 },
   ],
   // The boat bumping the jetty; what is on the ship as the light goes along it; them going over the side.
@@ -229,8 +229,8 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
     { at: LAMP_AT.hull + 0.3, piece: 'shipgroan', len: 3.4 },
     { at: LAMP_AT.turn + 0.5, piece: 'zombie-groan', len: 1.5 },
     { at: LAMP_AT.over, piece: 'zombie-attack', len: 0.8 },
-    { at: LAMP_AT.over + 1.3, piece: 'splash', len: 0.9 },
-    { at: LAMP_AT.over + 2, piece: 'splash', len: 0.9 },
+    { at: LAMP_AT.over + 1.1, piece: 'splash', len: 0.6 },
+    { at: LAMP_AT.over + 1.75, piece: 'splash', len: 0.6 },
     { at: LAMP_AT.cover, piece: 'shutter', len: 0.6 },
     { at: LAMP_AT.dark + 0.8, piece: 'shipgroan', len: 3.4 },
     { at: LAMP_AT.lit - 0.2, piece: 'lamplit', len: 1.2 },
@@ -250,7 +250,7 @@ export function cineMusic(kind: CineName, t: number): number {
   if (kind === 'epilogue' || kind === 'menu') return 1;
   // Up on the tower it swells as the picture opens out.
   // Under captions and effects the music is a bed, not a tune to follow.
-  let base = kind === 'tower' ? (t < TOWER_AT.rise ? 0.6 : 1) : kind === 'dam' ? (t < DAM_AT.after ? 0.75 : 1) : kind === 'prologue' ? 0.6 : kind === 'opening' || kind === 'announce' ? 0.55 : 0.75;
+  let base = kind === 'tower' ? (t < TOWER_AT.rise ? 0.6 : 1) : kind === 'dam' ? (t < DAM_AT.after ? 0.75 : 1) : kind === 'lamp' ? (t < LAMP_AT.again ? 0.45 : 1) : kind === 'prologue' ? 0.6 : kind === 'opening' || kind === 'announce' ? 0.55 : 0.75;
   // The phones screaming: the music all but stops.
   if (kind === 'opening' && t >= OPENING_AT.phones - 0.5) base = 0.22;
   // The parking is played almost without music, so the starter and the breathing carry it.
@@ -283,6 +283,9 @@ export function cineBed(kind: CineName, t: number): AmbienceMix {
     case 'dam':
       // The river fills everything, but for the old man's door high above it and the quiet afternoon.
       return t < DAM_AT.open ? { wind: 0.5, sea: 0.25 } : t < DAM_AT.door ? { sea: 1, wind: 0.3 } : t < DAM_AT.after ? { sea: 0.6, wind: 0.3 } : { sea: 0.3, hills: 0.6, wind: 0.2 };
+    case 'lamp':
+      // Close under her side the sea is all there is; in the dark it is only the wind.
+      return t < LAMP_AT.hull ? { sea: 0.7, wind: 0.5 } : t < LAMP_AT.cover ? { sea: 1, wind: 0.4 } : t < LAMP_AT.lit ? { sea: 0.6, wind: 0.7 } : { sea: 0.7, wind: 0.3 };
     case 'tower':
       return t < TOWER_AT.ride ? { wind: 0.5, hills: 0.5 } : { wind: 0.9, camp: 0.3 };
     default:

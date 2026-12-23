@@ -105,6 +105,13 @@ const PEOPLE: Record<string, () => string> = {
     <circle cx="50" cy="41" r="2.4" fill="#c8281f"/>${mouth('#8a3a3a')}`),
   keeper: () => body('#2a3a5a', '<path d="M30 80h40M30 86h40" stroke="#22304a" stroke-width="2"/>') + face('#c99a76', `
     <path d="M27 46q0-26 23-26t23 26q-8-16-26-12q-10 2-20 12z" fill="#ece8e0"/>${beard('#ece8e0')}${tash('#ece8e0', 5)}${specs}`),
+  baban: () => body('#a8946a', '<rect x="40" y="80" width="20" height="5" fill="#7c6a48"/><path d="M32 78q18 14 36 0l4 6q-22 14-44 0z" fill="#a83a2a"/><path d="M36 82l2 8M46 86l1 8M56 86l-1 8" stroke="#e8d8c0" stroke-width="1.6"/>') + face('#8f6244', `
+    <path d="M26 44l4-18q20-8 40 0l4 18q-24-8-48 0z" fill="#f2efe6"/><path d="M26 44q24-8 48 0" stroke="#d2ccbc" stroke-width="2" fill="none"/>${tash('#e8e4dc', 6)}${specs}`),
+  khalil: () => body('#5c7f86', '<path d="M50 78v22" stroke="#48666c" stroke-width="2.5"/><path d="M40 77l10 6 10-6" fill="#48666c"/>') + face('#8a5a3c', `
+    <path d="M28 42q0-20 22-20t22 20q-22-7-44 0z" fill="#eee8d8"/><path d="M30 37q20-7 40 0M34 30q16-6 32 0" stroke="#c8bfa8" stroke-width="1.6" stroke-dasharray="2 2" fill="none"/>${beard('#e8e4dc')}${tash('#e8e4dc', 4)}`),
+  nalini: () => body('#e8d9b8', '<path d="M38 78q12 10 24 0" stroke="#9a3a5a" stroke-width="3" fill="none"/><path d="M62 78q10 6 16 22" stroke="#9a3a5a" stroke-width="5" fill="none"/><path d="M30 80l30 20" stroke="#5a3e26" stroke-width="4"/>') + face('#a87452', `
+    <path d="M25 54q-2-34 25-34t25 34q-3-18-24-22q-23 4-26 22z" fill="#1a1210"/><path d="M71 50q9 12 5 28" stroke="#1a1210" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <circle cx="50" cy="41" r="2.2" fill="#c8281f"/>${specs}${mouth('#8a3a3a')}`),
   radio: () => `<rect x="24" y="30" width="52" height="40" rx="6" fill="#2a2e36" stroke="#5a5e66" stroke-width="3"/>
     <path d="M30 30L58 12" stroke="#5a5e66" stroke-width="3"/><circle cx="40" cy="50" r="10" fill="#1a1c22"/><circle cx="40" cy="50" r="6" fill="#3a3e46"/>
     <rect x="56" y="40" width="14" height="6" rx="1" fill="#7ad08a"/><circle cx="60" cy="58" r="3" fill="#9aa2aa"/><circle cx="68" cy="58" r="3" fill="#9aa2aa"/>`,
@@ -192,7 +199,7 @@ export function portraitKey(name: string): string {
     ['ganpat', 'ganpat'], ['agnes', 'agnes'], ['havaldar more', 'more'], ['pawar', 'pawar'], ['bhau', 'bhau'], ['joseph', 'joseph'],
     ['sunita', 'sunita'], ['sewadar', 'sewadar'], ['father', 'father'], ['radio', 'radio'],
     ['kale', 'kale'], ['kamble', 'kamble'], ['sakharam', 'sakharam'], ['kulkarni', 'kulkarni'], ['ramdas', 'ramdas'],
-    ['aaji', 'aaji'], ['shalini', 'shalini'], ['souza', 'keeper'],
+    ['aaji', 'aaji'], ['shalini', 'shalini'], ['souza', 'keeper'], ['baban', 'baban'], ['khalil', 'khalil'], ['nalini', 'nalini'],
     ['desai', 'desai'], ['joshi', 'joshi'], ['imran', 'imran'], ['sana', 'sana'], ['nana', 'nana'], ['priya', 'priya'], ['mohit', 'mohit'],
     ['meenu', 'meenu'], ['tara', 'tara'], ['chotu', 'chotu'], ['aarav', 'aarav'], ['their mother', 'mother'],
     ['latha', 'latha'], ['rekha', 'rekha'], ['rohan', 'rohan'], ['sonali', 'sonali'], ['kabir', 'kabir'], ['nair', 'nair'], ['kashibai', 'kashibai'], ['patil kaka', 'kaka'],

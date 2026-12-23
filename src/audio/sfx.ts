@@ -379,9 +379,9 @@ export class Sfx {
           break;
         case 'flood':
           // A lake coming: a roar that opens out from under everything, with stones in it.
-          for (const [at, len, f, g] of [[0, 1.9, 130, 0.35], [0.9, 2.2, 220, 0.55], [2, 2.6, 380, 0.75], [3.3, 2.2, 260, 0.45]] as const) this.noiseBurst(c, t + at, out, len, f, g);
-          this.swell(c, t, out, 'sine', 42, 58, 4.8, 0.3, 200, 1.6);
-          for (let i = 0; i < 9; i++) this.tone(c, t + 1.4 + i * 0.29, out, 'sine', 92 - i * 3, 46, 0.14, 0.12);
+          for (const [at, len, f, g] of [[0, 1.5, 130, 0.35], [0.6, 1.6, 220, 0.55], [1.3, 1.6, 380, 0.75], [2.1, 0.9, 260, 0.45]] as const) this.noiseBurst(c, t + at, out, len, f, g);
+          this.swell(c, t, out, 'sine', 42, 58, 3, 0.3, 200, 1.1);
+          for (let i = 0; i < 6; i++) this.tone(c, t + 1 + i * 0.29, out, 'sine', 92 - i * 3, 46, 0.14, 0.12);
           break;
         case 'gate-roll':
           // A steel gate dragged along its rail.
@@ -416,6 +416,48 @@ export class Sfx {
           this.ring(c, t, out, [1240, 1980], 0.2, 0.06);
           this.swell(c, t + 0.05, out, 'sawtooth', 240, 620, 2.6, 0.045, 2200, 0.8);
           this.noiseBurst(c, t + 0.1, out, 2.6, 900, 0.3);
+          break;
+        case 'conch':
+          // A conch blown from a boat, as they do when they come in: it finds its note, and holds it.
+          this.swell(c, t, out, 'triangle', 196, 247, 0.5, 0.12, 900, 0.18);
+          this.swell(c, t + 0.4, out, 'triangle', 247, 244, 1.5, 0.2, 1100, 0.25);
+          this.swell(c, t + 0.42, out, 'sawtooth', 494, 488, 1.4, 0.025, 1500, 0.3);
+          break;
+        case 'bump':
+          // A wooden hull on stone: the knock, the scrape along it, and everything loose in her.
+          this.tone(c, t, out, 'sine', 118, 46, 0.32, 0.8);
+          this.noiseBurst(c, t, out, 0.16, 620, 0.7);
+          this.noiseBurst(c, t + 0.14, out, 0.5, 1100, 0.2);
+          this.tone(c, t + 0.2, out, 'sawtooth', 150, 96, 0.4, 0.05);
+          break;
+        case 'shipgroan':
+          // Ten thousand tonnes of steel with nobody looking after it, working in the swell.
+          this.swell(c, t, out, 'sawtooth', 62, 48, 3.2, 0.13, 260, 1.1);
+          this.swell(c, t + 0.5, out, 'triangle', 176, 131, 2.4, 0.06, 700, 0.9);
+          this.ring(c, t + 1.7, out, [208, 311, 497], 1.6, 0.05);
+          this.tone(c, t + 1.7, out, 'sine', 70, 38, 0.9, 0.35);
+          break;
+        case 'splash':
+          this.noiseBurst(c, t, out, 0.1, 500, 0.6);
+          this.noiseBurst(c, t + 0.07, out, 0.6, 1700, 0.35);
+          this.tone(c, t, out, 'sine', 130, 48, 0.2, 0.35);
+          break;
+        case 'swash':
+          // One wave at the foot of the rock, and the water running back off it.
+          this.swell(c, t, out, 'sine', 54, 44, 0.9, 0.12, 200, 0.3);
+          this.noiseBurst(c, t + 0.1, out, 1.3, 760, 0.16);
+          this.noiseBurst(c, t + 0.9, out, 1.4, 1900, 0.05);
+          break;
+        case 'shutter':
+          // An iron cover dropped over a lamp.
+          this.ring(c, t, out, [312, 517, 860], 0.5, 0.09);
+          this.noiseBurst(c, t, out, 0.12, 800, 0.5);
+          break;
+        case 'lamplit':
+          // A mantle catching: the match, the soft thump of it, and the hiss once it burns.
+          this.noiseBurst(c, t, out, 0.22, 4200, 0.14);
+          this.tone(c, t + 0.28, out, 'sine', 96, 62, 0.35, 0.4);
+          this.noiseBurst(c, t + 0.3, out, 1.2, 5200, 0.06);
           break;
         case 'brake':
           // Tyres and old brakes on grit, drawing up slowly.

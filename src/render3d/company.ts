@@ -20,7 +20,7 @@ export interface Extra extends Mark {
 }
 
 /** What the shared sets are given on top of their own (stopProps.ts). */
-export type PropName = 'pickup' | 'cans' | 'bus' | 'busLit' | 'busYard' | 'pilgrims' | 'steam' | 'courierVan' | 'signalFire' | 'horde' | 'whiteDog' | 'fence' | 'tide';
+export type PropName = 'pickup' | 'cans' | 'bus' | 'busLit' | 'busYard' | 'pilgrims' | 'steam' | 'courierVan' | 'signalFire' | 'horde' | 'whiteDog' | 'fence' | 'tide' | 'beacon' | 'landing';
 
 export interface Company {
   people?: Readonly<Record<string, Extra>>;
@@ -161,6 +161,20 @@ export const COMPANY = {
   lamp: { holds: 'lantern' },
   /** The gatekeeper in his chair at the far end of the dam, talking to them on the wireless. */
   keeper: { unseen: true, people: { 'Baban Kaka': { look: 'Baban Kaka', at: [-5.62, -99.2], face: 0.1, y: 0.47, hold: 'sit', has: 'wireless' } } },
+  // ---- Jaitapur: the light that fails, and the people who came in by the one Raj turned ----
+  lightout: { props: ['beacon'] },
+  landed: {
+    props: ['landing'],
+    people: {
+      'Keeper D’Souza': { look: 'Keeper D’Souza', at: [5.35, 0.55], face: -1.1, has: 'lantern' },
+      'Khalil Chacha': { look: 'Khalil Chacha', at: [6.6, -1.5], face: -0.9 },
+      Shalini: { look: 'Shalini', at: [7.7, -2.5], face: -0.95 },
+      class1: { look: 'class1', at: [4.75, -1.55], face: -0.5 },
+      class2: { look: 'class2', at: [5.35, -2.35], face: -0.6 },
+      class3: { look: 'class3', at: [4.35, -2.55], face: -0.35 },
+      class4: { look: 'class4', at: [3.6, -1.95], face: -0.1 },
+    },
+  },
 } satisfies Record<string, Company>;
 
 export type CompanyName = keyof typeof COMPANY;

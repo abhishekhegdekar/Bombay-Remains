@@ -74,5 +74,9 @@
 
 .quest.is-tracked { border-color: var(--saffron); }
 body.hi-contrast .qb-page { background: #000; }
-@media (max-width: 799px) { .hud-goal .hud-quest { max-width: calc(64vw - 44px); } }
+@media (max-width: 799px) {
+  .hud-goal .hud-quest { max-width: calc(64vw - 44px); }
+}
+/* Upright, it may be wider than the numbers above it, whose row it shares with the bars. */
+@media (max-width: 799px) and (min-height: 481px) { .hud-goal { width: 64vw; } }
 @media (max-height: 480px) { .qb-top { padding-top: calc(env(safe-area-inset-top, 0px) + 8px); padding-bottom: 6px; } .hud-goal { margin-top: 6px; } }

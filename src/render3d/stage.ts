@@ -418,9 +418,19 @@ export const NAMED: Record<string, Look> = {
     skin: '#c99a76', hair: '#ece8e0', hairStyle: 'side', top: '#2a3a5a', topStyle: 'jacket',
     legs: '#4a4a52', shoes: '#2a2420', height: 0.96, build: 1.02, extras: ['beard', 'moustache', 'glasses', 'torch'], longSleeves: true,
   },
+  /** The oldest of the three skippers: a white beard, a crocheted cap, a jersey that has been to sea longer than most boats. */
+  'Khalil Chacha': {
+    skin: '#8a5a3c', hair: '#e8e4dc', hairStyle: 'topi', cap: '#eee8d8', top: '#5c7f86', topStyle: 'kurta',
+    legs: '#d8d0bc', shoes: '#4a3a2a', height: 0.95, build: 0.98, extras: ['beard', 'moustache'], longSleeves: true, sex: 'm', wear: 0.4,
+  },
+  /** A village schoolteacher after a day at the tiller: a cotton sari, glasses on a string, a satchel with the register in it. */
+  'Nalini Miss': {
+    skin: '#a87452', hair: '#1a1210', hairStyle: 'braid', top: '#e8d9b8', top2: '#9a3a5a', topStyle: 'sari',
+    legs: '#e8d9b8', shoes: '#5a3a24', height: 0.91, build: 0.88, extras: ['glasses', 'bindi', 'lashes', 'satchel'], sex: 'f', wear: 0.3,
+  },
   /** The gatekeeper of the dam: an irrigation department shirt older than his grandchildren, a white moustache, a checked muffler. */
   'Baban Kaka': {
-    skin: '#8f6244', hair: '#e8e4dc', hairStyle: 'cap', cap: '#f2efe6', top: '#a8946a', top2: '#7c6a48', topStyle: 'uniform',
+    skin: '#8f6244', hair: '#e8e4dc', hairStyle: 'gandhi', cap: '#f2efe6', top: '#a8946a', top2: '#7c6a48', topStyle: 'uniform',
     legs: '#e8e2d2', shoes: '#4a3322', height: 0.93, build: 0.94, extras: ['moustache', 'glasses', 'scarf'], scarf: '#a83a2a', longSleeves: true, wear: 0.35,
   },
   /** A father on the road with his family: rumpled shirt, stubble, tired. */

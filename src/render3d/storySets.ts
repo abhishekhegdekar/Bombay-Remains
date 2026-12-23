@@ -1104,24 +1104,23 @@ function beach(k: SetKit): void {
   for (const [px, pz, lean] of [[-25, -11, 0.2], [17.4, -10.6, 0.3], [27, -12, -0.2]] as const) palm(b, rng, px, pz, lean);
 }
 
+/** The middle of the lens of the lighthouse at Jaitapur. */
+export const LENS = [3.4, 7.54, -31.5] as const;
+
 /** The headland at Jaitapur: grass and black rock, the keeper's cottage, and the lighthouse over the sea. */
 function headland(k: SetKit): void {
-  const { b, glow, rng, dark } = k;
+  const { b, rng, dark } = k;
   const lit = dark || !!k.after;
   k.water(-35, -160, -2.4, lit ? '#2a5468' : '#2f7590');
   b.surface = Surf.Rock;
   b.box(200, 3, 3, 0, -1.6, -34.4, '#4a463e', -0.5, 0, 0);
   b.surface = Surf.Generic;
   // Out at the end of the point, so all of it is in the picture.
-  const [x, z, size] = [3.4, -31.5, 0.62];
+  const [[x, , z], size] = [LENS, 0.62];
   let y = 0;
-  scaled(k, x, 0, z, size, 0, (q) => ([, y] = lighthouse(q, 0, 0, 2)));
-  y *= size;
-  k.halo(x, y, z + 1.4, k.after ? 7 : 2.6, '#fff0c0', k.after ? 0.35 : 0.12);
-  if (k.after) {
-    glow.ellipsoid(0.42, 0.42, 0.42, x, y, z, '#fff6d8', 14);
-    k.lamp(x, y, z + 2.4, '#fff0c0', 30);
-  }
+  // (Afterwards the light itself comes with the words: it fails, and later it is lit by hand. See lampStop.ts.)
+  scaled(k, x, 0, z, size, 0, (q) => ([, y] = lighthouse(q, 0, 0, 2, !k.after)));
+  if (!k.after) k.halo(x, y * size, z + 1.4, 2.6, '#fff0c0', 0.12);
   k.hold(-5.4, -15.6, 2.9, 1.9, 'cottage');
   cottage(k, -5.4, -15.6, 2.7, 1.7);
   if (lit) lamp(k, -4.4, 2.1, -13.6, 9);
@@ -1145,8 +1144,7 @@ function headland(k: SetKit): void {
   b.surface = Surf.Leaf;
   for (let i = 0; i < 240; i++) b.box(0.02, rng.range(0.25, 0.6), 0.02, rng.range(-26, 26), 0.14, -rng.range(9, 25), i % 3 ? '#8a8a4e' : '#6f7a42', rng.range(-0.1, 0.1), rng.range(0, 3), rng.range(0.1, 0.45));
   b.surface = Surf.Generic;
-  addBoat(b, rng, konkanLook(rng, true), -14, -2.4, -62, 1.3);
-  if (k.after) addBoat(b, rng, konkanLook(rng, true), 20, -2.4, -74, -1.2);
+  if (!k.after) addBoat(b, rng, konkanLook(rng, true), -14, -2.4, -62, 1.3);
   for (const [px, pz, s] of [[-13.4, -19, 0.6], [-10.6, -22, 0.55], [10.4, -20, 0.6]] as const) youngPalm(k, px, pz, 0.34, s);
   for (const [px, pz] of [[-20, -13], [21, -14]] as const) palm(b, rng, px, pz, 0.34);
 }

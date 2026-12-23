@@ -4,7 +4,8 @@ import type { CampaignNode, Line } from './campaign';
 import { stop } from './expansion';
 
 /**
- * The high places of the road (save v10), one on each way out of the city: the dam on the north road.
+ * The high places of the road (save v10), one on each way out of the city: the dam on the north road
+ * and the lamp of the Jaitapur lighthouse on the coast road.
  * Each has its own country to look out over, its own work to do there, and a cut scene of what comes
  * of it. Every node here is marked `since: 10`, so older saves can be moved to the same spot in the
  * longer story.
@@ -21,13 +22,6 @@ const BABAN = 'Baban Kaka';
 const [G1, G2, G3] = DAM.gates;
 /** Where the handle of each hoist is turned from. */
 const CRANK_X = 7.9;
-
-/** What became of the people met up there, told at the end (each line by what Raj did). */
-export const HIGH_FATES: Line[] = [
-  { who: 'narrator', text: 'The school below Vaitarna calls in every Monday. The water is good and the gates are good. The gatekeeper would like to know if anybody has more ginger.', if: 'baban:tea', mood: 'warm' },
-  { who: 'narrator', text: 'Two boys went out to Vaitarna with the supply truck. The next day the wireless said: one of them can make tea. He is the other shift now.', if: 'baban:camp', mood: 'warm' },
-  { who: 'narrator', text: 'There is a blue mark on the Major’s map, on the river at Vaitarna. Every Sunday at noon a siren goes there, and then the gates. Always in that order.', if: 'baban:diesel', mood: 'warm' },
-];
 
 /** A lake nobody has let out since Monday, a low bridge full of the dead below it, and one old man who knows the rule: siren first, then gates. */
 export const DAM_MISSION: Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves' | 'drums'> = {
@@ -132,3 +126,57 @@ export const VAITARNA_DAM: CampaignNode[] = stop({
     },
   },
 }, SINCE);
+
+// ---- Coast: the lamp at Jaitapur, after the stop at the foot of it (JAITAPUR_LIGHTHOUSE) ----
+
+const KEEPER = 'Keeper D’Souza';
+const NALINI = 'Nalini Miss';
+const JAITAPUR: Pick<CampaignNode, 'since' | 'place' | 'at'> = { since: SINCE, place: 'Jaitapur lighthouse', at: [73.33, 16.6] };
+
+export const JAITAPUR_LAMP: CampaignNode[] = [
+  { kind: 'place', ...JAITAPUR, play: 'lamp', goal: 'Turn the old lamp by hand and lead three boats in past the reef.', label: 'Boats' },
+  {
+    kind: 'scene', ...JAITAPUR,
+    scene: {
+      bg: 'headland', time: 'dusk', company: 'landed',
+      lines: [
+        { who: 'narrator', text: 'Three boats lie below the light. Somebody is counting children, out loud, for the third time.', beat: 'boatsin' },
+        { ...other(NALINI, '…thirteen. Fourteen. They want to know who was up there. They have been calling you “the Light”.', 'warm'), beat: 'counted' },
+        lara('That is not the Light. That is Papa.', 'warm'),
+        { ...other(KEEPER, 'The Nerina came past here nine days before the sirens. She asked for Ratnagiri port. Ratnagiri said no. No papers, no health certificate.', 'tense'), if: 'clue:log' },
+        { ...other(KEEPER, 'So she went north. To a port where somebody said yes. It is all in the log, with the times. Take it.'), if: 'clue:log' },
+        { ...other(KEEPER, 'And tonight she came back, with nobody at the wheel. I will write that down as well.', 'sad'), if: 'clue:log' },
+        { ...other(KEEPER, 'The Nerina. She came past here once before, going north. That time there were men at the rail, and they waved.', 'sad'), unless: 'clue:log' },
+        { who: 'tanvi', text: 'She is drifting south, Raj. So are we.', mood: 'tense' },
+        raj('Then the navy hears about her before she finds a beach.'),
+      ],
+      choice: {
+        prompt: 'Three boats of families, and no home to go back to.',
+        options: [
+          {
+            label: 'Send them on to the naval camp', kind: true, flag: 'boats:camp',
+            reply: [other(NALINI, 'Your navy people. Do they have a school?'), raj('They will when you get there, miss.', 'warm')],
+          },
+          {
+            label: 'Ask them to stay and keep the light', kind: true, flag: 'boats:light',
+            reply: [other(KEEPER, 'Thirty-one years I have asked for an assistant. And tonight God sends me eleven.', 'warm'), other(NALINI, 'The big ones can pump. The small ones can shout.', 'warm')],
+          },
+          {
+            label: 'Ask them for diesel for the road', fuel: 0.3, flag: 'boats:diesel',
+            reply: [other('Khalil Chacha', 'For the man with the light? Take both cans. I would have carried them up to you myself, with better knees.', 'warm')],
+          },
+        ],
+      },
+    },
+  },
+];
+
+/** What became of the people met up there, told at the end (each line by what Raj did). */
+export const HIGH_FATES: Line[] = [
+  { who: 'narrator', text: 'The school below Vaitarna calls in every Monday. The water is good and the gates are good. The gatekeeper would like to know if anybody has more ginger.', if: 'baban:tea', mood: 'warm' },
+  { who: 'narrator', text: 'Two boys went out to Vaitarna with the supply truck. The next day the wireless said: one of them can make tea. He is the other shift now.', if: 'baban:camp', mood: 'warm' },
+  { who: 'narrator', text: 'There is a blue mark on the Major’s map, on the river at Vaitarna. Every Sunday at noon a siren goes there, and then the gates. Always in that order.', if: 'baban:diesel', mood: 'warm' },
+  { who: 'narrator', text: 'Three fishing boats come round the point in a line, the smallest in the middle. Nalini Miss has the register open before her feet are dry.', if: 'boats:camp', mood: 'warm' },
+  { who: 'narrator', text: 'Every night at eight the camp’s radio finds a headland a long way north. Eleven small voices say the same thing: the light is burning.', if: 'boats:light', mood: 'warm' },
+  { who: 'narrator', text: 'The navy finds the Nerina adrift off Karwar, and sinks her in deep water. Nobody on the jetty cheers.', if: 'boats:camp|boats:light|boats:diesel', mood: 'sad' },
+];

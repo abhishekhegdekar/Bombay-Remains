@@ -421,13 +421,17 @@ export const JAITAPUR_LIGHTHOUSE: CampaignNode[] = stop({
   goal: 'Keep the lighthouse burning.',
   label: 'Diesel',
   outro: {
-    bg: 'headland', time: 'dusk',
+    bg: 'headland', time: 'dusk', company: 'lightout',
     lines: [
-      { who: 'narrator', text: 'At dusk the great lamp turns over the sea, steady and bright.' },
-      { who: 'survivor', name: 'Keeper D’Souza', text: 'The Nerina came past here nine days before the sirens. She asked for Ratnagiri port. Ratnagiri said no. No papers, no health certificate.', if: 'clue:log', mood: 'tense' },
-      { who: 'survivor', name: 'Keeper D’Souza', text: 'So she went north. To a port where somebody said yes. It is all in the log, with the times. Take it.', if: 'clue:log' },
+      { who: 'narrator', text: 'At dusk the great lamp turns over the sea, steady and bright.', beat: 'beacon' },
       { who: 'lara', text: 'Can boats see the light from far away?' },
       { who: 'survivor', name: 'Keeper D’Souza', text: 'Thirty kilometres, little one. Every boat out there tonight knows where the land is.', mood: 'warm' },
+      { who: 'narrator', text: 'And then, without a sound, the light goes out.', mood: 'tense', beat: 'lightout' },
+      { who: 'survivor', name: 'Keeper D’Souza', text: 'The motor. And the big bulb with it. Thirty-one years, and it is tonight.', mood: 'tense' },
+      { who: 'survivor', name: 'Keeper D’Souza', text: 'I heard them on the wireless. Three boats, full of families. And between them and my harbour there is a reef.', mood: 'tense' },
+      { who: 'raj', text: 'What did you do before there was a motor?' },
+      { who: 'survivor', name: 'Keeper D’Souza', text: 'An oil burner, a pump, and a strong young man to turn the glass by hand. I still have the burner. I still have the pump.' },
+      { who: 'tanvi', text: 'Go up, Raj. We will keep the door.', mood: 'warm' },
     ],
   },
 });

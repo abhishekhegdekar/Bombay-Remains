@@ -23,7 +23,7 @@ import { handsFor, PLAIN_TRUNK, type Hands, type Stance, type Trunk } from './st
  * Every part is one merged mesh with vertex colours; a figure is about 12 draw calls.
  */
 
-export type HairStyle = 'short' | 'side' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police' | 'beret' | 'veil' | 'topi' | 'turban' | 'headcloth' | 'braid' | 'braids' | 'french' | 'bangs';
+export type HairStyle = 'short' | 'side' | 'bun' | 'ponytail' | 'messy' | 'bald' | 'cap' | 'helmet' | 'long' | 'police' | 'beret' | 'veil' | 'topi' | 'gandhi' | 'turban' | 'headcloth' | 'braid' | 'braids' | 'french' | 'bangs';
 export type TopStyle = 'shirt' | 'checked' | 'overalls' | 'tshirt' | 'sari' | 'vest' | 'jacket' | 'uniform' | 'office' | 'kurta' | 'school' | 'habit';
 export type Extra =
   | 'satchel' | 'backpack' | 'toolbelt' | 'moustache' | 'beard' | 'torch' | 'tie' | 'glasses' | 'dupatta' | 'bindi'
@@ -2804,8 +2804,8 @@ export function drawHair(b: GeoBuilder, L: Look, ex: Set<Extra>, wear: number, l
       break;
     case 'cap':
       crown(-0.01, 1.6, 0.4);
-      b.shell(srx + 0.02, sry * 0.75, srz + 0.02, 1.45, 0.12, sx, sy + 0.075, sz, L.top2 ?? '#c8281f', 14);
-      b.ellipsoid(0.11, 0.008, 0.075, 0, 0.27, 0.15, L.top2 ?? '#c8281f', 12, -0.15);
+      b.shell(srx + 0.02, sry * 0.75, srz + 0.02, 1.45, 0.12, sx, sy + 0.075, sz, L.cap ?? L.top2 ?? '#c8281f', 14);
+      b.ellipsoid(0.11, 0.008, 0.075, 0, 0.27, 0.15, L.cap ?? L.top2 ?? '#c8281f', 12, -0.15);
       break;
     case 'helmet':
       if (L.helmet) {
@@ -2846,6 +2846,20 @@ export function drawHair(b: GeoBuilder, L: Look, ex: Set<Extra>, wear: number, l
       crown(-0.01, 1.7, 0.5);
       b.shell(srx + 0.018, sry * 0.6, srz + 0.018, 1.35, 0.05, sx, sy + 0.1, sz - 0.005, L.cap ?? '#f2efe6', 14);
       break;
+    case 'gandhi': {
+      // Short hair under a folded white cotton cap, narrow along the top and peaked before and behind.
+      crown(-0.01, 1.7, 0.5);
+      const g = new THREE.CylinderGeometry(1, 1, 1, 22, 3);
+      const at = g.attributes.position!;
+      for (let i = 0; i < at.count; i++) {
+        const up = at.getY(i) + 0.5;
+        const z = at.getZ(i);
+        at.setXYZ(i, at.getX(i) * (srx + 0.02) * (1 - 0.72 * up), up * (0.085 + 0.022 * Math.abs(z)), z * (srz + 0.022) * (1 - 0.04 * up));
+      }
+      g.computeVertexNormals();
+      b.add(g, L.cap ?? '#f2efe6', sx, sy + 0.1, sz - 0.004, -0.1);
+      break;
+    }
     case 'turban': {
       // A tied turban, rising to a peak over the brow.
       const t = L.cap ?? '#e07a1f';

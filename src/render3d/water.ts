@@ -126,9 +126,11 @@ void main() {
   vec3 body = mix(shallow, vCol * 0.8, depth);
   vec3 lit = body * (uAmbient + uSunCol * max(dot(n, uSunDir), 0.0) * 0.6);
   vec3 col = mix(lit, uSky, fres);
-  // The glint of the sun or the moon.
+#ifndef LAMP
+  // The glint of the sun or the moon. (From the top of a lighthouse the sun is down, and has its path below.)
   vec3 hv = normalize(uSunDir + view);
   col += uSunCol * pow(max(dot(n, hv), 0.0), 180.0) * 1.6;
+#endif
 
   // The broken path of light under a sun or a moon that stands low over the far side.
   if (uPathCol.b > 0.0) {
@@ -137,9 +139,11 @@ void main() {
     // A wide soft sheen that the swell moves through, and small glints that come and go on its crests.
     float spark = smoothstep(0.5, 0.85, vnoise(p * vec2(1.6, 4.2) * (1.0 - 0.7 * uCalm) + vec2(t * 0.35, -t * 0.8)));
 #ifdef LAMP
-    // (From high up, over a sun that is already down: a narrow road, not a sheet.)
-    float road = pow(max(dot(normalize(vec3(n.x, 1.0, n.z)), normalize(uPathDir + view)), 0.0), 60.0);
-    col += uPathCol * (0.2 * road + 0.5 * spark * pow(d, 190.0));
+    // (From high up, over a sun that is already down: a narrow road, not a sheet. Its waves run in ranks
+    // that look woven from up here, so it goes by their gentlest slope, broken up by glints alone.)
+    float road = pow(max(dot(normalize(vec3(n.x * 0.3, 1.0, n.z * 0.3)), normalize(uPathDir + view)), 0.0), 60.0);
+    float broken = vnoise(p * vec2(0.09, 0.32) + vec2(t * 0.07, -t * 0.21)) * 0.6 + vnoise(p * vec2(0.4, 1.3) - vec2(t * 0.16, t * 0.3)) * 0.4;
+    col += uPathCol * (0.36 * road * smoothstep(0.25, 0.7, broken) + 0.4 * spark * pow(road, 2.2));
 #else
     col += uPathCol * (0.21 * pow(d, 9.0) + 0.42 * spark * pow(d, 110.0));
 #endif
