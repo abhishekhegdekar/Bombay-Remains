@@ -161,11 +161,22 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
           }
         }
         if (style === 'uniform') {
-          // Shoulder straps along the top of each shoulder.
+          // Shoulder straps along the top of each shoulder, under any scarf.
+          const shoulder = hb.depth(['torso']);
+          const ridge = (x: number): number => {
+            let y = neckY;
+            while (y > S.y - 0.05 && !Number.isFinite(shoulder.frontAt(x, y, Number.NaN))) y -= 0.005;
+            return y;
+          };
+          // (Short of the arm, turned down to it and set low: the body was measured with its arms held out, and a shoulder drops as they come to the side.)
+          const slope = Math.atan2(ridge(0.08) - ridge(0.15), 0.07) + 0.17;
+          const lift = dressed.puff - 0.011;
           for (const s of [-1, 1]) {
-            const x = s * 0.13;
-            b.box(0.12, 0.012, 0.05, x, topAt(x) + 0.006, (front(x, topAt(x) - 0.02) + back(x, topAt(x) - 0.02)) / 2, trim, 0, 0, -s * 0.28);
-            if (ex.has('pips')) b.box(0.03, 0.01, 0.03, s * 0.15, topAt(s * 0.15) + 0.014, (front(x, topAt(x) - 0.02) + back(x, topAt(x) - 0.02)) / 2, '#d8b040', 0, 0, -s * 0.28);
+            const x = s * 0.112;
+            const y = ridge(0.112);
+            const z = (shoulder.frontAt(x, y - 0.02, 0.03) + shoulder.backAt(x, y - 0.02, -0.03)) / 2;
+            b.box(0.09, 0.018, 0.05, x, y + lift, z, trim, 0, 0, -s * slope);
+            if (ex.has('pips')) b.box(0.03, 0.01, 0.03, s * 0.132, y + lift + 0.011 - 0.02 * Math.tan(slope), z, '#d8b040', 0, 0, -s * slope);
           }
         }
         break;
