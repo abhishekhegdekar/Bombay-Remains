@@ -292,8 +292,8 @@ export class Lookout {
     m.userData.backdrop = true;
     scene.add(m);
     for (const [x, z, s] of FIRES) {
-      this.halos.add(x, -54, z + 8, s, '#ff6a2a', 1);
-      this.halos.add(x + s * 0.5, -56, z + 9, s * 0.6, '#ffb04a', 1);
+      this.halos.add(x, -54, z + 8, s, '#ff6a2a', 0.3);
+      this.halos.add(x + s * 0.5, -56, z + 9, s * 0.6, '#ffb04a', 0.3);
     }
   }
 
@@ -312,7 +312,10 @@ float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   float d = smoothstep(480.0, 1500.0, -vW.z);
-  float w = n(vec2(vW.x * 0.05, vW.z * 0.02 + uTime * 0.15)) * 0.6 + n(vec2(vW.x * 0.16 - uTime * 0.2, vW.z * 0.05)) * 0.4;
+  // Towards the horizon several waves share a pixel: there they run together into one even tone. Left
+  // sharp they sparkle white behind the roofs of the city.
+  float fine = fwidth(vW.z);
+  float w = mix(n(vec2(vW.x * 0.05, vW.z * 0.02 + uTime * 0.15)), 0.5, smoothstep(6.0, 26.0, fine)) * 0.6 + mix(n(vec2(vW.x * 0.16 - uTime * 0.2, vW.z * 0.05)), 0.5, smoothstep(2.5, 10.0, fine)) * 0.4;
   vec3 c = mix(uNear, uFar, clamp(d + (w - 0.5) * 0.35, 0.0, 1.0));
   float path = exp(-pow((vW.x + vW.z * uSunX) / (90.0 - vW.z * 0.12), 2.0));
   c += vec3(1.0, 0.62, 0.34) * path * smoothstep(0.42, 0.78, w) * 0.9;
@@ -331,7 +334,7 @@ void main() {
       transparent: true,
       depthWrite: false,
       uniforms: { uTime: this.clock },
-      vertexShader: 'varying vec2 vUv;\nvarying float vS;\nvoid main() { vUv = uv; vS = position.x + position.z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      vertexShader: 'attribute float seed;\nvarying vec2 vUv;\nvarying float vS;\nvoid main() { vUv = uv; vS = seed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `
 uniform float uTime;
 varying vec2 vUv; varying float vS;
@@ -342,7 +345,7 @@ void main() {
   float y = vUv.y;
   float mid = 0.3 + pow(y, 1.5) * 0.38;
   float wide = 0.035 + y * 0.2;
-  vec2 q = vec2((vUv.x - mid) * 7.0, y * 4.5 - uTime * 0.05) + floor(vS) * 0.13;
+  vec2 q = vec2((vUv.x - mid) * 7.0, y * 4.5 - uTime * 0.05) + vS;
   float f = fbm(q + fbm(q * 0.7) * 1.2);
   float d = abs(vUv.x - mid + (f - 0.5) * 0.12) / wide;
   float a = smoothstep(1.0, 0.15, d) * smoothstep(0.0, 0.04, y) * smoothstep(1.0, 0.45, y) * (0.45 + f * 0.75);
@@ -353,20 +356,24 @@ void main() {
   #include <colorspace_fragment>
 }`,
     });
-    const quads = mergeGeometries(FIRES.slice(0, 4).map(([x, z, s]) => new THREE.PlaneGeometry(s * 7, s * 11).translate(x + s * 1.4, -60 + s * 5.5, z + 7)));
+    const quads = mergeGeometries(FIRES.slice(0, 4).map(([x, z, s], i) => {
+      const g = new THREE.PlaneGeometry(s * 7, s * 11).translate(x + s * 1.4, -60 + s * 5.5, z + 7);
+      g.setAttribute('seed', new THREE.BufferAttribute(new Float32Array(4).fill(i * 7.31), 1));
+      return g;
+    }));
     const m = new THREE.Mesh(quads, mat);
     m.userData.backdrop = true;
     m.renderOrder = 1;
     scene.add(m);
   }
 
-  /** Fireflies over the grass, wandering and winking. */
+  /** Fireflies low over the grass, wandering and winking: never up in front of the city, where they read as faults in it. */
   private fireflies(scene: THREE.Scene, rng: Rng): void {
     const n = 70;
     const pos = new Float32Array(n * 3);
     const seed = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-      pos.set([rng.range(-6, 9), rng.range(0.2, 2.4), rng.range(-5, 1.6)], i * 3);
+      pos.set([rng.range(-6, 9), rng.range(0.12, 0.62), rng.range(-3.2, 1.6)], i * 3);
       seed[i] = rng.next();
     }
     const g = new THREE.BufferGeometry();
@@ -382,8 +389,8 @@ void main() {
 attribute float seed; uniform float uTime; varying float vA;
 void main() {
   float t = uTime * (0.3 + seed * 0.3) + seed * 40.0;
-  vec3 p = position + vec3(sin(t) * 0.7, sin(t * 1.7) * 0.25, cos(t * 0.8) * 0.5);
-  vA = pow(max(0.0, sin(uTime * (0.7 + seed) + seed * 30.0)), 3.0);
+  vec3 p = position + vec3(sin(t) * 0.7, sin(t * 1.7) * 0.1, cos(t * 0.8) * 0.5);
+  vA = pow(max(0.0, sin(uTime * (0.4 + seed * 0.5) + seed * 30.0)), 2.0);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = clamp(110.0 / -mv.z, 3.0, 26.0);
@@ -394,16 +401,16 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float a = exp(-r * r 
     scene.add(m);
   }
 
-  /** Petals coming down off the gulmohar, one here and there, turning as they fall. */
+  /** Petals coming down off the gulmohar over the car, turning as they fall; none drifts across the city. */
   private petals(scene: THREE.Scene, rng: Rng): void {
-    const n = 26;
+    const n = 22;
     const pos: number[] = [];
     const at: number[] = [];
     for (let i = 0; i < n; i++) {
-      const x = 4.6 + rng.range(-3.6, 3);
+      const x = 5.6 + rng.range(-1.9, 2.4);
       const z = -2.6 + rng.range(-2.2, 2.6);
       const seed = rng.next();
-      for (const [cx, cy] of [[-1, -0.7], [1, -0.7], [1, 0.7], [-1, -0.7], [1, 0.7], [-1, 0.7]] as const) {
+      for (const [cx, cy] of [[-1, 0], [0.1, -0.62], [1.1, 0], [-1, 0], [1.1, 0], [0.1, 0.62]] as const) {
         pos.push(cx * 0.035, cy * 0.035, 0);
         at.push(x, z, seed);
       }
@@ -425,7 +432,7 @@ void main() {
   p = vec3(p.x, p.y * cos(a * 0.7) - p.z * sin(a * 0.7), p.y * sin(a * 0.7) + p.z * cos(a * 0.7));
   // They grow in and fade out by size, so none pops.
   p *= smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.94, 1.0, life));
-  p += vec3(at.x - life * 1.7 + sin(a * 0.6) * 0.22, 4.7 * (1.0 - life) + 0.02, at.y + cos(a * 0.5) * 0.18);
+  p += vec3(at.x - life * 0.9 + sin(a * 0.6) * 0.22, 4.7 * (1.0 - life) + 0.02, at.y + cos(a * 0.5) * 0.18);
   vK = 0.75 + 0.35 * c;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`,
@@ -512,13 +519,17 @@ void main() {
     // Sheru sits; something makes him glance back at us.
     this.dog.act({ time: t, sit: 1, wag: 0.4 + 0.7 * up, look: 1.1 * smooth(Math.sin(t * 0.19 + 1) * 3 - 1.8) });
 
-    // The camera breathes a little; the picture is shifted clear of the menu's panel.
+    // The camera breathes a little; the picture is shifted clear of the menu's panel. It looks the same
+    // way all the time: turned even a hair as it drifts, it drags the far city across the pixels, and
+    // every lit window and roof edge down there blinks as it goes from one to the next.
     const tall = camera.aspect < 1;
-    camera.position.set(-0.3 + Math.sin(t * 0.07) * 0.35, 1.62 + Math.sin(t * 0.11) * 0.06, tall ? 8.6 : 6.4);
+    camera.position.set(-0.3, 1.62, tall ? 8.6 : 6.4);
     camera.fov = tall ? 47 : 40;
     camera.near = 0.3;
     camera.far = 2600;
     camera.lookAt(0.95, 1.5, -1);
+    camera.position.x += Math.sin(t * 0.09) * 0.11;
+    camera.position.y += Math.sin(t * 0.13) * 0.035;
     if (this.shape !== camera.aspect) {
       this.shape = camera.aspect;
       const w = 1000 * camera.aspect;
