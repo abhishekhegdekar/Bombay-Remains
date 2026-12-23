@@ -49,6 +49,8 @@ import { droppedItem, supplyCrate, trolley } from './footLitter';
 import { chillers, childBed, divider, doubleDoor, fence, fireDrum, footProp, garland, NEIGHBOURS, pumpCanopy, templeCourt, type PropKit } from './footProps';
 import { Goods } from './goods';
 import { Stairs } from './stairs';
+import { Sling } from '../systems/sling';
+import type { HandPlace } from './limbs';
 import { addGrime } from './grime';
 import { followShadow, seeStandIns } from './shadows';
 import { CampPeople, dressCamp, floodMast, gateLamp, yardMarks, type Marks } from './footCamp';
@@ -394,6 +396,7 @@ export class Foot3D {
   private readonly mood = { run: 0, sit: 0, lie: 0, sniff: 0, alert: 0, growl: 0, mark: 0, wag: 0.6, look: 0 };
   private walkPhase = 0;
   private stride = 0;
+  private slingNew = true;
   /** Raj's shown heading: it turns toward his facing instead of snapping, and he banks into turns. */
   private rajYaw = Number.NaN;
   private rajTurn = 0;
@@ -404,8 +407,14 @@ export class Foot3D {
   /** Tanvi or Lara said or did something (a warning, a find, a shove), for a sound. */
   onFamilyCall: ((who: 'tanvi' | 'lara', kind: FamilyCall['kind']) => void) | null = null;
   private armMeshes!: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
+  /** When the weapon is in his hand and when it hangs on his back, and the same three weapons hung there. */
+  readonly sling = new Sling();
+  private readonly slung = new THREE.Group();
+  private slungMeshes!: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
   /** The pistol in Raj's hand while he aims, a muzzle flash and a tracer for each shot. */
   private pistol!: THREE.Mesh;
+  /** The top view's pointer: chevrons on the ground at Raj's feet, towards where to go. */
+  private readonly way = new THREE.Group();
   private readonly flash: THREE.Mesh;
   private readonly tracer: THREE.Mesh;
   private flashT = 0;
@@ -522,7 +531,12 @@ export class Foot3D {
       t.box(0.014, 0.014, 1, 0, 0, 0.5, '#fff0c8');
       this.tracer = new THREE.Mesh(t.build(), this.glowMat);
       this.flash.visible = this.tracer.visible = false;
-      this.scene.add(this.flash, this.tracer);
+      // Two chevrons laid on the ground, one behind the other.
+      const w = new GeoBuilder();
+      for (const [z, k] of [[0.95, 1], [1.13, 0.72]] as const) for (const q of [-1, 1]) w.box(0.06, 0.012, 0.24 * k, q * 0.075 * k, 0.03, z - 0.085 * k, '#ffc53a', 0, -q * 0.72, 0);
+      this.way.add(new THREE.Mesh(w.build(), this.glowMat));
+      this.way.visible = false;
+      this.scene.add(this.flash, this.tracer, this.way);
     }
     {
       // Two long, faint cones of light back to back, added on top of the scene.
@@ -639,6 +653,20 @@ export class Foot3D {
     this.rajFig.handR.add(this.grip);
     this.grip.position.copy(this.rajFig.holdR);
     this.rajFig.setGrip('R', 1);
+    // On his back like a sword: the handle over the right shoulder, the head at the left hip, its flat to his shirt.
+    this.slungMeshes = { bat: this.armMeshes.bat.clone(), machete: this.armMeshes.machete.clone(), axe: this.armMeshes.axe.clone() };
+    const down = new THREE.Vector3(-0.5, -0.86, -0.03).normalize();
+    const out = new THREE.Vector3(0, 0, 1).addScaledVector(down, -down.z).normalize();
+    this.slung.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(out, new THREE.Vector3().crossVectors(down, out), down));
+    this.slung.position.copy(HANDLE);
+    // (A bat is flat across its x, a blade across its y.)
+    this.slungMeshes.machete.rotation.z = this.slungMeshes.axe.rotation.z = FLAT;
+    // The leather loop it goes through.
+    const strap = new GeoBuilder();
+    strap.add(new THREE.TorusGeometry(0.052, 0.006, 6, 20).scale(0.6, 1.25, 2.4), '#4e3521', 0, 0, 0.3);
+    const loop = new THREE.Mesh(strap.build(), this.mat);
+    this.slung.add(...Object.values(this.slungMeshes), loop);
+    this.rajFig.torso.add(this.slung);
     this.sheru = new Dog(this.mat);
     this.scene.add(this.sheru.root);
     for (const [look, gap] of [[LOOKS.tanvi, 1.5], [LOOKS.lara, 2.7]] as Array<[Look, number]>) {
@@ -1855,6 +1883,7 @@ export class Foot3D {
       this.resetRide();
       this.leaveK = 0;
       this.lastPx = Number.NaN;
+      this.slingNew = true;
       if (this.lastT >= 0) {
         this.resetSheru();
         this.familyFor = null;
@@ -1897,9 +1926,10 @@ export class Foot3D {
     else this.raj.rotation.x = 0;
     // Raj holds the pistol up for a moment after each shot; otherwise his melee weapon.
     const aiming = fw.aimK > 0 && fw.hasPistol;
-    this.armMeshes.bat.visible = !aiming && weapon === 'bat';
-    this.armMeshes.machete.visible = !aiming && weapon === 'machete';
-    this.armMeshes.axe.visible = !aiming && weapon === 'axe';
+    for (const id of ['bat', 'machete', 'axe'] as const) {
+      this.armMeshes[id].visible = !aiming && weapon === id;
+      this.slungMeshes[id].visible = weapon === id;
+    }
     this.pistol.visible = aiming;
     // The flash is drawn for at least one frame however long the frame is, then fades.
     if (this.flashT > 0) {
@@ -1915,6 +1945,12 @@ export class Foot3D {
       if (!z.active || z.hp <= 0) continue;
       near = Math.min(near, Math.hypot(z.x - fw.x, z.y - fw.y));
     }
+    if (this.slingNew) {
+      this.slingNew = false;
+      this.sling.reset(near);
+    }
+    this.sling.step(dt, { swinging: fw.swingK > 0, near, busy: aiming || this.tasks.handsFull });
+    const put = this.sling.onBack;
     const ready = fw.alive && !aiming && near < 4.5 ? 1 : 0;
     this.readyK += (ready - this.readyK) * Math.min(1, dt * (ready ? 7 : 3));
     const rk = this.readyK;
@@ -1986,10 +2022,22 @@ export class Foot3D {
       // Carried: hand at the waist, the weapon over the shoulder. On guard: raised across the body
       // in front, the free hand up too, the blade bobbing with his breath.
       const bob = Math.sin(this.time * 3.1) * 0.03 * rk;
-      f.armR.rotation.set(THREE.MathUtils.lerp(-0.1 + sway, -0.6 + bob, rk), 0.22 * rk, THREE.MathUtils.lerp(-0.1, -0.05, rk));
-      f.foreR.rotation.set(THREE.MathUtils.lerp(-1.95 - sway * 0.5, -1.2, rk), 0.4 * rk, 0);
-      f.handR.rotation.set(THREE.MathUtils.lerp(-0.12, 0.25, rk), 0, 0);
-      this.grip.rotation.set(THREE.MathUtils.lerp(-0.1, 0.2, rk), 0, THREE.MathUtils.lerp(-0.18, -0.4, rk));
+      if (!put) {
+        f.armR.rotation.set(THREE.MathUtils.lerp(-0.1 + sway, -0.6 + bob, rk), 0.22 * rk, THREE.MathUtils.lerp(-0.1, -0.05, rk));
+        f.foreR.rotation.set(THREE.MathUtils.lerp(-1.95 - sway * 0.5, -1.2, rk), 0.4 * rk, 0);
+        f.handR.rotation.set(THREE.MathUtils.lerp(-0.12, 0.25, rk), 0, 0);
+        this.grip.rotation.set(THREE.MathUtils.lerp(-0.1, 0.2, rk), 0, THREE.MathUtils.lerp(-0.18, -0.4, rk));
+      } else f.setFingers('R', 0.35, 0.3, 0.4);
+      // Up and back over the shoulder, to the handle.
+      const up = this.sling.reach;
+      if (up > 0) {
+        f.hand('R', REACH, up);
+        f.torso.rotation.y -= 0.12 * up;
+        f.head.rotation.y += 0.1 * up;
+        // The weapon swings round with the hand, to lie down his back as it gets there.
+        this.swingQ.copy(f.armR.quaternion).multiply(f.foreR.quaternion).multiply(f.handR.quaternion).invert().multiply(this.slung.quaternion).multiply(this.slungMeshes[weapon].quaternion);
+        this.grip.quaternion.slerp(this.swingQ, up);
+      }
       if (rk > 0.01) {
         f.armL.rotation.set(THREE.MathUtils.lerp(f.armL.rotation.x, -0.5 - bob, rk), 0, THREE.MathUtils.lerp(f.armL.rotation.z, 0.28, rk));
         f.foreL.rotation.set(THREE.MathUtils.lerp(f.foreL.rotation.x, -1.25, rk), 0, 0);
@@ -1998,11 +2046,16 @@ export class Foot3D {
       }
     }
     this.tasks.hands(f, this.grip, dt);
+    // One of the two is drawn: the one in his hand, or the one on his back.
+    this.slung.visible = this.sling.on;
+    const away = put || aiming || !this.grip.visible;
+    for (const m of Object.values(this.slungMeshes)) m.visible &&= away;
+    if (put && !aiming) this.grip.visible = false;
     this.easeArms(dt, aiming);
     this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     const lv = fw.leave;
     if (lv && this.ride && fw.way?.out.board && (lv.k > 0 || lv.aboard)) {
-      this.armMeshes.bat.visible = this.armMeshes.machete.visible = this.armMeshes.axe.visible = this.pistol.visible = false;
+      this.armMeshes.bat.visible = this.armMeshes.machete.visible = this.armMeshes.axe.visible = this.pistol.visible = this.slung.visible = false;
       this.raj.visible = boardPose(f, this.raj, this.ride, SEATS.raj, lv.k, px, pz, this.rajYaw) && !lv.aboard;
       this.ride.setDoor(SEATS.raj, doorOpen(lv.k));
       this.rideSeats[0]!.visible = lv.k > 0.86;
@@ -2307,7 +2360,23 @@ export class Foot3D {
 
   private readonly moveTmp = { x: 0, z: 0 };
 
-  /** Which way the on-screen compass points (degrees clockwise from up) for a level offset (dx, dy). */
+  /** The way the compass reads: where the camera looks over his shoulder, where he faces in the top view. Degrees from north. */
+  get heading(): number {
+    if (this.footView === 'third') return (-this.shoulder.yaw * 180) / Math.PI;
+    return Number.isFinite(this.rajYaw) ? (Math.atan2(Math.sin(this.rajYaw), -Math.cos(this.rajYaw)) * 180) / Math.PI : 0;
+  }
+
+  /** In the top view, lays the pointer at Raj's feet towards a level offset. Not when he is all but there. */
+  pointTo(to: { dx: number; dy: number } | null): void {
+    const far = to ? Math.hypot(to.dx, to.dy) : 0;
+    this.way.visible = this.footView !== 'third' && far > 2.4 && !this.world.leave?.k;
+    if (!this.way.visible || !to) return;
+    this.way.position.copy(this.raj.position);
+    this.way.rotation.y = Math.atan2(to.dx, -to.dy);
+    this.way.scale.setScalar(1 + Math.sin(this.time * 3) * 0.05);
+  }
+
+  /** Which way on the screen (degrees clockwise from up) a level offset (dx, dy) lies. */
   compassDeg(dx: number, dy: number): number {
     if (this.footView !== 'third') return 90 - (Math.atan2(dy, dx) * 180) / Math.PI;
     const y = this.shoulder.yaw;
@@ -2453,6 +2522,20 @@ export class Foot3D {
     this.rajFig.handR.add(this.grip);
     this.grip.position.copy(this.rajFig.holdR);
     this.rajFig.setGrip('R', 1);
+    // On his back like a sword: the handle over the right shoulder, the head at the left hip, its flat to his shirt.
+    this.slungMeshes = { bat: this.armMeshes.bat.clone(), machete: this.armMeshes.machete.clone(), axe: this.armMeshes.axe.clone() };
+    const down = new THREE.Vector3(-0.5, -0.86, -0.03).normalize();
+    const out = new THREE.Vector3(0, 0, 1).addScaledVector(down, -down.z).normalize();
+    this.slung.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(out, new THREE.Vector3().crossVectors(down, out), down));
+    this.slung.position.copy(HANDLE);
+    // (A bat is flat across its x, a blade across its y.)
+    this.slungMeshes.machete.rotation.z = this.slungMeshes.axe.rotation.z = FLAT;
+    // The leather loop it goes through.
+    const strap = new GeoBuilder();
+    strap.add(new THREE.TorusGeometry(0.052, 0.006, 6, 20).scale(0.6, 1.25, 2.4), '#4e3521', 0, 0, 0.3);
+    const loop = new THREE.Mesh(strap.build(), this.mat);
+    this.slung.add(...Object.values(this.slungMeshes), loop);
+    this.rajFig.torso.add(this.slung);
     const looks = [LOOKS.tanvi, LOOKS.lara];
     this.followers.forEach((f, i) => {
       this.scene.remove(f.fig.root);
@@ -3011,6 +3094,11 @@ export function noiseGround(w: number, d: number, palette: string[], worn: strin
   flat.setAttribute('sway', new THREE.BufferAttribute(new Float32Array(flat.getAttribute('position').count), 1));
   return flat;
 }
+
+/** Where the handle of a weapon on Raj's back is, from his waist, and how his hand goes to it. */
+const HANDLE = new THREE.Vector3(0.19, 0.6, -0.17);
+const FLAT = Math.PI / 2;
+const REACH: HandPlace = { at: HANDLE.clone(), fingers: new THREE.Vector3(-0.35, -0.5, -0.6).normalize(), palm: new THREE.Vector3(-0.7, 0.3, 0.3).normalize(), pole: new THREE.Vector3(0.7, 0.9, 0.35) };
 
 /** Raj's look on foot: his right arm is built, because it holds his weapon. */
 function armed(look: Look): Look {

@@ -375,6 +375,11 @@ export class FootTasks3D {
     f.foreR.rotation.set(-0.1, 0, 0);
   }
 
+  /** Whether he is carrying something or working at something, both hands on it. */
+  get handsFull(): boolean {
+    return this.carryK > 0.05 || this.workK > 0.05;
+  }
+
   /** Raj's arms round what he carries, or at what he works on, over the pose he already has. `weapon` is put away for it. */
   hands(f: Figure, weapon: THREE.Object3D, dt: number): void {
     const t = this.world.tasks;

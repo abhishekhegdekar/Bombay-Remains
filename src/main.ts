@@ -1,4 +1,7 @@
 import './style.css';
+import './menu.css';
+import './compass.css';
+import './questBook.css';
 import './controls.css';
 import { Action, Input } from './core/input';
 import { GLYPHS, Gamepad, padThrottle, type PadButton, type PadFamily } from './core/gamepad';
@@ -39,8 +42,11 @@ const DONATE_URL: string = LINKS.donate;
 import { StoryStage } from './render3d/stage';
 import type { Region } from './render3d/checkpoints';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
+import { journal, trackedJob } from './systems/journal';
+import { writeBook, type BookPage, type NowPage } from './ui/questBook';
 import { SOFT } from './systems/footTasks';
 import { BIRDS_WAKE, doorBed, farEvery, farSounds, footBed } from './audio/places';
+import { CompassBar, footMarks, type Mark } from './ui/compass';
 import { driveGoal, whatToDo } from './ui/goal';
 import { signatureEvery, signatureOf } from './audio/signature';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY, driveRevs } from './audio/mix';
@@ -563,6 +569,8 @@ function boot(): void {
     toggle(el('btnContrast'), st.contrast);
     toggle(el('btnSpeedo'), st.speedo);
     toggle(el('btnAssist'), st.assist);
+    toggle(el('btnSling'), st.sling);
+    if (foot3d) foot3d.sling.on = st.sling;
     toggle(el('btnShake'), st.reduceShake);
     for (const [id, v] of [['btnViewTop', 'top'], ['btnViewChase', 'chase'], ['btnViewCockpit', 'cockpit']] as const) el(id).setAttribute('aria-pressed', String(st.driveView === v));
     for (const [id, v] of [['btnFootTop', 'top'], ['btnFootThird', 'third']] as const) el(id).setAttribute('aria-pressed', String(st.footView === v));
@@ -575,6 +583,8 @@ function boot(): void {
   const countOf = (n: number, what: string): string => `${fmt(n)} ${what}${n === 1 ? '' : 's'}`;
   /** Story line under the menu's Story Mode button; set once the campaign code below is ready. */
   let storySub = (): string => 'The night of the siren. Get out of Mumbai.';
+  /** How far along the chosen road the story is: km behind them, and the road's length. Null before a road is chosen. */
+  let roadKm = (): [number, number] | null => null;
   /** The menu's Continue line, or null when there is nothing to continue. */
   let continueSub = (): string | null => null;
   /** Counts a wallet number up from what it showed, so earnings tick in on the menu. */
@@ -619,6 +629,14 @@ function boot(): void {
     const inFree = before !== ui.btnStory;
     ui.btnStory.classList.toggle('is-main', cont === null || inFree);
     el('btnStart').classList.toggle('is-main', cont === null || !inFree);
+    // One of them is the page's warm button: Continue, or without anything to continue, the story.
+    ui.btnStory.classList.toggle('is-hero', cont === null);
+    const km = started ? roadKm() : null;
+    el('menuRoad').hidden = km === null;
+    if (km) {
+      el('menuRoad').style.setProperty('--k', (km[0] / km[1]).toFixed(3));
+      el('menuRoadKm').textContent = `${km[0]} of ${km[1]} km`;
+    }
   };
   renderSettings();
   renderWallet();
@@ -638,7 +656,7 @@ function boot(): void {
       renderWallet();
       el('missionsDot').hidden = !canClaim();
     }
-    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('support'), el('finale'), el('campBoard')]) o.hidden = o !== which;
+    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('support'), el('finale'), el('campBoard'), el('book')]) o.hidden = o !== which;
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
     ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over' || foot.escaped;
@@ -646,7 +664,7 @@ function boot(): void {
     if (which && padUsed) window.setTimeout(padFocus, 0);
   };
   /** The button a screen opens on for a controller, where that is not its first. */
-  const OPENS_ON: Partial<Record<string, string>> = { exitAsk: 'btnExitNo', route: 'btnRouteGo', paused: 'btnResume', settings: 'setTabs', controls: 'btnControlsDone' };
+  const OPENS_ON: Partial<Record<string, string>> = { exitAsk: 'btnExitNo', route: 'btnRouteGo', paused: 'btnResume', settings: 'setTabs', controls: 'btnControlsDone', book: 'btnBookClose' };
   const leftOn = new Map<string, HTMLElement>();
   document.addEventListener('focusin', (e) => {
     const root = navRoot();
@@ -663,7 +681,7 @@ function boot(): void {
       was.focus();
       return;
     }
-    const main = first ? (first === 'setTabs' ? el(first).querySelector<HTMLElement>('[aria-selected="true"]') : el(first)) : root === ui.menu ? list.find((b) => b.classList.contains('is-main')) : list.find((b) => !b.matches('.back-btn, .icon-btn'));
+    const main = first ? (first === 'setTabs' ? el(first).querySelector<HTMLElement>('[aria-selected="true"]') : el(first)) : root === ui.menu ? list.find((b) => b.classList.contains('is-hero')) : list.find((b) => !b.matches('.back-btn, .icon-btn'));
     (main && list.includes(main) ? main : list[0])?.focus();
   };
 
@@ -671,7 +689,7 @@ function boot(): void {
    * Keyboard and controller navigation for the menu screens: ↑ ↓ (or the d-pad and stick) move the
    * focus through the visible buttons, Enter (A) chooses, Esc (B) goes back.
    */
-  const navScreens = (): HTMLElement[] => [el('sceneChoices'), el('donate'), el('finale'), el('campBoard'), el('exitAsk'), el('support'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
+  const navScreens = (): HTMLElement[] => [el('sceneChoices'), el('donate'), el('finale'), el('book'), el('campBoard'), el('exitAsk'), el('support'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
   const navRoot = (): HTMLElement | null => navScreens().find((x) => !x.hidden && !x.closest('[hidden]')) ?? null;
   const navList = (root: HTMLElement): HTMLElement[] =>
     Array.from(root.querySelectorAll<HTMLElement>('button, a[href], input[type="range"]')).filter((b) => !(b as HTMLButtonElement).disabled && !b.closest('[hidden]') && b.getClientRects().length > 0);
@@ -799,7 +817,7 @@ function boot(): void {
   let quest: Quest | null = null;
   let questTimer = 0;
   const setQuest = (text: string | null, done = false): void => {
-    questEl.hidden = !text;
+    questEl.hidden = !text || !save.settings.guide;
     questEl.classList.toggle('is-done', done);
     // Full text when it changes, then it dims, and on foot says only what to do, so it stays out of the way.
     questEl.classList.remove('is-quiet');
@@ -860,6 +878,120 @@ function boot(): void {
     // Always count back in, so the player is ready before the road moves.
     beginCountdown();
   };
+
+  // The quest book: where the story stands, this minute's goal, the camp's jobs and who is along.
+  // Opened on the left from play, the pause card or the camp's notice board; time stands still while it is up.
+  let bookFrom: 'play' | 'paused' | 'board' = 'play';
+  const steadyGoal = (): boolean => mode === 'foot' && foot.exitOpen && (foot.tasks.on ? foot.tasks.over : questDone);
+  const bookPage = (): BookPage => {
+    const cp = save.campaign;
+    const story = inCampaign || bookFrom === 'board';
+    const n = story ? node() : undefined;
+    const c = story ? camp() : null;
+    const facts: Array<[string, string]> = [];
+    let now: NowPage | null = null;
+    if (bookFrom !== 'board') {
+      const steps: NowPage['steps'] = [];
+      if (mode === 'foot') {
+        const all = foot.level.tasks ?? [];
+        const at = foot.tasks.over ? all.length : foot.tasks.i;
+        all.slice(0, at + 1).forEach((s, i) => steps.push({ text: t(whatToDo(s.goal)), done: i < at, count: i === at ? foot.tasks.count() : undefined }));
+        if (!all.length && foot.level.goal > 0) facts.push([t(ui.hudLabel.textContent ?? 'Found'), `${Math.min(foot.found, foot.level.goal)} of ${foot.level.goal}`]);
+      } else if (mode === 'story' && inCampaign && n?.kind === 'drive') {
+        const m = driveMetres(n);
+        facts.push(['This drive', `${formatDistance(Math.min(m, world.dist + driveOffset))} of ${formatDistance(m)}`]);
+        facts.push(['Tank', `${Math.round(Math.max(0, world.fuel) * 100)}%`]);
+      } else facts.push([t('Distance'), formatDistance(world.dist)]);
+      const goal = steadyGoal() ? foot.level.out ?? quest?.doneFlash ?? 'Got everything. Now out.' : questText() ?? '';
+      now = { place: quest?.title ?? n?.place ?? (mode === 'free' ? 'Free Run' : 'The road'), goal: t(goal), steps };
+    }
+    const j = story ? journal(cp) : null;
+    const km = roadKm();
+    if (j?.road && km) j.road = { done: km[0], total: km[1] };
+    if (j && c) facts.push(['Hours to spare', String(hoursLeft())]);
+    if (j) {
+      facts.push(['Zombies put down', fmt(cp.kills + (mode === 'foot' && bookFrom !== 'board' ? foot.kills : 0))]);
+      facts.push(['Kind acts', String(cp.kindness)]);
+    }
+    if (j) facts.push(['Scrap', fmt(save.scrap)]);
+    else facts.push(['Coins', fmt(save.coins)], ['Best run', formatDistance(save.bestDistance)]);
+    return {
+      journal: j, now, guided: save.settings.guide,
+      missions: mode === 'free' ? [...save.missions, ...(save.daily.mission ? [save.daily.mission] : [])].map((m) => ({ text: missionText(m), done: m.progress >= m.target, count: `${fmt(m.progress)} of ${fmt(m.target)}` })) : [],
+      facts, crew: j ? cp.crew : [], morale: j && c ? { k: cp.morale / 100, word: moraleWord(cp.morale) } : null,
+    };
+  };
+  const drawBook = (focus?: string): void => {
+    const body = el('bookBody');
+    const top = body.scrollTop;
+    writeBook(body, bookPage(), {
+      guide: (on) => {
+        save.settings.guide = on;
+        store.save(save);
+        if (bookFrom !== 'board' && !questDone) setQuest(questText());
+        questEl.hidden = !on || !questTextEl.textContent;
+        drawBook('#btnBookGuide');
+      },
+      track: (id) => {
+        save.campaign.track = id;
+        store.save(save);
+        drawBook(`[data-job="${id}"]`);
+      },
+    });
+    body.scrollTop = focus ? top : 0;
+    if (focus) body.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+  };
+  const openBook = (from: typeof bookFrom): void => {
+    bookFrom = from;
+    if (from === 'play') {
+      if (state !== 'play' && state !== 'countdown') return;
+      state = 'paused';
+      ui.count.hidden = true;
+      sfx.suspend();
+      haptics.stop();
+    }
+    drawBook();
+    show(el('book'));
+    // The board stays up behind it, with the camp at night.
+    if (from === 'board') el('campBoard').hidden = false;
+    el('btnBookClose').focus({ preventScroll: true });
+  };
+  const closeBook = (): void => {
+    if (el('book').hidden) return;
+    if (bookFrom === 'board') {
+      setBoard();
+    } else if (bookFrom === 'paused') show(ui.paused);
+    else if (mode === 'foot') {
+      // On foot he looks up and walks on; at the wheel the road counts back in.
+      sfx.unlock();
+      input.clear();
+      footIn.reset();
+      state = 'play';
+      show(null);
+    } else resume();
+  };
+  const toggleBook = (): void => {
+    if (!el('book').hidden) closeBook();
+    else if (state === 'play' || state === 'countdown') openBook('play');
+    else if (!ui.paused.hidden) openBook('paused');
+    else if (!el('campBoard').hidden) openBook('board');
+  };
+  el('btnBook').addEventListener('click', (e) => {
+    e.stopPropagation();
+    openBook('play');
+  });
+  el('btnBook').addEventListener('pointerdown', (e) => e.stopPropagation());
+  el('btnPauseBook').addEventListener('click', () => openBook('paused'));
+  el('btnBoardBook').addEventListener('click', () => openBook('board'));
+  el('btnBookClose').addEventListener('click', closeBook);
+  // A tap beside the page closes it.
+  el('book').addEventListener('click', (e) => {
+    if (e.target === el('book')) closeBook();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyB' || e.repeat || e.target instanceof HTMLInputElement) return;
+    toggleBook();
+  });
 
   const milestone = (m: number): void => {
     flash(`${formatDistance(m)}!`, 1700);
@@ -2176,11 +2308,12 @@ function boot(): void {
     const list = el('questList');
     list.textContent = '';
     let first: HTMLElement | null = null;
+    const followed = trackedJob(cp);
     for (const q of boardQuests(CAMPS[c].name, cp.flags)) {
       const done = cp.quests.includes(q.id);
       const open = questOpen(q, cp.quests);
       const row = document.createElement('div');
-      row.className = `quest${done ? ' is-done' : ''}${!done && !open ? ' is-locked' : ''}`;
+      row.className = `quest${done ? ' is-done' : ''}${!done && !open ? ' is-locked' : ''}${q.id === followed ? ' is-tracked' : ''}`;
       const head = document.createElement('div');
       head.className = 'quest-head';
       const title = document.createElement('span');
@@ -2212,7 +2345,7 @@ function boot(): void {
       go.addEventListener('click', () => startQuest(q));
       row.append(head, giver, blurb, reward, go);
       list.appendChild(row);
-      if (!first && !go.disabled) first = go;
+      if (!go.disabled && (!first || q.id === followed)) first = go;
     }
     const ready = nightReady(cp.quests);
     const night = el('btnNight') as HTMLButtonElement;
@@ -2338,6 +2471,10 @@ function boot(): void {
     return `Continue · Chapter ${num}: ${title}${camp() ? ` · ${kmLeft()} km to go` : ''}`;
   };
   storySub = storyStatus;
+  roadKm = () => {
+    const c = camp();
+    return c ? [Math.round(routeKm(c)) - kmLeft(), Math.round(routeKm(c))] : null;
+  };
   renderWallet();
   const renderStoryPick = (): void => {
     const cp = save.campaign;
@@ -2459,7 +2596,7 @@ function boot(): void {
 
   // Continue from the menu: back into the story, or another Free Run on the last map.
   continueSub = (): string | null => {
-    if (save.last === 'story' && save.campaign.started) return storyStatus().replace(/^Continue · /, 'Story · ');
+    if (save.last === 'story' && save.campaign.started) return node()?.place ?? storyStatus().replace(/^Continue · /, '');
     if (save.last === 'free' && save.runs > 0) return `Free Run · ${map.name} in the ${vehicle.name}`;
     return null;
   };
@@ -3126,6 +3263,7 @@ function boot(): void {
   el('btnContrast').addEventListener('click', () => setAccess((st) => (st.contrast = !st.contrast)));
   el('btnSpeedo').addEventListener('click', () => setAccess((st) => (st.speedo = !st.speedo)));
   el('btnAssist').addEventListener('click', () => setAccess((st) => (st.assist = !st.assist)));
+  el('btnSling').addEventListener('click', () => setAccess((st) => (st.sling = !st.sling)));
   el('btnShake').addEventListener('click', () => setAccess((st) => (st.reduceShake = !st.reduceShake)));
   const setView = (change: (st: typeof save.settings) => void): void => {
     change(save.settings);
@@ -3653,6 +3791,7 @@ function boot(): void {
       [el('support'), () => show(ui.menu)],
       [el('controls'), () => show(controlsFrom)],
       [ui.settings, closeSettings],
+      [el('book'), closeBook],
     ];
     for (const [scr, back] of navBack) {
       if (scr.hidden) continue;
@@ -3999,6 +4138,7 @@ function boot(): void {
     const has = (b: PadButton): boolean => p.pressed.has(b);
     if (has('start')) input.feed(Action.Pause);
     if (has('select') && (state === 'play' || state === 'countdown')) cycleView();
+    if (has('ls')) toggleBook();
     padLook = mode === 'foot' && state === 'play' ? p.rx : 0;
     if (mode === 'foot' && state === 'play') {
       footIn.padX = p.x + (p.held.has('right') ? 1 : 0) - (p.held.has('left') ? 1 : 0);
@@ -4116,16 +4256,23 @@ function boot(): void {
   };
   const speedEl = el('hudSpeed');
   const speedNum = el('hudSpeedNum');
-  const compassEl = el('footCompass');
+  const compass = new CompassBar(el('footCompass'));
+  const marks: Mark[] = [];
   /** Speedometer and the on-foot compass, once a frame. */
   const drawHudExtras = (): void => {
     const playing = state === 'play' || state === 'paused';
     const showSpeed = playing && mode !== 'foot' && save.settings.speedo;
     speedEl.hidden = !showSpeed;
     if (showSpeed) speedNum.textContent = String(Math.round(world.speed * 3.6));
-    const tgt = playing && mode === 'foot' && !foot.escaped ? foot.target() : null;
-    compassEl.hidden = !tgt;
-    if (tgt) compassEl.style.setProperty('--a', `${foot3d ? foot3d.compassDeg(tgt.x - foot.x, tgt.y - foot.y) : 90 - (Math.atan2(tgt.y - foot.y, tgt.x - foot.x) * 180) / Math.PI}deg`);
+    const bearings = playing && mode === 'foot' && !foot.escaped && foot3d !== null;
+    if (bearings !== app.classList.contains('has-compass')) app.classList.toggle('has-compass', bearings);
+    if (bearings) {
+      footMarks(foot, marks);
+      if (!save.settings.guide) marks.length = 0;
+      compass.draw(foot3d!.heading, marks);
+      const to = marks[0]?.kind === 'goal' || marks[0]?.kind === 'exit' ? marks[0] : null;
+      foot3d!.pointTo(to);
+    } else compass.hide();
   };
   const update = (dt: number): void => {
     // Taps made while a place loads are not meant for what comes up.
@@ -4695,7 +4842,8 @@ function boot(): void {
       fpsEl.textContent = `${fpsMeter.fps} fps · ${fpsMeter.worst} ms · ${Math.round(dynRes.scale * 100)}%`;
     }
     if (save.settings.res !== 'auto') return;
-    const scale = dynRes.feed(frameDt, target, !document.hidden);
+    // Frames spent building a place or making its shaders say nothing about how fast it draws.
+    const scale = dynRes.feed(frameDt, target, !document.hidden && booted && !veil.on && !shadersPending(), state === 'menu');
     if (scale !== null) renderer.setRenderScale?.(scale);
     // On foot too: the levels share the road's renderer, so a step down applies at once and nothing is rebuilt mid-level.
     const active = state === 'play' && (mode === 'free' || mode === 'story' || mode === 'foot') && !document.hidden;

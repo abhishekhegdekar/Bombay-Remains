@@ -26,7 +26,12 @@
           <div class="hud-sub"><span id="hudScore">Score 0</span><span id="hudCombo" class="combo" hidden>Combo ×2</span></div>
           <div id="hudPowers" class="hud-powers" aria-live="polite"></div>
           <div id="hudBeacon" class="hud-beacon" hidden><i class="hb-dot" aria-hidden="true"></i><span>Camp beacon in sight</span></div>
-          <div id="hudQuest" class="hud-quest" aria-live="polite" hidden><span class="hq-tag">Goal</span><span id="hudQuestText"></span></div>
+          <div class="hud-goal">
+            <button id="btnBook" class="book-btn" type="button" aria-label="Quest book" title="Quest book (B)">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 6.2C10 4.9 7.2 4.5 4 4.8v13c3.2-.3 6 .1 8 1.4 2-1.3 4.8-1.7 8-1.4v-13c-3.2-.3-6 .1-8 1.4zM12 6.2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" /></svg>
+            </button>
+            <div id="hudQuest" class="hud-quest" aria-live="polite" hidden><span class="hq-tag">Goal</span><span id="hudQuestText"></span></div>
+          </div>
         </div>
         <div class="hud-right">
           <div id="hudHp" class="hud-fuel hud-hp" hidden aria-label="Health">
@@ -107,7 +112,7 @@
         </button>
       </div>
       <div id="hudSpeed" class="hud-speed at-off" hidden aria-hidden="true"><b id="hudSpeedNum">0</b><span>km/h</span></div>
-      <div id="footCompass" class="foot-compass" hidden aria-hidden="true"><i></i></div>
+      <div id="footCompass" class="compass" hidden aria-hidden="true"></div>
       <div id="hurtDir" class="hurt-dir" aria-hidden="true"></div>
       <div id="achToast" class="ach-toast" role="status" hidden><span class="ach-tag">Achievement</span><b id="achName"></b><span id="achDesc"></span></div>
       <div id="speedfx" class="speedfx" aria-hidden="true"></div>
@@ -134,7 +139,6 @@
       </div>
 
       <section id="menu" class="menu">
-        <div class="menu-grain" aria-hidden="true"></div>
         <div class="menu-top">
           <div class="wallet" aria-label="Your wallet">
             <span class="chip"><span class="chip-dot chip-coin" aria-hidden="true"></span><span id="walletCoins">0</span> coins</span>
@@ -149,11 +153,12 @@
           <nav id="menuList" class="menu-list menu-modes" aria-label="Main menu">
             <section class="mode-card mode-story" aria-labelledby="modeStoryTitle">
               <header class="mode-head">
-                <span class="mode-kicker">Story mode</span>
+                <span class="mode-kicker">Story</span>
                 <h2 id="modeStoryTitle" class="mode-title">The Long Road</h2>
                 <p id="menuStoryInfo" class="mode-info">Raj, Tanvi and Lara. 300 km to safety.</p>
+                <div id="menuRoad" class="road-done" hidden><span class="road-line" aria-hidden="true"><i></i></span><span id="menuRoadKm"></span></div>
               </header>
-              <button id="btnContinue" class="menu-item is-main" type="button" hidden>
+              <button id="btnContinue" class="menu-item is-main is-hero" type="button" hidden>
                 <span class="mi-name">Continue</span>
                 <span id="menuContinueSub" class="mi-sub"></span>
               </button>
@@ -177,24 +182,22 @@
                 <span class="mi-sub">Endless drive for coins and points</span>
               </button>
               <button id="btnGarage" class="menu-item" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V9l9-5 9 5v11M7 20v-7h10v7M7 16.5h10" /></svg>
                 <span class="mi-name">Garage</span>
                 <span class="mi-sub">Buy and pick your ride</span>
               </button>
               <div class="menu-row">
-                <button id="btnMissions" class="menu-mini" type="button">Missions<span id="missionsDot" class="mini-dot" hidden></span></button>
-                <button id="btnStats" class="menu-mini" type="button">Stats</button>
+                <button id="btnMissions" class="menu-mini" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4.5c4-2 7 2 12 0v8.5c-5 2-8-2-12 0" /></svg>Missions<span id="missionsDot" class="mini-dot" hidden></span></button>
+                <button id="btnStats" class="menu-mini" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10" /></svg>Stats</button>
               </div>
             </section>
             <div class="menu-more">
-              <button id="btnSettings" class="menu-mini" type="button">Settings</button>
-              <button id="btnControls" class="menu-mini" type="button">Controls</button>
-              <button id="btnGuide" class="menu-mini" type="button">How to play</button>
-              <button id="btnMenuCredits" class="menu-mini" type="button">Credits</button>
+              <button id="btnSettings" class="menu-mini" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>Settings</button>
+              <button id="btnControls" class="menu-mini" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7h9a5 5 0 0 1 4.8 6l-.7 3.300a2.3 2.3 0 0 1-4.1.8L15 15H9l-1.5 2.100a2.3 2.3 0 0 1-4.1-.8L2.7 13a5 5 0 0 1 4.8-6zM8 9.700v3M6.5 11.200h3M15.8 11.200h.01" /></svg>Controls</button>
+              <button id="btnGuide" class="menu-mini" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.6 9.400a2.5 2.5 0 1 1 3.6 2.300c-.9.5-1.2 1-1.2 1.900M12 16.700h.01" /></svg>How to play</button>
+              <button id="btnMenuCredits" class="menu-mini" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7 9.6 9z" /></svg>Credits</button>
+              <button id="btnSupport" class="menu-mini is-support" type="button" aria-label="Support the game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5S3.5 15.3 3.5 9.300A4.6 4.6 0 0 1 12 6.900a4.6 4.6 0 0 1 8.5 2.400c0 6-8.5 11.2-8.5 11.200z" /></svg>Support</button>
             </div>
-            <button id="btnSupport" class="menu-item is-support" type="button">
-              <span class="mi-name">Support the Game <span class="mi-heart" aria-hidden="true">&#10084;</span></span>
-              <span class="mi-sub">Free, with no ads. Help fund Part 2</span>
-            </button>
             <button id="btnExit" class="menu-item" type="button" hidden>
               <span class="mi-name">Exit Game</span>
               <span class="mi-sub">Close the app. Your game is saved.</span>
@@ -202,7 +205,7 @@
           </nav>
           <p id="menuNote" class="menu-note" aria-live="polite"></p>
         </div>
-        <p id="menuVersion" class="menu-version">Bombay Remains · Part 1 · v4.2</p>
+        <p id="menuVersion" class="menu-version">Part 1</p>
       </section>
 
       <section id="controls" class="overlay" hidden>
@@ -241,6 +244,7 @@
                 <dt>Choose</dt><dd><kbd>Enter</kbd> · tap · <span class="pad" data-pad="a">A</span></dd>
                 <dt>Back</dt><dd><kbd>Esc</kbd> · Back button · <span class="pad" data-pad="b">B</span></dd>
                 <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd> · ❚❚ · <span class="pad" data-pad="start">Menu</span></dd>
+                <dt>Quest book</dt><dd><kbd>B</kbd> · the book at the top left · <span class="pad" data-pad="ls">LS</span> (press the left stick)</dd>
                 <dt>Camera</dt><dd><kbd>C</kbd> · the camera button · <span class="pad" data-pad="select">View</span></dd>
                 <dt>Story text</dt><dd>Tap, click or <kbd>Enter</kbd> for the next line</dd>
               </dl>
@@ -435,6 +439,10 @@
                 <button id="btnFootTop" type="button" aria-pressed="true">Top</button>
                 <button id="btnFootThird" type="button" aria-pressed="false">Third person</button>
               </div>
+            </div>
+            <div class="setting">
+              <span>Put weapon away<small class="setting-note">On foot, it goes on Raj's back when nothing is near. A swing draws it</small></span>
+              <button id="btnSling" class="toggle" type="button" aria-pressed="true">On</button>
             </div>
             <div class="setting">
               <span>Speedometer</span>
@@ -787,6 +795,7 @@
           <p id="boardNote" class="hint" aria-live="polite"></p>
           <div class="board-actions">
             <button id="btnNight" class="btn" type="button">The final night</button>
+            <button id="btnBoardBook" class="link-btn" type="button">Quest book</button>
             <button id="btnBoardMenu" class="link-btn" type="button">Main menu</button>
           </div>
         </div>
@@ -851,12 +860,24 @@
         </div>
       </div>
 
+      <section id="book" class="overlay quest-book" hidden aria-labelledby="bookTitle">
+        <div class="qb-page">
+          <header class="qb-top">
+            <span class="qb-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 6.2C10 4.9 7.2 4.5 4 4.8v13c3.2-.3 6 .1 8 1.4 2-1.3 4.8-1.7 8-1.4v-13c-3.2-.3-6 .1-8 1.4zM12 6.2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" /></svg></span>
+            <h2 id="bookTitle">Quest book</h2>
+            <button id="btnBookClose" class="back-btn" type="button"><span class="pad-hint" data-pad="b" aria-hidden="true"></span>Close</button>
+          </header>
+          <div id="bookBody" class="qb-body"></div>
+        </div>
+      </section>
+
       <section id="paused" class="overlay" hidden>
         <div class="card card-small">
           <h2>Paused</h2>
           <p class="lede">Chai break. Tap to keep driving.</p>
           <button id="btnResume" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Resume</button>
           <div class="pause-row">
+            <button id="btnPauseBook" class="btn btn-ghost" type="button">Quest book</button>
             <button id="btnPhoto" class="btn btn-ghost" type="button">Photo mode</button>
             <button id="btnRestart" class="btn btn-ghost" type="button">Restart</button>
             <button id="btnRestartChapter" class="btn btn-ghost" type="button" hidden>Restart chapter</button>

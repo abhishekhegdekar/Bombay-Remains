@@ -1,0 +1,78 @@
+/* The quest book: a page that slides in on the left (ui/questBook.ts). */
+.hud-goal { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; }
+.hud-goal .hud-quest { margin-top: 0; }
+.book-btn {
+  flex: none; pointer-events: auto; position: relative; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; cursor: pointer;
+  border: 0; border-radius: 10px; background: rgba(14, 15, 19, 0.68); color: var(--chalk);
+}
+/* A thumb gets more room than the picture takes. */
+.book-btn::after { content: ''; position: absolute; inset: -6px -4px; }
+.book-btn:hover, .book-btn:focus-visible { background: rgba(247, 242, 231, 0.94); color: var(--ink); }
+.hud.is-hidden .book-btn { pointer-events: none; }
+
+/* Above everything play leaves on the screen. */
+.quest-book { z-index: 14; place-items: stretch start; padding: 0; background: linear-gradient(90deg, rgba(10, 11, 16, 0.55), rgba(10, 11, 16, 0.18) 60%, rgba(10, 11, 16, 0)); overflow: hidden; }
+.quest-book[hidden] { display: none; }
+.qb-page {
+  display: flex; flex-direction: column; width: min(392px, 90vw); height: 100%; text-align: left;
+  padding-left: env(safe-area-inset-left, 0px); background: #14151b; color: var(--chalk); box-shadow: 10px 0 40px rgba(0, 0, 0, 0.45);
+  animation: qb-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes qb-in { from { transform: translateX(-28px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .qb-page { animation: none; } }
+.qb-top { flex: none; display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 14px) 14px 12px 18px; }
+.qb-top h2 { flex: 1; margin: 0; font: 900 21px/1.1 var(--display); }
+.qb-mark { display: grid; color: var(--saffron); }
+.qb-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 18px calc(env(safe-area-inset-bottom, 0px) + 22px); scrollbar-width: thin; scrollbar-color: rgba(247, 242, 231, 0.25) transparent; }
+
+.qb-part { position: relative; padding: 16px 0 18px; border-top: 1px solid rgba(247, 242, 231, 0.1); }
+.qb-part.is-now { border-top: 0; margin: 0 -8px; padding: 14px 12px 14px 14px; border-radius: 12px; background: rgba(255, 194, 26, 0.09); margin-bottom: 14px; }
+/* What he does now stands on its own card, so the next part needs no line above it. */
+.qb-part.is-now + .qb-part { border-top: 0; padding-top: 4px; }
+.qb-h { margin: 0 0 8px; font: 700 13px/1.2 var(--body); color: var(--muted); }
+.qb-part.is-now .qb-h { color: var(--saffron); }
+.qb-place { margin: 0 0 4px; font: 800 16px/1.25 var(--display); }
+.qb-goal { margin: 0; font-size: 14.5px; line-height: 1.45; text-wrap: pretty; }
+.qb-note, .qb-text { margin: 0; font-size: 13.5px; line-height: 1.45; color: rgba(247, 242, 231, 0.78); text-wrap: pretty; }
+
+.qb-pin { flex: none; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(247, 242, 231, 0.3); background: transparent; color: var(--chalk); font: 700 12.5px/1 var(--body); cursor: pointer; }
+.qb-pin[aria-pressed='true'] { border-color: var(--saffron); color: var(--saffron); }
+.qb-pin:hover, .qb-pin:focus-visible { background: rgba(247, 242, 231, 0.12); }
+.qb-part.is-now .qb-pin { position: absolute; top: 9px; right: 10px; }
+
+.qb-steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 7px; }
+.qb-steps li { display: grid; grid-template-columns: 16px 1fr auto; gap: 9px; align-items: start; font-size: 13.5px; line-height: 1.4; }
+.qb-steps li.is-done { color: rgba(247, 242, 231, 0.55); }
+.qb-count { font-variant-numeric: tabular-nums; color: var(--saffron); }
+.is-done > .qb-count { color: inherit; }
+/* A ring for what is open, a full one with its tick for what is done. */
+.qb-tick { width: 14px; height: 14px; margin-top: 2.5px; border-radius: 50%; border: 2px solid rgba(247, 242, 231, 0.4); }
+.is-now > .qb-tick, .is-tracked > .qb-job-head > .qb-tick { border-color: var(--saffron); box-shadow: inset 0 0 0 2.5px #14151b, inset 0 0 0 8px var(--saffron); }
+.is-done > .qb-tick, .is-done > .qb-job-head > .qb-tick { border-color: #3fae6c; background: #3fae6c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2l2.1 2.1L8 3.2' fill='none' stroke='%23101216' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 10px; }
+.is-locked > .qb-job-head > .qb-tick { opacity: 0.45; }
+
+.qb-road { display: flex; align-items: center; gap: 12px; margin: 6px 0 10px; font-size: 13px; }
+.qb-road b { flex: none; font-variant-numeric: tabular-nums; }
+.qb-bar { flex: 1; height: 5px; border-radius: 3px; background: rgba(247, 242, 231, 0.14); overflow: hidden; }
+.qb-bar i { display: block; height: 100%; border-radius: 3px; background: var(--saffron); transform-origin: 0 50%; transform: scaleX(var(--k, 0)); }
+.qb-bar.is-trust i { background: #3fae6c; }
+.qb-bar.is-heart i { background: #e8755a; }
+
+.qb-job { padding: 11px 0 12px; border-top: 1px solid rgba(247, 242, 231, 0.07); }
+.qb-road + .qb-job { border-top: 0; }
+.qb-job-head { display: flex; align-items: center; gap: 9px; min-height: 32px; font-size: 15px; }
+.qb-job-head .qb-tick { flex: none; margin: 0; }
+.qb-job-head b { flex: 1; }
+.qb-tag { flex: none; font-size: 12px; font-weight: 700; color: #ff9a7a; }
+.qb-job .qb-text, .qb-giver { padding-left: 23px; }
+.qb-giver { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
+.qb-job.is-done b, .qb-job.is-locked b { color: rgba(247, 242, 231, 0.6); }
+.qb-facts { margin: 10px 0 0; display: grid; gap: 0; }
+.qb-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 13.5px; }
+.qb-facts dt { color: rgba(247, 242, 231, 0.72); }
+.qb-facts dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.quest.is-tracked { border-color: var(--saffron); }
+body.hi-contrast .qb-page { background: #000; }
+@media (max-width: 799px) { .hud-goal .hud-quest { max-width: calc(64vw - 44px); } }
+@media (max-height: 480px) { .qb-top { padding-top: calc(env(safe-area-inset-top, 0px) + 8px); padding-bottom: 6px; } .hud-goal { margin-top: 6px; } }

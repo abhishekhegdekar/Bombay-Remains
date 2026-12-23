@@ -1,0 +1,57 @@
+/* The compass along the top on foot (ui/compass.ts): a strip of the horizon with its degrees and what lies that way. */
+.compass { position: absolute; z-index: 3; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 50%; width: min(380px, calc(100% - 32px)); height: 46px; margin-left: calc(min(380px, 100% - 32px) / -2); pointer-events: none; contain: layout; }
+.compass[hidden] { display: none; }
+.cp-bar {
+  position: relative; height: 26px; overflow: hidden; border-radius: 4px;
+  background: linear-gradient(90deg, rgba(12, 14, 22, 0), rgba(12, 14, 22, 0.58) 18%, rgba(12, 14, 22, 0.58) 82%, rgba(12, 14, 22, 0));
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+}
+/* A tick every five degrees, along the foot of the strip. */
+.cp-strip {
+  position: absolute; left: 50%; top: 0; height: 100%; will-change: transform;
+  background: linear-gradient(90deg, rgba(247, 242, 231, 0.55) 1px, transparent 1px) 0 100% / calc(100% / 144) 4px repeat-x;
+}
+.cp-strip span { position: absolute; top: 4px; transform: translateX(-50%); font: 700 10px/14px var(--body); font-variant-numeric: tabular-nums; color: rgba(247, 242, 231, 0.62); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+.cp-strip .is-half { font-size: 11px; color: rgba(247, 242, 231, 0.85); }
+.cp-strip .is-main { font: 900 14px/14px var(--display); color: var(--chalk); }
+.cp-strip .is-north { color: #ff7a5c; }
+/* The way he looks. */
+.cp-now {
+  position: absolute; left: 50%; top: -1px; width: 42px; margin-left: -21px; height: 20px; border-radius: 5px; text-align: center;
+  background: rgba(247, 242, 231, 0.94); color: #1a1620; font: 800 12px/20px var(--body); font-variant-numeric: tabular-nums; text-indent: 3px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+.cp-now::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -4px; border: 4px solid transparent; border-top: 5px solid rgba(247, 242, 231, 0.94); border-bottom: 0; }
+/* Each mark rides in a box as wide as the bar, so a share of the bar is a share of itself. */
+.cp-mark { position: absolute; inset: 24px 0 auto 0; height: 22px; text-align: center; will-change: transform; }
+.cp-mark[hidden] { display: none; }
+.cp-mark i { display: block; width: 10px; height: 10px; margin: 0 auto; transform: rotate(45deg); background: var(--saffron); border: 1.5px solid #1a1620; box-shadow: 0 0 6px rgba(255, 194, 26, 0.6); }
+.cp-mark span { display: block; margin-top: -1px; font: 800 11.5px/14px var(--body); font-variant-numeric: tabular-nums; color: #ffe2a0; text-shadow: 0 1px 2px #000, 0 0 4px rgba(0, 0, 0, 0.8); }
+.cp-mark.is-exit i { background: #5fe08a; box-shadow: 0 0 6px rgba(95, 224, 138, 0.6); }
+.cp-mark.is-exit span { color: #c4f7d4; }
+/* Off to one side: an arrow at that end. */
+.cp-mark.is-left i, .cp-mark.is-right i { width: 0; height: 0; transform: none; background: none; box-shadow: none; border: 7px solid transparent; }
+.cp-mark.is-left i { border-right: 11px solid var(--saffron); border-left: 0; }
+.cp-mark.is-right i { border-left: 11px solid var(--saffron); border-right: 0; }
+.cp-mark.is-exit.is-left i { border-right-color: #5fe08a; }
+.cp-mark.is-exit.is-right i { border-left-color: #5fe08a; }
+.cp-mark.is-thing i { width: 6px; height: 6px; margin-top: 2px; border: 0; background: rgba(255, 226, 160, 0.85); box-shadow: 0 0 3px #000; }
+.cp-mark.is-dead i { width: 3px; height: 10px; margin-top: -1px; transform: none; border: 0; border-radius: 1.5px; background: #ff4a33; box-shadow: 0 0 5px rgba(255, 74, 51, 0.9); }
+body.hi-contrast .cp-bar { background: #000; }
+
+/* It has the top middle to itself; what else comes up there moves down while it shows. */
+.has-compass .banner { top: calc(env(safe-area-inset-top, 0px) + 104px); }
+@media (max-width: 1180px) {
+  /* Room for it in the row: the bars say what they are by colour. */
+  .has-compass .hud .hud-hp .fuel-label, .has-compass .hud .hud-sta .fuel-label { display: none; }
+  .has-compass .hud .hud-hp .fuel-bar, .has-compass .hud .hud-sta .fuel-bar { width: 52px; }
+  .compass { width: min(272px, calc(100% - 32px)); margin-left: calc(min(272px, 100% - 32px) / -2); }
+}
+@media (max-width: 799px) {
+  /* A row of its own above the numbers. */
+  .has-compass .hud .hud-hp .fuel-bar, .has-compass .hud .hud-sta .fuel-bar { width: 34px; }
+  .has-compass .hud { padding-top: calc(env(safe-area-inset-top, 0px) + 58px); }
+  .has-compass .hud::before { height: 176px; }
+  .compass { top: calc(env(safe-area-inset-top, 0px) + 9px); width: min(420px, calc(100% - 40px)); margin-left: calc(min(420px, 100% - 40px) / -2); }
+  .has-compass .banner { top: calc(env(safe-area-inset-top, 0px) + 148px); }
+}
+@media (max-width: 799px) and (max-height: 480px) { .has-compass .banner { top: calc(env(safe-area-inset-top, 0px) + 84px); } }

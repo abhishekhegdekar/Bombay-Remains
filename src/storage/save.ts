@@ -58,6 +58,10 @@ export interface Settings {
   contrast: boolean;
   /** Story assist: a drive or a stop on foot can't be lost, and zombies on foot are slower. */
   assist: boolean;
+  /** On foot, Raj puts his weapon on his back when he has had no use for it for a while. */
+  sling: boolean;
+  /** The goal box and its mark on the compass show while playing (the quest book turns them off). */
+  guide: boolean;
   /** Show a speedometer while driving. */
   speedo: boolean;
   /** Rendering resolution: 'auto' adapts to keep frames smooth, a number fixes it (percent). */
@@ -185,6 +189,8 @@ export interface CampaignSave {
   noisy: boolean;
   /** Camp side quests done, by id. */
   quests: string[];
+  /** The camp job followed in the quest book, by id. */
+  track?: string;
   /** Pistol rounds: in the gun, and spare (only once Raj has found it, flag 'pistol'). */
   mag?: number;
   ammo?: number;
@@ -212,7 +218,7 @@ export function defaultSave(): SaveData {
     settings: {
       vibration: 'strong', graphics: 'high', gfxAuto: true, gfxFor: '', ultra: false, musicVol: 0.7, sfxVol: 0.9, voiceVol: 0.8, ambVol: 0.8, blood: false, tilt: false, steerWith: 'swipe', buttons: 'm', lefty: false,
       textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false, fps: 60, showFps: false,
-      easyFont: false, contrast: false, assist: false, speedo: false, res: 'auto', sens: 1,
+      easyFont: false, contrast: false, assist: false, sling: true, guide: true, speedo: false, res: 'auto', sens: 1,
       padGlyphs: 'auto', padRumble: 'strong', padDead: 0.25, driveView: 'top', footView: 'top',
     },
     ownedMaps: ['mumbai'],
@@ -389,6 +395,8 @@ export function parseSave(raw: string | null): SaveData {
       easyFont: s.easyFont === true,
       contrast: s.contrast === true,
       assist: s.assist === true,
+      sling: s.sling !== false,
+      guide: s.guide !== false,
       speedo: s.speedo === true,
       res: s.res === 100 || s.res === 75 || s.res === 50 ? s.res : 'auto',
       sens: typeof s.sens === 'number' && Number.isFinite(s.sens) ? Math.max(0.5, Math.min(1.5, s.sens)) : 1,
@@ -496,6 +504,7 @@ function parseCampaign(x: unknown): CampaignSave {
     parts: Array.isArray(c.parts) ? [...new Set(c.parts.filter((p): p is 'tyre' | 'lights' | 'radiator' => p === 'tyre' || p === 'lights' || p === 'radiator'))] : [],
     noisy: c.noisy === true,
     quests: Array.isArray(c.quests) ? [...new Set(c.quests.filter((e): e is string => typeof e === 'string' && e.length < 16))].slice(0, 12) : [],
+    ...(typeof c.track === 'string' && c.track.length < 16 ? { track: c.track } : {}),
     ...(c.mag !== undefined || c.ammo !== undefined ? { mag: Math.min(8, int(c.mag)), ammo: Math.min(99, int(c.ammo)) } : {}),
   };
 }
