@@ -468,7 +468,7 @@ class Flood {
         return [px, py + 0.5 + 0.16 * i, -y + t * w, s, w];
       }, g);
     });
-    strip(78, 8, (i, t) => {
+    strip(78, 18, (i, t) => {
       const s = (i / 77) ** 1.35 * (RUN - FOOT_X + 6);
       const x = FOOT_X - 6 + s;
       const slope = (riverZ(x + 2) - riverZ(x - 2)) / 4;
@@ -494,7 +494,7 @@ class Flood {
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...airUniforms(), ...this.u },
       vertexShader: /* glsl */ `
 attribute vec4 aRun;
-varying vec4 vRun; varying vec3 vW; varying float vAhead; varying float vWall;
+varying vec4 vRun; varying vec3 vW; varying float vAhead; varying float vWall; varying float vBank;
 uniform float uTime; uniform vec3 uRuns; uniform vec3 uOpen; uniform float uFront; uniform float uRise; uniform float uSurge; uniform float uHigh;
 float at3(vec3 v, float k) { return k < 0.5 ? v.x : k < 1.5 ? v.y : v.z; }
 void main() {
@@ -503,21 +503,26 @@ void main() {
   float kind = aRun.w;
   vAhead = 0.0;
   vWall = 0.0;
+  vBank = 0.0;
   if (kind < 2.5) {
     vAhead = at3(uRuns, kind) - aRun.x;
     p.y += 0.12 * sin(aRun.x * 0.9 - uTime * 9.0 + aRun.y * 3.0) * smoothstep(6.0, 22.0, aRun.x);
   } else if (kind < 3.5) {
-    vAhead = uFront - aRun.x;
+    // Held back along the sides of the gorge, where it has no waves either: the front of it is bowed.
+    float side = abs(aRun.y) * aRun.z;
+    float held = smoothstep(7.0, 25.0, side * (1.0 + 0.75 * uHigh));
+    vAhead = uFront - aRun.x - 7.0 * held;
     // Deep behind the front, heaped up at it, with standing waves where it runs fast.
     float up = smoothstep(-4.0, 10.0, vAhead);
     p.y += up * uRise * 0.6 + exp(-pow((vAhead - 5.0) / 6.0, 2.0)) * 1.2 * uRise;
     // The great one comes over the top of it as a wall.
-    float past = uSurge - aRun.x;
+    float past = uSurge - aRun.x - 13.0 * held;
     float over = smoothstep(-5.0, 6.0, past) * uHigh;
-    p.y += over * 6.2 + exp(-pow((past - 6.0) / 7.0, 2.0)) * 3.2 * uHigh;
-    p.y += up * (0.14 * uRise + 0.6 * over) * (sin(aRun.x * 0.33 - uTime * 2.2 + aRun.y * 2.0) + 0.55 * sin(aRun.x * 0.71 - uTime * 3.4 - aRun.y * 4.0));
+    p.y += over * 6.2 + exp(-pow((past - 6.0) / 7.0, 2.0)) * (3.2 + 0.9 * sin(aRun.y * aRun.z * 0.27 + uTime * 0.8) + 0.5 * sin(aRun.y * aRun.z * 0.61 - uTime * 1.3)) * uHigh;
+    p.y += up * (0.14 * uRise + 0.6 * over) * (1.0 - 0.9 * held) * (sin(aRun.x * 0.33 - uTime * 2.2 + aRun.y * 2.0) + 0.55 * sin(aRun.x * 0.71 - uTime * 3.4 - aRun.y * 4.0));
     p.z += aRun.y * aRun.z * 0.75 * over;
     vWall = uHigh * exp(-pow((past - 3.0) / 6.0, 2.0));
+    vBank = smoothstep(12.0, 24.0, side * (1.0 + 0.75 * over));
   }
   vec4 w = modelMatrix * vec4(p, 1.0);
   vec4 mv = viewMatrix * w;
@@ -535,7 +540,7 @@ void main() {
       fragmentShader: /* glsl */ `
 uniform float uTime; uniform vec3 uTone; uniform float uRise;
 uniform vec3 fogColor;
-varying vec4 vRun; varying vec3 vW; varying float vAhead; varying float vWall;
+varying vec4 vRun; varying vec3 vW; varying float vAhead; varying float vWall; varying float vBank;
 ${AIR_PARS}
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
@@ -559,6 +564,8 @@ void main() {
     float rough = chute ? smoothstep(0.0, 34.0, vRun.x) : 1.0 - 0.55 * smoothstep(40.0, 260.0, vRun.x);
     float white = smoothstep(0.62 - rough * 0.34, 0.86 - rough * 0.3, foam);
     white = max(white, max(smoothstep(14.0, 2.0, vAhead), vWall) * (0.6 + 0.6 * foam));
+    // Froth where it tears along the rock.
+    white = max(white, vBank * smoothstep(0.3, 0.62, foam));
     // Lumps and hollows, lit from one side; the wall itself is dark at the foot, where it breaks.
     float relief = broad - n(vec2(across * (chute ? 0.9 : 0.35) + 0.42, s * 0.16 + 0.3));
     float shade = 0.9 + relief * 0.85 + (fine - 0.5) * 0.16;
