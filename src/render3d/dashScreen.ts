@@ -5,6 +5,9 @@ import * as THREE from 'three';
  * the radio's display and what the mirrors show. All of it shares one picture, so the whole dash is
  * one draw, and the picture is only redrawn when something on it has changed.
  */
+/** The kind of road the mirrors look back on. */
+export type Behind = 'city' | 'highway' | 'ghat' | 'coast';
+
 export interface DashInfo {
   /** Road speed, km/h, and what the ride tops out at. */
   speed: number;
@@ -84,7 +87,7 @@ export class DashScreen {
   private shown = '';
   private wait = 0;
   private skyKey = '';
-  private sky = { top: '#8fb4d8', low: '#dfe6ea', night: false };
+  private sky = { top: '#8fb4d8', low: '#dfe6ea', night: false, place: 'city' as Behind };
 
   constructor() {
     this.material = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide });
@@ -100,8 +103,8 @@ export class DashScreen {
   }
 
   /** What the mirrors show behind the ride. */
-  setSky(top: THREE.ColorRepresentation, low: THREE.ColorRepresentation, night: boolean): void {
-    this.sky = { top: new THREE.Color(top).getStyle(), low: new THREE.Color(low).getStyle(), night };
+  setSky(top: THREE.ColorRepresentation, low: THREE.ColorRepresentation, night: boolean, place: Behind): void {
+    this.sky = { top: new THREE.Color(top).getStyle(), low: new THREE.Color(low).getStyle(), night, place };
   }
 
   /** Redraws what has changed, a few times a second at most. */
@@ -110,7 +113,7 @@ export class DashScreen {
     if (!this.ctx || !this.texture || this.wait > 0) return;
     const speed = Math.round(info.speed);
     const key = [speed, info.fuel === null ? '' : Math.round(info.fuel * 50), info.body, info.next, info.nextDistance, Math.round(info.progress * 200), info.clock, info.radio, Math.floor(info.odometer * 10)].join('|');
-    const skyKey = `${this.sky.top}${this.sky.low}${this.sky.night}`;
+    const skyKey = `${this.sky.top}${this.sky.low}${this.sky.night}${this.sky.place}`;
     if (key === this.shown && skyKey === this.skyKey) return;
     this.wait = 0.25;
     const c = this.ctx;
@@ -369,17 +372,7 @@ export class DashScreen {
         c.fillRect(0, 0, w, h);
       }
       const mid = h * 0.52;
-      c.fillStyle = night ? '#141a26' : '#6f7a5e';
-      c.fillRect(0, mid, w, h);
-      // Trees and buildings either side, going soft towards the horizon.
-      for (let i = 0; i < 26; i++) {
-        const s = i % 2 ? 1 : -1;
-        const k = 1 - i / 26;
-        const x = w / 2 + s * (10 + k * k * w * 0.6);
-        const size = 5 + (1 - i / 26) ** 2 * 46;
-        c.fillStyle = night ? '#0d1320' : i % 3 ? '#4d6243' : '#8a7a68';
-        c.fillRect(x - size * 0.4, mid - size * 0.8, size * 0.8, size);
-      }
+      behind(c, w, h, mid, this.sky.place, night);
       c.fillStyle = night ? '#1d2230' : '#54505a';
       c.beginPath();
       c.moveTo(w / 2 - 3, mid);
@@ -404,5 +397,76 @@ export class DashScreen {
       c.fillStyle = e;
       c.fillRect(0, 0, w, h);
     });
+  }
+}
+
+/** What lies either side of the road behind: the same kind of place as the one ahead. */
+function behind(c: CanvasRenderingContext2D, w: number, h: number, mid: number, place: Behind, night: boolean): void {
+  const tone = (day: string, dark: string): string => (night ? dark : day);
+  const poly = (col: string, ...pts: Array<[number, number]>): void => {
+    c.fillStyle = col;
+    c.beginPath();
+    pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.closePath();
+    c.fill();
+  };
+  const cx = w / 2;
+  // Hills far off, but for the city.
+  if (place !== 'city') {
+    c.fillStyle = tone('rgba(110,126,120,0.55)', '#10172a');
+    c.beginPath();
+    c.moveTo(0, mid);
+    for (let x = 0; x <= w; x += 8) c.lineTo(x, mid - 9 - 8 * Math.sin(x * 0.021 + 1) - 4 * Math.sin(x * 0.053));
+    c.lineTo(w, mid);
+    c.fill();
+  }
+  c.fillStyle = tone(place === 'city' ? '#77726c' : place === 'ghat' ? '#667052' : '#6f7a4e', '#141a26');
+  c.fillRect(0, mid, w, h - mid);
+  if (place === 'coast') {
+    // The sea on the left, a strip of sand along it.
+    poly(tone('#4f9aa6', '#101c33'), [0, mid - 1], [cx - 4, mid - 1], [0, h * 0.8]);
+    poly(tone('#cdbb92', '#232838'), [cx - 4, mid - 1], [0, h * 0.8], [0, h], [w * 0.1, h]);
+  } else if (place === 'ghat') {
+    // The cliff on the left, the drop beyond a rail on the right.
+    poly(tone('#75695f', '#121623'), [0, 0], [w * 0.2, h * 0.02], [cx - 5, mid - 3], [cx - 5, mid], [0, h * 0.78]);
+    poly(tone('#8d8073', '#181d2c'), [0, h * 0.3], [cx - 5, mid - 2], [0, h * 0.42]);
+    poly(tone('#5b6b4c', '#0f1420'), [cx + 5, mid], [w, h * 0.62], [w, h * 0.5], [cx + 5, mid - 2]);
+    poly(tone('#dcdcd6', '#3a4152'), [cx + 6, mid], [w, h * 0.7], [w, h * 0.76], [cx + 6, mid + 1]);
+  }
+  for (let i = 0; i < 26; i++) {
+    const s = i % 2 ? 1 : -1;
+    const near = 1 - i / 26;
+    if (place === 'ghat' || (place === 'coast' && s < 0 && i % 4)) continue;
+    const x = cx + s * (12 + near * near * w * 0.6);
+    const size = 5 + near * near * 46;
+    if (place === 'city') {
+      // Two rows of flats, their windows lit after dark.
+      const [bw, bh] = [size * 1.1, size * (1.5 + ((i * 7) % 5) * 0.16)];
+      c.fillStyle = tone(['#a89a86', '#8d9a9a', '#b08d78', '#8a8698'][i % 4]!, ['#161b2b', '#1a1f30', '#141827'][i % 3]!);
+      c.fillRect(x - bw / 2, mid - bh, bw, bh + 2);
+      if (size > 10) for (let k = 0; k < 6; k++) {
+        c.fillStyle = night && (i * 5 + k * 3) % 4 === 0 ? '#e8c078' : tone('rgba(50,60,74,0.7)', '#0d1220');
+        c.fillRect(x - bw * 0.3 + (k % 2) * bw * 0.36, mid - bh * (0.88 - Math.floor(k / 2) * 0.27), bw * 0.2, bh * 0.12);
+      }
+      continue;
+    }
+    // Trees: a trunk and a round crown, or a palm by the sea.
+    c.fillStyle = tone('#5a4636', '#0c101a');
+    const tall = place === 'coast' && s < 0 ? 1.3 : 0.75;
+    c.fillRect(x - size * 0.05, mid - size * tall, size * 0.1, size * tall + 1);
+    c.fillStyle = tone(['#4d6a3c', '#5a7542', '#456038'][i % 3]!, ['#0e1622', '#111a26'][i % 2]!);
+    c.beginPath();
+    if (tall > 1) {
+      for (let k = 0; k < 6; k++) {
+        const a = Math.PI + (k / 5) * Math.PI;
+        c.moveTo(x, mid - size * tall);
+        c.quadraticCurveTo(x + Math.cos(a) * size * 0.35, mid - size * (tall + 0.25), x + Math.cos(a) * size * 0.6, mid - size * (tall - 0.12 + Math.sin(a) * -0.05));
+        c.lineTo(x, mid - size * (tall - 0.08));
+      }
+    } else {
+      c.ellipse(x, mid - size * 0.95, size * 0.62, size * 0.38, 0, 0, Math.PI * 2);
+      c.ellipse(x + size * 0.2, mid - size * 1.15, size * 0.36, size * 0.26, 0, 0, Math.PI * 2);
+    }
+    c.fill();
   }
 }

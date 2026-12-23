@@ -81,17 +81,21 @@ float vnoise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+// How much of a wave of length L is left when a pixel covers px metres of water: far off, waves too
+// short to draw would come out as crawling stripes, so they flatten away instead.
+float px;
+float left(float L) { return 1.0 - smoothstep(0.12, 0.42, px / L); }
 // Height of the small waves: a few travelling sines and a little noise.
 float waves(vec2 p, float t) {
-  float h = sin(dot(p, vec2(0.62, 0.21)) * 1.1 + t * 1.3) * 0.5;
-  h += sin(dot(p, vec2(-0.33, 0.74)) * 1.7 + t * 1.7) * 0.3;
-  h += sin(dot(p, vec2(0.91, -0.4)) * 2.9 + t * 2.3) * 0.15;
-  h += (vnoise(p * 1.6 + t * 0.4) - 0.5) * 0.5 * uDetail;
+  float h = sin(dot(p, vec2(0.62, 0.21)) * 1.1 + t * 1.3) * 0.5 * left(8.7);
+  h += sin(dot(p, vec2(-0.33, 0.74)) * 1.7 + t * 1.7) * 0.3 * left(4.6);
+  h += sin(dot(p, vec2(0.91, -0.4)) * 2.9 + t * 2.3) * 0.15 * left(2.2);
+  h += (vnoise(p * 1.6 + t * 0.4) - 0.5) * 0.5 * uDetail * left(1.2);
   // Chop raised by the shared wind: short waves running downwind, stronger as a gust passes,
   // so the gust fronts that bend the palms darken and roughen the water in bands.
   float wk = uWind.z * brGust(vec3(p.x, 0.0, p.y));
-  h += sin(dot(p, uWind.xy) * 2.4 - t * 2.8) * 0.16 * wk;
-  h += sin(dot(p, vec2(-uWind.y, uWind.x) * 0.6 + uWind.xy) * 3.7 - t * 3.3) * 0.06 * wk;
+  h += sin(dot(p, uWind.xy) * 2.4 - t * 2.8) * 0.16 * wk * left(2.6);
+  h += sin(dot(p, vec2(-uWind.y, uWind.x) * 0.6 + uWind.xy) * 3.7 - t * 3.3) * 0.06 * wk * left(1.5);
   return h;
 }
 
@@ -99,6 +103,8 @@ void main() {
   vec2 p = vWorld.xz;
   float t = uTime;
   float e = 0.15;
+  // (Seen at a slant a pixel is long and thin: the long side is what stripes.)
+  px = max(length(dFdx(p)), length(dFdy(p)));
   float h = waves(p, t);
   vec3 n = normalize(vec3(-(waves(p + vec2(e, 0.0), t) - h) / e * 0.22, 1.0, -(waves(p + vec2(0.0, e), t) - h) / e * 0.22));
   vec3 view = normalize(cameraPosition - vWorld);

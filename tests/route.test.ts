@@ -7,7 +7,7 @@ describe('real places on the routes', () => {
   const drives = CAMP_ORDER.flatMap((camp) => CAMPS[camp].nodes.filter((n) => n.kind === 'drive').map((n) => ({ camp, place: n.place, theme: (n as { theme: 'city' }).theme })));
 
   it('every route sight is on a drive that exists', () => {
-    const named = ['north:Sion to Thane', 'north:Kasara Ghat', 'south:Sion to Panvel', 'coast:Sion to Panvel', 'south:Panvel to Khalapur', 'coast:Pen to Mahad', 'coast:Sawantwadi to Goa', 'coast:Goa to Karwar'];
+    const named = ['north:Sion to Thane', 'north:Kasara Ghat', 'south:Sion to Vashi', 'coast:Sion to Panvel', 'south:Panvel to Khalapur', 'coast:Pen to Mahad', 'coast:Sawantwadi to Siolim', 'coast:Siolim to Margao', 'coast:Margao to Karwar'];
     for (const key of named) {
       const [camp, place] = key.split(':') as ['north', string];
       expect(drives.some((d) => d.camp === camp && d.place === place), key).toBe(true);
@@ -28,7 +28,7 @@ describe('real places on the routes', () => {
   });
 
   it('what is said at a sight is in the drive beats', () => {
-    const beats = driveBeats({ camp: 'south', place: 'Sion to Panvel', theme: 'city', time: 'night', crew: [], radio: true, seed: 3 });
+    const beats = driveBeats({ camp: 'south', place: 'Sion to Vashi', theme: 'city', time: 'night', crew: [], radio: true, seed: 3 });
     expect(beats.some((b) => b.lines.some((l) => l.text.startsWith('Vashi bridge')))).toBe(true);
     for (let i = 1; i < beats.length; i++) expect(beats[i]!.at).toBeGreaterThanOrEqual(beats[i - 1]!.at);
   });

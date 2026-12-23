@@ -82,18 +82,22 @@ export function addHeroWindow(mat: THREE.Material): void {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vHeroW;\nuniform vec3 uHero;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      if (vHeroW.y > 0.3) {
+      // Heights above the floor he stands on (uHero is 1 m up from it).
+      float up = vHeroW.y - uHero.y + 1.0;
+      if (up > 0.3) {
         vec3 line = uHero - cameraPosition;
         float along = dot(vHeroW - cameraPosition, line) / dot(line, line);
         if (along > 0.0 && along < 0.97) {
           float off = length(vHeroW - cameraPosition - line * along);
           float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
           // Overhead: a wide window. Behind his shoulder (a trunk, a post): a narrow one.
-          float over = (1.0 - smoothstep(0.9, 1.9, off)) * smoothstep(2.1, 2.5, vHeroW.y);
-          float behind = (1.0 - smoothstep(0.55, 1.0, off)) * (1.0 - smoothstep(0.72, 0.86, along));
-          if (max(over, behind) > n) discard;
+          float over = (1.0 - smoothstep(0.9, 1.7, off / (0.2 + 0.8 * along))) * smoothstep(2.1, 2.5, up);
+          // (Both narrow towards the camera: what is beside the line of sight hides nothing of him.)
+          float behind = (1.0 - smoothstep(0.55, 0.85, off / (0.15 + 0.95 * along))) * (1.0 - smoothstep(0.72, 0.86, along));
+          // (A trace of it would only pepper a wall with specks.)
+          if (max(over, behind) > 0.12 + 0.88 * n) discard;
         }
       }`);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}-hero2`;
+  mat.customProgramCacheKey = () => `${prevKey()}-hero5`;
 }

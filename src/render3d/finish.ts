@@ -42,7 +42,8 @@ void main() {
   vec3 r = reflect(-v, n);
   vec3 sky = mix(uSkyLow, uSkyTop, smoothstep(-0.1, 0.6, r.y));
   // Street lights sliding across the glass as the car moves under them: soft bands in world space.
-  float band = pow(0.5 + 0.5 * sin(vWorld.z * 0.35 + r.x * 3.0), 18.0);
+  // (Only the side windows: across a rear window it would stand as a white bar.)
+  float band = pow(0.5 + 0.5 * sin(vWorld.z * 0.35 + r.x * 3.0), 18.0) * smoothstep(0.45, 0.8, abs(n.x)) * 0.7;
   vec3 lamps = vec3(1.0, 0.86, 0.62) * band * uLamps;
   // A bright streak of sky across the upper glass.
   float streak = smoothstep(0.82, 0.98, sin((vWorld.y * 2.2 + r.x * 1.3 + r.z * 0.8) * 3.0)) * 0.35;

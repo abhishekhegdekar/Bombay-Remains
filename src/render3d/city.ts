@@ -1,5 +1,6 @@
 import { shopfront } from './shopfront';
 import * as THREE from 'three';
+import { STREAK } from './lamps';
 import { Rng } from '../core/rng';
 import type { CityStyle } from '../data/maps';
 import { Surf } from './surfaces';
@@ -14,7 +15,7 @@ import { addBoat, konkanLook } from './boats';
 import { canopyTree, palm, shrub, verge } from './flora';
 import { floorLedge, framedWindow, roofParapet } from './facade';
 import { hamlet, shopRow, type BoardFn } from './village';
-import { fieldDetail, ghatCliff, ghatValley, shoulderLitter } from './terrain';
+import { farHill, fieldDetail, ghatCliff, ghatValley, shoulderLitter } from './terrain';
 
 /** Length of one street block along the road, metres. Lane dashes repeat every 6 m, so this is a multiple of 6. */
 export const CHUNK_M = 24;
@@ -116,6 +117,17 @@ export interface SightHook {
   build(k: SightKit): void;
 }
 
+/** Moves a pick on to the next one that hasn't been used lately, so the same shop never stands twice in a row. */
+export function noRepeat(n: number): (i: number) => number {
+  const last: number[] = [];
+  return (i) => {
+    while (last.includes(i)) i = (i + 1) % n;
+    last.push(i);
+    if (last.length > Math.min(6, n - 1)) last.shift();
+    return i;
+  };
+}
+
 /** Builds the static parts of one street block (both roadsides). Road is separate. */
 export function buildBlock(style: CityStyle, seed: number, roadW: number, signCells: Cell[] = [], hook?: SightHook): BlockGeometry {
   /** Big things on the kerb (parked taxis, scooter rows) claim their ground, so wrecks land elsewhere. */
@@ -129,10 +141,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   const glow = new GeoBuilder();
   const signs = new GeoBuilder();
   const crowd = new CrowdBuilder();
+  const fresh = noRepeat(signCells.length);
   const sign = (w: number, h: number, x: number, y: number, z: number, side: number): void => {
     if (!signCells.length) return;
-    const cell = signCells[rng.int(0, signCells.length)]!;
-    signs.addAtlas(new THREE.PlaneGeometry(w, h), cell, x, y, z, (-side * Math.PI) / 2);
+    signs.addAtlas(new THREE.PlaneGeometry(w, h), signCells[fresh(rng.int(0, signCells.length))]!, x, y, z, (-side * Math.PI) / 2);
   };
   const pools: number[] = [];
   const rng = new Rng(seed);
@@ -483,8 +495,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   if (style.hills) {
     for (const side of [-1, 1] as const) {
       const hx = side * (lotX + rng.range(42, 60));
-      const hh = rng.range(14, 26);
-      b.cylinder(rng.range(16, 24), hh, hx, hh / 2 - 1, -rng.range(4, 20), pick(['#6f7d52', '#7d8558', '#5f6e4a']), 7, rng.range(2, 6));
+      farHill(b, rng, hx, -rng.range(4, 20));
     }
   }
 
@@ -507,14 +518,14 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       quads.sway = pools[i + 3]! > 1 ? pools[i + 3]! - 1 : 0;
       quads.add(g, pools[i + 3] ? '#ffcf8a' : '#ffb36b', pools[i]!, 0.2, pools[i + 1]!);
       quads.sway = 0;
-      // On a wet night a street lamp also lies on the road as a long streak running towards the
-      // viewer, the way light glances off wet asphalt. Flagged 2 + seed: shown only as wet as the
+      // On a wet night a street lamp also lies on the road as a long streak turned towards the
+      // viewer as it is drawn, the way light glances off wet asphalt. Flagged 2 + seed: shown only as wet as the
       // road is (lamps.ts, uWet), and failing with its lamp.
       if (pools[i + 3]! > 1) {
-        const st = new THREE.PlaneGeometry(1.1, 12);
+        const st = new THREE.PlaneGeometry(STREAK.w, STREAK.len);
         st.rotateX(-Math.PI / 2);
         quads.sway = 2 + (pools[i + 3]! - 1);
-        quads.add(st, '#ffd9a0', pools[i]! * 0.82, 0.05, pools[i + 1]! + 6.2);
+        quads.add(st, '#ffd9a0', pools[i]!, 0.05, pools[i + 1]!);
         // The light falling through dusty air: a soft cone from the head to the pool.
         quads.sway = pools[i + 3]! - 1;
         quads.add(lampCone(), '#ffd9a0', pools[i]!, 0, pools[i + 1]!);
@@ -1243,8 +1254,9 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
   const rng = new Rng(seed);
   // Shop boards for highway towns, from the same atlas as the city's (no draw: no cells, no boards).
   const boardRng = new Rng(seed + 404);
+  const fresh = noRepeat(signCells.length);
   const board: BoardFn | undefined = signCells.length ? (w, h, x, y, z, side) => {
-    signs.addAtlas(new THREE.PlaneGeometry(w, h), signCells[boardRng.int(0, signCells.length)]!, x, y, z, (-side * Math.PI) / 2);
+    signs.addAtlas(new THREE.PlaneGeometry(w, h), signCells[fresh(boardRng.int(0, signCells.length))]!, x, y, z, (-side * Math.PI) / 2);
   } : undefined;
   const pools: number[] = sight?.pools ?? [];
   const half = roadW / 2;
@@ -1481,8 +1493,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     for (const side of [-1, 1] as const) {
       if (t === 'coast' && side === -1) continue;
       const hx = side * (edge + rng.range(50, 70));
-      const hh = rng.range(14, 26);
-      b.cylinder(rng.range(16, 24), hh, hx, hh / 2 - 1, -rng.range(4, 20), pick(rng, ['#6f7d52', '#7d8558', '#5f6e4a']), 7, rng.range(2, 6));
+      farHill(b, rng, hx, -rng.range(4, 20));
     }
   }
 

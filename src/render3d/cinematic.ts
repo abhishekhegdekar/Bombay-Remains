@@ -1162,7 +1162,11 @@ export class Cinematic {
       warmScene(this.gl, this.scene, this.camera);
     }
     clearBend();
+    // The same picture whether it follows the menu, a drive by night or a drive by day.
+    const was = this.gl.toneMappingExposure;
+    this.gl.toneMappingExposure = 1.18;
     present(this.gl, this.scene, this.camera);
+    this.gl.toneMappingExposure = was;
     // Undo the handheld drift, so a shot that sets only the camera's position doesn't build it up.
     this.camera.quaternion.copy(this.camBase);
     if (t >= this.len) this.active = false;

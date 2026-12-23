@@ -39,11 +39,8 @@ describe('Camp side quests', () => {
       expect(q.level.supplies.length).toBeGreaterThanOrEqual(q.level.goal);
       for (const c of w.crates) expect(w.walled(c.x, c.y, 0.2)).toBe(false);
       expect(w.blocked(w.x, w.y, 0.3)).toBe(false);
-      // A fence fight has enough of them coming to reach its count.
-      if (q.level.killGoal) {
-        const total = Object.values(q.level.zombies).reduce((s, n) => s + (n ?? 0), 0) + (q.level.waves?.pool ?? 0);
-        expect(total).toBeGreaterThan(q.level.killGoal);
-      }
+      // Every job is a small story: several things to do, not one.
+      expect(q.level.tasks!.length).toBeGreaterThan(2);
       expect(q.intro.length).toBeGreaterThan(1);
       expect(q.outro.length).toBeGreaterThan(1);
       // At most one named survivor per scene: the staged set has one survivor's mark.
@@ -56,10 +53,10 @@ describe('Camp side quests', () => {
     const w = new FootWorld(5, q.level);
     expect(w.shelves.filter((s) => s.kind === 22).length).toBe(q.level.people);
     // The lane up the middle is clear from the gate to the back.
-    for (let y = 1; y < q.level.depth - 13; y += 0.5) expect(w.blocked(q.level.width / 2, y, 0.3)).toBe(false);
+    for (let y = 1; y < q.level.depth - 13; y += 0.5) expect(w.walled(q.level.width / 2, y, 0.3)).toBe(false);
   });
 
-  it('a fence fight opens the way out only after enough are down', () => {
+  it('a fence fight opens the way out only once the fence stands', () => {
     const q = all.find((x) => x.id === 'fence')!;
     const w = new FootWorld(2, q.level);
     expect(w.exitOpen).toBe(false);
@@ -67,8 +64,10 @@ describe('Camp side quests', () => {
     const t = w.target();
     expect(t).not.toBeNull();
     expect(w.zombies.some((z) => z.active && z.x === t!.x && z.y === t!.y)).toBe(true);
-    w.kills = q.level.killGoal!;
-    expect(w.exitOpen).toBe(true);
+    w.kills = 7;
+    w.update(1 / 60, 0, 0, false);
+    expect(w.exitOpen).toBe(false);
+    expect(w.tasks.step?.kind).toBe('carry');
   });
 
   it('trust adds up, and the final night reflects the quests done', () => {

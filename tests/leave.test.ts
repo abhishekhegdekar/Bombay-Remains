@@ -41,7 +41,8 @@ describe('LeaveWalk', () => {
 
 describe('leaving a level', () => {
   const leave = (setup?: (w: FootWorld) => void): FootWorld => {
-    const w = new FootWorld(3, ROADBLOCK);
+    // (Without its mission: this is only about walking out.)
+    const w = new FootWorld(3, { ...ROADBLOCK, tasks: undefined });
     setup?.(w);
     w.found = w.level.goal;
     for (const z of w.zombies) z.active = false;

@@ -30,7 +30,8 @@ function beamTexture(): THREE.CanvasTexture | null {
   g.globalCompositeOperation = 'destination-in';
   const along = g.createLinearGradient(0, 0, 0, 256);
   along.addColorStop(0, 'rgba(0,0,0,1)');
-  along.addColorStop(0.75, 'rgba(0,0,0,0.6)');
+  along.addColorStop(0.25, 'rgba(0,0,0,0.75)');
+  along.addColorStop(0.7, 'rgba(0,0,0,0.4)');
   along.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = along;
   g.fillRect(0, 0, 64, 256);
@@ -73,8 +74,11 @@ export class Beacon {
       blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide,
     });
     // Two crossed planes along -z make a beam that reads from any angle.
-    const a = new THREE.PlaneGeometry(1, 1);
+    const a = new THREE.PlaneGeometry(1, 1, 1, 10);
     a.translate(0, -0.5, 0);
+    // Narrow at the lamp and widening as it goes.
+    const pa = a.getAttribute('position');
+    for (let i = 0; i < pa.count; i++) pa.setX(i, pa.getX(i) * (0.07 - 0.93 * pa.getY(i)));
     a.rotateX(Math.PI / 2);
     const b = a.clone();
     b.rotateZ(Math.PI / 2);

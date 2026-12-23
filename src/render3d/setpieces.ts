@@ -3,8 +3,10 @@ import { flames as flamesAt } from './outbreak';
 import type { SetPiece } from '../data/beats';
 import { GeoBuilder } from './geo';
 import { boatGeometry } from './boats';
+import { hillTemple } from './temple';
 import { Rng } from '../core/rng';
-import { Figure, LOOKS, SURVIVOR_LOOKS } from './rig';
+import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
+import { Figure, LOOKS, SURVIVOR_LOOKS, zombieLook } from './rig';
 
 /**
  * One-off moments during a Story drive: a helicopter overhead, an army convoy, a tanker fire,
@@ -33,6 +35,11 @@ export interface SetPieceFx {
   rain: number;
 }
 
+/** A column of the dead: how long it is, how fast it walks, and how far ahead it comes out of the dark (m). */
+const COLUMN = 58;
+const MARCH = 0.95;
+const MARCH_AHEAD = 84;
+
 export class SetPieces {
   private readonly live: Live[] = [];
   private readonly fx: SetPieceFx = { shake: 0, fog: 0, flash: 0, rain: 0 };
@@ -40,6 +47,34 @@ export class SetPieces {
   private rainK = 0;
 
   constructor(private readonly scene: THREE.Scene, private readonly mat: THREE.Material, private readonly glowMat: THREE.Material) {}
+
+  /** The column, baked once for a drive that has one and used again for each time it is met. */
+  private column: THREE.BufferGeometry | null = null;
+
+  /** Makes what the coming drive needs and is too heavy to make on the road. */
+  ready(kinds: readonly SetPiece[], roadW: number): void {
+    const wanted = kinds.some((k) => k === 'marchIn' || k === 'marchOn');
+    this.column?.dispose();
+    this.column = null;
+    if (!wanted) return;
+    const half = roadW / 2;
+    const crowd = new CrowdBuilder();
+    const rng = new Rng(4120);
+    // They pass an arm's length from the window: rounded on every device, and fewer of them on a slow one.
+    const detail = Figure.crowdDetail;
+    const slow = detail === 'box';
+    const n = slow ? 24 : 46;
+    if (slow) Figure.crowdDetail = 'few';
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 ? 1 : -1;
+      const kind = i % 13 === 6 ? 'brute' : i % 5 === 1 ? 'runner' : 'walker';
+      // Two abreast on each verge, close to the kerb and clear of the trees and what lies under them.
+      const x = side * (half + 0.35 + (i % 4 < 2 ? 0 : 0.62) + rng.range(-0.1, 0.12));
+      crowd.add(new Figure(zombieLook(kind, i * 7 + 3), this.mat, undefined, 'crowd'), x, -(i * COLUMN) / n + rng.range(-0.5, 0.5), rng.range(-0.08, 0.08), { mode: CrowdMode.March, seed: (i * 0.618 + 0.21) % 1, speed: MARCH });
+    }
+    Figure.crowdDetail = detail;
+    this.column = crowd.build();
+  }
 
   clear(): void {
     for (const l of this.live) this.drop(l);
@@ -51,7 +86,7 @@ export class SetPieces {
   private drop(l: Live): void {
     if (l.group) {
       this.scene.remove(l.group);
-      l.group.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
+      l.group.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry !== this.column && (o as THREE.Mesh).geometry.dispose());
     }
     for (const e of l.extra) this.scene.remove(e);
     for (const p of l.people) p.dispose();
@@ -165,21 +200,12 @@ export class SetPieces {
       }
       case 'temple': {
         const b = new GeoBuilder();
-        b.box(4, 0.6, 4, 0, 0.3, 0, '#c9c1ad');
-        b.box(3, 2.4, 3, 0, 1.8, 0, '#e8d8b8');
-        b.cylinder(1.9, 3.2, 0, 4.6, 0, '#e07a2a', 8, 0.3);
-        b.box(0.1, 0.9, 0.5, 0, 6.6, 0, '#c8281f');
-        b.box(0.9, 1.6, 0.06, -1.52, 1.4, 0, '#3a2418', 0, Math.PI / 2, 0);
-        // Bell on a frame by the road.
-        b.box(0.1, 2.2, 0.1, -2.4, 1.1, -1, '#5a3f2a');
-        b.box(0.1, 2.2, 0.1, -2.4, 1.1, 1, '#5a3f2a');
-        b.box(0.1, 0.1, 2.2, -2.4, 2.2, 0, '#5a3f2a');
-        b.cylinder(0.25, 0.4, -2.4, 1.85, 0, '#c9a040', 8, 0.1);
-        mesh(b);
+        // Its door and steps face the road.
         const lb = new GeoBuilder();
-        lb.blob(0.12, -1.56, 1.0, 0.5, '#ffd25a', 1.4);
+        hillTemple(b, lb, 0, 0, -Math.PI / 2, 1.05);
+        mesh(b);
         mesh(lb, true);
-        light('#ffd25a', 10, 10, -2, 1.5, 0.5);
+        light('#ffd25a', 10, 10, -3.2, 1.9, 0);
         g.position.set(half + 5.5, 0, -(cam + 55));
         break;
       }
@@ -212,6 +238,18 @@ export class SetPieces {
         g.add(ball);
         light('#ff4a3a', 120, 80, 0, 0, 0);
         g.position.set(3, 2, -(cam + 16));
+        break;
+      }
+      case 'marchIn':
+      case 'marchOn': {
+        if (!this.column) this.ready([kind], roadW);
+        const dead = crowdMesh(this.column!);
+        // Their shadows would cost as much again, and there is no light on the verges to throw them.
+        dead.castShadow = false;
+        g.add(dead);
+        // Built walking towards the SUV; turned round, they walk the way it is going.
+        if (kind === 'marchOn') g.rotation.y = Math.PI;
+        g.position.set(0, 0, -(cam + MARCH_AHEAD + (kind === 'marchOn' ? COLUMN : 0)));
         break;
       }
       case 'quake': {
@@ -286,6 +324,18 @@ export class SetPieces {
             g.position.z = -(cam + 16 + l.t * 0.8);
             for (const p of l.lights) p.intensity = (p.userData.base as number) * (0.8 + Math.sin(time * 30) * 0.2);
             done = l.t > 16;
+          }
+          break;
+        case 'marchIn':
+          if (g) {
+            g.position.z += dt * MARCH;
+            done = COLUMN - g.position.z < cam - 12;
+          }
+          break;
+        case 'marchOn':
+          if (g) {
+            g.position.z -= dt * MARCH;
+            done = -g.position.z < cam - 12;
           }
           break;
         case 'horn':

@@ -1,5 +1,6 @@
 import type { FootLevel } from '../systems/foot';
-import type { CampaignNode, ChoiceOption, Line, Place, SceneBg } from './campaign';
+import { GANPATIPULE_MISSION, GIRNA_MISSION, IGATPURI_MISSION, JAITAPUR_MISSION, KARAD_MISSION, KASARA_MISSION, KASHEDI_MISSION, KHAMBATKI_MISSION, KHANDALA_MISSION } from './footMissions';
+import type { CampaignNode, ChoiceOption, Place, Scene } from './campaign';
 
 /**
  * The longer road (save v8): Vikram Kale's gang at the pumps and the roadblocks, clues to the
@@ -12,7 +13,7 @@ const KALE = 'Vikram Kale';
 
 /** An explorable stop's on-foot level: open ground by day, fewer of them than in a town. */
 function exploreLevel(base: Partial<FootLevel> & Pick<FootLevel, 'layout' | 'supplies' | 'goal'>): FootLevel {
-  return { width: 30, depth: 40, zombies: { walker: 5, runner: 1 }, crates: 7, time: 'day', ...base };
+  return { width: 30, depth: 40, zombies: { walker: 5, runner: 1 }, crates: 7, time: 'day', helps: true, ...base };
 }
 
 /** Kale's gang holds the fuel pump: pay and skip the stop, or bluff or force your way in and search it yourself. */
@@ -115,22 +116,22 @@ export function gangAtRoadblock(place: string, at: Place): CampaignNode {
   };
 }
 
-/** A stop to explore: why they pull over, the task on foot, and what comes of it. */
-interface Stop {
+/** A stop on the way: why they pull over, the task on foot, and what comes of it. */
+export interface Stop {
   place: string;
   at: Place;
-  intro: { bg: SceneBg; lines: Line[] };
+  intro: Omit<Scene, 'choice'>;
   level: FootLevel;
   goal: string;
-  label: string;
-  outro: { bg: SceneBg; lines: Line[]; choice?: { prompt: string; options: ChoiceOption[] } };
+  label?: string;
+  outro: Scene;
 }
 
-function stop(s: Stop): CampaignNode[] {
+export function stop(s: Stop, since = 8): CampaignNode[] {
   return [
-    { kind: 'scene', since: 8, place: s.place, at: s.at, scene: { bg: s.intro.bg, lines: s.intro.lines } },
-    { kind: 'foot', since: 8, place: s.place, at: s.at, level: s.level, goal: s.goal, label: s.label },
-    { kind: 'scene', since: 8, place: s.place, at: s.at, scene: { bg: s.outro.bg, lines: s.outro.lines, choice: s.outro.choice } },
+    { kind: 'scene', since, place: s.place, at: s.at, scene: s.intro },
+    { kind: 'foot', since, place: s.place, at: s.at, level: s.level, goal: s.goal, label: s.label },
+    { kind: 'scene', since, place: s.place, at: s.at, scene: s.outro },
   ];
 }
 
@@ -150,10 +151,10 @@ export const KASARA_TEMPLE: CampaignNode[] = stop({
     ],
   },
   level: exploreLevel({
-    layout: 'temple', time: 'dawn', goal: 2, supplies: ['part', 'fuel', 'fuel'], zombies: { walker: 5, runner: 1 }, crates: 8,
-    supplyNames: { part: 'Truck battery!', fuel: 'Water can!' },
+    layout: 'temple', time: 'dawn', goal: 2, supplies: ['fuel', 'fuel', 'fuel'], zombies: { walker: 5, runner: 1 }, crates: 8,
+    supplyNames: { fuel: 'Water can!' }, ...KASARA_MISSION,
   }),
-  goal: 'Find a battery for the bus and a can of water for the pilgrims.',
+  goal: 'Get water to the pilgrims and their bus running.',
   label: 'Found',
   outro: {
     bg: 'ghat',
@@ -186,11 +187,11 @@ export const IGATPURI_FALLS: CampaignNode[] = stop({
     ],
   },
   level: exploreLevel({
-    layout: 'falls', time: 'day', goal: 2, supplies: ['fuel', 'part', 'fuel'], zombies: { walker: 5, runner: 2 }, crates: 8,
-    supplyNames: { fuel: 'Clean water!', part: 'Radio battery!' },
+    layout: 'falls', time: 'day', goal: 1, supplies: ['part', 'part'], zombies: { walker: 4, runner: 1 }, crates: 8,
+    supplyNames: { part: 'Radio battery!' }, ...IGATPURI_MISSION,
     clue: { name: 'A courier’s waybill', flag: 'clue:waybill' },
   }),
-  goal: 'Fill a can at the pool for the radiator and find a battery for the radio.',
+  goal: 'Water for the radiator, a battery for the radio, and a wire up high.',
   label: 'Found',
   outro: {
     bg: 'ghat',
@@ -207,7 +208,7 @@ export const IGATPURI_FALLS: CampaignNode[] = stop({
 export const GIRNA_RIVER: CampaignNode[] = stop({
   place: 'Girna riverbank, Malegaon', at: [74.55, 20.57],
   intro: {
-    bg: 'jetty',
+    bg: 'riverbank',
     lines: [
       { who: 'narrator', text: 'Past Malegaon the highway runs beside the Girna river. On the ghat steps, a boatman sits with his wife and two boys beside a boat with no oars.' },
       { who: 'survivor', name: 'Sakharam', text: 'The dead don’t cross water. My cousin’s village is on the island. But somebody took my oars and the life rings.' },
@@ -217,13 +218,13 @@ export const GIRNA_RIVER: CampaignNode[] = stop({
     ],
   },
   level: exploreLevel({
-    layout: 'shore', shore: 'river', time: 'dawn', goal: 2, supplies: ['part', 'jack', 'part'], zombies: { walker: 6, runner: 1 }, crates: 8,
-    supplyNames: { part: 'An oar!', jack: 'Life ring!' },
+    layout: 'shore', shore: 'river', time: 'dusk', goal: 2, supplies: ['jack', 'jack', 'jack'], zombies: { walker: 5, runner: 1 }, crates: 8,
+    supplyNames: { jack: 'Life ring!' }, ...GIRNA_MISSION,
   }),
-  goal: 'Find Sakharam’s oars and a life ring along the riverbank.',
+  goal: 'Find Sakharam’s oars and life rings, and see his family off.',
   label: 'Found',
   outro: {
-    bg: 'jetty',
+    bg: 'riverbank', time: 'dusk',
     lines: [
       { who: 'narrator', text: 'Sakharam pushes off. The boys wave from the boat until it is a dot on the river.' },
       { who: 'survivor', name: 'Sakharam', text: 'If you are ever on this river again, ask for Sakharam. Every boat on the Girna will know my name.' },
@@ -255,14 +256,16 @@ export const KHANDALA_FALLS: CampaignNode[] = stop({
   },
   level: exploreLevel({
     layout: 'falls', time: 'day', goal: 2, supplies: ['fuel', 'part', 'fuel'], zombies: { walker: 5, runner: 1 }, crates: 7,
-    supplyNames: { fuel: 'Coolant water!', part: 'Fan belt!' },
+    supplyNames: { fuel: 'Can of water!', part: 'Fan belt!' }, ...KHANDALA_MISSION,
   }),
-  goal: 'Fill a can at the pool and find a fan belt in the cars by the railings.',
+  goal: 'Find a fan belt and water for the SUV. And find out who is whistling.',
   label: 'Found',
   outro: {
     bg: 'ghat',
     lines: [
       { who: 'narrator', text: 'The new belt squeals, then settles. The needle drops back to the middle.' },
+      { who: 'survivor', name: 'Priya', text: 'My hostel warden has a van at the Lonavala check post. If you can take me that far, I can hold your spanner.', enter: true },
+      { who: 'tanvi', text: 'Righty tighty. You learn fast. Get in.', mood: 'warm' },
       { who: 'raj', text: 'What did you wish for, Lara?' },
       { who: 'lara', text: 'That Sheru gets to see the sea one day. And that we all get there.', mood: 'warm' },
       { who: 'tanvi', text: 'Both of those, then.', mood: 'warm' },
@@ -282,11 +285,11 @@ export const KHAMBATKI_TEMPLE: CampaignNode[] = stop({
     ],
   },
   level: exploreLevel({
-    layout: 'temple', time: 'dusk', goal: 2, supplies: ['keys', 'tools', 'keys'], zombies: { walker: 6, runner: 2 }, crates: 8,
-    supplyNames: { keys: 'Bus door key!', tools: 'Medicine box!' },
+    layout: 'temple', time: 'dusk', goal: 2, supplies: ['keys', 'tools', 'keys'], zombies: { walker: 3 }, crates: 8,
+    supplyNames: { keys: 'Bus door key!', tools: 'Medicine box!' }, ...KHAMBATKI_MISSION,
     clue: { name: 'A nurse’s notebook', flag: 'clue:notes' },
   }),
-  goal: 'Find the bus door key and the medicine box, then bring Mohit out.',
+  goal: 'Bring Mohit out of the bus without waking the dead around it.',
   label: 'Found',
   outro: {
     bg: 'ghat',
@@ -309,7 +312,7 @@ export const KHAMBATKI_TEMPLE: CampaignNode[] = stop({
 export const KARAD_RIVER: CampaignNode[] = stop({
   place: 'Krishna river ghat, Karad', at: [74.18, 17.28],
   intro: {
-    bg: 'bridge',
+    bg: 'riverbank',
     lines: [
       { who: 'narrator', text: 'Below the Karad bridge, a ferryman is loading children into a boat on the Krishna. On the far bank a school bus waits.' },
       { who: 'survivor', name: 'Ramdas', text: 'The bridge is full of them. The boat is the only way across. But I have no life jackets, and these children cannot swim.' },
@@ -318,13 +321,13 @@ export const KARAD_RIVER: CampaignNode[] = stop({
     ],
   },
   level: exploreLevel({
-    layout: 'shore', shore: 'river', time: 'dusk', goal: 3, supplies: ['jack', 'jack', 'jack', 'jack'], zombies: { walker: 6, runner: 2 }, crates: 8,
-    supplyNames: { jack: 'Life jackets!' },
+    layout: 'shore', shore: 'river', time: undefined, goal: 3, supplies: ['jack', 'jack', 'jack', 'jack'], zombies: { walker: 6, runner: 2 }, crates: 8,
+    supplyNames: { jack: 'Life jackets!' }, ...KARAD_MISSION,
   }),
-  goal: 'Find three bundles of life jackets in the huts along the river.',
+  goal: 'Get fourteen children across the Krishna.',
   label: 'Jackets',
   outro: {
-    bg: 'bridge',
+    bg: 'riverbank',
     lines: [
       { who: 'narrator', text: 'One by one, in orange jackets far too big for them, the children cross the Krishna. The bus on the far side flashes its lights.' },
       { who: 'survivor', name: 'Ramdas', text: 'That is all of them. All fourteen.' },
@@ -348,14 +351,14 @@ export const KASHEDI_TEMPLE: CampaignNode[] = stop({
   },
   level: exploreLevel({
     layout: 'temple', time: 'day', goal: 2, supplies: ['tools', 'fuel', 'fuel'], zombies: { walker: 5, runner: 1 }, crates: 7,
-    supplyNames: { tools: 'Aaji’s pills!', fuel: 'Petrol for the bike!' },
+    supplyNames: { tools: 'Aaji’s pills!', fuel: 'Empty can!' }, ...KASHEDI_MISSION,
   }),
-  goal: 'Find Aaji’s pills in the bus and petrol for her grandson’s bike.',
+  goal: 'Find Aaji’s pills, fuel the bike, and keep the bell ringing.',
   label: 'Found',
   outro: {
     bg: 'ghat',
     lines: [
-      { who: 'narrator', text: 'As Raj fills the bike, a young man comes running up the road, waving both arms.' },
+      { who: 'narrator', text: 'The fire is still burning when a young man comes running up the road through the fog, waving both arms.' },
       { who: 'survivor', name: 'Aaji', text: 'See? I told you. He always comes back.', mood: 'warm', act: 'wave' },
       { who: 'tanvi', text: 'Lara, give Aaji one of your biscuits. She rang that bell for a whole day.', mood: 'warm' },
     ],
@@ -365,7 +368,7 @@ export const KASHEDI_TEMPLE: CampaignNode[] = stop({
 export const GANPATIPULE_SHORE: CampaignNode[] = stop({
   place: 'Ganpatipule beach', at: [73.27, 17.15],
   intro: {
-    bg: 'jetty',
+    bg: 'beach',
     lines: [
       { who: 'narrator', text: 'Ganpatipule. White sand, palm trees, and a fishing village gone quiet. A woman is pushing a boat towards the water on her own.' },
       { who: 'survivor', name: 'Shalini', text: 'My husband’s boat. The engine needs a fuel line and a spark plug, and the oars are in the net sheds. My children are in the temple on the rocks.' },
@@ -376,12 +379,12 @@ export const GANPATIPULE_SHORE: CampaignNode[] = stop({
   },
   level: exploreLevel({
     layout: 'shore', shore: 'sea', time: 'day', goal: 3, supplies: ['tools', 'part', 'jack', 'part'], zombies: { walker: 6, runner: 1 }, crates: 8,
-    supplyNames: { tools: 'Fuel line!', part: 'Spark plug!', jack: 'Oars!' },
+    supplyNames: { tools: 'Fuel line!', part: 'Spark plug!', jack: 'Oars!' }, ...GANPATIPULE_MISSION,
   }),
-  goal: 'Find a fuel line, a spark plug and oars in the fishing village.',
+  goal: 'Get Shalini’s boat running and her girls aboard.',
   label: 'Found',
   outro: {
-    bg: 'jetty',
+    bg: 'beach',
     lines: [
       { who: 'narrator', text: 'The outboard catches on the third pull. Shalini’s two girls run down from the rocks and leap in.' },
       { who: 'narrator', text: 'On the sand, Lara and Sheru chase the waves in and run from them out, again and again.', mood: 'warm' },
@@ -401,7 +404,7 @@ export const GANPATIPULE_SHORE: CampaignNode[] = stop({
 export const JAITAPUR_LIGHTHOUSE: CampaignNode[] = stop({
   place: 'Jaitapur lighthouse', at: [73.33, 16.6],
   intro: {
-    bg: 'jetty',
+    bg: 'headland',
     lines: [
       { who: 'narrator', text: 'Jaitapur. On the headland, the lighthouse is still turning, even in daylight. Someone is keeping it running.' },
       { who: 'survivor', name: 'Keeper D’Souza', text: 'Thirty-one years I have kept this light. I will not let it go out now. But I need diesel for the generator, and the dead are between me and the store.', enter: true },
@@ -409,14 +412,14 @@ export const JAITAPUR_LIGHTHOUSE: CampaignNode[] = stop({
     ],
   },
   level: exploreLevel({
-    layout: 'shore', shore: 'lighthouse', time: 'dusk', goal: 2, supplies: ['fuel', 'fuel', 'torch'], zombies: { walker: 6, runner: 2 }, crates: 8,
-    supplyNames: { fuel: 'Generator diesel!', torch: 'Flare gun!' },
+    layout: 'shore', shore: 'lighthouse', time: 'dusk', goal: 2, supplies: ['keys', 'keys', 'keys'], zombies: { walker: 5, runner: 1 }, crates: 8,
+    supplyNames: { keys: 'Padlock key!' }, ...JAITAPUR_MISSION,
     clue: { name: 'The keeper’s log', flag: 'clue:log' },
   }),
-  goal: 'Find two cans of diesel for the lighthouse generator.',
+  goal: 'Keep the lighthouse burning.',
   label: 'Diesel',
   outro: {
-    bg: 'jetty',
+    bg: 'headland', time: 'dusk',
     lines: [
       { who: 'narrator', text: 'At dusk the great lamp turns over the sea, steady and bright.' },
       { who: 'survivor', name: 'Keeper D’Souza', text: 'The Nerina came past here nine days before the sirens. She asked for Ratnagiri port. Ratnagiri said no. No papers, no health certificate.', if: 'clue:log', mood: 'tense' },

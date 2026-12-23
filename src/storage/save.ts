@@ -4,7 +4,7 @@ import { isCampId, migrateNode } from '../data/campaign';
 import { STRENGTHS, type Strength } from '../core/haptics';
 
 /** Versioned save data. Reads are validated; old versions are migrated, bad data is reset, never thrown. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 const KEY = 'pothole-dash.save';
 /** Nodes v1.4 put into the Story prologue after the first scene (kept in step with PROLOGUE_INSERTED). */
 export const PROLOGUE_SHIFT = 3;
@@ -320,16 +320,18 @@ export function parseSave(raw: string | null): SaveData {
     if (Array.isArray(d.slots)) for (const sl of d.slots) if (typeof sl === 'object' && sl !== null) shift((sl as Record<string, unknown>).campaign);
     d.v = 7;
   }
-  // v7 had a shorter road: the gang, the ship clues and the stops to explore were put in along it.
-  if (d.v === 7) {
+  // v7 and v8 had shorter roads: the gang, the ship clues and the stops to explore were put in along
+  // them first (v8), then the hospital, the tunnels, the house by night and the last night (v9).
+  if (d.v === 7 || d.v === 8) {
+    const from = d.v;
     const move = (c: unknown): void => {
       if (typeof c !== 'object' || c === null) return;
       const cc = c as Record<string, unknown>;
-      if (typeof cc.node === 'number' && Number.isFinite(cc.node) && isCampId(cc.camp)) cc.node = migrateNode(cc.camp, cc.node);
+      if (typeof cc.node === 'number' && Number.isFinite(cc.node) && isCampId(cc.camp)) cc.node = migrateNode(cc.camp, cc.node, from);
     };
     move(d.campaign);
     if (Array.isArray(d.slots)) for (const sl of d.slots) if (typeof sl === 'object' && sl !== null) move((sl as Record<string, unknown>).campaign);
-    d.v = 8;
+    d.v = 9;
   }
   if (d.v !== SAVE_VERSION) return defaultSave();
 
@@ -431,7 +433,7 @@ export function parseSave(raw: string | null): SaveData {
 function parseChapters(x: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (typeof x !== 'object' || x === null) return out;
-  for (const [k, v] of Object.entries(x as Record<string, unknown>)) if (k.length < 20) out[k] = Math.min(6, int(v));
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) if (k.length < 20) out[k] = Math.min(8, int(v));
   return out;
 }
 

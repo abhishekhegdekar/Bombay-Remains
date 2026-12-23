@@ -68,6 +68,11 @@ export const FEELINGS = {
   hurt: { pad: [{ ms: 200, strong: 1, weak: 0.6 }, { at: 230, ms: 120, strong: 0.4, weak: 0.1 }], phone: [65, 40, 30], rank: 3 },
   found: { pad: [{ ms: 45, strong: 0, weak: 0.25 }], phone: [10], rank: 0 },
   shriek: { pad: [{ ms: 120, strong: 0, weak: 0.3 }, { at: 130, ms: 160, strong: 0.05, weak: 0.55 }, { at: 300, ms: 260, strong: 0.1, weak: 0.35 }], phone: [12, 18, 12, 18, 12, 18, 12, 18, 12], rank: 1 },
+  // Missions on foot: hands on a job, a load picked up and set down, a bell, the lights going.
+  work: { pad: [{ ms: 45, strong: 0.16, weak: 0.3 }], phone: [9], rank: 0 },
+  lift: { pad: [{ ms: 160, strong: 0.3, weak: 0.1 }], phone: [18], rank: 1 },
+  setDown: { pad: [{ ms: 110, strong: 0.6, weak: 0.2 }], phone: [28], rank: 1 },
+  bell: { pad: [{ ms: 90, strong: 0.7, weak: 0.5 }, { at: 100, ms: 620, strong: 0.08, weak: 0.35 }], phone: [40, 40, 14, 40, 10], rank: 1 },
   heart: { pad: [{ ms: 70, strong: 0.42, weak: 0 }, { at: 190, ms: 60, strong: 0.24, weak: 0 }], phone: [16, 150, 10], rank: 0 },
   // The story.
   phone: { pad: [{ ms: 420, strong: 0, weak: 0.75 }, { at: 620, ms: 420, strong: 0, weak: 0.75 }], phone: [420, 200, 420], rank: 2 },

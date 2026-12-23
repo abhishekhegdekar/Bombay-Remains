@@ -24,11 +24,11 @@ describe('Campaign', () => {
       expect(nodes.some((n) => n.kind === 'foot' && n.level.layout === 'roadblock')).toBe(true);
       expect(nodes.filter((n) => n.kind === 'drive').length).toBeGreaterThanOrEqual(8);
       const chapters = nodes.filter((n) => n.chapter).map((n) => n.chapter![0]);
-      expect(chapters).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect(chapters).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
       expect(kmDone(id, nodes.length)).toBe(km);
-      expect(chapterAt(id, nodes.length - 1)[0]).toBe(7);
-      // The gate opens, then the camp and its notice board, then the final night.
-      expect(kinds.slice(-4)).toEqual(['gate', 'scene', 'hub', 'end']);
+      expect(chapterAt(id, nodes.length - 1)[0]).toBe(8);
+      // The gate opens, then the camp and its notice board; then out to the siren and back, the last stand, the morning.
+      expect(kinds.slice(-11)).toEqual(['gate', 'scene', 'hub', 'scene', 'drive', 'foot', 'drive', 'scene', 'foot', 'scene', 'end']);
       expect(CAMPS[id].name.length).toBeGreaterThan(3);
     }
   });
@@ -57,7 +57,8 @@ describe('Campaign', () => {
   it('survivors make the gates easier', () => {
     const a = gatesLevel(0);
     const b = gatesLevel(3);
-    expect(b.waves!.cap).toBeLessThan(a.waves!.cap);
+    const cap = (l: typeof a): number => Math.max(...l.tasks!.map((s) => s.draws?.cap ?? 0));
+    expect(cap(b)).toBeLessThan(cap(a));
     expect((b.zombies.walker ?? 0)).toBeLessThan(a.zombies.walker ?? 0);
   });
 

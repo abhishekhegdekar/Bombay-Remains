@@ -97,6 +97,13 @@ body[data-steer='arrows'] .comms { bottom: calc(var(--lift) + var(--p) * var(--t
 .fire-btn.is-empty { border-color: rgba(255, 255, 255, 0.25); opacity: 0.7; }
 .fire-btn.is-empty b { color: #ff7a5a; }
 
+/* What people say on foot keeps clear of the buttons: beside Swing and Dodge on a wide screen, above them and beside Fire upright. */
+#footPad:not([hidden]) ~ .comms { --keep: calc(var(--from-r) + var(--a) * var(--tb) * 1.69 + 26px); --cw: min(420px, calc(100% - var(--keep) - 130px)); width: var(--cw); left: min(50%, calc(100% - var(--keep) - var(--cw) / 2)); }
+body.lefty #footPad:not([hidden]) ~ .comms { left: max(50%, calc(var(--keep) + var(--cw) / 2)); }
+@media (max-width: 560px) {
+  #footPad:not([hidden]) ~ .comms { --keep: calc(var(--from-r) + var(--a) * var(--tb) * 0.86 + 12px); --cw: calc(100% - var(--keep) - 14px); bottom: calc(var(--lift) + var(--a) * var(--tb) * 1.44 + 8px); }
+}
+
 /* With a controller in hand the buttons are prompts, not targets: smaller, each with its button. */
 .pad-key { display: none; }
 body.pad { --tb: 0.72; }

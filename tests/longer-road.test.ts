@@ -12,7 +12,7 @@ describe('The longer road', () => {
   it('every road has three stops to explore, each with a task, a way in and a way out', () => {
     for (const id of CAMP_ORDER) {
       const list = campaignNodes(id);
-      const stops = list.filter((n): n is FootNode => n.kind === 'foot' && !!n.level.time);
+      const stops = list.filter((n): n is FootNode => n.kind === 'foot' && !!n.level.helps);
       expect(stops.length, id).toBe(3);
       for (const s of stops) {
         const i = list.indexOf(s);

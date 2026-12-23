@@ -23,6 +23,8 @@ export interface BoatLook {
   len: number;
   /** True for a boat afloat (it bobs); false for one pulled up on the sand. */
   afloat: boolean;
+  /** A canoe's float: how far out it rides (m). */
+  reach?: number;
 }
 
 const KONKAN_PAINT = ['#2e6fb7', '#d8432f', '#2f9e74', '#f2c230', '#f4f2ee', '#6a3fa0'];
@@ -194,8 +196,13 @@ export function boatGeometry(rng: Rng, look: BoatLook): THREE.BufferGeometry {
     const s1 = mid(0.3);
     const s2 = mid(0.65);
     const fy = depth * 0.35;
-    for (const s of [s1, s2]) b.box(2.4, 0.06, 0.08, 1.2, s.sheer - 0.05, s.z, '#6b4a2f');
-    b.add(new THREE.CylinderGeometry(0.12, 0.12, L * 0.55, 8).rotateX(Math.PI / 2), '#8a6a44', 2.3, fy, (s1.z + s2.z) / 2);
+    const out = look.reach ?? 2.3;
+    // Bent poles lashed across both sides of the hull, down to a float shaped at its ends.
+    for (const s of [s1, s2]) b.tube([[-s.w - 0.1, s.sheer + 0.02, s.z], [s.w + 0.1, s.sheer + 0.03, s.z], [out * 0.75, s.sheer - 0.02, s.z], [out, fy + 0.1, s.z]], 0.034, '#6b4a2f', 0.2, 5);
+    const fl = L * 0.6;
+    const spindle = [[0.01, 0], [0.07, 0.12], [0.11, 0.4], [0.115, fl / 2], [0.11, fl - 0.4], [0.07, fl - 0.12], [0.01, fl]].map(([r, y]) => new THREE.Vector2(r!, y! - fl / 2));
+    b.add(new THREE.LatheGeometry(spindle, 8).rotateX(Math.PI / 2), '#8a6a44', out, fy, (s1.z + s2.z) / 2);
+    for (const s of [s1, s2]) b.add(new THREE.CylinderGeometry(0.122, 0.122, 0.12, 8, 1, true).rotateX(Math.PI / 2), '#d8c89a', out, fy, s.z);
     b.box(0.08, 0.04, 1.6, -0.1, s1.sheer - 0.02, s1.z - 0.6, '#5a3e26', 0, 0.3, 0);
     b.blob(0.22, 0, depth * 0.7, mid(0.5).z, '#a8864a', 0.6);
   } else {

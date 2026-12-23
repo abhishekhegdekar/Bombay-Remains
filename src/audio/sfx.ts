@@ -1,4 +1,6 @@
 /** Sound effects generated in code with Web Audio. Audio errors never break the game. */
+import type { Far } from './places';
+import type { Signature } from './signature';
 import type { Line } from '../data/campaign';
 import { clipId } from './clipId';
 import { Clips, clipNames, hasClip } from './clips';
@@ -961,13 +963,406 @@ export class Sfx {
     });
   }
 
-  /** A footstep on tile, concrete, gravel or water. */
-  step(surface: 'tile' | 'concrete' | 'gravel' | 'water'): void {
+  /**
+   * Work with the hands, one beat of it (see footTasks.ts: a beat every 0.8 s): a switch thrown, a
+   * wheel that squeals round, a crank, a ratchet, a radio searching, cloth, digging.
+   */
+  work(kind: string, k: number): void {
+    this.play((c, t, out) => {
+      const v = 0.92 + Math.random() * 0.16;
+      switch (kind) {
+        case 'fuse': case 'panel':
+          this.noiseBurst(c, t, out, 0.03, 3800 * v, 0.2);
+          this.tone(c, t, out, 'triangle', 1500 * v, 1200, 0.03, 0.08);
+          this.tone(c, t + 0.05, out, 'sine', 100, 100, 0.3, 0.05 + k * 0.08);
+          if (Math.random() < 0.4) this.noiseBurst(c, t + 0.22, out, 0.05, 6500, 0.16);
+          break;
+        case 'valve': case 'winch':
+          this.tone(c, t, out, 'sawtooth', 620 * v, 880 * v, 0.34, 0.025);
+          this.tone(c, t + 0.02, out, 'sine', 1240 * v, 1700 * v, 0.3, 0.02);
+          this.ring(c, t + 0.36, out, [410 * v, 1130 * v], 0.12, 0.05);
+          break;
+        case 'crank': case 'engine': case 'bike':
+          for (const at of [0, 0.2, 0.4]) {
+            this.noiseBurst(c, t + at, out, 0.09, 520 * v, 0.28);
+            this.tone(c, t + at, out, 'triangle', 120 * v + k * 60, 70, 0.12, 0.26);
+          }
+          break;
+        case 'pump':
+          this.tone(c, t, out, 'sawtooth', 380 * v, 520 * v, 0.16, 0.03);
+          this.noiseBurst(c, t + 0.2, out, 0.3, 900 + k * 700, 0.1 + k * 0.12);
+          break;
+        case 'radio':
+          this.noiseBurst(c, t, out, 0.5, 2400 * v, 0.07);
+          this.tone(c, t + 0.1, out, 'sine', 900 + Math.random() * 900, 500 + Math.random() * 900, 0.4, 0.025);
+          break;
+        case 'board':
+          // Two taps to set the nail, then the blow that drives it.
+          for (const [at, vol] of [[0, 0.22], [0.16, 0.26], [0.36, 0.5]] as const) {
+            this.noiseBurst(c, t + at, out, 0.045, 2300 * v, vol);
+            this.tone(c, t + at, out, 'triangle', (210 + k * 60) * v, 120, 0.07, vol * 0.7);
+            this.ring(c, t + at, out, [2350 * v, 3600 * v], 0.05, vol * 0.07);
+          }
+          break;
+        case 'brake':
+          this.ring(c, t, out, [280 * v, 760 * v], 0.2, 0.06);
+          this.noiseBurst(c, t + 0.12, out, 0.55, 4200, 0.12 + k * 0.1);
+          break;
+        case 'phone':
+          this.tone(c, t, out, 'square', 440, 440, 0.18, 0.03);
+          this.tone(c, t + 0.26, out, 'square', 480, 480, 0.18, 0.03);
+          this.noiseBurst(c, t, out, 0.4, 2800, 0.04);
+          break;
+        case 'lamp':
+          // A match struck on its box, and the hiss as it takes.
+          this.noiseBurst(c, t, out, 0.07, 3400 * v, 0.2);
+          this.noiseBurst(c, t + 0.07, out, 0.3, 6200 * v, 0.08);
+          break;
+        case 'rope': case 'bed': case 'stove': case 'grave':
+          this.noiseBurst(c, t, out, 0.16, 1100 * v, 0.16);
+          this.noiseBurst(c, t + 0.3, out, 0.12, 1700 * v, 0.1);
+          break;
+        case 'wire':
+          this.ring(c, t, out, [1750 * v, 2900 * v], 0.09, 0.07);
+          this.noiseBurst(c, t, out, 0.03, 5200, 0.18);
+          break;
+        default:
+          this.ring(c, t, out, [330 * v, 760 * v, 1480 * v], 0.16, 0.06);
+          this.noiseBurst(c, t, out, 0.05, 1900 * v, 0.2);
+      }
+    });
+  }
+
+  /** A temple bell struck, or a hand bell: a bright strike and a long hum. `near` 0..1. */
+  bell(near = 1): void {
+    this.play((c, t, out) => {
+      this.ring(c, t, out, [312, 624, 937, 1402, 1890], 2.6, 0.075 * near);
+      this.ring(c, t, out, [1250, 2510, 3340], 0.7, 0.04 * near);
+      this.noiseBurst(c, t, out, 0.02, 4200, 0.16 * near);
+    });
+  }
+
+  /**
+   * One round of whatever is pulling the dead to it: a bell, a gong, a lorry's horn stuck on, a
+   * gramophone, a wedding band from a loudspeaker. Gives the seconds until the next round.
+   */
+  lure(kind: string, near = 1, pan = 0): number {
+    this.side = pan;
+    const next = this.lureRound(kind, near);
+    this.side = 0;
+    return next;
+  }
+
+  private lureRound(kind: string, near: number): number {
+    if (kind === 'gong') {
+      this.play((c, t, out) => {
+        this.ring(c, t, out, [98, 147, 233, 311, 467, 702], 3.4, 0.1 * near);
+        this.ring(c, t + 0.03, out, [880, 1240, 1710], 1.1, 0.025 * near);
+        this.noiseBurst(c, t, out, 0.05, 900, 0.3 * near);
+      });
+      return 2.4;
+    }
+    if (kind === 'panel') {
+      this.play((c, t, out) => {
+        for (const f of [311, 392, 466]) this.tone(c, t, out, 'sawtooth', f, f * 0.995, 1.25, 0.05 * near);
+      });
+      return 1.2;
+    }
+    if (kind === 'siren') {
+      // An air-raid siren, winding up and down, with the rasp of the horn it comes out of.
+      this.play((c, t, out) => {
+        const o = c.createOscillator();
+        const h = c.createOscillator();
+        const g = c.createGain();
+        const f = c.createBiquadFilter();
+        o.type = 'sawtooth';
+        h.type = 'square';
+        for (const [q, k] of [[o, 1], [h, 0.5]] as const) {
+          q.frequency.setValueAtTime(290 * k, t);
+          q.frequency.linearRampToValueAtTime(640 * k, t + 1.9);
+          q.frequency.linearRampToValueAtTime(290 * k, t + 3.9);
+          q.connect(f);
+          q.start(t);
+          q.stop(t + 4);
+        }
+        f.type = 'bandpass';
+        f.Q.value = 0.8;
+        // Far away only the middle of it is left.
+        f.frequency.value = 520 + 700 * near;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.13 * near, t + 0.12);
+        g.gain.setValueAtTime(0.13 * near, t + 3.8);
+        g.gain.linearRampToValueAtTime(0.0001, t + 3.98);
+        f.connect(g).connect(out);
+      });
+      return 3.86;
+    }
+    if (kind === 'gramophone' || kind === 'speaker') {
+      // A few bars of a slow waltz through a horn, or of a band's march; round and round.
+      const waltz = kind === 'gramophone';
+      const beat = waltz ? 0.42 : 0.24;
+      const tune = waltz ? [0, 4, 7, 12, 11, 7, 9, 5, 9, 7, 4, 2] : [0, 0, 4, 7, 7, 4, 9, 7, 5, 4, 2, 4, 0, 7, 12, 12];
+      const root = waltz ? 392 : 466;
+      this.play((c, t, out) => {
+        tune.forEach((n, i) => {
+          const f = root * 2 ** (n / 12);
+          const at = t + i * beat;
+          this.tone(c, at, out, waltz ? 'triangle' : 'sawtooth', f, f * 0.998, beat * 0.95, (waltz ? 0.09 : 0.045) * near);
+          if (!waltz) this.tone(c, at, out, 'square', f / 2, f / 2, beat * 0.8, 0.02 * near);
+          if (i % (waltz ? 3 : 2) === 0) this.tone(c, at, out, 'triangle', root / 4, root / 4.1, beat * 0.9, 0.12 * near);
+          else if (!waltz) this.noiseBurst(c, at, out, 0.06, 2600, 0.12 * near);
+        });
+        // The needle on the shellac.
+        if (waltz) for (let i = 0; i < 14; i++) this.noiseBurst(c, t + Math.random() * tune.length * beat, out, 0.012, 5200, 0.07 * near);
+      });
+      return tune.length * beat;
+    }
+    this.bell(near);
+    return 1.7;
+  }
+
+  /**
+   * One of the dead with a name, heard by what it still carries. `first`: as it comes in, with a low
+   * blow under it that is felt more than heard.
+   */
+  named(kind: Signature, pan: number, near: number, first = false): void {
+    this.side = first ? pan * 0.6 : pan;
+    this.play((c, t, out) => {
+      const v = first ? 0.95 : 0.2 + near * 0.55;
+      const at = t + (first ? 0.35 : 0);
+      const air = c.createBiquadFilter();
+      air.type = 'lowpass';
+      air.frequency.value = first ? 5600 : 900 + near * near * 6200;
+      // Small bright things are as easy to hear as heavy ones.
+      const even = c.createGain();
+      even.gain.value = { cornet: 1.5, bugle: 1.5, iron: 2.6, stone: 0.5, wood: 0.85, keys: 7, cycle: 5, whistle: 2.6, coins: 5, mask: 4.5, none: 1 }[kind];
+      air.connect(even).connect(out);
+      if (first) {
+        this.tone(c, t, out, 'sine', 62, 26, 1.7, 0.38);
+        this.tone(c, t, out, 'triangle', 93, 41, 1.1, 0.16);
+        this.noiseBurst(c, t, out, 0.5, 260, 0.35);
+        this.swell(c, t + 0.05, out, 'sawtooth', 73.4, 69.3, 2.2, 0.05, 420, 0.7);
+        this.swell(c, t + 0.05, out, 'sawtooth', 77.8, 73.4, 2.2, 0.05, 420, 0.7);
+      }
+      // A wheeze of air through whatever it was, going flat as the breath gives out.
+      const brass = (notes: ReadonlyArray<readonly [number, number, number]>, f: number, cut: number): void => {
+        let b = at;
+        for (const [n, sec, sag] of notes) {
+          const f0 = f * 2 ** (n / 12);
+          this.swell(c, b, air, 'sawtooth', f0, f0 * 2 ** (-sag / 12), sec, 0.085 * v, cut, 0.06);
+          this.swell(c, b, air, 'square', f0 * 1.004, f0 * 2 ** (-(sag + 0.15) / 12), sec, 0.03 * v, cut * 0.8, 0.09);
+          this.noiseBurst(c, b, air, sec * 0.5, 1700, 0.025 * v);
+          b += sec * 0.92;
+        }
+      };
+      if (kind === 'cornet') brass([[0, 0.3, 0], [4, 0.3, 0.2], [7, 0.34, 0.4], [4, 1.1, 2.6]], 349, 1500);
+      else if (kind === 'bugle') brass([[0, 0.55, 0], [7, 0.9, 0.4], [7, 1.3, 3.4]], 233, 1200);
+      else if (kind === 'iron') {
+        // A tyre lever trailed over tarmac, catching.
+        for (let i = 0; i < 9; i++) this.noiseBurst(c, at + i * 0.085 + Math.random() * 0.03, air, 0.07, 3200, 0.11 * v);
+        for (const q of [0.02, 0.4, 0.74]) this.ring(c, at + q, air, [1180, 2630, 3910], 0.28, 0.022 * v);
+      } else if (kind === 'stone') {
+        // Two hundred pounds of silver dragged along a floor, then set down.
+        for (let i = 0; i < 12; i++) this.noiseBurst(c, at + i * 0.08, air, 0.1, 520 + Math.random() * 300, 0.17 * v);
+        this.tone(c, at + 1.04, air, 'sine', 96, 38, 0.3, 0.42 * v);
+        this.ring(c, at + 1.04, air, [410, 873, 1390], 0.5, 0.04 * v);
+      } else if (kind === 'wood') {
+        for (const [q, k] of [[0, 1], [0.62, 0.8], [1.3, 1]] as const) {
+          this.tone(c, at + q, air, 'triangle', 310, 150, 0.07, 0.24 * v * k);
+          this.noiseBurst(c, at + q, air, 0.04, 1500, 0.2 * v * k);
+        }
+      } else if (kind === 'keys') {
+        for (let i = 0; i < 8; i++) this.ring(c, at + i * 0.07 + Math.random() * 0.05, air, [2900 + Math.random() * 1500, 5200 + Math.random() * 1800], 0.12, 0.018 * v);
+      } else if (kind === 'cycle') {
+        // A bicycle's bell, thumbed twice.
+        for (const q of [0, 0.42]) for (let i = 0; i < 5; i++) this.ring(c, at + q + i * 0.055, air, [2093, 4210, 5540], 0.35, 0.02 * v);
+      } else if (kind === 'whistle') {
+        // A pea whistle with no breath behind it.
+        for (let i = 0; i < 11; i++) this.tone(c, at + i * 0.06, air, 'sine', 2250 - i * 45, 2120 - i * 48, 0.05, 0.05 * v * (1 - i / 14));
+        this.noiseBurst(c, at, air, 0.75, 3600, 0.035 * v);
+      } else if (kind === 'coins') {
+        for (let i = 0; i < 6; i++) this.ring(c, at + i * i * 0.028, air, [3300 + (i % 3) * 420, 6100 + (i % 2) * 700], 0.16, 0.022 * v);
+        this.noiseBurst(c, at + 0.9, air, 0.12, 700, 0.16 * v);
+      } else if (kind === 'mask') {
+        // Breath through a filter: in, held, out.
+        for (const [q, sec, cut] of [[0, 0.75, 1500], [1.15, 1.05, 850]] as const) {
+          for (let i = 0; i < 6; i++) this.noiseBurst(c, at + q + (i / 6) * sec, air, sec * 0.42, cut + i * 40, 0.075 * v * Math.sin(((i + 0.7) / 6.4) * Math.PI));
+        }
+        this.tone(c, at + 1.1, air, 'square', 210, 190, 0.03, 0.03 * v);
+      }
+    });
+    this.side = 0;
+  }
+
+  /** Something a room or a field away. Nobody made it that he can see, and nothing comes of it. */
+  far(kind: Far, pan: number): void {
+    this.playOn(this.ambBus, (c, t, bus) => {
+      const p = c.createStereoPanner();
+      p.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+      p.connect(bus);
+      const out = c.createBiquadFilter();
+      out.type = 'lowpass';
+      out.frequency.value = 1900;
+      out.connect(p);
+      // Off the walls, or back off the hill.
+      const late = c.createDelay(0.5);
+      late.delayTime.value = 0.21;
+      const back = c.createGain();
+      back.gain.value = 0.34;
+      out.connect(late).connect(back).connect(late);
+      back.connect(p);
+      const r = Math.random();
+      if (kind === 'drip') for (let i = 0; i < 3; i++) this.tone(c, t + i * (0.5 + r * 0.3), out, 'sine', 1500 + r * 500, 900, 0.06, 0.12);
+      else if (kind === 'metal') {
+        this.ring(c, t, out, [187 + r * 60, 431 + r * 90, 902, 1377], 1.6, 0.05);
+        this.noiseBurst(c, t, out, 0.05, 900, 0.16);
+        if (r > 0.5) this.ring(c, t + 0.34, out, [205, 466, 955], 0.9, 0.03);
+      } else if (kind === 'rail') {
+        // Steel taking the weight of something, a long way down the line.
+        this.swell(c, t, out, 'sawtooth', 74, 58, 2.6, 0.06, 420, 0.9);
+        this.swell(c, t + 0.3, out, 'sawtooth', 312 + r * 40, 268, 1.7, 0.02, 1200, 0.5);
+        this.ring(c, t + 2.2, out, [241, 622, 1190], 1.2, 0.035);
+      } else if (kind === 'trolley') {
+        // One wheel that needs oil. It rolls a little way, and stops.
+        for (let i = 0; i < 5; i++) this.swell(c, t + i * 0.42, out, 'triangle', 1240 + (i % 2) * 90, 1420 + r * 120, 0.26, 0.035 * (1 - i * 0.13), 1900, 0.08);
+        this.noiseBurst(c, t, out, 2.1, 420, 0.07);
+      } else if (kind === 'door') {
+        this.swell(c, t, out, 'sawtooth', 118, 176 + r * 40, 1.3, 0.045, 900, 0.25);
+        this.swell(c, t + 0.1, out, 'square', 361, 498, 1.1, 0.012, 1500, 0.3);
+        this.tone(c, t + 1.5, out, 'sine', 92, 44, 0.24, 0.24);
+        this.noiseBurst(c, t + 1.5, out, 0.09, 520, 0.24);
+      } else if (kind === 'monitor') {
+        // Somebody's heart, still being counted. Then it is not.
+        for (let i = 0; i < 4; i++) this.tone(c, t + i * 0.86, out, 'sine', 988, 984, 0.13, 0.05);
+        this.swell(c, t + 3.44, out, 'sine', 988, 984, 2.4, 0.03, 1800, 0.05);
+      } else if (kind === 'howl') {
+        this.swell(c, t, out, 'triangle', 330 + r * 60, 560 + r * 50, 0.7, 0.045, 1300, 0.35);
+        this.swell(c, t + 0.6, out, 'triangle', 552 + r * 50, 380, 1.9, 0.045, 1200, 0.1);
+        if (r > 0.45) this.swell(c, t + 2.7, out, 'triangle', 410, 610, 1.4, 0.022, 1000, 0.4);
+      } else if (kind === 'owl') {
+        for (const [at, sec] of [[0, 0.24], [0.42, 0.18], [0.66, 0.6]] as const) this.swell(c, t + at, out, 'sine', 392 + r * 30, 372, sec, 0.07, 900, 0.06);
+      } else if (kind === 'shutter') {
+        for (const [at, k] of [[0, 1], [0.24, 0.6], [1.3 + r * 0.5, 0.9]] as const) {
+          this.noiseBurst(c, t + at, out, 0.08, 1300, 0.22 * k);
+          this.tone(c, t + at, out, 'triangle', 210, 120, 0.1, 0.13 * k);
+        }
+      } else if (kind === 'branch') {
+        this.noiseBurst(c, t, out, 0.035, 1900, 0.35);
+        this.noiseBurst(c, t + 0.06, out, 0.4, 900, 0.07);
+        if (r > 0.4) this.noiseBurst(c, t + 0.8, out, 0.25, 700, 0.06);
+      } else if (kind === 'bottle') {
+        for (let i = 0; i < 9; i++) this.ring(c, t + i * 0.13 + i * i * 0.006, out, [1130 + (i % 3) * 60, 1710], 0.1, 0.028 * (1 - i / 11));
+      } else if (kind === 'knock') {
+        for (const at of [0, 0.42, 0.84]) {
+          this.tone(c, t + at, out, 'sine', 168, 82, 0.1, 0.2);
+          this.noiseBurst(c, t + at, out, 0.04, 800, 0.16);
+        }
+      } else if (kind === 'chime') {
+        for (let i = 0; i < 4; i++) this.ring(c, t + i * 0.3 + Math.random() * 0.2, out, [1175 * [1, 1.125, 1.335, 1.5][Math.floor(Math.random() * 4)]!, 3110], 1.5, 0.018);
+      } else if (kind === 'koel') {
+        // The same two notes, each time a little higher and a little louder, and then nothing.
+        const calls = 4 + Math.floor(r * 3);
+        for (let i = 0; i < calls; i++) {
+          const f = 760 * 1.06 ** i;
+          this.swell(c, t + i * 0.78, out, 'sine', f, f * 1.12, 0.16, 0.03 + i * 0.006, 1800, 0.05);
+          this.swell(c, t + i * 0.78 + 0.17, out, 'sine', f * 1.42, f * 1.6, 0.34, 0.034 + i * 0.007, 1800, 0.06);
+        }
+      } else if (kind === 'crow') {
+        for (let i = 0; i < 3 + Math.floor(r * 2); i++) {
+          const at = t + i * (0.42 + r * 0.12) + (i > 1 ? 0.35 : 0);
+          this.swell(c, at, out, 'sawtooth', 610 + r * 70, 500, 0.24, 0.042, 1500, 0.04);
+          this.noiseBurst(c, at, out, 0.2, 1300, 0.03);
+        }
+      } else {
+        // A boat pulling at its rope.
+        this.swell(c, t, out, 'sawtooth', 92, 136, 0.9, 0.05, 700, 0.3);
+        this.swell(c, t + 1.1, out, 'sawtooth', 131, 88, 1.1, 0.04, 640, 0.35);
+      }
+      // The echo is let go once it has died away.
+      window.setTimeout(() => p.disconnect(), 9000);
+    });
+  }
+
+  /** Fists and shoulders on nailed planks, or the planks giving way. */
+  boards(broke: boolean, pan: number, near: number): void {
+    this.play((c, t, out) => {
+      const p = c.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      p.connect(out);
+      const v = 0.85 + Math.random() * 0.3;
+      const vol = 0.25 + near * 0.55;
+      const thump = (at: number, k: number): void => {
+        this.tone(c, t + at, p, 'sine', 128 * v, 52, 0.16, vol * k);
+        this.noiseBurst(c, t + at, p, 0.08, 700 * v, vol * k * 0.8);
+      };
+      thump(0, 1);
+      if (!broke) {
+        if (Math.random() < 0.6) thump(0.17 + Math.random() * 0.12, 0.7);
+        // A nail shifting in the wood.
+        if (Math.random() < 0.4) this.tone(c, t + 0.1, p, 'sawtooth', 900 * v, 620 * v, 0.12, 0.02 * vol);
+        return;
+      }
+      for (const at of [0.02, 0.09, 0.15, 0.27]) {
+        this.noiseBurst(c, t + at, p, 0.09, 2600 * v, vol * 0.8);
+        this.tone(c, t + at, p, 'triangle', 520 * v, 190, 0.07, vol * 0.35);
+      }
+      thump(0.3, 0.9);
+      for (const at of [0.42, 0.55, 0.61]) this.ring(c, t + at, p, [420 * v, 990 * v], 0.12, 0.05 * vol);
+    });
+  }
+
+  /** A rifle from the tower: the crack, and it rolling back off the hills. */
+  farShot(): void {
+    this.play((c, t, out) => {
+      this.noiseBurst(c, t, out, 0.05, 3400, 0.4);
+      this.tone(c, t, out, 'triangle', 190, 60, 0.12, 0.25);
+      for (const [at, vol] of [[0.12, 0.16], [0.34, 0.09], [0.66, 0.05]] as const) this.noiseBurst(c, t + at, out, 0.34, 620, vol);
+    });
+  }
+
+  /** The lights going: a clunk, and everything that hummed winds down. */
+  lightsOut(): void {
+    this.play((c, t, out) => {
+      this.noiseBurst(c, t, out, 0.08, 500, 0.6);
+      this.tone(c, t, out, 'sine', 120, 28, 1.4, 0.3);
+      this.tone(c, t + 0.03, out, 'sawtooth', 100, 22, 1.1, 0.05);
+      for (let i = 0; i < 4; i++) this.noiseBurst(c, t + 0.1 + i * 0.13, out, 0.02, 6000, 0.08);
+    });
+  }
+
+  /** And coming back: relays, then tubes catching one after another. */
+  lightsOn(): void {
+    this.play((c, t, out) => {
+      this.noiseBurst(c, t, out, 0.05, 900, 0.5);
+      this.tone(c, t + 0.05, out, 'sine', 50, 100, 0.7, 0.16);
+      for (const at of [0.15, 0.24, 0.42, 0.5, 0.78]) {
+        this.noiseBurst(c, t + at, out, 0.025, 7000, 0.12);
+        this.tone(c, t + at, out, 'triangle', 2400, 2300, 0.03, 0.05);
+      }
+    });
+  }
+
+  /** A load picked up (a grunt of cloth and metal), or set down (the thud of its weight). */
+  load(down: boolean): void {
+    this.play((c, t, out) => {
+      if (down) {
+        this.noiseBurst(c, t, out, 0.14, 420, 0.5);
+        this.tone(c, t, out, 'sine', 110, 48, 0.16, 0.5);
+        this.ring(c, t + 0.03, out, [270, 610], 0.12, 0.03);
+      } else {
+        this.noiseBurst(c, t, out, 0.18, 1300, 0.18);
+        this.noiseBurst(c, t + 0.12, out, 0.1, 700, 0.18);
+      }
+    });
+  }
+
+  /** A footstep on tile, concrete, gravel or water. `soft`: put down with care. */
+  step(surface: 'tile' | 'concrete' | 'gravel' | 'water', soft = false): void {
     this.play((c, t, out) => {
       // No two steps alike: each varies a little in brightness and weight, and lands heel then toe,
       // so a walk doesn't tick like a clock.
-      const v = 0.85 + Math.random() * 0.3;
-      const w = 0.8 + Math.random() * 0.4;
+      const v = (0.85 + Math.random() * 0.3) * (soft ? 0.75 : 1);
+      const w = (0.8 + Math.random() * 0.4) * (soft ? 0.35 : 1);
       const toe = 0.035 + Math.random() * 0.025;
       if (surface === 'tile') {
         this.noiseBurst(c, t, out, 0.05, 3200 * v, 0.12 * w);
@@ -1050,10 +1445,20 @@ export class Sfx {
     }
   }
 
+  /** Where in the ears play() puts a sound just now, -1 left .. 1 right. */
+  private side = 0;
+
   private play(fn: (c: Ctx, t: number, out: AudioNode) => void): void {
     if (this._muted || !this.ctx || !this.sfxBus || this.ctx.state !== 'running') return;
     try {
-      fn(this.ctx, this.ctx.currentTime, this.sfxBus);
+      let out: AudioNode = this.sfxBus;
+      if (this.side) {
+        const p = this.ctx.createStereoPanner();
+        p.pan.value = Math.max(-1, Math.min(1, this.side));
+        p.connect(out);
+        out = p;
+      }
+      fn(this.ctx, this.ctx.currentTime, out);
     } catch {
       /* ignore */
     }

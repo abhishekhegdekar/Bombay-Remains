@@ -213,10 +213,32 @@ export function verge(b: GeoBuilder, rng: Rng, x0: number, x1: number, z0: numbe
     if (rng.chance(0.35)) {
       // At night some wild flowers glow: pale cyan and peach points in the grass.
       if (glow && rng.chance(0.6)) glow.blob(0.08, x, h * 0.9, z, pickR(rng, ['#9ff4e4', '#ffe0b0', '#d8c8ff']));
-      else b.blob(0.07, x + rng.range(-0.1, 0.1), h * 0.9, z, pickR(rng, flowers));
+      else {
+        const [fx, col2] = [x + rng.range(-0.1, 0.1), pickR(rng, flowers)];
+        b.add(petals(rng.range(0.055, 0.085)), col2, fx, h * 0.9, z, rng.range(-0.1, 0.5), rng.range(0, 6), rng.range(-0.3, 0.3));
+        b.add(new THREE.ConeGeometry(0.022, 0.02, 5), col2 === '#f2c23a' ? '#8a5a1e' : '#f2c23a', fx, h * 0.9 + 0.022, z);
+      }
     }
     b.sway = 0;
   }
+}
+
+/** A wild flower's head: five petals round a point, cupped a little, seen from above and from behind. */
+function petals(r: number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const at = (i: number): [number, number, number] => {
+    const a = (i / 10) * Math.PI * 2;
+    const k = i % 2 ? r * 0.34 : r;
+    return [Math.cos(a) * k, i % 2 ? 0.004 : r * 0.34, Math.sin(a) * k];
+  };
+  for (let i = 0; i < 10; i++) {
+    const [p, q] = [at(i), at((i + 1) % 10)];
+    pos.push(0, 0, 0, ...q, ...p, 0, -0.004, 0, ...p, ...q);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Hill pine colours: deep blue-green forest, and the bright lime of young pines in the sun. */

@@ -21,6 +21,7 @@ attribute float aEdge;
 varying vec3 vTint;
 varying float vEdge;
 uniform float uFlyT;
+uniform float uFlySize;
 uniform vec3 uFlyAt;
 uniform vec2 uFlyWind;
 vec3 flyPath(vec4 home, float t) {
@@ -46,7 +47,7 @@ float flying = smoothstep(0.03, 0.14, length(flyV) * (1.0 + 0.9 * 0.8 * cos(flyC
 float burst = smoothstep(-0.35, 0.25, sin(flyT * 2.1 + flySeed * 20.0));
 float beat = sin(uFlyT * (26.0 + flySeed * 9.0) + flySeed * 50.0);
 float flap = mix(1.05 + 0.25 * sin(uFlyT * 1.7 + flySeed * 9.0), mix(0.25, 0.35 + beat * 0.95, burst), flying);
-vec3 q = position * (0.8 + flySeed * 0.5);
+vec3 q = position * (0.8 + flySeed * 0.5) * uFlySize;
 float wing = abs(q.x);
 q = vec3(sign(q.x) * wing * cos(flap), wing * sin(flap) + beat * burst * flying * -0.03, q.z);
 float cy = cos(flyYaw), sy = sin(flyYaw);
@@ -54,7 +55,10 @@ q = vec3(q.x * cy + q.z * sy, q.y, -q.x * sy + q.z * cy);
 vec3 home = aHome.xyz;
 home.x += sign(home.x) * uFlyAt.y;
 if (uFlyAt.z > 0.5) home.z = uFlyAt.x + mod(home.z - uFlyAt.x + ${SPAN / 2}.0, ${SPAN}.0) - ${SPAN / 2}.0;
-vec3 transformed = home + flyP + vec3(uFlyWind.x, 0.0, uFlyWind.y) * 0.35 + q;
+vec3 flyC = home + flyP + vec3(uFlyWind.x, 0.0, uFlyWind.y) * 0.35;
+// One that strays right up to the lens would fill the picture: it is gone before that.
+q *= smoothstep(0.7, 1.6, distance((modelMatrix * vec4(flyC, 1.0)).xyz, cameraPosition));
+vec3 transformed = flyC + q;
 vTint = aTint;
 vEdge = aEdge;
 `;
@@ -65,6 +69,7 @@ export class Butterflies {
   private readonly t = { value: 0 };
   private readonly at = { value: new THREE.Vector3() };
   private readonly lean = { value: new THREE.Vector2() };
+  private readonly span = { value: 1 };
 
   constructor() {
     // One wing pair: a broad fore wing and a rounder hind wing each side, dark at the rim.
@@ -99,17 +104,23 @@ export class Butterflies {
       shader.uniforms.uFlyT = this.t;
       shader.uniforms.uFlyAt = this.at;
       shader.uniforms.uFlyWind = this.lean;
+      shader.uniforms.uFlySize = this.span;
       shader.vertexShader = PARS + shader.vertexShader.replace('#include <begin_vertex>', MOVE);
       // Thin wings let the light through, so they glow a little against it.
       shader.fragmentShader = `varying vec3 vTint;\nvarying float vEdge;\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(vTint, vec3(0.03, 0.02, 0.03), smoothstep(0.78, 0.92, vEdge));')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * 0.22;');
     };
-    mat.customProgramCacheKey = () => 'butterflies1';
+    mat.customProgramCacheKey = () => 'butterflies2';
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.mesh.userData.backdrop = true;
+  }
+
+  /** How big they are: 1 along the road, where they go by in a blink; near life size beside people. */
+  set size(k: number) {
+    this.span.value = k;
   }
 
   /** How many fly (0 hides them). */

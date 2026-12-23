@@ -23,6 +23,7 @@ interface ZombieSlot {
   fig: Figure;
   type: string;
   variant: number;
+  name?: string;
   puffed: boolean;
   rag: Ragdoll | null;
   /** Walk cycle, advanced by the ground it actually covers (so feet don't slide or tread air). */
@@ -38,20 +39,27 @@ interface ZombieSlot {
   /** Turning rate (radians a second), eased. */
   turn: number;
 }
-import { CAMP_BACK_TENT_Y, CAMP_FIRES, ZOMBIES, type FootLevel, type FootWorld, type LootKind } from '../systems/foot';
+import { CAMP_BACK_TENT_Y, CAMP_FIRES, ZOMBIES, stairFlights, type FootLevel, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder, setMesh } from './geo';
 import { dispenserIsland, forecourtDetail } from './forecourt';
-import { flames } from './outbreak';
-import { HaloLayer } from './atmosphere';
+import { HaloLayer, SkyDome, skyFor } from './atmosphere';
+import { FireLayer } from './fire';
+import { edgeGreen, farRound } from './footAround';
+import { droppedItem, supplyCrate, trolley } from './footLitter';
+import { chillers, childBed, divider, doubleDoor, fence, fireDrum, footProp, garland, NEIGHBOURS, pumpCanopy, templeCourt, type PropKit } from './footProps';
+import { Goods } from './goods';
+import { Stairs } from './stairs';
 import { addGrime } from './grime';
 import { followShadow, seeStandIns } from './shadows';
-import { leafy, noticeBoard, plasticChair, pot } from './society';
+import { CampPeople, dressCamp, floodMast, gateLamp, yardMarks, type Marks } from './footCamp';
+import { stainMesh } from './stains';
+import { noticeBoard, pot } from './society';
 import { signMesh, type SignReq } from './checkpoints';
-import { deadLift } from './indoorSets';
-import { PAINTS, against, buildEntry, buildExit, buildExitLid, paintedWall, type Annex } from './footExits';
+import { deadLift, flatDoor } from './indoorSets';
+import { PAINTS, against, buildEntry, buildExit, buildExitLid, coverWall, longWall, paintedWall, type Annex } from './footExits';
 import { addSurfaces, Surf } from './surfaces';
 import { dressWeapons, weaponModel } from './weapons';
-import { armyTruck, campTent, car, playerVehicleGeo, stBus, twoWheeler, type TentStyle } from './props';
+import { armyTruck, campTent, car, playerVehicleGeo, stBus, twoWheeler, passerbyLook, type TentStyle } from './props';
 import { Rng } from '../core/rng';
 import { waterStrip, WaterMaterial } from './water';
 import { addHeroWindow, heroWindow } from './seeThrough';
@@ -65,12 +73,18 @@ import { addSteelGlint, glintUniforms } from './finish';
 import { LightShafts, lampShaft, type ShaftSpec } from './shafts';
 import { Companion } from '../systems/companion';
 import { crossesBox, LeaveWalk, routeRound, type CarBox, type Point, type WayOut } from '../systems/leave';
+import { FootTasks3D } from './footTasks3d';
+import { Sunrise } from './sunrise';
+import { TALL_PLACE_KINDS } from '../systems/footPlaces';
+import { PLACES, type PlaceKit } from './footPlaces3d';
+import { placeProp } from './placeProps';
 import { boardPose, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
 import { Family, type FamilyCall, type Member } from '../systems/family';
 import { ShoulderCam, type FootView } from './views';
 import { CrowdBuilder, CrowdMode, crowdClock, crowdMesh, crowdRide } from './crowd';
-import { Dog, Figure, LOOKS, bakeFigure, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { Dog, Figure, LOOKS, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { namedFigure } from './namedDead';
 import { guardHand, huddleHand, pointHand, shieldHand, shoveHand } from './stances';
 
 const POPUPS = 6;
@@ -81,9 +95,8 @@ const FALL_SHEETS = [[-2.4, 1.5], [0.4, 2.6], [3.1, 1.1]] as const;
 const DAY_LIGHT: Record<'dawn' | 'day' | 'dusk', { sky: string; hemi: string; ground: string; hemiI: number; sun: string; sunI: number; fogNear: number; exposure: number }> = {
   dawn: { sky: '#d8c0ae', hemi: '#ffe2c8', ground: '#5a4a3a', hemiI: 1.5, sun: '#ffc890', sunI: 1.9, fogNear: 20, exposure: 1.05 },
   day: { sky: '#b4cadc', hemi: '#eaf2ff', ground: '#6a5e48', hemiI: 1.7, sun: '#fff4e0', sunI: 2.4, fogNear: 26, exposure: 1.1 },
-  dusk: { sky: '#c99a80', hemi: '#ffd0b0', ground: '#4a3a34', hemiI: 1.3, sun: '#ffa070', sunI: 1.8, fogNear: 20, exposure: 1.0 },
+  dusk: { sky: '#c99a80', hemi: '#f6d2c0', ground: '#4a3a34', hemiI: 1.3, sun: '#ffb48c', sunI: 1.8, fogNear: 20, exposure: 1.0 },
 };
-const SHELF_GOODS = ['#d8432f', '#f2c230', '#2e6fb7', '#3f9e5a', '#f07a1a', '#8b3fa8', '#e8e4da', '#c8281f', '#4fb0c6'];
 const LOOT_COLOUR: Record<LootKind, string> = {
   scrap: '#9aa2aa', fuel: '#c8281f', med: '#f4f2ee', inhaler: '#2e6fb7', keys: '#ffc21a', tools: '#e0602a', part: '#3fd07a', jack: '#ffc21a',
   phone: '#4fb0c6', torch: '#f2c230', clue: '#e8dcc0', pistol: '#ff9a3a', ammo: '#d9a441',
@@ -192,44 +205,6 @@ function roadblockDressing(
   }
 }
 
-/** A wire shopping trolley, a few things left in it. */
-function trolley(b: GeoBuilder, i: number, x: number, z: number, r: number): void {
-  const [c, s] = [Math.cos(r), Math.sin(r)];
-  const at = (dx: number, dz: number): [number, number] => [x + dx * c + dz * s, z - dx * s + dz * c];
-  const bar = (dx: number, y: number, dz: number, w: number, h: number, d: number, col = '#b8bec4'): void => {
-    const [px, pz] = at(dx, dz);
-    b.box(w, h, d, px, y, pz, col, 0, r, 0);
-  };
-  // The basket: rails round the top and bottom, wires between them.
-  for (const [y, w, d] of [[0.42, 0.44, 0.7], [0.86, 0.52, 0.84]] as const) {
-    for (const k of [-1, 1]) {
-      bar((k * w) / 2, y, 0, 0.022, 0.022, d);
-      bar(0, y, (k * d) / 2, w, 0.022, 0.022);
-    }
-  }
-  bar(0, 0.42, 0, 0.44, 0.012, 0.7, '#8f969c');
-  for (let k = 0; k < 9; k++) for (const e of [-1, 1]) bar(e * 0.24, 0.64, -0.36 + k * 0.09, 0.008, 0.44, 0.008);
-  for (let k = 0; k < 5; k++) for (const e of [-1, 1]) bar(-0.2 + k * 0.1, 0.64, e * 0.385, 0.008, 0.44, 0.008);
-  bar(0, 1.0, 0.5, 0.54, 0.035, 0.035, '#c8281f');
-  for (const e of [-1, 1]) {
-    bar(e * 0.25, 0.93, 0.45, 0.02, 0.16, 0.02);
-    bar(e * 0.21, 0.26, 0, 0.022, 0.022, 0.72);
-    bar(e * 0.21, 0.34, 0.3, 0.02, 0.18, 0.02);
-    for (const f of [-1, 1]) {
-      const [px, pz] = at(e * 0.21, f * 0.32);
-      b.cylinder(0.055, 0.03, px, 0.06, pz, '#1c1c1f', 10);
-      b.box(0.02, 0.2, 0.02, px, 0.16, pz, '#8f969c', 0, r, 0);
-    }
-  }
-  for (let k = 0; k < 3; k++) {
-    const [px, pz] = at(-0.1 + (k % 2) * 0.2, -0.2 + k * 0.18);
-    b.rbox(0.16, 0.22, 0.12, px, 0.54, pz, SHELF_GOODS[(i * 3 + k * 2) % SHELF_GOODS.length]!, 0.015, 1, 0, r + k, 0);
-  }
-}
-
-/** Muted colours for luggage and bags people dropped. */
-const BAG_COLOURS = ['#3a4250', '#5a3a2e', '#2f4a3a', '#6a5a48', '#44383e', '#7a2e2a'];
-
 /** A stencilled board on a post: the government staff parking where the Colonel's SUV stands. */
 function govtSign(): THREE.Group {
   const c = document.createElement('canvas');
@@ -264,62 +239,8 @@ function govtSign(): THREE.Group {
   return grp;
 }
 
-/**
- * One recognisable dropped item (a suitcase, backpack, plastic bag, water bottle, newspaper,
- * slipper pair or tiffin), so the litter on the floor reads as a city that left in a hurry.
- */
-function droppedItem(b: GeoBuilder, i: number, x: number, y: number, r: number): void {
-  const col = BAG_COLOURS[i % BAG_COLOURS.length]!;
-  const c = Math.cos(r);
-  const s = Math.sin(r);
-  const at = (dx: number, dz: number): [number, number] => [x + dx * c + dz * s, -y - dx * s + dz * c];
-  switch (i % 7) {
-    case 0: { // Suitcase on its side, with handle and wheels.
-      b.box(0.62, 0.22, 0.42, x, 0.11, -y, col, 0, r, 0);
-      b.box(0.64, 0.03, 0.44, x, 0.11, -y, '#1c1c1f', 0, r, 0);
-      const [hx, hz] = at(0.33, 0);
-      b.box(0.04, 0.05, 0.16, hx, 0.13, hz, '#1c1c1f', 0, r, 0);
-      break;
-    }
-    case 1: { // Backpack lying flat with a front pocket and straps.
-      b.box(0.36, 0.16, 0.46, x, 0.08, -y, col, 0, r, 0);
-      const [px, pz] = at(0, 0.18);
-      b.box(0.26, 0.1, 0.16, px, 0.1, pz, '#2a2a2e', 0, r, 0);
-      const [sx2, sz2] = at(0, -0.3);
-      b.box(0.3, 0.03, 0.14, sx2, 0.02, sz2, '#1c1c1f', 0, r, 0);
-      break;
-    }
-    case 2: // Plastic bag, half flat.
-      b.box(0.34, 0.1, 0.26, x, 0.05, -y, '#d8d4c8', 0, r, 0.2);
-      b.box(0.1, 0.06, 0.04, x, 0.12, -y, '#d8d4c8', 0, r, 0);
-      break;
-    case 3: { // Water bottles rolled on the ground.
-      for (const k of [0, 1]) {
-        const [bx, bz] = at(k * 0.22 - 0.1, k * 0.08);
-        b.box(0.08, 0.08, 0.26, bx, 0.04, bz, '#9cc8dc', 0, r + k * 0.6, 0);
-        const [cx2, cz2] = at(k * 0.22 - 0.1, k * 0.08 + 0.15);
-        b.box(0.05, 0.05, 0.04, cx2, 0.04, cz2, '#2e6fb7', 0, r + k * 0.6, 0);
-      }
-      break;
-    }
-    case 4: // Newspaper, opened and dropped.
-      b.box(0.5, 0.01, 0.36, x, 0.01, -y, '#e2ddd0', 0, r, 0);
-      b.box(0.2, 0.012, 0.08, x, 0.012, -y + 0.08, '#6a6a6a', 0, r, 0);
-      break;
-    case 5: { // A pair of rubber slippers.
-      for (const k of [-1, 1]) {
-        const [fx, fz] = at(k * 0.09, k * 0.04);
-        b.box(0.1, 0.03, 0.26, fx, 0.015, fz, '#2e6fb7', 0, r + k * 0.3, 0);
-      }
-      break;
-    }
-    default: { // Steel tiffin box on its side.
-      b.cylinder(0.11, 0.3, x, 0.11, -y, '#b8bec4', 8);
-      b.box(0.24, 0.02, 0.04, x, 0.23, -y, '#8a9096', 0, r, 0);
-    }
-  }
-}
-
+/** How far down each flight of the building's stairs goes, metres. */
+const FLIGHT_DROP = 1.6;
 
 /** Where the moon sits relative to the point it lights. */
 const MOON_OFFSET = new THREE.Vector3(-8, 20, 6);
@@ -328,10 +249,28 @@ const MOON_OFFSET = new THREE.Vector3(-8, 20, 6);
  * Shares the game's WebGL renderer; the level geometry is rebuilt per layout.
  */
 /** Shelf kinds tall enough to block the shoulder camera (see Shelf.kind in systems/foot.ts). */
-const TALL_KINDS = new Set([0, 2, 3, 7, 9, 10, 21, 23, 26, 31, 32]);
+/** Where the stalled state buses were going. */
+const BUS_BOARDS = ['PUNE - MAHABALESHWAR', 'MUMBAI - IGATPURI', 'THANE - LONAVALA'];
+/** Where the lamp over a camp's gate hangs: x in the scene, and metres into the level. */
+const GATE_LAMP: readonly [number, number] = [2.75, -0.1];
+const TALL_KINDS = new Set([0, 2, 3, 5, 7, 9, 10, 21, 23, 26, 31, 32, ...TALL_PLACE_KINDS]);
 
 /** Ground covered in one stride at a walk and at a gallop, before speed stretches it (metres). */
 const DOG_STRIDE = { walk: 0.5, run: 1.0 };
+
+/** A number stencilled on the floor, 0.6 m tall, read from the middle of the building. */
+function floorNumber(b: GeoBuilder, x: number, z: number, n: number, side: number): void {
+  // The strokes of each digit: top, upper left, upper right, middle, lower left, lower right, bottom.
+  const on = ['1110111', '0010010', '1011101', '1011011', '0111010', '1101011', '1101111', '1010010', '1111111', '1111011'];
+  const strokes: Array<[number, number, number, number]> = [[0, 1, 1, 0], [-0.5, 0.5, 0, 1], [0.5, 0.5, 0, 1], [0, 0, 1, 0], [-0.5, -0.5, 0, 1], [0.5, -0.5, 0, 1], [0, -1, 1, 0]];
+  const digits = String(n);
+  for (let i = 0; i < digits.length; i++) strokes.forEach(([u, v, w, h], k) => {
+    if (on[+digits[i]!]![k] !== '1') return;
+    const across = u * 0.3 + (i - (digits.length - 1) / 2) * 0.45;
+    const up = v * 0.28;
+    b.box(h ? 0.24 : 0.07, 0.006, w ? 0.28 : 0.07, x + side * up, 0.006, z + side * across, '#d8b02a');
+  });
+}
 
 /** A lit exit sign: a small dark-green box with a white arrow pointing down through the door. */
 function exitSign(b: GeoBuilder, g: GeoBuilder, x: number, y: number, z: number, face = 1): void {
@@ -499,8 +438,22 @@ export class Foot3D {
   private readonly tubes: THREE.PointLight[] = [];
   /** Soft glows round the outdoor lamps and fires. */
   private readonly halos = new HaloLayer();
+  /** Ruts, oil, damp and standing water: soft marks over the floor. */
+  private readonly marks: Marks = { stains: [], trails: [] };
+  private marksMesh: THREE.Mesh | null = null;
+  private readonly campers = new CampPeople();
+  /** The flames themselves: drums, tyres, the cooking fire. */
+  private readonly fires = new FireLayer();
+  /** Outdoors: the sky, and the hills and towns beyond the fog. */
+  private sky: SkyDome | null = null;
+  private far: THREE.Mesh | null = null;
+  /** The air's colour for this level: the fog, the horizon and the background. */
+  private readonly air = new THREE.Color('#0f1116');
+  private readonly sunrise: Sunrise;
   private readonly popEls: HTMLDivElement[] = [];
   private readonly popLife = new Float32Array(POPUPS);
+  /** Half the width of each on the screen, once measured. */
+  private readonly popWide = new Float32Array(POPUPS);
   private readonly popPos: THREE.Vector3[] = [];
   private popNext = 0;
   private readonly tmp = new THREE.Vector3();
@@ -647,9 +600,13 @@ export class Foot3D {
     const poolM = new THREE.Mesh(poolGeo2, this.headMat);
     poolM.position.set(0, 0.05, -6.2);
     this.headlights.add(poolM);
-    this.genLamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff3a2a' }));
+    this.genLamp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({ color: '#ff3a2a' }));
     this.flood = new THREE.SpotLight('#f4f8ff', 160, 40, 0.9, 0.5, 1.2);
-    this.scene.add(this.genLamp, this.flood, this.flood.target);
+    this.scene.add(this.genLamp, this.flood, this.flood.target, this.campers.group);
+
+    this.sunrise = new Sunrise(this.scene, this.hemi, this.moon);
+    this.tasks = new FootTasks3D(this.scene, world, this.mat, this.glowMat, this.hemi, this.moon);
+    this.tasks.floor = (z) => -(this.stairs?.down(-z) ?? 0);
 
     const layer = document.createElement('div');
     layer.className = 'popups';
@@ -664,6 +621,8 @@ export class Foot3D {
     }
   }
 
+  /** What the level's mission looks like. */
+  private readonly tasks: FootTasks3D;
   private readonly moon: THREE.DirectionalLight;
   private readonly genLamp: THREE.Mesh;
   private readonly flood: THREE.SpotLight;
@@ -699,7 +658,8 @@ export class Foot3D {
     this.rajTurn = 0;
     this.readyK = 0;
     const layout = fw.level.layout;
-    const indoor = layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
+    const place = PLACES[layout];
+    const indoor = place?.indoor || layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
     // Daylight for the places to explore; the night levels keep the moon and Raj's torch.
     const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
     this.hemi.color.set(day ? day.hemi : '#8fa0c8');
@@ -712,8 +672,9 @@ export class Foot3D {
     glintUniforms.uGlintLow.value.set(day ? day.ground : '#2a2622').multiplyScalar(0.5);
     glintUniforms.uGlintCol.value.set(indoor ? '#fff2dc' : day ? day.sun : '#c8d4ff');
     const fog = this.scene.fog as THREE.Fog;
-    fog.near = day ? day.fogNear : 22;
-    fog.far = day ? 70 : 48;
+    fog.near = day ? day.fogNear : (place?.fog[0] ?? 22);
+    fog.far = day ? 70 : (place?.fog[1] ?? 48);
+    this.sunrise.reset();
     this.waterGeo = null;
     this.falls?.dispose();
     this.falls = null;
@@ -721,27 +682,41 @@ export class Foot3D {
     this.butterflies = null;
     this.lampAt = null;
     this.signs.length = 0;
+    this.stairs = layout === 'stairwell' ? new Stairs(stairFlights(D), FLIGHT_DROP) : null;
+    this.dropGoods();
+    const goods = (this.goods = new Goods());
+    if (this.fires.mesh) this.scene.remove(this.fires.mesh);
+    this.fires.dispose();
+    if (this.halos.mesh) this.scene.remove(this.halos.mesh);
+    this.halos.dispose();
+    this.campers.dispose();
+    this.marks.stains.length = this.marks.trails.length = 0;
+    this.air.set(day ? day.sky : place ? place.air : indoor ? '#0f1116' : layout === 'roadblock' ? '#131722' : '#151b29');
+    this.buildAround(indoor);
     this.buildFloor(b, g, W, D);
+    if (!indoor) edgeGreen(b, fw.level, W * 3 + D);
     // (buildFloor sets lampAt when the level has a lighthouse.)
     const lamp = this.lampAt as [number, number, number] | null;
     this.beam.visible = !!lamp;
     if (lamp) this.beam.position.set(lamp[0], lamp[1], lamp[2]);
     for (const sh of [...fw.shelves, ...fw.decor]) this.buildShelf(b, g, ox + sh.x, -sh.y, sh.hw, sh.hh, sh.kind, sh.x, sh.y);
     // Things people dropped as they ran: bags, cases, bottles and papers, not loose coloured blocks.
-    for (let i = 0; i < (layout === 'flat' ? 0 : 12); i++) {
+    for (let i = 0; i < (layout === 'flat' || layout === 'house' ? 0 : 12); i++) {
       const x = ox + ((i * 7.3) % (W - 2)) + 1;
       const y = 8 + ((i * 11.7) % (D - 10));
       if (fw.blocked(x - ox, y, 0.4)) continue;
-      droppedItem(b, i, x, y, i * 0.7);
+      droppedItem(b, i, x, -y, i * 0.7);
     }
     // Shopping trolleys left mid-aisle, goods knocked off the shelves, a red emergency strip.
     if (layout === 'mall') {
-      fw.things.forEach((t, i) => t.kind === 'trolley' && trolley(b, i, ox + t.x, -t.y, t.turn));
+      fw.things.forEach((t, i) => t.kind === 'trolley' && trolley(b, goods, i, ox + t.x, -t.y, t.turn));
       for (let i = 0; i < 18; i++) {
         const x = ox + ((i * 5.3) % (W - 2)) + 1;
         const y = 5 + ((i * 7.9) % (D - 8));
         if (fw.blocked(x - ox, y, 0.25)) continue;
-        b.box(0.18, 0.3, 0.24, x, 0.09, -y, SHELF_GOODS[(i * 5) % SHELF_GOODS.length]!, Math.PI / 2, i, 0);
+        // A few together, as they came off the shelf: packets on their backs, a bottle rolled away.
+        for (let k = 0; k < 3; k++) goods.pack(i * 5 + k * 3, x + Math.sin(i + k * 2.1) * 0.24, k * 0.004, -y + Math.cos(i * 2 + k * 2.1) * 0.22, i + k * 1.3, -Math.PI / 2, 1, 0.9);
+        if (i % 3 === 0) goods.bottle(i, x + 0.35, 0.05, -y - 0.2, i, Math.PI / 2, 0.9);
       }
       for (const sx of [-1, 1]) g.box(0.05, 0.08, D * 0.8, sx * (W / 2 - 0.02), 3.4, -D / 2, '#ff3a2a');
     } else if (!indoor) {
@@ -750,21 +725,32 @@ export class Foot3D {
         const x = ox + ((i * 6.7) % (W - 2)) + 1;
         const y = 4 + ((i * 9.3) % (D - 6));
         if (fw.blocked(x - ox, y, 0.4)) continue;
-        droppedItem(b, i + 5, x, y, i);
+        droppedItem(b, i + 5, x, -y, i);
       }
     }
     this.level?.geometry.dispose();
     this.glow?.geometry.dispose();
     if (!this.level) {
       this.level = setMesh(b, this.levelMat);
+      this.stairs?.lower(this.level.geometry);
       this.level.receiveShadow = true;
       this.level.castShadow = true;
-      this.glow = new THREE.Mesh(g.build(), this.glowMat);
+      this.glow = new THREE.Mesh(this.lowered(g.build()), this.glowMat);
       this.scene.add(this.level, this.glow);
     } else {
-      this.level.geometry = b.build(true);
-      this.glow!.geometry = g.build();
+      this.level.geometry = this.lowered(b.build(true));
+      this.glow!.geometry = this.lowered(g.build());
     }
+    if (this.marksMesh) {
+      this.scene.remove(this.marksMesh);
+      this.marksMesh.geometry.dispose();
+      (this.marksMesh.material as THREE.Material).dispose();
+    }
+    // Still water shows the sky: at night a little of the moon and the lamps as well, or it reads as a hole.
+    this.marksMesh = stainMesh(this.marks.stains, this.marks.trails, day ? this.air : this.air.clone().lerp(new THREE.Color('#9fb0d8'), 0.32));
+    if (this.marksMesh) this.scene.add(this.marksMesh);
+    this.goodsMesh = goods.build();
+    if (this.goodsMesh) this.scene.add(this.goodsMesh);
     if (this.people) {
       this.scene.remove(this.people);
       this.people.geometry.dispose();
@@ -789,26 +775,29 @@ export class Foot3D {
     for (const l of this.tubes) this.scene.remove(l);
     this.tubes.length = 0;
     const lights: Array<[number, number, string, number]> =
-      layout === 'mall' ? [[-W / 4, 8, '#dfe6ff', 14], [W / 4, 15, '#dfe6ff', 14], [-W / 4, 22, '#dfe6ff', 14], [W / 4, 29, '#dfe6ff', 14], [1.6, -2.4, '#ffd9a0', 36]]
-      : layout === 'apartment' ? [[0, 3, '#ffe2b0', 10], [-W / 2 + 3.5, 7.5, '#ffcf8a', 7], [-5, 20, '#dfe6ff', 10], [5, 26, '#dfe6ff', 9], [0, D + 3, '#ffe2b0', 12]]
+      place ? place.lamps(fw.level)
+      : layout === 'mall' ? [[-W / 4, 8, '#dfe6ff', 14], [W / 4, 15, '#dfe6ff', 14], [-W / 4, 22, '#dfe6ff', 14], [W / 4, 29, '#dfe6ff', 14], [1.6, -2.4, '#ffd9a0', 36]]
+      : layout === 'apartment' ? [[0, 3, '#ffe2b0', 10], [-W / 2 + 3.5, 7.5, '#ffcf8a', 7], [-3, 18, '#dfe6ff', 10], [3, 24.5, '#dfe6ff', 9], [0, D + 3, '#ffe2b0', 12]]
       // The flat: the bedside lamp, the TV's cold glow, the kitchen tube, and the hall bulb by the door.
       : layout === 'flat' ? [[0, 2, '#ffcf8a', 7], [-W / 2 + 1.2, 9.5, '#8fb4ff', 9], [W / 2 - 1.5, 9, '#e8f0ff', 6], [0, D - 1.5, '#ffe2b0', 6]]
       // The stairwell: one dim tube per landing, the middle one dying.
       : layout === 'stairwell' ? [[0, 4, '#dfe6ff', 6], [0, 15, '#dfe6ff', 6], [0, 26, '#dfe6ff', 5], [0, D - 0.5, '#ffe2b0', 8]]
       // Street lamps on the shoulders (the second one dying), and the burning tyres far ahead.
+      // (By the white lorry, its cold light over the tarmac instead of the far lamp, and the red one that turns on its roof.)
+      : fw.level.look === 'siren' ? [...ROADBLOCK_LAMPS(W).slice(0, 2), [4, D - 3, '#ff9a40', 14], [W / 2 - 6.6, D - 12.6, '#cfe6ff', 20], [W / 2 - 7.4, D - 11, '#ff3a2a', 0]]
       : layout === 'roadblock' ? [...ROADBLOCK_LAMPS(W), [4, D - 3, '#ff9a40', 14]]
-      : layout === 'pump' ? [[-6, 11, '#f4f8ff', 20], [6, 11, '#f4f8ff', 20], [-5, 21, '#ffd9a0', 10], [6, 25, '#ffd9a0', 6]]
+      : layout === 'pump' ? [[-6, 11, '#f4f8ff', 20], [6, 11, '#f4f8ff', 20], [-5, 20.2, '#ffd9a0', 9], [2.6, D - 1.2, '#ffd9a0', 9]]
       // The camp: a light over each drum fire, and the string bulbs over the mess.
-      : layout === 'camp' ? [...CAMP_FIRES(W, D).map(([x, y]) => [x - W / 2, y, '#ff9a40', 18] as [number, number, string, number]), [0, 4, '#ffd9a0', 14], [0, CAMP_BACK_TENT_Y(D) - 3, '#ffcf8a', 14]]
+      : layout === 'camp' ? [...CAMP_FIRES(W, D).map(([x, y]) => [x - W / 2, y, '#ff9a40', 18] as [number, number, string, number]), [...GATE_LAMP, '#ffd9a0', 16], [-6, CAMP_BACK_TENT_Y(D) - 3.2, '#ff9a40', 14]]
       // The temple's lamp before the shrine; daylight does the rest out there.
-      : layout === 'temple' ? [[0, D - 9.5, '#ffb050', 8]]
+      : layout === 'temple' ? [[0, D - 8.6, '#ffb050', 3]]
       : layout === 'falls' || layout === 'shore' ? []
-      : [[-W / 2 + 4, 14, '#ff9a40', 22], [W / 2 - 5, 24, '#ff9a40', 22], [0, 4, '#ffd9a0', 16], [-3, 28, '#ff9a40', 18]];
+      : [[-W / 2 + 4, 14, '#ff9a40', 22], [W / 2 - 5, 24, '#ff9a40', 22], [...GATE_LAMP, '#ffd9a0', 18], [-3, 28, '#ff9a40', 18]];
     // Red and blue from the police cars below, through the flat's windows.
     if (layout === 'flat') lights.push([W / 2 + 0.3, 4, '#ff3a2a', 0], [W / 2 + 0.3, 11, '#3a6aff', 0]);
     for (const [x, y, col, i] of lights) {
       const l = new THREE.PointLight(col, i, indoor ? 11 : 13, 1.4);
-      l.position.set(x, indoor ? 3.6 : 3.2, -y);
+      l.position.set(x, place ? place.lampY : indoor ? 3.6 : layout === 'pump' && col === '#f4f8ff' ? 4.2 : layout === 'temple' ? 1.7 : 3.2, -y);
       l.userData.base = i;
       this.scene.add(l);
       this.tubes.push(l);
@@ -822,19 +811,25 @@ export class Foot3D {
       m.dispose();
     }
     this.signMesh = signMesh(this.signs);
-    if (this.signMesh) this.scene.add(this.signMesh);
+    if (this.signMesh) {
+      this.lowered(this.signMesh.geometry);
+      this.scene.add(this.signMesh);
+    }
     this.buildShafts(indoor ? layout : null, W, lights);
     // Outdoors, a soft glow round each lamp and fire so they read from across the yard.
-    if (this.halos.mesh) this.scene.remove(this.halos.mesh);
-    this.halos.dispose();
     if (!indoor) {
       for (const [x, y, col, i] of lights) {
         if (i <= 0) continue;
         const fire = col === '#ff9a40';
-        this.halos.add(x, fire ? 1.2 : 3.2, -y, fire ? 1.6 : 1.1 + Math.min(1, i / 20) * 0.8, col, fire ? 1 : 0);
+        // (The pump's canopy lamps are flat panels; the shop's has its own shade over the sign. The
+        // shrine's lamp is a small flame inside its porch.)
+        if ((layout === 'pump' && y < D - 2) || layout === 'temple') continue;
+        this.halos.add(x, fire ? 1.2 : (place?.lampY ?? 3.2), -y, fire ? 1.6 : place ? 0.6 : 1.1 + Math.min(1, i / 20) * 0.8, col, fire ? 1 : 0);
       }
       const m = this.halos.build(0.8);
       if (m) this.scene.add(m);
+      const flames = this.fires.build();
+      if (flames) this.scene.add(flames);
     }
 
     // Zombie figures, one per zombie slot.
@@ -843,7 +838,9 @@ export class Foot3D {
       z.fig.dispose();
     }
     this.zombieMeshes.length = 0;
-    for (const z of fw.zombies) this.zombieMeshes.push(this.makeZombie(z.type, z.variant));
+    for (const z of fw.zombies) this.zombieMeshes.push(this.makeZombie(z.type, z.variant, z.name));
+    // The ones with a name come in the middle of a fight: their bodies are made now, not then.
+    for (const s of fw.level.tasks ?? []) for (const r of s.rise ?? []) if (r.name) namedFigure(r.name, r.type, this.mat, this.glowMat)?.dispose();
     for (const b2 of this.bits) b2.m.visible = false;
     for (const p2 of this.pools) p2.m.visible = false;
     // Crates.
@@ -860,19 +857,10 @@ export class Foot3D {
     this.crateMeshes.length = 0;
     for (const c of fw.crates) {
       const grp = new THREE.Group();
-      const cb = new GeoBuilder();
-      cb.surface = Surf.Wood;
-      cb.box(0.8, 0.55, 0.6, 0, 0.275, 0, '#b08a5a');
-      cb.box(0.82, 0.06, 0.1, 0, 0.45, 0, '#8a6a42');
-      cb.surface = Surf.Generic;
-      cb.box(0.3, 0.3, 0.02, 0, 0.3, 0.31, LOOT_COLOUR[c.kind]);
-      if (c.kind === 'med') {
-        cb.box(0.18, 0.05, 0.03, 0, 0.3, 0.32, '#c8281f');
-        cb.box(0.05, 0.18, 0.03, 0, 0.3, 0.32, '#c8281f');
-      }
-      const crate = new THREE.Mesh(cb.build(), this.mat);
+      const made = supplyCrate(c.kind, LOOT_COLOUR[c.kind], layout === 'flat');
+      const crate = new THREE.Mesh(made.box, this.mat);
       crate.castShadow = true;
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.05, 0.64), new THREE.MeshLambertMaterial({ color: '#9a7648' }));
+      const lid = new THREE.Mesh(made.lid, this.mat);
       lid.position.y = 0.58;
       const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.1), new THREE.MeshBasicMaterial({ color: '#ffc21a', depthTest: false, transparent: true }));
       bar.position.y = 1.2;
@@ -885,12 +873,83 @@ export class Foot3D {
       this.scene.add(grp);
       this.crateMeshes.push({ g: grp, bar, lid });
     }
+    this.tasks.build();
   }
 
-  private makeZombie(type: ZombieKind, variant: number): ZombieSlot {
-    const fig = new Figure(zombieLook(type, variant), this.mat, this.glowMat);
+  /** The stairs of the level, when it goes down some. */
+  private stairs: Stairs | null = null;
+  /** The packets on the shelves and the wire of the fences: each a mesh of its own. */
+  private goods = new Goods();
+  private goodsMesh: THREE.Mesh | null = null;
+  private wires: THREE.Mesh | null = null;
+
+  private dropGoods(): void {
+    for (const m of [this.goodsMesh, this.wires]) {
+      if (!m) continue;
+      this.scene.remove(m);
+      m.geometry.dispose();
+      const mat = m.material as THREE.MeshLambertMaterial;
+      if (m === this.wires) mat.map?.dispose();
+      mat.dispose();
+    }
+    this.goodsMesh = this.wires = null;
+  }
+
+  /** Geometry built on the flat, let down onto the stairs if the level has any. */
+  private lowered(g: THREE.BufferGeometry): THREE.BufferGeometry {
+    return this.stairs ? this.stairs.lower(g) : g;
+  }
+
+  /**
+   * On the stairs, all that moves (people, lamps, crates, the torch beam, the camera) goes down to
+   * its own step for the drawing, and back afterwards: the rules go on playing on the flat.
+   */
+  private onStairs(px: number, pz: number, draw: () => void): void {
+    const st = this.stairs;
+    if (!st) {
+      draw();
+      return;
+    }
+    const built = new Set<THREE.Object3D | null | undefined>([this.level, this.glow, this.ceiling, this.ceilGlow, this.signMesh, this.shafts?.mesh, this.goodsMesh, this.zBlobs.mesh]);
+    const here = st.down(-pz);
+    const moved: Array<[THREE.Object3D, number]> = [];
+    for (const o of this.scene.children) {
+      if (built.has(o)) continue;
+      moved.push([o, o.position.y]);
+      o.position.y -= o === this.moon || o === this.moon.target ? here : st.down(-o.position.z);
+    }
+    // Between the step Raj is on and the one the camera is over, so that it never drags on the stairs behind him.
+    const c = this.camera;
+    c.position.y -= here * 0.6 + st.down(-c.position.z) * 0.4;
+    heroWindow.value.set(px, 1 - here, pz);
+    draw();
+    for (const [o, y] of moved) o.position.y = y;
+  }
+
+  /** The sky and the far distance round a level in the open. */
+  private buildAround(indoor: boolean): void {
+    if (this.far) {
+      this.scene.remove(this.far);
+      this.far.geometry.dispose();
+      (this.far.material as THREE.Material).dispose();
+      this.far = null;
+    }
+    if (this.sky) this.sky.mesh.visible = !indoor;
+    if (indoor) return;
+    const look = skyFor(this.world.level.time ?? 'night', this.air);
+    if (this.sky) this.sky.set(look);
+    else {
+      this.sky = new SkyDome(look);
+      this.scene.add(this.sky.mesh);
+    }
+    this.far = farRound(this.world.level, this.air);
+    this.scene.add(this.far);
+  }
+
+  private makeZombie(type: ZombieKind, variant: number, name?: string): ZombieSlot {
+    const fig = (name && namedFigure(name, type, this.mat, this.glowMat)) || new Figure(zombieLook(type, variant), this.mat, this.glowMat);
     this.scene.add(fig.root);
-    return { fig, type, variant, puffed: false, rag: null, phase: variant * 1.7, move: 0, lx: NaN, ly: 0, face: NaN, alert: 0, turn: 0 };
+    return { fig, type, variant, name, puffed: false, rag: null, phase: variant * 1.7, move: 0, lx: NaN, ly: 0, face: NaN, alert: 0, turn: 0 };
   }
 
   /**
@@ -970,8 +1029,10 @@ export class Foot3D {
   private buildFloor(b: GeoBuilder, g: GeoBuilder, W: number, D: number): void {
     const layout = this.world.level.layout;
     const sign = (q: SignReq): void => void this.signs.push(q);
-    this.annex = buildExit(layout, { b, glow: g, sign }, W, D);
+    const place = PLACES[layout];
+    this.annex = place ? place.ground(this.placeKit(b, g), W, D) : buildExit(layout, { b, glow: g, sign }, W, D);
     this.entry = buildEntry(layout, { b, glow: g, sign }, W);
+    if (place) return;
     if (layout === 'temple' || layout === 'falls' || layout === 'shore') {
       this.buildOpenGround(b, g, W, D);
       return;
@@ -982,16 +1043,25 @@ export class Foot3D {
       for (let x = 0; x < W; x += 2) for (let y = 0; y < D; y += 2) {
         b.box(2, 0.05, 2, -W / 2 + x + 1, -0.025, -(y + 1), (x + y) % 4 === 0 ? '#8f897c' : '#7f796d');
       }
-      b.surface = Surf.Plaster;
-      b.box(W + 1, 4.02, 0.4, 0, 2.01, -D - 0.2, '#6a6e78'); // 2 cm taller than the side walls, so their tops don't meet flush at the corners
-      for (const s of [-1, 1]) b.box(0.4, 4, D + 1, s * (W / 2 + 0.2), 2, -D / 2, '#5e626c');
       b.surface = Surf.Generic;
+      b.box(W + 1, 4.02, 0.4, 0, 2.01, -D - 0.2, '#a9a89e'); // 2 cm taller than the side walls, so their tops don't meet flush at the corners
+      for (const s of [-1, 1]) {
+        b.box(0.4, 4, D + 1, s * (W / 2 + 0.2), 2, -D / 2, '#a19f94');
+        b.box(0.03, 0.9, D, s * (W / 2 - 0.015), 0.45, -D / 2, '#6c7474');
+        b.box(0.05, 0.05, D, s * (W / 2 - 0.02), 0.92, -D / 2, '#8f959a');
+      }
       for (const s of [-1, 1]) {
         b.box(W / 2 - 2, 1.0, 0.3, s * (W / 4 + 1), 0.5, 0.15, '#4a4e58');
         b.box(W / 2 - 2, 0.04, 0.32, s * (W / 4 + 1), 1.0, 0.15, '#2a2e38');
       }
-      for (let x = -W / 2 + 4; x < W / 2 - 2; x += 7) b.box(3, 0.7, 0.06, x, 3.2, -D + 0.03, SHELF_GOODS[Math.abs(Math.round(x)) % SHELF_GOODS.length]!);
-      g.box(2.4, 0.3, 0.05, 0, 3.8, -D + 0.05, '#ff5a4a');
+      // The shop's green band round the walls, and the chillers along the back.
+      for (const s of [-1, 1]) {
+        b.box(0.02, 0.5, D, s * (W / 2 - 0.01), 3.1, -D / 2, '#1f7a45');
+        b.box(0.024, 0.06, D, s * (W / 2 - 0.012), 2.82, -D / 2, '#e8b63a');
+      }
+      b.box(W, 0.5, 0.02, 0, 3.2, -D + 0.01, '#1f7a45');
+      sign({ title: 'MAHA BAZAAR', sub: 'Everything for the home', bg: '#c8281f', fg: '#ffe9a0', w: 4.6, h: 0.72, x: 0, y: 3.42, z: -D + 0.04 });
+      chillers(this.kit(b, g), W, -D);
       // The SUV waits outside, by the doors.
       this.parkedRig(b, -5.2, 3.7);
       return;
@@ -1011,7 +1081,9 @@ export class Foot3D {
       // Bay lines, bay numbers (painted blocks), oil stains, a yellow walkway down the middle.
       for (const sx of [-1, 1]) for (let y = 12; y < D - 4; y += 4.8) {
         b.box(4.2, 0.01, 0.1, sx * (W / 2 - 2.2), 0.006, -y, '#e8e4d8');
-        b.box(0.5, 0.01, 0.3, sx * (W / 2 - 3.8), 0.007, -y - 0.6, '#f2c230');
+        floorNumber(b, sx * (W / 2 - 3.75), -y - 2.4, Math.round((y - 12) / 4.8) * 2 + (sx > 0 ? 2 : 1), sx);
+        // The stop at the head of the bay.
+        b.rbox(0.18, 0.12, 1.9, sx * (W / 2 - 0.45), 0.06, -y - 2.4, '#8f8b80', 0.03, 1);
       }
       for (let i = 0; i < 10; i++) b.box(0.9, 0.01, 0.6, -W / 2 + 2.2 + (i % 2) * (W - 4.4), 0.008, -13 - i * 2.1, '#3a3836', 0, i, 0);
       for (const sx of [-1, 1]) b.box(0.12, 0.01, D - 13, sx * 2.6, 0.007, -(11 + (D - 13) / 2), '#d8b02a');
@@ -1035,14 +1107,21 @@ export class Foot3D {
       pot(b, new Rng(8), W / 2 - 1, 0, -8, true);
       // The dead lift in its shaft, facing the lobby, out of use like the one upstairs.
       against({ b, glow: g, sign }, W / 2 - 4.31, -2.2, -Math.PI / 2, (k) => deadLift(k, 0, 0));
-      b.box(1.6, 0.35, 0.05, -W / 2 + 7.03, 2.3, -7.8, '#2f5a98', 0, Math.PI / 2, 0);
-      // The lock box on the office wall.
-      b.box(0.5, 0.6, 0.15, -W / 2 + 5.4, 1.4, -5.6, '#5a5e66');
-      // Tube lights over the parking.
-      for (const y of [14, 20, 26, 32]) {
-        g.box(1.4, 0.06, 0.1, -5, 3.12, -y, '#e8f0ff');
-        g.box(1.4, 0.06, 0.1, 5, 3.12, -y, '#e8f0ff');
+      sign({ title: 'SOCIETY OFFICE', sub: 'Mon to Sat, 10 to 1', bg: '#2f5a98', fg: '#f2ecdc', w: 1.4, h: 0.34, x: -W / 2 + 7.17, y: 2.3, z: -7.8, ry: Math.PI / 2 });
+      // The lock box on the office wall, its little door hanging open on the hooks.
+      b.surface = Surf.None;
+      b.rbox(0.5, 0.6, 0.12, -W / 2 + 5.4, 1.45, -5.72, '#5a5e66', 0.015, 1);
+      b.box(0.44, 0.54, 0.02, -W / 2 + 5.4, 1.45, -5.785, '#2a2d33');
+      b.box(0.48, 0.58, 0.02, -W / 2 + 5.12, 1.45, -5.98, '#6a6e76', 0, 1.25, 0);
+      for (let i = 0; i < 8; i++) b.box(0.02, 0.07, 0.012, -W / 2 + 5.24 + (i % 4) * 0.11, 1.56 - Math.floor(i / 4) * 0.2, -5.8, i % 3 ? '#c9a24a' : '#c2c7cc');
+      // Battens hung over the parking between the pillars and the lane: two of them still burn.
+      for (const y of [14, 18, 24.5, 30]) for (const sx of [-1, 1]) {
+        const on = (y === 18 && sx < 0) || (y === 24.5 && sx > 0);
+        b.box(1.4, 0.05, 0.14, sx * 3, 3.24, -y, '#b9bcbe');
+        for (const e of [-1, 1]) b.box(0.012, 0.5, 0.012, sx * 3 + e * 0.5, 3.5, -y, '#4a4e54');
+        (on ? g : b).box(1.3, 0.045, 0.05, sx * 3, 3.2, -y, on ? '#e8f0ff' : '#9aa0a4');
       }
+      b.surface = Surf.Generic;
       exitSign(b, g, 0, 2.4, -D + 0.1);
       return;
     }
@@ -1060,10 +1139,11 @@ export class Foot3D {
       const paint = PAINTS.flat!;
       // Side walls, with windows on the right where the police lights come in.
       paintedWall(b, paint, 0.3, 3, D, -W / 2 - 0.15, -D / 2);
-      for (const [y0, y1] of [[0, 2.8], [5.2, 9.6], [12.4, D]] as Array<[number, number]>) paintedWall(b, paint, 0.3, 3, y1 - y0, W / 2 + 0.15, -(y0 + y1) / 2);
+      for (const [y0, y1] of [[0, 2.8], [5.2, 9.8], [12.2, D]] as Array<[number, number]>) paintedWall(b, paint, 0.3, 3, y1 - y0, W / 2 + 0.15, -(y0 + y1) / 2);
       for (const y of [4, 11]) {
-        paintedWall(b, paint, 0.3, 0.9, 2.4, W / 2 + 0.15, -y);
-        paintedWall(b, paint, 0.3, 3, 2.4, W / 2 + 0.15, -y, 2.4);
+        coverWall(b, paint.dado, 0.3, 2.4, W / 2 + 0.15, -y, 0, 0.9, 'ends', undefined, 0.002);
+        b.box(0.324, 0.1, 2.4, W / 2 + 0.15, 0.05, -y, '#4a3a30');
+        coverWall(b, paint.wall, 0.3, 2.4, W / 2 + 0.15, -y, 2.4, 3, 'ends', undefined, 0.002);
         g.box(0.06, 1.5, 2.4, W / 2 + 0.2, 1.65, -y, '#1a2a4a');
         // Its frame and bars, and curtains pulled half across, in folds.
         for (const s2 of [-1, 0, 1]) b.box(0.07, 1.5, 0.05, W / 2 + 0.12, 1.65, -y + s2 * 1.17, '#e2d8bc');
@@ -1075,62 +1155,102 @@ export class Foot3D {
       // Front wall low, so the camera sees in; the back wall has the front door.
       paintedWall(b, paint, W + 0.6, 1, 0.3, 0, 0.15);
       for (const s2 of [-1, 1]) paintedWall(b, paint, W / 2 - 1, 3, 0.3, s2 * (W / 4 + 0.5), -D - 0.15);
-      paintedWall(b, paint, 2, 3, 0.3, 0, -D - 0.15, 2.4);
-      // The front door hangs open, a marigold toran over it, the nameplate beside it.
-      b.box(0.08, 2.3, 1.0, -0.5, 1.15, -D + 0.45, '#6a4a32', 0, 0.9, 0);
-      for (let i = 0; i < 9; i++) b.blob(0.07, -0.9 + i * 0.22, 2.35 - Math.sin((i / 8) * Math.PI) * 0.12, -D + 0.05, i % 2 ? '#f2a020' : '#e0701a');
-      b.box(0.5, 0.18, 0.04, 1.4, 1.6, -D + 0.02, '#c8a050');
-      // Rugs, Lara's mattress on the bedroom floor, photo frames. (No ceiling fan: the camera looks down through the ceiling.)
-      b.box(2.6, 0.02, 1.6, 0.6, 0.01, -4.6, '#8a3f4a');
-      b.box(3.2, 0.02, 2.2, -2, 0.01, -9.6, '#3f6a5a');
-      b.box(0.9, 0.16, 1.8, W / 2 - 2.6, 0.08, -4.4, '#e8d8b8');
-      b.box(0.6, 0.06, 0.4, W / 2 - 2.6, 0.18, -3.7, '#f0a0b0');
-      for (let i = 0; i < 3; i++) b.box(0.04, 0.5, 0.4, -W / 2 + 0.02, 1.8, -7.4 - i * 0.6, ['#c8a050', '#8a5a3c', '#3f6aa8'][i]!);
-      g.box(0.6, 0.06, 0.06, 0, 2.95, -2.5, '#fff1c4');
+      coverWall(b, paint.wall, 2, 0.3, 0, -D - 0.15, 2.4, 3, 'ends', undefined, 0.002);
+      // The front door stands open, a marigold toran over it; beside it the calendar and the hook for the keys.
+      doubleDoor(b, 0, -D, 1, '#7a4a30');
+      garland(b, -0.92, 0.92, 2.3, -D + 0.2, 0.16);
+      sign({ title: '22', sub: 'DECEMBER', bg: '#f2ead6', fg: '#b8281f', w: 0.42, h: 0.42, x: 1.75, y: 1.75, z: -D + 0.012 });
+      b.surface = Surf.Wood;
+      b.box(0.34, 0.07, 0.03, 2.5, 1.62, -D + 0.02, '#6a4630');
+      b.surface = Surf.None;
+      for (let i = 0; i < 3; i++) b.box(0.015, 0.09, 0.015, 2.4 + i * 0.1, 1.56, -D + 0.045, i === 1 ? '#c8281f' : '#c9a24a');
+      // Rugs with their borders and fringes, the family's photographs.
+      b.surface = Surf.Fabric;
+      for (const [x, z, w, d, c, e] of [[0.6, -4.4, 2.4, 1.5, '#8a3f4a', '#d8b46a'], [-2.4, -9.6, 2.6, 2.2, '#3f6a5a', '#d8c48a']] as const) {
+        b.box(w, 0.012, d, x, 0.006, z, e);
+        b.box(w - 0.16, 0.014, d - 0.16, x, 0.008, z, c);
+        b.box(w - 0.5, 0.016, d - 0.5, x, 0.009, z, e);
+        b.box(w - 0.56, 0.018, d - 0.56, x, 0.01, z, c);
+        for (let i = 0; i < d / 0.06; i++) for (const q of [-1, 1]) b.box(0.07, 0.006, 0.02, x + q * (w / 2 + 0.03), 0.004, z - d / 2 + 0.03 + i * 0.06, '#e8dcc0');
+      }
+      b.surface = Surf.Wood;
+      for (const [i, [z, y, w, h]] of ([[-7.0, 1.75, 0.5, 0.4], [-7.6, 1.95, 0.34, 0.44], [-7.62, 1.45, 0.34, 0.28], [-8.15, 1.7, 0.42, 0.52]] as const).entries()) {
+        b.box(0.03, h, w, -W / 2 + 0.02, y, z, ['#6a4630', '#c8a050', '#6a4630', '#3a2a20'][i]!);
+        b.box(0.034, h - 0.08, w - 0.08, -W / 2 + 0.021, y, z, '#ece4d0');
+        b.box(0.036, h - 0.16, w - 0.16, -W / 2 + 0.022, y, z, ['#7a9ab0', '#c88a6a', '#8aa878', '#b8a070'][i]!);
+        for (let k = 0; k <= i % 3; k++) {
+          const u = (k - (i % 3) / 2) * 0.09;
+          b.ellipsoid(0.006, 0.032, 0.026, -W / 2 + 0.041, y + 0.02, z + u, '#a8744e', 8);
+          b.ellipsoid(0.006, 0.05, 0.045, -W / 2 + 0.041, y - 0.07, z + u, ['#8a2f4a', '#2f5a86', '#e0a830'][k]!, 8);
+        }
+      }
+      b.surface = Surf.Generic;
       exitSign(b, g, 0, 2.4, -D + 0.1);
       return;
     }
     if (layout === 'stairwell') {
-      // Concrete landings, painted walls with a dark band at shoulder height, flats' doors on both sides.
-      for (let x = 0; x < W; x += 1) for (let y = 0; y < D; y += 1) {
-        b.box(1, 0.05, 1, -W / 2 + x + 0.5, -0.025, -(y + 0.5), (x * 3 + y * 7) % 5 < 2 ? '#8e8a82' : '#86827a');
+      // Terrazzo landings between real flights, painted walls, the neighbours' doors on both sides.
+      const st = this.stairs!;
+      for (const [y0, y1] of st.landings(0, D)) {
+        const n = Math.max(1, Math.round(y1 - y0));
+        const d = (y1 - y0) / n;
+        b.surface = Surf.Tile;
+        for (let x = 0; x < W; x += 1) for (let i = 0; i < n; i++) b.box(1, 0.05, d, -W / 2 + x + 0.5, -0.025, -(y0 + (i + 0.5) * d), (x * 3 + i * 7) % 5 < 2 ? '#8e8a82' : '#86827a');
       }
-      for (const s2 of [-1, 1]) {
-        paintedWall(b, PAINTS.stairwell!, 0.3, 3.2, D, s2 * (W / 2 + 0.15), -D / 2);
-      }
-      for (const s2 of [-1, 1]) paintedWall(b, PAINTS.stairwell!, W / 2 - 1, 3.2, 0.3, s2 * (W / 4 + 0.5), -D - 0.15);
-      paintedWall(b, PAINTS.stairwell!, 2, 3.2, 0.3, 0, -D - 0.15, 2.5);
-      for (const s2 of [-1, 1]) paintedWall(b, PAINTS.stairwell!, W / 2 - 0.9, 1, 0.3, s2 * (W / 4 + 0.75), 0.15);
-      // Doors of the flats on each landing, some left open, nameplates and torans.
-      let k = 0;
-      for (const y of [2.5, 6, 14, 17.5, 26, 29.5]) {
+      const paint = PAINTS.stairwell!;
+      const cuts = [0, ...st.pieces(0, D).map(([, y1]) => y1)];
+      for (const s2 of [-1, 1]) longWall(b, paint, 3.2, 0.3, s2 * (W / 2 + 0.15), cuts);
+      for (const s2 of [-1, 1]) paintedWall(b, paint, W / 2 - 1, 3.2, 0.3, s2 * (W / 4 + 0.5), -D - 0.15);
+      coverWall(b, paint.wall, 2, 0.3, 0, -D - 0.15, 2.5, 3.2, 'ends', undefined, 0.002);
+      for (const s2 of [-1, 1]) paintedWall(b, paint, W / 2 - 0.9, 1, 0.3, s2 * (W / 4 + 0.75), 0.15);
+      // The faces of the walls that close in on each flight carry the line and the skirting on, and say which floor this is.
+      const side = W / 2 - 1.6;
+      st.flights.forEach(([y0], i) => {
         for (const s2 of [-1, 1]) {
-          k++;
-          const x = s2 * (W / 2 - 0.05);
-          const open = k % 3 === 0;
-          b.box(0.08, 2.2, 1.0, x - s2 * (open ? 0.4 : 0), 1.1, -y - (open ? 0.4 : 0), k % 2 ? '#6a4a32' : '#7a2f2a', 0, open ? 0.9 : 0, 0);
-          b.box(0.04, 0.12, 0.36, x - s2 * 0.04, 1.75, -y + 0.75, '#c8a050');
-          if (k % 2) for (let i = 0; i < 5; i++) b.blob(0.05, x - s2 * 0.06, 2.25, -y - 0.4 + i * 0.2, i % 2 ? '#f2a020' : '#e0701a');
-          if (open) g.box(0.03, 1.8, 0.5, x + s2 * 0.02, 1.0, -y + 0.1, '#3a4a6a');
+          b.box(side, 0.05, 0.016, s2 * (1.6 + side / 2), 1.15, -y0 + 0.008, paint.line);
+          b.box(side, 0.1, 0.02, s2 * (1.6 + side / 2), 0.05, -y0 + 0.01, '#4a3a30');
         }
-      }
+        sign({ title: `${3 - i}`, sub: ['3RD FLOOR', '2ND FLOOR', '1ST FLOOR'][i]!, bg: '#7a3428', fg: '#f2ecdc', w: 0.62, h: 0.62, x: -(1.6 + side / 2), y: 1.95, z: -y0 + 0.02 });
+        sign({ title: i < 2 ? `TO ${['2ND', '1ST'][i]} FLOOR` : 'TO GROUND FLOOR', bg: '#2a2320', fg: '#e8c878', w: 1.3, h: 0.2, x: 1.6 + side / 2, y: 2.05, z: -y0 + 0.02 });
+      });
+      // The doors, a few left standing open as people ran.
+      const kit = { b, glow: g, sign };
+      [2.5, 6, 14, 17.5, 26, 29.5].forEach((y, i) => [-1, 1].forEach((s2, j) => {
+        const n = i * 2 + j;
+        against(kit, s2 * W / 2, -y, -s2 * Math.PI / 2, (k) => flatDoor(k, 0, 0, ['#6a4a32', '#7a2f2a', '#3f6a72', '#5a4a6a', '#7a5a3a'][n % 5]!, NEIGHBOURS[i >> 1]![(i % 2) * 2 + j]!, n % 5 === 3 ? 0.4 : 0));
+      }));
       // The lift on the middle landing, under maintenance: board, tape, a cone and the lift man's tools.
-      against({ b, glow: g, sign }, -W / 2 + 0.01, -15.6, Math.PI / 2, (k) => deadLift(k, 0, 0));
-      // Floor numbers painted by each flight.
-      for (const [y, n] of [[7.4, 3], [19, 2], [30.2, 1]] as Array<[number, number]>) {
-        for (let i = 0; i < n; i++) b.box(0.04, 0.5, 0.12, W / 2 - 0.02, 2.2, -y + i * 0.2, '#c8281f');
-      }
-      // Patches of damp and peeling paint.
-      for (let i = 0; i < 8; i++) b.box(0.03, 0.4 + (i % 3) * 0.3, 0.6 + (i % 2) * 0.5, (i % 2 ? 1 : -1) * (W / 2 - 0.01), 2.3 - (i % 3) * 0.3, -3 - i * 3.9, '#a89c80');
+      against(kit, -W / 2 + 0.01, -15.6, Math.PI / 2, (k) => deadLift(k, 0, 0));
+      // Night through the concrete jali on each landing; the meters, their pipes, and the rising main.
+      for (const [y, s2] of [[4.25, -1], [12.6, 1], [27.75, -1]] as const) against(kit, s2 * W / 2, -y, -s2 * Math.PI / 2, (k) => {
+        k.glow.box(0.9, 0.9, 0.01, 0, 2.2, 0.006, '#22304c');
+        k.b.surface = Surf.Concrete;
+        for (let i = 0; i <= 5; i++) {
+          k.b.box(0.045, 0.94, 0.06, -0.45 + i * 0.18, 2.2, 0.03, '#a8a290');
+          k.b.box(0.94, 0.045, 0.06, 0, 1.75 + i * 0.18, 0.03, '#a8a290');
+        }
+      });
+      for (const [y, s2] of [[7.3, 1], [15.75, 1], [24.4, 1]] as const) against(kit, s2 * W / 2, -y, -s2 * Math.PI / 2, (k) => {
+        k.b.surface = Surf.None;
+        for (let i = 0; i < 4; i++) {
+          k.b.rbox(0.2, 0.28, 0.11, -0.36 + i * 0.24, 1.72, 0.06, '#3a3d42', 0.02, 1);
+          k.b.box(0.13, 0.07, 0.006, -0.36 + i * 0.24, 1.78, 0.118, '#d8d4c4');
+          k.b.box(0.016, 1.2, 0.016, -0.36 + i * 0.24, 2.46, 0.02, '#8f959a');
+        }
+      });
+      for (const s2 of [-1, 1]) for (const [y0, y1] of st.landings(0, D)) if (y1 - y0 > 2) b.cylinder(0.05, 3.7, s2 * (W / 2 - 0.08), 1.86, -y0 - 0.16, '#7a5a48', 8);
+      b.surface = Surf.Generic;
       exitSign(b, g, 0, 2.4, -D + 0.1);
       return;
     }
     if (layout === 'roadblock') {
       // Four-lane highway: asphalt, lane dashes, shoulders, and fields beyond the edges.
       b.box(W + 60, 0.02, D + 60, 0, -0.06, -D / 2, '#3b4a32');
-      for (let x = 0; x < W; x += 2) for (let y = 0; y < D; y += 2) {
-        b.box(2, 0.05, 2, -W / 2 + x + 1, -0.025, -(y + 1), ((x * 7 + y * 13) % 5) < 2 ? '#3a3b40' : '#36373c');
-      }
+      const tar = noiseGround(W, D, ['#46474c', '#4b4c51', '#505156'], null);
+      b.surface = Surf.Asphalt;
+      b.addBuilt(tar, new THREE.Matrix4().makeTranslation(0, 0.02, -D / 2));
+      tar.dispose();
+      b.surface = Surf.Generic;
       for (const x of [-W / 2 + 5.4, W / 2 - 5.4]) for (let y = 1; y < D; y += 6) b.box(0.15, 0.01, 3, x, 0.006, -y - 1.5, '#e8e4d8');
       for (const s of [-1, 1]) {
         b.box(0.25, 0.01, D, s * (W / 2 - 0.6), 0.006, -D / 2, '#f2c230');
@@ -1142,8 +1262,7 @@ export class Foot3D {
       for (const [tx, tz, ty] of [[3.6, -D + 2.6, 0.12], [4.3, -D + 3.1, 0.12], [3.9, -D + 3.0, 0.36]] as Array<[number, number, number]>) {
         b.add(new THREE.TorusGeometry(0.34, 0.13, 6, 12), '#161616', tx, ty, tz, Math.PI / 2, 0, 0);
       }
-      flames(g, 3.95, 0.45, -D + 2.9, 1.3);
-      flames(g, 4.35, 0.2, -D + 3.3, 0.8);
+      this.fires.blaze(3.95, 0.3, -D + 2.9, 1.7, 0.42);
       b.box(3, 1.2, 0.1, -W / 2 + 2, 0.3, -D + 6, '#1f8a4f', -1.2, 0.3, 0);
       this.parkedRig(b, 0, 4.2);
       roadblockDressing(b, g, W, D, this.world.shelves, (x, y, r) => this.world.blocked(x + W / 2, y, r));
@@ -1151,13 +1270,11 @@ export class Foot3D {
     }
     // Outdoors: asphalt or yard, and the highway or the camp road in front.
     const yard = layout === 'gates' || layout === 'camp';
-    for (let x = 0; x < W; x += 2) for (let y = 0; y < D; y += 2) {
-      const n = ((x * 13 + y * 7) % 5) / 5;
-      const col = yard ? (n < 0.4 ? '#6b5a44' : n < 0.8 ? '#735f47' : '#66553f') : n < 0.5 ? '#3c3d42' : '#38393e';
-      if (yard) b.surface = Surf.Sand;
-      b.box(2, 0.05, 2, -W / 2 + x + 1, -0.025, -(y + 1), col);
-      b.surface = Surf.Generic;
-    }
+    const sheet = noiseGround(W, D, yard ? ['#66553f', '#6e5b45', '#735f47'] : ['#434449', '#48494e', '#4d4e53'], yard ? '#7a6850' : null);
+    b.surface = yard ? Surf.Sand : Surf.Asphalt;
+    b.addBuilt(sheet, new THREE.Matrix4().makeTranslation(0, 0.02, -D / 2));
+    sheet.dispose();
+    b.surface = Surf.Generic;
     // Ground beyond the edges, so the view never ends in black.
     b.box(W + 60, 0.02, D + 60, 0, -0.06, -D / 2, yard ? '#4c4232' : '#3b4a32');
     if (!yard) {
@@ -1167,43 +1284,49 @@ export class Foot3D {
       b.box(W + 60, 0.03, 6, 0, -0.01, 2.2, '#2e2f33');
       for (let x = -W / 2 - 28; x < W / 2 + 28; x += 6) b.box(3, 0.01, 0.15, x, 0.012, 2.2, '#e8e4d8');
       // Hedge and a low wall round the back and sides.
-      for (const s of [-1, 1]) b.box(0.6, 0.9, D, s * (W / 2 + 0.3), 0.45, -D / 2, '#3e5a34');
-      b.box(W + 1, 0.9, 0.6, 0, 0.45, -D - 0.3, '#3e5a34');
+      const hedge = new Rng(41);
+      const bush = (x: number, z: number): void => b.puff(hedge.range(0.5, 0.66), x + hedge.range(-0.1, 0.1), hedge.range(0.42, 0.56), z + hedge.range(-0.1, 0.1), ['#35552c', '#3e6234', '#2f4d28'][hedge.int(0, 3)]!, 1.05, hedge.int(0, 900));
+      b.surface = Surf.Leaf;
+      for (const s of [-1, 1]) for (let y = 0.4; y < D; y += 0.62) bush(s * (W / 2 + 0.4), -y);
+      for (let x = -W / 2; x <= W / 2; x += 0.62) bush(x, -D - 0.4);
+      b.surface = Surf.Concrete;
+      for (const s of [-1, 1]) b.box(0.3, 0.32, D + 0.6, s * (W / 2 + 0.06), 0.16, -D / 2, '#8f897c');
+      b.box(W + 0.3, 0.32, 0.3, 0, 0.16, -D - 0.06, '#8f897c');
+      b.surface = Surf.Generic;
       // Canopy frame over the pumps: beams only, so the camera sees under it, with lit strips.
       for (const x of [-9, 9]) b.box(0.3, 0.4, 7, x, 4.6, -11, '#e6e2da');
       // Cross beams sit 2 cm under the side beams and stop short of their outer faces, so no faces share a plane.
       for (const z of [-8, -14]) b.box(18.26, 0.4, 0.3, 0, 4.58, z, '#e6e2da');
       for (const z of [-8, -14]) g.box(18, 0.08, 0.12, 0, 4.38, z, '#f4f8ff');
-      // A tall price board on a pole, blank.
-      b.box(0.3, 6, 0.3, W / 2 - 1.5, 3, -1.5, '#9aa0a8');
-      b.box(1.6, 2.4, 0.2, W / 2 - 1.5, 6.4, -1.5, '#2a2f38');
-      g.box(1.3, 0.3, 0.05, W / 2 - 1.5, 7.2, -1.38, '#ffb02e');
+      // The price board on its two posts by the road.
+      b.surface = Surf.None;
+      for (const e of [-1, 1]) b.cylinder(0.09, 5.2, W / 2 - 1.7 + e * 0.75, 2.6, -1.5, '#9aa0a8', 10);
+      b.rbox(2.2, 2.7, 0.24, W / 2 - 1.7, 6.2, -1.5, '#1f7a45', 0.05, 2);
+      b.box(2.24, 0.09, 0.26, W / 2 - 1.7, 6.62, -1.5, '#e8b63a');
+      b.surface = Surf.Generic;
+      for (const f of [1, -1]) {
+        const [bz, ry] = [-1.5 + f * 0.13, f > 0 ? 0 : Math.PI];
+        sign({ title: 'SAHYADRI FUELS', bg: '#1f7a45', fg: '#ffffff', w: 2.0, h: 0.6, x: W / 2 - 1.7, y: 7.1, z: bz, ry });
+        sign({ title: 'PETROL 106.31', bg: '#14181e', fg: '#ffb02e', w: 1.9, h: 0.44, x: W / 2 - 1.7, y: 6.25, z: bz, ry });
+        sign({ title: 'DIESEL 92.76', bg: '#14181e', fg: '#ffb02e', w: 1.9, h: 0.44, x: W / 2 - 1.7, y: 5.7, z: bz, ry });
+        sign({ title: 'NO STOCK', bg: '#c8281f', fg: '#ffffff', w: 1.9, h: 0.36, x: W / 2 - 1.7, y: 5.16, z: bz, ry });
+      }
+      // Lamps on goose necks over the shop's sign, and one on a post by the back wall.
+      for (const x of [-6.6, -5, -3.4]) {
+        b.tube([[x, 3.62, -21.35], [x, 3.95, -21.1], [x, 3.95, -20.75], [x, 3.8, -20.6]], 0.022, '#2a2d31', 0, 7);
+        b.cylinder(0.13, 0.12, x, 3.74, -20.6, '#2a2d31', 14, 0.04);
+        g.cylinder(0.1, 0.02, x, 3.675, -20.6, '#ffe2b0', 14);
+      }
+      b.cylinder(0.06, 3.5, 2.6, 1.75, -D + 0.9, '#4a4e54', 10);
+      b.tube([[2.6, 3.4, -D + 0.9], [2.6, 3.62, -D + 1.0], [2.6, 3.6, -D + 1.3]], 0.03, '#4a4e54', 0, 7);
+      b.rbox(0.2, 0.08, 0.4, 2.6, 3.56, -D + 1.35, '#5a5e64', 0.03, 1);
+      g.box(0.14, 0.02, 0.32, 2.6, 3.51, -D + 1.35, '#ffe2a8');
       this.parkedRig(b, -4.5, 2.4);
       return;
     }
     // Camp gates: chain-link fence round the yard, the camp gate and towers at the front.
-    const posts = new Set<string>();
-    const fence = (x0: number, z0: number, x1: number, z1: number): void => {
-      const len = Math.hypot(x1 - x0, z1 - z0);
-      const n = Math.max(1, Math.round(len / 2.5));
-      for (let i = 0; i <= n; i++) {
-        const px = x0 + ((x1 - x0) * i) / n;
-        const pz = z0 + ((z1 - z0) * i) / n;
-        // Fences meet at corners: one post there, not two in the same place.
-        const key = `${px.toFixed(2)},${pz.toFixed(2)}`;
-        if (posts.has(key)) continue;
-        posts.add(key);
-        b.box(0.1, 2.4, 0.1, px, 1.2, pz, '#6f747a');
-      }
-      const cx = (x0 + x1) / 2;
-      const cz = (z0 + z1) / 2;
-      const ry = Math.atan2(x1 - x0, z1 - z0);
-      b.box(0.03, 2.0, len, cx, 1.2, cz, '#8f969c', 0, ry, 0);
-      b.box(0.05, 0.05, len, cx, 2.45, cz, '#4a4e54', 0, ry, 0);
-    };
-    fence(-W / 2, 0, -W / 2, -D);
-    fence(W / 2, 0, W / 2, -D);
-    fence(-W / 2, -D, W / 2, -D);
+    this.wires = fence(b, [[-W / 2, 0, -W / 2, -D], [W / 2, 0, W / 2, -D], [-W / 2, -D, W / 2, -D]], 2.6);
+    if (this.wires) this.scene.add(this.wires);
     // Camp wall and the steel gate behind the exit, kept low so the camera sees over them.
     for (const sx of [-1, 1]) {
       b.box(W / 2 - 2.5, 1.4, 0.6, sx * (W / 4 + 1.25), 0.7, 0.6, '#8d8676');
@@ -1211,24 +1334,38 @@ export class Foot3D {
     }
     b.box(4.6, 1.3, 0.2, 0, 0.65, 0.75, '#5a6a56');
     for (let x = -2; x <= 2; x += 0.5) b.box(0.06, 1.3, 0.24, x, 0.65, 0.72, '#3e4a3c');
-    // Floodlight masts at the back corners: dark until the generator runs.
-    for (const sx of [-1, 1]) {
-      b.box(0.3, 7, 0.3, sx * (W / 2 - 1), 3.5, -D + 1, '#5a5448');
-      b.box(1.2, 0.5, 0.4, sx * (W / 2 - 1), 7.1, -D + 1.2, '#2a2a2e');
-    }
+    // Floodlight masts at the back corners: dark until the generator runs. And the lamp over the gate.
+    for (const sx of [-1, 1]) if (layout !== 'camp' || sx > 0) floodMast(b, sx * (W / 2 - 1), -D + 1, -sx * 0.6);
+    gateLamp(b, g, GATE_LAMP[0], -GATE_LAMP[1]);
     // Barbed wire coil on top of the wall.
     for (let x = -W / 2 + 1; x < W / 2 - 1; x += 0.7) if (Math.abs(x) > 2.6) b.box(0.5, 0.18, 0.5, x, 1.5, 0.6, '#9aa0a6', 0, x, 0.5);
     if (layout === 'camp') {
-      this.dressCamp(b, g, W, D);
+      dressCamp(this.kit(b, g), this.marks, this.halos, W, D);
       return;
     }
+    yardMarks(this.marks, W, D, W + D);
     this.parkedRig(b, -W / 2 + 4.5, -3.5);
     // Oil drums with fires in them, the only light in the yard.
-    for (const t of this.world.things) {
-      if (t.kind !== 'drum') continue;
-      b.cylinder(0.4, 0.9, t.x - W / 2, 0.45, -t.y, '#3d4a3a', 14);
-      flames(g, t.x - W / 2, 0.9, -t.y, 1.1);
-    }
+    for (const t of this.world.things) if (t.kind === 'drum') fireDrum(this.kit(b, g), t.x - W / 2, -t.y);
+  }
+
+  /** What the furniture is built with (see footProps.ts). */
+  private kit(b: GeoBuilder, g: GeoBuilder): PropKit {
+    return { b, glow: g, goods: this.goods, fire: this.fires, level: this.world.level, sign: (q) => void this.signs.push(q) };
+  }
+
+  /** The same for a whole place (see footPlaces3d.ts). */
+  private placeKit(b: GeoBuilder, g: GeoBuilder): PlaceKit {
+    return {
+      ...this.kit(b, g),
+      marks: this.marks,
+      park: (x, z, ry) => this.parkedRig(b, x, z, ry),
+      sheet: (w, d, palette, worn, x, z, y = 0) => {
+        const s = noiseGround(w, d, palette, worn);
+        b.addBuilt(s, new THREE.Matrix4().makeTranslation(x, 0.02 + y, z));
+        s.dispose();
+      },
+    };
   }
 
   /**
@@ -1268,16 +1405,12 @@ export class Foot3D {
     b.surface = 0;
     this.parkedRig(b, -W / 2 + 5, 2.6);
     if (layout === 'temple') {
-      // Steps up from the road, the courtyard wall, and the drop on the left with railings.
-      for (let i = 0; i < 4; i++) b.box(8, 0.15, 0.5, 0, 0.075 + i * 0.0, -1.2 - i * 0.5, i % 2 ? '#9a9284' : '#a29a8c');
-      for (const sx of [-1, 1]) b.box(0.5, 1.1, D - 4, sx * (W / 2 + 0.25), 0.55, -D / 2 - 2, '#b8ad98');
-      b.box(W + 1, 1.1, 0.5, 0, 0.55, -D - 0.25, '#b8ad98');
-      for (let y = 4; y < D; y += 2.2) b.box(0.1, 0.9, 0.1, -W / 2 - 0.25, 1.55, -y, '#c8c0b0');
-      // Marigold garlands strung between the bell posts, saffron flags on the wall.
-      for (const y of [11, 16, 21]) b.box(5.2, 0.06, 0.06, 0, 2.15, -y, '#f0a020');
-      for (let x = -W / 2 + 2; x < W / 2; x += 3) b.box(0.5, 0.35, 0.02, x, 1.4, -D + 0.02, '#e86a1a', 0, 0, 0.1);
-      // Mist in the valley below the railings.
-      b.box(30, 0.02, D + 40, -W / 2 - 16, -2, -D / 2, '#c8ccd0');
+      templeCourt(b, W, D);
+      // Marigolds strung between tall bamboos at the bell posts, over head height.
+      for (const y of [11, 16, 21]) {
+        for (const s of [-1, 1]) b.cylinder(0.035, 3.5, s * 2.6 + s * 0.17, 1.75, -y - 0.12, '#b0905a', 8, 0.028);
+        garland(b, -2.77, 2.77, 3.42, -y - 0.12, 0.42);
+      }
       return;
     }
     if (layout === 'falls') {
@@ -1288,6 +1421,11 @@ export class Foot3D {
       const rock = cliff.build();
       b.addBuilt(rock, new THREE.Matrix4().makeRotationY(-Math.PI / 2).premultiply(new THREE.Matrix4().makeTranslation(-(W + 34) / 2, 0, -D - 0.5)));
       rock.dispose();
+      // The cliff runs out into wooded shoulders of the hill on both sides.
+      b.surface = Surf.Leaf;
+      for (const s of [-1, 1]) for (const [i, [dx, r, h, dz]] of ([[-3, 9, 15, 5], [5, 11, 13, 1], [15, 12, 10, 4], [26, 13, 6.5, 0], [38, 12, 3.5, 3]] as const).entries()) {
+        b.puff(r, s * ((W + 34) / 2 + dx), h * 0.32, -D - 7 - dz, ['#41653a', '#4a7040', '#385a33'][i % 3]!, (h * 0.75) / r, i * 5 + s);
+      }
       b.surface = Surf.Rock;
       for (const [x, w] of FALL_SHEETS) wetRock(b, x, w, 13.4, -D - 0.15);
       b.surface = Surf.Generic;
@@ -1315,7 +1453,12 @@ export class Foot3D {
     b.surface = 0;
     if (shore === 'river') {
       // A ghat: broad stone steps down to the water, and the far bank.
-      for (let i = 0; i < 4; i++) b.box(10, 0.2, 0.7, W / 2 - 7, 0.1 - i * 0.05, -D + 6.5 - i * 0.7, i % 2 ? '#9a9284' : '#a8a092');
+      b.surface = Surf.Rock;
+      for (let i = 0; i < 4; i++) for (let q = 0; q < 4; q++) b.rbox(1.2, 0.22, 0.72, W / 2 - 4.6 + q * 1.21, 0.07 - i * 0.055, -D + 6.5 - i * 0.68, ['#8f8778', '#988f80', '#857d6f'][(i * 2 + q) % 3]!, 0.03, 1);
+      for (const e of [-1, 1]) {
+        b.rbox(0.44, 0.62, 0.44, W / 2 - 2.8 + e * 2.7, 0.3, -D + 6.5, '#8a8272', 0.04, 1);
+        b.rbox(0.54, 0.12, 0.54, W / 2 - 2.8 + e * 2.7, 0.64, -D + 6.5, '#9a9284', 0.03, 1);
+      }
       b.box(W + 80, 1.2, 10, 0, 0.3, -D - 30, '#5a6a3e');
     }
     if (shore === 'lighthouse') {
@@ -1355,116 +1498,32 @@ export class Foot3D {
     this.butterflies = new Butterflies();
     this.butterflies.scatter(flowers);
     this.butterflies.setCount(Math.min(BUTTERFLIES, flowers.length));
+    this.butterflies.size = 0.5;
     this.scene.add(this.butterflies.mesh);
   }
 
   /**
-   * Inside the camp: string bulbs down the lane, the radio mast, the notice board by the gate, the
-   * mess tent's cooking pot and water tank, the medical tent's sign, washing lines between the tents,
-   * and a trodden path. The tents, fires, truck, SUV and people are blockers drawn by kind.
+   * A survivor going about their day. The first few have full bodies like Raj's, breathe and look
+   * round; on the smallest devices, and past the first few, they stand in the camp's crowd mesh.
    */
-  private dressCamp(b: GeoBuilder, g: GeoBuilder, W: number, D: number): void {
-    const ox = -W / 2;
-    // A trodden mud path down the middle, with the motor pool's tyre ruts in it and puddles.
-    for (let y = 1; y < D - 1; y += 2) b.box(3.2, 0.012, 2, Math.sin(y * 0.3) * 0.3, 0.006, -y - 1, y % 4 ? '#5d4c38' : '#59493a');
-    for (const s of [-1, 1]) for (let y = 1; y < D - 3; y += 1.5) b.box(0.32, 0.016, 1.6, s * 0.8 + Math.sin(y * 0.3) * 0.3, 0.008, -y - 0.75, '#4a3c2c', 0, Math.cos(y * 0.3) * 0.09, 0);
-    for (const [px, py, r] of [[0.9, 7.5, 0.7], [-1.2, 16, 0.9], [0.4, 24.5, 0.6], [-ox - 7, 26, 0.8], [ox + 8.5, 5.5, 0.6]] as Array<[number, number, number]>) {
-      b.add(new THREE.CircleGeometry(r, 14), '#6a7480', px, 0.018, -py, -Math.PI / 2);
-      b.add(new THREE.RingGeometry(r, r + 0.18, 14), '#3f3326', px, 0.017, -py, -Math.PI / 2);
-    }
-    // Grass that survives along the fences, where nobody walks, in tufts.
-    b.surface = Surf.Grass;
-    for (const s of [-1, 1]) b.box(1.4, 0.014, D - 1, s * (W / 2 - 0.75), 0.007, -D / 2, '#4d5a33');
-    b.box(W - 3, 0.014, 1.2, 0, 0.007, -D + 0.65, '#4d5a33');
-    b.surface = Surf.Generic;
-    for (let i = 0; i < 46; i++) {
-      const s = i % 2 ? 1 : -1;
-      const tx = s * (W / 2 - 0.3 - ((i * 37) % 11) * 0.11);
-      const ty = 1.5 + ((i * 53) % 97) * ((D - 3) / 97);
-      for (let k = 0; k < 3; k++) b.box(0.03, 0.28 + k * 0.06, 0.03, tx + (k - 1) * 0.07, 0.14, -ty + (k - 1) * 0.05, k === 1 ? '#6a7a3e' : '#56663a', (k - 1) * 0.35, 0, (k - 1) * 0.3);
-    }
-    // Duckboards of pallet slats laid at the tent doors, out of the mud.
-    for (const x of [4.2, W - 4.2]) for (const y of [10, 15.5, 21]) {
-      const s = x < W / 2 ? 1 : -1;
-      const dx = ox + x + s * 2.25;
-      for (let k = 0; k < 5; k++) b.box(0.16, 0.05, 1.1, dx + (k - 2) * 0.2, 0.025, -y, k % 2 ? '#8a7454' : '#7d6848');
-    }
-    // String bulbs on bamboo poles both sides of the lane.
-    for (const s of [-1, 1]) {
-      const x = s * 6.6;
-      for (let y = 4; y <= D - 8; y += 6) b.box(0.1, 3, 0.1, x, 1.5, -y, '#8a7a52');
-      b.box(0.02, 0.02, D - 12, x, 2.85, -(D - 4) / 2 - 2, '#2a2a2a');
-      for (let y = 4.5; y < D - 8; y += 1.1) g.box(0.09, 0.12, 0.09, x, 2.74, -y, (Math.floor(y) % 3) ? '#ffd890' : '#ffb860');
-    }
-    // Radio mast in the far left corner: four legs leaning in, cross braces, a red light on top.
-    const mx = ox + 2.4;
-    const mz = -(D - 2.4);
-    const H = 12;
-    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as Array<[number, number]>) {
-      b.box(0.08, H, 0.08, mx + dx * 0.4, H / 2, mz + dz * 0.4, '#a8acb2', dz * 0.05, 0, -dx * 0.05);
-    }
-    for (let y = 1; y < H; y += 1.5) {
-      const k = 0.7 * (1 - (y / H) * 0.6);
-      b.box(k * 1.1, 0.05, 0.05, mx, y, mz - k * 0.55, '#c8ccd2', 0, 0, 0.6);
-      b.box(k * 1.1, 0.05, 0.05, mx, y, mz + k * 0.55, '#c8ccd2', 0, 0, -0.6);
-    }
-    b.box(1.6, 0.06, 0.06, mx, H - 0.6, mz, '#d8dce2');
-    b.box(0.06, 0.06, 1.2, mx, H - 1.2, mz, '#d8dce2');
-    g.box(0.18, 0.18, 0.18, mx, H + 0.1, mz, '#ff2a1a');
-    // A radio hut at its foot.
-    b.box(1.8, 2, 1.6, mx + 2, 1, mz + 0.2, '#6a7258');
-    g.box(0.5, 0.35, 0.05, mx + 2, 1.3, mz + 1.02, '#ffd48a');
-    // The notice board by the gate, papers pinned all over it.
-    const nx = -4.5;
-    const nz = -3.2;
-    for (const s of [-1, 1]) b.box(0.1, 2.2, 0.1, nx + s * 0.9, 1.1, nz, '#6b5434');
-    b.box(2, 1.2, 0.08, nx, 1.5, nz, '#8a6a42');
-    for (let i = 0; i < 9; i++) b.box(0.32, 0.4, 0.02, nx - 0.75 + (i % 4) * 0.5, 1.2 + Math.floor(i / 4) * 0.42 + (i % 2) * 0.05, nz + 0.05, i === 0 ? '#ffd23a' : '#ece6d8', 0, 0, (i % 3 - 1) * 0.08);
-    // Mess tent: the big pot on a wood fire in front, and the water tank beside it.
-    const by = CAMP_BACK_TENT_Y(D);
-    const messX = -6;
-    b.cylinder(0.55, 0.6, messX, 0.5, -(by - 3.2), '#3a3c40', 12, 0.6);
-    for (let i = 0; i < 5; i++) b.box(0.08, 0.08, 0.9, messX + Math.cos(i * 1.26) * 0.3, 0.08, -(by - 3.2) + Math.sin(i * 1.26) * 0.3, '#5a3a20', 0, i * 1.26, 0);
-    flames(g, messX, 0.15, -(by - 3.2), 0.55);
-    b.cylinder(0.9, 2.2, messX - 3.6, 1.1, -(by - 2.6), '#2c5a8a', 12);
-    // Plastic chairs and a table set out by the mess.
-    for (let i = 0; i < 4; i++) plasticChair(b, messX + 2.2 + (i % 2) * 0.7, -(by - 3.6 - Math.floor(i / 2) * 0.8), i < 2 ? 0.2 : Math.PI, i % 2 ? '#d8d4ca' : '#c8552e');
-    // Medical tent (its cross is on the tent): stretchers laid out beside it.
-    const medX = 6;
-    for (let i = 0; i < 3; i++) b.box(0.7, 0.4, 1.9, medX + 3.2, 0.2, -(by - 1 - i * 1.0) + 0.5, '#8a8f96');
-    // Washing lines between the tents, with clothes drying.
-    const cloth = ['#c8281f', '#2e6fb7', '#f2c230', '#e8e4da', '#3f9e5a', '#e0602a'];
-    for (const x of [ox + 4.2, ox + W - 4.2]) {
-      for (const y of [12.75, 18.25]) {
-        b.box(2.8, 0.02, 0.02, x, 1.9, -y, '#cfcfcf');
-        for (let i = 0; i < 4; i++) b.box(0.4, 0.55, 0.02, x - 1 + i * 0.65, 1.62, -y, cloth[(i + Math.round(y)) % cloth.length]!);
-      }
-    }
-    // Sandbags and crates stacked at the tent corners.
-    for (let i = 0; i < 6; i++) b.box(0.6, 0.5, 0.6, ox + (i % 2 ? W - 6.4 : 6.4), 0.25, -(8 + i * 3), '#6f5a3a');
-  }
-
-  /**
-   * A survivor going about their day: standing about in the camp's crowd mesh, shifting their
-   * weight, breathing, looking round (they used to be baked in as still statues).
-   */
-  private bakePerson(b: GeoBuilder, cx: number, cz: number, seed: number): void {
-    const rng = new Rng(seed + 11);
-    const base = [LOOKS.auntie, LOOKS.student, LOOKS.rider, LOOKS.guard][seed % 4] as Look;
-    const shirts = ['#7a3f8a', '#2f8a6a', '#c8681f', '#3d5a6e', '#8a2a2a', '#d8c8a8', '#4a6a9a'];
-    const look: Look = { ...base, top: shirts[rng.int(0, shirts.length)]!, rightArm: true, wear: 0.5, extras: (base.extras ?? []).filter((e) => e !== 'armband') };
-    if (this.peopleB) {
-      this.peopleB.add(new Figure(look, this.mat, undefined, 'crowd'), cx, cz, rng.range(0, Math.PI * 2), { mode: CrowdMode.Idle, seed: rng.range(0, 1) });
+  private standPerson(cx: number, cz: number, seed: number): void {
+    const full = GeoBuilder.facade ? 8 : 0;
+    if (this.campers.count < full) {
+      this.campers.add(this.mat, cx, cz, seed);
       return;
     }
-    const f = new Figure(look, this.mat, undefined, true);
-    f.pose({ phase: rng.range(0, 6), stride: 0, time: rng.range(0, 10), lean: rng.range(-0.05, 0.12), tilt: rng.range(-0.15, 0.15) });
-    // Arms down and relaxed: anyone with arms out reads as one of the infected from up here.
-    f.armL.rotation.set(0.05, 0, 0.12);
-    f.armR.rotation.set(0.05, 0, -0.12);
-    f.foreL.rotation.x = -0.25;
-    f.foreR.rotation.x = rng.chance(0.4) ? -1.2 : -0.25;
-    bakeFigure(f, b, cx, cz, rng.range(0, Math.PI * 2));
+    const rng = new Rng(seed + 11);
+    // Rounded even on Low graphics: there are a dozen of them, and Raj walks right up to them.
+    const { thin } = GeoBuilder;
+    const detail = Figure.crowdDetail;
+    [GeoBuilder.thin, Figure.crowdDetail] = [0, 'mid'];
+    this.peopleB?.add(new Figure(passerbyLook(rng, true), this.mat, undefined, 'crowd'), cx, cz, rng.range(0, Math.PI * 2), { mode: CrowdMode.Idle, seed: rng.range(0, 1) });
+    [GeoBuilder.thin, Figure.crowdDetail] = [thin, detail];
+  }
+
+  /** The rifle on the camp's tower: its streak to whoever it hit. */
+  towerShot(x: number, y: number): void {
+    this.tasks.shot(x, y);
   }
 
   /** Raj's SUV parked at the edge, with the family inside. */
@@ -1480,6 +1539,7 @@ export class Foot3D {
     // Tanvi, Lara and Sheru wait inside; Raj is the one out on foot.
     const seats = seatFamily(this.rig, this.mat);
     seats.survivors.forEach((s, i) => (s.visible = i < this.survivors));
+    if (this.world.level.alone) for (const o of [...seats.kids, ...seats.survivors]) o.visible = false;
     const driver = this.rig.children[1];
     if (driver) driver.visible = false;
     // Still in the parking at home: the family is on foot, nobody in the seats yet.
@@ -1510,12 +1570,13 @@ export class Foot3D {
     const [raj, tanvi, lara, sheru] = this.rideSeats;
     if (this.ride && raj && tanvi && lara && sheru) {
       raj.visible = false;
-      tanvi.visible = lara.visible = !this.rideHome;
+      tanvi.visible = !this.rideHome;
+      lara.visible = !this.rideHome && !fw.level.alone;
       // Sheru is out with Raj, except at home, where he hasn't joined them yet.
       sheru.visible = false;
     }
     // Where Raj goes once the level is done.
-    if (this.ride && fw.level.layout !== 'gates') fw.way = { out: this.ride.way(SEATS.raj), car: this.ride.box, door: fw.level.layout === 'mall' };
+    if (this.ride && fw.level.layout !== 'gates') fw.way = { out: this.ride.way(SEATS.raj), car: this.ride.box, door: fw.level.layout === 'mall' || fw.level.layout === 'ward' };
     else if (fw.level.layout === 'gates' && this.genAt) {
       // To the generator, a hand on the panel.
       fw.way = { out: { x: this.genAt[0] + fw.level.width / 2, y: -this.genAt[1] - 0.62, face: Math.PI / 2, board: false }, car: null };
@@ -1537,7 +1598,7 @@ export class Foot3D {
   private leavers(): Array<'tanvi' | 'lara' | 'sheru'> {
     const l = this.world.level.layout;
     if (l === 'stairwell' || l === 'apartment') return ['tanvi', 'lara'];
-    if (l === 'flat' || l === 'camp' || l === 'gates') return [];
+    if (l === 'flat' || l === 'camp' || l === 'gates' || this.world.level.alone) return [];
     return ['sheru'];
   }
 
@@ -1587,30 +1648,22 @@ export class Foot3D {
   /** One blocker: shelves, walls, cars and the rest, by kind. */
   private buildShelf(b: GeoBuilder, g: GeoBuilder, cx: number, cz: number, hw: number, hh: number, kind: number, sx: number, sy: number): void {
     const seed = Math.abs(Math.floor(sx * 7 + sy * 13));
-    if (kind === 37) return; // Handrails are drawn with their flight.
-    if (kind === 0) {
-      // Grey shelf unit with rows of goods on both faces; some knocked over.
-      b.box(hw * 2, 1.9, hh * 2, cx, 0.95, cz, '#7a7f88');
-      for (let lvl = 0; lvl < 4; lvl++) {
-        const yy = 0.3 + lvl * 0.45;
-        // A small lip past the uprights at the ends too, so the board's end isn't flush with the unit's.
-        b.box(hw * 2 + 0.12, 0.04, hh * 2 + 0.04, cx, yy - 0.04, cz, '#5a5e66');
-        for (let z = -hh + 0.25; z < hh - 0.1; z += 0.5) {
-          const k = Math.abs(Math.floor(sx * 7 + sy * 3 + z * 11 + lvl * 5)) % SHELF_GOODS.length;
-          if ((k + lvl) % 7 === 0) continue;
-          for (const side of [-1, 1]) b.box(0.18, 0.3, 0.4, cx + side * (hw - 0.02), yy + 0.15, cz + z, SHELF_GOODS[k]!);
-        }
-      }
-    } else if (kind === 1) {
-      b.box(hw * 2, 0.95, hh * 2, cx, 0.475, cz, '#6a7080');
-      b.box(hw * 2 + 0.06, 0.05, hh * 2 + 0.06, cx, 0.97, cz, '#2a2a2e');
-      b.box(0.4, 0.3, 0.3, cx - hw * 0.4, 1.12, cz, '#1e2026');
-      b.box(0.36, 0.22, 0.03, cx - hw * 0.4, 1.32, cz + 0.12, '#2f4458');
-    } else if (kind === 2) {
-      // Walls that run along x stand 2 cm taller, so where two walls cross their tops aren't coplanar.
-      const wh = hw > hh ? 4.02 : 4;
-      b.box(hw * 2, wh, hh * 2, cx, wh / 2, cz, '#8a8e96');
-    } else if (kind === 3) {
+    if (kind === 38) {
+      childBed(b, cx, cz);
+      return;
+    }
+    if (kind === 17) {
+      this.stairs?.flight(b, this.stairs.flights.findIndex(([y0, y1]) => sy > y0 && sy < y1), cx, hw);
+      return;
+    }
+    if (placeProp(this.kit(b, g), cx, cz, hw, hh, kind, seed)) return;
+    const made = footProp(this.kit(b, g), cx, cz, hw, hh, kind, seed);
+    if (made) {
+      if (typeof made !== 'boolean') this.lampAt = made;
+      if (kind === 11) this.genAt = [cx - hw * 0.4 + 0.255, cz + hh + 0.005];
+      return;
+    }
+    if (kind === 3) {
       // A painted wall. Those that run along x stand 2 cm taller, so where two cross their tops aren't coplanar.
       paintedWall(b, PAINTS[this.world.level.layout] ?? PAINTS.apartment!, hw * 2, hw > hh ? 2.62 : 2.6, hh * 2, cx, cz);
     } else if (kind === 4) {
@@ -1619,17 +1672,6 @@ export class Foot3D {
     } else if (kind === 5) {
       // Fuel dispenser island: kerb, bollards, two pumps with dark displays, hoses.
       dispenserIsland(b, cx, cz, hw, hh);
-    } else if (kind === 6) {
-      // Sandbags, three rows, staggered.
-      for (let row = 0; row < 3; row++) {
-        const n = Math.floor((hw * 2) / 0.7);
-        for (let i = 0; i < n; i++) {
-          const off = row % 2 ? 0.35 : 0;
-          const x = cx - hw + 0.35 + i * 0.7 + off;
-          if (x > cx + hw - 0.2) continue;
-          b.box(0.66, 0.3, hh * 2 - 0.1, x, 0.15 + row * 0.3, cz, (i + row) % 3 ? '#a8946a' : '#9a8660');
-        }
-      }
     } else if (kind === 7) {
       // A canvas tent. In the camp the rows face the lane and the two big ones at the back face the
       // gate: the mess tent open-sided on poles, the medical tent white with a green cross.
@@ -1640,64 +1682,6 @@ export class Foot3D {
       const style: TentStyle = back ? (cx < 0 ? 'mess' : 'medical') : camp && seed % 2 ? 'relief' : 'army';
       const turned = Math.abs(ry) > 0.1;
       campTent(b, cx, cz, (turned ? hh : hw) * 2, (turned ? hw : hh) * 2, ry, style, seed);
-    } else if (kind === 8) {
-      // Sofa or cupboard in a flat.
-      const sofa = seed % 2 === 0;
-      if (sofa) {
-        b.box(hw * 2, 0.45, hh * 2, cx, 0.25, cz, '#7a3f3a');
-        b.box(hw * 2, 0.5, 0.2, cx, 0.7, cz - hh + 0.1, '#6a3532');
-      } else {
-        b.box(hw * 2, 2.0, hh * 2, cx, 1.0, cz, '#8a6a4a');
-        b.box(0.04, 1.8, 0.02, cx, 1.0, cz + hh + 0.01, '#5a3f2a');
-      }
-    } else if (kind === 13) {
-      // Double bed, the blanket thrown back, two pillows against the wall.
-      b.box(hw * 2 + 0.1, 0.35, hh * 2 + 0.1, cx, 0.18, cz, '#5a3f2a');
-      b.box(hw * 2 + 0.1, 0.9, 0.1, cx, 0.45, cz + hh + 0.05, '#4a3220');
-      b.box(hw * 2 - 0.1, 0.2, hh * 2 - 0.1, cx, 0.45, cz, '#ece6da');
-      for (const s2 of [-1, 1]) b.box(hw * 0.8, 0.14, 0.4, cx + s2 * hw * 0.48, 0.6, cz + hh - 0.35, '#f4f0e6');
-      b.box(hw * 2 - 0.05, 0.12, hh * 1.1, cx, 0.6, cz - hh * 0.4, '#3f6aa8', 0.08, 0, 0);
-      b.box(hw * 1.2, 0.12, 0.3, cx - hw * 0.3, 0.62, cz + hh * 0.15, '#2f5a98', 0, 0.3, 0.1);
-    } else if (kind === 14) {
-      // TV on a low cabinet against the wall, the news still playing.
-      b.box(hw * 2, 0.5, hh * 2, cx, 0.25, cz, '#4a3628');
-      b.box(0.08, 0.75, 1.4, cx - hw + 0.12, 1.0, cz, '#1a1a1c');
-      g.box(0.03, 0.62, 1.26, cx - hw + 0.17, 1.0, cz, '#9fc0ff');
-      g.box(0.032, 0.1, 1.26, cx - hw + 0.18, 0.74, cz, '#c8281f');
-      b.box(0.3, 0.2, 0.3, cx, 0.6, cz + hh - 0.25, '#2a2a2e');
-    } else if (kind === 15) {
-      // Kitchen counter: granite top, gas stove with a pot, the fridge at the far end.
-      b.box(hw * 2, 0.9, hh * 2 - 0.8, cx, 0.45, cz + 0.4, '#d8d2c4');
-      b.box(hw * 2 + 0.04, 0.05, hh * 2 - 0.8, cx, 0.92, cz + 0.4, '#3a3a3e');
-      b.box(0.5, 0.06, 0.8, cx, 0.98, cz + 1, '#1a1a1c');
-      b.cylinder(0.16, 0.22, cx, 1.12, cz + 0.8, '#9aa2aa', 10);
-      b.cylinder(0.1, 0.14, cx, 1.06, cz + 1.3, '#b8bcc4', 10);
-      b.box(0.08, 0.3, 0.06, cx, 1.05, cz - 0.4, '#c8281f');
-      b.box(hw * 2, 1.9, 0.75, cx, 0.95, cz - hh + 0.38, '#e8e8ea');
-      b.box(0.04, 0.5, 0.04, cx - hw - 0.01, 1.2, cz - hh + 0.6, '#9aa0a8');
-    } else if (kind === 16) {
-      // Shoe rack, or a small table with a plant.
-      if (hh > 0.4 || hw > 0.4) {
-        b.box(hw * 2, 0.6, hh * 2, cx, 0.3, cz, '#6a4a32');
-        for (let i = 0; i < 4; i++) b.box(0.14, 0.1, 0.28, cx + (hw > hh ? -hw + 0.25 + i * 0.4 : 0), 0.66, cz + (hw > hh ? 0 : -hh + 0.2 + i * 0.3), SHELF_GOODS[(seed + i) % SHELF_GOODS.length]!);
-        b.cylinder(0.16, 0.3, cx, 0.15, cz + (hw > hh ? 0 : hh + 0.3), '#a0522d', 8);
-        leafy(b, 0.28, cx, 0.5, cz + (hw > hh ? 0 : hh + 0.3), '#3f7a3a', 1.2);
-      } else {
-        b.box(hw * 2, 0.55, hh * 2, cx, 0.28, cz, '#6a4a32');
-        b.cylinder(0.1, 0.3, cx, 0.7, cz, '#e8d8b8', 8, 0.05);
-      }
-    } else if (kind === 17) {
-      // A flight of stairs, walked straight down: nosing lines and a railing each side.
-      const steps = Math.round((hh * 2) / 0.32);
-      for (let i = 0; i < steps; i++) {
-        const z = cz + hh - (i + 0.5) * ((hh * 2) / steps);
-        b.box(hw * 2, 0.03, 0.08, cx, 0.02, z, i % 2 ? '#6a665e' : '#5e5a52');
-        b.box(hw * 2, 0.01, 0.2, cx, 0.006, z - 0.12, '#7a766e');
-      }
-      for (const s2 of [-1, 1]) {
-        for (let z = cz - hh; z <= cz + hh; z += 0.7) b.box(0.05, 0.9, 0.05, cx + s2 * hw, 0.45, z, '#5a5e66');
-        b.box(0.07, 0.06, hh * 2, cx + s2 * hw, 0.92, cz, '#8a5a3c');
-      }
     } else if (kind === 18) {
       // Dining table with four chairs, a plate left out.
       b.box(hw * 2, 0.06, hh * 2, cx, 0.75, cz, '#6a4a32');
@@ -1719,68 +1703,31 @@ export class Foot3D {
       // Scooters parked in a row by the pillar, leaning on their stands.
       const rng = new Rng(seed + 3);
       for (let z = cz - hh + 0.4; z <= cz + hh - 0.3; z += 0.8) twoWheeler(b, rng, cx, z, Math.PI / 2 + (sx > this.world.level.width / 2 ? Math.PI : 0), 0.1);
-    } else if (kind === 20) {
-      // Tanvi's workbench: a vice, a pegboard of tools, an old tyre against it.
-      b.box(hw * 2, 0.9, hh * 2, cx, 0.45, cz, '#6a5a44');
-      b.box(hw * 2 + 0.05, 0.06, hh * 2 + 0.05, cx, 0.92, cz, '#3a3028');
-      b.box(0.05, 1.2, hh * 2, cx + hw, 1.6, cz, '#8a7a5a');
-      for (let i = 0; i < 6; i++) b.box(0.04, 0.3, 0.06, cx + hw - 0.04, 1.4 + (i % 2) * 0.4, cz - hh + 0.4 + i * 0.4, ['#c8281f', '#9aa2aa', '#f2c230'][i % 3]!);
-      b.box(0.2, 0.18, 0.2, cx, 1.04, cz - hh + 0.4, '#3a3c42');
-      b.add(new THREE.TorusGeometry(0.32, 0.12, 6, 12), '#1a1a1c', cx - hw - 0.15, 0.4, cz + hh - 0.4, 0, Math.PI / 2, 0.2);
     } else if (kind === 21) {
       // Raj's SUV, nose to the gate, waiting.
       this.parkedRig(b, cx, cz, 0, true);
-    } else if (kind === 9) {
-      // Kiosk: shop with a shutter half down and a lit fridge inside.
-      b.box(hw * 2, 3, hh * 2, cx, 1.5, cz, '#e6e2da');
-      b.box(hw * 2 + 0.3, 0.35, hh * 2 + 0.3, cx, 3.1, cz, '#2f7a4a');
-      b.box(hw * 1.4, 1.2, 0.08, cx, 2.2, cz + hh + 0.02, '#8e9399');
-      g.box(hw * 1.3, 0.9, 0.05, cx, 1.1, cz + hh + 0.03, '#cfe8ff');
     } else if (kind === 10) {
       // An army truck along the length: cab, canvas-covered bed, proper wheels.
       armyTruck(b, cx, cz, hh * 2, seed, hw);
     } else if (kind === 12) {
-      // Concrete median block: weathered grey (a pale block blazed white in the torch beam), road
-      // grime up its foot, and black-and-yellow hazard paint on its ends.
-      b.box(hw * 2, 0.8, hh * 2, cx, 0.4, cz, '#77736b');
-      b.box(hw * 2 + 0.01, 0.18, hh * 2 + 0.01, cx, 0.09, cz, '#4f4c47');
-      // The cap stands 1 cm proud of the block: level with it, the two tops z-fought.
-      b.box(hw * 2 + 0.02, 0.12, hh * 2 + 0.02, cx, 0.75, cz, '#86827a');
-      for (const e of [-1, 1]) for (let k = 0; k < 3; k++) {
-        b.box(hw * 2 + 0.02, 0.12, 0.02, cx, 0.2 + k * 0.22, cz + e * (hh + 0.005), k % 2 ? '#1c1c1f' : '#d8aa2a');
-      }
+      divider(b, cx, cz, hw, hh * 2, seed);
     } else if (kind === 22) {
-      this.bakePerson(b, cx, cz, seed);
+      this.standPerson(cx, cz, seed);
     } else if (kind === 23) {
       // In the motor pool: the family's SUV, Tanvi and Lara sitting in it.
       this.parkedRig(b, cx, cz, 0, false);
-    } else if (kind === 24) {
-      // Oil drum with a fire in it.
-      b.cylinder(0.4, 0.9, cx, 0.45, cz, '#3d4a3a', 10);
-      flames(g, cx, 0.9, cz, 1.1);
     } else if (kind === 25) {
       // A Konkan fishing canoe drawn up on the sand, keeled over a little, an oar across it.
       const rng = new Rng(seed * 31 + 7);
-      addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: hh * 2 - 0.2 }, cx, 0, cz, seed % 2 ? 0 : Math.PI, (seed % 2 ? 1 : -1) * 0.1);
-      b.add(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6), '#a07a4a', cx + 0.1, 0.75, cz + 0.3, Math.PI / 2, 0.25, 0);
-      b.rbox(0.16, 0.03, 0.42, cx + 0.1 + Math.sin(0.25) * 1.1, 0.75, cz + 0.3 + Math.cos(0.25) * 1.1, '#a07a4a', 0.012, 1, 0, 0.25, 0);
-    } else if (kind === 26) {
-      // A hut with a palm-thatch roof (the keeper's cottage on the headland is whitewashed, with a tiled roof).
-      const lh = this.world.level.shore === 'lighthouse';
-      const wall = lh ? '#e8e2d4' : '#a88a62';
-      b.box(hw * 2, 2.0, hh * 2, cx, 1.0, cz, wall);
-      b.add(new THREE.ConeGeometry(Math.max(hw, hh) * 1.55, 1.4, 4), lh ? '#a84a32' : '#8a7a4a', cx, 2.7, cz, 0, Math.PI / 4, 0);
-      b.box(0.8, 1.4, 0.05, cx + 0.3, 0.7, cz + hh + 0.02, '#4a3a2a');
-      b.box(0.6, 0.5, 0.05, cx - hw * 0.5, 1.3, cz + hh + 0.02, '#2a2e34');
-    } else if (kind === 27) {
-      // Nets drying over a bamboo rack.
-      for (const s2 of [-1, 1]) b.box(0.08, 1.3, 0.08, cx + s2 * hw, 0.65, cz, '#b0905a');
-      b.box(hw * 2 + 0.1, 0.06, 0.06, cx, 1.3, cz, '#b0905a');
-      b.box(hw * 2, 0.9, 0.04, cx, 0.86, cz, '#7a8a6a');
-      for (let i = 0; i < 4; i++) b.box(0.12, 0.12, 0.12, cx - hw + 0.4 + i * (hw * 2 - 0.8) / 3, 0.45, cz + 0.04, '#e0602a');
+      const side = seed % 2 ? 1 : -1;
+      // The hull lies to one side of its spot, the float to the other.
+      const hull = cx - side * 0.55;
+      addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: hh * 2 - 0.2, reach: 1.68 }, hull, 0, cz, side > 0 ? 0 : Math.PI, side * -0.06);
+      b.add(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6), '#a07a4a', hull + 0.05, 0.62, cz + 0.3, Math.PI / 2, 0.25, 0);
+      b.rbox(0.16, 0.03, 0.42, hull + 0.05 + Math.sin(0.25) * 1.1, 0.62, cz + 0.3 + Math.cos(0.25) * 1.1, '#a07a4a', 0.012, 1, 0, 0.25, 0);
     } else if (kind === 28) {
       // A palm on the coast, a tree up in the hills.
-      const coast = this.world.level.layout === 'shore' && this.world.level.shore !== 'river';
+      const coast = this.world.level.look === 'villa' || (this.world.level.layout === 'shore' && this.world.level.shore !== 'river');
       if (coast) {
         // A coconut palm: the curved, ringed trunk and arching fronds the coast roads use, at
         // two thirds of their size, so the crown stays under the camera looking down.
@@ -1792,48 +1739,12 @@ export class Foot3D {
       } else {
         canopyTree(b, new Rng(seed * 17 + 3), ['#2f6b34', '#3f7a3a', '#35702e'], '#4a3626', cx, cz, seed % 2 ? 1 : -1, 0.62, 0.4);
       }
-    } else if (kind === 29) {
-      // The shrine: a plinth, the sanctum with its doorway and lamp, and the tiered spire.
-      b.box(hw * 2 + 0.6, 0.6, hh * 2 + 0.6, cx, 0.3, cz, '#a89e8c');
-      b.box(hw * 2, 3.0, hh * 2, cx, 2.1, cz, '#d8ccb4');
-      b.box(1.2, 1.8, 0.1, cx, 1.5, cz + hh + 0.02, '#3a2a20');
-      for (let i = 0; i < 4; i++) b.box(hw * (1.8 - i * 0.38), 0.7, hh * (1.8 - i * 0.38), cx, 3.95 + i * 0.7, cz, i % 2 ? '#e0d4bc' : '#d0c4aa');
-      b.add(new THREE.ConeGeometry(0.4, 1.0, 8), '#d8a530', cx, 7.1, cz);
-      b.box(0.05, 1.6, 0.05, cx + 0.3, 7.6, cz, '#7a6a5a');
-      b.box(0.6, 0.35, 0.02, cx + 0.62, 8.2, cz, '#e86a1a');
-      g.box(0.18, 0.18, 0.05, cx, 0.95, cz + hh + 0.08, '#ffb050');
-    } else if (kind === 30) {
-      // The banyan: a broad trunk, hanging roots and a wide canopy, with a stone platform round it.
-      b.add(new THREE.CylinderGeometry(hw * 1.2, hw * 1.2, 0.5, 12), '#a89e8c', cx, 0.25, cz);
-      b.add(new THREE.CylinderGeometry(0.45, 0.7, 3.6, 9), '#5a4a38', cx, 2.3, cz);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        b.box(0.05, 2.6, 0.05, cx + Math.cos(a) * 2.2, 2.6, cz + Math.sin(a) * 2.2, '#6a5a44');
-      }
-      for (const [dx, dz, r2] of [[0, 0, 3.0], [1.8, 0.8, 2.0], [-1.6, -0.6, 2.2], [0.4, -1.8, 1.8]] as Array<[number, number, number]>) leafy(b, r2, cx + dx, 4.8, cz + dz, '#3a6430', 0.55);
     } else if (kind === 31) {
       // A state transport bus, red and cream, stalled with its door open.
       stBus(b, cx, cz, hh * 2, seed);
-    } else if (kind === 32) {
-      // The lighthouse: a tapering white tower with red bands, the gallery and the lamp room.
-      b.add(new THREE.CylinderGeometry(hw * 0.7, hw, 11, 14), '#f0ece2', cx, 5.5, cz);
-      // Red bands, a hair proud of the tapering tower (at their own height on the taper).
-      const rAt = (y: number): number => hw * (1 - (0.3 * y) / 11) + 0.025;
-      for (const y of [2.5, 6.5]) b.add(new THREE.CylinderGeometry(rAt(y + 0.6), rAt(y - 0.6), 1.2, 14), '#b8322a', cx, y, cz);
-      b.add(new THREE.CylinderGeometry(hw * 0.9, hw * 0.9, 0.15, 14), '#2a2a2e', cx, 11.1, cz);
-      b.add(new THREE.CylinderGeometry(hw * 0.5, hw * 0.5, 1.2, 10), '#3a4a52', cx, 11.8, cz);
-      b.add(new THREE.ConeGeometry(hw * 0.6, 0.8, 10), '#b8322a', cx, 12.8, cz);
-      g.add(new THREE.CylinderGeometry(hw * 0.35, hw * 0.35, 0.7, 10), '#fff4c8', cx, 11.8, cz);
-      // Glazing bars round the lamp room, a railing on the gallery, a door and two windows.
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        b.box(0.05, 1.2, 0.05, cx + Math.cos(a) * hw * 0.5, 11.8, cz + Math.sin(a) * hw * 0.5, '#1e2226');
-        b.box(0.04, 0.6, 0.04, cx + Math.cos(a) * hw * 0.88, 11.5, cz + Math.sin(a) * hw * 0.88, '#2a2a2e');
-      }
-      b.add(new THREE.TorusGeometry(hw * 0.88, 0.03, 4, 20), '#2a2a2e', cx, 11.8, cz, Math.PI / 2, 0, 0);
-      for (const y of [4.5, 8.5]) b.box(0.4, 0.6, 0.05, cx, y, cz + hw * (1 - y * 0.027) - 0.02, '#2a3440');
-      this.lampAt = [cx, 11.8, cz];
-      b.box(0.9, 1.8, 0.05, cx, 0.9, cz + hw - 0.02, '#3a2a20');
+      const to = BUS_BOARDS[seed % BUS_BOARDS.length]!;
+      this.signs.push({ title: to, bg: '#17181a', fg: '#ffb63a', w: 1.7, h: 0.27, x: cx, y: 2.93, z: cz + hh + 0.045 });
+      for (const s of [-1, 1]) this.signs.push({ title: 'STATE TRANSPORT', bg: '#ece0c0', fg: '#8a1f18', w: 2.2, h: 0.17, x: cx + s * 1.272, y: 1.62, z: cz - 0.6, ry: (s * Math.PI) / 2 });
     } else if (kind === 33) {
       // A weathered rock, with a smaller one leaning on it.
       const r = Math.max(hw, hh) * 1.05;
@@ -1841,18 +1752,6 @@ export class Foot3D {
       b.rock(r * 0.45, cx + hw * 0.9, r * 0.08, cz + hh * 0.6, seed % 2 ? '#5e5a54' : '#6a6660', 0.6, seed + 9);
     } else if (kind === 35) {
       // Water: drawn with the ground.
-    } else if (kind === 36) {
-      // A bell post: a stone pillar with a brass bell hung under a little cap.
-      b.box(0.3, 2.2, 0.3, cx, 1.1, cz, '#b8ad98');
-      b.box(0.5, 0.12, 0.5, cx, 2.26, cz, '#a89e8c');
-      b.add(new THREE.CylinderGeometry(0.08, 0.2, 0.3, 10), '#c8a040', cx, 1.95, cz + 0.3);
-    } else if (kind === 11) {
-      // Generator: yellow casing, control panel and exhaust.
-      b.box(hw * 2, 1.3, hh * 2, cx, 0.65, cz, '#d9a520');
-      b.box(hw * 2 + 0.1, 0.1, hh * 2 + 0.1, cx, 1.32, cz, '#2a2a2e');
-      b.box(0.6, 0.5, 0.05, cx - hw * 0.4, 0.9, cz + hh + 0.02, '#1e2026');
-      b.cylinder(0.1, 0.8, cx + hw * 0.6, 1.7, cz, '#3d3f44', 6);
-      this.genAt = [cx - hw * 0.4, cz + hh + 0.06];
     }
   }
 
@@ -1869,6 +1768,8 @@ export class Foot3D {
   }
 
   popText(text: string, x: number, y: number, colour: string): void {
+    // Said by the same person a moment after something else: it takes the place of what they said.
+    this.popPos.forEach((p, k) => { if (Math.hypot(p.x - x + this.world.level.width / 2, p.z + y) < 0.9) this.popLife[k] = Math.min(this.popLife[k]!, 0.001); });
     const i = this.popNext;
     this.popNext = (i + 1) % POPUPS;
     const el = this.popEls[i]!;
@@ -1876,6 +1777,7 @@ export class Foot3D {
     el.style.color = colour;
     el.style.fontSize = '20px';
     el.hidden = false;
+    this.popWide[i] = 0;
     this.popLife[i] = 1;
     this.popPos[i]!.set(x - this.world.level.width / 2, 2.2, -y);
   }
@@ -1902,10 +1804,14 @@ export class Foot3D {
 
   draw(alpha: number, dt: number, weapon: 'bat' | 'machete' | 'axe'): void {
     const fw = this.world;
-    const key = `${fw.level.layout}:${fw.level.width}x${fw.level.depth}:${fw.shelves.length}:${fw.shelves[0]?.y ?? 0}:${fw.crates[0]?.x ?? 0}`;
+    const key = `${fw.level.layout}:${fw.level.width}x${fw.level.depth}:${fw.shelves.length}:${fw.shelves[0]?.y ?? 0}:${fw.crates[0]?.x ?? 0}:${fw.zombies.length}:${fw.tasks.serial}`;
     if (this.builtFor !== fw || key !== this.layoutKey) {
       this.layoutKey = key;
+      // (On Low graphics the place is made of the same things with fewer sides to them.)
+      const { thin, segCap } = GeoBuilder;
+      if (!GeoBuilder.facade) [GeoBuilder.thin, GeoBuilder.segCap] = [2, 7];
       this.build();
+      [GeoBuilder.thin, GeoBuilder.segCap] = [thin, segCap];
       this.warmNext = true;
       this.lastT = -1;
     }
@@ -1926,6 +1832,7 @@ export class Foot3D {
     crowdClock.value = this.time;
     crowdRide.value.w = 0;
     this.halos.update(this.time);
+    this.campers.update(this.time, dt, fw.x - fw.level.width / 2, -fw.y);
     this.shake = Math.max(0, this.shake - dt * 30);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2);
     const ox = -fw.level.width / 2;
@@ -2055,6 +1962,7 @@ export class Foot3D {
         f.setGrip('L', 0.45 * rk);
       }
     }
+    this.tasks.hands(f, this.grip, dt);
     this.easeArms(dt, aiming);
     this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     const lv = fw.leave;
@@ -2099,10 +2007,12 @@ export class Foot3D {
       const l = this.tubes[i]!;
       const base = l.userData.base as number;
       const lay = this.world.level.layout;
-      const fire = (lay === 'gates' && i !== 2) || (lay === 'camp' && i < 3);
+      const fire = lay === 'house' || (lay === 'gates' && i !== 2) || (lay === 'camp' && i < 3);
       l.intensity = fire ? base * (0.85 + Math.sin(this.time * 7 + i) * 0.08 + Math.sin(this.time * 13 + i * 2) * 0.05)
         : i === 1 ? base * dyingTube(this.time) : base;
     }
+
+    for (const l of this.tubes) l.intensity *= this.tasks.lights;
 
     // Police lights sweep through the flat's windows.
     if (fw.level.layout === 'flat' && this.tubes.length > 4) {
@@ -2110,6 +2020,8 @@ export class Foot3D {
       this.tubes[4]!.intensity = red ? 10 : 0;
       this.tubes[5]!.intensity = red ? 0 : 10;
     }
+    // The lamp on the white lorry turns for as long as its siren does.
+    if (fw.level.look === 'siren' && this.tubes.length > 4) this.tubes[4]!.intensity = fw.tasks.lure.t > 0 ? 34 * Math.max(0, Math.sin(this.time * 4.2)) ** 3 : 0;
     // Zombies: each type walks its own way, rears back to lunge, snaps back when hit, falls and fades.
     if (!this.zBlobs.mesh.parent) this.scene.add(this.zBlobs.mesh);
     this.zBlobs.begin();
@@ -2117,11 +2029,11 @@ export class Foot3D {
     fw.zombies.forEach((z, i) => {
       let zm = this.zombieMeshes[i];
       if (!zm) return;
-      if (zm.type !== z.type || zm.variant !== z.variant) {
+      if (zm.type !== z.type || zm.variant !== z.variant || zm.name !== z.name) {
         // A wave reused this slot for a different type.
         this.scene.remove(zm.fig.root);
         zm.fig.dispose();
-        zm = this.zombieMeshes[i] = this.makeZombie(z.type, z.variant);
+        zm = this.zombieMeshes[i] = this.makeZombie(z.type, z.variant, z.name);
       }
       const m = zm.fig.root;
       m.visible = z.active;
@@ -2190,7 +2102,7 @@ export class Foot3D {
         // Under the body as it lies: wide and long, fading as it sinks away.
         zm.rag.hipCentre(this.tmp);
         const lift = Math.max(0, this.tmp.y + sink - 0.25);
-        this.zBlobs.add(this.tmp.x, 0.03, this.tmp.z, 0.95, 1.5, blobStrength(shadowMap, lift) * Math.max(0, 1 - sink * 2), face);
+        this.zBlobs.add(this.tmp.x, 0.03 - (this.stairs?.down(-m.position.z) ?? 0), this.tmp.z, 0.95, 1.5, blobStrength(shadowMap, lift) * Math.max(0, 1 - sink * 2), face);
         if (z.down > 1.5 && !zm.puffed) {
           zm.puffed = true;
           zm.rag.hipCentre(this.tmp);
@@ -2207,13 +2119,15 @@ export class Foot3D {
         look = Math.atan2(Math.sin(toRaj - face), Math.cos(toRaj - face));
       }
       zombiePose(zm.fig, z.type, ph, this.time, { lunge: z.lunge, stagger: z.stagger, windup: def.windup, move: zm.move, alert: zm.alert, look, turn: zm.turn });
+      if (z.asleep) this.tasks.sleep(zm.fig, z.variant);
       // Brutes stomp; the camera feels it when one is close.
       if (z.type === 'brute' && Math.abs(Math.sin(ph)) < 0.06 && Math.hypot(z.x - fw.x, z.y - fw.y) < 7) this.addShake(2.5);
       m.rotation.set(0, face, 0);
       m.scale.y = sy;
       const wide = m.scale.x * (z.type === 'brute' ? 1.25 : 1);
-      this.zBlobs.add(m.position.x, 0.03, m.position.z, 0.95 * wide, 0.8 * wide, blobStrength(shadowMap), face);
+      this.zBlobs.add(m.position.x, 0.03 - (this.stairs?.down(-m.position.z) ?? 0), m.position.z, 0.95 * wide, 0.8 * wide, blobStrength(shadowMap), face);
     });
+    this.tasks.draw(dt, this.zBlobs, shadowMap);
     this.zBlobs.end();
     this.updateBits(dt);
 
@@ -2239,7 +2153,7 @@ export class Foot3D {
     this.hazardMat.opacity = Math.pow(Math.max(0, Math.sin(this.time * 5.2)), 0.6);
     const gates = fw.level.layout === 'gates';
     this.genLamp.visible = gates && this.genAt !== null;
-    if (this.genAt) this.genLamp.position.set(this.genAt[0], 0.9, this.genAt[1]);
+    if (this.genAt) this.genLamp.position.set(this.genAt[0], 1.08, this.genAt[1]);
     (this.genLamp.material as THREE.MeshBasicMaterial).color.set(fw.exitOpen ? '#3fd07a' : Math.sin(this.time * 6) > 0 ? '#ff3a2a' : '#5a1410');
     // Power back on: the floodlights on the gate towers light the yard.
     this.flood.visible = gates && fw.exitOpen;
@@ -2289,9 +2203,11 @@ export class Foot3D {
     }
     followShadow(this.moon, this.moonAim.set(px, 0, pz), MOON_OFFSET);
     const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
-    const sky = day ? day.sky : fw.level.layout === 'pump' || gates || fw.level.layout === 'camp' ? '#151b29' : '#0f1116';
-    this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : sky);
-    (this.scene.fog as THREE.Fog).color.set(sky);
+    this.sunrise.update(dt, this.tasks.sunrise, this.air, this.sky, this.scene.fog as THREE.Fog);
+    this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : this.air);
+    (this.scene.fog as THREE.Fog).color.copy(this.air);
+    if (this.sky?.mesh.visible) this.sky.update(c, this.time);
+    this.fires.update(this.time);
     if (this.water) this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.moon, this.hemi);
     heroWindow.value.set(px, 1, pz);
     this.falls?.update(this.time);
@@ -2306,7 +2222,7 @@ export class Foot3D {
       warmScene(this.gl, this.scene, c);
     }
     clearBend();
-    present(this.gl, this.scene, c);
+    this.onStairs(px, pz, () => present(this.gl, this.scene, c));
     this.gl.toneMappingExposure = exposure;
     this.updatePopups(dt);
   }
@@ -2701,8 +2617,8 @@ export class Foot3D {
   /** Sheru where his mind has taken him, in the mood it is in. */
   private drawSheru(dt: number): void {
     const fw = this.world;
-    // Sheru only joins the family on the road out of Mumbai.
-    const home = fw.level.layout === 'flat' || fw.level.layout === 'stairwell' || fw.level.layout === 'apartment';
+    // Sheru only joins the family on the road out of Mumbai, and stays with Lara when they go out from the camp.
+    const home = fw.level.layout === 'flat' || fw.level.layout === 'stairwell' || fw.level.layout === 'apartment' || !!fw.level.alone;
     this.sheru.root.visible = !home;
     if (home) return;
     const ox = -fw.level.width / 2;
@@ -2790,6 +2706,26 @@ export class Foot3D {
     }
     this.fans.length = 0;
     this.ceiling = this.ceilGlow = null;
+    if (this.world.level.layout === 'pump') {
+      const b = new GeoBuilder();
+      const g = new GeoBuilder();
+      pumpCanopy(b, g, [[-6, -11], [6, -11]]);
+      this.ceiling = new THREE.Mesh(b.build(), this.levelMat);
+      this.ceilGlow = new THREE.Mesh(g.build(), this.glowMat);
+      this.scene.add(this.ceiling, this.ceilGlow);
+      return;
+    }
+    const place = PLACES[this.world.level.layout];
+    if (place) {
+      const b = new GeoBuilder();
+      const g = new GeoBuilder();
+      place.lid(this.placeKit(b, g), W, D);
+      this.ceiling = new THREE.Mesh(b.build(), this.levelMat);
+      this.ceiling.receiveShadow = true;
+      this.ceilGlow = new THREE.Mesh(g.build(), this.glowMat);
+      this.scene.add(this.ceiling, this.ceilGlow);
+      return;
+    }
     if (!layout) return;
     const mall = layout === 'mall';
     const top = mall ? 4.02 : 3.75;
@@ -2797,23 +2733,26 @@ export class Foot3D {
     const g = new GeoBuilder();
     const plaster = mall ? '#23262b' : layout === 'flat' ? '#45433d' : layout === 'stairwell' ? '#3a3c38' : '#32343a';
     // Unlit: the lamps hang just under it, so shaded it would be black but for a spot round each.
-    g.box(W + 0.8, 0.06, D + 0.6, 0, top + 0.03, -D / 2, plaster);
+    // (In pieces where there are stairs, so that it goes down with them.)
+    const along = this.stairs ? this.stairs.pieces(-0.3, D + 0.3) : [[-0.3, D + 0.3] as const];
+    for (const [y0, y1] of along) g.box(W + 0.8, 0.06, y1 - y0, 0, top + 0.03, -(y0 + y1) / 2, plaster);
     // The walls carried on up to the ceiling, all round and over the rooms' own walls and doorways.
     const paint = PAINTS[this.world.level.layout];
     if (paint) {
       const [side, back] = layout === 'apartment' ? [3.4, 2.2] : layout === 'flat' ? [3, 3] : [3.2, 3.2];
       const thick = layout === 'apartment' ? 0.4 : 0.3;
-      for (const sx of [-1, 1]) paintedWall(b, paint, thick, top, D, sx * (W / 2 + thick / 2), -D / 2, side);
+      const cuts = [along[0]![0], ...along.map(([, y1]) => y1)];
+      for (const sx of [-1, 1]) coverWall(b, paint.wall, thick, D + 0.6, sx * (W / 2 + thick / 2), -D / 2, side, top, 'foot', cuts);
       if (layout === 'apartment') {
-        for (const sx of [-1, 1]) paintedWall(b, paint, W / 2 - 2, top, 0.3, sx * (W / 4 + 1), -D - 0.15, back);
-        paintedWall(b, paint, 4, top, 0.3, 0, -D - 0.15, back);
-      } else paintedWall(b, paint, W + 0.6, top, 0.3, 0, -D - 0.15, back);
-      for (const sh of this.world.shelves) if (sh.kind === 3) paintedWall(b, paint, sh.hw * 2, top, sh.hh * 2, sh.x - W / 2, -sh.y, sh.hw > sh.hh ? 2.62 : 2.6);
+        for (const sx of [-1, 1]) coverWall(b, paint.wall, W / 2 - 2, 0.3, sx * (W / 4 + 1), -D - 0.15, back, top, 'foot');
+        coverWall(b, paint.wall, 4, 0.3, 0, -D - 0.15, back, top, 'ends');
+      } else coverWall(b, paint.wall, W + 0.6, 0.3, 0, -D - 0.15, back, top, 'foot');
+      for (const sh of this.world.shelves) if (sh.kind === 3) coverWall(b, paint.wall, sh.hw * 2, sh.hh * 2, sh.x - W / 2, -sh.y, sh.hw > sh.hh ? 2.62 : 2.6, top, 'foot', this.stairs && sh.hh > sh.hw ? [sh.y - sh.hh, sh.y + sh.hh] : undefined);
       // Over the openings between them: [middle x, y, half width, height of the opening].
       const gaps: Array<[number, number, number, number]> = layout === 'flat' ? [[0, 6, 0.9, 2.3], [0, 14.2, 1, 2.3]]
-        : layout === 'stairwell' ? [8, 19.5, D - 3.5].map((y, i) => [0, y + (i === 2 ? 1.45 : 1.75), 1.6, 2.62] as [number, number, number, number])
+        : layout === 'stairwell' ? stairFlights(D).map(([y]) => [0, y + 0.15, 1.6, 2.7] as [number, number, number, number])
         : [[0, 11, 3, 3.38]];
-      for (const [x, y, half, h] of gaps) paintedWall(b, paint, half * 2, top, 0.3, x, -y, h);
+      for (const [x, y, half, h] of gaps) coverWall(b, paint.wall, half * 2, 0.3, x, -y, h, top, 'ends');
     }
     if (mall) {
       // Suspended tiles: a grid of dark runners, and a silver duct down one side.
@@ -2831,6 +2770,7 @@ export class Foot3D {
       // (Lamps outside have their own posts.)
       if (i <= 0 || y < 0 || y > D) continue;
       const cool = col === '#dfe6ff' || col === '#e8f0ff' || col === '#f4f8ff';
+      if (cool && layout === 'apartment') continue; // (Hung lower, with the parking.)
       if (cool) {
         // A batten with its tube.
         b.box(1.3, 0.06, 0.16, x, top - 0.04, -y, '#cfd2d6');
@@ -2838,22 +2778,27 @@ export class Foot3D {
       } else {
         // A warm shade hanging on a short drop.
         b.box(0.02, 0.4, 0.02, x, top - 0.2, -y, '#2a2a2e');
-        b.add(new THREE.CylinderGeometry(0.12, 0.26, 0.2, 12, 1, true), '#e8c890', x, top - 0.48, -y);
-        g.add(new THREE.SphereGeometry(0.08, 8, 6), '#fff1c8', x, top - 0.5, -y);
+        b.surface = Surf.None;
+        b.lathe([[0.26, -0.1], [0.12, 0.1], [0.02, 0.11]], x, top - 0.48, -y, '#e8c890', 1, 20);
+        b.surface = Surf.Generic;
+        // (Lit from within: its lining and the bulb.)
+        g.lathe([[0.255, -0.1], [0.115, 0.098], [0.02, 0.1]], x, top - 0.48, -y, '#ffe9b8', 1, 20, true);
+        g.add(new THREE.SphereGeometry(0.08, 12, 8), '#ffffff', x, top - 0.5, -y);
       }
     }
     buildExitLid(this.world.level.layout, { b, glow: g, sign: (q) => void this.signs.push(q) }, W, this.annex, top);
-    this.ceiling = new THREE.Mesh(b.build(), this.levelMat);
+    this.ceiling = new THREE.Mesh(this.lowered(b.build()), this.levelMat);
     this.ceiling.receiveShadow = true;
-    this.ceilGlow = new THREE.Mesh(g.build(), this.glowMat);
+    this.ceilGlow = new THREE.Mesh(this.lowered(g.build()), this.glowMat);
     this.scene.add(this.ceiling, this.ceilGlow);
     if (layout === 'apartment' || layout === 'flat') {
-      const spots: Array<[number, number]> = layout === 'flat' ? [[-1.5, 5], [1.5, 12]] : [[3, 10], [-3, 17]];
+      const spots: Array<[number, number]> = layout === 'flat' ? [[0.4, 4.2], [-1.2, 9.6]] : [[3, 8.4]];
       for (const [x, y] of spots) {
         const fan = new THREE.Group();
         const fb = new GeoBuilder();
-        fb.box(0.03, 0.3, 0.03, 0, -0.15, 0, '#3a3a3e');
-        fb.add(new THREE.CylinderGeometry(0.1, 0.1, 0.1, 10), '#8a7e6a', 0, -0.33, 0);
+        fb.lathe([[0.02, 0], [0.07, 0], [0.06, -0.07], [0.02, -0.1]].reverse() as Array<[number, number]>, 0, 0, 0, '#8a7e6a', 1, 14);
+        fb.cylinder(0.013, 0.3, 0, -0.15, 0, '#8a7e6a', 8);
+        fb.lathe([[0.001, 0.07], [0.06, 0.06], [0.11, 0.02], [0.11, -0.03], [0.05, -0.07], [0.001, -0.075]], 0, -0.33, 0, '#8a7e6a', 1, 18);
         for (let k = 0; k < 3; k++) {
           const a = (k / 3) * Math.PI * 2;
           fb.box(0.6, 0.012, 0.11, Math.cos(a) * 0.38, -0.34, Math.sin(a) * 0.38, '#7a6a52', 0, -a, 0.06);
@@ -2879,7 +2824,7 @@ export class Foot3D {
       this.shafts = null;
     }
     if (!layout) return;
-    const top = layout === 'mall' ? 4.02 : 3.75;
+    const top = layout === 'mall' ? 4.02 : (PLACES[this.world.level.layout]?.top ?? 3.75);
     const list: ShaftSpec[] = [];
     lights.forEach(([x, y, col, i], k) => {
       if (i <= 0 || y < 0 || y > this.world.level.depth) return;
@@ -2887,7 +2832,7 @@ export class Foot3D {
       const cool = col === '#dfe6ff' || col === '#e8f0ff' || col === '#f4f8ff';
       if (cool) {
         // Under a batten: long along the tube (x), narrow across it.
-        const s = lampShaft(x, -y, top - 0.1, col, k, 0, layout === 'mall' ? 1 : 0.8);
+        const s = lampShaft(x, -y, layout === 'apartment' ? 3.18 : top - 0.1, col, k, 0, layout === 'mall' ? 1 : 0.8);
         s.r0 = [0.12, 0.62];
         s.r1 = layout === 'mall' ? [1.9, 2.7] : [1.4, 2.0];
         list.push(s);
@@ -2904,13 +2849,14 @@ export class Foot3D {
       });
     }
     if (!list.length) return;
+    if (this.stairs) for (const s of list) for (const p of [s.from, s.to]) p.y -= this.stairs.down(-p.z);
     this.shafts = new LightShafts(list);
     this.scene.add(this.shafts.mesh);
   }
 
   /** Whether a ground point (scene coordinates) is in the camera's view, with a margin. */
   private onScreen(x: number, z: number): boolean {
-    const p = this.ndc.set(x, 0.3, z).project(this.camera);
+    const p = this.ndc.set(x, 0.3 - (this.stairs?.down(-z) ?? 0), z).project(this.camera);
     return p.z < 1 && Math.abs(p.x) < 1.15 && Math.abs(p.y) < 1.15;
   }
 
@@ -2925,9 +2871,14 @@ export class Foot3D {
         el.hidden = true;
         continue;
       }
-      this.tmp.copy(this.popPos[i]!).project(this.camera);
-      const x = (this.tmp.x * 0.5 + 0.5) * this.w;
-      const y = (-this.tmp.y * 0.5 + 0.5) * this.h - (1 - life) * 50;
+      this.tmp.copy(this.popPos[i]!);
+      if (this.stairs) this.tmp.y -= this.stairs.down(-this.tmp.z);
+      this.tmp.project(this.camera);
+      // Behind the camera it comes out mirrored: to the near edge instead. The whole of it stays on the screen.
+      const back = this.tmp.z > 1 ? -1 : 1;
+      const half = (this.popWide[i] ||= el.offsetWidth / 2) + 8;
+      const x = Math.max(half, Math.min(this.w - half, (this.tmp.x * back * 0.5 + 0.5) * this.w));
+      const y = Math.max(24, Math.min(this.h - 24, (-this.tmp.y * back * 0.5 + 0.5) * this.h)) - (1 - life) * 50;
       el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       el.style.opacity = String(Math.min(1, life * 2.5));
     }
