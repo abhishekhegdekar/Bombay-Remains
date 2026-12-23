@@ -259,10 +259,10 @@ export class RopePlay implements PlacePlay {
 
   get threat(): number {
     const g = this.ride;
-    if (g.left >= 0) return 0.95;
-    if (g.aboard > 0 || g.reached) return 0.8;
-    if (g.gust !== 'none' || g.grip < 0.3) return 0.45;
-    return g.phase === 'back' && g.strain > 0.5 ? 0.5 : 0.15;
+    // (Never as dark as a fight at night: there is a morning to look at.)
+    if (g.left >= 0 || g.aboard > 0) return 0.6;
+    if (g.reached) return 0.55;
+    return g.gust !== 'none' || g.grip < 0.3 || (g.phase === 'back' && g.strain > 0.5) ? 0.4 : 0.15;
   }
 
   /** Wind, and the birds of the rim that is never far below. (In tenths, so nothing is turned every frame.) */
