@@ -173,6 +173,7 @@ export class RoadDead {
     const close = Math.hypot(rideX - x, (ahead - rideL / 2) * 0.5) < 3.4 && ahead > -1;
     const lunge = close ? THREE.MathUtils.clamp((ahead - rideL / 2 - 0.5) / 7, 0.05, 1) : 0;
     zombiePose(fig, kind, s.phase, time + s.look * 3.1, { lunge, stagger: 0, windup: 1, move: stride, alert: s.alert, look: to - s.face, turn: s.turn });
+    fig.unsnap(dt);
     fig.root.position.set(x, 0, z);
     fig.root.rotation.set(0, s.face, 0);
     blobs.add(x, 0.03, z, 0.95, 0.8, blobStrength(shadowMap), s.face);

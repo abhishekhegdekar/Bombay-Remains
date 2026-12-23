@@ -96,7 +96,7 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
     { at: PROLOGUE_AT.lunge, piece: 'zombie-attack', len: 0.8 },
     { at: 38.5, piece: 'helicopter', len: 6 },
     ...PROLOGUE_AT.shots.map((at) => ({ at, piece: 'shot', len: 0.6 })),
-    { at: PROLOGUE_AT.shots[1] + 0.45, piece: 'shriek', len: 0.7 },
+    { at: PROLOGUE_AT.shots[1] + 0.62, piece: 'shriek', len: 0.7 },
     { at: 53, piece: 'powerdown', len: 2.5 },
   ],
   // Two police cars going past far off while the camera drops, then quiet before the phones.

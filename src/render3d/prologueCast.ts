@@ -252,6 +252,7 @@ export class PrologueCast {
         // The first of them goes for whoever holds the camera.
         const jump = i === list.findIndex((q) => q.kind) && lunge >= 0;
         zombiePose(m.fig, m.kind, m.phase, t + i, { lunge: jump ? Math.max(0.001, 0.8 - lunge) : 0, stagger: 0, windup: 0.8, move: 1, alert: 1 });
+        m.fig.unsnap(dt);
       }
     });
   }

@@ -461,6 +461,7 @@ export class StoryStage {
   private radioUp = false;
   private dog: Dog | null = null;
   private dogBark = 0;
+  private dogSit = 1;
   private lamps: THREE.PointLight[] = [];
   /** Soft glows round the set's lights, and the sky. */
   private halos = new HaloLayer();
@@ -1574,8 +1575,9 @@ export class StoryStage {
     }
     if (this.dog) {
       this.dogBark = Math.max(0, this.dogBark - dt);
-      // He sits by the family while they talk, and stands up to bark.
-      this.dog.pose(0, 0, t, this.dogBark > 0 ? 1 : 0, this.mood === 'warm' ? 1.6 : 0.6, this.dogBark > 0 ? 0 : 1);
+      // He sits by the family while they talk, and gets up to bark.
+      this.dogSit += ((this.dogBark > 0 ? 0 : 1) - this.dogSit) * Math.min(1, dt * 11);
+      this.dog.pose(0, 0, t, this.dogBark > 0 ? 1 : 0, this.mood === 'warm' ? 1.6 : 0.6, this.dogSit);
       const p = this.dog.root.position;
       const raj = this.actor('raj')!;
       // He watches Raj; when the shot is his he is side-on to it, his face in the picture.

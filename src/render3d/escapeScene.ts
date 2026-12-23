@@ -43,6 +43,8 @@ interface Dead {
   z: number;
   yaw: number;
   phase: number;
+  /** Set apart from the others in time, so no two nod together. */
+  apart: number;
   /** When it turns round, seconds after the engine catches, and how fast it comes. */
   late: number;
   speed: number;
@@ -380,7 +382,7 @@ export class EscapeScene {
     const blob = contactShadow(0.5);
     blob.scale.set(0.8, 1, 0.8);
     this.scene.add(fig.root, blob);
-    const d: Dead = { fig, kind, blob, x: p.x, y: 0, z: p.z, yaw: -Math.PI / 2 + (this.rng.next() - 0.5) * 0.7, phase: this.rng.next() * 6, late, speed, mind: 'back', v: new THREE.Vector3(), roll: 0, alert: 0 };
+    const d: Dead = { fig, kind, blob, x: p.x, y: 0, z: p.z, yaw: -Math.PI / 2 + (this.rng.next() - 0.5) * 0.7, phase: this.rng.next() * 6, apart: this.dead.length * 3.7, late, speed, mind: 'back', v: new THREE.Vector3(), roll: 0, alert: 0 };
     this.dead.push(d);
     return d;
   }
@@ -692,10 +694,11 @@ export class EscapeScene {
         void local;
       }
       const near = d.kind;
-      zombiePose(d.fig, near, d.phase, t + d.phase, {
+      zombiePose(d.fig, near, d.phase, t + d.apart, {
         lunge, stagger: d.mind === 'thrown' ? 0.3 : 0, windup: 1, move: Math.sqrt(move), alert: d.alert,
         look: d.mind === 'turn' ? Math.atan2(Math.sin(face - d.yaw), Math.cos(face - d.yaw)) : undefined,
       });
+      d.fig.unsnap(dt);
       const r = d.fig.root;
       const ground = this.ramp(d.x) * (Math.abs(d.z - EXIT_X) < EXIT_HALF + 0.3 ? 1 : 0);
       r.position.set(d.x, d.y + ground + (d.roll ? 0.16 * Math.min(1, Math.abs(d.roll)) : 0), d.z);

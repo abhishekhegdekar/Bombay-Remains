@@ -2077,7 +2077,8 @@ export class Foot3D {
       // the spot, and one shoved back slid on still feet. The cycle now follows the distance it
       // covers, and the stride eases with its speed.
       const target = Math.atan2(Math.cos(z.facing), -Math.sin(z.facing));
-      if (Number.isNaN(zm.lx)) {
+      const fresh = Number.isNaN(zm.lx);
+      if (fresh) {
         zm.lx = z.x;
         zm.ly = z.y;
         zm.face = target;
@@ -2104,7 +2105,8 @@ export class Foot3D {
         // Physics ragdoll: flung away from Raj by the blow, it folds and lands where it lands,
         // lies still, then sinks away.
         if (!zm.rag) {
-          m.position.set(ox + z.x, 0, -z.y);
+          // (From where it was last seen: the blow's own shove is in the throw.)
+          if (Math.hypot(ox + z.x - m.position.x, -z.y - m.position.z) > 1.5) m.position.set(ox + z.x, 0, -z.y);
           m.rotation.set(0, face, 0);
           const rag = new Ragdoll(zm.fig, (x, zz) => [
             Math.max(ox + 0.15, Math.min(ox + fw.level.width - 0.15, x)),
@@ -2130,7 +2132,10 @@ export class Foot3D {
         }
         return;
       }
-      m.position.set(ox + z.x, 0, -z.y);
+      // Struck, it is thrown back most of a metre: seen going, not there and then here.
+      const lag = Math.max(0, 1 - (14 * dt) / Math.max(1e-4, Math.hypot(ox + z.x - m.position.x, -z.y - m.position.z)));
+      if (fresh || lag > 0.95) m.position.set(ox + z.x, 0, -z.y);
+      else m.position.set(ox + z.x + (m.position.x - ox - z.x) * lag, 0, -z.y + (m.position.z + z.y) * lag);
       // Its head goes to Raj when it hunts him; wandering, it looks where it goes.
       let look = Number.NaN;
       if (zm.alert > 0.05) {
@@ -2148,6 +2153,10 @@ export class Foot3D {
       this.zBlobs.add(m.position.x, 0.03 - (this.stairs?.down(-m.position.z) ?? 0), m.position.z, 0.95 * wide, 0.8 * wide, blobStrength(shadowMap), face);
     });
     this.tasks.draw(dt, this.zBlobs, shadowMap);
+    // Whatever each was told to do this frame, no limb gets there faster than a limb can.
+    this.rajFig.unsnap(dt, 40);
+    for (const f of this.followers) f.fig.unsnap(dt);
+    this.zombieMeshes.forEach((zm, i) => (fw.zombies[i]?.active ? zm?.fig.unsnap(dt, 22, zm.rag !== null) : zm?.fig.cutTo()));
     this.zBlobs.end();
     this.updateBits(dt);
 

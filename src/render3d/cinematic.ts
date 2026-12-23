@@ -1140,7 +1140,10 @@ export class Cinematic {
         w.fig.root.position.set(w.x, w.y ?? 0, w.z);
         w.fig.root.rotation.y = Math.atan2(w.vx, w.vz);
         // A stopped zombie stands and sways; it doesn't keep stepping on the spot.
-        if (w.kind) zombiePose(w.fig, w.kind, w.phase, t, { lunge: 0, stagger: 0, windup: 1, move: Math.sqrt(pace) });
+        if (w.kind) {
+          zombiePose(w.fig, w.kind, w.phase, t, { lunge: 0, stagger: 0, windup: 1, move: Math.sqrt(pace) });
+          w.fig.unsnap(dt);
+        }
         else w.fig.pose({ phase: w.phase, stride: Math.sqrt(pace), time: t });
         if (w.hold) {
           // Arms held out to the side, swinging only a little, hand in hand.

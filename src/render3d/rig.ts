@@ -2040,6 +2040,43 @@ export class Figure {
     if (inf && !this.look.eyes) inf[5] = shut ? 1 : 0;
   }
 
+  /** The joints as they were last seen (see unsnap). */
+  private seenAs: THREE.Quaternion[] | null = null;
+  private limbs: THREE.Object3D[] | null = null;
+
+  /**
+   * No joint turns faster than a body can: call last, once the frame's pose is set. A pose that
+   * changes its mind from one frame to the next (a lunge that ends, an arm taken off a wall, a limb
+   * that lands) is then a quick move and not a snap. Walks, runs and blows are slower than `most`
+   * (radians a second) and pass untouched. `limp`: a ragdoll has the body, whose hips carry the
+   * whole of its turning and falling: they go where it says.
+   */
+  unsnap(dt: number, most = 22, limp = false): void {
+    const js = (this.limbs ??= Object.values(this.jointGroups()));
+    const was = this.seenAs;
+    if (!was || dt > 0.25) {
+      this.seenAs = js.map((j, i) => (was?.[i] ?? new THREE.Quaternion()).copy(j.quaternion));
+      return;
+    }
+    const reach = most * Math.max(0, dt);
+    for (let i = 0; i < js.length; i++) {
+      const w = was[i]!;
+      const q = js[i]!.quaternion;
+      if (limp && js[i] === this.hips) {
+        w.copy(q);
+        continue;
+      }
+      // (Most joints on most frames are well inside it.)
+      if (Math.abs(w.dot(q)) >= Math.cos(Math.min(reach, 3) / 2)) w.copy(q);
+      else q.copy(w.rotateTowards(q, reach));
+    }
+  }
+
+  /** The next pose is a new start: somebody else's body, or somewhere else. */
+  cutTo(): void {
+    this.seenAs = null;
+  }
+
   /** Puts every joint back to its rest pose (after a ragdoll took them over). */
   resetJoints(): void {
     this.hips.position.set(0, 0, 0);

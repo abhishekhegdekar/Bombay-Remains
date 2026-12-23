@@ -614,6 +614,7 @@ export class FootTasks3D {
       }
       for (const q of [-1, 1]) f.hand(q < 0 ? 'L' : 'R', huddleHand(q, f.trunk), k, [0.4, 0.6, 0.65]);
     }
+    f.unsnap(dt);
     blobs?.add(f.root.position.x, 0.03 + f.root.position.y, f.root.position.z, 0.8, 0.7, blobStrength(shadows), f.root.rotation.y);
   }
 }
