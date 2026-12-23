@@ -100,6 +100,8 @@ body[data-steer='arrows'] .comms { bottom: calc(var(--lift) + var(--p) * var(--t
 .dodge-btn.is-empty { opacity: 0.6; }
 body.pad .dodge-btn b { right: auto; left: 0; }
 .reload-btn { --s: calc(var(--a) * var(--tb) * 0.5); --x: calc(var(--a) * var(--tb) * 0.25); bottom: calc(var(--lift) + var(--a) * var(--tb) * 1.71 + 28px); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(28, 30, 36, 0.8); font: 800 8px var(--body); letter-spacing: 0.04em; }
+/* A phone on its side has no room above Fire: there Reload sits beside Sneak. */
+@media (max-height: 430px) { .reload-btn { --x: calc(var(--a) * var(--tb) * 1.7 + 24px); bottom: calc(var(--lift) + var(--a) * var(--tb) * 0.69 + 13px); } }
 :is(.fire-btn, .reload-btn)[hidden] { display: none; }
 .fire-btn b { font: 800 10px var(--body); color: #ffc21a; letter-spacing: 0; }
 :is(.dodge-btn, .sneak-btn, .fire-btn, .reload-btn):active { transform: scale(0.94); }
