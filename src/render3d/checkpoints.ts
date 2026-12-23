@@ -64,16 +64,21 @@ export interface SetKit {
   sign(s: SignReq): void;
   /** A soft glow round something lit: a beacon, a lit window, a candle. */
   halo(x: number, y: number, z: number, size: number, colour: string, flicker?: number): void;
+  /** Something that moves by itself: built apart, and moved every frame by `f` (the scene's clock, seconds into the line, the line's beat). */
+  live(build: (b: GeoBuilder, glow: GeoBuilder) => void, f: (o: THREE.Object3D, t: number, line: number, beat: string | null) => void): void;
 }
 
 /** Where the ground ends at the back for sets with water behind (undefined: the ground runs on). */
-export function groundBack(bg: string): number | undefined {
+export function groundBack(bg: string, place = ''): number | undefined {
+  // A bridge or a flyover ends at its own parapet; the border post stands on plain ground.
+  if (bg === 'roadblock') return /border/i.test(place) ? undefined : -9.1;
   return bg === 'bridge' ? -11 : bg === 'jetty' || bg === 'riverbank' ? -13 : bg === 'beach' ? -15 : bg === 'villa' ? -26 : bg === 'headland' ? -34 : undefined;
 }
 
 export function groundColour(bg: string, region: Region | undefined): string {
   if (bg === 'church' || bg === 'jetty') return '#735c49';
   if (bg === 'villa') return '#85694c';
+  if (bg === 'roadblock' && region !== 'coast') return '#77736a';
   if (bg === 'beach') return '#c2ad82';
   if (bg === 'headland') return '#6a6548';
   if (bg === 'riverbank') return '#75654a';
@@ -196,10 +201,87 @@ function godown(k: SetKit): void {
 }
 
 /** Malegaon: a two-storey clinic with a red cross, an ambulance, a triage tent and stretchers. */
+/** S.O.S. in the light of a torch, in units of 0.2 s: on, off, on, off. The last gap is the wait before it starts again. */
+const SOS = [1, 1, 1, 1, 1, 3, 3, 1, 3, 1, 3, 3, 1, 1, 1, 1, 1, 8];
+const SOS_ALL = SOS.reduce((a, v) => a + v, 0);
+export function sosLit(t: number): boolean {
+  let u = (t / 0.2) % SOS_ALL;
+  for (const [i, v] of SOS.entries()) {
+    if (u < v) return i % 2 === 0;
+    u -= v;
+  }
+  return false;
+}
+
+/** The one window of the hospital with somebody at it: a torch, and a walkie-talkie on a long bandage. */
+function signalWindow(k: SetKit): void {
+  const [x, y, z] = [-2, 5.3, -12.93];
+  // The street's own faint light on the wall under it, or there is no wall to see.
+  k.lamp(x + 1.6, 3.4, z + 4.6, '#7f95bc', 20);
+  // The sash is up: the dark of the ward, and a hand's breadth of curtain.
+  k.b.box(1.12, 0.62, 0.05, x, y - 0.3, z + 0.02, '#07090c');
+  k.b.box(1.24, 0.07, 0.14, x, y - 0.66, z + 0.04, '#d8d2c4');
+  k.live((_b, glow) => {
+    glow.add(new THREE.CircleGeometry(0.1, 18), '#fffbe8', x + 0.1, y - 0.28, z + 0.12);
+    glow.add(new THREE.RingGeometry(0.1, 0.34, 24), '#6a6248', x + 0.1, y - 0.28, z + 0.1);
+  }, (o, t) => (o.visible = sosLit(t)));
+  k.live((b) => {
+    b.surface = Surf.None;
+    // The bandage, from the sill down to the handset; it is hung from its top, so it swings from there.
+    b.rbox(0.05, 3.5, 0.008, 0, -1.75, 0, '#ece6d6', 0.002, 1);
+    for (let i = 0; i < 6; i++) b.box(0.054, 0.012, 0.012, 0, -0.35 - i * 0.55, 0, '#cfc6b0');
+    b.rbox(0.075, 0.17, 0.045, 0, -3.58, 0.012, '#26292e', 0.014, 2);
+    b.cylinder(0.009, 0.12, 0.024, -3.44, 0.012, '#141518', 8);
+    b.box(0.045, 0.05, 0.004, 0, -3.6, 0.036, '#3c424a');
+    b.ellipsoid(0.008, 0.008, 0.006, -0.02, -3.52, 0.037, '#d8342a', 8);
+  }, (o, t, line, beat) => {
+    // It comes down on its own line, knocks against the wall, and then Raj has it.
+    o.visible = beat === 'bandage';
+    const down = Math.min(1, line / 2.6);
+    const e = 1 - (1 - down) ** 2;
+    o.position.set(x - 0.32, y - 0.6 + (1 - e) * 2.9, z + 0.12);
+    const knock = Math.abs(Math.sin(t * 3.4)) * (0.05 + 0.05 * e);
+    o.rotation.set(-knock * 0.5, 0, Math.sin(t * 1.7) * 0.05 * e);
+  });
+}
+
+/** After the ward: the cot by the ambulance, and the four of them in it. */
+function nursery(k: SetKit): void {
+  const { b } = k;
+  const [x, z] = [2.35, 1.85];
+  b.surface = Surf.None;
+  // A steel hospital cot on castors with a clear crib on top.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    b.cylinder(0.014, 0.7, x + sx * 0.42, 0.42, z + sz * 0.24, '#b8bec4', 10);
+    b.ellipsoid(0.035, 0.035, 0.02, x + sx * 0.42, 0.036, z + sz * 0.24, '#26282c', 10);
+  }
+  b.rbox(0.92, 0.03, 0.54, x, 0.36, z, '#c8ccd0', 0.012, 1);
+  b.rbox(0.96, 0.05, 0.58, x, 0.74, z, '#e8ecee', 0.02, 2);
+  b.rbox(0.9, 0.05, 0.52, x, 0.78, z, '#f4f2ec', 0.024, 2);
+  for (const s of [-1, 1]) {
+    b.rbox(0.96, 0.15, 0.014, x, 0.84, z + s * 0.285, '#bcd0d6', 0.006, 1);
+    b.rbox(0.014, 0.15, 0.56, x + s * 0.475, 0.84, z, '#bcd0d6', 0.006, 1);
+  }
+  // Side by side like loaves: four rolls of flannel, four faces, four caps.
+  for (const [i, [wrap, cap]] of ([['#f0b8c0', '#f4e6d0'], ['#a8cde0', '#e8c060'], ['#f2e2b0', '#d87a6a'], ['#b8dcc0', '#8ab0d8']] as const).entries()) {
+    const cx = x - 0.32 + i * 0.213;
+    b.surface = Surf.Fabric;
+    b.ellipsoid(0.092, 0.075, 0.18, cx, 0.86, z + 0.05, wrap, 14);
+    b.ellipsoid(0.072, 0.066, 0.075, cx, 0.875, z - 0.155, cap, 14);
+    b.surface = Surf.None;
+    b.ellipsoid(0.055, 0.05, 0.05, cx, 0.892, z - 0.125, i % 2 ? '#a06a4a' : '#b47c58', 14);
+    for (const e of [-1, 1]) b.ellipsoid(0.01, 0.0025, 0.004, cx + e * 0.02, 0.934, z - 0.115, '#3a2418', 6);
+    b.ellipsoid(0.012, 0.004, 0.005, cx, 0.9335, z - 0.09, '#8a4a40', 6);
+  }
+  b.surface = Surf.Generic;
+}
+
 function clinic(k: SetKit): void {
   const { b, glow, rng, dark } = k;
   const x = 4;
   const z = -17;
+  // The big hospital of the first night has no power at all: one torch, in one window.
+  const civil = /hospital/i.test(k.place ?? '');
   k.hold(x, z, 8, 4.5, 'clinic');
   b.surface = Surf.Concrete;
   b.box(15, 7.2, 8, x, 3.6, z, '#ece6d8');
@@ -213,24 +295,26 @@ function clinic(k: SetKit): void {
       if (row === 0 && Math.abs(wx - x) < 1.6) continue;
       const wy = 1.9 + row * 3.4;
       b.box(1.3, 1.4, 0.06, wx, wy, z + 4.02, '#c8c2b4');
-      const lit = dark && (i + row) % 3 === 1;
+      const lit = dark && !civil && (i + row) % 3 === 1;
       (lit ? glow : b).box(1.1, 1.2, 0.06, wx, wy, z + 4.06, lit ? '#ffe4a8' : '#2a3440');
     }
   }
   // Porch over the door, on two pillars, and the door.
   b.box(4, 0.25, 2.4, x, 3.1, z + 5.1, '#d8d2c4');
   for (const s of [-1, 1]) b.box(0.25, 3, 0.25, x + s * 1.8, 1.5, z + 6.1, '#e8e4da');
-  (dark ? glow : b).box(1.8, 2.4, 0.06, x, 1.2, z + 4.06, dark ? '#d8f0ff' : '#3a4a52');
+  const power = dark && !civil;
+  (power ? glow : b).box(1.8, 2.4, 0.06, x, 1.2, z + 4.06, power ? '#d8f0ff' : civil ? '#14181c' : '#3a4a52');
   // The red cross on the roof edge, lit after dark.
-  const cross = dark ? glow : b;
+  const cross = power ? glow : b;
   cross.box(1.6, 0.5, 0.12, x + 5.2, 6.1, z + 4.12, '#e02a2a');
   cross.box(0.5, 1.6, 0.12, x + 5.2, 6.1, z + 4.12, '#e02a2a');
   b.box(2.2, 2.2, 0.08, x + 5.2, 6.1, z + 4.06, '#f4f2ee');
-  if (dark) {
+  if (power) {
     k.lamp(x, 3, z + 6.5, '#e8f4ff', 18);
     k.halo(x + 5.2, 6.1, z + 4.3, 1.6, '#ff3a3a');
   }
-  k.sign({ title: 'CITY GENERAL CLINIC', sub: 'OPD · Casualty · 24 hours', bg: '#f4f2ee', fg: '#1f6a6a', w: 5, h: 0.9, x: x - 2.6, y: 6.1, z: z + 4.1 });
+  if (civil) (k.after ? nursery : signalWindow)(k);
+  k.sign({ title: civil ? k.place!.replace(/ hospital/i, ' CIVIL HOSPITAL').toUpperCase() : 'CITY GENERAL CLINIC', sub: civil ? 'Casualty · Maternity · 24 hours' : 'OPD · Casualty · 24 hours', bg: '#f4f2ee', fg: '#1f6a6a', w: 5, h: 0.9, x: x - 2.6, y: 6.1, z: z + 4.1 });
   // Ambulance, its beacon still turning.
   const amb = k.park(10.5, -6.2, { style: 'van', pose: 'parked', yaw: Math.PI / 2 - 0.1, door: -1, night: dark, paint: '#f4f2ee' }, 11);
   if (amb) {
@@ -256,9 +340,9 @@ function clinic(k: SetKit): void {
   b.box(0.5, 0.04, 0.04, -6.8, 1.8, -10.2, '#bfc4c8');
   (dark ? glow : b).box(0.14, 0.24, 0.08, -6.6, 1.6, -10.2, '#cfe8f0');
   for (let i = 0; i < 6; i++) b.box(0.6, 0.4, 0.5, -17.5 + (i % 3) * 0.65, 0.2 + Math.floor(i / 3) * 0.4, -10.8, i % 2 ? '#d8c8a0' : '#c4b48a');
-  poles(b, -10.4, -28, 28);
+  poles(b, -10.4, civil ? -35 : -28, 28);
   canopyTree(b, rng, ['#2f6b34', '#3f7a3a'], '#4a3626', -22, -16, 1, 1);
-  shrub(b, rng, x - 7.5, -12, 1, dark ? glow : undefined);
+  if (!civil) shrub(b, rng, x - 7.5, -12, 1, dark ? glow : undefined);
 }
 
 /** Panvel: under the flyover, a highway gantry, Pinto's car on the hard shoulder, hazards blinking. */

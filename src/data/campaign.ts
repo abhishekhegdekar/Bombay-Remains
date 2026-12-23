@@ -1,5 +1,6 @@
 import type { FootLevel } from '../systems/foot';
 import type { BeatName } from '../render3d/blocking';
+import type { CompanyName } from '../render3d/company';
 import { APARTMENT_MISSION, FLAT_MISSION, GATES_MISSION, MALL_MISSION, PUMP_MISSION, ROADBLOCK_MISSION, ROADBLOCK_NIGHT_MISSION, STAIRWELL_MISSION } from './footMissions';
 import { DARK_FATES, hospital, IGATPURI_TUNNEL, KAMSHET_TUNNEL, KOLHAPUR_HALL, LAST_STAND, lastStand, NIGHT_MAIL, PAROLA_FARM, RATHOD_HOUSE, SIOLIM_VILLA } from './darkRoads';
 import { TRUST_HIGH } from './quests';
@@ -17,7 +18,11 @@ export type SceneBg = 'night' | 'building' | 'garage' | 'radio' | 'toll' | 'road
   // Checkpoints met on one road only, each its own place.
   | 'godown' | 'clinic' | 'flyover' | 'bridge' | 'jetty' | 'church'
   // The doors of the longer stops.
-  | 'farm' | 'wada' | 'hall' | 'villa' | 'tunnel' | 'rail' | 'bluehouse' | 'riverbank' | 'beach' | 'headland';
+  | 'farm' | 'wada' | 'hall' | 'villa' | 'tunnel' | 'rail' | 'bluehouse' | 'riverbank' | 'beach' | 'headland'
+  // Kale's wrecks: on the flyover, the bridge or at the border.
+  | 'roadblock'
+  // Inside the SUV, on the move, at night.
+  | 'ride';
 export type Theme = 'city' | 'highway' | 'ghat' | 'coast';
 export type TimeOfDay = 'night' | 'dawn' | 'day' | 'dusk';
 export type Act = 'hug' | 'kneel' | 'point' | 'flinch' | 'wave';
@@ -74,6 +79,8 @@ export interface Scene {
   bg: SceneBg;
   /** The light, when the words say another time of day than the backdrop or the last drive would. */
   time?: TimeOfDay;
+  /** Who and what else is there, because the words say so (company.ts). */
+  company?: CompanyName;
   lines: Line[];
   choice?: { prompt: string; options: ChoiceOption[] };
 }
@@ -413,6 +420,7 @@ function survivor(chapter: [number, string] | undefined, place: string, at: Plac
     kind: 'scene', chapter, place, at,
     scene: {
       bg,
+      ...(id === 'meera' ? { company: 'students' as const } : {}),
       lines: lines.map((text, i): Line => (i % 2 === 0 ? { who: 'survivor', name, text, ...(i === 0 ? { enter: true, act: 'wave' as const } : {}) } : { who: 'raj', text })),
       choice: {
         prompt: `What do you do about ${name}?`,
@@ -464,18 +472,21 @@ const dhaba = (place: string, at: Place, time?: TimeOfDay): CampaignNode => ({
 const lastNight = (place: string, at: Place): CampaignNode => ({
   kind: 'scene', place, at,
   scene: {
-    bg: 'night',
+    bg: 'ride', time: 'night',
     lines: [
-      { who: 'narrator', text: `Past ${place}, deep in the night. Lara is asleep with her head on Sheru.` },
+      { who: 'narrator', text: `Past ${place}, deep in the night.`, beat: 'highway' },
+      { who: 'narrator', text: 'Lara is asleep with her head on Sheru.', beat: 'dozing' },
       { who: 'tanvi', text: 'Raj, you have not slept in two days.' },
       { who: 'raj', text: 'After the gate. I will sleep for a week after the gate.' },
       { who: 'tanvi', text: 'That short cut took the paint off both sides, Raj.', if: 'shortcut' },
       { who: 'raj', text: 'And bought us an hour. We will need it.', if: 'shortcut' },
       { who: 'tanvi', text: 'The long way was the right way. Look how many of them are out tonight.', if: 'highway' },
-      { who: 'narrator', text: 'A car flashes its lights behind them, twice, then overtakes. Taped inside its windscreen is a sheet of paper in a child’s handwriting. Lara wakes up and presses her face to the glass.', if: 'note' },
-      { who: 'lara', text: 'Papa, that is my note! They found the diesel!', if: 'note', mood: 'warm' },
-      { who: 'sheru', text: 'Grrr… WOOF! WOOF!' },
-      { who: 'tanvi', text: 'Headlights off the road… no. Those are eyes. A whole crowd of them. Drive!', act: 'flinch' },
+      { who: 'narrator', text: 'A car behind them flashes its lights, twice, and pulls out to overtake.', if: 'note', beat: 'flash' },
+      { who: 'narrator', text: 'Taped inside its windscreen is a sheet of paper in a child’s handwriting.', if: 'note', beat: 'taped' },
+      { who: 'narrator', text: 'Lara wakes up and presses her face to the glass.', if: 'note', beat: 'pressed' },
+      { who: 'lara', text: 'Papa, that is my note! They found the diesel!', if: 'note', mood: 'warm', beat: 'glass' },
+      { who: 'sheru', text: 'Grrr… WOOF! WOOF!', beat: 'growl' },
+      { who: 'tanvi', text: 'Headlights on the road… no. Those are eyes. A whole crowd of them. Drive!', mood: 'tense', beat: 'eyes' },
     ],
   },
 });
@@ -529,7 +540,7 @@ export const CAMPS: Record<CampId, Camp> = {
         'Please! I am a doctor. I was on duty when the first ones came in from the docks. My two nursing students are with me. We ran out of fuel.',
         'Where are you headed?',
         'Camp Tapi. They will need doctors there more than anywhere.',
-      ], 'A doctor. Lara, you sit on my lap. Everyone in.', 'Thank you. We will walk to the next town and find a car.', 'Mumma, what if Lara needs a doctor?'),
+      ], 'A doctor. Lara, you sit on my lap. Everyone in.', 'Thank you. We will walk to the next town and find a car.', 'Mumma, what if I need a doctor?'),
       ...GIRNA_RIVER,
       { kind: 'drive', place: 'Malegaon to Dhule', at: [74.77, 20.9], km: 50, theme: 'highway', time: 'dusk', danger: 0.65 },
       silence('Dhule', [74.77, 20.9]),
@@ -615,10 +626,10 @@ export const CAMPS: Record<CampId, Camp> = {
     blurb: 'Down the Konkan coast, over Kashedi Ghat and past Goa, to a naval camp by the sea.',
     traits: 'Longest road · Fewer zombies · More fuel',
     nodes: [
-      { kind: 'drive', place: 'Sion to Panvel', at: [73.11, 18.99], km: 40, theme: 'city', time: 'night', danger: 0.6 },
+      { kind: 'drive', place: 'Sion to Vashi', at: [73.0, 19.07], km: 25, theme: 'city', time: 'night', danger: 0.6 },
       sheru('Vashi', [73.0, 19.07], 'Vashi'),
-      ...hospital('Panvel', [73.11, 18.99]),
-      { kind: 'drive', since: 9, place: 'Panvel to Pen', at: [73.09, 18.74], km: 30, theme: 'highway', time: 'night', danger: 0.55 },
+      ...hospital('Vashi', [73.0, 19.08]),
+      { kind: 'drive', since: 9, place: 'Vashi to Pen', at: [73.09, 18.74], km: 45, theme: 'highway', time: 'night', danger: 0.55 },
       survivor(undefined, 'Pen', [73.09, 18.74], 'jetty', 'Ganpat the fisherman', 'ganpat', [
         'Arre, wait! The boats are gone, the village is gone. Take an old man south?',
         'You know the coast?',

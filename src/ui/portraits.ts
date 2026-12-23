@@ -544,6 +544,22 @@ export function sceneArt(bg: SceneBg): string {
         Array.from({ length: 4 }, (_, i) => `<rect x="${40 + i * 95}" y="142" width="40" height="80" fill="#c9c1ad"/><rect x="${46 + i * 95}" y="156" width="28" height="22" fill="#1e2a38"/><rect x="${80 + i * 95}" y="196" width="50" height="6" fill="${i % 2 ? '#c8281f' : '#f7f2e7'}" transform="rotate(-60 ${80 + i * 95} 199)"/>`).join('') +
         deadCar(320, 262, 0.55, '#7a2b2b') + Array.from({ length: 6 }, () => `<rect x="${(r() * 400).toFixed(0)}" y="${(240 + r() * 50).toFixed(0)}" width="10" height="2" fill="#e8e4d8" opacity="0.4"/>`).join('');
       break;
+    case 'ride':
+      // Over the bonnet at night: two pools of light on an empty road.
+      sky = '#0a0d18,#1a2036';
+      haze = '#2a3450';
+      art = stars(r, 26) + hills(r, 170, '#10141f', 26) + `<rect x="0" y="176" width="400" height="124" fill="#14161a"/><path d="M186 178h28l150 122H36z" fill="#26272c"/>` +
+        `<path d="M196 180h8l70 120H126z" fill="#fff1c8" opacity="0.28"/>` + glow(200, 214, 90, '#fff1c8', 0.35) +
+        `<path d="M0 252q200 -46 400 0v48H0z" fill="#0c0e10"/>` + `<circle cx="164" cy="184" r="1.6" fill="#d8ff8a"/><circle cx="169" cy="184" r="1.6" fill="#d8ff8a"/><circle cx="232" cy="186" r="1.6" fill="#d8ff8a"/><circle cx="237" cy="186" r="1.6" fill="#d8ff8a"/>`;
+      break;
+    case 'roadblock':
+      // Wrecks from kerb to kerb, and a yellow pickup beyond them.
+      sky = '#3a4a62,#d8a890';
+      haze = '#f0c8a8';
+      art = glow(300, 160, 130, '#ffd0a0', 0.6) + hills(r, 190, '#5a5a6e', 30) + `<rect x="0" y="196" width="400" height="104" fill="#3c3b40"/><rect x="0" y="186" width="400" height="12" fill="#a8a294"/>` +
+        `<rect x="262" y="172" width="74" height="26" rx="4" fill="#e0a81c"/><rect x="306" y="156" width="26" height="20" rx="4" fill="#e0a81c"/>` +
+        deadCar(60, 236, 0.9, '#7a2b2b') + deadCar(160, 226, 0.8, '#5a7a96') + deadCar(250, 240, 0.95, '#8a9098') + deadCar(345, 250, 0.9, '#3a3432');
+      break;
     case 'road':
       // An abandoned highway at dusk: low sun, hazy hills, palms, a shut dhaba and a dead car.
       sky = '#3a2a44,#e8a07a';

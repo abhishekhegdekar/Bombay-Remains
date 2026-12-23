@@ -68,7 +68,7 @@ describe('story forks', () => {
   });
 
   it('a later scene and the ending change with the choices', () => {
-    const last = CAMPS.north.nodes.find((n): n is SceneNode => n.kind === 'scene' && n.scene.bg === 'night')!;
+    const last = CAMPS.north.nodes.find((n): n is SceneNode => n.kind === 'scene' && n.scene.bg === 'ride')!;
     const none = visibleLines(last.scene.lines, []);
     const withNote = visibleLines(last.scene.lines, ['note', 'shortcut']);
     expect(withNote.length).toBeGreaterThan(none.length);

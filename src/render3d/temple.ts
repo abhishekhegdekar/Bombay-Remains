@@ -85,6 +85,8 @@ export function hillTemple(b: GeoBuilder, glow: GeoBuilder, x: number, z: number
   t.cylinder(0.012, 0.42, 0, base + 1.72, 1.9, '#4a4a4c', 6);
   t.lathe([[0.17, 0], [0.16, 0.03], [0.11, 0.1], [0.095, 0.2], [0.05, 0.26], [0.002, 0.28]], 0, base + 1.26, 1.9, GOLD, 1, 16);
   t.ellipsoid(0.03, 0.03, 0.03, 0, base + 1.25, 1.9, '#8a6a2a', 8);
+  t.tube([[0, base + 1.24, 1.9], [0.005, base + 0.95, 1.9], [0, base + 0.62, 1.9]], 0.014, '#c8a878', 0.2, 6);
+  t.ellipsoid(0.026, 0.05, 0.026, 0, base + 0.6, 1.9, '#c8402a', 8);
   // The lamp tower by the steps: a tapering stone post with brackets for a hundred lamps.
   t.surface = Surf.Rock;
   t.box(0.8, 0.3, 0.8, -1.75, 0.15, 3.35, STONE);

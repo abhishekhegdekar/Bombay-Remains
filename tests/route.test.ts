@@ -7,7 +7,7 @@ describe('real places on the routes', () => {
   const drives = CAMP_ORDER.flatMap((camp) => CAMPS[camp].nodes.filter((n) => n.kind === 'drive').map((n) => ({ camp, place: n.place, theme: (n as { theme: 'city' }).theme })));
 
   it('every route sight is on a drive that exists', () => {
-    const named = ['north:Sion to Thane', 'north:Kasara Ghat', 'south:Sion to Vashi', 'coast:Sion to Panvel', 'south:Panvel to Khalapur', 'coast:Pen to Mahad', 'coast:Sawantwadi to Siolim', 'coast:Siolim to Margao', 'coast:Margao to Karwar'];
+    const named = ['north:Sion to Thane', 'north:Kasara Ghat', 'south:Sion to Vashi', 'coast:Sion to Vashi', 'south:Panvel to Khalapur', 'coast:Pen to Mahad', 'coast:Sawantwadi to Siolim', 'coast:Siolim to Margao', 'coast:Margao to Karwar'];
     for (const key of named) {
       const [camp, place] = key.split(':') as ['north', string];
       expect(drives.some((d) => d.camp === camp && d.place === place), key).toBe(true);

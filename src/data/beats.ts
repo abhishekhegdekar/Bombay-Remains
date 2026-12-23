@@ -131,11 +131,11 @@ const SCRIPTED: Record<string, Beat[]> = {
   ],
 
   // Naval Camp Kali: down the Konkan coast.
-  'coast:Sion to Panvel': [
+  'coast:Sion to Vashi': [
     { at: 0.25, fx: 'blaze', lines: [L('raj', 'Fire at the Chembur signal. Hold on!')] },
     ALERT_START,
   ],
-  'coast:Panvel to Pen': [
+  'coast:Vashi to Pen': [
     { at: 0.3, fx: 'flare', lines: [L('lara', 'A red star, over the creek!'), L('tanvi', 'A flare, from the port side.'), L('raj', 'Nobody goes to the port. Not tonight.')] },
     { at: 0.68, lines: [L('lara', 'Papa, do babies know about zombies?'), L('raj', 'Those four do not. Let us keep it that way.')] },
   ],
@@ -213,7 +213,7 @@ const ROUTE: Record<string, RouteSight[]> = {
   'south:Sion to Vashi': [
     { at: 0.44, kind: 'vashi', sign: 'vashi', lines: [L('raj', 'Vashi bridge. Nothing but the creek on both sides.'), L('tanvi', 'A local train, stopped on the rail bridge. Do not look in the windows, Lara.')] },
   ],
-  'coast:Sion to Panvel': [
+  'coast:Sion to Vashi': [
     { at: 0.44, kind: 'vashi', sign: 'vashi', lines: [L('raj', 'Vashi bridge. Nothing but the creek on both sides.'), L('tanvi', 'A local train, stopped on the rail bridge. Do not look in the windows, Lara.')] },
   ],
   'south:Panvel to Khalapur': [

@@ -203,6 +203,17 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       b.box(0.018, 0.05, 0.01, 0, neckline - 0.14, front(0, neckline - 0.14) + 0.012, '#8a6a3a');
       b.box(0.038, 0.014, 0.01, 0, neckline - 0.13, front(0, neckline - 0.13) + 0.013, '#8a6a3a');
     }
+    if (ex.has('pearls')) {
+      // Three rows, each hanging a little lower than the one inside it.
+      for (let row = 0; row < 3; row++) {
+        const n = 17 + row * 4;
+        for (let i = 0; i <= n; i++) {
+          const q = (i / n) * 2 - 1;
+          const [x, y] = [Math.sin(q * 1.35) * (0.066 + row * 0.011), neckline + 0.028 - Math.cos(q * 1.35) * (0.03 + row * 0.026)];
+          b.ellipsoid(0.0072, 0.0072, 0.0072, x, y, front(x, y) + 0.011, '#f6f0e2', 8);
+        }
+      }
+    }
     if (ex.has('satchel')) {
       const strap = (q: number): [number, number] => [-0.15 + q * 0.33, S.y + 0.03 - q * (S.y + 0.03 - hipY - 0.02)];
       ribbon(strap, 0.04, '#4e3521', 0.012);

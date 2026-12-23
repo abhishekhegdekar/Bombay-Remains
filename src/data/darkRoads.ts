@@ -26,12 +26,12 @@ export function hospital(town: string, at: Place, turned = false): CampaignNode[
     intro: {
       bg: 'clinic',
       lines: [
-        { who: 'narrator', text: `${town} Civil Hospital. Every window is dark except one at the back, where somebody is blinking a torch. Three short, three long, three short.` },
+        { who: 'narrator', text: `${town} Civil Hospital. Every window is dark except one at the back, where somebody is blinking a torch. Three short, three long, three short.`, beat: 'sos' },
         { who: 'raj', text: 'I have dropped a hundred people at that gate. Some of them went in as one and came out as two.' },
-        { who: 'narrator', text: 'A porter’s walkie-talkie comes down from the window on a long bandage, and knocks against the wall.' },
-        { who: 'survivor', name: 'Radio voice', text: 'Please do not drive away. I am a nurse. I have four newborn babies up here, and air for one more hour.', mood: 'tense' },
+        { who: 'narrator', text: 'A porter’s walkie-talkie comes down from the window on a long bandage, and knocks against the wall.', beat: 'bandage' },
+        { who: 'survivor', name: 'Radio voice', text: 'Please do not drive away. I am a nurse. I have four newborn babies up here, and air for one more hour.', mood: 'tense', beat: 'nurse' },
         { who: 'raj', text: 'How many of them are inside?' },
-        { who: 'survivor', name: 'Radio voice', text: 'All of the patients.', mood: 'sad' },
+        { who: 'survivor', name: 'Radio voice', text: 'All of the patients.', mood: 'sad', beat: 'nurse' },
         { who: 'lara', text: 'Papa. Babies.' },
         { who: 'tanvi', text: 'There is an ambulance by the door. I will get it started. You get them out.' },
       ],
@@ -44,7 +44,7 @@ export function hospital(town: string, at: Place, turned = false): CampaignNode[
     outro: {
       bg: 'clinic',
       lines: [
-        { who: 'narrator', text: 'Four newborns lie side by side in one cot, like loaves of bread. Lara counts them twice.' },
+        { who: 'narrator', text: 'Four newborns lie side by side in one cot, like loaves of bread. Lara counts them twice.', beat: 'cot' },
         { who: 'survivor', name: 'Latha', text: 'Latha. Staff nurse, night shift. It has been a very long night shift.', mood: 'warm' },
         { who: 'tanvi', text: 'The ambulance runs, but the tank is nearly dry. And you should not go back through the city.' },
         { who: 'survivor', name: 'Latha', text: 'Then I will drive the way you are driving. I have only ever driven a scooter. Do not tell the babies.' },
@@ -90,10 +90,10 @@ export const IGATPURI_TUNNEL: CampaignNode[] = stop({
   level: { ...FLOOR, layout: 'tunnel', look: 'road', width: 15, depth: 64, crates: 7, ...REKHA_MISSION },
   goal: 'Answer the telephone, and find whoever is calling.',
   outro: {
-    bg: 'bluehouse',
+    bg: 'bluehouse', company: 'bluehouse',
     lines: [
-      { who: 'narrator', text: 'The service road comes out in the fields above Ghoti. Raj stops at a blue house by the school. A small boy opens the door, and an old woman stands behind him with a rolling pin.' },
-      { who: 'survivor', name: 'Rohan', text: 'Is my mother in your car?', enter: true },
+      { who: 'narrator', text: 'The service road comes out in the fields above Ghoti. Raj stops at a blue house by the school. A small boy opens the door, and an old woman stands behind him with a rolling pin.', beat: 'bluedoor' },
+      { who: 'survivor', name: 'Rohan', text: 'Is my mother in your car?' },
       { who: 'raj', text: 'No, beta. She is at work. She got us through the tunnel. She put on every light in there, just for us.', mood: 'sad' },
       { who: 'survivor', name: 'Rohan', text: 'I know. I saw it from the roof. She always leaves the lights on for people.' },
       { who: 'lara', text: 'Papa…', mood: 'sad' },
@@ -146,7 +146,7 @@ export const KAMSHET_TUNNEL: CampaignNode[] = stop({
   outro: {
     bg: 'tunnel',
     lines: [
-      { who: 'narrator', text: 'The padlock falls open. Sonali sits on the bonnet in nine metres of red silk, and shakes the rice out of her hair.' },
+      { who: 'narrator', text: 'The padlock falls open. Sonali sits on the bonnet in nine metres of red silk, and shakes the rice out of her hair.', beat: 'bonnet' },
       { who: 'survivor', name: 'Sonali', text: 'My mother counted the guests twice. Two hundred and six. She was so worried about the food.', mood: 'sad' },
       { who: 'tanvi', text: 'Where is he now, your Kabir?' },
       { who: 'survivor', name: 'Sonali', text: 'In the marriage hall in Pune, with the door barred, in a pink turban. He told me on the phone that he is not taking it off until I get there.', mood: 'warm' },
@@ -228,11 +228,11 @@ export const PAROLA_FARM: CampaignNode[] = stop({
     bg: 'farm',
     time: 'night',
     lines: [
-      { who: 'narrator', text: 'Near Parola, an old man runs out in front of the headlights, waving both arms.' },
+      { who: 'narrator', text: 'Near Parola, an old man runs out in front of the headlights, waving both arms.', beat: 'headlights' },
       { who: 'survivor', name: 'Patil kaka', text: 'Lights off! Off, off, off! Do you want to kill us all?', mood: 'tense', enter: true },
       { who: 'raj', text: 'What is it, kaka?' },
       { who: 'survivor', name: 'Patil kaka', text: 'Put your hand on the road.' },
-      { who: 'narrator', text: 'Raj kneels, and lays his palm flat on the tar. It is humming.' },
+      { who: 'narrator', text: 'Raj kneels, and lays his palm flat on the tar. It is humming.', beat: 'tar' },
       { who: 'survivor', name: 'Patil kaka', text: 'Feet. You cannot go round them, and you cannot go through them. My house is there. Come.', mood: 'tense' },
       { who: 'tanvi', text: 'Raj. Get the car behind the haystack.', mood: 'tense' },
     ],
@@ -290,14 +290,14 @@ export const RATHOD_HOUSE: CampaignNode[] = stop({
   level: { ...FLOOR, ...HOUSE, look: 'wada', done: 'The house is quiet.', ...WADA_MISSION },
   goal: 'The Colonel’s father is holding his house alone. Help him, and tell him about his son.',
   outro: {
-    bg: 'wada',
+    bg: 'wada', company: 'step',
     time: 'night',
     lines: [
-      { who: 'narrator', text: 'They sit on the step, the four of them and the two of them, and share one packet of biscuits. Nobody has fired a shot for ten minutes.' },
+      { who: 'narrator', text: 'They sit on the step, the four of them and the two of them, and share one packet of biscuits. Nobody has fired a shot for ten minutes.', beat: 'step' },
       { who: 'survivor', name: 'Subedar Rathod', text: 'He rang me that night. He said, Baba, I have to go in again, there are still people upstairs. I told him, then why are you talking to me?', mood: 'sad' },
       { who: 'raj', text: 'We were upstairs, sir.', mood: 'sad' },
       { who: 'survivor', name: 'Subedar Rathod', text: 'I know. I saw a child get out of his car. Then it is all right. It is not all right. But it is all right.', mood: 'warm' },
-      { who: 'survivor', name: 'Veer', text: 'Can I sit in it? Only once?', enter: true },
+      { who: 'survivor', name: 'Veer', text: 'Can I sit in it? Only once?' },
     ],
     choice: {
       prompt: 'What does Raj do for the Rathods?',
@@ -329,12 +329,12 @@ export const RATHOD_HOUSE: CampaignNode[] = stop({
 export const KOLHAPUR_HALL: CampaignNode[] = stop({
   place: 'Wrestling hall, Kolhapur', at: [74.24, 16.66],
   intro: {
-    bg: 'hall',
+    bg: 'hall', company: 'horde',
     time: 'night',
     lines: [
-      { who: 'narrator', text: 'Kolhapur, past midnight. A wrestling hall stands alone in the cane fields with every lamp lit. Behind the SUV, the whole road is moving.' },
+      { who: 'narrator', text: 'Kolhapur, past midnight. A wrestling hall stands alone in the cane fields with every lamp lit. Behind the SUV, the whole road is moving.', beat: 'chased' },
       { who: 'survivor', name: 'Vastad Mane', text: 'You, in the big car! In here! Bring the child! Bring the dog!', enter: true, act: 'wave' },
-      { who: 'raj', text: 'There must be five hundred of them behind us!', mood: 'tense' },
+      { who: 'raj', text: 'There must be five hundred of them behind us!', mood: 'tense', beat: 'horde' },
       { who: 'survivor', name: 'Vastad Mane', text: 'Good. I have wrestled at worse odds, and I was fat then.' },
       { who: 'tanvi', text: 'Why are all your lamps lit? They can see you from the highway!', mood: 'tense' },
       { who: 'survivor', name: 'Vastad Mane', text: 'My champion is out there somewhere. He should be able to find his way home.', mood: 'sad' },
@@ -370,10 +370,10 @@ export const KOLHAPUR_HALL: CampaignNode[] = stop({
 export const SIOLIM_VILLA: CampaignNode[] = stop({
   place: 'Villa by the beach, Siolim', at: [73.77, 15.62],
   intro: {
-    bg: 'villa',
+    bg: 'villa', company: 'lamp',
     time: 'night',
     lines: [
-      { who: 'narrator', text: 'Siolim, Goa. The tide has left fishing boats all over the beach road. At the gate of an old villa stands a very old lady with a lamp and three rows of pearls.' },
+      { who: 'narrator', text: 'Siolim, Goa. The tide has left fishing boats all over the beach road. At the gate of an old villa stands a very old lady with a lamp and three rows of pearls.', beat: 'gate' },
       { who: 'survivor', name: 'Dona Philomena', text: 'You, with the dog. Do you play an instrument?', enter: true },
       { who: 'raj', text: 'No, madam.' },
       { who: 'survivor', name: 'Dona Philomena', text: 'A pity. Can you use a hammer?' },
@@ -425,18 +425,18 @@ export const WHITE_LORRY: FootLevel = {
 
 /** Everyone Raj helped on the way who made it to the camp comes to the fence that night. */
 const AT_THE_FENCE: Line[] = [
-  { who: 'narrator', text: 'They come to the fence in ones and twos, with whatever they have in their hands.', if: 'gang:camp|took:bhosale|gave:bhosale|rathod:camp|vastad:van|train:stop|train:express|took:pinto|took:anwar|took:ganpat|patil:camp|sonali:hall|sonali:van|latha:fuel|saved:sana|saved:imran' },
-  { who: 'narrator', text: 'Vikram Kale, with his shotgun and eleven men. “I pay my debts, driver.”', if: 'gang:camp' },
-  { who: 'narrator', text: 'Sergeant Bhosale, in a uniform he has ironed.', if: 'took:bhosale|gave:bhosale' },
-  { who: 'narrator', text: 'Subedar Rathod, eighty-one, with a rifle and a folding chair. He asks which end of the fence is the worst.', if: 'rathod:camp' },
-  { who: 'narrator', text: 'Vastad Mane and three small boys, all of them barefoot, all of them stretching.', if: 'vastad:van' },
-  { who: 'narrator', text: 'Nair, the loco pilot, with a coal shovel and a wristwatch.', if: 'train:stop|train:express' },
-  { who: 'narrator', text: 'Mr Pinto, with a spanner as long as his arm.', if: 'took:pinto' },
-  { who: 'narrator', text: 'Anwar bhai, with a tyre iron and a flask of tea.', if: 'took:anwar' },
-  { who: 'narrator', text: 'Ganpat kaka, with a fishing spear older than the Major.', if: 'took:ganpat' },
-  { who: 'narrator', text: 'Patil kaka, leading a bullock. Nobody asks.', if: 'patil:camp' },
-  { who: 'narrator', text: 'A man in a crushed pink turban, and a bride with a cricket bat.', if: 'sonali:hall|sonali:van' },
-  { who: 'narrator', text: 'Latha, the night nurse, who says that she was awake anyway.', if: 'latha:fuel' },
+  { who: 'narrator', text: 'They come to the fence in ones and twos, with whatever they have in their hands.', if: 'gang:camp|took:bhosale|gave:bhosale|rathod:camp|vastad:van|train:stop|train:express|took:pinto|took:anwar|took:ganpat|patil:camp|sonali:hall|sonali:van|latha:fuel|saved:sana|saved:imran', beat: 'fence' },
+  { who: 'narrator', text: 'Vikram Kale, with his shotgun and five of his men. “I pay my debts, driver.”', if: 'gang:camp', beat: 'kale' },
+  { who: 'narrator', text: 'Sergeant Bhosale, in a uniform he has ironed.', if: 'took:bhosale|gave:bhosale', beat: 'bhosale' },
+  { who: 'narrator', text: 'Subedar Rathod, eighty-one, with a rifle and a folding chair. He asks which end of the fence is the worst.', if: 'rathod:camp', beat: 'rathod' },
+  { who: 'narrator', text: 'Vastad Mane and three small boys, all of them barefoot, all of them stretching.', if: 'vastad:van', beat: 'mane' },
+  { who: 'narrator', text: 'Nair, the loco pilot, with a coal shovel and a wristwatch.', if: 'train:stop|train:express', beat: 'nair' },
+  { who: 'narrator', text: 'Mr Pinto, with a spanner as long as his arm.', if: 'took:pinto', beat: 'pinto' },
+  { who: 'narrator', text: 'Anwar bhai, with a tyre iron and a flask of tea.', if: 'took:anwar', beat: 'anwar' },
+  { who: 'narrator', text: 'Ganpat kaka, with a fishing spear older than the Major.', if: 'took:ganpat', beat: 'ganpat' },
+  { who: 'narrator', text: 'Patil kaka, leading a bullock. Nobody asks.', if: 'patil:camp', beat: 'patil' },
+  { who: 'narrator', text: 'A man in a crushed pink turban, and a bride with a cricket bat.', if: 'sonali:hall|sonali:van', beat: 'bride' },
+  { who: 'narrator', text: 'Latha, the night nurse, who says that she was awake anyway.', if: 'latha:fuel', beat: 'latha' },
 ];
 
 /** The siren outside the wire, the fight at the gate, and the morning. */
@@ -476,7 +476,7 @@ export const lastStand = (place: string, at: Place): CampaignNode[] => [
   {
     kind: 'scene', since: SINCE, place, at,
     scene: {
-      bg: 'camp', time: 'night',
+      bg: 'camp', time: 'night', company: 'muster',
       lines: [
         { who: 'narrator', text: 'The gate shuts behind the SUV with a hand’s width to spare. For the first time in an hour, it is quiet enough to hear the grass.' },
         { who: 'survivor', name: 'Major Kavita', text: 'You did it. I heard it stop from up on the tower. What was in there?' },
@@ -496,9 +496,9 @@ export const lastStand = (place: string, at: Place): CampaignNode[] => [
   {
     kind: 'scene', since: SINCE, place, at,
     scene: {
-      bg: 'camp', time: 'dawn',
+      bg: 'camp', time: 'dawn', company: 'tide',
       lines: [
-        { who: 'narrator', text: 'Sunrise. The dead lie along the wire like something the sea brought in. For a long time, nobody at the fence says anything at all.' },
+        { who: 'narrator', text: 'Sunrise. The dead lie along the wire like something the sea brought in. For a long time, nobody at the fence says anything at all.', beat: 'tide' },
         { who: 'lara', text: 'Is it morning? Sheru says that it is morning.', act: 'hug' },
         { who: 'tanvi', text: 'It is morning, beta. It really is.', mood: 'warm' },
         { who: 'survivor', name: 'Major Kavita', text: 'The gate held, the wire held, and four hundred people are asking about breakfast. That is your doing, Raj. All of yours.', mood: 'warm' },

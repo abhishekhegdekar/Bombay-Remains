@@ -33,6 +33,8 @@ export const enum CrowdMode {
   Phone = 6,
   /** One of the dead in a column that is moved as a whole: walks on, at `speed`, and looks at nothing. */
   March = 7,
+  /** Both arms up and waving, and up on their toes with it. */
+  Cheer = 8,
 }
 
 export interface CrowdAnim {
@@ -56,10 +58,11 @@ export class CrowdBuilder {
     return this.parts.length === 0;
   }
 
-  /** Adds a figure standing at (x, z) facing ry. The figure is disposed. */
-  add(f: Figure, x: number, z: number, ry: number, anim: CrowdAnim): void {
+  /** Adds a figure standing at (x, z) facing ry, on ground at height y. The figure is disposed. */
+  add(f: Figure, x: number, z: number, ry: number, anim: CrowdAnim, y = 0): void {
     f.resetJoints();
     const holder = new THREE.Group();
+    holder.position.y = y;
     holder.add(f.root);
     holder.updateMatrixWorld(true);
     const pivot = (g: THREE.Object3D): THREE.Vector3 => g.getWorldPosition(new THREE.Vector3());
@@ -140,6 +143,58 @@ export class CrowdBuilder {
   }
 }
 
+/** Someone who is not going to get up: where they lie, which way their head points, and which way they fell. */
+export interface Fallen {
+  fig: Figure;
+  x: number;
+  z: number;
+  y: number;
+  yaw: number;
+  seed: number;
+}
+
+/** Bodies on the ground, each fallen their own way, as one plain mesh that never moves. The figures are disposed. */
+export function layDown(all: readonly Fallen[]): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const { fig: f, x, z, y, yaw, seed } of all) {
+    const r = (n: number): number => (seed * (7.13 + n * 3.71)) % 1;
+    f.resetJoints();
+    f.armL.rotation.set(0, 0, 0.5 + r(1) * 1.9);
+    f.armR.rotation.set(0, 0, -0.4 - r(2) * 2.1);
+    f.foreL.rotation.z = 0.2 + r(3) * 0.9;
+    f.foreR.rotation.z = -0.2 - r(4) * 0.9;
+    f.legL.rotation.z = 0.05 + r(5) * 0.35;
+    f.legR.rotation.z = -0.05 - r(6) * 0.35;
+    f.head.rotation.set(0, (r(7) - 0.5) * 2, 0);
+    const face = r(8) > 0.45 ? 1 : -1;
+    const put = new THREE.Matrix4().makeRotationY(yaw).multiply(new THREE.Matrix4().makeRotationX((face * Math.PI) / 2)).setPosition(x, y + 0.13, z);
+    f.root.position.set(0, 0, 0);
+    f.root.rotation.set(0, 0, 0);
+    f.root.updateMatrixWorld(true);
+    f.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.visible || m === f.contact || m === f.shadowStand || m.layers.mask === 1 << SHADOW_ONLY) return;
+      const src = m === f.face ? frozenFace(m) : m.geometry;
+      const g = src.index ? src.toNonIndexed() : src.clone();
+      if (src !== m.geometry) src.dispose();
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
+      if (!g.getAttribute('color')) {
+        const c = new THREE.Color((m.material as THREE.MeshBasicMaterial).color ?? '#888888');
+        g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(g.getAttribute('position').count).fill(0).flatMap(() => [c.r, c.g, c.b]), 3));
+      }
+      g.applyMatrix4(m.matrixWorld);
+      g.applyMatrix4(put);
+      g.clearGroups();
+      parts.push(g);
+    });
+    f.dispose();
+  }
+  const merged = parts.length ? mergeGeometries(parts, false) : new THREE.BufferGeometry();
+  for (const p of parts) p.dispose();
+  if (!merged) throw new Error('Could not merge the fallen');
+  return merged;
+}
+
 /** Shared clock for every crowd material (seconds). */
 export const crowdClock = { value: 0 };
 /**
@@ -218,7 +273,7 @@ void crowdPose(inout vec3 p, inout vec3 n) {
   // Turning round or shuffling on the spot: the feet step up and down instead of swinging.
   float onSpot = 0.0;
   float spotPhase = 0.0;
-  bool zombie = mode > 2.5 && mode < 5.5 || mode > 6.5;
+  bool zombie = mode > 2.5 && mode < 5.5 || mode > 6.5 && mode < 7.5;
   bool walker = mode > 1.5 && mode < 2.5 || mode > 3.5 && mode < 4.5;
   if (zombie) stride = hipY * 1.3;
   if (walker && range > 0.1) {
@@ -255,7 +310,7 @@ void crowdPose(inout vec3 p, inout vec3 n) {
     phase = t * 2.4;
     amp = 0.25;
     onSpot = 0.7; spotPhase = t * 2.4;
-  } else if (mode > 6.5) {
+  } else if (mode > 6.5 && mode < 7.5) {
     // In a column: the whole mesh moves at their speed, so the steps go with the clock.
     phase = 6.2832 * (uCrowdTime * speed / stride + seed * 7.0);
     amp = 1.0;
@@ -286,6 +341,18 @@ void crowdPose(inout vec3 p, inout vec3 n) {
     }
     armL = sin(t * 0.9) * 0.025;
     if (armR == 0.0) armR = sin(t * 0.8 + 1.0) * 0.025;
+  } else if (mode > 7.5) {
+    // Cheering: arms up over the head, waving out of step with each other, and the odd hop.
+    float w = sin(t * (5.0 + 2.0 * fract(seed * 5.3)));
+    float v = sin(t * (4.6 + 1.6 * fract(seed * 9.1)) + 1.3);
+    float hop = fract(seed * 11.7) > 0.45 ? max(0.0, sin(t * 6.0)) : 0.0;
+    armL = -2.75 + 0.14 * w; armR = -2.75 - 0.14 * v;
+    elbL = -0.3 - 0.25 * max(0.0, w); elbR = -0.3 - 0.25 * max(0.0, v);
+    armOutL = 0.24 + 0.14 * w; armOutR = -0.24 - 0.14 * v;
+    kneeL = kneeR = 0.05 + 0.18 * (1.0 - hop) * step(0.45, fract(seed * 11.7));
+    hipL = hipR = -0.5 * kneeL;
+    shift.y = 0.05 * hop;
+    headX = -0.14; headY = 0.25 * crNoise(t * 0.5 + 3.0);
   } else if (!zombie) {
     // Walking: legs from the distance covered, arms against the legs, a bob and a little twist.
     float s = sin(phase), c = cos(phase);
