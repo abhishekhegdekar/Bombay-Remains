@@ -369,6 +369,20 @@ export class Sfx {
           for (const at of [0, 0.2, 0.24, 0.44]) this.noiseBurst(c, t + at, out, 0.1, 900, 0.5);
           this.swell(c, t + 0.05, out, 'sawtooth', 100, 100, 1.3, 0.035, 1600, 0.05);
           break;
+        case 'floodgate':
+          // Old iron that has not moved for years: it groans, sticks, and lets go.
+          this.tone(c, t, out, 'sawtooth', 58, 82, 1.1, 0.16);
+          this.ring(c, t + 0.15, out, [174, 263, 411], 1.4, 0.07);
+          for (let i = 0; i < 5; i++) this.ring(c, t + 0.2 + i * 0.22, out, [820 + i * 40, 1370], 0.12, 0.05);
+          this.noiseBurst(c, t + 1.25, out, 0.4, 360, 0.7);
+          this.tone(c, t + 1.25, out, 'sine', 84, 34, 0.7, 0.8);
+          break;
+        case 'flood':
+          // A lake coming: a roar that opens out from under everything, with stones in it.
+          for (const [at, len, f, g] of [[0, 1.9, 130, 0.35], [0.9, 2.2, 220, 0.55], [2, 2.6, 380, 0.75], [3.3, 2.2, 260, 0.45]] as const) this.noiseBurst(c, t + at, out, len, f, g);
+          this.swell(c, t, out, 'sine', 42, 58, 4.8, 0.3, 200, 1.6);
+          for (let i = 0; i < 9; i++) this.tone(c, t + 1.4 + i * 0.29, out, 'sine', 92 - i * 3, 46, 0.14, 0.12);
+          break;
         case 'gate-roll':
           // A steel gate dragged along its rail.
           this.tone(c, t, out, 'sawtooth', 70, 54, 1.9, 0.12);

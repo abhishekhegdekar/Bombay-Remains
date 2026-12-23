@@ -3,6 +3,7 @@ import { Rng } from '../core/rng';
 import type { FootLayout, FootLevel } from '../systems/foot';
 import { COACH_DOOR, CONTROL, HOUSE, HOUSE_OPENINGS, TRAIN, WARD } from '../systems/footPlaces';
 import { gable } from './checkpoints';
+import { DAM_PLACE } from './damTop';
 import type { Marks } from './footCamp';
 import { against, coverWall, paintedWall, type Annex } from './footExits';
 import { doubleDoor, garland, type PropKit } from './footProps';
@@ -32,6 +33,8 @@ export interface Place {
   indoor: boolean;
   air: string;
   fog: [near: number, far: number];
+  /** Open to a wide country of its own, by daylight too: `fog` is the air of that. */
+  wide?: boolean;
   /** How high the lamps hang, and the ceiling over them. */
   lampY: number;
   top: number;
@@ -735,7 +738,7 @@ function wardGround(k: PlaceKit, W: number, D: number): Annex {
     const x = m * (w.pass + 1 + i * 0.62);
     cylinderAt(b, x, -w.ward - 0.5, i % 4 !== 2);
   }
-  b.surface = Surf.Metal;
+  b.surface = Surf.None;
   b.tube([[m * (w.pass + 0.8), 1.8, -w.ward - 0.24], [m * (W / 2 - 1), 1.8, -w.ward - 0.24], [m * (W / 2 - 0.2), 1.8, -w.ward - 0.9], [m * (W / 2 - 0.2), 1.8, -w.back + 0.4]], 0.035, '#c9ccd0', 0.05, 8);
   b.surface = Surf.None;
   b.rbox(0.9, 1.1, 0.2, m * (W / 2 - 0.12), 1.2, -26, '#4a6a78', 0.03, 1, 0, Math.PI / 2, 0);
@@ -891,4 +894,4 @@ const WARD_PLACE: Place = {
   },
 };
 
-export const PLACES: Partial<Record<FootLayout, Place>> = { tunnel: TUNNEL, house: HOUSE_PLACE, ward: WARD_PLACE };
+export const PLACES: Partial<Record<FootLayout, Place>> = { tunnel: TUNNEL, house: HOUSE_PLACE, ward: WARD_PLACE, dam: DAM_PLACE };

@@ -289,7 +289,7 @@ function farm(k: SetKit): void {
     bullock(k, x - 0.1, front - 0.35, 0.12, PLINTH);
     b.surface = Surf.Rock;
     for (const [sx, sz] of [[-0.16, 0], [0.16, 0], [0, -0.16]] as const) b.rbox(0.13, 0.16, 0.13, x + 2.1 + sx, PLINTH + 0.08, front + 1.3 + sz, '#6a645a', 0.03, 1);
-    b.surface = Surf.Metal;
+    b.surface = Surf.None;
     b.lathe([[0.11, 0], [0.17, 0.05], [0.17, 0.16], [0.19, 0.18]], x + 2.1, PLINTH + 0.17, front + 1.26, '#8f979c', 1, 14);
     glow.ellipsoid(0.06, 0.09, 0.06, x + 2.1, PLINTH + 0.1, front + 1.3, '#ffa040', 8);
     k.halo(x + 2.1, PLINTH + 0.18, front + 1.4, 0.5, '#ff9a40', 0.8);

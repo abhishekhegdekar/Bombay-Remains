@@ -104,7 +104,7 @@ export function tractor(b: GeoBuilder, rng: Rng): void {
   // One front tyre has gone flat, so it sits lower and the whole machine leans.
   wheel(0.38, 0.22, -0.55, 0.38, -1.45);
   wheel(0.34, 0.22, 0.55, 0.32, -1.45);
-  b.surface = Surf.Metal;
+  b.surface = Surf.None;
   b.box(0.72, 0.62, 1.7, 0, 1.0, -0.75, paint);
   b.box(0.6, 0.5, 0.08, 0, 0.98, -1.62, '#3a3a3e');
   b.box(0.5, 0.3, 1.9, 0, 0.6, -0.6, '#4a4a4e');

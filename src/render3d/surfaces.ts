@@ -22,7 +22,11 @@ import { wind, WIND_GUST_GLSL } from './wind';
  *
  * Loads after the menu shows; until then (and on Low graphics) materials look as they did.
  */
-/** `None` stays smooth and plain; `Blade` is grass: plain too, but lit by its own soft normals. */
+/**
+ * `None` stays smooth and plain; `Blade` is grass: plain too, but lit by its own soft normals. `Metal`
+ * is ribbed sheet that rusts from the ground up (roofs, shutters, gates): painted machines, pipes and
+ * pots are `None`.
+ */
 export const Surf = { None: -1, Generic: 0, Asphalt: 1, Concrete: 2, Brick: 3, Sand: 4, Grass: 5, Fabric: 6, Rock: 7, Wood: 8, Metal: 9, Plaster: 10, Tile: 11, Leaf: 12, Blade: -2 } as const;
 export type Surf = (typeof Surf)[keyof typeof Surf];
 

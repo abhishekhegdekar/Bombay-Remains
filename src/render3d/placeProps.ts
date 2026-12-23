@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import type { FootLevel } from '../systems/foot';
-import { WARD } from '../systems/footPlaces';
+import { DAM, WARD } from '../systems/footPlaces';
+import { cementPallet, damLamp, gateHouse, hoist } from './damTop';
 import { against, paintedWall, type Paint } from './footExits';
 import type { PropKit } from './footProps';
 import { GeoBuilder } from './geo';
@@ -72,6 +73,10 @@ export function placeProp(k: PropKit, cx: number, cz: number, hw: number, hh: nu
     case 62: case 63: case 64: paintedWall(b, placePaint(level), hw * 2, hw > hh ? 2.62 : 2.6, hh * 2, cx, cz); return true;
     case 65: whiteLorry(k, cx, cz, hw, hh); return true;
     case 66: watchersTable(b, k.glow, cx, cz, hw, hh); return true;
+    case 67: hoist(b, k.glow, cx, cz, hw, hh, DAM.gates.findIndex((y) => Math.abs(-cz - y) < 4)); return true;
+    case 68: damLamp(b, cx, cz); return true;
+    case 69: gateHouse(k, cx, cz, hw, hh); return true;
+    case 70: cementPallet(b, cx, cz, hw, hh, seed); return true;
     default: return false;
   }
 }
@@ -604,7 +609,7 @@ export function well(b: GeoBuilder, cx: number, cz: number, r: number): void {
   b.add(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 14), '#4a3626', cx, 1.72, cz, 0, 0, Math.PI / 2);
   b.surface = Surf.Fabric;
   b.cylinder(0.012, 1.3, cx + 0.12, 1.05, cz, '#b8a070', 5);
-  b.surface = Surf.Metal;
+  b.surface = Surf.None;
   b.cylinder(0.12, 0.24, cx - r * 0.5, 0.9, cz + r * 0.72, '#8f979c', 14, 0.15);
   b.surface = Surf.Generic;
 }
@@ -828,7 +833,7 @@ function whiteLorry(k: PropKit, cx: number, cz: number, hw: number, hh: number):
 /** Where they sat and watched: a folding table, two screens still on, three chairs, three cups. */
 function watchersTable(b: GeoBuilder, glow: GeoBuilder, cx: number, cz: number, hw: number, hh: number): void {
   const was = b.surface;
-  b.surface = Surf.Metal;
+  b.surface = Surf.None;
   const z = cz + hh - 0.36;
   b.rbox(hw * 2 - 0.1, 0.04, 0.66, cx, 0.74, z, '#c9cfcf', 0.015, 1);
   for (const s of [-1, 1]) for (const e of [-1, 1]) b.tube([[cx + s * (hw - 0.25), 0.72, z + e * 0.26], [cx + s * (hw - 0.4), 0.02, z - e * 0.26]], 0.016, '#6a7074', 0, 6);
@@ -853,7 +858,7 @@ function watchersTable(b: GeoBuilder, glow: GeoBuilder, cx: number, cz: number, 
   // The chairs, one pushed back in a hurry.
   for (const [x, back, turn] of [[-1.05, 0.02, 0.1], [-0.1, 0, -0.06], [0.92, -0.1, 0.42]] as const) {
     const q = new GeoBuilder();
-    q.surface = Surf.Metal;
+    q.surface = Surf.None;
     for (const s of [-1, 1]) {
       q.tube([[s * 0.22, 0.02, 0.2], [s * 0.22, 0.44, -0.12], [s * 0.22, 0.86, -0.2]], 0.013, '#5a6266', 0.4, 6);
       q.tube([[s * 0.2, 0.02, -0.2], [s * 0.2, 0.43, 0.18]], 0.013, '#5a6266', 0, 6);

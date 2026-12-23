@@ -20,7 +20,9 @@ export type FootLayout = 'mall' | 'apartment' | 'pump' | 'gates' | 'roadblock' |
   // (a sea beach, a river bank, or a rocky headland with a lighthouse).
   | 'temple' | 'falls' | 'shore'
   // A road or a railway tunnel, a house to board up, a hospital (see footPlaces.ts).
-  | 'tunnel' | 'house' | 'ward';
+  | 'tunnel' | 'house' | 'ward'
+  // The road along the top of a dam.
+  | 'dam';
 
 export interface ZombieDef {
   speed: number;

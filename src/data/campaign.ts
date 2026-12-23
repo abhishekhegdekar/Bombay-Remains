@@ -3,6 +3,7 @@ import type { BeatName } from '../render3d/blocking';
 import type { CompanyName } from '../render3d/company';
 import { APARTMENT_MISSION, FLAT_MISSION, GATES_MISSION, MALL_MISSION, PUMP_MISSION, ROADBLOCK_MISSION, ROADBLOCK_NIGHT_MISSION, STAIRWELL_MISSION } from './footMissions';
 import { DARK_FATES, hospital, IGATPURI_TUNNEL, KAMSHET_TUNNEL, KOLHAPUR_HALL, LAST_STAND, lastStand, NIGHT_MAIL, PAROLA_FARM, RATHOD_HOUSE, SIOLIM_VILLA } from './darkRoads';
+import { VAITARNA_DAM } from './highPlaces';
 import { TRUST_HIGH } from './quests';
 import { GANPATIPULE_SHORE, GIRNA_RIVER, IGATPURI_FALLS, JAITAPUR_LIGHTHOUSE, KARAD_RIVER, KASARA_TEMPLE, KASHEDI_TEMPLE, KHAMBATKI_TEMPLE, KHANDALA_FALLS, gangAtPump, gangAtRoadblock } from './expansion';
 
@@ -116,7 +117,7 @@ export interface SceneNode extends NodeBase {
   kind: 'scene';
   scene: Scene;
   /** A 3D cut scene that plays before the comic scene. */
-  cine?: 'opening' | 'announce' | 'arrival';
+  cine?: 'opening' | 'announce' | 'arrival' | 'dam';
 }
 /** The gate opens after the generator runs: the gates cut scene and the first half of the ending. */
 export interface GateNode extends NodeBase {
@@ -531,6 +532,7 @@ export const CAMPS: Record<CampId, Camp> = {
       ...IGATPURI_FALLS,
       { kind: 'drive', since: 9, place: 'Igatpuri to the tunnel', at: [73.62, 19.75], km: 15, theme: 'ghat', time: 'day', danger: 0.5 },
       ...IGATPURI_TUNNEL,
+      ...VAITARNA_DAM,
       { kind: 'drive', place: 'Ghoti to Nashik', at: [73.79, 20.0], km: 45, theme: 'highway', time: 'day', danger: 0.55 },
       garageScene('Nashik', [73.79, 20.0]),
       { kind: 'garage', place: 'Nashik', at: [73.79, 20.0] },

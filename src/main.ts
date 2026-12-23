@@ -35,7 +35,10 @@ import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
-import { TowerScene, type Film } from './render3d/towerScene';
+import { TowerScene } from './render3d/towerScene';
+import { DamFilm } from './render3d/damFilm';
+import { taskProp } from './render3d/taskProps';
+import { WideScene, type Film } from './render3d/wideScene';
 import { TowerPlay } from './ui/towerPlay';
 import { Climb } from './systems/climb';
 
@@ -452,6 +455,7 @@ function boot(): void {
     foot3d?.resize(app.clientWidth, app.clientHeight);
     cine?.resize(app.clientWidth, app.clientHeight);
     tower?.scene.resize(app.clientWidth, app.clientHeight);
+    if (film instanceof WideScene) film.resize(app.clientWidth, app.clientHeight);
     stage?.resize(app.clientWidth, app.clientHeight);
   };
   resize();
@@ -2094,7 +2098,7 @@ function boot(): void {
   /** Lines of the script the last cut scene has spoken to the end: the scene after it goes on from there. */
   let cineSaid: Line[] = [];
   const cineCaption = el('cineCaption');
-  const playCine = (kind: CineKind, done: () => void): void => {
+  const playCine = (kind: CineKind | 'dam', done: () => void): void => {
     cineSaid = [];
     if (!cine) {
       done();
@@ -2102,8 +2106,16 @@ function boot(): void {
     }
     veil.cover('', () => setCine(kind, done));
   };
-  const setCine = (kind: CineKind, done: () => void): void => {
+  const setCine = (kind: CineKind | 'dam', done: () => void): void => {
     if (!cine) return;
+    if (kind === 'dam') {
+      if (!(renderer instanceof Renderer3D)) return;
+      const dam = new DamFilm(renderer.webgl, { low: save.settings.graphics === 'low', wear: wearNow() });
+      dam.resize(app.clientWidth, app.clientHeight);
+      dip();
+      rollFilm(dam, done);
+      return;
+    }
     const c = camp();
     cine.resize(app.clientWidth, app.clientHeight);
     dip();
@@ -4006,7 +4018,7 @@ function boot(): void {
     setQuest(null);
     gaugeEl.hidden = true;
     endingMusic = true;
-    t3.scene.begin();
+    t3.scene.playFilm();
     rollFilm(t3.scene, () => {
       endingMusic = false;
       closeTower();
@@ -4749,7 +4761,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { towerKit: { TowerScene, Climb }, get tower() { return tower; }, renderer, sfx, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { towerKit: { TowerScene, Climb }, get tower() { return tower; }, get film() { return film; }, renderer, sfx, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, taskProp, cine: (k: CineKind | 'dam') => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;

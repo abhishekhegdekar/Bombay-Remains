@@ -21,6 +21,8 @@ const SUN = new Float32Array(4);
 const TINT = new Float32Array(3);
 /** Cloud shadows: drift along x and z in metres, strength (0 = off), and patches per metre. */
 const CLOUD = new Float32Array(4);
+/** The haze that lies low, in valleys and on rivers under bridges: gone at this height, thickest 20 m below it, and how thick. */
+const LOW = new Float32Array([-6, 0.72]);
 
 const shown = new THREE.Color();
 
@@ -50,6 +52,7 @@ export const airUniforms = (): Record<string, THREE.IUniform> => ({
   brAirSun: { value: SUN },
   brAirTint: { value: TINT },
   brCloud: { value: CLOUD },
+  brAirLow: { value: LOW },
 });
 
 /** What the light-ray pass needs to know about this frame's sun. */
@@ -88,6 +91,12 @@ export function setClouds(strength: number, t: number): void {
   CLOUD[3] = 0.075;
 }
 
+/** Where the low haze lies this frame, for a place whose floor is not at 0. */
+export function setLowHaze(top: number, thick: number): void {
+  LOW[0] = top;
+  LOW[1] = thick;
+}
+
 /** How strong the drifting shadows are, for a road's light and weather. */
 export function cloudShade(weather: string, night: boolean): number {
   if (night || weather === 'rain' || weather === 'snow') return 0;
@@ -99,6 +108,7 @@ export function clearAir(): void {
   SUN[3] = 0;
   CLOUD[2] = 0;
   raySun.strength = 0;
+  setLowHaze(-6, 0.72);
 }
 
 /** Hands the uniforms to three's library, so every built-in material shares them. */

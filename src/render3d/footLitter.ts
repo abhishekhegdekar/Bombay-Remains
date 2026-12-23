@@ -87,9 +87,9 @@ export function droppedItem(b: GeoBuilder, i: number, x: number, z: number, r: n
       }
     } else {
       // A steel tiffin on its side, its lid sprung.
-      c.surface = Surf.Metal;
+      c.surface = Surf.None;
       const g = new GeoBuilder();
-      g.surface = Surf.Metal;
+      g.surface = Surf.None;
       for (let k = 0; k < 3; k++) g.lathe([[0.001, 0.09], [0.075, 0.09], [0.08, 0.08], [0.08, 0.006], [0.074, 0], [0.001, 0]], 0, k * 0.092, 0, k % 2 ? '#b4bac0' : '#c2c8cd', 1, 16);
       g.tube([[0.085, 0.02, 0], [0.09, 0.3, 0], [0, 0.36, 0], [-0.09, 0.3, 0], [-0.085, 0.02, 0]], 0.008, '#9aa0a6', 0, 6);
       const t = g.build();
