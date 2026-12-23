@@ -2038,6 +2038,11 @@ export class Figure {
     this.setBlink(f >= 1);
   }
 
+  /** Holds the eyes shut, or open, over this frame's blink: call after `pose`. */
+  setEyes(shut: boolean): void {
+    this.setBlink(shut);
+  }
+
   /** Eyes shut (a blink, or knocked out). */
   private setBlink(shut: boolean): void {
     if (this.lids) this.lids.visible = shut;
@@ -2396,6 +2401,16 @@ export const LOOKS = {
     legs: '#2a3450', shoes: '#1c1c1e', build: 1.08, extras: ['moustache', 'badge', 'armband'], longSleeves: true,
   },
 } satisfies Record<string, Look>;
+
+/**
+ * What the family slept in: the first scene at home and the first level. They dress for the road
+ * before they leave the flat, so nobody lies in bed in a scarf with a torch on their belt. Barefoot.
+ */
+export const NIGHT_LOOKS: Record<'raj' | 'tanvi' | 'lara', Look> = {
+  raj: { ...LOOKS.raj, top: '#e6e0d2', top2: undefined, topStyle: 'vest', legs: '#5b6c8c', shoes: '#a8714e', extras: ['moustache'], scarf: undefined },
+  tanvi: { ...LOOKS.tanvi, top: '#7d5a86', top2: '#e0c08a', topStyle: 'kurta', legs: '#d9ccb8', shoes: '#b57e5b', extras: ['lashes'], scarf: undefined },
+  lara: { ...LOOKS.lara, top: '#8fc3d4', top2: '#f2efe6', topStyle: 'tshirt', legs: '#c98aa0', shoes: '#bb8464', extras: ['fringe', 'lashes'], scarf: undefined },
+};
 
 export type SurvivorLook = 'rider' | 'auntie' | 'student' | 'guard';
 export const SURVIVOR_LOOKS: SurvivorLook[] = ['rider', 'auntie', 'student', 'guard'];

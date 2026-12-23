@@ -88,7 +88,7 @@ export type FeelingName = keyof typeof FEELINGS;
 /** What a set piece or a cut scene's sound feels like (see Sfx.setPiece). */
 export const PIECE_FEELINGS: Readonly<Record<string, FeelingName | undefined>> = {
   crash: 'crash', slam: 'hit', starter: 'engine', ignite: 'catch', helicopter: 'rotor', quake: 'rumble', blaze: 'rumble',
-  shriek: 'shriek', 'gate-slam': 'hit', 'gate-roll': 'rumble', generator: 'engine', powerdown: 'thunder', horn: 'thunder', brake: 'bump', squeal: 'scrape', floods: 'go', 'radio-in': 'found', zip: 'scrape',
+  shriek: 'shriek', 'gate-slam': 'hit', 'gate-roll': 'rumble', generator: 'engine', powerdown: 'thunder', horn: 'thunder', brake: 'bump', squeal: 'scrape', floods: 'go', 'radio-in': 'found', zip: 'scrape', phones: 'phone',
 };
 
 /** How much of a pulse each strength lets through on a controller. */

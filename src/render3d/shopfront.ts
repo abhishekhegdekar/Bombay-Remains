@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { Rng } from '../core/rng';
 import type { GeoBuilder } from './geo';
 
@@ -60,14 +61,15 @@ const CURTAIN = ['#5c2a20', '#2c4552', '#54461f', '#3a2c48', '#3c4a2c'];
  * part way, a frame with bars, and now and then someone standing at it. `out` is the way the wall
  * faces, as (x, z); the window's middle is at (x, y, z), on the wall.
  */
-export function roomWindow(b: GeoBuilder, glow: GeoBuilder, out: readonly [number, number], x: number, y: number, z: number, w: number, h: number, seed: number, cool = false): void {
+export function roomWindow(b: GeoBuilder, glow: GeoBuilder, out: readonly [number, number], x: number, y: number, z: number, w: number, h: number, seed: number, cool = false, bright = 1): void {
   const ry = Math.atan2(out[0], out[1]);
   const put = (to: GeoBuilder, pw: number, ph: number, along: number, up: number, off: number, colour: string, deep = 0.02): void =>
     to.box(pw, ph, deep, x + out[0] * off + out[1] * along, y + up, z + out[1] * off - out[0] * along, colour, 0, ry, 0);
-  const [dim, bright] = ROOM[cool ? 'cool' : 'warm'];
-  put(glow, w, h, 0, 0, 0.02, dim);
-  put(glow, w, h * 0.3, 0, h * 0.35, 0.03, bright);
-  const cloth = CURTAIN[seed % CURTAIN.length]!;
+  const dimmed = (hex: string): string => (bright === 1 ? hex : `#${new THREE.Color(hex).multiplyScalar(bright).getHexString()}`);
+  const [low, high] = ROOM[cool ? 'cool' : 'warm'];
+  put(glow, w, h, 0, 0, 0.02, dimmed(low));
+  put(glow, w, h * 0.3, 0, h * 0.35, 0.03, dimmed(high));
+  const cloth = dimmed(CURTAIN[seed % CURTAIN.length]!);
   if (seed % 4 !== 1) put(glow, w * 0.22, h, -w * 0.39, 0, 0.045, cloth);
   if (seed % 4 !== 2) put(glow, w * (seed % 3 ? 0.18 : 0.34), h, w * (seed % 3 ? 0.41 : 0.33), 0, 0.045, cloth);
   if (seed % 5 === 0) {

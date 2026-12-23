@@ -86,7 +86,7 @@ import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
 import { Family, type FamilyCall, type Member } from '../systems/family';
 import { ShoulderCam, type FootView } from './views';
 import { CrowdBuilder, CrowdMode, crowdClock, crowdMesh, crowdRide } from './crowd';
-import { Dog, Figure, LOOKS, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { Dog, Figure, LOOKS, NIGHT_LOOKS, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 import { namedFigure } from './namedDead';
 import { guardHand, huddleHand, pointHand, shieldHand, shoveHand } from './stances';
 
@@ -356,6 +356,8 @@ export class Foot3D {
   private rajFig!: Figure;
   /** How worn the family's clothes are (by chapter). */
   private wear = 0;
+  /** They are still in their night clothes. */
+  private night = false;
   /** Where the swing points Raj's right arm (an unparented helper: only its rotation is used). */
   private readonly arm = new THREE.Group();
   /** The weapon in Raj's right hand: a child of his forearm, at the palm. */
@@ -631,10 +633,15 @@ export class Foot3D {
   private readonly flood: THREE.SpotLight;
   private readonly hemi: THREE.HemisphereLight;
 
+  /** What they have on: their night clothes at home, or what they travel in. */
+  private get clothes(): Record<'raj' | 'tanvi' | 'lara', Look> {
+    return this.night ? NIGHT_LOOKS : LOOKS;
+  }
+
   /** Raj, his weapons, the family and Sheru: made for the first stop on foot, not while the game loads. */
   private castAll(): void {
     if (this.rajFig) return;
-    this.rajFig = new Figure(armed(wornLook(LOOKS.raj, this.wear)), this.mat, this.glowMat);
+    this.rajFig = new Figure(armed(wornLook(this.clothes.raj, this.wear)), this.mat, this.glowMat);
     this.raj.add(this.rajFig.root);
     this.armMeshes = {
       bat: new THREE.Mesh(weaponModel('bat'), this.weaponMat),
@@ -656,7 +663,7 @@ export class Foot3D {
     this.rajFig.torso.add(this.back.group);
     this.sheru = new Dog(this.mat);
     this.scene.add(this.sheru.root);
-    for (const [look, gap] of [[LOOKS.tanvi, 1.5], [LOOKS.lara, 2.7]] as Array<[Look, number]>) {
+    for (const [look, gap] of [[this.clothes.tanvi, 1.5], [this.clothes.lara, 2.7]] as Array<[Look, number]>) {
       const fig = new Figure(wornLook(look, this.wear), this.mat, this.glowMat);
       fig.root.visible = false;
       this.scene.add(fig.root);
@@ -2494,24 +2501,25 @@ export class Foot3D {
     return best;
   }
 
-  /** Dresses Raj, Tanvi and Lara for how far the story has come: 0 at home, 1 at the gates. */
-  setWear(wear: number): void {
+  /** Dresses Raj, Tanvi and Lara for how far the story has come: 0 at home, 1 at the gates; `night`: what they slept in. */
+  setWear(wear: number, night = false): void {
     const w = Math.round(wear * 4) / 4;
-    if (w === this.wear) return;
+    if (w === this.wear && night === this.night) return;
     this.wear = w;
+    this.night = night;
     const old = this.rajFig;
     if (!old) return;
     old.handR.remove(this.grip);
     this.raj.remove(old.root);
     old.dispose();
-    this.rajFig = new Figure(armed(wornLook(LOOKS.raj, w)), this.mat, this.glowMat);
+    this.rajFig = new Figure(armed(wornLook(this.clothes.raj, w)), this.mat, this.glowMat);
     this.raj.add(this.rajFig.root);
     this.rajFig.handR.add(this.grip);
     this.grip.position.copy(this.rajFig.holdR);
     this.rajFig.setGrip('R', 1);
     this.back = new BackWeapon(this.armMeshes, this.mat);
     this.rajFig.torso.add(this.back.group);
-    const looks = [LOOKS.tanvi, LOOKS.lara];
+    const looks = [this.clothes.tanvi, this.clothes.lara];
     this.followers.forEach((f, i) => {
       this.scene.remove(f.fig.root);
       f.fig.dispose();

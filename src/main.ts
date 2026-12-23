@@ -43,6 +43,7 @@ import { LINKS, openExternal } from './config';
 /** Where every Donate button sends people (Razorpay), from config.ts. */
 const DONATE_URL: string = LINKS.donate;
 import { StoryStage } from './render3d/stage';
+import { BEATS, type Beat as Blocking } from './render3d/blocking';
 import type { Region } from './render3d/checkpoints';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { journal, trackedJob } from './systems/journal';
@@ -1620,6 +1621,10 @@ function boot(): void {
     const name = l.who === 'survivor' ? l.name ?? '' : SPEAKER_NAMES[l.who];
     sc.who.textContent = name;
     sceneLog.push({ who: name, text: l.text });
+    if (l.beat && (BEATS[l.beat] as Blocking).phone === 'rings') {
+      sfx.alarm();
+      haptics.play('phone');
+    }
     if (!sfx.say(l)) {
       if (l.who === 'sheru') sfx.bark();
       else if (!narr && l.who !== 'alert') sfx.voice(l.who, mood, l.text.trim().endsWith('?'), l.name);
@@ -1644,7 +1649,7 @@ function boot(): void {
       if (l.enter) shot = 'wide';
       else if (l.act && (shot === 'close' || shot === 'ots')) shot = 'two';
       lastShot = shot;
-      stage.speak(l.who, mood, shot, l.act, l.text);
+      stage.speak(l.who, mood, shot, l.act, l.text, l.beat);
     }
   };
   /** The last drive before this stop, for the light of a staged scene. */
@@ -2073,7 +2078,7 @@ function boot(): void {
     setMode('foot');
     foot3d.paint = paintColour(save.paint);
     foot3d.survivors = save.campaign.helpers;
-    foot3d.setWear(wearNow());
+    foot3d.setWear(wearNow(), footLevel.layout === 'flat');
     ui.hudLabel.textContent = label ?? { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor', camp: 'Found', temple: 'Found', falls: 'Found', shore: 'Found' }[footLevel.layout as string] ?? 'Found';
     start();
   };
@@ -2083,8 +2088,11 @@ function boot(): void {
   let cineCap = -1;
   /** The scene time up to which cut-scene effects have been played. */
   let cineHeard = -1;
+  /** Lines of the script the last cut scene has spoken to the end: the scene after it goes on from there. */
+  let cineSaid: Line[] = [];
   const cineCaption = el('cineCaption');
   const playCine = (kind: CineKind, done: () => void): void => {
+    cineSaid = [];
     if (!cine) {
       done();
       return;
@@ -2115,16 +2123,13 @@ function boot(): void {
     sfx.setEngine(false, 0);
     // Effects play on the scene's own clock (see cineScore.ts), from just before its start.
     cineHeard = -1;
+    for (const c of f.captions) sfx.prepare(c.say);
     show(el('cine'));
   };
   /**
-   * The government alerts on the phone in the opening. Written for this story; the sender is a
-   * made-up state alert system, with no real emblem or agency name.
+   * The order to leave the city, as Raj reads it on his phone in the courtyard scene. Written for this
+   * story; the sender is a made-up state alert system, with no real emblem or agency name.
    */
-  const ALERTS: Array<[string, string]> = [
-    ['Extreme alert', 'Serious public health emergency in Mumbai. Stay inside and lock your doors. Do not open them to anyone who is injured or acting violently. Do not go to hospitals.'],
-    ['Evacuation order', 'Leave the city now by road, with water and fuel. Survivor camps are being set up outside Mumbai. Keep your radio on for directions. Do not stop for anyone on the road.'],
-  ];
   let phoneShown = 0;
   const phoneEl = el('cinePhone');
   const cinePhone = (n: number): void => {
@@ -2133,10 +2138,6 @@ function boot(): void {
     phoneEl.hidden = n === 0;
     el('cine').classList.toggle('has-phone', n > 0);
     if (!n) return;
-    const [kind, text] = ALERTS[n - 1]!;
-    el('cpKind').textContent = kind;
-    el('cpText').textContent = text;
-    el('cpFrom').textContent = n === 1 ? 'State Emergency Alert System · Mumbai region' : 'State Emergency Alert System · all districts';
     phoneEl.classList.remove('is-buzz');
     void phoneEl.offsetWidth;
     phoneEl.classList.add('is-buzz');
@@ -2146,6 +2147,7 @@ function boot(): void {
   const endCine = (): void => {
     cinePhone(0);
     if (!cineDone) return;
+    sfx.hush();
     const done = cineDone;
     cineDone = null;
     sfx.setEngine(false, 0);
@@ -2166,10 +2168,13 @@ function boot(): void {
     const t = film.time;
     const i = film.captions.findIndex((cp) => t >= cp.from && t < cp.to);
     if (i === cineCap) return;
+    const told = film.captions[cineCap]?.say;
+    if (told) cineSaid.push(told);
     cineCap = i;
     cineCaption.classList.remove('is-on');
     if (i >= 0) {
-      const text = film.captions[i]!.text;
+      const { text, say } = film.captions[i]!;
+      if (say) sfx.say(say);
       // A caption starting with # is a title card: bigger, centred on the screen.
       cineCaption.classList.toggle('is-title', text.startsWith('#'));
       cineCaption.textContent = text.replace(/^#/, '');
@@ -2326,7 +2331,7 @@ function boot(): void {
     }
     if (n.kind === 'scene') {
       showRoad(nextDrive());
-      const scene = (): void => playScene(n.scene, n.chapter, n.place, advance);
+      const scene = (): void => playScene({ ...n.scene, lines: n.scene.lines.filter((l) => !cineSaid.includes(l)) }, n.chapter, n.place, advance);
       // The night over the city before the first scene, the building waking up, and the camp in sight before chapter 6.
       // A new game first shows how it began: "Three Days Before", once (Skip works as for any scene).
       if (n.cine === 'opening' && !save.prologueSeen) {
@@ -2335,7 +2340,10 @@ function boot(): void {
         playCine('prologue', () => playCine('opening', scene));
       } else if (n.cine) playCine(n.cine, scene);
       else if (n.chapter?.[0] === 6) playCine('arrival', scene);
-      else scene();
+      else {
+        cineSaid = [];
+        scene();
+      }
     } else if (n.kind === 'gate') {
       // The generator runs, the floodlights come on and the gate opens.
       const cp = save.campaign;

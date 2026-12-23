@@ -82,8 +82,9 @@ export class DynamicResolution {
 
   /**
    * Feed one drawn frame. Returns the new scale when it changes, else null. With `hold` it may come
-   * down but never goes up again: on a still picture, such as the menu's, every step up and back is
-   * seen as the whole screen going sharp and soft.
+   * down but never goes up again: on a still picture, such as the menu's, every step is seen as the
+   * whole screen going sharp and soft. So there it also goes straight to the size that fits, once,
+   * where in play it feels its way down.
    */
   feed(frameDt: number, target: number, active: boolean, hold = false): number | null {
     if (!active) {
@@ -115,7 +116,9 @@ export class DynamicResolution {
         this.ceiling = Math.max(RES.min, round(this.scale - RES.up));
         this.ceilingT = RES.ceilingFor;
       }
-      this.scale = failedUp ? this.ceiling : Math.max(RES.min, round(this.scale - RES.down));
+      // Time goes with the number of pixels, which is the square of the scale.
+      const fits = hold ? Math.floor(this.scale * Math.sqrt((target * RES.slowRatio) / this.avg) * 20) / 20 : 1;
+      this.scale = failedUp ? this.ceiling : Math.max(RES.min, Math.min(fits, round(this.scale - RES.down)));
       this.slow = 0;
       this.room = 0;
       this.grace = 0.5;

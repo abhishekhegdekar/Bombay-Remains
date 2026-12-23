@@ -1,4 +1,5 @@
 import type { FootLevel } from '../systems/foot';
+import type { BeatName } from '../render3d/blocking';
 import { APARTMENT_MISSION, FLAT_MISSION, GATES_MISSION, MALL_MISSION, PUMP_MISSION, ROADBLOCK_MISSION, ROADBLOCK_NIGHT_MISSION, STAIRWELL_MISSION } from './footMissions';
 import { DARK_FATES, hospital, IGATPURI_TUNNEL, KAMSHET_TUNNEL, KOLHAPUR_HALL, LAST_STAND, lastStand, NIGHT_MAIL, PAROLA_FARM, RATHOD_HOUSE, SIOLIM_VILLA } from './darkRoads';
 import { TRUST_HIGH } from './quests';
@@ -32,6 +33,8 @@ export interface Line {
   act?: Act;
   /** The survivor walks in from off the set on this line (they are out of shot until then). */
   enter?: boolean;
+  /** Where people are and what the camera sees, when it is more than standing and talking (blocking.ts). */
+  beat?: BeatName;
   /** Plays only if this story flag is set, or only if it is not ('a|b' means any of them). */
   if?: string;
   unless?: string;
@@ -226,6 +229,9 @@ export function stopLevel(node: FootNode, chapter: number, helpers: number): Foo
   return scaleLevel(node.level, chapter);
 }
 
+/** The story's first line: the opening speaks it over the city, or the first scene does if that was skipped. */
+export const OPENING_LINE: Line = { who: 'narrator', text: 'Mumbai, 2:47 in the morning. Raj drives a kaali-peeli taxi by day. Tonight he is asleep at home in Sion.', beat: 'asleep' };
+
 // Shared opening: the siren night.
 const PROLOGUE: CampaignNode[] = [
   {
@@ -233,11 +239,11 @@ const PROLOGUE: CampaignNode[] = [
     scene: {
       bg: 'night',
       lines: [
-        { who: 'narrator', text: 'Mumbai, 2:47 in the morning. Raj drives a kaali-peeli taxi by day. Tonight he is asleep at home in Sion.' },
-        { who: 'alert', text: 'EMERGENCY ALERT. Stay indoors. Do not go near anyone who is sick. Wait for instructions.' },
-        { who: 'tanvi', text: 'Raj. Raj! Wake up. Listen to the sirens. That is not one ambulance.' },
-        { who: 'lara', text: 'Papa, someone is banging on doors downstairs. And screaming.' },
-        { who: 'raj', text: 'Phone. Torch. Lara, where is your inhaler? Nobody opens the door.' },
+        OPENING_LINE,
+        { who: 'alert', text: 'EMERGENCY ALERT. Stay indoors. Do not go near anyone who is sick. Wait for instructions.', beat: 'alert' },
+        { who: 'tanvi', text: 'Raj. Raj! Wake up. Listen to the sirens. That is not one ambulance.', beat: 'wake' },
+        { who: 'lara', text: 'Papa, someone is banging on doors downstairs. And screaming.', beat: 'child' },
+        { who: 'raj', text: 'Phone. Torch. Lara, where is your inhaler? Nobody opens the door.', beat: 'up' },
       ],
     },
   },
@@ -262,7 +268,7 @@ const PROLOGUE: CampaignNode[] = [
   },
   {
     kind: 'foot', place: 'Sion, Mumbai', at: MUMBAI, level: STAIRWELL,
-    goal: 'Get down three floors to the lobby. Tanvi and Lara are right behind you.',
+    goal: 'Down the stairs to the lobby, floor by floor. Tanvi and Lara are right behind you.',
   },
   {
     kind: 'foot', place: 'Sion, Mumbai', at: MUMBAI, level: APARTMENT,

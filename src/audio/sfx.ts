@@ -330,6 +330,16 @@ export class Sfx {
           // A police car going past a few streets away: its wail comes up, passes and fades.
           this.wail(c, t, out, 4.8, 620, 980, 1.6, 0.04);
           break;
+        case 'phones':
+          // Every phone in the building at once: the same alarm from many rooms, near and far, none in step.
+          for (let i = 0; i < 9; i++) {
+            const [at, vol, up] = [t + i * 0.17 + (i % 3) * 0.05, 0.03 / (1 + i * 0.35), 1 + ((i * 7) % 5) * 0.012];
+            for (let j = 0; j < 2; j++) {
+              this.tone(c, at + j * 0.6, out, 'triangle', 1020 * up, 1020 * up, 0.26, vol);
+              this.tone(c, at + j * 0.6 + 0.28, out, 'triangle', 860 * up, 860 * up, 0.24, vol);
+            }
+          }
+          break;
         case 'ambulance':
           // One ambulance pulling in, its two-tone faster and further off.
           this.wail(c, t, out, 3.6, 700, 900, 0.9, 0.028);
