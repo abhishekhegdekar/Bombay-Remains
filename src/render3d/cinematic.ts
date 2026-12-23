@@ -100,6 +100,11 @@ function phoneLitPane(): THREE.CanvasTexture {
   return t;
 }
 
+/** Where the opening's drop ends, height and z: low down the street, or, in an upright picture (it sees
+ * nearly straight down), well over and past the station walkway instead of close over its roof. */
+const STREET_END = [12, 14] as const;
+const OVER_BRIDGE = [19, 0] as const;
+
 /** Lara's arm out over the railing, down at the gate. */
 const POINT_DOWN = { at: new THREE.Vector3(0.2, 0.3, 0.52), fingers: new THREE.Vector3(0.1, -0.35, 1), palm: new THREE.Vector3(-0.45, -1, -0.2), pole: new THREE.Vector3(0.6, -1, 0) };
 
@@ -1496,13 +1501,18 @@ export class Cinematic {
     const bz = -40;
     return new Reel([
       // Straight down the line of the street, so the drop never passes through a building.
-      crane('establish', 9, [-1.4, 44, 66], [-1.2, 12, 14], [0, 16, -60], [1, 1, -24], undefined, 'Mumbai, 2:47 in the morning'),
+      custom('establish', 9, (u, _l, out) => {
+        const [k, end] = [ease(u), out.narrow ? OVER_BRIDGE : STREET_END];
+        out.pos.set(lerp(-1.4, -1.2, k), lerp(44, end[0], k), lerp(66, end[1], k));
+        out.look.set(k, lerp(16, 1, k), lerp(-60, -24, k));
+      }, 'Mumbai, 2:47 in the morning'),
       custom('track', OPENING_AT.house - 9, (u, _l, out) => {
         const k = ease(u);
         // On the way they were going, not round after them as they turn.
         const p = STREET_WALKERS[0]!;
         const z = p.z + p.vz * (9 + u * (OPENING_AT.house - 9));
-        out.pos.set(lerp(-1.2, -2.0, k), lerp(12, 1.7, k), lerp(14, z + 5.6, k));
+        const [y0, z0] = out.narrow ? OVER_BRIDGE : STREET_END;
+        out.pos.set(lerp(-1.2, -2.0, k), lerp(y0, 1.7, k), lerp(z0, z + 5.6, k));
         out.look.set(p.x + 1.2, 1.4, z - 6);
       }, 'down behind the walker'),
       // Up the face of the building from across the road (never further out than the far kerb).

@@ -63,7 +63,7 @@ export const BEATS = {
   child: {
     raj: { at: [BED.edge, 0.35], face: 1.15, hold: 'edge' }, tanvi: { at: [BED.tanvi, -0.3], face: 0.75, hold: 'sitting' }, lara: { at: [-0.72, 1.25], face: -2.0 }, lamp: true, tube: true, phone: 'lit',
     view: { from: [0.95, 1.35, -1.0], to: [0.6, 1.28, -0.7], look: [-1.45, 0.86, 0.75] },
-    tall: { from: [0.95, 1.4, -1.2], to: [0.7, 1.35, -1.0], look: [-1.2, 0.82, 0.8] },
+    tall: { from: [1.25, 1.45, -1.3], to: [1.05, 1.4, -1.15], look: [-1.08, 0.82, 0.85] },
   },
   /** On his feet, counting off what they need. */
   up: {
