@@ -286,7 +286,7 @@ function groundDetail(b: GeoBuilder, stains: Stain[], trails: Trail[], rng: Rng,
 }
 
 /** People met in the camp, dressed for their jobs. */
-const NAMED: Record<string, Look> = {
+export const NAMED: Record<string, Look> = {
   ...MISSION_PEOPLE,
   'Major Kavita': LOOKS.kavita,
   'Dr Meera': LOOKS.meera,

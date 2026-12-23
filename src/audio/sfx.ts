@@ -370,6 +370,29 @@ export class Sfx {
           this.noiseBurst(c, t, out, 0.3, 500, 0.8);
           this.ring(c, t + 0.005, out, [233, 391, 672, 1120], 0.9, 0.08);
           break;
+        case 'radio-in':
+          // A voice coming through on a set that has been quiet for months: static, the squelch, and speech too thin to follow.
+          this.noiseBurst(c, t, out, 0.34, 2400, 0.2);
+          this.tone(c, t + 0.3, out, 'square', 1180, 1180, 0.05, 0.03);
+          for (let i = 0; i < 5; i++) this.swell(c, t + 0.4 + i * 0.13, out, 'sawtooth', 190 + ((i * 53) % 90), 170 + ((i * 37) % 80), 0.11, 0.035, 1500, 0.02);
+          this.noiseBurst(c, t + 1.05, out, 0.09, 3000, 0.14);
+          break;
+        case 'gust':
+          // Wind getting up in the steel: a roar with a whistle in it.
+          this.noiseBurst(c, t, out, 1.9, 420, 0.75);
+          this.swell(c, t + 0.1, out, 'sine', 520, 700, 1.5, 0.03, 1400, 0.5);
+          break;
+        case 'gust-near':
+          // The same, still coming: the cables hum first.
+          this.swell(c, t, out, 'sine', 210, 330, 1.35, 0.05, 900, 0.7);
+          this.noiseBurst(c, t + 0.4, out, 1, 300, 0.3);
+          break;
+        case 'zip':
+          // The trolley running out along the wire.
+          this.ring(c, t, out, [1240, 1980], 0.2, 0.06);
+          this.swell(c, t + 0.05, out, 'sawtooth', 240, 620, 2.6, 0.045, 2200, 0.8);
+          this.noiseBurst(c, t + 0.1, out, 2.6, 900, 0.3);
+          break;
         case 'brake':
           // Tyres and old brakes on grit, drawing up slowly.
           this.noiseBurst(c, t, out, 0.7, 1500, 0.14);

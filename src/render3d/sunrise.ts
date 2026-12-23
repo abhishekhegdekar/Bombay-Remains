@@ -18,7 +18,7 @@ const WAY = 170;
  * Egrets leaving their roost at first light, in a loose skein over the camp: pale from above, dark
  * against the sky. One mesh whose corners are moved each frame.
  */
-class Egrets {
+export class Egrets {
   readonly mesh: THREE.Mesh;
   private readonly at: Float32Array;
   private t = 0;

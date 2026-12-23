@@ -9,7 +9,7 @@
  */
 import type { AmbienceMix } from './ambience';
 
-export type CineName = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue';
+export type CineName = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue' | 'tower';
 
 /** A set-piece sound (Sfx.setPiece kind) at a time in the scene, seconds. */
 export interface CineCue {
@@ -84,6 +84,21 @@ export const GATES_AT = {
   slam: 15.5,
 } as const;
 
+/**
+ * The top of the relay tower (towerScene.ts), seconds: its shots, the beacon catching, the sun over
+ * the hills, each far mast that answers, and the ride down the wire.
+ */
+export const TOWER_AT = {
+  rise: 3.6,
+  answers: 12.4,
+  face: 21.4,
+  ride: 25.4,
+  end: 33,
+  beacon: 0.7,
+  sun: 6.2,
+  replies: [13.2, 14.6, 16.4, 17.3, 18.7, 19.5, 20.3],
+} as const;
+
 export const CINE_CUES: Record<CineName, CineCue[]> = {
   // Docks: a ship's horn out on the water. Hospital: one ambulance. Trains: a horn as one pulls in.
   // The Gateway: the army helicopter over the crowd. The blackout: the city's hum dying.
@@ -138,6 +153,13 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
     { at: GATES_AT.shut, piece: 'gate-roll', len: GATES_AT.slam - GATES_AT.shut },
     { at: GATES_AT.slam, piece: 'gate-slam', len: 0.8 },
   ],
+  // The lamps strike, then the first voice for months, and the others after it; the wire sings under him at the end.
+  tower: [
+    { at: TOWER_AT.beacon, piece: 'floods', len: 0.6 },
+    { at: 2.2, piece: 'radio-in', len: 1 },
+    ...[0, 1, 2, 4, 6].map((i) => ({ at: TOWER_AT.replies[i]! - 0.05, piece: 'radio-in', len: 0.8 })),
+    { at: TOWER_AT.ride + 0.1, piece: 'zip', len: 1.6 },
+  ],
   menu: [],
   epilogue: [],
 };
@@ -154,8 +176,9 @@ export function cuesBetween(kind: CineName, from: number, to: number): CineCue[]
 export function cineMusic(kind: CineName, t: number): number {
   // The ending has its own music, at full.
   if (kind === 'epilogue' || kind === 'menu') return 1;
+  // Up on the tower it swells as the picture opens out.
   // Under captions and effects the music is a bed, not a tune to follow.
-  let base = kind === 'prologue' ? 0.6 : kind === 'opening' || kind === 'announce' ? 0.55 : 0.75;
+  let base = kind === 'tower' ? (t < TOWER_AT.rise ? 0.6 : 1) : kind === 'prologue' ? 0.6 : kind === 'opening' || kind === 'announce' ? 0.55 : 0.75;
   // The phones screaming: the music all but stops.
   if (kind === 'opening' && t >= ALERT_AT[0]! - 0.5) base = 0.22;
   // The parking is played almost without music, so the starter and the breathing carry it.
@@ -185,6 +208,8 @@ export function cineBed(kind: CineName, t: number): AmbienceMix {
       return { wind: 0.4, camp: 0.5 };
     case 'epilogue':
       return { wind: 1 };
+    case 'tower':
+      return t < TOWER_AT.ride ? { wind: 0.5, hills: 0.5 } : { wind: 0.9, camp: 0.3 };
     default:
       return { rain: 0.5, wind: 0.2 };
   }

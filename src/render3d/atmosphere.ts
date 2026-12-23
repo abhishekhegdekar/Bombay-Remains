@@ -393,6 +393,11 @@ export class HaloLayer {
     if (this.mat) this.mat.uniforms.uTime!.value = time;
   }
 
+  /** Turns every halo up or down together. */
+  strength(k: number): void {
+    if (this.mat) this.mat.uniforms.uStrength!.value = k;
+  }
+
   dispose(): void {
     this.mesh?.geometry.dispose();
     this.mat?.dispose();
