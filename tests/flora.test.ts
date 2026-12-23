@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GeoBuilder } from '../src/render3d/geo';
-import { canopyTree, palm, shrub, verge } from '../src/render3d/flora';
+import { GeoBuilder, noShape } from '../src/render3d/geo';
+import { BLADE_SWAY, canopyTree, palm, shrub, sward, verge } from '../src/render3d/flora';
 import { Rng } from '../src/core/rng';
 import { parseSave } from '../src/storage/save';
 
@@ -44,5 +44,31 @@ describe('Graphics presets', () => {
     expect(parseSave(mk('medium')).settings.graphics).toBe('medium');
     expect(parseSave(mk('low')).settings.graphics).toBe('low');
     expect(parseSave(mk('ultra')).settings.graphics).toBe('high');
+  });
+
+  it('stands long grass only where it is let, rooted in the ground, with tips the shader knows as blades', () => {
+    const b = new GeoBuilder();
+    sward(b, new Rng(4), -6, 6, -20, 0, 900, '#6f8a48', (x) => x < 0);
+    const g = b.build();
+    const [pos, sway] = [g.getAttribute('position'), g.getAttribute('sway')];
+    expect(pos.count / 3).toBeGreaterThan(200);
+    expect(pos.count / 3).toBeLessThanOrEqual(900);
+    for (let i = 0; i < pos.count; i++) {
+      // (A blade leans up to a third of a metre out of its clump.)
+      expect(pos.getX(i)).toBeLessThan(0.6);
+      expect(sway.getX(i) === 0 ? pos.getY(i) === 0 : Math.abs(sway.getX(i) - BLADE_SWAY) < 1e-6 && pos.getY(i) > 0).toBe(true);
+    }
+    expect(BLADE_SWAY).toBeGreaterThan(1.4);
+    expect(BLADE_SWAY).toBeLessThan(2);
+  });
+
+  it('keeps a shape that is not there yet like the real ones to the shader compiler', () => {
+    const b = new GeoBuilder();
+    b.box(1, 1, 1, 0, 0, 0, '#ffffff');
+    const [real, none] = [b.build(), noShape()];
+    for (const k of ['position', 'normal', 'color']) {
+      expect(none.getAttribute(k).itemSize).toBe(real.getAttribute(k).itemSize);
+      expect(none.getAttribute(k).count).toBe(0);
+    }
   });
 });

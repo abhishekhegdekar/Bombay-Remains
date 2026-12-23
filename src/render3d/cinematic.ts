@@ -1113,6 +1113,8 @@ export class Cinematic {
     wind.setPlace(this.kind === 'menu' ? 'highway' : 'city');
     wind.update(dt);
     leafLight(this.leafGlow.value, this.domeNight, GeoBuilder.leafFine);
+    // These nights are lit for people: leaves as bright as over the road would be the first thing seen.
+    this.leafGlow.value.multiplyScalar(1 - 0.75 * this.domeNight);
     crowdClock.value = this.t;
     const t = this.t;
     this.lens = 45;
