@@ -22,7 +22,7 @@ import { SceneRide, type RideSky } from './sceneRide';
 import { driverSeat, passengerSeat, sitting, takeSeat, type SeatPose } from './seating';
 import { Surf } from './surfaces';
 
-const SUV_LEN = 4.6;
+export const SUV_LEN = 4.6;
 /** The road repeats every so many metres, and this many lengths of it are laid. */
 const CHUNK = 48;
 const CHUNKS = 4;
@@ -126,7 +126,8 @@ export class NightRide {
     under.scale.set(2.6, 1, 5.2);
     this.suv.add(under);
     // Main beam: one light on the road for the pair of lamps, and the two shafts in the dust.
-    const head = new THREE.SpotLight('#ffedc2', 150, 46, 0.5, 0.75, 1.2);
+    // (Lamps are aimed so that the road is lit evenly a long way out: no falloff, or it is white by the bumper with a hard edge.)
+    const head = new THREE.SpotLight('#ffedc2', 11, 60, 0.62, 1, 0);
     head.position.set(0, 1.0, -2.45);
     head.target.position.set(0, 0.2, -14);
     this.suv.add(head, head.target);
@@ -325,7 +326,7 @@ export class NightRide {
   line(who: Speaker, beat: BeatName | null, face: (w: Speaker) => Expression): void {
     [this.who, this.beat] = [who, beat];
     if (who === 'sheru') this.bark = 0.9;
-    if (beat === 'growl' || beat === 'eyes') this.awake = 1;
+    if (beat === 'glass' || beat === 'growl' || beat === 'eyes') this.awake = 1;
     for (const r of this.riders) r.fig.setExpression(face(r.who));
   }
 
@@ -419,8 +420,8 @@ export class NightRide {
       d.root.rotation.y = -Math.PI / 2 - 0.08;
       d.act({ time: t * 0.6, lie: 1, chin: 1, look: -1.2, wag: 0 });
     } else {
-      // (Out of her way while she is at the window.)
-      d.root.position.set(this.beat === 'pressed' || this.beat === 'glass' ? -0.46 : -0.1, BENCH + 0.005, 0.86);
+      // Up at the front of the cushion, his back clear of the seat's (and over by the far window while she is at hers, or while the road ahead is seen between the seats).
+      d.root.position.set(this.beat === 'growl' ? -0.1 : -0.46, BENCH + 0.005, 0.68);
       d.root.rotation.y = Math.PI - (this.beat === 'growl' ? -0.25 : 0.5);
       d.act({ time: t, sit: 1, bark: this.bark > 0 ? 1 : 0, wag: this.beat === 'glass' ? 1.4 : 0 });
     }

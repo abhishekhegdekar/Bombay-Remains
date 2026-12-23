@@ -74,6 +74,8 @@ export class HumanBody {
   readonly joints: Record<string, THREE.Vector3>;
   /** The build shapes mixed in, with their weights (clothes take the same). */
   readonly builds: ReadonlyArray<readonly [string, number]>;
+  /** A girl's front is straight from the collar to the belly: how far her body, and what she wears, comes out to be so. */
+  private readonly straight: StraightFront | null = null;
   private maps = new Map<string, DepthMap>();
 
   constructor(readonly spec: BodySpec) {
@@ -126,12 +128,25 @@ export class HumanBody {
     const uv = c.get('uv') as Uint16Array;
     this.uv = Float32Array.from(uv, (v) => v / 65535);
     this.face = faceData(spec.kind, this.morphs, base, Q);
+    if (spec.kind === 'girl') {
+      this.straight = new StraightFront(new DepthMap(this, new Set(['hips', 'torso'].map((b) => HumanBody.boneId(b)))));
+      this.straighten(pos);
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setIndex(new THREE.BufferAttribute(this.index, 1));
     g.computeVertexNormals();
     this.normal = (g.getAttribute('normal') as THREE.BufferAttribute).array as Float32Array;
     g.dispose();
+  }
+
+  /** Lays points of the body, or of clothes on it, along its straight front. */
+  straighten(pos: Float32Array): void {
+    if (!this.straight) return;
+    for (let i = 0; i < pos.length; i += 3) {
+      const z = pos[i + 2]!;
+      if (z > 0) pos[i + 2] = z + this.straight.at(pos[i]!, pos[i + 1]!) * Math.min(1, z / 0.04);
+    }
   }
 
   /** Index of a game joint group in HUMAN_BONES. */
@@ -151,6 +166,49 @@ export class HumanBody {
       this.maps.set(key, m);
     }
     return m;
+  }
+}
+
+/** Where a child's front runs straight: this far either side of the middle, from the belly up to the collar. */
+const STRAIGHT = { x: 0.13, low: 0.98, high: 1.42 } as const;
+
+/** What lies between a body's front and one with no hollows in it, seen from the side. */
+class StraightFront {
+  private readonly rows = Math.round((STRAIGHT.high - STRAIGHT.low) / DepthMap.CELL) + 1;
+  private readonly cols = Math.round((2 * STRAIGHT.x) / DepthMap.CELL) + 1;
+  private readonly out: Float32Array;
+
+  constructor(body: DepthMap) {
+    const { rows, cols } = this;
+    this.out = new Float32Array(rows * cols);
+    for (let c = 0; c < cols; c++) {
+      const x = -STRAIGHT.x + c * DepthMap.CELL;
+      const z = Array.from({ length: rows }, (_, r) => body.frontAt(x, STRAIGHT.low + r * DepthMap.CELL, 0));
+      // A string pulled tight from top to bottom touches only what stands out.
+      const string: number[] = [];
+      for (let r = 0; r < rows; r++) {
+        while (string.length > 1) {
+          const [a, b] = [string[string.length - 2]!, string[string.length - 1]!];
+          if ((z[b]! - z[a]!) * (r - a) > (z[r]! - z[a]!) * (b - a)) break;
+          string.pop();
+        }
+        string.push(r);
+      }
+      // (Nothing at the sides, where the front turns away.)
+      const k = Math.min(1, (STRAIGHT.x - Math.abs(x)) / 0.03);
+      for (let i = 0; i + 1 < string.length; i++) {
+        const [a, b] = [string[i]!, string[i + 1]!];
+        for (let r = a; r <= b; r++) this.out[r * cols + c] = Math.max(0, z[a]! + ((z[b]! - z[a]!) * (r - a)) / (b - a) - z[r]!) * k;
+      }
+    }
+  }
+
+  at(x: number, y: number): number {
+    const [u, v] = [(x + STRAIGHT.x) / DepthMap.CELL, (y - STRAIGHT.low) / DepthMap.CELL];
+    if (u <= 0 || v <= 0 || u >= this.cols - 1 || v >= this.rows - 1) return 0;
+    const [c, r] = [Math.floor(u), Math.floor(v)];
+    const row = (q: number): number => this.out[q * this.cols + c]! * (1 - u + c) + this.out[q * this.cols + c + 1]! * (u - c);
+    return row(r) * (1 - v + r) + row(r + 1) * (v - r);
   }
 }
 

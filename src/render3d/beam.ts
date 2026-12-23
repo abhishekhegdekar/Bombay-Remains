@@ -2,14 +2,17 @@ import * as THREE from 'three';
 
 /**
  * A soft volumetric light cone: headlights cutting through the dark, brighter in rain and fog.
- * One additive mesh, faded along its length and at its edges, so it costs a single cheap draw.
+ * One additive mesh, faded along its length, at its edges and down to the ground (or its cone would
+ * draw a hard oval on the road), so it costs a single cheap draw.
  */
 const VERT = /* glsl */ `
 uniform float uLen;
 varying float vAlong;
 varying float vEdge;
+varying float vHigh;
 void main() {
   vAlong = clamp(position.z / uLen, 0.0, 1.0);
+  vHigh = (modelMatrix * vec4(position, 1.0)).y;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   vec3 n = normalize(normalMatrix * normal);
   vEdge = abs(dot(n, normalize(-mv.xyz)));
@@ -21,8 +24,9 @@ uniform vec3 uColour;
 uniform float uStrength;
 varying float vAlong;
 varying float vEdge;
+varying float vHigh;
 void main() {
-  float fade = pow(1.0 - vAlong, 1.6) * smoothstep(0.0, 0.3, vAlong);
+  float fade = pow(1.0 - vAlong, 1.6) * smoothstep(0.0, 0.3, vAlong) * smoothstep(0.02, 0.7, vHigh);
   float a = uStrength * fade * pow(vEdge, 1.5);
   gl_FragColor = vec4(uColour * a, 1.0);
   #include <colorspace_fragment>

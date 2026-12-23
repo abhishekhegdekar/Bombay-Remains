@@ -84,7 +84,7 @@ export const COMPANY = {
     people: {
       wife: { look: 'boatwife', at: [4.75, -10.85], face: 0.1, y: 0.42, hold: 'sit' },
       boy1: { look: 'boatboy1', at: [5.55, -10.8], face: 0.0, y: 0.45, hold: 'sit' },
-      boy2: { look: 'boatboy2', at: [6.2, -10.8], face: -0.25, y: 0.45, hold: 'sit' },
+      boy2: { look: 'boatboy2', at: [6.2, -10.74], face: -0.25, y: 0.45, hold: 'sit' },
     },
   },
   afloat: {

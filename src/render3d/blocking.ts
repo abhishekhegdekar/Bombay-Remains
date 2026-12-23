@@ -243,8 +243,8 @@ export const BEATS = {
   },
   /** One woman and one boat, all her weight against the stern. */
   shove: {
-    raj: null, tanvi: null, lara: null, dog: null, crew: null, survivor: { at: [2.75, -9.75], face: 2.64, hold: 'push' },
-    view: { from: [7.4, 1.7, -6.2], to: [7.0, 1.6, -6.8], look: [3.9, 0.55, -12.2] }, tall: { from: [6.6, 1.8, -5.0], to: [6.3, 1.7, -5.6], look: [3.9, 0.7, -12.2] },
+    raj: null, tanvi: null, lara: null, dog: null, crew: null, survivor: { at: [3.02, -9.62], face: 2.64, hold: 'push' },
+    view: { from: [7.4, 1.7, -6.2], to: [7.0, 1.6, -6.8], look: [3.9, 0.55, -12.2] }, tall: { from: [7.0, 1.8, -5.2], to: [6.7, 1.7, -5.8], look: [3.5, 0.8, -10.9] },
   },
   /** The girls down off the rocks and over the side. */
   leap: {
@@ -393,7 +393,7 @@ export const BEATS = {
   },
   /** Sheru up on the bench, hackles and all. */
   growl: {
-    view: { from: [0.02, 1.62, -0.36], to: [0.02, 1.6, -0.27], look: [0.1, 1.35, 0.9] },
+    view: { from: [0.02, 1.62, -0.48], to: [0.02, 1.6, -0.4], look: [0.1, 1.36, 0.8] }, tall: { from: [0.02, 1.6, -0.66], to: [0.02, 1.58, -0.58], look: [-0.02, 1.34, 0.7] },
   },
   /** Over their shoulders and out through the windscreen, at what is standing in the light. */
   eyes: {

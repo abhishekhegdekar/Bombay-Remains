@@ -27,7 +27,7 @@ import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
 import { Placer, grow, type Footprint } from './placement';
 import { Rng } from '../core/rng';
 import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone, poles, regionTree, signMesh, type Region, type SetKit, type SignReq } from './checkpoints';
-import { BUILD_STORY, isStorySet } from './storySets';
+import { beachAt, BUILD_STORY, isStorySet } from './storySets';
 import { waterStrip, WaterMaterial } from './water';
 import { Falls, wetRock } from './falls';
 import { Butterflies, BUTTERFLIES } from './butterflies';
@@ -125,6 +125,8 @@ interface Actor {
   hold?: Hold;
   /** How high the ground is under them, or their seat; and the ground a seat stands on. */
   y: number;
+  /** Their mark says how high they are; without that they stand on the ground wherever they are. */
+  ownY?: boolean;
   seat?: number;
   /** Picks which of the small ways of sitting and holding things is theirs. */
   phase0: number;
@@ -294,6 +296,14 @@ function groundDetail(b: GeoBuilder, stains: Stain[], trails: Trail[], rng: Rng,
       const ry = rng.range(0, Math.PI);
       stains.push({ x: p[0], z: p[1], rx: rx * 1.6, rz: rz * 1.75, ry, col: shade(0.35), a: 0.6, edge: 0.55 });
       stains.push({ x: p[0], z: p[1], rx, rz, ry, col: shade(0.28), a: 0.92, water: true });
+      // What is left of it in the next hollow or two.
+      for (let k = rng.int(1, 4); k > 0; k--) {
+        const [a, far, s] = [rng.range(0, Math.PI * 2), rng.range(1.25, 1.6), rng.range(0.2, 0.42)];
+        const [qx, qz] = [p[0] + Math.cos(a) * rx * far, p[1] + Math.sin(a) * rx * far * 0.8];
+        if (!offTheMarks(qx, qz)) continue;
+        stains.push({ x: qx, z: qz, rx: rx * s * 1.7, rz: rx * s * 1.1, ry: ry + a, col: shade(0.35), a: 0.5, edge: 0.5 });
+        stains.push({ x: qx, z: qz, rx: rx * s, rz: rx * s * 0.6, ry: ry + a, col: shade(0.28), a: 0.9, water: true });
+      }
     }
   }
   // Tyre ruts curving off the road.
@@ -405,6 +415,8 @@ export class StoryStage {
   private readonly waterMat = new WaterMaterial();
   /** The sky as water gives it back: after sunset the lit clouds and the moon are brighter in it than the sky's own colour. */
   private readonly mirror = new THREE.Color();
+  /** How high the ground is at this stop, by how far back it is: flat but for the open beach. */
+  private floorAt: (z: number) => number = () => 0;
   /** The night drive, which plays inside the SUV on the move. */
   private ride: NightRide | null = null;
   private vista: Vista | null = null;
@@ -493,6 +505,7 @@ export class StoryStage {
     this.t = 0;
     const room = cast.indoor;
     this.indoor = room ?? null;
+    this.floorAt = bg === 'beach' ? beachAt : () => 0;
     this.exposure = room ? EXPOSURE.night : EXPOSURE[time];
     const lit = room ? INDOOR_LIGHT[room] : null;
     const L: (typeof LIGHT)[TimeOfDay] = isVista(bg) ? VISTAS[bg].light(!!cast.after) : lit ? { ...LIGHT.night, sky: lit.dark, hemiSky: lit.top, hemiGround: lit.ground, hemi: lit.hemi, sun: lit.key, sunI: lit.keyI, fog: [20, 90] as [number, number] } : LIGHT[time];
@@ -597,7 +610,8 @@ export class StoryStage {
       this.scene.add(car.group);
     }
     if (dark && !room) {
-      const head = new THREE.SpotLight('#fff1c8', 120, 40, 0.5, 0.6, 1.2);
+      // (Even a long way out, as in the night drive.)
+      const head = new THREE.SpotLight('#fff1c8', 10, 44, 0.6, 1, 0);
       head.position.set(0, 1, -2.4);
       head.target.position.set(0, 0, -16);
       suv.add(head, head.target);
@@ -809,7 +823,7 @@ export class StoryStage {
     const stains: Stain[] = [];
     const trails: Trail[] = [];
     groundDetail(b, stains, trails, new Rng(bg.length * 131 + (region?.length ?? 0) * 17 + 7), ground, back !== undefined);
-    this.lay(stains, trails, dark ? new THREE.Color(this.scene.background as THREE.Color).lerp(new THREE.Color('#6f7a92'), 0.25) : new THREE.Color(this.scene.background as THREE.Color).multiplyScalar(0.92));
+    this.lay(stains, trails, dark ? this.mirror.clone().multiplyScalar(0.72) : this.mirror);
     const seed = bg.length * 37 + (region?.length ?? 0);
     return (free) => {
       if (!deck) weeds(b, new Rng(seed * 3 + 1), ground, free);
@@ -1438,7 +1452,7 @@ export class StoryStage {
       const m = this.dogMark();
       const [x, z] = m?.from ?? m?.at ?? MARK.dog!;
       this.dog.root.visible = this.beat?.dog !== null;
-      this.dog.root.position.set(x, m?.y ?? 0, z);
+      this.dog.root.position.set(x, m?.y ?? this.floorAt(z), z);
     }
     if (who === 'sheru' && this.dog) {
       const d = this.dog.root.position;
@@ -1519,7 +1533,8 @@ export class StoryStage {
       // Filmed before their first word, so there is no walking on for it any more.
       if (m && a.walk === -1) a.walk = Number.NaN;
       const own = m ?? a.home;
-      a.y = own?.y ?? 0;
+      a.y = own?.y ?? this.floorAt(own?.at[1] ?? a.mz);
+      a.ownY = own?.y !== undefined;
       a.seat = own?.floor;
       a.hold = own?.hold;
       if (own) a.stance = 'none';
@@ -1690,6 +1705,7 @@ export class StoryStage {
         } else if (!(this.act === 'hug' && (a === this.actBy || a === this.actWith))) a.face = a.mark!.face;
         [a.x, a.z] = [x, z];
       }
+      if (!a.ownY) a.y = this.floorAt(a.z);
       f.root.position.set(a.x, a.y, a.z);
       f.root.rotation.x = f.root.rotation.z = 0;
       if (this.bedroom) for (const foot of [f.footL, f.footR]) foot.scale.setScalar(1);
@@ -1767,6 +1783,7 @@ export class StoryStage {
         const k = dm.loop ? (back ? 2 - (u % 2) : u % 2) : Math.min(1, u);
         p.x = dm.from[0] + (dm.at[0] - dm.from[0]) * k;
         p.z = dm.from[1] + (dm.at[1] - dm.from[1]) * k;
+        if (dm.y === undefined) p.y = this.floorAt(p.z);
         this.dogPhase += runs ? dt * 11 : 0;
       }
       this.dog.pose(this.dogPhase, runs ? 1 : 0, t, this.dogBark > 0 ? 1 : 0, this.mood === 'warm' ? 1.6 : 0.6, this.dogSit);

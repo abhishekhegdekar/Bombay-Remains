@@ -82,6 +82,7 @@ export function hang(name: Garment, hb: HumanBody, low: boolean): Hung {
       const b = new Int16Array(buf(at[build]!));
       for (let i = 0; i < pos.length; i++) pos[i]! += (b[i]! / CLOTHES_Q) * w;
     }
+    hb.straighten(pos);
     h = { pos, uv: d.uv, weld: d.weld, skinIndex: d.skinIndex, skinWeight: d.skinWeight, index: low ? d.indexLow : d.index };
     mine.set(key, h);
   }
