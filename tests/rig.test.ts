@@ -51,7 +51,7 @@ describe('Characters', () => {
       let lids = false;
       f.head.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.visible) lids = true; });
       // Real bodies blink with a face shape instead of a lid mesh.
-      if (f.morphFace) lids = f.morphFace.morphTargetInfluences![5] === 1;
+      if (f.morphFace) lids = f.morphFace.morphTargetInfluences![5]! >= 1;
       if (f.morphFace ? lids : !lids) shut++;
     }
     expect(shut).toBeGreaterThan(0);

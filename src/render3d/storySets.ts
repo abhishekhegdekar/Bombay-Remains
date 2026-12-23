@@ -470,7 +470,7 @@ function villa(k: SetKit): void {
   for (let i = 0; i < 22; i++) b.puff(rng.range(0.22, 0.42), -6 + rng.range(-2.4, 2.4), rng.range(0.8, 1.7), -9.8 + rng.range(-0.3, 0.35), i % 3 ? pick(rng, ['#a83a6a', '#b84a7a', '#93305c']) : '#3f5f34', 0.8, i);
   b.surface = Surf.Generic;
   addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: 5.6 }, 13.4, 0.02, -6.6, 1.25, 0.24);
-  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'trawler', len: 8 }, -19.4, -0.05, -13.5, 1.8, 0.26);
+  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'trawler', len: 8, fine: true }, -19.4, -0.05, -13.5, 1.8, 0.26);
   addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: 5.2 }, 19.4, 0, -13.6, 0.5, -0.2);
   addBoat(b, rng, konkanLook(rng, true), -12, -0.7, -42, 1.2);
   if (k.after) {
@@ -855,7 +855,7 @@ function faraway(b: GeoBuilder, x: number, y: number, z: number, s: number, top:
 }
 
 /** A plank river boat, as every village on the Deccan rivers has: tarred, wide, two oars. */
-const riverBoat = { kind: 'river', paint: '#4a3524', trim: '#8a6a44', len: 6.4 } as const;
+const riverBoat = { kind: 'river', fine: true, paint: '#4a3524', trim: '#8a6a44', len: 6.4 } as const;
 
 /**
  * The river: a stone ghat going down to brown water, thatched huts along the bank and the far side
@@ -1130,7 +1130,7 @@ function beach(k: SetKit): void {
   b.cylinder(0.025, 1.5, 11, 5.4, -26.6, '#c8a040', 6);
   b.add(new THREE.ConeGeometry(0.24, 0.9, 3), '#e0601e', 11.46, 5.85, -26.6, 0, 0, -Math.PI / 2);
   b.surface = Surf.Generic;
-  const paint = { kind: 'trawler', paint: '#2e6fb7', trim: '#f2c230', len: 6.8, outboard: true } as const;
+  const paint = { kind: 'trawler', fine: true, paint: '#2e6fb7', trim: '#f2c230', len: 6.8, outboard: true } as const;
   if (k.after) {
     // In the first of the surf, its bow to the open sea, near enough to jump into.
     addBoat(b, rng, { ...paint, afloat: true }, 3.5, Y, -17.9, 0.72);

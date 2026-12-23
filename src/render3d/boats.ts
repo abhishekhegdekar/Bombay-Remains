@@ -29,6 +29,8 @@ export interface BoatLook {
   reach?: number;
   /** A river boat has its two oars aboard. */
   oars?: boolean;
+  /** Filmed from close by: rounder, with more on it. The rest are seen from the road. */
+  fine?: boolean;
   /** A trawler's motor hangs on its stern, instead of a rudder. */
   outboard?: boolean;
 }
@@ -193,7 +195,7 @@ function insides(b: GeoBuilder, st: Station[], look: BoatLook): void {
 }
 
 /** A fishing boat's wheelhouse, `w` wide, its middle at `z` along the boat and standing on the deck at `y`; the way in is aft. */
-function wheelhouse(b: GeoBuilder, w: number, z: number, y: number, trim: string, roof: string): void {
+function wheelhouse(b: GeoBuilder, w: number, z: number, y: number, trim: string, roof: string, fine: boolean): void {
   const [h, d] = [1.28, 1.6];
   b.rbox(w, h, d, 0, y + h / 2, z, '#f2eee4', 0.07, 2);
   b.rbox(w + 0.02, 0.2, d + 0.02, 0, y + 0.12, z, trim, 0.07, 1);
@@ -204,6 +206,7 @@ function wheelhouse(b: GeoBuilder, w: number, z: number, y: number, trim: string
     b.rbox(bw + (side ? 0 : 0.07), tall + 0.07, bd + (side ? 0.07 : 0), x, sill + tall / 2, zz, '#1b1e22', 0.01, 1);
     const out = side ? Math.sign(x) * 0.012 : 0;
     b.rbox(bw, tall, bd, x + out, sill + tall / 2, zz - (side ? 0 : 0.012), '#41586a', 0.008, 1);
+    if (!fine) return;
     // The sky in its upper half.
     b.rbox(bw, tall * 0.36, bd, x + out * 1.3, sill + tall * 0.8, zz - (side ? 0 : 0.015), '#7f9aa8', 0.006, 1);
   };
@@ -213,14 +216,14 @@ function wheelhouse(b: GeoBuilder, w: number, z: number, y: number, trim: string
   // The door aft, a handle on it.
   b.rbox(0.62, 1.06, 0.03, 0, y + 0.55, z + d / 2 + 0.004, trim, 0.02, 1);
   b.rbox(0.3, 0.28, 0.034, 0, y + 0.82, z + d / 2 + 0.008, '#41586a', 0.02, 1);
-  b.ellipsoid(0.02, 0.02, 0.02, 0.22, y + 0.5, z + d / 2 + 0.03, '#c9ccd0', 8);
+  if (fine) b.ellipsoid(0.02, 0.02, 0.02, 0.22, y + 0.5, z + d / 2 + 0.03, '#c9ccd0', 8);
   // A roof with a brow over the windows, a lamp, the exhaust, and a ring to throw to somebody.
   b.rbox(w + 0.26, 0.09, d + 0.4, 0, y + h + 0.03, z - 0.06, roof, 0.04, 2);
-  b.rbox(w + 0.06, 0.06, d + 0.16, 0, y + h + 0.09, z - 0.06, roof, 0.03, 1);
-  b.cylinder(0.07, 0.09, 0, y + h + 0.16, z - 0.5, '#3a3e42', 12);
-  b.ellipsoid(0.075, 0.07, 0.075, 0, y + h + 0.24, z - 0.5, '#f2ead0', 12);
-  b.tube([[w * 0.32, y + h, z + 0.6], [w * 0.32, y + h + 0.5, z + 0.6], [w * 0.32, y + h + 0.62, z + 0.72]], 0.035, '#4a4440', 0.4, 8);
-  const ring = [new THREE.TorusGeometry(0.17, 0.045, 8, 20), '#e8641e'] as const;
+  if (fine) b.rbox(w + 0.06, 0.06, d + 0.16, 0, y + h + 0.09, z - 0.06, roof, 0.03, 1);
+  b.cylinder(0.07, 0.09, 0, y + h + 0.16, z - 0.5, '#3a3e42', fine ? 12 : 6);
+  b.ellipsoid(0.075, 0.07, 0.075, 0, y + h + 0.24, z - 0.5, '#f2ead0', fine ? 12 : 5);
+  b.tube([[w * 0.32, y + h, z + 0.6], [w * 0.32, y + h + 0.5, z + 0.6], [w * 0.32, y + h + 0.62, z + 0.72]], 0.035, '#4a4440', 0.4, fine ? 8 : 5);
+  const ring = [new THREE.TorusGeometry(0.17, 0.045, fine ? 8 : 4, fine ? 20 : 8), '#e8641e'] as const;
   b.add(ring[0], ring[1], -w * 0.3 - 0.02, y + 0.62, z + d / 2 + 0.05);
 }
 
@@ -252,6 +255,14 @@ function outboard(to: GeoBuilder, x: number, y: number, z: number, ashore: boole
  * so callers can place it with addBuilt (or wrap it in a mesh).
  */
 export function boatGeometry(rng: Rng, look: BoatLook): THREE.BufferGeometry {
+  const was = GeoBuilder.thin;
+  if (!look.fine) GeoBuilder.thin = 2;
+  const g = shape(rng, look);
+  GeoBuilder.thin = was;
+  return g;
+}
+
+function shape(rng: Rng, look: BoatLook): THREE.BufferGeometry {
   const b = new GeoBuilder();
   // (Whoever sits in a river boat does not bob with it.)
   b.sway = look.afloat && look.kind !== 'river' ? -1 : 0;
@@ -261,7 +272,7 @@ export function boatGeometry(rng: Rng, look: BoatLook): THREE.BufferGeometry {
   const river = look.kind === 'river';
   const beam = navy ? L * 0.16 : canoe ? L * 0.17 : river ? L * 0.24 : L * 0.3;
   const depth = navy ? L * 0.11 : canoe ? 0.55 : river ? 0.6 : L * 0.12;
-  const st = stations(L, beam, depth, navy ? 12 : river ? 14 : 12, navy ? 0.25 : canoe ? 0.5 : river ? 0.55 : 0.45);
+  const st = stations(L, beam, depth, navy ? 10 : river ? 14 : look.fine ? 12 : 8, navy ? 0.25 : canoe ? 0.5 : river ? 0.55 : 0.45);
   const rows = st.map((s) => row(s, river ? 0 : 0.05));
   const below = navy ? '#5a2a2a' : '#7a2e22';
   // Antifouling below the bilge line, then the topsides, then a stripe at the sheer.
@@ -288,16 +299,16 @@ export function boatGeometry(rng: Rng, look: BoatLook): THREE.BufferGeometry {
     const s = mid(0.22);
     const dy = s.sheer - depth * 0.18;
     const roof = pickR(rng, ['#c8281f', '#2e6fb7', '#2f9e74']);
-    wheelhouse(b, beam * 0.62, s.z, dy, look.trim, roof);
+    wheelhouse(b, beam * 0.62, s.z, dy, look.trim, roof, !!look.fine);
     // The rail along the bulwark, a ring to throw to somebody, and the rudder.
-    for (const e of [-1, 1]) b.tube(st.slice(0, -1).map((q) => [e * q.w * 1.01, q.sheer + 0.012, q.z] as [number, number, number]), 0.035, look.trim, 0.2, 6);
+    if (look.fine) for (const e of [-1, 1]) b.tube(st.slice(0, -1).map((q) => [e * q.w * 1.01, q.sheer + 0.012, q.z] as [number, number, number]), 0.035, look.trim, 0.2, 6);
     const back = st[0]!;
     if (look.outboard) outboard(b, back.w * -0.45, back.sheer, back.z + 0.02, !look.afloat);
     else b.rbox(0.05, back.sheer * 0.9, 0.32, 0, back.sheer * 0.42, back.z + 0.17, '#5a3a2a', 0.02, 1);
     // Mast forward with a boom, and the festival flags strung bow to stern.
     const m = mid(0.62);
     const my = m.sheer - depth * 0.18;
-    b.cylinder(0.05, 3.6, 0, my + 1.8, m.z, '#6b4a2f', 10, 0.04);
+    b.cylinder(0.05, 3.6, 0, my + 1.8, m.z, '#6b4a2f', look.fine ? 10 : 6, 0.04);
     b.tube([[0, my + 1.15, m.z], [0, my + 1.75, m.z + 2.15]], 0.028, '#6b4a2f', 0, 6);
     b.tube([[0, my + 3.3, m.z], [0, my + 1.76, m.z + 2.1]], 0.008, '#2a2826', 0, 4);
     const flags = ['#e0412c', '#f2c230', '#2f9e74', '#3f7fd0', '#f07a1a', '#d94f9c'];
@@ -305,16 +316,17 @@ export function boatGeometry(rng: Rng, look: BoatLook): THREE.BufferGeometry {
     const top = my + 3.5;
     // Aft they come down to a staff on the wheelhouse roof.
     const staff = [dy + 1.9, s.z + 0.78] as const;
-    b.cylinder(0.018, 0.56, 0, staff[0] - 0.26, staff[1], '#6b4a2f', 8);
+    b.cylinder(0.018, 0.56, 0, staff[0] - 0.26, staff[1], '#6b4a2f', 5);
     b.sway = look.afloat ? -1 : 0;
     for (const [ty, tz, n] of [[bow.sheer + 0.2, bow.z, 5], [...staff, 5]] as const) {
       // They hang from a line that dips between the mast and either end.
       const at = (k: number): [number, number, number] => [0, top + (ty - top) * k - Math.sin(k * Math.PI) * 0.3, m.z + (tz - m.z) * k];
-      b.tube([0, 0.25, 0.5, 0.75, 1].map(at), 0.008, '#e8e0cc', 0.3, 4);
+      b.tube((look.fine ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1]).map(at), 0.008, '#e8e0cc', 0.3, look.fine ? 4 : 3);
       for (let i = 1; i <= n; i++) {
         const [, y, z] = at(i / (n + 1));
         b.surface = Surf.Fabric;
-        b.box(0.012, 0.24, 0.2, 0, y - 0.125, z, flags[i % flags.length]!, 0, 0.12, 0);
+        if (look.fine) b.box(0.012, 0.24, 0.2, 0, y - 0.125, z, flags[i % flags.length]!, 0, 0.12, 0);
+        else for (const turn of [0.12, Math.PI + 0.12]) b.add(new THREE.PlaneGeometry(0.2, 0.24).rotateY(Math.PI / 2 + turn), flags[i % flags.length]!, 0, y - 0.125, z);
         b.surface = Surf.None;
       }
     }
@@ -326,7 +338,7 @@ export function boatGeometry(rng: Rng, look: BoatLook): THREE.BufferGeometry {
     for (const sx of [-1, 1]) {
       for (const t of [0.35, 0.55]) {
         const s2 = mid(t);
-        const g = new THREE.TorusGeometry(0.2, 0.07, 8, 16);
+        const g = new THREE.TorusGeometry(0.2, 0.07, look.fine ? 8 : 4, look.fine ? 16 : 8);
         g.rotateY(Math.PI / 2);
         b.add(g, '#1c1c1f', sx * (s2.w + 0.06), s2.sheer - depth * 0.35, s2.z);
       }

@@ -120,7 +120,7 @@ function audit(place: string, scene: Scene, after: boolean): string[] {
   });
   const bump = (name: string, points: THREE.Vector3[], into: Solid): void => {
     const deep = points.filter((p) => p.y > 0.1 && into.depth(p) > SOFT);
-    if (deep.length > 2) found.set(name, `${name} at ${deep[0]!.toArray().map((n) => n.toFixed(2)).join(', ')}`);
+    if (deep.length > 0) found.set(name, `${name} at ${deep[0]!.toArray().map((n) => n.toFixed(2)).join(', ')}`);
   };
   const around = set.flatMap((m) => edgePoints(m, 0.12, things.map((t) => t.box)));
   for (const t of things) {

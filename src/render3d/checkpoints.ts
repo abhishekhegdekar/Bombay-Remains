@@ -600,7 +600,7 @@ function jetty(k: SetKit): void {
   }
   if (dark) k.lamp(-17, 3, -8, '#ffb070', 14);
   // Boats pulled up on the mud, two more at anchor.
-  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'trawler', len: 8 }, -2, -0.1, -13.2, 1.45, 0.18);
+  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'trawler', len: 8, fine: true }, -2, -0.1, -13.2, 1.45, 0.18);
   addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: 5.5 }, 6, -0.15, -13.4, 1.7, -0.1);
   addBoat(b, rng, konkanLook(rng, true), -8, -0.6, -24, 1.3);
   addBoat(b, rng, konkanLook(rng, true), 14, -0.6, -30, 1.8);
