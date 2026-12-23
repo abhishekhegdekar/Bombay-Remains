@@ -456,6 +456,19 @@ function tooSmallToCast(p: THREE.BufferGeometry): boolean {
   return long < 0.3 || mid < 0.09 || max.y < 0.08 || (thin < 0.09 && long < 2.2);
 }
 
+/**
+ * A shape with nothing in it, for a mesh that gets its real one later. It has the attributes of the
+ * real ones: three.js writes a shader for the attributes it finds, so one compiled ahead of time on
+ * a bare geometry is flat-shaded, and the right one was compiled again the first time it was needed.
+ */
+export function noShape(): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'color']) g.setAttribute(k, new THREE.Float32BufferAttribute([], 3));
+  // Never in view.
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), -Infinity);
+  return g;
+}
+
 /** One still mesh of everything in a builder, whose shadow pass skips the small stuff. */
 export function setMesh(b: GeoBuilder, mat: THREE.Material): THREE.Mesh {
   const m = new THREE.Mesh(b.build(true), mat);

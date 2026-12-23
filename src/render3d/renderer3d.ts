@@ -16,7 +16,7 @@ import { HOLE_DRAWN, PotholeDecals } from './potholes';
 import { pickupFade } from './pickups';
 import { BlobLayer, blobStrength } from './blobs';
 import { Toss } from '../systems/toss';
-import { GeoBuilder } from './geo';
+import { GeoBuilder, noShape } from './geo';
 import { castLess, roughFar } from './farShape';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
@@ -148,6 +148,9 @@ export class Renderer3D implements GameRenderer {
   private blockGeos: BlockGeometry[] = [];
   private roadMats: Array<THREE.MeshLambertMaterial | THREE.MeshPhongMaterial> = [];
   private roadGeo: THREE.PlaneGeometry;
+  /** Stands in for a shape that is not there (yet). */
+  private readonly empty = noShape();
+  private crowdStand: THREE.Mesh | null = null;
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly poolMat: THREE.MeshBasicMaterial;
   private readonly propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -421,7 +424,7 @@ export class Renderer3D implements GameRenderer {
     addLampFlicker(this.glowMat);
     addLampFlicker(this.poolMat);
     this.roadGeo = new THREE.PlaneGeometry(9, CHUNK_M);
-    const empty = new THREE.BufferGeometry();
+    const empty = this.empty;
     for (let i = 0; i < CHUNK_POOL; i++) {
       const block = new THREE.Mesh(empty, blockMat);
       block.castShadow = true;
@@ -1693,7 +1696,8 @@ export class Renderer3D implements GameRenderer {
     if (!this.inGarage) setClouds(cloudShade(this.map.weather, !!this.map.light.night), this.time);
     if (this.warmNext) {
       this.warmNext = false;
-      warmScene(this.gl, this.scene, this.camera);
+      // The zombies to come: none has walked up yet.
+      warmScene(this.gl, this.scene, this.camera, [(this.crowdStand ??= crowdMesh(this.empty))]);
     }
     if (this.inGarage && this.mirror && this.garageFloor) {
       if (this.quality === 'high') this.mirror.render(this.gl, this.scene, this.camera, this.garageFloor);
@@ -1721,12 +1725,13 @@ export class Renderer3D implements GameRenderer {
       if (c.k === k) continue;
       c.k = k;
       const g = this.sightBlock(k) ?? this.blockGeos[blockVariant(k)]!;
+      const shape = (s: THREE.BufferGeometry): THREE.BufferGeometry => (s.getAttribute('position') ? s : this.empty);
       c.block.geometry = g.main;
-      c.glow.geometry = g.glow;
-      c.pools.geometry = g.pools;
-      c.signs.geometry = g.signs;
-      c.water.geometry = g.water;
-      c.crowd.geometry = g.crowd;
+      c.glow.geometry = shape(g.glow);
+      c.pools.geometry = shape(g.pools);
+      c.signs.geometry = shape(g.signs);
+      c.water.geometry = shape(g.water);
+      c.crowd.geometry = shape(g.crowd);
       c.fires = g.fires;
       c.road.material = this.roadMats[roadVariant(k)]!;
       for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water, c.crowd]) m.position.z = -k * CHUNK_M;
