@@ -6,8 +6,9 @@
 import * as THREE from 'three';
 import type { Held } from './company';
 import type { Hold } from './blocking';
+import { crouch } from './hunt3d';
 import type { Figure } from './rig';
-import { waveHand } from './stances';
+import { RADIO, waveHand } from './stances';
 
 const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
@@ -59,6 +60,9 @@ export function strike(f: Figure, hold: Hold, seat: number, floor: number, has: 
         gun.rotation.set(0, Math.PI + 0.1, 0.04);
         f.hand('R', { at: V(0.17, y + 0.045, 0.27), fingers: V(-0.7, -0.2, 0.7), palm: V(-0.1, -1, 0.1), pole: V(1, -0.3, -0.5) }, 1, [0.35, 0.45, 0.6]);
         f.hand('L', { at: V(-0.19, y + 0.05, 0.3), fingers: V(0.6, -0.2, 0.75), palm: V(0.1, -1, 0.1), pole: V(-1, -0.3, -0.5) }, 1, [0.35, 0.5, 0.6]);
+      } else if (has === 'wireless') {
+        f.hand('R', RADIO, 1, [0.75, 0.7, 0.78]);
+        f.head.rotation.z -= 0.1;
       } else if (has === 'biscuit') {
         const bite = Math.max(0, Math.sin(t * 0.55 + seed)) ** 6;
         f.hand('R', { at: V(0.09 - bite * 0.05, 0.22 + bite * 0.25, 0.34 - bite * 0.1), fingers: V(-0.5, 0.8, 0.3), palm: V(-0.3, 0.1, -1), pole: V(0.7, -1, 0) }, 1, [0.7, 0.7, 0.75]);
@@ -95,6 +99,17 @@ export function strike(f: Figure, hold: Hold, seat: number, floor: number, has: 
       f.hand('R', { ...r, at: r.at.clone().setY(0.78 + 0.03 * s) }, e, [0.1, 0.06, 0.1]);
       f.hand('L', { at: l.at.clone().setX(-l.at.x).setY(0.77), fingers: l.fingers.clone().setX(-l.fingers.x), palm: V(0.1, -0.05, 1), pole: V(-0.7, -1, -0.1) }, e, [0.1, 0.06, 0.1]);
       f.head.rotation.x -= 0.1;
+      return;
+    }
+    case 'hop': {
+      // Three small jumps, both feet together, and a rest to think about it.
+      const u = (t * 0.8 + seed) % 2;
+      const beat = u < 1.2 ? (u % 0.4) / 0.4 : 0;
+      const up = Math.max(0, Math.sin(Math.PI * Math.min(1, beat / 0.8)));
+      const bend = u < 1.2 ? 1 - up : 0.15;
+      f.root.position.y += 0.19 * up;
+      crouch(f, 0.3 * bend, 0, 0);
+      for (const [side, s] of [['L', -1], ['R', 1]] as const) f.hand(side, { at: V(s * (0.26 + 0.12 * up), 0.12 + 0.3 * up, 0.14), fingers: V(s * 0.3, -0.7 + up, 0.5), palm: V(-s, 0, 0), pole: V(s, -0.2, -0.6) }, e, [0.4, 0.45, 0.5]);
       return;
     }
     case 'wave':

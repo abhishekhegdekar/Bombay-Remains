@@ -61,6 +61,8 @@ export function palm(b: GeoBuilder, rng: Rng, x: number, z: number, lean: number
   // Curved trunk: each segment leans a little more than the last.
   let px = x;
   let py = 0;
+  // Its foot spreads where it goes into the ground.
+  b.add(new THREE.CylinderGeometry(0.235, 0.36, 0.42, 7, 1, true).translate(0, 0.09, 0), '#5e4a38', x, 0, z);
   const bend = lean / segs;
   for (let i = 0; i < segs; i++) {
     const a = bend * (i + 1) * 1.15;

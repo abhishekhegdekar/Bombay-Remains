@@ -874,7 +874,7 @@ function banyan(b: GeoBuilder, cx: number, cz: number, hw: number, seed: number)
 }
 
 /** The lighthouse: courses of whitewashed stone drawn in to the gallery, red bands, a railed lamp room with its lens. */
-export function lighthouse(k: Pick<PropKit, 'b' | 'glow'>, cx: number, cz: number, hw: number): [number, number, number] {
+export function lighthouse(k: Pick<PropKit, 'b' | 'glow'>, cx: number, cz: number, hw: number, lit = true): [number, number, number] {
   const { b, glow } = k;
   const H = 11;
   const rAt = (y: number): number => hw * (0.98 - 0.36 * Math.pow(y / H, 0.8));
@@ -901,7 +901,7 @@ export function lighthouse(k: Pick<PropKit, 'b' | 'glow'>, cx: number, cz: numbe
     const a = (i / 9) * Math.PI * 2;
     b.box(0.045, 1.15, 0.045, cx + Math.cos(a) * hw * 0.5, top + 0.95, cz + Math.sin(a) * hw * 0.5, '#23262a', 0, -a, 0);
   }
-  glow.lathe([[0.02, 0.9], [hw * 0.2, 0.7], [hw * 0.27, 0.42], [hw * 0.2, 0.14], [0.02, 0]], cx, top + 0.45, cz, '#fff4c8', 1, 16);
+  (lit ? glow : b).lathe([[0.02, 0.9], [hw * 0.2, 0.7], [hw * 0.27, 0.42], [hw * 0.2, 0.14], [0.02, 0]], cx, top + 0.45, cz, lit ? '#fff4c8' : '#5d7376', 1, 16);
   b.lathe([[0.02, 0.62], [hw * 0.3, 0.46], [hw * 0.52, 0.14], [hw * 0.6, 0], [hw * 0.52, -0.03]], cx, top + 1.5, cz, '#a02a22', 1, 22);
   b.ellipsoid(0.09, 0.09, 0.09, cx, top + 2.18, cz, '#d8a530', 10);
   b.box(0.02, 0.5, 0.02, cx, top + 2.45, cz, '#23262a');

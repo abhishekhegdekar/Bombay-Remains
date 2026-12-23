@@ -35,12 +35,12 @@ body[data-buttons='l'] { --tb: 1.2; }
 body.lefty .at-main { right: auto; left: calc(var(--from-l) + var(--x, 0px)); }
 body.lefty .at-off { left: auto; right: calc(var(--from-r) + var(--x, 0px)); }
 
-:is(.pedal, .ability-btn, .attack-btn, .dodge-btn, .fire-btn, .reload-btn) {
+:is(.pedal, .ability-btn, .attack-btn, .dodge-btn, .sneak-btn, .fire-btn, .reload-btn) {
   display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; padding: 0;
   color: var(--chalk); text-transform: uppercase; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
 }
 /* A little more to hit than there is to see. */
-:is(.pedal, .ability-btn, .attack-btn, .dodge-btn, .fire-btn, .reload-btn)::after { content: ''; position: absolute; inset: -7px; border-radius: inherit; }
+:is(.pedal, .ability-btn, .attack-btn, .dodge-btn, .sneak-btn, .fire-btn, .reload-btn)::after { content: ''; position: absolute; inset: -7px; border-radius: inherit; }
 
 /* On the road. */
 .pedals { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.2s; }
@@ -83,17 +83,28 @@ body[data-steer='arrows'] .comms { bottom: calc(var(--lift) + var(--p) * var(--t
 .stick-base { position: absolute; left: 0; top: 0; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); border: 2px solid rgba(255, 255, 255, 0.25); opacity: 0; transition: opacity 0.12s; pointer-events: none; }
 .stick-base.is-on { opacity: 1; }
 .stick-knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; border-radius: 50%; background: rgba(255, 194, 26, 0.85); transform: translate(-50%, -50%); }
-.foot-hint { bottom: calc(var(--lift) + 24px); margin: 0; font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, 0.55); pointer-events: none; transition: opacity 0.4s; }
+.foot-hint { bottom: calc(var(--lift) + 24px); max-width: 170px; margin: 0; line-height: 1.25; text-wrap: balance; font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, 0.55); pointer-events: none; transition: opacity 0.4s; }
 .foot-pad.is-learned .foot-hint { opacity: 0; }
 @media (hover: hover) and (pointer: fine) { .foot-hint { display: none; } }
 .attack-btn { --s: calc(var(--a) * var(--tb)); bottom: calc(var(--lift) + 4px); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(200, 40, 31, 0.78); gap: 2px; font: 800 13px var(--body); letter-spacing: 0.06em; }
 .attack-btn:active { transform: scale(0.94); background: rgba(230, 60, 45, 0.9); }
 .dodge-btn { --s: calc(var(--a) * var(--tb) * 0.69); --x: calc(var(--a) * var(--tb) + 14px); bottom: var(--lift); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(46, 111, 183, 0.75); gap: 1px; font: 800 10px var(--body); letter-spacing: 0.06em; }
 .fire-btn { --s: calc(var(--a) * var(--tb) * 0.71); --x: calc(var(--a) * var(--tb) * 0.145); bottom: calc(var(--lift) + var(--a) * var(--tb) + 18px); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 194, 26, 0.6); background: rgba(28, 30, 36, 0.8); gap: 0; font: 800 9px var(--body); letter-spacing: 0.06em; }
-.reload-btn { --s: calc(var(--a) * var(--tb) * 0.52); --x: calc(var(--a) * var(--tb) * 0.93); bottom: calc(var(--lift) + var(--a) * var(--tb) * 0.92); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(28, 30, 36, 0.8); font: 800 8px var(--body); letter-spacing: 0.04em; }
+/* Going low, over the dodge; it stays lit while he is down, and the dodge throws a stone. */
+.sneak-btn { --s: calc(var(--a) * var(--tb) * 0.56); --x: calc(var(--a) * var(--tb) * 1.065 + 14px); bottom: calc(var(--lift) + var(--a) * var(--tb) * 0.69 + 11px); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(28, 30, 36, 0.8); gap: 0; font: 800 9px var(--body); letter-spacing: 0.04em; }
+.sneak-btn.is-on { background: rgba(247, 242, 231, 0.9); color: #1a1620; border-color: #fff; }
+.dodge-btn b { position: absolute; right: 2px; top: 0; min-width: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #f7f2e7; color: #1a1620; font: 800 11px/18px var(--body); letter-spacing: 0; }
+.dodge-btn b:empty, .dodge-btn .db-stone, .dodge-btn.is-throw svg:not(.db-stone) { display: none; }
+.dodge-btn.is-throw { background: rgba(120, 96, 52, 0.82); }
+.dodge-btn.is-throw .db-stone { display: block; }
+.dodge-btn.is-empty { opacity: 0.6; }
+body.pad .dodge-btn b { right: auto; left: 0; }
+.reload-btn { --s: calc(var(--a) * var(--tb) * 0.5); --x: calc(var(--a) * var(--tb) * 0.25); bottom: calc(var(--lift) + var(--a) * var(--tb) * 1.71 + 28px); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(28, 30, 36, 0.8); font: 800 8px var(--body); letter-spacing: 0.04em; }
+/* A phone on its side has no room above Fire: there Reload sits beside Sneak. */
+@media (max-height: 430px) { .reload-btn { --x: calc(var(--a) * var(--tb) * 1.7 + 24px); bottom: calc(var(--lift) + var(--a) * var(--tb) * 0.69 + 13px); } }
 :is(.fire-btn, .reload-btn)[hidden] { display: none; }
 .fire-btn b { font: 800 10px var(--body); color: #ffc21a; letter-spacing: 0; }
-:is(.dodge-btn, .fire-btn, .reload-btn):active { transform: scale(0.94); }
+:is(.dodge-btn, .sneak-btn, .fire-btn, .reload-btn):active { transform: scale(0.94); }
 .fire-btn.is-empty { border-color: rgba(255, 255, 255, 0.25); opacity: 0.7; }
 .fire-btn.is-empty b { color: #ff7a5a; }
 

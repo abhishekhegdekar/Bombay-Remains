@@ -58,7 +58,8 @@ function patch(s: Stain, y: number): THREE.BufferGeometry {
   const index: number[] = [];
   for (const [r, a] of rings) for (let i = 0; i < SIDES; i++) {
     const t = (i / SIDES) * Math.PI * 2;
-    const k = r * wobble(t, seed, r);
+    // Water finds the low places: its shore runs in and out more than the edge of a stain.
+    const k = r * wobble(t, seed, r * (s.water ? 1.9 : 1));
     const [u, v] = [Math.cos(t) * s.rx * k, Math.sin(t) * s.rz * k];
     pos.push(s.x + u * cs + v * sn, y, s.z - u * sn + v * cs);
     rgba.push(c.r, c.g, c.b, a);
@@ -111,15 +112,24 @@ export function stainMesh(stains: readonly Stain[], trails: readonly Trail[], sk
   const uSky = { value: new THREE.Color(sky) };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uSky = uSky;
-    shader.vertexShader = `attribute float aWater;\nvarying float vWater;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWater = aWater;');
-    shader.fragmentShader = `uniform vec3 uSky;\nvarying float vWater;\n${shader.fragmentShader}`.replace(
+    shader.vertexShader = `attribute float aWater;\nvarying float vWater;\nvarying vec2 vStainAt;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWater = aWater;\nvStainAt = position.xz;');
+    shader.fragmentShader = `uniform vec3 uSky;\nvarying float vWater;\nvarying vec2 vStainAt;\n${shader.fragmentShader}`.replace(
       '#include <opaque_fragment>',
-      `float lowLook = 1.0 - abs(dot(normalize(vViewPosition), normalize(normal)));
-      outgoingLight = mix(outgoingLight, uSky, vWater * (0.12 + 0.6 * pow(lowLook, 2.2)));
+      `if (vWater > 0.0) {
+        // Still water: the bright low sky far off, the darker sky overhead near your feet, both broken
+        // by ripples too small to see one by one.
+        vec3 toEye = normalize(vViewPosition);
+        float lowLook = 1.0 - abs(dot(toEye, normalize(normal)));
+        vec2 at = vStainAt;
+        float rip = sin(at.x * 7.0 + sin(at.y * 5.0) * 1.4) * sin(at.y * 11.0 + sin(at.x * 3.0) * 1.8);
+        float up = clamp(1.0 - lowLook + rip * 0.05, 0.0, 1.0);
+        vec3 mirror = uSky * mix(1.25, 0.42, smoothstep(0.08, 0.62, up));
+        outgoingLight = mix(outgoingLight, mirror, vWater * (0.35 + 0.6 * pow(lowLook, 1.6)));
+      }
       #include <opaque_fragment>`,
     );
   };
-  mat.customProgramCacheKey = () => 'stains-1';
+  mat.customProgramCacheKey = () => 'stains-2';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.userData.noCast = true;

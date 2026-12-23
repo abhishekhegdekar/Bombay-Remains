@@ -20,6 +20,8 @@ export function footBed(l: Place, sunrise = 0): AmbienceMix {
     case 'shore': return sea === 'river' ? { sea: 0.3, wind: 0.35 } : { sea: 0.9, wind: 0.35 };
     case 'falls': return { sea: 0.65, wind: 0.15, hills: 0.4 };
     case 'temple': return { wind: 0.3, hills: 0.6 };
+    // Up on the wall: the wind off the lake, and birds in the forest on both sides.
+    case 'dam': return { wind: 0.65, sea: 0.2, hills: 0.35 };
     case 'mall': return { rain: 0.2, deep: 0.3 };
     case 'ward': return { rain: 0.12, deep: 0.6 };
     case 'tunnel': return { deep: 1, wind: 0.18 };
@@ -46,6 +48,8 @@ export function doorBed(bg: string, place = ''): AmbienceMix | null {
     case 'riverbank': return { sea: 0.3, wind: 0.3, hills: 0.25 };
     case 'beach': return { sea: 0.9, wind: 0.3 };
     case 'headland': return { sea: 0.7, wind: 0.55 };
+    case 'dam': return { sea: 0.2, wind: 0.5, hills: 0.3 };
+    case 'ropeway': return { wind: 0.55, hills: 0.45 };
     case 'bluehouse': return { hills: 0.4, wind: 0.25 };
     default: return null;
   }
@@ -70,6 +74,7 @@ const OUTDOOR: Partial<Record<FootLevel['layout'], readonly Far[]>> = {
   shore: ['rope', 'metal'],
   house: ['shutter', 'owl', 'howl', 'branch'],
   gates: ['metal', 'howl'],
+  dam: ['metal', 'rope', 'howl'],
   camp: ['howl', 'metal'],
 };
 
@@ -85,7 +90,7 @@ export function farSounds(l: Place, sunrise = 0): readonly Far[] {
   if (l.time !== 'day' && l.time !== 'dawn') return all;
   const light = all.filter((f) => f !== 'owl' && f !== 'howl');
   // Crows find the dead; a koel calls wherever there are trees.
-  return !OUTDOOR[l.layout] ? light : l.layout === 'temple' || l.layout === 'falls' ? [...light, 'koel'] : [...light, 'crow'];
+  return !OUTDOOR[l.layout] ? light : l.layout === 'temple' || l.layout === 'falls' || l.layout === 'dam' ? [...light, 'koel'] : [...light, 'crow'];
 }
 
 /** Seconds to the next one: rare enough to be noticed, and closer together in the dark. */

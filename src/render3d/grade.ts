@@ -80,6 +80,7 @@ export function installGrade(): void {
 	#endif
 	${AIR_PARS}
 	${CLOUD_PARS}
+	uniform vec2 brAirLow;
 #endif
 `;
   C.fog_fragment = /* glsl */ `
@@ -92,8 +93,8 @@ export function installGrade(): void {
 		float fogMid = smoothstep( fogNear, fogFar, vFogDepth );
 	#endif
 	// Haze below the road, thickening with depth (valleys, rivers under bridges).
-	float fogLow = ( 1.0 - smoothstep( -26.0, -6.0, vFogRay.y + cameraPosition.y ) ) * smoothstep( 6.0, 30.0, vFogDepth );
-	fogFactor = max( fogFactor, fogLow * 0.72 );
+	float fogLow = ( 1.0 - smoothstep( brAirLow.x - 20.0, brAirLow.x, vFogRay.y + cameraPosition.y ) ) * smoothstep( 6.0, 30.0, vFogDepth );
+	fogFactor = max( fogFactor, fogLow * brAirLow.y );
 	// Towards the sun the haze is lit, and thick enough to see.
 	vec3 fogDir = normalize( vFogRay );
 	float fogSun = pow( max( dot( fogDir, brAirSun.xyz ), 0.0 ), 6.0 ) * brAirSun.w;

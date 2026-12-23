@@ -3,6 +3,7 @@ import type { BeatName } from '../render3d/blocking';
 import type { CompanyName } from '../render3d/company';
 import { APARTMENT_MISSION, FLAT_MISSION, GATES_MISSION, MALL_MISSION, PUMP_MISSION, ROADBLOCK_MISSION, ROADBLOCK_NIGHT_MISSION, STAIRWELL_MISSION } from './footMissions';
 import { DARK_FATES, hospital, IGATPURI_TUNNEL, KAMSHET_TUNNEL, KOLHAPUR_HALL, LAST_STAND, lastStand, NIGHT_MAIL, PAROLA_FARM, RATHOD_HOUSE, SIOLIM_VILLA } from './darkRoads';
+import { HIGH_FATES, JAITAPUR_LAMP, TIGER_POINT, VAITARNA_DAM } from './highPlaces';
 import { TRUST_HIGH } from './quests';
 import { GANPATIPULE_SHORE, GIRNA_RIVER, IGATPURI_FALLS, JAITAPUR_LIGHTHOUSE, KARAD_RIVER, KASARA_TEMPLE, KASHEDI_TEMPLE, KHAMBATKI_TEMPLE, KHANDALA_FALLS, gangAtPump, gangAtRoadblock } from './expansion';
 
@@ -21,6 +22,8 @@ export type SceneBg = 'night' | 'building' | 'garage' | 'radio' | 'toll' | 'road
   | 'farm' | 'wada' | 'hall' | 'villa' | 'tunnel' | 'rail' | 'bluehouse' | 'riverbank' | 'beach' | 'headland'
   // Kale's wrecks: on the flyover, the bridge or at the border.
   | 'roadblock'
+  // The turn of the road at the near end of the dam; the car park of the ropeway at Tiger Point.
+  | 'dam' | 'ropeway'
   // Inside the SUV, on the move, at night.
   | 'ride';
 export type Theme = 'city' | 'highway' | 'ghat' | 'coast';
@@ -116,7 +119,7 @@ export interface SceneNode extends NodeBase {
   kind: 'scene';
   scene: Scene;
   /** A 3D cut scene that plays before the comic scene. */
-  cine?: 'opening' | 'announce' | 'arrival';
+  cine?: 'opening' | 'announce' | 'arrival' | 'dam';
 }
 /** The gate opens after the generator runs: the gates cut scene and the first half of the ending. */
 export interface GateNode extends NodeBase {
@@ -134,6 +137,14 @@ export interface FootNode extends NodeBase {
   /** What the found counter is called, where it isn't the place's usual. */
   label?: string;
 }
+/** A place with rules of its own instead of a level (ui/placePlay.ts). Its cut scene follows by itself. */
+export interface PlaceNode extends NodeBase {
+  kind: 'place';
+  play: 'lamp' | 'rope';
+  goal: string;
+  /** What its counter is called. */
+  label: string;
+}
 export interface GarageNode extends NodeBase {
   kind: 'garage';
 }
@@ -145,7 +156,7 @@ export interface ChooseNode extends NodeBase {
 export interface EndNode extends NodeBase {
   kind: 'end';
 }
-export type CampaignNode = DriveNode | SceneNode | FootNode | GarageNode | ChooseNode | GateNode | HubNode | EndNode;
+export type CampaignNode = DriveNode | SceneNode | FootNode | PlaceNode | GarageNode | ChooseNode | GateNode | HubNode | EndNode;
 
 export interface Camp {
   id: CampId;
@@ -216,7 +227,9 @@ export function scaleLevel(level: FootLevel, chapter: number): FootLevel {
   // What a mission calls in comes a little faster and thicker too.
   const late = Math.max(0, Math.min(3, chapter - 2));
   const tasks = level.tasks?.map((s) => (s.draws ? { ...s, draws: { ...s.draws, every: s.draws.every * (1 - 0.08 * late), cap: s.draws.cap + late } } : s));
-  return tasks ? { ...level, zombies, tasks } : { ...level, zombies };
+  // From the fourth chapter on, one of the quick ones in a crowd is a crier.
+  const criers = chapter >= 4 && (zombies.runner ?? 0) > 0 && (zombies.walker ?? 0) > 3 ? 1 : 0;
+  return { ...level, zombies, criers, ...(tasks ? { tasks } : {}) };
 }
 
 /** The two stands at the camp get easier for each survivor who came along and fights beside Raj. */
@@ -529,6 +542,7 @@ export const CAMPS: Record<CampId, Camp> = {
       ...IGATPURI_FALLS,
       { kind: 'drive', since: 9, place: 'Igatpuri to the tunnel', at: [73.62, 19.75], km: 15, theme: 'ghat', time: 'day', danger: 0.5 },
       ...IGATPURI_TUNNEL,
+      ...VAITARNA_DAM,
       { kind: 'drive', place: 'Ghoti to Nashik', at: [73.79, 20.0], km: 45, theme: 'highway', time: 'day', danger: 0.55 },
       garageScene('Nashik', [73.79, 20.0]),
       { kind: 'garage', place: 'Nashik', at: [73.79, 20.0] },
@@ -591,6 +605,7 @@ export const CAMPS: Record<CampId, Camp> = {
       inhalerScene('Lonavala', [73.4, 18.75]),
       garageScene('Lonavala', [73.4, 18.75]),
       { kind: 'garage', place: 'Lonavala', at: [73.4, 18.75] },
+      ...TIGER_POINT,
       { kind: 'drive', since: 9, place: 'Lonavala to Kamshet', at: [73.55, 18.76], km: 15, theme: 'highway', time: 'day', danger: 0.5 },
       ...KAMSHET_TUNNEL,
       { kind: 'drive', chapter: [4, 'Supplies'], place: 'Kamshet to Pune', at: [73.86, 18.52], km: 65, theme: 'city', time: 'day', danger: 0.6 },
@@ -667,6 +682,7 @@ export const CAMPS: Record<CampId, Camp> = {
       ], 'Then we make room. Children in the back.', 'Thank you, my son. We will wait for the next car.', 'Papa, they were so small…'),
       { kind: 'drive', place: 'Ratnagiri to Rajapur', at: [73.52, 16.65], km: 60, theme: 'coast', time: 'day', danger: 0.5 },
       ...JAITAPUR_LIGHTHOUSE,
+      ...JAITAPUR_LAMP,
       dhaba('Rajapur', [73.52, 16.65], 'dusk'),
       { kind: 'drive', place: 'Rajapur to Sawantwadi', at: [73.82, 15.9], km: 70, theme: 'coast', time: 'dusk', danger: 0.55 },
       silence('Sawantwadi', [73.82, 15.9]),
@@ -810,6 +826,7 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
     { who: 'narrator', text: 'Every evening somebody blows a whistle for supper: three short, three long. Priya won’t let anyone else do it.', if: 'saved:priya', mood: 'warm' },
     { who: 'narrator', text: 'Shalini’s boat is already at the naval jetty when the SUV arrives. Her girls have saved Lara a shell.', if: 'boat:camp', mood: 'warm' },
     ...DARK_FATES,
+    ...HIGH_FATES,
   ];
   const night: Line[] = [
     { who: 'narrator', text: `The evening after, at ${name}. The fence lights hum${did('lights') ? ', every one of them burning' : ''}.` },

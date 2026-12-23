@@ -35,7 +35,17 @@ import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
-import { TowerScene, type Film } from './render3d/towerScene';
+import { LampScene } from './render3d/lampScene';
+import { RopeScene } from './render3d/ropeScene';
+import { Ride } from './systems/ride';
+import { TowerScene } from './render3d/towerScene';
+import { Beam } from './systems/beam';
+import { DamFilm } from './render3d/damFilm';
+import { taskProp } from './render3d/taskProps';
+import { WideScene, type Film } from './render3d/wideScene';
+import { LampPlay } from './ui/lampPlay';
+import { RopePlay } from './ui/ropePlay';
+import { PLACES, type PlaceId, type PlacePlay, type PlaceStage } from './ui/placePlay';
 import { TowerPlay } from './ui/towerPlay';
 import { Climb } from './systems/climb';
 
@@ -47,6 +57,7 @@ import { BEATS, type Beat as Blocking } from './render3d/blocking';
 import type { Region } from './render3d/checkpoints';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { journal, trackedJob } from './systems/journal';
+import { HuntHud } from './ui/huntHud';
 import { writeBook, type BookPage, type NowPage } from './ui/questBook';
 import { SOFT } from './systems/footTasks';
 import { BIRDS_WAKE, doorBed, farEvery, farSounds, footBed } from './audio/places';
@@ -275,10 +286,10 @@ function boot(): void {
   if (foot3d) foot3d.onFamilyCall = (who, kind) => sfx.voice(who, kind === 'loot' ? 'warm' : 'tense');
   /** The 3D cut scenes: the opening over the city, the arrival at the camp, and the gates opening. */
   const cine = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
-  /** The cut scene on screen: one of Cinematic's, or the one the relay tower plays itself. */
+  /** The cut scene on screen: one of Cinematic's, or the one a place with rules of its own plays itself. */
   let film: Film | null = null;
-  /** The relay tower, while Raj is on it. */
-  let tower: TowerPlay | null = null;
+  /** The relay tower or the lamp at Jaitapur, while Raj is up there (ui/placePlay.ts). */
+  let spot: PlacePlay | null = null;
   const stage = renderer instanceof Renderer3D ? new StoryStage(renderer.webgl) : null;
   /** The main menu's backdrop: an abandoned street in the rain, built when the menu first shows. */
   const menuBg = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
@@ -308,7 +319,8 @@ function boot(): void {
       then();
     }, 340);
   };
-  const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'));
+  const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'), el('btnSneak'));
+  const huntHud = new HuntHud(el);
   const pad = new Gamepad();
   pad.dead = save.settings.padDead;
   let padOn = false;
@@ -449,7 +461,8 @@ function boot(): void {
     renderer.resize(app.clientWidth, app.clientHeight, window.devicePixelRatio);
     foot3d?.resize(app.clientWidth, app.clientHeight);
     cine?.resize(app.clientWidth, app.clientHeight);
-    tower?.scene.resize(app.clientWidth, app.clientHeight);
+    spot?.scene.resize(app.clientWidth, app.clientHeight);
+    if (film instanceof WideScene) film.resize(app.clientWidth, app.clientHeight);
     stage?.resize(app.clientWidth, app.clientHeight);
   };
   resize();
@@ -791,10 +804,10 @@ function boot(): void {
     if (tut.step > 0) endTutorial();
     if (mode === 'free') startTutorial();
     else if (inCampaign) save.last = 'story';
-    if (tower) {
+    if (spot) {
       hideComms();
       footIn.reset();
-      tower.restart(inCampaign && save.settings.assist);
+      spot.restart(inCampaign && save.settings.assist);
     } else if (mode === 'foot') {
       // The pistol and its rounds carry over from level to level once Raj has found it.
       foot.hasPistol = inCampaign && save.campaign.flags.includes('pistol');
@@ -846,12 +859,12 @@ function boot(): void {
   /** What the card says when Raj gets out of a level: where he has got to. */
   const footOut = (level: FootLevel): string => level.done ?? ({ flat: 'Out of the flat!', stairwell: 'Down in the lobby!', apartment: 'In the SUV!', gates: 'The generator roars to life!', camp: 'Job done!' })[level.layout as string] ?? 'Back to the SUV!';
   const questText = (): string | null => {
-    if (tower) return tower.climb.goal();
+    if (spot) return spot.goal();
     if (mode === 'foot') {
       const n = node();
       if (foot.tasks.step) return foot.tasks.step.goal;
       if (quest) return quest.goal;
-      return n && n.kind === 'foot' ? n.goal : 'Find the supplies, then get back to the SUV.';
+      return n && (n.kind === 'foot' || n.kind === 'place') ? n.goal : 'Find the supplies, then get back to the SUV.';
     }
     if (mode === 'story') {
       const n = node();
@@ -863,7 +876,7 @@ function boot(): void {
   };
   /** On foot, the line turns green once everything is found. */
   const updateQuest = (): void => {
-    if (mode !== 'foot' || tower || questDone || (!foot.level.goal && !foot.level.killGoal && !foot.tasks.on) || !foot.exitOpen) return;
+    if (mode !== 'foot' || spot || questDone || (!foot.level.goal && !foot.level.killGoal && !foot.tasks.on) || !foot.exitOpen) return;
     questDone = true;
     setQuest(foot.level.out ?? (quest ? quest.doneFlash : { flat: 'Got everything. Out by the front door!', stairwell: 'Down to the lobby!', gates: 'All three. Run to the generator!' }[foot.level.layout as string] ?? 'Got everything. Get back to the SUV!'), true);
     // A fence held: say so where the fight is, not only in the corner.
@@ -896,7 +909,7 @@ function boot(): void {
   // The quest book: where the story stands, this minute's goal, the camp's jobs and who is along.
   // Opened on the left from play, the pause card or the camp's notice board; time stands still while it is up.
   let bookFrom: 'play' | 'paused' | 'board' = 'play';
-  const steadyGoal = (): boolean => mode === 'foot' && !tower && foot.exitOpen && (foot.tasks.on ? foot.tasks.over : questDone);
+  const steadyGoal = (): boolean => mode === 'foot' && !spot && foot.exitOpen && (foot.tasks.on ? foot.tasks.over : questDone);
   const bookPage = (): BookPage => {
     const cp = save.campaign;
     const story = inCampaign || bookFrom === 'board';
@@ -906,7 +919,7 @@ function boot(): void {
     let now: NowPage | null = null;
     if (bookFrom !== 'board') {
       const steps: NowPage['steps'] = [];
-      if (tower) steps.push(...tower.climb.steps());
+      if (spot) steps.push(...spot.steps());
       else if (mode === 'foot') {
         const all = foot.level.tasks ?? [];
         const at = foot.tasks.over ? all.length : foot.tasks.i;
@@ -925,7 +938,7 @@ function boot(): void {
     if (j?.road && km) j.road = { done: km[0], total: km[1] };
     if (j && c) facts.push(['Hours to spare', String(hoursLeft())]);
     if (j) {
-      facts.push(['Zombies put down', fmt(cp.kills + (mode === 'foot' && !tower && bookFrom !== 'board' ? foot.kills : 0))]);
+      facts.push(['Zombies put down', fmt(cp.kills + (mode === 'foot' && !spot && bookFrom !== 'board' ? foot.kills : 0))]);
       facts.push(['Kind acts', String(cp.kindness)]);
     }
     if (j) facts.push(['Scrap', fmt(save.scrap)]);
@@ -1206,8 +1219,11 @@ function boot(): void {
     route: ['The road to the camp', 'Each stop is a drive or a stop on foot. Fuel carries over between drives, so grab cans on the road.'],
     drive: ['Driving the SUV', 'Ram zombies with the bumper, but every ram wears it down. Red cans refill the tank; an empty tank ends the drive. The roof gun fires by itself.'],
     climb: ['Up the relay tower', 'Push up to climb (W), and stand still by a dead relay box to mend it. When the wind howls, let go of the stick and hold on. The big button (Space) jumps a gap.'],
+    lamp: ['The old lamp', 'Push left and right to turn the light, up and down to reach further out or closer in (or drag the picture). A boat follows a light that stays close to her bow. The big button (Space) pumps.'],
+    rope: ['Out on the wire', 'Push up to crank yourself along (W), and lean left and right against the swing (A and D, or drag the picture). Wind takes your grip, and a pylon has to be passed hanging straight. The big button (Space) steps across and hits.'],
     foot: ['On foot', 'Drag on the left to walk (or WASD). Swing hits the nearest zombie (Space). Dodge hops out of a lunge (Shift). Stand next to a crate to search it.'],
-    sleepers: ['They sleep standing up', 'Running wakes them, and so does a fight close by. Walk softly: push the stick only half way, or hold X.'],
+    sleepers: ['They sleep standing up', 'Running wakes them, and so does a fight close by. Walk softly: push the stick only half way, or sneak (X).'],
+    sneak: ['It has not seen you', 'Sneak (X) and come up from behind: one blow is enough, and quiet. Dodge throws a stone while you are down, and they go to look.'],
     carry: ['Both hands full', 'You are slower with a load. Swinging or dodging puts it down where you stand; step back to it to pick it up.'],
     escort: ['Somebody is with you', 'They stop and crouch when one of them comes near. Clear the way, and don’t run too far ahead.'],
     lure: ['Listen to that', 'The dead walk to the loudest thing they can hear. While it rings, they leave you alone.'],
@@ -1217,6 +1233,7 @@ function boot(): void {
   const tipEl = el('tip');
   const hideTip = (): void => {
     tipEl.hidden = true;
+    document.body.classList.remove('has-tip');
     window.clearTimeout(tipTimer);
   };
   tipEl.addEventListener('click', hideTip);
@@ -1227,6 +1244,7 @@ function boot(): void {
     el('tipTitle').textContent = TIPS[id]![0];
     el('tipText').textContent = TIPS[id]![1];
     tipEl.hidden = false;
+    document.body.classList.add('has-tip');
     window.clearTimeout(tipTimer);
     tipTimer = window.setTimeout(hideTip, 7500);
   };
@@ -1901,7 +1919,7 @@ function boot(): void {
       const broke = cp.parts.length ? ` · Broken: ${cp.parts.map((p: Part) => PART_NAMES[p]).join(', ')}` : '';
       el('routeNextGoal').textContent = `${n.km} km · ${terr} · ${tod} · Tank ${Math.round(Math.max(cp.fuel, 0.6) * 100)}% · Family: ${moraleWord(cp.morale)}${broke}`;
       go.textContent = 'Drive';
-    } else if (n.kind === 'foot') {
+    } else if (n.kind === 'foot' || n.kind === 'place') {
       el('routeNextGoal').textContent = n.goal;
       go.textContent = 'Go in';
     } else if (n.kind === 'garage') {
@@ -1932,6 +1950,11 @@ function boot(): void {
     if (!n) return;
     if (n.kind === 'drive') startDrive(n);
     else if (n.kind === 'foot') startFoot(n);
+    else if (n.kind === 'place') {
+      // (Without WebGL there is nothing to see it with, so the story goes on.)
+      if (renderer instanceof Renderer3D) runSpot(n.play, n.goal, n.label);
+      else advance();
+    }
     else if (n.kind === 'garage') {
       if (save.campaign.parts.length) flash('Tanvi patches everything that broke on the road', 2400);
       save.campaign.parts = [];
@@ -2019,18 +2042,13 @@ function boot(): void {
     flash(goal, 3200);
     tip('foot');
   });
-  /** Up the relay tower: its own rules and its own picture, in place of a level. */
-  const runTower = (q: Quest): void => veil.cover(q.goal, () => {
+  /** One of the places with rules and a picture of its own, in place of a level. */
+  const runSpot = (id: PlaceId, goal: string, label: string): void => veil.cover(goal, () => {
     if (!(renderer instanceof Renderer3D)) return;
-    closeTower();
+    closeSpot();
     inCampaign = true;
-    const scene = new TowerScene(renderer.webgl, {
-      low: save.settings.graphics === 'low',
-      weapon: bestWeapon(),
-      wear: wearNow(),
-    });
-    scene.resize(app.clientWidth, app.clientHeight);
-    tower = new TowerPlay(scene, {
+    const look = { low: save.settings.graphics === 'low', weapon: bestWeapon(), wear: wearNow() };
+    const on: PlaceStage = {
       sfx, haptics,
       say: (lines) => {
         // What was still waiting to be said is behind him by now.
@@ -2039,16 +2057,25 @@ function boot(): void {
       },
       flash: (text, ms) => flash(t(text), ms),
       button: (word) => byHand('Press A', `Tap ${word}`, 'Press Space'),
-    });
+    };
+    const { webgl } = renderer;
+    spot = {
+      tower: () => new TowerPlay(new TowerScene(webgl, look), on),
+      lamp: () => new LampPlay(new LampScene(webgl, look), on),
+      rope: () => new RopePlay(new RopeScene(webgl, look), on),
+    }[id]();
+    spot.scene.resize(app.clientWidth, app.clientHeight);
     setMode('foot');
-    app.classList.add('is-climb');
-    el('footHint').textContent = t('Push up here to climb');
-    attackWord('Jump');
-    ui.hudLabel.textContent = q.label;
+    app.classList.add('is-spot');
+    app.dataset.spot = id;
+    barWords(PLACES[id].bars);
+    el('footHint').textContent = t(PLACES[id].hint);
+    attackWord(PLACES[id].word);
+    ui.hudLabel.textContent = label;
     start();
   }, () => {
-    flash(q.goal, 3200);
-    tip('climb');
+    flash(goal, 3200);
+    tip(PLACES[id].tip);
   });
   /** What the big button does here, on it and for screen readers. */
   const attackWord = (word: string): void => {
@@ -2057,22 +2084,32 @@ function boot(): void {
     at.textContent = t(word);
     el('btnAttack').setAttribute('aria-label', t(word));
   };
-  const closeTower = (): void => {
-    if (!tower) return;
-    tower.scene.dispose();
-    tower = null;
-    app.classList.remove('is-climb', 'can-act');
+  /** What the two bars at the top are called here. */
+  const barWords = (words: readonly [string, string]): void => {
+    for (const [i, bar] of [ui.hudHp, staBar].entries()) {
+      bar.querySelector('.fuel-label')!.textContent = t(words[i]!);
+      bar.setAttribute('aria-label', t(words[i]!));
+    }
+  };
+  const closeSpot = (): void => {
+    if (!spot) return;
+    spot.scene.dispose();
+    spot = null;
+    app.classList.remove('is-spot', 'can-act');
+    delete app.dataset.spot;
+    barWords(PLACES.tower.bars);
     el('footHint').textContent = t('Drag here to walk');
     attackWord('Swing');
     gaugeEl.hidden = true;
     shownMeters = shownCoins = -1;
+    shownTally = '';
   };
   const bestWeapon = (): 'bat' | 'machete' | 'axe' => (save.weapons.includes('axe') ? 'axe' : save.weapons.includes('machete') ? 'machete' : 'bat');
   /** Clothes get dustier, then torn, chapter by chapter (6 chapters). */
   const wearNow = (): number => Math.min(1, Math.max(0, (chapterAt(camp(), save.campaign.node)[0] - 1) / 5));
   const setFoot = (level: FootLevel, label?: string): void => {
     if (!foot3d) return;
-    closeTower();
+    closeSpot();
     inCampaign = true;
     footLevel = level;
     setMode('foot');
@@ -2091,7 +2128,7 @@ function boot(): void {
   /** Lines of the script the last cut scene has spoken to the end: the scene after it goes on from there. */
   let cineSaid: Line[] = [];
   const cineCaption = el('cineCaption');
-  const playCine = (kind: CineKind, done: () => void): void => {
+  const playCine = (kind: CineKind | 'dam', done: () => void): void => {
     cineSaid = [];
     if (!cine) {
       done();
@@ -2099,8 +2136,16 @@ function boot(): void {
     }
     veil.cover('', () => setCine(kind, done));
   };
-  const setCine = (kind: CineKind, done: () => void): void => {
+  const setCine = (kind: CineKind | 'dam', done: () => void): void => {
     if (!cine) return;
+    if (kind === 'dam') {
+      if (!(renderer instanceof Renderer3D)) return;
+      const dam = new DamFilm(renderer.webgl, { low: save.settings.graphics === 'low', wear: wearNow() });
+      dam.resize(app.clientWidth, app.clientHeight);
+      dip();
+      rollFilm(dam, done);
+      return;
+    }
     const c = camp();
     cine.resize(app.clientWidth, app.clientHeight);
     dip();
@@ -2294,14 +2339,14 @@ function boot(): void {
   /** Plays whatever the campaign is at now. */
   function runNode(): void {
     veil.cover(node()?.place ?? '', () => {
-      closeTower();
+      closeSpot();
       setNode();
     });
   }
-  /** The stop before this scene was a mission at the same place: the scene is what came of it. */
+  /** What came before this scene was a mission at the same place: the scene is what came of it. */
   function cameOut(list: ReturnType<typeof nodes>): boolean {
     const [was, now] = [list[save.campaign.node - 1], list[save.campaign.node]];
-    return was?.kind === 'foot' && was.place === now?.place;
+    return (was?.kind === 'foot' || was?.kind === 'place') && was.place === now?.place;
   }
   function setNode(): void {
     const n = node();
@@ -2466,7 +2511,7 @@ function boot(): void {
       }
       quest = q;
       if (q.level) runFoot(q.level, q.goal, q.label);
-      else runTower(q);
+      else runSpot('tower', q.goal, q.label);
     });
   }
   function finishQuest(): void {
@@ -3359,8 +3404,8 @@ function boot(): void {
   for (const [id, v] of [['btnFootTop', 'top'], ['btnFootThird', 'third']] as const) el(id).addEventListener('click', () => setView((st) => (st.footView = v)));
   /** The camera button, C and the controller's View button: the next view for what Raj is doing now. */
   const cycleView = (): void => {
-    // (Up the relay tower the camera goes round with him.)
-    if (tower) return;
+    // (Up the relay tower the camera goes round with him, and at the lamp it stands behind the lens.)
+    if (spot) return;
     setView((st) => {
       if (mode === 'foot') st.footView = nextFootView(st.footView);
       else st.driveView = nextDriveView(st.driveView);
@@ -3390,7 +3435,7 @@ function boot(): void {
   let lookId = -1;
   let lookX = 0;
   ui.footPad.addEventListener('pointerdown', (e) => {
-    if (lookId !== -1 || e.target !== ui.footPad || !foot3d || (foot3d.footView !== 'third' && !tower)) return;
+    if (lookId !== -1 || e.target !== ui.footPad || !foot3d || (foot3d.footView !== 'third' && !spot)) return;
     const r = ui.footPad.getBoundingClientRect();
     if (onStickSide(e.clientX, r.left, r.width, footIn.lefty)) return;
     lookId = e.pointerId;
@@ -3400,7 +3445,7 @@ function boot(): void {
   ui.footPad.addEventListener('pointermove', (e) => {
     if (e.pointerId !== lookId || !foot3d) return;
     const by = -(e.clientX - lookX) * 0.008 * save.settings.sens;
-    if (tower) tower.scene.turn(by);
+    if (spot) spot.drag(by);
     else foot3d.turnCamera(by);
     lookX = e.clientX;
   });
@@ -3754,7 +3799,7 @@ function boot(): void {
     state = 'menu';
     inCampaign = false;
     leaveBoard();
-    closeTower();
+    closeSpot();
     setMode('free');
     renderWallet();
     show(ui.menu);
@@ -3983,53 +4028,57 @@ function boot(): void {
   const gaugeText = el('climbGaugeText');
   const gaugeFill = el('climbGaugeFill');
   let shownGauge = '';
-  let climbGoal = '';
-  /** One step up the relay tower; at the top, its cut scene, and then what came of it. */
-  const updateTower = (t3: TowerPlay, dt: number): void => {
+  let spotGoal = '';
+  let shownTally = '';
+  /** One step of a place with its own rules; when it is over, its cut scene, and then what came of it. */
+  const updateSpot = (at: PlacePlay, dt: number): void => {
     const play = state === 'play';
     // (Both are read, so neither waits in the queue for later.)
     const [hit, hop] = [footIn.takeAttack(), footIn.takeDodge()];
     footIn.takeFire();
     footIn.takeReload();
     const look = (camKeys.has('KeyQ') ? 1 : 0) - (camKeys.has('KeyE') ? 1 : 0) + padLook;
-    const won = t3.update(dt, play ? footIn.moveX : 0, play ? footIn.moveY : 0, play && (hit || hop), play ? look : 0);
+    const won = at.update(dt, play ? footIn.moveX : 0, play ? footIn.moveY : 0, play && (hit || hop), play ? look : 0);
     if (play) runStrip(dt);
-    if (t3.climb.goal() !== climbGoal) {
-      climbGoal = t3.climb.goal();
-      setQuest(climbGoal);
+    const goal = at.goal();
+    if (goal !== spotGoal) {
+      spotGoal = goal;
+      setQuest(goal);
     }
     if (!won) return;
     hideComms();
     setQuest(null);
     gaugeEl.hidden = true;
     endingMusic = true;
-    t3.scene.begin();
-    rollFilm(t3.scene, () => {
+    at.scene.playFilm();
+    rollFilm(at.scene, () => {
       endingMusic = false;
-      closeTower();
-      finishQuest();
+      // (A job at the camp, or a stop on the road.)
+      if (quest) {
+        closeSpot();
+        finishQuest();
+      } else advance();
     });
   };
-  /** The numbers on the way up: metres, relays, his breath, and the one bar under the compass. */
-  const drawTowerHud = (t3: TowerPlay): void => {
-    const c = t3.climb;
-    ui.hudHpFill.style.transform = `scaleX(${(c.hp / 100).toFixed(3)})`;
-    ui.hudHp.classList.toggle('is-low', c.hp < 30);
-    staFill.style.transform = `scaleX(${c.breath.toFixed(3)})`;
-    staBar.classList.toggle('is-low', c.breath < 0.3);
-    const up = Math.round(c.y) * 10 + c.fixed;
-    if (up !== shownMeters) {
-      shownMeters = up;
-      ui.dist.textContent = `${Math.round(c.y)} m`;
-      ui.score.textContent = t(`Relays ${Math.min(2, c.fixed)} of 2`);
+  /** Its numbers: how far, how many, the two bars, and the one bar under the compass. */
+  const drawSpotHud = (at: PlacePlay): void => {
+    ui.hudHpFill.style.transform = `scaleX(${(at.hp / 100).toFixed(3)})`;
+    ui.hudHp.classList.toggle('is-low', at.hp < 30);
+    staFill.style.transform = `scaleX(${at.breath.toFixed(3)})`;
+    staBar.classList.toggle('is-low', at.breath < 0.3);
+    const [far, count] = at.tally();
+    if (ui.dist.textContent !== far) ui.dist.textContent = far;
+    if (shownTally !== count) {
+      shownTally = count;
+      ui.score.textContent = t(count);
     }
     if (shownCoins !== save.scrap) {
       shownCoins = save.scrap;
       ui.hudCoins.textContent = fmt(shownCoins);
     }
-    app.classList.toggle('can-act', t3.canAct);
-    attackWord(t3.actWord);
-    const g = state === 'play' ? t3.gauge() : null;
+    app.classList.toggle('can-act', at.canAct);
+    attackWord(at.actWord);
+    const g = state === 'play' ? at.gauge() : null;
     const key = g ? `${g.text}|${g.k.toFixed(2)}|${g.tone}` : '';
     if (key === shownGauge) return;
     shownGauge = key;
@@ -4040,8 +4089,65 @@ function boot(): void {
     gaugeEl.classList.toggle('is-good', g.tone === 'good');
     gaugeEl.classList.toggle('is-bad', g.tone === 'bad');
   };
+  /** What the hunt sounds and feels like, and the first-time tips that go with it (systems/hunt.ts). */
+  let sneakTipT = 0;
+  const huntFeel = (dt: number, play: boolean): void => {
+    const e = foot.pack.events;
+    const ox = -foot.level.width / 2;
+    const at = heard(e.x, e.y, 24);
+    huntHud.update(dt, foot);
+    if (foot.events.empty) foot3d?.popText(t('No stones left'), foot.x, foot.y + 0.8, '#d8d0c0');
+    if (e.threw) {
+      sfx.hunt('throw');
+      haptics.play('toss');
+    }
+    if (e.stone) {
+      if (at) sfx.hunt('stone', at.pan, at.near);
+      foot3d?.hunt.ring('stone', e.x, e.y, ox);
+    }
+    if (e.silent) {
+      sfx.hunt('silent');
+      haptics.play('silent');
+      foot3d?.popText(t('Unseen!'), foot.events.hitX, foot.events.hitY + 0.6, '#bfe8d0');
+    }
+    if (e.glance) {
+      sfx.hunt('glance', at?.pan ?? 0, at?.near ?? 1);
+      haptics.play('glance');
+    }
+    if (e.rally && at) sfx.hunt('rally', at.pan, at.near);
+    if (e.caught && at) sfx.hunt('caught', at.pan, at.near);
+    if (e.burst) {
+      const g = heard(e.x, e.y, 40);
+      sfx.hunt('burst', g?.pan ?? 0, g?.near ?? 0.3);
+      haptics.play('burst');
+      foot3d?.hunt.burst(e.x, e.y, ox);
+      foot3d?.addShake(16);
+    }
+    const z = e.who;
+    if (z && e.did) {
+      const g = heard(z.x, z.y, 26);
+      if (e.did === 'crash' && g) {
+        sfx.hunt('crash', g.pan, g.near);
+        haptics.play('hit');
+        foot3d?.addShake(9);
+      } else if (e.did === 'cry' && g) {
+        sfx.hunt('cry', g.pan, g.near);
+        foot3d?.hunt.ring('cry', z.x, z.y, ox);
+        haptics.play('shriek');
+      } else if (e.did === 'wind' && z.way === 'bull' && g) {
+        sfx.hunt('wind', g.pan, g.near);
+        haptics.play('charge');
+      } else if ((e.did === 'listen' || e.did === 'flail') && g) sfx.hunt(e.did, g.pan, g.near);
+    }
+    // The first time one of them stands about near him and has not seen him: how to go about it.
+    if (!play || save.tips.includes('sneak') || foot.t < 4 || tipSoon) return;
+    sneakTipT -= dt;
+    if (sneakTipT > 0) return;
+    sneakTipT = 0.5;
+    if (foot.zombies.some((q) => q.active && q.down === 0 && !q.asleep && !q.by && foot.pack.unaware(q) && Math.hypot(q.x - foot.x, q.y - foot.y) < 9)) tip('sneak');
+  };
   const updateFoot = (dt: number): void => {
-    if (tower) return updateTower(tower, dt);
+    if (spot) return updateSpot(spot, dt);
     const play = state === 'play';
     if (foot3d && play && foot3d.footView === 'third') {
       const turn = (camKeys.has('KeyE') ? 1 : 0) - (camKeys.has('KeyQ') ? 1 : 0) - padLook;
@@ -4052,8 +4158,13 @@ function boot(): void {
       footMove.x = play ? footIn.moveX : 0;
       footMove.y = play ? footIn.moveY : 0;
     }
+    foot.pack.low = play && footIn.low && !foot.leave;
+    if (footIn.takeThrow() && play) foot.throwStone();
     foot.update(dt, footMove.x, footMove.y, play && footIn.takeAttack(), play && footIn.takeDodge(), play && footIn.takeFire(), play && footIn.takeReload());
+    // (He is up again to jump clear of one that was on him.)
+    if (play && !foot.pack.low) footIn.low = false;
     updateTasks(dt);
+    huntFeel(dt, play);
     const ev = foot.events;
     if (ev.shot) {
       sfx.pistol();
@@ -4295,12 +4406,13 @@ function boot(): void {
       footIn.padX = p.x + (p.held.has('right') ? 1 : 0) - (p.held.has('left') ? 1 : 0);
       footIn.padY = p.y + (p.held.has('up') ? 1 : 0) - (p.held.has('down') ? 1 : 0);
       // X reloads once Raj has the pistol and it wants rounds; until then it swings, as RT does.
-      const spare = !tower && foot.hasPistol && foot.ammo > 0 && foot.mag < PISTOL.mag;
+      const spare = !spot && foot.hasPistol && foot.ammo > 0 && foot.mag < PISTOL.mag;
       if (has('a') || has('rb') || (has('x') && !spare) || (has('rt') && !foot.hasPistol)) footIn.padPress('attack');
       footIn.padAttack = p.held.has('a') || p.held.has('rb');
       if (has('x') && spare) footIn.padPress('reload');
       if (foot.hasPistol && (has('y') || has('rt'))) footIn.padPress('fire');
       if (has('b') || has('lb') || has('lt')) footIn.padPress('dodge');
+      if (has('rs')) footIn.pressSneak();
       return;
     }
     footIn.padX = footIn.padY = 0;
@@ -4415,11 +4527,13 @@ function boot(): void {
     const showSpeed = playing && mode !== 'foot' && save.settings.speedo;
     speedEl.hidden = !showSpeed;
     if (showSpeed) speedNum.textContent = String(Math.round(world.speed * 3.6));
-    const bearings = playing && mode === 'foot' && (tower !== null || (!foot.escaped && foot3d !== null));
+    const bearings = playing && mode === 'foot' && (spot !== null || (!foot.escaped && foot3d !== null));
     if (bearings !== app.classList.contains('has-compass')) app.classList.toggle('has-compass', bearings);
-    if (bearings && tower) {
+    if (!bearings || spot) huntHud.hide();
+    if (bearings && spot) {
       marks.length = 0;
-      compass.draw(tower.scene.heading, marks);
+      if (save.settings.guide) spot.marks(marks);
+      compass.draw(spot.scene.heading, marks);
     } else if (bearings) {
       footMarks(foot, marks);
       if (!save.settings.guide) marks.length = 0;
@@ -4682,7 +4796,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { towerKit: { TowerScene, Climb }, get tower() { return tower; }, renderer, sfx, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { towerKit: { TowerScene, Climb }, lampKit: { LampScene, Beam }, ropeKit: { RopeScene, Ride }, get spot() { return spot; }, runSpot: (id: PlaceId) => runSpot(id, 'Look around', 'Found'), get film() { return film; }, renderer, sfx, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, taskProp, cine: (k: CineKind | 'dam') => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
@@ -4691,7 +4805,7 @@ function boot(): void {
   const dreadEl = el('dread');
   const threatNow = (): number => {
     if (state !== 'play') return 0.1;
-    if (tower) return tower.threat;
+    if (spot) return spot.threat;
     let t = 0;
     if (mode === 'foot') {
       for (const z of foot.zombies) {
@@ -4786,11 +4900,11 @@ function boot(): void {
     dreadEl.style.opacity = heart.step(frameDt, feel.dread, calmMotion).toFixed(3);
     // The heart is felt too, once things are bad.
     if (heart.beat && feel.dread > 0.3 && state === 'play') haptics.play('heart', 0.4 + feel.dread * 0.6);
-    const theme = tower && !endingMusic ? 'night' : themeFor({ mode, base: road.music, night: driveNight, ending: endingMusic });
+    const theme = spot && !endingMusic ? 'night' : themeFor({ mode, base: road.music, night: driveNight, ending: endingMusic });
     music.setMood(endingMusic ? 'run' : state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run', endingMusic ? 0 : threat, theme);
     sfx.duck(!commsEl.hidden || !sc.root.hidden);
-    sfx.setHurt(mode === 'foot' && state === 'play' ? (tower ? hurtLevel(tower.climb.hp, 100) : hurtLevel(foot.hp, foot.maxHp)) : 0);
-    sfx.setRoom(mode === 'foot' && !tower && state !== 'menu' ? roomFor(footLevel.layout) : 'none');
+    sfx.setHurt(mode === 'foot' && state === 'play' ? (spot ? hurtLevel(spot.hp, 100) : hurtLevel(foot.hp, foot.maxHp)) : 0);
+    sfx.setRoom(mode === 'foot' && !spot && state !== 'menu' ? roomFor(footLevel.layout) : 'none');
     if (mode === 'story') {
       ui.hudFuelFill.style.transform = `scaleX(${world.fuel.toFixed(3)})`;
       ui.hudFuel.classList.toggle('is-low', world.fuel < 0.22);
@@ -4842,10 +4956,10 @@ function boot(): void {
       road.weather === 'rain' || road.weather === 'drizzle' || road.weather === 'wet',
       1 - damageStage(world.vehicle, world.dents) / 3,
     );
-    if (tower && state !== 'menu') {
+    if (spot && state !== 'menu') {
       sfx.setEngine(false, 0);
-      tower.draw(state === 'paused' ? 1 : alpha, state === 'paused' ? 0 : frameDt);
-      drawTowerHud(tower);
+      spot.draw(state === 'paused' ? 1 : alpha, state === 'paused' ? 0 : frameDt);
+      drawSpotHud(spot);
       return;
     }
     if (mode === 'foot' && foot3d && state !== 'menu') {
@@ -5045,8 +5159,8 @@ function boot(): void {
     } else if (state === 'menu') {
       // The rainy street behind the main menu.
       mix = !ui.menu.hidden && menuBg?.active ? { rain: 0.5, wind: 0.2 } : {};
-    } else if (tower) {
-      mix = tower.bed();
+    } else if (spot) {
+      mix = spot.bed();
     } else if (mode === 'foot') {
       // (In tenths, so the beds are not turned every frame.)
       mix = footBed(foot.level, Math.round(foot.tasks.sunrise * 10) / 10);

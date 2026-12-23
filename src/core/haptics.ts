@@ -67,6 +67,12 @@ export const FEELINGS = {
   reload: { pad: [{ ms: 35, strong: 0.05, weak: 0.4 }, { at: 700, ms: 35, strong: 0.05, weak: 0.3 }, { at: 1420, ms: 60, strong: 0.35, weak: 0.6 }], phone: [10, 690, 10, 700, 18], rank: 1 },
   hurt: { pad: [{ ms: 200, strong: 1, weak: 0.6 }, { at: 230, ms: 120, strong: 0.4, weak: 0.1 }], phone: [65, 40, 30], rank: 3 },
   found: { pad: [{ ms: 45, strong: 0, weak: 0.25 }], phone: [10], rank: 0 },
+  // The hunt: a blow nobody heard, one that slid off, a stone let go, one of them about to come, and petrol.
+  silent: { pad: [{ ms: 60, strong: 0.45, weak: 0 }, { at: 90, ms: 40, strong: 0.15, weak: 0 }], phone: [16], rank: 1 },
+  glance: { pad: [{ ms: 45, strong: 0.1, weak: 0.85 }, { at: 60, ms: 90, strong: 0, weak: 0.35 }], phone: [9, 20, 9], rank: 1 },
+  toss: { pad: [{ ms: 40, strong: 0, weak: 0.2 }], phone: [8], rank: 0 },
+  charge: { pad: [{ ms: 260, strong: 0.25, weak: 0.1 }, { at: 280, ms: 260, strong: 0.45, weak: 0.15 }, { at: 560, ms: 240, strong: 0.7, weak: 0.25 }], phone: [20, 90, 26, 80, 34, 60, 44], rank: 1 },
+  burst: { pad: [{ ms: 420, strong: 1, weak: 1, lt: 0.7, rt: 0.7 }, { at: 430, ms: 380, strong: 0.5, weak: 0.2 }], phone: [130, 40, 80, 40, 40], rank: 3 },
   shriek: { pad: [{ ms: 120, strong: 0, weak: 0.3 }, { at: 130, ms: 160, strong: 0.05, weak: 0.55 }, { at: 300, ms: 260, strong: 0.1, weak: 0.35 }], phone: [12, 18, 12, 18, 12, 18, 12, 18, 12], rank: 1 },
   // Missions on foot: hands on a job, a load picked up and set down, a bell, the lights going.
   work: { pad: [{ ms: 45, strong: 0.16, weak: 0.3 }], phone: [9], rank: 0 },
@@ -89,6 +95,8 @@ export type FeelingName = keyof typeof FEELINGS;
 export const PIECE_FEELINGS: Readonly<Record<string, FeelingName | undefined>> = {
   crash: 'crash', slam: 'hit', starter: 'engine', ignite: 'catch', helicopter: 'rotor', quake: 'rumble', blaze: 'rumble',
   shriek: 'shriek', 'gate-slam': 'hit', 'gate-roll': 'rumble', generator: 'engine', powerdown: 'thunder', horn: 'thunder', brake: 'bump', squeal: 'scrape', floods: 'go', 'radio-in': 'found', zip: 'scrape', phones: 'phone',
+  bump: 'hit', shipgroan: 'rumble', shutter: 'hit', lamplit: 'go',
+  winch: 'engine', cabinbump: 'bump', strand: 'broken', wirepart: 'crash', intocloud: 'thunder',
 };
 
 /** How much of a pulse each strength lets through on a controller. */

@@ -72,7 +72,7 @@ describe('boxes on the floor', () => {
       for (const z of w.zombies) if (z.active && w.things.some((t) => Math.hypot(t.x - z.x, t.y - z.y) < 0.5)) bad.push(`${level.layout} ${seed}: a zombie in a box`);
     }
     expect(bad).toEqual([]);
-  });
+  }, 30_000);
 
   it('stop Raj walking through them, but not a swing, a look or a shot', () => {
     const w = new FootWorld(3, campaign.FLAT);

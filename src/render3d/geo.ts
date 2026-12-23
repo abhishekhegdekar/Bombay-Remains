@@ -417,6 +417,47 @@ export class GeoBuilder {
   }
 
   /**
+   * Where something stands or lies on the ground (y = 0) among the parts so far: walls, wheels, steps, a
+   * strip of tarmac. The answer is a test of any spot in the given bounds, to the nearest `cell`, with
+   * that much again round each thing.
+   */
+  standing(x0: number, x1: number, z0: number, z1: number, cell = 0.15): (x: number, z: number) => boolean {
+    const [nx, nz] = [Math.ceil((x1 - x0) / cell), Math.ceil((z1 - z0) / cell)];
+    const taken = new Uint8Array(nx * nz);
+    for (const g of this.parts) {
+      const p = g.getAttribute('position');
+      const ix = g.index;
+      const n = ix ? ix.count : p.count;
+      for (let i = 0; i + 2 < n; i += 3) {
+        const [a, b, c] = ix ? [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)] : [i, i + 1, i + 2];
+        const [ay, by, cy] = [p.getY(a), p.getY(b), p.getY(c)];
+        // The ground itself is just under 0; what hangs higher than the grass is over it, not in it.
+        if (Math.max(ay, by, cy) < 0.008 || Math.min(ay, by, cy) > 0.45) continue;
+        const [ax, az, bx, bz, cx, cz] = [p.getX(a), p.getZ(a), p.getX(b), p.getZ(b), p.getX(c), p.getZ(c)];
+        const [i0, i1] = [Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / cell) - 1), Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - x0) / cell) + 1)];
+        const [j0, j1] = [Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / cell) - 1), Math.min(nz - 1, Math.floor((Math.max(az, bz, cz) - z0) / cell) + 1)];
+        const area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+        // A large triangle covers only its own half of the box round it.
+        const big = Math.abs(area) > 1;
+        const slack = big ? (Math.max(Math.hypot(bx - ax, bz - az), Math.hypot(cx - bx, cz - bz), Math.hypot(ax - cx, az - cz)) * cell * 1.5) / Math.abs(area) : 0;
+        for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+          if (big) {
+            const [x, z] = [x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell];
+            const u = ((bx - x) * (cz - z) - (bz - z) * (cx - x)) / area;
+            const v = ((cx - x) * (az - z) - (cz - z) * (ax - x)) / area;
+            if (u < -slack || v < -slack || u + v > 1 + slack) continue;
+          }
+          taken[i * nz + j] = 1;
+        }
+      }
+    }
+    return (x, z) => {
+      const [i, j] = [Math.floor((x - x0) / cell), Math.floor((z - z0) / cell)];
+      return i >= 0 && j >= 0 && i < nx && j < nz && taken[i * nz + j] === 1;
+    };
+  }
+
+  /**
    * Merges everything into one geometry. With `tiers`, the parts are sorted so that one run of them
    * is what casts a shadow (not those too small or too thin for it to show), one is what to draw
    * close by and one what to draw far off (`userData.tiers`, see farShape). Without, no rough copies.

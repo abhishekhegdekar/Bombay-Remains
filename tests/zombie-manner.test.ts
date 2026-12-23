@@ -29,8 +29,9 @@ describe('how the infected come', () => {
     const z = fw.zombies.find((q) => q.type === 'walker') ?? fw.zombies[0]!;
     // In the open to one side, clear of the barrier in the middle of the road.
     fw.x = fw.prevX = fw.level.width / 2 - 5;
-    Object.assign(z, { active: true, type: 'walker', seen: false, hunt: 0, alert: 0, lunge: 0, stagger: 0, x: fw.x, y: fw.y + 4 });
-    fw.update(1 / 60, 0, 0, false);
+    Object.assign(z, { active: true, type: 'walker', seen: false, hunt: 0, alert: 0, lunge: 0, stagger: 0, x: fw.x, y: fw.y + 4, facing: -Math.PI / 2 });
+    // (It takes it a moment to be sure, longer the further off he is.)
+    for (let t = 0; t < 1.5 && !z.seen; t += 1 / 60) fw.update(1 / 60, 0, 0, false);
     expect(z.seen).toBe(true);
     expect(z.alert ?? 0).toBeGreaterThan(0.2);
     const y0 = z.y;

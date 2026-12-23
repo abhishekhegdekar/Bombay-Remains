@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { against } from './footExits';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeoBuilder } from './geo';
 import { Surf } from './surfaces';
@@ -42,6 +43,8 @@ export interface SignReq {
   y: number;
   z: number;
   ry?: number;
+  /** The letters alone, painted straight on what is behind them. (For every sign of a mesh, or for none.) */
+  painted?: boolean;
 }
 
 /** What a set builder can use: the builders, and hooks back into the stage. */
@@ -72,7 +75,7 @@ export interface SetKit {
 export function groundBack(bg: string, place = ''): number | undefined {
   // A bridge or a flyover ends at its own parapet; the border post stands on plain ground.
   if (bg === 'roadblock') return /border/i.test(place) ? undefined : -9.1;
-  return bg === 'bridge' ? -11 : bg === 'jetty' || bg === 'riverbank' ? -13 : bg === 'beach' ? -15 : bg === 'villa' ? -26 : bg === 'headland' ? -34 : undefined;
+  return bg === 'bridge' ? -11 : bg === 'jetty' || bg === 'riverbank' ? -13 : bg === 'beach' ? -11.6 : bg === 'villa' ? -26 : bg === 'headland' ? -34 : undefined;
 }
 
 export function groundColour(bg: string, region: Region | undefined): string {
@@ -192,8 +195,13 @@ function godown(k: SetKit): void {
   // Anwar's truck pulled over, a wheel off and the jack under it.
   const truck = k.park(9, -6.3, { style: 'truck', pose: 'parked', yaw: -Math.PI / 2 + 0.06, door: 1, night: dark, paint: '#d8732a' }, 71);
   if (truck) {
-    b.cylinder(0.5, 0.3, truck.x - 1.2, 0.15, truck.z + 1.9, '#1c1c1e', 12);
-    b.box(0.3, 0.35, 0.3, truck.x - 1.6, 0.18, truck.z + 1.3, '#c8281f');
+    // The burst one lies in the road beside a red toolbox.
+    b.surface = Surf.None;
+    b.add(new THREE.TorusGeometry(0.33, 0.13, 10, 24).rotateX(Math.PI / 2), '#1c1c1e', truck.x - 1.2, 0.13, truck.z + 2.0);
+    b.cylinder(0.23, 0.12, truck.x - 1.2, 0.13, truck.z + 2.0, '#7d8288', 16);
+    b.rbox(0.46, 0.2, 0.22, truck.x - 2.05, 0.1, truck.z + 1.85, '#b8281f', 0.03, 1, 0, 0.4, 0);
+    b.tube([[truck.x - 2.17, 0.2, truck.z + 1.9], [truck.x - 2.12, 0.27, truck.z + 1.88], [truck.x - 1.98, 0.27, truck.z + 1.82], [truck.x - 1.93, 0.2, truck.z + 1.8]], 0.012, '#26282b', 0.2, 5);
+    b.surface = Surf.Generic;
   }
   poles(b, -10.4, -28, 28);
   regionTree(b, rng, 'deccan', -24, -9);
@@ -223,7 +231,14 @@ function signalWindow(k: SetKit): void {
   k.b.box(1.24, 0.07, 0.14, x, y - 0.66, z + 0.04, '#d8d2c4');
   k.live((_b, glow) => {
     glow.add(new THREE.CircleGeometry(0.1, 18), '#fffbe8', x + 0.1, y - 0.28, z + 0.12);
-    glow.add(new THREE.RingGeometry(0.1, 0.34, 24), '#6a6248', x + 0.1, y - 0.28, z + 0.1);
+    // Its light on the dark of the room, fading out from it.
+    const round = new THREE.RingGeometry(0.09, 0.3, 28, 7).toNonIndexed();
+    const at = round.getAttribute('position');
+    const [near, far, c] = [new THREE.Color('#d8caa0'), new THREE.Color('#07090c'), new THREE.Color()];
+    const cols = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) c.copy(far).lerp(near, Math.max(0, 1 - (Math.hypot(at.getX(i), at.getY(i)) - 0.09) / 0.21) ** 2).toArray(cols, i * 3);
+    round.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    glow.addPainted(round.translate(x + 0.1, y - 0.28, z + 0.1));
   }, (o, t) => (o.visible = sosLit(t)));
   k.live((b) => {
     b.surface = Surf.None;
@@ -276,6 +291,55 @@ function nursery(k: SetKit): void {
   b.surface = Surf.Generic;
 }
 
+/** Old window glass, dark at the foot and with the sky in it higher up. */
+function oldGlass(b: GeoBuilder, w: number, h: number, x: number, y: number, z: number, low: string, high: string): void {
+  const g = new THREE.PlaneGeometry(w, h, 3, 5).toNonIndexed();
+  const at = g.getAttribute('position');
+  const [lo, hi, c] = [new THREE.Color(low), new THREE.Color(high), new THREE.Color()];
+  const cols = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) {
+    const v = at.getY(i) / h + 0.5 + (at.getX(i) / w) * 0.28;
+    c.copy(lo).lerp(hi, Math.min(1, Math.max(0, v)) ** 1.6).toArray(cols, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const was = b.surface;
+  b.surface = Surf.None;
+  b.addPainted(g.translate(x, y, z));
+  b.surface = was;
+}
+
+/**
+ * A ward window on a wall that faces +z at `z`: two sashes with a light over them in a painted frame, a
+ * sill, and a concrete sunshade. `how` is what is behind it: a dark room, a drawn curtain, a lit room, a
+ * pane gone, or nothing yet (its own maker puts that in).
+ */
+function wardWindow(b: GeoBuilder, glow: GeoBuilder, x: number, y: number, z: number, how: 'dark' | 'curtain' | 'lit' | 'broken' | 'open', night: boolean): void {
+  const [w, h, frame] = [1.14, 1.24, '#5f8a86'];
+  b.surface = Surf.Concrete;
+  b.box(w + 0.5, 0.09, 0.52, x, y + h / 2 + 0.2, z + 0.25, '#d5cdbc', 0.05);
+  b.box(w + 0.26, 0.08, 0.16, x, y - h / 2 - 0.08, z + 0.07, '#d8d2c4');
+  b.surface = Surf.None;
+  if (how === 'lit') glow.box(w, h, 0.02, x, y, z + 0.01, '#f2cf8c');
+  else if (night) oldGlass(b, w, h, x, y, z + 0.022, '#0b0f15', '#33445a');
+  else oldGlass(b, w, h, x, y, z + 0.022, '#26333d', '#8fa9b6');
+  if (how === 'curtain' || how === 'lit') {
+    // Drawn half across, in folds, on a wire that sags.
+    const side = Math.sin(x * 5 + y) > 0 ? 1 : -1;
+    for (let i = 0; i < 6; i++) b.add(new THREE.CylinderGeometry(0.045, 0.055, h * 0.94, 7, 1).scale(1, 1, 0.32), i % 2 ? '#8a9c8c' : '#7a8c7e', x + side * (w / 2 - 0.06 - i * 0.085), y, z + 0.034);
+  }
+  if (how === 'broken') {
+    // One pane out: black, with teeth of it left in the putty.
+    b.box(w / 2 - 0.05, h * 0.56, 0.006, x + w / 4, y - h * 0.18, z + 0.03, '#06080b');
+    for (const [dx, dy, s, r] of [[0.08, -0.42, 0.13, 0.3], [0.24, -0.44, 0.17, -0.2], [0.42, -0.4, 0.12, 0.5], [0.49, -0.12, 0.1, 1.5], [0.12, 0.08, 0.09, 3.2]] as const) b.add(new THREE.CircleGeometry(s, 3), night ? '#4c6070' : '#a8bcc6', x + dx, y + dy, z + 0.036, 0, 0, r + 1.57);
+  }
+  // Stiles, rails, the meeting stiles and the rail under the fanlight.
+  for (const [bw, bh, bx, by] of [[0.075, h + 0.12, -w / 2 - 0.015, 0], [0.075, h + 0.12, w / 2 + 0.015, 0], [w + 0.1, 0.075, 0, h / 2 + 0.02], [w + 0.1, 0.075, 0, -h / 2 - 0.02], [0.07, h, 0, 0], [w, 0.055, 0, h * 0.2]] as const) {
+    if (how === 'open' && bh === h) continue;
+    b.rbox(bw, bh, 0.07, x + bx, y + by, z + 0.045, frame, 0.012, 1);
+  }
+  b.surface = Surf.Generic;
+}
+
 function clinic(k: SetKit): void {
   const { b, glow, rng, dark } = k;
   const x = 4;
@@ -292,29 +356,57 @@ function clinic(k: SetKit): void {
   for (let row = 0; row < 2; row++) {
     for (let i = 0; i < 6; i++) {
       const wx = x - 6 + i * 2.4;
-      if (row === 0 && Math.abs(wx - x) < 1.6) continue;
+      // (The door is under one pair of them, the cross on the wall over the last.)
+      if ((row === 0 && Math.abs(wx - x) < 1.6) || (row === 1 && i === 5)) continue;
       const wy = 1.9 + row * 3.4;
-      b.box(1.3, 1.4, 0.06, wx, wy, z + 4.02, '#c8c2b4');
       const lit = dark && !civil && (i + row) % 3 === 1;
-      (lit ? glow : b).box(1.1, 1.2, 0.06, wx, wy, z + 4.06, lit ? '#ffe4a8' : '#2a3440');
+      const torch = civil && !k.after && row === 1 && i === 0;
+      wardWindow(b, glow, wx, wy, z + 4, torch ? 'open' : lit ? 'lit' : (i * 2 + row) % 5 === 1 ? 'broken' : (i + row * 2) % 3 === 0 ? 'curtain' : 'dark', dark);
     }
   }
+  // A plinth, rainwater pipes from the parapet, and an air conditioner that drips.
+  b.surface = Surf.Concrete;
+  b.box(15.16, 0.55, 8.16, x, 0.27, z, '#a9a292');
+  b.surface = Surf.None;
+  for (const px of [-4.75, 4.72]) {
+    b.cylinder(0.06, 7.1, x + px, 3.55, z + 4.1, '#c4bcaa', 10);
+    for (const py of [1.4, 3.2, 5.2, 6.7]) b.box(0.18, 0.05, 0.1, x + px, py, z + 4.06, '#9a9282');
+  }
+  b.rbox(0.86, 0.56, 0.34, x + 3.6, 3.0, z + 4.2, '#dcd8cc', 0.03, 1);
+  b.add(new THREE.CylinderGeometry(0.21, 0.21, 0.02, 20).rotateX(Math.PI / 2), '#3a3e42', x + 3.48, 3.0, z + 4.375);
+  for (let i = 0; i < 4; i++) b.box(0.4, 0.012, 0.012, x + 3.48, 2.88 + i * 0.08, z + 4.39, '#dcd8cc');
+  b.surface = Surf.Generic;
   // Porch over the door, on two pillars, and the door.
   b.box(4, 0.25, 2.4, x, 3.1, z + 5.1, '#d8d2c4');
   for (const s of [-1, 1]) b.box(0.25, 3, 0.25, x + s * 1.8, 1.5, z + 6.1, '#e8e4da');
   const power = dark && !civil;
-  (power ? glow : b).box(1.8, 2.4, 0.06, x, 1.2, z + 4.06, power ? '#d8f0ff' : civil ? '#14181c' : '#3a4a52');
+  (power ? glow : b).box(1.8, 2.4, 0.06, x, 1.2, z + 4.06, power ? '#d8f0ff' : civil ? '#07090c' : '#3a4a52');
+  // Two swing doors in a painted frame, one of them left standing open.
+  b.surface = Surf.None;
+  for (const s of [-1, 1]) b.rbox(0.1, 2.5, 0.12, x + s * 0.95, 1.25, z + 4.12, '#5f8a86', 0.014, 1);
+  b.rbox(2, 0.1, 0.12, x, 2.46, z + 4.12, '#5f8a86', 0.014, 1);
+  for (const [s, open] of [[-1, 0], [1, 1.25]] as const) {
+    against(k, x + s * 0.9, z + 4.13, s * open, (q) => {
+      q.b.surface = Surf.None;
+      const mid = -s * 0.44;
+      for (const [w, h, dx, y] of [[0.86, 1.0, 0, 0.52], [0.86, 0.16, 0, 2.3], [0.13, 1.3, -0.365, 1.6], [0.13, 1.3, 0.365, 1.6]] as const) q.b.rbox(w, h, 0.05, mid + dx, y, 0, '#6f9a94', 0.01, 1);
+      q.b.rbox(0.62, 0.3, 0.056, mid, 0.3, 0, '#b8bcb8', 0.006, 1);
+      oldGlass(q.b, 0.62, 1.22, mid, 1.61, 0.004, dark ? '#0b0f15' : '#26333d', dark ? '#3a4c62' : '#9ab2be');
+      q.b.tube([[mid - s * 0.34, 0.98, 0.03], [mid - s * 0.34, 1.02, 0.075], [mid - s * 0.34, 1.32, 0.075], [mid - s * 0.34, 1.36, 0.03]], 0.014, '#c9ccd0', 0.2, 6);
+    });
+  }
+  b.surface = Surf.Generic;
   // The red cross on the roof edge, lit after dark.
   const cross = power ? glow : b;
-  cross.box(1.6, 0.5, 0.12, x + 5.2, 6.1, z + 4.12, '#e02a2a');
-  cross.box(0.5, 1.6, 0.12, x + 5.2, 6.1, z + 4.12, '#e02a2a');
-  b.box(2.2, 2.2, 0.08, x + 5.2, 6.1, z + 4.06, '#f4f2ee');
+  cross.box(1.6, 0.5, 0.12, x + 6.15, 5.6, z + 4.12, '#e02a2a');
+  cross.box(0.5, 1.6, 0.12, x + 6.15, 5.6, z + 4.12, '#e02a2a');
+  b.box(2.2, 2.2, 0.08, x + 6.15, 5.6, z + 4.06, '#f4f2ee');
   if (power) {
     k.lamp(x, 3, z + 6.5, '#e8f4ff', 18);
-    k.halo(x + 5.2, 6.1, z + 4.3, 1.6, '#ff3a3a');
+    k.halo(x + 6.15, 5.6, z + 4.3, 1.6, '#ff3a3a');
   }
   if (civil) (k.after ? nursery : signalWindow)(k);
-  k.sign({ title: civil ? k.place!.replace(/ hospital/i, ' CIVIL HOSPITAL').toUpperCase() : 'CITY GENERAL CLINIC', sub: civil ? 'Casualty · Maternity · 24 hours' : 'OPD · Casualty · 24 hours', bg: '#f4f2ee', fg: '#1f6a6a', w: 5, h: 0.9, x: x - 2.6, y: 6.1, z: z + 4.1 });
+  k.sign({ title: civil ? k.place!.replace(/ hospital/i, ' CIVIL HOSPITAL').toUpperCase() : 'CITY GENERAL CLINIC', sub: civil ? 'Casualty · Maternity · 24 hours' : 'OPD · Casualty · 24 hours', bg: '#f4f2ee', fg: '#1f6a6a', w: 5, h: 0.86, x: x - 1.95, y: 6.68, z: z + 4.1 });
   // Ambulance, its beacon still turning.
   const amb = k.park(10.5, -6.2, { style: 'van', pose: 'parked', yaw: Math.PI / 2 - 0.1, door: -1, night: dark, paint: '#f4f2ee' }, 11);
   if (amb) {
@@ -508,7 +600,7 @@ function jetty(k: SetKit): void {
   }
   if (dark) k.lamp(-17, 3, -8, '#ffb070', 14);
   // Boats pulled up on the mud, two more at anchor.
-  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'trawler', len: 8 }, -2, -0.1, -13.2, 1.45, 0.18);
+  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'trawler', len: 8, fine: true }, -2, -0.1, -13.2, 1.45, 0.18);
   addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: 5.5 }, 6, -0.15, -13.4, 1.7, -0.1);
   addBoat(b, rng, konkanLook(rng, true), -8, -0.6, -24, 1.3);
   addBoat(b, rng, konkanLook(rng, true), 14, -0.6, -30, 1.8);
@@ -641,11 +733,11 @@ export function signMesh(signs: readonly SignReq[]): THREE.Mesh | null {
   signs.forEach((s, i) => {
     const y = i * ch;
     ctx.fillStyle = s.bg;
-    ctx.fillRect(0, y, cw, ch);
+    if (!s.painted) ctx.fillRect(0, y, cw, ch);
     ctx.strokeStyle = s.fg;
     ctx.globalAlpha = 0.6;
     ctx.lineWidth = 5;
-    ctx.strokeRect(7, y + 7, cw - 14, ch - 14);
+    if (!s.painted) ctx.strokeRect(7, y + 7, cw - 14, ch - 14);
     ctx.globalAlpha = 1;
     ctx.fillStyle = s.fg;
     ctx.textAlign = 'center';
@@ -674,7 +766,7 @@ export function signMesh(signs: readonly SignReq[]): THREE.Mesh | null {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial(signs[0]!.painted ? { map: tex, transparent: true, depthWrite: false } : { map: tex }));
   mesh.userData.ownsMaterial = true;
   return mesh;
 }

@@ -1,35 +1,15 @@
 import type { AmbienceMix } from '../audio/ambience';
-import type { Sfx } from '../audio/sfx';
-import type { Haptics } from '../core/haptics';
-import type { Line } from '../data/campaign';
 import { TOWER_LINES, type TowerMoment } from '../data/tower';
 import type { TowerScene } from '../render3d/towerScene';
 import { Climb, DISH, LINEMAN, TOP } from '../systems/climb';
-
-/** What the climb needs from the game round it. */
-export interface TowerStage {
-  sfx: Sfx;
-  haptics: Haptics;
-  /** Lines on the radio strip, after whatever is on it. */
-  say(lines: readonly Line[]): void;
-  /** Words across the middle for a moment. */
-  flash(text: string, ms: number): void;
-  /** The button for jumping and hitting, as the player has it (`word` is what the touch button reads just then). */
-  button(word: 'Jump' | 'Hit'): string;
-}
-
-/** The one bar under the compass. */
-export interface Gauge {
-  text: string;
-  k: number;
-  tone: '' | 'good' | 'bad';
-}
+import type { Mark } from './compass';
+import type { Gauge, PlacePlay, PlaceStage } from './placePlay';
 
 /**
  * The climb as it is played: the rules (systems/climb.ts), the picture (render3d/towerScene.ts), and
  * what is heard, felt and said as he goes. main.ts feeds it the stick and draws its numbers.
  */
-export class TowerPlay {
+export class TowerPlay implements PlacePlay {
   climb = new Climb();
   private said = new Set<TowerMoment>();
   private wasY = 0;
@@ -42,7 +22,7 @@ export class TowerPlay {
   /** Seconds since the dish found them. */
   private won = 0;
 
-  constructor(readonly scene: TowerScene, private readonly on: TowerStage) {}
+  constructor(readonly scene: TowerScene, private readonly on: PlaceStage) {}
 
   restart(assist: boolean): void {
     this.climb = new Climb();
@@ -183,7 +163,10 @@ export class TowerPlay {
     this.on.say(TOWER_LINES[m]);
   }
 
-  /** Draws it, `alpha` of the way from the last step to this one, so it runs smoothly on fast screens. */
+  drag(by: number): void {
+    this.scene.turn(by);
+  }
+
   draw(alpha: number, dt: number): void {
     const c = this.climb;
     const [y, u] = [c.y, c.u];
@@ -193,12 +176,10 @@ export class TowerPlay {
     [c.y, c.u] = [y, u];
   }
 
-  /** There is something to press the button for. */
   get canAct(): boolean {
     return this.climb.mode === 'grab' || this.climb.edge;
   }
 
-  /** What the button does now. */
   get actWord(): 'Jump' | 'Hit' {
     return this.climb.mode === 'grab' ? 'Hit' : 'Jump';
   }
@@ -214,7 +195,30 @@ export class TowerPlay {
     return null;
   }
 
-  /** 0 to 1: how much there is to fear, for the music and the dark round the edges. */
+  goal(): string {
+    return this.climb.goal();
+  }
+
+  steps(): Array<{ text: string; done: boolean }> {
+    return this.climb.steps();
+  }
+
+  get hp(): number {
+    return this.climb.hp;
+  }
+
+  get breath(): number {
+    return this.climb.breath;
+  }
+
+  tally(): readonly [string, string] {
+    return [`${Math.round(this.climb.y)} m`, `Relays ${Math.min(2, this.climb.fixed)} of 2`];
+  }
+
+  marks(_out: Mark[]): void {
+    // (There is only one way to go up here.)
+  }
+
   get threat(): number {
     const c = this.climb;
     return c.mode === 'grab' || c.mode === 'slip' ? 0.8 : c.gust !== 'none' ? 0.45 : c.deck === LINEMAN.ladder && !c.shaken ? 0.3 : 0.1;

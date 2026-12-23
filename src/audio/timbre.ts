@@ -29,10 +29,10 @@ const OLD_WOMAN: Timbre = { pitch: 176, f1: 690, f2: 1240 };
 /** By portrait, so the voice always fits the face beside it. Anyone not named here is a man. */
 const KIND: Record<string, Timbre> = {};
 for (const [t, keys] of [
-  [WOMAN, 'kavita meera farah agnes sunita shalini sana priya mother latha rekha sonali'],
+  [WOMAN, 'kavita meera farah agnes sunita shalini sana priya mother latha rekha sonali nalini asmita'],
   [OLD_WOMAN, 'aaji desai kashibai kaki philomena'],
-  [CHILD, 'meenu tara chotu rohan veer mohit nandu aarav'],
-  [OLD_MAN, 'pinto sewadar kulkarni ramdas keeper joshi nana kaka vastad subedar'],
+  [CHILD, 'meenu tara chotu rohan veer mohit nandu aarav om'],
+  [OLD_MAN, 'pinto sewadar kulkarni ramdas keeper joshi nana kaka vastad subedar baban khalil'],
 ] as const) for (const k of keys.split(' ')) KIND[k] = t;
 
 /** The voice of a speaker; `name` tells the survivors apart. Null for anyone who makes no sound of their own. */

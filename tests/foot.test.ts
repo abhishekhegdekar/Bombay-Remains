@@ -3,12 +3,12 @@ import { FootWorld, MALL_TEST, ZOMBIES, WEAPONS } from '../src/systems/foot';
 
 const STEP = 1 / 60;
 
-/** Clears the floor and puts one zombie of a type right in front of Raj. */
+/** Clears the floor and puts one zombie of a type right in front of Raj, after him. */
 function duel(type: 'walker' | 'runner' | 'brute', gap = 1.0): FootWorld {
   const w = new FootWorld(1);
   for (const z of w.zombies) z.active = false;
   const z = w.zombies[0]!;
-  Object.assign(z, { active: true, type, x: w.x, y: w.y + gap + ZOMBIES[type].radius, hp: ZOMBIES[type].hp, down: 0, lunge: 0, stagger: 0 });
+  Object.assign(z, { active: true, type, x: w.x, y: w.y + gap + ZOMBIES[type].radius, hp: ZOMBIES[type].hp, down: 0, lunge: 0, stagger: 0, seen: true, hunt: 4, lastX: w.x, lastY: w.y });
   w.facing = Math.PI / 2;
   return w;
 }
@@ -89,6 +89,8 @@ describe('FootWorld', () => {
 
   it('a runner shrieks once, the first time it sees Raj', () => {
     const w = duel('runner', 5);
+    w.zombies[0]!.seen = false;
+    w.zombies[0]!.facing = -Math.PI / 2;
     let shrieks = 0;
     for (let i = 0; i < 90; i++) {
       w.update(STEP, 0, 0, false);

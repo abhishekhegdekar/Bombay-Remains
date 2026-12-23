@@ -259,14 +259,14 @@ export function campYard(k: SetKit, mat: THREE.Material, over = false): CampSet 
     b.box(1.1, 0.5, 0.14, px, 0.25, mz - 0.5, '#8a4a32');
     b.box(1.1, 0.5, 0.14, px, 0.25, mz - 1.4, '#8a4a32');
     b.box(0.14, 0.5, 0.9, px - 0.5, 0.25, mz - 0.95, '#8a4a32');
-    b.surface = Surf.Metal;
+    b.surface = Surf.None;
     b.cylinder(0.46, 0.6, px, 0.82, mz - 0.95, '#8f949a', 18, 0.5);
     b.ring(0.5, 0.5, 0.035, px, 1.12, mz - 0.95, '#b4b9be', 20);
     b.cylinder(0.47, 0.04, px, 1.06, mz - 0.95, i === 1 ? '#c89a3a' : '#e4dcc6', 18);
     glow.box(0.6, 0.12, 0.3, px, 0.14, mz - 0.82, '#ff8a3a');
   }
   // On the table: steel plates in a stack, a drum of milk with its ladle, tumblers.
-  b.surface = Surf.Metal;
+  b.surface = Surf.None;
   for (let i = 0; i < 6; i++) b.cylinder(0.15, 0.012, mx + 0.9, 0.82 + i * 0.014, mz + 1.3, '#c4c9ce', 16);
   for (let i = 0; i < 6; i++) b.cylinder(0.035, 0.1, mx + 1.4 + (i % 3) * 0.1, 0.86, mz + 1.2 + Math.floor(i / 3) * 0.12, '#c4c9ce', 10);
   b.cylinder(0.24, 0.5, mx - 2.1, 1.06, mz + 1.3, '#b4b9be', 18);

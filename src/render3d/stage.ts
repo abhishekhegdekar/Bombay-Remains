@@ -27,7 +27,7 @@ import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
 import { Placer, grow, type Footprint } from './placement';
 import { Rng } from '../core/rng';
 import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone, poles, regionTree, signMesh, type Region, type SetKit, type SignReq } from './checkpoints';
-import { BUILD_STORY, isStorySet } from './storySets';
+import { beachAt, BUILD_STORY, isStorySet } from './storySets';
 import { waterStrip, WaterMaterial } from './water';
 import { Falls, wetRock } from './falls';
 import { Butterflies, BUTTERFLIES } from './butterflies';
@@ -37,12 +37,13 @@ import { patchyGround } from './peaks';
 import { softDots } from './softDots';
 import { stainMesh, type Stain, type Trail } from './stains';
 import { buildHorizon } from './horizon';
+import { isVista, VISTAS, type Vista } from './vista';
 import { NightRide } from './nightRide';
 import { hillTemple } from './temple';
 import { handRadio } from './handRadio';
 import { guardHand, POINT, RADIO, waveHand, type Stance } from './stances';
 import { Dog, Figure, LOOKS, NIGHT_LOOKS, SURVIVOR_LOOKS, sexOf, type Expression, type Look } from './rig';
-import { MISSION_PEOPLE } from './missionPeople';
+import { NAMED } from './namedLooks';
 import type { Act, SceneBg, Speaker, TimeOfDay } from '../data/campaign';
 import { byFalls, type Mood, type Shot } from '../systems/staging';
 
@@ -124,6 +125,8 @@ interface Actor {
   hold?: Hold;
   /** How high the ground is under them, or their seat; and the ground a seat stands on. */
   y: number;
+  /** Their mark says how high they are; without that they stand on the ground wherever they are. */
+  ownY?: boolean;
   seat?: number;
   /** Picks which of the small ways of sitting and holding things is theirs. */
   phase0: number;
@@ -214,37 +217,65 @@ const MARK: Record<string, [number, number]> = {
   dog: [2.0, 3.0],
 };
 
-/** Long grass in the wind along both sides of the road and in front, clear of the people. */
-function kerbGrass(b: GeoBuilder, rng: Rng, ground: string): void {
+/** Open ground in front of the group, clear of where they stand and of what `free` rules out. */
+function openGround(rng: Rng, free: (x: number, z: number) => boolean, z0: number, z1: number): [number, number] | null {
+  for (let k = 0; k < 6; k++) {
+    const x = rng.range(-9, 12);
+    const z = rng.range(z0, z1);
+    if (offTheMarks(x, z) && free(x, z)) return [x, z];
+  }
+  return null;
+}
+/** Clear of where people stand (and the dog) and of the road behind them. */
+const offTheMarks = (x: number, z: number): boolean => !(x > -1.6 && x < 4.6 && z > 0.3 && z < 4.2);
+
+/** Weeds along the kerb and in the corners, and on grass clumps of taller grass and wild flowers in the open ground. */
+function weeds(b: GeoBuilder, rng: Rng, ground: string, free: (x: number, z: number) => boolean): void {
+  const was = b.surface;
+  b.surface = Surf.Generic;
+  for (let i = 0; i < 26; i++) {
+    const x = rng.range(-10, 12);
+    const z = i < 16 ? rng.range(0.35, 0.7) : rng.range(5, 11);
+    if (!offTheMarks(x, z) || !free(x, z)) continue;
+    const g = ['#5a6a2e', '#4a5a2a', '#6a7234', '#7a7a3a'][rng.int(0, 4)]!;
+    const h = rng.range(0.12, 0.3);
+    // A few thin blades leaning out from one root.
+    for (let k = 0; k < 7; k++) {
+      const len = h * rng.range(0.7, 1.35);
+      const blade = new THREE.ConeGeometry(0.016, len, 3, 1, true).translate(0, len / 2, 0).rotateX(rng.range(0.12, 0.6)).rotateY(k * 0.9 + rng.range(0, 0.5));
+      b.add(blade, k % 3 ? g : '#8a8a4a', x, 0, z);
+    }
+  }
+  const col = new THREE.Color(ground);
+  if (col.g > col.r * 1.08) for (let i = 0; i < 18; i++) {
+    const p = openGround(rng, (x, z) => [-0.5, 0, 0.5].every((dx) => free(x + dx, z - 0.4) && free(x + dx, z) && free(x + dx, z + 0.4)), 1.2, 12);
+    if (p) verge(b, rng, p[0] - 0.5, p[0] + 0.5, p[1] - 0.4, p[1] + 0.4, rng.int(3, 7));
+  }
+  b.surface = was;
+}
+
+/** Long grass in the wind along both sides of the road and in front, clear of the people and of what `free` rules out. */
+function kerbGrass(b: GeoBuilder, rng: Rng, ground: string, free: (x: number, z: number) => boolean): void {
   const col = `#${new THREE.Color(ground).lerp(new THREE.Color('#6d8040'), 0.6).getHexString()}`;
   const share = GeoBuilder.leafFine ? 1 : 0.25;
-  const clear = (x: number, z: number): boolean => x < -2 || x > 5 || z > 5;
+  const clear = (x: number, z: number): boolean => (x < -2 || x > 5 || z > 5) && free(x, z);
   for (const s of [-1, 1]) {
     sward(b, rng, s * 1.5, s * 30, 0.4, 1.2, 420 * share, col, clear);
-    sward(b, rng, s * 1.5, s * 34, -8.9, -8.15, 420 * share, col, () => true);
+    sward(b, rng, s * 1.5, s * 34, -8.9, -8.15, 420 * share, col, free);
     sward(b, rng, s * 16, s * 2, 4.4, 11, 520 * share, col, clear);
   }
 }
 
 /**
  * The ground the group stands on, between them and the camera: no longer a bare sheet. Damp and
- * trodden patches, tyre ruts from the road, weeds along the kerb, broken brick, and what people
+ * trodden patches, tyre ruts from the road, broken brick, and what people
  * dropped as they ran: paper, bottles, a slipper, flattened cardboard, a carrier bag. All of it
  * lies flat (under 15 cm), keeps off the actors' marks and is merged into the set's one mesh.
  */
 function groundDetail(b: GeoBuilder, stains: Stain[], trails: Trail[], rng: Rng, ground: string, wet: boolean): void {
   const col = new THREE.Color(ground);
   const shade = (k: number): string => `#${col.clone().multiplyScalar(k).getHexString()}`;
-  // Clear of where people stand (and the dog) and of the road behind them.
-  const clear = (x: number, z: number): boolean => !(x > -1.6 && x < 4.6 && z > 0.3 && z < 4.2);
-  const spot = (z0: number, z1: number): [number, number] | null => {
-    for (let k = 0; k < 6; k++) {
-      const x = rng.range(-9, 12);
-      const z = rng.range(z0, z1);
-      if (clear(x, z)) return [x, z];
-    }
-    return null;
-  };
+  const spot = (z0: number, z1: number): [number, number] | null => openGround(rng, () => true, z0, z1);
   const pick = <T,>(a: readonly T[]): T => a[rng.int(0, a.length)]!;
   const was = b.surface;
   b.surface = Surf.Generic;
@@ -265,32 +296,19 @@ function groundDetail(b: GeoBuilder, stains: Stain[], trails: Trail[], rng: Rng,
       const ry = rng.range(0, Math.PI);
       stains.push({ x: p[0], z: p[1], rx: rx * 1.6, rz: rz * 1.75, ry, col: shade(0.35), a: 0.6, edge: 0.55 });
       stains.push({ x: p[0], z: p[1], rx, rz, ry, col: shade(0.28), a: 0.92, water: true });
+      // What is left of it in the next hollow or two.
+      for (let k = rng.int(1, 4); k > 0; k--) {
+        const [a, far, s] = [rng.range(0, Math.PI * 2), rng.range(1.25, 1.6), rng.range(0.2, 0.42)];
+        const [qx, qz] = [p[0] + Math.cos(a) * rx * far, p[1] + Math.sin(a) * rx * far * 0.8];
+        if (!offTheMarks(qx, qz)) continue;
+        stains.push({ x: qx, z: qz, rx: rx * s * 1.7, rz: rx * s * 1.1, ry: ry + a, col: shade(0.35), a: 0.5, edge: 0.5 });
+        stains.push({ x: qx, z: qz, rx: rx * s, rz: rx * s * 0.6, ry: ry + a, col: shade(0.28), a: 0.9, water: true });
+      }
     }
   }
   // Tyre ruts curving off the road.
   const rx = rng.range(-8, -3);
   for (const off of [-0.8, 0.8]) trails.push({ pts: Array.from({ length: 13 }, (_, k) => [rx + off + k * 0.1 + k * k * 0.03, 0.4 + k * 0.72] as const), w: 0.42, col: shade(0.4), a: 0.4 });
-  // Weeds along the kerb and in the corners: a few thin blades leaning out from one root.
-  for (let i = 0; i < 26; i++) {
-    const x = rng.range(-10, 12);
-    const z = i < 16 ? rng.range(0.35, 0.7) : rng.range(5, 11);
-    if (!clear(x, z)) continue;
-    const g = pick(['#5a6a2e', '#4a5a2a', '#6a7234', '#7a7a3a']);
-    const h = rng.range(0.12, 0.3);
-    for (let k = 0; k < 7; k++) {
-      const len = h * rng.range(0.7, 1.35);
-      const blade = new THREE.ConeGeometry(0.016, len, 3, 1, true).translate(0, len / 2, 0).rotateX(rng.range(0.12, 0.6)).rotateY(k * 0.9 + rng.range(0, 0.5));
-      b.add(blade, k % 3 ? g : '#8a8a4a', x, 0, z);
-    }
-  }
-  // On grass, clumps of taller grass and wild flowers in the open ground, where nobody stands.
-  if (grass) {
-    for (let i = 0; i < 18; i++) {
-      const p = spot(1.2, 12);
-      if (!p) continue;
-      verge(b, rng, p[0] - 0.5, p[0] + 0.5, p[1] - 0.4, p[1] + 0.4, rng.int(3, 7));
-    }
-  }
   // Broken brick and stones.
   for (let i = 0; i < 10; i++) {
     const p = spot(0.6, 10);
@@ -315,114 +333,17 @@ function groundDetail(b: GeoBuilder, stains: Stain[], trails: Trail[], rng: Rng,
   b.surface = was;
 }
 
-/** People met in the camp, dressed for their jobs. */
-export const NAMED: Record<string, Look> = {
-  ...MISSION_PEOPLE,
-  'Major Kavita': LOOKS.kavita,
-  'Dr Meera': LOOKS.meera,
-  'Havaldar More': {
-    skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'short', top: '#5f6a48', top2: '#3e4630', topStyle: 'uniform',
-    legs: '#4a5236', shoes: '#1c1c1e', build: 1.05, extras: ['moustache', 'toolbelt'], longSleeves: false,
-  },
-  'Naik Pawar': {
-    skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'cap', top: '#5f6a48', top2: '#3e4630', topStyle: 'uniform',
-    legs: '#4a5236', shoes: '#1c1c1e', build: 1.08, extras: ['moustache', 'torch'], longSleeves: true,
-  },
-  'Dr. Farah': {
-    skin: '#c08866', hair: '#1a1210', hairStyle: 'long', top: '#f2f0ea', top2: '#2e6fb7', topStyle: 'office',
-    legs: '#3a4a6a', shoes: '#2a2420', height: 0.95, build: 0.9, extras: ['glasses', 'watch'], longSleeves: true,
-  },
-  Bhau: {
-    skin: '#a87452', hair: '#3a3430', hairStyle: 'bald', top: '#e8e4da', top2: '#c8681f', topStyle: 'vest',
-    legs: '#6a5a44', shoes: '#4a3a2a', build: 1.2, extras: ['moustache'],
-  },
-  Joseph: {
-    skin: '#9a6a4a', hair: '#1a1410', hairStyle: 'side', top: '#3d5a6e', topStyle: 'shirt',
-    legs: '#2a2e38', shoes: '#1c1c1e', build: 0.95, extras: ['glasses', 'watch', 'beard'],
-  },
-  Sunita: {
-    skin: '#c08866', hair: '#1a1210', hairStyle: 'bun', top: '#8a2a5a', top2: '#d8a530', topStyle: 'sari',
-    legs: '#8a2a5a', shoes: '#6b4a2f', height: 0.92, extras: ['bindi', 'dupatta'],
-  },
-  // The people met on the road, each dressed for who they were before.
-  /** A loom worker from Bhiwandi: white skullcap, trimmed beard, a grey kurta dusty from the mill. */
-  Anwar: {
-    skin: '#a06e4c', hair: '#1a1410', hairStyle: 'topi', top: '#9a9a92', top2: '#6a6a64', topStyle: 'kurta',
-    legs: '#e8e4da', shoes: '#4a3a2a', build: 0.92, extras: ['beard', 'watch'], longSleeves: true, wear: 0.3,
-  },
-  /** An older Goan gentleman: grey hair, spectacles, moustache, a pressed checked shirt. */
-  'Mr Pinto': {
-    skin: '#c99a76', hair: '#c8c4bc', hairStyle: 'side', top: '#e8dcc0', top2: '#8a5a3a', topStyle: 'checked',
-    legs: '#4a4a52', shoes: '#3a2a1e', height: 0.96, build: 1.02, extras: ['glasses', 'moustache', 'watch'], longSleeves: true,
-  },
-  /** A Maharashtra police sergeant: khaki uniform, dark beret, the bamboo lathi at his hip. */
-  'Sergeant Bhosale': {
-    skin: '#8f6244', hair: '#1a1410', hairStyle: 'beret', cap: '#1e2a4a', top: '#b49a62', top2: '#8a7444', topStyle: 'uniform',
-    legs: '#a48a58', shoes: '#2a1e16', build: 1.12, extras: ['moustache', 'badge', 'lathi', 'watch'], longSleeves: false,
-  },
-  /** An old Koli fisherman: red headcloth, white vest, checked lungi, the net over his shoulder. */
-  'Ganpat the fisherman': {
-    skin: '#8a5a3a', hair: '#bcb8b0', hairStyle: 'headcloth', cap: '#c8281f', top: '#ece8dc', topStyle: 'vest',
-    legs: '#3a6a9a', shoes: '#5a4030', height: 0.94, build: 0.95, extras: ['stubble', 'net'], wear: 0.25,
-  },
-  /** A teaching sister: blue-grey veil and habit with a white band, a wooden cross. */
-  'Sister Agnes': {
-    skin: '#c99a76', hair: '#2a2420', hairStyle: 'veil', cap: '#3a4a6a', top: '#8a96a8', top2: '#6a7488', topStyle: 'habit',
-    legs: '#8a96a8', shoes: '#2a2420', height: 0.9, build: 0.88, extras: ['crucifix', 'glasses', 'lashes'], longSleeves: true,
-  },
-  /** The gurudwara's sewadar: saffron turban, white beard, a plain white kurta. */
-  'Sewadar ji': {
-    skin: '#b07a54', hair: '#e8e4dc', hairStyle: 'turban', cap: '#e07a1f', top: '#f2efe6', top2: '#d8d2c4', topStyle: 'kurta',
-    legs: '#f2efe6', shoes: '#4a3a2a', build: 1.05, extras: ['beard', 'moustache'], longSleeves: true,
-  },
-  // The longer road (v8): Kale's gang, and the people met at the stops to explore.
-  /** A container-yard foreman turned gang boss: heavy build, thick moustache, a dark jacket over a vest, a gold watch. */
-  'Vikram Kale': {
-    // Big, not a wardrobe: a little broader and taller than Raj, so he reads as a hard man, not a tank.
-    skin: '#8a5a3e', hair: '#141010', hairStyle: 'short', top: '#2e2c30', top2: '#4e4036', topStyle: 'jacket',
-    legs: '#3a3a44', shoes: '#1a1614', height: 1.04, build: 1.08, extras: ['moustache', 'stubble', 'watch'], longSleeves: true, wear: 0.35,
-  },
-  /** A state transport conductor: khaki uniform, ticket bag, a pencil behind the ear. */
-  'Conductor Kamble': {
-    skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'side', top: '#a89466', top2: '#7a6a48', topStyle: 'uniform',
-    legs: '#8a7a54', shoes: '#2a1e16', build: 0.95, extras: ['moustache', 'satchel', 'pencil'], wear: 0.4,
-  },
-  /** A Girna boatman: a faded green T-shirt, red lungi, a white cloth tied round his head. */
-  Sakharam: {
-    skin: '#7a4e32', hair: '#2a2420', hairStyle: 'headcloth', cap: '#e8e4da', top: '#5a7a5a', topStyle: 'tshirt',
-    legs: '#a83a2a', shoes: '#5a4030', build: 1.0, extras: ['stubble'], wear: 0.3,
-  },
-  /** A temple priest: shaven head, white dhoti-kurta, a saffron shawl, sandal-paste on the forehead. */
-  'Pujari Kulkarni': {
-    skin: '#c08866', hair: '#e8e4dc', hairStyle: 'bald', top: '#f2efe6', top2: '#e07a1f', topStyle: 'kurta',
-    legs: '#f2efe6', shoes: '#6b4a2f', height: 0.94, build: 0.92, extras: ['glasses', 'dupatta'], longSleeves: true,
-  },
-  /** The Krishna ferryman: grey stubble, faded blue shirt rolled to the elbows. */
-  Ramdas: {
-    skin: '#8a5a3a', hair: '#8a8680', hairStyle: 'messy', top: '#4a6a8a', topStyle: 'shirt',
-    legs: '#5a5444', shoes: '#4a3a2a', build: 1.0, extras: ['stubble', 'moustache'], wear: 0.45,
-  },
-  /** A grandmother in a green nine-yard sari, silver hair in a bun, glasses. */
-  Aaji: {
-    skin: '#b07a54', hair: '#d8d4cc', hairStyle: 'bun', top: '#3a7a4a', top2: '#d8a530', topStyle: 'sari',
-    legs: '#3a7a4a', shoes: '#6b4a2f', height: 0.86, build: 0.9, extras: ['glasses', 'bindi'], sex: 'f',
-  },
-  /** A Koli fisherwoman: bright sari tucked up for work, hair in a bun with flowers. */
-  Shalini: {
-    skin: '#9a6444', hair: '#1a1210', hairStyle: 'bun', top: '#c8281f', top2: '#2e6fb7', topStyle: 'sari',
-    legs: '#c8281f', shoes: '#5a4030', height: 0.92, build: 0.96, extras: ['bindi', 'lashes'], sex: 'f', wear: 0.2,
-  },
-  /** The lighthouse keeper: white hair, beard, navy sweater, a torch on his belt. */
-  'Keeper D’Souza': {
-    skin: '#c99a76', hair: '#ece8e0', hairStyle: 'side', top: '#2a3a5a', topStyle: 'jacket',
-    legs: '#4a4a52', shoes: '#2a2420', height: 0.96, build: 1.02, extras: ['beard', 'moustache', 'glasses', 'torch'], longSleeves: true,
-  },
-  /** A father on the road with his family: rumpled shirt, stubble, tired. */
-  'The father': {
-    skin: '#a87452', hair: '#1a1410', hairStyle: 'messy', top: '#6a7a5a', topStyle: 'shirt',
-    legs: '#3a3a42', shoes: '#2a2420', build: 0.98, extras: ['stubble', 'backpack'], wear: 0.6,
-  },
-};
+/** Everywhere that somebody stands in the course of a scene. */
+function footprints(cast: StageCast): (readonly [number, number])[] {
+  const at: (readonly [number, number])[] = [...Object.values(MARK), ...(cast.survivor === 'Sister Agnes' ? KID_MARKS : [])];
+  const stop: Company | null = cast.company ? COMPANY[cast.company] : null;
+  for (const p of Object.values<Extra>(stop?.people ?? {})) at.push(p.at);
+  for (const name of cast.beats ?? []) {
+    const beat: Beat = BEATS[name];
+    for (const m of [beat.raj, beat.tanvi, beat.lara, beat.survivor, beat.dog, ...Object.values(beat.others ?? {})]) if (m && m !== 'come') at.push(m.at);
+  }
+  return at;
+}
 
 /** Speakers heard but not seen: nobody stands on the set for them. */
 export const VOICES: ReadonlySet<string> = new Set(['Radio voice', 'Joshi uncle']);
@@ -494,8 +415,11 @@ export class StoryStage {
   private readonly waterMat = new WaterMaterial();
   /** The sky as water gives it back: after sunset the lit clouds and the moon are brighter in it than the sky's own colour. */
   private readonly mirror = new THREE.Color();
+  /** How high the ground is at this stop, by how far back it is: flat but for the open beach. */
+  private floorAt: (z: number) => number = () => 0;
   /** The night drive, which plays inside the SUV on the move. */
   private ride: NightRide | null = null;
+  private vista: Vista | null = null;
   private hasWater = false;
   /** The lookout's wall and railing, taken away when a shot would look through it from close behind. */
   private rail: THREE.Mesh | null = null;
@@ -581,11 +505,15 @@ export class StoryStage {
     this.t = 0;
     const room = cast.indoor;
     this.indoor = room ?? null;
+    this.floorAt = bg === 'beach' ? beachAt : () => 0;
     this.exposure = room ? EXPOSURE.night : EXPOSURE[time];
     const lit = room ? INDOOR_LIGHT[room] : null;
-    const L = lit ? { ...LIGHT.night, sky: lit.dark, hemiSky: lit.top, hemiGround: lit.ground, hemi: lit.hemi, sun: lit.key, sunI: lit.keyI, fog: [20, 90] as [number, number] } : LIGHT[time];
+    const L: (typeof LIGHT)[TimeOfDay] = isVista(bg) ? VISTAS[bg].light(!!cast.after) : lit ? { ...LIGHT.night, sky: lit.dark, hemiSky: lit.top, hemiGround: lit.ground, hemi: lit.hemi, sun: lit.key, sunI: lit.keyI, fog: [20, 90] as [number, number] } : LIGHT[time];
     const sky = new THREE.Color(L.sky);
     this.scene.background = sky;
+    // Some places have a whole country to see.
+    this.camera.far = isVista(bg) ? VISTAS[bg].far : 400;
+    this.camera.updateProjectionMatrix();
     // Mist hangs in every ghat; where the words say fog, the cliff itself goes into it.
     const mist: readonly [number, number] = bg === 'ride' ? [22, 125] : bg !== 'ghat' ? L.fog : /kashedi/i.test(cast.place ?? '') ? [5, 27] : [10, 45];
     this.scene.fog = new THREE.Fog(sky, mist[0], mist[1]);
@@ -648,7 +576,7 @@ export class StoryStage {
     if (room) this.buildIndoor(room);
     else {
       this.buildSet(bg, dark, cast);
-      this.backdrop(bg, cast.region, L, dark);
+      if (!this.vista) this.backdrop(bg, cast.region, L, dark);
     }
     this.addMotes(dark);
     // Butterflies over the flowers in the green places, in daylight.
@@ -682,7 +610,8 @@ export class StoryStage {
       this.scene.add(car.group);
     }
     if (dark && !room) {
-      const head = new THREE.SpotLight('#fff1c8', 120, 40, 0.5, 0.6, 1.2);
+      // (Even a long way out, as in the night drive.)
+      const head = new THREE.SpotLight('#fff1c8', 10, 44, 0.6, 1, 0);
       head.position.set(0, 1, -2.4);
       head.target.position.set(0, 0, -16);
       suv.add(head, head.target);
@@ -718,7 +647,7 @@ export class StoryStage {
     }
     add('tanvi', wear.tanvi, MARK.tanvi!);
     add('lara', wear.lara, MARK.lara!);
-    if (cast.survivor && !VOICES.has(cast.survivor)) {
+    if (cast.survivor && !VOICES.has(cast.survivor) && !this.company?.unseen) {
       const s = add('survivor', lookFor(cast.survivor), MARK.survivor!);
       if (this.company?.holds) this.give(s, this.company.holds);
       if (cast.enters) {
@@ -851,10 +780,11 @@ export class StoryStage {
     if (sm) this.scene.add(sm);
   }
 
-  /** The place: ground, a stretch of road behind the SUV, and the pieces that say where we are. */
-  private buildSet(bg: SceneBg, dark: boolean, cast: StageCast): void {
-    const b = new GeoBuilder();
-    const glow = new GeoBuilder();
+  /**
+   * Underfoot: the verge, the road that runs left to right behind the group, and what lies about on them.
+   * Returns what grows there, for when everything else is in its place: `free` tells it where.
+   */
+  private buildGround(b: GeoBuilder, bg: SceneBg, dark: boolean, cast: StageCast): (free: (x: number, z: number) => boolean) => void {
     const region = cast.region;
     const ground = (bg === 'camp' || bg === 'dawn') && !cast.outside ? '#5f5340' : groundColour(bg, region);
     // Up on a flyover or a bridge everything underfoot is concrete, and nothing grows.
@@ -893,8 +823,20 @@ export class StoryStage {
     const stains: Stain[] = [];
     const trails: Trail[] = [];
     groundDetail(b, stains, trails, new Rng(bg.length * 131 + (region?.length ?? 0) * 17 + 7), ground, back !== undefined);
-    if (region && !yard && !deck) kerbGrass(b, new Rng(bg.length * 37 + region.length), ground);
-    this.lay(stains, trails, dark ? new THREE.Color(this.scene.background as THREE.Color).lerp(new THREE.Color('#6f7a92'), 0.25) : new THREE.Color(this.scene.background as THREE.Color).multiplyScalar(0.92));
+    this.lay(stains, trails, dark ? this.mirror.clone().multiplyScalar(0.72) : this.mirror);
+    const seed = bg.length * 37 + (region?.length ?? 0);
+    return (free) => {
+      if (!deck) weeds(b, new Rng(seed * 3 + 1), ground, free);
+      if (region && !yard && !deck) kerbGrass(b, new Rng(seed), ground, free);
+    };
+  }
+
+  /** The place: ground, a stretch of road behind the SUV, and the pieces that say where we are. */
+  private buildSet(bg: SceneBg, dark: boolean, cast: StageCast): void {
+    const b = new GeoBuilder();
+    const glow = new GeoBuilder();
+    const region = cast.region;
+    const plants = isVista(bg) ? null : this.buildGround(b, bg, dark, cast);
     const fireBarrel = (x: number, z: number): void => {
       b.surface = Surf.Rock;
       b.cylinder(0.32, 0.9, x, 0.45, z, '#5a3a2a', 10);
@@ -935,7 +877,11 @@ export class StoryStage {
         this.live.push((t, line, beat) => f(o, t, line, beat));
       },
     };
-    if (isCheckpointSet(bg) || isStorySet(bg)) {
+    if (isVista(bg)) {
+      this.vista = VISTAS[bg].make({ kit, mat: this.mat, glowMat: this.glowMat, after: !!cast.after, sun: this.sun!, hemi: this.hemi! });
+      this.scene.add(this.vista.group);
+      if (this.vista.sky) this.scene.add(this.vista.sky);
+    } else if (isCheckpointSet(bg) || isStorySet(bg)) {
       (isStorySet(bg) ? BUILD_STORY[bg] : BUILD_CHECKPOINT[bg])(kit);
     } else if (bg === 'toll') {
       // A toll plaza seen from the verge: the road widens into lanes that run along it, split by
@@ -1027,7 +973,7 @@ export class StoryStage {
         plasticChair(b, x - 0.1, z + 0.8, Math.PI + 0.3, '#e4e0d6');
       }
       for (let i = 0; i < 9; i++) glow.box(0.12, 0.12, 0.12, -9.6 + i * 0.9, 2.55 - Math.sin((i / 8) * Math.PI) * 0.3, 4.2, i % 2 ? '#ffd36a' : '#ff8a5a');
-      this.park(b, glow, 9, -6.5, { style: 'van', pose: 'parked', yaw: 0.2, door: 1, night: dark, paint: '#2f6b8a' }, 7);
+      this.park(b, glow, 9, -5.4, { style: 'van', pose: 'parked', yaw: 0.2, door: 1, night: dark, paint: '#2f6b8a' }, 7);
       tree(-14, 9);
       tree(12, 8, 1.2);
       if (dark) this.lamp(-6, 2.6, 3.4, '#ffb36b', 12);
@@ -1151,11 +1097,16 @@ export class StoryStage {
         },
       });
     }
-    if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && !isCheckpointSet(bg) && !isStorySet(bg)) this.dressRoadside(b, glow, signs, bg, dark, cast);
+    if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && !isVista(bg) && !isCheckpointSet(bg) && !isStorySet(bg)) this.dressRoadside(b, glow, signs, bg, dark, cast);
     // A milestone with the stop's name, on the verge to the right of the group.
-    if (cast.place && bg !== 'camp' && bg !== 'dawn') {
+    if (cast.place && bg !== 'camp' && bg !== 'dawn' && !isVista(bg)) {
       milestone(b, 9.2, 0.45);
       signs.push({ title: cast.place.toUpperCase(), bg: '#f2efe6', fg: '#1c2028', w: 0.62, h: 0.28, x: 9.2, y: 0.5, z: 0.60 });
+    }
+    if (plants) {
+      const standing = b.standing(-36, 36, -10, 13);
+      const feet = footprints(cast);
+      plants((x, z) => !standing(x, z) && feet.every(([fx, fz]) => Math.hypot(x - fx, z - fz) > 0.62));
     }
     this.add(b);
     this.add(glow, true);
@@ -1501,7 +1452,7 @@ export class StoryStage {
       const m = this.dogMark();
       const [x, z] = m?.from ?? m?.at ?? MARK.dog!;
       this.dog.root.visible = this.beat?.dog !== null;
-      this.dog.root.position.set(x, m?.y ?? 0, z);
+      this.dog.root.position.set(x, m?.y ?? this.floorAt(z), z);
     }
     if (who === 'sheru' && this.dog) {
       const d = this.dog.root.position;
@@ -1582,7 +1533,8 @@ export class StoryStage {
       // Filmed before their first word, so there is no walking on for it any more.
       if (m && a.walk === -1) a.walk = Number.NaN;
       const own = m ?? a.home;
-      a.y = own?.y ?? 0;
+      a.y = own?.y ?? this.floorAt(own?.at[1] ?? a.mz);
+      a.ownY = own?.y !== undefined;
       a.seat = own?.floor;
       a.hold = own?.hold;
       if (own) a.stance = 'none';
@@ -1753,6 +1705,7 @@ export class StoryStage {
         } else if (!(this.act === 'hug' && (a === this.actBy || a === this.actWith))) a.face = a.mark!.face;
         [a.x, a.z] = [x, z];
       }
+      if (!a.ownY) a.y = this.floorAt(a.z);
       f.root.position.set(a.x, a.y, a.z);
       f.root.rotation.x = f.root.rotation.z = 0;
       if (this.bedroom) for (const foot of [f.footL, f.footR]) foot.scale.setScalar(1);
@@ -1830,6 +1783,7 @@ export class StoryStage {
         const k = dm.loop ? (back ? 2 - (u % 2) : u % 2) : Math.min(1, u);
         p.x = dm.from[0] + (dm.at[0] - dm.from[0]) * k;
         p.z = dm.from[1] + (dm.at[1] - dm.from[1]) * k;
+        if (dm.y === undefined) p.y = this.floorAt(p.z);
         this.dogPhase += runs ? dt * 11 : 0;
       }
       this.dog.pose(this.dogPhase, runs ? 1 : 0, t, this.dogBark > 0 ? 1 : 0, this.mood === 'warm' ? 1.6 : 0.6, this.dogSit);
@@ -1848,6 +1802,7 @@ export class StoryStage {
     }
     this.bedroom?.update(this.lineT);
     this.ride?.update(dt, t, this.lineT);
+    this.vista?.update(t, dt, this.camera);
     for (const f of this.live) f(t, this.lineT, this.beatName);
     crowdClock.value = t;
     this.smoke?.update(t, this.camera, this.gl.domElement.height);
@@ -1927,6 +1882,8 @@ export class StoryStage {
     this.lamps = [];
     this.bedroom = null;
     this.ride = null;
+    this.vista?.dispose();
+    this.vista = null;
     this.beat = null;
     this.active = false;
   }

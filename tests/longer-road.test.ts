@@ -95,7 +95,7 @@ describe('The longer road', () => {
     }
   });
 
-  it('a v7 save carries on from the same place in the longer story', () => {
+  it('an older save carries on from the same place in the longer story', () => {
     for (const id of CAMP_ORDER) {
       const list = campaignNodes(id);
       const old = list.filter((n) => !n.since);
@@ -104,6 +104,17 @@ describe('The longer road', () => {
       expect(s.v).toBe(SAVE_VERSION);
       expect(s.campaign.node).toBe(migrateNode(id, 20));
       expect(list[s.campaign.node]).toBe(old[20]);
+    }
+    // The same from the version before this one, which had all but the high places.
+    for (const id of CAMP_ORDER) {
+      const list = campaignNodes(id);
+      const was = list.filter((n) => (n.since ?? 0) < 10);
+      expect(list.length - was.length, id).toBeGreaterThanOrEqual(2);
+      for (const i of [0, 12, 20, 26, 30, was.length - 1]) {
+        const s = parseSave(JSON.stringify({ v: 9, campaign: { started: true, camp: id, node: i }, slots: [{ campaign: { started: true, camp: id, node: i } }] }));
+        expect(list[s.campaign.node], `${id} ${i}`).toBe(was[i]);
+        expect(s.slots[0]!.campaign.node).toBe(s.campaign.node);
+      }
     }
     // No road chosen yet: the prologue did not change.
     expect(parseSave(JSON.stringify({ v: 7, campaign: { started: true, camp: null, node: 4 } })).campaign.node).toBe(4);

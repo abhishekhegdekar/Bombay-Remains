@@ -12,11 +12,12 @@ import type { Opening } from './footTasks';
  * coach, 45 bench seat, 46 locomotive, 47 rock fall, 48 fan fallen from the roof, 49 grain sacks,
  * 50 string cot, 51 wooden cupboard, 52 piano, 53 sofa, 54 stone weights, 55 haystack, 56 well,
  * 57 bullock cart, 58 stretcher on wheels, 59 newborn's cot, 60 wooden post, 61 waiting chairs,
- * 62 house wall, 63 hospital wall, 64 tunnel wall, 65 the white lorry, 66 the watchers' table.
+ * 62 house wall, 63 hospital wall, 64 tunnel wall, 65 the white lorry, 66 the watchers' table,
+ * 67 hoist of a flood gate, 68 lamp post on the dam, 69 gate house, 70 pallets of cement.
  */
-export const LOW_PLACE_KINDS: readonly number[] = [39, 42, 45, 48, 49, 50, 52, 53, 54, 56, 57, 58, 59, 61, 66];
+export const LOW_PLACE_KINDS: readonly number[] = [39, 42, 45, 48, 49, 50, 52, 53, 54, 56, 57, 58, 59, 61, 66, 70];
 /** The ones the camera must not stand in. */
-export const TALL_PLACE_KINDS: readonly number[] = [40, 41, 43, 44, 46, 47, 51, 55, 62, 63, 64, 65];
+export const TALL_PLACE_KINDS: readonly number[] = [40, 41, 43, 44, 46, 47, 51, 55, 62, 63, 64, 65, 67, 69];
 
 /** Half the thickness of a wall. */
 const T = 0.15;
@@ -42,6 +43,12 @@ export const CONTROL = { w: 4.4, y0: 43, y1: 50, door: [45.6, 47.4] } as const;
 /** The hospital's walls across: the hall, the ward, the stores either side of the passage, the newborns. */
 export const WARD = { hall: 8, ward: 22.5, back: 30.5, door: 1.4, pass: 2.5, side: [25.2, 27] } as const;
 
+/**
+ * The top of the dam: a roadway from one side of the gorge to the other. How far along it the three
+ * flood gates are, the open bridge over them, the siren, and the gate house at the far end.
+ */
+export const DAM = { width: 10, depth: 96, gates: [64, 48, 32], bay: 11, bridge: [25, 71], siren: [8.3, 79], house: { x: 3, y: 91.4, hw: 2.5, hh: 2.1 } } as const;
+
 /** Lays out one of these places. False when the level is not one of them. */
 export function buildPlace(L: FootLevel, out: Shelf[], rng: Rng, taken: (x: number, y: number, rad: number) => boolean): boolean {
   const { width: W, depth: D } = L;
@@ -56,6 +63,7 @@ export function buildPlace(L: FootLevel, out: Shelf[], rng: Rng, taken: (x: numb
     else roadTunnel(W, D, add, wall, rng, taken);
   } else if (L.layout === 'house') house(L, add, wall);
   else if (L.layout === 'ward') ward(W, D, add, wall, rng);
+  else if (L.layout === 'dam') dam(add);
   else return false;
   if (L.mirror) for (const s of out) s.x = W - s.x;
   return true;
@@ -226,4 +234,20 @@ function ward(W: number, D: number, add: Add, wall: Wall, r: Rng): void {
   // The newborns: small cots in a row under the lamps.
   for (const x of [3.4, 6.4, W - 6.4, W - 3.4]) add(59, x, 34.4, 0.45, 0.32);
   add(42, m, D - 0.8, 1.6, 0.45);
+}
+
+/** The road along the top of the dam: the hoists of the gates on one side, what the builders and the first night left on the other. */
+function dam(add: Add): void {
+  const d = DAM;
+  for (const y of d.gates) add(67, d.width - 0.75, y + 1.7, 0.6, 0.95);
+  for (let i = 0; i < 6; i++) add(68, i % 2 ? d.width - 0.3 : 0.3, 8 + i * 16, 0.12, 0.12);
+  add(69, d.house.x, d.house.y, d.house.hw, d.house.hh);
+  // A lorry that got half way over, the works jeep, a taxi nose to the wall, and a check point nobody relieved.
+  add(10, 2.2, 41.5, 1.1, 3.2);
+  add(4, 7.4, 22.6, 0.85, 2);
+  add(4, 2.5, 57.2, 0.85, 2);
+  add(6, 2.6, 15.2, 1.5, 0.35);
+  add(6, 7.2, 16.4, 1.5, 0.35);
+  add(70, 1.3, 71.6, 0.8, 0.8);
+  add(70, 1.2, 33, 0.7, 0.9);
 }

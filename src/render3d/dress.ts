@@ -333,7 +333,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
       const under = !!fit.under && covers(fit.under, i) && at.y < neckline - 0.04 && !onLeg;
       const legsHid = !!fit.legs && t < 0 && at.y < waistY - 0.03 && covers(fit.legs, i);
       // A long skirt hides the legs down to the ankles, a school skirt down the thigh.
-      const skirt = t < 0 && at.y < waistY - 0.05 && ((sari && !ex.has('seated') && at.y > ankleY + 0.06) || (style === 'school' && at.y > kneeY + 0.18));
+      const skirt = t < 0 && at.y < waistY - 0.05 && ((sari && !ex.has('seated') && at.y > ankleY + 0.06) || (style === 'school' && !fit.legs && at.y > kneeY + 0.18));
       gone[i] = top || under || legsHid || skirt || (fit.shoes && !barefoot(at) && covers('shoes', i)) ? 1 : 0;
     }
     // What is kept under a collar is pressed in, so coarse cloth never shows skin through it.

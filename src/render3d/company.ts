@@ -7,7 +7,7 @@
 import { LINE_Z, type Mark } from './blocking';
 
 /** Something in somebody's right hand, or (the shotgun) across their knees (held.ts). */
-export type Held = 'bat' | 'shotgun' | 'pin' | 'lantern' | 'rifle' | 'spanner' | 'iron' | 'shovel' | 'spear' | 'biscuit' | 'flask';
+export type Held = 'bat' | 'shotgun' | 'pin' | 'lantern' | 'rifle' | 'spanner' | 'iron' | 'shovel' | 'spear' | 'biscuit' | 'flask' | 'wireless';
 
 export interface Extra extends Mark {
   /** Whose looks they have: a name out of the story, or one of EXTRA_LOOKS (extraLooks.ts). */
@@ -20,11 +20,13 @@ export interface Extra extends Mark {
 }
 
 /** What the shared sets are given on top of their own (stopProps.ts). */
-export type PropName = 'pickup' | 'cans' | 'bus' | 'busLit' | 'busYard' | 'pilgrims' | 'steam' | 'courierVan' | 'signalFire' | 'horde' | 'whiteDog' | 'fence' | 'tide';
+export type PropName = 'pickup' | 'cans' | 'bus' | 'busLit' | 'busYard' | 'pilgrims' | 'steam' | 'courierVan' | 'signalFire' | 'horde' | 'whiteDog' | 'fence' | 'tide' | 'beacon' | 'landing';
 
 export interface Company {
   people?: Readonly<Record<string, Extra>>;
   props?: readonly PropName[];
+  /** The one who speaks for this stop is not with them: only heard, or somewhere else in the picture. */
+  unseen?: true;
   /** What the one who speaks for this stop has in their hand. */
   holds?: Held;
 }
@@ -81,15 +83,15 @@ export const COMPANY = {
   boatman: {
     people: {
       wife: { look: 'boatwife', at: [4.75, -10.85], face: 0.1, y: 0.42, hold: 'sit' },
-      boy1: { look: 'boatboy1', at: [5.55, -10.8], face: 0.0, y: 0.42, hold: 'sit' },
-      boy2: { look: 'boatboy2', at: [6.2, -10.8], face: -0.25, y: 0.42, hold: 'sit' },
+      boy1: { look: 'boatboy1', at: [5.55, -10.8], face: 0.0, y: 0.45, hold: 'sit' },
+      boy2: { look: 'boatboy2', at: [6.2, -10.74], face: -0.25, y: 0.45, hold: 'sit' },
     },
   },
   afloat: {
     people: {
-      wife: { look: 'boatwife', at: [6.15, -15.25], face: -0.6, y: -0.28, hold: 'sit' },
-      boy1: { look: 'boatboy1', at: [7.1, -16.35], face: -0.5, y: -0.66, hold: 'cheer' },
-      boy2: { look: 'boatboy2', at: [7.75, -16.95], face: -0.5, y: -0.66, hold: 'wave' },
+      wife: { look: 'boatwife', at: [6.39, -17.55], face: -0.6, y: -0.63, hold: 'sit' },
+      boy1: { look: 'boatboy1', at: [7.62, -18.86], face: -0.5, y: -0.9, hold: 'cheer' },
+      boy2: { look: 'boatboy2', at: [8.27, -19.55], face: -0.5, y: -0.9, hold: 'wave' },
     },
   },
   /** Fourteen of them: five down in the boat already, the rest on the steps. */
@@ -97,12 +99,12 @@ export const COMPANY = {
     props: ['whiteDog'],
     people: {
       Meenu: { look: 'Meenu', at: [6.35, -10.6], face: -0.75 },
-      in1: { look: 'pupil1', at: [5.35, -13.0], face: -0.5, y: -0.05, hold: 'sit' },
-      in2: { look: 'pupil2', at: [5.95, -13.45], face: -0.3, y: -0.05, hold: 'sit' },
-      in3: { look: 'pupil3', at: [6.6, -14.05], face: -0.5, y: -0.05, hold: 'sit' },
-      next: { look: 'pupil4', at: [5.35, -11.45], face: -2.6, y: 0.05 },
+      in1: { look: 'pupil1', at: [3.6, -16.1], face: 1.1, y: -0.63, hold: 'sit' },
+      in2: { look: 'pupil2', at: [4.75, -15.87], face: 0.9, y: -0.63, hold: 'sit' },
+      in3: { look: 'pupil3', at: [4.75, -16.45], face: 1.2, y: -0.63, hold: 'sit' },
+      next: { look: 'pupil4', at: [5.35, -14.0], face: 2.2, y: -0.63 },
       wait1: { look: 'pupil2', at: [7.35, -10.55], face: -1.3 },
-      wait2: { look: 'pupil5', at: [8.05, -10.75], face: -1.4 },
+      wait2: { look: 'pupil5', at: [8.05, -10.45], face: -1.4 },
       wait3: { look: 'pupil1', at: [8.7, -10.45], face: -1.5 },
     },
   },
@@ -157,6 +159,33 @@ export const COMPANY = {
   /** And the morning after it. */
   tide: { props: ['tide'] },
   lamp: { holds: 'lantern' },
+  /** The gatekeeper in his chair at the far end of the dam, talking to them on the wireless. */
+  keeper: { unseen: true, people: { 'Baban Kaka': { look: 'Baban Kaka', at: [-5.62, -99.2], face: 0.1, y: 0.47, hold: 'sit', has: 'wireless' } } },
+  // ---- Jaitapur: the light that fails, and the people who came in by the one Raj turned ----
+  lightout: { props: ['beacon'] },
+  landed: {
+    props: ['landing'],
+    people: {
+      'Keeper D’Souza': { look: 'Keeper D’Souza', at: [5.35, 0.55], face: -1.1, has: 'lantern' },
+      'Khalil Chacha': { look: 'Khalil Chacha', at: [6.6, -1.5], face: -0.9 },
+      Shalini: { look: 'Shalini', at: [7.7, -2.5], face: -0.95 },
+      class1: { look: 'class1', at: [4.75, -1.55], face: -0.5 },
+      class2: { look: 'class2', at: [5.35, -2.35], face: -0.6 },
+      class3: { look: 'class3', at: [4.35, -2.55], face: -0.35 },
+      class4: { look: 'class4', at: [3.6, -1.95], face: -0.1 },
+    },
+  },
+  // ---- Tiger Point: everybody who was in the cabin, and the girl who wound them home ----
+  trip: {
+    people: {
+      Asmita: { look: 'Asmita', at: [5.2, 0.9], face: -0.9 },
+      trip1: { look: 'trip1', at: [3.9, 0.75], face: -0.5, hold: 'hop' },
+      trip2: { look: 'trip2', at: [4.55, -0.25], face: -0.6 },
+      trip3: { look: 'trip3', at: [3.3, -0.35], face: -0.3 },
+      trip4: { look: 'trip4', at: [5.6, -0.9], face: -0.7 },
+      trip5: { look: 'trip5', at: [4.0, -1.25], face: -0.35 },
+    },
+  },
 } satisfies Record<string, Company>;
 
 export type CompanyName = keyof typeof COMPANY;

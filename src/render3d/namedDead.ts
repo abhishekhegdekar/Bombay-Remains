@@ -131,6 +131,16 @@ export const NAMED_DEAD: Record<string, Named> = {
     look: { hair: '#8a8478', hairStyle: 'beret', cap: '#7a1c22', top: '#6a6f4a', top2: '#4a4e34', topStyle: 'uniform', legs: '#5c6142', shoes: '#1c1c1e', extras: ['moustache', 'badge', 'stripe', 'pips'], longSleeves: true, sex: 'm' },
     holds: (b) => shaft(b, 0.016, 0.35, 0.75, '#b08a4a'),
   },
+  /** The other shift at Vaitarna: he went to shut a gate on Monday, and still has the handle. */
+  Tukaram: {
+    look: { hair: '#5a544a', hairStyle: 'headcloth', cap: '#efe9d8', top: '#a8946a', top2: '#7c6a48', topStyle: 'uniform', legs: '#8a7a54', shoes: '#3a2a1e', extras: ['moustache', 'stubble'], longSleeves: true, sex: 'm' },
+    big: 1.05, wide: 1.14,
+    holds: (b) => {
+      shaft(b, 0.019, 0.16, 0.44, '#6d747a');
+      b.box(0.034, 0.24, 0.03, 0, 0.11, 0.43, '#6d747a');
+      b.add(new THREE.CylinderGeometry(0.024, 0.024, 0.15, 10), '#a8432e', 0, 0.22, 0.5, Math.PI / 2, 0, 0);
+    },
+  },
   /** From the van on the ghat: a helmet, a windcheater, a parcel bag. */
   'The courier': {
     look: { hair: '#1a1410', hairStyle: 'helmet', helmet: '#d8a020', top: '#2a5a9a', top2: '#e8e2d2', topStyle: 'jacket', legs: '#2a2e38', shoes: '#1c1c1e', extras: ['backpack', 'reflective'], longSleeves: true, sex: 'm' },

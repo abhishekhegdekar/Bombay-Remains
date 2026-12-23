@@ -18,6 +18,8 @@ WORDS = {
     'Thane': 'ठाणे', 'Pune': 'पुणे', 'Nashik': 'नाशिक', 'beta': 'बेटा', 'kaka': 'काका', 'kaki': 'काकी', 'ghat': 'घाट', 'ghats': 'घाट', 'sahib': 'साहब', 'Kale': 'काले', 'Mane': 'माने',
     'Nair': 'नायर', 'Hanuman': 'हनुमान', 'Baba': 'बाबा', 'Nana': 'नाना', 'Tara': 'तारा', 'Veer': 'वीर', 'Imran': 'इमरान', 'Sana': 'सना', 'Havaldar': 'हवलदार',
     'Naik': 'नाइक', 'Pawar': 'पवार', 'Ramdas': 'रामदास', 'Kashibai': 'काशीबाई', 'Sunita': 'सुनीता', 'Aarav': 'आरव', 'Kamble': 'कांबले', 'Meera': 'मीरा',
+    'Asmita': 'अस्मिता', 'Akola': 'अकोला', 'Baban': 'बबन', 'Tukaram': 'तुकाराम', 'Vaitarna': 'वैतरणा', 'Khalil': 'ख़लील', 'Chacha': 'चाचा', 'Nalini': 'नलिनी', 'chikki': 'चिक्की', 'Chikki': 'चिक्की',
+    'Khopoli': 'खोपोली', 'Vishnu': 'विष्णू', 'Popat': 'पोपट', 'dada': 'दादा', 'Om': 'ओम', 'Kaka': 'काका',
 }
 
 # Read before the words above: figures, short forms and anything the reader stumbles on.

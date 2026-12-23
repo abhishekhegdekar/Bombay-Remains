@@ -1,3 +1,4 @@
+import type { Way } from './hunt';
 import type { Line } from '../data/campaign';
 import { Companion, type CompanionWorld } from './companion';
 import type { Crate, FootLevel, Zombie, ZombieType } from './foot';
@@ -43,6 +44,8 @@ export interface Rise {
   /** A tougher one with a name: its health, shown on the HUD while it stands. */
   hp?: number;
   name?: string;
+  /** How that one fights (see hunt.ts). */
+  way?: Way;
   /** They are only passing, unless they notice him: straight across from the side they come in by, or round to a spot where they stop and stand asleep. */
   by?: boolean | Spot;
 }
@@ -375,6 +378,9 @@ export class FootTasks {
   private lureField: Field | null = null;
   /** The way to the spot that the ones passing through are making for. */
   private march: Field | null = null;
+  /** Round the walls to the last thing the blind one heard, and where that was. */
+  private echo: Field | null = null;
+  private readonly echoAt = { x: 0, y: 0 };
   /** The openings of the place, boarded or not. */
   readonly boards: Board[] = [];
   /** The one he is nailing up again now, and the one that wants it most (-1 none). */
@@ -444,7 +450,7 @@ export class FootTasks {
     this.dark = this.busy = false;
     this.killed0 = this.sent = 0;
     this.drawT = this.tickT = this.pathT = this.lureT = this.takeK = this.takeWait = 0;
-    this.field = this.lureField = this.march = null;
+    this.field = this.lureField = this.march = this.echo = null;
     this.boards.length = 0;
     this.mending = this.weak = -1;
     this.clearEvents();
@@ -1098,6 +1104,33 @@ export class FootTasks {
     return 1;
   }
 
+  /** He goes quietly: standing, or walking no faster than a stroll. */
+  get soft(): boolean {
+    return this.pace01 <= SOFT;
+  }
+
+  /** The way round the walls to a sound at (x, y), for the one that hunts by its ears. */
+  round(z: Zombie, x: number, y: number): { x: number; y: number } | null {
+    const at = this.echoAt;
+    let fresh = false;
+    if (!this.echo) {
+      this.echo = new Field(this.w.width, this.w.depth);
+      this.echo.survey(this.w, 0.46);
+      fresh = true;
+    }
+    if (fresh || Math.hypot(x - at.x, y - at.y) > 0.5) {
+      this.echo.from(x, y);
+      at.x = x;
+      at.y = y;
+    }
+    return this.echo.lead(z.x, z.y, this.dir) ? this.dir : null;
+  }
+
+  /** `n` more of them come in, called by one that is here. */
+  more(n: number): void {
+    for (let i = 0; i < n; i++) this.call(DRAWN[Math.floor(this.w.roll() * DRAWN.length)]!, null, 'any');
+  }
+
   private pulled(z: Zombie): boolean {
     return this.lure.t > 0 && Math.hypot(z.x - this.lure.x, z.y - this.lure.y) < this.lure.range;
   }
@@ -1163,7 +1196,7 @@ export class FootTasks {
   }
 
   /** One more of them comes in, and heads for Raj. */
-  private call(type: ZombieType, at: Spot | null, from: Side, more: Pick<Rise, 'hp' | 'name' | 'by'> = {}): boolean {
+  private call(type: ZombieType, at: Spot | null, from: Side, more: Pick<Rise, 'hp' | 'name' | 'by' | 'way'> = {}): boolean {
     const w = this.w;
     const z = w.zombies.find((q) => !q.active && !q.waiting);
     if (!z) return false;
@@ -1174,6 +1207,7 @@ export class FootTasks {
     z.by = !!more.by;
     z.march = !!to;
     z.name = more.name;
+    z.way = more.way;
     if (z.name) this.events.named = z;
     if (to) {
       if (!this.march) {

@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import type { Rng } from '../core/rng';
-import { carProfile, carStations, kaaliPeeli, shapedCar, type CarStyle } from './cars';
+import { carOpenings, carProfile, carStations, kaaliPeeli, shapedCar, VAN_LEN, type CarStyle } from './cars';
 import { farShape } from './farShape';
 import { GeoBuilder } from './geo';
-import { deliveryTruck, deliveryVan } from './props';
+import { grid, ROOF_V, type Surface } from './loft';
+import { LAMP_COLOUR, panel } from './panels';
 import type { Footprint } from './placement';
+import { deliveryTruck, deliveryVan } from './props';
+import { Surf } from './surfaces';
 
 /**
  * Cars left behind by the outbreak, built from the game's real vehicle models (not stand-in
@@ -21,9 +24,9 @@ export const WRECK_STYLES: readonly WreckStyle[] = ['hatch', 'sedan', 'taxi', 'v
 
 const PAINT = ['#c0392b', '#e8e4d8', '#2c6fb0', '#3d3f44', '#d98e04', '#6a7a5a', '#8a8f96', '#7a2a3a', '#d8d2c4'];
 const BAG = ['#c8281f', '#2e6fb7', '#f2c230', '#3f9e5a', '#8b3fa8', '#e0602a', '#5a3e26'];
-const RUST = ['#7a4426', '#8a5430', '#6a3a22'];
 const DUST = '#b4a68c';
 const SMASHED = '#0d0f12';
+const HOLE = '#08090b';
 const SOOT = '#2a2420';
 const SHARD = '#a8bccb';
 
@@ -100,59 +103,96 @@ function body(b: GeoBuilder, o: WreckOptions, paint: string): void {
   }
 }
 
+/** The styles that are one of the smooth cars of cars.ts, by name and length: the ones with doors to open and windows to break. */
+const CAR: Partial<Record<WreckStyle, readonly [CarStyle, number]>> = { hatch: ['hatch', CAR_LEN.hatch], sedan: ['sedan', CAR_LEN.sedan], taxi: ['classic', CAR_LEN.taxi], van: ['van', VAN_LEN] };
+
+/** Adds to a car built with its nose to -z what is made with the nose to +x, as the car's own skin is. */
+const onSkin = (b: GeoBuilder, g: THREE.BufferGeometry, colour: string): void => b.add(g, colour, 0, 0, 0, 0, Math.PI / 2);
+
+/** A window put in: the dark of the cabin, and the glass that is left in the frame all round it. `lo` to `hi` round the cabin. */
+function smashed(b: GeoBuilder, rng: Rng, cabin: Surface, lo: number, hi: number, shards: boolean): void {
+  const [v0, v1] = [0.03, ROOF_V - 0.01];
+  onSkin(b, grid(cabin, lo, hi, v0, v1, 8, 4, { lift: 0.007 }), HOLE);
+  if (!shards) return;
+  const at = (u: number, v: number): THREE.Vector3 => {
+    const p = cabin(lo + (hi - lo) * u, v0 + (v1 - v0) * v, new THREE.Vector3());
+    return p.add(new THREE.Vector3(0, 0.004, Math.sign(p.z) * 0.012));
+  };
+  // Round the frame, a tooth of glass at a time: long ones at the sill, small ones along the top.
+  const teeth: number[] = [];
+  const rim = (t: number): [number, number] => (t < 1 ? [t, 0] : t < 2 ? [1, t - 1] : t < 3 ? [3 - t, 1] : [0, 4 - t]);
+  for (let t = 0; t < 4;) {
+    const wide = rng.range(0.12, 0.3);
+    const next = Math.min(4, t + wide);
+    if (rng.chance(0.72)) {
+      const [a, c] = [rim(t), rim(next - 0.001)];
+      const mid = rim((t + next) / 2 + rng.range(-0.04, 0.04));
+      const deep = rng.range(0.12, t < 1 ? 0.5 : 0.3);
+      const tip = [mid[0] + (0.5 - mid[0]) * deep, mid[1] + (0.5 - mid[1]) * deep] as const;
+      const [p, q, r] = [at(...a), at(...c), at(...tip)];
+      teeth.push(...p.toArray(), ...q.toArray(), ...r.toArray(), ...p.toArray(), ...r.toArray(), ...q.toArray());
+    }
+    t = next;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(teeth, 3));
+  g.computeVertexNormals();
+  onSkin(b, g, SHARD);
+}
+
+/** The front door on side `s` swung out on its hinge by `open`, its empty window frame with it, and the way in that it left. */
+function openDoor(b: GeoBuilder, rng: Rng, o: WreckOptions, paint: string, style: CarStyle, len: number, s: number, open: number): void {
+  const { door, skin, cabin, windows } = carOpenings(style, len);
+  const side = skin.side(s);
+  const [mid, y, w, h] = [(door.front + door.back) / 2, (door.top + door.low) / 2, door.front - door.back, door.top - door.low];
+  onSkin(b, panel(side, mid, y, w - 0.015, h, { lift: 0.006, flat: true, round: 0.12, nu: 4, nv: 6 }), HOLE);
+  // The seat, just inside.
+  onSkin(b, panel(side, mid - w * 0.14, y - h * 0.16, w * 0.5, h * 0.4, { lift: 0.011, flat: true, round: 0.5, nu: 3, nv: 3 }), '#2b2723');
+  const [lo, hi] = s > 0 ? windows.sideF : [2 * Math.PI - windows.sideF[1], 2 * Math.PI - windows.sideF[0]];
+  smashed(b, rng, cabin, lo, hi, false);
+  // The hinge, on the skin at the door's front edge.
+  const [hinge, out] = [new THREE.Vector3(), new THREE.Vector3()];
+  side(door.front, y, hinge, out);
+  const swing = new THREE.Matrix4().makeTranslation(hinge.x, 0, hinge.z).multiply(new THREE.Matrix4().makeRotationY(s * open)).multiply(new THREE.Matrix4().makeTranslation(-hinge.x, 0, -hinge.z));
+  const hang = (g: THREE.BufferGeometry, colour: string): void => onSkin(b, g.applyMatrix4(swing), colour);
+  const shell = (lift: number): THREE.BufferGeometry => panel(side, mid, y, w, h, { lift, dome: 0.004, round: 0.1, nu: 5, nv: 8 });
+  hang(shell(0.05), o.style === 'taxi' ? '#18181b' : paint);
+  // Its inner side: the same shape turned about, trimmed in cloth, with an armrest.
+  const lining = shell(0.02);
+  const ix = lining.index!.array as Uint16Array | Uint32Array;
+  for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1]!, ix[i]!];
+  const n = lining.getAttribute('normal');
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  hang(lining, '#3a3632');
+  const inner = new THREE.Vector3();
+  side(mid - w * 0.05, y + h * 0.1, inner, out);
+  hang(new THREE.CapsuleGeometry(0.03, w * 0.42, 3, 8).rotateZ(Math.PI / 2).translate(inner.x, inner.y, inner.z - s * 0.02), '#201e1c');
+  // The window's frame, standing up from the door, and the glass that is wound down into it.
+  const loop: THREE.Vector3[] = [];
+  for (const [u, v] of [[0, 0.02], [0, 0.5], [0, 0.96], [0.5, 0.99], [1, 0.96], [1, 0.5], [1, 0.02]] as const) loop.push(cabin(lo + (hi - lo) * u, v * ROOF_V, new THREE.Vector3()));
+  const frame = new THREE.CatmullRomCurve3(loop, false, 'catmullrom', 0.15);
+  hang(new THREE.TubeGeometry(frame, 18, 0.017, 6), '#1c1d20');
+}
+
 /** The damage, in the car's own frame. */
 function damage(b: GeoBuilder, glow: GeoBuilder, rng: Rng, o: WreckOptions, d: Dims, paint: string): void {
   const burnt = o.pose === 'burnt';
-  const out = d.hw + 0.016;
-  // A door swung out on its front hinge, and the dark doorway it left.
-  if (o.door !== 0 && !burnt) {
-    const s = o.door;
-    const open = rng.range(0.55, 1.15);
-    const h = d.belt - d.base - 0.06;
-    const hx = s * (d.hw + 0.02);
-    // Closed, the door runs back (+z) from the hinge; open, it swings out to side s.
-    const cx = hx + s * Math.sin(open) * (d.doorLen / 2);
-    const cz = d.doorZ + Math.cos(open) * (d.doorLen / 2);
-    b.box(0.06, h, d.doorLen, cx, d.base + 0.03 + h / 2, cz, o.style === 'taxi' ? '#18181b' : paint, 0, s * open, 0);
-    // The door's window frame, glass gone.
-    const fh = Math.max(0.2, (d.roof - d.belt) * 0.7);
-    for (const zz of [-0.45, 0.45]) {
-      const lz = zz * d.doorLen * 0.92;
-      b.box(0.04, fh, 0.04, hx + s * Math.sin(open) * (d.doorLen / 2 + lz), d.belt + fh / 2, d.doorZ + Math.cos(open) * (d.doorLen / 2 + lz), '#232327', 0, s * open, 0);
+  const car = CAR[o.style];
+  if (car) {
+    const { cabin, windows } = carOpenings(...car);
+    if (o.door !== 0 && !burnt) openDoor(b, rng, o, paint, ...car, o.door, rng.range(0.7, 1.15));
+    for (const s of [-1, 1]) for (const [i, span] of [windows.sideF, windows.sideR].entries()) {
+      // (A van's load space has no windows, and an open door has taken its own with it.)
+      if ((i === 1 && o.style === 'van') || (i === 0 && s === o.door) || !(burnt || rng.chance(0.34))) continue;
+      const [lo, hi] = s > 0 ? span : [2 * Math.PI - span[1], 2 * Math.PI - span[0]];
+      smashed(b, rng, cabin, lo, hi, !burnt);
     }
-    b.box(0.04, 0.04, d.doorLen, cx, d.belt + fh, cz, '#232327', 0, s * open, 0);
-    b.box(0.012, h * 0.92, d.doorLen * 0.94, s * out, d.base + 0.03 + h / 2, d.doorZ + d.doorLen / 2, '#141518');
-  }
-  // Smashed side windows: black holes with a few pale shards still in the frame.
-  const glassH = Math.max(0.2, (d.roof - d.belt) * 0.55);
-  for (const s of [-1, 1]) {
-    if (burnt || rng.chance(0.55)) {
-      const zc = d.doorZ + d.doorLen * rng.range(0.4, 1.4);
-      b.box(0.012, glassH, d.doorLen * 0.7, s * (out + 0.004), d.belt + glassH * 0.6, zc, SMASHED);
-      if (!burnt) for (let k = 0; k < 3; k++) b.box(0.014, 0.12 + k * 0.04, 0.02, s * (out + 0.008), d.belt + 0.08 + k * 0.05, zc - 0.2 + k * 0.17, SHARD);
-    }
-  }
-  // A broken headlamp, and sometimes both.
-  for (const s of [-1, 1]) if (burnt || rng.chance(0.5)) b.box(0.36, 0.14, 0.03, s * d.lampX, d.lampY, d.noseZ - 0.035, SMASHED);
-  // Rust breaking through low on the doors and round the arches; dust settled on the roof and bonnet.
-  for (let k = 0; k < 6; k++) {
-    const s = k % 2 ? 1 : -1;
-    const zz = rng.range(-d.len * 0.4, d.len * 0.4);
-    b.box(0.012, rng.range(0.08, 0.2), rng.range(0.15, 0.5), s * (out + 0.006), d.base + rng.range(0.06, 0.3), zz, RUST[k % RUST.length]!);
-  }
-  if (!burnt) {
-    b.box(d.hw * 1.2, 0.012, d.len * 0.22, 0, d.roof + 0.008, rng.range(-0.3, 0.3), DUST);
-    b.box(d.hw * 1.1, 0.012, 0.5, rng.range(-0.2, 0.2), d.belt + 0.035, d.noseZ + 0.6, DUST);
   }
   // A flat tyre: the rubber spread on the road under one wheel.
-  if (!burnt && rng.chance(0.6)) {
-    const s = rng.chance(0.5) ? 1 : -1;
-    b.box(0.3, 0.05, d.wheelR * 1.4, s * (d.hw - 0.08), 0.025, d.axles[0]!, '#141416');
-  }
-  // Burnt out: the paint gone to rust and soot, embers still glowing in the cabin after dark.
+  if (!burnt && rng.chance(0.6)) b.ellipsoid(0.17, 0.045, d.wheelR * 0.68, (rng.chance(0.5) ? 1 : -1) * (d.hw - 0.12), 0.035, d.axles[0]!, '#141416', 12);
   if (burnt) {
-    b.box(d.hw * 1.7, 0.012, d.len * 0.35, 0, d.belt + 0.03, d.noseZ + d.len * 0.2, '#6a3a22');
     if (o.night) {
+      // Embers still glowing in the cabin.
       glow.box(d.hw * 1.0, 0.05, d.len * 0.3, 0, d.base + 0.45, 0, '#c8401a');
       for (const [dx, dz, r, h] of [[0, 0, 0.18, 0.55], [0.12, 0.2, 0.12, 0.4], [-0.12, -0.15, 0.13, 0.45]] as Array<[number, number, number, number]>) {
         glow.cylinder(r, h, dx, d.base + 0.5 + h / 2, dz, '#ff7a1a', 5, 0.01);
@@ -160,7 +200,45 @@ function damage(b: GeoBuilder, glow: GeoBuilder, rng: Rng, o: WreckOptions, d: D
     }
   } else if (o.night && rng.chance(0.4)) {
     // Hazards still blinking on a battery that has not quite died.
-    for (const s of [-1, 1]) glow.box(0.16, 0.09, 0.04, s * (d.lampX + 0.08), d.lampY - 0.08, d.noseZ - 0.04, '#ffb020');
+    for (const s of [-1, 1]) glow.ellipsoid(0.07, 0.045, 0.03, s * (d.lampX + 0.08), d.lampY - 0.08, d.noseZ - 0.02, '#ffb020', 8);
+  }
+}
+
+/**
+ * What the weather did to it: dust on whatever faces up, mud thrown up from the road, the shine gone out
+ * of the paint, and lamps that are dead or broken. On the painted parts rust comes through (Surf.Wreck).
+ */
+function weather(g: THREE.BufferGeometry, rng: Rng, d: Dims, burnt: boolean): void {
+  const [pos, nor, col, surf] = (['position', 'normal', 'color', 'surf'] as const).map((n) => g.getAttribute(n).array as Float32Array) as [Float32Array, Float32Array, Float32Array, Float32Array];
+  const rgb = (c: string): [number, number, number] => new THREE.Color(c).toArray() as [number, number, number];
+  const lamp = rgb(LAMP_COLOUR.head);
+  const [dead, out] = [rgb('#8f9088'), rgb('#15171a')];
+  const broken = [rng.chance(0.5), rng.chance(0.5)];
+  const [dust, mud] = [rgb(burnt ? '#5a4a3e' : DUST), rgb('#4a3a2a')];
+  const seed = rng.range(0, 40);
+  for (let i = 0, k = 0; k < surf.length; i += 3, k++) {
+    if (surf[k] === Surf.Pane) continue;
+    const [r, gr, bl] = [col[i]!, col[i + 1]!, col[i + 2]!];
+    const [x, y, z] = [pos[i]!, pos[i + 1]!, pos[i + 2]!];
+    if (Math.abs(r - lamp[0]) + Math.abs(gr - lamp[1]) + Math.abs(bl - lamp[2]) < 0.003) {
+      col.set(burnt || broken[x < 0 ? 0 : 1] ? out : dead, i);
+      continue;
+    }
+    const bright = r * 0.3 + gr * 0.6 + bl * 0.1;
+    const hi = Math.max(r, gr, bl);
+    // Rubber and the holes stay as they are; paint is anything with a colour or some light in it.
+    const painted = burnt || bright > 0.055 || (hi > 0.03 && hi > Math.min(r, gr, bl) * 1.8);
+    if (painted) surf[k] = Surf.Wreck;
+    const fade = painted ? 0.16 : 0;
+    const drift = 0.5 + 0.5 * Math.sin(x * 2.3 + seed) * Math.cos(z * 1.7 + seed * 1.3);
+    const top = Math.max(0, nor[i + 1]! - 0.35) * (0.2 + 0.32 * drift) * (y > d.base ? 1 : 0.3);
+    const low = Math.max(0, 1 - (y - 0.05) / (d.base + 0.3)) * (0.35 + 0.3 * drift);
+    for (let q = 0; q < 3; q++) {
+      let c = col[i + q]!;
+      c += (bright - c) * fade;
+      c += (dust[q]! - c) * top;
+      col[i + q] = c + (mud[q]! - c) * low;
+    }
   }
 }
 
@@ -211,6 +289,7 @@ export function addWreck(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z
     new THREE.Vector3(1, 1, 1),
   ).multiply(new THREE.Matrix4().makeTranslation(0, -cy, 0));
   const g = car.build();
+  weather(g, rng, d, o.pose === 'burnt');
   const rough = farShape(g, 0.14);
   g.userData.rough = rough;
   b.addBuilt(g, m);

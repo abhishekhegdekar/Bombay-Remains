@@ -44,7 +44,9 @@ import { GeoBuilder, setMesh } from './geo';
 import { dispenserIsland, forecourtDetail } from './forecourt';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { FireLayer } from './fire';
+import { DamSite, damState, stoneMaterial, type SiteAir } from './damSite';
 import { edgeGreen, farRound, tallGrass } from './footAround';
+import { hash2, noiseGround } from './groundSheet';
 import { droppedItem, supplyCrate, trolley } from './footLitter';
 import { chillers, childBed, divider, doubleDoor, fence, fireDrum, footProp, garland, NEIGHBOURS, pumpCanopy, templeCourt, type PropKit } from './footProps';
 import { Goods } from './goods';
@@ -87,6 +89,7 @@ import { Family, type FamilyCall, type Member } from '../systems/family';
 import { ShoulderCam, type FootView } from './views';
 import { CrowdBuilder, CrowdMode, crowdClock, crowdMesh, crowdRide } from './crowd';
 import { Dog, Figure, LOOKS, NIGHT_LOOKS, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { actPose, crouch, Hunt3D } from './hunt3d';
 import { namedFigure } from './namedDead';
 import { guardHand, huddleHand, pointHand, shieldHand, shoveHand } from './stances';
 
@@ -249,6 +252,8 @@ const FLIGHT_DROP = 1.6;
 
 /** Where the moon sits relative to the point it lights. */
 const MOON_OFFSET = new THREE.Vector3(-8, 20, 6);
+/** What a lake has of the sky straight above it. */
+const DEEP_SKY = new THREE.Color('#2f7fd6');
 /**
  * 3D view of an on-foot section: a dark supermarket lit by flickering tubes and Raj's torch.
  * Shares the game's WebGL renderer; the level geometry is rebuilt per layout.
@@ -477,6 +482,11 @@ export class Foot3D {
   /** The air's colour for this level: the fog, the horizon and the background. */
   private readonly air = new THREE.Color('#0f1116');
   private readonly sunrise: Sunrise;
+  /** The country round the dam, with its lake and its gates (made with the level, gone with it). */
+  private site: DamSite | null = null;
+  private readonly siteMat = stoneMaterial();
+  private readonly siteAir: SiteAir;
+  private readonly siteState: { gates: number[]; siren: boolean } = { gates: [0, 0, 0], siren: false };
   private readonly popEls: HTMLDivElement[] = [];
   private readonly popLife = new Float32Array(POPUPS);
   /** Half the width of each on the screen, once measured. */
@@ -610,7 +620,9 @@ export class Foot3D {
     this.scene.add(this.genLamp, this.flood, this.flood.target, this.campers.group);
 
     this.sunrise = new Sunrise(this.scene, this.hemi, this.moon);
+    this.siteAir = { air: new THREE.Color(), sky: new THREE.Color(), sun: this.moon, hemi: this.hemi };
     this.tasks = new FootTasks3D(this.scene, world, this.mat, this.glowMat, this.hemi, this.moon);
+    this.hunt = new Hunt3D(this.scene, world, this.mat);
     this.tasks.floor = (z) => -(this.stairs?.down(-z) ?? 0);
 
     const layer = document.createElement('div');
@@ -628,6 +640,8 @@ export class Foot3D {
 
   /** What the level's mission looks like. */
   private readonly tasks: FootTasks3D;
+  /** Marks over their heads, stones, petrol and signs on the ground. */
+  readonly hunt: Hunt3D;
   private readonly moon: THREE.DirectionalLight;
   private readonly genLamp: THREE.Mesh;
   private readonly flood: THREE.SpotLight;
@@ -715,8 +729,9 @@ export class Foot3D {
     glintUniforms.uGlintLow.value.set(day ? day.ground : '#2a2622').multiplyScalar(0.5);
     glintUniforms.uGlintCol.value.set(indoor ? '#fff2dc' : day ? day.sun : '#c8d4ff');
     const fog = this.scene.fog as THREE.Fog;
-    fog.near = day ? day.fogNear : (place?.fog[0] ?? 22);
-    fog.far = day ? 70 : (place?.fog[1] ?? 48);
+    const wide = !!place?.wide;
+    fog.near = day && !wide ? day.fogNear : (place?.fog[0] ?? 22);
+    fog.far = day && !wide ? 70 : (place?.fog[1] ?? 48);
     this.sunrise.reset();
     this.waterGeo = null;
     this.falls?.dispose();
@@ -737,7 +752,7 @@ export class Foot3D {
     this.air.set(day ? day.sky : place ? place.air : indoor ? '#0f1116' : layout === 'roadblock' ? '#131722' : '#151b29');
     this.buildAround(indoor);
     this.buildFloor(b, g, W, D);
-    if (!indoor) {
+    if (!indoor && !wide) {
       edgeGreen(b, fw.level, W * 3 + D);
       tallGrass(b, fw.level, (x, y) => !fw.blocked(x, y, 0.35));
     }
@@ -922,6 +937,7 @@ export class Foot3D {
       this.crateMeshes.push({ g: grp, bar, lid });
     }
     this.tasks.build();
+    this.hunt.build(-fw.level.width / 2);
   }
 
   /** The stairs of the level, when it goes down some. */
@@ -976,6 +992,8 @@ export class Foot3D {
 
   /** The sky and the far distance round a level in the open. */
   private buildAround(indoor: boolean): void {
+    this.site?.dispose();
+    this.site = null;
     if (this.far) {
       this.scene.remove(this.far);
       this.far.geometry.dispose();
@@ -989,6 +1007,11 @@ export class Foot3D {
     else {
       this.sky = new SkyDome(look);
       this.scene.add(this.sky.mesh);
+    }
+    if (PLACES[this.world.level.layout]?.wide) {
+      this.site = new DamSite(GeoBuilder.leafFine, this.siteMat);
+      this.scene.add(this.site.group);
+      return;
     }
     this.far = farRound(this.world.level, this.air);
     this.scene.add(this.far);
@@ -1950,6 +1973,7 @@ export class Foot3D {
     const rk = this.readyK;
     // Walking he leans into the step a little; on guard, a touch more, over bent knees.
     this.rajFig.pose({ phase: this.walkPhase, stride: this.stride, time: this.time, slump: hurtK * (1 - rk * 0.6), lean: fw.dodgeT > 0 ? 0.35 : this.stride * 0.06 + rk * 0.1, turn: this.rajTurn });
+    crouch(this.rajFig, this.hunt.down, this.stride, this.walkPhase);
     // Bank into turns: the body tips toward the inside, the head stays level.
     const bank = THREE.MathUtils.clamp(-this.rajTurn * 0.03, -0.16, 0.16) * (0.4 + this.stride * 0.6);
     this.rajFig.torso.rotation.z += bank;
@@ -2206,6 +2230,7 @@ export class Foot3D {
         look = Math.atan2(Math.sin(toRaj - face), Math.cos(toRaj - face));
       }
       zombiePose(zm.fig, z.type, ph, this.time, { lunge: z.lunge, stagger: z.stagger, windup: def.windup, move: zm.move, alert: zm.alert, look, turn: zm.turn });
+      if (z.act || z.way === 'guard') actPose(zm.fig, z, this.time, z.variant * 1.7);
       if (z.asleep) this.tasks.sleep(zm.fig, z.variant);
       // Brutes stomp; the camera feels it when one is close.
       if (z.type === 'brute' && Math.abs(Math.sin(ph)) < 0.06 && Math.hypot(z.x - fw.x, z.y - fw.y) < 7) this.addShake(2.5);
@@ -2215,6 +2240,7 @@ export class Foot3D {
       this.zBlobs.add(m.position.x, 0.03 - (this.stairs?.down(-m.position.z) ?? 0), m.position.z, 0.95 * wide, 0.8 * wide, blobStrength(shadowMap), face);
     });
     this.tasks.draw(dt, this.zBlobs, shadowMap);
+    this.hunt.draw(dt, this.time, ox);
     // Whatever each was told to do this frame, no limb gets there faster than a limb can.
     this.rajFig.unsnap(dt, 40);
     for (const f of this.followers) f.fig.unsnap(dt);
@@ -2285,6 +2311,7 @@ export class Foot3D {
       const dist = (portrait ? 19 : 15) * (1 - 0.32 * this.leaveK);
       c.fov = portrait ? 50 : 40;
       c.near = 0.3;
+      c.far = this.site ? 2600 : 200;
       c.updateProjectionMatrix();
       const lookZ = pz - (portrait ? 3.2 : 2.2);
       c.position.set(px * 0.85 + 2.2, dist * 0.82, lookZ + dist * 0.62);
@@ -2300,6 +2327,11 @@ export class Foot3D {
     this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : this.air);
     (this.scene.fog as THREE.Fog).color.copy(this.air);
     if (this.sky?.mesh.visible) this.sky.update(c, this.time);
+    if (this.site) {
+      this.siteAir.air.copy(this.air);
+      this.siteAir.sky.copy(this.air).lerp(DEEP_SKY, 0.45);
+      this.site.update(this.time, dt, this.siteAir, damState(fw.tasks, this.siteState));
+    }
     this.fires.update(this.time);
     if (this.water) {
       this.waterMat.sync(this.time, day ? (this.scene.background as THREE.Color) : NIGHT_WATER, this.moon, this.hemi);
@@ -2310,7 +2342,7 @@ export class Foot3D {
     else heroGlow.value.set('#ffcf98').multiplyScalar(PLACES[fw.level.layout]?.indoor || !this.sky?.mesh.visible ? 0.25 : 0.55);
     const place = PLACES[fw.level.layout];
     if (place?.indoor || !this.sky?.mesh.visible) wind.set(0.4, 0.1, 0.3);
-    else wind.setPlace(fw.level.layout === 'shore' ? 'coast' : fw.level.layout === 'falls' || fw.level.layout === 'temple' ? 'ghat' : 'highway');
+    else wind.setPlace(fw.level.layout === 'shore' ? 'coast' : fw.level.layout === 'falls' || fw.level.layout === 'temple' || this.site ? 'ghat' : 'highway');
     wind.update(dt);
     this.falls?.update(this.time);
     this.butterflies?.update(this.time, null);
@@ -2405,15 +2437,20 @@ export class Foot3D {
     }
     const W = fw.level.width;
     this.shoulder.update(dt, px, pz, (x, z) => this.camBlocked(x, z));
+    // Down with him when he goes low, though not all the way.
+    const low = 0.34 * this.hunt.down;
     c.fov = portrait ? 72 : 60;
     c.near = 0.1;
+    c.far = this.site ? 2600 : 200;
     c.updateProjectionMatrix();
     c.position.copy(this.shoulder.pos);
+    c.position.y -= low;
     if (this.shake > 0) {
       c.position.x += (Math.random() - 0.5) * this.shake * 0.012;
       c.position.y += (Math.random() - 0.5) * this.shake * 0.012;
     }
     const look = this.shoulder.look;
+    look.y -= low;
     if (!fw.leave) this.sideAt = undefined;
     else if (this.sideAt === undefined) {
       this.sideAt = this.sideView();
@@ -3021,61 +3058,6 @@ export function dyingTube(t: number): number {
   // About 0.9 s of stutter: dips to 40% in short steps.
   const step = Math.floor(t * 14);
   return ((step * 2654435761) >>> 0) % 3 === 0 ? 0.4 : 1;
-}
-
-/** A cheap repeatable hash of a grid spot, 0..1. */
-function hash2(x: number, y: number): number {
-  const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return v - Math.floor(v);
-}
-
-/** Smooth value noise, 0..1. */
-function noise2(x: number, y: number): number {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const sx = fx * fx * (3 - 2 * fx);
-  const sy = fy * fy * (3 - 2 * fy);
-  const a = hash2(ix, iy);
-  const b = hash2(ix + 1, iy);
-  const c = hash2(ix, iy + 1);
-  const d = hash2(ix + 1, iy + 1);
-  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-}
-
-/**
- * Open ground as one gently coloured sheet instead of tiles: the palette blends in soft patches,
- * with an optional `worn` colour for trodden or rocky ground. Centred on the origin, `w` by `d`.
- */
-export function noiseGround(w: number, d: number, palette: string[], worn: string | null): THREE.BufferGeometry {
-  const nx = Math.max(2, Math.round(w / 1.2));
-  const nz = Math.max(2, Math.round(d / 1.2));
-  const g = new THREE.PlaneGeometry(w, d, nx, nz);
-  g.rotateX(-Math.PI / 2);
-  g.translate(0, -0.02, 0);
-  const pos = g.getAttribute('position');
-  const cols = palette.map((c) => new THREE.Color(c));
-  const wc = worn ? new THREE.Color(worn) : null;
-  const out = new Float32Array(pos.count * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const n = noise2(x * 0.18, z * 0.18) * 0.7 + noise2(x * 0.6 + 9, z * 0.6 + 3) * 0.3;
-    const t = n * (cols.length - 1);
-    const k = Math.min(cols.length - 2, Math.floor(t));
-    c.copy(cols[k]!).lerp(cols[k + 1]!, t - k);
-    if (wc) c.lerp(wc, Math.max(0, noise2(x * 0.25 + 40, z * 0.25) - 0.55) * 1.6);
-    out[i * 3] = c.r;
-    out[i * 3 + 1] = c.g;
-    out[i * 3 + 2] = c.b;
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(out, 3));
-  const flat = g.toNonIndexed();
-  g.dispose();
-  flat.setAttribute('sway', new THREE.BufferAttribute(new Float32Array(flat.getAttribute('position').count), 1));
-  return flat;
 }
 
 /** Raj's look on foot: his right arm is built, because it holds his weapon. */

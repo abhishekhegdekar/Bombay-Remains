@@ -2,7 +2,7 @@
 
 # Bombay Remains
 
-**Part 1 · The Long Road** &nbsp;·&nbsp; v4.5.0
+**Part 1 · The Long Road** &nbsp;·&nbsp; v4.6.0
 
 A low-poly 3D driving and survival game that plays in the browser on phones and computers.
 The night of the siren, Raj gets his family out of Mumbai and drives them 300 km to a survivor camp.
@@ -20,6 +20,8 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 - **Eight chapters and three roads to choose from:** over Kasara Ghat to Nashik, over Bhor Ghat to Pune, or down the Konkan coast. Each road is about two hours at an easy pace, or a bit over an hour if you skip the talking.
 - **Drives in a dead colonel's armoured SUV:** ram or dodge the infected, keep the noise down and find fuel.
 - **Missions on foot:** a dark hospital, a tunnel full of sleepers, a night siege in an old house, fuel pumps, temples and beaches. Carry, creep, tow, ring a bell to draw the dead away, and lead people out alive.
+- **One high place on every road,** each with its own way to play, its own view and a cut scene: three flood gates to open on a hill dam, a lighthouse lamp to turn by hand for the boats, and a cable car stuck above the clouds with a school trip inside.
+- **Sneak or fight:** crouch past the dead or throw a stone to turn their heads, watch for packs that call each other and circle, and find out what each kind of boss is weak to.
 - **Sixteen named infected** with their own look and sound, and a last stand at the camp that ends at sunrise.
 - **3D dialogue scenes and cut scenes.** Your choices change later scenes and the ending.
 - **Tanvi's workshop:** eight SUV upgrades and paint jobs, bought with points from Free Run.
@@ -48,7 +50,7 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 
 ## Download and play
 
-1. Open the [latest release](https://github.com/abhishekhegdekar/pothole-dash/releases/latest) and download **`bombay-remains.html`** (about 20 MB).
+1. Open the [latest release](https://github.com/abhishekhegdekar/pothole-dash/releases/latest) and download **`bombay-remains.html`** (about 45 MB).
 2. Double-click it to open it in Chrome, Edge, Firefox or Safari.
 
 That is all. It is a single file with nothing to install, and it plays without an internet connection. Your progress is saved in that browser. To move it to another device, use **Settings → Your save → Export**, then **Import** on the other device.
@@ -71,7 +73,7 @@ Open the address it prints (usually http://localhost:5173). The dev server also 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server with live reload |
-| `npm test` | Unit tests (about 570): the spawner, collisions, saves, the campaign, physics, the budgets for characters and scenes, and a bot that plays every mission to the end |
+| `npm test` | Unit tests (about 640): the spawner, collisions, saves, the campaign, physics, the budgets for characters and scenes, and a bot that plays every mission to the end |
 | `npm run build` | Builds the website into `dist/`, with offline support. Host it anywhere static, such as GitHub Pages, Cloudflare Pages or Netlify |
 | `npm run build:single` | Builds the one-file version into `dist-single/index.html` (the release download) |
 
@@ -84,12 +86,13 @@ Open the address it prints (usually http://localhost:5173). The dev server also 
 | Ride ability | Ability button | Space |
 | Walk (on foot) | Drag on the left side | WASD or arrows |
 | Swing / dodge | Swing and Dodge buttons | J or K / Shift or L |
+| Sneak / throw a stone | Sneak button; Dodge while sneaking | X; Shift while sneaking |
 | Climb (relay tower) | Push up on the left side; Jump button | W or ↑; Space |
 | Quest book | Book button on the left | B |
 | Story scenes | Tap | Enter or → |
 | Pause | Pause button | P or Esc |
 
-A game controller works too: the stick steers and walks, RT and LT boost and brake, A swings and B dodges.
+A game controller works too: the stick steers and walks, RT and LT boost and brake, A swings and B dodges, and pressing the right stick sneaks.
 
 ## How it's made
 

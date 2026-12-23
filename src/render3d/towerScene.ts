@@ -2,41 +2,28 @@ import * as THREE from 'three';
 import { TOWER_AT, type CineName } from '../audio/cineScore';
 import { Rng } from '../core/rng';
 import { around, deckHalf, DECKS, DISH, LADDERS, LINEMAN, TOP, towerHalf, type Climb } from '../systems/climb';
-import { HaloLayer, SkyDome } from './atmosphere';
+import { HaloLayer } from './atmosphere';
 import { BackWeapon, type SlungId } from './backWeapon';
-import { clearBend } from './bend';
 import { chainLink } from './campScene';
 import type { Caption } from './cinematic';
-import { crowdClock, CrowdBuilder, crowdMesh, CrowdMode } from './crowd';
+import { CrowdBuilder, crowdMesh, CrowdMode } from './crowd';
 import { floodMast, gateLamp } from './footCamp';
 import { GeoBuilder } from './geo';
+import { gustLines } from './gusts';
 import { handRadio } from './handRadio';
 import { placeLimb, type HandPlace } from './limbs';
-import { present, shadowRes, shadowSoft } from './post';
 import { armyTruck, campTent, passerbyLook } from './props';
 import { bigDish, boxLamp, dishPost, LADDER_OUT, offFace, relayBox, relayTower, RUNG } from './relayTower';
 import { Dog, Figure, LOOKS, wornLook, zombieLook, zombiePose } from './rig';
-import { followShadow, seeStandIns } from './shadows';
-import { closeUp, crane, custom, DRIFT, ease, LENS, portraitFov, Reel, type CamPose } from './shots';
-import { NAMED } from './stage';
+import { closeUp, crane, custom, ease, Reel } from './shots';
+import { NAMED } from './namedLooks';
 import { RADIO } from './stances';
 import { Egrets } from './sunrise';
-import { addSurfaces, Surf } from './surfaces';
+import { Surf } from './surfaces';
 import { landAt, SUNRISE, Valley, YARD } from './valley';
-import { warmScene } from './warm';
 import { dressWeapons, weaponModel } from './weapons';
-import { addSway, leafLight, wind } from './wind';
-
-/** Something that plays by itself on the whole screen, with captions and a score: a cut scene. */
-export interface Film {
-  draw(dt: number): boolean;
-  readonly current: CineName;
-  readonly time: number;
-  readonly captions: readonly Caption[];
-  readonly car: { id: string; speed: number; rev?: number } | null;
-  readonly alert: number;
-  dispose(): void;
-}
+import { span, WideScene } from './wideScene';
+import { leafLight } from './wind';
 
 /** The light from before dawn at the foot of the tower to the sun over the hills at the top of it. */
 const HOURS = [
@@ -69,19 +56,9 @@ const UP = new THREE.Vector3(0, 1, 0);
  * rules), and the cut scene once it speaks again. The higher he is, the further the night has gone:
  * the climb starts in the blue before dawn, and the sun comes over the hills when the dish finds it.
  */
-export class TowerScene implements Film {
-  private scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(50, 1, 0.3, 5200);
-  private readonly mat: THREE.MeshLambertMaterial;
-  private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  private readonly leafGlow = { value: new THREE.Color(0) };
-  private readonly dome: SkyDome;
+export class TowerScene extends WideScene {
   private readonly valley: Valley;
-  private readonly hemi = new THREE.HemisphereLight('#ffffff', '#444444', 1);
-  private readonly key = new THREE.DirectionalLight('#ffffff', 1);
-  private readonly keyDir = new THREE.Vector3();
   private readonly sunDir = new THREE.Vector3();
-  private readonly air = new THREE.Color();
   private readonly top = new THREE.Color();
   private readonly glow = new THREE.Color();
   /** The lamp at the box he works on, and the beacon's light on him at the top. */
@@ -112,18 +89,13 @@ export class TowerScene implements Film {
   private readonly answers: { mesh: THREE.Points; now: { value: number } };
   private readonly streaks: { mesh: THREE.Mesh; now: { value: number }; k: { value: number } };
 
-  private t = 0;
   /** Smoothed: how far round the camera is, its reach, and the player's own turn of it. */
   private camU = 0;
   private look = 0;
   private lookHeld = 9;
   private yaw = 0;
-  private portrait = false;
-  private aspect = 1;
   private day = 0;
   private stirred = false;
-  private warmNext = true;
-  private readonly at = new THREE.Vector3();
   private readonly eye = new THREE.Vector3();
   private readonly aim = new THREE.Vector3();
   /** 0 to 1: how far he has stepped up to the box he works on. */
@@ -131,26 +103,16 @@ export class TowerScene implements Film {
   private readonly boxAt = new THREE.Vector3();
   private placed = false;
   private shake = 0;
+  /** How hard it blows, 0 to 1. */
+  private blow = 0;
 
-  /** The cut scene: seconds into it, or -1 while he climbs. */
-  private film = -1;
-  private readonly reel: Reel;
-  private readonly pose: CamPose = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   readonly current: CineName = 'tower';
   readonly captions = CAPTIONS;
-  readonly car = null;
-  readonly alert = 0;
 
-  constructor(private readonly gl: THREE.WebGLRenderer, opts: { low: boolean; weapon: SlungId; wear: number }) {
-    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    addSway(this.mat, this.leafGlow, { value: 40 });
-    addSurfaces(this.mat);
+  constructor(gl: THREE.WebGLRenderer, opts: { low: boolean; weapon: SlungId; wear: number }) {
+    super(gl, { sky: { horizon: '#36436c', zenith: '#0a1030', sun: '#ffb070', glow: 0, sunDir: MOON, night: 1, rays: 0, clouds: 0.5 }, fog: [90, 2100] });
     const s = this.scene;
-    s.background = this.air;
-    s.fog = new THREE.Fog(this.air, 90, 2100);
-    this.dome = new SkyDome({ horizon: '#36436c', zenith: '#0a1030', sun: '#ffb070', glow: 0, sunDir: MOON, night: 1, rays: 0, clouds: 0.5 });
-    this.dome.haze = 0.8;
-    s.add(this.dome.mesh, this.hemi, this.key, this.key.target, this.lamp);
+    s.add(this.lamp);
     this.valley = new Valley(!opts.low);
     s.add(this.valley.group);
 
@@ -246,14 +208,6 @@ export class TowerScene implements Film {
     s.add(this.streaks.mesh);
     this.shadows();
     this.reel = this.shots();
-  }
-
-  private mesh(b: GeoBuilder, cast: boolean): THREE.Mesh {
-    const m = new THREE.Mesh(b.build(), this.mat);
-    m.castShadow = cast;
-    m.receiveShadow = true;
-    this.scene.add(m);
-    return m;
   }
 
   /** Lamps up the legs of the tower and along its decks, dark till their box runs. */
@@ -370,33 +324,6 @@ export class TowerScene implements Film {
     if (h) this.scene.add(h);
   }
 
-  /** The key light draws shadows on High, in a box that goes up with him. */
-  private shadows(): void {
-    if (!this.gl.shadowMap.enabled) return;
-    const k = this.key;
-    k.castShadow = true;
-    seeStandIns(k);
-    k.shadow.mapSize.setScalar(shadowRes(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches));
-    const c = k.shadow.camera;
-    c.left = c.bottom = -11;
-    c.right = c.top = 11;
-    c.near = 1;
-    c.far = 160;
-    k.shadow.bias = -0.0005;
-    k.shadow.normalBias = 0.04;
-    k.shadow.radius = shadowSoft(3);
-    this.scene.traverse((o) => {
-      if ((o as THREE.SkinnedMesh).isSkinnedMesh && o.layers.isEnabled(0)) (o as THREE.Mesh).receiveShadow = true;
-    });
-  }
-
-  resize(w: number, h: number): void {
-    this.aspect = w / h;
-    this.portrait = w < h;
-    this.camera.aspect = this.aspect;
-    this.camera.updateProjectionMatrix();
-  }
-
   /** Which way the camera looks, degrees from north, for the compass: the sun comes up a little north of east. */
   get heading(): number {
     const sun = Math.atan2(SUNRISE.x, -SUNRISE.z);
@@ -421,15 +348,6 @@ export class TowerScene implements Film {
     this.shake = Math.max(this.shake, k);
   }
 
-  /** The dish has them: the cut scene plays from here. */
-  begin(): void {
-    this.film = 0;
-  }
-
-  get time(): number {
-    return Math.max(0, this.film);
-  }
-
   /** Draws the climb. */
   climb(c: Climb, dt: number): void {
     this.t += dt;
@@ -440,7 +358,8 @@ export class TowerScene implements Film {
     this.stand(c, dt);
     this.others(c, dt);
     this.follow(c, dt);
-    this.frame(dt, c.wind);
+    this.blow = c.wind;
+    this.frame(dt);
   }
 
   private dayAt(c: Climb): number {
@@ -726,38 +645,14 @@ export class TowerScene implements Film {
     cam.rotateX(Math.sin(this.t * 1.3 + 1) * s * 0.7 + Math.sin(this.t * 17) * this.shake * 0.01);
   }
 
-  private fov(v: number): void {
-    if (this.camera.fov === v) return;
-    this.camera.fov = v;
-    this.camera.updateProjectionMatrix();
-  }
-
-  private frame(dt: number, blow: number): void {
+  protected override frame(dt: number): void {
+    const blow = this.blow;
     this.streaks.now.value = this.t;
     this.streaks.k.value += (Math.max(0, (blow - 0.4) / 0.5) - this.streaks.k.value) * Math.min(1, dt * 5);
     this.streaks.mesh.position.copy(this.camera.position);
-    this.streaks.mesh.rotation.y = this.yaw + Math.PI;
-    wind.setPlace('highway');
-    wind.update(dt);
-    crowdClock.value = this.t;
-    if (this.key.castShadow) followShadow(this.key, this.at, this.shadowOff.copy(this.keyDir).multiplyScalar(80));
-    else {
-      this.key.target.position.copy(this.at);
-      this.key.position.copy(this.at).addScaledVector(this.keyDir, 80);
-    }
-    this.key.target.updateMatrixWorld();
-    this.dome.update(this.camera, this.t);
-    if (this.warmNext) {
-      this.warmNext = false;
-      warmScene(this.gl, this.scene, this.camera);
-    }
-    clearBend();
-    const was = this.gl.toneMappingExposure;
-    this.gl.toneMappingExposure = 1.18;
-    present(this.gl, this.scene, this.camera);
-    this.gl.toneMappingExposure = was;
+    this.streaks.mesh.rotation.y = Math.atan2(this.camera.position.x - this.pose.look.x, this.camera.position.z - this.pose.look.z) + Math.PI;
+    super.frame(dt);
   }
-  private readonly shadowOff = new THREE.Vector3();
 
   // ------------------------------------------------------------------ the cut scene
 
@@ -801,12 +696,7 @@ export class TowerScene implements Film {
     ]);
   }
 
-  /** One frame of the cut scene; false once it is over. */
-  draw(dt: number): boolean {
-    if (this.film < 0) return false;
-    this.t += dt;
-    this.film += dt;
-    const v = this.film;
+  protected act(v: number, dt: number): void {
     const T = TOWER_AT;
     this.day = Math.max(this.day, 0.86 + 0.14 * ease((v - T.sun + 2) / 7));
     this.relight(null, dt);
@@ -868,47 +758,17 @@ export class TowerScene implements Film {
     this.handset.visible = v > T.face - 0.3 && v < T.ride;
     this.trolley.visible = v >= T.ride;
     if (f.contact) f.contact.visible = v < T.ride;
-    const shot = this.reel.frame(Math.min(v, T.end - 0.001), this.pose);
-    this.camera.position.copy(this.pose.pos);
-    const lens = this.pose.fov ?? LENS[shot.shot.kind];
-    this.fov(this.portrait ? portraitFov(lens) : lens);
-    this.camera.lookAt(this.pose.look);
-    const drift = DRIFT[shot.shot.kind];
-    this.camera.rotateZ(Math.sin(this.t * 0.7) * 0.004 * drift);
-    this.camera.rotateX(Math.sin(this.t * 0.9 + 2) * 0.003 * drift);
-    this.yaw = Math.atan2(this.camera.position.x - this.pose.look.x, this.camera.position.z - this.pose.look.z);
-    this.frame(dt, v > T.ride ? 0.75 : 0.3);
-    return v < T.end;
+    this.blow = v > T.ride ? 0.75 : 0.3;
   }
 
-  dispose(): void {
-    const mats = new Set<THREE.Material>();
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if ((o as THREE.Light).isLight) (o as THREE.Light).dispose();
-      if (!m.isMesh && !(o as THREE.Points).isPoints) return;
-      m.geometry.dispose();
-      if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose();
-      // (Bones live in a texture of their own.)
-      if ((o as THREE.SkinnedMesh).isSkinnedMesh) (o as THREE.SkinnedMesh).skeleton.dispose();
-      for (const mm of Array.isArray(m.material) ? m.material : [m.material]) mats.add(mm);
-    });
+  override dispose(): void {
     for (const w of this.wires) (w.material as THREE.MeshLambertMaterial).map?.dispose();
-    for (const m of mats) m.dispose();
-    this.scene.clear();
+    super.dispose();
   }
 }
 
 const DAWN_SUN = new THREE.Color('#ffe2b0');
 const LOW_SUN = SUNRISE.clone().setY(0.34).normalize();
-
-/** Stretches a line's mesh (a metre long, up from its origin) between two places. */
-function span(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3): void {
-  const d = b.clone().sub(a);
-  m.position.copy(a);
-  m.scale.set(1, d.length(), 1);
-  m.quaternion.setFromUnitVectors(UP, d.normalize());
-}
 
 /** Lights on the far hills that come on one after another, each with a ring that opens round it. */
 function farLights(): { mesh: THREE.Points; now: { value: number } } {
@@ -969,43 +829,4 @@ void main() {
   mesh.frustumCulled = false;
   mesh.renderOrder = 6;
   return { mesh, now };
-}
-
-/** Thin lines of blown dust across the view while a gust passes. */
-function gustLines(): { mesh: THREE.Mesh; now: { value: number }; k: { value: number } } {
-  const [now, k] = [{ value: 0 }, { value: 0 }];
-  const pos: number[] = [];
-  const seed: number[] = [];
-  const rng = new Rng(19);
-  for (let i = 0; i < 46; i++) {
-    const s = [rng.range(-1, 1), rng.range(-1, 1), rng.next(), rng.range(0.5, 1)];
-    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) {
-      pos.push(a, b, 0);
-      seed.push(...s);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 4));
-  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { uTime: now, uK: k },
-    vertexShader: /* glsl */ `
-attribute vec4 seed; uniform float uTime; varying float vU; varying float vA;
-void main() {
-  float run = fract(uTime * (0.7 + seed.z * 0.6) + seed.z * 13.0);
-  vec3 p = vec3((run * 2.4 - 1.2) * 11.0, seed.y * 4.6 + sin(run * 7.0 + seed.z * 20.0) * 0.35, 4.0 + seed.w * 7.0);
-  p.x += position.x * (0.55 + seed.w * 0.7);
-  p.y += position.y * 0.012;
-  vU = position.x;
-  vA = sin(run * 3.14159);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-}`,
-    fragmentShader: `uniform float uK; varying float vU; varying float vA;
-void main() { gl_FragColor = vec4(vec3(1.0, 0.96, 0.9), (1.0 - vU * vU) * vA * 0.5 * uK); if (gl_FragColor.a < 0.004) discard; }`,
-  }));
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 7;
-  return { mesh, now, k };
 }

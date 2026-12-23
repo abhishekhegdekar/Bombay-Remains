@@ -4,7 +4,7 @@ import { isCampId, migrateNode } from '../data/campaign';
 import { STRENGTHS, type Strength } from '../core/haptics';
 
 /** Versioned save data. Reads are validated; old versions are migrated, bad data is reset, never thrown. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 const KEY = 'pothole-dash.save';
 /** Nodes v1.4 put into the Story prologue after the first scene (kept in step with PROLOGUE_INSERTED). */
 export const PROLOGUE_SHIFT = 3;
@@ -326,9 +326,10 @@ export function parseSave(raw: string | null): SaveData {
     if (Array.isArray(d.slots)) for (const sl of d.slots) if (typeof sl === 'object' && sl !== null) shift((sl as Record<string, unknown>).campaign);
     d.v = 7;
   }
-  // v7 and v8 had shorter roads: the gang, the ship clues and the stops to explore were put in along
-  // them first (v8), then the hospital, the tunnels, the house by night and the last night (v9).
-  if (d.v === 7 || d.v === 8) {
+  // v7 to v9 had shorter roads: the gang, the ship clues and the stops to explore were put in along
+  // them first (v8), then the hospital, the tunnels, the house by night and the last night (v9), then
+  // the high places: the dam, the ropeway and the old lamp (v10).
+  if (d.v === 7 || d.v === 8 || d.v === 9) {
     const from = d.v;
     const move = (c: unknown): void => {
       if (typeof c !== 'object' || c === null) return;
@@ -337,7 +338,7 @@ export function parseSave(raw: string | null): SaveData {
     };
     move(d.campaign);
     if (Array.isArray(d.slots)) for (const sl of d.slots) if (typeof sl === 'object' && sl !== null) move((sl as Record<string, unknown>).campaign);
-    d.v = 9;
+    d.v = 10;
   }
   if (d.v !== SAVE_VERSION) return defaultSave();
 

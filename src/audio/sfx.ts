@@ -369,6 +369,20 @@ export class Sfx {
           for (const at of [0, 0.2, 0.24, 0.44]) this.noiseBurst(c, t + at, out, 0.1, 900, 0.5);
           this.swell(c, t + 0.05, out, 'sawtooth', 100, 100, 1.3, 0.035, 1600, 0.05);
           break;
+        case 'floodgate':
+          // Old iron that has not moved for years: it groans, sticks, and lets go.
+          this.tone(c, t, out, 'sawtooth', 58, 82, 1.1, 0.16);
+          this.ring(c, t + 0.15, out, [174, 263, 411], 1.4, 0.07);
+          for (let i = 0; i < 5; i++) this.ring(c, t + 0.2 + i * 0.22, out, [820 + i * 40, 1370], 0.12, 0.05);
+          this.noiseBurst(c, t + 1.25, out, 0.4, 360, 0.7);
+          this.tone(c, t + 1.25, out, 'sine', 84, 34, 0.7, 0.8);
+          break;
+        case 'flood':
+          // A lake coming: a roar that opens out from under everything, with stones in it.
+          for (const [at, len, f, g] of [[0, 1.5, 130, 0.35], [0.6, 1.6, 220, 0.55], [1.3, 1.6, 380, 0.75], [2.1, 0.9, 260, 0.45]] as const) this.noiseBurst(c, t + at, out, len, f, g);
+          this.swell(c, t, out, 'sine', 42, 58, 3, 0.3, 200, 1.1);
+          for (let i = 0; i < 6; i++) this.tone(c, t + 1 + i * 0.29, out, 'sine', 92 - i * 3, 46, 0.14, 0.12);
+          break;
         case 'gate-roll':
           // A steel gate dragged along its rail.
           this.tone(c, t, out, 'sawtooth', 70, 54, 1.9, 0.12);
@@ -402,6 +416,88 @@ export class Sfx {
           this.ring(c, t, out, [1240, 1980], 0.2, 0.06);
           this.swell(c, t + 0.05, out, 'sawtooth', 240, 620, 2.6, 0.045, 2200, 0.8);
           this.noiseBurst(c, t + 0.1, out, 2.6, 900, 0.3);
+          break;
+        case 'winch':
+          // The winch taking up the load: the motor comes in under it, and the drum goes round tooth by tooth.
+          this.tone(c, t, out, 'sine', 90, 44, 0.3, 0.5);
+          this.noiseBurst(c, t, out, 0.14, 700, 0.4);
+          this.swell(c, t + 0.1, out, 'sawtooth', 52, 74, 2.8, 0.1, 480, 0.35);
+          this.swell(c, t + 0.2, out, 'triangle', 208, 296, 2.6, 0.03, 1200, 0.5);
+          for (let i = 0; i < 13; i++) this.ring(c, t + 0.3 + i * (0.22 - i * 0.0035), out, [620 + (i % 3) * 30, 1410], 0.05, 0.035);
+          break;
+        case 'cabinbump':
+          // Tin and glass coming up against something: the knock, and every window in its rubber.
+          this.tone(c, t, out, 'sine', 132, 58, 0.26, 0.7);
+          this.noiseBurst(c, t, out, 0.1, 900, 0.5);
+          this.ring(c, t + 0.01, out, [287, 451, 733], 0.4, 0.07);
+          for (const at of [0.07, 0.13, 0.21, 0.31]) this.noiseBurst(c, t + at, out, 0.03, 3600, 0.11);
+          break;
+        case 'strand':
+          // One strand of a wire rope giving up: a crack, and the note of it running away down the wire.
+          this.noiseBurst(c, t, out, 0.05, 4600, 0.7);
+          this.tone(c, t, out, 'square', 1900, 420, 0.09, 0.12);
+          this.ring(c, t + 0.02, out, [1870, 2790, 4210], 0.7, 0.07);
+          this.swell(c, t + 0.03, out, 'sine', 940, 310, 0.7, 0.07, 2400, 0.02);
+          break;
+        case 'wirepart':
+          // The whole wire: the crack goes across the valley and comes back, and then its two ends whip through the air.
+          this.noiseBurst(c, t, out, 0.09, 3800, 0.95);
+          this.tone(c, t, out, 'sine', 150, 34, 0.6, 0.9);
+          this.ring(c, t + 0.01, out, [980, 1470, 2330], 1.5, 0.08);
+          for (const [at, v] of [[0.42, 0.3], [0.78, 0.17], [1.2, 0.09]] as const) this.noiseBurst(c, t + at, out, 0.12, 1700, v);
+          for (const [at, f] of [[0.2, 900], [0.62, 1300], [1.0, 760]] as const) {
+            this.noiseBurst(c, t + at, out, 0.3, f, 0.3);
+            this.swell(c, t + at, out, 'sine', f, f * 0.42, 0.32, 0.035, 2600, 0.08);
+          }
+          this.noiseBurst(c, t + 1.5, out, 0.85, 480, 0.25);
+          break;
+        case 'intocloud':
+          // Something big going into something soft: there is no blow to hear, only the air moving over.
+          this.noiseBurst(c, t, out, 1.5, 240, 0.6);
+          this.noiseBurst(c, t + 0.15, out, 1.3, 760, 0.16);
+          this.swell(c, t, out, 'sine', 66, 40, 1.5, 0.22, 200, 0.35);
+          break;
+        case 'conch':
+          // A conch blown from a boat, as they do when they come in: it finds its note, and holds it.
+          this.swell(c, t, out, 'triangle', 196, 247, 0.5, 0.12, 900, 0.18);
+          this.swell(c, t + 0.4, out, 'triangle', 247, 244, 1.5, 0.2, 1100, 0.25);
+          this.swell(c, t + 0.42, out, 'sawtooth', 494, 488, 1.4, 0.025, 1500, 0.3);
+          break;
+        case 'bump':
+          // A wooden hull on stone: the knock, the scrape along it, and everything loose in her.
+          this.tone(c, t, out, 'sine', 118, 46, 0.32, 0.8);
+          this.noiseBurst(c, t, out, 0.16, 620, 0.7);
+          this.noiseBurst(c, t + 0.14, out, 0.5, 1100, 0.2);
+          this.tone(c, t + 0.2, out, 'sawtooth', 150, 96, 0.4, 0.05);
+          break;
+        case 'shipgroan':
+          // Ten thousand tonnes of steel with nobody looking after it, working in the swell.
+          this.swell(c, t, out, 'sawtooth', 62, 48, 3.2, 0.13, 260, 1.1);
+          this.swell(c, t + 0.5, out, 'triangle', 176, 131, 2.4, 0.06, 700, 0.9);
+          this.ring(c, t + 1.7, out, [208, 311, 497], 1.6, 0.05);
+          this.tone(c, t + 1.7, out, 'sine', 70, 38, 0.9, 0.35);
+          break;
+        case 'splash':
+          this.noiseBurst(c, t, out, 0.1, 500, 0.6);
+          this.noiseBurst(c, t + 0.07, out, 0.6, 1700, 0.35);
+          this.tone(c, t, out, 'sine', 130, 48, 0.2, 0.35);
+          break;
+        case 'swash':
+          // One wave at the foot of the rock, and the water running back off it.
+          this.swell(c, t, out, 'sine', 54, 44, 0.9, 0.12, 200, 0.3);
+          this.noiseBurst(c, t + 0.1, out, 1.3, 760, 0.16);
+          this.noiseBurst(c, t + 0.9, out, 1.4, 1900, 0.05);
+          break;
+        case 'shutter':
+          // An iron cover dropped over a lamp.
+          this.ring(c, t, out, [312, 517, 860], 0.5, 0.09);
+          this.noiseBurst(c, t, out, 0.12, 800, 0.5);
+          break;
+        case 'lamplit':
+          // A mantle catching: the match, the soft thump of it, and the hiss once it burns.
+          this.noiseBurst(c, t, out, 0.22, 4200, 0.14);
+          this.tone(c, t + 0.28, out, 'sine', 96, 62, 0.35, 0.4);
+          this.noiseBurst(c, t + 0.3, out, 1.2, 5200, 0.06);
           break;
         case 'brake':
           // Tyres and old brakes on grit, drawing up slowly.
@@ -1232,6 +1328,82 @@ export class Sfx {
           for (let i = 0; i < 6; i++) this.noiseBurst(c, at + q + (i / 6) * sec, air, sec * 0.42, cut + i * 40, 0.075 * v * Math.sin(((i + 0.7) / 6.4) * Math.PI));
         }
         this.tone(c, at + 1.1, air, 'square', 210, 190, 0.03, 0.03 * v);
+      }
+    });
+    this.side = 0;
+  }
+
+  /**
+   * The hunt on foot (systems/hunt.ts): a stone let go and coming down, a blow nobody heard and one
+   * that slid off, one of them calling the rest, a rush drawn up and run into a wall, a cry, a blow
+   * struck at a sound, and petrol catching and going up.
+   */
+  hunt(kind: 'throw' | 'stone' | 'silent' | 'glance' | 'rally' | 'wind' | 'crash' | 'cry' | 'listen' | 'flail' | 'caught' | 'burst', pan = 0, near = 1): void {
+    this.side = pan;
+    this.play((c, t, out) => {
+      const k = 0.25 + near * 0.75;
+      const v = 0.92 + Math.random() * 0.16;
+      switch (kind) {
+        case 'throw':
+          this.noiseBurst(c, t, out, 0.13, 1900, 0.09);
+          break;
+        case 'stone':
+          // It hits, skips twice and rolls.
+          for (const [at, vol] of [[0, 1], [0.13, 0.55], [0.22, 0.3], [0.28, 0.18]] as const) {
+            this.tone(c, t + at, out, 'triangle', 1650 * v - at * 900, 620, 0.045, 0.34 * vol * k);
+            this.noiseBurst(c, t + at, out, 0.035, 5200, 0.3 * vol * k);
+          }
+          this.noiseBurst(c, t + 0.3, out, 0.28, 1500, 0.05 * k);
+          break;
+        case 'silent':
+          this.tone(c, t, out, 'sine', 150 * v, 58, 0.12, 0.42);
+          this.noiseBurst(c, t, out, 0.07, 620, 0.26);
+          this.noiseBurst(c, t + 0.24, out, 0.2, 380, 0.16);
+          break;
+        case 'glance':
+          this.ring(c, t, out, [1240 * v, 2310 * v, 3680 * v], 0.24, 0.1 * k);
+          this.noiseBurst(c, t, out, 0.05, 4200, 0.24 * k);
+          this.tone(c, t, out, 'triangle', 240, 120, 0.08, 0.2 * k);
+          break;
+        case 'rally':
+          // Two throats, a little apart, rising.
+          for (const [at, f] of [[0, 118], [0.09, 139]] as const) this.swell(c, t + at, out, 'sawtooth', f * v, f * 1.7 * v, 0.6, 0.12 * k, 900, 0.14);
+          this.noiseBurst(c, t + 0.05, out, 0.5, 1100, 0.06 * k);
+          break;
+        case 'wind':
+          // A foot raking the ground, and a breath drawn in through the teeth.
+          for (let i = 0; i < 3; i++) this.noiseBurst(c, t + i * 0.24, out, 0.16, 760, 0.24 * k);
+          this.swell(c, t, out, 'sawtooth', 52, 96, 0.8, 0.2 * k, 340, 0.45);
+          break;
+        case 'crash':
+          this.tone(c, t, out, 'sine', 92, 30, 0.4, 0.75 * k);
+          this.noiseBurst(c, t, out, 0.22, 1500, 0.6 * k);
+          this.ring(c, t + 0.02, out, [310, 690, 1130], 0.5, 0.09 * k);
+          this.shards(c, t + 0.05, out, 5, 0.4, 0.04 * k);
+          break;
+        case 'cry':
+          for (const [f, d] of [[300, 0], [303.5, 0.02], [452, 0.05]] as const) this.swell(c, t + d, out, 'sawtooth', f * v, f * 1.32 * v, 1.15, 0.085 * k, 2100, 0.1);
+          this.noiseBurst(c, t, out, 0.9, 2300, 0.07 * k);
+          break;
+        case 'listen':
+          // Air through the nose, twice.
+          for (const at of [0, 0.3]) this.noiseBurst(c, t + at, out, 0.14, 2600, 0.1 * k);
+          break;
+        case 'flail':
+          for (const at of [0, 0.2, 0.42, 0.62]) this.noiseBurst(c, t + at, out, 0.13, 1300 + at * 500, 0.16 * k);
+          break;
+        case 'caught':
+          this.noiseBurst(c, t, out, 0.5, 2400, 0.22 * k);
+          for (let i = 0; i < 6; i++) this.noiseBurst(c, t + 0.2 + i * 0.2 + Math.random() * 0.06, out, 0.05, 3800, 0.09 * k);
+          break;
+        case 'burst':
+          this.tone(c, t, out, 'sine', 74, 21, 1.3, 0.95 * k);
+          this.tone(c, t, out, 'triangle', 128, 34, 0.5, 0.4 * k);
+          this.noiseBurst(c, t, out, 0.14, 7000, 0.75 * k);
+          this.noiseBurst(c, t + 0.02, out, 0.9, 900, 0.7 * k);
+          this.noiseBurst(c, t + 0.25, out, 1.9, 340, 0.4 * k);
+          this.shards(c, t + 0.25, out, 9, 1.1, 0.05 * k);
+          for (const at of [0.5, 0.72, 0.9]) this.ring(c, t + at, out, [420 * v, 980, 1510], 0.22, 0.05 * k);
       }
     });
     this.side = 0;

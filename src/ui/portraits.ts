@@ -105,6 +105,13 @@ const PEOPLE: Record<string, () => string> = {
     <circle cx="50" cy="41" r="2.4" fill="#c8281f"/>${mouth('#8a3a3a')}`),
   keeper: () => body('#2a3a5a', '<path d="M30 80h40M30 86h40" stroke="#22304a" stroke-width="2"/>') + face('#c99a76', `
     <path d="M27 46q0-26 23-26t23 26q-8-16-26-12q-10 2-20 12z" fill="#ece8e0"/>${beard('#ece8e0')}${tash('#ece8e0', 5)}${specs}`),
+  baban: () => body('#a8946a', '<rect x="40" y="80" width="20" height="5" fill="#7c6a48"/><path d="M32 78q18 14 36 0l4 6q-22 14-44 0z" fill="#a83a2a"/><path d="M36 82l2 8M46 86l1 8M56 86l-1 8" stroke="#e8d8c0" stroke-width="1.6"/>') + face('#8f6244', `
+    <path d="M26 44l4-18q20-8 40 0l4 18q-24-8-48 0z" fill="#f2efe6"/><path d="M26 44q24-8 48 0" stroke="#d2ccbc" stroke-width="2" fill="none"/>${tash('#e8e4dc', 6)}${specs}`),
+  khalil: () => body('#5c7f86', '<path d="M50 78v22" stroke="#48666c" stroke-width="2.5"/><path d="M40 77l10 6 10-6" fill="#48666c"/>') + face('#8a5a3c', `
+    <path d="M28 42q0-20 22-20t22 20q-22-7-44 0z" fill="#eee8d8"/><path d="M30 37q20-7 40 0M34 30q16-6 32 0" stroke="#c8bfa8" stroke-width="1.6" stroke-dasharray="2 2" fill="none"/>${beard('#e8e4dc')}${tash('#e8e4dc', 4)}`),
+  nalini: () => body('#e8d9b8', '<path d="M38 78q12 10 24 0" stroke="#9a3a5a" stroke-width="3" fill="none"/><path d="M62 78q10 6 16 22" stroke="#9a3a5a" stroke-width="5" fill="none"/><path d="M30 80l30 20" stroke="#5a3e26" stroke-width="4"/>') + face('#a87452', `
+    <path d="M25 54q-2-34 25-34t25 34q-3-18-24-22q-23 4-26 22z" fill="#1a1210"/><path d="M71 50q9 12 5 28" stroke="#1a1210" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <circle cx="50" cy="41" r="2.2" fill="#c8281f"/>${specs}${mouth('#8a3a3a')}`),
   radio: () => `<rect x="24" y="30" width="52" height="40" rx="6" fill="#2a2e36" stroke="#5a5e66" stroke-width="3"/>
     <path d="M30 30L58 12" stroke="#5a5e66" stroke-width="3"/><circle cx="40" cy="50" r="10" fill="#1a1c22"/><circle cx="40" cy="50" r="6" fill="#3a3e46"/>
     <rect x="56" y="40" width="14" height="6" rx="1" fill="#7ad08a"/><circle cx="60" cy="58" r="3" fill="#9aa2aa"/><circle cx="68" cy="58" r="3" fill="#9aa2aa"/>`,
@@ -177,6 +184,12 @@ const PEOPLE: Record<string, () => string> = {
   subedar: () => body('#77694a', '<path d="M42 77l8 9 8-9z" fill="#5a4e36"/><rect x="60" y="86" width="4" height="8" fill="#c23a34"/><rect x="65" y="86" width="4" height="8" fill="#e8e4da"/><rect x="70" y="86" width="4" height="8" fill="#3f7a4a"/>') + face('#9a6a4a', `
     <path d="M24 42q-4-14 12-20q22-8 38 6q8 8 2 13q-24-6-52 1z" fill="#2f4a38"/><path d="M24 42q26-7 52-1" stroke="#1e3024" stroke-width="3" fill="none"/><circle cx="36" cy="34" r="3.6" fill="#d8c04a"/>
     <path d="M50 63q-8-3-15 2q-6 3-9-3q2 9 11 7q8-1 13-4q5 3 13 4q9 2 11-7q-3 6-9 3q-7-5-15-2z" fill="#ece8e0"/><path d="M27 47q-1 8 1 12M73 47q1 8-1 12" stroke="#ece8e0" stroke-width="3" fill="none"/>`),
+  asmita: () => body('#8a6a34', '<path d="M42 77l8 10 8-10z" fill="#e8d9b0"/><path d="M50 87v13" stroke="#5e4620" stroke-width="2"/><rect x="58" y="86" width="10" height="7" rx="1.5" fill="#7a5c2a"/>') + face('#a06e4c', `
+    <path d="M26 50q-3-31 24-31t24 31q-5-17-15-20q-13 4-22 2q-8 6-11 18z" fill="#17110f"/><path d="M71 46q9 18 3 40l-7 2q5-20-1-34z" fill="#17110f"/><rect x="67" y="84" width="8" height="4" rx="2" fill="#c8332a"/>
+    <path d="M44 68q6 3 12-1" stroke="#7a3a30" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M62 61l6 3" stroke="#4a4038" stroke-width="2.4" stroke-linecap="round" opacity="0.6"/>`),
+  om: () => body('#9cc4e0', '<path d="M41 77l9 9 9-9z" fill="#27406b"/><path d="M50 86v14" stroke="#27406b" stroke-width="4"/>') + face('#a87452', `
+    <path d="M27 46q3-8 23-8t23 8l-2-7H29z" fill="#1a1410"/><path d="M26 41q0-22 24-22t24 22q-24-7-48 0z" fill="#f0b41e"/><path d="M27 40q23-8 46 0q-6 5-23 4q-17 1-23-4z" fill="#d89a12"/><circle cx="50" cy="19" r="2.4" fill="#d89a12"/>
+    ${specs}<path d="M43 67q7 6 14 0" stroke="#6a3a2a" stroke-width="2.4" fill="none" stroke-linecap="round"/>`),
   veer: () => body('#4f5f3a', '<path d="M38 77q12 12 24 0" stroke="#3a4a2a" stroke-width="3" fill="none"/><path d="M42 80l8 14 8-14" stroke="#a8aeb2" stroke-width="1.6" fill="none"/><rect x="46" y="91" width="8" height="6" rx="2" fill="#c2c8cc"/>') + face('#b07a54', `
     ${shortHair('#1a1410')}<path d="M45 69h10" stroke="#6a3a2a" stroke-width="2.2" stroke-linecap="round"/><path d="M34 45q5-3 9-1M66 45q-5-3-9-1" stroke="#1a1410" stroke-width="2" fill="none"/>`),
   stranger: () => body('#8a4a3a', '<path d="M40 78l10 8 10-8" fill="#6a3a2a"/>') + face(SKIN, `
@@ -192,13 +205,15 @@ export function portraitKey(name: string): string {
     ['ganpat', 'ganpat'], ['agnes', 'agnes'], ['havaldar more', 'more'], ['pawar', 'pawar'], ['bhau', 'bhau'], ['joseph', 'joseph'],
     ['sunita', 'sunita'], ['sewadar', 'sewadar'], ['father', 'father'], ['radio', 'radio'],
     ['kale', 'kale'], ['kamble', 'kamble'], ['sakharam', 'sakharam'], ['kulkarni', 'kulkarni'], ['ramdas', 'ramdas'],
-    ['aaji', 'aaji'], ['shalini', 'shalini'], ['souza', 'keeper'],
+    ['aaji', 'aaji'], ['shalini', 'shalini'], ['souza', 'keeper'], ['baban', 'baban'], ['khalil', 'khalil'], ['nalini', 'nalini'], ['asmita', 'asmita'],
     ['desai', 'desai'], ['joshi', 'joshi'], ['imran', 'imran'], ['sana', 'sana'], ['nana', 'nana'], ['priya', 'priya'], ['mohit', 'mohit'],
     ['meenu', 'meenu'], ['tara', 'tara'], ['chotu', 'chotu'], ['aarav', 'aarav'], ['their mother', 'mother'],
     ['latha', 'latha'], ['rekha', 'rekha'], ['rohan', 'rohan'], ['sonali', 'sonali'], ['kabir', 'kabir'], ['nair', 'nair'], ['kashibai', 'kashibai'], ['patil kaka', 'kaka'],
     ['patil kaki', 'kaki'], ['vastad', 'vastad'], ['nandu', 'nandu'], ['philomena', 'philomena'], ['rathod', 'subedar'], ['veer', 'veer'],
   ];
   for (const [k, v] of keys) if (n.includes(k)) return v;
+  // (Too short to look for inside other names.)
+  if (n === 'om') return 'om';
   return 'stranger';
 }
 
@@ -729,6 +744,27 @@ export function sceneArt(bg: SceneBg): string {
         `<path d="M236 80h28l8 122h-44z" fill="#ece7da"/><path d="M234.500 104h31l1.600 20h-34.200zM231.500 148h37l1.400 20h-39.800z" fill="#b8322a"/><rect x="230" y="74" width="40" height="7" fill="#e4dfd2"/><rect x="240" y="52" width="20" height="22" fill="#fff4c8"/><path d="M236 53q14-20 28 0z" fill="#a02a22"/>` + glow(250, 62, 60, '#fff0c0', 0.95) +
         `<rect x="90" y="178" width="70" height="34" fill="#ece6d8"/><path d="M82 180L96 158H154L168 180z" fill="#a84e32"/><rect x="130" y="190" width="12" height="22" fill="#2e6f9a"/><rect x="104" y="188" width="14" height="13" fill="#ffd890"/>` +
         Array.from({ length: 34 }, (_, i) => { const x = i * 12 + r() * 6; return `<path d="M${x.toFixed(0)} 300q3 -14 ${(6 + r() * 6).toFixed(0)} ${(-20 - r() * 14).toFixed(0)}" stroke="${i % 2 ? '#8a8a4e' : '#6f7a42'}" stroke-width="2" fill="none"/>`; }).join('');
+      break;
+    case 'dam':
+      // Vaitarna: the wall with its three gates, the lake behind it and the gorge below.
+      sky = '#8fb4d4,#dfe9ea';
+      haze = '#eaf2f4';
+      art = hills(r, 120, '#8aa39a', 60) + hills(r, 150, '#5f8a4e', 46) + `<rect x="0" y="146" width="400" height="26" fill="#2f6fa0"/><path d="M20 156h90M180 162h120" stroke="#cfe2ee" stroke-width="1.4" opacity="0.6"/>` +
+        `<path d="M0 168h400v12H0z" fill="#a19b8b"/><path d="M0 180h400l-46 78H46z" fill="#8d8778"/>` + Array.from({ length: 5 }, (_, i) => `<path d="M${(10 + i * 9).toFixed(0)} ${194 + i * 13}H${390 - i * 9}" stroke="#7a7466" stroke-width="2"/>`).join('') +
+        [128, 178, 228].map((x, i) => `<path d="M${x} 180h44l${4 + i * 2} 78h${-52 + i * 2}z" fill="#6d6f6e"/><rect x="${x}" y="176" width="44" height="20" fill="#3d5c74"/><rect x="${x - 7}" y="172" width="7" height="60" fill="#958f7f"/>`).join('') +
+        `<rect x="272" y="172" width="7" height="60" fill="#958f7f"/>` + Array.from({ length: 21 }, (_, i) => `<rect x="${i * 20}" y="160" width="2" height="9" fill="#d9b13a"/>`).join('') + `<path d="M0 161h400" stroke="#d9b13a" stroke-width="1.6"/>` +
+        `<path d="M340 168v-20h34v20z" fill="#e3dcc8"/><path d="M334 149L357 134L380 149z" fill="#9c4f38"/>` +
+        `<path d="M0 214q70 14 110 44l20 42H0zM400 214q-70 14-110 44l-20 42h130z" fill="#4a7a3e"/><path d="M110 258h180l-20 42H130z" fill="#8b867a"/><path d="M186 258q10 20-6 42h44q-16-20-6-42z" fill="#4f7a70"/>`;
+      break;
+    case 'ropeway':
+      // Tiger Point: cloud up to the brim of the valley, a yellow cabin on its wire, the station on the right.
+      sky = '#6fa6dc,#dbe9f2';
+      haze = '#ffffff';
+      art = `<path d="M40 150l6-34h58l8 34zM236 158l5-22h44l6 22z" fill="#8f8f86"/><path d="M44 126h62l2 10H42zM238 142h50l1 6h-52z" fill="#7a7a70" opacity="0.6"/><path d="M46 116h58l-2-5H50zM241 136h44l-3-4h-38z" fill="#6f8a4e"/>` +
+        [[158, '#dfe8f2'], [178, '#eef3f8'], [204, '#ffffff']].map(([y, c], j) => `<path d="M0 ${y}${Array.from({ length: 11 }, () => `q${(9 + r() * 4).toFixed(0)} ${(-10 - r() * 12 - j * 3).toFixed(0)} ${j % 2 ? 40 : 38} ${(r() * 4 - 2).toFixed(0)}`).join('')}V300H0z" fill="${c}"/>`).join('') +
+        `<path d="M318 92Q200 116 60 84" stroke="#3f4247" stroke-width="2" fill="none"/><path d="M196 104v18" stroke="#3f4247" stroke-width="2.4"/><rect x="176" y="120" width="40" height="34" rx="8" fill="#f0b41e"/><rect x="180" y="126" width="32" height="13" rx="3" fill="#bfe0ee"/><circle cx="187" cy="134" r="3.4" fill="#a87452"/><circle cx="196" cy="135" r="3.4" fill="#8a5a3c"/><circle cx="205" cy="134" r="3.4" fill="#a87452"/><path d="M176 146h40" stroke="#c98a12" stroke-width="3"/>` +
+        `<path d="M288 236q50-16 112-14v78H270z" fill="#6f8a4e"/><path d="M302 226h98v14h-98z" fill="#a39c8f"/><path d="M310 226V96M392 226V96M352 226v-126" stroke="#2f7f82" stroke-width="6"/><path d="M294 98L350 78L400 92v12z" fill="#9c6a50"/><rect x="306" y="100" width="94" height="16" fill="#e8e2cf"/><text x="353" y="112" font-family="sans-serif" font-size="11" font-weight="700" text-anchor="middle" fill="#1f2a33">TIGER POINT</text>` +
+        `<path d="M302 208h98M302 194h98" stroke="#2f7f82" stroke-width="2.4"/>`;
       break;
     case 'villa':
       // Siolim: an old villa over the beach, a white cross before it, palms and the sea.

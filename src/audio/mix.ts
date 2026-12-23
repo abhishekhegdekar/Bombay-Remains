@@ -9,10 +9,10 @@ export type Surface = 'tile' | 'concrete' | 'gravel' | 'water';
 export type Room = 'none' | 'room' | 'stair' | 'hall';
 
 const SURFACE: Record<FootLayout, Surface> = {
-  flat: 'tile', apartment: 'tile', stairwell: 'concrete', mall: 'tile', pump: 'concrete', gates: 'gravel', roadblock: 'gravel', camp: 'gravel', temple: 'concrete', falls: 'gravel', shore: 'gravel', tunnel: 'concrete', house: 'tile', ward: 'tile',
+  flat: 'tile', apartment: 'tile', stairwell: 'concrete', mall: 'tile', pump: 'concrete', gates: 'gravel', roadblock: 'gravel', camp: 'gravel', temple: 'concrete', falls: 'gravel', shore: 'gravel', tunnel: 'concrete', house: 'tile', ward: 'tile', dam: 'concrete',
 };
 const ROOM: Record<FootLayout, Room> = {
-  flat: 'room', apartment: 'room', stairwell: 'stair', mall: 'hall', pump: 'none', gates: 'none', roadblock: 'none', camp: 'none', temple: 'none', falls: 'none', shore: 'none', tunnel: 'stair', house: 'room', ward: 'hall',
+  flat: 'room', apartment: 'room', stairwell: 'stair', mall: 'hall', pump: 'none', gates: 'none', roadblock: 'none', camp: 'none', temple: 'none', falls: 'none', shore: 'none', tunnel: 'stair', house: 'room', ward: 'hall', dam: 'none',
 };
 
 export const surfaceFor = (layout: FootLayout): Surface => SURFACE[layout];

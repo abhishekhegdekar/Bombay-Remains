@@ -79,9 +79,9 @@ export function routeMapSvg(camp: CampId | null, node: number, highlight: CampId
         const last = driven[driven.length - 1]!;
         if (n.at[0] !== last[0] || n.at[1] !== last[1]) driven.push(n.at);
       }
-      if (n.kind === 'foot' || n.kind === 'garage') {
+      if (n.kind === 'foot' || n.kind === 'place' || n.kind === 'garage') {
         const [x, y] = px(n.at);
-        const col = n.kind === 'garage' ? '#e0602a' : n.level.layout === 'pump' ? '#c8281f' : n.level.layout === 'roadblock' ? '#ffc21a' : '#2e6fb7';
+        const col = n.kind === 'garage' ? '#e0602a' : n.kind === 'place' ? '#2e6fb7' : n.level.layout === 'pump' ? '#c8281f' : n.level.layout === 'roadblock' ? '#ffc21a' : '#2e6fb7';
         out += `<circle cx="${x}" cy="${y}" r="5" fill="${col}" stroke="#15161a" stroke-width="1.5" opacity="${i < node ? 0.5 : 1}"/>`;
       }
     });

@@ -60,7 +60,7 @@ export interface PrologueSets {
   streetFires: FireLayer;
 }
 
-const CONTAINER = ['#b5361d', '#2e6fb7', '#2f8a6a', '#d8a530', '#8a8f96', '#6a3f8a', '#c86a2a'];
+export const CONTAINER = ['#b5361d', '#2e6fb7', '#2f8a6a', '#d8a530', '#8a8f96', '#6a3f8a', '#c86a2a'];
 
 /** One container's pressed-steel skin, folded once and shared: ribbed sides and end, flat roof. */
 let ribs: { side: THREE.BufferGeometry; end: THREE.BufferGeometry } | null = null;
@@ -75,14 +75,14 @@ function pressed(len: number, h: number, folds: number): THREE.BufferGeometry {
 }
 
 /** A shipping container: corner posts and rails round ribbed steel, lock rods on its door end. */
-function container(b: GeoBuilder, x: number, y: number, z: number, col: string, ry = 0): void {
+export function container(b: GeoBuilder, x: number, y: number, z: number, col: string): void {
   ribs ??= { side: pressed(5.7, 2.36, 11), end: pressed(2.16, 2.36, 4) };
   const was = b.surface;
   b.surface = Surf.None;
   const dark = new THREE.Color(col).multiplyScalar(0.78).getStyle();
   for (const s of [-1, 1]) {
-    b.add(ribs.side.clone(), col, x + s * 1.18, y + 1.3, z, 0, (s * Math.PI) / 2 + ry, 0);
-    b.add(ribs.end.clone(), col, x, y + 1.3, z + s * 2.97, 0, (s > 0 ? 0 : Math.PI) + ry, 0);
+    b.add(ribs.side.clone(), col, x + s * 1.18, y + 1.3, z, 0, (s * Math.PI) / 2, 0);
+    b.add(ribs.end.clone(), col, x, y + 1.3, z + s * 2.97, 0, s > 0 ? 0 : Math.PI, 0);
     for (const e of [-1, 1]) b.box(0.13, 2.6, 0.13, x + s * 1.14, y + 1.3, z + e * 2.94, dark);
     for (const ey of [0.07, 2.53]) b.box(0.12, 0.13, 5.9, x + s * 1.15, y + ey, z, dark);
   }

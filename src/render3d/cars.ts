@@ -10,6 +10,9 @@ import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Face, type Lamp } fr
  * profile, with flush glass cut from the cabin surface. Noses point to -z when `dir` is -1.
  */
 
+/** The delivery van's length. */
+export const VAN_LEN = 4.8;
+
 const GLASS = '#2a3e52';
 const CHROME = '#d4d8dc';
 const TRIM = '#232327';
@@ -285,6 +288,21 @@ export function carSkin(style: CarStyle, len: number): BodySkin {
   return k;
 }
 
+/** The driver's and passenger's doors: hinge and back edge along the car (nose at +x), and how far up they go. */
+export interface DoorSpan { front: number; back: number; low: number; top: number }
+
+/** Where the front doors are cut into a car's sides (see the seams in shapedCar), with the shapes that they and the windows lie on. */
+export function carOpenings(style: CarStyle, len: number): { door: DoorSpan; skin: BodySkin; cabin: ReturnType<typeof cabinSurface>; windows: ReturnType<typeof windowSpans> } {
+  const p = PROFILES[style];
+  const shape = carShape(style, len);
+  const mid = (shape.gFront + shape.gRear) / 2;
+  const van = style === 'van';
+  return {
+    door: { front: shape.gFront - (van ? 0.1 : 0.16), back: mid + (van ? 0.55 : 0.03), low: p.base + 0.13, top: p.belt - 0.03 },
+    skin: carSkin(style, len), cabin: cabinSurface(shape), windows: windowSpans(shape),
+  };
+}
+
 const paneLow = new THREE.Color('#0f151b');
 const paneHigh = new THREE.Color('#4b6171');
 
@@ -374,7 +392,11 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     }
     const pane = grid(cabin, a0, a1, V0, V1, steps(a0, a1), rows, { lift: 0.004 });
     if (hero || o.glass || GeoBuilder.lowDetail) glassInto(b).add(pane, glassC, x, 0, z, 0, ry);
-    else b.addPainted(shadePane(pane, p.belt, p.roof).rotateY(ry).translate(x, 0, z));
+    else {
+      b.surface = Surf.Pane;
+      b.addPainted(shadePane(pane, p.belt, p.roof).rotateY(ry).translate(x, 0, z));
+      b.surface = Surf.None;
+    }
   });
   if (hero) openCabin(b, o.style, L, x, z, dir, p.wheelR * 2 + 0.065, axle - p.wheelR - 0.065);
 

@@ -289,7 +289,7 @@ function farm(k: SetKit): void {
     bullock(k, x - 0.1, front - 0.35, 0.12, PLINTH);
     b.surface = Surf.Rock;
     for (const [sx, sz] of [[-0.16, 0], [0.16, 0], [0, -0.16]] as const) b.rbox(0.13, 0.16, 0.13, x + 2.1 + sx, PLINTH + 0.08, front + 1.3 + sz, '#6a645a', 0.03, 1);
-    b.surface = Surf.Metal;
+    b.surface = Surf.None;
     b.lathe([[0.11, 0], [0.17, 0.05], [0.17, 0.16], [0.19, 0.18]], x + 2.1, PLINTH + 0.17, front + 1.26, '#8f979c', 1, 14);
     glow.ellipsoid(0.06, 0.09, 0.06, x + 2.1, PLINTH + 0.1, front + 1.3, '#ffa040', 8);
     k.halo(x + 2.1, PLINTH + 0.18, front + 1.4, 0.5, '#ff9a40', 0.8);
@@ -470,8 +470,8 @@ function villa(k: SetKit): void {
   for (let i = 0; i < 22; i++) b.puff(rng.range(0.22, 0.42), -6 + rng.range(-2.4, 2.4), rng.range(0.8, 1.7), -9.8 + rng.range(-0.3, 0.35), i % 3 ? pick(rng, ['#a83a6a', '#b84a7a', '#93305c']) : '#3f5f34', 0.8, i);
   b.surface = Surf.Generic;
   addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: 5.6 }, 13.4, 0.02, -6.6, 1.25, 0.24);
-  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'trawler', len: 8 }, -17.6, -0.05, -11.6, 1.8, 0.26);
-  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: 5.2 }, 18.6, 0, -11.8, 0.5, -0.2);
+  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'trawler', len: 8, fine: true }, -19.4, -0.05, -13.5, 1.8, 0.26);
+  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: 5.2 }, 19.4, 0, -13.6, 0.5, -0.2);
   addBoat(b, rng, konkanLook(rng, true), -12, -0.7, -42, 1.2);
   if (k.after) {
     // Every one of them has gone back down to the water: bare feet, up the road and round the house.
@@ -601,8 +601,10 @@ function tunnel(k: SetKit): void {
   b.surface = Surf.None;
   for (const s of [-1, 1]) b.box(0.14, 0.04, 5.6, x + s * (W / 2 - 0.4), 0.005, z + 2.6, '#c9c5b8');
   for (let i = 0; i < 2; i++) b.box(0.14, 0.04, 1.6, x, 0.005, z + 1.4 + i * 2.8, '#c9c5b8');
+  // (Nothing slides along into the hillside to find room.)
+  k.hold(x - W / 2 - wing - 17, z, 17, 2.6, 'hill');
   k.park(x + 2.9, z + 2.4, { style: 'sedan', pose: 'parked', yaw: 0.07, door: 1, night: dark, paint: '#8a3a34' }, 31);
-  k.park(x - 2.4, z + 1.2, { style: 'taxi', pose: 'parked', yaw: -0.12, door: -1, night: dark }, 12);
+  k.park(x - 2.4, z - 1.4, { style: 'taxi', pose: 'parked', yaw: -0.12, door: -1, night: dark }, 12);
   // Round the side: the old road, shut.
   const gx = 13.4;
   const gz = z + 3.4;
@@ -839,7 +841,7 @@ function scaled(k: SetKit, x: number, y: number, z: number, size: number, ry: nu
 }
 
 /** A young palm: short enough that its head is in the picture from across the road. */
-const youngPalm = (k: SetKit, x: number, z: number, lean: number, size: number): void => scaled(k, x, 0, z, size, 0, ({ b }) => palm(b, k.rng, 0, 0, lean));
+const youngPalm = (k: SetKit, x: number, z: number, lean: number, size: number, y = 0): void => scaled(k, x, y, z, size, 0, ({ b }) => palm(b, k.rng, 0, 0, lean));
 
 /** Somebody a long way off, in a boat or on a bank: a body, a head, and an arm up if they are waving. */
 function faraway(b: GeoBuilder, x: number, y: number, z: number, s: number, top: string, waving = false): void {
@@ -853,7 +855,7 @@ function faraway(b: GeoBuilder, x: number, y: number, z: number, s: number, top:
 }
 
 /** A plank river boat, as every village on the Deccan rivers has: tarred, wide, two oars. */
-const riverBoat = { kind: 'canoe', paint: '#4a3524', trim: '#8a6a44', len: 6.4 } as const;
+const riverBoat = { kind: 'river', fine: true, paint: '#4a3524', trim: '#8a6a44', len: 6.4 } as const;
 
 /**
  * The river: a stone ghat going down to brown water, thatched huts along the bank and the far side
@@ -866,9 +868,10 @@ function riverbank(k: SetKit): void {
   const Y = -0.9;
   k.water(-14.4, -110, Y, dark ? (krishna ? '#33525e' : '#5c6076') : krishna ? '#4a6a66' : '#5a6f5c', true);
   b.surface = Surf.Sand;
-  b.box(200, 0.9, 4.6, 0, -0.98, -14.6, '#6a5a42', -0.36, 0, 0);
-  // The ghat: broad steps between two stone posts, worn in the middle.
   const gx = 5.4;
+  // The bank goes down into the water on either side of the steps.
+  for (const e of [-1, 1]) b.box(100, 0.9, 5, gx + e * 54.2, -1.22, -14.6, '#6a5a42', -0.303, 0, 0);
+  // The ghat: broad steps between two stone posts, worn in the middle.
   b.surface = Surf.Rock;
   for (let i = 0; i < 6; i++) for (let q = 0; q < 7; q++) b.rbox(1.18, 0.24, 0.74, gx - 3.6 + q * 1.2, 0.05 - i * 0.2, -11.2 - i * 0.72, ['#8f8778', '#988f80', '#857d6f', '#7c7466'][(i * 2 + q) % 4]!, 0.03, 1);
   for (const e of [-1, 1]) {
@@ -940,10 +943,24 @@ function riverbank(k: SetKit): void {
     for (let i = 0; i < 4; i++) b.rbox(1.06, 0.42, 0.44, 3.62 + i * 1.08, 0.21, -10.84, ['#8f8778', '#857d6f', '#988f80', '#8a8272'][i]!, 0.04, 2);
     b.surface = Surf.Generic;
   }
-  // His boat: pulled up by the ghat, just off it with his family aboard, or away over the water with
-  // all the children in it.
-  const [x, z, yaw] = out === 0 ? (krishna ? [6.0, -13.5, -0.87] : [gx + 0.6, -13.4, 0.9]) : out === 1 ? [4.4, -20.5, 0.9] : [6.9, -16.05, -0.755];
-  addBoat(b, rng, { ...riverBoat, afloat: out > 0 }, x, out ? Y : -0.42, z, yaw, out ? 0 : 0.06);
+  // His boat: hauled up on the steps with nothing to row it, tied up along the lowest of them while
+  // the children get in, just off them with his family aboard, or away over the water with all fourteen.
+  const up = !out && !krishna;
+  const [x, z, yaw] = out === 1 ? [4.4, -20.5, 0.9] : out ? [6.9, -18.1, -0.755] : krishna ? [5.2, -16.15, Math.PI / 2] : [8.25, -14.8, Math.PI];
+  // (The steps go down 0.2 in every 0.72: he has her keel along their edges.)
+  addBoat(b, rng, { ...riverBoat, afloat: !up, oars: !up }, x, up ? -0.75 : Y, z, yaw, 0, up ? -0.271 : 0);
+  if (!out) {
+    // Her line, up to the post.
+    const bow = up ? [8.25, 0.42, -11.75] : [2.1, Y + 0.6, -16.1];
+    const post = up ? [gx + 4.7, 0.62, -11.2] : [gx - 4.7, 0.62, -11.2];
+    b.tube([bow as [number, number, number], [(bow[0]! + post[0]!) / 2, (bow[1]! + post[1]!) / 2 - 0.28, (bow[2]! + post[2]!) / 2], post as [number, number, number]], 0.016, '#a8946a', 0.3, 5);
+    // Two turns round the post, which is square.
+    for (const y of [0.57, 0.62]) b.tube([[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].flatMap(([cx, cz], i, all) => {
+      const next = all[i + 1];
+      const p = (u: number, v: number): [number, number, number] => [post[0]! + u * 0.315, y, post[2]! + v * 0.315];
+      return next ? [p(cx!, cz!), p((cx! * 3 + next[0]!) / 4, (cz! * 3 + next[1]!) / 4), p((cx! + next[0]! * 3) / 4, (cz! + next[1]! * 3) / 4)] : [p(cx!, cz!)];
+    }), 0.018, '#a8946a', 0.3, 5);
+  }
   // A lantern in the bow, so the bridge does not see them before they are away.
   if (out && dark) {
     glow.ellipsoid(0.08, 0.1, 0.08, x - Math.sin(yaw) * 2.6, Y + 1, z - Math.cos(yaw) * 2.6, '#ffd890', 8);
@@ -974,14 +991,14 @@ function roadblock(k: SetKit): void {
   // Every lane taken: a truck slewed right across the middle, cars run into it from both ends.
   // Kale's pickup is there first; the wrecks lie round it.
   k.hold(17.2, -5.0, 1.5, 2.8, 'pickup');
-  k.park(6.2, -6.8, { style: 'truck', pose: 'parked', yaw: 0.2, door: 0, night: dark }, 5);
-  k.park(3.6, -3.1, { style: 'taxi', pose: 'side', yaw: 0.3, door: 0, night: dark }, 17);
-  k.park(8.4, -2.6, { style: 'sedan', pose: 'parked', yaw: 1.05, door: 0, night: dark, paint: '#8a9098' }, 11);
-  k.park(11.6, -5.4, { style: 'hatch', pose: 'burnt', yaw: 1.9, door: 0, night: dark }, 31);
+  k.park(5.1, -4.9, { style: 'truck', pose: 'parked', yaw: 0.2, door: 0, night: dark }, 5);
+  k.park(12.3, -2.8, { style: 'sedan', pose: 'parked', yaw: 1.05, door: 0, night: dark, paint: '#8a9098' }, 11);
+  k.park(13, -5.9, { style: 'hatch', pose: 'burnt', yaw: 1.9, door: 0, night: dark }, 31);
   k.park(13.6, -1.0, { style: 'van', pose: 'parked', yaw: -0.4, door: 0, night: dark, paint: '#5a7a96' }, 23);
+  k.park(21.6, -3.2, { style: 'taxi', pose: 'side', yaw: 0.3, door: 0, night: dark }, 17);
   // Tyres stacked in the gaps by hand, so that nobody squeezes through.
   b.surface = Surf.None;
-  for (const [tx, tz, n] of [[6.0, -3.2, 2], [6.5, -2.6, 1], [10.8, -1.4, 3], [1.2, -5.4, 3]] as const) for (let i = 0; i < n; i++) b.add(new THREE.TorusGeometry(0.27, 0.115, 10, 22).rotateX(Math.PI / 2), '#1d1e20', tx + (i % 2) * 0.05, 0.12 + i * 0.22, tz);
+  for (const [tx, tz, n] of [[7.3, -5.9, 2], [7.7, -5.2, 1], [9.1, -3.2, 3], [2.6, -6.6, 3]] as const) for (let i = 0; i < n; i++) b.add(new THREE.TorusGeometry(0.27, 0.115, 10, 22).rotateX(Math.PI / 2), '#1d1e20', tx + (i % 2) * 0.05, 0.12 + i * 0.22, tz);
   b.surface = Surf.Generic;
   // The same yellow pickup, broadside, with its bed full of cans.
   const p = new GeoBuilder();
@@ -1061,13 +1078,39 @@ function roadblock(k: SetKit): void {
 }
 
 /** The beach at Ganpatipule: white sand, palms leaning to the sea, net sheds, and the shrine on the rocks. */
+/** How high the sand of the open beach is, down from the flat at z = -11.5 into the sea. */
+export const beachAt = (z: number): number => -0.006 - 0.0135 * Math.max(0, -11.5 - z) ** 1.9;
+
+/** Sand that runs down into the water in one soft slope: pale and dry above, darker where the last waves came up to. */
+function shoreline(b: GeoBuilder, z0: number, z1: number, sea: number): void {
+  const [w, nx, nz] = [130, 65, 20];
+  const g0 = new THREE.PlaneGeometry(w, z0 - z1, nx, nz).rotateX(-Math.PI / 2).translate(0, 0, (z0 + z1) / 2);
+  const g = g0.toNonIndexed();
+  g0.dispose();
+  const p = g.getAttribute('position');
+  const col = new Float32Array(p.count * 3);
+  const [dry, damp, wet, c] = [new THREE.Color('#c6b186'), new THREE.Color('#a8936a'), new THREE.Color('#7f6d4e'), new THREE.Color()];
+  for (let i = 0; i < p.count; i++) {
+    const [x, z] = [p.getX(i), p.getZ(i)];
+    // Low swells along it, none at its top edge, where it meets the flat sand.
+    const swell = Math.min(1, (z0 - z) / 2.5) * (0.035 * Math.sin(x * 0.55 + 1) + 0.025 * Math.sin(x * 1.3 + z * 0.8));
+    const y = beachAt(z) + swell;
+    p.setY(i, y);
+    const up = y - sea + 0.05 * Math.sin(x * 0.8);
+    c.copy(wet).lerp(damp, Math.min(1, Math.max(0, up / 0.16))).lerp(dry, Math.min(1, Math.max(0, (up - 0.2) / 0.22)));
+    c.toArray(col, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  b.addPainted(g);
+}
+
 function beach(k: SetKit): void {
   const { b, rng } = k;
   const Y = -0.62;
   k.water(-18, -120, Y, '#2f7f96');
   b.surface = Surf.Sand;
-  b.box(200, 0.8, 9, 0, -0.98, -18.6, '#c8b488', -0.14, 0, 0);
-  b.box(200, 0.02, 1.8, 0, -0.4, -17.4, '#a08c66', -0.14, 0, 0);
+  shoreline(b, -11.5, -24, Y);
   b.surface = Surf.Generic;
   for (const [hx, hz, s] of [[-18, -11.6, 1], [-12.6, -12.4, 0], [13.6, -11.6, 2]] as const) {
     k.hold(hx, hz, 2.2, 1.7, 'hut');
@@ -1087,41 +1130,46 @@ function beach(k: SetKit): void {
   b.cylinder(0.025, 1.5, 11, 5.4, -26.6, '#c8a040', 6);
   b.add(new THREE.ConeGeometry(0.24, 0.9, 3), '#e0601e', 11.46, 5.85, -26.6, 0, 0, -Math.PI / 2);
   b.surface = Surf.Generic;
-  const paint = { kind: 'trawler', paint: '#2e6fb7', trim: '#f2c230', len: 6.8 } as const;
+  const paint = { kind: 'trawler', fine: true, paint: '#2e6fb7', trim: '#f2c230', len: 6.8, outboard: true } as const;
   if (k.after) {
     // In the first of the surf, its bow to the open sea, near enough to jump into.
     addBoat(b, rng, { ...paint, afloat: true }, 3.5, Y, -17.9, 0.72);
   } else {
     // She has got it halfway: the groove it cut in the sand runs back up the beach.
-    addBoat(b, rng, { ...paint, afloat: false }, 4.7, -0.1, -13.3, -0.5, 0.06);
+    addBoat(b, rng, { ...paint, afloat: false }, 4.7, beachAt(-13.3) - 0.27, -13.3, -0.5, -0.09, -0.04);
     b.surface = Surf.Sand;
     for (const s of [-1, 1]) b.box(0.16, 0.02, 2, 2.6 + s * 0.24, 0, -9.3, '#a08c64', 0, -0.5, 0);
+    // The sand it has pushed up on either side of the keel.
+    for (let i = 0; i < 9; i++) for (const s of [-1, 1]) {
+      const along = 2.7 - i * 0.62;
+      const [px, pz] = [4.7 + Math.sin(-0.5) * along + s * 0.62 * Math.cos(0.5), -13.3 + Math.cos(0.5) * along + s * 0.62 * Math.sin(0.5)];
+      b.add(new THREE.SphereGeometry(1, 10, 6).scale(0.34 + rng.range(0, 0.1), 0.13 + rng.range(0, 0.05), 0.55).rotateY(-0.5 + rng.range(-0.2, 0.2)), i % 3 ? '#b9a479' : '#b09a70', px, beachAt(pz) - 0.01, pz);
+    }
     b.surface = Surf.Generic;
   }
-  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: 5.4 }, -4, 0, -13, 1.2, -0.2);
+  addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: 5.4 }, -4, beachAt(-13) - 0.03, -13, 1.2, -0.2);
   for (let i = 0; i < 10; i++) b.ellipsoid(0.1, 0.08, 0.1, rng.range(-12, 14), 0.03, -9.4 - rng.range(0, 3.4), i % 2 ? '#6a4a30' : '#d8582e', 8);
-  for (const [px, pz, lean, s] of [[-15.6, -14.6, -0.2, 0.62], [-9.6, -14.2, 0.26, 0.56], [-2.2, -13.6, -0.28, 0.6], [1, -14.8, 0.2, 0.5], [8.4, -13.4, -0.26, 0.6]] as const) youngPalm(k, px, pz, lean, s);
+  for (const [px, pz, lean, s] of [[-15.6, -14.6, -0.2, 0.62], [-9.6, -14.2, 0.26, 0.56], [-2.2, -13.6, -0.28, 0.6], [11.4, -14.6, 0.2, 0.5], [8.4, -13.4, -0.26, 0.6]] as const) youngPalm(k, px, pz, lean, s, beachAt(pz));
   for (const [px, pz, lean] of [[-25, -11, 0.2], [17.4, -10.6, 0.3], [27, -12, -0.2]] as const) palm(b, rng, px, pz, lean);
 }
 
+/** The middle of the lens of the lighthouse at Jaitapur. */
+export const LENS = [3.4, 7.54, -31.5] as const;
+
 /** The headland at Jaitapur: grass and black rock, the keeper's cottage, and the lighthouse over the sea. */
 function headland(k: SetKit): void {
-  const { b, glow, rng, dark } = k;
+  const { b, rng, dark } = k;
   const lit = dark || !!k.after;
   k.water(-35, -160, -2.4, lit ? '#2a5468' : '#2f7590');
   b.surface = Surf.Rock;
   b.box(200, 3, 3, 0, -1.6, -34.4, '#4a463e', -0.5, 0, 0);
   b.surface = Surf.Generic;
   // Out at the end of the point, so all of it is in the picture.
-  const [x, z, size] = [3.4, -31.5, 0.62];
+  const [[x, , z], size] = [LENS, 0.62];
   let y = 0;
-  scaled(k, x, 0, z, size, 0, (q) => ([, y] = lighthouse(q, 0, 0, 2)));
-  y *= size;
-  k.halo(x, y, z + 1.4, k.after ? 7 : 2.6, '#fff0c0', k.after ? 0.35 : 0.12);
-  if (k.after) {
-    glow.ellipsoid(0.42, 0.42, 0.42, x, y, z, '#fff6d8', 14);
-    k.lamp(x, y, z + 2.4, '#fff0c0', 30);
-  }
+  // (Afterwards the light itself comes with the words: it fails, and later it is lit by hand. See lampStop.ts.)
+  scaled(k, x, 0, z, size, 0, (q) => ([, y] = lighthouse(q, 0, 0, 2, !k.after)));
+  if (!k.after) k.halo(x, y * size, z + 1.4, 2.6, '#fff0c0', 0.12);
   k.hold(-5.4, -15.6, 2.9, 1.9, 'cottage');
   cottage(k, -5.4, -15.6, 2.7, 1.7);
   if (lit) lamp(k, -4.4, 2.1, -13.6, 9);
@@ -1145,8 +1193,7 @@ function headland(k: SetKit): void {
   b.surface = Surf.Leaf;
   for (let i = 0; i < 240; i++) b.box(0.02, rng.range(0.25, 0.6), 0.02, rng.range(-26, 26), 0.14, -rng.range(9, 25), i % 3 ? '#8a8a4e' : '#6f7a42', rng.range(-0.1, 0.1), rng.range(0, 3), rng.range(0.1, 0.45));
   b.surface = Surf.Generic;
-  addBoat(b, rng, konkanLook(rng, true), -14, -2.4, -62, 1.3);
-  if (k.after) addBoat(b, rng, konkanLook(rng, true), 20, -2.4, -74, -1.2);
+  if (!k.after) addBoat(b, rng, konkanLook(rng, true), -14, -2.4, -62, 1.3);
   for (const [px, pz, s] of [[-13.4, -19, 0.6], [-10.6, -22, 0.55], [10.4, -20, 0.6]] as const) youngPalm(k, px, pz, 0.34, s);
   for (const [px, pz] of [[-20, -13], [21, -14]] as const) palm(b, rng, px, pz, 0.34);
 }
