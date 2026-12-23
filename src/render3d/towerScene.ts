@@ -50,7 +50,7 @@ const MOON = new THREE.Vector3(0.55, 0.62, 0.56).normalize();
 /** Where he stands to look out, once the dish is set: the corner towards the sunrise. */
 const LOOKOUT = 6.42;
 /** The wire he rides down: from the top deck, over the tents, to the post by the river meadow. */
-const WIRE = { from: new THREE.Vector3(-1.6, TOP + 2.1, -3.1), to: new THREE.Vector3(9, 6.4, -138) };
+const WIRE = { from: new THREE.Vector3(1.7, TOP + 2.15, -deckHalf(5) - 0.45), to: new THREE.Vector3(9, 6.4, -138) };
 /** The far masts that answer: how far round from the sunrise (radians), and how far off. */
 const FAR_MASTS: ReadonlyArray<readonly [number, number]> = [[-0.2, 470], [0.16, 800], [-0.42, 850], [0.42, 520], [0.03, 1240], [0.33, 1230], [-0.6, 1250]];
 
@@ -100,6 +100,8 @@ export class TowerScene implements Film {
   private readonly dish = new THREE.Group();
   private readonly dishHub: THREE.Vector3;
   private readonly wheel = new THREE.Group();
+  /** The fence's wire, each length with a picture of its own to give back. */
+  private readonly wires: THREE.Mesh[] = [];
   private readonly boxes: Array<{ dead: THREE.Mesh; live: THREE.Mesh; at: THREE.Vector3 }> = [];
   private readonly campHalos = new HaloLayer();
   /** The tower's own lamps, a third of it each, lit from the ground up as the boxes come back. */
@@ -332,7 +334,9 @@ export class TowerScene implements Film {
     b.box(3, 0.14, 3, WIRE.to.x, py + 3.6, WIRE.to.z, '#8a6a48');
     b.add(new THREE.ConeGeometry(2.5, 1.2, 4).rotateY(Math.PI / 4), '#6d5a48', WIRE.to.x, py + 7.4, WIRE.to.z);
     b.box(0.14, 4, 0.14, WIRE.to.x, py + 5.2, WIRE.to.z, '#7a5c40');
-    // The wire itself.
+    // The wire itself, and the post it is made fast to at the rail up there.
+    b.box(0.09, 2.3, 0.09, WIRE.from.x, TOP + 1.1, WIRE.from.z, '#8d9298');
+    b.tube([[WIRE.from.x, WIRE.from.y - 0.05, WIRE.from.z], [WIRE.from.x, TOP, WIRE.from.z + 1.1]], 0.03, '#8d9298', 0, 5);
     b.tube([[WIRE.from.x, WIRE.from.y, WIRE.from.z], [WIRE.to.x, WIRE.to.y, WIRE.to.z]], 0.022, '#2a2c30', 0, 4);
     this.mesh(b, true);
     this.scene.add(new THREE.Mesh(glow.build(), this.glowMat));
@@ -347,6 +351,7 @@ export class TowerScene implements Film {
         wire.position.set((ax + bx) / 2, 1.3, (az + bz) / 2);
         wire.rotation.y = Math.atan2(-(bz - az), bx - ax);
         this.scene.add(wire);
+        this.wires.push(wire);
       }
       for (let d = 0; d <= len; d += 4) posts.box(0.09, 2.9, 0.09, ax + ((bx - ax) * d) / len, 1.45, az + ((bz - az) * d) / len, '#6d7278');
     }
@@ -782,7 +787,7 @@ export class TowerScene implements Film {
         out.fov = 50 + 6 * k;
       }, 'the valley'),
       // Over his shoulder to the hills, where the lights answer.
-      crane('ots', T.face - T.answers, from(0.7, 0.75, 1.95), from(1.25, 0.55, 1.8), from(30, 1.2, -1.2), from(30, 0.4, 0.2), ease, 'the answers'),
+      crane('ots', T.face - T.answers, from(0.25, 0.85, 2.0), from(0.85, 0.62, 1.85), from(30, 1.2, -1.2), from(30, 0.4, 0.2), ease, 'the answers'),
       closeUp('close', T.ride - T.face, stand, new THREE.Vector3(s.x + 0.45, 0.05, s.z - 0.4).normalize(), 2.1, { push: 0.25, rise: 0.05, beat: 'he answers' }),
       // Down the wire: behind him at first, then swinging out beside him over the tents.
       custom('track', T.end - T.ride, (u, _t, out) => {
@@ -884,8 +889,11 @@ export class TowerScene implements Film {
       if (!m.isMesh && !(o as THREE.Points).isPoints) return;
       m.geometry.dispose();
       if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose();
+      // (Bones live in a texture of their own.)
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) (o as THREE.SkinnedMesh).skeleton.dispose();
       for (const mm of Array.isArray(m.material) ? m.material : [m.material]) mats.add(mm);
     });
+    for (const w of this.wires) (w.material as THREE.MeshLambertMaterial).map?.dispose();
     for (const m of mats) m.dispose();
     this.scene.clear();
   }
@@ -926,7 +934,12 @@ function farLights(): { mesh: THREE.Points; now: { value: number } } {
     transparent: true,
     depthWrite: false,
     depthTest: false,
-    blending: THREE.AdditiveBlending,
+    // Light laid on light. The picture's alpha is left alone: it says what is sky, and the sun's shafts go by it.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
     uniforms: { uNow: now },
     vertexShader: /* glsl */ `
 attribute float at; uniform float uNow; varying float vAge; varying float vPx;

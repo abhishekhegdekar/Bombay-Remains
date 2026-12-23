@@ -63,10 +63,10 @@
 
       <div id="footPad" class="foot-pad" hidden>
         <div id="stickBase" class="stick-base" aria-hidden="true"><div id="stickKnob" class="stick-knob"></div></div>
-        <p class="foot-hint at-off">Drag here to walk</p>
+        <p id="footHint" class="foot-hint at-off">Drag here to walk</p>
         <button id="btnAttack" class="attack-btn at-main" type="button" aria-label="Swing">
           <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M5 19l9-9M14 10l2-6 4 4-6 2M4 20l2-2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-          <span>Swing</span>
+          <span id="attackWord">Swing</span>
           <i class="pad-key" data-pad="a" aria-hidden="true">A</i>
         </button>
         <button id="btnFire" class="fire-btn at-main" type="button" aria-label="Fire the pistol" hidden>

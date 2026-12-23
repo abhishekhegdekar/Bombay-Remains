@@ -14,8 +14,8 @@ export interface TowerStage {
   say(lines: readonly Line[]): void;
   /** Words across the middle for a moment. */
   flash(text: string, ms: number): void;
-  /** The button for jumping and hitting, as the player has it. */
-  button(): string;
+  /** The button for jumping and hitting, as the player has it (`word` is what the touch button reads just then). */
+  button(word: 'Jump' | 'Hit'): string;
 }
 
 /** The one bar under the compass. */
@@ -105,7 +105,7 @@ export class TowerPlay {
     }
     if (ev.edge) {
       sfx.boards(false, 0.2, 0.7);
-      if (!c.assist) this.on.flash(`${this.on.button()} to jump`, 2200);
+      if (!c.assist) this.on.flash(`${this.on.button('Jump')} to jump`, 2200);
       this.tell('gap');
     }
     if (ev.leap) {
@@ -122,7 +122,7 @@ export class TowerPlay {
       sfx.zombie('attack', 0.25, 1);
       haptics.play('grabbed');
       this.scene.jolt(1);
-      this.on.flash(`${this.on.button()} until it lets go`, 2600);
+      this.on.flash(`${this.on.button('Hit')} until it lets go`, 2600);
     }
     if (ev.pull) {
       sfx.hit('bat');
@@ -196,6 +196,11 @@ export class TowerPlay {
   /** There is something to press the button for. */
   get canAct(): boolean {
     return this.climb.mode === 'grab' || this.climb.edge;
+  }
+
+  /** What the button does now. */
+  get actWord(): 'Jump' | 'Hit' {
+    return this.climb.mode === 'grab' ? 'Hit' : 'Jump';
   }
 
   gauge(): Gauge | null {

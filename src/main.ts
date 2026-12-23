@@ -1204,7 +1204,7 @@ function boot(): void {
   const TIPS: Record<string, [string, string]> = {
     route: ['The road to the camp', 'Each stop is a drive or a stop on foot. Fuel carries over between drives, so grab cans on the road.'],
     drive: ['Driving the SUV', 'Ram zombies with the bumper, but every ram wears it down. Red cans refill the tank; an empty tank ends the drive. The roof gun fires by itself.'],
-    climb: ['Up the relay tower', 'Push up to climb (W), and stand still by a dead relay box to mend it. When the wind howls, let go of the stick and hold on. Swing (Space) jumps a gap.'],
+    climb: ['Up the relay tower', 'Push up to climb (W), and stand still by a dead relay box to mend it. When the wind howls, let go of the stick and hold on. The big button (Space) jumps a gap.'],
     foot: ['On foot', 'Drag on the left to walk (or WASD). Swing hits the nearest zombie (Space). Dodge hops out of a lunge (Shift). Stand next to a crate to search it.'],
     sleepers: ['They sleep standing up', 'Running wakes them, and so does a fight close by. Walk softly: push the stick only half way, or hold X.'],
     carry: ['Both hands full', 'You are slower with a load. Swinging or dodging puts it down where you stand; step back to it to pick it up.'],
@@ -2033,21 +2033,32 @@ function boot(): void {
         if (commsEl.hidden) commsT = 0.6;
       },
       flash: (text, ms) => flash(t(text), ms),
-      button: () => byHand('Press A', 'Tap Swing', 'Press Space'),
+      button: (word) => byHand('Press A', `Tap ${word}`, 'Press Space'),
     });
     setMode('foot');
     app.classList.add('is-climb');
+    el('footHint').textContent = t('Push up here to climb');
+    attackWord('Jump');
     ui.hudLabel.textContent = q.label;
     start();
   }, () => {
     flash(q.goal, 3200);
     tip('climb');
   });
+  /** What the big button does here, on it and for screen readers. */
+  const attackWord = (word: string): void => {
+    const at = el('attackWord');
+    if (at.textContent === t(word)) return;
+    at.textContent = t(word);
+    el('btnAttack').setAttribute('aria-label', t(word));
+  };
   const closeTower = (): void => {
     if (!tower) return;
     tower.scene.dispose();
     tower = null;
     app.classList.remove('is-climb', 'can-act');
+    el('footHint').textContent = t('Drag here to walk');
+    attackWord('Swing');
     gaugeEl.hidden = true;
     shownMeters = shownCoins = -1;
   };
@@ -4009,6 +4020,7 @@ function boot(): void {
       ui.hudCoins.textContent = fmt(shownCoins);
     }
     app.classList.toggle('can-act', t3.canAct);
+    attackWord(t3.actWord);
     const g = state === 'play' ? t3.gauge() : null;
     const key = g ? `${g.text}|${g.k.toFixed(2)}|${g.tone}` : '';
     if (key === shownGauge) return;

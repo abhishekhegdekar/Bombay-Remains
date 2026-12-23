@@ -2,7 +2,7 @@
 
 # Bombay Remains
 
-**Part 1 · The Long Road** &nbsp;·&nbsp; v4.3
+**Part 1 · The Long Road** &nbsp;·&nbsp; v4.4
 
 A low-poly 3D driving and survival game that plays in the browser on phones and computers.
 The night of the siren, Raj gets his family out of Mumbai and drives them 300 km to a survivor camp.
@@ -23,7 +23,8 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 - **Sixteen named infected** with their own look and sound, and a last stand at the camp that ends at sunrise.
 - **3D dialogue scenes and cut scenes.** Your choices change later scenes and the ending.
 - **Tanvi's workshop:** eight SUV upgrades and paint jobs, bought with points from Free Run.
-- **Camp side quests:** help the people at the camp once you get there.
+- **Camp side quests:** help the people at the camp once you get there. One of them sends Raj up the old relay tower to bring the network back, with the whole valley below him at sunrise.
+- **A quest book and a compass bar:** open the book on the left to see your goal, the camp's jobs and who is with you. The bar along the top shows which way to go, in degrees.
 
 **Free Run.** Endless driving across Mumbai, Bangalore, New York and London, each with its own traffic, weather and music. Near misses build your combo, and coins buy new rides and cities. There are daily rewards, missions and 30 achievements.
 
@@ -70,7 +71,7 @@ Open the address it prints (usually http://localhost:5173). The dev server also 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server with live reload |
-| `npm test` | Unit tests (about 540): the spawner, collisions, saves, the campaign, physics, the budgets for characters and scenes, and a bot that plays every mission to the end |
+| `npm test` | Unit tests (about 570): the spawner, collisions, saves, the campaign, physics, the budgets for characters and scenes, and a bot that plays every mission to the end |
 | `npm run build` | Builds the website into `dist/`, with offline support. Host it anywhere static, such as GitHub Pages, Cloudflare Pages or Netlify |
 | `npm run build:single` | Builds the one-file version into `dist-single/index.html` (the release download) |
 
@@ -83,6 +84,8 @@ Open the address it prints (usually http://localhost:5173). The dev server also 
 | Ride ability | Ability button | Space |
 | Walk (on foot) | Drag on the left side | WASD or arrows |
 | Swing / dodge | Swing and Dodge buttons | J or K / Shift or L |
+| Climb (relay tower) | Push up on the left side; Jump button | W or ↑; Space |
+| Quest book | Book button on the left | B |
 | Story scenes | Tap | Enter or → |
 | Pause | Pause button | P or Esc |
 
