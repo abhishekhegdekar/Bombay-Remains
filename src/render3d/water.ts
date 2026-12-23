@@ -72,6 +72,11 @@ uniform float uDetail;
 uniform float uCalm;
 uniform vec3 uPathDir;
 uniform vec3 uPathCol;
+#ifdef LAMP
+uniform vec4 uLamp;
+uniform vec3 uLampAt;
+uniform vec3 uLampCol;
+#endif
 ${WIND_GUST_GLSL}
 varying vec3 vWorld;
 varying float vShore;
@@ -131,8 +136,28 @@ void main() {
     float d = max(dot(rough, normalize(uPathDir + view)), 0.0);
     // A wide soft sheen that the swell moves through, and small glints that come and go on its crests.
     float spark = smoothstep(0.5, 0.85, vnoise(p * vec2(1.6, 4.2) * (1.0 - 0.7 * uCalm) + vec2(t * 0.35, -t * 0.8)));
+#ifdef LAMP
+    // (From high up, over a sun that is already down: a narrow road, not a sheet.)
+    float road = pow(max(dot(normalize(vec3(n.x, 1.0, n.z)), normalize(uPathDir + view)), 0.0), 60.0);
+    col += uPathCol * (0.2 * road + 0.5 * spark * pow(d, 190.0));
+#else
     col += uPathCol * (0.21 * pow(d, 9.0) + 0.42 * spark * pow(d, 110.0));
+#endif
   }
+
+#ifdef LAMP
+  // The round light of a lamp: the water shows its own green in it, and every wave catches it on one side.
+  {
+    float d = length(p - uLamp.xy) / uLamp.z;
+    float pool = uLamp.w * (smoothstep(1.12, 0.6, d) * 0.8 + 0.3 * exp(-d * d * 0.9));
+    vec3 to = normalize(uLampAt - vWorld);
+    vec3 tilted = normalize(vec3(n.x * 2.4, 1.0, n.z * 2.4));
+    float glint = pow(max(dot(tilted, normalize(to + view)), 0.0), 34.0);
+    float side = clamp(0.5 + 2.4 * dot(vec2(n.x, n.z), normalize(to.xz)), 0.0, 1.0);
+    vec3 green = mix(vec3(0.46, 0.52, 0.42), vec3(0.14, 0.36, 0.33), smoothstep(0.1, 1.05, d));
+    col += uLampCol * pool * (green * (0.35 + 0.95 * side) + 0.75 * glint);
+  }
+#endif
 
   // The wash: waves run up the sand and slide back, leaving a line of foam.
   float alpha = 1.0;
@@ -157,8 +182,10 @@ const MOON_LOW = new THREE.Vector3(0.16, 0.5, -0.85).normalize();
 const MOON_PATH = new THREE.Color().setRGB(0.46, 0.6, 0.86);
 
 export class WaterMaterial extends THREE.ShaderMaterial {
-  constructor() {
+  /** `lit`: a lamp's light may fall on it (see `lamp`). */
+  constructor(lit = false) {
     super({
+      defines: lit ? { LAMP: 1 } : {},
       vertexShader: VERT,
       fragmentShader: FRAG,
       transparent: true,
@@ -178,6 +205,10 @@ export class WaterMaterial extends THREE.ShaderMaterial {
           uCalm: { value: 0 },
           uPathDir: { value: MOON_LOW.clone() },
           uPathCol: { value: new THREE.Color(0) },
+          // x, z, radius and power of the light; where the lamp is; its colour.
+          uLamp: { value: new THREE.Vector4(0, 0, 1, 0) },
+          uLampAt: { value: new THREE.Vector3() },
+          uLampCol: { value: new THREE.Color('#fff0cf') },
         },
       ]),
     });

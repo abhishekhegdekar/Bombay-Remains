@@ -44,8 +44,8 @@ const START = [{ x: -52, z: -262 }, { x: -205, z: -176 }, { x: 108, z: -322 }] a
 /** What each boat has in it: how fast she goes, and how fast she turns. */
 const HANDS = [{ v: 7.2, turn: 0.72 }, { v: 6.4, turn: 0.5 }, { v: 7.4, turn: 0.72 }] as const;
 
-/** The ship with no lights: how long and wide, the line she drifts along, and how fast. */
-export const SHIP = { long: 136, wide: 22, z: -246, from: 300, to: -420, v: 7.5 } as const;
+/** The ship with no lights: how long and wide, the line she drifts along, how fast, and where somebody first sees her. */
+export const SHIP = { long: 136, wide: 22, z: -246, from: 390, near: 300, to: -460, v: 7.5 } as const;
 /** The mist that comes off the land while the second boat is on her way in. */
 export const MIST = { r: 62, from: { x: -150, z: -150 }, to: { x: 30, z: -128 }, secs: 95 } as const;
 
@@ -225,13 +225,11 @@ export class Beam {
       this.mist.k += clamp(want - this.mist.k, -dt / 6, dt / 7);
     }
     const s = this.ship;
-    if (this.i === 2 && b!.state === 'sea' && !s.on && s.x === SHIP.from) {
-      s.on = true;
-      this.events.ship = true;
-    }
+    if (this.i === 2 && !s.on && s.x === SHIP.from) s.on = true;
     if (!s.on) return;
     const was = s.x;
     s.x -= SHIP.v * dt;
+    if (was > SHIP.near && s.x <= SHIP.near) this.events.ship = true;
     if (was + SHIP.long / 2 > b0x(this) && s.x + SHIP.long / 2 <= b0x(this)) this.events.past = true;
     if (s.x < SHIP.to) s.on = false;
     if (this.onShip) {
@@ -327,7 +325,7 @@ export class Beam {
 
   goal(): string {
     if (this.done) return GOALS.done;
-    if (this.i === 2 && this.ship.on && this.ship.x + SHIP.long / 2 > this.boats[2]!.x - 12) return GOALS.ship;
+    if (this.i === 2 && this.ship.on && this.ship.x < SHIP.near && this.ship.x + SHIP.long / 2 > this.boats[2]!.x - 12) return GOALS.ship;
     return [GOALS.first, GOALS.second, GOALS.third][this.i]!;
   }
 

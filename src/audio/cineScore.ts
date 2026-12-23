@@ -9,7 +9,7 @@
  */
 import type { AmbienceMix } from './ambience';
 
-export type CineName = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue' | 'tower' | 'dam';
+export type CineName = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue' | 'tower' | 'dam' | 'lamp';
 
 /** A set-piece sound (Sfx.setPiece kind) at a time in the scene, seconds. */
 export interface CineCue {
@@ -128,6 +128,25 @@ export const DAM_AT = {
   end: 29.6,
 } as const;
 
+/**
+ * The lamp at Jaitapur (lampScene.ts), seconds: the last boat at the jetty, the light finding a hull
+ * out there, along it to her name and her rail, the shore as they see it from her deck, the dark while
+ * she goes by, and the lamp lit again.
+ */
+export const LAMP_AT = {
+  found: 6.4,
+  hull: 8.6,
+  name: 11.2,
+  turn: 14.2,
+  rail: 17,
+  over: 19.2,
+  cover: 21.6,
+  dark: 22.6,
+  again: 27.4,
+  lit: 28.6,
+  end: 33,
+} as const;
+
 export const CINE_CUES: Record<CineName, CineCue[]> = {
   // Docks: a ship's horn out on the water. Hospital: one ambulance. Trains: a horn as one pulls in.
   // The Gateway: the army helicopter over the crowd. The blackout: the city's hum dying.
@@ -203,6 +222,18 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
     { at: DAM_AT.bed + 1.4, piece: 'zombie-groan', len: 1.5 },
     { at: DAM_AT.gorge + 0.2, piece: 'flood', len: 4.8 },
     { at: DAM_AT.strike, piece: 'crash', len: 1.2 },
+  ],
+  // The boat bumping the jetty; what is on the ship as the light goes along it; them going over the side.
+  lamp: [
+    { at: 2.6, piece: 'bump', len: 0.7 },
+    { at: LAMP_AT.hull + 0.3, piece: 'shipgroan', len: 3.4 },
+    { at: LAMP_AT.turn + 0.5, piece: 'zombie-groan', len: 1.5 },
+    { at: LAMP_AT.over, piece: 'zombie-attack', len: 0.8 },
+    { at: LAMP_AT.over + 1.3, piece: 'splash', len: 0.9 },
+    { at: LAMP_AT.over + 2, piece: 'splash', len: 0.9 },
+    { at: LAMP_AT.cover, piece: 'shutter', len: 0.6 },
+    { at: LAMP_AT.dark + 0.8, piece: 'shipgroan', len: 3.4 },
+    { at: LAMP_AT.lit - 0.2, piece: 'lamplit', len: 1.2 },
   ],
   menu: [],
   epilogue: [],

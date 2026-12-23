@@ -42,6 +42,8 @@ export interface SignReq {
   y: number;
   z: number;
   ry?: number;
+  /** Painted straight on a wall or a hull: no line round it. */
+  bare?: boolean;
 }
 
 /** What a set builder can use: the builders, and hooks back into the stage. */
@@ -645,7 +647,7 @@ export function signMesh(signs: readonly SignReq[]): THREE.Mesh | null {
     ctx.strokeStyle = s.fg;
     ctx.globalAlpha = 0.6;
     ctx.lineWidth = 5;
-    ctx.strokeRect(7, y + 7, cw - 14, ch - 14);
+    if (!s.bare) ctx.strokeRect(7, y + 7, cw - 14, ch - 14);
     ctx.globalAlpha = 1;
     ctx.fillStyle = s.fg;
     ctx.textAlign = 'center';
