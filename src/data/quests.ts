@@ -8,7 +8,7 @@ import type { Line, SceneBg } from './campaign';
  * of them must be done before the final night. Pure data, so it can be unit tested.
  */
 
-export type QuestId = 'lights' | 'medicine' | 'chotu' | 'fence' | 'water' | 'signal' | 'supper' | 'note' | 'road';
+export type QuestId = 'lights' | 'medicine' | 'chotu' | 'fence' | 'water' | 'signal' | 'tower' | 'supper' | 'note' | 'road';
 
 export interface Quest {
   id: QuestId;
@@ -27,7 +27,8 @@ export interface Quest {
   scrap: number;
   bg: SceneBg;
   intro: Line[];
-  level: FootLevel;
+  /** The job on foot. The relay tower has none: it is climbed (systems/climb.ts). */
+  level?: FootLevel;
   /** Objective shown before and during the job. */
   goal: string;
   /** HUD counter label. */
@@ -162,6 +163,23 @@ export function questsFor(campName: string): Quest[] {
         { who: 'alert', text: '…any camp still holding… we are alive… north, past the mountains… we have a way through… please answer…' },
         { who: 'survivor', name: 'Joseph', text: 'Another camp. Far away, but alive. Somebody has to go and answer that.', mood: 'tense' },
         { who: 'raj', text: 'Not tonight. But somebody will.' },
+      ],
+    },
+    {
+      id: 'tower', title: 'The Tall One', giver: 'Joseph, radio operator', after: 'signal', trust: 3, scrap: 30, bg: 'camp',
+      blurb: 'The big relay tower behind the camp went dead in the storm. From its top, the whole valley could hear.',
+      intro: [
+        { who: 'survivor', name: 'Joseph', text: 'My little antenna hears one voice. That tower out there could hear every radio between here and the hills.' },
+        { who: 'survivor', name: 'Joseph', text: 'Two relay boxes to restart on the way up, and a dish to turn at the top. Seventy metres. Go now and you will see the sun come up.' },
+        { who: 'raj', text: 'And why am I the one going up?' },
+        { who: 'survivor', name: 'Joseph', text: 'I have one good knee, my friend. And you never learned to say no.', mood: 'warm' },
+      ],
+      goal: 'Climb the relay tower and bring it back to life.',
+      label: 'Height', doneFlash: 'The whole valley can hear us', doneTitle: 'The tower speaks',
+      outro: [
+        { who: 'narrator', text: 'By nightfall there are eleven pins on Joseph’s map. A tea garden. A dam house. A school on a hill where everybody made it.' },
+        { who: 'survivor', name: 'Joseph', text: 'Eleven, Raj. Yesterday I thought we were the last ones.', mood: 'warm' },
+        { who: 'raj', text: 'Tell them to keep a light on. We will come round.' },
       ],
     },
     {

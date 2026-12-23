@@ -55,3 +55,16 @@ body.hi-contrast .cp-bar { background: #000; }
   .has-compass .banner { top: calc(env(safe-area-inset-top, 0px) + 148px); }
 }
 @media (max-width: 799px) and (max-height: 480px) { .has-compass .banner { top: calc(env(safe-area-inset-top, 0px) + 84px); } }
+
+/* Up the relay tower (ui/towerPlay.ts): one bar under the compass for the box he mends, the signal, or the hand on his leg. */
+.climb-gauge { position: absolute; z-index: 3; top: calc(env(safe-area-inset-top, 0px) + 66px); left: 50%; width: 190px; margin-left: -95px; text-align: center; pointer-events: none; }
+.climb-gauge[hidden] { display: none; }
+.climb-gauge b { display: block; font: 800 13px/18px var(--body); font-variant-numeric: tabular-nums; color: var(--chalk); text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, 0.7); }
+.climb-gauge span { display: block; height: 7px; margin-top: 3px; border-radius: 4px; overflow: hidden; background: rgba(12, 14, 22, 0.62); }
+.climb-gauge i { display: block; height: 100%; border-radius: 4px; background: var(--saffron); transform-origin: 0 50%; transform: scaleX(0); }
+.climb-gauge.is-good i { background: #5fe08a; }
+.climb-gauge.is-bad i { background: #ff5a3f; }
+/* With his hands on the rungs there is one thing to press, and it is not a bat. */
+#app.is-climb :is(#btnDodge, #btnFire, #btnReload, #btnView) { display: none; }
+#app.is-climb #btnAttack { opacity: 0.35; }
+#app.is-climb.can-act #btnAttack { opacity: 1; }

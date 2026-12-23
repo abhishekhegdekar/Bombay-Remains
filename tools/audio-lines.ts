@@ -1,6 +1,7 @@
 import { driveBeats, RADIO } from '../src/data/beats';
 import { CAMP_ORDER, campaignNodes, CAMPS, chapterAt, PROLOGUE_LENGTH, type CampId, type Line } from '../src/data/campaign';
 import { questsFor } from '../src/data/quests';
+import { TOWER_LINES } from '../src/data/tower';
 import type { FootLevel } from '../src/systems/foot';
 
 /**
@@ -40,6 +41,7 @@ export function storyLines(): Line[] {
     for (const s of level.tasks ?? []) for (const l of [...(s.say ?? []), ...(s.parts ?? [])]) add(l);
   };
   for (const c of [null, ...CAMP_ORDER]) for (const n of campaignNodes(c)) if (n.kind === 'foot') mission(n.level);
-  for (const q of questsFor(CAMPS.north.name)) mission(q.level);
+  for (const q of questsFor(CAMPS.north.name)) if (q.level) mission(q.level);
+  for (const said of Object.values(TOWER_LINES)) said.forEach(add);
   return out;
 }

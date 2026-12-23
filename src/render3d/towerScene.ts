@@ -10,6 +10,7 @@ import type { Caption } from './cinematic';
 import { crowdClock, CrowdBuilder, crowdMesh, CrowdMode } from './crowd';
 import { floodMast, gateLamp } from './footCamp';
 import { GeoBuilder } from './geo';
+import { handRadio } from './handRadio';
 import { placeLimb, type HandPlace } from './limbs';
 import { present, shadowRes, shadowSoft } from './post';
 import { armyTruck, campTent, passerbyLook } from './props';
@@ -18,6 +19,7 @@ import { Dog, Figure, LOOKS, wornLook, zombieLook, zombiePose } from './rig';
 import { followShadow, seeStandIns } from './shadows';
 import { closeUp, crane, custom, DRIFT, ease, LENS, portraitFov, Reel, type CamPose } from './shots';
 import { NAMED } from './stage';
+import { RADIO } from './stances';
 import { Egrets } from './sunrise';
 import { addSurfaces, Surf } from './surfaces';
 import { landAt, SUNRISE, Valley, YARD } from './valley';
@@ -38,11 +40,11 @@ export interface Film {
 
 /** The light from before dawn at the foot of the tower to the sun over the hills at the top of it. */
 const HOURS = [
-  { k: 0, air: '#36436c', top: '#0a1030', hemi: '#6f86c8', ground: '#3a3a46', key: '#90a6e8', power: 0.95, fill: 1.15 },
-  { k: 0.4, air: '#7b6f92', top: '#1f2d66', hemi: '#8a96d6', ground: '#4a4250', key: '#c79fb8', power: 1.0, fill: 1.2 },
-  { k: 0.78, air: '#eaa98a', top: '#46649f', hemi: '#a9b0de', ground: '#6a5a50', key: '#ffb185', power: 1.9, fill: 1.15 },
-  { k: 1, air: '#ffd2a0', top: '#5c93d4', hemi: '#bccbee', ground: '#7a6a52', key: '#ffd29a', power: 3.1, fill: 1.1 },
-].map((h) => ({ ...h, air: new THREE.Color(h.air), top: new THREE.Color(h.top), hemi: new THREE.Color(h.hemi), ground: new THREE.Color(h.ground), key: new THREE.Color(h.key) }));
+  { k: 0, air: '#3c4c7c', top: '#0b1236', hemi: '#7c92d2', ground: '#4a4650', key: '#a2b6f0', power: 1.3, fill: 1.75, cloud: '#7a7a9c' },
+  { k: 0.4, air: '#8c7ba2', top: '#27377a', hemi: '#98a2de', ground: '#5a5058', key: '#d8a8bc', power: 1.35, fill: 1.6, cloud: '#6d5f86' },
+  { k: 0.78, air: '#eaa98a', top: '#46649f', hemi: '#a9b0de', ground: '#6a5a50', key: '#ffb98c', power: 2.3, fill: 1.4, cloud: '#ffc2ae' },
+  { k: 1, air: '#ffd2a0', top: '#5c93d4', hemi: '#bccbee', ground: '#7a6a52', key: '#ffd29a', power: 3.2, fill: 1.35, cloud: '#ffffff' },
+].map((h) => ({ ...h, air: new THREE.Color(h.air), top: new THREE.Color(h.top), hemi: new THREE.Color(h.hemi), ground: new THREE.Color(h.ground), key: new THREE.Color(h.key), cloud: new THREE.Color(h.cloud) }));
 
 const MOON = new THREE.Vector3(0.55, 0.62, 0.56).normalize();
 /** Where he stands to look out, once the dish is set: the corner towards the sunrise. */
@@ -93,6 +95,8 @@ export class TowerScene implements Film {
   private linemanAt = 0;
   private readonly rope: THREE.Mesh;
   private readonly strap: THREE.Mesh;
+  private readonly handset: THREE.Mesh;
+  private readonly trolley: THREE.Mesh;
   private readonly dish = new THREE.Group();
   private readonly dishHub: THREE.Vector3;
   private readonly wheel = new THREE.Group();
@@ -120,6 +124,9 @@ export class TowerScene implements Film {
   private readonly at = new THREE.Vector3();
   private readonly eye = new THREE.Vector3();
   private readonly aim = new THREE.Vector3();
+  /** 0 to 1: how far he has stepped up to the box he works on. */
+  private atBox = 0;
+  private readonly boxAt = new THREE.Vector3();
   private placed = false;
   private shake = 0;
 
@@ -132,7 +139,7 @@ export class TowerScene implements Film {
   readonly car = null;
   readonly alert = 0;
 
-  constructor(private readonly gl: THREE.WebGLRenderer, opts: { low: boolean; weapon: SlungId; wear: number; blood: boolean }) {
+  constructor(private readonly gl: THREE.WebGLRenderer, opts: { low: boolean; weapon: SlungId; wear: number }) {
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     addSway(this.mat, this.leafGlow, { value: 40 });
     addSurfaces(this.mat);
@@ -195,12 +202,12 @@ export class TowerScene implements Film {
     this.back.show(opts.weapon);
     this.raj.torso.add(this.back.group);
     this.joseph = new Figure(NAMED.Joseph!, this.mat, this.glowMat);
-    this.joseph.root.position.set(-2.3, 0, 7.6);
-    this.joseph.root.rotation.y = 2.6;
+    this.joseph.root.position.set(4.9, 0, 8.3);
+    this.joseph.root.rotation.y = -1.9;
     s.add(this.joseph.root);
     this.dog = new Dog(this.mat);
-    this.dog.root.position.set(-3.6, 0, 6.6);
-    this.dog.root.rotation.y = 2.3;
+    this.dog.root.position.set(3.6, 0, 8.6);
+    this.dog.root.rotation.y = -2.1;
     s.add(this.dog.root);
     this.lineman = new Figure({ ...zombieLook('walker', 5, { hair: '#2a2420', hairStyle: 'helmet', helmet: '#e0b030', top: '#d8742a', top2: '#e8e2c0', topStyle: 'jacket', legs: '#3a4a6a', shoes: '#3a2a1e', extras: ['reflective', 'torn'] }), rightArm: true }, this.mat, this.glowMat);
     s.add(this.lineman.root);
@@ -214,6 +221,20 @@ export class TowerScene implements Film {
     };
     this.rope = line('#d8c89a', 0.012);
     this.strap = line('#e0772c', 0.014);
+
+    // For the cut scene: the handset he answers on, and the bar he hangs from on the wire.
+    this.handset = new THREE.Mesh(handRadio(), this.mat);
+    this.handset.castShadow = true;
+    this.raj.holdInFist(this.handset, 0.7);
+    this.handset.visible = false;
+    const tb = new GeoBuilder();
+    tb.add(new THREE.CylinderGeometry(0.018, 0.018, 0.46, 8).rotateZ(Math.PI / 2), '#23262a', 0, -0.3, 0);
+    tb.box(0.012, 0.3, 0.012, -0.11, -0.15, 0, '#9aa0a6', 0, 0, -0.36);
+    tb.box(0.012, 0.3, 0.012, 0.11, -0.15, 0, '#9aa0a6', 0, 0, 0.36);
+    tb.rbox(0.06, 0.09, 0.2, 0, -0.01, 0, '#c9a23a', 0.02, 1);
+    for (const z of [-0.06, 0.06]) tb.add(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 12).rotateZ(Math.PI / 2), '#6d7278', 0, 0.045, z);
+    this.trolley = this.mesh(tb, true);
+    this.trolley.visible = false;
 
     this.flock.add(this.egrets.mesh);
     s.add(this.flock);
@@ -288,17 +309,19 @@ export class TowerScene implements Film {
       this.campHalos.add(x, 0.8, z, 6.5, '#ff8a3a', 1);
       this.campHalos.add(x, 0.6, z, 2.2, '#ffd28a', 1);
     }
-    // Joseph's table by the ladder: the set, a lantern, a coil of cable.
+    // Joseph's table a little way from the ladder: the set, a lantern, a coil of cable.
+    const [tx, tz] = [6.7, 8.9];
     b.surface = Surf.Wood;
-    b.box(1.5, 0.06, 0.7, -3.9, 0.76, 8.4, '#8a6a48', 0, 0.3, 0);
-    for (const [dx, dz] of [[-0.6, -0.25], [0.6, -0.25], [-0.6, 0.25], [0.6, 0.25]] as const) b.box(0.06, 0.76, 0.06, -3.9 + dx, 0.38, 8.4 + dz, '#6a4f36');
+    b.box(1.5, 0.06, 0.7, tx, 0.76, tz, '#8a6a48', 0, 0.3, 0);
+    for (const [dx, dz] of [[-0.6, -0.25], [0.6, -0.25], [-0.6, 0.25], [0.6, 0.25]] as const) b.box(0.06, 0.76, 0.06, tx + dx, 0.38, tz + dz, '#6a4f36');
     b.surface = Surf.None;
-    b.rbox(0.62, 0.36, 0.34, -4.1, 0.97, 8.42, '#4c5a48', 0.03, 1, 0, 0.3, 0);
-    glow.box(0.2, 0.09, 0.01, -4.03, 1.02, 8.6, '#ffb84a', 0, 0.3, 0);
-    glow.ellipsoid(0.05, 0.08, 0.05, -3.35, 0.92, 8.25, '#ffd98a', 8);
-    this.campHalos.add(-3.35, 0.95, 8.25, 1.6, '#ffb662', 0.5);
-    this.campHalos.add(-4.03, 1.02, 8.62, 0.6, '#ffb84a');
-    b.add(new THREE.TorusGeometry(0.3, 0.05, 6, 18).rotateX(Math.PI / 2), '#23262a', -4.7, 0.08, 7.3);
+    b.rbox(0.56, 0.3, 0.3, tx + 0.1, 0.94, tz, '#66755f', 0.03, 1, 0, 0.3, 0);
+    b.box(0.012, 0.8, 0.012, tx + 0.3, 1.45, tz - 0.1, '#2c3034');
+    glow.box(0.2, 0.08, 0.01, tx + 0.09, 0.99, tz + 0.155, '#ffb84a', 0, 0.3, 0);
+    glow.ellipsoid(0.05, 0.08, 0.05, tx - 0.5, 0.92, tz + 0.08, '#ffd98a', 8);
+    this.campHalos.add(tx - 0.5, 0.95, tz + 0.08, 1, '#ffb662', 0.4);
+    this.campHalos.add(tx + 0.09, 0.99, tz + 0.18, 0.4, '#ffb84a');
+    b.add(new THREE.TorusGeometry(0.26, 0.04, 6, 18).rotateX(Math.PI / 2), '#4a4e54', tx + 1.2, 0.06, tz - 0.4);
     b.surface = Surf.Generic;
     // The post by the river meadow, where the wire comes down.
     for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]] as const) {
@@ -369,9 +392,18 @@ export class TowerScene implements Film {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Which way the camera looks, degrees from north, for the compass. */
+  /** Which way the camera looks, degrees from north, for the compass: the sun comes up a little north of east. */
   get heading(): number {
-    return (((Math.PI - this.yaw) * 180) / Math.PI + 360) % 360;
+    const sun = Math.atan2(SUNRISE.x, -SUNRISE.z);
+    return ((((Math.atan2(-Math.sin(this.yaw), Math.cos(this.yaw)) - sun) * 180) / Math.PI + 82) % 360 + 360) % 360;
+  }
+
+  /** Back on the grass, before dawn. */
+  restart(): void {
+    this.placed = this.stirred = false;
+    this.look = this.linemanAt = this.atBox = this.shake = 0;
+    this.lit.fill(0);
+    this.film = -1;
   }
 
   /** The player turns the camera (radians). It comes back when he moves on. */
@@ -427,6 +459,7 @@ export class TowerScene implements Film {
     (this.scene.fog as THREE.Fog).color.copy(this.air);
     const night = 1 - THREE.MathUtils.smoothstep(k, 0.02, 0.34);
     const sun = THREE.MathUtils.smoothstep(k, 0.34, 0.8);
+    this.dome.cloudTone(this.glow.copy(a.cloud).lerp(b.cloud, m));
     this.dome.tint(this.air, this.top, 1, night, night > 0 ? 0.35 * night : sun);
     // The moon goes out before the sun is there: they are the same light in the sky's shader.
     this.sunDir.copy(SUNRISE).setY(-0.05 + 0.055 * sun + 0.085 * THREE.MathUtils.smoothstep(k, 0.86, 1));
@@ -441,7 +474,7 @@ export class TowerScene implements Film {
     this.bands.forEach((h, n) => {
       const on = n < 2 ? (c ? (c.relays[n]!.k >= 1 ? 1 : 0) : 1) : this.film > TOWER_AT.beacon ? 1 : 0;
       this.lit[n] = this.lit[n]! + (on - this.lit[n]!) * Math.min(1, dt * 2.4);
-      h.strength(this.lit[n]! * (1 - 0.3 * sun));
+      h.strength(this.lit[n]! * (1 - 0.5 * sun));
       h.update(this.t);
     });
   }
@@ -470,8 +503,15 @@ export class TowerScene implements Film {
       this.rungs(c, yaw);
     } else {
       const mid = deckHalf(c.deck);
-      const p = around(c.u, c.deck === 0 ? towerHalf(0) + 1.1 : mid + (c.mode === 'dish' || c.mode === 'done' ? -0.02 : c.working ? -0.2 : 0));
+      const p = around(c.u, c.deck === 0 ? towerHalf(0) + 1.1 : mid + (c.mode === 'dish' || c.mode === 'done' ? -0.02 : 0));
       root.position.set(p.x, c.y, p.z);
+      this.atBox += ((c.working ? 1 : 0) - this.atBox) * (still ? 1 : Math.min(1, dt * 7));
+      if (c.job && this.atBox > 0.01) {
+        // Square to the box, which is nearer the middle than the planks he walks on.
+        const q = around(c.job.u, towerHalf(c.y + 1.2) + 0.12);
+        this.boxAt.set(q.x + Math.sin(q.yaw) * 0.66, c.y, q.z + Math.cos(q.yaw) * 0.66);
+        root.position.lerp(this.boxAt, this.atBox);
+      }
       const run = Math.min(1, Math.abs(c.dir));
       if (c.mode === 'leap') {
         root.position.y += Math.sin(Math.PI * c.k) * 0.55;
@@ -641,8 +681,10 @@ export class TowerScene implements Film {
       b.dead.visible = r.k < 1 && Math.sin(t * 4) > -0.4;
     });
     const at = c.job && c.y > DECKS[c.deck]! - 1 ? this.boxes[c.relays.indexOf(c.job)] : null;
-    const want = this.film >= 0 ? 0 : at ? 5 + (c.working ? 3 * Math.abs(Math.sin(t * 13)) : 0) : 0;
+    const want = this.film >= 0 ? 0 : at ? 5 + (c.working ? 3 * Math.abs(Math.sin(t * 13)) : 0) : c.y < 9 ? 9 : 0;
     if (at) this.lamp.position.copy(at.at).multiplyScalar(1).add(new THREE.Vector3(at.at.x, 0, at.at.z).normalize().multiplyScalar(0.35));
+    // (By the foot of it, the lantern on Joseph's table.)
+    else if (c.y < 12) this.lamp.position.set(5.2, 2.3, 9.6);
     this.lamp.intensity += (want - this.lamp.intensity) * Math.min(1, dt * 6);
     this.dish.rotation.y = Math.atan2(SUNRISE.x, SUNRISE.z) + (c.dish - DISH.best) * 1.25;
     this.dish.children[0]!.rotation.x = -0.04;
@@ -740,7 +782,7 @@ export class TowerScene implements Film {
         out.fov = 50 + 6 * k;
       }, 'the valley'),
       // Over his shoulder to the hills, where the lights answer.
-      crane('ots', T.face - T.answers, from(-3.4, 1.15, 2.35), from(-2.5, 0.95, 2.2), from(30, 1.5, -0.6), from(30, 0.6, 0.4), ease, 'the answers'),
+      crane('ots', T.face - T.answers, from(0.7, 0.75, 1.95), from(1.25, 0.55, 1.8), from(30, 1.2, -1.2), from(30, 0.4, 0.2), ease, 'the answers'),
       closeUp('close', T.ride - T.face, stand, new THREE.Vector3(s.x + 0.45, 0.05, s.z - 0.4).normalize(), 2.1, { push: 0.25, rise: 0.05, beat: 'he answers' }),
       // Down the wire: behind him at first, then swinging out beside him over the tents.
       custom('track', T.end - T.ride, (u, _t, out) => {
@@ -795,8 +837,8 @@ export class TowerScene implements Film {
       f.setExpression(v < 15 ? 'curious' : 'warm');
       if (v > T.face - 0.3) {
         // The handset up to his mouth.
-        f.armR.rotation.set(-0.95, 0, -0.35);
-        f.foreR.rotation.set(-2.0, 0, 0);
+        f.hand('R', RADIO, 1, [0.75, 0.7, 0.78]);
+        f.head.rotation.z -= 0.08;
         f.head.rotation.x += 0.05;
         f.talk = 0.25 + 0.3 * Math.abs(Math.sin(this.t * 9)) * (0.6 + 0.4 * Math.sin(this.t * 3.1));
       }
@@ -804,17 +846,22 @@ export class TowerScene implements Film {
       const k = (v - T.ride) / (T.end - T.ride);
       // Off slowly, then faster, and never quite there before the picture goes.
       const d = 0.03 + 0.74 * Math.pow(k, 1.55);
-      root.position.lerpVectors(WIRE.from, WIRE.to, d).add(new THREE.Vector3(0, -2.08, 0));
+      root.position.lerpVectors(WIRE.from, WIRE.to, d).add(new THREE.Vector3(0, -2.2, 0));
       root.rotation.set(-0.16 + 0.05 * Math.sin(this.t * 2.1), Math.atan2(WIRE.to.x - WIRE.from.x, WIRE.to.z - WIRE.from.z), 0.05 * Math.sin(this.t * 1.7));
       f.pose({ phase: 1.2, stride: 0.45, time: this.t, lean: -0.05 });
       f.setExpression('warm');
       root.updateMatrixWorld(true);
-      const hang = new THREE.Vector3().lerpVectors(WIRE.from, WIRE.to, d).add(new THREE.Vector3(0, -0.12, 0));
+      const hang = new THREE.Vector3().lerpVectors(WIRE.from, WIRE.to, d);
+      this.trolley.position.copy(hang);
+      this.trolley.rotation.y = root.rotation.y;
+      hang.y -= 0.31;
       const fwd = new THREE.Vector3().subVectors(WIRE.to, WIRE.from).normalize();
       const side = new THREE.Vector3().crossVectors(fwd, UP).normalize();
-      for (const [h, q] of [['R', 1], ['L', -1]] as const) f.handOn(h, { at: hang.clone().addScaledVector(side, q * 0.14), fingers: UP.clone().addScaledVector(fwd, 0.4).normalize(), palm: fwd, pole: side.clone().multiplyScalar(q) }, 1, [0.8, 1, 1]);
+      for (const [h, q] of [['R', -1], ['L', 1]] as const) f.handOn(h, { at: hang.clone().addScaledVector(side, q * 0.14), fingers: UP.clone().addScaledVector(fwd, 0.4).normalize(), palm: fwd, pole: side.clone().multiplyScalar(q) }, 1, [0.8, 1, 1]);
     }
     this.at.copy(root.position);
+    this.handset.visible = v > T.face - 0.3 && v < T.ride;
+    this.trolley.visible = v >= T.ride;
     if (f.contact) f.contact.visible = v < T.ride;
     const shot = this.reel.frame(Math.min(v, T.end - 0.001), this.pose);
     this.camera.position.copy(this.pose.pos);

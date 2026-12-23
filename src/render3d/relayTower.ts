@@ -31,13 +31,12 @@ export function offFace(u: number, y: number, out: number): THREE.Vector3 {
 /**
  * The old relay tower: four legs and their bracing in worn red and white, a ladder on each side in
  * turn, decks of steel planks with a rail, a mast on top with drums that have been deaf for years.
- * `far`: the same tower in a few hundred faces, for the skyline of the camp.
  */
-export function relayTower(b: GeoBuilder, far = false): void {
+export function relayTower(b: GeoBuilder): void {
   b.surface = Surf.None;
   const bays: number[] = [0];
   // Each bay about as tall as the tower is wide there.
-  while (bays[bays.length - 1]! < TOP - 1.4) bays.push(Math.min(TOP, bays[bays.length - 1]! + Math.max(far ? 5.5 : 2.9, towerHalf(bays[bays.length - 1]!) * (far ? 2 : 1.25))));
+  while (bays[bays.length - 1]! < TOP - 1.4) bays.push(Math.min(TOP, bays[bays.length - 1]! + Math.max(2.9, towerHalf(bays[bays.length - 1]!) * 1.25)));
   if (TOP - bays[bays.length - 1]! > 0.01) bays[bays.length - 1] = TOP;
   bays.forEach((y0, s) => {
     const y1 = bays[s + 1];
@@ -45,19 +44,15 @@ export function relayTower(b: GeoBuilder, far = false): void {
     const paint = Math.floor((y0 / TOP) * 7) % 2 ? WHITE : RED;
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4;
-      strut(b, corner(y0, i), corner(y1, i), 0.16 - 0.08 * (y0 / TOP), paint, far ? 4 : 6);
+      strut(b, corner(y0, i), corner(y1, i), 0.16 - 0.08 * (y0 / TOP), paint, 6);
       strut(b, corner(y1, i), corner(y1, j), 0.055, paint, 4);
       strut(b, corner(y0, i), corner(y1, j), 0.045, paint, 4);
-      if (!far || s % 2) strut(b, corner(y0, j), corner(y1, i), 0.045, paint, 4);
+      strut(b, corner(y0, j), corner(y1, i), 0.045, paint, 4);
     }
   });
   // The mast.
   strut(b, [0, TOP - 2, 0], [0, TOP + 15, 0], 0.13, RED, 7);
   for (let i = 0; i < 4; i++) strut(b, corner(TOP, i), [0, TOP + 6, 0], 0.05, WHITE, 4);
-  if (far) {
-    b.surface = Surf.Generic;
-    return;
-  }
   for (const [y, w, turn] of [[TOP + 9.4, 2.2, 0.3], [TOP + 11, 1.8, 0.3], [TOP + 12.5, 1.3, 1.6]] as const) strut(b, [-Math.cos(turn) * w * 0.5, y, Math.sin(turn) * w * 0.5], [Math.cos(turn) * w * 0.5, y, -Math.sin(turn) * w * 0.5], 0.03, STEEL, 5);
   // Feet: blocks of concrete the grass has grown over.
   b.surface = Surf.Concrete;
@@ -148,8 +143,8 @@ export function relayBox(b: GeoBuilder, u: number, y: number): void {
   const box = (w: number, h: number, d: number, x: number, up: number, z: number, hex: string, turn = 0): void => b.box(w, h, d, ...at(x, up, z), hex, 0, p.yaw + turn, 0);
   box(0.74, 0.96, 0.3, 0, 1.28, 0, '#7b8a80');
   box(0.62, 0.82, 0.02, 0, 1.28, 0.152, '#23282a');
-  // The door, open against the rail of the box.
-  box(0.02, 0.94, 0.62, -0.38, 1.28, 0.42, '#8a988e', 0.35);
+  // The door, swung well back out of his way.
+  box(0.02, 0.94, 0.62, -0.65, 1.28, 0.31, '#8a988e', -1.05);
   // What is inside: boards, breakers and wires.
   for (let k = 0; k < 4; k++) box(0.5, 0.07, 0.03, -0.02, 1 + k * 0.17, 0.17, k % 2 ? '#3f6a55' : '#4a5660');
   for (let k = 0; k < 5; k++) box(0.045, 0.09, 0.05, -0.18 + k * 0.09, 1.6, 0.18, '#1c1f22');
@@ -198,8 +193,9 @@ export function bigDish(b: GeoBuilder): void {
 /** The post the dish turns on, at the rail of the top deck. Returns where the dish's hub goes. */
 export function dishPost(b: GeoBuilder): THREE.Vector3 {
   const p = around(DISH.u, deckHalf(5) + 0.42);
-  strut(b, [p.x, TOP - 0.1, p.z], [p.x, TOP + 2.6, p.z], 0.09, STEEL, 8);
+  strut(b, [p.x, TOP - 0.1, p.z], [p.x, TOP + 3.5, p.z], 0.09, STEEL, 8);
   const q = around(DISH.u, towerHalf(TOP));
-  strut(b, [q.x, TOP + 2.3, q.z], [p.x, TOP + 2.5, p.z], 0.05, RED, 5);
-  return new THREE.Vector3(p.x, TOP + 2.95, p.z);
+  strut(b, [q.x, TOP + 2.7, q.z], [p.x, TOP + 3.3, p.z], 0.05, RED, 5);
+  // (High enough that it turns over his head.)
+  return new THREE.Vector3(p.x, TOP + 3.85, p.z);
 }

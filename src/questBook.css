@@ -11,7 +11,7 @@
 .hud.is-hidden .book-btn { pointer-events: none; }
 
 /* Above everything play leaves on the screen. */
-.quest-book { z-index: 14; place-items: stretch start; padding: 0; background: linear-gradient(90deg, rgba(10, 11, 16, 0.55), rgba(10, 11, 16, 0.18) 60%, rgba(10, 11, 16, 0)); overflow: hidden; }
+.quest-book { z-index: 21; place-items: stretch start; padding: 0; background: linear-gradient(90deg, rgba(10, 11, 16, 0.55), rgba(10, 11, 16, 0.18) 60%, rgba(10, 11, 16, 0)); overflow: hidden; }
 .quest-book[hidden] { display: none; }
 .qb-page {
   display: flex; flex-direction: column; width: min(392px, 90vw); height: 100%; text-align: left;

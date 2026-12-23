@@ -9,7 +9,7 @@ const DT = 1 / 60;
 
 const LEVELS: Array<[string, FootLevel]> = [
   ['mall', MALL], ['mall test', MALL_TEST], ['apartment', APARTMENT], ['pump', PUMP], ['gates', GATES], ['roadblock', ROADBLOCK],
-  ['flat', FLAT], ['stairwell', STAIRWELL], ...questsFor('Lonavala').map((q) => [`camp ${q.id}`, q.level] as [string, FootLevel]),
+  ['flat', FLAT], ['stairwell', STAIRWELL], ...questsFor('Lonavala').flatMap((q) => (q.level ? [[`camp ${q.id}`, q.level] as [string, FootLevel]] : [])),
 ];
 
 /**

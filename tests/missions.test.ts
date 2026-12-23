@@ -17,7 +17,7 @@ function levels(): Array<[string, FootLevel, number]> {
       if (!out.has(key)) out.set(key, [`${n.place} (${n.level.layout})`, lv, ch]);
     });
   }
-  return [...out.values(), ...questsFor('Camp').map((q): [string, FootLevel, number] => [`camp job: ${q.title}`, q.level, 7])];
+  return [...out.values(), ...questsFor('Camp').flatMap((q): Array<[string, FootLevel, number]> => (q.level ? [[`camp job: ${q.title}`, q.level, 7]] : []))];
 }
 
 const world = (seed: number, level: FootLevel, chapter: number): FootWorld => {

@@ -155,6 +155,11 @@ export class Climb {
     return !!r && this.dir === 0 && Math.abs(r.u - this.u) * this.side < REACH;
   }
 
+  /** At the edge of the missing planks, with a jump to make. */
+  get edge(): boolean {
+    return this.mode === 'deck' && this.atEdge;
+  }
+
   get fixed(): number {
     return this.relays.filter((r) => r.k >= 1).length + (this.mode === 'done' ? 1 : 0);
   }

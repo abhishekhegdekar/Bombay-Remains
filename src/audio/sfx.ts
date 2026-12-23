@@ -1390,7 +1390,7 @@ export class Sfx {
   }
 
   /** A footstep on tile, concrete, gravel or water. `soft`: put down with care. */
-  step(surface: 'tile' | 'concrete' | 'gravel' | 'water', soft = false): void {
+  step(surface: 'tile' | 'concrete' | 'gravel' | 'water' | 'metal', soft = false): void {
     this.play((c, t, out) => {
       // No two steps alike: each varies a little in brightness and weight, and lands heel then toe,
       // so a walk doesn't tick like a clock.
@@ -1404,6 +1404,10 @@ export class Sfx {
       } else if (surface === 'concrete') {
         this.noiseBurst(c, t, out, 0.07, 1400 * v, 0.16 * w);
         this.noiseBurst(c, t + toe, out, 0.04, 2600 * v, 0.06 * w);
+      } else if (surface === 'metal') {
+        // Steel plank or a rung: the boot, and the frame ringing a little after it.
+        this.noiseBurst(c, t, out, 0.05, 1900 * v, 0.13 * w);
+        this.ring(c, t + 0.004, out, soft ? [620 * v, 1510 * v] : [240 * v, 655 * v, 1130 * v], soft ? 0.16 : 0.24, 0.035 * w);
       } else if (surface === 'gravel') {
         for (const dt of [0, 0.018, 0.04, toe + 0.03]) this.noiseBurst(c, t + dt * v, out, 0.05, 2400 * v, 0.09 * w);
       } else {
