@@ -283,6 +283,34 @@ export const BEATS = {
     raj: { at: [0.9, -1.9], face: 1.75 }, tanvi: { at: [1.4, 0.75], face: 1.8 }, lara: null, dog: null, survivor: null, crew: null,
     view: { from: [-2.7, 2.2, 1.8], to: [-2.2, 2.15, 1.4], look: [12, 1.0, -4.4] }, tall: { from: [-1.6, 2.4, 1.6], to: [-1.2, 2.3, 1.3], look: [12, 1.2, -4.4] },
   },
+  // ---- The dam: the group is at the near end of it, the gorge to their right ----
+  /** Up the river from below the low bridge: everything that is standing on it (or nothing), and the wall behind. */
+  lowbridge: {
+    view: { from: [207, -26.5, -23], to: [201, -28, -26], look: [160, -39.5, -45] }, tall: { from: [212, -25, -26], to: [206, -26.5, -29], look: [158, -39, -44] },
+  },
+  /** Along the top of the dam to the little house at the far end, and an old man in a chair at its door. */
+  gatehouse: {
+    view: { from: [-2.9, 1.8, -87], to: [-3.6, 1.6, -91], look: [-5.0, 1.3, -99.6] }, tall: { from: [-3.2, 1.9, -86], to: [-3.9, 1.7, -90], look: [-5.3, 1.4, -99.6] },
+  },
+  /** His voice out of the wireless in Raj's hand. */
+  wireless: {
+    raj: { at: [1.9, 0.9], face: 0.35 }, tanvi: { at: [0.85, 1.1], face: 0.95 }, lara: { at: [1.35, 1.75], face: 2.7 }, dog: { at: [2.7, 1.5], face: -0.9 }, crew: null, radio: true,
+    view: { from: [3.7, 1.75, 4.9], to: [3.35, 1.7, 4.2], look: [1.45, 1.3, 0.9] }, tall: { from: [3.1, 1.75, 5.2], to: [2.85, 1.7, 4.6], look: [1.45, 1.25, 0.9] },
+  },
+  /** The wall from the air over the gorge: three gates shut, and the lake up to the top of them. */
+  gates: {
+    view: { from: [58, 17, -22], to: [52, 15, -26], look: [-6, -3.5, -58] }, tall: { from: [66, 20, -26], to: [60, 18, -30], look: [-6, -2, -58] },
+  },
+  /** When it is over: all of them at the edge of the road, and the rainbow over the gorge behind them. */
+  rainbow: {
+    survivor: { at: [8.9, 0.9], face: -1.35 }, raj: { at: [7.35, -0.35], face: 1.0 }, tanvi: { at: [6.6, 0.45], face: 1.35 }, lara: { at: [8.05, -0.35], face: 0.75 }, dog: { at: [8.2, 2.35], face: 2.4 }, crew: null, keep: true,
+    view: { from: [3.7, 1.72, 4.0], to: [4.3, 1.68, 3.6], look: [12, 1.95, -0.6] }, tall: { from: [2.9, 1.75, 4.2], to: [3.5, 1.7, 3.8], look: [12, 1.9, -0.9] },
+  },
+  /** Close by him in his chair. */
+  keeper: {
+    view: { from: [-3.9, 1.35, -96.6], to: [-4.2, 1.3, -97.1], look: [-5.6, 1.12, -99.2] }, tall: { from: [-4.1, 1.4, -96.4], to: [-4.4, 1.35, -96.9], look: [-5.6, 1.08, -99.2] },
+  },
+
   // ---- The night drive, in the SUV's own frame: nose to -z, Raj on the right ----
   /** From ahead of her: two headlights on an empty road. */
   highway: {

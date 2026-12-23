@@ -48,6 +48,7 @@ export function doorBed(bg: string, place = ''): AmbienceMix | null {
     case 'riverbank': return { sea: 0.3, wind: 0.3, hills: 0.25 };
     case 'beach': return { sea: 0.9, wind: 0.3 };
     case 'headland': return { sea: 0.7, wind: 0.55 };
+    case 'dam': return { sea: 0.2, wind: 0.5, hills: 0.3 };
     case 'bluehouse': return { hills: 0.4, wind: 0.25 };
     default: return null;
   }

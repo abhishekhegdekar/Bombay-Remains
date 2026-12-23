@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Held } from './company';
 import { addSteelGlint } from './finish';
 import { GeoBuilder } from './geo';
+import { handRadio } from './handRadio';
 import type { Figure } from './rig';
 import { Surf } from './surfaces';
 import { dressWeapons, weaponModel } from './weapons';
@@ -26,6 +27,7 @@ function batMaterial(): THREE.MeshLambertMaterial {
 }
 
 function shape(kind: Exclude<Held, 'bat' | 'lantern'>): THREE.BufferGeometry {
+  if (kind === 'wireless') return handRadio();
   const b = new GeoBuilder();
   b.surface = Surf.None;
   const wood = '#6a4a2c';
@@ -117,7 +119,7 @@ export class InHand {
       const m = new THREE.Mesh(shape(kind), mat);
       this.mesh = m;
       if (LONG.has(kind)) f.torso.add(m);
-      else f.holdInFist(m);
+      else f.holdInFist(m, kind === 'wireless' ? 0.7 : undefined);
     }
     this.mesh.traverse((o) => {
       if ((o as THREE.Mesh).isMesh && !o.userData.noCast) o.castShadow = true;

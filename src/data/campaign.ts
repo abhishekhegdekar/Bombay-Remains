@@ -3,7 +3,7 @@ import type { BeatName } from '../render3d/blocking';
 import type { CompanyName } from '../render3d/company';
 import { APARTMENT_MISSION, FLAT_MISSION, GATES_MISSION, MALL_MISSION, PUMP_MISSION, ROADBLOCK_MISSION, ROADBLOCK_NIGHT_MISSION, STAIRWELL_MISSION } from './footMissions';
 import { DARK_FATES, hospital, IGATPURI_TUNNEL, KAMSHET_TUNNEL, KOLHAPUR_HALL, LAST_STAND, lastStand, NIGHT_MAIL, PAROLA_FARM, RATHOD_HOUSE, SIOLIM_VILLA } from './darkRoads';
-import { VAITARNA_DAM } from './highPlaces';
+import { HIGH_FATES, VAITARNA_DAM } from './highPlaces';
 import { TRUST_HIGH } from './quests';
 import { GANPATIPULE_SHORE, GIRNA_RIVER, IGATPURI_FALLS, JAITAPUR_LIGHTHOUSE, KARAD_RIVER, KASARA_TEMPLE, KASHEDI_TEMPLE, KHAMBATKI_TEMPLE, KHANDALA_FALLS, gangAtPump, gangAtRoadblock } from './expansion';
 
@@ -22,6 +22,8 @@ export type SceneBg = 'night' | 'building' | 'garage' | 'radio' | 'toll' | 'road
   | 'farm' | 'wada' | 'hall' | 'villa' | 'tunnel' | 'rail' | 'bluehouse' | 'riverbank' | 'beach' | 'headland'
   // Kale's wrecks: on the flyover, the bridge or at the border.
   | 'roadblock'
+  // The turn of the road at the near end of the dam.
+  | 'dam'
   // Inside the SUV, on the move, at night.
   | 'ride';
 export type Theme = 'city' | 'highway' | 'ghat' | 'coast';
@@ -814,6 +816,7 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
     { who: 'narrator', text: 'Every evening somebody blows a whistle for supper: three short, three long. Priya won’t let anyone else do it.', if: 'saved:priya', mood: 'warm' },
     { who: 'narrator', text: 'Shalini’s boat is already at the naval jetty when the SUV arrives. Her girls have saved Lara a shell.', if: 'boat:camp', mood: 'warm' },
     ...DARK_FATES,
+    ...HIGH_FATES,
   ];
   const night: Line[] = [
     { who: 'narrator', text: `The evening after, at ${name}. The fence lights hum${did('lights') ? ', every one of them burning' : ''}.` },

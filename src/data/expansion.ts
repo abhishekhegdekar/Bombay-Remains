@@ -1,6 +1,6 @@
 import type { FootLevel } from '../systems/foot';
 import { GANPATIPULE_MISSION, GIRNA_MISSION, IGATPURI_MISSION, JAITAPUR_MISSION, KARAD_MISSION, KASARA_MISSION, KASHEDI_MISSION, KHAMBATKI_MISSION, KHANDALA_MISSION } from './footMissions';
-import type { CampaignNode, ChoiceOption, Place, Scene } from './campaign';
+import type { CampaignNode, ChoiceOption, Place, Scene, SceneNode } from './campaign';
 
 /**
  * The longer road (save v8): Vikram Kale's gang at the pumps and the roadblocks, clues to the
@@ -124,6 +124,8 @@ export interface Stop {
   level: FootLevel;
   goal: string;
   label?: string;
+  /** The cut scene of what the mission did, played before the talk after it. */
+  film?: SceneNode['cine'];
   outro: Scene;
 }
 
@@ -131,7 +133,7 @@ export function stop(s: Stop, since = 8): CampaignNode[] {
   return [
     { kind: 'scene', since, place: s.place, at: s.at, scene: s.intro },
     { kind: 'foot', since, place: s.place, at: s.at, level: s.level, goal: s.goal, label: s.label },
-    { kind: 'scene', since, place: s.place, at: s.at, scene: s.outro },
+    { kind: 'scene', since, place: s.place, at: s.at, cine: s.film, scene: s.outro },
   ];
 }
 

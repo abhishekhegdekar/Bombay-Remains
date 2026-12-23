@@ -37,6 +37,7 @@ import { patchyGround } from './peaks';
 import { softDots } from './softDots';
 import { stainMesh, type Stain, type Trail } from './stains';
 import { buildHorizon } from './horizon';
+import { DAM_LIGHT, DamStop } from './damStop';
 import { NightRide } from './nightRide';
 import { hillTemple } from './temple';
 import { handRadio } from './handRadio';
@@ -501,6 +502,7 @@ export class StoryStage {
   private readonly mirror = new THREE.Color();
   /** The night drive, which plays inside the SUV on the move. */
   private ride: NightRide | null = null;
+  private dam: DamStop | null = null;
   private hasWater = false;
   /** The lookout's wall and railing, taken away when a shot would look through it from close behind. */
   private rail: THREE.Mesh | null = null;
@@ -588,9 +590,12 @@ export class StoryStage {
     this.indoor = room ?? null;
     this.exposure = room ? EXPOSURE.night : EXPOSURE[time];
     const lit = room ? INDOOR_LIGHT[room] : null;
-    const L = lit ? { ...LIGHT.night, sky: lit.dark, hemiSky: lit.top, hemiGround: lit.ground, hemi: lit.hemi, sun: lit.key, sunI: lit.keyI, fog: [20, 90] as [number, number] } : LIGHT[time];
+    const L: (typeof LIGHT)[TimeOfDay] = bg === 'dam' ? DAM_LIGHT[cast.after ? 'after' : 'before'] : lit ? { ...LIGHT.night, sky: lit.dark, hemiSky: lit.top, hemiGround: lit.ground, hemi: lit.hemi, sun: lit.key, sunI: lit.keyI, fog: [20, 90] as [number, number] } : LIGHT[time];
     const sky = new THREE.Color(L.sky);
     this.scene.background = sky;
+    // Up on the dam there is a whole country to see.
+    this.camera.far = bg === 'dam' ? 2600 : 400;
+    this.camera.updateProjectionMatrix();
     // Mist hangs in every ghat; where the words say fog, the cliff itself goes into it.
     const mist: readonly [number, number] = bg === 'ride' ? [22, 125] : bg !== 'ghat' ? L.fog : /kashedi/i.test(cast.place ?? '') ? [5, 27] : [10, 45];
     this.scene.fog = new THREE.Fog(sky, mist[0], mist[1]);
@@ -653,7 +658,7 @@ export class StoryStage {
     if (room) this.buildIndoor(room);
     else {
       this.buildSet(bg, dark, cast);
-      this.backdrop(bg, cast.region, L, dark);
+      if (!this.dam) this.backdrop(bg, cast.region, L, dark);
     }
     this.addMotes(dark);
     // Butterflies over the flowers in the green places, in daylight.
@@ -723,7 +728,7 @@ export class StoryStage {
     }
     add('tanvi', wear.tanvi, MARK.tanvi!);
     add('lara', wear.lara, MARK.lara!);
-    if (cast.survivor && !VOICES.has(cast.survivor)) {
+    if (cast.survivor && !VOICES.has(cast.survivor) && !this.company?.unseen) {
       const s = add('survivor', lookFor(cast.survivor), MARK.survivor!);
       if (this.company?.holds) this.give(s, this.company.holds);
       if (cast.enters) {
@@ -856,10 +861,8 @@ export class StoryStage {
     if (sm) this.scene.add(sm);
   }
 
-  /** The place: ground, a stretch of road behind the SUV, and the pieces that say where we are. */
-  private buildSet(bg: SceneBg, dark: boolean, cast: StageCast): void {
-    const b = new GeoBuilder();
-    const glow = new GeoBuilder();
+  /** Underfoot: the verge, the road that runs left to right behind the group, and what lies about on them. */
+  private buildGround(b: GeoBuilder, bg: SceneBg, dark: boolean, cast: StageCast): void {
     const region = cast.region;
     const ground = (bg === 'camp' || bg === 'dawn') && !cast.outside ? '#5f5340' : groundColour(bg, region);
     // Up on a flyover or a bridge everything underfoot is concrete, and nothing grows.
@@ -900,6 +903,14 @@ export class StoryStage {
     groundDetail(b, stains, trails, new Rng(bg.length * 131 + (region?.length ?? 0) * 17 + 7), ground, back !== undefined);
     if (region && !yard && !deck) kerbGrass(b, new Rng(bg.length * 37 + region.length), ground);
     this.lay(stains, trails, dark ? new THREE.Color(this.scene.background as THREE.Color).lerp(new THREE.Color('#6f7a92'), 0.25) : new THREE.Color(this.scene.background as THREE.Color).multiplyScalar(0.92));
+  }
+
+  /** The place: ground, a stretch of road behind the SUV, and the pieces that say where we are. */
+  private buildSet(bg: SceneBg, dark: boolean, cast: StageCast): void {
+    const b = new GeoBuilder();
+    const glow = new GeoBuilder();
+    const region = cast.region;
+    if (bg !== 'dam') this.buildGround(b, bg, dark, cast);
     const fireBarrel = (x: number, z: number): void => {
       b.surface = Surf.Rock;
       b.cylinder(0.32, 0.9, x, 0.45, z, '#5a3a2a', 10);
@@ -940,7 +951,11 @@ export class StoryStage {
         this.live.push((t, line, beat) => f(o, t, line, beat));
       },
     };
-    if (isCheckpointSet(bg) || isStorySet(bg)) {
+    if (bg === 'dam') {
+      this.dam = new DamStop(kit, this.mat, GeoBuilder.leafFine, !!cast.after, this.sun!, this.hemi!, DAM_LIGHT[cast.after ? 'after' : 'before'].sky);
+      this.scene.add(this.dam.group);
+      if (this.dam.sky) this.scene.add(this.dam.sky);
+    } else if (isCheckpointSet(bg) || isStorySet(bg)) {
       (isStorySet(bg) ? BUILD_STORY[bg] : BUILD_CHECKPOINT[bg])(kit);
     } else if (bg === 'toll') {
       // A toll plaza seen from the verge: the road widens into lanes that run along it, split by
@@ -1156,9 +1171,9 @@ export class StoryStage {
         },
       });
     }
-    if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && !isCheckpointSet(bg) && !isStorySet(bg)) this.dressRoadside(b, glow, signs, bg, dark, cast);
+    if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && bg !== 'dam' && !isCheckpointSet(bg) && !isStorySet(bg)) this.dressRoadside(b, glow, signs, bg, dark, cast);
     // A milestone with the stop's name, on the verge to the right of the group.
-    if (cast.place && bg !== 'camp' && bg !== 'dawn') {
+    if (cast.place && bg !== 'camp' && bg !== 'dawn' && bg !== 'dam') {
       milestone(b, 9.2, 0.45);
       signs.push({ title: cast.place.toUpperCase(), bg: '#f2efe6', fg: '#1c2028', w: 0.62, h: 0.28, x: 9.2, y: 0.5, z: 0.60 });
     }
@@ -1853,6 +1868,7 @@ export class StoryStage {
     }
     this.bedroom?.update(this.lineT);
     this.ride?.update(dt, t, this.lineT);
+    this.dam?.update(t, dt, this.camera);
     for (const f of this.live) f(t, this.lineT, this.beatName);
     crowdClock.value = t;
     this.smoke?.update(t, this.camera, this.gl.domElement.height);
@@ -1932,6 +1948,8 @@ export class StoryStage {
     this.lamps = [];
     this.bedroom = null;
     this.ride = null;
+    this.dam?.dispose();
+    this.dam = null;
     this.beat = null;
     this.active = false;
   }

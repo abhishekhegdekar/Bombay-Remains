@@ -22,6 +22,13 @@ const [G1, G2, G3] = DAM.gates;
 /** Where the handle of each hoist is turned from. */
 const CRANK_X = 7.9;
 
+/** What became of the people met up there, told at the end (each line by what Raj did). */
+export const HIGH_FATES: Line[] = [
+  { who: 'narrator', text: 'The school below Vaitarna calls in every Monday. The water is good and the gates are good. The gatekeeper would like to know if anybody has more ginger.', if: 'baban:tea', mood: 'warm' },
+  { who: 'narrator', text: 'Two boys went out to Vaitarna with the supply truck. The next day the wireless said: one of them can make tea. He is the other shift now.', if: 'baban:camp', mood: 'warm' },
+  { who: 'narrator', text: 'There is a blue mark on the Major’s map, on the river at Vaitarna. Every Sunday at noon a siren goes there, and then the gates. Always in that order.', if: 'baban:diesel', mood: 'warm' },
+];
+
 /** A lake nobody has let out since Monday, a low bridge full of the dead below it, and one old man who knows the rule: siren first, then gates. */
 export const DAM_MISSION: Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves' | 'drums'> = {
   out: 'All three are open. Back to the SUV, and watch the river!',
@@ -79,29 +86,32 @@ export const DAM_MISSION: Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves'
 export const VAITARNA_DAM: CampaignNode[] = stop({
   place: 'Vaitarna Dam', at: [73.67, 19.82],
   intro: {
-    bg: 'ghat',
+    bg: 'dam', time: 'day', company: 'keeper',
     lines: [
-      { who: 'narrator', text: 'Vaitarna Dam. The highway bridge at Ghoti went down on Tuesday. The only other way over the river is a low bridge at the foot of this wall.' },
-      { who: 'raj', text: 'And the low bridge is full of them. We can’t drive through that.', mood: 'tense' },
-      { who: 'survivor', name: BABAN, text: 'You with the big blue car. Please do not use the horn. I am in the gate house, at the far end. My knee is finished, but the wireless works.' },
-      { who: 'raj', text: 'Is there another way across, kaka?' },
-      { who: 'survivor', name: BABAN, text: 'No. But I have three flood gates and a very full lake. They walk to any loud noise, yes? So we call them down into the river. And then we open the gates.' },
-      { who: 'lara', text: 'He wants to wash them all away?' },
-      { who: 'survivor', name: BABAN, text: 'Nobody has let any water out since Monday, beta. Today I open the gates, or tonight she comes over the top. There is a school down there, full of people.', mood: 'tense' },
+      { who: 'narrator', text: 'Vaitarna Dam, at noon. The highway bridge at Ghoti went down on Tuesday, so the road has brought them here.' },
+      { who: 'narrator', text: 'The only other way over the river is a low bridge at the foot of the wall. It is full from end to end.', mood: 'tense', beat: 'lowbridge' },
+      raj('There must be two hundred of them down there. We can’t drive through that.', 'tense'),
+      { ...other(BABAN, 'You with the gun on your car. Please do not use it, and please do not use the horn. I am in my chair, at the far end. My knee is finished, but the wireless works.'), beat: 'gatehouse' },
+      { ...raj('We hear you, kaka. Is there any other way across?'), beat: 'wireless' },
+      { ...other(BABAN, 'No. But I have three flood gates and a very full lake. They walk to any loud noise, yes? So we call them down into the river. And then we open the gates.'), beat: 'gates' },
+      lara('He wants to wash them all away?'),
+      { ...other(BABAN, 'Nobody has let any water out since Monday, beta. Today we open the gates, or tonight she comes over the top. There is a school down there, full of people.', 'tense'), beat: 'keeper' },
     ],
   },
   level: { goal: 0, supplies: [], zombies: {}, layout: 'dam', time: 'day', width: DAM.width, depth: DAM.depth, crates: 7, ...DAM_MISSION },
   goal: 'Wake the flood siren, open the three gates, and clear the low bridge.',
+  label: 'Gates',
+  film: 'dam',
   outro: {
-    bg: 'ghat',
+    bg: 'dam', time: 'day',
     lines: [
-      { who: 'narrator', text: 'By four o’clock the river is back in its bed, and the low bridge is washed clean. There is not one of them left on it.' },
-      { who: 'survivor', name: BABAN, text: 'The school rang on the wireless. They heard the siren, and all of them are up on the hill. A hundred and sixty. They would like to know who to thank.', mood: 'warm' },
-      { who: 'raj', text: 'Tell them that it was the gatekeeper.', mood: 'warm' },
+      { who: 'narrator', text: 'He walks them all the way back to their car, on one good leg, and will not take anybody’s arm.', mood: 'warm' },
+      { ...other(BABAN, 'The school called on the wireless. They heard the siren, and all of them are up on the hill. A hundred and sixty. They would like to know who to thank.', 'warm'), beat: 'rainbow' },
+      raj('Tell them that it was the gatekeeper.', 'warm'),
       lara('Kaka, come with us! We have a dog.'),
     ],
     choice: {
-      prompt: 'Baban Kaka looks at his three gates.',
+      prompt: 'Baban Kaka looks back at his three gates.',
       options: [
         {
           label: 'Leave him your flask of tea and a walking stick', kind: true, morale: 6, flag: 'baban:tea',

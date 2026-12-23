@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { Held } from './company';
 import type { Hold } from './blocking';
 import type { Figure } from './rig';
-import { waveHand } from './stances';
+import { RADIO, waveHand } from './stances';
 
 const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
@@ -59,6 +59,9 @@ export function strike(f: Figure, hold: Hold, seat: number, floor: number, has: 
         gun.rotation.set(0, Math.PI + 0.1, 0.04);
         f.hand('R', { at: V(0.17, y + 0.045, 0.27), fingers: V(-0.7, -0.2, 0.7), palm: V(-0.1, -1, 0.1), pole: V(1, -0.3, -0.5) }, 1, [0.35, 0.45, 0.6]);
         f.hand('L', { at: V(-0.19, y + 0.05, 0.3), fingers: V(0.6, -0.2, 0.75), palm: V(0.1, -1, 0.1), pole: V(-1, -0.3, -0.5) }, 1, [0.35, 0.5, 0.6]);
+      } else if (has === 'wireless') {
+        f.hand('R', RADIO, 1, [0.75, 0.7, 0.78]);
+        f.head.rotation.z -= 0.1;
       } else if (has === 'biscuit') {
         const bite = Math.max(0, Math.sin(t * 0.55 + seed)) ** 6;
         f.hand('R', { at: V(0.09 - bite * 0.05, 0.22 + bite * 0.25, 0.34 - bite * 0.1), fingers: V(-0.5, 0.8, 0.3), palm: V(-0.3, 0.1, -1), pole: V(0.7, -1, 0) }, 1, [0.7, 0.7, 0.75]);

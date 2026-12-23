@@ -730,6 +730,17 @@ export function sceneArt(bg: SceneBg): string {
         `<rect x="90" y="178" width="70" height="34" fill="#ece6d8"/><path d="M82 180L96 158H154L168 180z" fill="#a84e32"/><rect x="130" y="190" width="12" height="22" fill="#2e6f9a"/><rect x="104" y="188" width="14" height="13" fill="#ffd890"/>` +
         Array.from({ length: 34 }, (_, i) => { const x = i * 12 + r() * 6; return `<path d="M${x.toFixed(0)} 300q3 -14 ${(6 + r() * 6).toFixed(0)} ${(-20 - r() * 14).toFixed(0)}" stroke="${i % 2 ? '#8a8a4e' : '#6f7a42'}" stroke-width="2" fill="none"/>`; }).join('');
       break;
+    case 'dam':
+      // Vaitarna: the wall with its three gates, the lake behind it and the gorge below.
+      sky = '#8fb4d4,#dfe9ea';
+      haze = '#eaf2f4';
+      art = hills(r, 120, '#8aa39a', 60) + hills(r, 150, '#5f8a4e', 46) + `<rect x="0" y="146" width="400" height="26" fill="#2f6fa0"/><path d="M20 156h90M180 162h120" stroke="#cfe2ee" stroke-width="1.4" opacity="0.6"/>` +
+        `<path d="M0 168h400v12H0z" fill="#a19b8b"/><path d="M0 180h400l-46 78H46z" fill="#8d8778"/>` + Array.from({ length: 5 }, (_, i) => `<path d="M${(10 + i * 9).toFixed(0)} ${194 + i * 13}H${390 - i * 9}" stroke="#7a7466" stroke-width="2"/>`).join('') +
+        [128, 178, 228].map((x, i) => `<path d="M${x} 180h44l${4 + i * 2} 78h${-52 + i * 2}z" fill="#6d6f6e"/><rect x="${x}" y="176" width="44" height="20" fill="#3d5c74"/><rect x="${x - 7}" y="172" width="7" height="60" fill="#958f7f"/>`).join('') +
+        `<rect x="272" y="172" width="7" height="60" fill="#958f7f"/>` + Array.from({ length: 21 }, (_, i) => `<rect x="${i * 20}" y="160" width="2" height="9" fill="#d9b13a"/>`).join('') + `<path d="M0 161h400" stroke="#d9b13a" stroke-width="1.6"/>` +
+        `<path d="M340 168v-20h34v20z" fill="#e3dcc8"/><path d="M334 149L357 134L380 149z" fill="#9c4f38"/>` +
+        `<path d="M0 214q70 14 110 44l20 42H0zM400 214q-70 14-110 44l-20 42h130z" fill="#4a7a3e"/><path d="M110 258h180l-20 42H130z" fill="#8b867a"/><path d="M186 258q10 20-6 42h44q-16-20-6-42z" fill="#4f7a70"/>`;
+      break;
     case 'villa':
       // Siolim: an old villa over the beach, a white cross before it, palms and the sea.
       sky = '#0c1424,#2c3a50';

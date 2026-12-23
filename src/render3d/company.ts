@@ -7,7 +7,7 @@
 import { LINE_Z, type Mark } from './blocking';
 
 /** Something in somebody's right hand, or (the shotgun) across their knees (held.ts). */
-export type Held = 'bat' | 'shotgun' | 'pin' | 'lantern' | 'rifle' | 'spanner' | 'iron' | 'shovel' | 'spear' | 'biscuit' | 'flask';
+export type Held = 'bat' | 'shotgun' | 'pin' | 'lantern' | 'rifle' | 'spanner' | 'iron' | 'shovel' | 'spear' | 'biscuit' | 'flask' | 'wireless';
 
 export interface Extra extends Mark {
   /** Whose looks they have: a name out of the story, or one of EXTRA_LOOKS (extraLooks.ts). */
@@ -25,6 +25,8 @@ export type PropName = 'pickup' | 'cans' | 'bus' | 'busLit' | 'busYard' | 'pilgr
 export interface Company {
   people?: Readonly<Record<string, Extra>>;
   props?: readonly PropName[];
+  /** The one who speaks for this stop is not with them: only heard, or somewhere else in the picture. */
+  unseen?: true;
   /** What the one who speaks for this stop has in their hand. */
   holds?: Held;
 }
@@ -157,6 +159,8 @@ export const COMPANY = {
   /** And the morning after it. */
   tide: { props: ['tide'] },
   lamp: { holds: 'lantern' },
+  /** The gatekeeper in his chair at the far end of the dam, talking to them on the wireless. */
+  keeper: { unseen: true, people: { 'Baban Kaka': { look: 'Baban Kaka', at: [-5.62, -99.2], face: 0.1, y: 0.47, hold: 'sit', has: 'wireless' } } },
 } satisfies Record<string, Company>;
 
 export type CompanyName = keyof typeof COMPANY;
