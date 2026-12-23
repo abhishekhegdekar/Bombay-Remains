@@ -43,7 +43,7 @@ import { LINKS, openExternal } from './config';
 /** Where every Donate button sends people (Razorpay), from config.ts. */
 const DONATE_URL: string = LINKS.donate;
 import { StoryStage } from './render3d/stage';
-import { BEATS, type Beat } from './render3d/blocking';
+import { BEATS, type Beat as Blocking } from './render3d/blocking';
 import type { Region } from './render3d/checkpoints';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { journal, trackedJob } from './systems/journal';
@@ -1621,7 +1621,7 @@ function boot(): void {
     const name = l.who === 'survivor' ? l.name ?? '' : SPEAKER_NAMES[l.who];
     sc.who.textContent = name;
     sceneLog.push({ who: name, text: l.text });
-    if (l.beat && (BEATS[l.beat] as Beat).phone === 'rings') {
+    if (l.beat && (BEATS[l.beat] as Blocking).phone === 'rings') {
       sfx.alarm();
       haptics.play('phone');
     }
