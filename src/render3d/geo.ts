@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { castLess, drawNear, tiersOf, type Tiers } from './farShape';
 
 /** True when a lathe profile runs from the top down, which would turn its faces to the inside. */
 function runsDown(pts: readonly THREE.Vector2[]): boolean {
@@ -48,6 +49,8 @@ export class GeoBuilder {
   sway = 0;
   /** Surface detail for parts added from now on (see Surf in surfaces.ts; 0 = generic). */
   surface = 0;
+  /** Parts added from now on are only for seeing close by: the far view and the shadow go without. */
+  closeOnly = false;
 
   private static sides(n: number): number {
     return GeoBuilder.segCap > 0 ? Math.min(n, GeoBuilder.segCap) : n;
@@ -345,22 +348,37 @@ export class GeoBuilder {
     if (this.surface) sf.fill(this.surface);
     g.setAttribute('surf', new THREE.BufferAttribute(sf, 1));
     if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    if (this.closeOnly) g.userData.part = 'fine';
     this.parts.push(g);
   }
 
-  /** Adds a geometry that carries its own vertex colours, where it stands. */
+  /** Adds a geometry that carries its own vertex colours (and `sway`, if it has any), where it stands. */
   addPainted(geo: THREE.BufferGeometry): void {
     const c = geo.getAttribute('color');
+    const sway = geo.getAttribute('sway')?.clone() as THREE.BufferAttribute | undefined;
     const keep = c ? (c.array as Float32Array).slice() : null;
     const g = geo.index ? geo.toNonIndexed() : geo;
     const kc = g === geo ? keep : ((g.getAttribute('color')?.array as Float32Array | undefined)?.slice() ?? null);
     this.add(g === geo ? geo : g, '#ffffff', 0, 0, 0);
     const last = this.parts[this.parts.length - 1]!;
     if (kc) last.setAttribute('color', new THREE.BufferAttribute(kc, 3));
+    if (sway) last.setAttribute('sway', sway);
   }
 
-  /** Adds a geometry that already carries colours (from another builder), moved by a matrix. */
+  /**
+   * Adds a geometry that already carries colours (from another builder), moved by a matrix. One with
+   * a rough copy of itself (`userData.rough`, see farShape) brings that along for the far view.
+   */
   addBuilt(geo: THREE.BufferGeometry, matrix: THREE.Matrix4): void {
+    const rough = geo.userData.rough as THREE.BufferGeometry | undefined;
+    if (rough) {
+      for (const [from, part] of [[geo, 'fine'], [rough, 'rough']] as const) {
+        const g = from.clone().applyMatrix4(matrix);
+        g.userData = { part };
+        this.parts.push(g);
+      }
+      return;
+    }
     const g = geo.clone();
     g.applyMatrix4(matrix);
     if (!g.getAttribute('surf')) {
@@ -369,17 +387,18 @@ export class GeoBuilder {
       if (this.surface) sf.fill(this.surface);
       g.setAttribute('surf', new THREE.BufferAttribute(sf, 1));
     }
-    // Built with its casters first: keep the two kinds apart here too.
-    const cast = geo.userData.casters as number | undefined;
+    // Sorted already: keep its kinds of parts apart here too.
+    const t = tiersOf(geo);
     const n = g.getAttribute('position').count;
-    if (cast === undefined || g.index || cast <= 0 || cast >= n) {
+    if (!t || g.index) {
       this.parts.push(g);
       return;
     }
-    for (const [from, to, casts] of [[0, cast, true], [cast, n, false]] as const) {
+    for (const [from, to, part] of [[0, t.far[0], 'fine'], [t.far[0], t.cast[0], 'rest'], [t.cast[0], t.near[1], 'cast'], [t.near[1], n, 'rough']] as const) {
+      if (from === to) continue;
       const half = new THREE.BufferGeometry();
       for (const [name, a] of Object.entries(g.attributes)) half.setAttribute(name, new THREE.BufferAttribute(a.array.slice(from * a.itemSize, to * a.itemSize), a.itemSize, a.normalized));
-      half.userData.casts = casts;
+      half.userData = { part };
       this.parts.push(half);
     }
     g.dispose();
@@ -398,25 +417,33 @@ export class GeoBuilder {
   }
 
   /**
-   * Merges everything into one geometry. With `castersFirst`, parts too small or too thin for their
-   * shadow to show go last, and `userData.casters` holds how many vertices come before them: the
-   * shadow pass then stops there (see castLess).
+   * Merges everything into one geometry. With `tiers`, the parts are sorted so that one run of them
+   * is what casts a shadow (not those too small or too thin for it to show), one is what to draw
+   * close by and one what to draw far off (`userData.tiers`, see farShape). Without, no rough copies.
    */
-  build(castersFirst = false): THREE.BufferGeometry {
-    if (this.parts.length === 0) return new THREE.BufferGeometry();
-    let casters = 0;
-    if (castersFirst) {
-      const [cast, rest]: [THREE.BufferGeometry[], THREE.BufferGeometry[]] = [[], []];
-      for (const p of this.parts) ((p.userData.casts as boolean | undefined) ?? !tooSmallToCast(p) ? cast : rest).push(p);
-      this.parts.splice(0, this.parts.length, ...cast, ...rest);
-      for (const p of cast) casters += p.index ? p.index.count : p.getAttribute('position').count;
+  build(tiers = false): THREE.BufferGeometry {
+    const sorted: Record<'fine' | 'rest' | 'cast' | 'rough', THREE.BufferGeometry[]> = { fine: [], rest: [], cast: [], rough: [] };
+    for (const p of this.parts) {
+      const part = p.userData.part as keyof typeof sorted | undefined;
+      sorted[part ?? (tiers && tooSmallToCast(p) ? 'rest' : 'cast')].push(p);
     }
-    const merged = mergeGeometries(this.parts, false);
+    if (!tiers) sorted.rough = [];
+    const all = tiers ? [...sorted.fine, ...sorted.rest, ...sorted.cast, ...sorted.rough] : this.parts.filter((p) => p.userData.part !== 'rough');
+    if (all.length === 0) return new THREE.BufferGeometry();
+    const merged = mergeGeometries(all, false);
     for (const p of this.parts) p.dispose();
     this.parts.length = 0;
     if (!merged) throw new Error('Could not merge geometry');
-    if (castersFirst) merged.userData.casters = casters;
     merged.computeBoundingSphere();
+    if (tiers) {
+      const [fine, rest, cast, rough] = Object.values(sorted).map((l) => l.reduce((n, p) => n + (p.index ? p.index.count : p.getAttribute('position').count), 0)) as [number, number, number, number];
+      merged.userData.tiers = {
+        near: [0, fine + rest + cast],
+        far: [fine, fine + rest + cast + rough],
+        cast: [fine + rest, fine + rest + cast + rough],
+      } satisfies Tiers;
+      drawNear(merged);
+    }
     return merged;
   }
 }
@@ -429,20 +456,24 @@ function tooSmallToCast(p: THREE.BufferGeometry): boolean {
   return long < 0.3 || mid < 0.09 || max.y < 0.08 || (thin < 0.09 && long < 2.2);
 }
 
+/**
+ * A shape with nothing in it, for a mesh that gets its real one later. It has the attributes of the
+ * real ones: three.js writes a shader for the attributes it finds, so one compiled ahead of time on
+ * a bare geometry is flat-shaded, and the right one was compiled again the first time it was needed.
+ */
+export function noShape(): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'color']) g.setAttribute(k, new THREE.Float32BufferAttribute([], 3));
+  // Never in view.
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), -Infinity);
+  return g;
+}
+
 /** One still mesh of everything in a builder, whose shadow pass skips the small stuff. */
 export function setMesh(b: GeoBuilder, mat: THREE.Material): THREE.Mesh {
   const m = new THREE.Mesh(b.build(true), mat);
   castLess(m);
   return m;
-}
-
-/** Stops a mesh's shadow pass after the parts of its geometry that cast one (GeoBuilder.build). */
-export function castLess(mesh: THREE.Mesh): void {
-  mesh.onBeforeShadow = (_r, _o, _c, _s, geo) => {
-    const n = (geo as THREE.BufferGeometry).userData.casters as number | undefined;
-    if (n !== undefined) geo.setDrawRange(0, n);
-  };
-  mesh.onAfterShadow = (_r, _o, _c, _s, geo) => geo.setDrawRange(0, Infinity);
 }
 
 /** Scales a geometry and keeps its normals right, so a squashed sphere still shades smoothly. */

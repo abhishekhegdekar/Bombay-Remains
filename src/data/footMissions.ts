@@ -458,7 +458,7 @@ export const KARAD_MISSION: Mission = {
       say: [other('Meenu', 'Moti ran under the hut. I could not leave Moti.', 'sad'), raj('Then Moti comes too.', 'warm')],
     },
     {
-      kind: 'hold', at: [15, 27], r: 5.4, sec: 60, label: 'Two trips', goal: 'The boat needs two trips. Keep the bank until it is back.',
+      kind: 'hold', at: [15, 27], r: 5.4, sec: 60, ferry: true, label: 'Two trips', goal: 'The boat needs two trips. Keep the bank until it is back.',
       draws: { every: 1.8, cap: 7, from: 'front' },
       say: [other('Ramdas', 'Seven now, seven after. Keep the bank, bhau. I row fast.', 'tense'), tanvi('The bridge has seen us. They are coming down, Raj!', 'tense'), other('Ramdas', 'Halfway back! Hold on!', 'tense')],
     },

@@ -108,12 +108,6 @@ export const ease = (k: number): number => {
   return x * x * (3 - 2 * x);
 };
 
-/** Eases in only: a move that starts from rest and is cut on while still moving. */
-export const easeIn = (k: number): number => {
-  const x = Math.max(0, Math.min(1, k));
-  return x * x;
-};
-
 /** Eases out only: a move cut into already moving, settling to a hold. */
 export const easeOut = (k: number): number => {
   const x = Math.max(0, Math.min(1, k));
@@ -236,6 +230,40 @@ export function track(dur: number, subject: () => V3, offFrom: V3, offTo: V3, le
 }
 
 /** Any other move, framed by hand but still carrying a kind (lens and drift). */
+/** A key of a flight: seconds into the shot, where the camera is and what it looks at. */
+export type FlightKey = readonly [at: number, pos: readonly [number, number, number], look: readonly [number, number, number]];
+
+/**
+ * One unbroken flight through a run of keys: the camera never stops at one, it only changes its line
+ * (cubic Hermite, each key's speed taken from its neighbours), and it settles towards the last.
+ */
+export function flight(kind: ShotKind, keys: readonly FlightKey[], beat?: string): Shot {
+  const dur = keys[keys.length - 1]![0];
+  const along = (part: 1 | 2, axis: 0 | 1 | 2, t: number): number => {
+    let i = 0;
+    while (i < keys.length - 2 && t > keys[i + 1]![0]) i++;
+    const v = (k: number): number => keys[k]![part][axis];
+    const slope = (k: number): number => {
+      const [a, b] = [Math.max(0, k - 1), Math.min(keys.length - 1, k + 1)];
+      return ((v(b) - v(a)) / (keys[b]![0] - keys[a]![0])) * (k === keys.length - 1 ? 0.35 : 1);
+    };
+    const h = keys[i + 1]![0] - keys[i]![0];
+    const s = Math.min(1, Math.max(0, (t - keys[i]![0]) / h));
+    const s2 = s * s;
+    const s3 = s2 * s;
+    return (2 * s3 - 3 * s2 + 1) * v(i) + (s3 - 2 * s2 + s) * h * slope(i) + (3 * s2 - 2 * s3) * v(i + 1) + (s3 - s2) * h * slope(i + 1);
+  };
+  return {
+    kind,
+    dur,
+    beat,
+    frame(_u, t, out) {
+      out.pos.set(along(1, 0, t), along(1, 1, t), along(1, 2, t));
+      out.look.set(along(2, 0, t), along(2, 1, t), along(2, 2, t));
+    },
+  };
+}
+
 export function custom(kind: ShotKind, dur: number, frame: Shot['frame'], beat?: string): Shot {
   return { kind, dur, frame, beat };
 }

@@ -44,7 +44,7 @@ import { GeoBuilder, setMesh } from './geo';
 import { dispenserIsland, forecourtDetail } from './forecourt';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { FireLayer } from './fire';
-import { edgeGreen, farRound } from './footAround';
+import { edgeGreen, farRound, tallGrass } from './footAround';
 import { droppedItem, supplyCrate, trolley } from './footLitter';
 import { chillers, childBed, divider, doubleDoor, fence, fireDrum, footProp, garland, NEIGHBOURS, pumpCanopy, templeCourt, type PropKit } from './footProps';
 import { Goods } from './goods';
@@ -59,10 +59,11 @@ import { deadLift, flatDoor } from './indoorSets';
 import { PAINTS, against, buildEntry, buildExit, buildExitLid, coverWall, longWall, paintedWall, type Annex } from './footExits';
 import { addSurfaces, Surf } from './surfaces';
 import { dressWeapons, weaponModel } from './weapons';
+import { addSway, leafLight, wind } from './wind';
 import { armyTruck, campTent, car, playerVehicleGeo, stBus, twoWheeler, passerbyLook, type TentStyle } from './props';
 import { Rng } from '../core/rng';
 import { waterStrip, WaterMaterial } from './water';
-import { addHeroWindow, heroWindow } from './seeThrough';
+import { addHeroGlow, addHeroWindow, heroGlow, heroWindow } from './seeThrough';
 import { Falls, wetRock } from './falls';
 import { ghatCliff } from './terrain';
 import { Butterflies, BUTTERFLIES } from './butterflies';
@@ -76,7 +77,7 @@ import { crossesBox, LeaveWalk, routeRound, type CarBox, type Point, type WayOut
 import { FootTasks3D } from './footTasks3d';
 import { Sunrise } from './sunrise';
 import { TALL_PLACE_KINDS } from '../systems/footPlaces';
-import { PLACES, type PlaceKit } from './footPlaces3d';
+import { lantern, PLACES, type PlaceKit } from './footPlaces3d';
 import { placeProp } from './placeProps';
 import { boardPose, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
@@ -88,6 +89,8 @@ import { namedFigure } from './namedDead';
 import { guardHand, huddleHand, pointHand, shieldHand, shoveHand } from './stances';
 
 const POPUPS = 6;
+/** The gate towers' floodlights, once the power is back. */
+const FLOOD = 160;
 
 /** Light for the places explored by day: sky and fog, the sun, the sky light, and the exposure. */
 /** The Igatpuri and Khandala falls: middle and width of each sheet of water. */
@@ -251,6 +254,13 @@ const MOON_OFFSET = new THREE.Vector3(-8, 20, 6);
 /** Shelf kinds tall enough to block the shoulder camera (see Shelf.kind in systems/foot.ts). */
 /** Where the stalled state buses were going. */
 const BUS_BOARDS = ['PUNE - MAHABALESHWAR', 'MUMBAI - IGATPURI', 'THANE - LONAVALA'];
+/** Lanterns along the river by night: at the head of the ghat steps, by the net racks and by two huts. */
+const RIVER_LAMP_Y = 1.95;
+const RIVER_LAMPS = (W: number, D: number): Array<[number, number, string, number]> => [
+  [W / 2 - 5.5, D - 6.5, '#ffb860', 15], [-1.6, D - 5.9, '#ffb860', 15], [-W / 2 + 5.3, 21, '#ffb860', 13], [-W / 2 + 5.3, 13.6, '#ffb860', 10],
+];
+/** What the river mirrors at night: the sky behind it is all but black. */
+const NIGHT_WATER = new THREE.Color('#22304c');
 /** Where the lamp over a camp's gate hangs: x in the scene, and metres into the level. */
 const GATE_LAMP: readonly [number, number] = [2.75, -0.1];
 const TALL_KINDS = new Set([0, 2, 3, 5, 7, 9, 10, 21, 23, 26, 31, 32, ...TALL_PLACE_KINDS]);
@@ -308,7 +318,11 @@ export class Foot3D {
   private warmNext = true;
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.3, 200);
   private readonly moonAim = new THREE.Vector3();
-  private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private readonly mat = (() => {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    addHeroGlow(m);
+    return m;
+  })();
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   /** Weapons: smooth shaded, bare steel reflecting the room and flashing as it turns. */
   private readonly weaponMat = (() => {
@@ -317,9 +331,12 @@ export class Foot3D {
     dressWeapons(m);
     return m;
   })();
+  /** The light in the leaves here (none on Low). */
+  private readonly leafGlow = { value: new THREE.Color(0) };
   /** The level's floors, walls and props: the same look plus procedural grime (characters stay clean). */
   private readonly levelMat = (() => {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    addSway(m, this.leafGlow, { value: 40 });
     addGrime(m, 0.85);
     addSurfaces(m);
     addHeroWindow(m);
@@ -334,7 +351,7 @@ export class Foot3D {
   private entry = 0;
   private glow: THREE.Mesh | null = null;
   private readonly raj = new THREE.Group();
-  private rajFig: Figure;
+  private rajFig!: Figure;
   /** How worn the family's clothes are (by chapter). */
   private wear = 0;
   /** Where the swing points Raj's right arm (an unparented helper: only its rotation is used). */
@@ -346,7 +363,7 @@ export class Foot3D {
   private readonly swingQ = new THREE.Quaternion();
   /** Turns the helper's +z (where the weapon points) onto the arm's hanging -y. */
   private static readonly ARM_DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
-  private readonly sheru: Dog;
+  private sheru!: Dog;
   /** Tanvi and Lara, following Raj down through the building. */
   private readonly followers: Follower[] = [];
   /** Tanvi and Lara's minds (systems/family.ts), and the level they were last set up for. */
@@ -386,9 +403,9 @@ export class Foot3D {
   onBark: ((kind: 'bark' | 'growl') => void) | null = null;
   /** Tanvi or Lara said or did something (a warning, a find, a shove), for a sound. */
   onFamilyCall: ((who: 'tanvi' | 'lara', kind: FamilyCall['kind']) => void) | null = null;
-  private readonly armMeshes: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
+  private armMeshes!: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
   /** The pistol in Raj's hand while he aims, a muzzle flash and a tracer for each shot. */
-  private readonly pistol: THREE.Mesh;
+  private pistol!: THREE.Mesh;
   private readonly flash: THREE.Mesh;
   private readonly tracer: THREE.Mesh;
   private flashT = 0;
@@ -495,22 +512,6 @@ export class Foot3D {
     this.scene.add(moon, moon.target);
     this.moon = moon;
 
-    // Raj with his torch.
-    this.rajFig = new Figure(armed(LOOKS.raj), this.mat, this.glowMat);
-    this.raj.add(this.rajFig.root);
-    this.armMeshes = {
-      bat: new THREE.Mesh(weaponModel('bat'), this.weaponMat),
-      machete: new THREE.Mesh(weaponModel('machete'), this.weaponMat),
-      axe: new THREE.Mesh(weaponModel('axe'), this.weaponMat),
-    };
-    this.pistol = new THREE.Mesh(weaponModel('pistol'), this.weaponMat);
-    this.pistol.visible = false;
-    // Up and back in the fist, so the palm fills the grip and the first finger meets the trigger.
-    this.pistol.position.set(0, 0.045, -0.03);
-    for (const m of [...Object.values(this.armMeshes), this.pistol]) {
-      m.castShadow = true;
-      this.grip.add(m);
-    }
     {
       // A star of crossed petals for the flash, and a thin streak for the tracer; both unlit.
       const g = new GeoBuilder();
@@ -536,18 +537,7 @@ export class Foot3D {
       this.beam.visible = false;
       this.scene.add(this.beam);
     }
-    this.rajFig.handR.add(this.grip);
-    this.grip.position.copy(this.rajFig.holdR);
-    this.rajFig.setGrip('R', 1);
     this.scene.add(this.raj);
-    this.sheru = new Dog(this.mat);
-    this.scene.add(this.sheru.root);
-    for (const [look, gap] of [[LOOKS.tanvi, 1.5], [LOOKS.lara, 2.7]] as Array<[Look, number]>) {
-      const fig = new Figure(look, this.mat, this.glowMat);
-      fig.root.visible = false;
-      this.scene.add(fig.root);
-      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap, turn: 0, run: 0, arms: { hold: 0, clasp: 0, hide: 0, guard: 0, point: 0, pointA: 0, shove: 0 } });
-    }
     this.torch = new THREE.SpotLight('#fff1c8', 60, 16, 0.6, 0.55, 1.3);
     // On High the torch casts shadows: zombies throw long shapes away from its beam. Bodies cast
     // with their cheap stand-ins, as for the moon.
@@ -601,7 +591,7 @@ export class Foot3D {
     poolM.position.set(0, 0.05, -6.2);
     this.headlights.add(poolM);
     this.genLamp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({ color: '#ff3a2a' }));
-    this.flood = new THREE.SpotLight('#f4f8ff', 160, 40, 0.9, 0.5, 1.2);
+    this.flood = new THREE.SpotLight('#f4f8ff', 0, 40, 0.9, 0.5, 1.2);
     this.scene.add(this.genLamp, this.flood, this.flood.target, this.campers.group);
 
     this.sunrise = new Sunrise(this.scene, this.hemi, this.moon);
@@ -627,6 +617,37 @@ export class Foot3D {
   private readonly genLamp: THREE.Mesh;
   private readonly flood: THREE.SpotLight;
   private readonly hemi: THREE.HemisphereLight;
+
+  /** Raj, his weapons, the family and Sheru: made for the first stop on foot, not while the game loads. */
+  private castAll(): void {
+    if (this.rajFig) return;
+    this.rajFig = new Figure(armed(wornLook(LOOKS.raj, this.wear)), this.mat, this.glowMat);
+    this.raj.add(this.rajFig.root);
+    this.armMeshes = {
+      bat: new THREE.Mesh(weaponModel('bat'), this.weaponMat),
+      machete: new THREE.Mesh(weaponModel('machete'), this.weaponMat),
+      axe: new THREE.Mesh(weaponModel('axe'), this.weaponMat),
+    };
+    this.pistol = new THREE.Mesh(weaponModel('pistol'), this.weaponMat);
+    this.pistol.visible = false;
+    // Up and back in the fist, so the palm fills the grip and the first finger meets the trigger.
+    this.pistol.position.set(0, 0.045, -0.03);
+    for (const m of [...Object.values(this.armMeshes), this.pistol]) {
+      m.castShadow = true;
+      this.grip.add(m);
+    }
+    this.rajFig.handR.add(this.grip);
+    this.grip.position.copy(this.rajFig.holdR);
+    this.rajFig.setGrip('R', 1);
+    this.sheru = new Dog(this.mat);
+    this.scene.add(this.sheru.root);
+    for (const [look, gap] of [[LOOKS.tanvi, 1.5], [LOOKS.lara, 2.7]] as Array<[Look, number]>) {
+      const fig = new Figure(wornLook(look, this.wear), this.mat, this.glowMat);
+      fig.root.visible = false;
+      this.scene.add(fig.root);
+      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap, turn: 0, run: 0, arms: { hold: 0, clasp: 0, hide: 0, guard: 0, point: 0, pointA: 0, shove: 0 } });
+    }
+  }
 
   resize(w: number, h: number): void {
     this.w = w;
@@ -694,7 +715,11 @@ export class Foot3D {
     this.air.set(day ? day.sky : place ? place.air : indoor ? '#0f1116' : layout === 'roadblock' ? '#131722' : '#151b29');
     this.buildAround(indoor);
     this.buildFloor(b, g, W, D);
-    if (!indoor) edgeGreen(b, fw.level, W * 3 + D);
+    if (!indoor) {
+      edgeGreen(b, fw.level, W * 3 + D);
+      tallGrass(b, fw.level, (x, y) => !fw.blocked(x, y, 0.35));
+    }
+    leafLight(this.leafGlow.value, day ? 0 : 1, GeoBuilder.leafFine);
     // (buildFloor sets lampAt when the level has a lighthouse.)
     const lamp = this.lampAt as [number, number, number] | null;
     this.beam.visible = !!lamp;
@@ -791,13 +816,14 @@ export class Foot3D {
       : layout === 'camp' ? [...CAMP_FIRES(W, D).map(([x, y]) => [x - W / 2, y, '#ff9a40', 18] as [number, number, string, number]), [...GATE_LAMP, '#ffd9a0', 16], [-6, CAMP_BACK_TENT_Y(D) - 3.2, '#ff9a40', 14]]
       // The temple's lamp before the shrine; daylight does the rest out there.
       : layout === 'temple' ? [[0, D - 8.6, '#ffb050', 3]]
+      : layout === 'shore' && !fw.level.time ? RIVER_LAMPS(W, D)
       : layout === 'falls' || layout === 'shore' ? []
       : [[-W / 2 + 4, 14, '#ff9a40', 22], [W / 2 - 5, 24, '#ff9a40', 22], [...GATE_LAMP, '#ffd9a0', 18], [-3, 28, '#ff9a40', 18]];
     // Red and blue from the police cars below, through the flat's windows.
     if (layout === 'flat') lights.push([W / 2 + 0.3, 4, '#ff3a2a', 0], [W / 2 + 0.3, 11, '#3a6aff', 0]);
     for (const [x, y, col, i] of lights) {
       const l = new THREE.PointLight(col, i, indoor ? 11 : 13, 1.4);
-      l.position.set(x, place ? place.lampY : indoor ? 3.6 : layout === 'pump' && col === '#f4f8ff' ? 4.2 : layout === 'temple' ? 1.7 : 3.2, -y);
+      l.position.set(x, place ? place.lampY : layout === 'shore' ? RIVER_LAMP_Y : indoor ? 3.6 : layout === 'pump' && col === '#f4f8ff' ? 4.2 : layout === 'temple' ? 1.7 : 3.2, -y);
       l.userData.base = i;
       this.scene.add(l);
       this.tubes.push(l);
@@ -824,7 +850,7 @@ export class Foot3D {
         // (The pump's canopy lamps are flat panels; the shop's has its own shade over the sign. The
         // shrine's lamp is a small flame inside its porch.)
         if ((layout === 'pump' && y < D - 2) || layout === 'temple') continue;
-        this.halos.add(x, fire ? 1.2 : (place?.lampY ?? 3.2), -y, fire ? 1.6 : place ? 0.6 : 1.1 + Math.min(1, i / 20) * 0.8, col, fire ? 1 : 0);
+        this.halos.add(x, fire ? 1.2 : (place?.lampY ?? (layout === 'shore' ? RIVER_LAMP_Y : 3.2)), -y, fire ? 1.6 : place || layout === 'shore' ? 0.6 : 1.1 + Math.min(1, i / 20) * 0.8, col, fire ? 1 : 0);
       }
       const m = this.halos.build(0.8);
       if (m) this.scene.add(m);
@@ -1460,6 +1486,16 @@ export class Foot3D {
         b.rbox(0.54, 0.12, 0.54, W / 2 - 2.8 + e * 2.7, 0.64, -D + 6.5, '#9a9284', 0.03, 1);
       }
       b.box(W + 80, 1.2, 10, 0, 0.3, -D - 30, '#5a6a3e');
+      if (!this.world.level.time) {
+        // By night: storm lanterns on bamboo at the head of the steps and by two of the huts.
+        for (const [x, y] of RIVER_LAMPS(W, D)) {
+          const s = x > 0 ? 1 : -1;
+          b.surface = Surf.Wood;
+          b.cylinder(0.035, 2.3, x + s * 0.26, 1.15, -y, '#a08a54', 8, 0.03);
+          b.tube([[x + s * 0.26, 2.2, -y], [x + s * 0.12, 2.26, -y], [x, 2.16, -y]], 0.016, '#8f7a48', 0.3, 6);
+          lantern(b, g, x, RIVER_LAMP_Y + 0.14, -y);
+        }
+      }
     }
     if (shore === 'lighthouse') {
       // Black basalt along the headland's edge, the sea breaking white against it.
@@ -1801,6 +1837,7 @@ export class Foot3D {
   }
 
   draw(alpha: number, dt: number, weapon: 'bat' | 'machete' | 'axe'): void {
+    this.castAll();
     const fw = this.world;
     const key = `${fw.level.layout}:${fw.level.width}x${fw.level.depth}:${fw.shelves.length}:${fw.shelves[0]?.y ?? 0}:${fw.crates[0]?.x ?? 0}:${fw.zombies.length}:${fw.tasks.serial}`;
     if (this.builtFor !== fw || key !== this.layoutKey) {
@@ -2055,7 +2092,8 @@ export class Foot3D {
       // the spot, and one shoved back slid on still feet. The cycle now follows the distance it
       // covers, and the stride eases with its speed.
       const target = Math.atan2(Math.cos(z.facing), -Math.sin(z.facing));
-      if (Number.isNaN(zm.lx)) {
+      const fresh = Number.isNaN(zm.lx);
+      if (fresh) {
         zm.lx = z.x;
         zm.ly = z.y;
         zm.face = target;
@@ -2082,7 +2120,8 @@ export class Foot3D {
         // Physics ragdoll: flung away from Raj by the blow, it folds and lands where it lands,
         // lies still, then sinks away.
         if (!zm.rag) {
-          m.position.set(ox + z.x, 0, -z.y);
+          // (From where it was last seen: the blow's own shove is in the throw.)
+          if (Math.hypot(ox + z.x - m.position.x, -z.y - m.position.z) > 1.5) m.position.set(ox + z.x, 0, -z.y);
           m.rotation.set(0, face, 0);
           const rag = new Ragdoll(zm.fig, (x, zz) => [
             Math.max(ox + 0.15, Math.min(ox + fw.level.width - 0.15, x)),
@@ -2108,7 +2147,10 @@ export class Foot3D {
         }
         return;
       }
-      m.position.set(ox + z.x, 0, -z.y);
+      // Struck, it is thrown back most of a metre: seen going, not there and then here.
+      const lag = Math.max(0, 1 - (14 * dt) / Math.max(1e-4, Math.hypot(ox + z.x - m.position.x, -z.y - m.position.z)));
+      if (fresh || lag > 0.95) m.position.set(ox + z.x, 0, -z.y);
+      else m.position.set(ox + z.x + (m.position.x - ox - z.x) * lag, 0, -z.y + (m.position.z + z.y) * lag);
       // Its head goes to Raj when it hunts him; wandering, it looks where it goes.
       let look = Number.NaN;
       if (zm.alert > 0.05) {
@@ -2126,6 +2168,10 @@ export class Foot3D {
       this.zBlobs.add(m.position.x, 0.03 - (this.stairs?.down(-m.position.z) ?? 0), m.position.z, 0.95 * wide, 0.8 * wide, blobStrength(shadowMap), face);
     });
     this.tasks.draw(dt, this.zBlobs, shadowMap);
+    // Whatever each was told to do this frame, no limb gets there faster than a limb can.
+    this.rajFig.unsnap(dt, 40);
+    for (const f of this.followers) f.fig.unsnap(dt);
+    this.zombieMeshes.forEach((zm, i) => (fw.zombies[i]?.active ? zm?.fig.unsnap(dt, 22, zm.rag !== null) : zm?.fig.cutTo()));
     this.zBlobs.end();
     this.updateBits(dt);
 
@@ -2153,8 +2199,10 @@ export class Foot3D {
     this.genLamp.visible = gates && this.genAt !== null;
     if (this.genAt) this.genLamp.position.set(this.genAt[0], 1.08, this.genAt[1]);
     (this.genLamp.material as THREE.MeshBasicMaterial).color.set(fw.exitOpen ? '#3fd07a' : Math.sin(this.time * 6) > 0 ? '#ff3a2a' : '#5a1410');
-    // Power back on: the floodlights on the gate towers light the yard.
-    this.flood.visible = gates && fw.exitOpen;
+    // Power back on: the floodlights on the gate towers light the yard. Until then the light is there
+    // but dark: one that came up now would have every material compile again, at the very moment of it.
+    this.flood.visible = gates;
+    this.flood.intensity = gates && fw.exitOpen ? FLOOD : 0;
     this.flood.position.set(0, 7, -2);
     this.flood.target.position.set(px * 0.5, 0, pz);
     const em = this.exit.material as THREE.MeshBasicMaterial;
@@ -2206,8 +2254,17 @@ export class Foot3D {
     (this.scene.fog as THREE.Fog).color.copy(this.air);
     if (this.sky?.mesh.visible) this.sky.update(c, this.time);
     this.fires.update(this.time);
-    if (this.water) this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.moon, this.hemi);
+    if (this.water) {
+      this.waterMat.sync(this.time, day ? (this.scene.background as THREE.Color) : NIGHT_WATER, this.moon, this.hemi);
+      this.waterMat.path(day ? null : undefined);
+    }
     heroWindow.value.set(px, 1, pz);
+    if (day) heroGlow.value.setScalar(0);
+    else heroGlow.value.set('#ffcf98').multiplyScalar(PLACES[fw.level.layout]?.indoor || !this.sky?.mesh.visible ? 0.25 : 0.55);
+    const place = PLACES[fw.level.layout];
+    if (place?.indoor || !this.sky?.mesh.visible) wind.set(0.4, 0.1, 0.3);
+    else wind.setPlace(fw.level.layout === 'shore' ? 'coast' : fw.level.layout === 'falls' || fw.level.layout === 'temple' ? 'ghat' : 'highway');
+    wind.update(dt);
     this.falls?.update(this.time);
     this.butterflies?.update(this.time, null);
     if (this.beam.visible) this.beam.rotation.y = this.time * 0.6;
@@ -2337,6 +2394,9 @@ export class Foot3D {
       // In the open it may stand a few metres out, as it does in the top view.
       return true;
     }
+    // The camp's wall and gate, low as they are, would fill the foot of the picture from behind.
+    const layout = fw.level.layout;
+    if ((layout === 'camp' || layout === 'gates') && fw.y > 0.4 && ly < -0.3) return true;
     const car = this.ride?.box;
     if (car && Math.abs(lx - car.x) < car.hw + 0.25 && Math.abs(ly - car.y) < car.hd + 0.25) return true;
     for (const sh of fw.shelves) {
@@ -2384,6 +2444,7 @@ export class Foot3D {
     if (w === this.wear) return;
     this.wear = w;
     const old = this.rajFig;
+    if (!old) return;
     old.handR.remove(this.grip);
     this.raj.remove(old.root);
     old.dispose();

@@ -22,6 +22,15 @@ export interface CineCue {
 /** The prologue's shots start at these times (see prologue.ts SHOT_AT). */
 const SHOTS = [0, 9.5, 18, 27, 36, 48];
 
+/** Moments in the prologue, seconds: the sheet that sits up, the leap at the lens, the last shot at the Gateway and its two rounds. */
+export const PROLOGUE_AT = {
+  sitUp: 25.0,
+  chase: 31.6,
+  lunge: 35.1,
+  line: 45.3,
+  shots: [46.0, 46.75],
+} as const;
+
 /**
  * The escape's beats, seconds: its shots and the moments in them. The picture (escapeScene.ts) and the
  * sound below read the same list, so a crash is heard on the frame it is seen.
@@ -81,8 +90,13 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
   prologue: [
     { at: 1.2, piece: 'horn', len: 3.2 },
     { at: 19, piece: 'ambulance', len: 4 },
+    { at: PROLOGUE_AT.sitUp + 0.1, piece: 'zombie-idle', len: 1.6 },
     { at: 28.2, piece: 'train', len: 3 },
+    { at: PROLOGUE_AT.chase + 0.4, piece: 'zombie-groan', len: 1.5 },
+    { at: PROLOGUE_AT.lunge, piece: 'zombie-attack', len: 0.8 },
     { at: 38.5, piece: 'helicopter', len: 6 },
+    ...PROLOGUE_AT.shots.map((at) => ({ at, piece: 'shot', len: 0.6 })),
+    { at: PROLOGUE_AT.shots[1] + 0.62, piece: 'shriek', len: 0.7 },
     { at: 53, piece: 'powerdown', len: 2.5 },
   ],
   // Two police cars going past far off while the camera drops, then quiet before the phones.

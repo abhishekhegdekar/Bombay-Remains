@@ -69,6 +69,8 @@ uniform vec3 uSunDir;
 uniform vec3 uSunCol;
 uniform vec3 uAmbient;
 uniform float uDetail;
+uniform vec3 uPathDir;
+uniform vec3 uPathCol;
 ${WIND_GUST_GLSL}
 varying vec3 vWorld;
 varying float vShore;
@@ -120,6 +122,15 @@ void main() {
   vec3 hv = normalize(uSunDir + view);
   col += uSunCol * pow(max(dot(n, hv), 0.0), 180.0) * 1.6;
 
+  // The broken path of light under a sun or a moon that stands low over the far side.
+  if (uPathCol.b > 0.0) {
+    vec3 rough = normalize(vec3(n.x * 1.7, 1.0, n.z * 1.7));
+    float d = max(dot(rough, normalize(uPathDir + view)), 0.0);
+    // A wide soft sheen that the swell moves through, and small glints that come and go on its crests.
+    float spark = smoothstep(0.5, 0.85, vnoise(p * vec2(1.6, 4.2) + vec2(t * 0.35, -t * 0.8)));
+    col += uPathCol * (0.21 * pow(d, 9.0) + 0.42 * spark * pow(d, 110.0));
+  }
+
   // The wash: waves run up the sand and slide back, leaving a line of foam.
   float alpha = 1.0;
   if (vShore < 30.0) {
@@ -137,6 +148,10 @@ void main() {
   #include <fog_fragment>
 }
 `;
+
+/** Where the moon stands over a far bank at night, and the colour it lays on the water. */
+const MOON_LOW = new THREE.Vector3(0.16, 0.5, -0.85).normalize();
+const MOON_PATH = new THREE.Color().setRGB(0.46, 0.6, 0.86);
 
 export class WaterMaterial extends THREE.ShaderMaterial {
   constructor() {
@@ -156,6 +171,8 @@ export class WaterMaterial extends THREE.ShaderMaterial {
           uSunCol: { value: new THREE.Color('#ffffff') },
           uAmbient: { value: new THREE.Color('#6a7a88') },
           uDetail: { value: 1 },
+          uPathDir: { value: MOON_LOW.clone() },
+          uPathCol: { value: new THREE.Color(0) },
         },
       ]),
     });
@@ -172,5 +189,13 @@ export class WaterMaterial extends THREE.ShaderMaterial {
     (u.uSunDir!.value as THREE.Vector3).copy(sun.position).sub(sun.target.position).normalize();
     (u.uSunCol!.value as THREE.Color).copy(sun.color).multiplyScalar(Math.min(1.4, sun.intensity));
     (u.uAmbient!.value as THREE.Color).copy(hemi.color).multiplyScalar(hemi.intensity * 0.55);
+  }
+
+  /** Lays a path of light on the water towards a low sun; with nothing given, the moon's; `null` takes it off. */
+  path(dir: THREE.Vector3 | null = MOON_LOW, col = MOON_PATH): void {
+    if (dir) (this.uniforms.uPathDir!.value as THREE.Vector3).copy(dir);
+    const c = this.uniforms.uPathCol!.value as THREE.Color;
+    if (dir) c.copy(col);
+    else c.setScalar(0);
   }
 }

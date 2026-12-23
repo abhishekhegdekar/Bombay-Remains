@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HIP_Y, type Figure } from './rig';
+import type { Figure } from './rig';
 
 /**
  * A physics ragdoll for a Figure: 14 points joined by sticks (Verlet integration), with gravity,
@@ -331,8 +331,9 @@ export class Ragdoll {
     root.position.set(hipMid.x, 0, hipMid.z);
     const sy = root.scale.y || 1;
     f.hips.quaternion.copy(qBody);
-    // Put the hip joints' midpoint (HIP_Y up the hips) on the simulated one.
-    _v.set(0, HIP_Y, 0).applyQuaternion(qBody);
+    // Put the hip joints' midpoint on the simulated one.
+    // (Where this body's own legs are hung: from a common height, taller and shorter ones jumped as they were hit.)
+    _v.set(0, (f.legL.position.y + f.legR.position.y) / 2, (f.legL.position.z + f.legR.position.z) / 2).applyQuaternion(qBody);
     f.hips.position.set(-_v.x, hipMid.y / sy - _v.y, -_v.z);
     f.torso.rotation.set(0, 0, 0);
     f.torso.scale.y = 1;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildBlock, CHUNK_M } from '../src/render3d/city';
 import { MAPS } from '../src/data/maps';
 import { legRoad } from '../src/data/story';
+import { tiersOf } from '../src/render3d/farShape';
 import { findFights } from '../tools/zfight';
 
 /** Overlaps under ~15 cm square are logged; anything this big fails (it reads as a flickering patch). */
@@ -17,13 +18,21 @@ function fixed(roadW: number): Array<{ name: string; geo: THREE.BufferGeometry }
   return [{ name: 'road', geo: road }, { name: 'ground', geo: ground }];
 }
 
+/** What is drawn of a block at one time: its fine parts from close by, or their rough copies from far off. */
+function drawn(geo: THREE.BufferGeometry, [from, to]: readonly [number, number]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute((geo.getAttribute('position').array as Float32Array).slice(from * 3, to * 3), 3));
+  return g;
+}
+
 function check(label: string, style: Parameters<typeof buildBlock>[0], roadW: number): string[] {
   const out: string[] = [];
   for (let s = 0; s < 4; s++) {
     const g = buildBlock(style, 1000 + s * 77, roadW, CELLS);
-    const parts = [...fixed(roadW), { name: 'main', geo: g.main }, { name: 'glow', geo: g.glow }, { name: 'signs', geo: g.signs }, { name: 'water', geo: g.water }];
+    const tiers = tiersOf(g.main)!;
+    const beside = (name: string, main: THREE.BufferGeometry) => [...fixed(roadW), { name, geo: main }, { name: 'glow', geo: g.glow }, { name: 'signs', geo: g.signs }, { name: 'water', geo: g.water }];
     // Faces pointing down are never seen from the game's cameras, which all look from above.
-    for (const f of findFights(parts)) {
+    for (const f of [...findFights(beside('main', drawn(g.main, tiers.near))), ...findFights(beside('far', drawn(g.main, tiers.far)))]) {
       if (f.normal[1] < -0.5) continue;
       // Ends of a block, where it meets the next one: the neighbour's end face covers them.
       if (Math.abs(f.normal[2]) > 0.99 && (Math.abs(f.at[2]) < 0.05 || Math.abs(f.at[2] + CHUNK_M) < 0.05)) continue;

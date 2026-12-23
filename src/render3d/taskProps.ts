@@ -522,4 +522,3 @@ export function taskProp(kind: PropKind): TaskProp {
   return p;
 }
 
-export const PROP_KINDS = Object.keys(MODELS) as PropKind[];

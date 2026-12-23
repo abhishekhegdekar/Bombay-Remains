@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import type { FootLevel } from '../systems/foot';
 import { regionTree, type Region } from './checkpoints';
-import { shrub, verge } from './flora';
+import { shrub, sward, verge } from './flora';
 import { GeoBuilder } from './geo';
 import { buildRound, type Round } from './horizon';
 import { Surf } from './surfaces';
@@ -104,4 +104,51 @@ export function edgeGreen(b: GeoBuilder, l: FootLevel, seed: number): void {
     }
   }
   b.surface = was;
+}
+
+/** How a place in the open is grassed: over its own ground (blades, colour), and past which of its edges (blades a side, colour). */
+interface Grassed {
+  inside?: [number, string];
+  left?: boolean;
+  right?: boolean;
+  back?: boolean;
+  out: [number, string];
+}
+
+function grassOf(l: FootLevel): Grassed | null {
+  switch (l.layout) {
+    case 'falls': return { inside: [9000, '#6f8a48'], left: true, right: false, out: [1500, '#66803f'] };
+    case 'shore':
+      if (l.shore === 'lighthouse') return { inside: [6000, '#7c8450'], left: true, right: true, out: [700, '#6f7a48'] };
+      return l.shore === 'river' ? { inside: [2200, '#7e7a44'], left: true, right: true, out: [1500, '#6c7a42'] } : null;
+    case 'roadblock': return { left: true, right: true, out: [1700, '#66763e'] };
+    case 'temple': return { left: false, right: true, back: true, out: [900, '#6c7f44'] };
+    case 'house': return { left: true, right: true, back: true, out: [800, '#66763e'] };
+    case 'gates':
+    case 'camp': return { left: true, right: true, out: [700, '#7c7a48'] };
+    default: return null;
+  }
+}
+
+/**
+ * Long grass that stands and moves with the wind: over the ground where it is a meadow, thickest along
+ * its edges so the middle stays easy to read, and past the edges elsewhere. A fifth of it on Low.
+ */
+export function tallGrass(b: GeoBuilder, l: FootLevel, free: (x: number, y: number) => boolean): void {
+  const of = grassOf(l);
+  if (!of) return;
+  const [W, D] = [l.width, l.depth];
+  const rng = new Rng(W * 11 + D);
+  const share = GeoBuilder.leafFine ? 1 : 0.2;
+  // The water runs along the back of the falls and the shore.
+  const back = l.layout === 'falls' || l.layout === 'shore' ? D - 7 : D;
+  if (of.inside) {
+    const [n, ground] = of.inside;
+    for (const s of [-1, 1]) sward(b, rng, s * (W / 2 - 0.2), s * 0.6, -back, -0.8, (n / 2) * share, ground, (x, z) => free(x + W / 2, -z));
+  }
+  const [n, ground] = of.out;
+  const all = (): boolean => true;
+  if (of.left) sward(b, rng, -W / 2 - 0.4, -W / 2 - 8, -back, 0, n * share, ground, all);
+  if (of.right) sward(b, rng, W / 2 + 0.4, W / 2 + 8, -back, 0, n * share, ground, all);
+  if (of.back) sward(b, rng, -W / 2 - 6, W / 2 + 6, -D - 6, -D - 0.5, n * share, ground, all);
 }

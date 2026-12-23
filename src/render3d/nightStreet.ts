@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FireLayer } from './fire';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type Puddle, type SightHook } from './city';
 import { crowdMesh } from './crowd';
 import { addLampFlicker, lampUniforms, LAMP_FAIL } from './lamps';
@@ -30,6 +31,7 @@ export class NightStreet {
   private readonly pools: THREE.MeshBasicMaterial;
   private readonly glow: THREE.MeshBasicMaterial;
   private readonly textures: THREE.Texture[] = [];
+  private readonly fires = new FireLayer();
   private readonly before = { fail: lampUniforms.uLampFail.value, wet: lampUniforms.uWet.value };
 
   constructor(gl: THREE.WebGLRenderer, mat: THREE.Material, roadW: number, o: StreetOptions) {
@@ -58,11 +60,14 @@ export class NightStreet {
       if (o.crowd !== false) parts.push(crowdMesh(g.crowd));
       else g.crowd.dispose();
       g.water.dispose();
+      for (let f = 0; f < g.fires.length; f += 4) this.fires.add(g.fires[f]!, g.fires[f + 1]!, g.fires[f + 2]! + o.from - i * CHUNK_M, g.fires[f + 3]!);
       for (const m of parts) {
         m.position.z = o.from - i * CHUNK_M;
         this.group.add(m);
       }
     }
+    const burning = this.fires.build();
+    if (burning) this.group.add(burning);
   }
 
   /** Two different tiles of wet tar, as the drive's: puddles catch the lamps most. */
@@ -81,6 +86,7 @@ export class NightStreet {
 
   /** Runs the failing lamps: call once a frame while the street is on screen. */
   update(t: number): void {
+    this.fires.update(t);
     lampUniforms.uLampFail.value = LAMP_FAIL.outbreak * 0.6;
     lampUniforms.uWet.value = 1;
     lampUniforms.uLampT.value = t;
@@ -88,6 +94,7 @@ export class NightStreet {
 
   /** Frees the pictures (the scene frees meshes and materials) and gives the lamps back to the drive. */
   dispose(): void {
+    this.fires.dispose();
     for (const t of this.textures) t.dispose();
     lampUniforms.uLampFail.value = this.before.fail;
     lampUniforms.uWet.value = this.before.wet;

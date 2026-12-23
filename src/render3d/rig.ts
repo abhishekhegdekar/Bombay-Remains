@@ -275,7 +275,7 @@ export function mixHex(a: string, b: string, k: number): string {
 /** Where the right shoulder sits in torso space, for weapon arms. */
 export const SHOULDER_Y = 0.525;
 export const SHOULDER_X = 0.31;
-export const HIP_Y = 0.84;
+const HIP_Y = 0.84;
 
 export interface PoseInput {
   /** Walk cycle phase in radians. */
@@ -465,8 +465,9 @@ function shadowStandIn(bounds: THREE.Box3[], skeleton: THREE.Skeleton): THREE.Sk
   for (const g of geos) g.dispose();
   if (!merged) return null;
   merged.computeBoundingSphere();
-  if (merged.boundingSphere) merged.boundingSphere.radius += 0.6;
   const m = new THREE.SkinnedMesh(merged, STAND_MAT);
+  m.boundingSphere = merged.boundingSphere!.clone();
+  m.boundingSphere.radius += 1.3;
   m.castShadow = true;
   m.layers.set(SHADOW_ONLY);
   m.bind(skeleton, new THREE.Matrix4());
@@ -926,6 +927,10 @@ export class Figure {
       merged.computeBoundingSphere();
       merged.boundingSphere!.radius += 0.6;
     }
+    // three.js would otherwise work out bounds of its own from the pose at first sight, moving every
+    // corner by its bones: slow, and wrong as soon as the pose changes. Wide enough for someone lying down.
+    body.boundingSphere = merged.boundingSphere!.clone();
+    body.boundingSphere.radius += 0.7;
     // Bones are the existing joint groups: anything that animates them moves the skin.
     const skeleton = new THREE.Skeleton(bones as THREE.Bone[]);
     // The skeleton holds a small bone texture on the GPU: free it with the body, whoever disposes it.
@@ -2038,6 +2043,43 @@ export class Figure {
     if (this.lids) this.lids.visible = shut;
     const inf = this.morphFace?.morphTargetInfluences;
     if (inf && !this.look.eyes) inf[5] = shut ? 1 : 0;
+  }
+
+  /** The joints as they were last seen (see unsnap). */
+  private seenAs: THREE.Quaternion[] | null = null;
+  private limbs: THREE.Object3D[] | null = null;
+
+  /**
+   * No joint turns faster than a body can: call last, once the frame's pose is set. A pose that
+   * changes its mind from one frame to the next (a lunge that ends, an arm taken off a wall, a limb
+   * that lands) is then a quick move and not a snap. Walks, runs and blows are slower than `most`
+   * (radians a second) and pass untouched. `limp`: a ragdoll has the body, whose hips carry the
+   * whole of its turning and falling: they go where it says.
+   */
+  unsnap(dt: number, most = 22, limp = false): void {
+    const js = (this.limbs ??= Object.values(this.jointGroups()));
+    const was = this.seenAs;
+    if (!was || dt > 0.25) {
+      this.seenAs = js.map((j, i) => (was?.[i] ?? new THREE.Quaternion()).copy(j.quaternion));
+      return;
+    }
+    const reach = most * Math.max(0, dt);
+    for (let i = 0; i < js.length; i++) {
+      const w = was[i]!;
+      const q = js[i]!.quaternion;
+      if (limp && js[i] === this.hips) {
+        w.copy(q);
+        continue;
+      }
+      // (Most joints on most frames are well inside it.)
+      if (Math.abs(w.dot(q)) >= Math.cos(Math.min(reach, 3) / 2)) w.copy(q);
+      else q.copy(w.rotateTowards(q, reach));
+    }
+  }
+
+  /** The next pose is a new start: somebody else's body, or somewhere else. */
+  cutTo(): void {
+    this.seenAs = null;
   }
 
   /** Puts every joint back to its rest pose (after a ragdoll took them over). */

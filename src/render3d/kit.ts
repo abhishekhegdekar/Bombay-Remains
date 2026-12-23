@@ -272,7 +272,7 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     const cloth: THREE.BufferGeometry[] = [];
     if (sari && !ex.has('seated')) cloth.push(hangingCloth(hb, waistY, ankleY - 0.035, top, 1.16, { map: dressed.whole, border: style === 'sari' ? L.top2 ?? '#d8a530' : undefined }));
     if (style === 'kurta') cloth.push(hangingCloth(hb, Math.max(hipY - 0.02, dressed.hemY + 0.07), kneeY + 0.08, top, 1.12, { map: dressed.whole, lined: true, border: L.top2 ? shadeHex(L.top2, 1) : undefined, folds: 7 }));
-    if (ex.has('labcoat')) cloth.push(hangingCloth(hb, Math.max(hipY, dressed.hemY + 0.04), kneeY + 0.02, '#f6f5f0', 1.12, { map: dressed.whole, open: true, folds: 6 }));
+    if (ex.has('labcoat')) cloth.push(hangingCloth(hb, Math.min(waistY + 0.02, Math.max(hipY, dressed.hemY + 0.15)), kneeY + 0.02, '#f6f5f0', 1.12, { map: dressed.whole, open: true, folds: 6 }));
     if (style === 'school') cloth.push(hangingCloth(hb, waistY - 0.02, kneeY + 0.1, L.top2 ?? '#2a3a6a', 1.2, { map: dressed.whole, lined: true, folds: 12 }));
     // A belt round a tucked shirt, or a tool belt.
     const belted = (style === 'office' || style === 'uniform' || style === 'school') && !ex.has('labcoat');

@@ -862,11 +862,7 @@ function boot(): void {
   };
 
   const milestone = (m: number): void => {
-    ui.banner.textContent = `${formatDistance(m)}!`;
-    ui.banner.hidden = false;
-    replay(ui.banner, 'is-on');
-    window.clearTimeout(bannerTimer);
-    bannerTimer = window.setTimeout(() => (ui.banner.hidden = true), 1700);
+    flash(`${formatDistance(m)}!`, 1700);
     sfx.horn();
   };
 
@@ -1142,7 +1138,7 @@ function boot(): void {
     // The line stays up until it has been said.
     const spoken = sfx.say(l, (sec) => (commsT = Math.max(commsT, sec + 0.5)));
     if (l.who === 'sheru') sfx.bark();
-    else if (!spoken && l.who !== 'narrator' && l.who !== 'alert') sfx.voice(l.who, moodOf(l), l.text.trim().endsWith('?'));
+    else if (!spoken && l.who !== 'narrator' && l.who !== 'alert') sfx.voice(l.who, moodOf(l), l.text.trim().endsWith('?'), l.name);
     sfx.prepare(beatQueue[0]?.line);
   };
   const hideComms = (): void => {
@@ -1272,7 +1268,7 @@ function boot(): void {
     if (e.join || e.afraid) {
       const p = q.person;
       if (p) {
-        sfx.voice('survivor', e.afraid ? 'tense' : 'warm');
+        sfx.voice('survivor', e.afraid ? 'tense' : 'warm', false, p.who.name);
         foot3d?.popText(e.afraid ? t('Raj! Behind you!') : t('I am coming with you'), p.brain.x, p.brain.y, e.afraid ? '#ffb0b0' : '#ffd27a');
       }
     }
@@ -1343,6 +1339,12 @@ function boot(): void {
 
   const flash = (text: string, ms = 2200): void => {
     ui.banner.textContent = text;
+    // A sentence stays up long enough to be read.
+    const long = text.length > 34;
+    const up = long ? Math.min(5200, 900 + text.length * 42) : 1600;
+    if (long) ms = Math.max(ms, up + 100);
+    ui.banner.classList.toggle('is-long', long);
+    ui.banner.style.setProperty('--up', `${up}ms`);
     ui.banner.hidden = false;
     replay(ui.banner, 'is-on');
     window.clearTimeout(bannerTimer);
@@ -1473,7 +1475,7 @@ function boot(): void {
     sceneLog.push({ who: name, text: l.text });
     if (!sfx.say(l)) {
       if (l.who === 'sheru') sfx.bark();
-      else if (!narr && l.who !== 'alert') sfx.voice(l.who, mood, l.text.trim().endsWith('?'));
+      else if (!narr && l.who !== 'alert') sfx.voice(l.who, mood, l.text.trim().endsWith('?'), l.name);
     }
     sfx.prepare(sceneLines[sceneI + 1]);
     if (sceneLog.length > 60) sceneLog.shift();

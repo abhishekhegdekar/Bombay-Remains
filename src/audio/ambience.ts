@@ -31,7 +31,7 @@ const RECORDED: Partial<Record<Bed, { file: string; level: number }>> = {
 };
 
 /** Loudness of each bed at 1, before the Background slider. */
-const LEVEL: Record<Bed, number> = { rain: 0.1, wind: 0.09, sea: 0.12, camp: 0.16, city: 1, hills: 1, deep: 0.08 };
+const LEVEL: Record<Bed, number> = { rain: 0.1, wind: 0.17, sea: 0.12, camp: 0.16, city: 1, hills: 1, deep: 0.08 };
 
 export class Ambience {
   private gains: Partial<Record<Bed, GainNode>> = {};

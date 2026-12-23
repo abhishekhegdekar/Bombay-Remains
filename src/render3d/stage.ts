@@ -6,7 +6,7 @@ import { warmScene } from './warm';
 import { GeoBuilder, setMesh } from './geo';
 import { dispenserIsland } from './forecourt';
 import { plasticChair } from './society';
-import { verge } from './flora';
+import { sward, verge } from './flora';
 import { ghatCliff } from './terrain';
 import { campGate, campYard, type CampSmoke } from './campSet';
 import { crowdClock } from './crowd';
@@ -15,6 +15,7 @@ import { SceneRide } from './sceneRide';
 import { BUILD_INDOOR, INDOOR_LIGHT, INDOOR_SUV, PARKED, WORKSHOP_AT, type Indoor } from './indoorSets';
 import { buildShowroom, paintShowroomArt, TABLE_H } from './showroom';
 import { addSurfaces, Surf } from './surfaces';
+import { addSway, leafLight, wind } from './wind';
 import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
 import { Placer, grow, type Footprint } from './placement';
 import { Rng } from '../core/rng';
@@ -24,6 +25,7 @@ import { waterStrip, WaterMaterial } from './water';
 import { Falls, wetRock } from './falls';
 import { Butterflies, BUTTERFLIES } from './butterflies';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
+import { FireLayer } from './fire';
 import { patchyGround } from './peaks';
 import { softDots } from './softDots';
 import { stainMesh, type Stain, type Trail } from './stains';
@@ -181,6 +183,18 @@ const MARK: Record<string, [number, number]> = {
   crew1: [2.9, 3.6],
   dog: [2.0, 3.0],
 };
+
+/** Long grass in the wind along both sides of the road and in front, clear of the people. */
+function kerbGrass(b: GeoBuilder, rng: Rng, ground: string): void {
+  const col = `#${new THREE.Color(ground).lerp(new THREE.Color('#6d8040'), 0.6).getHexString()}`;
+  const share = GeoBuilder.leafFine ? 1 : 0.25;
+  const clear = (x: number, z: number): boolean => x < -2 || x > 5 || z > 5;
+  for (const s of [-1, 1]) {
+    sward(b, rng, s * 1.5, s * 30, 0.4, 1.2, 420 * share, col, clear);
+    sward(b, rng, s * 1.5, s * 34, -8.9, -8.15, 420 * share, col, () => true);
+    sward(b, rng, s * 16, s * 2, 4.4, 11, 520 * share, col, clear);
+  }
+}
 
 /**
  * The ground the group stands on, between them and the camera: no longer a bare sheet. Damp and
@@ -460,9 +474,11 @@ export class StoryStage {
   private radioUp = false;
   private dog: Dog | null = null;
   private dogBark = 0;
+  private dogSit = 1;
   private lamps: THREE.PointLight[] = [];
   /** Soft glows round the set's lights, and the sky. */
   private halos = new HaloLayer();
+  private flames = new FireLayer();
   /** The room this scene is in, or null by the roadside. */
   private indoor: Indoor | null = null;
   private exposure = 1;
@@ -489,7 +505,11 @@ export class StoryStage {
   private portrait = false;
   active = false;
 
+  /** The light in the leaves of this scene. */
+  private readonly leafGlow = { value: new THREE.Color(0) };
+
   constructor(private readonly gl: THREE.WebGLRenderer) {
+    addSway(this.mat, this.leafGlow, { value: 40 });
     addSurfaces(this.mat);
   }
 
@@ -549,6 +569,7 @@ export class StoryStage {
     rim.position.set(6, 9, -22);
     this.scene.add(rim);
     const dark = !!room || time === 'night' || time === 'dusk';
+    leafLight(this.leafGlow.value, dark ? 1 : 0, GeoBuilder.leafFine);
     this.placer = new Placer();
     for (const c of STAGE_CLEAR) this.placer.reserve(c.f, c.tag);
     if (room) this.buildIndoor(room);
@@ -656,6 +677,8 @@ export class StoryStage {
       this.sky = new SkyDome(skyFor(time, L.sky));
       this.scene.add(this.sky.mesh);
     }
+    const flames = this.flames.build();
+    if (flames) this.scene.add(flames);
     const halos = this.halos.build(dark ? 1 : 0.45);
     if (halos) this.scene.add(halos);
     // Everyone starts facing the middle of the group.
@@ -779,13 +802,14 @@ export class StoryStage {
     const stains: Stain[] = [];
     const trails: Trail[] = [];
     groundDetail(b, stains, trails, new Rng(bg.length * 131 + (region?.length ?? 0) * 17 + 7), ground, back !== undefined);
+    if (region && !yard) kerbGrass(b, new Rng(bg.length * 37 + region.length), ground);
     this.lay(stains, trails, dark ? new THREE.Color(this.scene.background as THREE.Color).lerp(new THREE.Color('#6f7a92'), 0.25) : new THREE.Color(this.scene.background as THREE.Color).multiplyScalar(0.92));
     const fireBarrel = (x: number, z: number): void => {
       b.surface = Surf.Rock;
       b.cylinder(0.32, 0.9, x, 0.45, z, '#5a3a2a', 10);
       b.surface = Surf.Generic;
-      glow.blob(0.26, x, 0.95, z, '#ff9a3a', 0.6);
-      glow.blob(0.16, x, 1.12, z, '#ffd36a', 0.9);
+      glow.cylinder(0.28, 0.03, x, 0.915, z, '#ff7a22', 10);
+      this.flames.add(x, 0.86, z, 0.95);
       const f = new THREE.PointLight('#ff8a3a', 14, 12, 1.6);
       f.position.set(x, 1.4, z);
       this.scene.add(f);
@@ -1473,6 +1497,9 @@ export class StoryStage {
     const was = this.gl.toneMappingExposure;
     this.t += dt;
     this.lineT += dt;
+    if (this.indoor) wind.set(0, 0, 0);
+    else wind.setPlace('highway');
+    wind.update(dt);
     const t = this.t;
     // Push in over about six seconds, then hold.
     const k = 1 - Math.exp(-this.lineT / 3);
@@ -1570,8 +1597,9 @@ export class StoryStage {
     }
     if (this.dog) {
       this.dogBark = Math.max(0, this.dogBark - dt);
-      // He sits by the family while they talk, and stands up to bark.
-      this.dog.pose(0, 0, t, this.dogBark > 0 ? 1 : 0, this.mood === 'warm' ? 1.6 : 0.6, this.dogBark > 0 ? 0 : 1);
+      // He sits by the family while they talk, and gets up to bark.
+      this.dogSit += ((this.dogBark > 0 ? 0 : 1) - this.dogSit) * Math.min(1, dt * 11);
+      this.dog.pose(0, 0, t, this.dogBark > 0 ? 1 : 0, this.mood === 'warm' ? 1.6 : 0.6, this.dogSit);
       const p = this.dog.root.position;
       const raj = this.actor('raj')!;
       // He watches Raj; when the shot is his he is side-on to it, his face in the picture.
@@ -1598,6 +1626,7 @@ export class StoryStage {
       }
       pos.needsUpdate = true;
     }
+    this.flames.update(t);
     for (const [i, f] of this.fires.entries()) f.intensity = 14 * (0.75 + Math.sin(t * 13 + i) * 0.12 + Math.sin(t * 29 + i * 3) * 0.1);
     // The working street lamp flickers.
     for (const [i, l] of this.lamps.entries()) {
@@ -1645,6 +1674,7 @@ export class StoryStage {
     this.smoke = null;
     // The traverse above freed their geometry and material; forget them.
     this.halos = new HaloLayer();
+    this.flames = new FireLayer();
     this.sky = null;
     this.sun = null;
     this.hemi = null;

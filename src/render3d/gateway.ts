@@ -5,7 +5,8 @@ import { Rng } from '../core/rng';
 import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
 import { Figure, zombieLook, type Look } from './rig';
 import { armyTruck, car, passerbyLook } from './props';
-import { ambulance, flames, overturnedCar, tippedCart } from './outbreak';
+import { ambulance, overturnedCar, tippedCart } from './outbreak';
+import { FireLayer } from './fire';
 import { waterStrip } from './water';
 import { LightBeam } from './beam';
 
@@ -38,8 +39,7 @@ export interface GatewaySet {
   flood: LightBeam;
   /** Lights that flicker (the burning car). */
   fires: THREE.PointLight[];
-  /** Where each soldier of the cordon stands (feet), for the cut scene's over-the-shoulder shot. */
-  cordon: THREE.Vector3[];
+  burning: FireLayer;
 }
 
 const STONE = '#c6a26c';
@@ -455,8 +455,10 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     car(b, X + cx, cz, col, cx > 0 ? 1 : -1, false, 4.2);
   }
   overturnedCar(b, rng, X - 4, -56, glow);
-  flames(glow, X - 14, 1.3, -50, 1.6);
-  flames(glow, X - 13.4, 0.9, -49.2, 1.0);
+  const burning = new FireLayer();
+  burning.blaze(X - 14, 0.95, -50, 2.3, 0.7);
+  burning.add(X - 13.1, 0.05, -48.9, 0.8);
+  scene.add(burning.build()!);
   // Ferries: four tied up at the jetties, two pulling away packed with people.
   ferry(b, glow, X - 31, SEA_Y + 0.4, 9, 0.12, true);
   ferry(b, glow, X + 31, SEA_Y + 0.4, 9, -0.1, true);
@@ -490,17 +492,19 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     }
   }
   // The cordon: soldiers spaced along the line facing up the road, letting people through.
-  const cordon: THREE.Vector3[] = [];
   for (let i = 0; i < 14; i++) {
     const sx = X - 26 + i * 4 + rng.range(-0.4, 0.4);
-    cordon.push(new THREE.Vector3(sx, 0, -33.5));
+    // (One of them is the man the last shot stands behind: prologueCast.ts.)
+    if (i === 4) continue;
     crowd.add(new Figure(soldierLook(i), BAKE, undefined, 'crowd'), sx, -33.5, Math.PI + rng.range(-0.3, 0.3), { mode: CrowdMode.Idle, seed: rng.range(0, 1) });
   }
   // People running down from the road towards the water, between the soldiers.
   for (let i = 0; i < 22; i++) {
     // (Lanes clear of the statue's garden.)
-    let lane = X - 28 + (i % 14) * 4 + 2;
+    let lane = X - 28 + (i % 14) * 4;
     if (Math.abs(lane - (X - 2)) < 5.5) lane += 7;
+    // (And of the man the last shot stands behind, who has figures of his own to run past him.)
+    if (Math.abs(lane - (X - 12)) < 5) lane += 28;
     const z0 = -46 + rng.range(0, 8);
     const range = -z0 - rng.range(5, 12);
     crowd.add(new Figure(passerbyLook(rng, true), BAKE, undefined, 'crowd'), lane + rng.range(-0.8, 0.8), z0, rng.range(-0.15, 0.15), { mode: CrowdMode.Walk, seed: rng.range(0, 1), speed: rng.range(3.4, 4.6), range });
@@ -566,13 +570,13 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
   fire.position.set(X - 14, 2.2, -50);
   scene.add(gwLight, fire);
   return {
-    water: waterStrip(X - 400, X + 400, 0.8, 600, SEA_Y, '#244252', false),
+    water: waterStrip(X - 400, X + 400, 0.8, 600, SEA_Y, '#2c6f80', false),
     ferries,
     heli,
     rotor: heli.userData.rotor as THREE.Object3D,
     heliBeam,
     flood,
     fires: [fire],
-    cordon,
+    burning,
   };
 }

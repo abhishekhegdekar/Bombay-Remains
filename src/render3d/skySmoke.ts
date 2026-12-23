@@ -18,7 +18,7 @@ interface Column {
 }
 
 export class SkySmoke {
-  private readonly cloud = new ParticleCloud(COLUMNS * PER);
+  private readonly cloud = new ParticleCloud(COLUMNS * PER, true);
   private readonly cols: Column[] = [];
   private readonly age = new Float32Array(COLUMNS * PER);
   private seed = 1;
@@ -43,6 +43,11 @@ export class SkySmoke {
     this.cloud.points.visible = on;
     this.seed = seed;
     for (const c of this.cols) c.z = 1e9;
+  }
+
+  /** Where the debris under each column is burning. */
+  fires(put: (x: number, y: number, z: number, h: number) => void): void {
+    if (this.on) for (const c of this.cols) if (c.z < 1e8) put(c.x, 0.1, c.z, 1.1);
   }
 
   /** `camZ` is the road position under the camera (negative z ahead); `half` the road's half width. */
@@ -73,19 +78,24 @@ export class SkySmoke {
         if (a > 1) a -= 1;
         this.age[i] = a;
         if (k < 4) {
-          // The fire at the foot: small, orange, flickering.
-          const fl = 0.6 + 0.4 * Math.sin(this.t * 13 + i * 2.1);
-          this.cloud.set(i, col.x + (k - 1.5) * 0.35, 0.35 + k * 0.25, col.z + (k % 2) * 0.3, k % 2 ? '#ff7a1a' : '#ffc04a', 1 + k * 0.2, 0.9 * fl);
+          // Sparks off the fire at its foot (the flame itself is the road's: see fires).
+          const up = (this.t * (0.5 + k * 0.13) + k * 0.31) % 1;
+          this.cloud.set(i, col.x + Math.sin(this.t * 3 + k * 2.3) * 0.25 * (0.4 + up), 0.5 + up * 1.8, col.z + (k % 2) * 0.2, '#ffb04a', 0.14, 0.9 * (1 - up));
           continue;
         }
         // Smoke: rises, spreads, leans with the wind, fades at the top.
         // The street camera looks down, so a tall column would rise off the top of the screen:
         // keep the smoke low and let it roll out over the rooftops instead.
-        const h = a * 7;
-        const spread = 1.2 + a * 5;
-        const wob = Math.sin(i * 1.7 + this.t * 0.4) * a * 2.5;
-        const alpha = Math.min(1, a * 8) * (1 - a) * 0.7;
-        this.cloud.set(i, col.x + a * lx * 2 + wob, 0.8 + h, col.z + a * lz * 2, a < 0.25 ? '#1e1a18' : '#2e2b2b', spread, alpha);
+        // No two puffs are the same size or keep to the same line, and each is wide enough to run into
+        // the next, so the column billows instead of showing as a string of balls.
+        const own = Math.sin(i * 12.9898) * 43758.5453;
+        const r = own - Math.floor(own);
+        const h = a * (6 + r * 2.5);
+        const spread = (2.4 + a * 7.5) * (0.75 + r * 0.6);
+        const wob = Math.sin(i * 1.7 + this.t * 0.4) * (0.25 + a * 2.6);
+        const alpha = Math.min(1, a * 7) * (1 - a) ** 1.3 * (0.6 + r * 0.35);
+        const out = a * (0.8 + r * 0.35);
+        this.cloud.set(i, col.x + out * lx * 2 + wob, 0.9 + h, col.z + out * lz * 2 + wob * 0.4, a < 0.2 ? '#201b19' : r < 0.5 ? '#2f2b2c' : '#3a3638', spread, alpha);
       }
     }
     this.cloud.commit(camera, heightPx);

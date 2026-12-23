@@ -38,7 +38,7 @@ void main() {
     // Smoke: thins out all the way from its middle, so overlapping puffs never show a rim.
     float a = vAlpha * pow(1.0 - d, 1.7);
   #else
-    float a = vAlpha * (1.0 - d * d);
+    float a = vAlpha * (1.0 - d) * (1.0 + 0.6 * d);
   #endif
   gl_FragColor = vec4(vTint, a);
   #include <tonemapping_fragment>

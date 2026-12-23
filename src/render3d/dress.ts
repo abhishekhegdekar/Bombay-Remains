@@ -887,7 +887,10 @@ export function hangingCloth(body: HumanBody, y0: number, y1: number, colour: st
   const folds = opts.folds ?? 8;
   const rings: THREE.Vector3[][] = [];
   // Never inside the body or the trousers below: each ring is at least as wide as all it has passed.
-  let reach = top.map((x) => x + (opts.snug ? 0.011 : opts.lined || opts.open ? 0.004 : 0.009));
+  // (A coat's or a kurta's tails leave the garment above them close to it, and stand off further down:
+  // begun a finger's breadth out, they looked like a box hung round the hips.)
+  const tails = !!(opts.lined || opts.open);
+  let reach = top.map((x) => x + (opts.snug ? 0.011 : tails ? 0.003 : 0.009));
   if (opts.snug) {
     // A belt clears what is just below it too, and runs taut.
     const under = map.ring(y1 - 0.01, cz, SEG);
@@ -901,31 +904,39 @@ export function hangingCloth(body: HumanBody, y0: number, y1: number, colour: st
     const ring: THREE.Vector3[] = [];
 if (!opts.snug) {
       const at = map.ring(y, cz, SEG);
-      reach = reach.map((x, k) => Math.max(x, at[k]! + (opts.open ? 0.024 : 0.012)));
+      const off = opts.open ? 0.024 : 0.012;
+      const clear = tails ? THREE.MathUtils.lerp(0.003, off, Math.min(1, v * 5)) : off;
+      reach = reach.map((x, k) => Math.max(x, at[k]! + clear));
       // Taut between its high points, not dipping into every hollow.
       reach = reach.map((x, k) => Math.max(x, (reach[(k + 1) % SEG]! + reach[(k + SEG - 1) % SEG]!) / 2));
     }
     for (let k = 0; k <= SEG; k++) {
       const a = (k / SEG) * Math.PI * 2;
       // Falls straight from the widest it has passed, spreading and folding as it goes down.
-      const rr = reach[k % SEG]! * (1 + (flare - 1) * v * v) + Math.sin(a * folds) * (opts.lined || opts.open ? 0.009 : 0.014) * Math.min(1, v * 1.6);
+      const rr = reach[k % SEG]! * (1 + (flare - 1) * v * v) + Math.sin(a * folds) * (tails ? 0.009 : 0.014) * Math.min(1, v * 1.6);
       ring.push(new THREE.Vector3(Math.cos(a) * rr, y, cz + Math.sin(a) * rr));
     }
     rings.push(ring);
   }
+  // An open coat is buttoned at the waist and falls apart below, at the front (angle pi/2 is +z).
+  const front = SEG / 4;
+  const parted = (r: number, side: number): THREE.Vector3 => {
+    const p = rings[r]![front]!;
+    const w = Math.min(1, (r / ROWS) ** 1.4 * 1.5) * 0.92;
+    return p.clone().lerp(rings[r]![front + side]!, w);
+  };
   for (let r = 0; r < ROWS; r++) {
     for (let k = 0; k < SEG; k++) {
-      // An open coat leaves a gap at the front (angle pi/2 is +z).
-      const am = ((k + 0.5) / SEG) * Math.PI * 2;
-      if (opts.open && Math.abs(am - Math.PI / 2) < 0.22) continue;
-      const a = rings[r]![k]!;
-      const b = rings[r]![k + 1]!;
-      const c = rings[r + 1]![k]!;
-      const d = rings[r + 1]![k + 1]!;
+      const left = opts.open && k === front - 1;
+      const right = opts.open && k === front;
+      const a = right ? parted(r, 1) : rings[r]![k]!;
+      const b = left ? parted(r, -1) : rings[r]![k + 1]!;
+      const c = right ? parted(r + 1, 1) : rings[r + 1]![k]!;
+      const d = left ? parted(r + 1, -1) : rings[r + 1]![k + 1]!;
       const cc = border && r === ROWS - 1 ? border : base;
       const quad = pos.length / 3;
       // Outside, then the inside that shows past a hem or an open front.
-      for (const q of opts.lined || opts.open ? [a, b, c, b, d, c, a, c, b, b, c, d] : [a, b, c, b, d, c]) {
+      for (const q of tails ? [a, b, c, b, d, c, a, c, b, b, c, d] : [a, b, c, b, d, c]) {
         pos.push(q.x, q.y, q.z);
         const k = pos.length / 3 - quad > 6 ? 0.6 : 1;
         colr.push(cc.r * k, cc.g * k, cc.b * k);

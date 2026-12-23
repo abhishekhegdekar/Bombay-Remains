@@ -124,11 +124,16 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 
 .banner {
   position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 96px); transform: translateX(-50%); pointer-events: none;
-  font-family: var(--display); font-weight: 900; font-size: 26px; letter-spacing: 0.02em; white-space: nowrap;
+  font-family: var(--display); font-weight: 900; font-size: 26px; line-height: 1.2; letter-spacing: 0.02em;
+  width: max-content; max-width: min(90vw, 680px); text-align: center; text-wrap: balance;
   color: var(--ink); background: var(--saffron); border: 3px solid var(--ink); border-radius: 12px; padding: 8px 18px;
   box-shadow: 0 5px 0 var(--saffron-deep);
 }
-.banner.is-on { animation: banner 1.6s ease-in-out forwards; }
+/* A whole sentence: smaller, over two or three lines, and up as long as it takes to read. */
+.banner.is-long { font-size: 20px; font-weight: 800; letter-spacing: 0.005em; }
+@media (max-width: 560px), (max-height: 480px) { .banner { font-size: 21px; } .banner.is-long { font-size: 16px; } }
+@media (max-height: 480px) { .banner { top: calc(env(safe-area-inset-top, 0px) + 54px); max-width: min(62vw, 680px); } }
+.banner.is-on { animation: banner var(--up, 1.6s) ease-in-out forwards; }
 @keyframes banner {
   0% { transform: translate(-50%, -30px) scale(0.6); opacity: 0; }
   15% { transform: translate(-50%, 0) scale(1.08); opacity: 1; }
@@ -550,7 +555,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 /* Fear (render3d/mood.ts): the dark closes in from the edges and beats. Above the picture, under the HUD. */
 .dread { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse 78% 72% at 50% 52%, rgba(10, 4, 12, 0) 45%, rgba(12, 3, 8, 0.55) 78%, rgba(8, 0, 4, 0.92) 100%); }
 /* A soft camera vignette that pulls the eye to the middle of the road. */
-.vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 85% 75% at 50% 52%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.32) 100%); }
+.vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 85% 75% at 50% 52%, rgba(8, 10, 24, 0) 62%, rgba(8, 10, 24, 0.24) 100%); }
 
 /* 3D cut scenes: letterbox bars, a caption, and Skip. */
 .cine { position: absolute; inset: 0; z-index: 30; pointer-events: none; animation: fade 0.4s ease-out; }
@@ -844,7 +849,7 @@ body.hi-contrast .fuel-bar { background: #444; }
 @keyframes curtainUp { from { opacity: 1; } to { opacity: 0; } }
 
 /* Settings tabs. */
-.set-tabs { position: sticky; top: 46px; z-index: 2; display: flex; gap: 4px; width: 100%; overflow-x: auto; scrollbar-width: none; padding: 4px 0 8px; background: #17181c; }
+.set-tabs { flex: none; position: sticky; top: 46px; z-index: 2; display: flex; gap: 4px; width: 100%; overflow-x: auto; scrollbar-width: none; padding: 4px 0 8px; background: #17181c; }
 .set-tabs::-webkit-scrollbar { display: none; }
 .set-tabs button {
   flex: none; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: 0.04em; cursor: pointer; padding: 8px 12px; border-radius: 6px;
@@ -898,6 +903,10 @@ span.pad { border-radius: 999px; background: rgba(111, 195, 255, 0.14); border-c
 
 /* Long option rows (Resolution) wrap under their label on narrow screens instead of running off. */
 .settings .setting { flex-wrap: wrap; }
+/* A single switch stays beside its label; only a row of options, or a slider, drops below. */
+.settings .setting > span:first-child { flex: 1 1 0; min-width: 150px; }
+.settings .setting > .toggle { flex: none; margin-left: auto; }
+.settings .setting > .slider { margin-left: auto; }
 .settings .seg { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 
 .donate .card { background: #15161a; }
@@ -1096,7 +1105,7 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
 .menu-more .menu-mini { font-size: 12.5px; padding: 9px 6px; }
 .menu-modes > .menu-item.is-support { padding: 6px 12px 6px 16px; }
 .menu-modes > .menu-item.is-support .mi-name { font-size: 15px; }
-@media (max-height: 640px) {
+@media (max-height: 640px) and (min-width: 560px) {
   .menu-panel { width: min(100%, 720px); }
   .menu-list.menu-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .menu-modes .menu-more, .menu-modes > .menu-item { grid-column: 1 / -1; }
@@ -1147,7 +1156,7 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
   .menu-modes { gap: 8px; }
   .menu .menu-version { position: absolute; right: 18px; bottom: 12px; }
 }
-@media (max-width: 640px) and (min-height: 641px) {
+@media (max-width: 640px) and (min-height: 641px), (max-width: 559px) {
   /* Title in the sky, cards at the bottom, the view between them. */
   .menu-panel { align-self: stretch; height: 100%; padding: 12px 0 0; }
   .menu-list { margin-top: auto; }
@@ -1159,6 +1168,8 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
   .menu-more { grid-template-columns: repeat(4, 1fr); }
   .menu-more .menu-mini { font-size: 11.5px; padding: 9px 2px; }
   .menu-note:empty { display: none; }
+  /* The title stands on the evening sky here: a shade behind it, so the gold letters read. */
+  .menu { background: linear-gradient(0deg, rgba(14, 10, 20, 0.5), rgba(14, 10, 20, 0) 26%), linear-gradient(180deg, rgba(22, 12, 34, 0.78), rgba(22, 12, 34, 0.5) 18%, rgba(22, 12, 34, 0) 36%); }
 }
 
 /* ---- Touch screens: narrow phones and tablets (v4) ---- */
@@ -1199,4 +1210,30 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
   .fuel-bar { width: 22px; }
   .hud-coins { padding: 4px 6px; }
   .dent { width: 8px; height: 14px; }
+}
+
+/* Fingers are wider than a mouse pointer: on touch screens every small control is tall enough to hit first time. */
+@media (pointer: coarse) {
+  .toggle, .seg button, .set-tabs button { min-height: 40px; }
+  .toggle { min-width: 56px; }
+  .menu-mini, .mode-card .menu-mini { min-height: 42px; }
+  .link-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px 12px; }
+  .link-btn[hidden] { display: none; }
+  .swatch { width: 40px; height: 40px; }
+  .sr-buy { min-height: 42px; justify-content: center; }
+  .slider { min-height: 40px; }
+  #btnLoad, #btnSupport, #btnCreditsSkip, .quest-go { min-height: 40px; }
+  .support-links a, .credits-links a, .settings a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 44px; }
+}
+/* Phones on their side: a smaller title, so everything down to Support fits without scrolling. */
+@media (max-height: 430px) and (min-width: 560px) {
+  .menu-eyebrow { display: none; }
+  .menu-title .mt-a { font-size: 46px; }
+  .menu-title .mt-b { font-size: 31px; }
+  .menu-panel { gap: 5px; padding: 0; }
+  .menu-modes { gap: 6px; }
+  .mode-card { padding: 7px 8px; }
+  .mode-head { padding-bottom: 2px; }
+  .mode-title { display: none; }
+  .menu-mini, .mode-card .menu-mini, .mode-card .menu-item:not(.is-main), #btnLoad { min-height: 38px; }
 }

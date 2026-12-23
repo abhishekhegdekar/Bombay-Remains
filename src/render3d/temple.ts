@@ -2,9 +2,6 @@ import * as THREE from 'three';
 import { GeoBuilder } from './geo';
 import { Surf } from './surfaces';
 
-/** Half the temple's plinth, for keeping its ground clear. */
-export const TEMPLE_HALF = 2.5;
-
 const STONE = '#6e675c';
 const LIME = '#e6dcc4';
 const TRIM = '#d8742a';

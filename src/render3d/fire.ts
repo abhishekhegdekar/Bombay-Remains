@@ -1,26 +1,27 @@
 import * as THREE from 'three';
+import { BEND_PARS, bendUniform } from './bend';
 
 /**
- * Fires close enough to look into: each a flame that licks and breaks up, drawn on a card that
- * turns to the camera about its upright axis. All the fires of a scene are one draw call, with no
- * texture. (Fires passed at speed on the road are cones: see flames() in outbreak.ts.)
+ * Fire: each a flame that licks and breaks up, drawn on a card that turns to the camera about its
+ * upright axis. All the fires of a scene (or of a stretch of road) are one draw call, with no texture.
  */
 const VERT = /* glsl */ `
 attribute vec4 aFire;   // x, y (of its foot), z, height
 varying vec2 vUv;
 varying float vSeed;
 #include <fog_pars_vertex>
+${BEND_PARS}
 void main() {
   vUv = vec2(position.x, position.y);
   vSeed = fract(aFire.x * 0.37 + aFire.z * 0.71) * 40.0;
-  vec3 to = cameraPosition - (modelMatrix * vec4(aFire.xyz, 1.0)).xyz;
+  vec3 to = cameraPosition - brBend((modelMatrix * vec4(aFire.xyz, 1.0)).xyz);
   vec2 side = normalize(vec2(to.z, -to.x) + 1e-5);
-  vec3 at = aFire.xyz + vec3(side.x, 0.0, side.y) * position.x * aFire.w * 0.42;
+  vec3 at = brBend((modelMatrix * vec4(aFire.xyz, 1.0)).xyz) + vec3(side.x, 0.0, side.y) * position.x * aFire.w * 0.42;
   // From above, the card leans back so the flame is never seen as a line.
   float over = clamp(to.y / max(length(to), 1e-3), 0.0, 1.0);
   vec2 back = -normalize(to.xz + 1e-5) * over * 0.55;
   at += vec3(back.x, 1.0 - over * 0.25, back.y) * position.y * aFire.w;
-  vec4 mvPosition = viewMatrix * modelMatrix * vec4(at, 1.0);
+  vec4 mvPosition = viewMatrix * vec4(at, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }
@@ -83,12 +84,17 @@ export class FireLayer {
     }
   }
 
-  build(): THREE.Mesh | null {
+  /** `room`: how many fires it must be able to hold, for a layer that is filled again as it goes (see refill). */
+  build(room = 0): THREE.Mesh | null {
     const n = this.at.length / 4;
-    if (!n) return null;
+    if (!n && !room) return null;
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
-    g.setAttribute('aFire', new THREE.InstancedBufferAttribute(new Float32Array(this.at), 4));
+    const spots = new Float32Array(Math.max(n, room) * 4);
+    spots.set(this.at);
+    const held = new THREE.InstancedBufferAttribute(spots, 4);
+    if (room) held.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aFire', held);
     g.instanceCount = n;
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
@@ -104,7 +110,7 @@ export class FireLayer {
       blendDst: THREE.OneMinusSrcAlphaFactor,
       blendSrcAlpha: THREE.ZeroFactor,
       blendDstAlpha: THREE.OneFactor,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: { value: 0 }, brB: bendUniform },
     });
     const m = new THREE.Mesh(g, this.mat);
     m.frustumCulled = false;
@@ -112,6 +118,20 @@ export class FireLayer {
     m.userData.ownsMaterial = m.userData.backdrop = m.userData.noCast = true;
     this.mesh = m;
     return m;
+  }
+
+  /** Fires that come and go: call `put` for each one burning now. */
+  refill(each: (put: (x: number, y: number, z: number, h: number) => void) => void): void {
+    const g = this.mesh?.geometry as THREE.InstancedBufferGeometry | undefined;
+    if (!g) return;
+    const held = g.getAttribute('aFire') as THREE.InstancedBufferAttribute;
+    let n = 0;
+    each((x, y, z, h) => {
+      if (n < held.count) held.setXYZW(n++, x, y, z, h);
+    });
+    g.instanceCount = n;
+    this.mesh!.visible = n > 0;
+    held.needsUpdate = true;
   }
 
   update(time: number): void {

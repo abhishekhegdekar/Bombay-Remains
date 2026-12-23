@@ -5,7 +5,7 @@ import { clearBend } from './bend';
 import { warmScene } from './warm';
 import type { SightHook } from './city';
 import { signMesh } from './checkpoints';
-import { ALERT_AT, ARRIVAL_AT, ESCAPE_AT, GATES_AT } from '../audio/cineScore';
+import { ALERT_AT, ARRIVAL_AT, ESCAPE_AT, GATES_AT, PROLOGUE_AT } from '../audio/cineScore';
 import { CampScene } from './campScene';
 import { EscapeScene } from './escapeScene';
 import { NightStreet } from './nightStreet';
@@ -15,17 +15,20 @@ import { GeoBuilder, setMesh } from './geo';
 import { roomWindow } from './shopfront';
 import { mountainRange, rollingField, snowMaterial, snowRoad, valueNoise } from './peaks';
 import { addSurfaces, Surf } from './surfaces';
+import { addSway, leafLight, wind } from './wind';
 import { car, twoWheeler } from './props';
 import { acUnit, bicycle, bins, dish, drainPipe, dressFacade, laundry, noticeBoard, pot, societyGate, tulsi, watchCabin, type Facing } from './society';
 import type { WheelRig } from './wheels';
 import { followShadow, seeStandIns } from './shadows';
 import { Rng } from '../core/rng';
+import { LampPool } from './lampPool';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
+import { PrologueCast } from './prologueCast';
 import { buildGatewaySet, type GatewaySet } from './gateway';
 import { WaterMaterial } from './water';
 import { Lookout } from './lookout';
 import { SceneRide, type RideSky } from './sceneRide';
-import { closeUp, crane, custom, DRIFT, LENS, overShoulder, portraitFov, Reel, type CamPose, type Shot, type ShotKind } from './shots';
+import { closeUp, crane, easeOut, custom, DRIFT, flight, LENS, overShoulder, portraitFov, Reel, type CamPose, type Shot, type ShotKind } from './shots';
 import { Dog, Figure, LOOKS, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 
 /**
@@ -120,7 +123,11 @@ export class Cinematic {
   active = false;
   captions: Caption[] = [];
 
+  /** The light in the leaves of this scene. */
+  private readonly leafGlow = { value: new THREE.Color(0) };
+
   constructor(private readonly gl: THREE.WebGLRenderer) {
+    addSway(this.mat, this.leafGlow, { value: 40 });
     addSurfaces(this.mat);
   }
 
@@ -188,6 +195,7 @@ export class Cinematic {
     this.pro = null;
     this.cutAt = -10;
     this.camPrev.set(0, -999, 0);
+    this.camSpeed = 0;
     this.family = [];
     this.neighbours = [];
     this.watchman = null;
@@ -223,7 +231,11 @@ export class Cinematic {
     else if (kind === 'escape') this.buildEscape(opts.paint, opts.campName);
     else if (kind === 'arrival' || kind === 'gates') this.buildCamp(kind, opts);
     this.setUpShadows();
+    this.lamps = LampPool.over(this.scene, this.gl.shadowMap.enabled ? 6 : 4);
   }
+
+  /** The scene's lamps, a few lit at a time. */
+  private lamps: LampPool | null = null;
 
   /**
    * Shadows in the cut scenes when the game draws them (High graphics): one key light per scene casts,
@@ -299,6 +311,7 @@ export class Cinematic {
   private readonly aim = new THREE.Vector3();
   /** Motion flow (see flowCamera): last frame's camera, the time of the last cut, the blink. */
   private readonly camPrev = new THREE.Vector3();
+  private camSpeed = 0;
   private cutAt = -10;
   /** The light that casts the scene's shadows (null when shadows are off), and where it shines from. */
   private shadowKey: THREE.DirectionalLight | null = null;
@@ -326,6 +339,10 @@ export class Cinematic {
   private proReel: Reel | null = null;
   private annReel: Reel | null = null;
   private blinkMesh: THREE.Mesh | null = null;
+  /** Those of the prologue who act (prologueCast.ts), and the soldier its last shot at the Gateway stands behind. */
+  private cast: PrologueCast | null = null;
+  private readonly jawanAt = new THREE.Vector3();
+  private readonly sunk = new THREE.Color();
   /** The prologue shot the sky was last set up for. */
   private proShot = -1;
 
@@ -357,19 +374,10 @@ export class Cinematic {
     const X2 = SET_X[2]!;
     const crowd = [LOOKS.auntie, LOOKS.student, LOOKS.guard, LOOKS.rider, LOOKS.auntie, LOOKS.student];
     crowd.forEach((look, i) => human(look, X2 - 1 + i * 1.6 + Math.sin(i) * 0.6, -15 - (i % 3) * 1.4, -0.05, -0.18, 18 - 0.01));
-    const meera = new Figure({ ...(LOOKS.meera as Look), wear: 0.3 }, this.mat, this.glowMat);
-    meera.setExpression('tense', true);
-    meera.root.position.set(X2 - 2.2, 0.12, -21.5);
     this.meeraAt.set(X2 - 2.2, 0.12, -21.5);
-    meera.root.rotation.y = 0.35;
-    meera.pose({ phase: 0, stride: 0, time: 0 });
-    this.scene.add(meera.root);
-    // 4. Commuters running down the platform towards the camera, the infected behind them.
-    const X3 = SET_X[3]!;
-    // They run on the platform, whose top is 1 m above the tracks.
-    const commuters = [LOOKS.student, LOOKS.rider, LOOKS.auntie, LOOKS.guard, LOOKS.student, LOOKS.rider, LOOKS.auntie, LOOKS.guard, LOOKS.student, LOOKS.rider, LOOKS.auntie];
-    commuters.forEach((look, i) => human(look, X3 - 3.4 + (i % 5) * 1.5 + Math.sin(i * 2.1) * 0.3, -18 - i * 2.4, Math.sin(i) * 0.15, 3.4 + (i % 3) * 0.45, SHOT_AT[3]!, undefined, 1.0));
-    for (let i = 0; i < 5; i++) human(zombieLook('runner', i), X3 - 2.8 + i * 1.4, -46 - i * 3, 0, 4.2, SHOT_AT[3]!, 'runner', 1.0);
+    // The soldier of the last shot: left of the statue's garden, the Taj and the burning taxi before him.
+    const X4 = SET_X[4]!;
+    this.cast = new PrologueCast(this.scene, this.mat, this.glowMat, this.pro.taxiRide, this.meeraAt, this.jawanAt.set(X4 - 10, 0, -33.5));
   }
 
   private stepPrologue(t: number): void {
@@ -402,22 +410,24 @@ export class Cinematic {
       // The moon over the docks and the skyline; a low hazy sun down the platform at dusk.
       if (shot === 3) this.dome.sunAt(new THREE.Vector3(0.12, 0.1, -1), new THREE.Color('#ffae78'), 0.5);
       // The sun going down over the city, behind the Taj, seen from the harbour.
-      else if (shot === 4) this.dome.sunAt(new THREE.Vector3(-0.22, 0.05, -1), new THREE.Color('#ffa060'), 0.8);
+      else if (shot === 4) this.dome.sunAt(GW_SUN, new THREE.Color('#ffa060'), 0.8);
       else if (shot === 5) this.dome.sunAt(new THREE.Vector3(0.32, 0.2, -0.93), new THREE.Color('#dfe6ff'), 0);
       else this.dome.sunAt(new THREE.Vector3(-0.35, 0.55, -0.75), new THREE.Color(day > 0 ? '#fff4dc' : '#c8d4ff'), 0);
     }
     // Lights kept off white: the hospital's pale walls burnt out to flat white before.
-    if (this.hemi) this.hemi.intensity = (shot === 0 ? 1.5 : 0.9) + day * (shot === 2 ? 0.45 : 0.75);
+    if (this.hemi) this.hemi.intensity = (shot === 0 ? 1.5 : shot === 1 ? 1.45 : 0.9) + day * (shot === 2 ? 0.45 : 0.75);
     if (this.moon) this.moon.intensity = 0.9 + day * (shot === 3 ? 0.7 : 0.55);
     // Set dressing that moves with the shots; the camera comes from the reel below.
     if (shot === 0) p.door.rotation.y = -0.9 - Math.sin(t * 1.3) * 0.08;
     else if (shot === 1) {
       p.taxi.position.z = -110 + local * 11;
+      p.streetFires.update(t);
       p.taxiRide.wheels.update(this.dt, 11, 0, { lift: 0, pitch: 0, roll: 0 });
     }
     else if (shot === 4) this.stepGateway(local, t);
     // Block by block, from one side of the city to the other, the windows go dark.
     else if (shot === 5) p.blackout.forEach((m, i) => (m.visible = local < 4.6 + i * 0.32));
+    this.cast?.update(shot, t, this.dt);
     this.proReel ??= this.prologueReel();
     this.shoot(this.proReel, t);
     p.blinkers.forEach((l, i) => (l.intensity = Math.sin(t * 9 + i * Math.PI) > 0 ? 40 : 4));
@@ -443,11 +453,15 @@ export class Cinematic {
         out.pos.set(X[1]! - 2.6, 1.5, Math.min(z + 7, -20));
         out.look.copy(taxi.set(X[1]! + 2, 1, z));
       }, 'Raj takes one last fare'),
-      crane('establish', 4.5, [X[2]! + 3, 3.5, 10], [X[2]! + 1.5, 2.9, 3], [X[2]!, 2.6, -24], [X[2]!, 2.6, -24], (k) => k, 'the casualty ward by morning'),
-      // Dr Meera in the doorway, close, as she says it; a slow push in on her face.
+      // In between two ambulances with their lights going, to the people at the door.
+      crane('establish', 4.5, [X[2]! - 0.3, 1.75, 3.5], [X[2]! - 0.3, 1.6, -6.5], [X[2]! + 0.4, 3.4, -26], [X[2]! + 0.2, 2.5, -26], easeOut, 'the casualty ward by morning'),
+      // Dr Meera in the doorway, close, as she says it; a slow push in on her face, and past her.
       closeUp('close', 4.5, () => [m.x + 0.05, 1.55, m.z], [0.39, 0.04, 0.92], 2.9, { push: 0.8, rise: 0.02, beat: 'Dr Meera: they are getting up' }),
-      crane('track', SHOT_AT[4]! - SHOT_AT[3]!, [X[3]! + 1.2, 2.6, 6], [X[3]! + 1.2, 2.6, 6 - 9 * 0.6], [X[3]! - 0.5, 1.6, -40], [X[3]! - 0.5, 1.6, -40], (k) => k, 'day two, the trains'),
-      ...(this.gw ? this.gatewayShots(this.gw) : []),
+      // Along the lit windows of the stopped local, and round to what is coming down the platform.
+      crane('track', PROLOGUE_AT.chase - SHOT_AT[3]!, [X[3]! + 3.4, 2.45, 8], [X[3]! + 2.7, 2.5, 2], [X[3]! + 4.6, 2.5, -14], [X[3]! + 0.2, 2.1, -22], ease, 'day two, the trains'),
+      // Low, in front of them, giving ground: they run past on either side, and one of the dead does not.
+      crane('track', SHOT_AT[4]! - PROLOGUE_AT.chase, [X[3]! + 1.5, 2.3, 5.2], [X[3]! + 1.5, 2.45, 6.4], [X[3]! + 0.2, 2.15, -14], [X[3]! + 1.2, 2.4, -4], ease, 'they run, and it runs faster'),
+      ...this.gatewayShots(),
       // High on the hill at the north end of Marine Drive, looking down the curve of the bay.
       custom('establish', PROLOGUE_LEN - SHOT_AT[5]!, (_u, local, out) => {
         const k = Math.min(1, local / 10);
@@ -459,28 +473,29 @@ export class Cinematic {
   }
 
   /**
-   * The Gateway on the shot grammar. A drone establishes the harbour and the crowd from far out,
-   * cranes up between the turrets and drops onto the plaza; then a cut down to one soldier of the
-   * cordon, over his shoulder: people running at the camera between the soldiers, the infected
-   * coming down the road behind them. The wide shots tell us where we are; the last one puts us
-   * in it.
+   * The Gateway on the shot grammar. A drone comes in low over the harbour with the sun going down
+   * behind the Taj, climbs between the turrets and drops onto the plaza with the hotel ahead; then
+   * a cut down to one soldier of the line, over his shoulder: people run at the camera on either side
+   * of him, the dead come off the road behind them, and he fires. The wide shots tell us where we are;
+   * the last one puts us in it.
    */
-  private gatewayShots(g: GatewaySet): Shot[] {
+  private gatewayShots(): Shot[] {
     const X = SET_X[4]!;
-    // The soldier nearest the runners' lanes right of the statue garden, clear of the trucks.
-    const soldier = g.cordon.reduce((a, b) => (Math.abs(b.x - (X + 9)) < Math.abs(a.x - (X + 9)) ? b : a));
-    const head = new THREE.Vector3(soldier.x, 1.62, soldier.z);
-    const road = new THREE.Vector3(soldier.x - 3, 1.3, soldier.z - 17);
+    const at = SHOT_AT[4]!;
+    const head = this.jawanAt.clone().setY(1.66);
+    const road = new THREE.Vector3(X - 15.5, 2.9, -52);
     return [
-      crane('establish', 5, [X + 70, 30, 290], [X + 14, 15, 70], [X + 6, 14, -12], [X, 9, -12], undefined, 'drone over the harbour, the ferries pulling out'),
-      crane('establish', 3, [X + 14, 15, 70], [X + 4, 28, -4], [X, 9, -12], [X - 6, 6, -40], undefined, 'up between the turrets'),
-      // Down behind it onto the plaza, staying high until clear of the parapet.
-      custom('establish', 2.2, (u, _l, out) => {
-        const k = ease(u);
-        out.pos.set(X + 4, 28 - 20 * k * k * k, -4 - 18 * k);
-        out.look.set(X - 6 - 32 * k, 6 + 9 * k, -40 - 30 * k);
-      }, 'down onto Apollo Bunder'),
-      overShoulder(1.8, () => head, () => road, { side: 1, back: 1.15, out: 0.55, up: 0.22, push: 0.3, beat: 'the cordon: a soldier, the crowd running at him' }),
+      // One flight: low over the harbour with the ferries pulling out, up between the turrets with the
+      // Taj behind them, and down onto Apollo Bunder (high until clear of the parapet).
+      flight('establish', [
+        [0, [X + 44, 7, 196], [X - 20, 15, -60]],
+        [2.2, [X + 31, 8.5, 134], [X - 16, 14.5, -55]],
+        [4.4, [X + 16, 14, 68], [X - 13, 13.5, -50]],
+        [6.6, [X + 6, 26.5, 6], [X - 24, 13, -58]],
+        [7.9, [X + 3, 24.5, -12], [X - 30, 12.5, -61]],
+        [PROLOGUE_AT.line - at, [X - 2, 8.5, -25], [X - 27, 10.5, -61]],
+      ], 'over the harbour, past the Gateway, to the Taj'),
+      overShoulder(SHOT_AT[5]! - PROLOGUE_AT.line, () => head, () => road, { side: 1, back: 1.35, out: 0.62, up: 0.16, push: 0.35, beat: 'the line: a soldier, the crowd running at him, the dead behind them' }),
     ];
   }
 
@@ -507,8 +522,13 @@ export class Cinematic {
     g.rotor.rotation.y = t * 38;
     (g.heli.userData.tail as THREE.Object3D).rotation.x = t * 60;
     g.heliBeam.aim(new THREE.Vector3(hx, 28.6, hz), new THREE.Vector3(X + Math.sin(t * 0.6) * 14, 0, -40 + Math.cos(t * 0.45) * 10));
+    g.burning.update(t);
     g.fires.forEach((l, i) => (l.intensity = 60 * (0.8 + Math.sin(t * 11 + i) * 0.12 + Math.sin(t * 23 + i) * 0.08)));
-    if (this.gwWater && this.moon && this.hemi) this.gwWater.sync(t, this.sky, this.moon, this.hemi);
+    if (this.gwWater && this.moon && this.hemi) {
+      // The harbour holds the blue overhead, and the sun lies along it from under the Taj's domes.
+      this.gwWater.sync(t, this.sunk.copy(this.sky).lerp(GW_SEA_SKY, 0.72), this.moon, this.hemi);
+      this.gwWater.path(GW_SUN, GW_SUN_PATH);
+    }
   }
 
   private buildOpening(): void {
@@ -1090,6 +1110,11 @@ export class Cinematic {
     if (!this.active) return false;
     this.t += dt;
     this.dt = dt;
+    wind.setPlace(this.kind === 'menu' ? 'highway' : 'city');
+    wind.update(dt);
+    leafLight(this.leafGlow.value, this.domeNight, GeoBuilder.leafFine);
+    // These nights are lit for people: leaves as bright as over the road would be the first thing seen.
+    this.leafGlow.value.multiplyScalar(1 - 0.75 * this.domeNight);
     crowdClock.value = this.t;
     const t = this.t;
     this.lens = 45;
@@ -1130,7 +1155,10 @@ export class Cinematic {
         w.fig.root.position.set(w.x, w.y ?? 0, w.z);
         w.fig.root.rotation.y = Math.atan2(w.vx, w.vz);
         // A stopped zombie stands and sways; it doesn't keep stepping on the spot.
-        if (w.kind) zombiePose(w.fig, w.kind, w.phase, t, { lunge: 0, stagger: 0, windup: 1, move: Math.sqrt(pace) });
+        if (w.kind) {
+          zombiePose(w.fig, w.kind, w.phase, t, { lunge: 0, stagger: 0, windup: 1, move: Math.sqrt(pace) });
+          w.fig.unsnap(dt);
+        }
         else w.fig.pose({ phase: w.phase, stride: Math.sqrt(pace), time: t });
         if (w.hold) {
           // Arms held out to the side, swinging only a little, hand in hand.
@@ -1157,6 +1185,7 @@ export class Cinematic {
       if (this.kind !== 'epilogue') this.dome.tint(this.sky, this.domeToward, this.domeDeep, this.domeNight);
       this.dome.update(this.camera, t);
     }
+    this.lamps?.update(this.camera, dt);
     if (this.warmNext) {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);
@@ -1201,7 +1230,12 @@ export class Cinematic {
    */
   private flowCamera(t: number, dt: number): void {
     const c = this.camera;
-    const jumped = this.camPrev.distanceTo(c.position) > Math.max(1.5, 30 * dt);
+    const step = this.camPrev.distanceTo(c.position);
+    const speed = step / Math.max(dt, 1e-3);
+    // (Against its speed a frame ago: on a slow phone a drone at full speed covers metres in a frame,
+    // and taken for cuts, they kept the whole flight in over the harbour dark.)
+    const jumped = step > 1.5 && speed > Math.max(30, this.camSpeed * 2.5);
+    if (!jumped) this.camSpeed = speed;
     this.camPrev.copy(c.position);
     if (jumped && t > 0.1) this.cutAt = t;
     this.camBase.copy(c.quaternion);
@@ -1724,6 +1758,10 @@ const PRO_MORNING = new THREE.Color('#a3abb3');
 const PRO_DUSK = new THREE.Color('#b98f7e');
 /** The Gateway shot: a hazy sunset over the city, seen from the harbour. */
 const PRO_SUNSET = new THREE.Color('#c99278');
+const GW_SUN = new THREE.Vector3(-0.22, 0.05, -1).normalize();
+const GW_SUN_PATH = new THREE.Color('#ffb070');
+/** What the harbour mirrors: the violet blue still left overhead. */
+const GW_SEA_SKY = new THREE.Color('#566a96');
 const PRO_CITY_GLOW = new THREE.Color('#2c2430');
 /** The sky over the camp: open country, no city glow, a little lighter than the ground. */
 const CAMP_NIGHT = new THREE.Color('#141a2c');

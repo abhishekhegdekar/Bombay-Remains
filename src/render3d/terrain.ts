@@ -152,21 +152,6 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
   b.surface = was;
 }
 
-/** Scrub and young trees clinging to the drop on the valley side of a ghat road. */
-export function valleyScrub(b: GeoBuilder, rng: Rng, side: number, edge: number, len: number, leaf: readonly string[]): void {
-  const was = b.surface;
-  b.surface = Surf.Leaf;
-  b.sway = 0.8;
-  for (let i = 0; i < 7; i++) {
-    const d = rng.range(1.2, 9);
-    // The slope: ~0.5 rad just past the parapet, steeper beyond 6 m (see buildOpenRoad).
-    const y = d < 6 ? -0.3 - d * 0.45 : -2.6 - (d - 6) * 0.88;
-    b.puff(rng.range(0.6, 1.3), side * (edge + d), y + 0.3, -rng.range(0, len), pick(rng, leaf), 0.7, i * 13 + d);
-  }
-  b.sway = 0;
-  b.surface = was;
-}
-
 /**
  * Loose stones, gravel patches and dry leaves on a shoulder strip from `x0` to `x1` (signed).
  * Small, flat and few: they break up the strip without looking like clutter.

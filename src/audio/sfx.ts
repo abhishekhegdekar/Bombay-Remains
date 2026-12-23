@@ -5,6 +5,7 @@ import type { Line } from '../data/campaign';
 import { clipId } from './clipId';
 import { Clips, clipNames, hasClip } from './clips';
 import { EngineSound } from './engine';
+import { timbreOf } from './timbre';
 
 /** Takes of one recorded sound, by name: `zombie-groan` has several, so it never repeats exactly. */
 const TAKES = new Map<string, string[]>();
@@ -185,7 +186,13 @@ export class Sfx {
         comp.ratio.value = 4;
         comp.attack.value = 0.004;
         comp.release.value = 0.2;
-        comp.connect(this.ctx.destination);
+        // Last in line, a soft ceiling. The compressor needs a few thousandths of a second to catch a
+        // pistol shot or a crash, and whatever got past it over full scale was cut flat: a harsh tick.
+        const ceiling = this.ctx.createWaveShaper();
+        ceiling.curve = softCeiling();
+        const into = this.ctx.createGain();
+        into.gain.value = 1 / CEILING_IN;
+        comp.connect(into).connect(ceiling).connect(this.ctx.destination);
         this.hurtFilter = this.ctx.createBiquadFilter();
         this.hurtFilter.type = 'lowpass';
         this.hurtFilter.frequency.value = 20000;
@@ -268,6 +275,7 @@ export class Sfx {
     // Sounds the game already has, called by name from a cut scene's score.
     if (kind === 'crash') return this.crash();
     if (kind === 'squeal') return this.squeal();
+    if (kind === 'shot') return this.shot();
     if (kind === 'shriek') return this.shriek(0.2);
     if (kind.startsWith('zombie-')) return this.zombie(kind.slice(7) as 'idle', (Math.random() - 0.5) * 0.5, 0.9);
     this.play((c, t, out) => {
@@ -721,9 +729,11 @@ export class Sfx {
    * pitched for each person and shaped by the mood (a rise for a question, a drop when sad,
    * a sharp bark when tense). Kavita and alerts come through a radio band.
    */
-  voice(who: string, mood: 'calm' | 'tense' | 'sad' | 'warm', question = false): void {
-    const v = VOICES[who];
+  voice(who: string, mood: 'calm' | 'tense' | 'sad' | 'warm', question = false, name = ''): void {
+    const v = timbreOf(who, name);
     if (!v) return;
+    // A different vowel each time: ah, eh, oh or mm.
+    const [a1, a2] = VOWELS[Math.floor(Math.random() * VOWELS.length)]!;
     this.playOn(this.voiceBus, (c, t, out) => {
       const f0 = v.pitch * (mood === 'tense' ? 1.15 : mood === 'sad' ? 0.92 : 1);
       const dur = mood === 'tense' ? 0.22 : 0.34;
@@ -738,7 +748,7 @@ export class Sfx {
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       const mix = c.createGain();
       mix.gain.value = 1;
-      for (const [f, q, lvl] of [[v.f1, 6, 1], [v.f2, 9, 0.6]] as const) {
+      for (const [f, q, lvl] of [[v.f1 * a1, 6, 1], [v.f2 * a2, 9, 0.6]] as const) {
         const bp = c.createBiquadFilter();
         bp.type = 'bandpass';
         bp.frequency.setValueAtTime(f, t);
@@ -1362,7 +1372,7 @@ export class Sfx {
       // No two steps alike: each varies a little in brightness and weight, and lands heel then toe,
       // so a walk doesn't tick like a clock.
       const v = (0.85 + Math.random() * 0.3) * (soft ? 0.75 : 1);
-      const w = (0.8 + Math.random() * 0.4) * (soft ? 0.35 : 1);
+      const w = (1.25 + Math.random() * 0.55) * (soft ? 0.35 : 1);
       const toe = 0.035 + Math.random() * 0.025;
       if (surface === 'tile') {
         this.noiseBurst(c, t, out, 0.05, 3200 * v, 0.12 * w);
@@ -1571,10 +1581,21 @@ export class Sfx {
 }
 
 /** Pitch and two vowel formants for each speaker. */
-const VOICES: Record<string, { pitch: number; f1: number; f2: number; radio?: boolean }> = {
-  raj: { pitch: 118, f1: 650, f2: 1100 },
-  tanvi: { pitch: 205, f1: 800, f2: 1450 },
-  lara: { pitch: 300, f1: 900, f2: 1900 },
-  kavita: { pitch: 190, f1: 700, f2: 1300, radio: true },
-  survivor: { pitch: 150, f1: 600, f2: 1200 },
-};
+/** How ah, eh, oh and mm move the two resonances of a voice. */
+const VOWELS = [[1, 1], [0.8, 1.22], [0.78, 0.8], [0.62, 0.92]] as const;
+
+/** How far over full scale the ceiling still takes in. */
+const CEILING_IN = 2.5;
+
+/** The ceiling's curve: untouched up to 0.72 of full scale, then bending smoothly to stay under 1. */
+export function softCeiling(n = 2049): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(n);
+  const knee = 0.72;
+  const left = 0.985 - knee;
+  for (let i = 0; i < n; i++) {
+    const x = ((i / (n - 1)) * 2 - 1) * CEILING_IN;
+    const a = Math.abs(x);
+    curve[i] = a <= knee ? x : Math.sign(x) * (knee + left * Math.tanh((a - knee) / left));
+  }
+  return curve;
+}

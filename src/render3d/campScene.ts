@@ -42,6 +42,7 @@ interface Dead {
   z: number;
   yaw: number;
   phase: number;
+  apart: number;
   /** When it notices the SUV or the light, seconds after the scene's moment for it. */
   late: number;
   alert: number;
@@ -514,7 +515,7 @@ export class CampScene {
       const blob = contactShadow(0.5);
       blob.scale.set(0.8, 1, 0.8);
       this.scene.add(fig.root, blob);
-      this.dead.push({ fig, kind, blob, x, z, yaw: Math.PI + (this.rng.next() - 0.5) * 0.5, phase: this.rng.next() * 6, late, alert: 0, speed: 1.6 + this.rng.next() * 1.4 });
+      this.dead.push({ fig, kind, blob, x, z, yaw: Math.PI + (this.rng.next() - 0.5) * 0.5, phase: this.rng.next() * 6, apart: i * 3.7, late, alert: 0, speed: 1.6 + this.rng.next() * 1.4 });
     });
     const bake = (away: boolean): void => {
       const crowd = new CrowdBuilder();
@@ -773,7 +774,7 @@ export class CampScene {
   }
 
   private place(d: Dead, t: number, move: number, look?: number): void {
-    zombiePose(d.fig, d.kind, d.phase, t + d.phase, { lunge: 0, stagger: 0, windup: 1, move: Math.sqrt(move), alert: d.alert, look });
+    zombiePose(d.fig, d.kind, d.phase, t + d.apart, { lunge: 0, stagger: 0, windup: 1, move: Math.sqrt(move), alert: d.alert, look });
     d.fig.root.position.set(d.x, 0, d.z);
     d.fig.root.rotation.set(0, d.yaw, 0);
     d.blob.position.set(d.x, 0.03, d.z);

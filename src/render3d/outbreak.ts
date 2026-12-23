@@ -28,21 +28,20 @@ export function abandonedCar(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: numbe
   return addWreck(b, glow, rng, x, z, { style: st, pose: 'parked', yaw: rng.range(-0.3, 0.3), door: side > 0 ? -1 : 1, night });
 }
 
-/**
- * Flickery-looking flames as a few thin cones of orange and yellow (not a glowing ball), sitting
- * with their base at height y.
- */
-export function flames(glow: GeoBuilder, x: number, y: number, z: number, s = 1): void {
-  const tongues: Array<[number, number, number, number, string]> = [
-    [0, 0, 0.2, 0.62, '#ff6a14'], [0.12, 0.06, 0.13, 0.46, '#ff9a2a'], [-0.11, -0.05, 0.14, 0.5, '#ff8420'], [0.02, 0.02, 0.09, 0.36, '#ffd25a'],
-  ];
-  for (const [dx, dz, r, h, col] of tongues) glow.cylinder(r * s, h * s, x + dx * s, y + (h * s) / 2, z + dz * s, col, 5, 0.01);
+/** The fires of the block being built, as x, y, z, height runs: whoever shows the block lights them (fire.ts). */
+let blockFires: number[] = [];
+export function takeFires(): number[] {
+  const f = blockFires;
+  blockFires = [];
+  return f;
 }
 
 export function barrelFire(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, pools: number[]): void {
   b.cylinder(0.32, 0.85, x, 0.43, z, '#3d4a3a', 9);
   b.cylinder(0.33, 0.05, x, 0.86, z, '#2a3028', 9);
-  flames(glow, x, 0.86, z);
+  // Embers over the rim, and the flame that stands in them.
+  glow.cylinder(0.27, 0.03, x, 0.875, z, '#ff7a22', 9);
+  blockFires.push(x, 0.82, z, 0.95);
   pools.push(x, z, 3.2, 0);
   addHalo(x, 1.2, z, 1.3, 0xff9a4a);
 }

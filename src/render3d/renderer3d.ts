@@ -5,21 +5,23 @@ import { cutAlongRoad } from './tessellate';
 import { captureLamps } from './panels';
 import { Rider } from './riders';
 import { addLampFlicker, lampUniforms, LAMP_FAIL, wetness } from './lamps';
-import { wind, WIND_GLSL } from './wind';
+import { leafLit, SWAY_PLANTS, wind, WIND_GLSL } from './wind';
 import { addGrime } from './grime';
 import { addSeeThrough, seeThrough } from './seeThrough';
 import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
-import { warmScene } from './warm';
+import { sendAhead, warmScene } from './warm';
 import { contactShadow, followShadow, seeStandIns } from './shadows';
 import { HOLE_DRAWN, PotholeDecals } from './potholes';
 import { pickupFade } from './pickups';
 import { BlobLayer, blobStrength } from './blobs';
 import { Toss } from '../systems/toss';
-import { castLess, GeoBuilder } from './geo';
+import { GeoBuilder, noShape } from './geo';
+import { castLess, roughFar } from './farShape';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
 import { LightBeam } from './beam';
+import { FireLayer } from './fire';
 import { SkySmoke } from './skySmoke';
 import { BALANCE as B } from '../data/balance';
 import { laneCenter } from '../systems/collision';
@@ -29,7 +31,7 @@ import type { GameRenderer, ViewMode } from '../render/types';
 import { MAPS, type MapDef } from '../data/maps';
 import { OBSTACLES, ObstacleKind, POTHOLE_KINDS } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
-import { buildAuto, type PotholeShape } from './models';
+import { buildAuto } from './models';
 import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo, withoutRider } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
@@ -61,6 +63,8 @@ import { SHADOW_ONLY } from './shadows';
 
 const BLOCK_VARIANTS = 6;
 const CHUNK_POOL = 8;
+/** Metres from which a street block shows rough copies of what is parked along it. */
+const ROUGH_FROM: Record<GraphicsQuality, number> = { low: 18, medium: 28, high: 40 };
 /** Seconds a rammed zombie spends in the air. */
 const ZOMBIE_AIR = 0.46;
 /** Obstacles that get knocked aside when hit. */
@@ -92,18 +96,16 @@ interface Chunk {
   block: THREE.Mesh;
   glow: THREE.Mesh;
   pools: THREE.Mesh;
+  fires: number[];
   signs: THREE.Mesh;
   road: THREE.Mesh;
   water: THREE.Mesh;
   crowd: THREE.Mesh;
 }
 
-interface PotholeMesh {
+/** One slot of the world's obstacle pool. */
+interface ObstacleMesh {
   group: THREE.Group;
-  rim: THREE.Mesh;
-  hole: THREE.Mesh;
-  deep: THREE.Mesh;
-  water: THREE.Mesh;
   prop: THREE.Mesh;
   /** A cow's head and tail, which move. */
   head: THREE.Mesh;
@@ -114,6 +116,8 @@ interface PotholeMesh {
 
 /** 2.5D isometric view: a low-poly 3D street under an angled camera. */
 
+/** The roof gun's flash. */
+const MUZZLE = new THREE.Color('#ffcf70');
 /** Where the sun sits relative to the point it aims at. */
 const SUN_OFFSET = new THREE.Vector3(-14, 26, 12);
 /**
@@ -144,6 +148,9 @@ export class Renderer3D implements GameRenderer {
   private blockGeos: BlockGeometry[] = [];
   private roadMats: Array<THREE.MeshLambertMaterial | THREE.MeshPhongMaterial> = [];
   private roadGeo: THREE.PlaneGeometry;
+  /** Stands in for a shape that is not there (yet). */
+  private readonly empty = noShape();
+  private crowdStand: THREE.Mesh | null = null;
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly poolMat: THREE.MeshBasicMaterial;
   private readonly propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -206,6 +213,8 @@ export class Renderer3D implements GameRenderer {
   private beaconGoal = 0;
   /** Inner glow of leaves (see blockMat); set per map and graphics preset. */
   private readonly leafGlow = { value: new THREE.Color(0, 0, 0) };
+  /** Metres at which grass has sunk into the ground (the far view of a block has none). */
+  private readonly bladeFar = { value: 40 };
   private leafGlowBase = new THREE.Color(0, 0, 0);
   private tailMat: THREE.MeshLambertMaterial | null = null;
   private headMat: THREE.MeshLambertMaterial | null = null;
@@ -233,9 +242,8 @@ export class Renderer3D implements GameRenderer {
   /** Fares and drop-off gates. */
   private freeFx!: FreeRunFx;
   private roadW = 9;
-  private readonly potholes: PotholeMesh[] = [];
-  private readonly shapes: PotholeShape[][];
-  private auto: THREE.Group;
+  private readonly slots: ObstacleMesh[] = [];
+  private auto = new THREE.Group();
   private wheelRig: WheelRig | null = null;
   /** Tanvi's workshop, shown instead of the road in the garage (built the first time it opens). */
   private showroom: THREE.Group | null = null;
@@ -261,6 +269,8 @@ export class Renderer3D implements GameRenderer {
   private readonly beam = new LightBeam();
   /** Smoke columns over a burning city (Story roads only). */
   private skySmoke!: SkySmoke;
+  /** Every fire along the stretch of road in view: braziers in the blocks, debris under the smoke. */
+  private readonly roadFires = new FireLayer();
   /** Where the sun sits relative to what it lights: lower at dawn and dusk. */
   private readonly sunOffset = SUN_OFFSET.clone();
   /** The sun's place for the chase and cockpit views (see SUN_AHEAD). */
@@ -359,10 +369,11 @@ export class Renderer3D implements GameRenderer {
     blockMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.windTime;
       shader.uniforms.uLeafGlow = this.leafGlow;
+      shader.uniforms.uBladeFar = this.bladeFar;
       shader.uniforms.uWind = wind.uWind;
       shader.uniforms.uWindT = wind.uWindT;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float sway;\nuniform float uTime;\nvarying float vSway;\n' + WIND_GLSL)
+        .replace('#include <common>', '#include <common>\nattribute float sway;\nuniform float uTime;\nuniform float uBladeFar;\nvarying float vSway;\n' + WIND_GLSL)
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
@@ -377,18 +388,7 @@ export class Renderer3D implements GameRenderer {
             float rock = sin(uWindT * 1.4 + wp.x * 0.7 + floor((-wp.z - 10.0) / ${CHUNK_M.toFixed(1)}) * 1.9);
             transformed.x += span * g * (dw.x * 0.14 + rock * 0.05);
             transformed.y += span * g * sin(uWindT * 1.1 + wp.x) * 0.025;
-          } else if (sway > 0.0) {
-            // The shared wind (wind.ts): canopies lean downwind as a gust front passes and
-            // flutter across it, so every tree on the road bends the same way at once.
-            vec4 wp = modelMatrix * vec4(position, 1.0);
-            float s = sway * uWind.z * brGust(wp.xyz);
-            vec3 dw = brWindLocal();
-            vec3 across = vec3(-dw.z, 0.0, dw.x);
-            float ph = uWindT * 1.7 + wp.x * 0.35 + wp.z * 0.23;
-            transformed += dw * s * (0.07 + sin(ph) * 0.07 + sin(ph * 2.3) * 0.03);
-            transformed += across * s * cos(ph * 0.8) * 0.06;
-            transformed.y += s * sin(ph * 1.3) * 0.035;
-          } else if (sway < 0.0) {
+          } ${SWAY_PLANTS} else if (sway < 0.0) {
             // Afloat: the swell lifts and drops the boat, and a shorter wave across it rolls it.
             vec4 wp = modelMatrix * vec4(position, 1.0);
             float heave = sin(uTime * 1.1 + wp.z * 0.18 + wp.x * 0.05) * 0.12;
@@ -396,19 +396,7 @@ export class Renderer3D implements GameRenderer {
             transformed.y += -sway * (heave + roll);
           }`,
         );
-      // Leaves glow softly from within: a little light of their own, strongest at the edges
-      // where light would pass through a leaf, so canopies read as luminous at dusk and night.
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vSway;\nuniform vec3 uLeafGlow;')
-        .replace(
-          '#include <opaque_fragment>',
-          `if (vSway > 0.01) {
-            float rim = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
-            float k = min(vSway, 1.0) * (0.35 + 0.9 * rim * rim);
-            outgoingLight += diffuseColor.rgb * uLeafGlow * k + uLeafGlow * 0.12 * k;
-          }
-          #include <opaque_fragment>`,
-        );
+      shader.fragmentShader = leafLit(shader.fragmentShader);
     };
     addGrime(blockMat, 0.9);
     addSurfaces(blockMat);
@@ -436,11 +424,12 @@ export class Renderer3D implements GameRenderer {
     addLampFlicker(this.glowMat);
     addLampFlicker(this.poolMat);
     this.roadGeo = new THREE.PlaneGeometry(9, CHUNK_M);
-    const empty = new THREE.BufferGeometry();
+    const empty = this.empty;
     for (let i = 0; i < CHUNK_POOL; i++) {
       const block = new THREE.Mesh(empty, blockMat);
       block.castShadow = true;
       castLess(block);
+      roughFar(block, CHUNK_M, () => ROUGH_FROM[this.quality]);
       block.receiveShadow = true;
       const glow = new THREE.Mesh(empty, this.glowMat);
       const pools = new THREE.Mesh(empty, this.poolMat);
@@ -453,34 +442,23 @@ export class Renderer3D implements GameRenderer {
       water.renderOrder = 1;
       const crowd = crowdMesh(empty);
       this.scene.add(block, glow, pools, signs, road, water, crowd);
-      this.chunks.push({ k: -999, block, glow, pools, signs, road, water, crowd });
+      this.chunks.push({ k: -999, block, glow, pools, signs, road, water, crowd, fires: [] });
     }
 
-    // Obstacles: pothole meshes plus one prop mesh per slot in the world's pool.
-    // Potholes are now built like the other obstacles (see props.ts); these slots stay empty.
-    this.shapes = [];
-    const rimMat = new THREE.MeshLambertMaterial({ color: '#77716a' });
-    const holeMat = new THREE.MeshLambertMaterial({ color: '#2b241e' });
-    const deepMat = new THREE.MeshLambertMaterial({ color: '#130f0c' });
-    const waterMat = new THREE.MeshLambertMaterial({ color: '#7d8a8c', transparent: true, opacity: 0.6 });
+    // Obstacles: one mesh per slot in the world's pool (potholes are drawn into the road, see potholes.ts).
     for (let i = 0; i < world.obstacles.length; i++) {
       const group = new THREE.Group();
-      const rim = new THREE.Mesh(empty, rimMat);
-      const hole = new THREE.Mesh(empty, holeMat);
-      const deep = new THREE.Mesh(empty, deepMat);
-      const water = new THREE.Mesh(empty, waterMat);
       const prop = new THREE.Mesh(empty, this.propMat);
       prop.castShadow = true;
       prop.receiveShadow = true;
-      for (const m of [rim, hole, deep, water]) m.receiveShadow = true;
       const head = new THREE.Mesh(empty, this.propMat);
       const tail = new THREE.Mesh(empty, this.propMat);
       head.castShadow = tail.castShadow = true;
       head.visible = tail.visible = false;
-      group.add(rim, hole, deep, water, prop, head, tail);
+      group.add(prop, head, tail);
       group.visible = false;
       this.scene.add(group);
-      this.potholes.push({ group, rim, hole, deep, water, prop, head, tail });
+      this.slots.push({ group, prop, head, tail });
     }
 
     // Coins: gold discs standing on edge.
@@ -549,7 +527,7 @@ export class Renderer3D implements GameRenderer {
     this.tracer.frustumCulled = false;
     this.tracer.visible = false;
     this.scene.add(this.tracer);
-    this.flash = new THREE.PointLight('#ffcf70', 0, 9, 1.6);
+    this.flash = new THREE.PointLight(MUZZLE, 0, 9, 1.6);
     this.scene.add(this.flash);
 
     // Rain: short streaks that fall around the camera's target.
@@ -584,9 +562,9 @@ export class Renderer3D implements GameRenderer {
     this.headlight = new THREE.SpotLight('#fff1c8', 0, 34, 0.55, 0.65, 1.1);
     this.scene.add(this.headlight, this.headlight.target, this.beam.mesh);
     this.skySmoke = new SkySmoke(this.scene);
+    this.scene.add(this.roadFires.build(24)!);
 
-    this.auto = this.buildVehicle('auto');
-    this.scene.add(this.auto, this.contact, this.roadBlobs.mesh, this.holes.mesh, this.holes.markers.mesh);
+    this.scene.add(this.contact, this.roadBlobs.mesh, this.holes.mesh, this.holes.markers.mesh);
     this.freeFx = new FreeRunFx(this.scene, this.propMat, this.world.roadWidth);
     this.setMap(map);
 
@@ -850,6 +828,7 @@ export class Renderer3D implements GameRenderer {
   }
 
   private readonly pieces: SetPieces;
+  private readonly muzzle = new THREE.Vector3();
   private baseRain = 0;
   private fogK = 0;
   private flashK = 0;
@@ -859,11 +838,13 @@ export class Renderer3D implements GameRenderer {
 
   readyPieces(kinds: readonly SetPiece[]): void {
     this.pieces.ready(kinds, this.roadW);
+    this.mount();
+    this.dressing?.readyClingers();
+    this.warmNext = true;
   }
 
   /** A Story set piece starts now, at the SUV's place on the road. */
   stage(kind: SetPiece): void {
-    this.warmNext = true;
     this.pieces.start(kind, this.world.dist, this.roadW);
   }
 
@@ -876,10 +857,7 @@ export class Renderer3D implements GameRenderer {
   setBlood(on: boolean): void {
     this.blood = on;
     if (!on) for (const s of this.splats) s.m.visible = false;
-  }
-
-  private splat(x: number, z: number): void {
-    if (this.splats.length === 0) {
+    else if (this.splats.length === 0) {
       const geo = new THREE.CircleGeometry(0.8, 10);
       geo.rotateX(-Math.PI / 2);
       geo.scale(1, 1, 1.8);
@@ -890,7 +868,11 @@ export class Renderer3D implements GameRenderer {
         this.scene.add(m);
         this.splats.push({ m, life: 0 });
       }
+      this.warmNext = true;
     }
+  }
+
+  private splat(x: number, z: number): void {
     const s = this.splats[this.splatNext]!;
     this.splatNext = (this.splatNext + 1) % this.splats.length;
     s.m.position.set(x, 0.03, z);
@@ -921,17 +903,26 @@ export class Renderer3D implements GameRenderer {
     return this.outsideHidden;
   }
 
-  /** Swaps the player's vehicle model. */
+  /** Swaps the player's vehicle model (see mount). */
   setVehicle(id: VehicleId, paint?: string): void {
     if (id === this.vehicleId && paint === this.vehiclePaint) return;
-    this.warmNext = true;
-    const old = this.vehicleId;
     this.vehicleId = id;
     this.body.setVehicle(id);
     this.vehiclePaint = paint;
+    this.rideDue = true;
+  }
+
+  /** True until the ride set last is built: that waits for the road to be drawn. */
+  private rideDue = true;
+
+  /** Builds the ride set by setVehicle. */
+  private mount(): void {
+    if (!this.rideDue) return;
+    this.rideDue = false;
+    this.warmNext = true;
+    const [id, paint] = [this.vehicleId, this.vehiclePaint];
     this.scene.remove(this.auto);
     // Every build makes its own geometry (the autos too), so free it all.
-    void old;
     this.auto.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) mesh.geometry.dispose();
@@ -1014,9 +1005,9 @@ export class Renderer3D implements GameRenderer {
   /** What the built road was made from: setting the same one again needs no building. */
   private paved = '';
 
-  /** True when the next frame of the road has to build it first. */
+  /** True when the next frame of the road has to build it, or the ride, first. */
   get roadDue(): boolean {
-    return this.unpaved && this.paveKey() !== this.paved;
+    return this.rideDue || (this.unpaved && this.paveKey() !== this.paved);
   }
 
   private paveKey(): string {
@@ -1079,6 +1070,8 @@ export class Renderer3D implements GameRenderer {
     for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(this.windable(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs])));
     this.obstacleGeos = [];
     for (const kind of Object.keys(map.mix.specials)) this.obstacleShapes(Number(kind) as ObstacleKind);
+    // On the chip before they come into view.
+    sendAhead([...this.blockGeos.flatMap((g) => [g.main, g.glow, g.pools, g.signs, g.water, g.crowd]), ...this.obstacleGeos.flat().filter(Boolean)]);
     // The dead near the ride: the same few bodies serve every road of this width.
     const bodies = !map.mix.specials[ObstacleKind.Zombie] ? 0 : this.quality === 'high' ? 9 : this.quality === 'medium' ? 6 : 2;
     if (this.dead?.count !== bodies || this.dead.roadW !== this.roadW) {
@@ -1089,9 +1082,11 @@ export class Renderer3D implements GameRenderer {
     const aniso = this.gl.capabilities.getMaxAnisotropy();
     const wet = map.weather === 'rain' ? '#a3a9b8' : map.weather === 'wet' ? '#b2b7c4' : map.weather === 'drizzle' ? '#c4c6cc' : map.weather === 'snow' ? '#d6d9e0' : '#ffffff';
     const rainy = map.weather === 'rain' || map.weather === 'drizzle' || map.weather === 'wet';
+    // Tar bleaches pale in the sun and goes dark after it, and holes stand out against both.
+    const tar = map.light.night ? (map.light.sunLow ? '#5d5860' : '#524e59') : map.light.sunLow === 1 ? '#6f686a' : '#827c78';
     for (let i = 0; i < 4; i++) {
       const puddles: Puddle[] | undefined = rainy ? [] : undefined;
-      const canvas = roadTexture(this.world.laneCount, this.roadW, i === 3, 50 + i, map.style.busLane, puddles);
+      const canvas = roadTexture(this.world.laneCount, this.roadW, i === 3, 50 + i, map.style.busLane, puddles, tar);
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = Math.min(8, aniso);
@@ -1308,6 +1303,7 @@ export class Renderer3D implements GameRenderer {
 
   setQuality(q: GraphicsQuality): void {
     this.quality = q;
+    this.bladeFar.value = ROUGH_FROM[q];
     setRays(q === 'high');
     this.applyLeafGlow();
     this.applyMotes();
@@ -1428,7 +1424,7 @@ export class Renderer3D implements GameRenderer {
     pos.setXYZ(1, x - this.roadW / 2, 1.3, -y);
     pos.needsUpdate = true;
     this.tracerT = 0.09;
-    this.flash.position.copy(from);
+    this.muzzle.copy(from);
     for (let i = 0; i < 8; i++) {
       const a = Math.random() * Math.PI * 2;
       this.spawn(x, y, 1.2, Math.cos(a) * 2, Math.sin(a) * 2 + this.world.speed * 0.3, 1 + Math.random() * 2, 0.35, 0.18, DUST);
@@ -1481,6 +1477,8 @@ export class Renderer3D implements GameRenderer {
     // Traffic drives at a fixed share of the player's speed, so the distance the player covers turns its wheels.
     if (mode !== 'garage') roadDistance.value += world.speed * frameDt;
     this.windTime.value = this.time;
+    // (A level on foot or a story scene may have set its own since.)
+    wind.setPlace(this.map.style.terrain, this.map.weather);
     wind.update(frameDt);
     lampUniforms.uLampT.value = this.time;
     this.waterMat.sync(this.time, this.scene.background as THREE.Color, this.sun, this.hemi);
@@ -1495,6 +1493,8 @@ export class Renderer3D implements GameRenderer {
     // People on the footpaths look round at the ride and step back as it passes.
     crowdRide.value.set(px, -cam, world.noise ?? 0, mode === 'game' && world.alive ? Math.min(1, world.speed / 12) : 0);
     if (mode !== 'garage') this.pave();
+    this.mount();
+    if (world.rules.fares) this.freeFx.ready();
     if (this.blockGeos.length) this.placeChunks(cam);
     // The garage is a clean showroom on the road: the buildings step away so the orbiting camera never clips them.
     const street = mode !== 'garage';
@@ -1613,7 +1613,18 @@ export class Renderer3D implements GameRenderer {
     this.tracerT = Math.max(0, this.tracerT - frameDt);
     this.tracer.visible = this.tracerT > 0;
     (this.tracer.material as THREE.LineBasicMaterial).opacity = this.tracerT / 0.09;
-    this.flash.intensity = this.tracerT > 0 ? 40 * (this.tracerT / 0.09) : 0;
+    // One lamp serves the muzzle flash and whatever burns or blinks beside the road.
+    if (this.tracerT > 0) {
+      this.flash.color.copy(MUZZLE);
+      this.flash.distance = 9;
+      this.flash.position.copy(this.muzzle);
+      this.flash.intensity = 40 * (this.tracerT / 0.09);
+    } else {
+      this.flash.color.copy(fx.lamp.colour);
+      this.flash.distance = fx.lamp.reach;
+      this.flash.position.copy(fx.lamp.at);
+      this.flash.intensity = fx.lamp.power;
+    }
 
     // A smashed headlight: dim, and it cuts out now and then.
     if (this.headBase > 0) {
@@ -1642,6 +1653,8 @@ export class Renderer3D implements GameRenderer {
       this.headlight.distance = 20;
       this.headlight.position.set(px + 1.2, 3.6, -cam - 7.2);
       this.headlight.target.position.set(px, 0.5, -cam);
+      this.flash.color.copy(MUZZLE);
+      this.flash.distance = 9;
       this.flash.intensity = 9;
       this.flash.position.set(px - 4.9, 2.9, -cam - 3.9);
     }
@@ -1678,11 +1691,13 @@ export class Renderer3D implements GameRenderer {
       this.motes.update(this.time, -cam - 10, this.roadW / 2 + 0.6, this.gl.domElement.height, this.camera.fov, (this.scene.fog as THREE.Fog).far);
     }
     this.skySmoke.update(frameDt, -cam, this.roadW / 2, this.camera, this.gl.domElement.height);
+    this.lightFires();
     this.placeSun(px, cam);
     if (!this.inGarage) setClouds(cloudShade(this.map.weather, !!this.map.light.night), this.time);
     if (this.warmNext) {
       this.warmNext = false;
-      warmScene(this.gl, this.scene, this.camera);
+      // The zombies to come: none has walked up yet.
+      warmScene(this.gl, this.scene, this.camera, [(this.crowdStand ??= crowdMesh(this.empty))]);
     }
     if (this.inGarage && this.mirror && this.garageFloor) {
       if (this.quality === 'high') this.mirror.render(this.gl, this.scene, this.camera, this.garageFloor);
@@ -1694,6 +1709,15 @@ export class Renderer3D implements GameRenderer {
     this.updatePopups(cam, frameDt);
   }
 
+  private lightFires(): void {
+    this.roadFires.update(this.time);
+    this.roadFires.refill((put) => {
+      if (this.inGarage) return;
+      for (const c of this.chunks) for (let i = 0; i < c.fires.length; i += 4) put(c.fires[i]!, c.fires[i + 1]!, c.fires[i + 2]! + c.block.position.z, c.fires[i + 3]!);
+      this.skySmoke.fires(put);
+    });
+  }
+
   private placeChunks(cam: number): void {
     const first = Math.floor((cam - 40) / CHUNK_M);
     for (let k = first; k < first + CHUNK_POOL; k++) {
@@ -1701,12 +1725,14 @@ export class Renderer3D implements GameRenderer {
       if (c.k === k) continue;
       c.k = k;
       const g = this.sightBlock(k) ?? this.blockGeos[blockVariant(k)]!;
+      const shape = (s: THREE.BufferGeometry): THREE.BufferGeometry => (s.getAttribute('position') ? s : this.empty);
       c.block.geometry = g.main;
-      c.glow.geometry = g.glow;
-      c.pools.geometry = g.pools;
-      c.signs.geometry = g.signs;
-      c.water.geometry = g.water;
-      c.crowd.geometry = g.crowd;
+      c.glow.geometry = shape(g.glow);
+      c.pools.geometry = shape(g.pools);
+      c.signs.geometry = shape(g.signs);
+      c.water.geometry = shape(g.water);
+      c.crowd.geometry = shape(g.crowd);
+      c.fires = g.fires;
       c.road.material = this.roadMats[roadVariant(k)]!;
       for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water, c.crowd]) m.position.z = -k * CHUNK_M;
     }
@@ -1733,30 +1759,19 @@ export class Renderer3D implements GameRenderer {
     }
     for (let i = 0; i < obs.length; i++) {
       const o = obs[i]!;
-      const m = this.potholes[i]!;
+      const m = this.slots[i]!;
       const show = !this.inGarage && o.active && o.y > cam - 30 && o.y < cam + this.world.viewAhead + 10;
       m.group.visible = show;
       if (!show) continue;
-      const shape = this.shapes[o.kind]?.[o.variant];
-      const isHole = shape !== undefined;
-      m.rim.visible = m.hole.visible = m.deep.visible = isHole;
-      m.water.visible = isHole && shape.water !== null;
-      m.prop.visible = !isHole && !this.dead?.drawn(o);
-      if (shape) {
-        m.rim.geometry = shape.rim;
-        m.hole.geometry = shape.hole;
-        m.deep.geometry = shape.deep;
-        if (shape.water) m.water.geometry = shape.water;
-      } else {
-        m.prop.geometry = this.obstacleShapes(o.kind)[o.variant] ?? m.prop.geometry;
-        // People and zombies are crowds: the shader moves their limbs, and their shadows with them.
-        const animated = ANIMATED_KINDS.has(o.kind);
-        // A zombie knocked down gets materials of its own for the slot, so its limbs can go limp.
-        const knocked = animated && o.down > 0;
-        if (knocked) m.hit ??= crowdHitMaterials();
-        m.prop.material = knocked ? m.hit!.mat : animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.propMat;
-        m.prop.customDepthMaterial = knocked ? m.hit!.depth : animated ? crowdDepthMaterial() : undefined;
-      }
+      m.prop.visible = !this.dead?.drawn(o);
+      m.prop.geometry = this.obstacleShapes(o.kind)[o.variant] ?? m.prop.geometry;
+      // People and zombies are crowds: the shader moves their limbs, and their shadows with them.
+      const animated = ANIMATED_KINDS.has(o.kind);
+      // A zombie knocked down gets materials of its own for the slot, so its limbs can go limp.
+      const knocked = animated && o.down > 0;
+      if (knocked) m.hit ??= crowdHitMaterials();
+      m.prop.material = knocked ? m.hit!.mat : animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.propMat;
+      m.prop.customDepthMaterial = knocked ? m.hit!.depth : animated ? crowdDepthMaterial() : undefined;
       m.group.position.set(o.x - this.roadW / 2, 0, -o.y);
       if (POTHOLE_KINDS.has(o.kind)) {
         const d = OBSTACLES[o.kind];
