@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { clearAir, skyAlpha } from './air';
 import { GodRays } from './godrays';
-import { shadersPending } from './warm';
+import { sendSome, shadersPending } from './warm';
 
 /** The sun's light shafts, added to the finished scene before the passes that follow it. */
 class RayPass extends Pass {
@@ -132,6 +132,7 @@ export function ultraOn(): boolean {
 export function present(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
   if (shadersPending()) {
     clearAir();
+    sendSome(gl);
     return;
   }
   let strength = 0;
@@ -154,6 +155,7 @@ export function present(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THR
     }
   }
   clearAir();
+  sendSome(gl);
 }
 
 /** Shadow map size for a scene's key light: 4096 on Ultra, 2048 on desktops, 1024 on phones. */

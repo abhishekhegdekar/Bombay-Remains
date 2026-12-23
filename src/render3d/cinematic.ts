@@ -20,6 +20,7 @@ import { acUnit, bicycle, bins, dish, drainPipe, dressFacade, laundry, noticeBoa
 import type { WheelRig } from './wheels';
 import { followShadow, seeStandIns } from './shadows';
 import { Rng } from '../core/rng';
+import { LampPool } from './lampPool';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
 import { PrologueCast } from './prologueCast';
 import { buildGatewaySet, type GatewaySet } from './gateway';
@@ -225,7 +226,11 @@ export class Cinematic {
     else if (kind === 'escape') this.buildEscape(opts.paint, opts.campName);
     else if (kind === 'arrival' || kind === 'gates') this.buildCamp(kind, opts);
     this.setUpShadows();
+    this.lamps = LampPool.over(this.scene, this.gl.shadowMap.enabled ? 6 : 4);
   }
+
+  /** The scene's lamps, a few lit at a time. */
+  private lamps: LampPool | null = null;
 
   /**
    * Shadows in the cut scenes when the game draws them (High graphics): one key light per scene casts,
@@ -1170,6 +1175,7 @@ export class Cinematic {
       if (this.kind !== 'epilogue') this.dome.tint(this.sky, this.domeToward, this.domeDeep, this.domeNight);
       this.dome.update(this.camera, t);
     }
+    this.lamps?.update(this.camera, dt);
     if (this.warmNext) {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);

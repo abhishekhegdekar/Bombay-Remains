@@ -10,7 +10,7 @@ import { addGrime } from './grime';
 import { addSeeThrough, seeThrough } from './seeThrough';
 import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
-import { warmScene } from './warm';
+import { sendAhead, warmScene } from './warm';
 import { contactShadow, followShadow, seeStandIns } from './shadows';
 import { HOLE_DRAWN, PotholeDecals } from './potholes';
 import { pickupFade } from './pickups';
@@ -113,6 +113,8 @@ interface ObstacleMesh {
 
 /** 2.5D isometric view: a low-poly 3D street under an angled camera. */
 
+/** The roof gun's flash. */
+const MUZZLE = new THREE.Color('#ffcf70');
 /** Where the sun sits relative to the point it aims at. */
 const SUN_OFFSET = new THREE.Vector3(-14, 26, 12);
 /**
@@ -538,7 +540,7 @@ export class Renderer3D implements GameRenderer {
     this.tracer.frustumCulled = false;
     this.tracer.visible = false;
     this.scene.add(this.tracer);
-    this.flash = new THREE.PointLight('#ffcf70', 0, 9, 1.6);
+    this.flash = new THREE.PointLight(MUZZLE, 0, 9, 1.6);
     this.scene.add(this.flash);
 
     // Rain: short streaks that fall around the camera's target.
@@ -840,6 +842,7 @@ export class Renderer3D implements GameRenderer {
   }
 
   private readonly pieces: SetPieces;
+  private readonly muzzle = new THREE.Vector3();
   private baseRain = 0;
   private fogK = 0;
   private flashK = 0;
@@ -849,11 +852,12 @@ export class Renderer3D implements GameRenderer {
 
   readyPieces(kinds: readonly SetPiece[]): void {
     this.pieces.ready(kinds, this.roadW);
+    this.dressing?.readyClingers();
+    this.warmNext = true;
   }
 
   /** A Story set piece starts now, at the SUV's place on the road. */
   stage(kind: SetPiece): void {
-    this.warmNext = true;
     this.pieces.start(kind, this.world.dist, this.roadW);
   }
 
@@ -1069,6 +1073,8 @@ export class Renderer3D implements GameRenderer {
     for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(this.windable(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs])));
     this.obstacleGeos = [];
     for (const kind of Object.keys(map.mix.specials)) this.obstacleShapes(Number(kind) as ObstacleKind);
+    // On the chip before they come into view.
+    sendAhead([...this.blockGeos.flatMap((g) => [g.main, g.glow, g.pools, g.signs, g.water, g.crowd]), ...this.obstacleGeos.flat().filter(Boolean)]);
     // The dead near the ride: the same few bodies serve every road of this width.
     const bodies = !map.mix.specials[ObstacleKind.Zombie] ? 0 : this.quality === 'high' ? 9 : this.quality === 'medium' ? 6 : 2;
     if (this.dead?.count !== bodies || this.dead.roadW !== this.roadW) {
@@ -1418,7 +1424,7 @@ export class Renderer3D implements GameRenderer {
     pos.setXYZ(1, x - this.roadW / 2, 1.3, -y);
     pos.needsUpdate = true;
     this.tracerT = 0.09;
-    this.flash.position.copy(from);
+    this.muzzle.copy(from);
     for (let i = 0; i < 8; i++) {
       const a = Math.random() * Math.PI * 2;
       this.spawn(x, y, 1.2, Math.cos(a) * 2, Math.sin(a) * 2 + this.world.speed * 0.3, 1 + Math.random() * 2, 0.35, 0.18, DUST);
@@ -1603,7 +1609,18 @@ export class Renderer3D implements GameRenderer {
     this.tracerT = Math.max(0, this.tracerT - frameDt);
     this.tracer.visible = this.tracerT > 0;
     (this.tracer.material as THREE.LineBasicMaterial).opacity = this.tracerT / 0.09;
-    this.flash.intensity = this.tracerT > 0 ? 40 * (this.tracerT / 0.09) : 0;
+    // One lamp serves the muzzle flash and whatever burns or blinks beside the road.
+    if (this.tracerT > 0) {
+      this.flash.color.copy(MUZZLE);
+      this.flash.distance = 9;
+      this.flash.position.copy(this.muzzle);
+      this.flash.intensity = 40 * (this.tracerT / 0.09);
+    } else {
+      this.flash.color.copy(fx.lamp.colour);
+      this.flash.distance = fx.lamp.reach;
+      this.flash.position.copy(fx.lamp.at);
+      this.flash.intensity = fx.lamp.power;
+    }
 
     // A smashed headlight: dim, and it cuts out now and then.
     if (this.headBase > 0) {
@@ -1632,6 +1649,8 @@ export class Renderer3D implements GameRenderer {
       this.headlight.distance = 20;
       this.headlight.position.set(px + 1.2, 3.6, -cam - 7.2);
       this.headlight.target.position.set(px, 0.5, -cam);
+      this.flash.color.copy(MUZZLE);
+      this.flash.distance = 9;
       this.flash.intensity = 9;
       this.flash.position.set(px - 4.9, 2.9, -cam - 3.9);
     }

@@ -465,8 +465,9 @@ function shadowStandIn(bounds: THREE.Box3[], skeleton: THREE.Skeleton): THREE.Sk
   for (const g of geos) g.dispose();
   if (!merged) return null;
   merged.computeBoundingSphere();
-  if (merged.boundingSphere) merged.boundingSphere.radius += 0.6;
   const m = new THREE.SkinnedMesh(merged, STAND_MAT);
+  m.boundingSphere = merged.boundingSphere!.clone();
+  m.boundingSphere.radius += 1.3;
   m.castShadow = true;
   m.layers.set(SHADOW_ONLY);
   m.bind(skeleton, new THREE.Matrix4());
@@ -926,6 +927,10 @@ export class Figure {
       merged.computeBoundingSphere();
       merged.boundingSphere!.radius += 0.6;
     }
+    // three.js would otherwise work out bounds of its own from the pose at first sight, moving every
+    // corner by its bones: slow, and wrong as soon as the pose changes. Wide enough for someone lying down.
+    body.boundingSphere = merged.boundingSphere!.clone();
+    body.boundingSphere.radius += 0.7;
     // Bones are the existing joint groups: anything that animates them moves the skin.
     const skeleton = new THREE.Skeleton(bones as THREE.Bone[]);
     // The skeleton holds a small bone texture on the GPU: free it with the body, whoever disposes it.

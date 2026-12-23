@@ -140,7 +140,7 @@ export class DogBody {
     this.mesh = new THREE.SkinnedMesh(geo, mat);
     this.mesh.castShadow = true;
     // Bones move him well outside the rest bounds (a leap, a sit), and he is small: a loose sphere.
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.4, 0.1), 1.2);
+    this.mesh.boundingSphere = geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.4, 0.1), 1.2);
     this.mesh.bind(new THREE.Skeleton(this.bones), new THREE.Matrix4());
     this.root.add(this.mesh);
   }

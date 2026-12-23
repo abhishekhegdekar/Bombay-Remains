@@ -101,6 +101,7 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
   };
   const lamp = (col: string, i: number, d: number, x: number, y: number, z: number): THREE.PointLight => {
     const p = new THREE.PointLight(col, i, d, 1.5);
+    p.userData.power = i;
     p.position.set(x, y, z);
     scene.add(p);
     return p;

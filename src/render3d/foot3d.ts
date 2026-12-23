@@ -88,6 +88,8 @@ import { namedFigure } from './namedDead';
 import { guardHand, huddleHand, pointHand, shieldHand, shoveHand } from './stances';
 
 const POPUPS = 6;
+/** The gate towers' floodlights, once the power is back. */
+const FLOOD = 160;
 
 /** Light for the places explored by day: sky and fog, the sun, the sky light, and the exposure. */
 /** The Igatpuri and Khandala falls: middle and width of each sheet of water. */
@@ -612,7 +614,7 @@ export class Foot3D {
     poolM.position.set(0, 0.05, -6.2);
     this.headlights.add(poolM);
     this.genLamp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({ color: '#ff3a2a' }));
-    this.flood = new THREE.SpotLight('#f4f8ff', 160, 40, 0.9, 0.5, 1.2);
+    this.flood = new THREE.SpotLight('#f4f8ff', 0, 40, 0.9, 0.5, 1.2);
     this.scene.add(this.genLamp, this.flood, this.flood.target, this.campers.group);
 
     this.sunrise = new Sunrise(this.scene, this.hemi, this.moon);
@@ -2184,8 +2186,10 @@ export class Foot3D {
     this.genLamp.visible = gates && this.genAt !== null;
     if (this.genAt) this.genLamp.position.set(this.genAt[0], 1.08, this.genAt[1]);
     (this.genLamp.material as THREE.MeshBasicMaterial).color.set(fw.exitOpen ? '#3fd07a' : Math.sin(this.time * 6) > 0 ? '#ff3a2a' : '#5a1410');
-    // Power back on: the floodlights on the gate towers light the yard.
-    this.flood.visible = gates && fw.exitOpen;
+    // Power back on: the floodlights on the gate towers light the yard. Until then the light is there
+    // but dark: one that came up now would have every material compile again, at the very moment of it.
+    this.flood.visible = gates;
+    this.flood.intensity = gates && fw.exitOpen ? FLOOD : 0;
     this.flood.position.set(0, 7, -2);
     this.flood.target.position.set(px * 0.5, 0, pz);
     const em = this.exit.material as THREE.MeshBasicMaterial;

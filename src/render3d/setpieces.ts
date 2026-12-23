@@ -19,10 +19,30 @@ interface Live {
   /** Road distance where it happens. */
   at: number;
   group: THREE.Group | null;
-  lights: THREE.PointLight[];
-  extra: THREE.Object3D[];
+  glows: Glow[];
   blaze?: FireLayer;
   people: Figure[];
+}
+
+/** Light a set piece throws, held at a point of its group. */
+interface Glow {
+  colour: THREE.Color;
+  base: number;
+  power: number;
+  reach: number;
+  at: THREE.Vector3;
+}
+
+/**
+ * The light on the road from the set piece that matters most just now. The scene lends one lamp it
+ * always has: a light added on the road, or taken away, makes every material in the scene compile
+ * again, which stopped the picture for a third of a second on a computer and far longer on a phone.
+ */
+export interface PieceLamp {
+  power: number;
+  reach: number;
+  readonly colour: THREE.Color;
+  readonly at: THREE.Vector3;
 }
 
 export interface SetPieceFx {
@@ -34,6 +54,7 @@ export interface SetPieceFx {
   flash: number;
   /** Extra rain (0..1). */
   rain: number;
+  readonly lamp: PieceLamp;
 }
 
 /** A column of the dead: how long it is, how fast it walks, and how far ahead it comes out of the dark (m). */
@@ -41,9 +62,11 @@ const COLUMN = 58;
 const MARCH = 0.95;
 const MARCH_AHEAD = 84;
 
+const at = new THREE.Vector3();
+
 export class SetPieces {
   private readonly live: Live[] = [];
-  private readonly fx: SetPieceFx = { shake: 0, fog: 0, flash: 0, rain: 0 };
+  private readonly fx: SetPieceFx = { shake: 0, fog: 0, flash: 0, rain: 0, lamp: { power: 0, reach: 1, colour: new THREE.Color(), at: new THREE.Vector3() } };
   private fogK = 0;
   private rainK = 0;
 
@@ -52,8 +75,26 @@ export class SetPieces {
   /** The column, baked once for a drive that has one and used again for each time it is met. */
   private column: THREE.BufferGeometry | null = null;
 
-  /** Makes what the coming drive needs and is too heavy to make on the road. */
+  /** The coming drive's props, made ahead and waiting out of sight. */
+  private readonly kept = new Map<SetPiece, Live>();
+
+  /** Makes everything the coming drive needs, so that nothing is built, or sent to the graphics chip, on the road. */
   ready(kinds: readonly SetPiece[], roadW: number): void {
+    for (const l of this.kept.values()) this.drop(l);
+    this.kept.clear();
+    this.readyColumn(kinds, roadW);
+    for (const k of new Set(kinds)) {
+      const l = this.make(k, roadW);
+      this.kept.set(k, l);
+      // Hidden, but in the scene: the warm-up compiles its materials with all the others.
+      if (l.group) {
+        l.group.visible = false;
+        this.scene.add(l.group);
+      }
+    }
+  }
+
+  private readyColumn(kinds: readonly SetPiece[], roadW: number): void {
     const wanted = kinds.some((k) => k === 'marchIn' || k === 'marchOn');
     this.column?.dispose();
     this.column = null;
@@ -89,15 +130,28 @@ export class SetPieces {
       this.scene.remove(l.group);
       l.group.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry !== this.column && (o as THREE.Mesh).geometry.dispose());
     }
-    for (const e of l.extra) this.scene.remove(e);
     for (const p of l.people) p.dispose();
     l.blaze?.dispose();
   }
 
   /** Starts a set piece; `cam` is the SUV's road distance, `roadW` the road width. */
   start(kind: SetPiece, cam: number, roadW: number): void {
+    // The same moment twice in one drive: what is out already stays, and another is made.
+    const l = this.kept.get(kind) ?? this.make(kind, roadW);
+    this.kept.delete(kind);
+    l.at = cam;
+    if (l.group) {
+      l.group.position.z -= cam;
+      l.group.visible = true;
+      this.scene.add(l.group);
+    }
+    this.live.push(l);
+  }
+
+  /** Builds a set piece as if the SUV stood at 0 on the road. */
+  private make(kind: SetPiece, roadW: number): Live {
     const half = roadW / 2;
-    const l: Live = { kind, t: 0, at: cam, group: null, lights: [], extra: [], people: [] };
+    const l: Live = { kind, t: 0, at: 0, group: null, glows: [], people: [] };
     const g = new THREE.Group();
     const mesh = (b: GeoBuilder, glow = false): THREE.Mesh => {
       const m = new THREE.Mesh(b.build(), glow ? this.glowMat : this.mat);
@@ -105,13 +159,8 @@ export class SetPieces {
       g.add(m);
       return m;
     };
-    const light = (col: string, i: number, d: number, x: number, y: number, z: number): THREE.PointLight => {
-      const p = new THREE.PointLight(col, i, d, 1.4);
-      p.position.set(x, y, z);
-      p.userData.base = i;
-      g.add(p);
-      l.lights.push(p);
-      return p;
+    const light = (col: string, power: number, reach: number, x: number, y: number, z: number): void => {
+      l.glows.push({ colour: new THREE.Color(col), base: power, power, reach, at: new THREE.Vector3(x, y, z) });
     };
     switch (kind) {
       case 'helicopter': {
@@ -131,16 +180,13 @@ export class SetPieces {
         rotor2.rotation.y = Math.PI / 2;
         rotor2.name = 'rotor';
         g.add(rotor2);
-        // Searchlight: a spot pointing down ahead, and a soft cone.
-        const spot = new THREE.SpotLight('#f4f8ff', 600, 40, 0.35, 0.5, 1.2);
-        spot.position.set(0, -0.6, -2.2);
-        spot.target.position.set(0, -14, -6);
-        g.add(spot, spot.target);
+        // Searchlight: a soft cone, and the light where it meets the road.
+        light('#f4f8ff', 70, 15, 0, -7.2, -5.4);
         const cone = new THREE.Mesh(new THREE.ConeGeometry(3, 13, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#f4f8ff', transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide }));
         cone.position.set(0, -7, -4);
         cone.rotation.x = -0.3;
         g.add(cone);
-        g.position.set(-half - 8, 10, -(cam - 25));
+        g.position.set(-half - 8, 10, 25);
         break;
       }
       case 'convoy': {
@@ -158,7 +204,7 @@ export class SetPieces {
           mesh(lb, true);
         }
         g.rotation.y = Math.PI;
-        g.position.set(-half - 6.5, 0, -(cam + 120));
+        g.position.set(-half - 6.5, 0, -120);
         break;
       }
       case 'blaze': {
@@ -174,7 +220,7 @@ export class SetPieces {
         for (let i = 0; i < 4; i++) blaze.add(-1.9 - (i % 2) * 0.6, 0.02, -2.6 + i * 1.7, 0.9 + (i % 3) * 0.35);
         g.add(blaze.build()!);
         light('#ff8a2a', 60, 26, 0, 4, 0);
-        g.position.set(half + 3.5, 0, -(cam + 55));
+        g.position.set(half + 3.5, 0, -55);
         break;
       }
       case 'checkpoint': {
@@ -197,7 +243,7 @@ export class SetPieces {
         mesh(lb, true);
         light('#ff3a2a', 18, 14, half + 4, 2, -3.4);
         light('#3a6aff', 18, 14, half + 4, 2, -2.6);
-        g.position.set(0, 0, -(cam + 58));
+        g.position.set(0, 0, -58);
         break;
       }
       case 'temple': {
@@ -208,7 +254,7 @@ export class SetPieces {
         mesh(b);
         mesh(lb, true);
         light('#ffd25a', 10, 10, -3.2, 1.9, 0);
-        g.position.set(half + 5.5, 0, -(cam + 55));
+        g.position.set(half + 5.5, 0, -55);
         break;
       }
       case 'village': {
@@ -231,7 +277,7 @@ export class SetPieces {
           l.people.push(f);
           g.add(boat);
         });
-        g.position.set(-half - 3.5, 0, -(cam + 55));
+        g.position.set(-half - 3.5, 0, -55);
         break;
       }
       case 'flare': {
@@ -239,19 +285,19 @@ export class SetPieces {
         ball.name = 'ball';
         g.add(ball);
         light('#ff4a3a', 120, 80, 0, 0, 0);
-        g.position.set(3, 2, -(cam + 16));
+        g.position.set(3, 2, -16);
         break;
       }
       case 'marchIn':
       case 'marchOn': {
-        if (!this.column) this.ready([kind], roadW);
+        if (!this.column) this.readyColumn([kind], roadW);
         const dead = crowdMesh(this.column!);
         // Their shadows would cost as much again, and there is no light on the verges to throw them.
         dead.castShadow = false;
         g.add(dead);
         // Built walking towards the SUV; turned round, they walk the way it is going.
         if (kind === 'marchOn') g.rotation.y = Math.PI;
-        g.position.set(0, 0, -(cam + MARCH_AHEAD + (kind === 'marchOn' ? COLUMN : 0)));
+        g.position.set(0, 0, -(MARCH_AHEAD + (kind === 'marchOn' ? COLUMN : 0)));
         break;
       }
       case 'quake': {
@@ -259,17 +305,35 @@ export class SetPieces {
         const b = new GeoBuilder();
         for (let i = 0; i < 14; i++) b.blob(1.2 + (i % 3) * 0.6, (i % 5) * 2.4 - 5, 0.8 + (i % 3) * 0.7, (i % 4) * 1.5, '#9a9080', 0.8);
         mesh(b);
-        g.position.set(0, 0, -(cam - 10));
+        g.position.set(0, 0, 10);
         break;
       }
       default:
         break;
     }
-    if (g.children.length) {
-      this.scene.add(g);
-      l.group = g;
+    if (g.children.length) l.group = g;
+    return l;
+  }
+
+  /** The light thrown by the piece that lights the road most from where the SUV is. */
+  private lampFrom(cam: number): void {
+    const lamp = this.fx.lamp;
+    lamp.power = 0;
+    let best = 0;
+    for (const l of this.live) {
+      if (!l.group) continue;
+      for (const q of l.glows) {
+        if (q.power <= 0) continue;
+        at.copy(q.at).applyEuler(l.group.rotation).add(l.group.position);
+        const seen = q.power / (30 + Math.abs(at.z + cam + 12));
+        if (seen <= best) continue;
+        best = seen;
+        lamp.power = q.power;
+        lamp.reach = q.reach;
+        lamp.colour.copy(q.colour);
+        lamp.at.copy(at);
+      }
     }
-    this.live.push(l);
   }
 
   /** Moves the live set pieces; returns the screen and weather effects for this frame. */
@@ -324,7 +388,7 @@ export class SetPieces {
             // Hangs in the sky ahead of the SUV, drifting down and washing the road red.
             g.position.y = l.t < 1.0 ? 2 + l.t * 3.5 : Math.max(2.5, 5.5 - (l.t - 1.0) * 0.2);
             g.position.z = -(cam + 16 + l.t * 0.8);
-            for (const p of l.lights) p.intensity = (p.userData.base as number) * (0.8 + Math.sin(time * 30) * 0.2);
+            for (const q of l.glows) q.power = q.base * (0.8 + Math.sin(time * 30) * 0.2);
             done = l.t > 16;
           }
           break;
@@ -348,10 +412,10 @@ export class SetPieces {
       }
       // Flicker fire and flashing lights; wave the villagers' arms.
       if (l.kind === 'blaze' && g) {
-        for (const p of l.lights) p.intensity = (p.userData.base as number) * (0.75 + Math.sin(time * 13) * 0.15 + Math.sin(time * 29) * 0.1);
+        for (const q of l.glows) q.power = q.base * (0.75 + Math.sin(time * 13) * 0.15 + Math.sin(time * 29) * 0.1);
         l.blaze?.update(time);
       }
-      if (l.kind === 'checkpoint') l.lights.forEach((p, k) => (p.intensity = Math.sin(time * 8 + k * Math.PI) > 0 ? (p.userData.base as number) : 0));
+      if (l.kind === 'checkpoint') l.glows.forEach((q, k) => (q.power = Math.sin(time * 8 + k * Math.PI) > 0 ? q.base : 0));
       if (l.kind === 'village') {
         let k = 0;
         g?.children.forEach((c) => {
@@ -377,6 +441,7 @@ export class SetPieces {
     this.rainK += (rainWant - this.rainK) * Math.min(1, dt * 1.2);
     fx.fog = this.fogK;
     fx.rain = this.rainK;
+    this.lampFrom(cam);
     return fx;
   }
 }

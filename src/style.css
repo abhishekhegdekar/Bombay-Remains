@@ -1222,7 +1222,7 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
   .swatch { width: 40px; height: 40px; }
   .sr-buy { min-height: 42px; justify-content: center; }
   .slider { min-height: 40px; }
-  #btnLoad, #btnSupport { min-height: 40px; }
+  #btnLoad, #btnSupport, #btnCreditsSkip, .quest-go { min-height: 40px; }
   .support-links a, .credits-links a, .settings a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 44px; }
 }
 /* Phones on their side: a smaller title, so everything down to Support fits without scrolling. */

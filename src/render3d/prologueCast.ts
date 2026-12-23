@@ -121,6 +121,7 @@ export class PrologueCast {
     this.jawan.torso.add(this.flash);
     this.flashLight = new THREE.PointLight('#ffc878', 0, 12, 1.6);
     this.flashLight.position.set(post.x, 1.5, post.z - 1.4);
+    this.flashLight.userData.power = 90;
     scene.add(this.flashLight);
     const [px, pz] = [post.x, post.z];
     for (const [i, [dx, dz]] of ([[-1.7, -7.5], [1.5, -10], [-2.6, -13], [2.6, -15.5]] as const).entries()) {
