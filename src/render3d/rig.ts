@@ -31,7 +31,7 @@ export type Extra =
   // Signature details of the main characters.
   | 'scarf' | 'lashes' | 'pencil' | 'fringe' | 'stethoscope' | 'labcoat' | 'pips' | 'holster'
   // Trades of the people met on the road.
-  | 'crucifix' | 'net' | 'lathi'
+  | 'crucifix' | 'net' | 'lathi' | 'pearls'
   // Built sitting down (a sari drapes over the lap).
   | 'seated';
 
@@ -1384,6 +1384,7 @@ export class Figure {
         b.box(0.08, 0.16, 0.08, 0.28 * bw, -0.04, 0.02, '#2a2620');
         b.box(0.05, 0.06, 0.06, 0.28 * bw, 0.06, 0.02, '#16181c');
       }
+      if (ex.has('pearls')) for (let i = 0; i < 3; i++) b.box(0.13 + i * 0.035, 0.016, 0.014, 0, 0.55 - i * 0.034, 0.156, '#f4efe2');
       if (ex.has('crucifix')) {
         // A small wooden cross on a cord.
         b.box(0.012, 0.2, 0.01, 0, 0.5, 0.156, '#3a2a1e', 0, 0, 0.0);

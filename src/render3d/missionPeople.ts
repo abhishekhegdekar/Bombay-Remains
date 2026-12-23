@@ -114,8 +114,8 @@ export const MISSION_PEOPLE: Record<string, Look> = {
   },
   /** Eighty-four, black dress, three rows of pearls: she is expecting guests. */
   'Dona Philomena': {
-    skin: '#c99a76', hair: '#f0ece4', hairStyle: 'bun', top: '#2a2630', top2: '#ece4d2', topStyle: 'office',
-    legs: '#2a2630', shoes: '#1c1c1e', height: 0.86, build: 0.86, extras: ['glasses', 'crucifix', 'lashes'], longSleeves: true, sex: 'f', wear: 0.1,
+    skin: '#c99a76', hair: '#f0ece4', hairStyle: 'bun', top: '#2a2630', top2: '#ece4d2', topStyle: 'habit',
+    legs: '#2a2630', shoes: '#1c1c1e', height: 0.86, build: 0.86, extras: ['glasses', 'pearls', 'lashes'], sex: 'f', wear: 0.1,
   },
   /** The Colonel's father: his old regimental beret, a khaki jersey, a moustache waxed for the occasion. */
   'Subedar Rathod': {

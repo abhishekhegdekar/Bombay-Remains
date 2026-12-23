@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { plate } from './cars';
 import { GeoBuilder } from './geo';
-import { boxSurface, exponentFor, grid } from './loft';
+import { archWell, bodySurface, boxSurface, cabinSurface, cutArches, exponentFor, grid, ROOF_V, windowSpans, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, panel, type Lamp } from './panels';
 import { richWheel } from './wheels';
 
@@ -172,4 +172,68 @@ export function boxTruck(b: GeoBuilder, box: string, cab: string): void {
   mirrors(b, 1.08, 1.8, -2.98);
   axles(b, c, 1.12, -2.32, [-2.3], 0.45, 0.28);
   axles(b, null, 1.12, 0, [1.6, 2.5], 0.45, 0.32);
+}
+
+/** The front of the pickup, its own middle at the origin: a short bonnet and one row of seats. */
+const PICKUP: LoftShape = {
+  halfL: 1.5, halfW: 0.84, base: 0.5, belt: 1.16, roof: 1.86, hoodEnd: 0.45, bootEnd: -1.46,
+  gFront: 0.43, gRear: -1.36, rakeF: 0.44, rakeR: 0.07, hoodDrop: 0.12, bootDrop: 0.02, lean: 0.1,
+};
+let pickupSkin: BodySkin | null = null;
+
+/** A farm pickup, nose to -z, 4.9 m long: a two-seat cab and an open bed with drop sides and a rail behind the cab. */
+export function pickup(b: GeoBuilder, paint: string): void {
+  const s = PICKUP;
+  const z = -0.95;
+  const [r, axle] = [0.37, 0.85];
+  const add = (g: THREE.BufferGeometry, colour: string): void => b.add(g, colour, 0, 0, z, 0, TURN);
+  const skin = (pickupSkin ??= BodySkin.body(s));
+  const dark = shadeK(paint, 0.4);
+  const hole = { x: axle, y: r, r: r + 0.08 };
+  add(cutArches(grid(bodySurface(s), -Math.PI, Math.PI, 0, 1, 32, 9, { wrap: true }), [hole], 0.5, 20), paint);
+  const cabin = cabinSurface(s);
+  const win = windowSpans(s);
+  add(grid(cabin, -Math.PI, Math.PI, 0, 1, 32, 8, { wrap: true }), paint);
+  const glass = (a0: number, a1: number): void => {
+    add(grid(cabin, a0 - 0.015, a1 + 0.015, 0.03, ROOF_V + 0.012, 8, 4, { lift: 0.004 }), FRAME);
+    add(grid(cabin, a0, a1, 0.055, ROOF_V - 0.01, 8, 4, { lift: 0.009 }), GLASS);
+  };
+  glass(-win.screen, win.screen);
+  glass(Math.PI - win.rear, Math.PI + win.rear);
+  for (const q of [-1, 1]) {
+    const face = skin.side(q);
+    const [a0, a1] = [win.sideF[0], win.sideF[1] + 0.35];
+    glass(q > 0 ? a0 : 2 * Math.PI - a1, q > 0 ? a1 : 2 * Math.PI - a0);
+    add(archWell(hole, 0.5, s.halfW - 0.012, q, s.base + 0.015, 10), '#0c0c0e');
+    add(disc(face, axle, r, r + 0.15, { inner: r + 0.065, lift: 0.03, dome: 0.006, seg: 12, from: -0.1, arc: Math.PI + 0.2 }), TRIM);
+    for (const x of [0.3, -0.72]) add(panel(face, x, 0.86, 0.013, 0.56, { lift: 0.003, flat: true, round: 0, nu: 1 }), dark);
+    add(panel(face, -0.56, 0.98, 0.15, 0.035, { lift: 0.02, dome: 0.006, round: 0.6, nu: 1 }), FRAME);
+    add(panel(face, -0.3, 0.72, 1.5, 0.07, { lift: 0.012, round: 0.2, nu: 2 }), TRIM);
+    lamp({ skin, add }, 'front', q * 0.6, 0.93, 0.1, 'head');
+    lamp({ skin, add }, 'front', q * 0.6, 0.74, 0.045, q < 0 ? 'left' : 'right');
+  }
+  add(panel(skin.front, 0, 0.92, 0.86, 0.2, { lift: 0.008, round: 0.2, nu: 5 }), FRAME);
+  for (let k = 0; k < 7; k++) add(panel(skin.front, -0.33 + k * 0.11, 0.92, 0.035, 0.18, { lift: 0.018, dome: 0.006, round: 0.4, nu: 1 }), '#b9bfc7');
+  add(panel(skin.front, 0, 0.58, 1.72, 0.19, { lift: 0.07, dome: 0.02, round: 0.3, nu: 8 }), '#3a3c40');
+  plate(add, skin.front, 0.58, 0.095, '#f4e9a6', 0, 0.42);
+  mirrors(b, 0.82, 1.28, -1.3);
+  // The bed: a ribbed floor on the chassis, pressed sides that drop, and a rail to tie loads to.
+  for (const q of [-1, 1]) {
+    b.rbox(0.12, 0.16, 3.0, q * 0.42, 0.62, 1.0, TRIM, 0.03, 1);
+    b.rbox(0.05, 0.4, 1.94, q * 0.83, 1.06, 1.54, paint, 0.02, 2);
+    b.rbox(0.075, 0.05, 1.98, q * 0.83, 1.27, 1.54, shadeK(paint, 0.86), 0.022, 2);
+    for (let k = 0; k < 4; k++) b.rbox(0.02, 0.3, 0.14, q * 0.862, 1.04, 0.82 + k * 0.48, shadeK(paint, 0.9), 0.01, 1);
+    b.rbox(0.03, 0.07, 0.06, q * 0.87, 0.98, 2.44, '#8a8f96', 0.01, 1);
+    b.tube([[q * 0.8, 1.2, 0.63], [q * 0.8, 1.84, 0.63], [q * 0.7, 1.92, 0.63], [0, 1.93, 0.63]], 0.024, FRAME, 0.1, 6);
+    b.add(new THREE.SphereGeometry(1, 10, 6).scale(0.05, 0.075, 0.025), LAMP_COLOUR.tail, q * 0.74, 0.8, 2.56);
+    b.rbox(0.3, 0.03, 0.62, q * 0.7, 0.8, 1.55, TRIM, 0.012, 1);
+    b.rbox(0.28, 0.24, 0.015, q * 0.66, 0.56, 2.05, '#1c1c1e', 0.006, 1);
+  }
+  b.tube([[-0.78, 1.6, 0.63], [0.78, 1.6, 0.63]], 0.018, FRAME, 0, 6);
+  b.rbox(1.66, 0.07, 1.96, 0, 0.88, 1.54, shadeK(paint, 0.62), 0.02, 1);
+  for (let k = 0; k < 7; k++) b.box(0.05, 0.012, 1.9, -0.66 + k * 0.22, 0.92, 1.54, shadeK(paint, 0.74));
+  b.rbox(1.66, 0.4, 0.05, 0, 1.06, 0.58, paint, 0.02, 2);
+  b.rbox(1.66, 0.4, 0.05, 0, 1.06, 2.51, paint, 0.02, 2);
+  b.rbox(1.62, 0.12, 0.1, 0, 0.62, 2.58, '#3a3c40', 0.03, 1);
+  axles(b, null, 0.82, 0, [z - axle, 1.56], r, 0.24);
 }

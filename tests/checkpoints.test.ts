@@ -22,7 +22,7 @@ describe('checkpoints', () => {
   });
 
   it('every backdrop has 2D art for Low graphics', () => {
-    const all: SceneBg[] = ['night', 'building', 'garage', 'radio', 'toll', 'road', 'ghat', 'pump', 'camp', 'dawn', ...CHECKPOINT_SETS, ...STORY_SETS];
+    const all: SceneBg[] = ['night', 'building', 'garage', 'radio', 'toll', 'road', 'ghat', 'pump', 'camp', 'dawn', 'ride', ...CHECKPOINT_SETS, ...STORY_SETS];
     const arts = new Set<string>();
     for (const bg of all) {
       const svg = sceneArt(bg);

@@ -8,12 +8,17 @@ import { dispenserIsland } from './forecourt';
 import { plasticChair } from './society';
 import { sward, verge } from './flora';
 import { ghatCliff } from './terrain';
-import { campGate, campYard, type CampSmoke } from './campSet';
+import { campGate, campYard, CampSmoke } from './campSet';
 import { crowdClock } from './crowd';
 import { shapedCar } from './cars';
 import { SceneRide } from './sceneRide';
 import { Bedroom, holdInBed } from './bedroom';
-import { BEATS, type Beat, type BeatName, type Mark } from './blocking';
+import { BEATS, IN_BED, type Beat, type BeatName, type BedHold, type Hold, type Mark } from './blocking';
+import { COMPANY, type Company, type CompanyName, type Extra } from './company';
+import { EXTRA_LOOKS } from './extraLooks';
+import { InHand, LONG } from './held';
+import { speech, stand, strike } from './poses';
+import { STOP_PROPS, TEMPLE } from './stopProps';
 import { BUILD_INDOOR, INDOOR_LIGHT, INDOOR_SUV, PARKED, WORKSHOP_AT, type Indoor } from './indoorSets';
 import { buildShowroom, paintShowroomArt, TABLE_H } from './showroom';
 import { addSurfaces, Surf } from './surfaces';
@@ -21,7 +26,7 @@ import { addSway, leafLight, wind } from './wind';
 import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
 import { Placer, grow, type Footprint } from './placement';
 import { Rng } from '../core/rng';
-import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone, poles, regionTree, signMesh, type Region, type SignReq } from './checkpoints';
+import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone, poles, regionTree, signMesh, type Region, type SetKit, type SignReq } from './checkpoints';
 import { BUILD_STORY, isStorySet } from './storySets';
 import { waterStrip, WaterMaterial } from './water';
 import { Falls, wetRock } from './falls';
@@ -32,6 +37,7 @@ import { patchyGround } from './peaks';
 import { softDots } from './softDots';
 import { stainMesh, type Stain, type Trail } from './stains';
 import { buildHorizon } from './horizon';
+import { NightRide } from './nightRide';
 import { hillTemple } from './temple';
 import { handRadio } from './handRadio';
 import { guardHand, POINT, RADIO, waveHand, type Stance } from './stances';
@@ -70,6 +76,10 @@ export interface StageCast {
   after?: boolean;
   /** At the camp: still on the road before the shut gate, not in the yard inside. */
   outside?: boolean;
+  /** Who else is here, and what else stands here (company.ts). */
+  company?: CompanyName;
+  /** The beats its lines use, so that only the people they need are made. */
+  beats?: readonly BeatName[];
 }
 
 /** How bright the picture is, so a scene looks the same whatever was on the screen before it. */
@@ -101,6 +111,23 @@ interface Actor {
   stanceK?: number;
   /** How much their hands talk (eased), so an arm comes down as the line ends instead of dropping. */
   gest?: number;
+  /** One of the others at this stop (company.ts), by name there. */
+  extra?: string;
+  /** Where they are between beats, for those with a place of their own; null once they have gone. */
+  home?: Mark | null;
+  /** The place at this stop of somebody who only comes on later. */
+  own?: Mark;
+  /** Which line they turn up on. */
+  since?: number;
+  /** Where the line has them, and how. */
+  mark?: Mark | null;
+  hold?: Hold;
+  /** How high the ground is under them, or their seat; and the ground a seat stands on. */
+  y: number;
+  seat?: number;
+  /** Picks which of the small ways of sitting and holding things is theirs. */
+  phase0: number;
+  hand?: InHand;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -465,6 +492,10 @@ export class StoryStage {
   private fires: THREE.PointLight[] = [];
   /** Creeks and rivers on the sets that have them; follows the set's light. */
   private readonly waterMat = new WaterMaterial();
+  /** The sky as water gives it back: after sunset the lit clouds and the moon are brighter in it than the sky's own colour. */
+  private readonly mirror = new THREE.Color();
+  /** The night drive, which plays inside the SUV on the move. */
+  private ride: NightRide | null = null;
   private hasWater = false;
   /** The lookout's wall and railing, taken away when a shot would look through it from close behind. */
   private rail: THREE.Mesh | null = null;
@@ -486,8 +517,20 @@ export class StoryStage {
   private indoor: Indoor | null = null;
   /** Raj and Tanvi's bed, in the first scene. */
   private bedroom: Bedroom | null = null;
-  /** This line's blocking, where it has any (blocking.ts). */
+  /** Where the dog is when he has a place of his own. */
+  private dogHome: Mark | null = null;
+  private dogPhase = 0;
+  /** This line's blocking, where it has any (blocking.ts), and its name. */
   private beat: Beat | null = null;
+  private beatName: BeatName | null = null;
+  /** Who and what else is at this stop. */
+  private company: Company | null = null;
+  /** Things on the set that move by themselves: `t` the scene's clock, `line` seconds into the line. */
+  private live: Array<(t: number, line: number, beat: BeatName | null) => void> = [];
+  /** Lines of this scene so far, from 0. */
+  private lineI = -1;
+  /** Whoever is talking, when it is somebody the picture has. */
+  private talker: Actor | null = null;
   /** The room's own light, before a beat turns it down. */
   private readonly roomLight = { hemi: 1, key: 1 };
   private exposure = 1;
@@ -543,7 +586,9 @@ export class StoryStage {
     const L = lit ? { ...LIGHT.night, sky: lit.dark, hemiSky: lit.top, hemiGround: lit.ground, hemi: lit.hemi, sun: lit.key, sunI: lit.keyI, fog: [20, 90] as [number, number] } : LIGHT[time];
     const sky = new THREE.Color(L.sky);
     this.scene.background = sky;
-    this.scene.fog = new THREE.Fog(sky, bg === 'ghat' ? 10 : L.fog[0], bg === 'ghat' ? 45 : L.fog[1]);
+    // Mist hangs in every ghat; where the words say fog, the cliff itself goes into it.
+    const mist: readonly [number, number] = bg === 'ride' ? [22, 125] : bg !== 'ghat' ? L.fog : /kashedi/i.test(cast.place ?? '') ? [5, 27] : [10, 45];
+    this.scene.fog = new THREE.Fog(sky, mist[0], mist[1]);
     const hemi = new THREE.HemisphereLight(L.hemiSky, L.hemiGround, L.hemi);
     this.scene.add(hemi);
     this.hemi = hemi;
@@ -579,8 +624,26 @@ export class StoryStage {
     rim.position.set(6, 9, -22);
     this.scene.add(rim);
     const dark = !!room || time === 'night' || time === 'dusk';
+    this.mirror.copy(this.scene.background as THREE.Color);
+    if (time === 'dusk') this.mirror.lerp(new THREE.Color('#ffb8a0'), 0.45);
+    else if (time === 'night') this.mirror.lerp(new THREE.Color('#5a7aa8'), 0.7);
     leafLight(this.leafGlow.value, dark ? 1 : 0, GeoBuilder.leafFine);
     this.placer = new Placer();
+    this.company = cast.company ? COMPANY[cast.company] : null;
+    this.lineI = -1;
+    this.live = [];
+    this.dogHome = null;
+    this.beat = null;
+    this.beatName = null;
+    this.talker = null;
+    if (bg === 'ride') {
+      this.ride = new NightRide(this.scene, this.mat, this.glowMat, cast.paint, cast.region, { top: L.hemiSky, low: L.sky, ground: '#0c0c10', lamps: 0.4, night: true });
+      this.backdrop('night', cast.region, L, dark);
+      this.sky = new SkyDome(skyFor(time, L.sky));
+      this.scene.add(this.sky.mesh);
+      this.speak('narrator', 'calm', 'wide');
+      return;
+    }
     for (const c of STAGE_CLEAR) this.placer.reserve(c.f, c.tag);
     if (room) this.buildIndoor(room);
     else {
@@ -633,11 +696,13 @@ export class StoryStage {
       }
     }
     // The people.
-    const add = (who: Speaker | 'crew', look: Look, mark: [number, number]): void => {
+    const add = (who: Speaker | 'crew', look: Look, mark: readonly [number, number]): Actor => {
       const fig = new Figure({ ...look, rightArm: true }, this.mat);
       fig.root.position.set(mark[0], 0, mark[1]);
       this.scene.add(fig.root);
-      this.actors.push({ who, fig, x: mark[0], z: mark[1], face: 0, phase: Math.random() * 6, mx: mark[0], mz: mark[1], tx: mark[0], tz: mark[1], walk: Number.NaN });
+      const a: Actor = { who, fig, x: mark[0], z: mark[1], face: 0, phase: Math.random() * 6, mx: mark[0], mz: mark[1], tx: mark[0], tz: mark[1], walk: Number.NaN, y: 0, phase0: this.actors.length * 1.7 + 0.4 };
+      this.actors.push(a);
+      return a;
     };
     // At home they are in what they slept in.
     const wear = room === 'home' ? NIGHT_LOOKS : LOOKS;
@@ -654,7 +719,8 @@ export class StoryStage {
     add('tanvi', wear.tanvi, MARK.tanvi!);
     add('lara', wear.lara, MARK.lara!);
     if (cast.survivor && !VOICES.has(cast.survivor)) {
-      add('survivor', lookFor(cast.survivor), MARK.survivor!);
+      const s = add('survivor', lookFor(cast.survivor), MARK.survivor!);
+      if (this.company?.holds) this.give(s, this.company.holds);
       if (cast.enters) {
         const a = this.actors[this.actors.length - 1]!;
         a.walk = -1;
@@ -668,6 +734,14 @@ export class StoryStage {
     for (let i = 0; i < Math.min(2, cast.crew); i++) {
       const name = cast.crewNames?.[cast.crewNames.length - 1 - i];
       add('crew', name ? lookFor(name) : LOOKS[SURVIVOR_LOOKS[i % SURVIVOR_LOOKS.length]!], MARK[`crew${i}`]!);
+    }
+    for (const [name, x] of Object.entries<Extra>(this.company?.people ?? {})) {
+      // Nobody is made who no line of this scene will bring on.
+      if (x.later && cast.beats && !cast.beats.some((n) => (BEATS[n] as Beat).others?.[name])) continue;
+      const look = EXTRA_LOOKS[x.look] ?? lookFor(x.look);
+      const a = add('crew', x.hold === 'sit' && look.topStyle === 'sari' ? { ...look, extras: [...(look.extras ?? []), 'seated'] } : look, x.at);
+      Object.assign(a, { extra: name, home: x.later ? null : x, own: x, since: x.since, y: x.y ?? 0, hold: x.hold });
+      if (x.has) this.give(a, x.has);
     }
     if (cast.dog) {
       const d = new Dog(this.mat);
@@ -687,7 +761,7 @@ export class StoryStage {
     if (halos) this.scene.add(halos);
     // Everyone starts facing the middle of the group.
     const c = this.centre();
-    for (const a of this.actors) a.face = Math.atan2(c.x - a.x, c.z - a.z);
+    for (const a of this.actors) a.face = a.home ? a.home.face : Math.atan2(c.x - a.x, c.z - a.z);
     // Shadows: the set and the people near the camera. The far hills are outside the shadow box, so
     // they skip the shadow pass.
     this.scene.traverse((o) => {
@@ -698,6 +772,16 @@ export class StoryStage {
       m.receiveShadow = true;
     });
     this.speak('narrator', 'calm', 'wide');
+  }
+
+  /** Puts something in somebody's hand. A lamp brings its own light. */
+  private give(a: Actor, what: NonNullable<Extra['has']>): void {
+    let light: THREE.PointLight | undefined;
+    if (what === 'lantern') {
+      light = new THREE.PointLight('#ffca7a', 5, 9, 1.3);
+      this.scene.add(light);
+    }
+    a.hand = new InHand(what, a.fig, this.mat, this.glowMat, light);
   }
 
   /** A light on the set. `halo` false for a fill light with nothing visible at its source. */
@@ -773,9 +857,11 @@ export class StoryStage {
     const glow = new GeoBuilder();
     const region = cast.region;
     const ground = (bg === 'camp' || bg === 'dawn') && !cast.outside ? '#5f5340' : groundColour(bg, region);
-    b.surface = bg === 'ghat' || region === 'ghat' ? Surf.Grass : Surf.Sand;
+    // Up on a flyover or a bridge everything underfoot is concrete, and nothing grows.
+    const deck = bg === 'roadblock' && groundBack(bg, cast.place) !== undefined;
+    b.surface = deck ? Surf.Concrete : bg === 'ghat' || region === 'ghat' ? Surf.Grass : Surf.Sand;
     // Sets with water behind stop the ground at the bank.
-    const back = groundBack(bg);
+    const back = groundBack(bg, cast.place);
     // The ground in soft patches (damp, dry, worn) instead of one painted sheet; the far part,
     // which the fog takes anyway, stays a plain box.
     // Inside the camp there is no road: the same trodden ground runs back to the tents.
@@ -807,7 +893,7 @@ export class StoryStage {
     const stains: Stain[] = [];
     const trails: Trail[] = [];
     groundDetail(b, stains, trails, new Rng(bg.length * 131 + (region?.length ?? 0) * 17 + 7), ground, back !== undefined);
-    if (region && !yard) kerbGrass(b, new Rng(bg.length * 37 + region.length), ground);
+    if (region && !yard && !deck) kerbGrass(b, new Rng(bg.length * 37 + region.length), ground);
     this.lay(stains, trails, dark ? new THREE.Color(this.scene.background as THREE.Color).lerp(new THREE.Color('#6f7a92'), 0.25) : new THREE.Color(this.scene.background as THREE.Color).multiplyScalar(0.92));
     const fireBarrel = (x: number, z: number): void => {
       b.surface = Surf.Rock;
@@ -824,24 +910,33 @@ export class StoryStage {
     const treeRng = new Rng(hashText(cast.place ?? bg) * 7 + 1);
     const tree = (x: number, z: number, s = 1): void => regionTree(b, treeRng, bg === 'ghat' ? 'ghat' : region, x, z, s);
     const signs: SignReq[] = [];
+    const kit: SetKit = {
+      b, glow, rng: new Rng(hashText(bg) + 17), dark, place: cast.place, after: cast.after,
+      park: (x, z, o, seed) => this.park(b, glow, x, z, o, seed),
+      lamp: (x, y, z, col, power) => this.lamp(x, y, z, col, power),
+      fire: fireBarrel,
+      hold: (x, z, hw, hl, tag) => this.placer.reserve({ x, z, hw, hl, yaw: 0 }, tag),
+      water: (z0, z1, y, colour, calm) => {
+        const g = waterStrip(0, z0 - z1, -100, 100, y, colour, !calm).rotateY(Math.PI / 2);
+        g.translate(0, 0, z0);
+        const m = new THREE.Mesh(g, this.waterMat);
+        m.userData.backdrop = true;
+        this.scene.add(m);
+        this.hasWater = true;
+      },
+      sign: (q) => signs.push(q),
+      halo: (x, y, z, size, col, flicker) => this.halos.add(x, y, z, size, col, flicker),
+      live: (build, f) => {
+        const [lb, lg] = [new GeoBuilder(), new GeoBuilder()];
+        build(lb, lg);
+        const o = new THREE.Group();
+        for (const [q, m] of [[lb, this.mat], [lg, this.glowMat]] as const) if (q.partCounts().length) o.add(q === lb ? setMesh(q, m) : new THREE.Mesh(q.build(), m));
+        this.scene.add(o);
+        this.live.push((t, line, beat) => f(o, t, line, beat));
+      },
+    };
     if (isCheckpointSet(bg) || isStorySet(bg)) {
-      (isStorySet(bg) ? BUILD_STORY[bg] : BUILD_CHECKPOINT[bg])({
-        b, glow, rng: new Rng(hashText(bg) + 17), dark, place: cast.place, after: cast.after,
-        park: (x, z, o, seed) => this.park(b, glow, x, z, o, seed),
-        lamp: (x, y, z, col, power) => this.lamp(x, y, z, col, power),
-        fire: fireBarrel,
-        hold: (x, z, hw, hl, tag) => this.placer.reserve({ x, z, hw, hl, yaw: 0 }, tag),
-        water: (z0, z1, y, colour, calm) => {
-          const g = waterStrip(0, z0 - z1, -100, 100, y, colour, !calm).rotateY(Math.PI / 2);
-          g.translate(0, 0, z0);
-          const m = new THREE.Mesh(g, this.waterMat);
-          m.userData.backdrop = true;
-          this.scene.add(m);
-          this.hasWater = true;
-        },
-        sign: (s2) => signs.push(s2),
-        halo: (x, y, z, size, col, flicker) => this.halos.add(x, y, z, size, col, flicker),
-      });
+      (isStorySet(bg) ? BUILD_STORY[bg] : BUILD_CHECKPOINT[bg])(kit);
     } else if (bg === 'toll') {
       // A toll plaza seen from the verge: the road widens into lanes that run along it, split by
       // concrete islands. Each island has a booth, a boom barrier on a cabinet at its exit end and
@@ -961,7 +1056,7 @@ export class StoryStage {
       const shrine = /temple/i.test(cast.place ?? '');
       b.addBuilt(cliff.build(), new THREE.Matrix4().makeRotationY(-Math.PI / 2).premultiply(new THREE.Matrix4().makeTranslation(-36, 0, shrine ? -17.5 : -9)));
       if (shrine) {
-        hillTemple(b, glow, 5.6, -13.2, -0.12, 1.12);
+        hillTemple(b, glow, TEMPLE.x, TEMPLE.z, TEMPLE.ry, TEMPLE.s);
         if (dark) this.lamp(5.4, 2.6, -9.2, '#ffb45a', 11);
         // A low wall of black stone round the yard, open in front of the steps, and a banyan's shade.
         b.surface = Surf.Rock;
@@ -986,7 +1081,7 @@ export class StoryStage {
         this.scene.add(this.falls.mesh);
       } else if (!shrine) tree(8, -11, 1.1);
       tree(-11, shrine ? -13 : -10, 1.3);
-      tree(14, shrine ? -12.5 : -9);
+      if (!this.company?.props?.includes('busYard')) tree(14, shrine ? -12.5 : -9);
     } else if (bg === 'pump') {
       // The canopy and its pump islands stand ahead of the SUV, with a lane's room in front of its bumper.
       // The concrete forecourt runs over the road here.
@@ -1012,16 +1107,8 @@ export class StoryStage {
       b.box(1.2, 1.0, 0.06, -12.2, 1.6, -9.48, '#7fa6bc');
       if (dark) for (const x of [-4, 2, 6]) glow.box(1.4, 0.06, 1.4, x, 4.38, -4, '#f4f8ff');
     } else if (bg === 'camp' || bg === 'dawn') {
-      const kit = {
-        b, glow, rng: new Rng(hashText('camp') + 3), dark, fire: fireBarrel,
-        park: (x: number, z: number, o: WreckOptions, seed: number) => this.park(b, glow, x, z, o, seed),
-        lamp: (x: number, y: number, z: number, col: string, power: number) => this.lamp(x, y, z, col, power, false),
-        hold: (x: number, z: number, hw: number, hl: number, tag: string) => this.placer.reserve({ x, z, hw, hl, yaw: 0 }, tag),
-        water: () => undefined,
-        sign: (q: SignReq) => signs.push(q),
-        halo: (x: number, y: number, z: number, size: number, col: string, flicker?: number) => this.halos.add(x, y, z, size, col, flicker),
-      };
-      const set = cast.outside ? campGate(kit, this.mat, cast.place ?? 'The camp') : campYard(kit, this.mat);
+      const camp: SetKit = { ...kit, rng: new Rng(hashText('camp') + 3), lamp: (x, y, z, col, power) => this.lamp(x, y, z, col, power, false), water: () => undefined };
+      const set = cast.outside ? campGate(camp, this.mat, cast.place ?? 'The camp') : campYard(camp, this.mat, cast.company === 'tide');
       for (const o of set.add) this.scene.add(o);
       this.smoke = set.smoke;
       if (set.smoke) this.scene.add(set.smoke.points);
@@ -1044,6 +1131,25 @@ export class StoryStage {
     } else {
       tree(-10, -10);
       tree(10, -10);
+    }
+    for (const name of this.company?.props ?? []) {
+      STOP_PROPS[name]({
+        ...kit, mat: this.mat, people: this.company?.people ?? {},
+        add: (o) => this.scene.add(o),
+        every: (f) => this.live.push(f),
+        smoke: (from) => {
+          this.smoke = new CampSmoke(from, dark);
+          this.scene.add(this.smoke.points);
+        },
+        blaze: (x, z, h) => {
+          this.flames.blaze(x, 0.1, z, h, 0.34);
+          const f = new THREE.PointLight('#ff8a3a', 14, 14, 1.5);
+          f.position.set(x, 1.5, z);
+          this.scene.add(f);
+          this.fires.push(f);
+          this.halos.add(x, 1.0, z, 3, '#ff9a4a', 1);
+        },
+      });
     }
     if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && !isCheckpointSet(bg) && !isStorySet(bg)) this.dressRoadside(b, glow, signs, bg, dark, cast);
     // A milestone with the stop's name, on the verge to the right of the group.
@@ -1123,7 +1229,7 @@ export class StoryStage {
     const b = new GeoBuilder();
     const glow = new GeoBuilder();
     const far = this.scene.fog instanceof THREE.Fog ? this.scene.fog.far : 100;
-    buildHorizon(b, glow, region, new THREE.Color(L.sky), far, dark, bg === 'ghat', bg === 'beach' || bg === 'headland' || bg === 'villa');
+    buildHorizon(b, glow, region, new THREE.Color(L.sky), far, dark, bg === 'ghat' || bg === 'ride', bg === 'beach' || bg === 'headland' || bg === 'villa');
     // Unlit, so they hold the fog's soft colour, but with the light baked in: tops a little brighter
     // and the sides facing away from the sun a little darker, so hills have form and buildings have
     // corners instead of reading as flat cut-outs.
@@ -1170,13 +1276,18 @@ export class StoryStage {
     return n ? c.multiplyScalar(1 / n) : c.set(1.5, 0, 2);
   }
 
+  /** Where the line has the dog, if it says. */
+  private dogMark(): Mark | null {
+    return this.beat?.dog ?? this.dogHome;
+  }
+
   private actor(who: Speaker): Actor | null {
     return this.actors.find((a) => a.who === who) ?? null;
   }
 
   /** Two people into each other's arms: half way each, or the child runs to the grown-up. Whoever stands close by makes room. */
   private meet(a: Actor, b: Actor): void {
-    const [dx, dz] = [b.mx - a.mx, b.mz - a.mz];
+    const [dx, dz] = [b.tx - a.tx, b.tz - a.tz];
     const d = Math.hypot(dx, dz) || 1;
     const [ha, hb] = [a.fig.root.scale.x, b.fig.root.scale.x];
     const go = Math.max(0, d - StoryStage.hugGap(a, b));
@@ -1188,7 +1299,7 @@ export class StoryStage {
     // Anyone else close by stands back beside the grown-up, out of the picture's middle.
     let n = 0;
     for (const o of this.actors) {
-      if (o === a || o === b || o.who === 'crew' || Math.hypot(o.mx - a.tx, o.mz - a.tz) > 2.4) continue;
+      if (o === a || o === b || o.who === 'crew' || o.mark || Math.hypot(o.mx - a.tx, o.mz - a.tz) > 2.4) continue;
       const [g, s] = hb > ha ? [b, 1] : [a, -1];
       const away = 1.25 + n++ * 0.8;
       o.tx = g.tx + (dx / d) * s * away - Math.abs(dz / d) * 0.35;
@@ -1212,7 +1323,7 @@ export class StoryStage {
         const [lx, lz] = [s.tx - cam.x, s.tz - cam.z];
         const l = Math.hypot(lx, lz) || 1;
         for (const o of this.actors) {
-          if (subjects.includes(o) || o.walk === -1) continue;
+          if (subjects.includes(o) || !this.here(o)) continue;
           const [ox, oz] = [o.tx - cam.x, o.tz - cam.z];
           const along = (ox * lx + oz * lz) / l;
           if (along < 0.2) continue;
@@ -1247,7 +1358,7 @@ export class StoryStage {
     const half = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect;
     const at = new THREE.Vector3();
     for (const a of this.actors) {
-      if (keep.includes(a) || (this.radioUp && a.who === 'raj') || !a.fig.root.visible) continue;
+      if (keep.includes(a) || (a.extra && Math.hypot(a.tx - this.camTo.x, a.tz - this.camTo.z) > 5.5) || (this.radioUp && a.who === 'raj') || !a.fig.root.visible) continue;
       at.set(a.tx, 1.1, a.tz).applyMatrix4(cam.matrixWorldInverse);
       const wide = Math.max(0.05, -at.z) * half;
       const body = 0.4 * (a.fig.look.height ?? 1);
@@ -1257,8 +1368,22 @@ export class StoryStage {
   }
 
   /** A new line: who says it, how it feels, and the shot it gets. */
-  speak(who: Speaker, mood: Mood, shot: Shot, act?: Act, text = '', beat?: BeatName): void {
+  speak(who: Speaker, mood: Mood, shot: Shot, act?: Act, text = '', beat?: BeatName, name = ''): void {
     this.speaker = who;
+    this.lineI++;
+    if (this.ride) {
+      [this.mood, this.lineT, this.beatName, this.beat] = [mood, 0, beat ?? null, beat ? BEATS[beat] : null];
+      const v = (this.portrait ? this.beat?.tall : undefined) ?? this.beat?.view ?? this.ride.view(who, this.portrait);
+      this.camFrom.set(...v.from);
+      this.camTo.set(...v.to);
+      this.lookAt.set(...v.look);
+      this.ride.line(who, beat ?? null, (w) => faceFor(w, who, mood, text));
+      return;
+    }
+    this.place(beat ?? null);
+    // One of the others at this stop can have a line of their own.
+    const sp = (who === 'survivor' ? this.actors.find((a) => a.extra === name) : null) ?? this.actor(who);
+    this.talker = sp;
     this.mood = mood;
     this.lineT = 0;
     this.lineN++;
@@ -1271,45 +1396,49 @@ export class StoryStage {
       }
     }
     {
-      const by = this.actor(who);
-      this.act = by ? act ?? null : null;
-      this.actBy = this.act ? by : null;
+      const by = sp;
+      const pair = this.beat?.hug?.map((n) => this.actors.find((a) => a.extra === n || a.who === n) ?? null);
+      this.act = pair?.[1] ? 'hug' : by ? act ?? null : null;
+      this.actBy = pair?.[1] ? pair[0]! : this.act ? by : null;
       // A hug: the nearest grown-up or child close by hugs back.
-      let near: Actor | null = null;
-      if (this.act === 'hug' && by) {
+      let near: Actor | null = pair?.[1] ?? null;
+      if (this.act === 'hug' && by && !near) {
         let best = Infinity;
         for (const a of this.actors) {
-          if (a === by || a.who === 'crew' || a.walk === -1) continue;
+          if (a === by || a.who === 'crew' || !this.here(a)) continue;
           const d = Math.hypot(a.mx - by.mx, a.mz - by.mz);
           if (d < best) [best, near] = [d, a];
         }
       }
       this.actWith = near;
-      for (const a of this.actors) [a.tx, a.tz] = [a.mx, a.mz];
-      if (by && near) this.meet(by, near);
+      for (const a of this.actors) [a.tx, a.tz] = a.mark ? a.mark.at : [a.mx, a.mz];
+      if (this.actBy && near) this.meet(this.actBy, near);
       // A new line is a new shot: whoever has moved for it is there when it cuts, not sliding over.
-      for (const a of this.actors) if (Number.isNaN(a.walk) && !(near && (a === by || a === near))) [a.x, a.z] = [a.tx, a.tz];
+      for (const a of this.actors) if (Number.isNaN(a.walk) && !(near && (a === this.actBy || a === near) && !a.mark?.from)) [a.x, a.z] = a.mark?.from ?? [a.tx, a.tz];
       // Anyone still waiting off the set walks in when they first speak (or are told to).
       for (const a of this.actors) if (a.walk === -1 && a === by) {
         a.walk = 0;
         a.fig.root.visible = true;
       }
     }
-    for (const a of this.actors) a.fig.setExpression(faceFor(a.who, who, mood, text));
+    for (const a of this.actors) a.fig.setExpression(faceFor(a.extra && a === sp ? 'survivor' : a.who, who, mood, text));
     if (who === 'sheru') this.dogBark = 0.6;
     // Eye height from the figure itself: hips, torso and neck, scaled by the figure's height.
-    const head = (a: Actor): THREE.Vector3 => new THREE.Vector3(a.tx, 1.72 * (a.fig.look.height ?? 1), a.tz);
+    const head = (a: Actor): THREE.Vector3 => {
+      const tall = a.fig.look.height ?? 1;
+      return new THREE.Vector3(a.tx, a.hold === 'sit' ? a.y + 0.88 * tall : a.y + 1.72 * tall, a.tz);
+    };
     const c = this.centre().clone();
     const groupHead = new THREE.Vector3(c.x, 1.3, c.z);
-    const sp = this.actor(who);
     // The listener: whoever else stands nearest the open side, so the camera behind them stays clear of the SUV.
     let other: Actor | null = null;
-    for (const a of this.actors) if (a !== sp && a.who !== 'crew' && (!other || a.tz > other.tz)) other = a;
+    for (const a of this.actors) if (a !== sp && a.who !== 'crew' && this.here(a) && (!other || a.tz > other.tz)) other = a;
     const wideBack = this.portrait ? 1.35 : 1;
     // The dialogue box covers the lower third, so faces sit high in the frame: aim a little below them.
     const low = (v: THREE.Vector3, d: number): THREE.Vector3 => v.clone().setY(v.y - d);
     this.radioUp = shot === 'radio' || who === 'kavita' || who === 'alert';
     if (this.radio) this.radio.visible = this.radioUp;
+    const view = this.beat?.view;
     if (this.radioUp || (!sp && who !== 'sheru' && shot !== 'wide')) {
       // The radio is talking: Raj holds it up and the family crowd in to listen. The camera is on
       // their faces, not on the car.
@@ -1364,9 +1493,15 @@ export class StoryStage {
         this.camTo.copy(mid).addScaledVector(side, 4.8 * near * wideBack).setY(mid.y + 0.4 * near);
       }
     }
-    if (sp && other && shot !== 'wide' && !this.radioUp) {
+    if (sp && other && shot !== 'wide' && !this.radioUp && !view) {
       const [x0, x1] = this.indoor ? ROOM_X[this.indoor] : [-Infinity, Infinity];
       this.clearShot(shot === 'close' ? [sp] : [sp, other], x0, x1, shot === 'two' ? (act === 'hug' ? 2.4 : 0.8) : 0);
+    }
+    if (this.dog) {
+      const m = this.dogMark();
+      const [x, z] = m?.from ?? m?.at ?? MARK.dog!;
+      this.dog.root.visible = this.beat?.dog !== null;
+      this.dog.root.position.set(x, m?.y ?? 0, z);
     }
     if (who === 'sheru' && this.dog) {
       const d = this.dog.root.position;
@@ -1398,11 +1533,19 @@ export class StoryStage {
     if (shot !== 'wide') this.trimEdges(shot === 'close' || shot === 'radio' ? [sp] : [sp, other]);
     // The lookout's railing is part of the picture from well behind it, and in the way from up close.
     if (this.rail) this.rail.visible = Math.min(this.camFrom.z, this.camTo.z) > 8.4 || Math.max(this.camFrom.z, this.camTo.z) < 5.1;
+    if (view) this.film(this.beat!);
     // Everyone turns to the speaker.
     const rajA = this.actor('raj');
     const target = sp ? new THREE.Vector3(sp.tx, 0, sp.tz) : who === 'sheru' && this.dog ? this.dog.root.position.clone() : this.radioUp && rajA ? new THREE.Vector3(rajA.tx, 0, rajA.tz) : null;
     for (const a of this.actors) {
-      if (target && a !== sp) a.face = Math.atan2(target.x - a.tx, target.z - a.tz);
+      // Whoever has a place of their own at this stop, or on this line, faces the way it says.
+      const own = a.mark ?? a.home;
+      if (own) {
+        a.face = a.mark?.from ? Math.atan2(a.tx - a.x, a.tz - a.z) : own.face;
+        // One of the others who has the line turns from what they were at.
+        if (a === sp && a.extra && !a.mark && other && own.hold !== 'sit') a.face = Math.atan2(other.tx - a.tx, other.tz - a.tz);
+        if (a.mark) a.fig.root.rotation.y = a.face;
+      } else if (target && a !== sp) a.face = Math.atan2(target.x - a.tx, target.z - a.tz);
       else if (a === sp) {
         // The speaker talks to the listener, turned a little toward the camera.
         const lx = other ? other.tx - a.tx : c.x - a.tx;
@@ -1415,40 +1558,54 @@ export class StoryStage {
       }
     }
     // Nobody waiting off the set shows up early, and whoever has not arrived yet is not filmed.
-    for (const a of this.actors) if (a.walk === -1) a.fig.root.visible = false;
-    this.block(beat ? BEATS[beat] : null);
+    for (const a of this.actors) if (!this.here(a)) a.fig.root.visible = false;
   }
 
-  /** Puts people where the line's beat has them, and the camera where it can see that. */
-  private block(beat: Beat | null): void {
+  /** Whether somebody is at the stop on this line at all. */
+  private here(a: Actor): boolean {
+    return (a.walk !== -1 || !!a.mark) && (a.mark === undefined ? a.home : a.mark) !== null && (a.since ?? 0) <= this.lineI;
+  }
+
+  /** Puts people where the line's beat has them, before the shot is found. */
+  private place(name: BeatName | null): void {
+    const beat: Beat | null = name ? BEATS[name] : null;
     this.beat = beat;
-    if (!beat) return;
+    this.beatName = name;
     for (const a of this.actors) {
-      const m = a.who === 'raj' || a.who === 'tanvi' || a.who === 'lara' ? beat[a.who] : undefined;
-      if (m === undefined) continue;
-      a.fig.root.visible = !!m;
-      if (!m) continue;
-      [a.x, a.z] = [a.tx, a.tz] = m.at;
-      a.fig.root.rotation.y = a.face = m.face;
-      a.stance = 'none';
+      const o = a.extra ? beat?.others?.[a.extra] : undefined;
+      const m = !beat ? undefined : a.extra ? (o === 'come' ? a.own : o) : a.who === 'crew' ? beat.crew : beat[a.who as 'raj' | 'tanvi' | 'lara' | 'survivor'];
+      a.mark = m;
+      if (m !== undefined && beat!.keep) {
+        a.home = m;
+        if (m) [a.mx, a.mz] = m.at;
+      }
+      // Filmed before their first word, so there is no walking on for it any more.
+      if (m && a.walk === -1) a.walk = Number.NaN;
+      const own = m ?? a.home;
+      a.y = own?.y ?? 0;
+      a.seat = own?.floor;
+      a.hold = own?.hold;
+      if (own) a.stance = 'none';
+      else if (a.stance === 'none') a.stance = undefined;
     }
-    const v = this.portrait ? beat.tall ?? beat.view : beat.view;
+    if (beat?.keep && beat.dog !== undefined) this.dogHome = beat.dog;
+  }
+
+  /** The camera where the beat has it. */
+  private film(beat: Beat): void {
+    const v = (this.portrait ? beat.tall : undefined) ?? beat.view!;
     this.camFrom.set(...v.from);
     this.camTo.set(...v.to);
     this.lookAt.set(...v.look);
-    this.radioUp = false;
-    if (this.radio) this.radio.visible = false;
+    this.radioUp = !!beat.radio;
+    if (this.radio) this.radio.visible = this.radioUp;
+    for (const a of this.actors) a.fig.root.visible = true;
     // With the lamp off the room has only the window and the phone.
     if (this.bedroom) {
       this.bedroom.set(beat);
       this.hemi!.intensity = this.roomLight.hemi * (beat.lamp ? 1 : 0.6);
       this.sun!.intensity = this.roomLight.key * (beat.lamp ? 1 : 0.3);
     }
-  }
-
-  /** How the beat holds this one, if it says. */
-  private markOf(a: Actor): Mark | null {
-    return (a.who === 'raj' || a.who === 'tanvi' || a.who === 'lara' ? this.beat?.[a.who] : null) ?? null;
   }
 
   /**
@@ -1579,16 +1736,37 @@ export class StoryStage {
         a.x += (a.tx - a.x) * Math.min(1, dt * 4);
         a.z += (a.tz - a.z) * Math.min(1, dt * 4);
       }
-      f.root.position.set(a.x, 0, a.z);
+      // Running in from further off, once or there and back.
+      const run = a.mark?.from;
+      let going = false;
+      if (run) {
+        const secs = a.mark!.secs ?? 2;
+        const u = this.lineT / secs;
+        const back = a.mark!.loop && u % 2 > 1;
+        const k = a.mark!.loop ? (back ? 2 - (u % 2) : u % 2) : Math.min(1, u);
+        going = a.mark!.loop || u < 1;
+        const [x, z] = [run[0] + (a.tx - run[0]) * k, run[1] + (a.tz - run[1]) * k];
+        if (going) {
+          a.face = Math.atan2(a.tx - run[0], a.tz - run[1]) + (back ? Math.PI : 0);
+          stride = Math.min(1.25, Math.hypot(a.tx - run[0], a.tz - run[1]) / secs / 2.4);
+          a.phase += dt * (6 + 4 * stride) / Math.sqrt(f.root.scale.x);
+        } else if (!(this.act === 'hug' && (a === this.actBy || a === this.actWith))) a.face = a.mark!.face;
+        [a.x, a.z] = [x, z];
+      }
+      f.root.position.set(a.x, a.y, a.z);
       f.root.rotation.x = f.root.rotation.z = 0;
       if (this.bedroom) for (const foot of [f.footL, f.footR]) foot.scale.setScalar(1);
       f.pose({ phase: a.phase, stride, time: t + a.phase, slump: this.mood === 'sad' ? 0.6 : 0 });
-      const speaking = a.who === this.speaker;
+      const speaking = a === this.talker;
       // Listeners' eyes go to whoever is talking; the speaker's wander as they think.
-      const sp = speaking ? null : this.actor(this.speaker);
+      const sp = speaking ? null : this.talker;
+      const eyes = this.beat?.eyes;
       let turn = 0;
-      if (sp) {
-        let rel = Math.atan2(sp.x - a.x, sp.z - a.z) - f.root.rotation.y;
+      let up = 0;
+      if (eyes || sp) {
+        const [ex, ez] = eyes ? [eyes[0], eyes[2]] : [sp!.x, sp!.z];
+        if (eyes) up = Math.max(-0.6, Math.min(0.6, Math.atan2(eyes[1] - a.y - 1.6 * (f.look.height ?? 1), Math.hypot(ex - a.x, ez - a.z))));
+        let rel = Math.atan2(ex - a.x, ez - a.z) - f.root.rotation.y;
         while (rel > Math.PI) rel -= Math.PI * 2;
         while (rel < -Math.PI) rel += Math.PI * 2;
         f.gaze = Math.max(-1, Math.min(1, -Math.sin(rel) * 2.2));
@@ -1599,6 +1777,7 @@ export class StoryStage {
       }
       a.look = (a.look ?? 0) + (turn - (a.look ?? 0)) * Math.min(1, dt * 3.5);
       f.head.rotation.y += a.look;
+      f.head.rotation.x -= up * 0.8;
       // Listeners ease into their stance; whoever speaks, acts or hugs lets their arms go.
       const busy = speaking || (this.act && (a === this.actBy || a === this.actWith)) || (this.radioUp && a.who === 'raj') || stride > 0;
       const sk = busy ? 0 : Math.min(1, Math.max(0, this.lineT - 0.5) * 1.2);
@@ -1606,14 +1785,8 @@ export class StoryStage {
       f.emph = 0;
       let gest = 0;
       if (speaking && talking) {
-        // Syllables: the jaw opens and closes three or four times a second, wider on stressed ones,
-        // closing for a breath between phrases.
-        const syl = Math.max(0, Math.sin(t * 22 + Math.sin(t * 5.3) * 2.2));
-        const phrase = Math.sin(t * 1.7 + a.phase) > -0.75 ? 1 : 0.15;
-        const stress = Math.abs(Math.sin(t * 2.9));
-        f.talk = (0.08 + Math.pow(syl, 0.7) * (0.35 + 0.3 * stress)) * phrase;
-        // The brows lift on the stressed words.
-        f.emph = Math.max(0, (stress - 0.7) / 0.3) * phrase;
+        const s = speech(t, a.phase);
+        [f.talk, f.emph] = [s.talk, s.emph];
         // Hands move in phrases: bigger when it is tense, gentler when sad.
         if (!(this.radioUp && a.who === 'raj')) gest = Math.min(1, this.lineT * 3) * (tense ? 1 : this.mood === 'sad' ? 0.45 : 0.75);
       } else {
@@ -1633,16 +1806,33 @@ export class StoryStage {
         f.head.rotation.z -= 0.1 * g;
         f.head.rotation.x += 0.06 * g;
       }
-      const m = this.markOf(a);
-      if (m?.hold === 'kneel') this.doAct(a, 'kneel', t);
-      else if (m?.hold && m.hold !== 'stand') holdInBed(f, m.hold, a.x, a.z, m.face, this.lineT);
+      // What they are at: an act over the pose, a hold of their own, or whatever is in their hand.
+      const hold = a.hold ?? 'stand';
+      const has = a.hand?.kind;
+      const gun = has && LONG.has(has) ? a.hand!.mesh : null;
+      const hugs = this.act === 'hug' && (a === this.actBy || a === this.actWith);
+      if (hold === 'kneel') this.doAct(a, 'kneel', t);
+      else if (IN_BED.has(hold)) holdInBed(f, hold as BedHold, a.x, a.z, a.mark!.face, this.lineT);
+      else if (hold !== 'stand' && !(going && hold !== 'cheer' && hold !== 'wave')) strike(f, hold, a.y, a.seat ?? 0, has, gun, t, this.lineT, a.phase0);
+      else if (a.hand && !hugs) stand(f, a.hand.kind, gun, a.phase0);
+      a.hand?.update(t);
     }
     if (this.dog) {
       this.dogBark = Math.max(0, this.dogBark - dt);
       // He sits by the family while they talk, and gets up to bark.
-      this.dogSit += ((this.dogBark > 0 ? 0 : 1) - this.dogSit) * Math.min(1, dt * 11);
-      this.dog.pose(0, 0, t, this.dogBark > 0 ? 1 : 0, this.mood === 'warm' ? 1.6 : 0.6, this.dogSit);
+      const dm = this.dogMark();
+      const u = dm?.from ? this.lineT / (dm.secs ?? 2) : 1;
+      const runs = !!dm?.from && (dm.loop || u < 1);
+      this.dogSit += ((this.dogBark > 0 || dm?.from ? 0 : 1) - this.dogSit) * Math.min(1, dt * 11);
       const p = this.dog.root.position;
+      if (dm?.from) {
+        const back = dm.loop && u % 2 > 1;
+        const k = dm.loop ? (back ? 2 - (u % 2) : u % 2) : Math.min(1, u);
+        p.x = dm.from[0] + (dm.at[0] - dm.from[0]) * k;
+        p.z = dm.from[1] + (dm.at[1] - dm.from[1]) * k;
+        this.dogPhase += runs ? dt * 11 : 0;
+      }
+      this.dog.pose(this.dogPhase, runs ? 1 : 0, t, this.dogBark > 0 ? 1 : 0, this.mood === 'warm' ? 1.6 : 0.6, this.dogSit);
       const raj = this.actor('raj')!;
       // He watches Raj; when the shot is his he is side-on to it, his face in the picture.
       let [fx, fz] = [raj.x - p.x, raj.z - p.z];
@@ -1652,9 +1842,13 @@ export class StoryStage {
         const cl = Math.hypot(cx, cz) || 1;
         [fx, fz] = [fx / l + (cx / cl) * 1.25, fz / l + (cz / cl) * 1.25];
       }
+      if (dm?.from) [fx, fz] = [(dm.at[0] - dm.from[0]) * (dm.loop && u % 2 > 1 ? -1 : 1), (dm.at[1] - dm.from[1]) * (dm.loop && u % 2 > 1 ? -1 : 1)];
+      else if (dm && this.speaker !== 'sheru') [fx, fz] = [Math.sin(dm.face), Math.cos(dm.face)];
       this.dog.root.rotation.y = Math.atan2(fx, fz);
     }
     this.bedroom?.update(this.lineT);
+    this.ride?.update(dt, t, this.lineT);
+    for (const f of this.live) f(t, this.lineT, this.beatName);
     crowdClock.value = t;
     this.smoke?.update(t, this.camera, this.gl.domElement.height);
     if (this.motes && this.moteBase) {
@@ -1682,7 +1876,7 @@ export class StoryStage {
     this.halos.update(t);
     this.falls?.update(t);
     this.butterflies?.update(t, null);
-    if (this.hasWater && this.sun && this.hemi) this.waterMat.sync(t, this.scene.background as THREE.Color, this.sun, this.hemi);
+    if (this.hasWater && this.sun && this.hemi) this.waterMat.sync(t, this.mirror, this.sun, this.hemi);
     if (this.warmNext) {
       this.warmNext = false;
       warmScene(this.gl, this.scene, this.camera);
@@ -1732,6 +1926,7 @@ export class StoryStage {
     this.dog = null;
     this.lamps = [];
     this.bedroom = null;
+    this.ride = null;
     this.beat = null;
     this.active = false;
   }

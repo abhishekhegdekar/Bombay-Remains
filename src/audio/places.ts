@@ -34,6 +34,10 @@ export function footBed(l: Place, sunrise = 0): AmbienceMix {
 export function doorBed(bg: string, place = ''): AmbienceMix | null {
   switch (bg) {
     case 'ghat': return byFalls(place) ? { sea: 0.55, hills: 0.35, wind: 0.15 } : null;
+    // Inside the SUV on the move: the engine low under the wind.
+    case 'ride': return { deep: 0.5, wind: 0.45 };
+    // Up on a flyover or out over a river.
+    case 'roadblock': return /karad|krishna/i.test(place) ? { sea: 0.3, wind: 0.45 } : { wind: 0.5, hills: 0.2 };
     case 'farm': case 'wada': return { hills: 0.45, wind: 0.3 };
     case 'hall': return { hills: 0.3, wind: 0.5 };
     case 'villa': return { sea: 0.6, wind: 0.25 };

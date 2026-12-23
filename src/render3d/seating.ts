@@ -98,7 +98,9 @@ export function passengerSeat(style: CarStyle, len: number, row: 0 | 1 | 2, x: n
   // The benches as openCabin builds them: the top a little over the wheel arches, the backs leaning.
   const top = PROFILES[style].wheelR * 2 + 0.095;
   const y = top + 0.085 * size;
-  const z = -(s.gFront - (row === 1 ? 2.02 : 2.87)) - 0.05 - 0.13 * size;
-  const edge = row === 1 ? -(s.gFront - 1.46) : z - 0.42;
+  const back = -(s.gFront - (row === 1 ? 2.02 : 2.87)) - 0.05 - 0.13 * size;
+  const edge = row === 1 ? -(s.gFront - 1.46) : back - 0.42;
+  // Short thighs: far enough forward for the knees to bend over the edge and not inside the cushion.
+  const z = Math.min(back, edge + 0.42 * size + 0.01);
   return { x, hipY: y, hipZ: z, lean: -0.14, hand: [0.09 * size, y + 0.125 * size, z - 0.27 * size], lap: true, foot: [0.09, Math.max(p.floor + 0.09, y - 0.36 * size), edge - 0.14], splay: 0.12 };
 }

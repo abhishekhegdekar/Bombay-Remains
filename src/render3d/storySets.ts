@@ -4,6 +4,7 @@ import { addBoat, konkanLook } from './boats';
 import { gable, poles, regionTree, type SetKit } from './checkpoints';
 import { palm, shrub } from './flora';
 import { against } from './footExits';
+import { pickup } from './heavy';
 import { cottage, garland, hut, lighthouse, netRack } from './footProps';
 import { lantern, vault } from './footPlaces3d';
 import { GeoBuilder } from './geo';
@@ -18,8 +19,8 @@ import { ghatCliff } from './terrain';
  * (footPlaces3d.ts), in the same colours, so the talk before and after it happens at its door.
  * Built like the checkpoints: behind the road, clear of the SUV, the people and the camera.
  */
-export type StorySet = 'farm' | 'wada' | 'hall' | 'villa' | 'tunnel' | 'rail' | 'bluehouse' | 'riverbank' | 'beach' | 'headland';
-export const STORY_SETS: readonly StorySet[] = ['farm', 'wada', 'hall', 'villa', 'tunnel', 'rail', 'bluehouse', 'riverbank', 'beach', 'headland'];
+export type StorySet = 'roadblock' | 'farm' | 'wada' | 'hall' | 'villa' | 'tunnel' | 'rail' | 'bluehouse' | 'riverbank' | 'beach' | 'headland';
+export const STORY_SETS: readonly StorySet[] = ['roadblock', 'farm', 'wada', 'hall', 'villa', 'tunnel', 'rail', 'bluehouse', 'riverbank', 'beach', 'headland'];
 
 export function isStorySet(bg: string): bg is StorySet {
   return (STORY_SETS as readonly string[]).includes(bg);
@@ -226,7 +227,7 @@ function frontWall(b: GeoBuilder, rng: Rng, kind: 'bamboo' | 'stone' | 'brick' |
 }
 
 /** Sarja: a white bullock with a hump, painted horns and a bell, chewing. */
-function bullock(k: SetKit, x: number, z: number, ry: number, y = 0): void {
+export function bullock(k: SetKit, x: number, z: number, ry: number, y = 0): void {
   against(k, x, z, ry, (q) => {
     const b = new GeoBuilder();
     const [hide, shade] = ['#d9d1c0', '#b9ae9a'];
@@ -332,8 +333,8 @@ function wada(k: SetKit): void {
   b.box(4.9, 0.1, 0.62, x, 3.32, gz, '#6d4433');
   k.sign({ title: 'RATHOD', sub: 'Subedar, retired', bg: '#39452c', fg: '#f2ecdc', w: 1.7, h: 0.5, x, y: 2.62, z: gz + 0.12 });
   b.box(1.78, 0.58, 0.05, x, 2.62, gz + 0.08, '#2a2018');
-  // One leaf of the gate stands open.
-  for (const [s, ry] of [[-1, 0.9], [1, 0.12]] as const) for (let i = 0; i < 6; i++) b.box(0.05, 1.7, 0.05, x + s * (1.36 - Math.cos(ry) * i * 0.24), 0.95, gz - Math.sin(ry) * i * 0.24, '#2a2d30');
+  // One leaf of the gate stands open; once he has let them in, both do.
+  for (const [s, ry] of k.after ? ([[-1, 2.65], [1, 2.6]] as const) : ([[-1, 0.9], [1, 0.12]] as const)) for (let i = 0; i < 6; i++) b.box(0.05, 1.7, 0.05, x + s * (1.36 - Math.cos(ry) * i * 0.24), 0.95, gz - Math.sin(ry) * i * 0.24, '#2a2d30');
   frontWall(b, rng, 'stone', gz, [[-34, x - 2.12], [x + 2.12, 34]]);
   if (k.dark) k.lamp(x - 1.75, 3.5, gz + 0.7, '#ffb860', 9);
   lantern(b, k.dark ? k.glow : b, x - 1.75, 2.62, gz + 0.5);
@@ -863,7 +864,7 @@ function riverbank(k: SetKit): void {
   const { b, glow, rng, dark } = k;
   const krishna = !!k.place?.includes('Krishna');
   const Y = -0.9;
-  k.water(-14.4, -110, Y, krishna ? '#4a6a66' : '#5a6f5c', true);
+  k.water(-14.4, -110, Y, dark ? (krishna ? '#33525e' : '#5c6076') : krishna ? '#4a6a66' : '#5a6f5c', true);
   b.surface = Surf.Sand;
   b.box(200, 0.9, 4.6, 0, -0.98, -14.6, '#6a5a42', -0.36, 0, 0);
   // The ghat: broad steps between two stone posts, worn in the middle.
@@ -886,6 +887,15 @@ function riverbank(k: SetKit): void {
     }
   }
   netRack(b, -2.6, -11.6, 1.1, 2);
+  if (dark && krishna) {
+    // A storm lantern on a pole by the steps: the children are loaded by it.
+    b.cylinder(0.035, 2.5, 8.6, 1.25, -11.9, '#6a4a2e', 8);
+    b.tube([[8.6, 2.42, -11.9], [8.4, 2.5, -11.8], [8.24, 2.4, -11.74]], 0.018, '#4a3a2a', 0.2, 6);
+    glow.cylinder(0.05, 0.13, 8.24, 2.2, -11.74, '#ffd080', 10);
+    b.cylinder(0.075, 0.035, 8.24, 2.29, -11.74, '#2f3a40', 12);
+    b.cylinder(0.075, 0.05, 8.24, 2.1, -11.74, '#2f3a40', 12);
+    lamp(k, 8.0, 2.3, -11.2, 26);
+  }
   // The far bank.
   b.surface = Surf.Grass;
   // (After dark the haze ends the view at the village on the horizon, 35 m off: the far bank lies before it.)
@@ -924,8 +934,15 @@ function riverbank(k: SetKit): void {
     for (const [ix, iz] of [[3.4, -38.4], [7.6, -39.2], [10, -37.8]] as const) hut(k, ix, iz, 1.6, 1.3, Math.round(ix));
     for (const [ix, iz] of [[0.6, -40], [-3.4, -41], [12, -40.4], [5.6, -42]] as const) regionTree(b, rng, 'deccan', ix, iz, 1.1);
   }
-  // His boat: pulled up by the ghat, or away over the water with everybody in it.
-  const [x, z, yaw] = out === 0 ? [gx + 0.6, -13.4, 0.9] : out === 1 ? [4.4, -20.5, 0.9] : [5.6, -23, 0.7];
+  if (!krishna) {
+    // A stone ledge at the top of the steps, worn smooth by everyone who ever waited for a boat here.
+    b.surface = Surf.Rock;
+    for (let i = 0; i < 4; i++) b.rbox(1.06, 0.42, 0.44, 3.62 + i * 1.08, 0.21, -10.84, ['#8f8778', '#857d6f', '#988f80', '#8a8272'][i]!, 0.04, 2);
+    b.surface = Surf.Generic;
+  }
+  // His boat: pulled up by the ghat, just off it with his family aboard, or away over the water with
+  // all the children in it.
+  const [x, z, yaw] = out === 0 ? (krishna ? [6.0, -13.5, -0.87] : [gx + 0.6, -13.4, 0.9]) : out === 1 ? [4.4, -20.5, 0.9] : [6.9, -16.05, -0.755];
   addBoat(b, rng, { ...riverBoat, afloat: out > 0 }, x, out ? Y : -0.42, z, yaw, out ? 0 : 0.06);
   // A lantern in the bow, so the bridge does not see them before they are away.
   if (out && dark) {
@@ -933,9 +950,9 @@ function riverbank(k: SetKit): void {
     k.halo(x - Math.sin(yaw) * 2.6, Y + 1, z - Math.cos(yaw) * 2.5, 1.4, '#ffd890', 0.25);
     k.lamp(x - Math.sin(yaw) * 2.6, Y + 1, z - Math.cos(yaw) * 2.4, '#ffc880', 18);
   }
-  if (out) for (let i = 0; i < (krishna ? 6 : 4); i++) {
-    const t = (i / (krishna ? 5 : 3) - 0.5) * 3.6;
-    faraway(b, x - Math.sin(yaw) * t + (i % 2 ? 0.16 : -0.16), Y + 0.22, z - Math.cos(yaw) * t, i === 0 ? 1.4 : 1.1, krishna ? (i ? '#e8641e' : '#5a7a96') : ['#8a3a30', '#c89a4a', '#3f7a8a', '#b8505a'][i]!, i === 2);
+  if (out === 1) for (let i = 0; i < 6; i++) {
+    const t = (i / 5 - 0.5) * 3.6;
+    faraway(b, x - Math.sin(yaw) * t + (i % 2 ? 0.16 : -0.16), Y + 0.22, z - Math.cos(yaw) * t, i === 0 ? 1.4 : 1.1, i ? '#e8641e' : '#5a7a96', i === 2);
   }
   // Over the flood mark: a driftwood log, reeds.
   b.surface = Surf.Wood;
@@ -947,6 +964,100 @@ function riverbank(k: SetKit): void {
   }
   b.surface = Surf.Generic;
   for (const [tx, tz] of [[-24, -11], [-10.8, -11.4], [21, -12], [31, -11]] as const) regionTree(b, rng, 'deccan', tx, tz, 1.2);
+}
+
+/** Wrecks from one side of the road to the other, on a flyover, a river bridge or at the border post, and Kale's pickup beyond them. */
+function roadblock(k: SetKit): void {
+  const { b, glow, rng, dark } = k;
+  const river = /bridge/i.test(k.place ?? '');
+  const border = /border/i.test(k.place ?? '');
+  // Every lane taken: a truck slewed right across the middle, cars run into it from both ends.
+  // Kale's pickup is there first; the wrecks lie round it.
+  k.hold(17.2, -5.0, 1.5, 2.8, 'pickup');
+  k.park(6.2, -6.8, { style: 'truck', pose: 'parked', yaw: 0.2, door: 0, night: dark }, 5);
+  k.park(3.6, -3.1, { style: 'taxi', pose: 'side', yaw: 0.3, door: 0, night: dark }, 17);
+  k.park(8.4, -2.6, { style: 'sedan', pose: 'parked', yaw: 1.05, door: 0, night: dark, paint: '#8a9098' }, 11);
+  k.park(11.6, -5.4, { style: 'hatch', pose: 'burnt', yaw: 1.9, door: 0, night: dark }, 31);
+  k.park(13.6, -1.0, { style: 'van', pose: 'parked', yaw: -0.4, door: 0, night: dark, paint: '#5a7a96' }, 23);
+  // Tyres stacked in the gaps by hand, so that nobody squeezes through.
+  b.surface = Surf.None;
+  for (const [tx, tz, n] of [[6.0, -3.2, 2], [6.5, -2.6, 1], [10.8, -1.4, 3], [1.2, -5.4, 3]] as const) for (let i = 0; i < n; i++) b.add(new THREE.TorusGeometry(0.27, 0.115, 10, 22).rotateX(Math.PI / 2), '#1d1e20', tx + (i % 2) * 0.05, 0.12 + i * 0.22, tz);
+  b.surface = Surf.Generic;
+  // The same yellow pickup, broadside, with its bed full of cans.
+  const p = new GeoBuilder();
+  p.surface = Surf.None;
+  pickup(p, '#e0a81c');
+  for (const [x, z, c] of [[-0.45, 1.0, '#2f5f9a'], [0.4, 1.15, '#a83a2c'], [-0.2, 2.0, '#6a6e72']] as const) p.cylinder(0.28, 0.85, x, 1.34, z, c, 18);
+  const g = p.build();
+  b.addBuilt(g, new THREE.Matrix4().makeRotationY(-0.18).setPosition(17.2, 0, -5.0));
+  g.dispose();
+  if (border) {
+    // The two states' post: an office each side of a pole that nobody lifts any more, under one long roof.
+    k.hold(-2.5, -13.6, 4.4, 2, 'post');
+    b.surface = Surf.Plaster;
+    b.box(8, 2.9, 3.4, -2.5, 1.45, -13.6, '#efe9da');
+    b.box(8.02, 0.8, 3.42, -2.5, 0.4, -13.6, '#2f6fa0');
+    b.surface = Surf.None;
+    for (const wx of [-5.4, -3.9, -1.1, 0.4]) {
+      b.box(1.0, 0.95, 0.06, wx, 1.75, -11.88, '#26313a');
+      b.box(1.12, 0.07, 0.14, wx, 1.24, -11.86, '#d8d2c4');
+      for (let i = 0; i < 4; i++) b.box(0.025, 0.95, 0.03, wx - 0.36 + i * 0.24, 1.75, -11.84, '#8a8f94');
+    }
+    b.box(0.95, 2.05, 0.06, -2.5, 1.03, -11.87, '#5a3a26');
+    b.box(9.4, 0.12, 5.4, -2.5, 3.1, -12.7, '#a2452e', 0.05);
+    for (const px of [-6.8, -2.5, 1.8]) b.cylinder(0.07, 3, px, 1.5, -10.3, '#c8c2b4', 12);
+    k.sign({ title: 'GOA BORDER CHECK POST', sub: 'Stop · Show papers', bg: '#1f5a8a', fg: '#ffffff', w: 5.4, h: 0.78, x: -2.5, y: 2.62, z: -10.02 });
+    b.box(0.34, 1.05, 0.34, 1.9, 0.53, -8.55, '#e8c020');
+    for (let i = 0; i < 9; i++) b.box(0.08, 0.08, 0.62, 1.9 + i * 0.02, 1.1 + Math.sin(0.12) * i * 0.6, -8.4 + i * 0.6, i % 2 ? '#f4f2ee' : '#c8281f', -0.12);
+    b.surface = Surf.Generic;
+    for (const [px, pz, lean] of [[-14, -12, 0.2], [6.5, -13.4, -0.24], [22, -11.5, 0.26], [-24, -13.5, -0.2]] as const) palm(b, rng, px, pz, lean);
+    return;
+  }
+  // The parapet at the edge of the deck, its lamp posts, and what lies under it.
+  b.surface = Surf.Concrete;
+  b.box(200, 0.55, 0.34, 0, 0.27, -8.75, '#a8a294');
+  b.box(200, 1.3, 0.5, 0, -0.67, -8.95, '#8a857a');
+  b.surface = Surf.None;
+  for (let x = -60; x <= 60; x += 2.4) b.box(0.09, 0.62, 0.09, x, 0.84, -8.75, '#c8c2b4');
+  for (const y of [0.8, 1.14]) b.add(new THREE.CylinderGeometry(0.035, 0.035, 160, 8).rotateZ(Math.PI / 2), '#c8c2b4', 0, y, -8.75);
+  for (let x = -39; x <= 45; x += 14) {
+    b.cylinder(0.075, 6.2, x, 3.1, -8.95, '#6f747a', 12, 0.05);
+    b.tube([[x, 6.1, -8.95], [x, 6.5, -8.5], [x, 6.55, -7.4]], 0.04, '#6f747a', 0.4, 6);
+    b.rbox(0.24, 0.09, 0.56, x, 6.53, -7.2, '#4c5054', 0.03, 1);
+  }
+  b.surface = Surf.Generic;
+  if (river) {
+    k.water(-9.2, -130, -6.2, '#4a6a66', true);
+    b.surface = Surf.Grass;
+    for (const [z, h] of [[-62, 2.4], [-68, 4]] as const) b.box(240, h, 10, 0, -6 + h / 2, z, '#4e5a3a');
+    b.surface = Surf.Rock;
+    for (let i = 0; i < 16; i++) b.rock(1.1 + (i % 4) * 0.5, -46 + i * 6.3 + (i % 3) * 1.4, -6.2, -17 - ((i * 7) % 5) * 7, i % 2 ? '#4a4c46' : '#5a5a50', 0.5, i, i);
+    b.surface = Surf.Generic;
+    for (let i = 0; i < 20; i++) regionTree(b, rng, 'deccan', -66 + i * 7 + rng.range(-2, 2), -61 - rng.range(0, 8), 1.7);
+    // The old low bridge, upstream, a line of stone arches.
+    b.surface = Surf.Rock;
+    b.box(120, 0.7, 3.4, 0, -2.6, -44, '#7a7264');
+    for (let x = -54; x <= 54; x += 9) b.box(2, 3.6, 3.2, x, -4.5, -44, '#6e675a');
+    b.surface = Surf.Generic;
+    return;
+  }
+  // The town, seen from over its roofs: tanks, parapets, washing nobody took in.
+  const paint = ['#c8b08a', '#b8c0b4', '#d0a890', '#a8b4c0', '#cfc6ae', '#b89a8a'];
+  b.surface = Surf.Plaster;
+  b.box(220, 0.1, 60, 0, -7.4, -40, '#5a5448');
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 13; i++) {
+    const [w, d, h] = [rng.range(5, 8), rng.range(5, 7.5), rng.range(3, 6.2) + row * 0.35];
+    const [x, z, c] = [-54 + i * 9 + rng.range(-1, 1) + row * 3, -15.5 - row * 10.5 + rng.range(-1, 1), pick(rng, paint)];
+    b.box(w, h, d, x, -7.4 + h / 2, z, c);
+    b.box(w + 0.2, 0.36, d + 0.2, x, -7.4 + h + 0.1, z, '#e0d8c4');
+    b.box(w - 0.2, 0.05, d - 0.2, x, -7.4 + h + 0.27, z, '#8a8478');
+    if (i % 3 !== 1) b.cylinder(0.62, 1.05, x + w * 0.26, -7.4 + h + 0.85, z - d * 0.2, i % 2 ? '#1f2226' : '#d8b02a', 14);
+    if (i % 4 === 0) for (let q = 0; q < 4; q++) b.box(0.52, 0.66, 0.02, x - w * 0.3 + q * 0.62, -7.4 + h + 0.95, z + d * 0.3, ['#c8506a', '#e8e4da', '#3a7a9a', '#d8a030'][q]!);
+    for (let q = 0; q < 3; q++) b.box(0.9, 1.0, 0.05, x - w * 0.3 + q * w * 0.3, -7.4 + h - 1.3, z + d / 2 + 0.02, dark && (i + q + row) % 7 === 0 ? '#d8b070' : '#2a333a');
+  }
+  b.surface = Surf.Generic;
+  for (let i = 0; i < 9; i++) regionTree(b, rng, 'deccan', -48 + i * 12, -22 - (i % 3) * 9, 1.1);
+  if (dark) glow.box(0.2, 0.05, 0.4, 3, 6.5, -7.2, '#ffcf8a');
 }
 
 /** The beach at Ganpatipule: white sand, palms leaning to the sea, net sheds, and the shrine on the rocks. */
@@ -978,16 +1089,13 @@ function beach(k: SetKit): void {
   b.surface = Surf.Generic;
   const paint = { kind: 'trawler', paint: '#2e6fb7', trim: '#f2c230', len: 6.8 } as const;
   if (k.after) {
-    // Out past the first line of surf, two girls in the bow.
-    addBoat(b, rng, { ...paint, afloat: true }, 3.2, Y, -19.4, 0.75);
-    faraway(b, 2.2, Y + 0.75, -20.5, 1.1, '#d8a030', true);
-    faraway(b, 2.7, Y + 0.75, -20.2, 1, '#c8506a');
-    faraway(b, 4.6, Y + 0.7, -18, 1.4, '#8a2f3a');
+    // In the first of the surf, its bow to the open sea, near enough to jump into.
+    addBoat(b, rng, { ...paint, afloat: true }, 3.5, Y, -17.9, 0.72);
   } else {
     // She has got it halfway: the groove it cut in the sand runs back up the beach.
-    addBoat(b, rng, { ...paint, afloat: false }, 4.6, -0.1, -13.2, 0.5, 0.1);
+    addBoat(b, rng, { ...paint, afloat: false }, 4.7, -0.1, -13.3, -0.5, 0.06);
     b.surface = Surf.Sand;
-    for (const s of [-1, 1]) b.box(0.16, 0.02, 2, 3.1 + s * 0.24, 0, -9.6, '#a08c64', 0, 0.5, 0);
+    for (const s of [-1, 1]) b.box(0.16, 0.02, 2, 2.6 + s * 0.24, 0, -9.3, '#a08c64', 0, -0.5, 0);
     b.surface = Surf.Generic;
   }
   addBoat(b, rng, { ...konkanLook(rng, false), kind: 'canoe', len: 5.4 }, -4, 0, -13, 1.2, -0.2);
@@ -1044,5 +1152,5 @@ function headland(k: SetKit): void {
 }
 
 export const BUILD_STORY: Record<StorySet, (k: SetKit) => void> = {
-  farm, wada, hall, villa, tunnel, rail, bluehouse, riverbank, beach, headland,
+  roadblock, farm, wada, hall, villa, tunnel, rail, bluehouse, riverbank, beach, headland,
 };

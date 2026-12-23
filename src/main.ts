@@ -1649,7 +1649,7 @@ function boot(): void {
       if (l.enter) shot = 'wide';
       else if (l.act && (shot === 'close' || shot === 'ots')) shot = 'two';
       lastShot = shot;
-      stage.speak(l.who, mood, shot, l.act, l.text, l.beat);
+      stage.speak(l.who, mood, shot, l.act, l.text, l.beat, l.name);
     }
   };
   /** The last drive before this stop, for the light of a staged scene. */
@@ -1689,7 +1689,7 @@ function boot(): void {
       const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
       stage.resize(app.clientWidth, app.clientHeight);
       dip();
-      stage.build(scene.bg, scene.time ?? stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), indoor, enters: scene.lines.some((l) => l.enter && l.who === 'survivor'), outside: chapter?.[0] === 6, after: cameOut(list) });
+      stage.build(scene.bg, scene.time ?? stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), indoor, enters: scene.lines.some((l) => l.enter && l.who === 'survivor'), outside: chapter?.[0] === 6, after: cameOut(list), company: scene.company, beats: visibleLines(scene.lines, save.campaign.flags).flatMap((l) => l.beat ?? []) });
     } else {
       sc.bg.innerHTML = sceneArt(scene.bg);
     }

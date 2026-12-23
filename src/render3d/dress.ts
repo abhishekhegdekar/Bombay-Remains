@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Cloth, covers, hang, outfitFor, type Garment } from './clothes';
 import { Feature, HUMAN_BONES, type BodySpec, type DepthMap, type HumanBody } from './human';
 import { Surf } from './surfaces';
-import { EYE_UV, FLOW_UV, SKIN_UV } from './hair';
+import { EYE_UV, FLOW_UV, hairFor, SKIN_UV } from './hair';
 import { SKIN_BOX, SKIN_COLS, SKIN_FACES } from './skinData';
 import { sexOf, type Look } from './rig';
 
@@ -155,6 +155,28 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const child = body.spec.kind === 'boy' || body.spec.kind === 'girl';
   const zN = J.neck!.z;
   const collarR = sexOf(L) === 'f' ? 0.08 : 0.074;
+  // Thinned out for Low (and the infected), long hair no longer lies clear of the scalp everywhere:
+  // the scalp under it gives way, or skin shows through on the crown. Cropped hair keeps its hairline.
+  const worn = hairFor(L, body.spec.kind);
+  const thin = (body.spec.low || zombie) && worn !== null && !/^(side|short|curly)$/.test(worn);
+  const skull = { back: Infinity, front: -Infinity, crown: -Infinity };
+  if (thin) {
+    const head = HUMAN_BONES.indexOf('head');
+    for (let i = 0; i < body.n; i++) {
+      const y = body.pos[i * 3 + 1]!;
+      if (body.bone[i] !== head || body.feature[i] === Feature.Eye || y < eyeY + 0.02) continue;
+      skull.back = Math.min(skull.back, body.pos[i * 3 + 2]!);
+      skull.front = Math.max(skull.front, body.pos[i * 3 + 2]!);
+      skull.crown = Math.max(skull.crown, y);
+    }
+  }
+  /** How far the scalp is taken in here: all of it above the hairline, which is highest on the forehead. */
+  const sunk = (p: THREE.Vector3): number => {
+    if (!thin) return 0;
+    const h = skull.crown - eyeY;
+    const line = eyeY + h * (0.32 + 0.36 * THREE.MathUtils.smoothstep((p.z - skull.back) / (skull.front - skull.back), 0.55, 0.95));
+    return 0.012 * THREE.MathUtils.clamp((p.y - line) / (h * 0.16), 0, 1);
+  };
   /** Negative on the neck and the skin a collar leaves bare (a cone round the neck, widening up). */
   const neckMask = (p: THREE.Vector3): number => Math.min(Math.hypot(p.x, p.z - zN) - (collarR + (p.y - (neckY - 0.045)) * 1.4), neckY - 0.012 - p.y);
   const neckline = neckY - 0.035;
@@ -211,7 +233,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     }
     // The head and neck.
     if (bone === 'head' || (bone === 'torso' && p.y > neckY - 0.15 && neckMask(p) < 0 && style !== 'habit')) {
-      return [skin, 0, skinSurf];
+      return [skin, bone === 'head' ? -sunk(p) : 0, skinSurf];
     }
     // Legs, below the hem.
     if (/^(foot|shin|leg)/.test(bone) || ((bone === 'hips' || bone === 'torso') && p.y < hemY)) {

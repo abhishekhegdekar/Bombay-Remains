@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { chainLink } from './campScene';
 import type { SetKit } from './checkpoints';
 import { ParticleCloud } from './cloud';
-import { CrowdBuilder, crowdMesh, CrowdMode } from './crowd';
+import { CrowdBuilder, crowdMesh, CrowdMode, layDown } from './crowd';
 import { GeoBuilder } from './geo';
 import { armyTruck, campTent, passerbyLook } from './props';
-import { Figure, LOOKS, zombieLook, type Look } from './rig';
+import { Figure, figureMaterial, LOOKS, zombieLook, type Look } from './rig';
 import { laundry, noticeBoard, plasticChair } from './society';
 import { Surf } from './surfaces';
 import { Rng } from '../core/rng';
@@ -32,7 +32,7 @@ const GATE_HALF = 3.6;
 const TOWER_Y = 6.8;
 
 /** One run of wire along x: posts with their arms leaning out, rails, chain link, razor coil. `out` is the side the dead are on. */
-function wire(k: SetKit, add: THREE.Object3D[], z: number, x0: number, x1: number, out: 1 | -1): void {
+export function wire(k: SetKit, add: THREE.Object3D[], z: number, x0: number, x1: number, out: 1 | -1): void {
   const { b } = k;
   const w = x1 - x0;
   const cx = (x0 + x1) / 2;
@@ -139,6 +139,21 @@ function atTheWire(crowd: CrowdBuilder, mat: THREE.Material, rng: Rng, n: number
   }
 }
 
+/** The morning after: the same dead, down along the wire in drifts, as the sea leaves things. `out` is the side they came from. */
+export function alongTheWire(mat: THREE.Material, rng: Rng, n: number, x0: number, x1: number, z: number, out: 1 | -1): THREE.Mesh {
+  const all = [];
+  for (let i = 0; i < n; i++) {
+    const kind = i % 11 === 6 ? 'brute' : i % 4 === 1 ? 'runner' : 'walker';
+    const u = (i + 0.5) / n + (rng.next() - 0.5) / n;
+    // Thickest right at the wire.
+    const d = 1.5 + Math.pow(rng.next(), 1.7) * 3.8;
+    all.push({ fig: new Figure(zombieLook(kind, rng.int(0, 60)), mat, undefined, 'crowd'), x: x0 + (x1 - x0) * u, z: z + out * d, y: i % 5 === 3 ? 0.16 : 0, yaw: (out > 0 ? Math.PI : 0) + (rng.next() - 0.5) * 2.2, seed: rng.next() });
+  }
+  const m = new THREE.Mesh(layDown(all), figureMaterial(mat));
+  m.receiveShadow = m.castShadow = true;
+  return m;
+}
+
 /** From the road: no lamp lit, the gate shut, and all of them pressed against it. */
 export function campGate(k: SetKit, mat: THREE.Material, name: string): CampSet {
   const { b } = k;
@@ -190,7 +205,7 @@ const KID: Look[] = [
 ];
 
 /** Inside: tents, the mess and its smoke, children waiting for milk, the wire beyond with the dead behind it. */
-export function campYard(k: SetKit, mat: THREE.Material): CampSet {
+export function campYard(k: SetKit, mat: THREE.Material, over = false): CampSet {
   const { b, glow, rng, dark } = k;
   const add: THREE.Object3D[] = [];
   const low = GeoBuilder.lowDetail || !GeoBuilder.facade;
@@ -334,10 +349,13 @@ export function campYard(k: SetKit, mat: THREE.Material): CampSet {
   const up = crowdMesh(guard.build());
   up.position.y = TOWER_Y + 0.08;
   add.push(up);
-  // Outside the wire they still stand and wait.
-  const dead = new CrowdBuilder();
-  atTheWire(dead, mat, new Rng(77), low ? 18 : 40, IN_GATE, IN_Z, -1, 3, 24);
-  add.push(crowdMesh(dead.build()));
+  // Outside the wire they still stand and wait; after the last night, none of them does.
+  if (over) add.push(alongTheWire(mat, new Rng(77), low ? 10 : 18, IN_GATE - 24, IN_GATE + 24, IN_Z, -1));
+  else {
+    const dead = new CrowdBuilder();
+    atTheWire(dead, mat, new Rng(77), low ? 18 : 40, IN_GATE, IN_Z, -1, 3, 24);
+    add.push(crowdMesh(dead.build()));
+  }
   return { add, smoke: new CampSmoke([[mx - 1.7, 2.9, mz - 1], [mx, 3.3, mz - 1], [mx + 1.7, 2.9, mz - 1]], dark) };
 }
 
