@@ -15,7 +15,7 @@ const seeds = Number(args[args.indexOf('--seeds') + 1]) || 3;
 const detail = args.includes('--detail');
 const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 const load = (p) => vite.ssrLoadModule(p);
-const { CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, legMetres, scaleLevel } = await load('/src/data/campaign.ts');
+const { CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, legMetres, stopLevel } = await load('/src/data/campaign.ts');
 const { boardQuests } = await load('/src/data/quests.ts');
 const { driveBeats } = await load('/src/data/beats.ts');
 const { legRoad } = await load('/src/data/story.ts');
@@ -151,7 +151,7 @@ function play(camp, style, seed) {
       add('drive', n.place, r.sec);
       add('menus', 'route map', style === 'brisk' ? 2 : 6);
     } else if (n.kind === 'foot') {
-      const lv = n.level.layout === 'gates' ? gatesLevel(crew.length) : scaleLevel(n.level, ch);
+      const lv = stopLevel(n, ch, crew.length);
       const r = foot(lv, ch, seed * 17 + i, style, pistol);
       if (n.level.pistol) pistol = true;
       if (n.level.clue) flags.push(n.level.clue.flag);

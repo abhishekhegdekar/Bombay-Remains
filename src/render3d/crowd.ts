@@ -31,6 +31,8 @@ export const enum CrowdMode {
   ZombieShuffle = 5,
   /** Stands looking at a phone. */
   Phone = 6,
+  /** One of the dead in a column that is moved as a whole: walks on, at `speed`, and looks at nothing. */
+  March = 7,
 }
 
 export interface CrowdAnim {
@@ -216,7 +218,7 @@ void crowdPose(inout vec3 p, inout vec3 n) {
   // Turning round or shuffling on the spot: the feet step up and down instead of swinging.
   float onSpot = 0.0;
   float spotPhase = 0.0;
-  bool zombie = mode > 2.5 && mode < 5.5;
+  bool zombie = mode > 2.5 && mode < 5.5 || mode > 6.5;
   bool walker = mode > 1.5 && mode < 2.5 || mode > 3.5 && mode < 4.5;
   if (zombie) stride = hipY * 1.3;
   if (walker && range > 0.1) {
@@ -253,6 +255,10 @@ void crowdPose(inout vec3 p, inout vec3 n) {
     phase = t * 2.4;
     amp = 0.25;
     onSpot = 0.7; spotPhase = t * 2.4;
+  } else if (mode > 6.5) {
+    // In a column: the whole mesh moves at their speed, so the steps go with the clock.
+    phase = 6.2832 * (uCrowdTime * speed / stride + seed * 7.0);
+    amp = 1.0;
   }
 
   // Joint angles. Positive X swings a limb backwards; the figure faces +Z.
@@ -262,7 +268,7 @@ void crowdPose(inout vec3 p, inout vec3 n) {
   float lean = 0.0, twist = 0.0, roll = 0.0;
   vec3 shift = vec3(0.0);
 
-  if (mode < 1.5 || mode > 5.5) {
+  if (mode < 1.5 || mode > 5.5 && mode < 6.5) {
     // Standing about: weight on one leg then the other, breathing, glancing around.
     float w = crNoise(t * 0.18);
     shift.x = w * 0.035;

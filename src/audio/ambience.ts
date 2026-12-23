@@ -16,10 +16,12 @@ export interface AmbienceMix {
   city?: number;
   /** Forest on the ghats: crickets, birds, water. Recorded only. */
   hills?: number;
+  /** The air in a tunnel, or in a big building with the power off: a hollow drone, and water dripping. */
+  deep?: number;
 }
 
 type Bed = keyof AmbienceMix;
-const BEDS: Bed[] = ['rain', 'wind', 'sea', 'camp', 'city', 'hills'];
+const BEDS: Bed[] = ['rain', 'wind', 'sea', 'camp', 'city', 'hills', 'deep'];
 /** Beds with a recording, and how loud it plays at 1. Until it has loaded, the bed made in code stands in. */
 const RECORDED: Partial<Record<Bed, { file: string; level: number }>> = {
   sea: { file: 'bed/shore', level: 0.55 },
@@ -29,7 +31,7 @@ const RECORDED: Partial<Record<Bed, { file: string; level: number }>> = {
 };
 
 /** Loudness of each bed at 1, before the Background slider. */
-const LEVEL: Record<Bed, number> = { rain: 0.1, wind: 0.09, sea: 0.12, camp: 0.16, city: 1, hills: 1 };
+const LEVEL: Record<Bed, number> = { rain: 0.1, wind: 0.09, sea: 0.12, camp: 0.16, city: 1, hills: 1, deep: 0.08 };
 
 export class Ambience {
   private gains: Partial<Record<Bed, GainNode>> = {};
@@ -257,5 +259,39 @@ export class Ambience {
     const fire = c.createGain();
     fire.gain.value = 0.6;
     loop(crackle).connect(filter('highpass', 600)).connect(fire).connect(camp);
+
+    // Underground, or a dead building: air moving through a long hollow, two low notes that beat
+    // slowly against each other, and drips with their own echo.
+    const deep = bed('deep');
+    const hollow = filter('bandpass', 138, 5);
+    lfo(0.05, 26, hollow.frequency);
+    const hollowG = c.createGain();
+    hollowG.gain.value = 1.5;
+    loop(brown).connect(hollow).connect(hollowG).connect(deep);
+    for (const f of [48, 48.7]) {
+      const o = c.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      const g = c.createGain();
+      g.gain.value = 0.28;
+      o.connect(g).connect(deep);
+      o.start();
+    }
+    const drip = c.createBuffer(2, sr * 9, sr);
+    for (let k = 0; k < 5; k++) {
+      const at0 = (0.6 + k * 1.6 + Math.random() * 0.9) * sr;
+      const f = 1050 + Math.random() * 900;
+      const side = Math.random();
+      for (let echo = 0; echo < 5; echo++) {
+        const at = Math.floor(at0 + echo * sr * (0.17 + side * 0.05));
+        const amp = 0.34 * 0.48 ** echo;
+        for (let ch = 0; ch < 2; ch++) {
+          const d = drip.getChannelData(ch);
+          const pan = ch === (echo % 2) ? 1 : 0.45;
+          for (let i = 0; i < 1500 && at + i < d.length; i++) d[at + i] = d[at + i]! + Math.sin((i / sr) * f * (1 + i / 5200) * Math.PI * 2) * amp * pan * (1 - i / 1500) ** 3;
+        }
+      }
+    }
+    loop(drip).connect(filter('lowpass', 2600)).connect(deep);
   }
 }

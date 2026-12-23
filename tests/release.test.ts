@@ -60,6 +60,6 @@ describe('Release basics', () => {
     const s = defaultSave();
     s.chapters = { '': 1, north: 4 };
     const back = parseSave(JSON.stringify({ ...s, chapters: { ...s.chapters, south: 99, bad: 'x' } }));
-    expect(back.chapters).toEqual({ '': 1, north: 4, south: 6, bad: 0 });
+    expect(back.chapters).toEqual({ '': 1, north: 4, south: 8, bad: 0 });
   });
 });

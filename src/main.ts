@@ -7,7 +7,7 @@ import { startLoop } from './core/loop';
 import { STORY_ROAD, legRoad } from './data/story';
 import { driveBeats, hoursUsed, routeSights, type Beat, type RouteSight } from './data/beats';
 import {
-  CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, gatesLevel, scaleLevel, isCampId, kmDone, legMetres, routeKm, CHECKPOINT_MIN,
+  CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, legMetres, routeKm, CHECKPOINT_MIN,
   type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene, type SceneBg,
 } from './data/campaign';
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
@@ -40,6 +40,9 @@ import { StoryStage } from './render3d/stage';
 import type { Region } from './render3d/checkpoints';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { SOFT } from './systems/footTasks';
+import { BIRDS_WAKE, doorBed, farEvery, farSounds, footBed } from './audio/places';
+import { driveGoal, whatToDo } from './ui/goal';
+import { signatureEvery, signatureOf } from './audio/signature';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY, driveRevs } from './audio/mix';
 import { cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from './audio/cineScore';
 import { flagsAllow, forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
@@ -356,6 +359,8 @@ function boot(): void {
   let groanT = 2;
   /** Each zombie's own voice: seconds to its next sound, and whether it was lunging last frame. */
   const zVoiceT: number[] = [];
+  /** Seconds until something is heard far off (audio/places.ts). */
+  let farT = 9;
   const zLunging: boolean[] = [];
   const fireBtn = el('btnFire');
   const fireAmmo = el('fireAmmo');
@@ -765,6 +770,7 @@ function boot(): void {
       foot.mag = foot.hasPistol ? save.campaign.mag ?? 0 : 0;
       foot.ammo = foot.hasPistol ? save.campaign.ammo ?? 0 : 0;
       zVoiceT.length = zLunging.length = 0;
+      farT = 9;
       shownAmmo = '';
       // Down part of the way through a mission, he goes in again where he had got to.
       foot.reset(newSeed(), footLevel, foot.level === footLevel && !foot.alive ? foot.tasks.i : 0);
@@ -795,16 +801,19 @@ function boot(): void {
   const setQuest = (text: string | null, done = false): void => {
     questEl.hidden = !text;
     questEl.classList.toggle('is-done', done);
-    // Full text when it changes, then it shrinks to three dim lines so it stays out of the way.
+    // Full text when it changes, then it dims, and on foot says only what to do, so it stays out of the way.
     questEl.classList.remove('is-quiet');
     window.clearTimeout(questTimer);
     if (text) {
       questTextEl.textContent = t(text);
-      questTimer = window.setTimeout(() => questEl.classList.add('is-quiet'), 7000);
+      questTimer = window.setTimeout(() => {
+        questEl.classList.add('is-quiet');
+        if (mode === 'foot') questTextEl.textContent = whatToDo(t(text));
+      }, 7000);
     }
   };
   /** What the card says when Raj gets out of a level: where he has got to. */
-  const footOut = (layout: string): string => ({ flat: 'Out of the flat!', stairwell: 'Down in the lobby!', apartment: 'In the SUV!', gates: 'The generator roars to life!', camp: 'Job done!' })[layout] ?? 'Back to the SUV!';
+  const footOut = (level: FootLevel): string => level.done ?? ({ flat: 'Out of the flat!', stairwell: 'Down in the lobby!', apartment: 'In the SUV!', gates: 'The generator roars to life!', camp: 'Job done!' })[level.layout as string] ?? 'Back to the SUV!';
   const questText = (): string | null => {
     if (mode === 'foot') {
       const n = node();
@@ -814,7 +823,7 @@ function boot(): void {
     }
     if (mode === 'story') {
       const n = node();
-      if (inCampaign && n && n.kind === 'drive') return `Drive ${n.place}. Grab fuel cans, and ram or dodge the zombies.`;
+      if (inCampaign && n && n.kind === 'drive') return n.goal ?? driveGoal(n.place);
       return 'Drive as far as you can. Fuel cans keep you going.';
     }
     const m = save.missions.find((x) => x.progress < x.target);
@@ -1036,7 +1045,7 @@ function boot(): void {
       ui.overCombo.textContent = String(foot.scrap);
       ui.overBadge.hidden = true;
       ui.overBest.textContent = '';
-      ui.overTitle.textContent = foot.escaped ? footOut(foot.level.layout) : 'Raj is down. Tanvi pulls him out.';
+      ui.overTitle.textContent = foot.escaped ? footOut(foot.level) : 'Raj is down. Tanvi pulls him out.';
       ui.overEarned.textContent = foot.escaped ? `+${foot.scrap + 15} scrap (+15 for getting out)` : `+${Math.floor(foot.scrap / 2)} scrap`;
     }
     overAction = 'again';
@@ -1143,14 +1152,31 @@ function boot(): void {
     beats = [];
   };
   /** Fires the beats the drive has reached, and steps through queued lines. */
+  let windT = 0;
+  /** Seconds left of a column of the dead going by, and to its next groan. */
+  let columnT = 0;
+  let columnGroan = 0;
   const updateBeats = (dt: number, goal: number): void => {
     const k = goal > 0 ? (world.dist + driveOffset) / goal : 0;
+    // On the way out the siren is always there: faint at the camp's fence, over everything by the lorry.
+    const at = node();
+    if (at?.kind === 'drive' && at.alone === 'out' && (windT -= dt) <= 0) windT = sfx.lure('siren', 0.12 + 0.6 * k * k, Math.sin(k * 5) * 0.3);
+    // They come up out of the dark about four seconds after the beat, and are on both sides at once.
+    if (columnT > 0) {
+      columnT -= dt;
+      if ((columnGroan -= dt) <= 0) {
+        const near = Math.sin(Math.PI * Math.min(1, Math.max(0, (10.5 - columnT) / 9.5)));
+        sfx.groan((Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.6), 0.12 + near * 0.45);
+        columnGroan = 0.55 - near * 0.3 + Math.random() * 0.2;
+      }
+    }
     while (beats.length && beats[0]!.at <= k) {
       const b = beats.shift()!;
       if (b.fx) {
         renderer.stage?.(b.fx);
         sfx.setPiece(b.fx);
         feelPiece(b.fx);
+        if (b.fx.startsWith('march')) columnT = 11;
       }
       if (b.rush) {
         world.rush(6);
@@ -1202,6 +1228,16 @@ function boot(): void {
     if (next) sayLine(next.line);
     else commsEl.hidden = true;
   };
+  /** Where a point in the level is heard: left or right as the camera sees it, and how near. */
+  const heard = (x: number, y: number, range: number): ReturnType<typeof groanAt> => {
+    const dx = x - foot.x;
+    const dy = y - foot.y;
+    const d = Math.hypot(dx, dy);
+    const a = foot3d ? (foot3d.compassDeg(dx, dy) * Math.PI) / 180 : Math.atan2(dx, dy);
+    return groanAt(Math.sin(a) * d, Math.cos(a) * d, range);
+  };
+  let namedT = 0;
+
   const updateTasks = (dt: number): void => {
     const q = foot.tasks;
     if (!q.on) return;
@@ -1218,9 +1254,9 @@ function boot(): void {
       tipIn = 1.5;
     }
     if (e.tick && q.step) {
-      const kind = q.step.kind === 'work' ? q.step.prop : q.step.kind === 'hold' ? q.step.prop ?? '' : '';
-      if (kind === 'bell') sfx.bell();
-      else if (kind) sfx.work(kind, Math.max(...q.k));
+      const kind = q.mending >= 0 ? 'board' : q.step.kind === 'work' ? q.step.prop : q.step.kind === 'hold' ? q.step.prop ?? '' : '';
+      if (kind === 'bell' || kind === 'gong') sfx.lure(kind, 1);
+      else if (kind) sfx.work(kind, q.mending >= 0 ? q.boards[q.mending]!.k : Math.max(...q.k));
       if (kind) haptics.play(kind === 'bell' ? 'bell' : 'work');
     }
     if (e.take || e.drop || e.put) {
@@ -1241,17 +1277,48 @@ function boot(): void {
       }
     }
     if (e.woke) {
-      const g = groanAt(e.x - foot.x, e.y - foot.y, 14);
+      const g = heard(e.x, e.y, 14);
       if (g) sfx.zombie('groan', g.pan, g.near);
       foot3d?.popText('!', e.x, e.y, '#ff5a3a');
       haptics.play('shriek');
     }
-    // The bell goes on tolling while it pulls them.
+    // Fists on the boards, and the boards going.
+    if (e.bang || e.broke) {
+      const g = heard(e.x, e.y, 20);
+      if (g) sfx.boards(e.broke, g.pan, g.near);
+      if (e.broke) {
+        foot3d?.popText(t('They are through!'), e.x, e.y, '#ff8a6a');
+        foot3d?.addShake(9);
+        haptics.play('thunder');
+      }
+    }
+    if (e.unbar) sfx.boards(true, 0, 0.6);
+    // One with a name: who it is, over its head, and what it is heard by from then on.
+    if (e.named?.name) {
+      const z = e.named;
+      const g = heard(z.x, z.y, 40);
+      sfx.named(signatureOf(z.name!), g?.pan ?? 0, g?.near ?? 0, true);
+      foot3d?.popText(z.name!, z.x, z.y, '#ff8a6a');
+      haptics.play('thunder');
+      namedT = 5;
+    } else if (q.boss) {
+      namedT -= dt;
+      const z = q.boss;
+      const g = namedT <= 0 ? heard(z.x, z.y, 24) : null;
+      if (g) sfx.named(signatureOf(z.name!), g.pan, g.near);
+      if (namedT <= 0) namedT = signatureEvery(g?.near ?? 0, z.hp / (z.hp0 ?? z.hp), Math.random());
+    }
+    if (e.shot) {
+      sfx.farShot();
+      foot3d?.towerShot(e.x, e.y);
+    }
+    // What pulls them goes on sounding while it does: a bell, a gong, a record, a truck's horn.
     if (q.lure.t > 0) {
       tollT -= dt;
       if (tollT <= 0) {
-        tollT = 1.7;
-        sfx.bell(Math.max(0.25, 1 - Math.hypot(q.lure.x - foot.x, q.lure.y - foot.y) / 30));
+        const near = Math.max(0.25, 1 - Math.hypot(q.lure.x - foot.x, q.lure.y - foot.y) / 30);
+        // From its own side, but never in one ear alone.
+        tollT = sfx.lure(q.lure.kind, near, (heard(q.lure.x, q.lure.y, Infinity)?.pan ?? 0) * 0.6);
       }
     } else tollT = 0;
     if (q.dark !== darkWas) {
@@ -1271,7 +1338,7 @@ function boot(): void {
     sayStep();
     setQuest(q.step!.goal);
     // The whole of it is on the goal card; the banner says only what to do.
-    flash(q.step!.goal.replace(/^.*(?:[^D]r|[^r])[.!?] (?=[A-Z])/, ''), 2600);
+    flash(whatToDo(q.step!.goal), 2600);
   };
 
   const flash = (text: string, ms = 2200): void => {
@@ -1296,19 +1363,19 @@ function boot(): void {
         save.scrap += 10;
         ui.overTitle.textContent = `Made it: ${n.place.split(' to ').pop()}`;
         ui.overEarned.textContent = `${countOf(world.kills, 'zombie')} knocked down · +${fmt(world.coinCount + 10)} scrap`;
-        ui.overDist.textContent = `${kmLeft()} km`;
-        el('overFinalLabel').textContent = 'Left to the camp';
+        ui.overDist.textContent = `${n.alone === 'out' ? n.km : kmLeft()} km`;
+        el('overFinalLabel').textContent = n.alone === 'out' ? 'Back to the camp' : 'Left to the camp';
       } else if (n.kind === 'foot') {
         if (n.level.layout === 'pump') save.campaign.fuel = 1;
         else if (n.level.layout === 'mall') save.campaign.fuel = Math.max(save.campaign.fuel, 0.75);
         // Tanvi patches what broke on the road while the stop is cleared.
         if (n.level.layout === 'pump' || n.level.layout === 'mall') save.campaign.parts = [];
         // A stop to explore: whoever was helped shares what they have.
-        if (n.level.time) {
+        if (n.level.helps) {
           save.scrap += 15;
           ui.overEarned.textContent += ' · +15 more from the people you helped';
         }
-        ui.overTitle.textContent = footOut(n.level.layout);
+        ui.overTitle.textContent = footOut(n.level);
       }
       overAction = 'continue';
       ui.btnAgain.textContent = 'Continue';
@@ -1318,7 +1385,7 @@ function boot(): void {
         overAction = 'checkpoint';
         ui.btnAgain.textContent = 'Retry from checkpoint';
       }
-      if (mode !== 'foot') ui.overEarned.textContent = `${countOf(world.kills, 'zombie')} knocked down · ${kmLeft()} km still to go`;
+      if (mode !== 'foot') ui.overEarned.textContent = `${countOf(world.kills, 'zombie')} knocked down · ${n.kind === 'drive' && n.alone ? n.km : kmLeft()} km still to go`;
     }
     ui.overBest.textContent = '';
     ui.overBadge.hidden = true;
@@ -1335,7 +1402,7 @@ function boot(): void {
     world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, storyRules(save.upgrades));
     world.reset(newSeed());
     renderer.setVehicle?.('rig', paintColour(save.paint));
-    renderer.setPassengers?.(save.campaign.helpers);
+    renderer.setPassengers?.(save.campaign.helpers, !!n?.alone);
     renderer.setMap?.(road);
     renderer.resetRun();
   };
@@ -1468,7 +1535,7 @@ function boot(): void {
       const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
       stage.resize(app.clientWidth, app.clientHeight);
       dip();
-      stage.build(scene.bg, scene.time ?? stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), indoor, enters: scene.lines.some((l) => l.enter && l.who === 'survivor'), outside: chapter?.[0] === 6 });
+      stage.build(scene.bg, scene.time ?? stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), indoor, enters: scene.lines.some((l) => l.enter && l.who === 'survivor'), outside: chapter?.[0] === 6, after: cameOut(list) });
     } else {
       sc.bg.innerHTML = sceneArt(scene.bg);
     }
@@ -1651,7 +1718,8 @@ function boot(): void {
     lastRouteNode = save.campaign.node;
     const [num, title] = chapterAt(c, save.campaign.node);
     el('routeChapter').textContent = `Chapter ${num} · ${title}`;
-    el('routeKm').textContent = c ? `${kmLeft()} km to go · ${hoursLeft()} h left` : '72 hours';
+    const toGo = (km: number, h: number): string => (km > 0 ? `${km} km to go · ${h} h left` : `At the camp · ${h} h left`);
+    el('routeKm').textContent = c ? toGo(kmLeft(), hoursLeft()) : '72 hours';
     if (c && from !== undefined) {
       // Map interlude: while the SUV slides along the road, the clock and the distance count down.
       const h0 = hoursLeftAt(from);
@@ -1664,7 +1732,7 @@ function boot(): void {
       const tick = (): void => {
         const q = Math.min(1, (performance.now() - t0) / 1800);
         const e = q * q * (3 - 2 * q);
-        kmEl.textContent = `${Math.round(k0 + (k1 - k0) * e)} km to go · ${Math.round(h0 + (h1 - h0) * e)} h left`;
+        kmEl.textContent = toGo(Math.round(k0 + (k1 - k0) * e), Math.round(h0 + (h1 - h0) * e));
         if (q < 1) requestAnimationFrame(tick);
         else kmEl.classList.remove('is-ticking');
       };
@@ -1742,7 +1810,7 @@ function boot(): void {
     showRoad(n);
     driveOffset = 0;
     inCampaign = true;
-    renderer.setPassengers?.(save.campaign.helpers);
+    renderer.setPassengers?.(save.campaign.helpers, !!n.alone);
     const startFuel = Math.max(save.campaign.fuel, 0.6);
     if (save.campaign.fuel < 0.6) flash('Tanvi siphons fuel from a wreck', 2400);
     // A full tank covers one whole drive (more with the tank upgrade); cans and pumps cover the rest.
@@ -1756,14 +1824,14 @@ function boot(): void {
     });
     cpg.noisy = false;
     // The last two drives: the camp's beacon turns on the horizon, its beam sweeping over the road.
-    const drives = nodes().filter((x) => x.kind === 'drive') as DriveNode[];
+    const drives = roadDrives(nodes());
     const di = drives.findIndex((x) => x.place === picked.place);
     beaconOn = di >= 0 && di >= drives.length - 2;
     renderer.setBeacon?.(beaconOn, goal);
     roadBarks = 0;
     if (cpg.parts.length) flash(`Still broken: ${cpg.parts.map((p) => PART_NAMES[p]).join(', ')}`, 2600);
     buildDents();
-    ui.hudLabel.textContent = 'To the camp';
+    ui.hudLabel.textContent = n.alone === 'out' ? 'To the siren' : 'To the camp';
     start();
     tip('drive');
     if (save.campaign.fuel >= 0.6) flash(`${n.place}${save.campaign.road === 'short' ? ' · short cut' : ''} · ${n.km} km`, 2400);
@@ -1773,9 +1841,10 @@ function boot(): void {
     if (c) {
       allBeats = driveBeats({
         camp: c, place: n.place, theme: n.theme, time: n.time, crew: save.campaign.crew,
-        radio: chapterAt(c, save.campaign.node)[0] < 5, seed: save.campaign.node * 3 + save.campaign.crew.length,
+        radio: chapterAt(c, save.campaign.node)[0] < 5, seed: save.campaign.node * 3 + save.campaign.crew.length, alone: n.alone,
       });
       beats = [...allBeats];
+      renderer.readyPieces?.(allBeats.flatMap((b) => (b.fx ? [b.fx] : [])));
       driveSights = routeSights(c, n.place);
     } else {
       allBeats = [];
@@ -1789,7 +1858,7 @@ function boot(): void {
       advance();
       return;
     }
-    runFoot(n.level.layout === 'gates' ? gatesLevel(save.campaign.helpers) : scaleLevel(n.level, chapterAt(camp(), save.campaign.node)[0]), n.goal, n.label);
+    runFoot(stopLevel(n, chapterAt(camp(), save.campaign.node)[0], save.campaign.helpers), n.goal, n.label);
   };
   /** Raj on foot in `level`, with `goal` as the objective. */
   const runFoot = (level: FootLevel, goal: string, label?: string): void => veil.cover(goal, () => setFoot(level, label), () => {
@@ -1805,7 +1874,7 @@ function boot(): void {
     foot3d.survivors = save.campaign.helpers;
     // Clothes get dustier, then torn, chapter by chapter (6 chapters).
     foot3d.setWear(Math.min(1, Math.max(0, (chapterAt(camp(), save.campaign.node)[0] - 1) / 5)));
-    ui.hudLabel.textContent = label ?? { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor', camp: 'Found', temple: 'Found', falls: 'Found', shore: 'Found' }[footLevel.layout];
+    ui.hudLabel.textContent = label ?? { apartment: 'Found', pump: 'Fuel cans', mall: 'Supplies', gates: 'Parts', roadblock: 'Jacks', flat: 'Grabbed', stairwell: 'Floor', camp: 'Found', temple: 'Found', falls: 'Found', shore: 'Found' }[footLevel.layout as string] ?? 'Found';
     start();
   };
 
@@ -2015,10 +2084,18 @@ function boot(): void {
   function runNode(): void {
     veil.cover(node()?.place ?? '', setNode);
   }
+  /** The stop before this scene was a mission at the same place: the scene is what came of it. */
+  function cameOut(list: ReturnType<typeof nodes>): boolean {
+    const [was, now] = [list[save.campaign.node - 1], list[save.campaign.node]];
+    return was?.kind === 'foot' && was.place === now?.place;
+  }
   function setNode(): void {
     const n = node();
     inCampaign = false;
     quest = null;
+    // Nothing said in the last place is left on the screen of the next.
+    hideComms();
+    foot3d?.hidePopups();
     save.last = 'story';
     if (!n) {
       // Finished or broken: back to the start.
@@ -2203,9 +2280,8 @@ function boot(): void {
     save.campaign.started = true;
     const c = camp();
     // Now and then, something on the road between drives.
-    if (done?.kind === 'drive' && c) {
-      const list = nodes();
-      const drives = list.filter((n) => n.kind === 'drive');
+    if (done?.kind === 'drive' && !done.alone && c) {
+      const drives = roadDrives(nodes());
       const index = drives.indexOf(done);
       const ev = roadEventFor(index, drives.length, save.campaign.flags, save.campaign.endings.length);
       if (ev) {
@@ -2269,7 +2345,7 @@ function boot(): void {
     el('storyGoTag').textContent = cp.started
       ? `${node()?.place ?? ''}${camp() ? `. Heading for ${CAMPS[camp()!].name}.` : '.'}`
       : 'Mumbai, 2:47 in the morning. Every phone in the building screams at once.';
-    el('storyGoKm').textContent = camp() ? `${kmLeft()} km to go` : cp.endings.length ? `Endings seen: ${cp.endings.length} of 2` : 'Seven chapters, three camps';
+    el('storyGoKm').textContent = camp() ? `${kmLeft()} km to go` : cp.endings.length ? `Endings seen: ${cp.endings.length} of 2` : 'Eight chapters, three camps';
     el('storyGoBtn').textContent = cp.started ? 'Continue' : 'Play';
     el('btnStoryNew').hidden = !cp.started;
     el('btnProlog').hidden = !save.prologueSeen;
@@ -2402,7 +2478,7 @@ function boot(): void {
   };
   const slotMeta = (c: CampaignSave, at: number): string => {
     const parts: string[] = [];
-    if (isCampId(c.camp)) parts.push(CAMPS[c.camp].name, `${Math.max(0, Math.round(routeKm(c.camp) - kmDone(c.camp, c.node)))} km to go`);
+    if (isCampId(c.camp)) parts.push(CAMPS[c.camp].name, `${Math.max(0, Math.round(routeKm(c.camp) - kmDone(c.camp, c.node)))} km to go`.replace(/^0 km to go$/, 'At the camp'));
     if (c.helpers) parts.push(`${c.helpers} survivor${c.helpers > 1 ? 's' : ''}`);
     if (at) parts.push(new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }));
     return parts.join(' · ');
@@ -3733,7 +3809,7 @@ function boot(): void {
         zLunging[i] = false;
         return;
       }
-      const g = groanAt(z.x - foot.x, z.y - foot.y, 12);
+      const g = heard(z.x, z.y, 12);
       if (lunging && !zLunging[i] && g) sfx.zombie('attack', g.pan, g.near, z.variant * 0.37);
       zLunging[i] = lunging;
       zVoiceT[i] = (zVoiceT[i] ?? 1 + (i % 5) * 0.7) - dt;
@@ -3743,10 +3819,21 @@ function boot(): void {
       sfx.zombie(hunting ? 'groan' : 'idle', g.pan, g.near, z.variant * 0.37 + Math.random() * 0.2);
       zVoiceT[i] = (hunting ? 2.2 : 3.5) + Math.random() * 2.5;
     });
+    // Something far off, now and then, while nobody is after him and nobody is talking.
+    farT -= dt;
+    if (farT <= 0) {
+      farT = farEvery(foot.tasks.dark || foot.tasks.sunrise > 0, Math.random());
+      const light = foot.tasks.sunrise;
+      const all = farSounds(foot.level, light);
+      // The birds at the end of the last night are not waiting for quiet.
+      const calm = light > BIRDS_WAKE || play && commsEl.hidden && foot.tasks.lure.t <= 0 && !foot.zombies.some((z) => z.active && z.down === 0 && z.hunt > 0);
+      if (!calm || !all.length) farT = Math.min(farT, 5);
+      else sfx.far(all[Math.floor(Math.random() * all.length)]!, (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.5));
+    }
     if (ev.hits > 0) {
       foot3d?.hitFx(ev.hitX, ev.hitY, ev.kills > 0);
       if (!ev.shot) sfx.hit(foot.weapon);
-      const hv = groanAt(ev.hitX - foot.x, ev.hitY - foot.y, 14);
+      const hv = heard(ev.hitX, ev.hitY, 14);
       if (hv) sfx.zombie(ev.kills > 0 ? 'death' : 'hit', hv.pan, hv.near);
       foot3d?.addShake(4);
       if (!ev.shot) haptics.play(ev.counter || ev.combo || ev.kills > 0 ? 'heavy' : 'strike');
@@ -3762,7 +3849,7 @@ function boot(): void {
     }
     if (ev.hurt) {
       const hd = el('hurtDir');
-      hd.style.setProperty('--a', `${90 - (foot.hurtFrom * 180) / Math.PI}deg`);
+      hd.style.setProperty('--a', `${foot3d ? foot3d.compassDeg(Math.cos(foot.hurtFrom), Math.sin(foot.hurtFrom)) : 90 - (foot.hurtFrom * 180) / Math.PI}deg`);
       replay(hd, 'is-on');
       sfx.thud();
       foot3d?.hurt();
@@ -3796,7 +3883,7 @@ function boot(): void {
         flash(`${t('Found a clue:')} ${foot.level.clue.name}`, 2600);
       }
       if (ev.loot !== 'scrap' && ev.loot !== 'med' && ev.loot !== 'clue' && ev.loot !== 'pistol' && ev.loot !== 'ammo' && foot.exitOpen && !foot.tasks.on) {
-        flash(quest ? quest.doneFlash : { apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby', camp: 'Got it! Back to the gate', temple: 'That is everything. Back to the SUV', falls: 'That is everything. Back to the SUV', shore: 'That is everything. Back to the SUV' }[foot.level.layout], 1900);
+        flash(quest ? quest.doneFlash : { apartment: 'A car alarm! Get to the SUV', pump: 'Enough fuel! Back to the SUV', mall: 'Got it! Back to the door', gates: 'All three! Run to the generator', roadblock: 'Road clear! Back to the SUV', flat: 'Someone is at the door…', stairwell: 'Down to the lobby', camp: 'Got it! Back to the gate', temple: 'That is everything. Back to the SUV', falls: 'That is everything. Back to the SUV', shore: 'That is everything. Back to the SUV' }[foot.level.layout as string] ?? 'That is everything. Back to the SUV', 1900);
       }
     }
     // Down: the card at once. Out: Raj walks on to the car or through the door first, and only then.
@@ -3990,7 +4077,7 @@ function boot(): void {
     if (n?.kind === 'drive') {
       const full = driveMetres(n);
       const at = Math.min(full, world.dist + driveOffset);
-      const [from, to] = n.place.includes(' to ') ? (n.place.split(' to ') as [string, string]) : ['Start', n.place];
+      const [from, to] = (n.place.includes(' to ') ? n.place.split(' to ') : ['Start', n.place]).map((w) => w[0]!.toUpperCase() + w.slice(1)) as [string, string];
       const km = (m: number): string => {
         const k = (Math.max(0, m) / full) * n.km;
         return k < 10 ? `${k.toFixed(1)} km` : `${Math.round(k)} km`;
@@ -4221,7 +4308,7 @@ function boot(): void {
         }
         if (world.noise > 0.75 && !noiseWarned) {
           noiseWarned = true;
-          bark('lara', 'Papa, the noise! More of them are coming out!');
+          if (!(inCampaign && (node() as DriveNode).alone)) bark('lara', 'Papa, the noise! More of them are coming out!');
         } else if (world.noise < 0.3) noiseWarned = false;
       }
       if (ev.rams > 0) {
@@ -4292,7 +4379,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { renderer, sfx, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, cine: (k: CineKind) => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
@@ -4529,7 +4616,9 @@ function boot(): void {
     const meters = Math.floor(world.dist);
     if (state !== 'menu' && state !== 'over' && meters !== shownMeters) {
       shownMeters = meters;
-      ui.dist.textContent = inCampaign ? `${kmLeft()} km` : formatDistance(world.dist);
+      const n = inCampaign ? node() : undefined;
+      // Out from the camp and back, the road behind them is done: count down what is left of this drive.
+      ui.dist.textContent = n?.kind === 'drive' && n.alone ? `${Math.max(0, n.km * (1 - (world.dist + driveOffset) / driveMetres(n))).toFixed(1)} km` : inCampaign ? `${kmLeft()} km` : formatDistance(world.dist);
     }
     const beaconShow = beaconOn && inCampaign && state === 'play';
     if (beaconEl.hidden === beaconShow) beaconEl.hidden = !beaconShow;
@@ -4641,21 +4730,13 @@ function boot(): void {
       mix = cineBed(cine.current as CineName, cine.time);
     } else if (!el('scene').hidden || !el('campBoard').hidden) {
       const bg = el('campBoard').hidden ? sceneBgNow : 'camp';
-      mix = bg === 'camp' ? { camp: 0.9, wind: 0.2 } : bg === 'dawn' ? { wind: 0.4, camp: 0.3 } : bg === 'garage' || bg === 'building' ? { rain: 0.3, city: camp() ? 0 : 0.35 } : bg === 'jetty' ? { sea: 0.8, wind: 0.3 } : bg === 'bridge' ? { sea: 0.35, wind: 0.5 } : roadBed(road);
+      mix = bg === 'camp' ? { camp: 0.9, wind: 0.2 } : bg === 'dawn' ? { wind: 0.4, camp: 0.3 } : bg === 'garage' || bg === 'building' ? { rain: 0.3, city: camp() ? 0 : 0.35 } : bg === 'jetty' ? { sea: 0.8, wind: 0.3 } : bg === 'bridge' ? { sea: 0.35, wind: 0.5 } : doorBed(bg ?? '', el('campBoard').hidden ? sc.place.textContent ?? '' : '') ?? roadBed(road);
     } else if (state === 'menu') {
       // The rainy street behind the main menu.
       mix = !ui.menu.hidden && menuBg?.active ? { rain: 0.5, wind: 0.2 } : {};
     } else if (mode === 'foot') {
-      const lay = foot.level.layout;
-      // Rain only where it is raining: on the roof of a building, faintly. Out by the sea it's the
-      // surf; under the falls, their rush; up at the temple, the wind.
-      const shore = foot.level.shore ?? 'sea';
-      mix = lay === 'camp' ? { camp: 1, wind: 0.2 } : lay === 'gates' ? { wind: 0.5, camp: 0.3 } : lay === 'pump' || lay === 'roadblock' ? { wind: 0.6 }
-        : lay === 'shore' ? (shore === 'river' ? { sea: 0.3, wind: 0.35 } : { sea: 0.9, wind: 0.35 })
-        : lay === 'falls' ? { sea: 0.65, wind: 0.15, hills: 0.4 } : lay === 'temple' ? { wind: 0.3, hills: 0.6 }
-        : lay === 'mall' ? { rain: 0.2 }
-        // Home in Sion: the evacuation, through the walls.
-        : { rain: 0.2, city: 0.35 };
+      // (In tenths, so the beds are not turned every frame.)
+      mix = footBed(foot.level, Math.round(foot.tasks.sunrise * 10) / 10);
     } else {
       mix = roadBed(road);
     }

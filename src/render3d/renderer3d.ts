@@ -796,8 +796,9 @@ export class Renderer3D implements GameRenderer {
 
   /** The person driving, on every ride but Raj's SUV (which seats the family). */
   private rider: Rider | null = null;
-  private seats: { tanvi: THREE.Group; survivors: THREE.Group[]; load: THREE.Group } | null = null;
+  private seats: { tanvi: THREE.Group; survivors: THREE.Group[]; load: THREE.Group; kids: THREE.Group[] } | null = null;
   private survivorCount = 0;
+  private twoUp = false;
   private tanviFig: Figure | null = null;
 
   private seatFamily(g: THREE.Group): void {
@@ -813,6 +814,7 @@ export class Renderer3D implements GameRenderer {
     if (!this.seats) return;
     this.seats.survivors.forEach((s, i) => (s.visible = i < this.survivorCount));
     this.seats.load.visible = this.survivorCount < 2;
+    for (const o of this.seats.kids) o.visible = !this.twoUp;
   }
 
   /** In the workshop Tanvi stands by her bench wiping her hands, one eye on the ride. */
@@ -853,6 +855,10 @@ export class Renderer3D implements GameRenderer {
   private flashK = 0;
   get lightning(): number {
     return this.flashK;
+  }
+
+  readyPieces(kinds: readonly SetPiece[]): void {
+    this.pieces.ready(kinds, this.roadW);
   }
 
   /** A Story set piece starts now, at the SUV's place on the road. */
@@ -903,8 +909,10 @@ export class Renderer3D implements GameRenderer {
   }
 
   /** How many survivors ride along in the Story SUV. */
-  setPassengers(survivors: number): void {
-    this.survivorCount = Math.max(0, Math.min(3, survivors));
+  /** `alone`: only Raj and Tanvi are in it. */
+  setPassengers(survivors: number, alone = false): void {
+    this.survivorCount = alone ? 0 : Math.max(0, Math.min(3, survivors));
+    this.twoUp = alone;
     this.applySeats();
   }
 

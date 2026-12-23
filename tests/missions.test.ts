@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMP_ORDER, campaignNodes, chapterAt, gatesLevel, scaleLevel } from '../src/data/campaign';
+import { CAMP_ORDER, campaignNodes, chapterAt, stopLevel } from '../src/data/campaign';
 import { questsFor } from '../src/data/quests';
 import { FootWorld, type FootLevel } from '../src/systems/foot';
 import { FootTasks } from '../src/systems/footTasks';
@@ -12,7 +12,7 @@ function levels(): Array<[string, FootLevel, number]> {
     campaignNodes(camp).forEach((n, i) => {
       if (n.kind !== 'foot') return;
       const ch = chapterAt(camp, i)[0];
-      const lv = n.level.layout === 'gates' ? gatesLevel(0) : scaleLevel(n.level, ch);
+      const lv = stopLevel(n, ch, 0);
       const key = JSON.stringify([n.level.tasks?.[0]?.goal, n.level.layout]);
       if (!out.has(key)) out.set(key, [`${n.place} (${n.level.layout})`, lv, ch]);
     });

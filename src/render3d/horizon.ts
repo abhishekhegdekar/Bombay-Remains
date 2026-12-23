@@ -6,17 +6,18 @@ import type { Region } from './checkpoints';
  * What closes the view behind a story set. Hills in the air's own colour, paler with distance: the
  * flat-topped ranges of the Sahyadris on the Deccan and in the ghats, low headlands on the coast.
  * In the city, a skyline with its floors, water tanks and the few windows still lit; elsewhere a
- * village: low roofs, a water tower, a phone mast and trees.
+ * village: low roofs, a water tower, a phone mast and trees. `sea`: open water along the back, so the
+ * land sinks away on both sides of it and nobody lives on the horizon.
  */
-export function buildHorizon(b: GeoBuilder, glow: GeoBuilder, region: Region | undefined, sky: THREE.Color, far: number, dark: boolean, green: boolean): void {
+export function buildHorizon(b: GeoBuilder, glow: GeoBuilder, region: Region | undefined, sky: THREE.Color, far: number, dark: boolean, green: boolean, sea = false): void {
   // Ridges all the way round, since the cameras look every way.
   const height = region === 'ghat' ? 1.5 : region === 'coast' ? 0.55 : region === 'city' || !region ? 0.7 : 1;
   for (let row = 0; row < 3; row++) {
     const r = far * (0.56 + row * 0.15);
     const col = new THREE.Color(green ? '#2f4a30' : '#3a4034').lerp(sky, 0.3 + row * 0.2);
-    ridge(b, r, r * (0.075 + row * 0.03) * height, col, sky, row * 11 + (region?.length ?? 0) * 3.1, region === 'coast' ? 0.2 : 0.65);
+    ridge(b, r, r * (0.075 + row * 0.03) * height, col, sky, row * 11 + (region?.length ?? 0) * 3.1, region === 'coast' ? 0.2 : 0.65, sea ? (a) => shoreline(a, [-Math.PI / 2 - 0.8, -Math.PI / 2 + 0.8]) : undefined);
   }
-  if (green) return;
+  if (green || sea) return;
   if (region && region !== 'city') village(b, glow, region, sky, far * 0.5, dark);
   else skyline(b, glow, sky, far * 0.62, dark);
 }
@@ -36,13 +37,7 @@ export interface Round {
  */
 export function buildRound(b: GeoBuilder, glow: GeoBuilder, region: Region, sky: THREE.Color, far: number, dark: boolean, o: Round): void {
   const height = region === 'ghat' ? 1.7 : region === 'coast' ? 0.6 : 1.1;
-  const low = (a: number): number => {
-    if (!o.sea) return 1;
-    const mid = (o.sea[0] + o.sea[1]) / 2;
-    const d = Math.abs(Math.atan2(Math.sin(a - mid), Math.cos(a - mid))) - (o.sea[1] - o.sea[0]) / 2;
-    const k = Math.min(1, Math.max(0, d / 0.45));
-    return k * k * (3 - 2 * k);
-  };
+  const low = (a: number): number => (o.sea ? shoreline(a, o.sea) : 1);
   for (let row = 0; row < 3; row++) {
     const r = far * (0.72 + row * 0.16);
     const col = new THREE.Color(region === 'coast' ? '#2f4632' : region === 'ghat' ? '#2f4a30' : '#3a4034').lerp(sky, 0.46 + row * 0.17);
@@ -62,6 +57,14 @@ export function buildRound(b: GeoBuilder, glow: GeoBuilder, region: Region, sky:
       geo.dispose();
     }
   });
+}
+
+/** How much of the hills is left in this direction: none over the sea, all of them a little way past its ends. */
+function shoreline(a: number, sea: readonly [number, number]): number {
+  const mid = (sea[0] + sea[1]) / 2;
+  const d = Math.abs(Math.atan2(Math.sin(a - mid), Math.cos(a - mid))) - (sea[1] - sea[0]) / 2;
+  const k = Math.min(1, Math.max(0, d / 0.45));
+  return k * k * (3 - 2 * k);
 }
 
 /** Smooth noise round the circle: `n` bumps, 0..1. */

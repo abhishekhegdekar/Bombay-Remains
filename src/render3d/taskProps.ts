@@ -15,6 +15,8 @@ export interface TaskProp {
   moving?: { geo: THREE.BufferGeometry; at: [number, number, number]; axis: 'x' | 'y' | 'z'; swing?: boolean; /** It stays where it is until the work is done, then turns this far. */ opens?: number };
   /** Where its little light sits (red until it is done, then green), if it has one. */
   lamp?: [number, number, number];
+  /** Where a wick burns once it is done, if it is something that is lit. */
+  flame?: [number, number, number];
   /** Where his hands go, height above the ground. */
   hands: number;
 }
@@ -56,6 +58,23 @@ const MODELS: Record<PropKind, () => TaskProp> = {
     b.box(0.34, 0.02, 0.14, -0.2, 0.93, -0.12, '#9fd0c0', 0.42);
     b.box(0.34, 0.02, 0.14, 0.22, 0.93, -0.12, '#20252b', 0.42);
     return { still: b.build(), lamp: [0.42, 0.95, 0.0], hands: 0.98 };
+  },
+  // What feeds the siren on the white lorry: a case of batteries, thick cable, one big knife switch.
+  siren: () => {
+    const b = new GeoBuilder();
+    b.surface = Surf.Metal;
+    b.rbox(0.86, 0.62, 0.5, 0, 0.37, -0.06, '#e4e7e6', 0.03, 2);
+    for (const s of [-1, 1]) for (const z of [-0.24, 0.12]) b.cylinder(0.045, 0.06, s * 0.34, 0.03, z, DARK, 10);
+    b.box(0.6, 0.4, 0.02, 0, 0.42, 0.2, '#cfd4d3');
+    b.box(0.16, 0.16, 0.012, -0.18, 0.46, 0.215, '#20252b');
+    b.box(0.2, 0.05, 0.012, 0.14, 0.3, 0.215, '#c8281f');
+    b.surface = Surf.Generic;
+    for (const s of [-1, 1]) b.tube([[s * 0.2, 0.64, -0.1], [s * 0.26, 0.86, -0.2], [s * 0.3, 0.5, -0.42], [s * 0.34, 0.04, -0.62], [s * 0.5, 0.03, -1.1]], 0.026, s > 0 ? '#c8281f' : '#1c1c1e', 0.3, 7);
+    const m = new GeoBuilder();
+    m.surface = Surf.Metal;
+    m.box(0.03, 0.24, 0.03, 0, 0.12, 0, '#c9ced2');
+    m.cylinder(0.035, 0.12, 0, 0.27, 0, '#c8281f', 10);
+    return { still: b.build(), moving: { geo: m.build(), at: [0, 0.68, 0.06], axis: 'x', opens: -1.5 }, lamp: [0.3, 0.74, 0.1], hands: 0.9 };
   },
   valve: () => {
     const b = new GeoBuilder();
@@ -217,6 +236,120 @@ const MODELS: Record<PropKind, () => TaskProp> = {
     b.addBuilt(body.build(), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, Math.PI / 2, 0.09, 'YXZ')));
     return { still: b.build(), hands: 0.86 };
   },
+  // An emergency telephone on its post, the lamp over it still alive.
+  phone: () => {
+    const b = new GeoBuilder();
+    b.surface = Surf.Metal;
+    b.box(0.3, 0.04, 0.3, 0, 0.02, 0, DARK);
+    b.box(0.09, 1.0, 0.09, 0, 0.5, -0.06, '#d8d4c8');
+    b.rbox(0.42, 0.66, 0.24, 0, 1.28, -0.02, '#e07a1c', 0.03, 2);
+    b.box(0.34, 0.56, 0.02, 0, 1.26, 0.105, '#2a2c30');
+    b.rbox(0.44, 0.06, 0.32, 0, 1.63, 0.02, '#c8661a', 0.015);
+    b.surface = Surf.None;
+    // The receiver on its hook, its cord, the call button and the plate that says what it is.
+    b.rbox(0.07, 0.3, 0.06, -0.08, 1.3, 0.15, '#17191c', 0.02, 2);
+    for (const y of [1.18, 1.42]) b.ellipsoid(0.045, 0.045, 0.04, -0.08, y, 0.16, '#17191c', 10);
+    b.tube([[-0.08, 1.14, 0.15], [-0.02, 1.02, 0.17], [0.07, 1.06, 0.14]], 0.009, '#17191c', 0.1, 5);
+    b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 14).rotateX(Math.PI / 2), '#e8e2d0', 0.09, 1.28, 0.12);
+    b.box(0.13, 0.08, 0.005, 0.09, 1.42, 0.118, '#f2ecdc');
+    b.surface = Surf.Generic;
+    return { still: b.build(), lamp: [0, 1.71, 0.02], hands: 1.28 };
+  },
+  // A coach's brake: the wheel on its stand, with the air pipe and the gauge.
+  brake: () => {
+    const b = new GeoBuilder();
+    b.surface = Surf.Metal;
+    b.box(0.34, 0.03, 0.3, 0, 0.015, 0, DARK);
+    b.cylinder(0.055, 0.98, 0, 0.49, 0, '#3a4a6a', 12);
+    b.rbox(0.2, 0.26, 0.16, 0, 0.72, 0.0, '#c8a21a', 0.02);
+    b.tube([[0.1, 0.72, 0], [0.3, 0.66, 0], [0.32, 0.04, 0]], 0.028, '#2f3a4e', 0.1, 8);
+    b.add(new THREE.CylinderGeometry(0.075, 0.075, 0.04, 18).rotateX(Math.PI / 2), '#e8e2d0', 0, 0.76, 0.095);
+    b.box(0.008, 0.055, 0.005, 0.012, 0.78, 0.118, '#c8281f', 0, 0, -0.7);
+    const m = new GeoBuilder();
+    m.surface = Surf.Metal;
+    m.add(new THREE.TorusGeometry(0.19, 0.02, 8, 24).rotateX(Math.PI / 2), '#b8372a', 0, 0, 0);
+    for (const a of [0, Math.PI / 3, -Math.PI / 3]) m.box(0.37, 0.022, 0.03, 0, 0, 0, '#b8372a', 0, a);
+    m.cylinder(0.035, 0.05, 0, 0.01, 0, STEEL, 10);
+    return { still: b.build(), moving: { geo: m.build(), at: [0, 1.02, 0], axis: 'y' }, lamp: [0, 0.88, 0.09], hands: 1.05 };
+  },
+  // An old gramophone on its cabinet, the horn turned to whoever is outside.
+  gramophone: () => {
+    const b = new GeoBuilder();
+    b.surface = Surf.Wood;
+    b.rbox(0.62, 0.72, 0.5, 0, 0.42, -0.02, '#5a3420', 0.02, 1);
+    for (const x of [-0.26, 0.26]) for (const z of [-0.22, 0.18]) b.cylinder(0.025, 0.08, x, 0.04, z, '#3a2114', 8);
+    for (const s of [-1, 1]) b.rbox(0.25, 0.5, 0.02, s * 0.14, 0.42, 0.235, '#6e4229', 0.01, 1);
+    b.rbox(0.44, 0.12, 0.42, 0, 0.84, -0.02, '#6e4229', 0.015, 1);
+    b.surface = Surf.Metal;
+    // The horn: a long brass flower on a crooked arm.
+    b.tube([[0.12, 0.9, -0.16], [0.14, 1.06, -0.22], [0.06, 1.18, -0.2], [0, 1.22, -0.12]], 0.022, '#c8963a', 0.12, 8);
+    const horn = new THREE.LatheGeometry([[0.02, 0], [0.04, 0.12], [0.07, 0.24], [0.13, 0.36], [0.24, 0.46], [0.3, 0.49]].map(([r, y]) => new THREE.Vector2(r!, y!)), 22);
+    const inner = horn.clone().scale(0.97, 1, 0.97);
+    inner.index!.array.reverse();
+    inner.computeVertexNormals();
+    for (const [g, c] of [[horn, '#c8963a'], [inner, '#8a5f1e']] as const) b.add(g.rotateX(1.15), c, 0, 1.2, -0.12);
+    b.surface = Surf.None;
+    b.cylinder(0.17, 0.02, -0.02, 0.915, 0.0, '#15161a', 22);
+    b.cylinder(0.055, 0.004, -0.02, 0.928, 0.0, '#a8281f', 14);
+    b.tube([[0.16, 0.95, -0.12], [0.1, 0.96, 0.02], [0.05, 0.935, 0.06]], 0.01, '#c8ccd0', 0.05, 6);
+    const m = new GeoBuilder();
+    m.surface = Surf.Metal;
+    m.add(new THREE.CylinderGeometry(0.011, 0.011, 0.14, 7).rotateZ(Math.PI / 2), STEEL, 0.07, 0, 0);
+    m.box(0.018, 0.12, 0.018, 0.14, 0.05, 0, STEEL);
+    m.add(new THREE.CylinderGeometry(0.018, 0.018, 0.07, 8).rotateZ(Math.PI / 2), '#3a2114', 0.18, 0.1, 0);
+    return { still: b.build(), moving: { geo: m.build(), at: [0.22, 0.84, 0.05], axis: 'x' }, hands: 0.92 };
+  },
+  // The wrestling hall's gong, on its frame.
+  gong: () => {
+    const b = new GeoBuilder();
+    b.surface = Surf.Wood;
+    for (const s of [-1, 1]) {
+      b.rbox(0.1, 1.8, 0.1, s * 0.58, 0.9, 0, '#5e3a22', 0.02);
+      b.rbox(0.12, 0.09, 0.6, s * 0.58, 0.045, 0, '#5e3a22', 0.02);
+    }
+    b.rbox(1.44, 0.12, 0.12, 0, 1.82, 0, '#5e3a22', 0.02);
+    b.surface = Surf.Fabric;
+    for (const s of [-1, 1]) b.cylinder(0.008, 0.2, s * 0.22, 1.67, 0, '#c9b07a', 5);
+    const m = new GeoBuilder();
+    m.surface = Surf.Metal;
+    m.lathe([[0.0, 0.05], [0.1, 0.05], [0.13, 0.025], [0.36, 0.015], [0.42, -0.03], [0.41, -0.045], [0.34, -0.005], [0.0, 0.0]], 0, 0, 0, '#b0782a', 1, 28);
+    const g = m.build().rotateX(Math.PI / 2).translate(0, -0.62, 0);
+    return { still: b.build(), moving: { geo: g, at: [0, 1.72, 0], axis: 'x', swing: true }, hands: 1.15 };
+  },
+  // The wedding band's hand cart: an amplifier, a car battery and two loudhailers.
+  speaker: () => {
+    const b = new GeoBuilder();
+    b.surface = Surf.Wood;
+    b.rbox(0.9, 0.06, 0.6, 0, 0.5, 0, '#8a2a4a', 0.01);
+    for (const s of [-1, 1]) b.box(0.9, 0.14, 0.02, 0, 0.42, s * 0.3, '#d8a530');
+    b.surface = Surf.Metal;
+    for (const x of [-0.34, 0.34]) for (const s of [-1, 1]) b.add(new THREE.TorusGeometry(0.17, 0.025, 7, 18), '#2b3036', x, 0.19, s * 0.31);
+    b.rbox(0.42, 0.24, 0.34, -0.16, 0.66, 0, '#3a3e44', 0.015);
+    for (let i = 0; i < 4; i++) b.add(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 10).rotateX(Math.PI / 2), '#d8d4c8', -0.31 + i * 0.1, 0.63, 0.18);
+    b.rbox(0.26, 0.18, 0.2, 0.26, 0.62, 0.02, '#1f5a8a', 0.015);
+    b.cylinder(0.025, 0.9, 0, 0.98, -0.18, STEEL, 8);
+    for (const s of [-1, 1]) {
+      const g = new THREE.LatheGeometry([[0.05, 0], [0.07, 0.12], [0.14, 0.28], [0.25, 0.36], [0.24, 0.34], [0.1, 0.24], [0.0, 0.2]].map(([r, y]) => new THREE.Vector2(r!, y!)), 18).rotateX(1.45).rotateY(s * 0.55);
+      b.add(g, '#c8ccd0', s * 0.1, 1.42, -0.12);
+    }
+    b.surface = Surf.Fabric;
+    // Marigolds round the pole and along the edge.
+    for (let i = 0; i < 12; i++) b.ellipsoid(0.03, 0.03, 0.03, -0.42 + i * 0.076, 0.34 + Math.abs(Math.sin(i * 0.9)) * 0.05, 0.325, i % 2 ? '#f0a020' : '#e8641a', 6);
+    b.surface = Surf.Generic;
+    return { still: b.build(), lamp: [-0.02, 0.72, 0.18], hands: 0.8 };
+  },
+  // Nails in a tin and a hammer, on the floor by the opening to be boarded.
+  board: () => {
+    const b = new GeoBuilder();
+    b.surface = Surf.Metal;
+    b.cylinder(0.07, 0.11, 0, 0.055, 0, '#b8bec4', 14, 0.075);
+    for (let i = 0; i < 6; i++) b.box(0.006, 0.05, 0.006, Math.sin(i * 1.7) * 0.04, 0.12, Math.cos(i * 1.7) * 0.04, STEEL, i * 0.5, 0, 0.5);
+    b.surface = Surf.Wood;
+    b.add(new THREE.CylinderGeometry(0.016, 0.018, 0.32, 8).rotateZ(Math.PI / 2), '#8a6238', 0.24, 0.022, 0.05, 0, 0.4);
+    b.surface = Surf.Metal;
+    b.rbox(0.045, 0.04, 0.14, 0.385, 0.025, -0.01, DARK, 0.008, 1, 0, 0.4);
+    return { still: b.build(), hands: 1.2 };
+  },
   bed: () => {
     const b = new GeoBuilder();
     b.surface = Surf.Metal;
@@ -228,18 +361,33 @@ const MODELS: Record<PropKind, () => TaskProp> = {
     b.rbox(0.42, 0.06, 0.66, 0.2, 0.66, 0, '#6f9aa8', 0.02, 1);
     return { still: b.build(), hands: 0.8 };
   },
+  // A photograph in uniform on a low table, garlanded, with a brass oil lamp standing by it.
   lamp: () => {
     const b = new GeoBuilder();
-    b.surface = Surf.Metal;
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2;
-      b.tube([[0, 1.0, 0], [Math.sin(a) * 0.35, 0.02, Math.cos(a) * 0.35]], 0.02, YELLOW, 0, 6);
+    b.surface = Surf.Wood;
+    b.rbox(0.92, 0.05, 0.42, 0, 0.42, 0, '#5f3a24', 0.015, 1);
+    for (const s of [-1, 1]) for (const z of [-0.15, 0.15]) b.lathe([[0.03, 0], [0.02, 0.05], [0.032, 0.2], [0.022, 0.4]], s * 0.4, 0, z, '#5f3a24', 1, 10);
+    b.rbox(0.44, 0.56, 0.035, -0.12, 0.73, -0.1, '#3a2417', 0.01, 1, -0.16);
+    b.surface = Surf.None;
+    b.box(0.36, 0.48, 0.006, -0.12, 0.733, -0.079, '#b9ab8c', -0.16);
+    // Him: shoulders in olive, a face, a peaked cap.
+    b.ellipsoid(0.135, 0.1, 0.006, -0.12, 0.585, -0.052, '#59633f', 18);
+    b.ellipsoid(0.056, 0.074, 0.006, -0.12, 0.735, -0.074, '#9a6a48', 16);
+    b.ellipsoid(0.076, 0.036, 0.007, -0.12, 0.805, -0.085, '#3f4a30', 16);
+    b.box(0.13, 0.012, 0.008, -0.12, 0.785, -0.078, '#1c1a16', -0.16);
+    // The cap that was on the seat of the car, on the table in front of him.
+    b.lathe([[0.1, 0], [0.105, 0.045], [0.135, 0.085], [0.12, 0.105], [0.001, 0.11]], -0.12, 0.445, 0.08, '#59633f', 1, 22);
+    b.add(new THREE.CylinderGeometry(0.108, 0.108, 0.018, 22), '#7a2a24', -0.12, 0.468, 0.08);
+    b.box(0.13, 0.008, 0.06, -0.12, 0.449, 0.2, '#161412', 0.2);
+    // Marigolds over the frame.
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14;
+      b.blob(0.021, -0.33 + t * 0.42, 1.0 - Math.sin(t * Math.PI) * 0.17, -0.1 + Math.sin(t * Math.PI) * 0.035, i % 3 ? '#e08a1e' : '#e8b62a', 1);
     }
-    b.cylinder(0.025, 0.9, 0, 1.4, 0, YELLOW, 8);
-    b.rbox(0.42, 0.28, 0.14, 0, 1.9, 0.02, DARK, 0.02);
-    b.surface = Surf.Generic;
-    b.box(0.36, 0.22, 0.02, 0, 1.9, 0.1, '#fff4d0');
-    return { still: b.build(), lamp: [0, 1.68, 0.05], hands: 1.1 };
+    // The lamp: base, stem, the bowl for the oil with its lips, the finial.
+    b.surface = Surf.Metal;
+    b.lathe([[0.11, 0], [0.105, 0.02], [0.05, 0.05], [0.022, 0.09], [0.03, 0.14], [0.018, 0.2], [0.026, 0.27], [0.03, 0.29], [0.085, 0.305], [0.095, 0.33], [0.08, 0.33], [0.02, 0.32], [0.016, 0.38], [0.026, 0.4], [0.001, 0.45]], 0.29, 0.445, 0, '#c79a3c', 1, 22);
+    return { still: b.build(), flame: [0.29, 0.815, 0.082], hands: 0.82 };
   },
   stove: () => {
     const b = new GeoBuilder();
@@ -323,6 +471,20 @@ const MODELS: Record<PropKind, () => TaskProp> = {
     b.box(0.14, 0.04, 0.01, 0, 0.15, 0.165, '#c8281f');
     b.box(0.04, 0.14, 0.01, 0, 0.15, 0.165, '#c8281f');
     return { still: b.build(), hands: 0.28 };
+  },
+  // A steel box of rounds, olive, its clasp and its stencil.
+  ammo: () => {
+    const b = new GeoBuilder();
+    b.surface = Surf.Metal;
+    b.rbox(0.44, 0.24, 0.22, 0, 0.13, 0, '#4c5638', 0.012, 1);
+    b.rbox(0.46, 0.05, 0.24, 0, 0.265, 0, '#424c31', 0.012, 1);
+    for (const y of [0.07, 0.19]) b.box(0.45, 0.012, 0.226, 0, y, 0, '#424c31');
+    for (const s of [-1, 1]) b.box(0.03, 0.12, 0.012, s * 0.14, 0.22, 0.118, '#8a8f86');
+    b.tube([[-0.12, 0.29, 0], [-0.1, 0.335, 0], [0.1, 0.335, 0], [0.12, 0.29, 0]], 0.011, '#30382a', 0.3, 7);
+    b.surface = Surf.None;
+    for (const [x, w] of [[-0.05, 0.12], [0.08, 0.07]] as const) b.box(w, 0.026, 0.004, x, 0.145, 0.112, '#d8c04a');
+    b.box(0.09, 0.02, 0.004, -0.065, 0.105, 0.112, '#d8c04a');
+    return { still: b.build(), hands: 0.27 };
   },
   plank: () => {
     const b = new GeoBuilder();

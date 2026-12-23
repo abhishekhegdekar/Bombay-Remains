@@ -1,5 +1,6 @@
 import { Rng } from '../core/rng';
-import { FootTasks, type Step } from './footTasks';
+import { FootTasks, type Opening, type Step } from './footTasks';
+import { buildPlace, LOW_PLACE_KINDS } from './footPlaces';
 import { LeaveWalk, routeRound, type CarBox, type Point, type WayOut } from './leave';
 
 /**
@@ -16,7 +17,9 @@ export const SUPPLY_KINDS: LootKind[] = ['fuel', 'inhaler', 'keys', 'tools', 'pa
 export type FootLayout = 'mall' | 'apartment' | 'pump' | 'gates' | 'roadblock' | 'flat' | 'stairwell' | 'camp'
   // Places to explore by day: a hill temple on a ghat bend, a waterfall viewpoint, and a shore
   // (a sea beach, a river bank, or a rocky headland with a lighthouse).
-  | 'temple' | 'falls' | 'shore';
+  | 'temple' | 'falls' | 'shore'
+  // A road or a railway tunnel, a house to board up, a hospital (see footPlaces.ts).
+  | 'tunnel' | 'house' | 'ward';
 
 export interface ZombieDef {
   speed: number;
@@ -120,6 +123,11 @@ export interface Zombie {
   asleep?: boolean;
   /** Called in by a mission: it finds its way round the walls to Raj. */
   called?: boolean;
+  /** Only passing (see footTasks.ts), and the opening it has picked when the place is boarded up. */
+  by?: boolean;
+  /** Passing on the way to a spot, where it stops. */
+  march?: boolean;
+  door?: number;
   /** One with a name, and the health it started with. */
   name?: string;
   hp0?: number;
@@ -162,7 +170,7 @@ export interface Thing {
   y: number;
   hw: number;
   hh: number;
-  kind: 'crate' | 'trolley' | 'pot' | 'drum' | 'task';
+  kind: 'crate' | 'trolley' | 'pot' | 'drum' | 'task' | 'board';
   /** Which way it is turned (trolleys). */
   turn: number;
 }
@@ -184,6 +192,7 @@ export interface Shelf {
    * 28 a palm or tree, 29 a temple shrine, 30 a banyan tree, 31 a state bus, 32 a lighthouse,
    * 33 a rock, 34 a railing, 35 water (the sea, the river or the falls' pool), 36 a bell post,
    * 38 a mattress on the floor.
+   * 39 to 64 stand in the places of footPlaces.ts, and are listed there.
    */
   kind: number;
 }
@@ -250,6 +259,8 @@ export interface FootLevel {
   people?: number;
   /** Daylight for the outdoor places to explore; unset is night, lit by Raj's torch. */
   time?: 'dawn' | 'day' | 'dusk';
+  /** A stop made to help somebody: they share what they have. */
+  helps?: boolean;
   /** Which shore: the sea with a fishing village, a river bank, or a headland with a lighthouse. */
   shore?: 'sea' | 'river' | 'lighthouse';
   /**
@@ -265,6 +276,16 @@ export interface FootLevel {
   out?: string;
   /** A story flag set when Raj gets out: somebody he saved here is remembered later. */
   saves?: string;
+  /** Which tunnel (with the road's wrecks in it, or a night train), whose house it is, or a jam with the white lorry in it. */
+  look?: 'road' | 'rail' | 'farm' | 'wada' | 'hall' | 'villa' | 'siren';
+  /** Lara and Sheru were left somewhere safe: Tanvi waits in the car by herself, and no dog comes along. */
+  alone?: boolean;
+  /** What the card says once it is done, if not the usual words for such a place. */
+  done?: string;
+  /** The same floor the other way round. */
+  mirror?: boolean;
+  /** Doorways that can be nailed shut (see footTasks.ts). */
+  openings?: readonly Opening[];
   /** The dead standing asleep when Raj comes in. */
   sleepers?: ReadonlyArray<{ type: ZombieType; at?: readonly [number, number] }>;
 }
@@ -283,7 +304,7 @@ export const MALL_TEST: FootLevel = {
 
 const PLAYER_R = 0.32;
 /** Blockers you can see over: counters, sandbags, medians, beds, shoe racks, tables, scooters, workbenches, fire drums. */
-const LOW_KINDS = new Set([1, 6, 12, 13, 16, 18, 19, 20, 24, 25, 27, 33, 34, 35, 36, 38]);
+const LOW_KINDS = new Set([1, 6, 12, 13, 16, 18, 19, 20, 24, 25, 27, 33, 34, 35, 36, 38, ...LOW_PLACE_KINDS]);
 /** How far a swing is heard, and how long a zombie keeps hunting after losing him (seconds). */
 const HEAR_SWING = 7;
 const HUNT_TIME = 4;
@@ -463,7 +484,7 @@ export class FootWorld {
   wakeSlot(z: Zombie, type: ZombieType, x: number, y: number, hp: number = ZOMBIES[type].hp): void {
     Object.assign(z, {
       active: true, type, x, y, hp, hp0: hp, facing: Math.atan2(this.y - y, this.x - x),
-      lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderT: 0.5, kx: 0, ky: 0, alert: 0, asleep: false, called: false, name: undefined,
+      lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderT: 0.5, kx: 0, ky: 0, alert: 0, asleep: false, called: false, by: false, march: false, name: undefined,
     });
     z.wanderA = z.facing;
   }
@@ -661,14 +682,20 @@ export class FootWorld {
     const r = this.rng;
     // Concrete median down the middle, broken in two places.
     const gaps = [r.range(9, 14), r.range(20, 26)];
-    for (let y = 6; y < D - 1; y += 2.2) {
+    // The white lorry stands in a clearing beyond the jam, and somebody has sat in front of it to watch.
+    const jam = this.level.look === 'siren' ? D - 15 : D - 1;
+    if (this.level.look === 'siren') {
+      this.shelves.push({ x: W - 6.6, y: D - 7.4, hw: 1.3, hh: 4, kind: 65 });
+      this.shelves.push({ x: 11, y: D - 8.4, hw: 1.5, hh: 0.75, kind: 66 });
+    }
+    for (let y = 6; y < jam; y += 2.2) {
       if (gaps.some((g) => Math.abs(y - g) < 2)) continue;
       this.shelves.push({ x: W / 2, y, hw: 0.3, hh: 1.0, kind: 12 });
     }
     // Lanes of stopped cars, some trucks, with room to squeeze between.
     for (const lane of [3.2, 7.6, W - 7.6, W - 3.2]) {
       let y = r.range(7, 10);
-      while (y < D - 3) {
+      while (y < Math.min(D - 3, jam - 2)) {
         const truck = r.chance(0.2);
         const hh = truck ? 3.2 : 2.0;
         if (!this.blocked(lane, y + hh, hh)) this.shelves.push({ x: lane + r.range(-0.4, 0.4), y: y + hh, hw: truck ? 1.1 : 0.85, hh, kind: truck ? 10 : 4 });
@@ -767,7 +794,7 @@ export class FootWorld {
     else if (L.layout === 'temple') this.buildTemple();
     else if (L.layout === 'falls') this.buildFalls();
     else if (L.layout === 'shore') this.buildShore();
-    else this.buildMall();
+    else if (!buildPlace(L, this.shelves, this.rng, (x, y, r) => this.walled(x, y, r))) this.buildMall();
     this.placeThings();
   }
 
@@ -958,6 +985,21 @@ export class FootWorld {
     const p = ZOMBIES[z.type].knock * push * KNOCK_DAMP;
     z.kx = (dx / d) * p;
     z.ky = (dy / d) * p;
+  }
+
+  /** A hit from somebody else (a shot from the tower): from (fromX, fromY), and it goes down like any other. */
+  strike(z: Zombie, damage: number, fromX: number, fromY: number): void {
+    const dx = z.x - fromX;
+    const d = Math.hypot(dx, z.y - fromY) || 1;
+    z.hp -= damage;
+    z.lunge = 0;
+    z.stagger = 0.4;
+    const push = ZOMBIES[z.type].knock * 0.6 * KNOCK_DAMP;
+    z.kx = (dx / d) * push;
+    z.ky = ((z.y - fromY) / d) * push;
+    if (z.hp > 0) return;
+    z.down = 0.0001;
+    z.fall = dx >= 0 ? 1 : -1;
   }
 
   /** Moves a circle by (dx, dy), sliding along shelves and walls and round the low things between them. */
@@ -1489,17 +1531,20 @@ export class FootWorld {
 
   /** True if nothing solid stands on the straight line between two points (walls, shelves, cars). */
   clearLine(x0: number, y0: number, x1: number, y1: number): boolean {
-    const len = Math.hypot(x1 - x0, y1 - y0);
-    const steps = Math.ceil(len / 0.5);
-    for (let i = 1; i < steps; i++) {
-      const t = i / steps;
-      const x = x0 + (x1 - x0) * t;
-      const y = y0 + (y1 - y0) * t;
-      for (const s of this.shelves) {
-        // Low things (counters, sandbags, medians, beds, tables) don't hide anyone.
-        if (LOW_KINDS.has(s.kind)) continue;
-        if (Math.abs(x - s.x) < s.hw && Math.abs(y - s.y) < s.hh) return false;
-      }
+    // (Never quite nothing, so that a line straight along or across divides cleanly.)
+    const dx = x1 - x0 || 1e-9;
+    const dy = y1 - y0 || 1e-9;
+    for (const s of this.shelves) {
+      // Low things (counters, sandbags, medians, beds, tables) don't hide anyone.
+      if (LOW_KINDS.has(s.kind)) continue;
+      const ax = (s.x - x0 - s.hw) / dx;
+      const bx = (s.x - x0 + s.hw) / dx;
+      const ay = (s.y - y0 - s.hh) / dy;
+      const by = (s.y - y0 + s.hh) / dy;
+      // How far along the line enters it, and how far along it leaves, going by each axis in turn.
+      const from = Math.max(0, Math.min(ax, bx), Math.min(ay, by));
+      const to = Math.min(1, Math.max(ax, bx), Math.max(ay, by));
+      if (to - from > 1e-6) return false;
     }
     return true;
   }

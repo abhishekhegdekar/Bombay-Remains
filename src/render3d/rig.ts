@@ -672,8 +672,8 @@ export class Figure {
   /** The mesh whose morphs move a human figure's face (its skinned body). */
   morphFace: THREE.Mesh | null = null;
 
-  /** How street crowds are built: rounded limbs and bodies (Medium and High) or plain boxes (Low). */
-  static crowdDetail: 'mid' | 'box' = 'mid';
+  /** How street crowds are built: rounded limbs and bodies (Medium and High), the same with fewer sides (Low, close by), or plain boxes (Low). */
+  static crowdDetail: 'mid' | 'few' | 'box' = 'mid';
   /**
    * Soft contact shadows under full-detail people. On every quality: a shadow map's shadow falls a
    * body length off (or hides under the body when the sun is behind the camera), and only the dark
@@ -702,7 +702,7 @@ export class Figure {
     const wasCap = GeoBuilder.segCap;
     GeoBuilder.lowDetail = boxes;
     GeoBuilder.soft = !flat;
-    GeoBuilder.segCap = crowd && !boxes ? 8 : 0;
+    GeoBuilder.segCap = crowd && !boxes ? (Figure.crowdDetail === 'few' ? 5 : 8) : 0;
     try {
       if (Figure.humans && !flat) this.buildHuman(look, mat, glowMat);
       else this.build(look, mat, glowMat, flat, crowd);
@@ -2461,7 +2461,7 @@ function luggage(b: GeoBuilder, y: number, z: number): void {
  * wheel on the right, Tanvi beside him, Lara behind with Sheru, and their things in the back. Each is
  * one mesh: six people and a dog cost seven draw calls, not ninety. `load` shows while the back is free.
  */
-export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[]; all: THREE.Group[]; load: THREE.Group } {
+export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[]; all: THREE.Group[]; load: THREE.Group; /** Lara and Sheru. */ kids: THREE.Group[] } {
   const add = (o: THREE.Group): THREE.Group => {
     g.add(o);
     return o;
@@ -2482,7 +2482,7 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
   luggage(things, bench.hipY - 0.085, passengerSeat('suv', SUV, 2, 0).hipZ - 0.1);
   const load = add(still(things.build(), mat));
   const sheru = add(dogInSeat(mat, bench.hipY - 0.085, bench.hipZ - 0.02));
-  return { tanvi, survivors, all: [raj, tanvi, lara, sheru, ...survivors], load };
+  return { tanvi, survivors, all: [raj, tanvi, lara, sheru, ...survivors], load, kids: [lara, sheru] };
 }
 
 export type ZombieKind = 'walker' | 'runner' | 'brute' | 'crawler';
@@ -2524,22 +2524,24 @@ const ZOMBIE_OUTFITS: Array<Omit<Look, 'skin'>> = [
   { hair: '#1a1410', hairStyle: 'cap', top2: '#f2efe6', top: '#f2efe6', topStyle: 'jacket', legs: '#2c3140', shoes: '#1c1c1e', extras: ['torn', 'stubble'], sex: 'm' },
 ];
 
-/** The infected: body by type, clothes by variant. Brutes wear the heavy outfits. */
-export function zombieLook(kind: ZombieKind, variant: number): Look {
+/** The infected: body by type, clothes by variant (or as `worn`). Brutes wear the heavy outfits. */
+export function zombieLook(kind: ZombieKind, variant: number, worn?: Partial<Look>, clean = false): Look {
   // Sixteen of each kind: more than are ever in sight together, few enough to be met again and
   // reused (see bodyCache.ts).
   variant = ((variant % 16) + 16) % 16;
   const pool = kind === 'brute' ? [2, 6, 7, 3, 9, 11, 15] : kind === 'runner' ? [0, 3, 5, 4, 1, 8, 10, 13] : kind === 'crawler' ? [0, 2, 4, 6, 12, 14] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
-  const o = ZOMBIE_OUTFITS[pool[variant % pool.length]!]!;
+  const o: Omit<Look, 'skin'> = worn ? { ...(worn as Omit<Look, 'skin'>) } : ZOMBIE_OUTFITS[pool[variant % pool.length]!]!;
+  const old = clean ? (hex: string): string => hex : grimy;
   const skin = ZOMBIE_SKINS[variant % ZOMBIE_SKINS.length]!;
   const extras = [...(o.extras ?? [])];
-  if (kind === 'walker' && !extras.includes('oneShoe') && variant % 2) extras.push('oneShoe');
+  if (kind === 'walker' && !extras.includes('oneShoe') && variant % 2 && !worn) extras.push('oneShoe');
   return {
     ...o,
-    top: grimy(o.top),
-    top2: o.top2 ? grimy(o.top2) : undefined,
-    legs: grimy(o.legs),
-    shoes: grimy(o.shoes),
+    top: old(o.top),
+    top2: o.top2 ? old(o.top2) : undefined,
+    legs: old(o.legs),
+    shoes: old(o.shoes),
+    cap: o.cap ? old(o.cap) : undefined,
     skin,
     extras,
     // Walkers glow acid green, runners yellow, brutes red.
@@ -2548,7 +2550,7 @@ export function zombieLook(kind: ZombieKind, variant: number): Look {
     // No two of a kind quite the same size.
     build: (kind === 'brute' ? 1.45 : kind === 'runner' ? 0.82 : 1) * (0.92 + ((variant * 37) % 17) / 100),
     height: (kind === 'brute' ? 1.14 : kind === 'runner' ? 0.96 : 1) * ((o.sex ?? sexOf({ ...o, skin } as Look)) === 'f' ? 0.94 : 1) * (0.97 + ((variant * 53) % 7) / 100),
-    longSleeves: o.topStyle === 'uniform' || o.topStyle === 'jacket',
+    longSleeves: o.longSleeves ?? (o.topStyle === 'uniform' || o.topStyle === 'jacket'),
   };
 }
 

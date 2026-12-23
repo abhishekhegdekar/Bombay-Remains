@@ -4,7 +4,7 @@ import { ZOMBIES, type FootWorld, type Zombie } from '../src/systems/foot';
 /**
  * Plays a level on foot by the game's own rules, the way somebody who does not know the place would:
  * it walks to where the compass points, fights what gets close, steps softly round sleepers, waits
- * for whoever it is leading, and puts its load down to swing. Used to measure how long the story
+ * for whoever it is leading, puts its load down to swing, and mends the boards that want it. Used to measure how long the story
  * plays (playtime.mjs) and to check that every mission can be finished (tests/missions.test.ts).
  */
 export interface BotOutcome {
@@ -146,7 +146,17 @@ export class FootBot {
       goal ??= w.target();
       if (s && s.kind === 'work') reach = REACH.work - 0.15;
       else if (s && s.kind === 'carry') reach = w.tasks.held >= 0 ? REACH.put - 0.3 : 0.5;
-      else if (s && s.kind === 'hold') reach = Math.min(1.6, s.r * 0.6);
+      else if (s && s.kind === 'hold') {
+        const b = s.hush ? undefined : w.tasks.boards[w.tasks.weak];
+        reach = Math.min(1.6, s.r * 0.6);
+        if (b) {
+          // To the board that wants him, on the side he is holding.
+          const [cx, cy] = w.tasks.at[w.tasks.i]![0]!;
+          goal = b.hw < b.hh ? { x: b.x + Math.sign(cx - b.x) * 0.72, y: b.y } : { x: b.x, y: b.y + Math.sign(cy - b.y) * 0.72 };
+          reach = 0.15;
+        }
+        if (s.hush) pace = Math.min(pace, 0.5);
+      }
       else if (s && (s.kind === 'reach' || s.kind === 'escort')) reach = 0.6;
       else if (s && s.kind === 'clear') reach = 1;
       // Leading somebody: not so far ahead that they are lost.

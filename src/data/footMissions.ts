@@ -104,7 +104,7 @@ export const APARTMENT_MISSION: Mission = {
       say: [tanvi('My bay is at the back, on the right. The red box. Not the grey one, the grey one is Joshi’s.')],
     },
     {
-      kind: 'carry', from: [[4, 24.6]], to: [13, 28.4], prop: 'battery', label: 'Battery', goal: 'The SUV’s battery is flat. Carry the one from the taxi across.',
+      kind: 'carry', from: [[4, 24.6]], to: [13, 28.4], prop: 'battery', label: 'Battery', goal: 'The SUV’s battery is flat. Carry one across from the taxi.',
       say: [tanvi('The Colonel’s battery is dead. Take the one out of your taxi. She will not mind.'), raj('Eleven years, that taxi. Sorry, old girl.', 'sad')],
     },
     {
@@ -221,7 +221,7 @@ export const MALL_MISSION: Mission = {
       say: [other('Sana', 'Hello? Is somebody there? The door is electric. I cannot open it!', 'tense'), raj('Hold on. I will find the switch.')],
     },
     {
-      kind: 'clear', n: 8, lights: 'on', label: 'In the aisles', goal: 'The lights woke the whole shop.',
+      kind: 'clear', n: 8, lights: 'on', label: 'In the aisles', goal: 'The lights woke the whole shop. Clear the aisles.',
       draws: { every: 1.8, cap: 7, total: 8, from: 'back' },
       say: [tanvi('Raj! The whole shop just lit up. I can see them from here!', 'tense')],
     },
@@ -231,7 +231,7 @@ export const MALL_MISSION: Mission = {
       say: [other('Sana', 'Two days I have been in there. I only came for the night shift.', 'sad')],
     },
     {
-      kind: 'find', n: 2, label: 'Fuel', goal: 'Sana says there are fuel cans on the shelves. Find one.',
+      kind: 'find', n: 2, label: 'Fuel', goal: 'Sana says there is fuel on the shelves. Find a can of it.',
       say: [other('Sana', 'We keep fuel for the generator on the shelves. Take it. Nobody is counting.')],
     },
     {
@@ -330,7 +330,7 @@ export const IGATPURI_MISSION: Mission = {
       parts: [lara('Is that where you slipped, Papa?', 'warm'), tanvi('There she goes. Listen to her drink.', 'warm')],
     },
     {
-      kind: 'clear', n: 6, label: 'The van', goal: 'Something is in the back of the courier van.',
+      kind: 'clear', n: 6, label: 'The van', goal: 'Something is in the back of the courier van. Put it down.',
       rise: [{ type: 'runner', at: [24, 14], hp: 8, name: 'The courier' }, { type: 'walker', n: 4, at: [24, 26] }, { type: 'runner', n: 2, at: [22, 28] }],
       say: [lara('Papa… the van is moving.', 'tense'), raj('Doors, Tanvi. Lock the doors.', 'tense')],
     },
@@ -360,7 +360,7 @@ export const GIRNA_MISSION: Mission = {
       say: [other('Sakharam', 'The last hut. They locked it from inside when the first of them got bitten.', 'tense')],
     },
     {
-      kind: 'clear', n: 5, label: 'The thieves', goal: 'The thieves are still in there.',
+      kind: 'clear', n: 5, label: 'The thieves', goal: 'The thieves are still in there. Put them down.',
       rise: [{ type: 'walker', at: [6.4, 24] }, { type: 'walker', at: [7, 22] }, { type: 'runner', n: 2, at: [6, 25] }, { type: 'brute', at: [8, 24], hp: 11, name: 'The boat thief' }],
       say: [raj('All of them. All of them got bitten.', 'tense')],
     },

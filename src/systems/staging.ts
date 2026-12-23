@@ -54,6 +54,9 @@ export function visibleLines(lines: Line[], flags: readonly string[]): Line[] {
   return lines.filter((l) => flagsAllow(l, flags));
 }
 
+/** Whether water comes down the cliff beside this stop: the two ghat viewpoints. */
+export const byFalls = (place = ''): boolean => /fall|viewpoint/i.test(place);
+
 /** The short-cut fork: which road the next drive takes. */
 export type RoadPick = 'short' | 'safe' | null;
 

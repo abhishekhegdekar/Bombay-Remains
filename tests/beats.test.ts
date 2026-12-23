@@ -9,12 +9,13 @@ describe('Route story', () => {
       let pieces = 0;
       for (const n of CAMPS[camp].nodes) {
         if (n.kind !== 'drive') continue;
-        const beats = driveBeats({ camp, place: n.place, theme: n.theme, time: n.time, crew: ['Anwar'], radio: true, seed: 4 });
+        const beats = driveBeats({ camp, place: n.place, theme: n.theme, time: n.time, crew: ['Anwar'], radio: true, seed: 4, alone: n.alone });
         expect(beats.length, n.place).toBeGreaterThanOrEqual(2);
         for (const b of beats) {
           expect(b.at).toBeGreaterThan(0);
           expect(b.at).toBeLessThan(1);
-          expect(b.lines.length).toBeGreaterThan(0);
+          // Something is said or something is seen.
+          expect(b.lines.length > 0 || !!b.fx, `${n.place} at ${b.at}`).toBe(true);
         }
         if (beats.some((b) => b.fx)) pieces++;
         // Beats come in order.

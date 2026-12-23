@@ -1,3 +1,4 @@
+import { STORY_SETS } from '../src/render3d/storySets';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { corners, overlaps, Placer, type Footprint } from '../src/render3d/placement';
@@ -109,7 +110,7 @@ describe('roadside dressing', () => {
 
 describe('story sets', () => {
   const fakeGl = { shadowMap: { enabled: false } } as unknown as THREE.WebGLRenderer;
-  const sets: SceneBg[] = ['night', 'building', 'garage', 'toll', 'road', 'radio', 'ghat', 'pump', 'camp', 'dawn', 'godown', 'clinic', 'flyover', 'bridge', 'jetty', 'church'];
+  const sets: SceneBg[] = ['night', 'building', 'garage', 'toll', 'road', 'radio', 'ghat', 'pump', 'camp', 'dawn', 'godown', 'clinic', 'flyover', 'bridge', 'jetty', 'church', ...STORY_SETS];
   it('park nothing on the SUV, the people or the camera space', () => {
     for (const bg of sets) {
       for (const time of ['day', 'night'] as const) {

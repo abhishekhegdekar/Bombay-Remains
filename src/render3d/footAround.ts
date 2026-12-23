@@ -18,7 +18,7 @@ const FRONT = Math.PI / 2;
 
 function regionOf(l: FootLevel): Region {
   if (l.layout === 'temple' || l.layout === 'falls') return 'ghat';
-  if (l.layout === 'shore' && l.shore !== 'river') return 'coast';
+  if (l.layout === 'shore' && l.shore !== 'river' || l.look === 'villa') return 'coast';
   return 'deccan';
 }
 

@@ -16,8 +16,9 @@ export type Spot = readonly [number, number];
 /** What stands at a place where there is something to do, for the picture and the sound. */
 export type PropKind =
   | 'fuse' | 'valve' | 'crank' | 'bell' | 'winch' | 'pump' | 'radio' | 'rope' | 'panel' | 'shed' | 'airline' | 'bed' | 'lamp' | 'stove' | 'engine' | 'bike' | 'grave' | 'wire'
+  | 'brake' | 'gramophone' | 'gong' | 'phone' | 'speaker' | 'board' | 'siren'
   // Things that are carried.
-  | 'can' | 'sack' | 'battery' | 'cylinder' | 'box' | 'plank' | 'water' | 'wood' | 'coil';
+  | 'can' | 'sack' | 'battery' | 'cylinder' | 'box' | 'plank' | 'water' | 'wood' | 'coil' | 'ammo';
 
 /** Half the ground a thing to work at takes up, across and deep, where it is more than the usual box. */
 export const PROP_HALF: Partial<Record<PropKind, readonly [number, number]>> = { bike: [0.84, 0.3], shed: [0.66, 0.5] };
@@ -42,6 +43,8 @@ export interface Rise {
   /** A tougher one with a name: its health, shown on the HUD while it stands. */
   hp?: number;
   name?: string;
+  /** They are only passing, unless they notice him: straight across from the side they come in by, or round to a spot where they stop and stand asleep. */
+  by?: boolean | Spot;
 }
 
 /** They keep coming while the step lasts (or while the noise is being made, for work). */
@@ -54,6 +57,29 @@ export interface Draws {
   from?: Side;
   types?: readonly ZombieType[];
 }
+
+/** A doorway that can be nailed shut: its middle, and half its size across the level and along it. */
+export interface Opening {
+  x: number;
+  y: number;
+  hw: number;
+  hh: number;
+}
+
+/** The planks over an opening. The dead beat on them until they give; Raj mends them by standing at them. */
+export interface Board extends Opening {
+  /** Nailed up at some point (it can be mended from then on), and how whole it is now: 1 to 0. */
+  up: boolean;
+  k: number;
+  /** Seconds since the last blow landed on it. */
+  struck: number;
+  bangT: number;
+  /** The way to it from anywhere outside, for the ones who have picked it. */
+  way: Field | null;
+}
+
+/** How fast one of the dead beats a board down and Raj mends it (a whole one, per second), how near he has to be, and when it wants him. */
+export const BOARD = { beat: 0.034, mend: 0.3, reach: 1.05, weak: 0.6 } as const;
 
 interface StepBase {
   /** What to do now: the line under the place's name. */
@@ -68,23 +94,33 @@ interface StepBase {
   lights?: 'out' | 'on';
   /** Said as each place or load is done, in order (the last one's is said as the next step begins). */
   parts?: readonly Line[];
+  /** Openings (by number, see FootLevel.openings) whose boards give way as it begins. */
+  breaks?: readonly number[];
+  /** Somebody up high with a rifle: a shot every so many seconds, from this point. */
+  cover?: { every: number; from: Spot };
+  /** The sun comes up over the length of it. */
+  dawn?: boolean;
+  /** Something far off starts to sound (or stops): heard from there on, it pulls nobody. */
+  lure?: { kind: PropKind; at: Spot } | 'stop';
+  /** Everyone still asleep wakes, and comes. */
+  wakes?: boolean;
 }
 
 export type Step = StepBase & (
   /** Search until `n` supplies have been found in all (counting earlier steps). */
   | { kind: 'find'; n: number }
   /** Stand at each place for `sec` seconds, in any order. Progress stays when he has to break off to fight. */
-  | { kind: 'work'; at: readonly Spot[]; sec: number; prop: PropKind; loud?: number; rings?: { sec: number; range: number } }
+  | { kind: 'work'; at: readonly Spot[]; sec: number; prop: PropKind; loud?: number; rings?: { sec: number; range: number }; /** The openings they board up, in the same order. */ shuts?: readonly number[] }
   /** Bring each thing to one place, two hands, slowly. A swing, a dodge or a blow puts it down. */
   | { kind: 'carry'; from: readonly Spot[]; to: Spot; prop: PropKind; into?: PropKind }
   /** Walk somebody to a place. They stop and crouch when one of the dead is near. */
   | { kind: 'escort'; at: Spot; to: Spot; who: Someone }
-  /** Stay by a place until the time is up. */
-  | { kind: 'hold'; at: Spot; r: number; sec: number; prop?: PropKind }
+  /** Stay by a place until the time is up. `hush`: the time only runs while he keeps still or walks softly, and they hardly see him if he does. */
+  | { kind: 'hold'; at: Spot; r: number; sec: number; prop?: PropKind; hush?: boolean }
   /** Put down `n` of them (or everyone standing, if fewer are left). */
   | { kind: 'clear'; n: number }
-  /** Get to each place in turn. `prints`: a trail is drawn between them. */
-  | { kind: 'reach'; at: readonly Spot[]; r?: number; prints?: boolean }
+  /** Get to each place in turn. `prints`: a trail is drawn between them, of footprints or of flower petals. */
+  | { kind: 'reach'; at: readonly Spot[]; r?: number; prints?: boolean | 'petals' }
 );
 
 export type StepKind = Step['kind'];
@@ -128,6 +164,15 @@ export interface TaskEvents {
   rings: boolean;
   /** A sleeper woke: where. */
   woke: boolean;
+  /** A blow on the boards, and one that broke them: where. */
+  bang: boolean;
+  broke: boolean;
+  /** Raj took the planks off an opening himself. */
+  unbar: boolean;
+  /** A shot from above: who it hit. */
+  shot: boolean;
+  /** One of the dead with a name came in. */
+  named: Zombie | null;
   x: number;
   y: number;
 }
@@ -145,7 +190,9 @@ export interface TaskWorld extends CompanionWorld {
   readonly zombies: Zombie[];
   readonly crates: Crate[];
   readonly things: Array<{ kind: string; x: number; y: number; hw: number; hh: number; turn: number }>;
+  walled(x: number, y: number, rad: number): boolean;
   noise(x: number, y: number, range: number): void;
+  strike(z: Zombie, damage: number, fromX: number, fromY: number): void;
   interfere(i: number, fromX: number, fromY: number, stagger: number, push: number): void;
   clearLine(x0: number, y0: number, x1: number, y1: number): boolean;
   wakeSlot(z: Zombie, type: ZombieType, x: number, y: number, hp?: number): void;
@@ -183,7 +230,7 @@ export class Field {
     return j * this.cols + i;
   }
 
-  /** Measures every cell's way to (x, y), and to the open cells round it if that one is taken. */
+  /** Measures every cell's way to (x, y). If that cell is taken, to the open ones closest by: never to those across a thin wall from it. */
   from(x: number, y: number): void {
     this.d.fill(Infinity);
     const { cols, rows, d, open, queue } = this;
@@ -199,13 +246,14 @@ export class Field {
     else {
       const ci = c0 % cols;
       const cj = Math.floor(c0 / cols);
-      for (let r = 1; r <= 4 && tail === 0; r++) {
-        for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
-          const i = ci + di;
-          const j = cj + dj;
-          if (i >= 0 && j >= 0 && i < cols && j < rows && open[j * cols + i]) seed(j * cols + i);
+      const around = (r: number, visit: (c: number, far: number) => void): void => {
+        for (let j = Math.max(0, cj - r); j <= Math.min(rows - 1, cj + r); j++) for (let i = Math.max(0, ci - r); i <= Math.min(cols - 1, ci + r); i++) {
+          if (open[j * cols + i]) visit(j * cols + i, Math.hypot((i + 0.5) * CELL - x, (j + 0.5) * CELL - y));
         }
-      }
+      };
+      let near = Infinity;
+      for (let r = 1; r <= 4 && near === Infinity; r++) around(r, (_, far) => { near = Math.min(near, far); });
+      around(4, (c, far) => { if (far < near + 0.22) seed(c); });
     }
     const step = (c: number, at: number): void => {
       if (!open[c] || d[c] !== Infinity) return;
@@ -307,14 +355,14 @@ export class FootTasks {
   private takeWait = 0;
   person: Walker | null = null;
   /** A bell or an alarm that pulls them: seconds left. */
-  readonly lure = { x: 0, y: 0, t: 0, range: 0 };
+  readonly lure: { x: number; y: number; t: number; range: number; kind: PropKind } = { x: 0, y: 0, t: 0, range: 0, kind: 'bell' };
   /** The lights are out. */
   dark = false;
   /** Something is being worked at now. */
   busy = false;
   /** Whether a ground point is in view (set by the renderer; see Companion). */
   seen: ((x: number, y: number) => boolean) | undefined;
-  readonly events: TaskEvents = { step: false, over: false, part: false, line: null, tick: false, take: false, drop: false, put: false, join: false, afraid: false, rings: false, woke: false, x: 0, y: 0 };
+  readonly events: TaskEvents = { step: false, over: false, part: false, line: null, tick: false, take: false, drop: false, put: false, join: false, afraid: false, rings: false, woke: false, bang: false, broke: false, unbar: false, shot: false, named: null, x: 0, y: 0 };
   /** Goes up each time a mission is set up, so the picture is made afresh. */
   serial = 0;
   private killed0 = 0;
@@ -325,6 +373,14 @@ export class FootTasks {
   private lureT = 0;
   private field: Field | null = null;
   private lureField: Field | null = null;
+  /** The way to the spot that the ones passing through are making for. */
+  private march: Field | null = null;
+  /** The openings of the place, boarded or not. */
+  readonly boards: Board[] = [];
+  /** The one he is nailing up again now, and the one that wants it most (-1 none). */
+  mending = -1;
+  weak = -1;
+  private coverT = 0;
   private readonly dir = { x: 0, y: 0 };
   /** How hard he is walking this step, 0..1. */
   private pace01 = 0;
@@ -340,6 +396,11 @@ export class FootTasks {
   get step(): Step | null {
     return this.steps[this.i] ?? null;
   }
+  /** 0 night, rising to 1 over the length of a step in which the sun comes up, and up from then on. */
+  get sunrise(): number {
+    const from = this.steps.findIndex((q) => q.dawn);
+    return from < 0 || this.i < from ? 0 : this.i > from || !this.step ? 1 : this.k[0] ?? 0;
+  }
   /** Raj's pace, for what he is carrying. */
   get pace(): number {
     return this.held >= 0 ? CARRY_PACE : 1;
@@ -347,16 +408,20 @@ export class FootTasks {
 
   clearEvents(): void {
     const e = this.events;
-    e.step = e.over = e.part = e.tick = e.take = e.drop = e.put = e.join = e.afraid = e.rings = e.woke = false;
+    e.step = e.over = e.part = e.tick = e.take = e.drop = e.put = e.join = e.afraid = e.rings = e.woke = e.bang = e.broke = e.unbar = e.shot = false;
+    e.named = null;
     e.line = null;
   }
 
   /** How many extra slots for the dead this mission needs. */
   static pool(steps: readonly Step[]): number {
     let most = 0;
+    let stay = 0;
     for (const s of steps) {
       const up = (s.rise ?? []).reduce((n, r) => n + (r.n ?? 1), 0);
-      most = Math.max(most, up + (s.draws ? s.draws.cap : 0));
+      most = Math.max(most, stay + up + (s.draws ? s.draws.cap : 0));
+      // (The ones who only came by and stopped are still standing there later.)
+      stay += (s.rise ?? []).reduce((n, r) => n + (Array.isArray(r.by) ? r.n ?? 1 : 0), 0);
     }
     return Math.min(POOL, most);
   }
@@ -379,13 +444,16 @@ export class FootTasks {
     this.dark = this.busy = false;
     this.killed0 = this.sent = 0;
     this.drawT = this.tickT = this.pathT = this.lureT = this.takeK = this.takeWait = 0;
-    this.field = this.lureField = null;
+    this.field = this.lureField = this.march = null;
+    this.boards.length = 0;
+    this.mending = this.weak = -1;
     this.clearEvents();
     if (!steps.length) return;
     this.serial++;
     this.field = new Field(w.width, w.depth);
     this.field.survey(w);
     this.field.from(w.x, w.y);
+    for (const o of w.level.openings ?? []) this.boards.push({ ...o, up: false, k: 0, struck: 9, bangT: 0, way: null });
     for (const s of steps) {
       const props: Array<[number, number]> = [];
       const place = (p: Spot, prop?: PropKind): [number, number] => {
@@ -395,7 +463,7 @@ export class FootTasks {
         if (prop) w.things.push({ kind: 'task', x: q[0], y: q[1], hw, hh, turn: 0 });
         return q;
       };
-      if (s.kind === 'work') for (const p of s.at) props.push(place(p, s.prop));
+      if (s.kind === 'work') for (const p of s.at) props.push(place(p, s.shuts ? undefined : s.prop));
       else if (s.kind === 'carry') for (const p of s.from) props.push(place(p));
       else if (s.kind === 'reach') for (const p of s.at) props.push(place(p));
       else if (s.kind === 'hold') props.push(place(s.at, s.prop));
@@ -417,7 +485,7 @@ export class FootTasks {
     const w = this.w;
     const apart = (x: number, y: number): boolean => room <= 0 || w.things.every((t) => Math.hypot(Math.max(0, Math.abs(x - t.x) - t.hw), Math.max(0, Math.abs(y - t.y) - t.hh)) > room);
     const alone = (x: number, y: number): boolean => room <= 0 || w.zombies.every((z) => !z.active || Math.hypot(x - z.x, y - z.y) > 0.95);
-    const ok = (x: number, y: number): boolean => x > rad && y > rad && x < w.width - rad && y < w.depth - rad && !w.blocked(x, y, rad) && this.field!.dist(x, y) < Infinity && apart(x, y) && alone(x, y);
+    const ok = (x: number, y: number): boolean => x > rad && y > rad && x < w.width - rad && y < w.depth - rad && !w.blocked(x, y, rad) && this.open(x, y) && apart(x, y) && alone(x, y);
     if (ok(p[0], p[1])) return [p[0], p[1]];
     for (let r = 0.3; r < 9; r += 0.3) {
       const n = Math.max(8, Math.round(r * 14));
@@ -448,6 +516,8 @@ export class FootTasks {
         }
       }
       if (st.lights) this.dark = st.lights === 'out';
+      if (st.lure || (st.kind === 'work' && st.rings)) this.sound(st.lure ?? 'stop');
+      if (st.kind === 'work') for (const n of st.shuts ?? []) this.shut(n);
       const last = this.to[s] ?? this.at[s]![this.at[s]!.length - 1];
       if (last) from = last;
     }
@@ -478,6 +548,14 @@ export class FootTasks {
     this.drawT = s.draws ? Math.min(1.2, s.draws.every) : 0;
     this.person = null;
     if (s.lights) this.dark = s.lights === 'out';
+    this.coverT = s.cover?.every ?? 0;
+    if (s.lure) this.sound(s.lure);
+    if (s.wakes) for (const z of w.zombies) if (z.active && z.asleep && z.down === 0) {
+      this.rouse(z);
+      z.called = true;
+    }
+    for (const n of s.breaks ?? []) this.giveWay(n);
+    this.unbar([...this.at[this.i]!, ...(this.to[this.i] ? [this.to[this.i]!] : [])]);
     const spots = this.at[this.i]!;
     if (s.kind === 'work' || s.kind === 'hold') for (let n = 0; n < spots.length; n++) this.k.push(0);
     else if (s.kind === 'carry') {
@@ -494,7 +572,7 @@ export class FootTasks {
       brain.heading = Math.atan2(w.y - brain.y, w.x - brain.x);
       this.person = { who: s.who, brain, state: 'waiting', cry: 0, shove: 0, lost: false };
     }
-    for (const r of s.rise ?? []) for (let n = 0; n < (r.n ?? 1); n++) this.call(r.type, r.at ?? null, r.from ?? 'any', r.hp, r.name);
+    for (const r of s.rise ?? []) for (let n = 0; n < (r.n ?? 1); n++) this.call(r.type, r.at ?? null, r.from ?? 'any', r);
   }
 
   /** The line for the place or the load just done, if there is one. */
@@ -510,7 +588,10 @@ export class FootTasks {
     this.busy = false;
     this.i++;
     e.step = true;
-    if (this.over) e.over = true;
+    if (this.over) {
+      e.over = true;
+      this.unbar([[this.w.width / 2, this.w.level.exitBack ? this.w.depth - 0.7 : 0.7]]);
+    }
     else this.begin();
   }
 
@@ -543,6 +624,9 @@ export class FootTasks {
       const to = this.to[this.i]!;
       return p.state === 'waiting' || Math.hypot(p.brain.x - w.x, p.brain.y - w.y) > 7 ? { x: p.brain.x, y: p.brain.y } : { x: to[0], y: to[1] };
     }
+    // Under siege, the boards that want him come first.
+    const weak = s.kind === 'hold' && !s.hush ? this.boards[this.weak] : undefined;
+    if (weak) return { x: weak.x, y: weak.y };
     const p = spots[s.kind === 'reach' ? Math.min(this.did, spots.length - 1) : 0]!;
     return { x: p[0], y: p[1] };
   }
@@ -606,6 +690,8 @@ export class FootTasks {
     this.t += dt;
     this.steer(dt);
     this.sleepers();
+    this.mending = -1;
+    if (this.boards.length) this.siege(dt);
     const s = this.step;
     this.busy = false;
     if (!s) return;
@@ -620,8 +706,11 @@ export class FootTasks {
         if (!w.moving) w.facing = Math.atan2(spots[n]![1] - w.y, spots[n]![0] - w.x);
         this.k[n] = Math.min(1, this.k[n]! + dt / s.sec);
         this.clank(dt, spots[n]!, s.loud ?? 6);
+        const over = this.boards[s.shuts?.[n] ?? -1];
+        if (over) over.k = this.k[n]!;
         if (this.k[n]! >= 1) {
-          if (s.rings) this.ring(spots[n]!, s.rings.sec, s.rings.range);
+          if (over) this.shut(s.shuts![n]!, spots[n]);
+          if (s.rings) this.ring(spots[n]!, s.rings.sec, s.rings.range, s.prop);
           if (this.did >= spots.length) return this.finish();
           this.events.part = true;
           this.tell();
@@ -630,7 +719,9 @@ export class FootTasks {
     } else if (s.kind === 'carry') this.carry(dt, s);
     else if (s.kind === 'escort') this.escort(dt);
     else if (s.kind === 'hold') {
-      if (Math.hypot(spots[0]![0] - w.x, spots[0]![1] - w.y) < s.r) {
+      const loud = !!s.hush && this.pace01 > SOFT;
+      if (loud) this.clatter(dt);
+      if (!loud && Math.hypot(spots[0]![0] - w.x, spots[0]![1] - w.y) < s.r) {
         this.busy = true;
         this.k[0] = Math.min(1, this.k[0]! + dt / s.sec);
         this.clank(dt, spots[0]!, 0);
@@ -651,7 +742,185 @@ export class FootTasks {
         this.tell();
       }
     }
-    if (this.step === s && s.draws) this.draw(dt, s.draws, s.kind !== 'work' || this.busy);
+    if (this.step !== s) return;
+    if (s.draws) this.draw(dt, s.draws, s.kind !== 'work' || this.busy);
+    if (s.cover) this.cover(dt, s.cover);
+  }
+
+  /** Running when everyone else is holding their breath: his feet are heard. */
+  private clatter(dt: number): void {
+    this.tickT -= dt;
+    if (this.tickT > 0) return;
+    this.tickT = 0.5;
+    this.w.noise(this.w.x, this.w.y, 8);
+  }
+
+  /** Whoever is up on the tower picks one off now and then: the nearest to Raj that he is not already on. */
+  private cover(dt: number, c: { every: number; from: Spot }): void {
+    this.coverT -= dt;
+    if (this.coverT > 0) return;
+    const w = this.w;
+    let near: Zombie | null = null;
+    let nd = 15;
+    for (const z of w.zombies) {
+      if (!z.active || z.down > 0 || z.asleep || z.name) continue;
+      const d = Math.hypot(z.x - w.x, z.y - w.y);
+      if (d < 2.4 || d > nd) continue;
+      nd = d;
+      near = z;
+    }
+    if (!near) return;
+    this.coverT = c.every;
+    w.strike(near, 2, c.from[0], c.from[1]);
+    this.events.shot = true;
+    this.events.x = near.x;
+    this.events.y = near.y;
+  }
+
+  // ---- Boarded openings ----
+
+  /** Metres from a point to an opening (0 in it). */
+  private static off(b: Opening, x: number, y: number): number {
+    return Math.hypot(Math.max(0, Math.abs(x - b.x) - b.hw), Math.max(0, Math.abs(y - b.y) - b.hh));
+  }
+
+  /** Planks over an opening. `inner`: where Raj stands clear of them. */
+  private shut(n: number, inner?: readonly [number, number]): void {
+    const b = this.boards[n];
+    if (!b) return;
+    const w = this.w;
+    b.up = true;
+    b.k = 1;
+    b.struck = 9;
+    this.raise(b);
+    if (inner && FootTasks.off(b, w.x, w.y) < 0.34) [w.x, w.y] = inner;
+  }
+
+  /** Whether Raj is in an opening or on the inner side of it. */
+  private indoors(b: Board): boolean {
+    const w = this.w;
+    return (b.hw < b.hh ? (w.x - b.x) * Math.sign(w.width / 2 - b.x) : (w.y - b.y) * Math.sign(w.depth / 2 - b.y)) > -0.2;
+  }
+
+  /** Just inside an opening, clear of its boards. */
+  private within(b: Board): [number, number] {
+    const w = this.w;
+    return b.hw < b.hh ? [b.x + Math.sign(w.width / 2 - b.x) * (b.hw + 0.44), b.y] : [b.x, b.y + Math.sign(w.depth / 2 - b.y) * (b.hh + 0.44)];
+  }
+
+  /** It stands in the way again. */
+  private raise(b: Board): void {
+    const w = this.w;
+    if (!w.things.some((t) => t.kind === 'board' && t.x === b.x && t.y === b.y)) w.things.push({ kind: 'board', x: b.x, y: b.y, hw: b.hw, hh: b.hh, turn: 0 });
+    this.remap();
+  }
+
+  /** Raj takes the planks off whatever shuts him away from where he has to go next: the opening on the shortest way there. */
+  private unbar(to: ReadonlyArray<readonly [number, number]>): void {
+    const w = this.w;
+    for (const p of this.boards.length ? to : []) {
+      this.field!.from(w.x, w.y);
+      if (this.field!.dist(p[0], p[1]) < Infinity) continue;
+      let best = -1;
+      let bd = Infinity;
+      this.boards.forEach((b, n) => {
+        const d = b.k > 0 && b.way ? b.way.dist(w.x, w.y) + b.way.dist(p[0], p[1]) : Infinity;
+        if (d >= bd) return;
+        bd = d;
+        best = n;
+      });
+      if (best >= 0) this.giveWay(best, true);
+    }
+  }
+
+  /** The planks come off, and there is nothing in the way any more. `calmly`: Raj took them off himself. */
+  private giveWay(n: number, calmly = false): void {
+    const b = this.boards[n];
+    if (!b || !b.up || b.k <= 0) return;
+    const w = this.w;
+    b.k = 0;
+    b.struck = 0;
+    const i = w.things.findIndex((t) => t.kind === 'board' && t.x === b.x && t.y === b.y);
+    if (i >= 0) w.things.splice(i, 1);
+    this.remap();
+    if (calmly) this.events.unbar = true;
+    else this.events.broke = true;
+    this.events.x = b.x;
+    this.events.y = b.y;
+  }
+
+  /** The ways round are measured again: to Raj past what is boarded up, and to each opening as if none were. */
+  private remap(): void {
+    const w = this.w;
+    const f = this.field;
+    if (!f) return;
+    f.survey(w);
+    f.from(w.x, w.y);
+    if (this.boards[0]?.way) return;
+    const bare: CompanionWorld = { width: w.width, depth: w.depth, blocked: (x, y, r) => w.blocked(x, y, r) && (w.walled(x, y, r) || !this.boards.some((b) => FootTasks.off(b, x, y) < r)) };
+    for (const b of this.boards) {
+      b.way = new Field(w.width, w.depth);
+      // Wide enough of the corners for the broadest of them.
+      b.way.survey(bare, 0.46);
+      b.way.from(b.x, b.y);
+    }
+  }
+
+  /** Whether one of the dead could get from here to Raj, or at least to the boards. */
+  private open(x: number, y: number): boolean {
+    return this.field!.dist(x, y) < Infinity || this.boards.some((b) => b.way && b.way.dist(x, y) < Infinity);
+  }
+
+  /** The dead beat on the boards they have reached, and Raj mends the one he stands at. */
+  private siege(dt: number): void {
+    const w = this.w;
+    // Not while there is somewhere else to be (he would shut himself in), nor while nobody may make a sound.
+    const s = this.step;
+    const mends = s?.kind === 'clear' || (s?.kind === 'hold' && !s.hush);
+    let worst = this.weak >= 0 && this.boards[this.weak]!.k < 0.97 ? this.weak : -1;
+    this.boards.forEach((b, n) => {
+      b.struck += dt;
+      if (!b.up) return;
+      let hands = 0;
+      let near = false;
+      for (const z of w.zombies) {
+        if (!z.active || z.down > 0 || z.asleep || z.by || z.stagger > 0) continue;
+        const d = FootTasks.off(b, z.x, z.y);
+        if (d < 0.72) hands += z.type === 'brute' ? 3 : z.type === 'crawler' ? 0.5 : 1;
+        if (d < 1.1) near = true;
+      }
+      if (hands > 0 && b.k > 0) {
+        b.k -= dt * BOARD.beat * hands;
+        b.bangT -= dt * Math.min(3, hands);
+        if (b.bangT <= 0) {
+          b.bangT = 0.8 + w.roll() * 0.5;
+          b.struck = 0;
+          this.events.bang = true;
+          this.events.x = b.x;
+          this.events.y = b.y;
+        }
+        if (b.k <= 0) {
+          b.k = 0.001;
+          this.giveWay(n);
+        }
+      }
+      // One that is down goes back up only while he holds the house, from the inside, and with none of them at it.
+      const at = FootTasks.off(b, w.x, w.y);
+      if (mends && this.mending < 0 && b.k < 1 && at < BOARD.reach && !w.moving && (b.k > 0 || (s.kind === 'hold' && !near && this.indoors(b)))) {
+        this.mending = n;
+        w.facing = Math.atan2(b.y - w.y, b.x - w.x);
+        const was = b.k;
+        b.k = Math.min(1, b.k + dt * BOARD.mend);
+        if (was <= 0) {
+          this.raise(b);
+          // He was standing in it: he steps back to the inside.
+          if (at < 0.36) [w.x, w.y] = this.within(b);
+        }
+        this.clank(dt, [b.x, b.y], 0);
+      }
+      if (b.k < BOARD.weak && (worst < 0 || b.k < this.boards[worst]!.k - 0.25)) worst = n;
+    });
+    this.weak = worst;
   }
 
   /** The noise of the work: heard by them, and by the player as a sound on its own beat. */
@@ -772,9 +1041,16 @@ export class FootTasks {
     if (moved > 1e-4) b.heading = Math.atan2(b.y - y0, b.x - x0);
   }
 
+  /** Something starts to sound far off, or is cut. */
+  private sound(l: NonNullable<Step['lure']>): void {
+    if (l === 'stop') this.lure.t = 0;
+    else Object.assign(this.lure, { kind: l.kind, x: l.at[0], y: l.at[1], t: Infinity, range: 0 });
+  }
+
   /** Starts a bell or an alarm that pulls them. */
-  private ring(p: readonly [number, number], sec: number, range: number): void {
+  private ring(p: readonly [number, number], sec: number, range: number, kind: PropKind): void {
     const l = this.lure;
+    l.kind = kind;
     l.x = p[0];
     l.y = p[1];
     l.t = sec;
@@ -800,11 +1076,26 @@ export class FootTasks {
     if (this.pathT > 0 || !this.field) return;
     this.pathT = 0.35;
     if (this.person?.lost || w.zombies.some((z) => z.active && z.called && z.down === 0)) this.field.from(w.x, w.y);
+    for (const z of w.zombies) {
+      if (!z.active || !z.by) continue;
+      // Noticed him, or gone past.
+      if (z.seen || z.hunt > 0) {
+        z.by = false;
+        z.called = true;
+      } else if (z.march) {
+        if (this.march!.dist(z.x, z.y) > 0.9 + (z.variant % 5) * 0.55) continue;
+        z.by = z.march = false;
+        z.asleep = true;
+      } else if ((Math.cos(z.wanderA) > 0 ? w.width - z.x : z.x) < 1.1) z.active = false;
+    }
   }
 
   /** How far one of the dead can see: shorter with a bell in its ears. */
   sight(z: Zombie): number {
-    return this.pulled(z) ? 0.3 : 1;
+    if (this.pulled(z)) return 0.3;
+    const s = this.step;
+    if (s?.kind === 'hold' && s.hush) return this.pace01 > SOFT ? 1 : this.pace01 > 0 ? 0.4 : 0.15;
+    return 1;
   }
 
   private pulled(z: Zombie): boolean {
@@ -821,8 +1112,16 @@ export class FootTasks {
       }
       return this.lureField!.lead(z.x, z.y, this.dir) ? this.dir : null;
     }
+    if (z.by && z.march) return this.march!.lead(z.x, z.y, this.dir) ? this.dir : null;
+    if (z.by) {
+      this.dir.x = Math.sign(Math.cos(z.wanderA));
+      this.dir.y = 0;
+      return this.dir;
+    }
     if (!z.called || !this.field) return null;
-    return this.field.lead(z.x, z.y, this.dir) ? this.dir : null;
+    // Boarded out: to the opening it has picked, to beat on that.
+    const way = this.boards.length && this.field.dist(z.x, z.y) === Infinity ? this.boards[z.door ?? 0]?.way : null;
+    return (way ?? this.field).lead(z.x, z.y, this.dir) ? this.dir : null;
   }
 
   /** Sleepers wake to his footsteps, and one waking wakes the next. */
@@ -864,28 +1163,56 @@ export class FootTasks {
   }
 
   /** One more of them comes in, and heads for Raj. */
-  private call(type: ZombieType, at: Spot | null, from: Side, hp?: number, name?: string): boolean {
-    const z = this.w.zombies.find((q) => !q.active && !q.waiting);
+  private call(type: ZombieType, at: Spot | null, from: Side, more: Pick<Rise, 'hp' | 'name' | 'by'> = {}): boolean {
+    const w = this.w;
+    const z = w.zombies.find((q) => !q.active && !q.waiting);
     if (!z) return false;
-    const p = at ? this.ground(at, 0.5) : this.entry(from);
-    this.w.wakeSlot(z, type, p[0], p[1], hp);
-    z.called = true;
-    z.name = name;
+    const to = Array.isArray(more.by) ? (more.by as Spot) : null;
+    const p = at ? this.ground(at, 0.5) : more.by && !to ? this.beside(from) : this.entry(from);
+    w.wakeSlot(z, type, p[0], p[1], more.hp);
+    z.called = !more.by;
+    z.by = !!more.by;
+    z.march = !!to;
+    z.name = more.name;
+    if (z.name) this.events.named = z;
+    if (to) {
+      if (!this.march) {
+        this.march = new Field(w.width, w.depth);
+        this.march.survey(w, 0.46);
+      }
+      const q = this.ground(to, 0.5);
+      this.march.from(q[0], q[1]);
+    } else if (more.by) z.facing = z.wanderA = from === 'right' ? Math.PI : 0;
+    // One opening each, the nearer the likelier.
+    let near = Infinity;
+    this.boards.forEach((b, n) => {
+      const d = (b.way?.dist(p[0], p[1]) ?? 0) + w.roll() * 9;
+      if (d >= near) return;
+      near = d;
+      z.door = n;
+    });
     return true;
+  }
+
+  /** Where one that is only passing comes in: along the front or the back of the place, clear of the house. */
+  private beside(from: Side): [number, number] {
+    const w = this.w;
+    const x = from === 'right' ? w.width - 1.2 - w.roll() * 5 : 1.2 + w.roll() * 5;
+    const y = w.roll() < 0.6 ? 2 + w.roll() * 3.6 : w.depth - 2 - w.roll() * 3.6;
+    return this.ground([x, y], 0.4);
   }
 
   /** A point at the edge, or the first open ground in from it: out of the sea, or round what stands along the wall. */
   private shore(x: number, y: number): [number, number] | null {
     const w = this.w;
-    const f = this.field!;
-    if (!w.blocked(x, y, 0.45) && f.dist(x, y) < Infinity) return [x, y];
+    if (!w.blocked(x, y, 0.45) && this.open(x, y)) return [x, y];
     const dx = w.width / 2 - x;
     const dy = w.depth / 2 - y;
     // Straight in from whichever edge it is.
     const across = Math.abs(dx) / w.width > Math.abs(dy) / w.depth;
     const ux = across ? Math.sign(dx) : 0;
     const uy = across ? 0 : Math.sign(dy);
-    for (let r = 0.5; r < 9; r += 0.5) if (!w.blocked(x + ux * r, y + uy * r, 0.45) && f.dist(x + ux * r, y + uy * r) < Infinity) return [x + ux * r, y + uy * r];
+    for (let r = 0.5; r < 9; r += 0.5) if (!w.blocked(x + ux * r, y + uy * r, 0.45) && this.open(x + ux * r, y + uy * r)) return [x + ux * r, y + uy * r];
     return null;
   }
 

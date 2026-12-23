@@ -19,6 +19,7 @@ import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
 import { Placer, grow, type Footprint } from './placement';
 import { Rng } from '../core/rng';
 import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone, poles, regionTree, signMesh, type Region, type SignReq } from './checkpoints';
+import { BUILD_STORY, isStorySet } from './storySets';
 import { waterStrip, WaterMaterial } from './water';
 import { Falls, wetRock } from './falls';
 import { Butterflies, BUTTERFLIES } from './butterflies';
@@ -32,7 +33,7 @@ import { guardHand, POINT, RADIO, waveHand, type Stance } from './stances';
 import { Dog, Figure, LOOKS, SURVIVOR_LOOKS, sexOf, type Expression, type Look } from './rig';
 import { MISSION_PEOPLE } from './missionPeople';
 import type { Act, SceneBg, Speaker, TimeOfDay } from '../data/campaign';
-import type { Mood, Shot } from '../systems/staging';
+import { byFalls, type Mood, type Shot } from '../systems/staging';
 
 /**
  * Story scenes played in the 3D world: the family stands by the SUV in a small set built from
@@ -60,9 +61,14 @@ export interface StageCast {
   indoor?: Indoor;
   /** The survivor walks in on one of the lines, so starts off the set. */
   enters?: boolean;
+  /** The mission here is behind them, not ahead. */
+  after?: boolean;
   /** At the camp: still on the road before the shut gate, not in the yard inside. */
   outside?: boolean;
 }
+
+/** How bright the picture is, so a scene looks the same whatever was on the screen before it. */
+const EXPOSURE: Record<TimeOfDay, number> = { night: 1.28, dawn: 1.14, day: 1.42, dusk: 1.2 };
 
 /** How far off the set a walk-in starts, and how long the walk takes (s). */
 const ENTER_FROM: [number, number] = [6.5, -1.5];
@@ -124,7 +130,7 @@ const LIGHT: Record<TimeOfDay, { sky: string; hemiSky: string; hemiGround: strin
   night: { sky: '#141826', hemiSky: '#8090c0', hemiGround: '#2a2622', hemi: 0.9, sun: '#a9bcff', sunI: 0.7, fog: [18, 70] },
   dawn: { sky: '#e3ad94', hemiSky: '#ffe2c8', hemiGround: '#4f3e34', hemi: 1.3, sun: '#ffbe80', sunI: 1.6, fog: [30, 110] },
   day: { sky: '#c4dcdc', hemiSky: '#e4eef0', hemiGround: '#544c3e', hemi: 1.4, sun: '#fff0d4', sunI: 1.6, fog: [40, 140] },
-  dusk: { sky: '#74506a', hemiSky: '#f4b8a4', hemiGround: '#3a2a30', hemi: 1.2, sun: '#ff9460', sunI: 1.3, fog: [25, 100] },
+  dusk: { sky: '#74506a', hemiSky: '#f4b8a4', hemiGround: '#3a2a30', hemi: 1.2, sun: '#ffa67a', sunI: 1.3, fog: [25, 100] },
 };
 
 /**
@@ -459,6 +465,7 @@ export class StoryStage {
   private halos = new HaloLayer();
   /** The room this scene is in, or null by the roadside. */
   private indoor: Indoor | null = null;
+  private exposure = 1;
   private sky: SkyDome | null = null;
   private smoke: CampSmoke | null = null;
   private warmNext = false;
@@ -502,6 +509,7 @@ export class StoryStage {
     this.t = 0;
     const room = cast.indoor;
     this.indoor = room ?? null;
+    this.exposure = room ? EXPOSURE.night : EXPOSURE[time];
     const lit = room ? INDOOR_LIGHT[room] : null;
     const L = lit ? { ...LIGHT.night, sky: lit.dark, hemiSky: lit.top, hemiGround: lit.ground, hemi: lit.hemi, sun: lit.key, sunI: lit.keyI, fog: [20, 90] as [number, number] } : LIGHT[time];
     const sky = new THREE.Color(L.sky);
@@ -787,15 +795,15 @@ export class StoryStage {
     const treeRng = new Rng(hashText(cast.place ?? bg) * 7 + 1);
     const tree = (x: number, z: number, s = 1): void => regionTree(b, treeRng, bg === 'ghat' ? 'ghat' : region, x, z, s);
     const signs: SignReq[] = [];
-    if (isCheckpointSet(bg)) {
-      BUILD_CHECKPOINT[bg]({
-        b, glow, rng: new Rng(hashText(bg) + 17), dark,
+    if (isCheckpointSet(bg) || isStorySet(bg)) {
+      (isStorySet(bg) ? BUILD_STORY[bg] : BUILD_CHECKPOINT[bg])({
+        b, glow, rng: new Rng(hashText(bg) + 17), dark, place: cast.place, after: cast.after,
         park: (x, z, o, seed) => this.park(b, glow, x, z, o, seed),
         lamp: (x, y, z, col, power) => this.lamp(x, y, z, col, power),
         fire: fireBarrel,
         hold: (x, z, hw, hl, tag) => this.placer.reserve({ x, z, hw, hl, yaw: 0 }, tag),
-        water: (z0, z1, y, colour) => {
-          const g = waterStrip(0, z0 - z1, -100, 100, y, colour, true).rotateY(Math.PI / 2);
+        water: (z0, z1, y, colour, calm) => {
+          const g = waterStrip(0, z0 - z1, -100, 100, y, colour, !calm).rotateY(Math.PI / 2);
           g.translate(0, 0, z0);
           const m = new THREE.Mesh(g, this.waterMat);
           m.userData.backdrop = true;
@@ -934,7 +942,7 @@ export class StoryStage {
       b.surface = Surf.Rock;
       for (let i = 0; i < 9; i++) if (!shrine || i < 4) b.blob(0.6 + (i % 3) * 0.35, -26 + i * 6.3, 0.4, -8.6 - (i % 2) * 0.4, i % 2 ? '#7a7060' : '#5e5648', 0.6);
       b.surface = Surf.Generic;
-      if (/fall/i.test(cast.place ?? '')) {
+      if (byFalls(cast.place)) {
         // The viewpoint by the falls: water over the cliff behind the family, into a pool by the road.
         b.surface = Surf.Rock;
         for (const [x, w] of STAGE_FALLS) wetRock(b, x, w, 13, -8.75);
@@ -1008,7 +1016,7 @@ export class StoryStage {
       tree(-10, -10);
       tree(10, -10);
     }
-    if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && !isCheckpointSet(bg)) this.dressRoadside(b, glow, signs, bg, dark, cast);
+    if (bg !== 'ghat' && bg !== 'camp' && bg !== 'dawn' && !isCheckpointSet(bg) && !isStorySet(bg)) this.dressRoadside(b, glow, signs, bg, dark, cast);
     // A milestone with the stop's name, on the verge to the right of the group.
     if (cast.place && bg !== 'camp' && bg !== 'dawn') {
       milestone(b, 9.2, 0.45);
@@ -1086,7 +1094,7 @@ export class StoryStage {
     const b = new GeoBuilder();
     const glow = new GeoBuilder();
     const far = this.scene.fog instanceof THREE.Fog ? this.scene.fog.far : 100;
-    buildHorizon(b, glow, region, new THREE.Color(L.sky), far, dark, bg === 'ghat');
+    buildHorizon(b, glow, region, new THREE.Color(L.sky), far, dark, bg === 'ghat', bg === 'beach' || bg === 'headland' || bg === 'villa');
     // Unlit, so they hold the fog's soft colour, but with the light baked in: tops a little brighter
     // and the sides facing away from the sun a little darker, so hills have form and buildings have
     // corners instead of reading as flat cut-outs.
@@ -1290,6 +1298,13 @@ export class StoryStage {
       const k = this.indoor ? (this.indoor === 'basement' || this.indoor === 'workshop' ? 0.76 : 0.64) : 1;
       this.camFrom.set(c.x + 3.5 * wideBack * k, this.indoor ? 2.2 : 3.0, c.z + 9.5 * wideBack * k);
       this.camTo.set(c.x + 3.0 * wideBack * k, this.indoor ? 2.0 : 2.7, c.z + 8.4 * wideBack * k);
+      // An upright phone sees a narrow slice: look from the other side, so the place itself (it stands
+      // behind the people and to the right) is in the picture and not off the edge of it.
+      if (this.portrait && !this.indoor) {
+        this.camFrom.x = c.x - 1.6;
+        this.camTo.x = c.x - 1.1;
+        this.lookAt.x = c.x + 0.35;
+      }
     } else {
       const ph = head(sp);
       const oh = head(other);
@@ -1455,6 +1470,7 @@ export class StoryStage {
   /** One frame. */
   draw(dt: number): void {
     if (!this.active) return;
+    const was = this.gl.toneMappingExposure;
     this.t += dt;
     this.lineT += dt;
     const t = this.t;
@@ -1600,7 +1616,9 @@ export class StoryStage {
       warmScene(this.gl, this.scene, this.camera);
     }
     clearBend();
+    this.gl.toneMappingExposure = this.exposure;
     present(this.gl, this.scene, this.camera);
+    this.gl.toneMappingExposure = was;
   }
 
   dispose(): void {
@@ -1609,6 +1627,7 @@ export class StoryStage {
       if ((o as THREE.Light).isLight) (o as THREE.Light).dispose();
       const m = o as THREE.Mesh;
       if (m.isMesh || (o as THREE.Points).isPoints) m.geometry.dispose();
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) (o as THREE.SkinnedMesh).skeleton.dispose();
       if (o === this.motes) (m.material as THREE.Material).dispose();
       else if (m.isMesh && m.material instanceof THREE.MeshBasicMaterial && m.material !== this.glowMat) {
         m.material.map?.dispose();

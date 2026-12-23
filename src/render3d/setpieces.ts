@@ -5,7 +5,8 @@ import { GeoBuilder } from './geo';
 import { boatGeometry } from './boats';
 import { hillTemple } from './temple';
 import { Rng } from '../core/rng';
-import { Figure, LOOKS, SURVIVOR_LOOKS } from './rig';
+import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
+import { Figure, LOOKS, SURVIVOR_LOOKS, zombieLook } from './rig';
 
 /**
  * One-off moments during a Story drive: a helicopter overhead, an army convoy, a tanker fire,
@@ -34,6 +35,11 @@ export interface SetPieceFx {
   rain: number;
 }
 
+/** A column of the dead: how long it is, how fast it walks, and how far ahead it comes out of the dark (m). */
+const COLUMN = 58;
+const MARCH = 0.95;
+const MARCH_AHEAD = 84;
+
 export class SetPieces {
   private readonly live: Live[] = [];
   private readonly fx: SetPieceFx = { shake: 0, fog: 0, flash: 0, rain: 0 };
@@ -41,6 +47,34 @@ export class SetPieces {
   private rainK = 0;
 
   constructor(private readonly scene: THREE.Scene, private readonly mat: THREE.Material, private readonly glowMat: THREE.Material) {}
+
+  /** The column, baked once for a drive that has one and used again for each time it is met. */
+  private column: THREE.BufferGeometry | null = null;
+
+  /** Makes what the coming drive needs and is too heavy to make on the road. */
+  ready(kinds: readonly SetPiece[], roadW: number): void {
+    const wanted = kinds.some((k) => k === 'marchIn' || k === 'marchOn');
+    this.column?.dispose();
+    this.column = null;
+    if (!wanted) return;
+    const half = roadW / 2;
+    const crowd = new CrowdBuilder();
+    const rng = new Rng(4120);
+    // They pass an arm's length from the window: rounded on every device, and fewer of them on a slow one.
+    const detail = Figure.crowdDetail;
+    const slow = detail === 'box';
+    const n = slow ? 24 : 46;
+    if (slow) Figure.crowdDetail = 'few';
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 ? 1 : -1;
+      const kind = i % 13 === 6 ? 'brute' : i % 5 === 1 ? 'runner' : 'walker';
+      // Two abreast on each verge, close to the kerb and clear of the trees and what lies under them.
+      const x = side * (half + 0.35 + (i % 4 < 2 ? 0 : 0.62) + rng.range(-0.1, 0.12));
+      crowd.add(new Figure(zombieLook(kind, i * 7 + 3), this.mat, undefined, 'crowd'), x, -(i * COLUMN) / n + rng.range(-0.5, 0.5), rng.range(-0.08, 0.08), { mode: CrowdMode.March, seed: (i * 0.618 + 0.21) % 1, speed: MARCH });
+    }
+    Figure.crowdDetail = detail;
+    this.column = crowd.build();
+  }
 
   clear(): void {
     for (const l of this.live) this.drop(l);
@@ -52,7 +86,7 @@ export class SetPieces {
   private drop(l: Live): void {
     if (l.group) {
       this.scene.remove(l.group);
-      l.group.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
+      l.group.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry !== this.column && (o as THREE.Mesh).geometry.dispose());
     }
     for (const e of l.extra) this.scene.remove(e);
     for (const p of l.people) p.dispose();
@@ -206,6 +240,18 @@ export class SetPieces {
         g.position.set(3, 2, -(cam + 16));
         break;
       }
+      case 'marchIn':
+      case 'marchOn': {
+        if (!this.column) this.ready([kind], roadW);
+        const dead = crowdMesh(this.column!);
+        // Their shadows would cost as much again, and there is no light on the verges to throw them.
+        dead.castShadow = false;
+        g.add(dead);
+        // Built walking towards the SUV; turned round, they walk the way it is going.
+        if (kind === 'marchOn') g.rotation.y = Math.PI;
+        g.position.set(0, 0, -(cam + MARCH_AHEAD + (kind === 'marchOn' ? COLUMN : 0)));
+        break;
+      }
       case 'quake': {
         // Dust clouds rolling up behind the SUV.
         const b = new GeoBuilder();
@@ -278,6 +324,18 @@ export class SetPieces {
             g.position.z = -(cam + 16 + l.t * 0.8);
             for (const p of l.lights) p.intensity = (p.userData.base as number) * (0.8 + Math.sin(time * 30) * 0.2);
             done = l.t > 16;
+          }
+          break;
+        case 'marchIn':
+          if (g) {
+            g.position.z += dt * MARCH;
+            done = COLUMN - g.position.z < cam - 12;
+          }
+          break;
+        case 'marchOn':
+          if (g) {
+            g.position.z -= dt * MARCH;
+            done = -g.position.z < cam - 12;
           }
           break;
         case 'horn':

@@ -616,7 +616,7 @@ function courses(b: GeoBuilder, cx: number, y: number, cz: number, w: number, ru
 }
 
 /** A Koli fisherman's hut: mud walls on a plinth under a thick palm thatch, a blue door, a hurricane lamp, pots by the step. */
-function hut(k: PropKit, cx: number, cz: number, hw: number, hh: number, seed: number): void {
+export function hut(k: Pick<PropKit, 'b'>, cx: number, cz: number, hw: number, hh: number, seed: number): void {
   const { b } = k;
   const wall = ['#c08a58', '#a8764a', '#7f9a98'][seed % 3]!;
   const [w, d] = [hw * 2 - 0.3, hh * 2 - 0.5];
@@ -655,7 +655,7 @@ function hut(k: PropKit, cx: number, cz: number, hw: number, hh: number, seed: n
 }
 
 /** The keeper's cottage on the headland: whitewashed, a tiled roof on its rafters, blue shutters, a stone step and a rain butt. */
-function cottage(k: PropKit, cx: number, cz: number, hw: number, hh: number): void {
+export function cottage(k: Pick<PropKit, 'b' | 'sign'>, cx: number, cz: number, hw: number, hh: number): void {
   const { b } = k;
   const [w, d] = [hw * 2 - 0.2, hh * 2 - 0.4];
   const z = cz - 0.1;
@@ -698,7 +698,7 @@ function cottage(k: PropKit, cx: number, cz: number, hw: number, hh: number): vo
 }
 
 /** Nets drying over a bamboo rack, open enough to see through, floats along the top rope. */
-function netRack(b: GeoBuilder, cx: number, cz: number, hw: number, seed: number): void {
+export function netRack(b: GeoBuilder, cx: number, cz: number, hw: number, seed: number): void {
   b.surface = Surf.Wood;
   for (const s of [-1, 1]) {
     b.cylinder(0.045, 1.6, cx + s * hw, 0.8, cz, '#b0905a', 8, 0.038);
@@ -874,7 +874,7 @@ function banyan(b: GeoBuilder, cx: number, cz: number, hw: number, seed: number)
 }
 
 /** The lighthouse: courses of whitewashed stone drawn in to the gallery, red bands, a railed lamp room with its lens. */
-function lighthouse(k: PropKit, cx: number, cz: number, hw: number): [number, number, number] {
+export function lighthouse(k: Pick<PropKit, 'b' | 'glow'>, cx: number, cz: number, hw: number): [number, number, number] {
   const { b, glow } = k;
   const H = 11;
   const rAt = (y: number): number => hw * (0.98 - 0.36 * Math.pow(y / H, 0.8));

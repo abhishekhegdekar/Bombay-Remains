@@ -2,7 +2,7 @@
 
 # Bombay Remains
 
-**Part 1 · The Long Road** &nbsp;·&nbsp; v4.0
+**Part 1 · The Long Road** &nbsp;·&nbsp; v4.2
 
 A low-poly 3D driving and survival game that plays in the browser on phones and computers.
 The night of the siren, Raj gets his family out of Mumbai and drives them 300 km to a survivor camp.
@@ -17,9 +17,10 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 
 **Story Mode.** At 2:47 in the morning every phone in the building screams at once. Raj, a cab driver; his wife Tanvi, a mechanic; their daughter Lara and Sheru the dog have 72 hours to reach a survivor camp.
 
-- **Seven chapters and three roads to choose from:** over Kasara Ghat to Nashik, over Bhor Ghat to Pune, or down the Konkan coast.
+- **Eight chapters and three roads to choose from:** over Kasara Ghat to Nashik, over Bhor Ghat to Pune, or down the Konkan coast. Each road is about two hours at an easy pace, or a bit over an hour if you skip the talking.
 - **Drives in a dead colonel's armoured SUV:** ram or dodge the infected, keep the noise down and find fuel.
-- **On-foot stops:** clear fuel pumps, a supermarket, roadblocks and temples with a bat, machete or fire axe, later a pistol.
+- **Missions on foot:** a dark hospital, a tunnel full of sleepers, a night siege in an old house, fuel pumps, temples and beaches. Carry, creep, tow, ring a bell to draw the dead away, and lead people out alive.
+- **Sixteen named infected** with their own look and sound, and a last stand at the camp that ends at sunrise.
 - **3D dialogue scenes and cut scenes.** Your choices change later scenes and the ending.
 - **Tanvi's workshop:** eight SUV upgrades and paint jobs, bought with points from Free Run.
 - **Camp side quests:** help the people at the camp once you get there.
@@ -27,25 +28,26 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 **Free Run.** Endless driving across Mumbai, Bangalore, New York and London, each with its own traffic, weather and music. Near misses build your combo, and coins buy new rides and cities. There are daily rewards, missions and 30 achievements.
 
 **Also included:**
-- **Graphics settings:** Low, Medium and High. The game drops to Low by itself on slow devices.
+- **Graphics settings:** Low, Medium, High and Ultra, picked for your device the first time and lowered by itself if it runs slowly.
 - **Gameplay settings:** blood is off by default, and there's an option where drives can't be lost.
-- **Accessibility:** text size, colour-blind colours, sound captions, less camera shake and controller support.
+- **Accessibility:** text size, colour-blind colours, sound captions, less camera shake and left-handed touch buttons.
+- **Controllers and vibration:** both can be switched off in Settings.
 - **Saves:** three save slots plus auto-save. No ads, accounts or tracking.
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Free Run in Mumbai at night](docs/screenshots/freerun.webp) | ![Driving the SUV up Kasara Ghat](docs/screenshots/ghat-drive.webp) |
-| Free Run: an auto-rickshaw in Mumbai after rain | Story: the SUV climbing Kasara Ghat |
-| ![The Konkan coast road](docs/screenshots/coast-drive.webp) | ![The family at the foot of the ghat](docs/screenshots/ghat-scene.webp) |
-| The Konkan coast road | A story scene at dawn below the ghat |
-| ![On foot at a fuel pump](docs/screenshots/on-foot.webp) | ![Arriving at Camp Tapi](docs/screenshots/camp.webp) |
-| On foot: finding fuel at a dark pump | Arriving at the camp gates |
+| ![Free Run in Mumbai at night](docs/screenshots/freerun.webp) | ![Driving the SUV up Kashedi Ghat](docs/screenshots/ghat-drive.webp) |
+| Free Run: an auto-rickshaw in Mumbai after rain | Story: the SUV climbing Kashedi Ghat |
+| ![The Konkan coast road](docs/screenshots/coast-drive.webp) | ![The family below the ghat temple](docs/screenshots/ghat-scene.webp) |
+| The Konkan coast road | A story scene at dusk below Khambatki temple |
+| ![On foot in a dark hospital](docs/screenshots/on-foot.webp) | ![The camp on the last night](docs/screenshots/camp.webp) |
+| On foot: a dark hospital and one voice on the intercom | The camp on the last night |
 
 ## Download and play
 
-1. Open the [latest release](https://github.com/abhishekhegdekar/pothole-dash/releases/latest) and download **`bombay-remains.html`** (about 10 MB).
+1. Open the [latest release](https://github.com/abhishekhegdekar/pothole-dash/releases/latest) and download **`bombay-remains.html`** (about 20 MB).
 2. Double-click it to open it in Chrome, Edge, Firefox or Safari.
 
 That is all. It is a single file with nothing to install, and it plays without an internet connection. Your progress is saved in that browser. To move it to another device, use **Settings → Your save → Export**, then **Import** on the other device.
@@ -68,7 +70,7 @@ Open the address it prints (usually http://localhost:5173). The dev server also 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server with live reload |
-| `npm test` | Unit tests (about 350): the spawner, collisions, saves, the campaign, physics and the budgets for characters and scenes |
+| `npm test` | Unit tests (about 540): the spawner, collisions, saves, the campaign, physics, the budgets for characters and scenes, and a bot that plays every mission to the end |
 | `npm run build` | Builds the website into `dist/`, with offline support. Host it anywhere static, such as GitHub Pages, Cloudflare Pages or Netlify |
 | `npm run build:single` | Builds the one-file version into `dist-single/index.html` (the release download) |
 
@@ -90,7 +92,7 @@ A game controller works too: the stick steers and walks, RT and LT boost and bra
 
 TypeScript, [Three.js](https://threejs.org), the Web Audio API and Vite, with Vitest for tests.
 
-Everything you see and hear is made in code: the city, the textures, the music, the voices and the sound effects. The people's bodies start from the CC0 MakeHuman base mesh, baked and dressed in code (see [CREDITS.md](CREDITS.md)). The only image files are the app icons.
+Most of what you see and hear is made in code: the cities, the roads, the vehicles, the music and the effects. The people's bodies and clothes start from CC0 MakeHuman assets, Sheru, the weapons and some textures from other free assets, and the spoken lines were generated with ElevenLabs. [CREDITS.md](CREDITS.md) lists all of them with their licences.
 
 ```
 src/

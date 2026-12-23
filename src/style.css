@@ -30,6 +30,7 @@ body { font-family: var(--body); -webkit-tap-highlight-color: transparent; user-
 /* A soft shade behind the top row, so the numbers read against a bright sky too. */
 .hud::before { content: ''; position: absolute; z-index: -1; inset: 0 0 auto 0; height: 130px; background: linear-gradient(rgba(12, 14, 22, 0.5), rgba(12, 14, 22, 0)); }
 .hud-label { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.hud-left { filter: drop-shadow(0 0 5px rgba(12, 14, 22, 0.5)); }
 .hud-dist { font-family: var(--display); font-weight: 900; font-size: clamp(26px, 7vw, 38px); line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }
 .hud-right { display: flex; align-items: center; gap: 12px; }
 .dents { display: flex; gap: 6px; }
@@ -95,7 +96,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .hud-quest { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; max-width: min(300px, 46vw); padding: 7px 10px; border-radius: 10px; background: rgba(14, 15, 19, 0.68); border-left: 3px solid var(--saffron); font-size: 12.5px; line-height: 1.35; font-weight: 600; color: var(--chalk); }
 .hud-quest[hidden] { display: none; }
 /* The camp's beacon on the last drives: a small lamp that flares as the beam swings past. */
-.hud-beacon { --beam: 0; display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(14, 15, 19, 0.62); color: #dff4ff; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
+.hud-beacon { white-space: nowrap; --beam: 0; display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; padding: 4px 10px 4px 8px; border-radius: 999px; background: rgba(14, 15, 19, 0.62); color: #dff4ff; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
 .hud-beacon[hidden] { display: none; }
 .hb-dot { width: 9px; height: 9px; border-radius: 50%; background: #dff4ff; opacity: calc(0.45 + var(--beam) * 0.55); box-shadow: 0 0 calc(4px + var(--beam) * 14px) calc(var(--beam) * 4px) rgba(190, 235, 255, 0.85); }
 .hud-quest { transition: opacity 0.4s; }

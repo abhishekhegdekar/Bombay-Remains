@@ -50,13 +50,17 @@ export interface SetKit {
   glow: GeoBuilder;
   rng: Rng;
   dark: boolean;
+  /** The stop's name, for what is written on it. */
+  place?: string;
+  /** Raj has already been inside: the set shows what came of it. */
+  after?: boolean;
   park(x: number, z: number, o: WreckOptions, seed: number): Footprint | null;
   lamp(x: number, y: number, z: number, col: string, power: number): void;
   fire(x: number, z: number): void;
   /** Reserves the ground a building stands on. */
   hold(x: number, z: number, hw: number, hl: number, tag: string): void;
-  /** A water surface from the bank at z0 out to z1 (z1 < z0), at height y. */
-  water(z0: number, z1: number, y: number, colour: string): void;
+  /** A water surface from the bank at z0 out to z1 (z1 < z0), at height y; `calm` for a river, with no surf on it. */
+  water(z0: number, z1: number, y: number, colour: string, calm?: boolean): void;
   sign(s: SignReq): void;
   /** A soft glow round something lit: a beacon, a lit window, a candle. */
   halo(x: number, y: number, z: number, size: number, colour: string, flicker?: number): void;
@@ -64,14 +68,18 @@ export interface SetKit {
 
 /** Where the ground ends at the back for sets with water behind (undefined: the ground runs on). */
 export function groundBack(bg: string): number | undefined {
-  return bg === 'bridge' ? -11 : bg === 'jetty' ? -13 : undefined;
+  return bg === 'bridge' ? -11 : bg === 'jetty' || bg === 'riverbank' ? -13 : bg === 'beach' ? -15 : bg === 'villa' ? -26 : bg === 'headland' ? -34 : undefined;
 }
 
 export function groundColour(bg: string, region: Region | undefined): string {
-  if (bg === 'church' || bg === 'jetty') return '#7a5040';
+  if (bg === 'church' || bg === 'jetty') return '#735c49';
+  if (bg === 'villa') return '#85694c';
+  if (bg === 'beach') return '#c2ad82';
+  if (bg === 'headland') return '#6a6548';
+  if (bg === 'riverbank') return '#75654a';
   if (bg === 'ghat') return '#4a5a3a';
   if (bg === 'camp' || bg === 'dawn') return '#4a4434';
-  if (region === 'coast') return '#7a5040';
+  if (region === 'coast') return '#735c49';
   if (region === 'deccan') return '#5a5040';
   if (region === 'ghat') return '#4f5a3a';
   return '#6b5d44';
@@ -399,7 +407,7 @@ function jetty(k: SetKit): void {
   k.water(-13, -90, -0.6, '#2e5a62');
   // Mud flat and a strip of sand along the creek.
   b.surface = Surf.Sand;
-  b.box(200, 0.6, 3, 0, -0.32, -14, '#8a7a5a', 0.18, 0, 0);
+  b.box(200, 0.6, 3.4, 0, -0.56, -14.4, '#8a7a5a', -0.18, 0, 0);
   b.surface = Surf.Generic;
   // Huts on the left, each with a sloping clay-tile roof and a blue door.
   const huts: Array<[number, string]> = [[-24, '#d8c8a8'], [-17, '#c8d4d0'], [-10, '#e0c4a0']];

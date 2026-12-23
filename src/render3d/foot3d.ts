@@ -23,6 +23,7 @@ interface ZombieSlot {
   fig: Figure;
   type: string;
   variant: number;
+  name?: string;
   puffed: boolean;
   rag: Ragdoll | null;
   /** Walk cycle, advanced by the ground it actually covers (so feet don't slide or tread air). */
@@ -73,12 +74,17 @@ import { LightShafts, lampShaft, type ShaftSpec } from './shafts';
 import { Companion } from '../systems/companion';
 import { crossesBox, LeaveWalk, routeRound, type CarBox, type Point, type WayOut } from '../systems/leave';
 import { FootTasks3D } from './footTasks3d';
+import { Sunrise } from './sunrise';
+import { TALL_PLACE_KINDS } from '../systems/footPlaces';
+import { PLACES, type PlaceKit } from './footPlaces3d';
+import { placeProp } from './placeProps';
 import { boardPose, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
 import { Family, type FamilyCall, type Member } from '../systems/family';
 import { ShoulderCam, type FootView } from './views';
 import { CrowdBuilder, CrowdMode, crowdClock, crowdMesh, crowdRide } from './crowd';
 import { Dog, Figure, LOOKS, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { namedFigure } from './namedDead';
 import { guardHand, huddleHand, pointHand, shieldHand, shoveHand } from './stances';
 
 const POPUPS = 6;
@@ -89,7 +95,7 @@ const FALL_SHEETS = [[-2.4, 1.5], [0.4, 2.6], [3.1, 1.1]] as const;
 const DAY_LIGHT: Record<'dawn' | 'day' | 'dusk', { sky: string; hemi: string; ground: string; hemiI: number; sun: string; sunI: number; fogNear: number; exposure: number }> = {
   dawn: { sky: '#d8c0ae', hemi: '#ffe2c8', ground: '#5a4a3a', hemiI: 1.5, sun: '#ffc890', sunI: 1.9, fogNear: 20, exposure: 1.05 },
   day: { sky: '#b4cadc', hemi: '#eaf2ff', ground: '#6a5e48', hemiI: 1.7, sun: '#fff4e0', sunI: 2.4, fogNear: 26, exposure: 1.1 },
-  dusk: { sky: '#c99a80', hemi: '#ffd0b0', ground: '#4a3a34', hemiI: 1.3, sun: '#ffa070', sunI: 1.8, fogNear: 20, exposure: 1.0 },
+  dusk: { sky: '#c99a80', hemi: '#f6d2c0', ground: '#4a3a34', hemiI: 1.3, sun: '#ffb48c', sunI: 1.8, fogNear: 20, exposure: 1.0 },
 };
 const LOOT_COLOUR: Record<LootKind, string> = {
   scrap: '#9aa2aa', fuel: '#c8281f', med: '#f4f2ee', inhaler: '#2e6fb7', keys: '#ffc21a', tools: '#e0602a', part: '#3fd07a', jack: '#ffc21a',
@@ -247,7 +253,7 @@ const MOON_OFFSET = new THREE.Vector3(-8, 20, 6);
 const BUS_BOARDS = ['PUNE - MAHABALESHWAR', 'MUMBAI - IGATPURI', 'THANE - LONAVALA'];
 /** Where the lamp over a camp's gate hangs: x in the scene, and metres into the level. */
 const GATE_LAMP: readonly [number, number] = [2.75, -0.1];
-const TALL_KINDS = new Set([0, 2, 3, 5, 7, 9, 10, 21, 23, 26, 31, 32]);
+const TALL_KINDS = new Set([0, 2, 3, 5, 7, 9, 10, 21, 23, 26, 31, 32, ...TALL_PLACE_KINDS]);
 
 /** Ground covered in one stride at a walk and at a gallop, before speed stretches it (metres). */
 const DOG_STRIDE = { walk: 0.5, run: 1.0 };
@@ -443,8 +449,11 @@ export class Foot3D {
   private far: THREE.Mesh | null = null;
   /** The air's colour for this level: the fog, the horizon and the background. */
   private readonly air = new THREE.Color('#0f1116');
+  private readonly sunrise: Sunrise;
   private readonly popEls: HTMLDivElement[] = [];
   private readonly popLife = new Float32Array(POPUPS);
+  /** Half the width of each on the screen, once measured. */
+  private readonly popWide = new Float32Array(POPUPS);
   private readonly popPos: THREE.Vector3[] = [];
   private popNext = 0;
   private readonly tmp = new THREE.Vector3();
@@ -595,6 +604,7 @@ export class Foot3D {
     this.flood = new THREE.SpotLight('#f4f8ff', 160, 40, 0.9, 0.5, 1.2);
     this.scene.add(this.genLamp, this.flood, this.flood.target, this.campers.group);
 
+    this.sunrise = new Sunrise(this.scene, this.hemi, this.moon);
     this.tasks = new FootTasks3D(this.scene, world, this.mat, this.glowMat, this.hemi, this.moon);
     this.tasks.floor = (z) => -(this.stairs?.down(-z) ?? 0);
 
@@ -648,7 +658,8 @@ export class Foot3D {
     this.rajTurn = 0;
     this.readyK = 0;
     const layout = fw.level.layout;
-    const indoor = layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
+    const place = PLACES[layout];
+    const indoor = place?.indoor || layout === 'mall' || layout === 'apartment' || layout === 'flat' || layout === 'stairwell';
     // Daylight for the places to explore; the night levels keep the moon and Raj's torch.
     const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
     this.hemi.color.set(day ? day.hemi : '#8fa0c8');
@@ -661,8 +672,9 @@ export class Foot3D {
     glintUniforms.uGlintLow.value.set(day ? day.ground : '#2a2622').multiplyScalar(0.5);
     glintUniforms.uGlintCol.value.set(indoor ? '#fff2dc' : day ? day.sun : '#c8d4ff');
     const fog = this.scene.fog as THREE.Fog;
-    fog.near = day ? day.fogNear : 22;
-    fog.far = day ? 70 : 48;
+    fog.near = day ? day.fogNear : (place?.fog[0] ?? 22);
+    fog.far = day ? 70 : (place?.fog[1] ?? 48);
+    this.sunrise.reset();
     this.waterGeo = null;
     this.falls?.dispose();
     this.falls = null;
@@ -679,7 +691,7 @@ export class Foot3D {
     this.halos.dispose();
     this.campers.dispose();
     this.marks.stains.length = this.marks.trails.length = 0;
-    this.air.set(day ? day.sky : indoor ? '#0f1116' : layout === 'roadblock' ? '#131722' : '#151b29');
+    this.air.set(day ? day.sky : place ? place.air : indoor ? '#0f1116' : layout === 'roadblock' ? '#131722' : '#151b29');
     this.buildAround(indoor);
     this.buildFloor(b, g, W, D);
     if (!indoor) edgeGreen(b, fw.level, W * 3 + D);
@@ -689,7 +701,7 @@ export class Foot3D {
     if (lamp) this.beam.position.set(lamp[0], lamp[1], lamp[2]);
     for (const sh of [...fw.shelves, ...fw.decor]) this.buildShelf(b, g, ox + sh.x, -sh.y, sh.hw, sh.hh, sh.kind, sh.x, sh.y);
     // Things people dropped as they ran: bags, cases, bottles and papers, not loose coloured blocks.
-    for (let i = 0; i < (layout === 'flat' ? 0 : 12); i++) {
+    for (let i = 0; i < (layout === 'flat' || layout === 'house' ? 0 : 12); i++) {
       const x = ox + ((i * 7.3) % (W - 2)) + 1;
       const y = 8 + ((i * 11.7) % (D - 10));
       if (fw.blocked(x - ox, y, 0.4)) continue;
@@ -763,13 +775,16 @@ export class Foot3D {
     for (const l of this.tubes) this.scene.remove(l);
     this.tubes.length = 0;
     const lights: Array<[number, number, string, number]> =
-      layout === 'mall' ? [[-W / 4, 8, '#dfe6ff', 14], [W / 4, 15, '#dfe6ff', 14], [-W / 4, 22, '#dfe6ff', 14], [W / 4, 29, '#dfe6ff', 14], [1.6, -2.4, '#ffd9a0', 36]]
+      place ? place.lamps(fw.level)
+      : layout === 'mall' ? [[-W / 4, 8, '#dfe6ff', 14], [W / 4, 15, '#dfe6ff', 14], [-W / 4, 22, '#dfe6ff', 14], [W / 4, 29, '#dfe6ff', 14], [1.6, -2.4, '#ffd9a0', 36]]
       : layout === 'apartment' ? [[0, 3, '#ffe2b0', 10], [-W / 2 + 3.5, 7.5, '#ffcf8a', 7], [-3, 18, '#dfe6ff', 10], [3, 24.5, '#dfe6ff', 9], [0, D + 3, '#ffe2b0', 12]]
       // The flat: the bedside lamp, the TV's cold glow, the kitchen tube, and the hall bulb by the door.
       : layout === 'flat' ? [[0, 2, '#ffcf8a', 7], [-W / 2 + 1.2, 9.5, '#8fb4ff', 9], [W / 2 - 1.5, 9, '#e8f0ff', 6], [0, D - 1.5, '#ffe2b0', 6]]
       // The stairwell: one dim tube per landing, the middle one dying.
       : layout === 'stairwell' ? [[0, 4, '#dfe6ff', 6], [0, 15, '#dfe6ff', 6], [0, 26, '#dfe6ff', 5], [0, D - 0.5, '#ffe2b0', 8]]
       // Street lamps on the shoulders (the second one dying), and the burning tyres far ahead.
+      // (By the white lorry, its cold light over the tarmac instead of the far lamp, and the red one that turns on its roof.)
+      : fw.level.look === 'siren' ? [...ROADBLOCK_LAMPS(W).slice(0, 2), [4, D - 3, '#ff9a40', 14], [W / 2 - 6.6, D - 12.6, '#cfe6ff', 20], [W / 2 - 7.4, D - 11, '#ff3a2a', 0]]
       : layout === 'roadblock' ? [...ROADBLOCK_LAMPS(W), [4, D - 3, '#ff9a40', 14]]
       : layout === 'pump' ? [[-6, 11, '#f4f8ff', 20], [6, 11, '#f4f8ff', 20], [-5, 20.2, '#ffd9a0', 9], [2.6, D - 1.2, '#ffd9a0', 9]]
       // The camp: a light over each drum fire, and the string bulbs over the mess.
@@ -782,7 +797,7 @@ export class Foot3D {
     if (layout === 'flat') lights.push([W / 2 + 0.3, 4, '#ff3a2a', 0], [W / 2 + 0.3, 11, '#3a6aff', 0]);
     for (const [x, y, col, i] of lights) {
       const l = new THREE.PointLight(col, i, indoor ? 11 : 13, 1.4);
-      l.position.set(x, indoor ? 3.6 : layout === 'pump' && col === '#f4f8ff' ? 4.2 : layout === 'temple' ? 1.7 : 3.2, -y);
+      l.position.set(x, place ? place.lampY : indoor ? 3.6 : layout === 'pump' && col === '#f4f8ff' ? 4.2 : layout === 'temple' ? 1.7 : 3.2, -y);
       l.userData.base = i;
       this.scene.add(l);
       this.tubes.push(l);
@@ -809,7 +824,7 @@ export class Foot3D {
         // (The pump's canopy lamps are flat panels; the shop's has its own shade over the sign. The
         // shrine's lamp is a small flame inside its porch.)
         if ((layout === 'pump' && y < D - 2) || layout === 'temple') continue;
-        this.halos.add(x, fire ? 1.2 : 3.2, -y, fire ? 1.6 : 1.1 + Math.min(1, i / 20) * 0.8, col, fire ? 1 : 0);
+        this.halos.add(x, fire ? 1.2 : (place?.lampY ?? 3.2), -y, fire ? 1.6 : place ? 0.6 : 1.1 + Math.min(1, i / 20) * 0.8, col, fire ? 1 : 0);
       }
       const m = this.halos.build(0.8);
       if (m) this.scene.add(m);
@@ -823,7 +838,9 @@ export class Foot3D {
       z.fig.dispose();
     }
     this.zombieMeshes.length = 0;
-    for (const z of fw.zombies) this.zombieMeshes.push(this.makeZombie(z.type, z.variant));
+    for (const z of fw.zombies) this.zombieMeshes.push(this.makeZombie(z.type, z.variant, z.name));
+    // The ones with a name come in the middle of a fight: their bodies are made now, not then.
+    for (const s of fw.level.tasks ?? []) for (const r of s.rise ?? []) if (r.name) namedFigure(r.name, r.type, this.mat, this.glowMat)?.dispose();
     for (const b2 of this.bits) b2.m.visible = false;
     for (const p2 of this.pools) p2.m.visible = false;
     // Crates.
@@ -929,10 +946,10 @@ export class Foot3D {
     this.scene.add(this.far);
   }
 
-  private makeZombie(type: ZombieKind, variant: number): ZombieSlot {
-    const fig = new Figure(zombieLook(type, variant), this.mat, this.glowMat);
+  private makeZombie(type: ZombieKind, variant: number, name?: string): ZombieSlot {
+    const fig = (name && namedFigure(name, type, this.mat, this.glowMat)) || new Figure(zombieLook(type, variant), this.mat, this.glowMat);
     this.scene.add(fig.root);
-    return { fig, type, variant, puffed: false, rag: null, phase: variant * 1.7, move: 0, lx: NaN, ly: 0, face: NaN, alert: 0, turn: 0 };
+    return { fig, type, variant, name, puffed: false, rag: null, phase: variant * 1.7, move: 0, lx: NaN, ly: 0, face: NaN, alert: 0, turn: 0 };
   }
 
   /**
@@ -1012,8 +1029,10 @@ export class Foot3D {
   private buildFloor(b: GeoBuilder, g: GeoBuilder, W: number, D: number): void {
     const layout = this.world.level.layout;
     const sign = (q: SignReq): void => void this.signs.push(q);
-    this.annex = buildExit(layout, { b, glow: g, sign }, W, D);
+    const place = PLACES[layout];
+    this.annex = place ? place.ground(this.placeKit(b, g), W, D) : buildExit(layout, { b, glow: g, sign }, W, D);
     this.entry = buildEntry(layout, { b, glow: g, sign }, W);
+    if (place) return;
     if (layout === 'temple' || layout === 'falls' || layout === 'shore') {
       this.buildOpenGround(b, g, W, D);
       return;
@@ -1335,6 +1354,20 @@ export class Foot3D {
     return { b, glow: g, goods: this.goods, fire: this.fires, level: this.world.level, sign: (q) => void this.signs.push(q) };
   }
 
+  /** The same for a whole place (see footPlaces3d.ts). */
+  private placeKit(b: GeoBuilder, g: GeoBuilder): PlaceKit {
+    return {
+      ...this.kit(b, g),
+      marks: this.marks,
+      park: (x, z, ry) => this.parkedRig(b, x, z, ry),
+      sheet: (w, d, palette, worn, x, z, y = 0) => {
+        const s = noiseGround(w, d, palette, worn);
+        b.addBuilt(s, new THREE.Matrix4().makeTranslation(x, 0.02 + y, z));
+        s.dispose();
+      },
+    };
+  }
+
   /**
    * Ground for the places explored by day. The temple: worn stone flags, steps up from the road and
    * a drop into the valley mist on the left. The falls: grass and gravel, a cliff at the back with
@@ -1488,6 +1521,11 @@ export class Foot3D {
     [GeoBuilder.thin, Figure.crowdDetail] = [thin, detail];
   }
 
+  /** The rifle on the camp's tower: its streak to whoever it hit. */
+  towerShot(x: number, y: number): void {
+    this.tasks.shot(x, y);
+  }
+
   /** Raj's SUV parked at the edge, with the family inside. */
   private parkedRig(_b: GeoBuilder, x: number, z: number, ry = Math.PI / 2, empty = false): void {
     if (this.rig) {
@@ -1501,6 +1539,7 @@ export class Foot3D {
     // Tanvi, Lara and Sheru wait inside; Raj is the one out on foot.
     const seats = seatFamily(this.rig, this.mat);
     seats.survivors.forEach((s, i) => (s.visible = i < this.survivors));
+    if (this.world.level.alone) for (const o of [...seats.kids, ...seats.survivors]) o.visible = false;
     const driver = this.rig.children[1];
     if (driver) driver.visible = false;
     // Still in the parking at home: the family is on foot, nobody in the seats yet.
@@ -1531,12 +1570,13 @@ export class Foot3D {
     const [raj, tanvi, lara, sheru] = this.rideSeats;
     if (this.ride && raj && tanvi && lara && sheru) {
       raj.visible = false;
-      tanvi.visible = lara.visible = !this.rideHome;
+      tanvi.visible = !this.rideHome;
+      lara.visible = !this.rideHome && !fw.level.alone;
       // Sheru is out with Raj, except at home, where he hasn't joined them yet.
       sheru.visible = false;
     }
     // Where Raj goes once the level is done.
-    if (this.ride && fw.level.layout !== 'gates') fw.way = { out: this.ride.way(SEATS.raj), car: this.ride.box, door: fw.level.layout === 'mall' };
+    if (this.ride && fw.level.layout !== 'gates') fw.way = { out: this.ride.way(SEATS.raj), car: this.ride.box, door: fw.level.layout === 'mall' || fw.level.layout === 'ward' };
     else if (fw.level.layout === 'gates' && this.genAt) {
       // To the generator, a hand on the panel.
       fw.way = { out: { x: this.genAt[0] + fw.level.width / 2, y: -this.genAt[1] - 0.62, face: Math.PI / 2, board: false }, car: null };
@@ -1558,7 +1598,7 @@ export class Foot3D {
   private leavers(): Array<'tanvi' | 'lara' | 'sheru'> {
     const l = this.world.level.layout;
     if (l === 'stairwell' || l === 'apartment') return ['tanvi', 'lara'];
-    if (l === 'flat' || l === 'camp' || l === 'gates') return [];
+    if (l === 'flat' || l === 'camp' || l === 'gates' || this.world.level.alone) return [];
     return ['sheru'];
   }
 
@@ -1616,6 +1656,7 @@ export class Foot3D {
       this.stairs?.flight(b, this.stairs.flights.findIndex(([y0, y1]) => sy > y0 && sy < y1), cx, hw);
       return;
     }
+    if (placeProp(this.kit(b, g), cx, cz, hw, hh, kind, seed)) return;
     const made = footProp(this.kit(b, g), cx, cz, hw, hh, kind, seed);
     if (made) {
       if (typeof made !== 'boolean') this.lampAt = made;
@@ -1686,7 +1727,7 @@ export class Foot3D {
       b.rbox(0.16, 0.03, 0.42, hull + 0.05 + Math.sin(0.25) * 1.1, 0.62, cz + 0.3 + Math.cos(0.25) * 1.1, '#a07a4a', 0.012, 1, 0, 0.25, 0);
     } else if (kind === 28) {
       // A palm on the coast, a tree up in the hills.
-      const coast = this.world.level.layout === 'shore' && this.world.level.shore !== 'river';
+      const coast = this.world.level.look === 'villa' || (this.world.level.layout === 'shore' && this.world.level.shore !== 'river');
       if (coast) {
         // A coconut palm: the curved, ringed trunk and arching fronds the coast roads use, at
         // two thirds of their size, so the crown stays under the camera looking down.
@@ -1736,6 +1777,7 @@ export class Foot3D {
     el.style.color = colour;
     el.style.fontSize = '20px';
     el.hidden = false;
+    this.popWide[i] = 0;
     this.popLife[i] = 1;
     this.popPos[i]!.set(x - this.world.level.width / 2, 2.2, -y);
   }
@@ -1965,7 +2007,7 @@ export class Foot3D {
       const l = this.tubes[i]!;
       const base = l.userData.base as number;
       const lay = this.world.level.layout;
-      const fire = (lay === 'gates' && i !== 2) || (lay === 'camp' && i < 3);
+      const fire = lay === 'house' || (lay === 'gates' && i !== 2) || (lay === 'camp' && i < 3);
       l.intensity = fire ? base * (0.85 + Math.sin(this.time * 7 + i) * 0.08 + Math.sin(this.time * 13 + i * 2) * 0.05)
         : i === 1 ? base * dyingTube(this.time) : base;
     }
@@ -1978,6 +2020,8 @@ export class Foot3D {
       this.tubes[4]!.intensity = red ? 10 : 0;
       this.tubes[5]!.intensity = red ? 0 : 10;
     }
+    // The lamp on the white lorry turns for as long as its siren does.
+    if (fw.level.look === 'siren' && this.tubes.length > 4) this.tubes[4]!.intensity = fw.tasks.lure.t > 0 ? 34 * Math.max(0, Math.sin(this.time * 4.2)) ** 3 : 0;
     // Zombies: each type walks its own way, rears back to lunge, snaps back when hit, falls and fades.
     if (!this.zBlobs.mesh.parent) this.scene.add(this.zBlobs.mesh);
     this.zBlobs.begin();
@@ -1985,11 +2029,11 @@ export class Foot3D {
     fw.zombies.forEach((z, i) => {
       let zm = this.zombieMeshes[i];
       if (!zm) return;
-      if (zm.type !== z.type || zm.variant !== z.variant) {
+      if (zm.type !== z.type || zm.variant !== z.variant || zm.name !== z.name) {
         // A wave reused this slot for a different type.
         this.scene.remove(zm.fig.root);
         zm.fig.dispose();
-        zm = this.zombieMeshes[i] = this.makeZombie(z.type, z.variant);
+        zm = this.zombieMeshes[i] = this.makeZombie(z.type, z.variant, z.name);
       }
       const m = zm.fig.root;
       m.visible = z.active;
@@ -2159,6 +2203,7 @@ export class Foot3D {
     }
     followShadow(this.moon, this.moonAim.set(px, 0, pz), MOON_OFFSET);
     const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
+    this.sunrise.update(dt, this.tasks.sunrise, this.air, this.sky, this.scene.fog as THREE.Fog);
     this.scene.background = (this.scene.background as THREE.Color).set(this.hurtFlash > 0 ? '#2a0f12' : this.air);
     (this.scene.fog as THREE.Fog).color.copy(this.air);
     if (this.sky?.mesh.visible) this.sky.update(c, this.time);
@@ -2572,8 +2617,8 @@ export class Foot3D {
   /** Sheru where his mind has taken him, in the mood it is in. */
   private drawSheru(dt: number): void {
     const fw = this.world;
-    // Sheru only joins the family on the road out of Mumbai.
-    const home = fw.level.layout === 'flat' || fw.level.layout === 'stairwell' || fw.level.layout === 'apartment';
+    // Sheru only joins the family on the road out of Mumbai, and stays with Lara when they go out from the camp.
+    const home = fw.level.layout === 'flat' || fw.level.layout === 'stairwell' || fw.level.layout === 'apartment' || !!fw.level.alone;
     this.sheru.root.visible = !home;
     if (home) return;
     const ox = -fw.level.width / 2;
@@ -2666,6 +2711,17 @@ export class Foot3D {
       const g = new GeoBuilder();
       pumpCanopy(b, g, [[-6, -11], [6, -11]]);
       this.ceiling = new THREE.Mesh(b.build(), this.levelMat);
+      this.ceilGlow = new THREE.Mesh(g.build(), this.glowMat);
+      this.scene.add(this.ceiling, this.ceilGlow);
+      return;
+    }
+    const place = PLACES[this.world.level.layout];
+    if (place) {
+      const b = new GeoBuilder();
+      const g = new GeoBuilder();
+      place.lid(this.placeKit(b, g), W, D);
+      this.ceiling = new THREE.Mesh(b.build(), this.levelMat);
+      this.ceiling.receiveShadow = true;
       this.ceilGlow = new THREE.Mesh(g.build(), this.glowMat);
       this.scene.add(this.ceiling, this.ceilGlow);
       return;
@@ -2768,7 +2824,7 @@ export class Foot3D {
       this.shafts = null;
     }
     if (!layout) return;
-    const top = layout === 'mall' ? 4.02 : 3.75;
+    const top = layout === 'mall' ? 4.02 : (PLACES[this.world.level.layout]?.top ?? 3.75);
     const list: ShaftSpec[] = [];
     lights.forEach(([x, y, col, i], k) => {
       if (i <= 0 || y < 0 || y > this.world.level.depth) return;
@@ -2818,8 +2874,11 @@ export class Foot3D {
       this.tmp.copy(this.popPos[i]!);
       if (this.stairs) this.tmp.y -= this.stairs.down(-this.tmp.z);
       this.tmp.project(this.camera);
-      const x = (this.tmp.x * 0.5 + 0.5) * this.w;
-      const y = (-this.tmp.y * 0.5 + 0.5) * this.h - (1 - life) * 50;
+      // Behind the camera it comes out mirrored: to the near edge instead. The whole of it stays on the screen.
+      const back = this.tmp.z > 1 ? -1 : 1;
+      const half = (this.popWide[i] ||= el.offsetWidth / 2) + 8;
+      const x = Math.max(half, Math.min(this.w - half, (this.tmp.x * back * 0.5 + 0.5) * this.w));
+      const y = Math.max(24, Math.min(this.h - 24, (-this.tmp.y * back * 0.5 + 0.5) * this.h)) - (1 - life) * 50;
       el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       el.style.opacity = String(Math.min(1, life * 2.5));
     }
