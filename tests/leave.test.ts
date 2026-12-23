@@ -81,6 +81,22 @@ describe('leaving a level', () => {
     expect(w.leave!.aboard).toBe(true);
     expect(w.hp).toBe(hp);
   });
+  it('is over at the SUV itself, on any side of it, when it is parked well inside the level', () => {
+    // As in the car park at home: the compass points at the driver's door, metres from the back wall.
+    const car = { x: 15, y: 30.8, hw: 0.95, hd: 2.4 };
+    const out = { x: 16.37, y: 30.62, face: 2.96, board: true };
+    const at = (x: number, y: number, door = false): boolean => {
+      const w = new FootWorld(3, { layout: 'pump', width: 22, depth: 40, goal: 0, supplies: [], zombies: {}, crates: 0, exitBack: true });
+      w.way = { out, car, door };
+      [w.x, w.y] = [x, y];
+      w.update(DT, 0, 0, false);
+      return w.escaped;
+    };
+    for (const [x, y] of [[16.4, 30.6], [13.6, 30.8], [15, 27.9], [15, 33.7], [16.6, 33]] as const) expect(at(x, y), `${x},${y}`).toBe(true);
+    for (const [x, y] of [[11, 30.8], [15, 26.5], [19.5, 30.6]] as const) expect(at(x, y), `${x},${y}`).toBe(false);
+    // A car on the far side of a doorway is not reached through the wall.
+    expect(at(16.4, 30.6, true)).toBe(false);
+  });
   it('is back to normal on a retry', () => {
     const w = leave();
     w.reset(4);
