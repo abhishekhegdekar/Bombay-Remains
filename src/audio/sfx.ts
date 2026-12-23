@@ -662,7 +662,7 @@ export class Sfx {
     const asked = performance.now();
     void this.clips.load(c, name).then((buf) => {
       // Too late, or the scene has moved on: better silent than out of step with the words.
-      if (!buf || turn !== this.speechTurn || performance.now() - asked > 1500) return;
+      if (!buf || turn !== this.speechTurn || performance.now() - asked > 2500) return;
       this.playOn(this.voiceBus, (ctx, t, out) => {
         const src = ctx.createBufferSource();
         src.buffer = buf;

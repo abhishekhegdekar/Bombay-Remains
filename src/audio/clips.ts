@@ -1,6 +1,6 @@
 /**
  * Recorded sounds: the spoken lines, the zombies and Sheru, and the background beds, made ahead of
- * time by tools/audio-gen.mjs. Files load when they are first wanted, so starting the game costs
+ * time by tools/voices/make.py and tools/audio-gen.mjs. Files load when they are first wanted, so starting the game costs
  * nothing, and anything missing simply plays the sound made in code instead.
  */
 const files = import.meta.glob('../assets/audio/**/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
