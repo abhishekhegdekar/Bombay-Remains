@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder } from './geo';
 import type { Rng } from '../core/rng';
+import { Surf } from './surfaces';
 
 /**
  * Boats for the Konkan coast, the lakes and the navy: real hull shapes (a lofted hull with a
@@ -11,7 +12,8 @@ import type { Rng } from '../core/rng';
  * leaves keep their positive weight for the wind and the leaf glow.
  */
 
-export type BoatKind = 'trawler' | 'canoe' | 'navy';
+/** `river`: an open plank boat with benches across it, that people sit down in. */
+export type BoatKind = 'trawler' | 'canoe' | 'navy' | 'river';
 
 export interface BoatLook {
   kind: BoatKind;
@@ -25,7 +27,14 @@ export interface BoatLook {
   afloat: boolean;
   /** A canoe's float: how far out it rides (m). */
   reach?: number;
+  /** A river boat has its two oars aboard. */
+  oars?: boolean;
 }
+
+/** Inside a river boat, metres over its keel: the boards underfoot, the benches, and where along it they are (bow to -z). */
+export const RIVER_BOAT = { floor: 0.2, bench: 0.47, benches: [1.95, 0.75, -0.45, -1.6] } as const;
+/** How deep each kind sits in the water. */
+const sinks = (look: BoatLook): number => (look.kind === 'navy' ? look.len * 0.04 : look.kind === 'canoe' || look.kind === 'river' ? 0.2 : look.len * 0.035);
 
 const KONKAN_PAINT = ['#2e6fb7', '#d8432f', '#2f9e74', '#f2c230', '#f4f2ee', '#6a3fa0'];
 const KONKAN_TRIM = ['#f4f2ee', '#f2c230', '#d8432f', '#1f2a44', '#2f9e74'];
@@ -125,23 +134,74 @@ function transom(s: Station): THREE.BufferGeometry {
   return finish(p);
 }
 
+/** An open boat from the inside: boards along the bottom, ribs up the sides, benches, a thicker rail and an oar or two. */
+function insides(b: GeoBuilder, st: Station[], look: BoatLook): void {
+  const { floor, bench, benches } = RIVER_BOAT;
+  const bilgeOf = (s: Station): number => s.keel + (s.sheer - s.keel) * 0.38;
+  /** Half its width on the inside, so far over the keel. */
+  const half = (s: Station, y: number): number => {
+    const bilge = bilgeOf(s);
+    return Math.max(0, y < bilge ? (s.w * 0.82 * (y - s.keel)) / (bilge - s.keel) : s.w * (0.82 + (0.18 * (y - bilge)) / (s.sheer - bilge))) - 0.03;
+  };
+  /** The same anywhere along it, between two of its ribs. */
+  const halfAt = (z: number, y: number): number => {
+    const i = Math.max(1, st.findIndex((s) => s.z <= z));
+    const [a, c] = [st[i - 1]!, st[i]!];
+    const k = (a.z - z) / (a.z - c.z);
+    return half(a, y) * (1 - k) + half(c, y) * k;
+  };
+  b.surface = Surf.Wood;
+  const inside = st.filter((s) => s.keel < floor - 0.03);
+  const [aft, fore] = [inside[0]!.z - 0.06, inside[inside.length - 1]!.z];
+  // Boards end to end, each cut to the shape of the hull.
+  for (let i = -3; i <= 3; i++) {
+    const x = i * 0.15;
+    const on = inside.filter((s) => half(s, floor) > Math.abs(x) + 0.05);
+    if (on.length < 2) continue;
+    const [z0, z1] = [Math.min(aft, on[0]!.z), Math.max(fore, on[on.length - 1]!.z)];
+    b.rbox(0.146, 0.03, z0 - z1, x, floor - 0.015, (z0 + z1) / 2, i % 2 ? '#7a6044' : '#6c543b', 0.008, 1);
+  }
+  for (const z of benches) {
+    const w = Math.min(...[-0.13, 0, 0.13].map((d) => halfAt(z + d, bench - 0.045)));
+    b.rbox(w * 2, 0.045, 0.26, 0, bench - 0.022, z, '#8b6d4a', 0.012, 1);
+  }
+  b.surface = Surf.None;
+  for (let i = 1; i < st.length - 1; i += 1) {
+    const s = st[i]!;
+    const up = [bilgeOf(s) - 0.03, bilgeOf(s) + 0.05, (bilgeOf(s) + s.sheer) / 2, s.sheer - 0.01];
+    if (s.w > 0.12) for (const e of [-1, 1]) b.tube(up.map((y) => [e * half(s, y), y, s.z] as [number, number, number]), 0.017, '#5a4430', 0.2, 5);
+  }
+  // The rail, all the way round.
+  for (const e of [-1, 1]) b.tube(st.map((s) => [e * s.w, s.sheer, s.z] as [number, number, number]), 0.03, look.trim, 0.2, 6);
+  const back = st[0]!;
+  b.tube([[-back.w, back.sheer, back.z], [back.w, back.sheer, back.z]], 0.03, look.trim, 0.2, 6);
+  if (look.oars) for (const e of [-1, 1]) {
+    // Shipped: along the benches, blades to the stern.
+    b.tube([[e * 0.34, bench + 0.03, -1.3], [e * 0.4, bench + 0.03, 1.3]], 0.02, '#a88a5c', 0, 6);
+    b.rbox(0.13, 0.018, 0.55, e * 0.41, bench + 0.03, 1.55, '#b8986a', 0.008, 1);
+  }
+  b.surface = Surf.Generic;
+}
+
 /**
  * Builds one boat at the origin, bow towards -z, keel at y = 0. Returns a GeoBuilder's geometry
  * so callers can place it with addBuilt (or wrap it in a mesh).
  */
 export function boatGeometry(rng: Rng, look: BoatLook): THREE.BufferGeometry {
   const b = new GeoBuilder();
-  b.sway = look.afloat ? -1 : 0;
+  // (Whoever sits in a river boat does not bob with it.)
+  b.sway = look.afloat && look.kind !== 'river' ? -1 : 0;
   const L = look.len;
   const navy = look.kind === 'navy';
   const canoe = look.kind === 'canoe';
-  const beam = navy ? L * 0.16 : canoe ? L * 0.17 : L * 0.3;
-  const depth = navy ? L * 0.11 : canoe ? 0.55 : L * 0.12;
-  const st = stations(L, beam, depth, navy ? 10 : 8, navy ? 0.25 : canoe ? 0.5 : 0.45);
+  const river = look.kind === 'river';
+  const beam = navy ? L * 0.16 : canoe ? L * 0.17 : river ? L * 0.24 : L * 0.3;
+  const depth = navy ? L * 0.11 : canoe ? 0.55 : river ? 0.6 : L * 0.12;
+  const st = stations(L, beam, depth, navy ? 10 : river ? 14 : 8, navy ? 0.25 : canoe ? 0.5 : river ? 0.55 : 0.45);
   const rows = st.map(row);
   const below = navy ? '#5a2a2a' : '#7a2e22';
   // Antifouling below the bilge line, then the topsides, then a stripe at the sheer.
-  b.add(band(rows, 1, 3), below, 0, 0, 0);
+  b.add(band(rows, 1, 3), river ? '#2a221c' : below, 0, 0, 0);
   b.add(band(rows, 0, 1), look.paint, 0, 0, 0);
   b.add(band(rows, 3, 4), look.paint, 0, 0, 0);
   b.add(transom(st[0]!), look.paint, 0, 0, 0);
@@ -149,6 +209,10 @@ export function boatGeometry(rng: Rng, look: BoatLook): THREE.BufferGeometry {
   const rail = st.map((s) => [[-s.w * 1.02, s.sheer, s.z], [-s.w * 1.02, s.sheer - depth * 0.16, s.z], [s.w * 1.02, s.sheer - depth * 0.16, s.z], [s.w * 1.02, s.sheer, s.z]] as Array<[number, number, number]>);
   b.add(band(rail, 0, 1), look.trim, 0, 0, 0);
   b.add(band(rail, 2, 3), look.trim, 0, 0, 0);
+  if (river) {
+    insides(b, st, look);
+    return b.build();
+  }
   // Deck, a little below the rail; wooden on fishing boats, grey on the navy boat.
   b.add(deck(st, (s) => s.sheer - depth * 0.18, 0.04), navy ? '#7a7f84' : '#8a6a44', 0, 0, 0);
   const mid = (t: number): Station => st[Math.round(t * (st.length - 1))]!;
@@ -235,18 +299,18 @@ const tmpQ = new THREE.Quaternion();
 const tmpE = new THREE.Euler();
 const ONE = new THREE.Vector3(1, 1, 1);
 
-/** Places a boat into a street block builder. `y` is the water line (afloat) or the sand. */
-export function addBoat(b: GeoBuilder, rng: Rng, look: BoatLook, x: number, y: number, z: number, yaw: number, roll = 0): void {
+/** Places a boat into a street block builder. `y` is the water line (afloat) or the sand; `pitch` tips it with the slope it lies on. */
+export function addBoat(b: GeoBuilder, rng: Rng, look: BoatLook, x: number, y: number, z: number, yaw: number, roll = 0, pitch = 0): void {
   const g = boatGeometry(rng, look);
   // Sit the hull so about a third of its depth is under water.
-  const sink = look.afloat ? (look.kind === 'navy' ? look.len * 0.04 : look.kind === 'canoe' ? 0.2 : look.len * 0.035) : -0.05;
-  tmpE.set(0, yaw, roll);
+  const sink = look.afloat ? sinks(look) : -0.05;
+  tmpE.set(pitch, yaw, roll);
   tmpQ.setFromEuler(tmpE);
   tmpM.compose(new THREE.Vector3(x, y - sink, z), tmpQ, ONE);
   b.addBuilt(g, tmpM);
   g.dispose();
   // A short white wake fanning out behind a boat under way (the trawlers only).
-  if (look.afloat && look.kind !== 'canoe' && rng.chance(0.5)) {
+  if (look.afloat && look.kind !== 'canoe' && look.kind !== 'river' && rng.chance(0.5)) {
     const back = new THREE.Vector3(0, 0, look.len / 2).applyQuaternion(tmpQ);
     const sx = x + back.x;
     const sz = z + back.z;

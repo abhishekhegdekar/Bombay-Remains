@@ -65,7 +65,7 @@ export const DAM_MISSION: Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves'
     },
     {
       kind: 'clear', n: 5, label: 'The other shift', goal: 'Tukaram keeps the last gate shut. He runs straight at you: step aside and let him hit the wall.',
-      rise: [{ type: 'brute', hp: 15, name: 'Tukaram', way: 'bull', at: [5, 27.5] }, { type: 'walker', n: 2, from: 'front' }],
+      rise: [{ type: 'brute', hp: 13, name: 'Tukaram', way: 'bull', at: [5, 27.5] }, { type: 'walker', n: 2, from: 'front' }],
       draws: { every: 2.6, cap: 5, total: 4, from: 'front' },
       say: [other(BABAN, 'Oh. That is Tukaram. He has the other shift. Thirty years we have shared one kettle.', 'sad'), other(BABAN, 'He never could stop once he started running. Do it kindly, if you can.', 'sad')],
     },

@@ -215,37 +215,65 @@ const MARK: Record<string, [number, number]> = {
   dog: [2.0, 3.0],
 };
 
-/** Long grass in the wind along both sides of the road and in front, clear of the people. */
-function kerbGrass(b: GeoBuilder, rng: Rng, ground: string): void {
+/** Open ground in front of the group, clear of where they stand and of what `free` rules out. */
+function openGround(rng: Rng, free: (x: number, z: number) => boolean, z0: number, z1: number): [number, number] | null {
+  for (let k = 0; k < 6; k++) {
+    const x = rng.range(-9, 12);
+    const z = rng.range(z0, z1);
+    if (offTheMarks(x, z) && free(x, z)) return [x, z];
+  }
+  return null;
+}
+/** Clear of where people stand (and the dog) and of the road behind them. */
+const offTheMarks = (x: number, z: number): boolean => !(x > -1.6 && x < 4.6 && z > 0.3 && z < 4.2);
+
+/** Weeds along the kerb and in the corners, and on grass clumps of taller grass and wild flowers in the open ground. */
+function weeds(b: GeoBuilder, rng: Rng, ground: string, free: (x: number, z: number) => boolean): void {
+  const was = b.surface;
+  b.surface = Surf.Generic;
+  for (let i = 0; i < 26; i++) {
+    const x = rng.range(-10, 12);
+    const z = i < 16 ? rng.range(0.35, 0.7) : rng.range(5, 11);
+    if (!offTheMarks(x, z) || !free(x, z)) continue;
+    const g = ['#5a6a2e', '#4a5a2a', '#6a7234', '#7a7a3a'][rng.int(0, 4)]!;
+    const h = rng.range(0.12, 0.3);
+    // A few thin blades leaning out from one root.
+    for (let k = 0; k < 7; k++) {
+      const len = h * rng.range(0.7, 1.35);
+      const blade = new THREE.ConeGeometry(0.016, len, 3, 1, true).translate(0, len / 2, 0).rotateX(rng.range(0.12, 0.6)).rotateY(k * 0.9 + rng.range(0, 0.5));
+      b.add(blade, k % 3 ? g : '#8a8a4a', x, 0, z);
+    }
+  }
+  const col = new THREE.Color(ground);
+  if (col.g > col.r * 1.08) for (let i = 0; i < 18; i++) {
+    const p = openGround(rng, (x, z) => [-0.5, 0, 0.5].every((dx) => free(x + dx, z - 0.4) && free(x + dx, z) && free(x + dx, z + 0.4)), 1.2, 12);
+    if (p) verge(b, rng, p[0] - 0.5, p[0] + 0.5, p[1] - 0.4, p[1] + 0.4, rng.int(3, 7));
+  }
+  b.surface = was;
+}
+
+/** Long grass in the wind along both sides of the road and in front, clear of the people and of what `free` rules out. */
+function kerbGrass(b: GeoBuilder, rng: Rng, ground: string, free: (x: number, z: number) => boolean): void {
   const col = `#${new THREE.Color(ground).lerp(new THREE.Color('#6d8040'), 0.6).getHexString()}`;
   const share = GeoBuilder.leafFine ? 1 : 0.25;
-  const clear = (x: number, z: number): boolean => x < -2 || x > 5 || z > 5;
+  const clear = (x: number, z: number): boolean => (x < -2 || x > 5 || z > 5) && free(x, z);
   for (const s of [-1, 1]) {
     sward(b, rng, s * 1.5, s * 30, 0.4, 1.2, 420 * share, col, clear);
-    sward(b, rng, s * 1.5, s * 34, -8.9, -8.15, 420 * share, col, () => true);
+    sward(b, rng, s * 1.5, s * 34, -8.9, -8.15, 420 * share, col, free);
     sward(b, rng, s * 16, s * 2, 4.4, 11, 520 * share, col, clear);
   }
 }
 
 /**
  * The ground the group stands on, between them and the camera: no longer a bare sheet. Damp and
- * trodden patches, tyre ruts from the road, weeds along the kerb, broken brick, and what people
+ * trodden patches, tyre ruts from the road, broken brick, and what people
  * dropped as they ran: paper, bottles, a slipper, flattened cardboard, a carrier bag. All of it
  * lies flat (under 15 cm), keeps off the actors' marks and is merged into the set's one mesh.
  */
 function groundDetail(b: GeoBuilder, stains: Stain[], trails: Trail[], rng: Rng, ground: string, wet: boolean): void {
   const col = new THREE.Color(ground);
   const shade = (k: number): string => `#${col.clone().multiplyScalar(k).getHexString()}`;
-  // Clear of where people stand (and the dog) and of the road behind them.
-  const clear = (x: number, z: number): boolean => !(x > -1.6 && x < 4.6 && z > 0.3 && z < 4.2);
-  const spot = (z0: number, z1: number): [number, number] | null => {
-    for (let k = 0; k < 6; k++) {
-      const x = rng.range(-9, 12);
-      const z = rng.range(z0, z1);
-      if (clear(x, z)) return [x, z];
-    }
-    return null;
-  };
+  const spot = (z0: number, z1: number): [number, number] | null => openGround(rng, () => true, z0, z1);
   const pick = <T,>(a: readonly T[]): T => a[rng.int(0, a.length)]!;
   const was = b.surface;
   b.surface = Surf.Generic;
@@ -271,27 +299,6 @@ function groundDetail(b: GeoBuilder, stains: Stain[], trails: Trail[], rng: Rng,
   // Tyre ruts curving off the road.
   const rx = rng.range(-8, -3);
   for (const off of [-0.8, 0.8]) trails.push({ pts: Array.from({ length: 13 }, (_, k) => [rx + off + k * 0.1 + k * k * 0.03, 0.4 + k * 0.72] as const), w: 0.42, col: shade(0.4), a: 0.4 });
-  // Weeds along the kerb and in the corners: a few thin blades leaning out from one root.
-  for (let i = 0; i < 26; i++) {
-    const x = rng.range(-10, 12);
-    const z = i < 16 ? rng.range(0.35, 0.7) : rng.range(5, 11);
-    if (!clear(x, z)) continue;
-    const g = pick(['#5a6a2e', '#4a5a2a', '#6a7234', '#7a7a3a']);
-    const h = rng.range(0.12, 0.3);
-    for (let k = 0; k < 7; k++) {
-      const len = h * rng.range(0.7, 1.35);
-      const blade = new THREE.ConeGeometry(0.016, len, 3, 1, true).translate(0, len / 2, 0).rotateX(rng.range(0.12, 0.6)).rotateY(k * 0.9 + rng.range(0, 0.5));
-      b.add(blade, k % 3 ? g : '#8a8a4a', x, 0, z);
-    }
-  }
-  // On grass, clumps of taller grass and wild flowers in the open ground, where nobody stands.
-  if (grass) {
-    for (let i = 0; i < 18; i++) {
-      const p = spot(1.2, 12);
-      if (!p) continue;
-      verge(b, rng, p[0] - 0.5, p[0] + 0.5, p[1] - 0.4, p[1] + 0.4, rng.int(3, 7));
-    }
-  }
   // Broken brick and stones.
   for (let i = 0; i < 10; i++) {
     const p = spot(0.6, 10);
@@ -314,6 +321,18 @@ function groundDetail(b: GeoBuilder, stains: Stain[], trails: Trail[], rng: Rng,
     }
   }
   b.surface = was;
+}
+
+/** Everywhere that somebody stands in the course of a scene. */
+function footprints(cast: StageCast): (readonly [number, number])[] {
+  const at: (readonly [number, number])[] = [...Object.values(MARK), ...(cast.survivor === 'Sister Agnes' ? KID_MARKS : [])];
+  const stop: Company | null = cast.company ? COMPANY[cast.company] : null;
+  for (const p of Object.values<Extra>(stop?.people ?? {})) at.push(p.at);
+  for (const name of cast.beats ?? []) {
+    const beat: Beat = BEATS[name];
+    for (const m of [beat.raj, beat.tanvi, beat.lara, beat.survivor, beat.dog, ...Object.values(beat.others ?? {})]) if (m && m !== 'come') at.push(m.at);
+  }
+  return at;
 }
 
 /** Speakers heard but not seen: nobody stands on the set for them. */
@@ -747,8 +766,11 @@ export class StoryStage {
     if (sm) this.scene.add(sm);
   }
 
-  /** Underfoot: the verge, the road that runs left to right behind the group, and what lies about on them. */
-  private buildGround(b: GeoBuilder, bg: SceneBg, dark: boolean, cast: StageCast): void {
+  /**
+   * Underfoot: the verge, the road that runs left to right behind the group, and what lies about on them.
+   * Returns what grows there, for when everything else is in its place: `free` tells it where.
+   */
+  private buildGround(b: GeoBuilder, bg: SceneBg, dark: boolean, cast: StageCast): (free: (x: number, z: number) => boolean) => void {
     const region = cast.region;
     const ground = (bg === 'camp' || bg === 'dawn') && !cast.outside ? '#5f5340' : groundColour(bg, region);
     // Up on a flyover or a bridge everything underfoot is concrete, and nothing grows.
@@ -787,8 +809,12 @@ export class StoryStage {
     const stains: Stain[] = [];
     const trails: Trail[] = [];
     groundDetail(b, stains, trails, new Rng(bg.length * 131 + (region?.length ?? 0) * 17 + 7), ground, back !== undefined);
-    if (region && !yard && !deck) kerbGrass(b, new Rng(bg.length * 37 + region.length), ground);
     this.lay(stains, trails, dark ? new THREE.Color(this.scene.background as THREE.Color).lerp(new THREE.Color('#6f7a92'), 0.25) : new THREE.Color(this.scene.background as THREE.Color).multiplyScalar(0.92));
+    const seed = bg.length * 37 + (region?.length ?? 0);
+    return (free) => {
+      if (!deck) weeds(b, new Rng(seed * 3 + 1), ground, free);
+      if (region && !yard && !deck) kerbGrass(b, new Rng(seed), ground, free);
+    };
   }
 
   /** The place: ground, a stretch of road behind the SUV, and the pieces that say where we are. */
@@ -796,7 +822,7 @@ export class StoryStage {
     const b = new GeoBuilder();
     const glow = new GeoBuilder();
     const region = cast.region;
-    if (!isVista(bg)) this.buildGround(b, bg, dark, cast);
+    const plants = isVista(bg) ? null : this.buildGround(b, bg, dark, cast);
     const fireBarrel = (x: number, z: number): void => {
       b.surface = Surf.Rock;
       b.cylinder(0.32, 0.9, x, 0.45, z, '#5a3a2a', 10);
@@ -933,7 +959,7 @@ export class StoryStage {
         plasticChair(b, x - 0.1, z + 0.8, Math.PI + 0.3, '#e4e0d6');
       }
       for (let i = 0; i < 9; i++) glow.box(0.12, 0.12, 0.12, -9.6 + i * 0.9, 2.55 - Math.sin((i / 8) * Math.PI) * 0.3, 4.2, i % 2 ? '#ffd36a' : '#ff8a5a');
-      this.park(b, glow, 9, -6.5, { style: 'van', pose: 'parked', yaw: 0.2, door: 1, night: dark, paint: '#2f6b8a' }, 7);
+      this.park(b, glow, 9, -5.4, { style: 'van', pose: 'parked', yaw: 0.2, door: 1, night: dark, paint: '#2f6b8a' }, 7);
       tree(-14, 9);
       tree(12, 8, 1.2);
       if (dark) this.lamp(-6, 2.6, 3.4, '#ffb36b', 12);
@@ -1062,6 +1088,11 @@ export class StoryStage {
     if (cast.place && bg !== 'camp' && bg !== 'dawn' && !isVista(bg)) {
       milestone(b, 9.2, 0.45);
       signs.push({ title: cast.place.toUpperCase(), bg: '#f2efe6', fg: '#1c2028', w: 0.62, h: 0.28, x: 9.2, y: 0.5, z: 0.60 });
+    }
+    if (plants) {
+      const standing = b.standing(-36, 36, -10, 13);
+      const feet = footprints(cast);
+      plants((x, z) => !standing(x, z) && feet.every(([fx, fz]) => Math.hypot(x - fx, z - fz) > 0.62));
     }
     this.add(b);
     this.add(glow, true);

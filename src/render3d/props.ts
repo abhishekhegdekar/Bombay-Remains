@@ -8,7 +8,7 @@ import { Surf } from './surfaces';
 import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { boxTruck, cityBus } from './heavy';
 import { commuterBody, scooterBody, sportsBody } from './bikes';
-import { carShape, carSkin, frontSeat, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, steeringWheel, type CarStyle } from './cars';
+import { carShape, carSkin, frontSeat, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, steeringWheel, type CarStyle, VAN_LEN } from './cars';
 import { archWell, bodySurface, cabinSurface, cutArches, cutDeck, grid, ROOF_V, windowSpans, type Hatch, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { CrowdBuilder, CrowdMode } from './crowd';
@@ -868,8 +868,6 @@ function onCar(b: GeoBuilder): { add: (g: THREE.BufferGeometry, colour: string) 
     lit: (lamp, g) => lampInto(b, lamp).add(g, LAMP_COLOUR[lamp], 0, 0, 0, 0, Math.PI / 2),
   };
 }
-
-const VAN_LEN = 4.8;
 
 /** A delivery van, nose to -z: a short bonnet, a tall cargo body, and a courier's stripe round it. */
 export function deliveryVan(b: GeoBuilder, body: string): void {

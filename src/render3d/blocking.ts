@@ -221,14 +221,14 @@ export const BEATS = {
   },
   /** The boat afloat again, the boys in it and waving. */
   afloat: {
-    raj: { at: [2.4, -10.0], face: 2.6 }, tanvi: { at: [1.3, -9.6], face: 2.4 }, lara: { at: [3.2, -9.3], face: 2.8, hold: 'wave' }, dog: { at: [3.9, -9.5], face: 2.9 }, survivor: { at: [4.9, -10.6], face: -0.5 }, crew: null, keep: true,
-    view: { from: [1.4, 2.0, -5.9], to: [1.9, 1.9, -6.6], look: [5.2, 0.35, -13.6] }, tall: { from: [2.8, 2.2, -5.0], to: [3.1, 2.1, -5.7], look: [5.4, 0.4, -13.6] },
-    eyes: [6.4, 0.2, -16],
+    raj: { at: [2.4, -10.0], face: 2.6 }, tanvi: { at: [1.3, -9.6], face: 2.4 }, lara: { at: [3.2, -9.3], face: 2.8, hold: 'wave' }, dog: { at: [3.9, -9.5], face: 2.9 }, survivor: { at: [4.9, -10.35], face: -0.5 }, crew: null, keep: true,
+    view: { from: [1.4, 2.2, -5.9], to: [1.9, 2.1, -6.6], look: [6.0, -0.1, -16] }, tall: { from: [2.8, 2.4, -5.0], to: [3.1, 2.3, -5.7], look: [6.2, 0, -16] },
+    eyes: [7.2, -0.2, -18],
   },
   /** The ferryman handing the children down into his boat, the bus waiting over the water. */
   loading: {
-    raj: null, tanvi: null, lara: null, dog: null, crew: null, survivor: { at: [4.55, -11.3], face: 1.5 },
-    view: { from: [1.0, 2.2, -5.6], to: [1.5, 2.05, -6.3], look: [5.6, 0.35, -13.6] }, tall: { from: [2.6, 2.3, -4.6], to: [2.9, 2.2, -5.3], look: [5.6, 0.5, -13.6] },
+    raj: null, tanvi: null, lara: null, dog: null, crew: null, survivor: { at: [6.25, -14.78], face: -0.85, y: -0.83 },
+    view: { from: [1.6, 2.2, -8.2], to: [2.0, 2.05, -8.9], look: [5.2, -0.2, -15.4] }, tall: { from: [3.6, 2.4, -7.0], to: [3.8, 2.3, -7.6], look: [5.2, 0, -15.4] },
   },
   /** The girl on the steps with a little white dog. */
   whitedog: {
@@ -373,7 +373,7 @@ export const BEATS = {
   },
   /** From between the front seats: Lara with her head on Sheru. */
   dozing: {
-    view: { from: [-0.06, 1.8, -0.2], to: [-0.02, 1.76, -0.08], look: [0.08, 1.1, 0.88] }, tall: { from: [-0.1, 1.84, -0.34], to: [-0.06, 1.8, -0.24], look: [0.02, 1.1, 0.88] },
+    view: { from: [0.03, 1.8, -0.1], to: [0.07, 1.73, 0.0], look: [-0.15, 0.99, 0.86] }, tall: { from: [-0.08, 1.84, -0.36], to: [-0.05, 1.8, -0.26], look: [-0.08, 1.03, 0.88] },
   },
   /** Back along her side: a car comes up behind, flashes twice, and pulls out to pass. */
   flash: {
@@ -393,7 +393,7 @@ export const BEATS = {
   },
   /** Sheru up on the bench, hackles and all. */
   growl: {
-    view: { from: [0.02, 1.68, -0.24], to: [0.02, 1.64, -0.14], look: [0.1, 1.28, 0.9] },
+    view: { from: [0.02, 1.62, -0.36], to: [0.02, 1.6, -0.27], look: [0.1, 1.35, 0.9] },
   },
   /** Over their shoulders and out through the windscreen, at what is standing in the light. */
   eyes: {

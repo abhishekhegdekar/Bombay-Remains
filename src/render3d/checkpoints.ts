@@ -194,8 +194,13 @@ function godown(k: SetKit): void {
   // Anwar's truck pulled over, a wheel off and the jack under it.
   const truck = k.park(9, -6.3, { style: 'truck', pose: 'parked', yaw: -Math.PI / 2 + 0.06, door: 1, night: dark, paint: '#d8732a' }, 71);
   if (truck) {
-    b.cylinder(0.5, 0.3, truck.x - 1.2, 0.15, truck.z + 1.9, '#1c1c1e', 12);
-    b.box(0.3, 0.35, 0.3, truck.x - 1.6, 0.18, truck.z + 1.3, '#c8281f');
+    // The burst one lies in the road beside a red toolbox.
+    b.surface = Surf.None;
+    b.add(new THREE.TorusGeometry(0.33, 0.13, 10, 24).rotateX(Math.PI / 2), '#1c1c1e', truck.x - 1.2, 0.13, truck.z + 2.0);
+    b.cylinder(0.23, 0.12, truck.x - 1.2, 0.13, truck.z + 2.0, '#7d8288', 16);
+    b.rbox(0.46, 0.2, 0.22, truck.x - 2.05, 0.1, truck.z + 1.85, '#b8281f', 0.03, 1, 0, 0.4, 0);
+    b.tube([[truck.x - 2.17, 0.2, truck.z + 1.9], [truck.x - 2.12, 0.27, truck.z + 1.88], [truck.x - 1.98, 0.27, truck.z + 1.82], [truck.x - 1.93, 0.2, truck.z + 1.8]], 0.012, '#26282b', 0.2, 5);
+    b.surface = Surf.Generic;
   }
   poles(b, -10.4, -28, 28);
   regionTree(b, rng, 'deccan', -24, -9);

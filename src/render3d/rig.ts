@@ -2048,7 +2048,8 @@ export class Figure {
   private setBlink(shut: boolean): void {
     if (this.lids) this.lids.visible = shut;
     const inf = this.morphFace?.morphTargetInfluences;
-    if (inf && !this.look.eyes) inf[5] = shut ? 1 : 0;
+    // (The lids were shaped on a grown man: a child's big eyes take twice as much to cover.)
+    if (inf && !this.look.eyes) inf[5] = shut ? ((this.look.height ?? 1) < 0.8 ? 2.2 : 1.25) : 0;
   }
 
   /** The joints as they were last seen (see unsnap). */
@@ -2116,8 +2117,9 @@ export interface DogPose {
   /** How hard the tail goes: 0 still, 1 happy, 1.6 overjoyed. */
   wag: number;
   sit: number;
-  /** Lying down, head up, forelegs out. */
+  /** Lying down, head up, forelegs out; and how far his chin has gone down on his paws. */
   lie: number;
+  chin: number;
   /** Nose to the ground. */
   sniff: number;
   /** Something is wrong: stiff, head up, ears forward, tail raised and still. */
@@ -2133,7 +2135,7 @@ export interface DogPose {
   nod: number;
 }
 
-const DOG_REST_POSE: DogPose = { phase: 0, stride: 0, run: 0, time: 0, bark: 0, wag: 1, sit: 0, lie: 0, sniff: 0, alert: 0, growl: 0, mark: 0, shake: 0, look: 0, nod: 0 };
+const DOG_REST_POSE: DogPose = { phase: 0, stride: 0, run: 0, time: 0, bark: 0, wag: 1, sit: 0, lie: 0, chin: 0, sniff: 0, alert: 0, growl: 0, mark: 0, shake: 0, look: 0, nod: 0 };
 const DOG_COAT: DogCoat = { coat: '#a87440', light: '#dccbb0', saddle: '#5c3f27' };
 const DOG_X = new THREE.Vector3(1, 0, 0);
 const DOG_Y = new THREE.Vector3(0, 1, 0);
@@ -2178,6 +2180,11 @@ export class Dog {
   private readonly q2 = new THREE.Quaternion();
 
   /** `skinned` false: he is about to be baked still (in the SUV), so no patch under him. */
+  /** His skin as it is now, in the space of `within`. */
+  skinIn(within: THREE.Object3D): THREE.Vector3[] {
+    return skinIn(this.body.mesh, within);
+  }
+
   constructor(baseMat: THREE.Material, coat: DogCoat = DOG_COAT, skinned = true) {
     this.body = new DogBody(figureMaterial(baseMat), coat, dogCollar());
     this.root.add(this.body.root);
@@ -2258,7 +2265,7 @@ export class Dog {
     ]);
     this.fk();
     const back = bone('Back');
-    if (down > 0.005) this.settle(down, lie);
+    if (down > 0.005) this.settle(down, lie, a.chin);
     // Nose down on the move: the neck drops while the legs keep walking.
     const drop = sniff * stride;
     const low = a.growl * (1 - down);
@@ -2314,17 +2321,18 @@ export class Dog {
   }
 
   /** Folds him down: haunches under him, forelegs straight (a sit) or out in front (lying down). */
-  private settle(k: number, lie: number): void {
+  private settle(k: number, lie: number, chin: number): void {
     const B = this.body;
     const back = B.bone('Back');
     const mix = (s: number, l: number): number => s + (l - s) * lie;
-    back.position.y -= mix(0.315, 0.37) * k;
+    back.position.y -= mix(0.3, 0.36) * k;
     back.position.z -= mix(0.03, 0) * k;
-    this.turn(back, DOG_X, -mix(0.66, 0.02) * k);
+    // (Lying, his chest is up on his elbows and his haunches are on the floor.)
+    this.turn(back, DOG_X, -mix(0.66, 0.17) * k);
     this.fk();
     // The head comes back to level.
     for (const n of ['Torso3', 'Neck1'] as const) {
-      this.turn(B.bone(n), DOG_X, mix(0.18, -0.02) * k);
+      this.turn(B.bone(n), DOG_X, mix(0.18, 0.05) * k);
       this.fk();
     }
     this.turn(B.bone('Neck3'), DOG_X, mix(0.2, 0) * k);
@@ -2338,17 +2346,30 @@ export class Dog {
       const kn = B.bone(`BackUpperLeg${s}`);
       const ho = B.bone(`BackLowerLeg${s}`);
       const hp = B.bone(`FFB${s}`);
-      this.aim(th, kn, mix(1.15, 0.95), k);
-      this.aim(kn, ho, mix(-2.0, -2.5), k);
+      this.aim(th, kn, mix(1.15, 0.3), k);
+      this.aim(kn, ho, mix(-2.0, -2.75), k);
       this.aim(ho, hp, -0.16, k);
       // Haunches spread a little, as the weight comes down on them.
       this.fk();
       this.turn(th, DOG_Y, (s === 'L' ? 1 : -1) * 0.16 * k);
     }
+    if (chin > 0) {
+      for (const [n, by] of [['Torso3', 0.12], ['Neck1', 0.5], ['Neck2', 0.4], ['Neck3', 0.3], ['Head', -1.0]] as const) {
+        this.fk();
+        this.turn(B.bone(n), DOG_X, by * chin * lie * k);
+      }
+    }
     // The tail lies out behind instead of curling into the floor.
     this.fk();
     this.turn(B.bone('Tail1'), DOG_X, mix(0.5, 0.1) * k);
     this.fk();
+    // Lying, he lets it go flat on the floor.
+    if (lie > 0) {
+      for (const [n, by] of [['Tail1', -1.35], ['Tail2', -0.3], ['Tail3', -0.25]] as const) {
+        this.turn(B.bone(n), DOG_X, by * lie * k);
+        this.fk();
+      }
+    }
   }
 
   dispose(): void {
@@ -2940,8 +2961,21 @@ function stripFace(g: THREE.BufferGeometry): void {
   g.userData = rest;
 }
 
+/** Every point of a posed skin as it is now, in the space of `within`; `skip`: bones whose points are left out. */
+export function skinIn(body: THREE.SkinnedMesh, within: THREE.Object3D, skip?: ReadonlySet<THREE.Bone>): THREE.Vector3[] {
+  within.updateWorldMatrix(true, true);
+  const to = within.matrixWorld.clone().invert().multiply(body.matrixWorld);
+  const g = posedBody(body);
+  const p = g.getAttribute('position');
+  const bone = body.geometry.getAttribute('skinIndex');
+  const out: THREE.Vector3[] = [];
+  for (let i = 0; i < p.count; i++) if (!skip?.has(body.skeleton.bones[bone.getX(i)]!)) out.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(to));
+  g.dispose();
+  return out;
+}
+
 /** A plain copy of a skinned body as it is posed right now: face shapes applied, then skinned. */
-function posedBody(body: THREE.SkinnedMesh): THREE.BufferGeometry {
+export function posedBody(body: THREE.SkinnedMesh): THREE.BufferGeometry {
   const src = body.geometry;
   const g = src.clone();
   g.deleteAttribute('skinIndex');

@@ -601,8 +601,10 @@ function tunnel(k: SetKit): void {
   b.surface = Surf.None;
   for (const s of [-1, 1]) b.box(0.14, 0.04, 5.6, x + s * (W / 2 - 0.4), 0.005, z + 2.6, '#c9c5b8');
   for (let i = 0; i < 2; i++) b.box(0.14, 0.04, 1.6, x, 0.005, z + 1.4 + i * 2.8, '#c9c5b8');
+  // (Nothing slides along into the hillside to find room.)
+  k.hold(x - W / 2 - wing - 17, z, 17, 2.6, 'hill');
   k.park(x + 2.9, z + 2.4, { style: 'sedan', pose: 'parked', yaw: 0.07, door: 1, night: dark, paint: '#8a3a34' }, 31);
-  k.park(x - 2.4, z + 1.2, { style: 'taxi', pose: 'parked', yaw: -0.12, door: -1, night: dark }, 12);
+  k.park(x - 2.4, z - 1.4, { style: 'taxi', pose: 'parked', yaw: -0.12, door: -1, night: dark }, 12);
   // Round the side: the old road, shut.
   const gx = 13.4;
   const gz = z + 3.4;
@@ -853,7 +855,7 @@ function faraway(b: GeoBuilder, x: number, y: number, z: number, s: number, top:
 }
 
 /** A plank river boat, as every village on the Deccan rivers has: tarred, wide, two oars. */
-const riverBoat = { kind: 'canoe', paint: '#4a3524', trim: '#8a6a44', len: 6.4 } as const;
+const riverBoat = { kind: 'river', paint: '#4a3524', trim: '#8a6a44', len: 6.4 } as const;
 
 /**
  * The river: a stone ghat going down to brown water, thatched huts along the bank and the far side
@@ -866,9 +868,10 @@ function riverbank(k: SetKit): void {
   const Y = -0.9;
   k.water(-14.4, -110, Y, dark ? (krishna ? '#33525e' : '#5c6076') : krishna ? '#4a6a66' : '#5a6f5c', true);
   b.surface = Surf.Sand;
-  b.box(200, 0.9, 4.6, 0, -0.98, -14.6, '#6a5a42', -0.36, 0, 0);
-  // The ghat: broad steps between two stone posts, worn in the middle.
   const gx = 5.4;
+  // The bank goes down into the water on either side of the steps.
+  for (const e of [-1, 1]) b.box(100, 0.9, 5, gx + e * 54.2, -1.22, -14.6, '#6a5a42', -0.303, 0, 0);
+  // The ghat: broad steps between two stone posts, worn in the middle.
   b.surface = Surf.Rock;
   for (let i = 0; i < 6; i++) for (let q = 0; q < 7; q++) b.rbox(1.18, 0.24, 0.74, gx - 3.6 + q * 1.2, 0.05 - i * 0.2, -11.2 - i * 0.72, ['#8f8778', '#988f80', '#857d6f', '#7c7466'][(i * 2 + q) % 4]!, 0.03, 1);
   for (const e of [-1, 1]) {
@@ -940,10 +943,24 @@ function riverbank(k: SetKit): void {
     for (let i = 0; i < 4; i++) b.rbox(1.06, 0.42, 0.44, 3.62 + i * 1.08, 0.21, -10.84, ['#8f8778', '#857d6f', '#988f80', '#8a8272'][i]!, 0.04, 2);
     b.surface = Surf.Generic;
   }
-  // His boat: pulled up by the ghat, just off it with his family aboard, or away over the water with
-  // all the children in it.
-  const [x, z, yaw] = out === 0 ? (krishna ? [6.0, -13.5, -0.87] : [gx + 0.6, -13.4, 0.9]) : out === 1 ? [4.4, -20.5, 0.9] : [6.9, -16.05, -0.755];
-  addBoat(b, rng, { ...riverBoat, afloat: out > 0 }, x, out ? Y : -0.42, z, yaw, out ? 0 : 0.06);
+  // His boat: hauled up on the steps with nothing to row it, tied up along the lowest of them while
+  // the children get in, just off them with his family aboard, or away over the water with all fourteen.
+  const up = !out && !krishna;
+  const [x, z, yaw] = out === 1 ? [4.4, -20.5, 0.9] : out ? [6.9, -18.1, -0.755] : krishna ? [5.2, -16.15, Math.PI / 2] : [8.25, -14.8, Math.PI];
+  // (The steps go down 0.2 in every 0.72: he has her keel along their edges.)
+  addBoat(b, rng, { ...riverBoat, afloat: !up, oars: !up }, x, up ? -0.75 : Y, z, yaw, 0, up ? -0.271 : 0);
+  if (!out) {
+    // Her line, up to the post.
+    const bow = up ? [8.25, 0.42, -11.75] : [2.1, Y + 0.6, -16.1];
+    const post = up ? [gx + 4.7, 0.62, -11.2] : [gx - 4.7, 0.62, -11.2];
+    b.tube([bow as [number, number, number], [(bow[0]! + post[0]!) / 2, (bow[1]! + post[1]!) / 2 - 0.28, (bow[2]! + post[2]!) / 2], post as [number, number, number]], 0.016, '#a8946a', 0.3, 5);
+    // Two turns round the post, which is square.
+    for (const y of [0.57, 0.62]) b.tube([[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].flatMap(([cx, cz], i, all) => {
+      const next = all[i + 1];
+      const p = (u: number, v: number): [number, number, number] => [post[0]! + u * 0.315, y, post[2]! + v * 0.315];
+      return next ? [p(cx!, cz!), p((cx! * 3 + next[0]!) / 4, (cz! * 3 + next[1]!) / 4), p((cx! + next[0]! * 3) / 4, (cz! + next[1]! * 3) / 4)] : [p(cx!, cz!)];
+    }), 0.018, '#a8946a', 0.3, 5);
+  }
   // A lantern in the bow, so the bridge does not see them before they are away.
   if (out && dark) {
     glow.ellipsoid(0.08, 0.1, 0.08, x - Math.sin(yaw) * 2.6, Y + 1, z - Math.cos(yaw) * 2.6, '#ffd890', 8);
@@ -974,14 +991,14 @@ function roadblock(k: SetKit): void {
   // Every lane taken: a truck slewed right across the middle, cars run into it from both ends.
   // Kale's pickup is there first; the wrecks lie round it.
   k.hold(17.2, -5.0, 1.5, 2.8, 'pickup');
-  k.park(6.2, -6.8, { style: 'truck', pose: 'parked', yaw: 0.2, door: 0, night: dark }, 5);
-  k.park(3.6, -3.1, { style: 'taxi', pose: 'side', yaw: 0.3, door: 0, night: dark }, 17);
-  k.park(8.4, -2.6, { style: 'sedan', pose: 'parked', yaw: 1.05, door: 0, night: dark, paint: '#8a9098' }, 11);
-  k.park(11.6, -5.4, { style: 'hatch', pose: 'burnt', yaw: 1.9, door: 0, night: dark }, 31);
+  k.park(5.1, -4.9, { style: 'truck', pose: 'parked', yaw: 0.2, door: 0, night: dark }, 5);
+  k.park(9.3, -2.8, { style: 'sedan', pose: 'parked', yaw: 1.05, door: 0, night: dark, paint: '#8a9098' }, 11);
+  k.park(13, -5.9, { style: 'hatch', pose: 'burnt', yaw: 1.9, door: 0, night: dark }, 31);
   k.park(13.6, -1.0, { style: 'van', pose: 'parked', yaw: -0.4, door: 0, night: dark, paint: '#5a7a96' }, 23);
+  k.park(21.6, -3.2, { style: 'taxi', pose: 'side', yaw: 0.3, door: 0, night: dark }, 17);
   // Tyres stacked in the gaps by hand, so that nobody squeezes through.
   b.surface = Surf.None;
-  for (const [tx, tz, n] of [[6.0, -3.2, 2], [6.5, -2.6, 1], [10.8, -1.4, 3], [1.2, -5.4, 3]] as const) for (let i = 0; i < n; i++) b.add(new THREE.TorusGeometry(0.27, 0.115, 10, 22).rotateX(Math.PI / 2), '#1d1e20', tx + (i % 2) * 0.05, 0.12 + i * 0.22, tz);
+  for (const [tx, tz, n] of [[7.3, -5.9, 2], [7.7, -5.2, 1], [11.9, -3.9, 3], [2.6, -6.6, 3]] as const) for (let i = 0; i < n; i++) b.add(new THREE.TorusGeometry(0.27, 0.115, 10, 22).rotateX(Math.PI / 2), '#1d1e20', tx + (i % 2) * 0.05, 0.12 + i * 0.22, tz);
   b.surface = Surf.Generic;
   // The same yellow pickup, broadside, with its bed full of cans.
   const p = new GeoBuilder();

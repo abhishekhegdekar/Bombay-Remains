@@ -25,9 +25,10 @@ import { wind, WIND_GUST_GLSL } from './wind';
 /**
  * `None` stays smooth and plain; `Blade` is grass: plain too, but lit by its own soft normals. `Metal`
  * is ribbed sheet that rusts from the ground up (roofs, shutters, gates): painted machines, pipes and
- * pots are `None`.
+ * pots are `None`. `Wreck` is the paint of a car left out in the rains: smooth, with rust coming through.
+ * `Pane` is a closed car window: as `None`, but told apart so that no dust or rust is put on it.
  */
-export const Surf = { None: -1, Generic: 0, Asphalt: 1, Concrete: 2, Brick: 3, Sand: 4, Grass: 5, Fabric: 6, Rock: 7, Wood: 8, Metal: 9, Plaster: 10, Tile: 11, Leaf: 12, Blade: -2 } as const;
+export const Surf = { None: -1, Generic: 0, Asphalt: 1, Concrete: 2, Brick: 3, Sand: 4, Grass: 5, Fabric: 6, Rock: 7, Wood: 8, Metal: 9, Plaster: 10, Tile: 11, Leaf: 12, Blade: -2, Pane: -1.25, Wreck: -4 } as const;
 export type Surf = (typeof Surf)[keyof typeof Surf];
 
 const URLS = [generic, asphalt, concrete, brick, sand, grass, fabric, rock, wood, metal, plaster, tile, leaf];
@@ -119,6 +120,23 @@ const GREEN = /* glsl */ `
           float wave = smoothstep(0.35, 1.0, w1 * 0.72 + w2 * 0.38) * uWind.z * brGust(at);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.42, 1.38, 1.02) + vec3(0.012, 0.016, 0.004), clamp(wave, 0.0, 1.0) * k * 0.6);
         }`;
+
+/**
+ * The paint of a car that nobody has come back to: rust in blooms from the sills and seams up, each
+ * with a stained rim, on the sides more than on top. Two reads of the generic layer.
+ */
+const RUSTED = /* glsl */ `
+      if (!surfUse && uSurfOn > 0.0 && uSurfFixed < 0.0 && vSurf < -3.5) {
+        float up = smoothstep(0.45, 0.8, abs(normalize(vSurfN).y));
+        vec2 at = mix(vec2(vSurfPos.x + vSurfPos.z, vSurfPos.y), vSurfPos.xz, up);
+        float grain = texture(uSurfTex, vec3(at * 1.9, 0.0)).b;
+        float bloom = texture(uSurfTex, vec3(at * 0.37 + 0.31, 0.0)).b + (grain - 0.47) * 0.7;
+        bloom += 0.042 * (1.0 - smoothstep(0.2, 0.95, vSurfPos.y)) - 0.018 * up;
+        float stain = smoothstep(0.65, 0.695, bloom);
+        float rust = smoothstep(0.69, 0.705, bloom);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.7, 0.54), stain * uSurfOn);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.085, 0.032) * (0.35 + grain * 1.5), rust * 0.92 * uSurfOn);
+      }`;
 
 /** Shared uniforms: every material that uses surfaces sees the same texture and fade. */
 const uniforms = {
@@ -258,7 +276,7 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
         vec3 by = vec3(ny.x + nW.x, nW.y, ny.y + nW.z);
         vec3 bz = vec3(nz.x + nW.x, nz.y + nW.y, nW.z);
         surfDet = normalize(bx * surfW.x + by * surfW.y + bz * surfW.z);
-      }`,
+      }${objectSpace ? '' : RUSTED}`,
     )
     // A soft shine on top of the matt light. Lambert has none of its own; how lit the spot already is
     // (against how lit it would be in the open) stands in for the shadow.
@@ -299,7 +317,7 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
         ? 'normal + normalMatrix * (surfDet - surfN0)'
         : '(viewMatrix * vec4(surfDet, 0.0)).xyz'});${objectSpace ? '' : `
       // Leaves and grass are round and soft even where there is no texture (Low graphics).
-      else if (abs(vSurf - 12.0) < 0.5 || vSurf < -1.5) normal = normalize((viewMatrix * vec4(vSurfN, 0.0)).xyz);`}`,
+      else if (abs(vSurf - 12.0) < 0.5 || (vSurf < -1.5 && vSurf > -3.5)) normal = normalize((viewMatrix * vec4(vSurfN, 0.0)).xyz);`}`,
     );
 }
 
@@ -311,5 +329,5 @@ export function addSurfaces(mat: THREE.Material, fixed = -1, strength = 1, objec
     prev(shader, renderer);
     surfaceShader(shader, fixed, strength, objectSpace);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|surf9${fixed}:${strength}:${objectSpace}`;
+  mat.customProgramCacheKey = () => `${prevKey()}|surf10${fixed}:${strength}:${objectSpace}`;
 }

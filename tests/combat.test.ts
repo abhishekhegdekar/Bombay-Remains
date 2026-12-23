@@ -3,12 +3,12 @@ import { FootWorld, STAMINA, WEAPONS, ZOMBIES, type ZombieType } from '../src/sy
 
 const STEP = 1 / 60;
 
-/** One zombie of a type right in front of Raj, with lots of hp so it survives to be measured. */
+/** One zombie of a type right in front of Raj, with lots of hp so it survives to be measured. It has seen him: a blow it does not see coming counts for more (hunt.test.ts). */
 function dummy(type: ZombieType = 'brute', hp = 99): FootWorld {
   const w = new FootWorld(1);
   for (const z of w.zombies) z.active = false;
   const z = w.zombies[0]!;
-  Object.assign(z, { active: true, type, x: w.x, y: w.y + 0.6 + ZOMBIES[type].radius, hp, down: 0, lunge: 0, stagger: 0 });
+  Object.assign(z, { active: true, type, x: w.x, y: w.y + 0.6 + ZOMBIES[type].radius, hp, down: 0, lunge: 0, stagger: 0, seen: true, aware: 1, hunt: 99 });
   w.facing = Math.PI / 2;
   return w;
 }

@@ -15,7 +15,8 @@ import { regionTree, type Region } from './checkpoints';
 import { CrowdBuilder, crowdMesh, CrowdMode } from './crowd';
 import { GeoBuilder, setMesh } from './geo';
 import { speech } from './poses';
-import { Dog, Figure, figureMaterial, LOOKS, zombieLook, type Expression, type Look } from './rig';
+import { quilt } from './drape';
+import { Dog, Figure, figureMaterial, LOOKS, skinIn, zombieLook, type Expression, type Look } from './rig';
 import { contactShadow } from './shadows';
 import { SceneRide, type RideSky } from './sceneRide';
 import { driverSeat, passengerSeat, sitting, takeSeat, type SeatPose } from './seating';
@@ -30,6 +31,9 @@ const SPEED = 15;
 /** How far off the crowd in the headlights is when it is seen, and where the SUV has slowed to by then. */
 const CROWD_FAR = -54;
 const CROWD_NEAR = -17;
+
+/** How high the top of the back seat is. */
+const BENCH = 0.905;
 
 const smooth = (a: number, b: number, v: number): number => {
   const u = Math.max(0, Math.min(1, (v - a) / (b - a)));
@@ -101,6 +105,8 @@ export class NightRide {
   private readonly other: SceneRide;
   private readonly otherLamps: THREE.Mesh | null;
   private readonly crowd = new THREE.Group();
+  /** The glare of its own lamps, for whoever is out in front of it. */
+  private readonly flare: THREE.Object3D | null;
   private readonly ride: SceneRide;
   private gone = 0;
   private who: Speaker = 'narrator';
@@ -108,6 +114,8 @@ export class NightRide {
   private bark = 0;
   /** How far through waking up Lara and Sheru are: once awake they stay awake. */
   private awake = 0;
+  /** What Tanvi has put over her. It slides off as she sits up. */
+  private quilt: THREE.Mesh | null = null;
 
   constructor(scene: THREE.Scene, private readonly mat: THREE.Material, glowMat: THREE.Material, paint: string | undefined, region: Region | undefined, sky: RideSky) {
     this.ride = new SceneRide('rig', paint, mat, sky);
@@ -133,6 +141,7 @@ export class NightRide {
     }
     const f = flare.build(0.9);
     if (f) this.suv.add(f);
+    this.flare = f;
     // The dials on their faces, and a little of the roof lamp.
     const dials = new THREE.PointLight('#9fd8d0', 0.55, 2.2, 1.4);
     dials.position.set(0.1, 1.2, -0.95);
@@ -190,6 +199,23 @@ export class NightRide {
     this.buildCrowd(glowMat);
     scene.add(this.crowd);
     this.pose(0, 0);
+    this.cover();
+  }
+
+  /** Lara's quilt, from the shoulder down, over her knees and a corner of Sheru. */
+  private cover(): void {
+    const { fig, seat } = this.riders.find((r) => r.who === 'lara')!;
+    if (!fig.body) return;
+    const out = new Set([fig.head, fig.armR, fig.foreR, fig.handR] as unknown as THREE.Bone[]);
+    const edge = seat.foot[2] + 0.14;
+    const b = new GeoBuilder();
+    quilt(b, [...skinIn(fig.body, this.suv, out), ...this.dog.skinIn(this.suv)], {
+      x: [0.2, 0.74], z: [edge - 0.17, seat.hipZ + 0.19], patch: 0.096, thread: '#e8dcc0',
+      floor: (_x, z) => (z > edge ? BENCH : BENCH - (edge - z) * 1.6),
+      patches: ['#7a3a40', '#c09a58', '#48606c', '#a8654a', '#6a7052', '#cdbd9c'],
+    });
+    this.quilt = setMesh(b, figureMaterial(this.mat));
+    this.suv.add(this.quilt);
   }
 
   /** The note goes on the glass wherever this car's glass is, lying along it. */
@@ -310,6 +336,7 @@ export class NightRide {
     const v = slow ? (reach / 3.2) * Math.exp(-lineT / 3.2) : SPEED;
     this.gone += v * dt;
     this.crowd.visible = slow;
+    if (this.flare) this.flare.visible = !slow;
     this.crowd.position.z = CROWD_FAR + reach * (1 - Math.exp(-lineT / 3.2));
     let near = Infinity;
     for (const [i, c] of this.chunks.entries()) {
@@ -379,16 +406,21 @@ export class NightRide {
         f.handOn('R', { at: V(-0.56, 1.2, -0.86), fingers: V(0.1, 0.55, -1), palm: V(0, -0.5, -0.8), pole: V(-0.8, -1, 0.3) }, e, [0.1, 0.12, 0.16]);
       }
     }
+    if (this.quilt) {
+      const off = smooth(0, 0.8, this.awake);
+      this.quilt.visible = off < 1;
+      this.quilt.position.set(0.06 * off, -0.34 * off, -0.2 * off);
+    }
     // Sheru lies along the bench until something wakes him.
     const up = this.awake;
     const d = this.dog;
-    const bench = 0.905;
     if (up < 0.5) {
-      d.root.position.set(-0.14, bench, 0.8);
+      d.root.position.set(-0.14, BENCH, 0.8);
       d.root.rotation.y = -Math.PI / 2 - 0.08;
-      d.act({ time: t * 0.6, lie: 1, wag: 0 });
+      d.act({ time: t * 0.6, lie: 1, chin: 1, look: -1.2, wag: 0 });
     } else {
-      d.root.position.set(-0.1, bench + 0.02, 0.86);
+      // (Out of her way while she is at the window.)
+      d.root.position.set(this.beat === 'pressed' || this.beat === 'glass' ? -0.46 : -0.1, BENCH + 0.005, 0.86);
       d.root.rotation.y = Math.PI - (this.beat === 'growl' ? -0.25 : 0.5);
       d.act({ time: t, sit: 1, bark: this.bark > 0 ? 1 : 0, wag: this.beat === 'glass' ? 1.4 : 0 });
     }

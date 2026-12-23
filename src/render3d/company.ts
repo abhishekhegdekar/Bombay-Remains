@@ -83,15 +83,15 @@ export const COMPANY = {
   boatman: {
     people: {
       wife: { look: 'boatwife', at: [4.75, -10.85], face: 0.1, y: 0.42, hold: 'sit' },
-      boy1: { look: 'boatboy1', at: [5.55, -10.8], face: 0.0, y: 0.42, hold: 'sit' },
-      boy2: { look: 'boatboy2', at: [6.2, -10.8], face: -0.25, y: 0.42, hold: 'sit' },
+      boy1: { look: 'boatboy1', at: [5.55, -10.8], face: 0.0, y: 0.45, hold: 'sit' },
+      boy2: { look: 'boatboy2', at: [6.2, -10.8], face: -0.25, y: 0.45, hold: 'sit' },
     },
   },
   afloat: {
     people: {
-      wife: { look: 'boatwife', at: [6.15, -15.25], face: -0.6, y: -0.28, hold: 'sit' },
-      boy1: { look: 'boatboy1', at: [7.1, -16.35], face: -0.5, y: -0.66, hold: 'cheer' },
-      boy2: { look: 'boatboy2', at: [7.75, -16.95], face: -0.5, y: -0.66, hold: 'wave' },
+      wife: { look: 'boatwife', at: [6.39, -17.55], face: -0.6, y: -0.63, hold: 'sit' },
+      boy1: { look: 'boatboy1', at: [7.62, -18.86], face: -0.5, y: -0.9, hold: 'cheer' },
+      boy2: { look: 'boatboy2', at: [8.27, -19.55], face: -0.5, y: -0.9, hold: 'wave' },
     },
   },
   /** Fourteen of them: five down in the boat already, the rest on the steps. */
@@ -99,12 +99,12 @@ export const COMPANY = {
     props: ['whiteDog'],
     people: {
       Meenu: { look: 'Meenu', at: [6.35, -10.6], face: -0.75 },
-      in1: { look: 'pupil1', at: [5.35, -13.0], face: -0.5, y: -0.05, hold: 'sit' },
-      in2: { look: 'pupil2', at: [5.95, -13.45], face: -0.3, y: -0.05, hold: 'sit' },
-      in3: { look: 'pupil3', at: [6.6, -14.05], face: -0.5, y: -0.05, hold: 'sit' },
-      next: { look: 'pupil4', at: [5.35, -11.45], face: -2.6, y: 0.05 },
+      in1: { look: 'pupil1', at: [3.6, -16.1], face: 1.1, y: -0.63, hold: 'sit' },
+      in2: { look: 'pupil2', at: [4.75, -15.87], face: 0.9, y: -0.63, hold: 'sit' },
+      in3: { look: 'pupil3', at: [4.75, -16.45], face: 1.2, y: -0.63, hold: 'sit' },
+      next: { look: 'pupil4', at: [5.35, -14.0], face: 2.2, y: -0.63 },
       wait1: { look: 'pupil2', at: [7.35, -10.55], face: -1.3 },
-      wait2: { look: 'pupil5', at: [8.05, -10.75], face: -1.4 },
+      wait2: { look: 'pupil5', at: [8.05, -10.45], face: -1.4 },
       wait3: { look: 'pupil1', at: [8.7, -10.45], face: -1.5 },
     },
   },
