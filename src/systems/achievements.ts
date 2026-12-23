@@ -68,4 +68,3 @@ export function unlock(s: SaveData, feat?: Feat): Achievement[] {
   return out;
 }
 
-export const isAchievementId = (id: string): boolean => ACHIEVEMENTS.some((a) => a.id === id);

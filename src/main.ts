@@ -1138,7 +1138,7 @@ function boot(): void {
     // The line stays up until it has been said.
     const spoken = sfx.say(l, (sec) => (commsT = Math.max(commsT, sec + 0.5)));
     if (l.who === 'sheru') sfx.bark();
-    else if (!spoken && l.who !== 'narrator' && l.who !== 'alert') sfx.voice(l.who, moodOf(l), l.text.trim().endsWith('?'));
+    else if (!spoken && l.who !== 'narrator' && l.who !== 'alert') sfx.voice(l.who, moodOf(l), l.text.trim().endsWith('?'), l.name);
     sfx.prepare(beatQueue[0]?.line);
   };
   const hideComms = (): void => {
@@ -1268,7 +1268,7 @@ function boot(): void {
     if (e.join || e.afraid) {
       const p = q.person;
       if (p) {
-        sfx.voice('survivor', e.afraid ? 'tense' : 'warm');
+        sfx.voice('survivor', e.afraid ? 'tense' : 'warm', false, p.who.name);
         foot3d?.popText(e.afraid ? t('Raj! Behind you!') : t('I am coming with you'), p.brain.x, p.brain.y, e.afraid ? '#ffb0b0' : '#ffd27a');
       }
     }
@@ -1475,7 +1475,7 @@ function boot(): void {
     sceneLog.push({ who: name, text: l.text });
     if (!sfx.say(l)) {
       if (l.who === 'sheru') sfx.bark();
-      else if (!narr && l.who !== 'alert') sfx.voice(l.who, mood, l.text.trim().endsWith('?'));
+      else if (!narr && l.who !== 'alert') sfx.voice(l.who, mood, l.text.trim().endsWith('?'), l.name);
     }
     sfx.prepare(sceneLines[sceneI + 1]);
     if (sceneLog.length > 60) sceneLog.shift();

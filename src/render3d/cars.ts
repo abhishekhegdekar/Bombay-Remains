@@ -44,9 +44,6 @@ export function glassInto(b: GeoBuilder): GeoBuilder {
   return glassSink ?? b;
 }
 
-/** True while glass is being split out (an open cabin is wanted). */
-export const capturingGlass = (): boolean => glassSink !== null;
-
 export interface Profile {
   /** Height of the body's bottom edge, beltline and roof. */
   base: number;

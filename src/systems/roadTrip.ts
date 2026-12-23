@@ -89,7 +89,6 @@ export function breakPart(broken: readonly Part[], roll: number, pick: number): 
 export const PART_NAMES: Record<Part, string> = { tyre: 'Front tyre', lights: 'Headlights', radiator: 'Radiator' };
 
 /** Morale 0..100: road events move it; it speeds up or slows down the ability charge. */
-export const MORALE_START = 60;
 export function moraleCharge(morale: number): number {
   return morale >= 75 ? 1.15 : morale <= 30 ? 0.85 : 1;
 }

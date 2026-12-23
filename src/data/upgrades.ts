@@ -27,7 +27,6 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'lights', name: 'Spotlights', levels: ['Pick up scrap from further', 'Further still', 'Scrap and fuel from a lane away'], points: [800, 2500, 6000], scrap: [0, 10, 30] },
 ];
 
-export const UPGRADE_IDS = UPGRADES.map((u) => u.id);
 
 export type Levels = Partial<Record<string, number>>;
 

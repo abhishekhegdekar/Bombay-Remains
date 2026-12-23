@@ -108,12 +108,6 @@ export const ease = (k: number): number => {
   return x * x * (3 - 2 * x);
 };
 
-/** Eases in only: a move that starts from rest and is cut on while still moving. */
-export const easeIn = (k: number): number => {
-  const x = Math.max(0, Math.min(1, k));
-  return x * x;
-};
-
 /** Eases out only: a move cut into already moving, settling to a hold. */
 export const easeOut = (k: number): number => {
   const x = Math.max(0, Math.min(1, k));

@@ -60,17 +60,11 @@ export function lampSeed(blockSeed: number, side: number): number {
   return 0.02 + (v - Math.floor(v)) * 0.97;
 }
 /** Adds this block's haloes to its pools: a flat disc and two crossed upright cards each. */
-let lastHalos: number[] = [];
-/** The haloes of the block built last, as [x, y, z, radius, colour] runs (the menu lights them its own way). */
-export function lastBlockHalos(): readonly number[] {
-  return lastHalos;
-}
 function takeHalos(quads: GeoBuilder): void {
   const h = haloParts;
   const lamp = haloLamp;
   haloParts = [];
   haloLamp = [];
-  lastHalos = h;
   for (let i = 0; i < h.length; i += 5) {
     const r = h[i + 3]!;
     const col = h[i + 4]!;
@@ -138,7 +132,6 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   // Anything left over from pieces built outside a block (the cinematics) is not this block's.
   haloParts = [];
   haloLamp = [];
-  lastHalos = [];
   const b = new GeoBuilder();
   const glow = new GeoBuilder();
   const signs = new GeoBuilder();

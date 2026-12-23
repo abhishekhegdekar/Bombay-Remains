@@ -849,7 +849,7 @@ body.hi-contrast .fuel-bar { background: #444; }
 @keyframes curtainUp { from { opacity: 1; } to { opacity: 0; } }
 
 /* Settings tabs. */
-.set-tabs { position: sticky; top: 46px; z-index: 2; display: flex; gap: 4px; width: 100%; overflow-x: auto; scrollbar-width: none; padding: 4px 0 8px; background: #17181c; }
+.set-tabs { flex: none; position: sticky; top: 46px; z-index: 2; display: flex; gap: 4px; width: 100%; overflow-x: auto; scrollbar-width: none; padding: 4px 0 8px; background: #17181c; }
 .set-tabs::-webkit-scrollbar { display: none; }
 .set-tabs button {
   flex: none; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: 0.04em; cursor: pointer; padding: 8px 12px; border-radius: 6px;
@@ -903,6 +903,10 @@ span.pad { border-radius: 999px; background: rgba(111, 195, 255, 0.14); border-c
 
 /* Long option rows (Resolution) wrap under their label on narrow screens instead of running off. */
 .settings .setting { flex-wrap: wrap; }
+/* A single switch stays beside its label; only a row of options, or a slider, drops below. */
+.settings .setting > span:first-child { flex: 1 1 0; min-width: 150px; }
+.settings .setting > .toggle { flex: none; margin-left: auto; }
+.settings .setting > .slider { margin-left: auto; }
 .settings .seg { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 
 .donate .card { background: #15161a; }
@@ -1101,7 +1105,7 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
 .menu-more .menu-mini { font-size: 12.5px; padding: 9px 6px; }
 .menu-modes > .menu-item.is-support { padding: 6px 12px 6px 16px; }
 .menu-modes > .menu-item.is-support .mi-name { font-size: 15px; }
-@media (max-height: 640px) {
+@media (max-height: 640px) and (min-width: 560px) {
   .menu-panel { width: min(100%, 720px); }
   .menu-list.menu-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .menu-modes .menu-more, .menu-modes > .menu-item { grid-column: 1 / -1; }
@@ -1152,7 +1156,7 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
   .menu-modes { gap: 8px; }
   .menu .menu-version { position: absolute; right: 18px; bottom: 12px; }
 }
-@media (max-width: 640px) and (min-height: 641px) {
+@media (max-width: 640px) and (min-height: 641px), (max-width: 559px) {
   /* Title in the sky, cards at the bottom, the view between them. */
   .menu-panel { align-self: stretch; height: 100%; padding: 12px 0 0; }
   .menu-list { margin-top: auto; }
@@ -1164,6 +1168,8 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
   .menu-more { grid-template-columns: repeat(4, 1fr); }
   .menu-more .menu-mini { font-size: 11.5px; padding: 9px 2px; }
   .menu-note:empty { display: none; }
+  /* The title stands on the evening sky here: a shade behind it, so the gold letters read. */
+  .menu { background: linear-gradient(0deg, rgba(14, 10, 20, 0.5), rgba(14, 10, 20, 0) 26%), linear-gradient(180deg, rgba(22, 12, 34, 0.78), rgba(22, 12, 34, 0.5) 18%, rgba(22, 12, 34, 0) 36%); }
 }
 
 /* ---- Touch screens: narrow phones and tablets (v4) ---- */
@@ -1204,4 +1210,30 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
   .fuel-bar { width: 22px; }
   .hud-coins { padding: 4px 6px; }
   .dent { width: 8px; height: 14px; }
+}
+
+/* Fingers are wider than a mouse pointer: on touch screens every small control is tall enough to hit first time. */
+@media (pointer: coarse) {
+  .toggle, .seg button, .set-tabs button { min-height: 40px; }
+  .toggle { min-width: 56px; }
+  .menu-mini, .mode-card .menu-mini { min-height: 42px; }
+  .link-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px 12px; }
+  .link-btn[hidden] { display: none; }
+  .swatch { width: 40px; height: 40px; }
+  .sr-buy { min-height: 42px; justify-content: center; }
+  .slider { min-height: 40px; }
+  #btnLoad, #btnSupport { min-height: 40px; }
+  .support-links a, .credits-links a, .settings a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 44px; }
+}
+/* Phones on their side: a smaller title, so everything down to Support fits without scrolling. */
+@media (max-height: 430px) and (min-width: 560px) {
+  .menu-eyebrow { display: none; }
+  .menu-title .mt-a { font-size: 46px; }
+  .menu-title .mt-b { font-size: 31px; }
+  .menu-panel { gap: 5px; padding: 0; }
+  .menu-modes { gap: 6px; }
+  .mode-card { padding: 7px 8px; }
+  .mode-head { padding-bottom: 2px; }
+  .mode-title { display: none; }
+  .menu-mini, .mode-card .menu-mini, .mode-card .menu-item:not(.is-main), #btnLoad { min-height: 38px; }
 }

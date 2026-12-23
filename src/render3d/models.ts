@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { Rng } from '../core/rng';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mergeByMaterial } from './merge';
@@ -8,7 +7,6 @@ import { plate as numberPlate } from './cars';
 import { boxSurface, grid, hull } from './loft';
 import { BodySkin, capturingLamps, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { richWheel } from './wheels';
-import { OBSTACLES, ObstacleKind } from '../data/obstacles';
 
 const mat = (colour: THREE.ColorRepresentation, extra: THREE.MeshLambertMaterialParameters = {}): THREE.MeshLambertMaterial =>
   new THREE.MeshLambertMaterial({ color: colour, flatShading: true, ...extra });
@@ -231,56 +229,4 @@ export function buildAuto(opts: { body?: string; roof?: string; electric?: boole
   });
   // About forty parts become one mesh per material.
   return mergeByMaterial(g);
-}
-
-/** Pre-made pothole shapes: [kind][variant] → rim, hole and optional puddle geometries, flat on the road. */
-export interface PotholeShape {
-  rim: THREE.BufferGeometry;
-  hole: THREE.BufferGeometry;
-  /** Darker inner part, shifted toward the viewer, so the hole reads as deep. */
-  deep: THREE.BufferGeometry;
-  water: THREE.BufferGeometry | null;
-}
-
-function blobShape(rx: number, rz: number, pts: number[]): THREE.Shape {
-  const s = new THREE.Shape();
-  const n = pts.length;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const x = Math.cos(a) * rx * pts[i]!;
-    const y = Math.sin(a) * rz * pts[i]!;
-    if (i === 0) s.moveTo(x, y);
-    else s.lineTo(x, y);
-  }
-  s.closePath();
-  return s;
-}
-
-function flat(shape: THREE.Shape, y: number): THREE.BufferGeometry {
-  const g = new THREE.ShapeGeometry(shape);
-  g.rotateX(-Math.PI / 2);
-  g.translate(0, y, 0);
-  return g;
-}
-
-export function buildPotholeShapes(): PotholeShape[][] {
-  const rng = new Rng(7331);
-  const out: PotholeShape[][] = [];
-  for (const kind of [ObstacleKind.SmallPothole, ObstacleKind.LargePothole]) {
-    const def = OBSTACLES[kind];
-    const list: PotholeShape[] = [];
-    for (let v = 0; v < def.variants; v++) {
-      const pts = Array.from({ length: 14 }, () => rng.range(0.78, 1));
-      const rx = def.w / 2;
-      const rz = def.h / 2;
-      list.push({
-        rim: flat(blobShape(rx * 1.15, rz * 1.2, pts), 0.012),
-        hole: flat(blobShape(rx, rz, pts), 0.02),
-        deep: flat(blobShape(rx * 0.8, rz * 0.7, pts), 0.024).translate(0, 0, rz * 0.12),
-        water: rng.chance(0.5) ? flat(blobShape(rx * 0.6, rz * 0.5, pts), 0.028) : null,
-      });
-    }
-    out[kind] = list;
-  }
-  return out;
 }

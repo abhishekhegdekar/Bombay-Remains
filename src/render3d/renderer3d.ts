@@ -30,7 +30,7 @@ import type { GameRenderer, ViewMode } from '../render/types';
 import { MAPS, type MapDef } from '../data/maps';
 import { OBSTACLES, ObstacleKind, POTHOLE_KINDS } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
-import { buildAuto, type PotholeShape } from './models';
+import { buildAuto } from './models';
 import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo, withoutRider } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
@@ -100,12 +100,9 @@ interface Chunk {
   crowd: THREE.Mesh;
 }
 
-interface PotholeMesh {
+/** One slot of the world's obstacle pool. */
+interface ObstacleMesh {
   group: THREE.Group;
-  rim: THREE.Mesh;
-  hole: THREE.Mesh;
-  deep: THREE.Mesh;
-  water: THREE.Mesh;
   prop: THREE.Mesh;
   /** A cow's head and tail, which move. */
   head: THREE.Mesh;
@@ -235,8 +232,7 @@ export class Renderer3D implements GameRenderer {
   /** Fares and drop-off gates. */
   private freeFx!: FreeRunFx;
   private roadW = 9;
-  private readonly potholes: PotholeMesh[] = [];
-  private readonly shapes: PotholeShape[][];
+  private readonly slots: ObstacleMesh[] = [];
   private auto: THREE.Group;
   private wheelRig: WheelRig | null = null;
   /** Tanvi's workshop, shown instead of the road in the garage (built the first time it opens). */
@@ -460,31 +456,20 @@ export class Renderer3D implements GameRenderer {
       this.chunks.push({ k: -999, block, glow, pools, signs, road, water, crowd, fires: [] });
     }
 
-    // Obstacles: pothole meshes plus one prop mesh per slot in the world's pool.
-    // Potholes are now built like the other obstacles (see props.ts); these slots stay empty.
-    this.shapes = [];
-    const rimMat = new THREE.MeshLambertMaterial({ color: '#77716a' });
-    const holeMat = new THREE.MeshLambertMaterial({ color: '#2b241e' });
-    const deepMat = new THREE.MeshLambertMaterial({ color: '#130f0c' });
-    const waterMat = new THREE.MeshLambertMaterial({ color: '#7d8a8c', transparent: true, opacity: 0.6 });
+    // Obstacles: one mesh per slot in the world's pool (potholes are drawn into the road, see potholes.ts).
     for (let i = 0; i < world.obstacles.length; i++) {
       const group = new THREE.Group();
-      const rim = new THREE.Mesh(empty, rimMat);
-      const hole = new THREE.Mesh(empty, holeMat);
-      const deep = new THREE.Mesh(empty, deepMat);
-      const water = new THREE.Mesh(empty, waterMat);
       const prop = new THREE.Mesh(empty, this.propMat);
       prop.castShadow = true;
       prop.receiveShadow = true;
-      for (const m of [rim, hole, deep, water]) m.receiveShadow = true;
       const head = new THREE.Mesh(empty, this.propMat);
       const tail = new THREE.Mesh(empty, this.propMat);
       head.castShadow = tail.castShadow = true;
       head.visible = tail.visible = false;
-      group.add(rim, hole, deep, water, prop, head, tail);
+      group.add(prop, head, tail);
       group.visible = false;
       this.scene.add(group);
-      this.potholes.push({ group, rim, hole, deep, water, prop, head, tail });
+      this.slots.push({ group, prop, head, tail });
     }
 
     // Coins: gold discs standing on edge.
@@ -1749,30 +1734,19 @@ export class Renderer3D implements GameRenderer {
     }
     for (let i = 0; i < obs.length; i++) {
       const o = obs[i]!;
-      const m = this.potholes[i]!;
+      const m = this.slots[i]!;
       const show = !this.inGarage && o.active && o.y > cam - 30 && o.y < cam + this.world.viewAhead + 10;
       m.group.visible = show;
       if (!show) continue;
-      const shape = this.shapes[o.kind]?.[o.variant];
-      const isHole = shape !== undefined;
-      m.rim.visible = m.hole.visible = m.deep.visible = isHole;
-      m.water.visible = isHole && shape.water !== null;
-      m.prop.visible = !isHole && !this.dead?.drawn(o);
-      if (shape) {
-        m.rim.geometry = shape.rim;
-        m.hole.geometry = shape.hole;
-        m.deep.geometry = shape.deep;
-        if (shape.water) m.water.geometry = shape.water;
-      } else {
-        m.prop.geometry = this.obstacleShapes(o.kind)[o.variant] ?? m.prop.geometry;
-        // People and zombies are crowds: the shader moves their limbs, and their shadows with them.
-        const animated = ANIMATED_KINDS.has(o.kind);
-        // A zombie knocked down gets materials of its own for the slot, so its limbs can go limp.
-        const knocked = animated && o.down > 0;
-        if (knocked) m.hit ??= crowdHitMaterials();
-        m.prop.material = knocked ? m.hit!.mat : animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.propMat;
-        m.prop.customDepthMaterial = knocked ? m.hit!.depth : animated ? crowdDepthMaterial() : undefined;
-      }
+      m.prop.visible = !this.dead?.drawn(o);
+      m.prop.geometry = this.obstacleShapes(o.kind)[o.variant] ?? m.prop.geometry;
+      // People and zombies are crowds: the shader moves their limbs, and their shadows with them.
+      const animated = ANIMATED_KINDS.has(o.kind);
+      // A zombie knocked down gets materials of its own for the slot, so its limbs can go limp.
+      const knocked = animated && o.down > 0;
+      if (knocked) m.hit ??= crowdHitMaterials();
+      m.prop.material = knocked ? m.hit!.mat : animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.propMat;
+      m.prop.customDepthMaterial = knocked ? m.hit!.depth : animated ? crowdDepthMaterial() : undefined;
       m.group.position.set(o.x - this.roadW / 2, 0, -o.y);
       if (POTHOLE_KINDS.has(o.kind)) {
         const d = OBSTACLES[o.kind];

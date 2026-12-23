@@ -275,7 +275,7 @@ export function mixHex(a: string, b: string, k: number): string {
 /** Where the right shoulder sits in torso space, for weapon arms. */
 export const SHOULDER_Y = 0.525;
 export const SHOULDER_X = 0.31;
-export const HIP_Y = 0.84;
+const HIP_Y = 0.84;
 
 export interface PoseInput {
   /** Walk cycle phase in radians. */
