@@ -351,7 +351,7 @@ void main() {
 
 const cloudFrag = (fine: boolean): string => /* glsl */ `
 uniform sampler2D uTops; uniform float uTime; uniform vec3 uSun; uniform vec3 uLit; uniform vec3 uDark;
-uniform vec3 uShade[3]; uniform vec4 uPole[2]; uniform vec3 uRing; uniform vec3 uHole;
+uniform vec3 uShade[3]; uniform vec4 uPole[2]; uniform vec3 uRing; uniform vec3 uHole; uniform float uLevel;
 varying vec3 vW; varying float vFree;
 #include <fog_pars_fragment>
 float sq(float x) { return x * x; }
@@ -387,7 +387,8 @@ ${fine ? `  vec4 d = texture2D(uTops, (q.yx - uTime * 0.7) / 23.0);
   float into = max(dot(ray, uSun), 0.0);
   col += uLit * pow(into, 5.0) * (0.2 + 0.5 * smoothstep(0.55, 0.85, high)) * 0.55;
   // Rings of colour round the shadow, which is how a cloud shows it is made of drops.
-  float r = length(vW.xz - uRing.xy);
+  // (They stand round an angle, not on the heaps, so they stay round.)
+  float r = length(vW.xz + ray.xz * ((uLevel - vW.y) / min(ray.y, -0.08)) - uRing.xy);
   vec3 bow = vec3(band(r, 10.6, 1.5) + 0.42 * band(r, 19.4, 2.2), band(r, 9.2, 1.4) + 0.42 * band(r, 17.2, 2.1), band(r, 7.7, 1.6) + 0.42 * band(r, 15.0, 2.2));
   col = mix(col, col * (0.86 + bow * 0.5) + bow * vec3(0.17, 0.15, 0.2) + 0.12 * band(r, 0.0, 6.4), uRing.z);
   if (uHole.z > 0.0) {

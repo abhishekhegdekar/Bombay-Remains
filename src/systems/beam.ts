@@ -20,10 +20,10 @@ export interface Rock { x: number; z: number; r: number }
 /** The reef, in two broken rings round the headland, by bearing and reach. Each ring has two ways through. */
 const RINGS: ReadonlyArray<{ reach: number; at: readonly number[] }> = [
   { reach: 176, at: [-1.16, -1.0, -0.84, -0.68, -0.52, -0.1, 0.04, 0.18, 0.7, 0.86, 1.02, 1.18] },
-  { reach: 112, at: [-1.1, -0.86, -0.62, -0.4, -0.2, 0.26, 0.46, 0.64, 1.16] },
+  { reach: 112, at: [-1.1, -0.86, -0.62, -0.4, -0.2, 0.26, 0.46, 0.64] },
 ];
 /** Stones by themselves, out where the boats come from and close in. */
-const STRAYS: readonly Rock[] = [{ x: -118, z: -214, r: 6 }, { x: 22, z: -238, r: 6.5 }, { x: 150, z: -205, r: 6 }, { x: 24, z: -66, r: 4.5 }, { x: -46, z: -62, r: 5.5 }];
+const STRAYS: readonly Rock[] = [{ x: -118, z: -214, r: 6 }, { x: 22, z: -238, r: 6.5 }, { x: 150, z: -205, r: 6 }, { x: 24, z: -66, r: 4.5 }, { x: -46, z: -62, r: 5.5 }, { x: 124, z: -66, r: 6.5 }];
 
 export const ROCKS: readonly Rock[] = [
   ...RINGS.flatMap(({ reach, at }, k) => at.map((a, i): Rock => {
@@ -36,10 +36,10 @@ export const ROCKS: readonly Rock[] = [
 /** The mouth of the little harbour under the headland: in there they know the way. */
 export const HARBOUR = { x: 74, z: -46, r: 17 } as const;
 /** Where each of them ties up. */
-export const MOORINGS = [{ x: 101, z: -21, yaw: 2.2 }, { x: 95, z: -13, yaw: 2.2 }, { x: 108, z: -29, yaw: 2.2 }] as const;
+export const MOORINGS = [{ x: 101, z: -21, yaw: 2.2 }, { x: 95, z: -13, yaw: 2.2 }, { x: 107.1, z: -29.7, yaw: 2.2 }] as const;
 
 /** A boat's own size, as it matters to rocks. */
-const BEAMY = 3.2;
+export const BEAMY = 3.2;
 const START = [{ x: -52, z: -262 }, { x: -205, z: -176 }, { x: 108, z: -322 }] as const;
 /** What each boat has in it: how fast she goes, and how fast she turns. */
 const HANDS = [{ v: 7.2, turn: 0.72 }, { v: 6.4, turn: 0.5 }, { v: 7.4, turn: 0.72 }] as const;

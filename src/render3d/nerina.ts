@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../core/rng';
 import { SHIP } from '../systems/beam';
 import { signMesh } from './checkpoints';
@@ -33,16 +34,18 @@ function half(u: number, low: boolean): number {
 const atX = (u: number): number => L / 2 - u * L;
 /** The deck rises towards the bow. */
 const sheer = (u: number): number => DECK + 3.4 * THREE.MathUtils.smoothstep(u, 0.8, 1) + 1.2 * (1 - THREE.MathUtils.smoothstep(u, 0, 0.1));
+/** How far the bow reaches forward of its foot, at the deck. */
+const bowLean = (u: number): number => 5 * THREE.MathUtils.smoothstep(u, 0.86, 1);
 /** Where the rail towards the land runs, at a place along her. */
 export const railAt = (x: number): { x: number; y: number; z: number } => {
   const u = 0.5 - x / L;
-  return { x, y: sheer(u), z: half(u, false) - 0.25 };
+  return { x: x - bowLean(u), y: sheer(u), z: half(u, false) - 0.25 };
 };
 
 /** How far out her side stands at a height over the water, and how far forward the bow leans there. */
 function side(u: number, k: number): { z: number; lean: number } {
   const [lo, hi] = [half(u, true), half(u, false)];
-  return { z: k <= 0 ? lo * (1 + k * 0.4) : lo + (hi - lo) * k ** 1.5, lean: 5 * THREE.MathUtils.smoothstep(u, 0.86, 1) * Math.max(0, k) };
+  return { z: k <= 0 ? lo * (1 + k * 0.4) : lo + (hi - lo) * k ** 1.5, lean: bowLean(u) * Math.max(0, k) };
 }
 
 /** One band of her side, between two heights (0 the water, 1 the deck; below 0 is under it), on both sides. */
@@ -60,12 +63,19 @@ function strake(from: number, to: number): THREE.BufferGeometry {
     if (s > 0) pos.push(...a, ...d, ...c, ...a, ...c, ...b);
     else pos.push(...a, ...c, ...d, ...a, ...b, ...c);
   }
+  const sides = new THREE.BufferGeometry();
+  sides.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  // (Joined up, so that the light goes round her smoothly.)
+  const round = mergeVertices(sides, 1e-3);
+  round.computeVertexNormals();
+  const smooth = round.toNonIndexed();
   // The flat of the stern.
   const [a, b, c, d] = [at(0, from, -1), at(0, from, 1), at(0, to, 1), at(0, to, -1)];
   pos.push(...a, ...c, ...b, ...a, ...d, ...c);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
+  (g.getAttribute('normal').array as Float32Array).set(smooth.getAttribute('normal').array);
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
   return g;
 }
@@ -92,7 +102,7 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
   const N = 26;
   for (let i = 0; i < N; i++) {
     const [u, v] = [i / N, (i + 1) / N];
-    const lean = (q: number): number => atX(q) - 5 * THREE.MathUtils.smoothstep(q, 0.86, 1);
+    const lean = (q: number): number => atX(q) - bowLean(q);
     const [a, c] = [[lean(u), sheer(u) - 0.05, half(u, false)], [lean(v), sheer(v) - 0.05, half(v, false)]] as const;
     pos.push(a[0], a[1], -a[2], a[0], a[1], a[2], c[0], c[1], c[2], a[0], a[1], -a[2], c[0], c[1], c[2], c[0], c[1], -c[2]);
   }
@@ -141,7 +151,7 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
       const [a, c] = [line[i - 1]!, line[i]!];
       if (s > 0 && Math.abs((a[0] + c[0]) / 2 - SLID) < 2.6) continue;
       const len = Math.hypot(c[0] - a[0], c[2] - a[2]);
-      b.box(len, 0.05, 0.05, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2 + h, (a[2] + c[2]) / 2, '#98928a', 0, Math.atan2(-(c[2] - a[2]), c[0] - a[0]), Math.atan2(a[1] - c[1], len));
+      b.box(len, 0.05, 0.05, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2 + h, (a[2] + c[2]) / 2, '#98928a', 0, Math.atan2(-(c[2] - a[2]), c[0] - a[0]), Math.atan2(c[1] - a[1], len));
     }
   }
 
@@ -205,8 +215,8 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
   hull.receiveShadow = true;
   group.add(hull);
   const name = signMesh([
-    { title: 'MV NERINA', x: -41, y: 7.2, z: half(0.8, false) + 0.02, w: 13, h: 2, bg: '#363d47', fg: '#d8d2c4', ry: -0.1, bare: true },
-    { title: 'NERINA', x: L / 2 + 0.1, y: 7.4, z: 0, w: 9, h: 2, bg: '#363d47', fg: '#d8d2c4', ry: Math.PI / 2, bare: true },
+    { title: 'MV NERINA', x: -41, y: 7.2, z: half(0.8, false) + 0.02, w: 13, h: 2, bg: '#363d47', fg: '#d8d2c4', ry: -0.1, painted: true },
+    { title: 'NERINA', x: L / 2 + 0.1, y: 7.4, z: 0, w: 9, h: 2, bg: '#363d47', fg: '#d8d2c4', ry: Math.PI / 2, painted: true },
   ]);
   if (name) group.add(name);
 

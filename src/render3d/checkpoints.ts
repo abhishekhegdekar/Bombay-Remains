@@ -43,8 +43,8 @@ export interface SignReq {
   y: number;
   z: number;
   ry?: number;
-  /** Painted straight on a wall or a hull: no line round it. */
-  bare?: boolean;
+  /** The letters alone, painted straight on what is behind them. (For every sign of a mesh, or for none.) */
+  painted?: boolean;
 }
 
 /** What a set builder can use: the builders, and hooks back into the stage. */
@@ -733,11 +733,11 @@ export function signMesh(signs: readonly SignReq[]): THREE.Mesh | null {
   signs.forEach((s, i) => {
     const y = i * ch;
     ctx.fillStyle = s.bg;
-    ctx.fillRect(0, y, cw, ch);
+    if (!s.painted) ctx.fillRect(0, y, cw, ch);
     ctx.strokeStyle = s.fg;
     ctx.globalAlpha = 0.6;
     ctx.lineWidth = 5;
-    if (!s.bare) ctx.strokeRect(7, y + 7, cw - 14, ch - 14);
+    if (!s.painted) ctx.strokeRect(7, y + 7, cw - 14, ch - 14);
     ctx.globalAlpha = 1;
     ctx.fillStyle = s.fg;
     ctx.textAlign = 'center';
@@ -766,7 +766,7 @@ export function signMesh(signs: readonly SignReq[]): THREE.Mesh | null {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial(signs[0]!.painted ? { map: tex, transparent: true, depthWrite: false } : { map: tex }));
   mesh.userData.ownsMaterial = true;
   return mesh;
 }

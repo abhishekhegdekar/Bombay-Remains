@@ -7,7 +7,7 @@ import { cityBus } from './heavy';
 import { patchyGround } from './peaks';
 import { atWindows, panes } from './ropeCabin';
 import { onRim, RopeSite, wireY } from './ropeSite';
-import { cabin, farStation, pylons, station, trolley, wire } from './ropeWorks';
+import { cabin, cabinDoor, farStation, pylons, station, trolley, wire } from './ropeWorks';
 import { Surf } from './surfaces';
 import type { Vista } from './vista';
 
@@ -55,6 +55,7 @@ export class RopeStop implements Vista {
     if (!after) {
       const [cb, gb, tb] = [new GeoBuilder(), new GeoBuilder(), new GeoBuilder()];
       cabin(cb, gb);
+      cabinDoor(cb, gb);
       trolley(tb);
       this.cabin.add(setMesh(cb, mat), atWindows(mat, !fine), panes(gb));
       this.cabin.position.set(0, wireY(CABIN), -CABIN);

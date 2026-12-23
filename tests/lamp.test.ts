@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Sfx } from '../src/audio/sfx';
 import { Haptics } from '../src/core/haptics';
 import { LAMP_LINES, type LampMoment } from '../src/data/lamp';
-import type { LampScene } from '../src/render3d/lampScene';
-import { Beam, HARBOUR, LAMP, ROCKS, SHIP } from '../src/systems/beam';
+import { JETTY } from '../src/render3d/lampSea';
+import { BOATS, type LampScene } from '../src/render3d/lampScene';
+import { Beam, BEAMY, HARBOUR, LAMP, MOORINGS, ROCKS, SHIP } from '../src/systems/beam';
 import { LampPlay } from '../src/ui/lampPlay';
 import { EASY, lampHand, playLamp, SURE, type Hand } from '../tools/lampBot';
 
@@ -122,6 +123,27 @@ describe('The lamp as it is played', () => {
     play.drag(-0.3);
     for (let i = 0; i < 90; i++) play.update(DT, 0, 0, false, 0);
     expect(play.beam.a).not.toBeCloseTo(a, 2);
+  });
+
+  it('has open water all the way from the mouth of the harbour to each mooring', () => {
+    for (const m of MOORINGS) for (const r of ROCKS) {
+      for (let k = 0; k <= 1; k += 0.02) {
+        const [x, z] = [HARBOUR.x + (m.x - HARBOUR.x) * k, HARBOUR.z + (m.z - HARBOUR.z) * k];
+        expect(Math.hypot(r.x - x, r.z - z), `the rock at ${r.x.toFixed()}, ${r.z.toFixed()} on the way to ${m.x}, ${m.z}`).toBeGreaterThan(r.r + BEAMY + 4);
+      }
+    }
+  });
+
+  it('ties each boat up with her bow short of the jetty', () => {
+    const { from, to, half } = JETTY;
+    const len = Math.hypot(to.x - from.x, to.z - from.z);
+    MOORINGS.forEach((m, i) => {
+      const bow = BOATS[i]!.len / 2;
+      const [x, z] = [m.x + Math.sin(m.yaw) * bow, m.z - Math.cos(m.yaw) * bow];
+      const off = Math.abs((x - from.x) * (to.z - from.z) - (z - from.z) * (to.x - from.x)) / len;
+      expect(off).toBeGreaterThan(half + 0.15);
+      expect(off).toBeLessThan(half + 2);
+    });
   });
 
   it('points the compass at the boat and the harbour', () => {

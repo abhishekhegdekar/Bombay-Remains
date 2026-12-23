@@ -3,7 +3,7 @@ import { LAMP_AT, type CineName } from '../audio/cineScore';
 import { Rng } from '../core/rng';
 import { HARBOUR, LAMP, MOORINGS, SHIP, type Beam, type Boat } from '../systems/beam';
 import { HaloLayer } from './atmosphere';
-import { boatGeometry } from './boats';
+import { boatGeometry, sinks } from './boats';
 import type { Caption } from './cinematic';
 import { CrowdBuilder, crowdMesh, CrowdMode } from './crowd';
 import { GeoBuilder } from './geo';
@@ -45,7 +45,7 @@ const ASIDE = { wide: 3.7, tall: 1.7 } as const;
 const CLEAR = 3.3;
 
 /** How each boat is painted, how long she is, and how many there are aboard. */
-const BOATS = [
+export const BOATS = [
   { paint: '#2e6fb7', trim: '#f4f2ee', len: 11, aboard: 9 },
   { paint: '#c8862c', trim: '#1f2a44', len: 10, aboard: 8 },
   { paint: '#2f8f6e', trim: '#f2c230', len: 12, aboard: 11 },
@@ -214,13 +214,10 @@ export class LampScene extends WideScene {
       if (i % 3 !== 1 || s > 0) continue;
       b.box(0.07, 1.4, 0.07, px, y + 1.6, pz, '#4a3a2e');
       glow.ellipsoid(0.09, 0.13, 0.09, px, y + 2.2, pz, '#ffdc9a', 8);
-      this.glow.add(px, y + 2.2, pz, 2.6, '#b87434', 0.4);
+      this.glow.add(px, y + 2.2, pz, 1.5, '#a8682c', 0.4);
     }
     this.mesh(b, false);
     this.scene.add(new THREE.Mesh(glow.build(), this.glowMat));
-    const lamps = new HaloLayer();
-    for (let d = 5.4; d <= len; d += 13.2) lamps.add(from.x + dir.x * d + dir.z * half * -1, y + 2.2, from.z + dir.z * d + dir.x * half, 3.4, '#ffb45c', 0.5);
-    this.scene.add(lamps.build(0.8)!);
   }
 
   /** Those who wait on the jetty and at the head of it. */
@@ -271,7 +268,7 @@ export class LampScene extends WideScene {
     const wake = wakeMesh();
     wake.position.set(0, 0.2, look.len / 2);
     this.scene.add(g, wake);
-    return { g, lamp, wake, ph: i * 2.1, sink: look.len * 0.035, shock: 0 };
+    return { g, lamp, wake, ph: i * 2.1, sink: sinks({ kind: 'trawler', len: look.len }), shock: 0 };
   }
 
   /** Which way the camera looks, degrees from north, for the compass: straight out to sea is west. */

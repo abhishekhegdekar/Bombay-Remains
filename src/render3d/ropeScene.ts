@@ -10,7 +10,7 @@ import { strike } from './poses';
 import { Dog, Figure, LOOKS, wornLook, zombieLook, zombiePose, type ZombieKind } from './rig';
 import { atWindows, panes, SEAT, SIX, WINDOWS } from './ropeCabin';
 import { CLOUD, RopeSite, wireY } from './ropeSite';
-import { BRAKE, cabin, CABIN_FLOOR, CABIN_HALF, CRANK, crank, EDGE, farStation, HANGER, LEDGE, LEVERS, PLANK, pylons, ROOF, SLOT, station, trolley, wire } from './ropeWorks';
+import { BRAKE, cabin, CABIN_FLOOR, CABIN_HALF, cabinDoor, CRANK, crank, DOOR_SLIDES, EDGE, farStation, HANGER, LEDGE, LEVERS, PLANK, pylons, ROOF, SLOT, station, trolley, wire } from './ropeWorks';
 import { custom, ease, portraitFov, Reel } from './shots';
 import { hiss } from './sparks';
 import { NAMED } from './namedLooks';
@@ -79,6 +79,8 @@ export class RopeScene extends WideScene {
   private readonly trolley = new THREE.Group();
   private readonly crank: THREE.Mesh;
   private readonly cabin = new THREE.Group();
+  /** Its door, shut until it is in. */
+  private readonly door = new THREE.Group();
   private readonly inside: THREE.Mesh;
   /** The stretch of wire between the station and the first pylon, hung from the pylon: it comes down when the wire parts. */
   private readonly nearWire = new THREE.Group();
@@ -161,8 +163,11 @@ export class RopeScene extends WideScene {
     this.trolley.add(this.mesh(tb, true), this.crank);
     const [yb, gb] = [new GeoBuilder(), new GeoBuilder()];
     cabin(yb, gb);
+    const [db, dg] = [new GeoBuilder(), new GeoBuilder()];
+    cabinDoor(db, dg);
+    this.door.add(this.mesh(db, true), panes(dg));
     this.inside = atWindows(this.mat, opts.low);
-    this.cabin.add(this.mesh(yb, true), panes(gb), this.inside);
+    this.cabin.add(this.mesh(yb, true), panes(gb), this.door, this.inside);
     s.add(this.trolley, this.cabin, this.gusts.mesh, this.sparks.mesh);
     this.strap = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 5).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: '#d8622a' }));
     this.strap.userData.ownsMaterial = true;
@@ -213,6 +218,7 @@ export class RopeScene extends WideScene {
     this.placed = false;
     this.film = -1;
     this.facing = 1;
+    this.door.position.z = 0;
     this.stand = 'plank';
     this.over = 1;
     this.hanging = this.shake = this.hole = this.windy = 0;
@@ -507,9 +513,9 @@ export class RopeScene extends WideScene {
       // Straight down after it, its shadow coming up to meet it.
       custom('establish', T.still - T.down, (u, _l, out) => {
         const c = this.cabin.position;
-        const into = V(-0.3, CLOUD, -34);
-        out.pos.set(1.1, 2.7 - 0.2 * u, EDGE - 0.1);
-        out.look.set(c.x, c.y - 3, c.z).lerp(into, this.cabin.visible ? ease(Math.min(1, u * 1.5)) : 1);
+        const into = V(-0.3, CLOUD, -41);
+        out.pos.set(1.1, 2.7 - 0.2 * u, EDGE - 1.6);
+        out.look.set(c.x, c.y - 3, c.z - 5).lerp(into, this.cabin.visible ? ease(Math.min(1, u * 1.5)) : 1);
         out.fov = 50 - 14 * ease(u);
       }, 'down'),
       // Nine of them and a dog, looking at a hole in a cloud.
@@ -559,6 +565,7 @@ export class RopeScene extends WideScene {
     if (fall > 0 && this.hole === 0 && this.cabin.position.y - 3.4 < CLOUD + 2) this.hole = 0.02, this.fell.copy(this.cabin.position);
     if (this.hole > 0) this.hole += dt;
     this.site.hole(this.fell.x, this.fell.z, this.hole);
+    this.door.position.z = DOOR_SLIDES * ease(clamp((v - T.dock - 0.15) / 0.55, 0, 1));
     this.cabin.updateMatrixWorld(true);
     this.trolley.updateMatrixWorld(true);
     this.inside.visible = false;
@@ -613,7 +620,7 @@ export class RopeScene extends WideScene {
         r.position.lerpVectors(from, V(SLOT + 0.62, 0, -4 + 0.05), hop).y += Math.sin(Math.PI * hop) * 0.42;
         r.rotation.set(0, Math.PI / 2, 0);
         f.pose({ phase: hop > 0 ? 1.4 : k * 9, stride: hop > 0 ? 1 : 0.5, run: hop > 0 ? 0.8 : 0, time: this.t, lean: 0.25 });
-        if (hop > 0) for (const [side, s] of [['L', -1], ['R', 1]] as const) f.hand(side, { at: V(s * 0.42, 0.62, 0.2), fingers: V(s * 0.6, 1, 0.3), palm: V(0, -0.2, 1), pole: V(s, -0.5, -0.4) }, Math.sin(Math.PI * Math.min(1, hop * 1.1)), [0.1, 0.05, 0.05]);
+        if (hop > 0) for (const [side, s] of [['L', -1], ['R', 1]] as const) f.hand(side, { at: V(s * 0.42, 0.62, 0.2), fingers: V(s * 0.6, 1, 0.3), palm: V(0, -0.2, 1), pole: V(s, -0.5, -0.4) }, Math.sin(Math.PI * clamp((hop - 0.25) * 1.45, 0, 1)), [0.1, 0.05, 0.05]);
       } else {
         // Out of the way of the next one.
         const go = Math.min(1, (t - 0.42) / 1.5);

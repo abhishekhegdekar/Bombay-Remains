@@ -38,7 +38,7 @@ export interface BoatLook {
 /** Inside a river boat, metres over its keel: the boards underfoot, the benches, and where along it they are (bow to -z). */
 export const RIVER_BOAT = { floor: 0.2, bench: 0.47, benches: [1.95, 0.75, -0.45, -1.6] } as const;
 /** How deep each kind sits in the water. */
-const sinks = (look: BoatLook): number => (look.kind === 'navy' ? look.len * 0.04 : look.kind === 'canoe' || look.kind === 'river' ? 0.2 : look.len * 0.035);
+export const sinks = (look: Pick<BoatLook, 'kind' | 'len'>): number => (look.kind === 'navy' ? look.len * 0.04 : look.kind === 'canoe' || look.kind === 'river' ? 0.2 : look.len * 0.055);
 
 const KONKAN_PAINT = ['#2e6fb7', '#d8432f', '#2f9e74', '#f2c230', '#f4f2ee', '#6a3fa0'];
 const KONKAN_TRIM = ['#f4f2ee', '#f2c230', '#d8432f', '#1f2a44', '#2f9e74'];

@@ -26,6 +26,9 @@ export const ROOF = -2.32;
 export const CABIN_FLOOR = -4.42;
 /** The cabin: half its width and its length. */
 export const CABIN_HALF = { x: 1.12, z: 1.5 } as const;
+/** Half the width of its doorway, and how far the door slides back from it. */
+const DOORWAY = 0.385;
+export const DOOR_SLIDES = 0.82;
 /** The crank of the trolley: its axle below the wire, how far it is to the handle, and to each side. */
 export const CRANK = { y: -1.22, z: -0.3, r: 0.19, x: 0.13 } as const;
 /** The lever of the cabin's brake, on the foot of its hanger. */
@@ -254,15 +257,19 @@ export function cabin(b: GeoBuilder, glass: GeoBuilder, paint = YELLOW): void {
   const pts = tub.getPoints(7).filter((p, i, all) => i === 0 || p.distanceTo(all[i - 1]!) > 1e-4);
   if (pts[0]!.distanceTo(pts[pts.length - 1]!) < 1e-4) pts.pop();
   // Which way is out at each of them, so that bands laid over the wall follow it round the corners with no gaps.
+  // The side towards the platform has a doorway in it.
+  const near = pts.findIndex((p, i) => p.x === hx && pts[i + 1]?.x === hx);
+  pts.splice(near + 1, 0, new THREE.Vector2(hx, -DOORWAY), new THREE.Vector2(hx, DOORWAY));
   const outward = pts.map((_p, i) => {
     const [p, q] = [pts[(i + pts.length - 1) % pts.length]!, pts[(i + 1) % pts.length]!];
     return new THREE.Vector2(q.y - p.y, p.x - q.x).normalize();
   });
-  const ring = (out: number, y0: number, y1: number, colour: string): void => {
+  const ring = (out: number, y0: number, y1: number, colour: string, whole = false): void => {
     const g = new THREE.BufferGeometry();
     const pos: number[] = [];
     const nor: number[] = [];
     pts.forEach((p, i) => {
+      if (!whole && i === near + 1) return;
       const j = (i + 1) % pts.length;
       const [q, np, nq] = [pts[j]!, outward[i]!, outward[j]!];
       // Outside, and the inside of the same wall.
@@ -279,21 +286,40 @@ export function cabin(b: GeoBuilder, glass: GeoBuilder, paint = YELLOW): void {
   ring(0.02, CABIN_FLOOR - 0.05, sill, paint);
   ring(0.03, sill - 0.24, sill - 0.08, CREAM);
   ring(0.032, sill - 0.36, sill - 0.3, '#b8432c');
-  ring(0.02, head - 0.1, ROOF - 0.05, paint);
+  ring(0.02, head - 0.1, ROOF - 0.05, paint, true);
   roundedBox(b, hx * 2, 0.16, hz * 2, 0, CABIN_FLOOR - 0.05, 0, DARK, 0.06);
   const posts: P3[] = [[hx, 0, -0.42], [hx, 0, 0.42], [-hx, 0, -0.42], [-hx, 0, 0.42], [0, 0, hz], [0, 0, -hz]];
-  for (const [x, , z] of posts) b.box(0.07, head - sill + 0.1, 0.07, x, (head + sill) / 2, z, paint);
+  for (const [x, , z] of posts) {
+    const foot = x === hx ? CABIN_FLOOR : sill;
+    b.box(0.07, head - foot + 0.1, 0.07, x, (head + foot) / 2, z, paint);
+  }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.cylinder(0.05, head - sill + 0.1, sx * (hx - 0.1), (head + sill) / 2, sz * (hz - 0.1), paint, 8);
-  strut(b, [hx - 0.1, sill + 0.03, -hz + 0.3], [hx - 0.1, sill + 0.03, hz - 0.3], 0.02, STEEL);
-  // The door is on the right side of it, going out: a frame, a handle and a red notice.
-  b.box(0.03, 0.9, 0.78, hx + 0.012, CABIN_FLOOR + 0.42, 0, '#dfa416');
-  b.box(0.05, 0.04, 0.16, hx + 0.04, CABIN_FLOOR + 0.66, 0.24, STEEL);
+  for (const s of [-1, 1]) strut(b, [hx - 0.1, sill + 0.03, s * (hz - 0.3)], [hx - 0.1, sill + 0.03, s * 0.45], 0.02, STEEL);
+  // What the door runs on.
+  b.box(0.05, 0.05, 1.7, hx + 0.055, head + 0.03, 0.42, STEEL);
   words(b, 'I', -0.42, CABIN_FLOOR + 0.2, hz + 0.035, 0.3, 0.06, '#1f2a33');
   b.surface = Surf.Generic;
+  glass.box(0.008, head - sill, hz * 1.62, -hx, (head + sill) / 2, 0, '#bfe0ea');
   for (const s of [-1, 1]) {
-    glass.box(0.008, head - sill, hz * 1.62, s * hx, (head + sill) / 2, 0, '#bfe0ea');
+    glass.box(0.008, head - sill, 0.8, hx, (head + sill) / 2, s * 0.82, '#bfe0ea');
     glass.box(hx * 1.5, head - sill, 0.008, 0, (head + sill) / 2, s * hz, '#bfe0ea');
   }
+}
+
+/** Its door, shut: on the right side going out, hung outside the wall, so that it slides back along it. */
+export function cabinDoor(b: GeoBuilder, glass: GeoBuilder, paint = YELLOW): void {
+  const x = CABIN_HALF.x + 0.055;
+  const [foot, sill, head] = [CABIN_FLOOR - 0.02, CABIN_FLOOR + 0.86, ROOF - 0.2];
+  const wide = DOORWAY * 2 + 0.1;
+  b.surface = Surf.None;
+  roundedBox(b, 0.036, sill - foot, wide, x, (sill + foot) / 2, 0, paint, 0.012);
+  b.box(0.044, 0.16, wide, x, sill - 0.16, 0, CREAM);
+  b.box(0.046, 0.06, wide, x, sill - 0.33, 0, '#b8432c');
+  for (const s of [-1, 1]) b.box(0.036, head - sill, 0.07, x, (head + sill) / 2, s * (wide / 2 - 0.035), paint);
+  b.box(0.036, 0.08, wide, x, head - 0.03, 0, paint);
+  b.box(0.05, 0.04, 0.16, x + 0.03, sill - 0.42, -0.22, STEEL);
+  b.surface = Surf.Generic;
+  glass.box(0.008, head - sill, wide - 0.12, x, (head + sill) / 2, 0, '#bfe0ea');
 }
 
 /** The service trolley: "a plank with two wheels." */
