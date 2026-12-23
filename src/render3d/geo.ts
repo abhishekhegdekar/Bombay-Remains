@@ -49,6 +49,8 @@ export class GeoBuilder {
   sway = 0;
   /** Surface detail for parts added from now on (see Surf in surfaces.ts; 0 = generic). */
   surface = 0;
+  /** Parts added from now on are only for seeing close by: the far view and the shadow go without. */
+  closeOnly = false;
 
   private static sides(n: number): number {
     return GeoBuilder.segCap > 0 ? Math.min(n, GeoBuilder.segCap) : n;
@@ -346,18 +348,21 @@ export class GeoBuilder {
     if (this.surface) sf.fill(this.surface);
     g.setAttribute('surf', new THREE.BufferAttribute(sf, 1));
     if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    if (this.closeOnly) g.userData.part = 'fine';
     this.parts.push(g);
   }
 
-  /** Adds a geometry that carries its own vertex colours, where it stands. */
+  /** Adds a geometry that carries its own vertex colours (and `sway`, if it has any), where it stands. */
   addPainted(geo: THREE.BufferGeometry): void {
     const c = geo.getAttribute('color');
+    const sway = geo.getAttribute('sway')?.clone() as THREE.BufferAttribute | undefined;
     const keep = c ? (c.array as Float32Array).slice() : null;
     const g = geo.index ? geo.toNonIndexed() : geo;
     const kc = g === geo ? keep : ((g.getAttribute('color')?.array as Float32Array | undefined)?.slice() ?? null);
     this.add(g === geo ? geo : g, '#ffffff', 0, 0, 0);
     const last = this.parts[this.parts.length - 1]!;
     if (kc) last.setAttribute('color', new THREE.BufferAttribute(kc, 3));
+    if (sway) last.setAttribute('sway', sway);
   }
 
   /**

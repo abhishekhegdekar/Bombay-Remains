@@ -157,8 +157,8 @@ void main() {
     // A faint river of light across the sky, and stars that are round points, a few of them bright.
     float river = dot(d, vec3(0.5, 0.42, 0.757));
     float cloudy = 0.6 + 0.4 * sin(d.x * 9.0 + 2.0 * sin(d.y * 7.0 + d.z * 5.0));
-    col += vec3(0.05, 0.062, 0.12) * exp(-river * river * 16.0) * cloudy * clear;
-    col += vec3(0.86, 0.92, 1.0) * (stars(d * 70.0, 0.93, 0.18) + 1.6 * stars(d * 34.0, 0.965, 0.12)) * clear;
+    col += vec3(0.07, 0.085, 0.17) * exp(-river * river * 14.0) * cloudy * clear;
+    col += vec3(0.86, 0.92, 1.0) * (stars(d * 70.0, 0.9, 0.18) + 1.9 * stars(d * 34.0, 0.955, 0.13)) * clear;
     // The moon: a pale disc, a bright rim of glow and a wide soft one.
     float moon = smoothstep(0.99935, 0.9995, c);
     col += uSun * (pow(c, 900.0) * 0.5 + pow(c, 60.0) * 0.1) * uNight;
@@ -287,7 +287,7 @@ export function skyFor(time: 'night' | 'dawn' | 'day' | 'dusk', fog: THREE.Color
     case 'dusk':
       return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#2a2a5a'), 0.6), sun: '#ff9a6a', glow: 1, sunDir: new THREE.Vector3(0.45, 0.08, -0.9), night: 0, rays: 0.9, clouds: 0.5 };
     case 'night':
-      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#05060c'), 0.75), sun: '#c8d4ff', glow: 0.35, sunDir: new THREE.Vector3(-0.35, 0.55, -0.75), night: 1, rays: 0, clouds: 0.35 };
+      return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#04071a'), 0.72), sun: '#c8d4ff', glow: 0.5, sunDir: new THREE.Vector3(-0.35, 0.55, -0.75), night: 1, rays: 0, clouds: 0.35 };
     default:
       return { horizon, zenith: horizon.clone().lerp(new THREE.Color('#2f7fd6'), 0.78), sun: '#fff4dc', glow: 0.7, sunDir: new THREE.Vector3(-0.45, 0.6, -0.65), night: 0, rays: 0.25, clouds: 0.6 };
   }

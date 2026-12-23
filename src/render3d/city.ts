@@ -12,7 +12,7 @@ import { CrowdBuilder } from './crowd';
 import { outbreakProps, takeFires } from './outbreak';
 import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
-import { canopyTree, palm, shrub, verge } from './flora';
+import { canopyTree, palm, shrub, sward, verge } from './flora';
 import { floorLedge, framedWindow, roofParapet } from './facade';
 import { hamlet, shopRow, type BoardFn } from './village';
 import { farHill, fieldDetail, ghatCliff, ghatValley, shoulderLitter } from './terrain';
@@ -863,7 +863,7 @@ export type Puddle = [x: number, y: number, rx: number, ry: number];
  * One road tile. Worn tar, patch repairs, cracks, oil, faded paint. When `puddles` is given the tile
  * also gets rain puddles, and their spots are pushed into it so a shine map can match them.
  */
-export function roadTexture(laneCount: number, roadW: number, zebra: boolean, seed: number, busLane = false, puddles?: Puddle[]): HTMLCanvasElement {
+export function roadTexture(laneCount: number, roadW: number, zebra: boolean, seed: number, busLane = false, puddles?: Puddle[], tar = '#4b4751'): HTMLCanvasElement {
   const pxPerM = 28;
   const c = document.createElement('canvas');
   c.width = Math.round(roadW * pxPerM);
@@ -872,7 +872,7 @@ export function roadTexture(laneCount: number, roadW: number, zebra: boolean, se
   if (!ctx) throw new Error('Canvas 2D is not available');
   const rng = new Rng(seed);
   const m = (v: number): number => v * pxPerM;
-  ctx.fillStyle = '#4b4751';
+  ctx.fillStyle = tar;
   ctx.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < 9000 * (roadW / 9); i++) {
     ctx.fillStyle = rng.chance(0.5) ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)';
@@ -1259,6 +1259,8 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
   const SH = 2.2;
   const edge = half + CURB_W + SH;
   const night = style.litRate > 0.3;
+  /** Sides with open fields, and their colour. */
+  const fields: Array<readonly [-1 | 1, string]> = [];
 
   for (const side of [-1, 1] as const) {
     // Edge line, black and white kerb stones, and a dusty shoulder.
@@ -1390,6 +1392,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     const fieldCol = pick(rng, t === 'coast' ? ['#4f7f3a', '#5f8a40'] : ['#6f8f3e', '#b08a4a', '#7f9a46', '#a08050']);
     b.surface = Surf.Grass;
     b.box(60, 0.03, CHUNK_M, side * (edge + 30), -0.01, -CHUNK_M / 2, fieldCol);
+    if (!sight?.hook.clear) fields.push([side, fieldCol]);
     b.surface = Surf.Generic;
     for (let i = 0; i < 8; i++) b.box(0.25, 0.04, CHUNK_M, side * (edge + 3 + i * 2.2), 0.01, -CHUNK_M / 2, '#5f6f38');
     // Now and then a hamlet stands in the fields beside the highway, or the edge of a town: a row
@@ -1493,6 +1496,10 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
   }
 
   if (style.outbreak && (t === 'highway' || t === 'ghat' || t === 'coast')) outbreakProps(b, glow, rng, t, half + CURB_W, edge, night, pools, placer);
+  // Standing grass last, round whatever has been put down.
+  const blades = GeoBuilder.leafFine ? 2600 : 500;
+  const free = (x: number, z: number): boolean => placer.fits({ x, z, hw: 0.35, hl: 0.35, yaw: 0 });
+  for (const [side, ground] of fields) sward(b, new Rng(seed * 3 + side), side * (edge + 0.1), side * (edge + 8.5), 0, -CHUNK_M, blades, ground, free);
   sight?.hook.build(sight.kit);
 
   const quads = new GeoBuilder();

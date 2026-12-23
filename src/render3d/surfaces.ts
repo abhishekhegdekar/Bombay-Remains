@@ -22,7 +22,8 @@ import { wind, WIND_GUST_GLSL } from './wind';
  *
  * Loads after the menu shows; until then (and on Low graphics) materials look as they did.
  */
-export const Surf = { None: -1, Generic: 0, Asphalt: 1, Concrete: 2, Brick: 3, Sand: 4, Grass: 5, Fabric: 6, Rock: 7, Wood: 8, Metal: 9, Plaster: 10, Tile: 11, Leaf: 12 } as const;
+/** `None` stays smooth and plain; `Blade` is grass: plain too, but lit by its own soft normals. */
+export const Surf = { None: -1, Generic: 0, Asphalt: 1, Concrete: 2, Brick: 3, Sand: 4, Grass: 5, Fabric: 6, Rock: 7, Wood: 8, Metal: 9, Plaster: 10, Tile: 11, Leaf: 12, Blade: -2 } as const;
 export type Surf = (typeof Surf)[keyof typeof Surf];
 
 const URLS = [generic, asphalt, concrete, brick, sand, grass, fabric, rock, wood, metal, plaster, tile, leaf];
@@ -34,7 +35,7 @@ const TILE_M = [5, 2.6, 3, 1.1, 2.4, 2.4, 0.35, 4, 2.4, 2.2, 2.2, 1.7, 2.1];
 const TINT = [0, 0.5, 0.6, 0.7, 0.6, 1, 0, 0.8, 0.8, 0.8, 0.7, 0.5, 0];
 /** How much each layer shines where the sun or a lamp catches it: glazed tile and metal, a worn road. */
 const GLOSS = [0, 0.16, 0.05, 0, 0, 0, 0, 0.07, 0.06, 0.5, 0, 0.6, 0.1];
-const BUMP = [0.12, 0.8, 0.42, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.32, 0.6, 0.5];
+const BUMP = [0.12, 0.55, 0.42, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.32, 0.6, 0.5];
 
 const GLSL = /* glsl */ `
 uniform highp sampler2DArray uSurfTex;
@@ -292,7 +293,9 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
         // Object space: the texture is pinned to the rest pose (so it doesn't swim on a bending
         // limb); its bump is added to the posed normal so the light still follows the joints.
         ? 'normal + normalMatrix * (surfDet - surfN0)'
-        : '(viewMatrix * vec4(surfDet, 0.0)).xyz'});`,
+        : '(viewMatrix * vec4(surfDet, 0.0)).xyz'});${objectSpace ? '' : `
+      // Leaves and grass are round and soft even where there is no texture (Low graphics).
+      else if (abs(vSurf - 12.0) < 0.5 || vSurf < -1.5) normal = normalize((viewMatrix * vec4(vSurfN, 0.0)).xyz);`}`,
     );
 }
 
@@ -304,5 +307,5 @@ export function addSurfaces(mat: THREE.Material, fixed = -1, strength = 1, objec
     prev(shader, renderer);
     surfaceShader(shader, fixed, strength, objectSpace);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|surf8${fixed}:${strength}:${objectSpace}`;
+  mat.customProgramCacheKey = () => `${prevKey()}|surf9${fixed}:${strength}:${objectSpace}`;
 }

@@ -223,6 +223,58 @@ export function verge(b: GeoBuilder, rng: Rng, x0: number, x1: number, z0: numbe
   }
 }
 
+/**
+ * A sward of standing grass: single blades, dark at the root and pale at the tip, that bow to the
+ * wind from the root up. Each is one triangle turned towards the oncoming traffic, lit from above like
+ * the ground it stands on, so a field reads as one soft surface. They sink into the ground with
+ * distance (a sway above 1 tells the street shader, see BLADE_SWAY) before the far view drops them.
+ * `free` says whether a spot is clear of houses, wrecks and the like.
+ */
+export function sward(b: GeoBuilder, rng: Rng, x0: number, x1: number, z0: number, z1: number, count: number, ground: string, free: (x: number, z: number) => boolean): void {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const nor: number[] = [];
+  const sway: number[] = [];
+  const [root, tip, c] = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+  // In clumps: a few blades from one spot, with bare earth between.
+  for (let left = count; left > 0;) {
+    const cx = x0 + (x1 - x0) * rng.next() ** 1.35;
+    const cz = rng.range(z0, z1);
+    const n = rng.int(5, 11);
+    left -= n;
+    if (!free(cx, cz)) continue;
+    const tall = rng.range(0.24, 0.5) * (rng.chance(0.15) ? 1.45 : 1);
+    root.set(ground).multiplyScalar(0.62);
+    tip.set(ground).lerp(c.set(rng.chance(0.25) ? '#f0e08a' : '#c4e07c'), rng.range(0.3, 0.6));
+    for (let k = 0; k < n; k++) {
+      const [x, z] = [cx + rng.range(-0.24, 0.24), cz + rng.range(-0.24, 0.24)];
+      const yaw = rng.range(-0.9, 0.9);
+      const [h, w] = [tall * rng.range(0.6, 1.1), rng.range(0.022, 0.042)];
+      const [dx, dz] = [Math.cos(yaw) * w, -Math.sin(yaw) * w];
+      const lean = rng.range(-0.35, 0.35) * h;
+      pos.push(x - dx, 0, z - dz, x + dx, 0, z + dz, x + lean, h, z + rng.range(-0.2, 0.2) * h);
+      col.push(root.r, root.g, root.b, root.r, root.g, root.b, tip.r, tip.g, tip.b);
+      nor.push(0, 1, 0, 0, 1, 0, Math.sin(yaw) * 0.35, 1, Math.cos(yaw) * 0.35);
+      sway.push(0, 0, BLADE_SWAY);
+    }
+  }
+  if (!pos.length) return;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('sway', new THREE.Float32BufferAttribute(sway, 1));
+  const was = b.surface;
+  b.surface = Surf.Blade;
+  b.closeOnly = true;
+  b.addPainted(g);
+  b.closeOnly = false;
+  b.surface = was;
+}
+
+/** The sway of a grass blade's tip (over 1.4 to the street shader). Leaves and fronds stay under that; wires are 2. */
+export const BLADE_SWAY = 1.5;
+
 /** A wild flower's head: five petals round a point, cupped a little, seen from above and from behind. */
 function petals(r: number): THREE.BufferGeometry {
   const pos: number[] = [];

@@ -555,7 +555,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 /* Fear (render3d/mood.ts): the dark closes in from the edges and beats. Above the picture, under the HUD. */
 .dread { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse 78% 72% at 50% 52%, rgba(10, 4, 12, 0) 45%, rgba(12, 3, 8, 0.55) 78%, rgba(8, 0, 4, 0.92) 100%); }
 /* A soft camera vignette that pulls the eye to the middle of the road. */
-.vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 85% 75% at 50% 52%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.32) 100%); }
+.vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 85% 75% at 50% 52%, rgba(8, 10, 24, 0) 62%, rgba(8, 10, 24, 0.24) 100%); }
 
 /* 3D cut scenes: letterbox bars, a caption, and Skip. */
 .cine { position: absolute; inset: 0; z-index: 30; pointer-events: none; animation: fade 0.4s ease-out; }

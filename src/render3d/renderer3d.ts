@@ -210,6 +210,8 @@ export class Renderer3D implements GameRenderer {
   private beaconGoal = 0;
   /** Inner glow of leaves (see blockMat); set per map and graphics preset. */
   private readonly leafGlow = { value: new THREE.Color(0, 0, 0) };
+  /** Metres at which grass has sunk into the ground (the far view of a block has none). */
+  private readonly bladeFar = { value: 40 };
   private leafGlowBase = new THREE.Color(0, 0, 0);
   private tailMat: THREE.MeshLambertMaterial | null = null;
   private headMat: THREE.MeshLambertMaterial | null = null;
@@ -364,10 +366,11 @@ export class Renderer3D implements GameRenderer {
     blockMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.windTime;
       shader.uniforms.uLeafGlow = this.leafGlow;
+      shader.uniforms.uBladeFar = this.bladeFar;
       shader.uniforms.uWind = wind.uWind;
       shader.uniforms.uWindT = wind.uWindT;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float sway;\nuniform float uTime;\nvarying float vSway;\n' + WIND_GLSL)
+        .replace('#include <common>', '#include <common>\nattribute float sway;\nuniform float uTime;\nuniform float uBladeFar;\nvarying float vSway;\n' + WIND_GLSL)
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
@@ -382,6 +385,16 @@ export class Renderer3D implements GameRenderer {
             float rock = sin(uWindT * 1.4 + wp.x * 0.7 + floor((-wp.z - 10.0) / ${CHUNK_M.toFixed(1)}) * 1.9);
             transformed.x += span * g * (dw.x * 0.14 + rock * 0.05);
             transformed.y += span * g * sin(uWindT * 1.1 + wp.x) * 0.025;
+          } else if (sway > 1.4) {
+            // A blade of grass bows from the root, further in a gust, with a quick shiver of its own;
+            // it sinks into the ground with distance.
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            float g = brGust(wp.xyz);
+            vec3 dw = brWindLocal();
+            float ph = uWindT * 2.6 + wp.x * 0.9 + wp.z * 0.6;
+            float up = position.y * (1.0 - smoothstep(uBladeFar * 0.55, uBladeFar, distance(cameraPosition, wp.xyz)));
+            float bow = clamp(uWind.z * g * (0.42 + 0.2 * sin(ph) + 0.08 * sin(ph * 2.7)), 0.0, 1.1);
+            transformed = vec3(position.x, up * (1.0 - 0.3 * bow * bow), position.z) + dw * up * bow;
           } else if (sway > 0.0) {
             // The shared wind (wind.ts): canopies lean downwind as a gust front passes and
             // flutter across it, so every tree on the road bends the same way at once.
@@ -1099,9 +1112,11 @@ export class Renderer3D implements GameRenderer {
     const aniso = this.gl.capabilities.getMaxAnisotropy();
     const wet = map.weather === 'rain' ? '#a3a9b8' : map.weather === 'wet' ? '#b2b7c4' : map.weather === 'drizzle' ? '#c4c6cc' : map.weather === 'snow' ? '#d6d9e0' : '#ffffff';
     const rainy = map.weather === 'rain' || map.weather === 'drizzle' || map.weather === 'wet';
+    // Tar bleaches pale in the sun and goes dark after it, and holes stand out against both.
+    const tar = map.light.night ? (map.light.sunLow ? '#5d5860' : '#524e59') : map.light.sunLow === 1 ? '#6f686a' : '#827c78';
     for (let i = 0; i < 4; i++) {
       const puddles: Puddle[] | undefined = rainy ? [] : undefined;
-      const canvas = roadTexture(this.world.laneCount, this.roadW, i === 3, 50 + i, map.style.busLane, puddles);
+      const canvas = roadTexture(this.world.laneCount, this.roadW, i === 3, 50 + i, map.style.busLane, puddles, tar);
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = Math.min(8, aniso);
@@ -1318,6 +1333,7 @@ export class Renderer3D implements GameRenderer {
 
   setQuality(q: GraphicsQuality): void {
     this.quality = q;
+    this.bladeFar.value = ROUGH_FROM[q];
     setRays(q === 'high');
     this.applyLeafGlow();
     this.applyMotes();
