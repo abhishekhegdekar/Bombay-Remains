@@ -1143,11 +1143,23 @@ export class FootWorld {
     const atDoor = this.level.exitBack ? this.y > this.level.depth - 1.4 : this.y < 1.4;
     // Walking straight to the SUV counts as well as the middle of the way out.
     const byCar = this.way !== null && !this.way.door && Math.abs(this.x - this.way.out.x) < 2.5;
-    if (this.exitOpen && atDoor && (byCar || Math.abs(this.x - this.level.width / 2) < EXIT_HALF)) {
+    if (this.exitOpen && (this.atWay() || (atDoor && (byCar || Math.abs(this.x - this.level.width / 2) < EXIT_HALF)))) {
       this.escaped = true;
       this.events.done = 'escaped';
       this.beginLeave();
     }
+  }
+
+  /**
+   * Where the compass sends him is always far enough: beside the parked SUV on any side of it, or at
+   * the post he was told to go back to, however far that is from the edge of the level.
+   */
+  private atWay(): boolean {
+    const w = this.way;
+    if (!w || w.door) return false;
+    if (Math.hypot(this.x - w.out.x, this.y - w.out.y) < 1.2) return true;
+    const c = w.car;
+    return c !== null && Math.hypot(Math.max(0, Math.abs(this.x - c.x) - c.hw), Math.max(0, Math.abs(this.y - c.y) - c.hd)) < 0.7;
   }
 
   /** Raj's own last steps out of the level (see leave.ts); null until he reaches the way out. */

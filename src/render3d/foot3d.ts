@@ -1577,10 +1577,8 @@ export class Foot3D {
     }
     // Where Raj goes once the level is done.
     if (this.ride && fw.level.layout !== 'gates') fw.way = { out: this.ride.way(SEATS.raj), car: this.ride.box, door: fw.level.layout === 'mall' || fw.level.layout === 'ward' };
-    else if (fw.level.layout === 'gates' && this.genAt) {
-      // To the generator, a hand on the panel.
-      fw.way = { out: { x: this.genAt[0] + fw.level.width / 2, y: -this.genAt[1] - 0.62, face: Math.PI / 2, board: false }, car: null };
-    } else if (fw.level.layout === 'camp') {
+    // (At the gates that is the gate itself, once the generator runs.)
+    else if (fw.level.layout === 'camp' || fw.level.layout === 'gates') {
       fw.way = { out: { x: fw.level.width / 2, y: fw.level.exitBack ? fw.level.depth - 0.9 : 0.8, face: null, board: false }, car: null };
     } else if (this.annex) {
       // Out on the landing Raj turns to the stairs; in the lobby he walks on in.
