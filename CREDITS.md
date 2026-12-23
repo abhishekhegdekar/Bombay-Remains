@@ -15,8 +15,8 @@ Bombay Remains builds almost everything in code. Where it uses outside data, it 
 
 ## Sound
 
-The spoken lines, the zombies' and Sheru's sounds and the background beds in `src/assets/audio` were generated with [ElevenLabs](https://elevenlabs.io) (elevenlabs.io) by `tools/audio-gen.mjs`, from the words and directions in `tools/audio-script.mjs`.
+The spoken lines in `src/assets/audio/voice` were made on our own machine with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) v1.0 (Apache 2.0), run through [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) (MIT), by `tools/voices/make.py`. The voices are blends of the model's own speakers; nobody's voice was copied. Neither the model nor the tool ships with the game.
 
-**Made on the ElevenLabs free plan (Dec 22, 2026): non-commercial use only, with credit to elevenlabs.io.** Upgrading later doesn't change the licence of these files. Before any commercial release, make them again on a paid plan: delete `tools/.cache/audio` and `src/assets/audio`, then run the tool.
+The zombies' and Sheru's sounds and the background beds (`src/assets/audio/sfx` and `bed`) were generated with [ElevenLabs](https://elevenlabs.io) (elevenlabs.io) by `tools/audio-gen.mjs`. **Made on the ElevenLabs free plan (Dec 22, 2026): non-commercial use only, with credit to elevenlabs.io.** Upgrading later doesn't change the licence of these files. Before any commercial release, replace them or make them again on a paid plan: delete `tools/.cache/audio` and those two folders, then run the tool.
 
 Music, engines and the other effects are made in code.

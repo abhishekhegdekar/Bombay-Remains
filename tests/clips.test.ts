@@ -13,7 +13,7 @@ describe('recorded sounds', () => {
   });
 
   it('every spoken file still belongs to a line in the story', () => {
-    // Rewording a line leaves its old recording behind: delete the file, or run tools/audio-gen.mjs.
+    // Rewording a line leaves its old recording behind: run tools/voices/make.py, which also clears it away.
     const wanted = new Set(storyLines().map((l) => `voice/${clipId(l)}`));
     expect(clipNames().filter((n) => n.startsWith('voice/') && !wanted.has(n))).toEqual([]);
   });

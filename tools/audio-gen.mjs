@@ -1,24 +1,23 @@
 /**
- * Makes the recorded sounds and spoken lines with ElevenLabs (development only; the game ships the
- * finished files in src/assets/audio and never talks to ElevenLabs).
+ * Makes the recorded creature sounds and background beds with ElevenLabs (development only; the game
+ * ships the finished files in src/assets/audio and never talks to ElevenLabs). The spoken lines are
+ * made without it, by tools/voices/make.py.
  *
- *   NODE_USE_ENV_PROXY=1 node tools/audio-gen.mjs sfx|voice [--max <credits>] [--dry]
+ *   NODE_USE_ENV_PROXY=1 node tools/audio-gen.mjs [--max <credits>] [--dry]
  *
  * The key comes from ELEVENLABS_API_KEY, or is added by the cloud environment's network secret.
  * Raw takes are kept in tools/.cache/audio, so a second run only makes what is missing or whose
- * words, direction or voice changed. Needs ffmpeg.
+ * words changed. Needs ffmpeg.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createServer } from 'vite';
-import { DIRECTION, SOUNDS, VOICE } from './audio-script.mjs';
+import { SOUNDS } from './audio-script.mjs';
 
 const API = 'https://api.elevenlabs.io/v1';
 const RAW = 'tools/.cache/audio';
 const OUT = 'src/assets/audio';
-const what = process.argv[2];
 const arg = (n) => (process.argv.includes(n) ? Number(process.argv[process.argv.indexOf(n) + 1]) : undefined);
 const dry = process.argv.includes('--dry');
 const max = arg('--max') ?? Infinity;
@@ -58,36 +57,8 @@ async function sounds() {
   }
 }
 
-async function voices() {
-  const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
-  const { storyLines } = await vite.ssrLoadModule('/tools/audio-lines.ts');
-  const { clipId, clipVoice } = await vite.ssrLoadModule('/src/audio/clipId.ts');
-  const { moodOf } = await vite.ssrLoadModule('/src/systems/staging.ts');
-  const lines = storyLines().filter((l) => VOICE[clipVoice(l)]);
-  await vite.close();
-  let made = 0;
-  let i = 0;
-  const work = async () => {
-    while (i < lines.length && spent < max) {
-      const l = lines[i++];
-      const v = VOICE[clipVoice(l)];
-      const how = DIRECTION[l.text] ?? v.mood?.[moodOf(l)] ?? '';
-      // A direction either leads the line or is the whole line with its tags in place.
-      const said = how.includes('|') ? how.replace('|', '') : `${how} ${l.text}`;
-      const text = `${v.accent} ${said}`.trim();
-      if (dry) { spent += text.length * 0.78; made++; continue; }
-      const raw = await take(`text-to-speech/${v.id}`, { text, model_id: 'eleven_v3', voice_settings: { stability: v.stability ?? 0.5 } });
-      ff(raw, `${OUT}/voice/${clipId(l)}.mp3`, `${v.filter ? `${v.filter},` : ''}${TRIM},loudnorm=I=-17:TP=-2`, '56k', 1);
-      made++;
-    }
-  };
-  // The free and Starter plans take two requests at a time.
-  await Promise.all([work(), work()]);
-  console.log(`${made} of ${lines.length} lines`);
-}
-
 try {
-  await (what === 'sfx' ? sounds() : voices());
+  await sounds();
 } finally {
   console.log(`credits this run: ${Math.round(spent)}`);
 }
