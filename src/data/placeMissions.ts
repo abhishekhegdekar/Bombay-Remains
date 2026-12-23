@@ -8,7 +8,7 @@ import type { Line } from './campaign';
  * stand at the camp. Same rules and same units as footMissions.ts.
  */
 
-type Mission = Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves'>;
+type Mission = Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves' | 'drums'>;
 
 const raj = (text: string, mood?: Line['mood']): Line => ({ who: 'raj', text, mood });
 const tanvi = (text: string, mood?: Line['mood']): Line => ({ who: 'tanvi', text, mood });
@@ -35,7 +35,7 @@ export function mirrored(m: Mission, width: number): Mission {
       default: return base;
     }
   };
-  return { ...m, tasks: m.tasks?.map(step), sleepers: m.sleepers?.map((s) => (s.at ? { ...s, at: p(s.at) } : s)) };
+  return { ...m, tasks: m.tasks?.map(step), sleepers: m.sleepers?.map((s) => (s.at ? { ...s, at: p(s.at) } : s)), ...(m.drums ? { drums: m.drums.map((d) => p([d[0], d[1]])) } : {}) };
 }
 
 // ---- Chapter 2: the hospital ----
@@ -82,7 +82,7 @@ export const HOSPITAL_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 7, label: 'Night round', lights: 'on', goal: 'The surgeon is doing his round. Do not let him reach that door.',
-      rise: [{ type: 'brute', hp: 15, name: 'The night surgeon', at: [11, 18.8] }, { type: 'walker', n: 2, from: 'front' }],
+      rise: [{ type: 'brute', hp: 15, name: 'The night surgeon', way: 'ears', at: [11, 18.8] }, { type: 'walker', n: 2, from: 'front' }],
       draws: { every: 2.4, cap: 6, total: 5, from: 'front' },
       say: [other(LATHA, 'The lights… That is Dr Bhide. He operated for two days without sleeping. Then he was bitten.', 'sad')],
     },
@@ -100,6 +100,7 @@ const REKHA = 'Rekha';
 
 /** A telephone rings in a dark tunnel. The operator can open the way out, but not her own door. */
 export const REKHA_MISSION: Mission = {
+  drums: [[7, 31], [3, 41], [5, 52]],
   out: 'The service road is open. Run for the SUV!',
   saves: 'tunnel:rekha',
   sleepers: [
@@ -146,7 +147,7 @@ export const REKHA_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 9, label: 'In the lanes', lights: 'on', goal: 'She has put the lights on, and now they can all see. Clear the lanes.',
-      rise: [{ type: 'brute', hp: 16, name: 'The patrolman', from: 'front' }, { type: 'runner', n: 2, from: 'front' }, { type: 'walker', n: 2, from: 'front' }],
+      rise: [{ type: 'brute', hp: 16, name: 'The patrolman', way: 'guard', from: 'front' }, { type: 'runner', n: 2, from: 'front' }, { type: 'walker', n: 2, from: 'front' }],
       draws: { every: 2, cap: 7, total: 5, from: 'front' },
       say: [other(REKHA, 'I can give you light. It is the last of the power. Oh… there are so many.', 'tense'), other(REKHA, 'The big one is Shinde. He drove the patrol van. He brought me tea at four every morning.', 'sad')],
     },
@@ -170,6 +171,7 @@ const SONALI = 'Sonali';
 
 /** A wedding party that never came out, still swaying to the band's music. */
 export const WEDDING_MISSION: Mission = {
+  drums: [[10, 28], [5, 52]],
   out: 'You have the key and the bride. Back to the SUV',
   saves: 'saved:sonali',
   sleepers: [
@@ -214,7 +216,7 @@ export const WEDDING_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 14, wakes: true, label: 'The wedding party', goal: 'The music has died, and they have stopped swaying. Keep them away from her.',
-      rise: [{ type: 'brute', hp: 16, name: 'The bandmaster', from: 'back' }, { type: 'runner', n: 2, from: 'back' }, { type: 'walker', n: 2, from: 'back' }],
+      rise: [{ type: 'brute', hp: 16, name: 'The bandmaster', way: 'crier', from: 'back' }, { type: 'runner', n: 2, from: 'back' }, { type: 'walker', n: 2, from: 'back' }],
       draws: { every: 1.9, cap: 7, total: 6, from: 'back' },
       say: [other(SONALI, 'The battery. The music was on the lorry’s battery…', 'tense'), other(SONALI, 'That is the bandmaster. He would not stop playing. Even when they came in, he would not stop.', 'sad')],
     },
@@ -238,6 +240,7 @@ const NAIR = 'Nair';
 
 /** The Konkan Night Mail, stopped in the dark with forty-one people in its last coach. */
 export const TRAIN_MISSION: Mission = {
+  drums: [[11, 29], [10, 50]],
   out: 'She is moving! Stand clear, and back to the SUV',
   saves: 'train:south',
   sleepers: [
@@ -287,7 +290,7 @@ export const TRAIN_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 9, lights: 'on', label: 'Coach S2', goal: 'The lock on S2 has broken. Do not let them into the last coach.',
-      rise: [{ type: 'brute', hp: 16, name: 'The ticket examiner', at: [2.6, 34.8] }, { type: 'walker', at: [3, 45] }, { type: 'walker', at: [10.6, 34.8] }, { type: 'runner', n: 2, from: 'back' }],
+      rise: [{ type: 'brute', hp: 16, name: 'The ticket examiner', way: 'ears', at: [2.6, 34.8] }, { type: 'walker', at: [3, 45] }, { type: 'walker', at: [10.6, 34.8] }, { type: 'runner', n: 2, from: 'back' }],
       draws: { every: 2, cap: 7, total: 5, from: 'back' },
       say: [raj('The lights are on in the coaches. Nair, S2 is open!', 'tense'), other(NAIR, 'Mr Salvi will be the first one out. Thirty years on this train, and nobody ever travelled without a ticket.', 'sad')],
     },
@@ -306,6 +309,7 @@ const KAKA = 'Patil kaka';
 
 /** A farmhouse with its lamps out, and ten thousand of them coming down the highway. */
 export const FARM_MISSION: Mission = {
+  drums: [[10, 16], [16, 25]],
   out: 'It has passed. Back to the SUV',
   saves: 'saved:patil',
   tasks: [
@@ -344,7 +348,7 @@ export const FARM_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 8, breaks: [0], label: 'At the door', goal: 'The front door is down. Throw them out of the house.',
-      rise: [{ type: 'brute', hp: 20, name: 'The moneylender', at: [13, 3.6] }, { type: 'walker', at: [11, 3] }, { type: 'walker', at: [15.2, 3] }, { type: 'runner', from: 'front' }],
+      rise: [{ type: 'brute', hp: 20, name: 'The moneylender', way: 'guard', at: [13, 3.6] }, { type: 'walker', at: [11, 3] }, { type: 'walker', at: [15.2, 3] }, { type: 'runner', from: 'front' }],
       draws: { every: 2.2, cap: 7, total: 4, from: 'any' },
       say: [other(KAKA, 'Deshmukh, the moneylender! He always swore that he would come for this house!', 'tense')],
     },
@@ -391,7 +395,7 @@ export const WADA_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 7, label: 'At the gate', goal: 'The bugler has brought the rest of them. Put them down.',
-      rise: [{ type: 'brute', hp: 18, name: 'The bugler', at: [13, 2.4] }, { type: 'runner', n: 2, from: 'front' }],
+      rise: [{ type: 'brute', hp: 18, name: 'The bugler', way: 'crier', at: [13, 2.4] }, { type: 'runner', n: 2, from: 'front' }],
       draws: { every: 2.4, cap: 6, total: 4, from: 'any' }, cover: { every: 4.4, from: [13, 11] },
       say: [other(SUBEDAR, 'That is Jadhav. We joined up on the same day. He played at my wedding. I… you do it. Please.', 'sad')],
     },
@@ -445,7 +449,7 @@ export const HALL_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 7, label: 'The champion', goal: 'Ranjit has not gone to the gong. He has come home to his pit. End it.',
-      rise: [{ type: 'brute', hp: 24, name: 'Ranjit the champion', at: [13, 14] }],
+      rise: [{ type: 'brute', hp: 24, name: 'Ranjit the champion', way: 'bull', at: [13, 14] }],
       draws: { every: 2.6, cap: 6, total: 6, from: 'back' },
       say: [other(VASTAD, 'Ranjit. My Ranjit. He won the silver mace three years running. Nobody has ever put him down.', 'sad'), raj('Forgive me, Vastad.', 'sad')],
     },
@@ -461,6 +465,7 @@ const DONA = 'Dona Philomena';
 
 /** An old house in Goa, storm shutters, a gramophone in the garden, and letters from Lisbon. */
 export const VILLA_MISSION: Mission = {
+  drums: [[15, 16], [14, 19]],
   out: 'They have gone down to the beach. Back to the SUV',
   saves: 'saved:dona',
   tasks: [
@@ -509,7 +514,7 @@ export const VILLA_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 7, breaks: [0], label: 'Last post', goal: 'Somebody has walked straight through the front door. Stop him.',
-      rise: [{ type: 'brute', hp: 20, name: 'The postman', at: [13, 3.6] }, { type: 'walker', n: 2, from: 'front' }],
+      rise: [{ type: 'brute', hp: 20, name: 'The postman', way: 'ears', at: [13, 3.6] }, { type: 'walker', n: 2, from: 'front' }],
       draws: { every: 2.4, cap: 7, total: 4, from: 'any' },
       say: [other(DONA, 'Oh. That is Caetano. He brought me every one of those letters. He never once came in without knocking.', 'sad')],
     },
@@ -523,6 +528,7 @@ const MORE = 'Havaldar More';
 
 /** The lorry with the siren on its roof: past everything that has come to listen, and then the quiet. */
 export const SIREN_MISSION: Mission = {
+  drums: [[15, 13], [13, 21], [16, 8]],
   out: 'Back to the car. The camp needs us!',
   saves: 'clue:observer',
   sleepers: [
@@ -548,7 +554,7 @@ export const SIREN_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 13, label: 'Awake', goal: 'They have all turned round. Put them down.', lure: 'stop', wakes: true,
-      rise: [{ type: 'brute', hp: 22, name: 'The lorry driver', at: [21.6, 31.8] }, { type: 'runner', from: 'back' }],
+      rise: [{ type: 'brute', hp: 22, name: 'The lorry driver', way: 'bull', at: [21.6, 31.8] }, { type: 'runner', from: 'back' }],
       draws: { every: 2.4, cap: 8, total: 5, from: 'back' },
       say: [tanvi('Raj. Raj, they have all turned round.', 'tense'), raj('The big one was in the cab. He still has his seat belt on.', 'tense')],
     },
@@ -568,6 +574,7 @@ export const SIREN_MISSION: Mission = {
 
 /** Then everything that was walking to the siren gets to the wire instead. */
 export const LAST_STAND_MISSION: Mission = {
+  drums: [[16, 11], [16, 18], [10, 19]],
   out: 'It is over. Go to them, Raj',
   tasks: [
     {
@@ -608,7 +615,7 @@ export const LAST_STAND_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 11, label: 'In the camp', goal: 'The man in white has come in with them. Put him down before he gets to the tents.',
-      rise: [{ type: 'brute', hp: 24, name: 'The man in white', at: [14, 12.6] }, { type: 'runner', n: 2, from: 'front' }],
+      rise: [{ type: 'brute', hp: 24, name: 'The man in white', way: 'guard', at: [14, 12.6] }, { type: 'runner', n: 2, from: 'front' }],
       draws: { every: 1.8, cap: 8, total: 9, from: 'front' }, cover: { every: 5, from: [14, 1] },
       say: [raj('A white suit. A number on his chest. Nobody bit this one. He did it to himself.', 'tense')],
     },

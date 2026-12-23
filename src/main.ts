@@ -47,6 +47,7 @@ import { BEATS, type Beat as Blocking } from './render3d/blocking';
 import type { Region } from './render3d/checkpoints';
 import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { journal, trackedJob } from './systems/journal';
+import { HuntHud } from './ui/huntHud';
 import { writeBook, type BookPage, type NowPage } from './ui/questBook';
 import { SOFT } from './systems/footTasks';
 import { BIRDS_WAKE, doorBed, farEvery, farSounds, footBed } from './audio/places';
@@ -308,7 +309,8 @@ function boot(): void {
       then();
     }, 340);
   };
-  const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'));
+  const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'), el('btnSneak'));
+  const huntHud = new HuntHud(el);
   const pad = new Gamepad();
   pad.dead = save.settings.padDead;
   let padOn = false;
@@ -1207,7 +1209,8 @@ function boot(): void {
     drive: ['Driving the SUV', 'Ram zombies with the bumper, but every ram wears it down. Red cans refill the tank; an empty tank ends the drive. The roof gun fires by itself.'],
     climb: ['Up the relay tower', 'Push up to climb (W), and stand still by a dead relay box to mend it. When the wind howls, let go of the stick and hold on. The big button (Space) jumps a gap.'],
     foot: ['On foot', 'Drag on the left to walk (or WASD). Swing hits the nearest zombie (Space). Dodge hops out of a lunge (Shift). Stand next to a crate to search it.'],
-    sleepers: ['They sleep standing up', 'Running wakes them, and so does a fight close by. Walk softly: push the stick only half way, or hold X.'],
+    sleepers: ['They sleep standing up', 'Running wakes them, and so does a fight close by. Walk softly: push the stick only half way, or sneak (X).'],
+    sneak: ['It has not seen you', 'Sneak (X) and come up from behind: one blow is enough, and quiet. Dodge throws a stone while you are down, and they go to look.'],
     carry: ['Both hands full', 'You are slower with a load. Swinging or dodging puts it down where you stand; step back to it to pick it up.'],
     escort: ['Somebody is with you', 'They stop and crouch when one of them comes near. Clear the way, and don’t run too far ahead.'],
     lure: ['Listen to that', 'The dead walk to the loudest thing they can hear. While it rings, they leave you alone.'],
@@ -4040,6 +4043,63 @@ function boot(): void {
     gaugeEl.classList.toggle('is-good', g.tone === 'good');
     gaugeEl.classList.toggle('is-bad', g.tone === 'bad');
   };
+  /** What the hunt sounds and feels like, and the first-time tips that go with it (systems/hunt.ts). */
+  let sneakTipT = 0;
+  const huntFeel = (dt: number, play: boolean): void => {
+    const e = foot.pack.events;
+    const ox = -foot.level.width / 2;
+    const at = heard(e.x, e.y, 24);
+    huntHud.update(dt, foot);
+    if (foot.events.empty) foot3d?.popText(t('No stones left'), foot.x, foot.y + 0.8, '#d8d0c0');
+    if (e.threw) {
+      sfx.hunt('throw');
+      haptics.play('toss');
+    }
+    if (e.stone) {
+      if (at) sfx.hunt('stone', at.pan, at.near);
+      foot3d?.hunt.ring('stone', e.x, e.y, ox);
+    }
+    if (e.silent) {
+      sfx.hunt('silent');
+      haptics.play('silent');
+      foot3d?.popText(t('Unseen!'), foot.events.hitX, foot.events.hitY + 0.6, '#bfe8d0');
+    }
+    if (e.glance) {
+      sfx.hunt('glance', at?.pan ?? 0, at?.near ?? 1);
+      haptics.play('glance');
+    }
+    if (e.rally && at) sfx.hunt('rally', at.pan, at.near);
+    if (e.caught && at) sfx.hunt('caught', at.pan, at.near);
+    if (e.burst) {
+      const g = heard(e.x, e.y, 40);
+      sfx.hunt('burst', g?.pan ?? 0, g?.near ?? 0.3);
+      haptics.play('burst');
+      foot3d?.hunt.burst(e.x, e.y, ox);
+      foot3d?.addShake(16);
+    }
+    const z = e.who;
+    if (z && e.did) {
+      const g = heard(z.x, z.y, 26);
+      if (e.did === 'crash' && g) {
+        sfx.hunt('crash', g.pan, g.near);
+        haptics.play('hit');
+        foot3d?.addShake(9);
+      } else if (e.did === 'cry' && g) {
+        sfx.hunt('cry', g.pan, g.near);
+        foot3d?.hunt.ring('cry', z.x, z.y, ox);
+        haptics.play('shriek');
+      } else if (e.did === 'wind' && z.way === 'bull' && g) {
+        sfx.hunt('wind', g.pan, g.near);
+        haptics.play('charge');
+      } else if ((e.did === 'listen' || e.did === 'flail') && g) sfx.hunt(e.did, g.pan, g.near);
+    }
+    // The first time one of them stands about near him and has not seen him: how to go about it.
+    if (!play || save.tips.includes('sneak') || foot.t < 4 || tipSoon) return;
+    sneakTipT -= dt;
+    if (sneakTipT > 0) return;
+    sneakTipT = 0.5;
+    if (foot.zombies.some((q) => q.active && q.down === 0 && !q.asleep && !q.by && foot.pack.unaware(q) && Math.hypot(q.x - foot.x, q.y - foot.y) < 9)) tip('sneak');
+  };
   const updateFoot = (dt: number): void => {
     if (tower) return updateTower(tower, dt);
     const play = state === 'play';
@@ -4052,8 +4112,13 @@ function boot(): void {
       footMove.x = play ? footIn.moveX : 0;
       footMove.y = play ? footIn.moveY : 0;
     }
+    foot.pack.low = play && footIn.low && !foot.leave;
+    if (footIn.takeThrow() && play) foot.throwStone();
     foot.update(dt, footMove.x, footMove.y, play && footIn.takeAttack(), play && footIn.takeDodge(), play && footIn.takeFire(), play && footIn.takeReload());
+    // (He is up again to jump clear of one that was on him.)
+    if (play && !foot.pack.low) footIn.low = false;
     updateTasks(dt);
+    huntFeel(dt, play);
     const ev = foot.events;
     if (ev.shot) {
       sfx.pistol();
@@ -4301,6 +4366,7 @@ function boot(): void {
       if (has('x') && spare) footIn.padPress('reload');
       if (foot.hasPistol && (has('y') || has('rt'))) footIn.padPress('fire');
       if (has('b') || has('lb') || has('lt')) footIn.padPress('dodge');
+      if (has('rs')) footIn.pressSneak();
       return;
     }
     footIn.padX = footIn.padY = 0;
@@ -4417,6 +4483,7 @@ function boot(): void {
     if (showSpeed) speedNum.textContent = String(Math.round(world.speed * 3.6));
     const bearings = playing && mode === 'foot' && (tower !== null || (!foot.escaped && foot3d !== null));
     if (bearings !== app.classList.contains('has-compass')) app.classList.toggle('has-compass', bearings);
+    if (!bearings || tower) huntHud.hide();
     if (bearings && tower) {
       marks.length = 0;
       compass.draw(tower.scene.heading, marks);

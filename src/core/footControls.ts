@@ -1,8 +1,10 @@
 /**
  * On-foot controls. Touch: a floating joystick on the left half of the screen and an attack
  * button and a dodge button on the right. Keyboard: WASD or arrow keys to walk, Space, J or K to
- * swing, Shift or L to dodge, X held to walk softly (on a stick: push it half way).
+ * swing, Shift or L to dodge, X to go low (a tap, or for as long as it is held), G to throw a stone.
  */
+/** Held for longer than this, X lets him stand up again when it is let go, milliseconds. */
+const HELD = 350;
 /** How far of its way the stick is pushed before Raj moves. */
 const REST = 0.12;
 
@@ -33,9 +35,13 @@ export class FootControls {
   private dodgeQueued = false;
   private fireQueued = false;
   private reloadQueued = false;
+  private throwQueued = false;
+  /** Raj goes bent low (X, the Sneak button, the right stick pressed). */
+  low = false;
+  private lowAt = 0;
   enabled = false;
 
-  constructor(pad: HTMLElement, private readonly base: HTMLElement, private readonly knob: HTMLElement, attackBtn: HTMLElement, dodgeBtn?: HTMLElement) {
+  constructor(pad: HTMLElement, private readonly base: HTMLElement, private readonly knob: HTMLElement, attackBtn: HTMLElement, dodgeBtn?: HTMLElement, sneakBtn?: HTMLElement) {
     window.addEventListener('keydown', (e) => {
       if (!this.enabled) return;
       if (['Space', 'KeyJ', 'KeyK'].includes(e.code)) {
@@ -47,13 +53,19 @@ export class FootControls {
         this.dodgeQueued = true;
         e.preventDefault();
       }
-      if (/^(Key[WASDX]|Arrow)/.test(e.code)) this.keys.add(e.code);
+      if (/^(Key[WASD]|Arrow)/.test(e.code)) this.keys.add(e.code);
+      if (e.code === 'KeyX' && !e.repeat) {
+        this.low = !this.low;
+        this.lowAt = this.low ? performance.now() : 0;
+      }
+      if (e.code === 'KeyG' && !e.repeat) this.throwQueued = true;
       if ((e.code === 'KeyF' || e.code === 'KeyI') && !e.repeat) this.fireQueued = true;
       if (e.code === 'KeyR' && !e.repeat) this.reloadQueued = true;
     });
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
       if (['Space', 'KeyJ', 'KeyK'].includes(e.code)) this.attackHeld = false;
+      if (e.code === 'KeyX' && this.lowAt && performance.now() - this.lowAt > HELD) this.low = false;
     });
     window.addEventListener('blur', () => {
       this.keys.clear();
@@ -118,6 +130,11 @@ export class FootControls {
       e.preventDefault();
       e.stopPropagation();
     });
+    sneakBtn?.addEventListener('pointerdown', (e) => {
+      this.pressSneak();
+      e.preventDefault();
+      e.stopPropagation();
+    });
     for (const t of ['pointerup', 'pointerleave', 'pointercancel']) attackBtn.addEventListener(t, off);
   }
 
@@ -129,13 +146,15 @@ export class FootControls {
 
   reset(): void {
     this.keys.clear();
-    this.attackQueued = this.attackHeld = this.padAttack = this.dodgeQueued = this.fireQueued = this.reloadQueued = false;
+    this.attackQueued = this.attackHeld = this.padAttack = this.dodgeQueued = this.fireQueued = this.reloadQueued = this.throwQueued = this.low = false;
     this.release();
   }
 
-  /** X held on the keyboard: half his pace, which sleepers don't hear. */
-  private get soft(): number {
-    return this.keys.has('KeyX') ? 0.5 : 1;
+  /** Down, or up again. */
+  pressSneak(): void {
+    if (!this.enabled) return;
+    this.low = !this.low;
+    this.lowAt = 0;
   }
 
   /** Stick across (-1..1, right is +). */
@@ -143,7 +162,7 @@ export class FootControls {
     let x = this.sx + this.padX;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) x -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) x += 1;
-    return Math.max(-1, Math.min(1, x)) * this.soft;
+    return Math.max(-1, Math.min(1, x));
   }
 
   /** Stick forward (-1..1, up the screen is +). */
@@ -151,7 +170,7 @@ export class FootControls {
     let y = -this.sy + this.padY;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) y += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) y -= 1;
-    return Math.max(-1, Math.min(1, y)) * this.soft;
+    return Math.max(-1, Math.min(1, y));
   }
 
   /** True once per tap, and repeatedly while the button is held. */
@@ -191,6 +210,13 @@ export class FootControls {
     const r = this.reloadQueued;
     this.reloadQueued = false;
     return r;
+  }
+
+  /** Once per press of G: a stone, whether he is down or not. */
+  takeThrow(): boolean {
+    const d = this.throwQueued;
+    this.throwQueued = false;
+    return d;
   }
 
   takeDodge(): boolean {

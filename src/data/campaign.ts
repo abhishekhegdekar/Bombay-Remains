@@ -216,7 +216,9 @@ export function scaleLevel(level: FootLevel, chapter: number): FootLevel {
   // What a mission calls in comes a little faster and thicker too.
   const late = Math.max(0, Math.min(3, chapter - 2));
   const tasks = level.tasks?.map((s) => (s.draws ? { ...s, draws: { ...s.draws, every: s.draws.every * (1 - 0.08 * late), cap: s.draws.cap + late } } : s));
-  return tasks ? { ...level, zombies, tasks } : { ...level, zombies };
+  // From the fourth chapter on, one of the quick ones in a crowd is a crier.
+  const criers = chapter >= 4 && (zombies.runner ?? 0) > 0 && (zombies.walker ?? 0) > 3 ? 1 : 0;
+  return { ...level, zombies, criers, ...(tasks ? { tasks } : {}) };
 }
 
 /** The two stands at the camp get easier for each survivor who came along and fights beside Raj. */

@@ -1,6 +1,7 @@
 import { Rng } from '../core/rng';
 import { FootTasks, type Opening, type Step } from './footTasks';
 import { buildPlace, LOW_PLACE_KINDS } from './footPlaces';
+import { Hunt, SNEAK, STONE, type Act, type Way } from './hunt';
 import { LeaveWalk, routeRound, type CarBox, type Point, type WayOut } from './leave';
 
 /**
@@ -131,6 +132,28 @@ export interface Zombie {
   /** One with a name, and the health it started with. */
   name?: string;
   hp0?: number;
+  // How it hunts (see hunt.ts): how sure it is that it has seen him (0..1), seconds until it takes
+  // another's word for it, of looking for him once he is lost (and where), of its turn at him, and
+  // of waiting before the next one.
+  aware?: number;
+  told?: number;
+  search?: number;
+  sx?: number;
+  sy?: number;
+  turn?: number;
+  rest?: number;
+  /** How far round a quick one has come on its way behind him, in seconds. */
+  round?: number;
+  /** Its own way of fighting, what it is doing and for how long yet, and the wait before it does it again. */
+  way?: Way;
+  act?: Act;
+  actT?: number;
+  wait?: number;
+  /** Which way the one with a guard faces. */
+  nose?: number;
+  /** A crier's breath for running, and how often it has called more in. */
+  legs?: number;
+  cries?: number;
 }
 
 /**
@@ -170,7 +193,7 @@ export interface Thing {
   y: number;
   hw: number;
   hh: number;
-  kind: 'crate' | 'trolley' | 'pot' | 'drum' | 'task' | 'board';
+  kind: 'crate' | 'trolley' | 'pot' | 'drum' | 'task' | 'board' | 'petrol';
   /** Which way it is turned (trolleys). */
   turn: number;
 }
@@ -228,6 +251,8 @@ export interface FootEvents {
   dry: boolean;
   /** A reload started this step. */
   reload: boolean;
+  /** Reached for a stone and had none. */
+  empty: boolean;
 }
 
 export interface FootLevel {
@@ -288,6 +313,10 @@ export interface FootLevel {
   openings?: readonly Opening[];
   /** The dead standing asleep when Raj comes in. */
   sleepers?: ReadonlyArray<{ type: ZombieType; at?: readonly [number, number] }>;
+  /** Drums of petrol standing about: a blow, a shot or a shoulder sets one off. */
+  drums?: ReadonlyArray<readonly [number, number]>;
+  /** How many of the quick ones are criers, who stand off and work the others up. */
+  criers?: number;
 }
 
 /** The pistol: a magazine of 8, a short reload, and an aim that finds the nearest zombie ahead. */
@@ -301,6 +330,9 @@ export const CAMP_FIRES = (width: number, depth: number): Array<[number, number]
 export const MALL_TEST: FootLevel = {
   layout: 'mall', width: 24, depth: 34, goal: 2, supplies: ['inhaler', 'fuel', 'fuel'], zombies: { walker: 9, runner: 3, brute: 1 }, crates: 9,
 };
+
+/** What a slot has to forget before somebody else gets up in it. */
+const FRESH = { aware: 0, told: 0, search: 0, turn: 0, rest: 0, round: 0, way: undefined, act: undefined, actT: 0, wait: 0, nose: undefined, legs: undefined, cries: 0 } as const;
 
 const PLAYER_R = 0.32;
 /** Blockers you can see over: counters, sandbags, medians, beds, shoe racks, tables, scooters, workbenches, fire drums. */
@@ -342,7 +374,7 @@ export class FootWorld {
   readonly things: Thing[] = [];
   /** Drawn but walk-through: stair flights. */
   readonly decor: Shelf[] = [];
-  readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null, dodge: false, counter: false, combo: false, tired: false, shriek: false, shriekX: 0, shriekY: 0, shot: false, shotHit: false, shotX: 0, shotY: 0, dry: false, reload: false };
+  readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null, dodge: false, counter: false, combo: false, tired: false, shriek: false, shriekX: 0, shriekY: 0, shot: false, shotHit: false, shotX: 0, shotY: 0, dry: false, reload: false, empty: false };
   level: FootLevel = MALL_TEST;
   weapon: WeaponId = 'bat';
   /** Raj has found the pistol. Rounds in the gun, and spare rounds; both carry between levels. */
@@ -395,6 +427,8 @@ export class FootWorld {
   private readonly rng = new Rng(1);
   private waveT = 0;
   private ambushed = false;
+  /** How they hunt, and what he does about it: going softly, stones, petrol (see hunt.ts). */
+  readonly pack = new Hunt(this);
   /** The mission of this level, if it has one. */
   readonly tasks = new FootTasks(this);
 
@@ -468,6 +502,7 @@ export class FootWorld {
     this.y = this.prevY = level.start?.[1] ?? 1.6;
     this.facing = Math.PI / 2;
     this.ambushed = false;
+    this.pack.reset();
     this.buildLayout();
     this.clearEvents();
     this.tasks.reset(level.tasks ?? [], from);
@@ -484,18 +519,19 @@ export class FootWorld {
   wakeSlot(z: Zombie, type: ZombieType, x: number, y: number, hp: number = ZOMBIES[type].hp): void {
     Object.assign(z, {
       active: true, type, x, y, hp, hp0: hp, facing: Math.atan2(this.y - y, this.x - x),
-      lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderT: 0.5, kx: 0, ky: 0, alert: 0, asleep: false, called: false, by: false, march: false, name: undefined,
+      lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderT: 0.5, kx: 0, ky: 0, alert: 0, asleep: false, called: false, by: false, march: false, name: undefined, ...FRESH,
     });
     z.wanderA = z.facing;
   }
 
   clearEvents(): void {
     const e = this.events;
-    e.swing = e.hurt = e.dodge = e.counter = e.combo = e.tired = e.shriek = e.shot = e.shotHit = e.dry = e.reload = false;
+    e.swing = e.hurt = e.dodge = e.counter = e.combo = e.tired = e.shriek = e.shot = e.shotHit = e.dry = e.reload = e.empty = false;
     e.hits = e.kills = e.lootAmount = 0;
     e.loot = null;
     e.done = null;
     this.tasks?.clearEvents();
+    this.pack.clearEvents();
   }
 
   /** Supermarket floor: checkout counters near the door, then rows of shelves with cross aisles. */
@@ -846,6 +882,7 @@ export class FootWorld {
         this.zombies.push({
           active: true, type, x: p[0], y: p[1], hp: ZOMBIES[type].hp, facing: -Math.PI / 2,
           lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderA: r.range(0, Math.PI * 2), wanderT: r.range(0.5, 2), variant: v++,
+          way: type === 'runner' && i < (this.level.criers ?? 0) ? 'crier' : undefined,
         });
       }
     }
@@ -903,6 +940,14 @@ export class FootWorld {
       // Oil drums with fires in them.
       for (const [x, y] of [[4, 14], [W - 5, 24], [W / 2 - 3, 28]] as const) if (!this.blocked(x, y, 0.5)) add('drum', x, y, 0.38, 0.38);
     }
+    // Petrol, last of all, wherever there is room for it.
+    const drums: Array<[number, number]> = [];
+    for (const [x, y] of this.level.drums ?? []) {
+      if (this.blocked(x, y, 0.5)) continue;
+      add('petrol', x, y, 0.3, 0.3);
+      drums.push([x, y]);
+    }
+    this.pack.reset(drums);
     // A brute is wide: any of them that would start with a leg in a box stands beside it instead.
     for (const z of this.zombies) {
       const r = ZOMBIES[z.type].radius;
@@ -935,7 +980,7 @@ export class FootWorld {
     for (let k = 0; k < 10 && this.blocked(x, this.level.depth - 0.8, ZOMBIES[type].radius); k++) x = this.rng.range(1, W - 1);
     Object.assign(z, {
       active: true, type, x, y: this.level.depth - 0.8, hp: ZOMBIES[type].hp, facing: -Math.PI / 2,
-      lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderT: 0.5,
+      lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderT: 0.5, ...FRESH,
     });
     // Called in by the noise: they head straight for Raj.
     z.wanderA = -Math.PI / 2;
@@ -980,6 +1025,8 @@ export class FootWorld {
     const dx = z.x - fromX;
     const dy = z.y - fromY;
     const d = Math.hypot(dx, dy) || 1;
+    // Nobody holds one that is already running, or about to.
+    if (z.way === 'bull' && (z.act === 'run' || z.act === 'wind')) return;
     z.lunge = 0;
     z.stagger = Math.max(z.stagger, stagger);
     const p = ZOMBIES[z.type].knock * push * KNOCK_DAMP;
@@ -1000,10 +1047,36 @@ export class FootWorld {
     if (z.hp > 0) return;
     z.down = 0.0001;
     z.fall = dx >= 0 ? 1 : -1;
+    this.pack.fell(z);
+  }
+
+  /** A stone, without having to be down first. */
+  throwStone(): void {
+    if (!this.alive || this.escaped || this.pack.air.k >= 0) return;
+    if (this.pack.stones <= 0) this.events.empty = true;
+    else {
+      this.tasks.letGo();
+      this.pack.toss();
+    }
+  }
+
+  /** Whether something is only waist high. */
+  low(kind: number): boolean {
+    return LOW_KINDS.has(kind);
+  }
+
+  def(type: ZombieType): ZombieDef {
+    return ZOMBIES[type];
+  }
+
+  /** A blow lands on Raj: from one of them, or from a point. */
+  struck(damage: number, from: { x: number; y: number }): void {
+    this.lastHitBy = Math.atan2(from.y - this.y, from.x - this.x);
+    this.hurt(damage);
   }
 
   /** Moves a circle by (dx, dy), sliding along shelves and walls and round the low things between them. */
-  private slide(p: { x: number; y: number }, dx: number, dy: number, rad: number): void {
+  slide(p: { x: number; y: number }, dx: number, dy: number, rad: number): void {
     const W = this.level.width;
     const D = this.level.depth;
     const x0 = p.x;
@@ -1082,6 +1155,14 @@ export class FootWorld {
     else this.stamina = Math.min(1, this.stamina + STAMINA.regen * dt);
     // Whatever he was carrying is put down first.
     if (attack || fire || dodge) this.tasks.letGo();
+    // Bent low he throws a stone instead of hopping, unless one of them is on him: then he is up and away.
+    if (dodge && this.pack.low) {
+      if (this.pack.pressed) this.pack.low = false;
+      else {
+        if (!this.pack.toss() && this.pack.stones <= 0) this.events.empty = true;
+        dodge = false;
+      }
+    }
     if (dodge && this.dodgeCd <= 0 && this.stamina < STAMINA.dodge) {
       this.events.tired = true;
       dodge = false;
@@ -1116,7 +1197,7 @@ export class FootWorld {
       const uy = my / len;
       this.facing = Math.atan2(uy, ux);
       // Slower while swinging.
-      const sp = PLAYER_SPEED * k * this.tasks.pace * (this.swingK > 0.5 ? 0.55 : 1);
+      const sp = PLAYER_SPEED * k * this.tasks.pace * (this.swingK > 0.5 ? 0.55 : 1) * (this.pack.low ? SNEAK.pace : 1);
       this.slide(this, ux * sp * dt, uy * sp * dt, PLAYER_R);
     }
 
@@ -1127,7 +1208,7 @@ export class FootWorld {
     this.spawnWave(dt);
     this.updateZombies(dt);
     this.updateCrates(dt);
-    this.tasks.update(dt, Math.min(1, len));
+    this.tasks.update(dt, Math.min(1, len) * (this.pack.low ? SNEAK.pace : 1));
 
     // Leaving through the door once the supplies are found.
     // The ambush: the moment the last supply is found, they come through the door.
@@ -1233,6 +1314,8 @@ export class FootWorld {
     this.swingK = 1;
     this.events.swing = true;
     let landed = false;
+    // Heard all round, unless all it did was put down one that never saw him.
+    let loud = false;
     // Turn toward the nearest zombie in reach, so taps on a phone still connect.
     let best: Zombie | null = null;
     let bestD = w.reach + 0.8;
@@ -1265,8 +1348,8 @@ export class FootWorld {
       let dmg = w.damage + (comboHit ? w.comboBonus : 0);
       if (counter) dmg *= 2;
       if (tired) dmg = Math.max(1, Math.floor(dmg / 2));
-      // It never saw him coming.
-      if (z.asleep) dmg *= 3;
+      // It never saw him coming; or it has a guard up, or a thick hide.
+      dmg = this.pack.takes(z, dmg, this.x, this.y);
       this.tasks.rouse(z);
       if (counter) this.events.counter = true;
       if (comboHit) this.events.combo = true;
@@ -1279,6 +1362,8 @@ export class FootWorld {
       const push = def.knock * w.knock * (counter ? 1.4 : 1) * KNOCK_DAMP;
       z.kx = kx * push;
       z.ky = ky * push;
+      if (this.pack.blow !== 'silent' || z.hp > 0) loud = true;
+      this.pack.took(z);
       this.events.hits++;
       this.events.hitX = z.x;
       this.events.hitY = z.y;
@@ -1287,10 +1372,13 @@ export class FootWorld {
         z.fall = kx >= 0 ? 1 : -1;
         this.kills++;
         this.events.kills++;
+        this.pack.fell(z);
       }
     }
+    // Nobody in reach: a drum of petrol might be what he is after.
+    if (!best && !landed && this.pack.light(this.x + Math.cos(this.facing) * 0.8, this.y + Math.sin(this.facing) * 0.8, w.reach * 0.7)) loud = true;
     // The fight is loud: anything close enough to hear it comes to look.
-    this.noise(this.x, this.y, HEAR_SWING);
+    this.noise(this.x, this.y, loud || (!landed && !this.pack.low) ? HEAR_SWING : SNEAK.quiet);
   }
 
   /** Starts a reload if there's room in the gun and rounds to put in it. */
@@ -1337,18 +1425,26 @@ export class FootWorld {
     }
     const e = this.events;
     e.shot = true;
-    if (target) {
+    // Petrol with a few of them round it does more than one bullet.
+    const drum = this.pack.mark(PISTOL.cone, PISTOL.range);
+    if (drum) {
+      this.facing = Math.atan2(drum.y - this.y, drum.x - this.x);
+      this.pack.light(drum.x, drum.y, 0.1, true);
+      e.shotX = drum.x;
+      e.shotY = drum.y;
+    } else if (target) {
       const dx = target.x - this.x;
       const dy = target.y - this.y;
       const d = Math.hypot(dx, dy) || 1;
       this.facing = Math.atan2(dy, dx);
-      target.hp -= PISTOL.damage;
+      target.hp -= this.pack.takes(target, PISTOL.damage, this.x, this.y);
       this.tasks.rouse(target);
       target.lunge = 0;
       target.stagger = 0.3;
       const push = ZOMBIES[target.type].knock * PISTOL.knock * KNOCK_DAMP;
       target.kx = (dx / d) * push;
       target.ky = (dy / d) * push;
+      this.pack.took(target);
       e.shotHit = true;
       e.shotX = target.x;
       e.shotY = target.y;
@@ -1360,6 +1456,7 @@ export class FootWorld {
         target.fall = dx >= 0 ? 1 : -1;
         this.kills++;
         e.kills++;
+        this.pack.fell(target);
       }
     } else {
       // A miss: the round goes on until it meets a wall.
@@ -1379,9 +1476,11 @@ export class FootWorld {
 
   /** Seconds the zombies have been about (drives their surges). */
   private zClock = 0;
+  private readonly spot = { x: 0, y: 0, k: 1 };
 
   private updateZombies(dt: number): void {
     this.zClock += dt;
+    this.pack.begin(dt);
     for (const z of this.zombies) {
       if (!z.active || z.down > 0) continue;
       const def = ZOMBIES[z.type];
@@ -1407,17 +1506,22 @@ export class FootWorld {
         z.lunge -= dt;
         if (z.lunge <= 0) {
           // The lunge lands only if Raj is still in reach.
-          if (d < reach + 0.25 && this.invuln <= 0) {
-            this.lastHitBy = Math.atan2(z.y - this.y, z.x - this.x);
-            this.hurt(def.damage);
-          }
+          if (d < reach + 0.25 && this.invuln <= 0) this.struck(def.damage, z);
+          this.pack.struckOut(z);
         }
         continue;
       }
-      if (d < reach) {
+      if (this.pack.way(z, d, dt, def)) continue;
+      const sees = this.pack.sees(z, d, dt, def);
+      if (d < reach && (sees || this.pack.after(z)) && this.pack.may(z)) {
         z.alert = 0;
         z.lunge = def.windup;
         z.facing = Math.atan2(dy, dx);
+        this.pack.face(z);
+        if (!z.seen) {
+          z.seen = true;
+          this.pack.found(z);
+        }
         continue;
       }
       if (z.alert && z.alert > 0) {
@@ -1429,13 +1533,14 @@ export class FootWorld {
       let vx: number;
       let vy: number;
       let sp = (this.assist ? def.speed * 0.8 : def.speed) * zombiePace(z) * zombieSurge(z, this.zClock);
-      const sees = d < def.sight * this.tasks.sight(z) && this.clearLine(z.x, z.y, this.x, this.y);
       if (sees) {
         z.lastX = this.x;
         z.lastY = this.y;
         z.hunt = HUNT_TIME;
+        z.search = 0;
         if (!z.seen) {
           z.seen = true;
+          this.pack.found(z);
           // A runner stops for a beat and shrieks before it charges.
           if (z.type === 'runner') {
             z.stagger = 0.45;
@@ -1452,7 +1557,11 @@ export class FootWorld {
             continue;
           }
         }
-      } else if (z.hunt > 0) z.hunt -= dt;
+      } else if (z.hunt > 0) {
+        z.hunt -= dt;
+        if (z.hunt <= 0 && z.seen) this.pack.lost(z);
+      }
+      if (this.pack.after(z) && !z.way) sp *= this.pack.heat;
       // Drawn by a bell, or called in and looking for him round the walls.
       const lead = sees ? null : this.tasks.lead(z);
       if (lead) {
@@ -1463,7 +1572,12 @@ export class FootWorld {
         // Head for Raj (or where he was), and close in from its own side of him so a crowd surrounds.
         let tx = z.lastX;
         let ty = z.lastY;
-        if (sees && d < SURROUND_AT && d > reach) {
+        const ring = sees && this.pack.place(z, d, this.spot);
+        if (ring) {
+          tx = this.spot.x;
+          ty = this.spot.y;
+          sp *= this.spot.k;
+        } else if (sees && d < SURROUND_AT && d > reach) {
           const slot = Math.atan2(-dy, -dx) + ((z.variant % 5) - 2) * 0.32;
           tx = this.x + Math.cos(slot) * reach * 0.9;
           ty = this.y + Math.sin(slot) * reach * 0.9;
@@ -1472,15 +1586,28 @@ export class FootWorld {
         const ey = ty - z.y;
         const el = Math.hypot(ex, ey);
         if (el < 0.3 && !sees) {
-          // Got there and he's gone: give up and wander.
+          // Got there and he's gone: look round for him, or give up if it was only a noise.
           z.hunt = 0;
+          if (z.seen) this.pack.lost(z);
           vx = vy = 0;
         } else {
-          vx = ex / Math.max(el, 0.001);
-          vy = ey / Math.max(el, 0.001);
-          z.facing = Math.atan2(vy, vx);
+          // (In its place in the ring it stands, and does not take its eyes off him.)
+          const near = ring ? Math.min(1, el / 0.4) : 1;
+          vx = (ex / Math.max(el, 0.001)) * near;
+          vy = (ey / Math.max(el, 0.001)) * near;
+          z.facing = ring && d < SURROUND_AT + 1 ? Math.atan2(dy, dx) : Math.atan2(vy, vx);
+          this.pack.face(z);
         }
         if (!sees) sp *= 0.8;
+      } else if (this.pack.seek(z, dt, this.spot)) {
+        const el = Math.hypot(this.spot.x - z.x, this.spot.y - z.y);
+        vx = (this.spot.x - z.x) / Math.max(el, 0.001);
+        vy = (this.spot.y - z.y) / Math.max(el, 0.001);
+        z.facing = z.wanderA = Math.atan2(vy, vx);
+        sp *= 0.7;
+      } else if (this.pack.wary(z, dt)) {
+        // Something moved over there. It stops, and stares.
+        vx = vy = 0;
       } else {
         // Aimless: a few shuffling steps one way, a turn of the head, a while standing swaying,
         // then off again, drifting rather than swinging round to a new heading.
@@ -1499,7 +1626,7 @@ export class FootWorld {
       const oy = z.y;
       this.slide(z, vx * sp * dt, vy * sp * dt, def.radius);
       // Stuck on a shelf corner: try sidestepping.
-      if (Math.abs(z.x - ox) + Math.abs(z.y - oy) < sp * dt * 0.2) {
+      if (Math.abs(z.x - ox) + Math.abs(z.y - oy) < Math.hypot(vx, vy) * sp * dt * 0.2) {
         const side = z.variant % 2 ? 1 : -1;
         this.slide(z, -vy * side * sp * dt, vx * side * sp * dt, def.radius);
       }
@@ -1529,6 +1656,11 @@ export class FootWorld {
     for (const z of this.zombies) {
       if (!z.active || z.down > 0 || z.hp < 0) continue;
       const d = Math.hypot(z.x - x, z.y - y);
+      // The blind one has the ears of two.
+      if (z.way === 'ears') {
+        this.pack.hears(z, x, y, range * 1.4);
+        continue;
+      }
       if (d > range) continue;
       if (z.asleep) {
         // A sleeper takes more waking.
@@ -1581,6 +1713,8 @@ export class FootWorld {
       c.search = near ? c.search + dt / SEARCH_TIME : Math.max(0, c.search - dt);
       if (c.search < 1) continue;
       c.active = false;
+      // There is always a bolt or a stone to be had among it.
+      this.pack.stones = Math.min(STONE.most, this.pack.stones + 1);
       const e = this.events;
       e.loot = c.kind;
       e.lootAmount = c.amount;

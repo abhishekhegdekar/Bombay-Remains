@@ -8,7 +8,7 @@ import type { Line } from './campaign';
  * done. Places are in metres on the level's floor: x across from the left, y in from the entrance.
  */
 
-type Mission = Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves'>;
+type Mission = Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves' | 'drums'>;
 
 const raj = (text: string, mood?: Line['mood']): Line => ({ who: 'raj', text, mood });
 const tanvi = (text: string, mood?: Line['mood']): Line => ({ who: 'tanvi', text, mood });
@@ -119,6 +119,7 @@ export const APARTMENT_MISSION: Mission = {
 
 /** The pumps: cans in the shop, the station's own generator, a hose that fills slowly, and the way back. */
 export const PUMP_MISSION: Mission = {
+  drums: [[8, 14], [21, 19], [18, 7]],
   out: 'Enough fuel! Back to the SUV',
   sleepers: [{ type: 'walker', at: [4, 20] }, { type: 'walker', at: [13, 21] }],
   tasks: [
@@ -149,6 +150,7 @@ export const PUMP_MISSION: Mission = {
 
 /** The first roadblock: jacks, the winch on three wrecks, a man with a broken leg, and the lorry's driver. */
 export const ROADBLOCK_MISSION: Mission = {
+  drums: [[10, 14], [15, 20], [15, 8]],
   out: 'The lane is clear. Back to the SUV',
   saves: 'saved:imran',
   tasks: [
@@ -169,7 +171,7 @@ export const ROADBLOCK_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 8, label: 'Still standing', goal: 'The lorry’s driver is up. Put him down before Tanvi pulls through.',
-      rise: [{ type: 'brute', hp: 12, from: 'back', name: 'The lorry driver' }, { type: 'walker', n: 4, from: 'back' }, { type: 'runner', n: 2, from: 'back' }],
+      rise: [{ type: 'brute', hp: 12, from: 'back', name: 'The lorry driver', way: 'bull' }, { type: 'walker', n: 4, from: 'back' }, { type: 'runner', n: 2, from: 'back' }],
       say: [lara('Papa! The big one is getting up!', 'tense')],
     },
   ],
@@ -177,6 +179,7 @@ export const ROADBLOCK_MISSION: Mission = {
 
 /** The second one, at night and crowded: too many to fight, so a lorry's horn pulls them away. */
 export const ROADBLOCK_NIGHT_MISSION: Mission = {
+  drums: [[16, 10], [16, 22]],
   out: 'Go, go! Back to the SUV',
   sleepers: [{ type: 'walker' }, { type: 'walker' }, { type: 'walker' }, { type: 'walker' }, { type: 'walker' }, { type: 'runner' }],
   tasks: [
@@ -236,7 +239,7 @@ export const MALL_MISSION: Mission = {
     },
     {
       kind: 'work', at: [[14.6, 3.4]], sec: 16, prop: 'crank', loud: 14, label: 'Shutter', goal: 'The front shutter has come down. Crank it open.',
-      rise: [{ type: 'brute', hp: 12, name: 'The night manager', from: 'back' }],
+      rise: [{ type: 'brute', hp: 12, name: 'The night manager', way: 'ears', from: 'back' }],
       draws: { every: 2.2, cap: 7, total: 12, from: 'back' },
       say: [raj('The shutter! It fell when the power came back.', 'tense'), other('Sana', 'That is Mr Shetty. The manager. He was always the last to leave.', 'tense')],
       parts: [other('Sana', 'Go, bhaiya. My father comes with the milk van at first light. I will wait on the roof.', 'warm')],
@@ -248,6 +251,7 @@ export const MALL_MISSION: Mission = {
 
 /** The yard outside the camp: the parts, a battery from the army truck, and the longest minute. */
 export const GATES_MISSION: Mission = {
+  drums: [[8, 15], [21, 6], [6, 17]],
   out: 'The generator is running! To the gate!',
   tasks: [
     {
@@ -267,7 +271,7 @@ export const GATES_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 6, label: 'At the gate', goal: 'The biggest of them has reached the gate. Bring it down.',
-      rise: [{ type: 'brute', hp: 18, name: 'The gatekeeper', from: 'back' }, { type: 'walker', n: 3, from: 'back' }],
+      rise: [{ type: 'brute', hp: 18, name: 'The gatekeeper', way: 'guard', from: 'back' }, { type: 'walker', n: 3, from: 'back' }],
       say: [kavita('That one was my gatekeeper. Subedar Rane. Nineteen years.', 'sad'), kavita('Do it quickly, driver. Please.', 'sad')],
     },
     {
@@ -331,7 +335,7 @@ export const IGATPURI_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 6, label: 'The van', goal: 'Something is in the back of the courier van. Put it down.',
-      rise: [{ type: 'runner', at: [24, 14], hp: 8, name: 'The courier' }, { type: 'walker', n: 4, at: [24, 26] }, { type: 'runner', n: 2, at: [22, 28] }],
+      rise: [{ type: 'runner', at: [24, 14], hp: 8, name: 'The courier', way: 'crier' }, { type: 'walker', n: 4, at: [24, 26] }, { type: 'runner', n: 2, at: [22, 28] }],
       say: [lara('Papa… the van is moving.', 'tense'), raj('Doors, Tanvi. Lock the doors.', 'tense')],
     },
     {
@@ -349,6 +353,7 @@ export const IGATPURI_MISSION: Mission = {
 
 /** The Girna: oars and rings, the hut where the thieves are, and the boat pushed off under pressure. */
 export const GIRNA_MISSION: Mission = {
+  drums: [[21, 11], [13, 15]],
   out: 'They are away. Back to the SUV',
   tasks: [
     {
@@ -361,7 +366,7 @@ export const GIRNA_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 5, label: 'The thieves', goal: 'The thieves are still in there. Put them down.',
-      rise: [{ type: 'walker', at: [6.4, 24] }, { type: 'walker', at: [7, 22] }, { type: 'runner', n: 2, at: [6, 25] }, { type: 'brute', at: [8, 24], hp: 11, name: 'The boat thief' }],
+      rise: [{ type: 'walker', at: [6.4, 24] }, { type: 'walker', at: [7, 22] }, { type: 'runner', n: 2, at: [6, 25] }, { type: 'brute', at: [8, 24], hp: 11, name: 'The boat thief', way: 'bull' }],
       say: [raj('All of them. All of them got bitten.', 'tense')],
     },
     {
@@ -431,7 +436,7 @@ export const KHAMBATKI_MISSION: Mission = {
     },
     {
       kind: 'clear', n: 8, label: 'In the courtyard', goal: 'They are all looking at the bell. Finish it.',
-      rise: [{ type: 'brute', hp: 14, name: 'The bus driver', at: [23, 20] }],
+      rise: [{ type: 'brute', hp: 14, name: 'The bus driver', way: 'bull', at: [23, 20] }],
       draws: { every: 2, cap: 7, total: 6 },
       say: [raj('Now, while they listen.', 'tense')],
     },
@@ -535,6 +540,7 @@ export const GANPATIPULE_MISSION: Mission = {
 
 /** Jaitapur: diesel for the light, and holding the tower while everything out there walks to it. */
 export const JAITAPUR_MISSION: Mission = {
+  drums: [[11, 16], [16, 23]],
   out: 'The light is turning. Back to the SUV',
   tasks: [
     {
@@ -589,6 +595,7 @@ export const LIGHTS_JOB: Mission = {
 };
 
 export const FENCE_JOB: Mission = {
+  drums: [[8, 15], [9, 17], [7, 22]],
   out: 'The fence holds! Fall back to the gate',
   tasks: [
     {
@@ -614,7 +621,7 @@ export const FENCE_JOB: Mission = {
     },
     {
       kind: 'clear', n: 6, label: 'The last push', goal: 'One of them is bending the fence by itself. Bring it down.',
-      rise: [{ type: 'brute', hp: 18, name: 'The big one', from: 'back' }, { type: 'walker', n: 3, from: 'back' }, { type: 'runner', n: 2, from: 'back' }],
+      rise: [{ type: 'brute', hp: 18, name: 'The big one', way: 'bull', from: 'back' }, { type: 'walker', n: 3, from: 'back' }, { type: 'runner', n: 2, from: 'back' }],
       say: [other('Major Kavita', 'What in God’s name is that?', 'tense')],
     },
   ],
@@ -640,7 +647,7 @@ export const MEDICINE_JOB: Mission = {
     },
     {
       kind: 'clear', n: 7, label: 'Between you and out', goal: 'They are all awake now. Clear the door.',
-      rise: [{ type: 'brute', hp: 10, name: 'The security man', from: 'back' }, { type: 'walker', n: 4, from: 'back' }, { type: 'runner', n: 2, from: 'back' }],
+      rise: [{ type: 'brute', hp: 10, name: 'The security man', way: 'guard', from: 'back' }, { type: 'walker', n: 4, from: 'back' }, { type: 'runner', n: 2, from: 'back' }],
       say: [raj('So much for whispering.', 'tense')],
     },
   ],

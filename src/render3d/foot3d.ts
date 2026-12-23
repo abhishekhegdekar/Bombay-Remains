@@ -87,6 +87,7 @@ import { Family, type FamilyCall, type Member } from '../systems/family';
 import { ShoulderCam, type FootView } from './views';
 import { CrowdBuilder, CrowdMode, crowdClock, crowdMesh, crowdRide } from './crowd';
 import { Dog, Figure, LOOKS, NIGHT_LOOKS, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { actPose, crouch, Hunt3D } from './hunt3d';
 import { namedFigure } from './namedDead';
 import { guardHand, huddleHand, pointHand, shieldHand, shoveHand } from './stances';
 
@@ -611,6 +612,7 @@ export class Foot3D {
 
     this.sunrise = new Sunrise(this.scene, this.hemi, this.moon);
     this.tasks = new FootTasks3D(this.scene, world, this.mat, this.glowMat, this.hemi, this.moon);
+    this.hunt = new Hunt3D(this.scene, world, this.mat);
     this.tasks.floor = (z) => -(this.stairs?.down(-z) ?? 0);
 
     const layer = document.createElement('div');
@@ -628,6 +630,8 @@ export class Foot3D {
 
   /** What the level's mission looks like. */
   private readonly tasks: FootTasks3D;
+  /** Marks over their heads, stones, petrol and signs on the ground. */
+  readonly hunt: Hunt3D;
   private readonly moon: THREE.DirectionalLight;
   private readonly genLamp: THREE.Mesh;
   private readonly flood: THREE.SpotLight;
@@ -922,6 +926,7 @@ export class Foot3D {
       this.crateMeshes.push({ g: grp, bar, lid });
     }
     this.tasks.build();
+    this.hunt.build(-fw.level.width / 2);
   }
 
   /** The stairs of the level, when it goes down some. */
@@ -1950,6 +1955,7 @@ export class Foot3D {
     const rk = this.readyK;
     // Walking he leans into the step a little; on guard, a touch more, over bent knees.
     this.rajFig.pose({ phase: this.walkPhase, stride: this.stride, time: this.time, slump: hurtK * (1 - rk * 0.6), lean: fw.dodgeT > 0 ? 0.35 : this.stride * 0.06 + rk * 0.1, turn: this.rajTurn });
+    crouch(this.rajFig, this.hunt.down, this.stride, this.walkPhase);
     // Bank into turns: the body tips toward the inside, the head stays level.
     const bank = THREE.MathUtils.clamp(-this.rajTurn * 0.03, -0.16, 0.16) * (0.4 + this.stride * 0.6);
     this.rajFig.torso.rotation.z += bank;
@@ -2206,6 +2212,7 @@ export class Foot3D {
         look = Math.atan2(Math.sin(toRaj - face), Math.cos(toRaj - face));
       }
       zombiePose(zm.fig, z.type, ph, this.time, { lunge: z.lunge, stagger: z.stagger, windup: def.windup, move: zm.move, alert: zm.alert, look, turn: zm.turn });
+      if (z.act || z.way === 'guard') actPose(zm.fig, z, this.time, z.variant * 1.7);
       if (z.asleep) this.tasks.sleep(zm.fig, z.variant);
       // Brutes stomp; the camera feels it when one is close.
       if (z.type === 'brute' && Math.abs(Math.sin(ph)) < 0.06 && Math.hypot(z.x - fw.x, z.y - fw.y) < 7) this.addShake(2.5);
@@ -2215,6 +2222,7 @@ export class Foot3D {
       this.zBlobs.add(m.position.x, 0.03 - (this.stairs?.down(-m.position.z) ?? 0), m.position.z, 0.95 * wide, 0.8 * wide, blobStrength(shadowMap), face);
     });
     this.tasks.draw(dt, this.zBlobs, shadowMap);
+    this.hunt.draw(dt, this.time, ox);
     // Whatever each was told to do this frame, no limb gets there faster than a limb can.
     this.rajFig.unsnap(dt, 40);
     for (const f of this.followers) f.fig.unsnap(dt);
@@ -2405,15 +2413,19 @@ export class Foot3D {
     }
     const W = fw.level.width;
     this.shoulder.update(dt, px, pz, (x, z) => this.camBlocked(x, z));
+    // Down with him when he goes low, though not all the way.
+    const low = 0.34 * this.hunt.down;
     c.fov = portrait ? 72 : 60;
     c.near = 0.1;
     c.updateProjectionMatrix();
     c.position.copy(this.shoulder.pos);
+    c.position.y -= low;
     if (this.shake > 0) {
       c.position.x += (Math.random() - 0.5) * this.shake * 0.012;
       c.position.y += (Math.random() - 0.5) * this.shake * 0.012;
     }
     const look = this.shoulder.look;
+    look.y -= low;
     if (!fw.leave) this.sideAt = undefined;
     else if (this.sideAt === undefined) {
       this.sideAt = this.sideView();

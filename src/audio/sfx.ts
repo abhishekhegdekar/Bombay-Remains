@@ -1237,6 +1237,82 @@ export class Sfx {
     this.side = 0;
   }
 
+  /**
+   * The hunt on foot (systems/hunt.ts): a stone let go and coming down, a blow nobody heard and one
+   * that slid off, one of them calling the rest, a rush drawn up and run into a wall, a cry, a blow
+   * struck at a sound, and petrol catching and going up.
+   */
+  hunt(kind: 'throw' | 'stone' | 'silent' | 'glance' | 'rally' | 'wind' | 'crash' | 'cry' | 'listen' | 'flail' | 'caught' | 'burst', pan = 0, near = 1): void {
+    this.side = pan;
+    this.play((c, t, out) => {
+      const k = 0.25 + near * 0.75;
+      const v = 0.92 + Math.random() * 0.16;
+      switch (kind) {
+        case 'throw':
+          this.noiseBurst(c, t, out, 0.13, 1900, 0.09);
+          break;
+        case 'stone':
+          // It hits, skips twice and rolls.
+          for (const [at, vol] of [[0, 1], [0.13, 0.55], [0.22, 0.3], [0.28, 0.18]] as const) {
+            this.tone(c, t + at, out, 'triangle', 1650 * v - at * 900, 620, 0.045, 0.34 * vol * k);
+            this.noiseBurst(c, t + at, out, 0.035, 5200, 0.3 * vol * k);
+          }
+          this.noiseBurst(c, t + 0.3, out, 0.28, 1500, 0.05 * k);
+          break;
+        case 'silent':
+          this.tone(c, t, out, 'sine', 150 * v, 58, 0.12, 0.42);
+          this.noiseBurst(c, t, out, 0.07, 620, 0.26);
+          this.noiseBurst(c, t + 0.24, out, 0.2, 380, 0.16);
+          break;
+        case 'glance':
+          this.ring(c, t, out, [1240 * v, 2310 * v, 3680 * v], 0.24, 0.1 * k);
+          this.noiseBurst(c, t, out, 0.05, 4200, 0.24 * k);
+          this.tone(c, t, out, 'triangle', 240, 120, 0.08, 0.2 * k);
+          break;
+        case 'rally':
+          // Two throats, a little apart, rising.
+          for (const [at, f] of [[0, 118], [0.09, 139]] as const) this.swell(c, t + at, out, 'sawtooth', f * v, f * 1.7 * v, 0.6, 0.12 * k, 900, 0.14);
+          this.noiseBurst(c, t + 0.05, out, 0.5, 1100, 0.06 * k);
+          break;
+        case 'wind':
+          // A foot raking the ground, and a breath drawn in through the teeth.
+          for (let i = 0; i < 3; i++) this.noiseBurst(c, t + i * 0.24, out, 0.16, 760, 0.24 * k);
+          this.swell(c, t, out, 'sawtooth', 52, 96, 0.8, 0.2 * k, 340, 0.45);
+          break;
+        case 'crash':
+          this.tone(c, t, out, 'sine', 92, 30, 0.4, 0.75 * k);
+          this.noiseBurst(c, t, out, 0.22, 1500, 0.6 * k);
+          this.ring(c, t + 0.02, out, [310, 690, 1130], 0.5, 0.09 * k);
+          this.shards(c, t + 0.05, out, 5, 0.4, 0.04 * k);
+          break;
+        case 'cry':
+          for (const [f, d] of [[300, 0], [303.5, 0.02], [452, 0.05]] as const) this.swell(c, t + d, out, 'sawtooth', f * v, f * 1.32 * v, 1.15, 0.085 * k, 2100, 0.1);
+          this.noiseBurst(c, t, out, 0.9, 2300, 0.07 * k);
+          break;
+        case 'listen':
+          // Air through the nose, twice.
+          for (const at of [0, 0.3]) this.noiseBurst(c, t + at, out, 0.14, 2600, 0.1 * k);
+          break;
+        case 'flail':
+          for (const at of [0, 0.2, 0.42, 0.62]) this.noiseBurst(c, t + at, out, 0.13, 1300 + at * 500, 0.16 * k);
+          break;
+        case 'caught':
+          this.noiseBurst(c, t, out, 0.5, 2400, 0.22 * k);
+          for (let i = 0; i < 6; i++) this.noiseBurst(c, t + 0.2 + i * 0.2 + Math.random() * 0.06, out, 0.05, 3800, 0.09 * k);
+          break;
+        case 'burst':
+          this.tone(c, t, out, 'sine', 74, 21, 1.3, 0.95 * k);
+          this.tone(c, t, out, 'triangle', 128, 34, 0.5, 0.4 * k);
+          this.noiseBurst(c, t, out, 0.14, 7000, 0.75 * k);
+          this.noiseBurst(c, t + 0.02, out, 0.9, 900, 0.7 * k);
+          this.noiseBurst(c, t + 0.25, out, 1.9, 340, 0.4 * k);
+          this.shards(c, t + 0.25, out, 9, 1.1, 0.05 * k);
+          for (const at of [0.5, 0.72, 0.9]) this.ring(c, t + at, out, [420 * v, 980, 1510], 0.22, 0.05 * k);
+      }
+    });
+    this.side = 0;
+  }
+
   /** Something a room or a field away. Nobody made it that he can see, and nothing comes of it. */
   far(kind: Far, pan: number): void {
     this.playOn(this.ambBus, (c, t, bus) => {

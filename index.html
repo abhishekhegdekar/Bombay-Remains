@@ -82,8 +82,15 @@
         </button>
         <button id="btnDodge" class="dodge-btn at-main" type="button" aria-label="Dodge">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 16c4-8 10-10 16-8M16 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-          <span>Dodge</span>
+          <svg class="db-stone" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 15l3-6 6-2 5 5-1 6-7 2zM8 9l4 4 6-1M12 13l-1 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <span id="dodgeWord">Dodge</span>
+          <b id="dodgeCount" aria-hidden="true"></b>
           <i class="pad-key" data-pad="b" aria-hidden="true">B</i>
+        </button>
+        <button id="btnSneak" class="sneak-btn at-main" type="button" aria-label="Sneak" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="16.4" cy="7" r="2.3" fill="currentColor" /><path d="M14 10.4l-5.4 1.4-1.2 4.2 4.8.4L10.6 21M12.4 11.6l2.8 3.4 3.4-.6M7.4 16l-3 4.6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <span>Sneak</span>
+          <i class="pad-key" data-pad="rs" aria-hidden="true">RS</i>
         </button>
       </div>
 
@@ -115,6 +122,12 @@
       <div id="footCompass" class="compass" hidden aria-hidden="true"></div>
       <!-- Up the relay tower: how far a box is mended, or how strong the signal is. -->
       <div id="climbGauge" class="climb-gauge" hidden><b id="climbGaugeText"></b><span><i id="climbGaugeFill"></i></span></div>
+      <!-- On foot: the one with a name, and what to do about it; or, going low, whether he is seen and his stones. -->
+      <div id="bossBar" class="boss-bar" hidden><b id="bossName"></b><span><i id="bossFill"></i></span><em id="bossPlan" aria-live="polite"></em></div>
+      <div id="footEye" class="foot-eye" hidden aria-hidden="true">
+        <svg viewBox="0 0 48 28" width="48" height="28"><g class="fe-lid"><path d="M3 14C10 3 38 3 45 14 38 25 10 25 3 14z" /><circle class="fe-iris" cx="24" cy="14" r="5.4" /></g></svg>
+        <span class="fe-stones"><i></i><b id="footStones">3</b></span>
+      </div>
       <div id="hurtDir" class="hurt-dir" aria-hidden="true"></div>
       <div id="achToast" class="ach-toast" role="status" hidden><span class="ach-tag">Achievement</span><b id="achName"></b><span id="achDesc"></span></div>
       <div id="speedfx" class="speedfx" aria-hidden="true"></div>
@@ -234,7 +247,8 @@
                 <dt>Swing</dt><dd><kbd>Space</kbd>, <kbd>J</kbd> or <kbd>K</kbd> · Swing button · <span class="pad" data-pad="a">A</span> or <span class="pad" data-pad="rb">RB</span> (hold to keep swinging)</dd>
                 <dt>Dodge</dt><dd><kbd>Shift</kbd> or <kbd>L</kbd> · Dodge button · <span class="pad" data-pad="b">B</span> or <span class="pad" data-pad="lb">LB</span></dd>
                 <dt>Pistol</dt><dd>Fire: <kbd>F</kbd> · Fire button · <span class="pad" data-pad="rt">RT</span> or <span class="pad" data-pad="y">Y</span>. Reload: <kbd>R</kbd> · <span class="pad" data-pad="x">X</span></dd>
-                <dt>Walk softly</dt><dd>Hold <kbd>X</kbd> · push the stick only half way. Sleepers don’t wake</dd>
+                <dt>Sneak</dt><dd><kbd>X</kbd> (tap, or hold) · Sneak button · <span class="pad" data-pad="rs">RS</span> (press the right stick). They see and hear less of you</dd>
+                <dt>Throw a stone</dt><dd><kbd>G</kbd>, or Dodge while you sneak. They go to look</dd>
                 <dt>Look round</dt><dd><kbd>Q</kbd> <kbd>E</kbd> · drag on the right · right stick (third person view)</dd>
                 <dt>Search, work, lift</dt><dd>Stand inside a glowing ring. Swing puts down what you carry</dd>
               </dl>
@@ -684,7 +698,9 @@
                 <li><b>Swing</b> hits the nearest zombie (Space). <b>Dodge</b> hops out of a lunge (Shift).</li>
                 <li>Stand next to a crate with a <b>glowing ring</b> to search it. Coloured rings hold what you need.</li>
                 <li>Every stop has a job of several steps. The <b>Goal</b> box and the marker show the next one.</li>
-                <li>Some of them <b>sleep standing up</b>. Walk softly: push the stick half way, or hold X.</li>
+                <li>Some of them <b>sleep standing up</b>. Walk softly: push the stick half way, or sneak (X).</li>
+                <li><b>Sneak</b> behind one that has not seen you: one blow is enough, and nobody hears it. A stone (Dodge while you sneak) turns their heads.</li>
+                <li>Those with a <b>name</b> each have a weakness. The line under the name says what to try.</li>
               </ul>
             </article>
             <article class="guide-page" hidden>

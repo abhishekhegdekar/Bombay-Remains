@@ -78,6 +78,45 @@ export class FootBot {
     return this.dir;
   }
 
+  /** Where to step, and whether to strike, against one that beating on does not stop. */
+  private plan(z: Zombie, d: number): { x: number; y: number; hit: boolean; low: boolean } | null {
+    const w = this.w;
+    const a = Math.atan2(z.y - w.y, z.x - w.x);
+    const go = (to: number, k = 1): { x: number; y: number; hit: boolean; low: boolean } => {
+      // The nearest way to that side that is open.
+      for (const off of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) {
+        const x = Math.cos(to + off);
+        const y = Math.sin(to + off);
+        if (!w.blocked(w.x + x * 0.8, w.y + y * 0.8, 0.33)) return { x: x * k, y: y * k, hit: false, low: false };
+      }
+      return { x: Math.cos(to) * k, y: Math.sin(to) * k, hit: false, low: false };
+    };
+    const strike = d < 1.1 ? { x: Math.cos(a) * 0.1, y: Math.sin(a) * 0.1, hit: true, low: false } : null;
+    const come = (): { x: number; y: number; hit: boolean; low: boolean } => strike ?? { ...go(a), hit: false };
+    const side = (z.variant + Math.floor(this.t / 5)) % 2 ? 1 : -1;
+    if (z.act === 'dazed') return w.stamina > 0.12 ? come() : { x: 0, y: 0, hit: false, low: false };
+    if (z.way === 'bull') {
+      // Out of its line, to the side of it he is on already.
+      if (z.act === 'wind') return go(a + side * 1.57);
+      if (z.act === 'run') return go(z.facing + (Math.sin(a + Math.PI - z.facing) > 0 ? 1.57 : -1.57));
+      if (z.act === 'open') return come();
+      return d < 3 ? go(a + Math.PI) : go(a + side * 1.57, 0.5);
+    }
+    if (z.way === 'guard') {
+      if (z.act === 'open' || w.pack.behind(z, -0.1)) return come();
+      if (z.lunge > 0 && d < 1.2) return go(a + Math.PI);
+      return d < 1.4 ? go(a + side * 1.75) : go(a + side * 0.9);
+    }
+    if (z.way === 'ears') {
+      if (z.act === 'listen') return strike ?? { ...go(a), low: true };
+      if (z.act === 'rush') return go(Math.atan2(z.lastY - z.y, z.lastX - z.x) + side * 1.57);
+      if (z.act === 'flail') return d < 2.2 ? go(a + Math.PI) : { x: 0, y: 0, hit: false, low: true };
+      return { x: 0, y: 0, hit: d < 1.1, low: true };
+    }
+    // The crier: after it, until its legs give out.
+    return come();
+  }
+
   update(): void {
     const w = this.w;
     const S = this.style;
@@ -112,7 +151,10 @@ export class FootBot {
         }
       }
     }
-    const inReach = !!near && nd < 1.15 && w.stamina > 0.12;
+    // One with a way of its own: wait for the opening, and keep out of its way until then.
+    const boss = near?.way && (nd < 9) ? near : null;
+    const plan = boss ? this.plan(boss, nd) : null;
+    const inReach = !!near && nd < 1.15 && w.stamina > 0.12 && (!plan || plan.hit);
     // One he is not looking at takes longer to notice.
     const off = near ? Math.atan2(near.y - w.y, near.x - w.x) - w.facing : 0;
     const back = Math.cos(off) < 0.2;
@@ -195,6 +237,11 @@ export class FootBot {
         }
       }
     }
+    if (plan && this.wait <= 0) {
+      mx = plan.x;
+      my = plan.y;
+      w.pack.low = plan.low;
+    } else w.pack.low = false;
     if (this.stuck > 1.1) {
       const a = this.seed * 7 + this.t * 3;
       mx = Math.cos(a) * 0.9;
