@@ -6,7 +6,7 @@ import { warmScene } from './warm';
 import { GeoBuilder, setMesh } from './geo';
 import { dispenserIsland } from './forecourt';
 import { plasticChair } from './society';
-import { verge } from './flora';
+import { sward, verge } from './flora';
 import { ghatCliff } from './terrain';
 import { campGate, campYard, type CampSmoke } from './campSet';
 import { crowdClock } from './crowd';
@@ -15,6 +15,7 @@ import { SceneRide } from './sceneRide';
 import { BUILD_INDOOR, INDOOR_LIGHT, INDOOR_SUV, PARKED, WORKSHOP_AT, type Indoor } from './indoorSets';
 import { buildShowroom, paintShowroomArt, TABLE_H } from './showroom';
 import { addSurfaces, Surf } from './surfaces';
+import { addSway, leafLight, wind } from './wind';
 import { addWreck, randomWreck, wreckSize, type WreckOptions } from './wrecks';
 import { Placer, grow, type Footprint } from './placement';
 import { Rng } from '../core/rng';
@@ -182,6 +183,18 @@ const MARK: Record<string, [number, number]> = {
   crew1: [2.9, 3.6],
   dog: [2.0, 3.0],
 };
+
+/** Long grass in the wind along both sides of the road and in front, clear of the people. */
+function kerbGrass(b: GeoBuilder, rng: Rng, ground: string): void {
+  const col = `#${new THREE.Color(ground).lerp(new THREE.Color('#6d8040'), 0.6).getHexString()}`;
+  const share = GeoBuilder.leafFine ? 1 : 0.25;
+  const clear = (x: number, z: number): boolean => x < -2 || x > 5 || z > 5;
+  for (const s of [-1, 1]) {
+    sward(b, rng, s * 1.5, s * 30, 0.4, 1.2, 420 * share, col, clear);
+    sward(b, rng, s * 1.5, s * 34, -8.9, -8.15, 420 * share, col, () => true);
+    sward(b, rng, s * 16, s * 2, 4.4, 11, 520 * share, col, clear);
+  }
+}
 
 /**
  * The ground the group stands on, between them and the camera: no longer a bare sheet. Damp and
@@ -492,7 +505,11 @@ export class StoryStage {
   private portrait = false;
   active = false;
 
+  /** The light in the leaves of this scene. */
+  private readonly leafGlow = { value: new THREE.Color(0) };
+
   constructor(private readonly gl: THREE.WebGLRenderer) {
+    addSway(this.mat, this.leafGlow, { value: 40 });
     addSurfaces(this.mat);
   }
 
@@ -552,6 +569,7 @@ export class StoryStage {
     rim.position.set(6, 9, -22);
     this.scene.add(rim);
     const dark = !!room || time === 'night' || time === 'dusk';
+    leafLight(this.leafGlow.value, dark ? 1 : 0, GeoBuilder.leafFine);
     this.placer = new Placer();
     for (const c of STAGE_CLEAR) this.placer.reserve(c.f, c.tag);
     if (room) this.buildIndoor(room);
@@ -784,6 +802,7 @@ export class StoryStage {
     const stains: Stain[] = [];
     const trails: Trail[] = [];
     groundDetail(b, stains, trails, new Rng(bg.length * 131 + (region?.length ?? 0) * 17 + 7), ground, back !== undefined);
+    if (region && !yard) kerbGrass(b, new Rng(bg.length * 37 + region.length), ground);
     this.lay(stains, trails, dark ? new THREE.Color(this.scene.background as THREE.Color).lerp(new THREE.Color('#6f7a92'), 0.25) : new THREE.Color(this.scene.background as THREE.Color).multiplyScalar(0.92));
     const fireBarrel = (x: number, z: number): void => {
       b.surface = Surf.Rock;
@@ -1478,6 +1497,9 @@ export class StoryStage {
     const was = this.gl.toneMappingExposure;
     this.t += dt;
     this.lineT += dt;
+    if (this.indoor) wind.set(0, 0, 0);
+    else wind.setPlace('highway');
+    wind.update(dt);
     const t = this.t;
     // Push in over about six seconds, then hold.
     const k = 1 - Math.exp(-this.lineT / 3);

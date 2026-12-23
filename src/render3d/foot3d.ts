@@ -44,7 +44,7 @@ import { GeoBuilder, setMesh } from './geo';
 import { dispenserIsland, forecourtDetail } from './forecourt';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { FireLayer } from './fire';
-import { edgeGreen, farRound } from './footAround';
+import { edgeGreen, farRound, tallGrass } from './footAround';
 import { droppedItem, supplyCrate, trolley } from './footLitter';
 import { chillers, childBed, divider, doubleDoor, fence, fireDrum, footProp, garland, NEIGHBOURS, pumpCanopy, templeCourt, type PropKit } from './footProps';
 import { Goods } from './goods';
@@ -59,6 +59,7 @@ import { deadLift, flatDoor } from './indoorSets';
 import { PAINTS, against, buildEntry, buildExit, buildExitLid, coverWall, longWall, paintedWall, type Annex } from './footExits';
 import { addSurfaces, Surf } from './surfaces';
 import { dressWeapons, weaponModel } from './weapons';
+import { addSway, leafLight, wind } from './wind';
 import { armyTruck, campTent, car, playerVehicleGeo, stBus, twoWheeler, passerbyLook, type TentStyle } from './props';
 import { Rng } from '../core/rng';
 import { waterStrip, WaterMaterial } from './water';
@@ -330,9 +331,12 @@ export class Foot3D {
     dressWeapons(m);
     return m;
   })();
+  /** The light in the leaves here (none on Low). */
+  private readonly leafGlow = { value: new THREE.Color(0) };
   /** The level's floors, walls and props: the same look plus procedural grime (characters stay clean). */
   private readonly levelMat = (() => {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    addSway(m, this.leafGlow, { value: 40 });
     addGrime(m, 0.85);
     addSurfaces(m);
     addHeroWindow(m);
@@ -711,7 +715,11 @@ export class Foot3D {
     this.air.set(day ? day.sky : place ? place.air : indoor ? '#0f1116' : layout === 'roadblock' ? '#131722' : '#151b29');
     this.buildAround(indoor);
     this.buildFloor(b, g, W, D);
-    if (!indoor) edgeGreen(b, fw.level, W * 3 + D);
+    if (!indoor) {
+      edgeGreen(b, fw.level, W * 3 + D);
+      tallGrass(b, fw.level, (x, y) => !fw.blocked(x, y, 0.35));
+    }
+    leafLight(this.leafGlow.value, day ? 0 : 1, GeoBuilder.leafFine);
     // (buildFloor sets lampAt when the level has a lighthouse.)
     const lamp = this.lampAt as [number, number, number] | null;
     this.beam.visible = !!lamp;
@@ -2253,6 +2261,10 @@ export class Foot3D {
     heroWindow.value.set(px, 1, pz);
     if (day) heroGlow.value.setScalar(0);
     else heroGlow.value.set('#ffcf98').multiplyScalar(PLACES[fw.level.layout]?.indoor || !this.sky?.mesh.visible ? 0.25 : 0.55);
+    const place = PLACES[fw.level.layout];
+    if (place?.indoor || !this.sky?.mesh.visible) wind.set(0.4, 0.1, 0.3);
+    else wind.setPlace(fw.level.layout === 'shore' ? 'coast' : fw.level.layout === 'falls' || fw.level.layout === 'temple' ? 'ghat' : 'highway');
+    wind.update(dt);
     this.falls?.update(this.time);
     this.butterflies?.update(this.time, null);
     if (this.beam.visible) this.beam.rotation.y = this.time * 0.6;
@@ -2382,6 +2394,9 @@ export class Foot3D {
       // In the open it may stand a few metres out, as it does in the top view.
       return true;
     }
+    // The camp's wall and gate, low as they are, would fill the foot of the picture from behind.
+    const layout = fw.level.layout;
+    if ((layout === 'camp' || layout === 'gates') && fw.y > 0.4 && ly < -0.3) return true;
     const car = this.ride?.box;
     if (car && Math.abs(lx - car.x) < car.hw + 0.25 && Math.abs(ly - car.y) < car.hd + 0.25) return true;
     for (const sh of fw.shelves) {

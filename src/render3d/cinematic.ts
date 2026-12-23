@@ -15,6 +15,7 @@ import { GeoBuilder, setMesh } from './geo';
 import { roomWindow } from './shopfront';
 import { mountainRange, rollingField, snowMaterial, snowRoad, valueNoise } from './peaks';
 import { addSurfaces, Surf } from './surfaces';
+import { addSway, leafLight, wind } from './wind';
 import { car, twoWheeler } from './props';
 import { acUnit, bicycle, bins, dish, drainPipe, dressFacade, laundry, noticeBoard, pot, societyGate, tulsi, watchCabin, type Facing } from './society';
 import type { WheelRig } from './wheels';
@@ -122,7 +123,11 @@ export class Cinematic {
   active = false;
   captions: Caption[] = [];
 
+  /** The light in the leaves of this scene. */
+  private readonly leafGlow = { value: new THREE.Color(0) };
+
   constructor(private readonly gl: THREE.WebGLRenderer) {
+    addSway(this.mat, this.leafGlow, { value: 40 });
     addSurfaces(this.mat);
   }
 
@@ -1105,6 +1110,9 @@ export class Cinematic {
     if (!this.active) return false;
     this.t += dt;
     this.dt = dt;
+    wind.setPlace(this.kind === 'menu' ? 'highway' : 'city');
+    wind.update(dt);
+    leafLight(this.leafGlow.value, this.domeNight, GeoBuilder.leafFine);
     crowdClock.value = this.t;
     const t = this.t;
     this.lens = 45;

@@ -113,5 +113,81 @@ vec3 brWindLocal() {
 }
 `;
 
+/**
+ * How plants move, by their vertex's `sway`: a chain of cases, for a vertex shader that has `transformed`,
+ * the wind (WIND_GLSL) and `uBladeFar`. Over 1.4 a blade of grass, up to that leaves and fronds.
+ */
+export const SWAY_PLANTS = /* glsl */ `
+if (sway > 1.4 && sway < 2.0) {
+  // A blade of grass bows from the root, further in a gust, with a quick shiver of its own;
+  // it sinks into the ground with distance.
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  float g = brGust(wp.xyz);
+  vec3 dw = brWindLocal();
+  float ph = uWindT * 2.6 + wp.x * 0.9 + wp.z * 0.6;
+  float up = position.y * (1.0 - smoothstep(uBladeFar * 0.55, uBladeFar, distance(cameraPosition, wp.xyz)));
+  float bow = clamp(uWind.z * g * (0.42 + 0.2 * sin(ph) + 0.08 * sin(ph * 2.7)), 0.0, 1.1);
+  transformed = vec3(position.x, up * (1.0 - 0.3 * bow * bow), position.z) + dw * up * bow;
+} else if (sway > 0.0 && sway < 1.5) {
+  // Canopies lean downwind as a gust front passes and flutter across it, so every tree in
+  // sight bends the same way at once.
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  float s = sway * uWind.z * brGust(wp.xyz);
+  vec3 dw = brWindLocal();
+  vec3 across = vec3(-dw.z, 0.0, dw.x);
+  float ph = uWindT * 1.7 + wp.x * 0.35 + wp.z * 0.23;
+  transformed += dw * s * (0.07 + sin(ph) * 0.07 + sin(ph * 2.3) * 0.03);
+  transformed += across * s * cos(ph * 0.8) * 0.06;
+  transformed.y += s * sin(ph * 1.3) * 0.035;
+}`;
+
+/**
+ * Leaves glow softly from within: a little light of their own, strongest at the edges where light
+ * would pass through a leaf, so canopies read as luminous at dusk and night.
+ */
+export function leafLit(fragment: string): string {
+  return fragment
+    .replace('#include <common>', '#include <common>\nvarying float vSway;\nuniform vec3 uLeafGlow;')
+    .replace(
+      '#include <opaque_fragment>',
+      `if (vSway > 0.01) {
+        float rim = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
+        float k = min(vSway, 1.0) * (0.35 + 0.9 * rim * rim);
+        outgoingLight += diffuseColor.rgb * uLeafGlow * k + uLeafGlow * 0.12 * k;
+      }
+      #include <opaque_fragment>`,
+    );
+}
+
+const NIGHT_LEAF = new THREE.Color('#58d8c0').multiplyScalar(0.1);
+const DAY_LEAF = new THREE.Color('#fff0b0').multiplyScalar(0.15);
+
+/** The light in the leaves of a scene, from day (0) to night (1); none where `fine` is false. */
+export function leafLight(out: THREE.Color, night: number, fine: boolean): void {
+  if (fine) out.lerpColors(DAY_LEAF, NIGHT_LEAF, night);
+  else out.setScalar(0);
+}
+
 /** The one wind every renderer shares. */
 export const wind = new Wind();
+
+/**
+ * Plants in this material's meshes (those with a `sway`) move with the wind and glow a little, as
+ * along the road. Call it before addGrime or addSurfaces, or after: each keeps what is there.
+ */
+export function addSway(mat: THREE.Material, glow: { value: THREE.Color }, bladeFar: { value: number }): void {
+  const before = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (shader, gl) => {
+    before.call(mat, shader, gl);
+    shader.uniforms.uLeafGlow = glow;
+    shader.uniforms.uBladeFar = bladeFar;
+    shader.uniforms.uWind = wind.uWind;
+    shader.uniforms.uWindT = wind.uWindT;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float sway;\nuniform float uBladeFar;\nvarying float vSway;\n' + WIND_GLSL)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSway = sway >= 2.0 ? 0.0 : sway;\n${SWAY_PLANTS}`);
+    shader.fragmentShader = leafLit(shader.fragmentShader);
+  };
+  mat.customProgramCacheKey = () => key.call(mat) + '|sway';
+}
