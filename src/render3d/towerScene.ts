@@ -162,9 +162,9 @@ export class TowerScene extends WideScene {
     const steelMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     dressWeapons(steelMat);
     const arm = (id: SlungId): THREE.Mesh => new THREE.Mesh(weaponModel(id), steelMat);
-    this.back = new BackWeapon({ bat: arm('bat'), machete: arm('machete'), axe: arm('axe') }, this.mat);
+    this.back = new BackWeapon({ bat: arm('bat'), machete: arm('machete'), axe: arm('axe') }, this.mat, this.raj.trunk);
     this.back.show(opts.weapon);
-    this.raj.torso.add(this.back.group);
+    this.raj.torso.add(this.back.group, this.back.belt);
     this.joseph = new Figure(NAMED.Joseph!, this.mat, this.glowMat);
     this.joseph.root.position.set(4.9, 0, 8.3);
     this.joseph.root.rotation.y = -1.9;

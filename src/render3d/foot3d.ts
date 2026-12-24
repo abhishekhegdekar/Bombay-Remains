@@ -52,7 +52,7 @@ import { chillers, childBed, divider, fence, fireDrum, footProp, garland, NEIGHB
 import { Goods } from './goods';
 import { Stairs } from './stairs';
 import { Sling } from '../systems/sling';
-import { BackWeapon, REACH } from './backWeapon';
+import { BackWeapon } from './backWeapon';
 import { addGrime } from './grime';
 import { followShadow, seeStandIns } from './shadows';
 import { CampPeople, dressCamp, floodMast, gateLamp, yardMarks, type Marks } from './footCamp';
@@ -95,7 +95,8 @@ import { Family, type Member } from '../systems/family';
 import { ShoulderCam, TOP_TURN, turned, type FootView } from './views';
 import { CrowdBuilder, CrowdMode, crowdClock, crowdMesh, crowdRide } from './crowd';
 import { Dog, Figure, LOOKS, NIGHT_LOOKS, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
-import { actPose, crouch, Hunt3D } from './hunt3d';
+import { actPose, Hunt3D } from './hunt3d';
+import { crouch, SNEAK_PACE, sneakArms } from './sneak';
 import { namedFigure } from './namedDead';
 import { guardHand, huddleHand, pointHand, shieldHand, shoveHand } from './stances';
 
@@ -701,8 +702,8 @@ export class Foot3D {
     this.rajFig.handR.add(this.grip);
     this.grip.position.copy(this.rajFig.holdR);
     this.rajFig.setGrip('R', 1);
-    this.back = new BackWeapon(this.armMeshes, this.mat);
-    this.rajFig.torso.add(this.back.group);
+    this.back = new BackWeapon(this.armMeshes, this.mat, this.rajFig.trunk);
+    this.rajFig.torso.add(this.back.group, this.back.belt);
     this.sheru = new Dog(this.mat);
     this.scene.add(this.sheru.root);
     this.aura = new WolfAura(this.scene, this.sheru);
@@ -1966,7 +1967,7 @@ export class Foot3D {
     if (dt > 0) this.rajSpeed += (Math.min(9, covered / dt) - this.rajSpeed) * Math.min(1, dt * 14);
     const pace = fw.alive ? THREE.MathUtils.clamp((this.rajSpeed - 0.12) / 3, 0, 1) : 0;
     this.stride += (pace - this.stride) * Math.min(1, dt * 12);
-    this.walkPhase += Math.min(covered, 0.4) * 2.25;
+    this.walkPhase += Math.min(covered, 0.4) * 2.25 * (1 + (SNEAK_PACE - 1) * this.hunt.down);
     this.raj.position.set(px, 0, pz);
     // Turn quickly but not in one frame, and keep the turn rate for the bank.
     const wantYaw = Math.atan2(Math.cos(fw.facing), -Math.sin(fw.facing));
@@ -2086,7 +2087,7 @@ export class Foot3D {
       // Up and back over the shoulder, to the handle.
       const up = this.sling.reach;
       if (up > 0) {
-        f.hand('R', REACH, up);
+        f.hand('R', this.back.reach, up);
         f.torso.rotation.y -= 0.12 * up;
         f.head.rotation.y += 0.1 * up;
         // The weapon swings round with the hand, to lie down his back as it gets there.
@@ -2100,6 +2101,8 @@ export class Foot3D {
         f.setGrip('L', 0.45 * rk);
       }
     }
+    // Low, the arms come in: both when the weapon is on his back, the free one when it is in his hand.
+    if (!aiming && k <= 0) sneakArms(f, this.hunt.down * (1 - this.sling.reach), this.stride, this.walkPhase, put);
     this.frontDoor?.update(fw.tasks.door.open, fw.tasks.door.hit, dt);
     this.tasks.hands(f, this.grip, dt);
     // One of the two is drawn: the one in his hand, or the one on his back.
@@ -2636,8 +2639,8 @@ export class Foot3D {
     this.rajFig.handR.add(this.grip);
     this.grip.position.copy(this.rajFig.holdR);
     this.rajFig.setGrip('R', 1);
-    this.back = new BackWeapon(this.armMeshes, this.mat);
-    this.rajFig.torso.add(this.back.group);
+    this.back = new BackWeapon(this.armMeshes, this.mat, this.rajFig.trunk);
+    this.rajFig.torso.add(this.back.group, this.back.belt);
     const looks = [this.clothes.tanvi, this.clothes.lara];
     this.followers.forEach((f, i) => {
       this.scene.remove(f.fig.root);

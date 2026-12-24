@@ -868,8 +868,8 @@ export class Figure {
     }
     // Knees fold as each leg swings through; standing, the unweighted knee relaxes.
     const c = Math.cos(p.phase);
-    this.shinL.rotation.x = p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, -c)) * (1 - limpL * 0.7) + Math.max(0, -shift) * 0.12;
-    this.shinR.rotation.x = p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, c)) * (1 - limpR * 0.7) + Math.max(0, shift) * 0.12;
+    this.shinL.rotation.set(p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, -c)) * (1 - limpL * 0.7) + Math.max(0, -shift) * 0.12, 0, 0);
+    this.shinR.rotation.set(p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, c)) * (1 - limpR * 0.7) + Math.max(0, shift) * 0.12, 0, 0);
     // Feet roll from heel to toe: the heel strikes with the toes up, the sole lies flat through the
     // step and the heel lifts as the foot pushes off. Standing, they stay flat on the ground.
     // (Only full-detail people have ankles; for the rest these joints carry nothing.)
@@ -877,10 +877,8 @@ export class Figure {
     const roll = (q: number, back: number): number =>
       back > 0 ? (q > 0 ? 0.5 * Math.max(0, (q - 0.3) / 0.7) ** 2 : -0.25 * Math.max(0, (-q - 0.6) / 0.4) ** 2) : q > 0 ? 0.5 * q : 0.25 * q;
     const rk = p.stride * (this.longSkirt ? 0.5 : 1);
-    this.footL.rotation.x = roll(sn, c) * rk * (1 - limpL * 0.7) - (this.legL.rotation.x + this.shinL.rotation.x);
-    this.footR.rotation.x = roll(-sn, -c) * rk * (1 - limpR * 0.7) - (this.legR.rotation.x + this.shinR.rotation.x);
-    this.footL.rotation.y = -this.toeOut;
-    this.footR.rotation.y = this.toeOut;
+    this.footL.rotation.set(roll(sn, c) * rk * (1 - limpL * 0.7) - (this.legL.rotation.x + this.shinL.rotation.x), -this.toeOut, 0);
+    this.footR.rotation.set(roll(-sn, -c) * rk * (1 - limpR * 0.7) - (this.legR.rotation.x + this.shinR.rotation.x), this.toeOut, 0);
     const bend = (arm: THREE.Group): number => -(0.14 + p.stride * 0.22 + run * 0.95 + Math.max(0, -arm.rotation.x) * 0.45) * (1 - reach * 0.8);
     // Forearms and wrists start fresh each frame: a twist left over from folded arms would carry a
     // hand through the body once the arm hangs again.

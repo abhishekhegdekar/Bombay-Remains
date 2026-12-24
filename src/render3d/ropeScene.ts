@@ -4,7 +4,7 @@ import { BLOWS, CABIN, DOCK, LAST, PYLONS, REACH, type Ride } from '../systems/r
 import type { Caption } from './cinematic';
 import { GeoBuilder } from './geo';
 import { gustLines } from './gusts';
-import { crouch } from './hunt3d';
+import { crouch } from './sneak';
 import { InHand } from './held';
 import { strike } from './poses';
 import { Dog, Figure, LOOKS, wornLook, zombieLook, zombiePose, type ZombieKind } from './rig';

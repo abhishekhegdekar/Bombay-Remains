@@ -245,23 +245,6 @@ export function actPose(f: Figure, z: Zombie, time: number, seed: number): void 
   }
 }
 
-/** Bends Raj's knees and back so that he goes low. `k`: how far down he is, 0..1. */
-export function crouch(f: Figure, k: number, stride: number, phase: number): void {
-  if (k < 0.01) return;
-  // The feet stay under him: a thigh that comes forward by so much needs the shin back by twice that.
-  const a = 0.86 * k;
-  const step = Math.sin(phase) * 0.3 * stride * k;
-  f.hips.position.y -= 0.3 * k;
-  f.legL.rotation.x = f.legL.rotation.x * (1 - 0.65 * k) - a + step * 0.5;
-  f.legR.rotation.x = f.legR.rotation.x * (1 - 0.65 * k) - a - step * 0.5;
-  f.shinL.rotation.x = f.shinL.rotation.x * (1 - 0.6 * k) + a * 1.95;
-  f.shinR.rotation.x = f.shinR.rotation.x * (1 - 0.6 * k) + a * 1.95;
-  f.footL.rotation.x -= a * 0.95;
-  f.footR.rotation.x -= a * 0.95;
-  f.torso.rotation.x += 0.56 * k;
-  f.head.rotation.x -= 0.46 * k;
-}
-
 export class Hunt3D {
   private readonly marks: THREE.Sprite[] = [];
   private readonly ask: THREE.SpriteMaterial;

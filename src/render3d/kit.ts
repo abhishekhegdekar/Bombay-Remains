@@ -203,9 +203,15 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       const over = sari ? 0.03 : 0.012;
       ribbon(strap, 0.04, '#4e3521', over);
       ribbon(strap, 0.04, '#4e3521', over, true);
-      const bx = side(hipY) + 0.06 / wk;
-      b.box(0.09, 0.24, 0.27, bx, hipY - 0.02, (front(0, hipY) + back(0, hipY)) / 2, '#6b4a2f');
-      b.box(0.1, 0.07, 0.28, bx, hipY + 0.07, (front(0, hipY) + back(0, hipY)) / 2, '#5a3e26');
+      // The bag lies on the back of the hip, turned with it, out of the way of the hand that hangs there.
+      const bx = side(hipY) * 0.72;
+      const [bz, turn] = [Math.min(back(bx, hipY - 0.1), back(bx, hipY + 0.1), back(bx * 0.6, hipY)) - 0.045 - dressed.puff, -0.5];
+      const flap = (x: number, z: number): [number, number] => [bx + x * Math.cos(turn) + z * Math.sin(turn), bz - x * Math.sin(turn) + z * Math.cos(turn)];
+      b.rbox(0.25, 0.22, 0.08, bx, hipY - 0.03, bz, '#6b4a2f', 0.022, 2, 0, turn);
+      const [fx, fz] = flap(0, -0.012);
+      b.rbox(0.26, 0.12, 0.084, fx, hipY + 0.04, fz, '#5a3e26', 0.022, 2, 0, turn);
+      const [cx, cz] = flap(0, -0.056);
+      b.rbox(0.035, 0.05, 0.008, cx, hipY - 0.015, cz, '#c8a45a', 0.003, 1, 0, turn);
     }
     if (ex.has('backpack')) {
       const pc = L.top2 ?? '#c8281f';
@@ -257,10 +263,10 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       const y = S.y - 0.1;
       const x = -0.1 * wk;
       const t = new GeoBuilder();
-      t.cylinder(0.035, 0.09, x, y, front(x / wk, y) + 0.04, '#2a2a2e', 6);
+      t.cylinder(0.035, 0.09, x, y, front(x / wk, y) + 0.034, '#2a2a2e', 10);
       part('torso', t);
       const g = new GeoBuilder();
-      g.box(0.045, 0.045, 0.02, x, y + 0.045, front(x / wk, y) + 0.04, '#fff4cc');
+      g.box(0.045, 0.045, 0.02, x, y + 0.045, front(x / wk, y) + 0.034, '#fff4cc');
       part('torso', g, true);
     }
   }
