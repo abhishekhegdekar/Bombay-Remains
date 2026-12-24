@@ -5,6 +5,7 @@
  * that tests can hold the picture to the words.
  */
 import { LINE_Z, type Mark } from './blocking';
+import { HOME_PEOPLE } from './homecoming';
 
 /** Something in somebody's right hand, or (the shotgun) across their knees (held.ts). */
 export type Held = 'bat' | 'shotgun' | 'pin' | 'lantern' | 'rifle' | 'spanner' | 'iron' | 'shovel' | 'spear' | 'biscuit' | 'flask' | 'wireless';
@@ -20,7 +21,7 @@ export interface Extra extends Mark {
 }
 
 /** What the shared sets are given on top of their own (stopProps.ts). */
-export type PropName = 'pickup' | 'cans' | 'bus' | 'busLit' | 'busYard' | 'pilgrims' | 'steam' | 'courierVan' | 'signalFire' | 'horde' | 'whiteDog' | 'fence' | 'tide' | 'beacon' | 'landing' | 'prowl' | 'fallen' | 'mace' | 'form' | 'formNever';
+export type PropName = 'pickup' | 'cans' | 'bus' | 'busLit' | 'busYard' | 'pilgrims' | 'steam' | 'courierVan' | 'signalFire' | 'horde' | 'whiteDog' | 'fence' | 'tide' | 'beacon' | 'landing' | 'prowl' | 'fallen' | 'mace' | 'form' | 'formNever' | 'lanterns' | 'relay';
 
 export interface Company {
   people?: Readonly<Record<string, Extra>>;
@@ -173,6 +174,8 @@ export const COMPANY = {
       Latha: { look: 'Latha', at: [16.5, LINE_Z], face: AWAY - 0.35, later: true },
     },
   },
+  /** The evenings after: whoever the last scene has news of. */
+  home: { props: ['fence', 'lanterns', 'relay'], people: HOME_PEOPLE },
   /** And the morning after it. */
   tide: { props: ['tide', 'formNever'] },
   lamp: { holds: 'lantern' },

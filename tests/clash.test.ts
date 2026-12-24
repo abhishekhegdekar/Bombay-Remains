@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { CAMP_ORDER, campaignNodes, type Scene } from '../src/data/campaign';
+import { CAMP_ORDER, campaignNodes, ending, type Scene } from '../src/data/campaign';
 import type { BeatName } from '../src/render3d/blocking';
 import type { CompanyName } from '../src/render3d/company';
 import type { GeoBuilder } from '../src/render3d/geo';
@@ -162,6 +162,11 @@ describe('nothing goes through anything in a story scene', () => {
   for (const road of CAMP_ORDER) for (const { i, place, scene, after } of scenes(road, seen)) {
     it(`${road} ${i}: ${place}`, () => expect(audit(place, scene, after)).toEqual([]), 60_000);
   }
+
+  it('the evenings after, at their fullest', () => {
+    const e = ending(3, 0, 'north', ['Sunita'], ['note', 'lights', 'chotu', 'tower', 'medicine', 'signal', 'road'], 99);
+    expect(audit(e.title, { bg: 'camp', company: 'home', lines: e.lines } as Scene, false)).toEqual([]);
+  }, 120_000);
 
   it('the night drive: Sheru lies on the back seat, not in it, and clear of the ones in front', () => {
     const scene = new THREE.Scene();

@@ -12,6 +12,8 @@ export type V3 = readonly [x: number, y: number, z: number];
  * and a dog lying down, chin on his paws. In a bed (see bedroom.ts): asleep, being woken,
  * shaking somebody, sitting up, on its edge.
  */
+import { HOME_BEATS } from './homecoming';
+
 export type Hold = 'stand' | 'lie' | 'kneel' | 'palm' | 'sit' | 'cheer' | 'wave' | 'push' | 'lamp' | 'count' | 'ring' | 'hop' | 'cough' | BedHold;
 export type BedHold = 'asleep' | 'waking' | 'shake' | 'sitting' | 'edge';
 export const IN_BED: ReadonlySet<Hold> = new Set<Hold>(['asleep', 'waking', 'shake', 'sitting', 'edge']);
@@ -92,6 +94,7 @@ export const BOOTH = { x: 5.7, z: 1.75, w: 2.1, d: 1.5, floor: 0.66 } as const;
 const UNDER_BOOTH: Mark = { at: [BOOTH.x - 0.1, BOOTH.z + 0.1], face: -0.95, hold: 'lie' };
 
 export const BEATS = {
+  ...HOME_BEATS,
   /** 2:47. All of them asleep, one phone on charge. */
   asleep: {
     raj: RAJ_ASLEEP, tanvi: TANVI_ASLEEP, lara: null,

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { CAMP_ORDER, campaignNodes, type Line, type Scene } from '../src/data/campaign';
+import { CAMP_ORDER, campaignNodes, ending, type Line, type Scene } from '../src/data/campaign';
 import { BEATS, type Beat, type BeatName, type Mark } from '../src/render3d/blocking';
 import { COMPANY, type Company, type CompanyName } from '../src/render3d/company';
 import { NightRide } from '../src/render3d/nightRide';
@@ -15,6 +15,12 @@ interface Stop { road: string; place: string; scene: Scene }
 
 const stops: Stop[] = CAMP_ORDER.flatMap((road) =>
   campaignNodes(road).flatMap((n) => (n.kind === 'scene' ? [{ road, place: n.place, scene: n.scene }] : [])));
+/** The last scene of each road, at its fullest and its emptiest. Lines with a flag are all in it. */
+const endings: Stop[] = CAMP_ORDER.flatMap((road) => [3, 0].map((helpers) => {
+  const jobs = helpers ? ['note', 'lights', 'chotu', 'tower', 'medicine', 'signal', 'road'] : [];
+  const e = ending(helpers, 0, road, helpers ? ['Sunita'] : [], jobs, helpers ? 99 : 0);
+  return { road, place: e.title, scene: { bg: 'camp', company: 'home', lines: e.lines } as Scene };
+}));
 const company = (s: Scene): Company => (s.company ? COMPANY[s.company as CompanyName] : {});
 const beatOf = (l: Line): Beat | null => (l.beat ? BEATS[l.beat as BeatName] : null);
 /** Told only once, however many roads it is told on. */
@@ -29,7 +35,7 @@ const once = (list: Stop[]): Stop[] => {
 describe('the picture and the words of a scene', () => {
   it('use every beat there is, and bring on only people who are at the stop', () => {
     const used = new Set<string>();
-    for (const { place, scene } of stops) {
+    for (const { place, scene } of [...stops, ...endings]) {
       const people = Object.keys(company(scene).people ?? {});
       for (const l of [...scene.lines, ...(scene.choice?.options.flatMap((o) => o.reply ?? []) ?? [])]) {
         if (!l.beat) continue;
@@ -43,7 +49,7 @@ describe('the picture and the words of a scene', () => {
       }
     }
     expect([...used].sort()).toEqual(Object.keys(BEATS).sort());
-    const met = new Set(stops.map((s) => s.scene.company).filter(Boolean));
+    const met = new Set([...stops, ...endings].map((s) => s.scene.company).filter(Boolean));
     expect([...met].sort()).toEqual(Object.keys(COMPANY).sort());
   });
 
@@ -84,12 +90,25 @@ describe('the picture and the words of a scene', () => {
     }
   });
 
+  it('show everybody the ending names, on the line that says what became of them', () => {
+    let named = 0;
+    for (const { place, scene } of endings) for (const l of scene.lines) {
+      if (l.if && /^(gave|left|saved|gang|boat|boats|latha|sonali|vastad|nair|baban|lamp|rope)/.test(l.if)) expect(l.beat, `${place}: "${l.text}" has no picture`).toBeTruthy();
+      const people = COMPANY.home.people as Readonly<Record<string, unknown>>;
+      const came = Object.keys(beatOf(l)?.others ?? {});
+      if (!came.length) continue;
+      named++;
+      for (const n of came) expect(people[n], `${place}: ${n}`).toBeTruthy();
+    }
+    expect(named).toBeGreaterThan(40);
+  });
+
   it('put nobody inside anybody else, on any line of any scene', () => {
     const gl = { shadowMap: { enabled: false }, toneMappingExposure: 1, domElement: { width: 1280, height: 720 }, render: () => undefined } as unknown as THREE.WebGLRenderer;
     type Actor = { who: string; extra?: string; name?: string; fig: { root: THREE.Group }; mark?: Mark | null };
     const close: string[] = [];
     let pairs = 0;
-    for (const { place, scene } of once(stops.filter((s) => s.scene.bg !== 'ride' && s.scene.lines.some((l) => l.beat)))) {
+    for (const { place, scene } of once([...stops, ...endings.filter((s) => s.road === 'north')].filter((s) => s.scene.bg !== 'ride' && s.scene.lines.some((l) => l.beat)))) {
       const stage = new StoryStage(gl);
       const named = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
       stage.resize(1280, 720);

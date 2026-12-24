@@ -11,7 +11,7 @@ import type { Extra, PropName } from './company';
 import { CrowdBuilder, crowdMesh, CrowdMode, layDown } from './crowd';
 import { GeoBuilder } from './geo';
 import { pickup } from './heavy';
-import { beacon, landing } from './lampStop';
+import { beacon, landing, relay } from './lampStop';
 import { deliveryVan, passerbyLook, stBus } from './props';
 import { Dog, Figure, figureMaterial, zombieLook } from './rig';
 import { bullock } from './storySets';
@@ -266,6 +266,21 @@ export const STOP_PROPS: Record<PropName, (k: PropKit) => void> = {
     k.add(d.root);
     k.every((t) => d.pose(0, 0, t * 1.3 + 2, 0, 1.5, 1));
   },
+  /** Hurricane lamps hung on posts, by the lane and by the truck, so nobody is met in the dark. */
+  lanterns: (k) => {
+    for (const [x, z, dx, dz] of [[-6.3, -7.7, 0.7, -0.6], [16.6, -4.9, 0.5, 1.9]] as const) {
+      k.b.surface = Surf.Wood;
+      k.b.cylinder(0.06, 2.5, x, 1.25, z, '#6a5c44', 8, 0.045);
+      k.b.box(0.5, 0.05, 0.05, x + 0.2, 2.42, z, '#6a5c44');
+      k.b.surface = Surf.Metal;
+      k.b.lathe([[0.075, 0], [0.085, 0.03], [0.05, 0.05], [0.05, 0.19], [0.08, 0.21], [0.03, 0.27], [0, 0.27]], x + 0.4, 2.08, z, '#8a3a2a', 1, 12);
+      k.glow.ellipsoid(0.05, 0.075, 0.05, x + 0.4, 2.2, z, '#ffd9a0', 10);
+      k.halo(x + 0.4, 2.2, z, 1.3, '#ffb860', 0.4);
+      k.lamp(x + dx, 2.6, z + dz, '#ffc987', 15);
+    }
+    k.b.surface = Surf.Generic;
+  },
+  relay,
   fence: (k) => {
     campFence(k);
     // Camp people, further along on both sides.

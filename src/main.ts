@@ -2512,7 +2512,7 @@ function boot(): void {
       const e = ending(cp.helpers, cp.kindness, c, cp.crew, cp.quests, campTrust(cp.quests, cp.flags).trust);
       const crew = [...cp.crew];
       endingMusic = true;
-      playScene({ bg: 'camp', lines: e.lines }, undefined, e.title, () => {
+      playScene({ bg: 'camp', company: 'home', lines: e.lines }, undefined, e.title, () => {
         finishStory(e.title);
         // This was just the beginning: the snow mountains, End of Part 1, the credits, then the
         // family and who made the game.
