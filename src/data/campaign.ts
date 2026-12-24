@@ -321,9 +321,9 @@ const sheru = (place: string, at: Place, toll: string): CampaignNode => ({
   scene: {
     bg: 'toll',
     lines: [
-      { who: 'narrator', text: `${toll} toll plaza. The booths are empty and the barriers are up.` },
-      { who: 'lara', text: 'Papa, stop! There is a puppy under the booth. He is all alone.', act: 'point' },
-      { who: 'sheru', text: 'Woof!' },
+      { who: 'narrator', text: `${toll} toll plaza. The booths are empty and the barriers are up.`, beat: 'tollEmpty' },
+      { who: 'lara', text: 'Papa, stop! There is a puppy under the booth. He is all alone.', act: 'point', beat: 'booth' },
+      { who: 'sheru', text: 'Woof!', beat: 'puppyOut' },
       { who: 'raj', text: '…Fine. But he sits with you, and he does not chew my seats.' },
       { who: 'lara', text: 'His name is Sheru. My little wolf.' },
     ],

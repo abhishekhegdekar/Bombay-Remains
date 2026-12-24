@@ -13,7 +13,7 @@ import { crowdClock } from './crowd';
 import { shapedCar } from './cars';
 import { SceneRide } from './sceneRide';
 import { Bedroom, holdInBed } from './bedroom';
-import { BEATS, IN_BED, type Beat, type BeatName, type BedHold, type Hold, type Mark } from './blocking';
+import { BEATS, BOOTH, IN_BED, type Beat, type BeatName, type BedHold, type Hold, type Mark } from './blocking';
 import { COMPANY, type Company, type CompanyName, type Extra } from './company';
 import { EXTRA_LOOKS } from './extraLooks';
 import { InHand, LONG } from './held';
@@ -217,6 +217,41 @@ const MARK: Record<string, [number, number]> = {
   dog: [2.0, 3.0],
 };
 
+/**
+ * The toll collector's cabin on the verge, up on four steel legs with a step at its door, so that a
+ * dog can lie under its floor (blocking.ts has him there).
+ */
+function collectorsCabin(b: GeoBuilder, glow: GeoBuilder, dark: boolean): void {
+  const { x, z, w, d, floor } = BOOTH;
+  const top = floor + 2.05;
+  b.surface = Surf.Metal;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    b.box(0.09, floor, 0.09, x + sx * (w / 2 - 0.1), floor / 2, z + sz * (d / 2 - 0.1), '#4a4e52');
+    b.box(0.22, 0.03, 0.22, x + sx * (w / 2 - 0.1), 0.03, z + sz * (d / 2 - 0.1), '#3a3d40');
+  }
+  // The floor frame, the corrugated walls to the sill, and a red band along the bottom.
+  b.box(w + 0.06, 0.1, d + 0.06, x, floor + 0.05, z, '#3f4448');
+  b.surface = Surf.None;
+  b.rbox(w, 0.86, d, x, floor + 0.53, z, '#e4dfd2', 0.03);
+  b.box(w + 0.02, 0.2, d + 0.02, x, floor + 0.22, z, '#b0282a');
+  for (let k = 0; k <= 12; k++) for (const e of [-1, 1]) b.box(0.03, 0.62, 0.02, x - w / 2 + 0.09 + (k * (w - 0.18)) / 12, floor + 0.62, z + e * (d / 2 + 0.006), '#cbc6b8');
+  // Glass all round between the posts, the sliding pane half open, and nobody behind it.
+  b.surface = Surf.Pane;
+  b.box(w - 0.08, 0.84, d - 0.08, x, floor + 1.38, z, dark ? '#2a3b47' : '#7fa6bc');
+  b.surface = Surf.None;
+  for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) b.box(0.07, 0.86, 0.07, x + sx * (w / 2 - 0.035), floor + 1.38, z + sz * (d / 2 - 0.035), '#d8d3c5');
+  b.box(w * 0.42, 0.68, 0.03, x + w * 0.2, floor + 1.4, z + d / 2 + 0.012, dark ? '#3d5464' : '#9cc0d2');
+  b.rbox(w * 0.9, 0.05, 0.26, x, floor + 0.98, z + d / 2 + 0.1, '#8d9296', 0.015, 1);
+  b.rbox(w + 0.34, 0.12, d + 0.4, x, top - 0.12, z, '#c8281f', 0.03, 1);
+  b.box(w + 0.18, 0.05, d + 0.24, x, top - 0.04, z, '#a8201a');
+  // The step at its road end, and the tube light under the eave.
+  b.surface = Surf.Metal;
+  b.box(0.34, 0.04, 0.8, x + w / 2 + 0.22, floor * 0.48, z, '#5a5f63');
+  for (const sz of [-1, 1]) b.box(0.04, floor * 0.48, 0.04, x + w / 2 + 0.34, floor * 0.24, z + sz * 0.36, '#4a4e52');
+  b.surface = Surf.Generic;
+  if (dark) glow.box(0.9, 0.04, 0.05, x, top - 0.2, z + d / 2 + 0.14, '#fff2cf');
+}
+
 /** Open ground in front of the group, clear of where they stand and of what `free` rules out. */
 function openGround(rng: Rng, free: (x: number, z: number) => boolean, z0: number, z1: number): [number, number] | null {
   for (let k = 0; k < 6; k++) {
@@ -351,7 +386,7 @@ export const VOICES: ReadonlySet<string> = new Set(['Radio voice', 'Joshi uncle'
 /** School children who came with Sister Agnes. */
 const SCHOOLKIDS: Look[] = [
   { skin: '#b98260', hair: '#1a1410', hairStyle: 'short', top: '#f2f0ea', top2: '#2a3a6a', topStyle: 'school', legs: '#2a3a6a', shoes: '#1c1c1e', height: 0.6, build: 0.85, headScale: 1.3, extras: ['backpack'] },
-  { skin: '#c99272', hair: '#1a1410', hairStyle: 'ponytail', top: '#f2f0ea', top2: '#2a3a6a', topStyle: 'school', legs: '#2a3a6a', shoes: '#1c1c1e', height: 0.56, build: 0.82, headScale: 1.32, extras: ['fringe', 'lashes'] },
+  { skin: '#c99272', hair: '#1a1410', hairStyle: 'ponytail', top: '#f2f0ea', top2: '#2a3a6a', topStyle: 'school', legs: '#2a3a6a', shoes: '#1c1c1e', height: 0.56, build: 0.82, headScale: 1.32, extras: ['lashes'] },
   { skin: '#a87452', hair: '#1a1410', hairStyle: 'messy', top: '#f2f0ea', top2: '#2a3a6a', topStyle: 'school', legs: '#2a3a6a', shoes: '#1c1c1e', height: 0.52, build: 0.8, headScale: 1.34, extras: [] },
 ];
 const KID_MARKS: Array<[number, number]> = [[4.5, 2.6], [4.4, 1.5], [3.9, 3.2]];
@@ -943,6 +978,7 @@ export class StoryStage {
       signs.push({ title: (cast.place ?? 'TOLL PLAZA').toUpperCase() + ' TOLL PLAZA', bg: '#c8281f', fg: '#ffffff', w: 3.4, h: 0.46, x: -10, y: 5.55, z: -5.66 });
       if (dark) for (const iz of islands) for (const ox of [-2, 2]) glow.box(1.2, 0.06, 1.2, -10 + ox, 5.46, iz + 2.2, '#fff4d0');
       if (dark) this.lamp(-10, 5.2, -7.5, '#fff4d0', 26);
+      collectorsCabin(b, glow, dark);
       tree(-24, -14);
       tree(14, -11, 1.2);
     } else if (bg === 'road') {
@@ -1540,7 +1576,8 @@ export class StoryStage {
       if (own) a.stance = 'none';
       else if (a.stance === 'none') a.stance = undefined;
     }
-    if (beat?.keep && beat.dog !== undefined) this.dogHome = beat.dog;
+    // He is where he ran to by then.
+    if (beat?.keep && beat.dog !== undefined) this.dogHome = beat.dog && { ...beat.dog, from: undefined };
   }
 
   /** The camera where the beat has it. */
@@ -1786,7 +1823,8 @@ export class StoryStage {
         if (dm.y === undefined) p.y = this.floorAt(p.z);
         this.dogPhase += runs ? dt * 11 : 0;
       }
-      this.dog.pose(this.dogPhase, runs ? 1 : 0, t, this.dogBark > 0 ? 1 : 0, this.mood === 'warm' ? 1.6 : 0.6, this.dogSit);
+      const lies = dm?.hold === 'lie';
+      this.dog.act({ phase: this.dogPhase, stride: runs ? 1 : 0, time: t, bark: this.dogBark > 0 ? 1 : 0, wag: lies ? 0.15 : this.mood === 'warm' ? 1.6 : 0.6, sit: lies ? 0 : this.dogSit, lie: lies ? 1 : 0, chin: lies ? 0.75 + 0.25 * Math.sin(t * 0.8) : 0 });
       const raj = this.actor('raj')!;
       // He watches Raj; when the shot is his he is side-on to it, his face in the picture.
       let [fx, fz] = [raj.x - p.x, raj.z - p.z];

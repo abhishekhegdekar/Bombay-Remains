@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Cloth, covers, hang, outfitFor, type Garment } from './clothes';
 import { Feature, HUMAN_BONES, type BodySpec, type DepthMap, type HumanBody } from './human';
 import { Surf } from './surfaces';
-import { EYE_UV, FLOW_UV, hairFor, SKIN_UV } from './hair';
+import { EYE_UV, FLOW_UV, hairFor, SKIN_UV, SLEEK } from './hair';
 import { SKIN_BOX, SKIN_COLS, SKIN_FACES } from './skinData';
 import { sexOf, type Look } from './rig';
 
@@ -58,7 +58,9 @@ export function bodySpecFor(L: Look, sex: 'f' | 'm'): BodySpec {
     heavy: Math.max(0, (bw - 1.02) * (bw > 1.25 ? 4 : 2.4)),
     lean: Math.max(0, (0.97 - bw) * 6),
     // Uniformed men and brutes carry muscle.
-    muscle: sex === 'm' && (L.topStyle === 'uniform' || bw > 1.25) ? (bw > 1.25 ? 1.2 : 0.6) : 0,
+    muscle: sex === 'm' && (L.topStyle === 'uniform' || bw > 1.25) ? (bw > 1.25 ? 1.2 : 0.6) : L.muscle ?? 0,
+    // Grown women only: schoolgirls and anyone still short of a woman's height are left as they are.
+    shape: kind === 'woman' && L.topStyle !== 'school' && (L.height ?? 1) > 0.88 ? 1 : 0,
   };
 }
 
@@ -133,6 +135,8 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const wear = zombie ? 0 : L.wear ?? 0;
   const skin = col(L.skin);
   const hair = col(L.hair);
+  /** The picture of a bearded face is a dark one, so what goes on under the jaw matches it. */
+  const beard = hair.getHSL({ h: 0, s: 0, l: 0 }).l > 0.4 ? col('#3a322c') : hair;
   const top = col(L.top);
   const trim = L.top2 ? col(L.top2) : shade(top, 0.75);
   const legs = style === 'overalls' ? top : col(L.legs);
@@ -183,8 +187,10 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   // the scalp under it gives way, or skin shows through on the crown. Cropped hair keeps its hairline.
   const worn = hairFor(L, body.spec.kind);
   const thin = (body.spec.low || zombie) && worn !== null && !/^(side|short|curly)$/.test(worn);
+  /** Combed back off the face: the hair lies close, so the scalp under it is only painted, and there is no ledge at the hairline. */
+  const sleek = worn !== null && SLEEK.has(worn);
   const skull = { back: Infinity, front: -Infinity, crown: -Infinity };
-  if (thin) {
+  if (thin || sleek) {
     const head = HUMAN_BONES.indexOf('head');
     for (let i = 0; i < body.n; i++) {
       const y = body.pos[i * 3 + 1]!;
@@ -195,12 +201,13 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     }
   }
   /** How far the scalp is taken in here: all of it above the hairline, which is highest on the forehead. */
-  const sunk = (p: THREE.Vector3): number => {
-    if (!thin) return 0;
+  const underHair = (p: THREE.Vector3): number => {
+    if (!thin && !sleek) return 0;
     const h = skull.crown - eyeY;
-    const line = eyeY + h * (0.32 + 0.36 * THREE.MathUtils.smoothstep((p.z - skull.back) / (skull.front - skull.back), 0.55, 0.95));
-    return 0.012 * THREE.MathUtils.clamp((p.y - line) / (h * 0.16), 0, 1);
+    const line = eyeY + h * (0.32 + (sleek ? 0.42 : 0.36) * THREE.MathUtils.smoothstep((p.z - skull.back) / (skull.front - skull.back), 0.55, 0.95));
+    return THREE.MathUtils.clamp((p.y - line) / (h * 0.16), 0, 1);
   };
+  const sunk = (p: THREE.Vector3): number => (thin ? (sleek ? 0.004 : 0.012) * underHair(p) : 0);
   /** Negative on the neck and the skin a collar leaves bare (a cone round the neck, widening up). */
   const neckMask = (p: THREE.Vector3): number => Math.min(Math.hypot(p.x, p.z - zN) - (collarR + (p.y - (neckY - 0.045)) * 1.4), neckY - 0.012 - p.y);
   const neckline = neckY - 0.035;
@@ -290,7 +297,6 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     if (tucked && Math.abs(p.y - waistY) < 0.022 && !ex.has('labcoat')) c = style === 'overalls' ? shade(top, 0.7) : col('#2a2420');
     if (ex.has('toolbelt') && Math.abs(p.y - waistY) < 0.03) c = col('#5a3e26');
     if (ex.has('reflective') && (Math.abs(p.y - (S.y - 0.15)) < 0.022 || Math.abs(p.y - (S.y - 0.34)) < 0.022)) c = col('#d8e04a');
-    if (ex.has('dupatta') && p.y > S.y - 0.1 && p.y < S.y + 0.02) c = trim;
     return [c, bone === 'hips' ? 0.008 : 0.007, fabric];
   };
 
@@ -552,9 +558,12 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     if (!zombie && bone === 'head' && Math.abs(p.y - eyeY - 0.021) < 0.006 && Math.abs(Math.abs(p.x) - Math.abs(J.eyeL!.x)) < 0.022 && p.z > J.head!.z + 0.04) c = mix(skin, hair, 0.55);
     // Close-cropped hair under caps and at the temples, where the drawn hair or a hat leaves a gap.
     if (bone === 'head' && L.hairStyle !== 'bald') c = mix(c, hair, 0.85 * THREE.MathUtils.smoothstep(p.y, eyeY - 0.004, eyeY + 0.012) * (1 - THREE.MathUtils.smoothstep(p.z, J.head!.z + 0.012, J.head!.z + 0.04)));
+    if (sleek && bone === 'head') c = mix(c, hair, 0.9 * underHair(p));
+    // Down to the nape as well: cropped hair is thin there.
+    if (bone === 'head' && worn !== null) c = mix(c, hair, 0.85 * THREE.MathUtils.smoothstep(p.y, eyeY - 0.062, eyeY - 0.046) * (1 - THREE.MathUtils.smoothstep(p.z, J.head!.z - 0.05, J.head!.z - 0.03)));
     if (face && !zombie) {
       const under = p.y < eyeY - 0.05 && p.y > lipBot - 0.07;
-      if (ex.has('beard') && under && p.y < lipTop + 0.004 && Math.abs(p.x) < 0.075) c = mix(skin, hair, 0.9);
+      if (ex.has('beard') && under && p.y < lipTop + 0.004 && Math.abs(p.x) < 0.075) c = mix(skin, beard, 0.9);
       else if ((ex.has('stubble') || (wear > 0.45 && ex.has('moustache'))) && under && p.y < lipTop) c = mix(skin, col('#2a2420'), 0.3);
       if ((ex.has('moustache') || ex.has('beard')) && p.y > lipTop - 0.002 && p.y < lipTop + 0.016 && Math.abs(p.x) < 0.028 + (lipTop + 0.016 - p.y) * 0.5) c = mix(hair, skin, 0.1);
       const cheek = Math.max(0, 1 - Math.hypot(Math.abs(p.x) - 0.045, p.y - (eyeY - 0.035)) / 0.03);
@@ -592,7 +601,8 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const triB = new Uint8Array(nt);
   const triFace: boolean[] = new Array(nt);
   const minPush = new Map<number, number>();
-  const bald = L.hairStyle === 'bald';
+  // (Nor is it any good under white hair: it is a dark one.)
+  const bald = L.hairStyle === 'bald' || (L.hairStyle !== 'veil' && hair.getHSL({ h: 0, s: 0, l: 0 }).l > 0.4);
   const onFace = (i: number): boolean => {
     const [u, v] = [vu[i * 2]!, vu[i * 2 + 1]!];
     // The picture's hairline is left off a bald head.
@@ -986,6 +996,77 @@ if (!opts.snug) {
   return g;
 }
 
+/** A dupatta: across the chest in a soft curve, over both shoulders, and its ends down the back. */
+export function dupatta(map: DepthMap, waistY: number, shoulder: THREE.Vector3, colour: string, lift: number): THREE.BufferGeometry {
+  const X = Math.abs(shoulder.x) * 0.6;
+  const ACROSS = 8;
+  const topY = (x: number): number => {
+    for (let y = shoulder.y + 0.12; y > shoulder.y - 0.1; y -= 0.004) if (Number.isFinite(map.frontAt(x, y, Number.NaN))) return y;
+    return shoulder.y;
+  };
+  const grid: THREE.Vector3[][] = [];
+  const side: number[] = [];
+  const row = (front: boolean, at: (u: number) => [number, number], gather: number): void => {
+    grid.push(Array.from({ length: ACROSS + 1 }, (_, k) => {
+      const u = (k / ACROSS) * 2 - 1;
+      const [x, y0] = at(u);
+      const ty = topY(x);
+      const y = Math.min(ty + 0.01, y0);
+      const off = lift + gather * 0.01 + Math.cos(k * Math.PI) * 0.0035;
+      return new THREE.Vector3(x, y, front ? map.frontAt(x, Math.min(y, ty), 0.05) + off : map.backAt(x, Math.min(y, ty), -0.05) - off);
+    }));
+    side.push(front ? 1 : -1);
+  };
+  const BACK = 10;
+  const FRONT = 22;
+  const half = 0.052;
+  for (let i = 0; i <= BACK; i++) {
+    const q = i / BACK;
+    row(false, (u) => [-X + u * (half + 0.018 * (1 - q)), THREE.MathUtils.lerp(waistY + 0.05, topY(-X) + 0.01, q)], q ** 4);
+  }
+  const mid = (t: number): [number, number] => [-X + 2 * X * t, topY(X) + 0.004 - 0.185 * Math.sin(Math.PI * t) ** 0.75];
+  for (let i = 0; i <= FRONT; i++) {
+    const t = i / FRONT;
+    const [a, b] = [mid(Math.max(0, t - 0.02)), mid(Math.min(1, t + 0.02))];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const [nx, ny] = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+    const [x, y] = mid(t);
+    row(true, (u) => [x + nx * u * half, y + ny * u * half], Math.abs(t * 2 - 1) ** 6);
+  }
+  for (let i = 0; i <= BACK; i++) {
+    const q = 1 - i / BACK;
+    row(false, (u) => [X - u * (half + 0.018 * (1 - q)), THREE.MathUtils.lerp(waistY + 0.05, topY(X) + 0.01, q)], q ** 4);
+  }
+  // Cloth spans the hollows of a body.
+  for (let pass = 0; pass < 6; pass++) for (let i = 1; i + 1 < grid.length; i++) {
+    const s = side[i]!;
+    if (side[i - 1] !== s || side[i + 1] !== s) continue;
+    for (let k = 0; k <= ACROSS; k++) {
+      const p = grid[i]![k]!;
+      const along = (grid[i - 1]![k]!.z + grid[i + 1]![k]!.z) / 2;
+      p.z = s * Math.max(s * p.z, s * along - 0.001);
+    }
+  }
+  const pos: number[] = [];
+  const colr: number[] = [];
+  const main = col(colour);
+  const edge = shade(main, 0.72);
+  for (let i = 0; i + 1 < grid.length; i++) for (let k = 0; k < ACROSS; k++) {
+    const [a, b, c, d] = [grid[i]![k]!, grid[i]![k + 1]!, grid[i + 1]![k]!, grid[i + 1]![k + 1]!];
+    const cc = k === 0 || k === ACROSS - 1 || i < 1 || i > grid.length - 3 ? edge : main;
+    [a, b, c, b, d, c, a, c, b, b, c, d].forEach((p, n) => {
+      const t = n < 6 ? 1 : 0.62;
+      pos.push(p.x, p.y, p.z);
+      colr.push(cc.r * t, cc.g * t, cc.b * t);
+    });
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 /**
  * A sari's pallu: one length of cloth from the right hip up across the chest and over the left
  * shoulder, then hanging down the back. It lies on the measured trunk, spans its hollows, falls in
@@ -997,7 +1078,7 @@ export function pallu(map: DepthMap, waistY: number, shoulder: THREE.Vector3, co
   const sx = Math.abs(shoulder.x);
   // Middle line and half width: up the front (q 0..1), over the shoulder, down the back (1..2).
   const topX = -sx * 0.55;
-  const half = (q: number): number => (q < 1 ? 0.115 - 0.063 * q : 0.052 + 0.03 * (q - 1));
+  const half = (q: number): number => (q < 1 ? 0.14 - 0.068 * q : 0.072 + 0.03 * (q - 1));
   const grid: THREE.Vector3[][] = [];
   const topY = (x: number): number => {
     for (let y = shoulder.y + 0.12; y > shoulder.y - 0.1; y -= 0.004) if (Number.isFinite(map.frontAt(x, y, Number.NaN))) return y;

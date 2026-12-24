@@ -8,10 +8,11 @@ export type V3 = readonly [x: number, y: number, z: number];
 /**
  * How someone is on a beat. By the road and in a house (posed in poses.ts): standing, down on one
  * knee, a palm flat on the ground, sitting (on whatever is `y` high), both arms up, waving, leaning
- * into something heavy, holding a lamp up, counting with a finger, ringing a bell by its rope, jumping on the spot. In a bed (see bedroom.ts): asleep, being woken,
+ * into something heavy, holding a lamp up, counting with a finger, ringing a bell by its rope, jumping on the spot;
+ * and a dog lying down, chin on his paws. In a bed (see bedroom.ts): asleep, being woken,
  * shaking somebody, sitting up, on its edge.
  */
-export type Hold = 'stand' | 'kneel' | 'palm' | 'sit' | 'cheer' | 'wave' | 'push' | 'lamp' | 'count' | 'ring' | 'hop' | BedHold;
+export type Hold = 'stand' | 'lie' | 'kneel' | 'palm' | 'sit' | 'cheer' | 'wave' | 'push' | 'lamp' | 'count' | 'ring' | 'hop' | BedHold;
 export type BedHold = 'asleep' | 'waking' | 'shake' | 'sitting' | 'edge';
 export const IN_BED: ReadonlySet<Hold> = new Set<Hold>(['asleep', 'waking', 'shake', 'sitting', 'edge']);
 
@@ -84,6 +85,10 @@ const arrival = (x: number, others: readonly string[], back = 0): Beat => ({
 const RAJ_ASLEEP: Mark = { at: [BED.raj, 1.07], face: 0.3, hold: 'asleep' };
 const TANVI_ASLEEP: Mark = { at: [BED.tanvi, 1.0], face: -0.35, hold: 'asleep' };
 
+/** Sheru, before he is anybody's: flat on the ground under the toll collector's cabin. */
+export const BOOTH = { x: 5.7, z: 1.75, w: 2.1, d: 1.5, floor: 0.66 } as const;
+const UNDER_BOOTH: Mark = { at: [BOOTH.x - 0.1, BOOTH.z + 0.1], face: -0.95, hold: 'lie' };
+
 export const BEATS = {
   /** 2:47. All of them asleep, one phone on charge. */
   asleep: {
@@ -113,6 +118,21 @@ export const BEATS = {
     raj: { at: [-1.12, 0.55], face: 0.75 }, tanvi: { at: [-2.2, 1.95], face: 1.5 }, lara: { at: [-0.15, 1.6], face: -2.35 }, lamp: true, tube: true, phone: 'lit',
     view: { from: [0.75, 1.5, 2.75], to: [0.45, 1.46, 2.35], look: [-1.2, 1.28, 0.3] },
     tall: { from: [0.6, 1.5, 3.0], to: [0.35, 1.46, 2.6], look: [-1.1, 1.2, 0.3] },
+  },
+
+  // ---- The toll plaza ----
+  /** Nobody about, but for something under the collector's cabin on the verge. */
+  tollEmpty: { dog: UNDER_BOOTH },
+  /** Lara has seen him: right in under the floor of it, between its legs. */
+  booth: {
+    lara: { at: [3.75, 2.75], face: 2.0 }, raj: { at: [2.45, 1.35], face: 1.45 }, tanvi: { at: [1.7, 2.35], face: 1.6 }, crew: null, dog: UNDER_BOOTH,
+    view: { from: [4.5, 1.15, 5.9], to: [4.75, 0.95, 5.2], look: [4.8, 0.3, 1.8] }, tall: { from: [4.6, 1.2, 6.9], to: [4.75, 1.05, 6.2], look: [4.75, 0.35, 1.8] },
+  },
+  /** And out he comes to her, all the way, and stays. */
+  puppyOut: {
+    lara: { at: [3.4, 2.7], face: 1.8, hold: 'kneel' }, raj: { at: [2.45, 1.35], face: 1.2 }, tanvi: { at: [1.75, 2.45], face: 1.5 }, crew: null, keep: true,
+    dog: { at: [4.35, 2.45], face: -1.3, from: [5.55, 1.85], secs: 0.9 },
+    view: { from: [4.1, 1.15, 5.6], to: [4.0, 1.0, 5.1], look: [3.9, 0.35, 2.4] }, tall: { from: [4.0, 1.2, 6.6], to: [3.95, 1.1, 6.1], look: [3.85, 0.4, 2.4] },
   },
 
   // ---- The hospital ----

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mixHex, shadeHex } from './tint';
 import { SHADOW_ONLY, contactShadow } from './shadows';
 import { DogBody, type DogCoat } from './dogBody';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -29,7 +30,7 @@ export type Extra =
   | 'satchel' | 'backpack' | 'toolbelt' | 'moustache' | 'beard' | 'torch' | 'tie' | 'glasses' | 'dupatta' | 'bindi'
   | 'badge' | 'torn' | 'oneShoe' | 'cross' | 'stripe' | 'reflective' | 'armband' | 'stubble' | 'watch'
   // Signature details of the main characters.
-  | 'scarf' | 'lashes' | 'pencil' | 'fringe' | 'stethoscope' | 'labcoat' | 'pips' | 'holster'
+  | 'scarf' | 'lashes' | 'pencil' | 'stethoscope' | 'labcoat' | 'pips' | 'holster'
   // Trades of the people met on the road.
   | 'crucifix' | 'net' | 'lathi' | 'pearls'
   // Built sitting down (a sari drapes over the lap).
@@ -49,6 +50,8 @@ export interface Look {
   height?: number;
   /** Shoulder and hip width, 1 = average. */
   build?: number;
+  /** 0..1 on top of an ordinary man's: somebody who lifts things for a living. */
+  muscle?: number;
   /** Head size relative to the body; children have bigger heads. */
   headScale?: number;
   extras?: Extra[];
@@ -106,35 +109,6 @@ export const EXPRESSIONS: Record<Expression, readonly [number, number, number, n
 const SHAPE_GAZE = 5;
 
 
-/**
- * The rounded head: one smooth ellipsoid (centre height `cy`, radii rx, ry, rz) whose lower half
- * narrows toward the chin by `taper`, so the jaw grows out of the skull with no seam.
- */
-export interface HeadShape { cy: number; rx: number; ry: number; rz: number; taper: number; jaw: number }
-
-export function headShape(L: Look): HeadShape {
-  const child = (L.height ?? 1) < 0.8;
-  const fem = sexOf(L) === 'f' && !child;
-  const masc = !fem && !child;
-  // A woman's jaw narrows to a soft chin; a man's stays broader and squarer.
-  // Storybook proportions: a round, full skull and soft cheeks; the jaw tapers gently, never to a point.
-  return { cy: 0.17, rx: fem ? 0.132 : masc ? 0.138 : 0.136, ry: 0.176, rz: 0.152, taper: fem ? 0.34 : masc ? 0.24 : 0.3, jaw: child ? 0.84 : 0.9 };
-}
-
-/** Width and depth factors of the head at normalised height Y (-1 chin to 1 crown). */
-function headScaleAt(H: HeadShape, Y: number): [number, number] {
-  return Y >= 0 ? [1, 1] : [1 - H.taper * Y * Y * (1.25 - 0.25 * Math.abs(Y)) + 0.05 * Math.sin(Math.PI * Math.min(1, -Y * 1.6)) * (1 + Y), 1 - 0.16 * Y * Y];
-}
-
-/** How far forward the face is at (x, y): where a feature drawn on the skin should sit. */
-export function faceZ(H: HeadShape, x: number, y: number): number {
-  const Y = (y - H.cy) / (H.ry * (y < H.cy ? H.jaw : 1));
-  const [kx, kz] = headScaleAt(H, Y);
-  const X = x / (H.rx * kx);
-  const k = 1 - Y * Y - X * X;
-  return k <= 0 ? 0 : H.rz * kz * Math.sqrt(k);
-}
-
 /** Whether the eyelids are closed `u` seconds into a person's own blink clock. */
 export function blinking(u: number): boolean {
   const slot = 3.4;
@@ -153,18 +127,7 @@ export function wornLook(look: Look, wear: number): Look {
   return wear <= 0 ? look : { ...look, wear };
 }
 
-export function shadeHex(hex: string, k: number): string {
-  const c = new THREE.Color(hex);
-  c.r = Math.min(1, c.r * k);
-  c.g = Math.min(1, c.g * k);
-  c.b = Math.min(1, c.b * k);
-  return `#${c.getHexString()}`;
-}
-
-/** Blends two colours: `k` 0 is all `a`, 1 is all `b`. */
-export function mixHex(a: string, b: string, k: number): string {
-  return `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
-}
+export { mixHex, shadeHex };
 
 export interface PoseInput {
   /** Walk cycle phase in radians. */
@@ -217,76 +180,6 @@ export function figureMaterial(mat: THREE.Material): THREE.Material {
     FIG_MATS.set(mat, m);
   }
   return m;
-}
-
-/**
- * A relaxed hand hanging at the side, palm to the thigh: a flat palm, four fingers in a row from
- * front to back, curled a little towards the palm, and the thumb in front. `s` is the side (-1
- * left), `k` the hand's length.
- */
-/** Which way hair is combed: the crown whorl, swept back to a bun or tail, or parted on the left. */
-type Comb = 'whorl' | 'back' | 'part';
-const COMB: Partial<Record<HairStyle, Comb>> = { short: 'whorl', messy: 'whorl', side: 'part', bun: 'back', ponytail: 'back', long: 'back', braid: 'back', braids: 'back', french: 'back', bangs: 'back', beret: 'back', police: 'whorl', cap: 'whorl', topi: 'whorl', headcloth: 'back' };
-
-/**
- * Locks of hair laid over the crown, each a long thin lens lying on the scalp along the way the
- * hair is combed, in a few shades of the hair colour lit brighter on top. They break up the smooth
- * cap of the crown into strands. Stops at the hairline in front, above the ears and at the nape;
- * a hat (`under`) leaves only the hair below its band.
- */
-function hairLocks(b: GeoBuilder, comb: Comb, hair: string, R: THREE.Vector3, c: THREE.Vector3, messy: number, under: number, count = 44): void {
-  const n = new THREE.Vector3();
-  const p = new THREE.Vector3();
-  const flow = new THREE.Vector3();
-  const xa = new THREE.Vector3();
-  const t = new THREE.Vector3();
-  const d = new THREE.Vector3();
-  const sn = new THREE.Vector3();
-  for (let i = 0; i < count; i++) {
-    // An even spread over the crown (a golden-angle spiral), denser at the top.
-    const u = (i + 0.5) / count;
-    const th = Math.acos(1 - u * 1.45);
-    const ph = i * 2.39996 + 0.3;
-    const cp = Math.cos(ph);
-    const hairline = 1.08 - 0.3 * cp + 0.42 * Math.max(0, -cp);
-    if (th > hairline || th < under) continue;
-    n.set(Math.sin(th) * Math.sin(ph), Math.cos(th), Math.sin(th) * cp);
-    p.set(c.x + R.x * n.x, c.y + R.y * n.y, c.z + R.z * n.z);
-    n.set(n.x / R.x, n.y / R.y, n.z / R.z).normalize();
-    // The way this lock runs.
-    if (comb === 'back') flow.set(0, -0.2, -1);
-    else if (comb === 'part') flow.set(p.x > -0.04 ? 1 : -1, -0.5, p.z > 0.04 ? 0.2 : -0.6);
-    else flow.set(p.x - c.x, 0, p.z - (c.z - 0.06)).add(new THREE.Vector3(0, -0.4, 0));
-    const h = Math.sin(i * 12.9898) * 43758.5453;
-    const r = h - Math.floor(h);
-    flow.x += (r - 0.5) * (0.4 + messy);
-    flow.z += (Math.sin(i * 7.1) * 0.5) * (0.2 + messy);
-    flow.addScaledVector(n, -flow.dot(n)).normalize();
-    xa.crossVectors(n, flow).normalize();
-    const g = new THREE.SphereGeometry(1, 8, 5);
-    // Chunky sculpted clumps, the stylised way: fewer, broader and thicker than real strands.
-    const lw = 0.036 + r * 0.016;
-    const lh = (comb === 'back' ? 0.012 : 0.016) + messy * 0.004;
-    const ll = (comb === 'back' ? 0.07 : 0.056) + r * 0.026 + messy * 0.018;
-    // Bend the lock over the scalp, so it lies along the curve of the head from root to tip
-    // instead of standing off it as a flat flake (which read as spikes in close-up).
-    const pos = g.getAttribute('position') as THREE.BufferAttribute;
-    for (let k = 0; k < pos.count; k++) {
-      const lx = pos.getX(k) * lw;
-      const ly = pos.getY(k) * lh;
-      const lz = pos.getZ(k) * ll;
-      t.copy(p).addScaledVector(xa, lx).addScaledVector(flow, lz).sub(c);
-      d.set(t.x / R.x, t.y / R.y, t.z / R.z).normalize();
-      sn.set(d.x / R.x, d.y / R.y, d.z / R.z).normalize();
-      // The tip lifts a touch off the scalp, the way combed hair does.
-      const lift = 0.003 + Math.max(0, lz / ll) * (0.002 + messy * 0.004);
-      pos.setXYZ(k, c.x + R.x * d.x + sn.x * (ly + lift), c.y + R.y * d.y + sn.y * (ly + lift), c.z + R.z * d.z + sn.z * (ly + lift));
-    }
-    g.computeVertexNormals();
-    // Shades close together: strands, not a patchwork.
-    const shade = 0.86 + r * 0.16 + Math.max(0, n.y) * 0.2;
-    b.add(g, shadeHex(hair, shade), 0, 0, 0);
-  }
 }
 
 const BLOB = new THREE.SphereGeometry(1, 8, 6);
@@ -1572,7 +1465,7 @@ export const LOOKS = {
   raj: {
     skin: '#b57d58', hair: '#1e1712', hairStyle: 'side', top: '#2f5688', top2: '#24497a', topStyle: 'checked',
     legs: '#3d4458', shoes: '#4a3322', extras: ['moustache', 'satchel', 'torch', 'watch', 'scarf'], rightArm: false, longSleeves: false,
-    iris: '#3a2414', scarf: '#b9472a',
+    iris: '#3a2414', scarf: '#b9472a', muscle: 0.5,
   },
   tanvi: {
     skin: '#c48c66', hair: '#1a1210', hairStyle: 'braid', top: '#44607a', top2: '#d9683c', topStyle: 'overalls',
@@ -1581,7 +1474,7 @@ export const LOOKS = {
   },
   lara: {
     skin: '#c99272', hair: '#1e1712', hairStyle: 'braids', top: '#efbd45', top2: '#c8281f', topStyle: 'tshirt',
-    legs: '#54759c', shoes: '#c4503a', height: 0.66, build: 0.9, headScale: 1.28, extras: ['backpack', 'fringe', 'lashes', 'scarf'],
+    legs: '#54759c', shoes: '#c4503a', height: 0.66, build: 0.9, headScale: 1.28, extras: ['backpack', 'lashes', 'scarf'],
     iris: '#4a2e18', lips: '#a8605a', scarf: '#c8412f',
   },
   /** Major Kavita, who runs the Nashik camp: olive uniform, maroon beret, rank on her shoulders. */
@@ -1621,7 +1514,7 @@ export const LOOKS = {
 export const NIGHT_LOOKS: Record<'raj' | 'tanvi' | 'lara', Look> = {
   raj: { ...LOOKS.raj, top: '#e6e0d2', top2: undefined, topStyle: 'vest', legs: '#5b6c8c', shoes: '#a8714e', extras: ['moustache'], scarf: undefined },
   tanvi: { ...LOOKS.tanvi, top: '#7d5a86', top2: '#e0c08a', topStyle: 'kurta', legs: '#d9ccb8', shoes: '#b57e5b', extras: ['lashes'], scarf: undefined },
-  lara: { ...LOOKS.lara, top: '#8fc3d4', top2: '#f2efe6', topStyle: 'tshirt', legs: '#c98aa0', shoes: '#bb8464', extras: ['fringe', 'lashes'], scarf: undefined },
+  lara: { ...LOOKS.lara, top: '#8fc3d4', top2: '#f2efe6', topStyle: 'tshirt', legs: '#c98aa0', shoes: '#bb8464', extras: ['lashes'], scarf: undefined },
 };
 
 export type SurvivorLook = 'rider' | 'auntie' | 'student' | 'guard';
@@ -1953,169 +1846,6 @@ export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: num
   }
 }
 
-
-/**
- * Hair and headwear, drawn round the stylised head (headShape) in the head joint's space. Real
- * human bodies (human.ts) draw it the same way and fit the result to their own skull.
- */
-export function drawHair(b: GeoBuilder, L: Look, ex: Set<Extra>, wear: number, low: boolean): void {
-  const H = headShape(L);
-  const fz = (x: number, y: number): number => faceZ(H, x, y);
-  const srx = H.rx;
-  const sry = H.ry * 0.86;
-  const srz = H.rz;
-  const sx = 0;
-  const sy = 0.19;
-  const sz = 0;
-  const hair = L.hair;
-  // A crown of hair over the skull: it rides low at the back and leaves the face clear.
-  const crown = (lift = 0, theta = 1.75, tilt = 0.55): void => b.shell(srx + 0.02, sry + 0.022 + lift, srz + 0.02, theta, tilt, sx, sy + 0.006, sz - 0.004, hair, 16);
-  if (ex.has('fringe')) {
-    // A child's fringe, cut straight across the forehead.
-    for (const x of [-0.07, -0.025, 0.025, 0.07]) b.ellipsoid(0.034, 0.026, 0.02, x, 0.29, fz(x, 0.29) - 0.004, x === -0.025 ? shadeHex(hair, 1.12) : hair, 8);
-  }
-  switch (L.hairStyle) {
-    case 'side':
-      // Parted on the left, swept over, with a bit of height at the front.
-      crown();
-      b.ellipsoid(0.085, 0.024, 0.06, 0.02, 0.322, 0.06, hair, 10, 0.25, 0, -0.15);
-      for (const s of [-1, 1]) b.ellipsoid(0.012, 0.03, 0.016, s * (srx - 0.002), 0.2, 0.06, hair, 6);
-      if (wear > 0.7) b.ellipsoid(0.04, 0.025, 0.03, 0.06, 0.34, 0.02, hair, 6, 0.5, 0, 0.4);
-      break;
-    case 'short':
-      crown();
-      b.ellipsoid(0.08, 0.022, 0.05, 0.01, 0.315, 0.09, hair, 10, 0.3);
-      break;
-    case 'messy':
-      crown(0.01);
-      for (const [x, z, r] of [[0.06, 0.06, 0.4], [-0.05, 0.05, -0.3], [0.0, -0.06, 0.1], [0.08, -0.02, 0.6]] as const) b.ellipsoid(0.044, 0.022, 0.04, x, 0.325, z, shadeHex(hair, 0.96), 10, 0.25, 0, r * 0.6);
-      break;
-    case 'bun':
-      crown(0, 1.85, 0.5);
-      b.ellipsoid(0.062, 0.058, 0.055, 0, 0.29, -0.165, hair, 12);
-      if (ex.has('pencil')) {
-        // A pencil pushed through the bun: Tanvi keeps one there for marking up wiring.
-        b.add(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 6), '#e8b830', 0.02, 0.3, -0.17, 0.2, 0, 1.2);
-        b.add(new THREE.CylinderGeometry(0.003, 0.009, 0.025, 6), '#e8d0a0', -0.1, 0.35, -0.15, 0.2, 0, 1.2);
-      }
-      break;
-    case 'ponytail':
-      crown(0, 1.85, 0.5);
-      b.ellipsoid(0.022, 0.022, 0.022, 0, 0.27, -0.165, '#e04a8a', 8);
-      b.ellipsoid(0.045, 0.13, 0.05, 0, 0.16, -0.2, hair, 10, -0.3);
-      break;
-    case 'braid':
-    case 'braids':
-    case 'french':
-    case 'bangs':
-    case 'long':
-      crown(0, 1.95, 0.45);
-      b.ellipsoid(0.13, 0.2, 0.06, 0, 0.1, -0.1, hair, 12);
-      for (const s of [-1, 1]) b.ellipsoid(0.03, 0.15, 0.06, s * 0.12, 0.13, -0.01, hair, 8);
-      break;
-    case 'cap':
-      crown(-0.01, 1.6, 0.4);
-      b.shell(srx + 0.02, sry * 0.75, srz + 0.02, 1.45, 0.12, sx, sy + 0.075, sz, L.cap ?? L.top2 ?? '#c8281f', 14);
-      b.ellipsoid(0.11, 0.008, 0.075, 0, 0.27, 0.15, L.cap ?? L.top2 ?? '#c8281f', 12, -0.15);
-      break;
-    case 'helmet':
-      if (L.helmet) {
-        // A rider's full helmet: a round shell, a chin guard and a dark visor.
-        const n = GeoBuilder.segCap > 0 ? 0.4 : 1;
-        const part = (k: number, from: number, wide: number, top: number, tall: number, c: string, seg: number): void => {
-          const g = new THREE.SphereGeometry(1, Math.max(4, Math.round(seg * n)), Math.max(2, Math.round((tall / Math.PI) * 22 * n)), from, wide, top, tall);
-          g.scale(0.17 * k, 0.205 * k, 0.19 * k);
-          b.add(g, c, 0, 0.19, 0.006);
-        };
-        // The front is at a quarter turn round the ball. A shell open at the neck and over the eyes.
-        const F = Math.PI / 2;
-        const gap = 1.12;
-        part(1, 0, Math.PI * 2, 0, 1.2, L.helmet, 28);
-        part(1, F + gap, Math.PI * 2 - gap * 2, 1.2, 1.3, L.helmet, 20);
-        part(1.012, F - gap, gap * 2, 1.76, 0.74, L.helmet, 14);
-        // The visor over the opening, a rubber edge above and below it, and round the neck.
-        part(1.012, F - gap, gap * 2, 1.2, 0.56, '#161c26', 14);
-        for (const t of [1.17, 1.75]) part(1.02, F - gap, gap * 2, t, 0.035, '#0f1013', 14);
-        part(1.018, 0, Math.PI * 2, 2.47, 0.05, shadeHex(L.helmet, 0.45), 22);
-      } else {
-        crown(-0.01, 1.6, 0.45);
-        b.shell(srx + 0.045, sry + 0.03, srz + 0.05, 1.5, 0, sx, sy + 0.05, sz, '#f2c230', 16);
-        b.ring(srx + 0.052, srz + 0.07, 0.012, 0, sy + 0.062, 0.012, '#e0b020', 18, 0.06);
-      }
-      break;
-    case 'veil': {
-      // A nun's veil: a white band across the brow, the cloth over the crown and down to the shoulders.
-      const v = L.cap ?? '#2a3e6a';
-      b.shell(srx + 0.025, sry + 0.02, srz + 0.022, 1.9, 0.35, sx, sy + 0.005, sz - 0.01, v, 16);
-      b.ring(srx + 0.02, srz + 0.016, 0.03, 0, 0.29, 0, '#f2efe6', 16);
-      for (const s of [-1, 1]) b.ellipsoid(0.03, 0.2, 0.1, s * 0.15, 0.12, -0.05, v, 10);
-      b.ellipsoid(0.16, 0.24, 0.06, 0, 0.07, -0.13, v, 12);
-      break;
-    }
-    case 'topi':
-      // Short hair under a white knitted skullcap.
-      crown(-0.01, 1.7, 0.5);
-      b.shell(srx + 0.018, sry * 0.6, srz + 0.018, 1.35, 0.05, sx, sy + 0.1, sz - 0.005, L.cap ?? '#f2efe6', 14);
-      break;
-    case 'gandhi': {
-      // Short hair under a folded white cotton cap, narrow along the top and peaked before and behind.
-      crown(-0.01, 1.7, 0.5);
-      const g = new THREE.CylinderGeometry(1, 1, 1, 22, 3);
-      const at = g.attributes.position!;
-      for (let i = 0; i < at.count; i++) {
-        const up = at.getY(i) + 0.5;
-        const z = at.getZ(i);
-        at.setXYZ(i, at.getX(i) * (srx + 0.02) * (1 - 0.72 * up), up * (0.085 + 0.022 * Math.abs(z)), z * (srz + 0.022) * (1 - 0.04 * up));
-      }
-      g.computeVertexNormals();
-      b.add(g, L.cap ?? '#f2efe6', sx, sy + 0.1, sz - 0.004, -0.1);
-      break;
-    }
-    case 'turban': {
-      // A tied turban, rising to a peak over the brow.
-      const t = L.cap ?? '#e07a1f';
-      b.ellipsoid(0.158, 0.1, 0.165, 0, 0.34, -0.01, t, 16);
-      b.ellipsoid(0.12, 0.075, 0.13, 0, 0.42, -0.02, shadeHex(t, 1.06), 14);
-      b.ellipsoid(0.05, 0.08, 0.02, 0, 0.38, 0.15, shadeHex(t, 0.88), 8, -0.2);
-      break;
-    }
-    case 'headcloth': {
-      // A cotton cloth knotted round the head, the tail hanging at the back; grey hair below.
-      const t = L.cap ?? '#c8281f';
-      crown(-0.01, 1.75, 0.55);
-      b.shell(srx + 0.022, sry * 0.6, srz + 0.022, 1.25, 0.05, sx, sy + 0.1, sz, t, 14);
-      b.ring(srx + 0.024, srz + 0.024, 0.04, 0, 0.29, 0, shadeHex(t, 0.82), 16);
-      b.ellipsoid(0.03, 0.07, 0.015, 0.05, 0.23, -0.16, t, 8, 0.2);
-      break;
-    }
-    case 'beret':
-      // Hair pulled back into a low bun under a maroon beret, pulled down to the right.
-      crown(0, 1.85, 0.5);
-      b.ellipsoid(0.055, 0.05, 0.05, 0, 0.17, -0.16, hair, 10);
-      {
-        const c = L.cap ?? '#7a1f2b';
-        b.ring(srx + 0.016, srz + 0.016, 0.03, 0, 0.3, 0, shadeHex(c, 0.6), 16);
-        b.ellipsoid(0.17, 0.045, 0.165, 0.025, 0.345, -0.01, c, 16, 0, 0, -0.2);
-      }
-      // The cap badge over the left eye.
-      b.ellipsoid(0.022, 0.026, 0.006, -0.07, 0.325, 0.148, '#d8b040', 8);
-      break;
-    case 'police':
-      crown(-0.01, 1.6, 0.45);
-      b.ellipsoid(0.15, 0.055, 0.16, 0, 0.33, 0, '#2a3450', 14);
-      b.ellipsoid(0.11, 0.008, 0.07, 0, 0.29, 0.16, '#1a1e2a', 10, -0.15);
-      b.ellipsoid(0.022, 0.02, 0.006, 0, 0.33, 0.158, '#d8b040', 8);
-      break;
-    default:
-      break;
-  }
-  const comb = COMB[L.hairStyle];
-  if (comb && !low) {
-    // Hats cover the crown: only the hair below the band shows.
-    const under = { cap: 0.95, police: 1.0, topi: 0.8, beret: 0.85, headcloth: 1.05 }[L.hairStyle as string] ?? 0;
-    hairLocks(b, comb, hair, new THREE.Vector3(srx + 0.018, sry + 0.02, srz + 0.018), new THREE.Vector3(sx, sy + 0.006, sz - 0.004), L.hairStyle === 'messy' ? 0.8 : wear * 0.4, under, L.eyes ? 16 : 28);
-  }
-}
 
 /** Bakes a posed figure into a static builder (for road obstacles), at (x, z) turned by ry. */
 /** A copy of a morphing face with its current shape weights applied and the targets dropped. */

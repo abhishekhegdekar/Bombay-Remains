@@ -1001,7 +1001,8 @@ function rigArmour(b: GeoBuilder, body: string): void {
   const plateC = shade(body, 0.7);
   for (const s of [-1, 1]) {
     const side = skin.side(s);
-    for (const [x, w] of [[0.5, 0.92], [-0.52, 0.92]] as const) {
+    // (One to a door, clear of the seams: they open.)
+    for (const [x, w] of [[0.24, 1.26], [-0.69, 0.4]] as const) {
       add(panel(side, x, 0.76, w, 0.34, { lift: 0.024, round: 0.06, nu: 3 }), plateC);
       add(panel(side, x, 0.76, w - 0.1, 0.24, { lift: 0.029, dome: 0.002, round: 0.06, nu: 3 }), shade(body, 0.8));
       for (const dx of [-1, 1]) for (const dy of [-1, 1]) add(disc(side, x + dx * (w / 2 - 0.045), 0.76 + dy * 0.125, 0.016, { lift: 0.034, dome: 0.004, seg: 7 }), '#8e8f8a');

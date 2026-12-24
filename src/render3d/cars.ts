@@ -42,6 +42,21 @@ export function captureGlass<T>(fn: () => T): { result: T; glass: THREE.BufferGe
   }
 }
 
+/** While set, a car's cabin goes here, without its door cards: the ride whose doors open (carDoors.ts). */
+let cabinSink: GeoBuilder | null = null;
+
+/** Builds a car taken apart: the body, its glass, and what is inside. */
+export function captureCabin(fn: () => THREE.BufferGeometry): { body: THREE.BufferGeometry; glass: THREE.BufferGeometry; cabin: THREE.BufferGeometry } {
+  const prev = cabinSink;
+  const g = (cabinSink = new GeoBuilder());
+  try {
+    const { result, glass } = captureGlass(fn);
+    return { body: result, glass: glass!, cabin: g.build() };
+  } finally {
+    cabinSink = prev;
+  }
+}
+
 /** Where window panes go: the glass builder while capturing, otherwise the body. */
 export function glassInto(b: GeoBuilder): GeoBuilder {
   return glassSink ?? b;
@@ -228,7 +243,7 @@ function openCabin(into: GeoBuilder, style: CarStyle, len: number, x: number, z:
   const midZ = -(nose + hatch.x0) / 2;
   b.box(hw * 2 + 0.06, 0.03, long, 0, floor - 0.015, midZ, '#17171a');
   b.box(hw * 2 + 0.06, s.belt - floor, 0.03, 0, (s.belt + floor) / 2, -nose, '#121214');
-  for (const e of [-1, 1]) {
+  if (!cabinSink) for (const e of [-1, 1]) {
     b.box(0.03, s.belt - floor, long, e * (hw + 0.015), (s.belt + floor) / 2, midZ, card);
     // The sill rolls over from the door card to meet the glass.
     b.rbox(0.09, 0.055, hatch.x1 - hatch.x0, e * (hw + 0.028), s.belt + 0.012, -(hatch.x1 + hatch.x0) / 2, card, 0.022, 2);
@@ -398,7 +413,7 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
       b.surface = Surf.None;
     }
   });
-  if (hero) openCabin(b, o.style, L, x, z, dir, p.wheelR * 2 + 0.065, axle - p.wheelR - 0.065);
+  if (hero) openCabin(cabinSink ?? b, o.style, L, x, z, dir, p.wheelR * 2 + 0.065, axle - p.wheelR - 0.065);
 
   // Everything else lies on the body's own skin (panels.ts), so it follows the car round its
   // corners. `add` puts a part in place; `lit` sends lamps to the ride's lamp materials.

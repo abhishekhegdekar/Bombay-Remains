@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { GeoBuilder } from './geo';
 import { Surf } from './surfaces';
-import { hairFor, hairGeometry } from './hair';
+import { hairFor, hairGeometry, skull } from './hair';
+import { drawHat, isHat } from './hats';
 import { humanBody, type HumanBody } from './human';
-import { hangingCloth, pallu, scarf, type Dressed } from './dress';
-import { sexOf, drapeRibbon, drawHair, headShape, shadeHex, type Extra, type Look } from './rig';
+import { dupatta, hangingCloth, pallu, scarf, type Dressed } from './dress';
+import { sexOf, drapeRibbon, shadeHex, type Extra, type Look } from './rig';
 
 /**
  * The kit a real human body (human.ts) wears over its painted clothes: hair and headwear fitted to
@@ -50,51 +51,14 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     out.push({ joint, geo, glow });
   };
 
-  // ---- Head: hair and headwear, drawn round the stylised head and fitted to this skull. ----
+  // ---- Head: real hair, and what is worn over it. ----
   const strands = hairFor(L, hb.spec.kind);
-  const real = strands && hairGeometry(strands, hb, humanBody({ kind: hb.spec.kind, heavy: 0, lean: 0, muscle: 0, low: hb.spec.low }), L.hair, low || zombie);
-  if (real) {
-    out.push({ joint: 'head', geo: real });
-  } else {
+  const real = strands && hairGeometry(strands, hb, humanBody({ kind: hb.spec.kind, heavy: 0, lean: 0, muscle: 0, low: hb.spec.low }), L.hair, low || zombie, zombie, L.hairStyle);
+  if (real) out.push({ joint: 'head', geo: real });
+  if (isHat(L.hairStyle)) {
     const b = new GeoBuilder();
-    b.surface = Surf.None;
-    drawHair(b, L, ex, wear, low);
-    const g = b.build();
-    if (g.getAttribute('position')) {
-      const H = headShape(L);
-      const oldC = new THREE.Vector3(0, 0.19, 0);
-      const oldR = new THREE.Vector3(H.rx, H.ry * 0.86, H.rz);
-      // The cranium: head vertices above the eyes.
-      const eyeY = J.eyeL!.y;
-      let rx = 0;
-      let z0 = Infinity;
-      let z1 = -Infinity;
-      let crown = -Infinity;
-      for (let i = 0; i < hb.n; i++) {
-        if (hb.bone[i] !== 2 || hb.feature[i] === 2) continue;
-        const x = hb.pos[i * 3]!;
-        const y = hb.pos[i * 3 + 1]!;
-        const z = hb.pos[i * 3 + 2]!;
-        crown = Math.max(crown, y);
-        if (y < eyeY + 0.005) continue;
-        rx = Math.max(rx, Math.abs(x));
-        z0 = Math.min(z0, z);
-        if (y > eyeY + 0.03) z1 = Math.max(z1, z);
-      }
-      // The hairline sits up on the forehead, and the hair stands a little off the scalp all round.
-      const cy = eyeY + 0.01;
-      const newC = new THREE.Vector3(0, cy, (z0 + z1) / 2 - 0.004);
-      const newR = new THREE.Vector3(rx * 1.05, (crown - cy) * 1.04, ((z1 - z0) / 2) * 1.05);
-      const pos = g.getAttribute('position') as THREE.BufferAttribute;
-      const k = newR.clone().divide(oldR);
-      for (let i = 0; i < pos.count; i++) {
-        pos.setXYZ(i, newC.x + pos.getX(i) * k.x, newC.y + (pos.getY(i) - oldC.y) * k.y, newC.z + (pos.getZ(i) - oldC.z) * k.z);
-      }
-      // Head-joint space to the figure's frame (the hair was drawn relative to the joint).
-      g.translate(0, 0, 0);
-      g.computeVertexNormals();
-      out.push({ joint: 'head', geo: g });
-    } else g.dispose();
+    drawHat(b, L, skull(hb), J.neck!, low || zombie);
+    part('head', b);
   }
   const head = hb.depth(['head']);
   const fz = (x: number, y: number): number => head.frontAt(x, y, J.head!.z + 0.1);
@@ -103,6 +67,14 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     b.surface = Surf.None;
     const eyeY = J.eyeL!.y;
     const ex0 = Math.abs(J.eyeL!.x);
+    // A mechanic's, or a conductor's: a pencil behind the ear.
+    if (ex.has('pencil')) {
+      const at = skull(hb);
+      const y = eyeY + 0.022;
+      const pencil = new THREE.CylinderGeometry(0.0034, 0.0034, 0.12, 6).rotateX(Math.PI / 2);
+      b.add(pencil, '#e8b830', at.rx + 0.009, y + 0.004, 0.034, 0.12, -0.04);
+      b.add(new THREE.ConeGeometry(0.0034, 0.013, 6).rotateX(Math.PI / 2), '#e8d0a0', at.rx + 0.0065, y - 0.0044, 0.1, 0.12, -0.04);
+    }
     if (ex.has('bindi') && !zombie) b.ellipsoid(0.0045, 0.0045, 0.002, 0, eyeY + 0.03, fz(0, eyeY + 0.03) + 0.001, '#c8281f', 6);
     if (ex.has('glasses')) {
       // They rest on the bridge of the nose, clear of the brows and lashes.
@@ -227,8 +199,10 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     }
     if (ex.has('satchel')) {
       const strap = (q: number): [number, number] => [-0.15 + q * 0.33, S.y + 0.03 - q * (S.y + 0.03 - hipY - 0.02)];
-      ribbon(strap, 0.04, '#4e3521', 0.012);
-      ribbon(strap, 0.04, '#4e3521', 0.012, true);
+      // Over the end of a sari, too.
+      const over = sari ? 0.03 : 0.012;
+      ribbon(strap, 0.04, '#4e3521', over);
+      ribbon(strap, 0.04, '#4e3521', over, true);
       const bx = side(hipY) + 0.06 / wk;
       b.box(0.09, 0.24, 0.27, bx, hipY - 0.02, (front(0, hipY) + back(0, hipY)) / 2, '#6b4a2f');
       b.box(0.1, 0.07, 0.28, bx, hipY + 0.07, (front(0, hipY) + back(0, hipY)) / 2, '#5a3e26');
@@ -237,8 +211,8 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       const pc = L.top2 ?? '#c8281f';
       const y = S.y - 0.2;
       const bz = back(0, y) - 0.085;
-      b.box(0.3, 0.38, 0.16, 0, y, bz, pc);
-      b.box(0.24, 0.12, 0.04, 0, y - 0.1, bz - 0.09, shadeHex(pc, 0.75));
+      b.rbox(0.3, 0.38, 0.16, 0, y, bz, pc, 0.05, 3);
+      b.rbox(0.24, 0.13, 0.05, 0, y - 0.1, bz - 0.09, shadeHex(pc, 0.8), 0.02, 2);
       const y0 = topAt(0.09 * wk) - 0.004;
       for (const s of [-1, 1]) ribbon((q) => [s * (0.09 + q * q * 0.05), y0 - q * 0.34], 0.036, '#2a2a2e', 0.01);
     }
@@ -259,9 +233,11 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       b.box(0.1, 0.36, 0.24, -0.17, S.y - 0.06, 0, '#7a7a5c', 0, 0, 0.25);
       for (const z of [-0.1, 0, 0.1]) b.box(0.06, 0.06, 0.06, -0.25, S.y - 0.25, z, '#e0602a');
     }
-    if (ex.has('dupatta')) {
-      // A scarf over both shoulders, its ends down the back.
-      for (const s of [-1, 1]) ribbon((q) => [s * (0.13 - q * 0.02), S.y + 0.02 - q * 0.3], 0.08, trim, 0.012, true);
+    if (ex.has('dupatta') && !sari) {
+      const d = new GeoBuilder();
+      d.surface = Surf.Fabric;
+      d.addPainted(dupatta(torso, waistY, S, trim, dressed.puff + 0.01));
+      part('torso', d);
     }
     if (ex.has('scarf') && !zombie) out.push({ joint: 'torso', geo: scarf(torso, J.neck!, S, L.scarf ?? '#c4552d', ex.has('seated') || ex.has('backpack') ? 'none' : /braid|long|ponytail|french/.test(L.hairStyle) ? 'side' : 'both') });
     if (style === 'sari') {

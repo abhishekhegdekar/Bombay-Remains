@@ -31,9 +31,11 @@ describe('real hair', () => {
     expect(low.getAttribute('position').count).toBeLessThan(a.getAttribute('position').count * 0.6);
   });
 
-  it('leaves hats and bare heads to the drawn styles', () => {
+  it('leaves a bare head bare, and puts cropped hair under a hat', () => {
     expect(hairFor({ ...LOOKS.raj, hairStyle: 'bald' }, 'man')).toBeNull();
-    expect(hairFor({ ...LOOKS.raj, hairStyle: 'police' }, 'man')).toBeNull();
+    expect(hairFor({ ...LOOKS.raj, hairStyle: 'police' }, 'man')).toBe('short');
+    expect(hairFor({ ...LOOKS.raj, hairStyle: 'beret' }, 'woman')).toBe('bun');
+    expect(hairFor({ ...LOOKS.raj, hairStyle: 'veil' }, 'woman')).toBeNull();
     expect(hairFor(LOOKS.raj, 'man')).not.toBeNull();
   });
 });
