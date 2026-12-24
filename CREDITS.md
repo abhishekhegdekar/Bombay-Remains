@@ -17,4 +17,12 @@ Bombay Remains builds almost everything in code. Where it uses outside data, it 
 
 The zombies' and Sheru's sounds and the background beds (`src/assets/audio/sfx` and `bed`) were generated with [ElevenLabs](https://elevenlabs.io) (elevenlabs.io) by `tools/audio-gen.mjs`. **Made on the ElevenLabs free plan (Dec 22, 2026): non-commercial use only, with credit to elevenlabs.io.** Upgrading later doesn't change the licence of these files. Before any commercial release, replace them or make them again on a paid plan: delete `tools/.cache/audio` and those two folders, then run the tool.
 
-Music, engines and the other effects are made in code.
+The music is from the public domain [FreePD.com](https://freepd.com) collection ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)), taken from the archive at [Youmiel/FreePD-Data](https://huggingface.co/datasets/Youmiel/FreePD-Data), cut and levelled by `tools/audio-library`:
+
+- Rafael Krux: Motions, Nostalgic Piano, Ice and Snow, Shining Stars, Pond, Lovely Piano Song, Romantic Inspiration, Guerilla Tactics, Desert Fox Underscore
+- Jason Shaw: River Meditation
+- Kevin MacLeod: Connecting Rainbows, Wisdom in the Sun, Mana Two - Part 1, Mana Two - Part 3, Infinite Wonder, Midnight in the Green House, Painting Room, Patience Party
+- Komiku: Champ de tournesol, La Citadelle
+- dogsounds: A Waltz For Naseem
+
+The fights, weapons, footsteps, crashes, doors and objects are CC0 recordings from Freesound; each is listed with its maker in [tools/audio-library/SOURCES.md](tools/audio-library/SOURCES.md). The engines, the menu clicks and a few effects are made in code.

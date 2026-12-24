@@ -28,11 +28,17 @@ export interface ThemeCtx {
   night: boolean;
   /** The ending scene and credits. */
   ending: boolean;
+  /** A cut scene, people talking, or a camp's notice board. */
+  talking?: boolean;
+  /** On foot inside a camp. */
+  camp?: boolean;
 }
 
-/** The theme for the moment: the map's theme in Free Run, a night variant on dark Story drives, a stealth bed on foot. */
+/** The theme for the moment: the map's theme in Free Run, a night variant on dark Story drives, something sparse on foot, and quiet music for camps and scenes. */
 export function themeFor(c: ThemeCtx): RunTheme {
   if (c.ending) return 'ending';
+  if (c.talking) return 'scene';
+  if (c.camp) return 'camp';
   if (c.mode === 'foot') return 'stealth';
   if (c.mode === 'story' && c.night && c.base === 'zombie') return 'night';
   return c.base;

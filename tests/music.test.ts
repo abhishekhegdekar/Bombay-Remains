@@ -1,25 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { midiOf, parseBars } from '../src/audio/music';
+import { clipNames, hasClip } from '../src/audio/clips';
+import { PLAYLISTS, TURN, fadeFor, inDanger, playlistFor } from '../src/audio/tracks';
+import credits from '../CREDITS.md?raw';
+import pieces from '../tools/audio-library/music.json';
+import sounds from '../tools/audio-library/sounds.json';
+import { LEVEL, RECORDED } from '../src/audio/takes';
 
-describe('music notation', () => {
-  it('reads note names', () => {
-    expect(midiOf('A4')).toBe(69);
-    expect(midiOf('F#4')).toBe(66);
-    expect(midiOf('Bb3')).toBe(58);
-    expect(midiOf('C-1')).toBe(0);
+describe('music', () => {
+  it('has every piece it asks for, and ships none it never plays', () => {
+    const wanted = [...new Set(Object.values(PLAYLISTS).flat())].sort();
+    expect(clipNames().filter((n) => n.startsWith('music/')).map((n) => n.slice(6)).sort()).toEqual(wanted);
+    // Each can be made again from its source, and is credited.
+    expect(Object.keys(pieces).sort()).toEqual(wanted);
+    for (const [title, by] of Object.values(pieces) as Array<[string, string]>) {
+      expect(credits, title).toContain(title);
+      expect(credits, by).toContain(by);
+    }
   });
 
-  it('turns bars into notes with lengths', () => {
-    const notes = parseBars(['A4 - - F#4 . . G4 - - - . . . . . .', 'D5 - . . . . . . . . . . . . . -']);
-    expect(notes).toEqual([
-      { step: 0, midi: 69, len: 3 },
-      { step: 3, midi: 66, len: 1 },
-      { step: 6, midi: 67, len: 4 },
-      { step: 16, midi: 74, len: 2 },
-    ]);
+  it('is calm everywhere but in real danger', () => {
+    expect(playlistFor('menu', 'zombie', false)).toBe('menu');
+    expect(playlistFor('menu', 'scene', false)).toBe('rest');
+    expect(playlistFor('run', 'camp', true)).toBe('rest');
+    expect(playlistFor('run', 'mumbai', true)).toBe('city');
+    expect(playlistFor('run', 'night', false)).toBe('night');
+    expect(playlistFor('run', 'night', true)).toBe('danger');
+    expect(playlistFor('run', 'stealth', false)).toBe('foot');
+    expect(playlistFor('off', 'mumbai', false)).toBeNull();
   });
 
-  it('rejects a bar with the wrong number of steps', () => {
-    expect(() => parseBars(['A4 - -'])).toThrow();
+  it('does not flicker between calm and danger', () => {
+    expect(inDanger(false, TURN.on - 0.01, 99)).toBe(false);
+    expect(inDanger(false, TURN.on, 0)).toBe(true);
+    expect(inDanger(true, 0.5, 99)).toBe(true);
+    expect(inDanger(true, 0, 1)).toBe(true);
+    expect(inDanger(true, 0.1, TURN.hold)).toBe(false);
+    expect(fadeFor('night', 'danger')).toBeLessThan(fadeFor('danger', 'night'));
+  });
+});
+
+describe('recorded effects', () => {
+  it('every layer has a clip and every effect a level', () => {
+    for (const [event, layers] of Object.entries(RECORDED)) {
+      expect(LEVEL[event], event).toBeGreaterThan(0);
+      for (const p of layers) expect(hasClip(`sfx/${p.key}-1`), `${event}: ${p.key}`).toBe(true);
+    }
+  });
+
+  it('ships no clip that nothing plays', () => {
+    const used = new Set(Object.values(RECORDED).flat().map((p) => p.key));
+    const made = clipNames().filter((n) => /^sfx\/(?!zombie|dog)/.test(n)).map((n) => n.slice(4).replace(/-\d+$/, ''));
+    expect([...new Set(made)].filter((k) => !used.has(k))).toEqual([]);
+    expect(Object.keys(sounds).sort()).toEqual([...new Set(made)].sort());
   });
 });

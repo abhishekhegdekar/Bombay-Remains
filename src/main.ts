@@ -4925,8 +4925,10 @@ function boot(): void {
     dreadEl.style.opacity = heart.step(frameDt, feel.dread, calmMotion).toFixed(3);
     // The heart is felt too, once things are bad.
     if (heart.beat && feel.dread > 0.3 && state === 'play') haptics.play('heart', 0.4 + feel.dread * 0.6);
-    const theme = spot && !endingMusic ? 'night' : themeFor({ mode, base: road.music, night: driveNight, ending: endingMusic });
-    music.setMood(endingMusic ? 'run' : state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run', endingMusic ? 0 : threat, theme);
+    // The camps and the story's scenes have their own quiet music, whatever the last drive was.
+    const talking = !!film || !sc.root.hidden || !el('campBoard').hidden;
+    const theme = spot && !endingMusic ? 'night' : themeFor({ mode, base: road.music, night: driveNight, ending: endingMusic, talking, camp: mode === 'foot' && footLevel.layout === 'camp' });
+    music.setMood(endingMusic ? 'run' : state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run', endingMusic || mode === 'free' ? 0 : threat, theme);
     // Music makes room for speech only while the game has any.
     sfx.duck(hasSpeech && (!commsEl.hidden || !sc.root.hidden));
     sfx.setHurt(mode === 'foot' && state === 'play' ? (spot ? hurtLevel(spot.hp, 100) : hurtLevel(foot.hp, foot.maxHp)) : 0);

@@ -1,7 +1,7 @@
 /**
- * Recorded sounds: the zombies and Sheru, and the background beds, made ahead of
- * time by tools/audio-gen.mjs. Files load when they are first wanted, so starting the game costs
- * nothing, and anything missing simply plays the sound made in code instead.
+ * Recorded sounds: the music, the effects and the background beds, made ready ahead of time by
+ * tools/audio-library (zombies, Sheru and the beds by tools/audio-gen.mjs). Files load when they are
+ * first wanted, and an effect that is missing simply plays the sound made in code instead.
  */
 const files = import.meta.glob('../assets/audio/**/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const urls = new Map(Object.entries(files).map(([path, url]) => [path.replace(/^.*\/audio\//, '').replace(/\.mp3$/, ''), url]));
@@ -19,10 +19,33 @@ async function bytes(url: string): Promise<ArrayBuffer> {
     if (!res.ok) throw new Error(`${res.status} ${url}`);
     return res.arrayBuffer();
   }
+  return unpack(url);
+}
+
+function unpack(url: string): ArrayBuffer {
+  // Newer browsers do this natively, at once; the loop costs a frame or two on a piece of music.
+  const native = (Uint8Array as unknown as { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> }).fromBase64;
+  if (native) return native.call(Uint8Array, url.slice(url.indexOf(',') + 1)).buffer;
   const raw = atob(url.slice(url.indexOf(',') + 1));
   const out = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
   return out.buffer;
+}
+
+const blobs = new Map<string, string>();
+/**
+ * An address an <audio> element can stream a recording from. In the one-file build that is a blob made
+ * from the page's own copy, once: an element given the data itself would hold it all as text again.
+ */
+export function clipSource(name: string): string | null {
+  const url = urls.get(name);
+  if (!url?.startsWith('data:')) return url ?? null;
+  let blob = blobs.get(name);
+  if (!blob) {
+    blob = URL.createObjectURL(new Blob([unpack(url)], { type: 'audio/mpeg' }));
+    blobs.set(name, blob);
+  }
+  return blob;
 }
 
 /** Spoken lines kept decoded; a line is about 0.5 MB in memory and is rarely heard twice. */

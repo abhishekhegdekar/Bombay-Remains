@@ -249,7 +249,7 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
     { at: 2.6, piece: 'bump', len: 0.7 },
     { at: LAMP_AT.hull + 0.3, piece: 'shipgroan', len: 3.4 },
     { at: LAMP_AT.turn - 0.3, piece: 'zombie-groan', len: 1.5 },
-    { at: LAMP_AT.slip + 1, piece: 'bump', len: 0.7 },
+    { at: LAMP_AT.slip + 1, piece: 'steelfall', len: 0.7 },
     { at: LAMP_AT.slip + 2.2, piece: 'splash', len: 0.6 },
     { at: LAMP_AT.over, piece: 'zombie-attack', len: 0.8 },
     { at: LAMP_AT.over + 1.1, piece: 'splash', len: 0.6 },
