@@ -105,6 +105,7 @@ export class FootTasks3D {
   /** 0..1: arms round a load, and hands on the work. */
   private carryK = 0;
   private workK = 0;
+  private braceK = 0;
   private hemi0 = 1;
   private moon0 = 1;
   private time = 0;
@@ -140,7 +141,7 @@ export class FootTasks3D {
     this.hemi0 = this.hemi.intensity;
     this.moon0 = this.moon.intensity;
     this.lights = w.tasks.dark ? 0.08 : 1;
-    this.carryK = this.workK = 0;
+    this.carryK = this.workK = this.braceK = 0;
     this.prints?.removeFromParent();
     this.prints?.dispose();
     this.prints = null;
@@ -152,10 +153,10 @@ export class FootTasks3D {
       this.root.add(this.ferry.root);
     }
     const W = w.level.width;
-    const put = (kind: PropKind, p: readonly [number, number]): Shown => {
+    const put = (kind: PropKind, p: readonly [number, number], hung?: readonly [number, number]): Shown => {
       const def = taskProp(kind);
       const root = new THREE.Group();
-      const still = new THREE.Mesh(def.still, this.mat);
+      const still = new THREE.Mesh((hung && def.hung) || def.still, this.mat);
       still.castShadow = still.receiveShadow = true;
       root.add(still);
       let moving: THREE.Mesh | null = null;
@@ -168,7 +169,8 @@ export class FootTasks3D {
       let lamp: THREE.Mesh | null = null;
       if (def.lamp) {
         lamp = new THREE.Mesh(LAMP, this.red);
-        lamp.position.set(...def.lamp);
+        if (hung && def.hung) lamp.position.set(0.1, 1.3, 0.13);
+        else lamp.position.set(...def.lamp);
         root.add(lamp);
       }
       let flame: THREE.Mesh | null = null;
@@ -180,6 +182,15 @@ export class FootTasks3D {
       }
       const z = -p[1];
       root.position.set(p[0] - W / 2, this.floor(z), z);
+      if (hung) {
+        // On the wall, at the height it is worked at, its face to whoever stands before it.
+        root.rotation.y = Math.atan2(p[0] - hung[0], hung[1] - p[1]);
+        root.position.set(hung[0] - W / 2, this.floor(z), -hung[1]);
+      } else if (def.stand) {
+        const stand = new THREE.Mesh(def.stand, this.mat);
+        stand.castShadow = stand.receiveShadow = true;
+        root.add(stand);
+      }
       const cable = kind === 'winch' ? this.haul(root, p) : null;
       this.root.add(root);
       return { root, moving, def, lamp, flame, cable, turn: 0 };
@@ -187,7 +198,7 @@ export class FootTasks3D {
     w.tasks.steps.forEach((s, i) => {
       const at = w.tasks.at[i] ?? [];
       const kind = s.kind === 'work' ? s.prop : s.kind === 'hold' ? s.prop : undefined;
-      this.props.push(kind ? at.map((p) => put(kind, p)) : []);
+      this.props.push(kind ? at.map((p, n) => put(kind, p, s.kind === 'work' ? s.wall?.[n] : undefined)) : []);
       const to = w.tasks.to[i];
       this.into.push(s.kind === 'carry' && s.into && to ? put(s.into, to) : null);
     });
@@ -377,7 +388,7 @@ export class FootTasks3D {
 
   /** Whether he is carrying something or working at something, both hands on it. */
   get handsFull(): boolean {
-    return this.carryK > 0.05 || this.workK > 0.05;
+    return this.carryK > 0.05 || this.workK > 0.05 || this.braceK > 0.05;
   }
 
   /** Raj's arms round what he carries, or at what he works on, over the pose he already has. `weapon` is put away for it. */
@@ -386,10 +397,27 @@ export class FootTasks3D {
     const s = t.step;
     const kind = t.held >= 0 && s?.kind === 'carry' ? s.prop : null;
     const mends = t.mending >= 0;
+    // His shoulder to the door, both palms flat on it, giving a little at every blow.
+    const brace = t.door.step >= 0 && s?.kind === 'hold' && t.busy && !this.world.moving;
+    this.braceK = approach(this.braceK, brace ? 1 : 0, dt * 5);
+    if (this.braceK > 0.01) {
+      const k = ease(this.braceK);
+      const j = t.door.hit * t.door.hit * 0.09;
+      f.torso.rotation.x += (0.42 - j * 2) * k;
+      f.torso.rotation.y += 0.3 * k;
+      f.head.rotation.x -= 0.18 * k;
+      f.hips.position.y -= 0.1 * k;
+      f.legL.rotation.x += (-0.62 - f.legL.rotation.x) * k;
+      f.shinL.rotation.x += (0.72 - f.shinL.rotation.x) * k;
+      f.legR.rotation.x += (0.5 - f.legR.rotation.x) * k;
+      f.shinR.rotation.x += (0.16 - f.shinR.rotation.x) * k;
+      f.footR.rotation.x += (0.2 - f.footR.rotation.x) * k;
+      for (const q of [-1, 1]) f.hand(q < 0 ? 'L' : 'R', { at: V(q * 0.2, 0.42, 0.44 - j), fingers: V(-q * 0.1, 1, 0.15), palm: V(0, 0.1, 1), pole: V(q * 0.8, -0.7, -0.3) }, k, [0, 0.05, 0.1]);
+    }
     const work = (mends || (t.busy && s?.kind === 'work')) && !this.world.moving && this.world.swingK <= 0 && this.world.aimK <= 0;
     this.carryK = approach(this.carryK, kind ? 1 : 0, dt * 6);
     this.workK = approach(this.workK, work ? 1 : 0, dt * 6);
-    weapon.visible = this.carryK < 0.4 && this.workK < 0.4;
+    weapon.visible = this.carryK < 0.4 && this.workK < 0.4 && this.braceK < 0.4;
     if (kind && kind !== this.heldKind) {
       this.heldKind = kind;
       this.held.geometry = taskProp(kind).still;

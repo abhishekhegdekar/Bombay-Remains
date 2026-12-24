@@ -216,7 +216,7 @@ export const ROADBLOCK: FootLevel = {
 };
 /** The second jam, at night: far too many of them to fight, all asleep on their feet. */
 export const ROADBLOCK_NIGHT: FootLevel = {
-  layout: 'roadblock', width: 26, depth: 34, goal: 0, supplies: [], zombies: {}, crates: 7, ...ROADBLOCK_NIGHT_MISSION,
+  layout: 'roadblock', width: 26, depth: 34, goal: 0, supplies: [], zombies: {}, crates: 7, lorry: [22.85, 29.2], ...ROADBLOCK_NIGHT_MISSION,
 };
 
 /** Later chapters send more zombies into the same places. */

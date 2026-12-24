@@ -1,5 +1,5 @@
 import { Rng } from '../core/rng';
-import { FootTasks, type Opening, type Step } from './footTasks';
+import { BREAK_IN, FootTasks, type Opening, type Step } from './footTasks';
 import { buildPlace, LOW_PLACE_KINDS } from './footPlaces';
 import { Hunt, SNEAK, STONE, type Act, type Way } from './hunt';
 import { LeaveWalk, routeRound, type CarBox, type Point, type WayOut } from './leave';
@@ -131,6 +131,8 @@ export interface Zombie {
   /** Passing on the way to a spot, where it stops. */
   march?: boolean;
   door?: number;
+  /** Coming in by a door it has just broken open: seconds until it is in the room. Nothing can touch it until then. */
+  enter?: number;
   /** One with a name, and the health it started with. */
   name?: string;
   hp0?: number;
@@ -308,6 +310,8 @@ export interface FootLevel {
   saves?: string;
   /** Which tunnel (with the road's wrecks in it, or a night train), whose house it is, or a jam with the white lorry in it. */
   look?: 'road' | 'rail' | 'farm' | 'wada' | 'hall' | 'villa' | 'siren';
+  /** Where a lorry always stands in a jam (its horn is needed). */
+  lorry?: readonly [number, number];
   /** Lara and Sheru were left somewhere safe: Tanvi waits in the car by herself, and no dog comes along. */
   alone?: boolean;
   /** What the card says once it is done, if not the usual words for such a place. */
@@ -526,7 +530,7 @@ export class FootWorld {
   wakeSlot(z: Zombie, type: ZombieType, x: number, y: number, hp: number = ZOMBIES[type].hp): void {
     Object.assign(z, {
       active: true, type, x, y, hp, hp0: hp, facing: Math.atan2(this.y - y, this.x - x),
-      lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderT: 0.5, kx: 0, ky: 0, alert: 0, asleep: false, called: false, by: false, march: false, name: undefined, ...FRESH,
+      lunge: 0, stagger: 0, down: 0, fall: 1, hunt: 0, lastX: 0, lastY: 0, seen: false, wanderT: 0.5, kx: 0, ky: 0, alert: 0, asleep: false, called: false, by: false, march: false, enter: 0, name: undefined, ...FRESH,
     });
     z.wanderA = z.facing;
   }
@@ -731,6 +735,8 @@ export class FootWorld {
       this.shelves.push({ x: W - 6.6, y: D - 7.4, hw: 1.3, hh: 4, kind: 65 });
       this.shelves.push({ x: 11, y: D - 8.4, hw: 1.5, hh: 0.75, kind: 66 });
     }
+    const lorry = this.level.lorry;
+    if (lorry) this.shelves.push({ x: lorry[0], y: lorry[1], hw: 1.1, hh: 3.2, kind: 10 });
     for (let y = 6; y < jam; y += 2.2) {
       if (gaps.some((g) => Math.abs(y - g) < 2)) continue;
       this.shelves.push({ x: W / 2, y, hw: 0.3, hh: 1.0, kind: 12 });
@@ -1028,7 +1034,7 @@ export class FootWorld {
    */
   interfere(i: number, fromX: number, fromY: number, stagger: number, push: number): void {
     const z = this.zombies[i];
-    if (!z || !z.active || z.down > 0) return;
+    if (!z || !z.active || z.down > 0 || z.enter) return;
     const dx = z.x - fromX;
     const dy = z.y - fromY;
     const d = Math.hypot(dx, dy) || 1;
@@ -1043,6 +1049,7 @@ export class FootWorld {
 
   /** A hit from somebody else (a shot from the tower): from (fromX, fromY), and it goes down like any other. */
   strike(z: Zombie, damage: number, fromX: number, fromY: number): void {
+    if (z.enter) return;
     const dx = z.x - fromX;
     const d = Math.hypot(dx, z.y - fromY) || 1;
     z.hp -= damage;
@@ -1062,7 +1069,7 @@ export class FootWorld {
     let target: Zombie | null = null;
     let best = Infinity;
     for (const z of this.zombies) {
-      if (!z.active || z.down > 0 || z.hp <= 0) continue;
+      if (!z.active || z.down > 0 || z.hp <= 0 || z.enter) continue;
       const dx = z.x - this.x;
       const dy = z.y - this.y;
       const d = Math.hypot(dx, dy);
@@ -1105,6 +1112,13 @@ export class FootWorld {
     this.lastHitBy = Math.atan2(from.y - this.y, from.x - this.x);
     this.hurt(damage);
   }
+
+  /** Raj is thrown back (a door bursting in on him): along `dir`, `sec` seconds at `speed`, dying away. */
+  shove(dir: number, speed: number, sec: number): void {
+    this.shoved = { dir, speed, t: sec, of: sec };
+    this.invuln = Math.max(this.invuln, sec);
+  }
+  private shoved = { dir: 0, speed: 0, t: 0, of: 1 };
 
   /** Moves a circle by (dx, dy), sliding along shelves and walls and round the low things between them. */
   slide(p: { x: number; y: number }, dx: number, dy: number, rad: number): void {
@@ -1218,6 +1232,13 @@ export class FootWorld {
       if (Math.hypot(mx, my) < 0.15 && this.dodgeT <= 0) this.facing += Math.PI;
       this.updateZombies(dt);
       return;
+    }
+
+    if (this.shoved.t > 0) {
+      const s = this.shoved;
+      const v = s.speed * (s.t / s.of) * dt;
+      s.t -= dt;
+      this.slide(this, Math.cos(s.dir) * v, Math.sin(s.dir) * v, PLAYER_R);
     }
 
     // Walk.
@@ -1512,6 +1533,15 @@ export class FootWorld {
         if (Math.hypot(z.kx, z.ky) < 0.05) z.kx = z.ky = 0;
       }
       if (z.asleep) continue;
+      if (z.enter) {
+        // Straight in from the landing, over the threshold.
+        z.enter = Math.max(0, z.enter - dt);
+        const u = 1 - Math.min(1, z.enter / BREAK_IN.walk);
+        z.x = this.level.width / 2;
+        z.y = this.level.depth + BREAK_IN.from + (BREAK_IN.to - BREAK_IN.from) * u;
+        z.facing = -Math.PI / 2;
+        continue;
+      }
       const dx = this.x - z.x;
       const dy = this.y - z.y;
       const d = Math.hypot(dx, dy);
@@ -1760,7 +1790,7 @@ export class FootWorld {
    */
   dogBite(i: number, fromX: number, fromY: number, hold: number, power = 1): void {
     const z = this.zombies[i];
-    if (!z || !z.active || z.down > 0) return;
+    if (!z || !z.active || z.down > 0 || z.enter) return;
     this.interfere(i, fromX, fromY, hold, power > 1 ? 1.1 : 0.15);
     this.pack.grabbed(z, hold);
     if (power <= 1 && (z.way || z.type === 'brute')) return;

@@ -52,12 +52,12 @@ export const DAM_MISSION: Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves'
       parts: [raj('One. This wall is longer than it looks.'), other(BABAN, 'And two! She has not had a new battery since my hair was black.', 'warm')],
     },
     {
-      kind: 'work', at: [[7.2, DAM.siren[1]]], sec: 7, prop: 'siren', loud: 12, label: 'Flood siren', goal: 'Wind up the flood siren.',
+      kind: 'work', at: [[7.2, DAM.siren[1]]], sec: 4, prop: 'siren', loud: 12, label: 'Flood siren', goal: 'Wind up the flood siren.',
       draws: { every: 2.6, cap: 4, total: 5, from: 'back' },
       say: [other(BABAN, 'Now wind it until it sings. It will bring a few of them up here as well. I am sorry for that.', 'tense')],
     },
     {
-      kind: 'work', at: [[CRANK_X, G1], [CRANK_X, G2]], sec: 9, prop: 'crank', loud: 10, label: 'Flood gates', goal: 'They are coming down to the siren. Open the first two gates by hand.',
+      kind: 'work', at: [[CRANK_X, G1], [CRANK_X, G2]], sec: 5, prop: 'crank', loud: 10, label: 'Flood gates', goal: 'They are coming down to the siren. Open the first two gates by hand.',
       lure: { kind: 'siren', at: [7.2, DAM.siren[1]] },
       draws: { every: 3, cap: 5, total: 9, from: 'back' },
       say: [raj('Look at them. They are walking off the bridge, straight into the river bed.', 'tense'), other(BABAN, 'Now the first gate. Slowly. Let the river wake up before you shout at it.')],
@@ -70,7 +70,7 @@ export const DAM_MISSION: Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves'
       say: [other(BABAN, 'Oh. That is Tukaram. He has the other shift. Thirty years we have shared one kettle.', 'sad'), other(BABAN, 'He never could stop once he started running. Do it kindly, if you can.', 'sad')],
     },
     {
-      kind: 'work', at: [[CRANK_X, G3]], sec: 11, prop: 'crank', loud: 12, label: 'The last gate', goal: 'Open the last gate.',
+      kind: 'work', at: [[CRANK_X, G3]], sec: 6, prop: 'crank', loud: 12, label: 'The last gate', goal: 'Open the last gate.',
       draws: { every: 2.6, cap: 5, total: 6, from: 'front' },
       say: [raj('He is down, kaka. I put his cap on him.', 'sad'), other(BABAN, 'Thank you. Now the last one. That was always his gate.', 'sad')],
     },

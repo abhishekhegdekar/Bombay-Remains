@@ -1545,6 +1545,12 @@ function boot(): void {
       }
     }
     if (e.unbar) sfx.boards(true, 0, 0.6);
+    // The front door goes, bolt and all.
+    if (e.burst) {
+      sfx.boards(true, 0, 1);
+      foot3d?.addShake(12);
+      haptics.play('thunder');
+    }
     // One with a name: who it is, over its head, and what it is heard by from then on.
     if (e.named?.name) {
       const z = e.named;

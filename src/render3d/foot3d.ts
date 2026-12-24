@@ -48,7 +48,7 @@ import { DamSite, damState, stoneMaterial, type SiteAir } from './damSite';
 import { edgeGreen, farRound, tallGrass } from './footAround';
 import { hash2, noiseGround } from './groundSheet';
 import { droppedItem, supplyCrate, trolley } from './footLitter';
-import { chillers, childBed, divider, doubleDoor, fence, fireDrum, footProp, garland, NEIGHBOURS, pumpCanopy, templeCourt, type PropKit } from './footProps';
+import { chillers, childBed, divider, fence, fireDrum, footProp, garland, NEIGHBOURS, pumpCanopy, templeCourt, type PropKit } from './footProps';
 import { Goods } from './goods';
 import { Stairs } from './stairs';
 import { Sling } from '../systems/sling';
@@ -60,6 +60,7 @@ import { stainMesh } from './stains';
 import { noticeBoard, pot } from './society';
 import { signMesh, type SignReq } from './checkpoints';
 import { deadLift, flatDoor } from './indoorSets';
+import { FrontDoor } from './frontDoor';
 import { PAINTS, against, buildEntry, buildExit, buildExitLid, coverWall, longWall, paintedWall, type Annex } from './footExits';
 import { addSurfaces, Surf } from './surfaces';
 import { dressWeapons, weaponModel } from './weapons';
@@ -1125,11 +1126,16 @@ export class Foot3D {
     }
   }
 
+  /** The flat's front door, which somebody breaks in by. */
+  private frontDoor: FrontDoor | null = null;
+
   /** Floor, outer walls and the way out, for each kind of place. */
   private buildFloor(b: GeoBuilder, g: GeoBuilder, W: number, D: number): void {
     const layout = this.world.level.layout;
     const sign = (q: SignReq): void => void this.signs.push(q);
     const place = PLACES[layout];
+    this.frontDoor?.dispose();
+    this.frontDoor = null;
     this.annex = place ? place.ground(this.placeKit(b, g), W, D) : buildExit(layout, { b, glow: g, sign }, W, D);
     this.entry = buildEntry(layout, { b, glow: g, sign }, W);
     if (place) return;
@@ -1256,8 +1262,9 @@ export class Foot3D {
       paintedWall(b, paint, W + 0.6, 1, 0.3, 0, 0.15);
       for (const s2 of [-1, 1]) paintedWall(b, paint, W / 2 - 1, 3, 0.3, s2 * (W / 4 + 0.5), -D - 0.15);
       coverWall(b, paint.wall, 2, 0.3, 0, -D - 0.15, 2.4, 3, 'ends', undefined, 0.002);
-      // The front door stands open, a marigold toran over it; beside it the calendar and the hook for the keys.
-      doubleDoor(b, 0, -D, 1, '#7a4a30');
+      // The front door (its leaves move: frontDoor.ts), a marigold toran over it; beside it the calendar and the hook for the keys.
+      this.frontDoor = new FrontDoor(D, this.mat);
+      this.scene.add(this.frontDoor.group);
       garland(b, -0.92, 0.92, 2.3, -D + 0.2, 0.16);
       sign({ title: '22', sub: 'DECEMBER', bg: '#f2ead6', fg: '#b8281f', w: 0.42, h: 0.42, x: 1.75, y: 1.75, z: -D + 0.012 });
       b.surface = Surf.Wood;
@@ -1285,7 +1292,6 @@ export class Foot3D {
         }
       }
       b.surface = Surf.Generic;
-      exitSign(b, g, 0, 2.4, -D + 0.1);
       return;
     }
     if (layout === 'stairwell') {
@@ -2092,6 +2098,7 @@ export class Foot3D {
         f.setGrip('L', 0.45 * rk);
       }
     }
+    this.frontDoor?.update(fw.tasks.door.open, fw.tasks.door.hit, dt);
     this.tasks.hands(f, this.grip, dt);
     // One of the two is drawn: the one in his hand, or the one on his back.
     this.back.group.visible = this.sling.on;

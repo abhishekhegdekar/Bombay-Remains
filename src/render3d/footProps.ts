@@ -1039,7 +1039,7 @@ export function chillers(k: PropKit, W: number, z: number): void {
   b.surface = Surf.Generic;
 }
 
-/** A pair of panelled leaves swung in against the walls, in their frame: the flat's front door, `half` wide each. `z` is the wall's face, the room on its +z side. */
+/** A pair of panelled leaves swung in against the walls, in their frame: the doors of a hall or a ward, `half` wide each. `z` is the wall's face, the room on its +z side. */
 export function doubleDoor(b: GeoBuilder, x: number, z: number, half: number, colour: string): void {
   b.surface = Surf.Wood;
   for (const s of [-1, 1]) {

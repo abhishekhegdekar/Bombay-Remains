@@ -17,6 +17,10 @@ export interface TaskProp {
   lamp?: [number, number, number];
   /** Where a wick burns once it is done, if it is something that is lit. */
   flame?: [number, number, number];
+  /** What it looks like on a wall, where that is a different thing from the one on the floor. */
+  hung?: THREE.BufferGeometry;
+  /** What holds it up where there is no wall to hang it on. */
+  stand?: THREE.BufferGeometry;
   /** Where his hands go, height above the ground. */
   hands: number;
 }
@@ -26,27 +30,36 @@ const DARK = '#2b3036';
 const RUST = '#8a5a3c';
 const YELLOW = '#d9a521';
 
-/** An upright cabinet: the fuse box and the control panel. */
-function cabinet(b: GeoBuilder, w: number, h: number, colour: string): void {
-  b.surface = Surf.None;
-  b.rbox(w, h, 0.3, 0, 0.12 + h / 2, -0.1, colour, 0.015);
-  b.box(w - 0.08, h - 0.08, 0.02, 0, 0.12 + h / 2, 0.055, '#20252b');
-  for (const s of [-1, 1]) b.box(0.05, 0.12, 0.24, s * (w / 2 - 0.08), 0.06, -0.1, DARK);
-  // The door, hanging open to the side.
-  b.box(0.02, h - 0.02, w * 0.62, w / 2 + 0.02, 0.12 + h / 2, 0.22, colour, 0, 0.35);
-  b.surface = Surf.Generic;
-}
-
 const MODELS: Record<PropKind, () => TaskProp> = {
+  // Hung at the height of a man's chest, on a wall or on a lamp pole: nobody stands a fuse box on the floor.
   fuse: () => {
     const b = new GeoBuilder();
-    cabinet(b, 0.62, 1.15, '#6f7a70');
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) b.box(0.07, 0.15, 0.05, -0.18 + i * 0.12, 0.45 + j * 0.26, 0.08, (i + j) % 3 ? '#e8e2d0' : '#c04a34');
-    for (const [x, c] of [[-0.12, '#c8281f'], [0, '#e0b23a'], [0.12, '#2f62b0']] as const) b.tube([[x, 0.36, 0.08], [x * 1.6, 0.24, 0.14], [x * 0.7, 0.13, 0.05]], 0.012, c);
+    b.surface = Surf.None;
+    const y = 1.42;
+    b.rbox(0.56, 0.78, 0.17, 0, y, 0.085, '#6f7a70', 0.015);
+    b.box(0.49, 0.71, 0.012, 0, y, 0.172, '#20252b');
+    // Its door, swung open to the side, with the lightning sign on it.
+    b.box(0.02, 0.76, 0.5, 0.31, y, 0.4, '#6f7a70', 0, 0.12);
+    b.box(0.012, 0.16, 0.16, 0.327, y + 0.12, 0.42, '#e0b23a', Math.PI / 4, 0.12);
+    // The feed coming down to it in a steel pipe, and the one going out to the lights.
+    b.tube([[-0.16, y + 0.38, 0.06], [-0.16, 2.6, 0.04]], 0.022, '#9aa0a5', 0, 7);
+    b.tube([[0.14, y - 0.38, 0.06], [0.14, 0.12, 0.04]], 0.018, '#9aa0a5', 0, 7);
+    b.surface = Surf.Generic;
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) b.box(0.07, 0.15, 0.05, -0.17 + i * 0.1, y - 0.02 + j * 0.24, 0.19, (i + j) % 3 ? '#e8e2d0' : '#c04a34');
+    for (const [x, c] of [[-0.12, '#c8281f'], [0, '#e0b23a'], [0.1, '#2f62b0']] as const) b.tube([[x, y - 0.1, 0.19], [x * 1.5, y - 0.2, 0.25], [x * 0.7, y - 0.31, 0.18]], 0.011, c);
     const m = new GeoBuilder();
     m.surface = Surf.None;
-    m.box(0.05, 0.2, 0.05, 0, 0.09, 0.03, '#c8281f');
-    return { still: b.build(), moving: { geo: m.build(), at: [0.18, 1.12, 0.09], axis: 'x' }, lamp: [-0.2, 1.2, 0.07], hands: 0.95 };
+    m.box(0.04, 0.17, 0.04, 0, 0.07, 0.03, '#c8281f');
+    const p = new GeoBuilder();
+    p.surface = Surf.Concrete;
+    p.rbox(0.5, 0.16, 0.5, 0, 0.08, -0.09, '#8f8a80', 0.02);
+    p.surface = Surf.Metal;
+    p.cylinder(0.085, 4.4, 0, 2.2, -0.09, '#7d858d', 12, 0.06);
+    for (const v of [1.15, 1.7]) p.box(0.2, 0.045, 0.2, 0, v, -0.06, '#4b5259');
+    p.tube([[0, 4.3, -0.09], [0, 4.55, 0.1], [0, 4.6, 0.7]], 0.035, '#7d858d', 0.1, 7);
+    p.rbox(0.24, 0.08, 0.42, 0, 4.58, 0.86, '#5b636b', 0.02);
+    p.surface = Surf.Generic;
+    return { still: b.build(), moving: { geo: m.build(), at: [0.19, y + 0.14, 0.19], axis: 'x' }, lamp: [-0.2, y + 0.33, 0.18], hands: 1.42, stand: p.build() };
   },
   panel: () => {
     const b = new GeoBuilder();
@@ -57,7 +70,23 @@ const MODELS: Record<PropKind, () => TaskProp> = {
     for (let i = 0; i < 5; i++) b.cylinder(0.035, 0.03, -0.36 + i * 0.18, 0.87, 0.04, ['#c8281f', '#e0b23a', '#3f8a4a', '#d8d4c8', '#c8281f'][i]!, 10);
     b.box(0.34, 0.02, 0.14, -0.2, 0.93, -0.12, '#9fd0c0', 0.42);
     b.box(0.34, 0.02, 0.14, 0.22, 0.93, -0.12, '#20252b', 0.42);
-    return { still: b.build(), lamp: [0.42, 0.95, 0.0], hands: 0.98 };
+    // On the side of a lorry's cab: the horn's relay with its lid off, two wires pulled out of it, and the trumpets above.
+    const h = new GeoBuilder();
+    h.surface = Surf.Metal;
+    h.rbox(0.34, 0.26, 0.12, 0, 1.22, 0.06, '#3f464c', 0.02);
+    h.box(0.28, 0.2, 0.01, 0, 1.22, 0.122, '#17191c');
+    h.box(0.32, 0.015, 0.22, 0, 1.08, 0.22, '#3f464c', 0.5);
+    for (const [x, len] of [[-0.12, 0.5], [0.1, 0.38]] as const) {
+      h.add(new THREE.CylinderGeometry(0.075, 0.02, len, 14, 1, true).rotateX(Math.PI / 2), '#c9ced2', x, 1.72, 0.1 + len / 2);
+      h.add(new THREE.SphereGeometry(0.05, 10, 8), '#8f959a', x, 1.72, 0.08);
+    }
+    h.box(0.4, 0.04, 0.05, 0, 1.64, 0.04, '#5b636b');
+    h.surface = Surf.None;
+    h.tube([[-0.06, 1.24, 0.13], [-0.16, 1.05, 0.26], [0.02, 0.96, 0.24]], 0.012, '#c8281f');
+    h.tube([[0.06, 1.24, 0.13], [0.17, 1.08, 0.24], [0.06, 0.98, 0.27]], 0.012, '#e0b23a');
+    h.tube([[0, 1.35, 0.08], [0.05, 1.5, 0.06], [-0.02, 1.68, 0.07]], 0.014, '#17191c');
+    h.surface = Surf.Generic;
+    return { still: b.build(), hung: h.build(), lamp: [0.42, 0.95, 0.0], hands: 0.98 };
   },
   // What feeds the siren on the white lorry: a case of batteries, thick cable, one big knife switch.
   siren: () => {
