@@ -1,7 +1,6 @@
 /**
  * Makes the recorded creature sounds and background beds with ElevenLabs (development only; the game
- * ships the finished files in src/assets/audio and never talks to ElevenLabs). The spoken lines are
- * made without it, by tools/voices/make.py.
+ * ships the finished files in src/assets/audio and never talks to ElevenLabs).
  *
  *   NODE_USE_ENV_PROXY=1 node tools/audio-gen.mjs [--max <credits>] [--dry]
  *

@@ -85,7 +85,7 @@ import { lantern, PLACES, type PlaceKit } from './footPlaces3d';
 import { placeProp } from './placeProps';
 import { boardPose, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
-import { Family, type FamilyCall, type Member } from '../systems/family';
+import { Family, type Member } from '../systems/family';
 import { ShoulderCam, type FootView } from './views';
 import { CrowdBuilder, CrowdMode, crowdClock, crowdMesh, crowdRide } from './crowd';
 import { Dog, Figure, LOOKS, NIGHT_LOOKS, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
@@ -411,8 +411,6 @@ export class Foot3D {
   private readyK = 0;
   /** Called when Sheru barks or growls, for the sound. */
   onBark: ((kind: 'bark' | 'growl') => void) | null = null;
-  /** Tanvi or Lara said or did something (a warning, a find, a shove), for a sound. */
-  onFamilyCall: ((who: 'tanvi' | 'lara', kind: FamilyCall['kind']) => void) | null = null;
   private armMeshes!: Record<'bat' | 'machete' | 'axe', THREE.Mesh>;
   /** When the weapon is in his hand and when it hangs on his back, and the same three weapons hung there. */
   readonly sling = new Sling();
@@ -2615,7 +2613,6 @@ export class Foot3D {
         this.popText('Get away from him!', c.x, c.y, '#ffd27a');
         this.addShake(4);
       }
-      this.onFamilyCall?.(c.who, c.kind);
     }
     const ox = -fw.level.width / 2;
     const members = [this.family.tanvi, this.family.lara];

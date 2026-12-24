@@ -98,7 +98,7 @@ A game controller works too: the stick steers and walks, RT and LT boost and bra
 
 TypeScript, [Three.js](https://threejs.org), the Web Audio API and Vite, with Vitest for tests.
 
-Most of what you see and hear is made in code: the cities, the roads, the vehicles, the music and the effects. The people's bodies and clothes start from CC0 MakeHuman assets, Sheru, the weapons and some textures from other free assets, and the spoken lines were made with the open Kokoro voice model. [CREDITS.md](CREDITS.md) lists all of them with their licences.
+Most of what you see and hear is made in code: the cities, the roads, the vehicles, the music and the effects. The people's bodies and clothes start from CC0 MakeHuman assets, Sheru, the weapons and some textures from other free assets, and the creature and background sounds were made with ElevenLabs. [CREDITS.md](CREDITS.md) lists all of them with their licences.
 
 ```
 src/

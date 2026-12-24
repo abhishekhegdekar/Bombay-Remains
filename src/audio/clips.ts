@@ -1,6 +1,6 @@
 /**
- * Recorded sounds: the spoken lines, the zombies and Sheru, and the background beds, made ahead of
- * time by tools/voices/make.py and tools/audio-gen.mjs. Files load when they are first wanted, so starting the game costs
+ * Recorded sounds: the zombies and Sheru, and the background beds, made ahead of
+ * time by tools/audio-gen.mjs. Files load when they are first wanted, so starting the game costs
  * nothing, and anything missing simply plays the sound made in code instead.
  */
 const files = import.meta.glob('../assets/audio/**/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -8,6 +8,8 @@ const urls = new Map(Object.entries(files).map(([path, url]) => [path.replace(/^
 
 /** Names of every recording: `voice/raj-1a2b3c4d`, `sfx/zombie-groan-1`, `bed/camp`. */
 export const clipNames = (): string[] => [...urls.keys()];
+/** Whether any spoken lines are recorded; without them the story is read, over music and sounds. */
+export const hasSpeech = clipNames().some((n) => n.startsWith('voice/'));
 export const hasClip = (name: string): boolean => urls.has(name);
 
 /** The one-file build carries its sounds inside the page, where fetch may be refused (file://). */
