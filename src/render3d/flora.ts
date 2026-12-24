@@ -73,7 +73,7 @@ export function palm(b: GeoBuilder, rng: Rng, x: number, z: number, lean: number
     g.rotateZ(a);
     b.add(g, pickR(rng, trunk), px, py, z);
     // A darker ring where the old fronds fell.
-    const ring = new THREE.CylinderGeometry(r0 + 0.02, r0 + 0.02, 0.08, 7);
+    const ring = new THREE.CylinderGeometry(r0 + 0.02, r0 + 0.02, 0.08, 7, 1, true);
     ring.rotateZ(a);
     b.add(ring, '#544030', px, py + 0.02, z);
     px -= Math.sin(a) * sl;
@@ -88,38 +88,165 @@ export function palm(b: GeoBuilder, rng: Rng, x: number, z: number, lean: number
   }
   b.blob(0.32, tx, ty - 0.05, z, '#5f6a2e', 0.8);
 
-  // Fronds: an arching spine in four pieces, darker at the base and bright at the tip.
-  const n = 9;
+  // Fronds: an arching rib with pointed leaflets hanging from both sides, darker at the base and
+  // bright at the tip. The young ones in the middle stand up, the old ones droop to the trunk.
+  const n = 11;
   const base = pickR(rng, ['#2f6b2e', '#3a7432', '#356b30']);
   const tip = pickR(rng, ['#8cc05a', '#9ccf62', '#7fb84e']);
-  b.sway = 1;
+  const f = new Leaves();
   for (let i = 0; i < n; i++) {
-    const yaw = (i / n) * Math.PI * 2 + rng.range(-0.2, 0.2);
-    let fx = tx;
-    let fy = ty + 0.05;
-    let fz = z;
-    let pitch = rng.range(0.15, 0.5) - (i % 3 === 0 ? 0.3 : 0);
-    const pieces = 4;
-    const flen = rng.range(2.6, 3.4) / pieces;
-    for (let k = 0; k < pieces; k++) {
-      const t = k / (pieces - 1);
-      const wa = 0.55 - t * 0.14;
-      const wb = k === pieces - 1 ? 0.04 : 0.55 - (t + 1 / pieces) * 0.14;
-      const g = foldStrip(flen, wa, wb, 0.45);
-      g.rotateX(pitch);
-      g.rotateY(yaw);
-      b.sway = 0.4 + t * 0.9;
-      b.add(g, mix(base, tip, t), fx, fy, fz);
-      // Walk to the end of this piece; the next droops more.
-      const dirX = -Math.sin(yaw) * Math.cos(pitch);
-      const dirZ = -Math.cos(yaw) * Math.cos(pitch);
-      fx += dirX * flen;
-      fz += dirZ * flen;
-      fy += Math.sin(pitch) * flen;
-      pitch -= 0.28;
+    const old = i % 3 === 0;
+    const pitch = old ? rng.range(-0.25, 0.05) : i % 3 === 1 ? rng.range(0.25, 0.5) : rng.range(0.6, 0.95);
+    f.frond(tx, ty + 0.05, z, (i / n) * Math.PI * 2 + rng.range(-0.2, 0.2), pitch, rng.range(2.7, 3.5) * (old ? 0.94 : 1), old ? mix(base, '#7a7a34', 0.35) : base, tip, GeoBuilder.leafFine ? 9 : 7);
+  }
+  f.into(b);
+}
+
+/** Leaves and fronds in one shape, each corner with its own colour, light and give in the wind. */
+class Leaves {
+  private readonly pos: number[] = [];
+  private readonly nor: number[] = [];
+  private readonly col: number[] = [];
+  private readonly sway: number[] = [];
+
+  tri(p: readonly number[], n: readonly number[], c: ReadonlyArray<THREE.Color>, sway: readonly [number, number, number]): void {
+    this.pos.push(...p);
+    this.nor.push(...n);
+    for (const k of c) this.col.push(k.r, k.g, k.b);
+    this.sway.push(...sway);
+  }
+
+  /** One arching frond from (x, y, z): `rows` leaflets a side, seen from above and from below. */
+  frond(x: number, y: number, z: number, yaw: number, pitch0: number, len: number, base: string, tip: string, rows: number): void {
+    const [ca, cb, cr] = [new THREE.Color(base), new THREE.Color(tip), new THREE.Color()];
+    const [hx, hz] = [-Math.sin(yaw), -Math.cos(yaw)];
+    const [sx, sz] = [Math.cos(yaw), -Math.sin(yaw)];
+    let [px, py, pz, pitch] = [x, y, z, pitch0];
+    const step = len / rows;
+    for (let k = 0; k < rows; k++) {
+      const u = (k + 0.5) / rows;
+      const [cx, cz, up] = [hx * Math.cos(pitch), hz * Math.cos(pitch), Math.sin(pitch)];
+      const [qx, qy, qz] = [px + cx * step * 1.25, py + up * step * 1.25, pz + cz * step * 1.25];
+      // Leaflets are longest a third of the way out; they point outward along the rib and hang.
+      const w = (0.3 + 0.62 * Math.sin(Math.min(1, u * 1.5 + 0.18) * Math.PI * 0.62)) * (1 - u * u * 0.55) * (len / 3.2);
+      cr.copy(ca).lerp(cb, u * 0.75);
+      const root = cr.clone().multiplyScalar(0.72);
+      const end = cr.clone().lerp(cb, 0.45);
+      const give = 0.35 + u * 0.95;
+      for (const s of [-1, 1]) {
+        const [ex, ey, ez] = [qx + sx * s * w + cx * w * 0.55, qy - w * (0.42 + u * 0.3), qz + sz * s * w + cz * w * 0.55];
+        const nn = [sx * s * 0.45, 0.85, sz * s * 0.45];
+        const [a, q, e] = [[px, py, pz], [qx, qy, qz], [ex, ey, ez]];
+        const [top, low] = s > 0 ? [[a, e, q], [a, q, e]] : [[a, q, e], [a, e, q]];
+        const cols = (o: number[][]): THREE.Color[] => o.map((v) => (v === e ? end : root));
+        const sw: [number, number, number] = [give, give, give + 0.12].map((v) => Math.min(v, 1.35)) as [number, number, number];
+        this.tri(top.flat(), [...nn, ...nn, ...nn], cols(top), sw);
+        this.tri(low.flat(), [...nn, ...nn, ...nn].map((v) => -v * 0.6), cols(low), sw);
+      }
+      px += cx * step;
+      py += up * step;
+      pz += cz * step;
+      pitch -= 1.25 / rows + u * 0.06;
     }
   }
-  b.sway = 0;
+
+  /** Pointed leaves standing off a crown's skin, so its edge is leaves and not a smooth ball. */
+  tufts(rng: Rng, c: Crown, count: number, size: number): void {
+    const [n, t, w, q, col, end] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Color(), new THREE.Color()];
+    const fine = GeoBuilder.leafFine ? 1 : 0.45;
+    for (let i = 0; i < count; i++) {
+      // Even over the ball, few underneath.
+      const y = 1 - 1.55 * ((i + rng.next() * 0.8) / count);
+      const a = i * 2.39996 + rng.range(-0.3, 0.3);
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      n.set(Math.cos(a) * r, y, Math.sin(a) * r);
+      const k = skin(n, c.seed);
+      const [px, py, pz] = [c.x + n.x * c.rx * k * 0.95, c.y + n.y * c.ry * k * 0.95, c.z + n.z * c.rz * k * 0.95];
+      // Each hangs along the skin and lifts off it at the point.
+      t.set(rng.range(-1, 1), rng.range(-1.3, 0.35), rng.range(-1, 1)).addScaledVector(n, -t.dot(n)).normalize().addScaledVector(n, rng.range(0.35, 0.95)).normalize();
+      w.crossVectors(t, n).normalize();
+      const l = size * rng.range(0.7, 1.25);
+      const b = l * 0.3;
+      col.copy(c.low).lerp(c.top, Math.min(1, Math.max(0, 0.32 + n.y * 0.62))).offsetHSL(rng.range(-0.012, 0.012), 0, fine * rng.range(-0.035, 0.05));
+      end.copy(col).lerp(c.top, 0.4);
+      q.set(px, py, pz);
+      const m = [px + t.x * l * 0.5, py + t.y * l * 0.5, pz + t.z * l * 0.5];
+      const e = [px + t.x * l, py + t.y * l - l * 0.16, pz + t.z * l];
+      const L = [m[0]! - w.x * b, m[1]! - w.y * b, m[2]! - w.z * b];
+      const R = [m[0]! + w.x * b, m[1]! + w.y * b, m[2]! + w.z * b];
+      const nn = [n.x, n.y + 0.25, n.z];
+      const nor = [...nn, ...nn, ...nn];
+      this.tri([px, py, pz, ...R, ...L], nor, [col, end, end], [1, 1.2, 1.2]);
+      this.tri([...R, ...e, ...L], nor, [end, end, end], [1.2, 1.35, 1.2]);
+    }
+  }
+
+  into(b: GeoBuilder): void {
+    if (!this.pos.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('sway', new THREE.Float32BufferAttribute(this.sway, 1));
+    b.addPainted(g);
+  }
+}
+
+/** One clump of a crown: where it is, how big, and its colours in the shade and in the sky's light. */
+interface Crown { x: number; y: number; z: number; rx: number; ry: number; rz: number; seed: number; low: THREE.Color; top: THREE.Color }
+
+/** How far a crown's skin stands out in a direction: soft lumps, the same for its ball and its leaves. */
+const skin = (n: THREE.Vector3, seed: number): number =>
+  1 + 0.1 * Math.sin(n.x * 4.1 + seed) + 0.08 * Math.sin(n.y * 5.3 + n.z * 2.7 + seed * 1.7) + 0.07 * Math.sin(n.z * 6.1 - n.x * 3.3 + seed * 2.9);
+
+/** The body of a clump: a lumpy ball, flat below, dark underneath and light where the sky reaches it. */
+function clump(b: GeoBuilder, c: Crown): void {
+  const g = new THREE.IcosahedronGeometry(1, GeoBuilder.leafFine && Math.max(c.rx, c.rz) > 1.55 ? 2 : 1);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  const nor = g.getAttribute('normal') as THREE.BufferAttribute;
+  const col = new Float32Array(p.count * 3);
+  const [n, k] = [new THREE.Vector3(), new THREE.Color()];
+  for (let i = 0; i < p.count; i++) {
+    n.fromBufferAttribute(p, i).normalize();
+    const r = skin(n, c.seed);
+    p.setXYZ(i, c.x + n.x * r * c.rx, c.y + Math.max(n.y * r, -0.5) * c.ry, c.z + n.z * r * c.rz);
+    k.copy(c.low).lerp(c.top, Math.min(1, Math.max(0, 0.3 + n.y * 0.62 + (r - 1) * 1.2)));
+    col.set([k.r, k.g, k.b], i * 3);
+    n.set(n.x / c.rx, n.y / c.ry, n.z / c.rz).normalize();
+    nor.setXYZ(i, n.x, n.y, n.z);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  b.addPainted(g);
+}
+
+/** A trunk or a limb: round, thinning along a bent line, with roots spreading at its foot if `flare`. */
+function bole(b: GeoBuilder, pts: ReadonlyArray<readonly [number, number, number]>, r0: number, r1: number, col: string, flare = 0, sides = 7): void {
+  const [dark, light, c] = [new THREE.Color(col).multiplyScalar(0.62), new THREE.Color(col).lerp(tmpB.set('#b8a488'), 0.2), new THREE.Color()];
+  const [pos, cols]: [number[], number[]] = [[], []];
+  const last = pts.length - 1;
+  const ring = pts.map(([x, y, z], i) => {
+    const u = i / last;
+    return Array.from({ length: sides }, (_, k) => {
+      const a = (k / sides) * Math.PI * 2;
+      const root = flare && i === 0 ? 1 + flare * (k % 2 ? 0.3 : 1.25) : 1;
+      const r = (r0 + (r1 - r0) * u) * root * (1 + 0.07 * Math.sin(a * 3 + i * 1.9));
+      return [x + Math.cos(a) * r, y, z + Math.sin(a) * r] as const;
+    });
+  });
+  for (let i = 0; i < last; i++) for (let k = 0; k < sides; k++) {
+    const [a, d] = [ring[i]!, ring[i + 1]!];
+    const j = (k + 1) % sides;
+    pos.push(...a[k]!, ...d[k]!, ...d[j]!, ...a[k]!, ...d[j]!, ...a[j]!);
+    for (const [h, kk] of [[i, k], [i + 1, k], [i + 1, j], [i, k], [i + 1, j], [i, j]] as const) {
+      c.copy(dark).lerp(light, Math.min(1, (h / last) * 0.7 + (kk % 2 ? 0.05 : 0.3)));
+      cols.push(c.r, c.g, c.b);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  g.computeVertexNormals();
+  b.addPainted(g);
 }
 
 /**
@@ -132,46 +259,126 @@ export function canopyTree(
   scale = 1, bloom = 0,
 ): void {
   const s = scale;
-  const th = 3.4 * s;
-  b.add(new THREE.CylinderGeometry(0.2 * s, 0.34 * s, th, 7).translate(0, th / 2, 0), trunkCol, x, 0, z);
-  // Root flare and two limbs.
-  b.add(new THREE.CylinderGeometry(0.34 * s, 0.55 * s, 0.35 * s, 7).translate(0, 0.17 * s, 0), mix(trunkCol, '#2a2018', 0.25), x, 0, z);
-  for (const k of [-1, 1]) {
-    const limb = new THREE.CylinderGeometry(0.1 * s, 0.17 * s, 2.2 * s, 6).translate(0, 1.1 * s, 0);
-    limb.rotateZ(k * 0.55);
-    limb.rotateY(rng.range(-0.6, 0.6));
-    b.add(limb, trunkCol, x, th * 0.82, z);
-  }
-  const dark = pickR(rng, leaf);
-  const light = mix(dark, '#c8e07a', 0.38);
-  const mid = mix(dark, light, 0.5);
-  b.sway = 1;
-  // Leaves on the crown (overlapping leaf detail where the surfaces are loaded).
+  const fine = GeoBuilder.leafFine;
+  const th = rng.range(2.5, 3.1) * s;
+  const lean = rng.range(-0.22, 0.22) * s;
+  // The fork, and the crown over it. A tree by the road grows a little away from it.
+  const [fx, fz] = [x + lean, z + rng.range(-0.15, 0.15) * s];
   const was = b.surface;
-  b.surface = Surf.Leaf;
-  // Lower shell: wide and dark. Upper puffs: smaller and sky-lit.
-  const cy = th + 1.4 * s;
-  b.puff(2.5 * s, x, cy, z, mix(dark, '#10200e', 0.18), 0.55, x + z);
-  const puffs = 6;
-  for (let i = 0; i < puffs; i++) {
-    const a = (i / puffs) * Math.PI * 2 + rng.range(-0.3, 0.3);
-    const r = rng.range(1.2, 1.9) * s;
-    b.puff(rng.range(1.0, 1.4) * s, x + Math.cos(a) * r - side * 0.3 * s, cy + rng.range(0.4, 1.0) * s, z + Math.sin(a) * r, i % 2 ? mid : dark, 0.7, i + x);
+  bole(b, [[x, 0, z], [x + lean * 0.1, 0.42 * s, z], [x + lean * 0.7, th * 0.6, z], [fx, th, fz]], 0.31 * s, 0.2 * s, trunkCol, 0.75, fine ? 8 : 6);
+  const dark = pickR(rng, leaf);
+  const light = mix(dark, '#c8e07a', 0.42);
+  const low = new THREE.Color(mix(dark, '#0e2010', 0.42));
+  const cx = fx - side * 0.25 * s;
+  const cy = th + 1.75 * s;
+  const crowns: Crown[] = [{ x: cx, y: cy + 0.35 * s, z: fz, rx: 1.75 * s, ry: 1.35 * s, rz: 1.75 * s, seed: x + z * 1.7, low, top: new THREE.Color(light) }];
+  const around = 5;
+  const spin = rng.range(0, 6);
+  for (let i = 0; i < around; i++) {
+    const a = spin + (i / around) * Math.PI * 2 + rng.range(-0.25, 0.25);
+    const r = rng.range(1.45, 1.85) * s;
+    const size = rng.range(0.95, 1.3) * s;
+    crowns.push({
+      x: cx + Math.cos(a) * r, y: cy + rng.range(-0.55, 0.45) * s, z: fz + Math.sin(a) * r, rx: size, ry: size * 0.78, rz: size, seed: i * 2.1 + x,
+      low, top: new THREE.Color(mix(light, i % 2 ? dark : '#e2ec96', i % 2 ? 0.35 : 0.14)),
+    });
   }
-  b.puff(1.3 * s, x, cy + 1.3 * s, z, light, 0.7, z);
-  b.puff(0.9 * s, x + rng.range(-0.8, 0.8) * s, cy + 1.8 * s, z + rng.range(-0.8, 0.8) * s, mix(light, '#e8f0a0', 0.3), 0.75, x - z);
+  // Limbs from the fork into three of the clumps, and thinner ones into the others.
+  for (const [i, c] of crowns.entries()) {
+    if (!i || (!fine && i > 3)) continue;
+    const [mx, my, mz] = [fx + (c.x - fx) * 0.45, th + (c.y - th) * 0.62, fz + (c.z - fz) * 0.45];
+    b.sway = i % 2 ? 0 : 0.12;
+    bole(b, [[fx, th - 0.12 * s, fz], [mx, my, mz], [c.x, c.y, c.z]], (i % 2 ? 0.15 : 0.11) * s, 0.05 * s, trunkCol, 0, 5);
+  }
+  b.sway = 1;
+  b.surface = Surf.Leaf;
+  const leaves = new Leaves();
+  for (const [i, c] of crowns.entries()) {
+    clump(b, c);
+    leaves.tufts(rng, c, fine ? (i ? 34 : 52) : i ? 22 : 30, (fine ? 0.52 : 0.62) * s);
+  }
+  // Leaf by leaf only from close by.
+  b.surface = Surf.None;
+  b.closeOnly = true;
+  leaves.into(b);
   if (bloom > 0) {
-    const cols = ['#ffd9e6', '#fff0c8', '#ffc8a8', '#f4e8ff'];
-    const c = pickR(rng, cols);
-    const nB = Math.round(10 * bloom);
-    for (let i = 0; i < nB; i++) {
-      const a = rng.range(0, Math.PI * 2);
-      const r = rng.range(0.4, 2.0) * s;
-      b.blob(0.16 * s, x + Math.cos(a) * r, cy + rng.range(1.0, 2.2) * s, z + Math.sin(a) * r, c, 0.8);
+    const c = pickR(rng, ['#ffd9e6', '#ffe9a8', '#f4823e', '#f4e8ff']);
+    const n = new THREE.Vector3();
+    for (let i = Math.round((fine ? 26 : 12) * bloom); i > 0; i--) {
+      const k = pickR(rng, crowns);
+      n.set(rng.range(-1, 1), rng.range(0.05, 1), rng.range(-1, 1)).normalize();
+      const r = skin(n, k.seed) * 1.03;
+      b.add(petals(0.17 * s), i % 3 ? c : mix(c, '#ffffff', 0.4), k.x + n.x * k.rx * r, k.y + n.y * k.ry * r, k.z + n.z * k.rz * r, n.z * 0.9, 0, -n.x * 0.9);
     }
   }
+  b.closeOnly = false;
   b.surface = was;
   b.sway = 0;
+}
+
+/**
+ * An old banyan: a trunk of many stems grown together, a wide low crown, and roots let down from its
+ * boughs that sway. It stands at temples and village squares, on a round stone seat.
+ */
+export function banyan(b: GeoBuilder, rng: Rng, x: number, z: number, s = 1): void {
+  const fine = GeoBuilder.leafFine;
+  const was = b.surface;
+  const bark = '#5d4c3a';
+  // The seat round its foot: two courses of black stone, limewashed on the rim.
+  b.surface = Surf.Rock;
+  b.add(new THREE.CylinderGeometry(1.72 * s, 1.78 * s, 0.5 * s, 18).translate(0, 0.25 * s, 0), '#6e675c', x, 0, z);
+  b.surface = Surf.Plaster;
+  b.add(new THREE.CylinderGeometry(1.84 * s, 1.84 * s, 0.09 * s, 18).translate(0, 0.53 * s, 0), '#d9cdb2', x, 0, z);
+  b.surface = Surf.Wood;
+  const foot = 0.5 * s;
+  const fork = 2.5 * s;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.3;
+    const r = 0.3 * s;
+    const twist = a + 1.1;
+    bole(b, [[x + Math.cos(a) * r * 1.5, foot, z + Math.sin(a) * r * 1.5], [x + Math.cos(a) * r, foot + 0.5 * s, z + Math.sin(a) * r], [x + Math.cos(twist) * r * 0.95, fork, z + Math.sin(twist) * r * 0.95]], 0.3 * s, 0.2 * s, bark, 0.5, 6);
+  }
+  const low = new THREE.Color('#173a1c');
+  const crowns: Crown[] = [{ x, y: 4.6 * s, z, rx: 2.1 * s, ry: 1.35 * s, rz: 2 * s, seed: x, low, top: new THREE.Color('#7fae50') }];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + rng.range(-0.15, 0.15);
+    const r = rng.range(2.1, 2.7) * s;
+    const size = rng.range(1.15, 1.5) * s;
+    crowns.push({ x: x + Math.cos(a) * r, y: rng.range(3.6, 4.3) * s, z: z + Math.sin(a) * r * 0.85, rx: size, ry: size * 0.72, rz: size, seed: i * 1.9, low, top: new THREE.Color(i % 2 ? '#6b9c46' : '#8bb858') });
+  }
+  for (const [i, c] of crowns.entries()) {
+    if (!i) continue;
+    const mid = [x + (c.x - x) * 0.55, fork + (c.y - fork) * 0.6, z + (c.z - z) * 0.55] as const;
+    bole(b, [[x, fork - 0.2 * s, z], mid, [c.x, c.y, c.z]], 0.2 * s, 0.07 * s, bark, 0, 5);
+    // Roots hang from the bough in the open air; a few have reached the ground and thickened.
+    for (let k = 0; k < (fine ? 4 : 2); k++) {
+      const u = rng.range(0.45, 0.95);
+      const [hx, hz] = [x + (c.x - x) * u + rng.range(-0.12, 0.12) * s, z + (c.z - z) * u + rng.range(-0.12, 0.12) * s];
+      const hy = fork + (c.y - fork) * u;
+      const len = rng.range(0.9, 1.9) * s;
+      // Each swings from its top end: only the lower half of it gives.
+      b.sway = 0;
+      bole(b, [[hx, hy, hz], [hx, hy - len * 0.45, hz]], 0.022 * s, 0.018 * s, '#7a6850', 0, 3);
+      b.sway = 0.3;
+      bole(b, [[hx, hy - len * 0.45, hz], [hx + 0.02, hy - len, hz]], 0.018 * s, 0.006 * s, '#8d7a5e', 0, 3);
+      b.sway = 0;
+    }
+  }
+  b.sway = 1;
+  b.surface = Surf.Leaf;
+  const leaves = new Leaves();
+  for (const [i, c] of crowns.entries()) {
+    clump(b, c);
+    leaves.tufts(rng, c, fine ? (i ? 40 : 60) : i ? 22 : 30, (fine ? 0.44 : 0.58) * s);
+  }
+  b.surface = Surf.None;
+  b.closeOnly = true;
+  leaves.into(b);
+  b.closeOnly = false;
+  b.sway = 0;
+  // Red and yellow threads, tied round the trunk by everyone who has wished for something here.
+  for (let i = 0; i < 5; i++) b.add(new THREE.TorusGeometry(0.56 * s, 0.022 * s, 4, 14).rotateX(Math.PI / 2 + (i % 2 ? 0.05 : -0.04)), i % 2 ? '#d8a02a' : '#b8322a', x, foot + (0.62 + i * 0.075) * s, z);
+  b.surface = was;
 }
 
 /** A low flowering shrub (bougainvillea, hibiscus): leafy mound with bright flower clusters. */
@@ -182,14 +389,30 @@ export function shrub(b: GeoBuilder, rng: Rng, x: number, z: number, s = 1, glow
   b.sway = 0.35;
   const was = b.surface;
   b.surface = Surf.Leaf;
-  b.puff(0.7 * s, x, 0.4 * s, z, leaf, 0.7);
-  b.puff(0.5 * s, x + 0.45 * s, 0.55 * s, z + 0.2 * s, mix(leaf, '#a8d070', 0.3), 0.8);
-  b.puff(0.45 * s, x - 0.4 * s, 0.5 * s, z - 0.25 * s, leaf, 0.8);
-  b.surface = was;
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + rng.range(0, 0.6);
-    (glow ?? b).blob(0.12 * s, x + Math.cos(a) * 0.5 * s, 0.75 * s + rng.range(0, 0.2) * s, z + Math.sin(a) * 0.45 * s, glow ? mix(flower, '#ffffff', 0.35) : flower);
+  const low = new THREE.Color(mix(leaf, '#0e2010', 0.45));
+  const top = new THREE.Color(mix(leaf, '#b4d878', 0.36));
+  const mounds: Crown[] = [
+    { x, y: 0.3 * s, z, rx: 0.68 * s, ry: 0.6 * s, rz: 0.6 * s, seed: x + z, low, top },
+    { x: x + 0.52 * s, y: 0.24 * s, z: z + 0.16 * s, rx: 0.46 * s, ry: 0.42 * s, rz: 0.44 * s, seed: x + 2, low, top },
+    { x: x - 0.5 * s, y: 0.22 * s, z: z - 0.14 * s, rx: 0.42 * s, ry: 0.4 * s, rz: 0.42 * s, seed: x + 5, low, top: new THREE.Color(leaf) },
+  ];
+  const leaves = new Leaves();
+  for (const [i, m] of mounds.entries()) {
+    const g = new THREE.IcosahedronGeometry(1, 0);
+    b.add(g.scale(m.rx * 0.9, m.ry * 0.9, m.rz * 0.9), `#${low.clone().lerp(top, 0.3).getHexString()}`, m.x, m.y, m.z);
+    leaves.tufts(rng, m, GeoBuilder.leafFine ? (i ? 20 : 30) : i ? 15 : 22, (GeoBuilder.leafFine ? 0.36 : 0.4) * s);
   }
+  b.surface = Surf.None;
+  leaves.into(b);
+  const n = new THREE.Vector3();
+  for (let i = 0; i < 9; i++) {
+    const m = mounds[i % 3]!;
+    n.set(rng.range(-1, 1), rng.range(0.35, 1), rng.range(-0.4, 1)).normalize();
+    const at = [m.x + n.x * m.rx * 1.12, m.y + n.y * m.ry * 1.12, m.z + n.z * m.rz * 1.12] as const;
+    if (glow) glow.blob(0.07 * s, ...at, mix(flower, '#ffffff', 0.35));
+    else b.add(petals(0.1 * s), i % 4 ? flower : mix(flower, '#ffffff', 0.3), ...at, n.z * 0.9, 0, -n.x * 0.9);
+  }
+  b.surface = was;
   b.sway = 0;
 }
 
@@ -300,9 +523,9 @@ export const PINE_DEEP = ['#2c4f50', '#2a4a52', '#31574f', '#27454c'] as const;
 export const PINE_LIME = ['#7aa83e', '#86b343', '#6f9c3a'] as const;
 
 /**
- * A stylised hill pine: a red-brown trunk under three or four stacked cones, each tier smaller
- * and paler toward the sunlit tip. Flat faces catch the light in facets. About 60 triangles,
- * far fewer than a leafy crown, so forests of them stay cheap. `y` is the ground under it.
+ * A stylised hill pine: a red-brown trunk under tiers of drooping boughs, each tier smaller and
+ * paler toward the sunlit tip. About 130 triangles, 50 on Low, far fewer than a leafy crown, so
+ * forests of them stay cheap. `y` is the ground under it.
  */
 export function conePine(b: GeoBuilder, rng: Rng, x: number, y: number, z: number, s = 1, palette: readonly string[] = PINE_DEEP): void {
   const was = b.surface;
@@ -310,25 +533,46 @@ export function conePine(b: GeoBuilder, rng: Rng, x: number, y: number, z: numbe
   const spin = rng.range(0, Math.PI);
   // Turned with the tiers, so two trunks side by side never share a face plane.
   b.add(new THREE.CylinderGeometry(0.07 * s, 0.13 * s, 1.1 * s, 5).translate(0, 0.55 * s, 0), '#7a4232', x, y, z, 0, spin, 0);
-  b.surface = Surf.Leaf;
-  b.sway = 0.5;
   const base = pickR(rng, palette);
   const tip = mix(base, palette === PINE_LIME ? '#d8ec7a' : '#9fc070', 0.42);
   // Low graphics (coarse leaves): fewer, plainer tiers.
   const low = !GeoBuilder.leafFine;
-  const tiers = low ? 2 : s > 1.15 ? 4 : 3;
-  let ty = 0.6 * s;
+  const tiers = low ? 3 : s > 1.15 ? 6 : 5;
+  const points = low ? 6 : 9;
+  const [shade, lit, crest] = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+  const f = new Leaves();
+  let ty = y + 0.62 * s;
+  const rise = (2.7 * s) / tiers;
   for (let i = 0; i < tiers; i++) {
-    const k = tiers > 1 ? i / (tiers - 1) : 0;
-    const r = (1.05 - k * 0.55) * s;
-    const h = (1.45 - k * 0.35) * s;
-    const g = new THREE.ConeGeometry(r, h, low ? 5 : 7, 1).toNonIndexed();
-    g.computeVertexNormals();
-    g.rotateY(spin + i * 0.45);
-    g.translate(0, h / 2, 0);
-    b.add(g, mix(base, tip, k * 0.85), x, y + ty, z);
-    ty += h * 0.52;
+    const k = i / (tiers - 1);
+    // Every tier is a ring of drooping boughs: long points with a notch between, dark up by the
+    // trunk where the next tier shades them and light at the ends.
+    const r = (1.12 - k * 0.78) * s;
+    const h = rise * (1.75 - k * 0.15);
+    crest.set(mix(base, tip, 0.25 + k * 0.75));
+    shade.copy(crest).multiplyScalar(0.5);
+    lit.copy(crest).multiplyScalar(0.86);
+    const a0 = spin + i * 0.61;
+    const rim = Array.from({ length: points * 2 }, (_, j) => {
+      const a = a0 + (j / (points * 2)) * Math.PI * 2;
+      const out = j % 2 ? r * 0.66 : r * (0.94 + 0.12 * Math.sin(j * 5.1 + i * 2.3 + x));
+      return { x: x + Math.cos(a) * out, y: ty - (j % 2 ? -0.1 : 0.12) * s, z: z + Math.sin(a) * out, a, point: j % 2 === 0 };
+    });
+    const top = [x, ty + h, z];
+    const give = 0.25 + k * 0.75;
+    for (const [j, p] of rim.entries()) {
+      const q = rim[(j + 1) % rim.length]!;
+      const nn = (a: number, u: number): number[] => [Math.cos(a) * 0.85, u, Math.sin(a) * 0.85];
+      const [cp, cq] = [p.point ? crest : lit, q.point ? crest : lit];
+      const m = (p.a + (q.a < p.a ? q.a + Math.PI * 2 : q.a)) / 2;
+      f.tri([...top, q.x, q.y, q.z, p.x, p.y, p.z], [...nn(m, 0.75), ...nn(q.a, 0.6), ...nn(p.a, 0.6)], [i === tiers - 1 ? crest : shade, cq, cp], [give * 0.4, give, give]);
+      // The dark underside of the lowest boughs, which is all that is seen of it from the ground.
+      if (!i && !low) f.tri([x, ty + 0.25 * s, z, p.x, p.y, p.z, q.x, q.y, q.z], [0, -1, 0, 0, -1, 0, 0, -1, 0], [shade, shade, shade], [0, give, give]);
+    }
+    ty += rise;
   }
+  b.surface = Surf.None;
+  f.into(b);
   b.sway = 0;
   b.surface = was;
 }

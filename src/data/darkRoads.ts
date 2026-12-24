@@ -33,7 +33,7 @@ export function hospital(town: string, at: Place, turned = false): CampaignNode[
         { who: 'raj', text: 'How many of them are inside?' },
         { who: 'survivor', name: 'Radio voice', text: 'All of the patients.', mood: 'sad', beat: 'nurse' },
         { who: 'lara', text: 'Papa. Babies.' },
-        { who: 'tanvi', text: 'There is an ambulance by the door. I will get it started. You get them out.' },
+        { who: 'tanvi', text: 'There is an ambulance by the door. I will get it started. You get them out.', act: 'point', beat: 'ambulance' },
       ],
     },
     level: {
@@ -104,7 +104,7 @@ export const IGATPURI_TUNNEL: CampaignNode[] = stop({
         {
           label: 'Give him your spare radio, on channel four', kind: true, morale: 6, flag: 'rohan:radio',
           reply: [
-            { who: 'narrator', text: 'For a while there is only hiss. Then a very tired voice says: “Rohan? Have you eaten?”' },
+            { who: 'narrator', text: 'For a while there is only hiss. Then a very tired voice says: “Rohan? Have you eaten?”', beat: 'hiss' },
             { who: 'survivor', name: 'Rohan', text: 'Aai! I had two bananas! There is a man here with a dog!', mood: 'warm' },
           ],
         },
@@ -134,8 +134,8 @@ export const KAMSHET_TUNNEL: CampaignNode[] = stop({
   intro: {
     bg: 'tunnel',
     lines: [
-      { who: 'narrator', text: 'Kamshet tunnel. The far end has come down, and the slip road round it is shut with an iron gate and a very large padlock.' },
-      { who: 'tanvi', text: 'There is a sign. “Keys with tunnel control.” And tunnel control is inside.', act: 'point' },
+      { who: 'narrator', text: 'Kamshet tunnel. The far end has come down, and the slip road round it is shut with an iron gate and a very large padlock.', beat: 'slipgate' },
+      { who: 'tanvi', text: 'There is a sign. “Keys with tunnel control.” And tunnel control is inside.', act: 'point', beat: 'slipsign' },
       { who: 'narrator', text: 'Out of the dark comes music. A shehnai, two drums, and a trumpet that is a little flat.' },
       { who: 'lara', text: 'A wedding, Papa! Can we see the bride?', mood: 'warm' },
       { who: 'raj', text: 'You stay in the car, beta. I will go and ask them about the key.', mood: 'tense' },
@@ -144,7 +144,7 @@ export const KAMSHET_TUNNEL: CampaignNode[] = stop({
   level: { ...FLOOR, layout: 'tunnel', look: 'road', width: TUNNEL_W, depth: 64, crates: 7, mirror: true, ...mirrored(WEDDING_MISSION, TUNNEL_W) },
   goal: 'Find the key to the slip road. Go softly. The wedding is still going on.',
   outro: {
-    bg: 'tunnel',
+    bg: 'tunnel', company: 'sonali',
     lines: [
       { who: 'narrator', text: 'The padlock falls open. Sonali sits on the bonnet in nine metres of red silk, and shakes the rice out of her hair.', beat: 'bonnet' },
       { who: 'survivor', name: 'Sonali', text: 'My mother counted the guests twice. Two hundred and six. She was so worried about the food.', mood: 'sad' },
@@ -157,8 +157,8 @@ export const KAMSHET_TUNNEL: CampaignNode[] = stop({
         {
           label: 'Drive her to the hall yourself', kind: true, fuel: -0.1, morale: 8, flag: 'sonali:hall',
           reply: [
-            { who: 'narrator', text: 'The marriage hall is shut up tight. Then a window opens on the first floor, and a man in a very crushed pink turban climbs straight out of it.' },
-            { who: 'survivor', name: 'Sonali', text: 'That is him. That is the fool.', mood: 'warm' },
+            { who: 'narrator', text: 'They have not even shut the car doors when somebody comes running up the slip road with both arms in the air: a man in a very crushed pink turban.', beat: 'turban' },
+            { who: 'survivor', name: 'Sonali', text: 'That is him. That is the fool. Fifty kilometres, in those shoes.', mood: 'warm', beat: 'fool' },
             { who: 'lara', text: 'Best wedding ever.', mood: 'warm' },
           ],
         },
@@ -275,13 +275,13 @@ export const PAROLA_FARM: CampaignNode[] = stop({
 export const RATHOD_HOUSE: CampaignNode[] = stop({
   place: 'Rathod wada, Satara', at: [74.02, 17.62],
   intro: {
-    bg: 'wada',
+    bg: 'wada', company: 'roof',
     time: 'night',
     lines: [
-      { who: 'narrator', text: 'South of Satara there are villages where every house has sent somebody to the army. Tonight only one of them has a light in it.' },
-      { who: 'narrator', text: 'A shot. Something that Raj had not even seen falls off the side of the SUV.', mood: 'tense' },
-      { who: 'survivor', name: 'Subedar Rathod', text: 'Stay in the car! That was the slow one!', mood: 'tense' },
-      { who: 'tanvi', text: 'There is a man on that roof, Raj. A very old man, with a rifle.', mood: 'tense' },
+      { who: 'narrator', text: 'South of Satara there are villages where every house has sent somebody to the army. Tonight only one of them has a light in it.', beat: 'onelamp' },
+      { who: 'narrator', text: 'A shot. Something that Raj had not even seen falls off the side of the SUV.', mood: 'tense', beat: 'slowone' },
+      { who: 'survivor', name: 'Subedar Rathod', text: 'Stay in the car! That was the slow one!', mood: 'tense', beat: 'onroof' },
+      { who: 'tanvi', text: 'There is a man on that roof, Raj. A very old man, with a rifle.', mood: 'tense', beat: 'hisgate' },
       { who: 'lara', text: 'Papa, look at the gate. It is the same name as on our windscreen.' },
       { who: 'raj', text: 'Rathod. …Oh no. Tanvi, this is his house.', mood: 'sad' },
       { who: 'tanvi', text: 'Then somebody has to tell them.', mood: 'sad' },
@@ -343,10 +343,10 @@ export const KOLHAPUR_HALL: CampaignNode[] = stop({
   level: { ...FLOOR, ...HOUSE, look: 'hall', ...HALL_MISSION },
   goal: 'Hold the wrestling hall until the crowd on the road has gone by.',
   outro: {
-    bg: 'hall',
+    bg: 'hall', company: 'mourning',
     time: 'night',
     lines: [
-      { who: 'narrator', text: 'Vastad Mane lays a silver mace in the middle of the pit, and puts out the last lamp himself.' },
+      { who: 'narrator', text: 'Vastad Mane lays a silver mace on the step of his hall, and puts out the last lamp himself.', beat: 'mace' },
       { who: 'survivor', name: 'Vastad Mane', text: 'Thirty years I taught that boy how to fall. I never thought I would have to watch it.', mood: 'sad' },
       { who: 'raj', text: 'He came home, Vastad. You left the lights on, and he came home.', mood: 'sad' },
       { who: 'survivor', name: 'Vastad Mane', text: 'I have three boys left, and a school van with an empty tank.' },
@@ -356,7 +356,7 @@ export const KOLHAPUR_HALL: CampaignNode[] = stop({
       options: [
         {
           label: 'Fill the school van from your tank', fuel: -0.15, kind: true, flag: 'vastad:van',
-          reply: [{ who: 'survivor', name: 'Vastad Mane', text: 'Boys! Van! Shoes on! Five hundred squats for whoever is last!', mood: 'warm' }],
+          reply: [{ who: 'survivor', name: 'Vastad Mane', text: 'Boys! Van! Shoes on! Five hundred squats for whoever is last!', mood: 'warm', beat: 'boys' }],
         },
         {
           label: 'Promise to send the army for them', flag: 'vastad:promise',
@@ -481,7 +481,7 @@ export const lastStand = (place: string, at: Place): CampaignNode[] => [
         { who: 'narrator', text: 'The gate shuts behind the SUV with a hand’s width to spare. For the first time in an hour, it is quiet enough to hear the grass.' },
         { who: 'survivor', name: 'Major Kavita', text: 'You did it. I heard it stop from up on the tower. What was in there?' },
         { who: 'raj', text: 'Medicine, for Dr. Farah. And this. It was on their table, on a clipboard.', mood: 'tense' },
-        { who: 'narrator', text: 'It is a printed form, half filled in with a neat hand. “Station three. Population, four hundred and twelve. Time to failure.” The last line is blank.' },
+        { who: 'narrator', text: 'It is a printed form, half filled in with a neat hand. “Station three. Population, four hundred and twelve. Time to failure.” The last line is blank.', beat: 'form' },
         { who: 'tanvi', text: 'Four hundred and twelve. That is us. They counted us.', mood: 'tense' },
         { who: 'survivor', name: 'Major Kavita', text: 'Then they are waiting for a number. The siren is dead, but half the district was already walking, and dead men do not turn round.', mood: 'tense' },
         { who: 'raj', text: 'How long do we have?', mood: 'tense' },
@@ -505,7 +505,7 @@ export const lastStand = (place: string, at: Place): CampaignNode[] => [
         { who: 'survivor', name: 'Major Kavita', text: 'The one in the white suit had a card on him. No name. A number, a drawing of a ship, and one word. “Observer.”', mood: 'tense' },
         { who: 'raj', text: 'There were three chairs at that table. He was only one of them.', mood: 'tense' },
         { who: 'survivor', name: 'Major Kavita', text: 'They wanted to know how long a camp can last. So I filled in their form.', mood: 'tense' },
-        { who: 'narrator', text: '“Time to failure.” Under it, in the Major’s square handwriting, is one word. “Never.”', mood: 'warm' },
+        { who: 'narrator', text: '“Time to failure.” Under it, in the Major’s square handwriting, is one word. “Never.”', mood: 'warm', beat: 'form' },
       ],
     },
   },

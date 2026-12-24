@@ -335,7 +335,7 @@ const inhalerScene = (place: string, at: Place): CampaignNode => ({
   scene: {
     bg: 'ghat',
     lines: [
-      { who: 'narrator', text: 'At the top of the ghat, the fog lifts for a moment. Lara is coughing.' },
+      { who: 'narrator', text: 'At the top of the ghat, the fog lifts for a moment. Lara is coughing.', beat: 'cough' },
       { who: 'lara', text: 'Papa… only one puff left in my inhaler.' },
       { who: 'raj', text: 'We will find more at the next town. I promise.', act: 'kneel' },
       { who: 'tanvi', text: 'And the SUV needs work. I heard the engine knock on every bend.' },
@@ -360,7 +360,7 @@ const silence = (place: string, at: Place): CampaignNode => ({
   scene: {
     bg: 'radio',
     lines: [
-      { who: 'raj', text: 'Major Kavita, come in. Major? This is Raj, the driver. Come in.' },
+      { who: 'raj', text: 'Major Kavita, come in. Major? This is Raj, the driver. Come in.', beat: 'wireless' },
       { who: 'kavita', text: '…shhhhhhh…' },
       { who: 'tanvi', text: 'Nothing since this morning. Not even the recorded message.' },
       { who: 'lara', text: 'Is the camp still there?' },
@@ -431,19 +431,25 @@ const finale = (camp: string, place: string, at: Place): CampaignNode[] => [
   { kind: 'end', place, at },
 ];
 
+/** Who else is there when they meet them. */
+const STOP_COMPANY: Readonly<Record<string, CompanyName>> = { meera: 'students', anwar: 'godown', bhosale: 'sentry' };
+/** The ones who have nobody with them. */
+const ALONE: ReadonlySet<string> = new Set(['anwar', 'bhosale', 'ganpat']);
+
 /** A survivor met on the road, with the three usual answers. */
 function survivor(chapter: [number, string] | undefined, place: string, at: Place, bg: SceneBg, name: string, id: string, lines: string[], take: string, give: string, leave: string): CampaignNode {
+  const them = ALONE.has(id) ? 'him' : 'them';
   return {
     kind: 'scene', chapter, place, at,
     scene: {
       bg,
-      ...(id === 'meera' ? { company: 'students' as const } : {}),
+      ...(STOP_COMPANY[id] ? { company: STOP_COMPANY[id] } : {}),
       lines: lines.map((text, i): Line => (i % 2 === 0 ? { who: 'survivor', name, text, ...(i === 0 ? { enter: true, act: 'wave' as const } : {}) } : { who: 'raj', text })),
       choice: {
         prompt: `What do you do about ${name}?`,
         options: [
-          { label: 'Take them with us', helper: true, crew: name, kind: true, fuel: -0.12, flag: `took:${id}`, reply: [{ who: 'tanvi', text: take }] },
-          { label: 'Give them 15 scrap', scrap: -15, kind: true, flag: `gave:${id}`, reply: [{ who: 'survivor', name, text: give }] },
+          { label: `Take ${them} with us`, helper: true, crew: name, kind: true, fuel: -0.12, flag: `took:${id}`, reply: [{ who: 'tanvi', text: take }] },
+          { label: `Give ${them} 15 scrap`, scrap: -15, kind: true, flag: `gave:${id}`, reply: [{ who: 'survivor', name, text: give }] },
           { label: 'Drive on', flag: `left:${id}`, reply: [{ who: 'lara', text: leave }] },
         ],
       },
@@ -468,10 +474,10 @@ const dhaba = (place: string, at: Place, time?: TimeOfDay): CampaignNode => ({
     bg: 'road', time,
     lines: [
       { who: 'narrator', text: `A highway dhaba near ${place}. The lights still run on a generator. Nobody is inside.` },
-      { who: 'tanvi', text: 'The chai is still warm in the pot. They left in a hurry.' },
-      { who: 'lara', text: 'Papa, can Sheru have the biscuits? He is so hungry.' },
+      { who: 'tanvi', text: 'The chai is still warm in the pot. They left in a hurry.', beat: 'chai' },
+      { who: 'lara', text: 'Papa, can Sheru have the biscuits? He is so hungry.', beat: 'biscuits' },
       { who: 'raj', text: 'Ten minutes. Eat something. Then we drive.' },
-      { who: 'tanvi', text: 'There is a drum of diesel behind the kitchen.' },
+      { who: 'tanvi', text: 'There is a drum of diesel behind the kitchen.', beat: 'drum' },
     ],
     choice: {
       prompt: 'What about the diesel?',
@@ -664,7 +670,7 @@ export const CAMPS: Record<CampId, Camp> = {
           bg: 'radio',
           lines: [
             { who: 'kavita', text: 'Driver, Kashedi Ghat is the only road south. It is narrow and the fog is thick. Do not stop.' },
-            { who: 'lara', text: 'I can see the clouds below us!' },
+            { who: 'lara', text: 'The hill goes right up into the clouds, Papa!' },
           ],
         },
       },

@@ -415,7 +415,7 @@ export class Renderer3D implements GameRenderer {
     this.trafficMat.flatShading = false;
     addPaintGloss(this.trafficMat, { value: 0.55 });
     this.atlas = createSignAtlas();
-    this.ambient = new Ambient(this.scene);
+    this.ambient = new Ambient(this.scene, this.propMat);
     this.motes = new LightMotes(this.scene);
     this.scene.add(this.butterflies.mesh);
     this.beacon = new Beacon(this.scene);
@@ -1185,10 +1185,11 @@ export class Renderer3D implements GameRenderer {
     this.beam.strength = map.weather === 'rain' ? 0.2 : map.fog < 0.75 ? 0.16 : 0.1;
     this.night = L.night;
     this.applyHeadMat();
-    this.ambient.configure(L.night, map.weather === 'rain');
-    // Strays on Indian streets (none on the deserted Story roads); pigeons unless it pours.
-    this.ambient.setStreetLife(!map.style.outbreak && !['newyork', 'london'].includes(map.id), map.weather !== 'rain');
-    this.ambient.setAsh(!!map.style.outbreak);
+    // Strays on Indian streets, none on the deserted Story roads; no leaves in the snow.
+    const T = map.style.terrain;
+    this.ambient.configure(map.weather === 'snow' ? null : map.style.outbreak && T === 'city' ? 'camp' : T === 'highway' ? 'farm' : T, {
+      night: L.night, wet: map.weather === 'rain', strays: !map.style.outbreak && !['newyork', 'london'].includes(map.id), pigeons: !map.style.outbreak,
+    });
     this.skySmoke?.setOn(!!map.style.outbreak, map.id.length * 7919 + 3);
     this.ambient.setSteam(map.id === 'newyork' ? 'manhole' : map.id === 'london' ? 'none' : 'stall');
     this.rainCount = map.weather === 'rain' ? RAIN_MAX : map.weather === 'drizzle' ? 260 : 0;
@@ -1700,7 +1701,7 @@ export class Renderer3D implements GameRenderer {
     this.snow.visible = !this.inGarage && this.map.weather === 'snow';
     this.updateRain(frameDt, px, -cam - 10);
     this.ambient.root.visible = !this.inGarage;
-    if (!this.inGarage) this.ambient.update(frameDt, 0, -cam - 10, this.roadW / 2);
+    if (!this.inGarage) this.ambient.update(frameDt, this.camera, 0, -cam - 10, this.roadW / 2);
     if (this.beacon.active) {
       const show = mode === 'game';
       this.beacon.group.visible = show;

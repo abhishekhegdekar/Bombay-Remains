@@ -125,6 +125,7 @@ export class RopeScene extends WideScene {
   constructor(gl: THREE.WebGLRenderer, opts: { low: boolean; wear: number }) {
     super(gl, { sky: { horizon: AIR, zenith: TOP, sun: SUN_COL, glow: 0.8, sunDir: SUN, night: 0, rays: 0.35, clouds: 0.3 }, fog: [140, 3700], haze: 0.75, exposure: 1.16, shadow: 10 });
     const s = this.scene;
+    this.living('ghat', false, null);
     this.air.copy(AIR);
     (s.fog as THREE.Fog).color.copy(AIR);
     this.hemi.color.set('#dcebff');

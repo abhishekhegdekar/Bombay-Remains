@@ -138,6 +138,16 @@ export function strike(f: Figure, hold: Hold, seat: number, floor: number, has: 
       f.head.rotation.x += 0.12 * e;
       return;
     }
+    case 'cough': {
+      // Two or three together, a hand up to the mouth, then a breath.
+      const u = (t * 0.55) % 1;
+      const jolt = u < 0.62 ? Math.max(0, Math.sin((u / 0.62) * Math.PI * 6)) ** 2 * (1 - u) : 0;
+      f.torso.rotation.x += (0.16 + 0.13 * jolt) * e;
+      f.head.rotation.x += (0.18 + 0.12 * jolt) * e;
+      f.hand('R', { at: V(0.05, 0.43 - 0.02 * jolt, 0.2), fingers: V(-0.9, 0.35, 0.1), palm: V(0, 0.1, -1), pole: V(0.7, -1, 0.1) }, e, [0.75, 0.85, 0.9]);
+      f.hand('L', { at: V(-0.06, 0.16, 0.2), fingers: V(0.9, 0.3, 0.1), palm: V(0, 0, -1), pole: V(-0.8, -0.8, 0) }, e, [0.3, 0.35, 0.4]);
+      return;
+    }
     case 'ring': {
       // One hand up on the rope, and a pull that goes down through the knees.
       const pull = Math.max(0, Math.sin(t * 2.6)) ** 2;

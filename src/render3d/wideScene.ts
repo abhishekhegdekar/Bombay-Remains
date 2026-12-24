@@ -1,3 +1,4 @@
+import { Outdoors, OUTSIDE, type Outside } from './outdoors';
 import * as THREE from 'three';
 import type { CineName } from '../audio/cineScore';
 import { SkyDome, type SkyLook } from './atmosphere';
@@ -43,6 +44,11 @@ const UP = new THREE.Vector3(0, 1, 0);
  * like) draw their play in the same scene.
  */
 export abstract class WideScene implements Film {
+  /** Leaves on the wind and birds, for the scenes that ask for them (`living`). */
+  private outdoors: Outdoors | null = null;
+  private outside: Outside = 'ghat';
+  /** The height the leaves come to lie at; null up in the air. */
+  protected floor: number | null = 0;
   protected readonly scene = new THREE.Scene();
   protected readonly camera = new THREE.PerspectiveCamera(50, 1, 0.3, 5200);
   protected readonly mat: THREE.MeshLambertMaterial;
@@ -95,6 +101,14 @@ export abstract class WideScene implements Film {
     return m;
   }
 
+  /** What blows about and what flies here. */
+  protected living(place: Outside, night = false, floor: number | null = 0): void {
+    this.outside = place;
+    this.floor = floor;
+    if (!this.outdoors) this.scene.add((this.outdoors = new Outdoors()).root);
+    this.outdoors.set(place, { night });
+  }
+
   /** The key light draws shadows on High, in a box that goes with whoever it is about. Once everything is in the scene. */
   protected shadows(): void {
     if (!this.gl.shadowMap.enabled) return;
@@ -130,8 +144,9 @@ export abstract class WideScene implements Film {
 
   /** Lights and draws this frame, from wherever the camera is. */
   protected frame(dt: number): void {
-    wind.setPlace('highway');
+    wind.setPlace(this.outdoors ? OUTSIDE[this.outside].wind : 'highway');
     wind.update(dt);
+    this.outdoors?.update(dt, this.camera, this.floor);
     crowdClock.value = this.t;
     if (this.key.castShadow) followShadow(this.key, this.at, this.shadowOff.copy(this.keyDir).multiplyScalar(80));
     else {

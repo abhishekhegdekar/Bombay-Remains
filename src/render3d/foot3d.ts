@@ -46,7 +46,7 @@ import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { FireLayer } from './fire';
 import { DamSite, damState, stoneMaterial, type SiteAir } from './damSite';
 import { edgeGreen, farRound, tallGrass } from './footAround';
-import { hash2, noiseGround } from './groundSheet';
+import { noiseGround } from './groundSheet';
 import { droppedItem, supplyCrate, trolley } from './footLitter';
 import { chillers, childBed, divider, fence, fireDrum, footProp, garland, NEIGHBOURS, pumpCanopy, templeCourt, type PropKit } from './footProps';
 import { Goods } from './goods';
@@ -73,6 +73,8 @@ import { addHeroGlow, addHeroWindow, heroGlow, heroWindow } from './seeThrough';
 import { Falls, wetRock } from './falls';
 import { ghatCliff } from './terrain';
 import { Butterflies, BUTTERFLIES } from './butterflies';
+import { Outdoors, OUTSIDE, type Outside } from './outdoors';
+import { templeGround } from './templeYard';
 import { canopyTree, palm, shrub, verge } from './flora';
 import { addBoat, konkanLook } from './boats';
 import { BlobLayer, blobStrength } from './blobs';
@@ -264,6 +266,20 @@ export interface FootFilm {
   frame(camera: THREE.PerspectiveCamera, portrait: boolean): void;
 }
 
+/** What is in the air at a place on foot. */
+function outsideOf(l: FootLevel): Outside {
+  switch (l.layout) {
+    case 'temple': return 'temple';
+    case 'falls': return 'ghat';
+    case 'shore': return l.shore === 'river' ? 'river' : 'coast';
+    case 'camp':
+    case 'gates': return 'camp';
+    case 'house': return l.look === 'villa' ? 'coast' : 'village';
+    case 'dam': return 'ghat';
+    default: return 'highway';
+  }
+}
+
 export class Foot3D {
   private readonly scene = new THREE.Scene();
   /** The ceiling indoors and its light fittings: drawn only when the camera is down in the room. */
@@ -394,6 +410,10 @@ export class Foot3D {
   private readonly waterMat = new WaterMaterial();
   private falls: Falls | null = null;
   private butterflies: Butterflies | null = null;
+  /** The leaves and birds of a place in the open; `outside` is null within walls. */
+  private readonly outdoors = new Outdoors();
+  private outside: Outside | null = null;
+  private readonly walkers: Array<{ x: number; z: number }> = [];
   private water: THREE.Mesh | null = null;
   /** The camp's survivors going about their day: one animated crowd mesh (idle, shifting, looking about). */
   private people: THREE.Mesh | null = null;
@@ -725,6 +745,13 @@ export class Foot3D {
       edgeGreen(b, fw.level, W * 3 + D);
       tallGrass(b, fw.level, (x, y) => !fw.blocked(x, y, 0.35));
     }
+    this.outside = indoor || !this.sky?.mesh.visible ? null : outsideOf(fw.level);
+    this.outdoors.set(this.outside, {
+      night: !day,
+      yard: layout === 'temple' ? { x: -4.6, z: -D + 13.4, r: 1.7, n: 9 } : layout === 'shore' && fw.level.shore === 'river' ? { x: W / 2 - 7.5, z: -D + 8.5, r: 1.6 } : undefined,
+    });
+    if (this.outside) this.scene.add(this.outdoors.root);
+    else this.outdoors.root.removeFromParent();
     leafLight(this.leafGlow.value, day ? 0 : 1, GeoBuilder.leafFine);
     // (buildFloor sets lampAt when the level has a lighthouse.)
     const lamp = this.lampAt as [number, number, number] | null;
@@ -1403,17 +1430,12 @@ export class Foot3D {
     const L = this.world.level;
     const layout = L.layout;
     const shore = L.shore ?? 'sea';
-    const ground = layout === 'temple' ? ['#8a8274', '#827a6c', '#8e8678'] : layout === 'falls' ? ['#5f7044', '#667a4a', '#586a40']
+    const ground = layout === 'falls' ? ['#5f7044', '#667a4a', '#586a40']
       : shore === 'river' ? ['#7a6a50', '#746448', '#806e54'] : shore === 'lighthouse' ? ['#6e6a62', '#66625a', '#74706a'] : ['#d8c49a', '#d2bd92', '#dccaa2'];
-    const surf = layout === 'temple' ? Surf.Concrete : layout === 'falls' || shore === 'lighthouse' ? Surf.Grass : Surf.Sand;
+    const surf = layout === 'falls' || shore === 'lighthouse' ? Surf.Grass : Surf.Sand;
     b.surface = surf;
     if (layout === 'temple') {
-      // Worn flagstones with dark joints between them, each a slightly different stone.
-      b.box(W, 0.04, D, 0, -0.03, -D / 2, '#5a554c');
-      for (let x = 0; x < W; x += 1.5) for (let y = 0; y < D; y += 1.5) {
-        const h = hash2(x, y);
-        b.box(1.44, 0.05, 1.44, -W / 2 + x + 0.75, -0.02 + h * 0.008, -(y + 0.75), ground[Math.floor(h * 3)]!);
-      }
+      templeGround(b, g, W, D);
     } else {
       const sheet = noiseGround(W, D, ground, layout === 'falls' ? '#7a7a5c' : shore === 'lighthouse' ? '#6e6a5a' : null);
       b.addBuilt(sheet, new THREE.Matrix4().makeTranslation(0, 0, -D / 2));
@@ -2311,10 +2333,16 @@ export class Foot3D {
     heroWindow.value.set(px, 1, pz);
     if (day) heroGlow.value.setScalar(0);
     else heroGlow.value.set('#ffcf98').multiplyScalar(PLACES[fw.level.layout]?.indoor || !this.sky?.mesh.visible ? 0.25 : 0.55);
-    const place = PLACES[fw.level.layout];
-    if (place?.indoor || !this.sky?.mesh.visible) wind.set(0.4, 0.1, 0.3);
-    else wind.setPlace(fw.level.layout === 'shore' ? 'coast' : fw.level.layout === 'falls' || fw.level.layout === 'temple' || this.site ? 'ghat' : 'highway');
+    if (!this.outside) wind.set(0.4, 0.1, 0.3);
+    else wind.setPlace(OUTSIDE[this.outside].wind);
     wind.update(dt);
+    if (this.outside) {
+      // The pigeons mind anybody who comes near, him most of all.
+      this.walkers.length = 0;
+      this.walkers.push({ x: px, z: pz });
+      for (const z of fw.zombies) if (z.active) this.walkers.push({ x: z.x - fw.level.width / 2, z: -z.y });
+      this.outdoors.update(dt, c, 0, this.walkers);
+    }
     this.falls?.update(this.time);
     this.butterflies?.update(this.time, null);
     if (this.beam.visible) this.beam.rotation.y = this.time * 0.6;

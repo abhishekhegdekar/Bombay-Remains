@@ -96,6 +96,8 @@ export function gustAt(t: number, dx: number, dz: number, gusty: number, x: numb
  */
 /** The uniforms and the gust alone: safe in fragment shaders too (no modelMatrix). */
 export const WIND_GUST_GLSL = /* glsl */ `
+#ifndef BR_GUST
+#define BR_GUST
 uniform vec4 uWind;
 uniform float uWindT;
 float brGust(vec3 wp) {
@@ -104,6 +106,7 @@ float brGust(vec3 wp) {
   float swell = sin(uWindT * 0.23 + 1.3);
   return 1.0 + uWind.w * (0.65 * front + 0.35 * swell);
 }
+#endif
 `;
 
 export const WIND_GLSL = /* glsl */ `
@@ -136,9 +139,12 @@ if (sway > 1.4 && sway < 2.0) {
   vec3 dw = brWindLocal();
   vec3 across = vec3(-dw.z, 0.0, dw.x);
   float ph = uWindT * 1.7 + wp.x * 0.35 + wp.z * 0.23;
-  transformed += dw * s * (0.07 + sin(ph) * 0.07 + sin(ph * 2.3) * 0.03);
-  transformed += across * s * cos(ph * 0.8) * 0.06;
-  transformed.y += s * sin(ph * 1.3) * 0.035;
+  transformed += dw * s * (0.1 + sin(ph) * 0.09 + sin(ph * 2.3) * 0.035);
+  transformed += across * s * cos(ph * 0.8) * 0.07;
+  transformed.y += s * sin(ph * 1.3) * 0.045;
+  // Single leaves at the edge of a crown (over 1) shiver as well, each in its own time.
+  float shiver = max(sway - 0.95, 0.0) * uWind.z;
+  transformed += (across + vec3(0.0, 0.6, 0.0)) * shiver * 0.16 * sin(uWindT * 7.3 + wp.x * 6.1 + wp.y * 4.7 + wp.z * 5.3);
 }`;
 
 /**

@@ -768,8 +768,11 @@ export class FootWorld {
     for (let i = 0; i < 5; i++) {
       const x = r.range(2, W - 2);
       const y = r.range(6, D - 3);
-      if (!this.blocked(x, y, 1.2)) this.shelves.push({ x, y, hw: 0.5, hh: 0.45, kind: 33 });
+      if (!this.blocked(x, y, 1.2)) this.shelves.push({ x, y, hw: 0.5, hh: 0.5, kind: 73 });
     }
+    // The tulsi before the steps, and a tall lamp tower on either side of the way.
+    this.shelves.push({ x: W / 2 + 4.1, y: D - 9.6, hw: 0.56, hh: 0.56, kind: 71 });
+    for (const sx of [-1, 1]) this.shelves.push({ x: W / 2 + sx * 5.6, y: D - 12.2, hw: 0.5, hh: 0.5, kind: 72 });
   }
 
   /**

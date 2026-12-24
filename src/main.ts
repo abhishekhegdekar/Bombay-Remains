@@ -1744,8 +1744,10 @@ function boot(): void {
     sfx.prepare(sceneLines[sceneI + 1]);
     if (sceneLog.length > 60) sceneLog.shift();
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    // How far down the picture is free, with all of the line in the box: the shot is framed in that.
+    sc.line.textContent = l.text;
+    const freeTo = sc.panel.offsetTop > 0 || sc.panel.offsetHeight > 0 ? sc.panel.getBoundingClientRect().top / Math.max(1, app.clientHeight) : 1;
     if (reduce) {
-      sc.line.textContent = l.text;
       typing = null;
     } else {
       sc.line.textContent = '';
@@ -1761,6 +1763,7 @@ function boot(): void {
       if (l.enter) shot = 'wide';
       else if (l.act && (shot === 'close' || shot === 'ots')) shot = 'two';
       lastShot = shot;
+      stage.framed(freeTo);
       stage.speak(l.who, mood, shot, l.act, l.text, l.beat, l.name);
     }
   };

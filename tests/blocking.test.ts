@@ -31,7 +31,7 @@ describe('the picture and the words of a scene', () => {
     const used = new Set<string>();
     for (const { place, scene } of stops) {
       const people = Object.keys(company(scene).people ?? {});
-      for (const l of scene.lines) {
+      for (const l of [...scene.lines, ...(scene.choice?.options.flatMap((o) => o.reply ?? []) ?? [])]) {
         if (!l.beat) continue;
         used.add(l.beat);
         const b = beatOf(l);

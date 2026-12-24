@@ -117,6 +117,7 @@ export class LampScene extends WideScene {
   constructor(gl: THREE.WebGLRenderer, opts: { low: boolean; wear: number }) {
     super(gl, { sky: { horizon: AIR, zenith: TOP, sun: EMBER, glow: 0.7, sunDir: WEST, night: 0.4, rays: 0, clouds: 0.36 }, fog: [240, 3400], haze: 0.7, exposure: 1.2, shadow: 9 });
     const s = this.scene;
+    this.living('coast', false, null);
     this.air.copy(AIR);
     (s.fog as THREE.Fog).color.copy(AIR);
     this.dome.cloudTone(new THREE.Color('#7d5a6c'));

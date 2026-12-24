@@ -1,3 +1,4 @@
+import { Outdoors, type Outside } from './outdoors';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { present, shadowRes, shadowSoft } from './post';
@@ -118,7 +119,14 @@ function candleWindow(b: GeoBuilder, glow: GeoBuilder, halo: HaloLayer, out: rea
   if (lit) halo.add(x + out[0] * 0.2, y - 0.35, z + out[1] * 0.2, 0.7, '#ffa552');
 }
 
+/** What the wind carries in each of these, and whether it is night (bats for birds). */
+const AIRS: Partial<Record<CineKind, readonly [Outside, boolean]>> = {
+  menu: ['highway', false], opening: ['city', true], escape: ['city', true], arrival: ['camp', false], gates: ['camp', false],
+};
+
 export class Cinematic {
+  /** Leaves on the wind and the birds; it goes from scene to scene. */
+  private readonly outdoors = new Outdoors();
   private scene = new THREE.Scene();
   private warmNext = false;
   private readonly camera = new THREE.PerspectiveCamera(45, 1, 0.3, 600);
@@ -226,6 +234,11 @@ export class Cinematic {
     this.scene = new THREE.Scene();
     this.warmNext = true;
     this.kind = kind;
+    const air = AIRS[kind];
+    if (air) {
+      this.outdoors.set(air[0], { night: air[1] });
+      this.scene.add(this.outdoors.root);
+    }
     this.t = 0;
     this.active = true;
     this.everyone = opts.everyone;
@@ -1146,6 +1159,7 @@ export class Cinematic {
       this.camera.updateProjectionMatrix();
     }
     this.flowCamera(t, dt);
+    if (AIRS[this.kind]) this.outdoors.update(dt, this.camera);
     this.followKey();
     if (this.dome) {
       if (this.kind !== 'epilogue') this.dome.tint(this.sky, this.domeToward, this.domeDeep, this.domeNight);
@@ -1661,6 +1675,7 @@ export class Cinematic {
   }
 
   dispose(): void {
+    this.outdoors.root.removeFromParent();
     this.escape?.dispose();
     this.escape = null;
     this.camp = null;

@@ -112,6 +112,7 @@ export class TowerScene extends WideScene {
   constructor(gl: THREE.WebGLRenderer, opts: { low: boolean; weapon: SlungId; wear: number }) {
     super(gl, { sky: { horizon: '#36436c', zenith: '#0a1030', sun: '#ffb070', glow: 0, sunDir: MOON, night: 1, rays: 0, clouds: 0.5 }, fog: [90, 2100] });
     const s = this.scene;
+    this.living('ghat', true, null);
     s.add(this.lamp);
     this.valley = new Valley(!opts.low);
     s.add(this.valley.group);

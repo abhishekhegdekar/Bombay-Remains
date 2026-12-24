@@ -5,7 +5,6 @@ import { seeStandIns } from './shadows';
 import { warmScene } from './warm';
 import { GeoBuilder, setMesh } from './geo';
 import { dispenserIsland } from './forecourt';
-import { plasticChair } from './society';
 import { sward, verge } from './flora';
 import { ghatCliff } from './terrain';
 import { campGate, campYard, CampSmoke } from './campSet';
@@ -31,8 +30,10 @@ import { Rng } from '../core/rng';
 import { BUILD_CHECKPOINT, groundBack, groundColour, isCheckpointSet, milestone, poles, regionTree, signMesh, type Region, type SetKit, type SignReq } from './checkpoints';
 import { beachAt, BUILD_STORY, isStorySet } from './storySets';
 import { waterStrip, WaterMaterial } from './water';
+import { dhaba, inDhaba } from './dhaba';
 import { Falls, wetRock } from './falls';
 import { Butterflies, BUTTERFLIES } from './butterflies';
+import { Outdoors, OUTSIDE, type Outside } from './outdoors';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { FireLayer } from './fire';
 import { patchyGround } from './peaks';
@@ -42,6 +43,7 @@ import { buildHorizon } from './horizon';
 import { isVista, VISTAS, type Vista } from './vista';
 import { NightRide } from './nightRide';
 import { hillTemple } from './temple';
+import { templeStop } from './templeYard';
 import { handRadio } from './handRadio';
 import { guardHand, POINT, RADIO, waveHand, type Stance } from './stances';
 import { Dog, Figure, LOOKS, NIGHT_LOOKS, SURVIVOR_LOOKS, sexOf, type Expression, type Look } from './rig';
@@ -435,6 +437,19 @@ function lookFor(name: string): Look {
   return LOOKS[SURVIVOR_LOOKS[h % SURVIVOR_LOOKS.length]!];
 }
 
+/** What is in the air at a stop: by its set first, then by the country it stands in. */
+function airOf(bg: SceneBg, cast: { place?: string; region?: Region }): Outside | null {
+  if (bg === 'ride') return null;
+  if (bg === 'ghat' || bg === 'tunnel' || bg === 'ropeway' || bg === 'dam') return /temple/i.test(cast.place ?? '') ? 'temple' : 'ghat';
+  if (bg === 'camp' || bg === 'dawn') return 'camp';
+  if (bg === 'farm') return 'farm';
+  if (bg === 'riverbank') return 'river';
+  if (bg === 'jetty' || bg === 'beach' || bg === 'headland' || cast.region === 'coast') return 'coast';
+  if (bg === 'wada' || bg === 'hall' || bg === 'bluehouse') return 'village';
+  if (cast.region === 'ghat') return 'ghat';
+  return cast.region === 'deccan' ? (bg === 'road' ? 'farm' : 'highway') : 'city';
+}
+
 export class StoryStage {
   /** Public for tests and the dev hook. */
   scene = new THREE.Scene();
@@ -445,6 +460,9 @@ export class StoryStage {
   private motes: THREE.Points | null = null;
   private falls: Falls | null = null;
   private butterflies: Butterflies | null = null;
+  /** What the wind carries and what flies here; `air` is null indoors and on the night drive. */
+  private readonly outdoors = new Outdoors();
+  private air: Outside | null = null;
   private moteBase: Float32Array | null = null;
   /** Fire barrels: a flickering light each. */
   private fires: THREE.PointLight[] = [];
@@ -525,6 +543,9 @@ export class StoryStage {
   /** The light in the leaves of this scene. */
   private readonly leafGlow = { value: new THREE.Color(0) };
 
+  private freeTo = 1;
+  private shiftBy = 0;
+
   constructor(private readonly gl: THREE.WebGLRenderer) {
     addSway(this.mat, this.leafGlow, { value: 40 });
     addSurfaces(this.mat);
@@ -534,7 +555,25 @@ export class StoryStage {
     this.camera.aspect = w / h;
     this.portrait = w < h;
     this.camera.fov = this.portrait ? 60 : 42;
+    this.shift();
     this.camera.updateProjectionMatrix();
+  }
+
+  /** How much of the picture (from the top, 0 to 1) the dialogue box leaves free on the next line. */
+  framed(freeTo: number): void {
+    this.freeTo = THREE.MathUtils.clamp(freeTo, 0.35, 1);
+  }
+
+  /**
+   * Slides the whole picture up, so that whoever is talking stands in the part the box leaves free.
+   * The lens shift of a view camera: nothing leans, and the shot stays the shot it was.
+   */
+  private shift(k = this.shiftBy): void {
+    this.shiftBy = k;
+    // From the middle of the frame to the middle of what is free, under the bar along the top.
+    const by = Math.max(0, 0.5 - (0.07 + this.freeTo) / 2) * k;
+    if (by < 0.005) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(1000 * this.camera.aspect, 1000, 0, by * 1000, 1000 * this.camera.aspect, 1000);
   }
 
   /** Builds the set for a backdrop, lit for a time of day, with the family and anyone else in it. */
@@ -620,6 +659,10 @@ export class StoryStage {
       if (!this.vista) this.backdrop(bg, cast.region, L, dark);
     }
     this.addMotes(dark);
+    this.air = room ? null : airOf(bg, cast);
+    const temple = this.air === 'temple';
+    this.outdoors.set(this.air, { night: time === 'night', yard: temple ? { x: 8.8, z: -7.1, r: 1.5 } : bg === 'wada' || bg === 'hall' || bg === 'church' ? { x: 7.4, z: 5.2, r: 1.4, n: 7 } : undefined });
+    this.scene.add(this.outdoors.root);
     // Butterflies over the flowers in the green places, in daylight.
     if (!room && time === 'day' && (bg === 'ghat' || bg === 'dawn')) {
       this.butterflies = new Butterflies();
@@ -993,39 +1036,13 @@ export class StoryStage {
       tree(-24, -14);
       tree(14, -11, 1.2);
     } else if (bg === 'road') {
-      // A dhaba by the highway: a tin-roofed shack, plastic chairs, string lights, a broken truck.
-      b.surface = Surf.Plaster;
-      b.box(7, 2.6, 4, -6, 1.3, 6.5, '#b99a68');
-      b.surface = Surf.Metal;
-      b.box(8, 0.2, 5.4, -6, 2.8, 6.2, '#8a8f96', 0.08);
-      b.surface = Surf.Generic;
-      // Plank cladding, a painted band, a window with its shutter propped open, a name board on
-      // the roof edge, and the kitchen's things outside: a gas cylinder, a water drum, crates.
-      for (let k = 0; k < 13; k++) b.box(0.06, 2.5, 0.04, -9.3 + k * 0.55, 1.25, 4.47, '#8a6a42');
-      for (let k = 0; k < 7; k++) b.box(0.04, 2.5, 0.06, -2.48, 1.25, 4.8 + k * 0.55, '#8a6a42');
-      b.box(7.02, 0.5, 4.02, -6, 0.25, 6.5, '#6a8a5a');
-      b.box(0.06, 0.9, 1.3, -2.46, 1.5, 6.4, '#241c16');
-      b.box(0.08, 0.06, 1.4, -2.2, 2.05, 6.4, '#6a6e72', 0, 0, -0.6);
-      for (let k = 0; k < 4; k++) b.box(0.03, 0.9, 0.03, -2.44, 1.5, 5.85 + k * 0.36, '#3a3a3c');
-      b.box(4.2, 0.7, 0.08, -6, 3.25, 3.5, '#c8281f');
-      b.box(3.8, 0.12, 0.09, -6, 3.25, 3.47, '#f2c230');
-      b.box(1.4, 2, 0.1, -6, 1, 4.45, '#3a2a1e');
-      b.cylinder(0.16, 0.6, -8.8, 0.3, 4.1, '#c8281f', 10);
-      b.cylinder(0.3, 0.9, -9.6, 0.45, 4.3, '#2a5aa8', 12);
-      for (let k = 0; k < 3; k++) b.box(0.5, 0.3, 0.35, -4.2, 0.15 + k * 0.3, 4.15, k % 2 ? '#3a6a3a' : '#c88a2a');
-      for (const [x, z] of [[-3.5, 3.8], [-2.2, 4.4], [-4.6, 3.4]] as Array<[number, number]>) {
-        b.box(0.9, 0.06, 0.9, x, 0.75, z, '#e8e4da');
-        b.cylinder(0.06, 0.75, x, 0.37, z, '#e8e4da', 5);
-        plasticChair(b, x + 0.75, z, -Math.PI / 2 + 0.25, '#b8382c');
-        plasticChair(b, x - 0.1, z + 0.8, Math.PI + 0.3, '#e4e0d6');
-      }
-      for (let i = 0; i < 9; i++) glow.box(0.12, 0.12, 0.12, -9.6 + i * 0.9, 2.55 - Math.sin((i / 8) * Math.PI) * 0.3, 4.2, i % 2 ? '#ffd36a' : '#ff8a5a');
-      this.park(b, glow, 9, -5.4, { style: 'van', pose: 'parked', yaw: 0.2, door: 1, night: dark, paint: '#2f6b8a' }, 7);
-      tree(-14, 9);
-      tree(12, 8, 1.2);
-      if (dark) this.lamp(-6, 2.6, 3.4, '#ffb36b', 12);
-      // Off the shack wall, which it used to burn out to flat orange.
-      fireBarrel(-0.9, 7.4);
+      dhaba(kit);
+      // A van left with its door open, further down the road.
+      this.park(b, glow, 13, -4.6, { style: 'van', pose: 'parked', yaw: Math.PI / 2 + 0.2, door: 1, night: dark, paint: '#2f6b8a' }, 7);
+      tree(-14, -13);
+      tree(15, -12, 1.2);
+      this.smoke = new CampSmoke([[inDhaba(-2.6, 0)[0], 3.5, inDhaba(0, -2.4)[1]]], dark);
+      this.scene.add(this.smoke.points);
     } else if (bg === 'ghat') {
       // The lookout at the top of a ghat: a stone wall and railing, then the drop, the hills in fog.
       // On its own, because the camera shoots across it: a wall in front of the lens is taken away.
@@ -1050,11 +1067,12 @@ export class StoryStage {
       b.addBuilt(cliff.build(), new THREE.Matrix4().makeRotationY(-Math.PI / 2).premultiply(new THREE.Matrix4().makeTranslation(-36, 0, shrine ? -17.5 : -9)));
       if (shrine) {
         hillTemple(b, glow, TEMPLE.x, TEMPLE.z, TEMPLE.ry, TEMPLE.s);
-        if (dark) this.lamp(5.4, 2.6, -9.2, '#ffb45a', 11);
-        // A low wall of black stone round the yard, open in front of the steps, and a banyan's shade.
+        if (dark) this.lamp(5.4, 2.6, -9.2, '#ffb45a', 6);
+        // A low wall of black stone round the yard, open in front of the steps.
         b.surface = Surf.Rock;
         for (const [x0, x1] of [[-3.6, 2.6], [8.8, 15]] as const) for (let x = x0; x < x1; x += 0.62) b.box(0.6, 0.55 + ((x * 7) % 3) * 0.03, 0.42, x + 0.31, 0.27, -8.9 + Math.sin(x * 9) * 0.03, Math.floor(x * 5) % 2 ? '#6e675c' : '#7d7568');
         b.surface = Surf.Generic;
+        templeStop(kit);
       }
       b.surface = Surf.Rock;
       for (let i = 0; i < 9; i++) if (!shrine || i < 4) b.blob(0.6 + (i % 3) * 0.35, -26 + i * 6.3, 0.4, -8.6 - (i % 2) * 0.4, i % 2 ? '#7a7060' : '#5e5648', 0.6);
@@ -1375,6 +1393,7 @@ export class StoryStage {
       this.camFrom.set(...v.from);
       this.camTo.set(...v.to);
       this.lookAt.set(...v.look);
+      this.shift(0);
       this.ride.line(who, beat ?? null, (w) => faceFor(w, who, mood, text));
       return;
     }
@@ -1532,6 +1551,8 @@ export class StoryStage {
     // The lookout's railing is part of the picture from well behind it, and in the way from up close.
     if (this.rail) this.rail.visible = Math.min(this.camFrom.z, this.camTo.z) > 8.4 || Math.max(this.camFrom.z, this.camTo.z) < 5.1;
     if (view) this.film(this.beat!);
+    // Less for a beat's own view, and for a child with grown-ups' heads above hers.
+    this.shift(view || (shot === 'wide' && !this.radioUp) || (sp?.fig.look.height ?? 1) < 0.8 ? 0.5 : 0.8);
     // Everyone turns to the speaker.
     const rajA = this.actor('raj');
     const target = sp ? new THREE.Vector3(sp.tx, 0, sp.tz) : who === 'sheru' && this.dog ? this.dog.root.position.clone() : this.radioUp && rajA ? new THREE.Vector3(rajA.tx, 0, rajA.tz) : null;
@@ -1698,7 +1719,7 @@ export class StoryStage {
     this.t += dt;
     this.lineT += dt;
     if (this.indoor) wind.set(0, 0, 0);
-    else wind.setPlace('highway');
+    else wind.setPlace(this.air ? OUTSIDE[this.air].wind : 'highway');
     wind.update(dt);
     const t = this.t;
     // Push in over about six seconds, then hold.
@@ -1840,7 +1861,7 @@ export class StoryStage {
         this.dogPhase += runs ? dt * 11 : 0;
       }
       const lies = dm?.hold === 'lie';
-      this.dog.act({ phase: this.dogPhase, stride: runs ? 1 : 0, time: t, bark: this.dogBark > 0 ? 1 : 0, wag: lies ? 0.15 : this.mood === 'warm' ? 1.6 : 0.6, sit: lies ? 0 : this.dogSit, lie: lies ? 1 : 0, chin: lies ? 0.75 + 0.25 * Math.sin(t * 0.8) : 0 });
+      this.dog.act({ phase: this.dogPhase, stride: runs ? 1 : 0, time: t, bark: this.dogBark > 0 ? 1 : 0, wag: lies ? 0.15 : this.mood === 'warm' ? 1.6 : 0.6, sit: lies ? 0 : this.dogSit, howl: this.beatName === 'bell' ? Math.max(0, Math.sin(Math.min(Math.PI, Math.max(0, this.lineT - 0.5) * 0.9))) : 0, lie: lies ? 1 : 0, chin: lies ? 0.75 + 0.25 * Math.sin(t * 0.8) : 0 });
       const raj = this.actor('raj')!;
       // He watches Raj; when the shot is his he is side-on to it, his face in the picture.
       let [fx, fz] = [raj.x - p.x, raj.z - p.z];
@@ -1885,6 +1906,7 @@ export class StoryStage {
     this.halos.update(t);
     this.falls?.update(t);
     this.butterflies?.update(t, null);
+    if (this.air) this.outdoors.update(dt, this.camera, 0, this.walkers());
     if (this.hasWater && this.sun && this.hemi) this.waterMat.sync(t, this.mirror, this.sun, this.hemi);
     if (this.warmNext) {
       this.warmNext = false;
@@ -1896,7 +1918,17 @@ export class StoryStage {
     this.gl.toneMappingExposure = was;
   }
 
+  /** Everyone on their feet here, whom the pigeons mind. */
+  private walkers(): Array<{ x: number; z: number }> {
+    const out = this.actors.filter((a) => a.fig.root.visible).map((a) => a.fig.root.position);
+    if (this.dog?.root.visible) out.push(this.dog.root.position);
+    return out;
+  }
+
   dispose(): void {
+    // It outlives the set: the next one has its own leaves and birds in it.
+    this.outdoors.root.removeFromParent();
+    this.air = null;
     this.scene.traverse((o) => {
       // A light that cast shadows owns a shadow map on the GPU; a new set brings new lights.
       if ((o as THREE.Light).isLight) (o as THREE.Light).dispose();
