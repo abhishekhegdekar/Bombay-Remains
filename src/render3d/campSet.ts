@@ -135,7 +135,7 @@ function atTheWire(crowd: CrowdBuilder, mat: THREE.Material, rng: Rng, n: number
     const d = 0.75 + (i % rows) * 1.05 + rng.next() * 0.7 + (Math.abs(x - gx) > GATE_HALF && Math.abs(x - gx) < GATE_HALF + 5 ? 0.7 : 0);
     const kind = i % 11 === 6 ? 'brute' : i % 4 === 1 ? 'runner' : 'walker';
     const yaw = (out > 0 ? Math.PI : 0) + (rng.next() - 0.5) * 0.9;
-    crowd.add(new Figure(zombieLook(kind, rng.int(0, 60)), mat, undefined, 'crowd'), x, z + out * d, yaw, { mode: i % 3 === 0 ? CrowdMode.ZombieShuffle : CrowdMode.ZombieIdle, seed: (i * 0.618 + 0.13) % 1 });
+    crowd.add(new Figure(zombieLook(kind, rng.int(0, 11)), mat, undefined, 'crowd'), x, z + out * d, yaw, { mode: i % 3 === 0 ? CrowdMode.ZombieShuffle : CrowdMode.ZombieIdle, seed: (i * 0.618 + 0.13) % 1 });
   }
 }
 
@@ -147,7 +147,7 @@ export function alongTheWire(mat: THREE.Material, rng: Rng, n: number, x0: numbe
     const u = (i + 0.5) / n + (rng.next() - 0.5) / n;
     // Thickest right at the wire.
     const d = 1.5 + Math.pow(rng.next(), 1.7) * 3.8;
-    all.push({ fig: new Figure(zombieLook(kind, rng.int(0, 60)), mat, undefined, 'crowd'), x: x0 + (x1 - x0) * u, z: z + out * d, y: i % 5 === 3 ? 0.16 : 0, yaw: (out > 0 ? Math.PI : 0) + (rng.next() - 0.5) * 2.2, seed: rng.next() });
+    all.push({ fig: new Figure(zombieLook(kind, rng.int(0, 11)), mat, undefined, 'crowd'), x: x0 + (x1 - x0) * u, z: z + out * d, y: i % 5 === 3 ? 0.16 : 0, yaw: (out > 0 ? Math.PI : 0) + (rng.next() - 0.5) * 2.2, seed: rng.next() });
   }
   const m = new THREE.Mesh(layDown(all), figureMaterial(mat));
   m.receiveShadow = m.castShadow = true;

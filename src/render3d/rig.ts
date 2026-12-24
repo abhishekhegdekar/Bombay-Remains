@@ -673,8 +673,10 @@ export class Figure {
   /** The mesh whose morphs move a human figure's face (its skinned body). */
   morphFace: THREE.Mesh | null = null;
 
-  /** How street crowds are built: rounded limbs and bodies (Medium and High), the same with fewer sides (Low, close by), or plain boxes (Low). */
+  /** How finely street crowds are made (see crowdBody.ts): Medium and High, Low close by, and Low. */
   static crowdDetail: 'mid' | 'few' | 'box' = 'mid';
+  /** Off while a body is made only to be let down for a crowd: it is not one to hold on to. */
+  static keep = true;
   /**
    * Soft contact shadows under full-detail people. On every quality: a shadow map's shadow falls a
    * body length off (or hides under the body when the sun is behind the camera), and only the dark
@@ -689,24 +691,22 @@ export class Figure {
   /**
    * `low` builds plain boxes with the flat material: for figures baked into the street, riders and
    * passengers seen through windows, which are small on screen and many. `'crowd'` is for the people
-   * the crowd shader walks about: rounded like everyone else (on Low, boxes), with the thigh and the
-   * shin, the upper arm and the forearm as separate pieces, since the shader bends them at the knee
-   * and the elbow and a sleeve in one piece would leave the shoe circling in the air.
+   * the crowd shader walks about: nothing is built here, the look is all CrowdBuilder needs (it makes
+   * them from the same bodies as everyone else, see crowdBody.ts).
    */
   constructor(readonly look: Look, baseMat: THREE.Material, glowMat?: THREE.Material, low: boolean | 'crowd' = false) {
-    const crowd = low === 'crowd';
-    const boxes = low === true || (crowd && Figure.crowdDetail === 'box');
+    if (low === 'crowd') return;
     const flat = low !== false;
     const mat = flat ? baseMat : figureMaterial(baseMat);
     const wasLow = GeoBuilder.lowDetail;
     const wasSoft = GeoBuilder.soft;
     const wasCap = GeoBuilder.segCap;
-    GeoBuilder.lowDetail = boxes;
+    GeoBuilder.lowDetail = low;
     GeoBuilder.soft = !flat;
-    GeoBuilder.segCap = crowd && !boxes ? (Figure.crowdDetail === 'few' ? 5 : 8) : 0;
+    GeoBuilder.segCap = 0;
     try {
       if (Figure.humans && !flat) this.buildHuman(look, mat, glowMat);
-      else this.build(look, mat, glowMat, flat, crowd);
+      else this.build(look, mat, glowMat, flat);
     } finally {
       GeoBuilder.lowDetail = wasLow;
       GeoBuilder.soft = wasSoft;
@@ -937,7 +937,7 @@ export class Figure {
     merged.addEventListener('dispose', () => skeleton.dispose());
     this.root.add(body);
     body.bind(skeleton, new THREE.Matrix4());
-    const stand = shadowStandIn(bounds, skeleton);
+    const stand = Figure.keep ? shadowStandIn(bounds, skeleton) : null;
     if (stand) {
       this.shadowStand = stand;
       this.root.add(stand);
@@ -1061,7 +1061,7 @@ export class Figure {
       this.meshes.push(m);
     }
     if (had) this.finished = had;
-    else {
+    else if (Figure.keep) {
       const { hemY, waistY, trunk, whole, puff } = dressed;
       this.keepAs = { key, dressed: { hemY, waistY, trunk, whole, puff }, glow: glows };
     }
@@ -1069,7 +1069,7 @@ export class Figure {
     this.root.scale.setScalar(L.height ?? 1);
   }
 
-  private build(look: Look, mat: THREE.Material, glowMat: THREE.Material | undefined, low: boolean, split = false): void {
+  private build(look: Look, mat: THREE.Material, glowMat: THREE.Material | undefined, low: boolean): void {
     const L = look;
     const ex = new Set(L.extras ?? []);
     const bw = L.build ?? 1;
@@ -1116,21 +1116,17 @@ export class Figure {
       const tr = (fem ? 0.1 : 0.098) * bw;
       // One tapered sleeve of cloth from hip to ankle: the skin blend bends it at the knee, so there is
       // no seam where a thigh meets a shin.
-      // (A crowd figure's thigh stops at the knee, and its shin is a piece of its own below.)
-      if (split) b.limb(tr, 0.072, 0.47, 0, -0.225, 0, trouser, 1.03, 10);
-      else b.limb(tr, 0.058, 0.83, 0, -0.39, 0, trouser, 1.03, 14, 0, 0, 0, 9);
+      b.limb(tr, 0.058, 0.83, 0, -0.39, 0, trouser, 1.03, 14, 0, 0, 0, 9);
       // Side seam and a pocket at the hip.
       if (!sari) {
         // Along the outside of the leg, following its taper.
-        if (!split) b.box(0.008, 0.38, 0.03, s * (tr - (tr - 0.058) * 0.28 - 0.002), -0.22, 0, shadeHex(trouser, 0.8), 0, 0, -s * Math.atan((tr - 0.058) / 0.83));
+        b.box(0.008, 0.38, 0.03, s * (tr - (tr - 0.058) * 0.28 - 0.002), -0.22, 0, shadeHex(trouser, 0.8), 0, 0, -s * Math.atan((tr - 0.058) / 0.83));
         b.box(0.05, 0.01, 0.06, s * 0.05 * bw, -0.05, tr * 0.8, shadeHex(trouser, 0.72));
-        if (!split) {
-          // Cloth folds: whiskers fanning from the crotch across the front of the thigh, and the
-          // creases bunched behind the knee. Low, dark wedges on the surface, not extra cloth.
-          const fold = shadeHex(trouser, 0.8);
-          for (let k = 0; k < 2; k++) b.box(0.06 - k * 0.012, 0.007, 0.012, -s * (0.012 + k * 0.006), -0.11 - k * 0.035, tr * 0.93 - k * 0.004, fold, 0.12, 0, s * (0.5 - k * 0.12));
-          for (let k = 0; k < 2; k++) b.box(0.05, 0.007, 0.012, 0, -0.38 - k * 0.03, -0.061 + k * 0.001, fold, -0.1, 0, (k ? 1 : -1) * 0.18);
-        }
+        // Cloth folds: whiskers fanning from the crotch across the front of the thigh, and the
+        // creases bunched behind the knee. Low, dark wedges on the surface, not extra cloth.
+        const fold = shadeHex(trouser, 0.8);
+        for (let k = 0; k < 2; k++) b.box(0.06 - k * 0.012, 0.007, 0.012, -s * (0.012 + k * 0.006), -0.11 - k * 0.035, tr * 0.93 - k * 0.004, fold, 0.12, 0, s * (0.5 - k * 0.12));
+        for (let k = 0; k < 2; k++) b.box(0.05, 0.007, 0.012, 0, -0.38 - k * 0.03, -0.061 + k * 0.001, fold, -0.1, 0, (k ? 1 : -1) * 0.18);
       }
       if (wear > 0.2 && !sari) b.ellipsoid(0.055, 0.05, 0.02, 0, -0.38, 0.066, dusty(trouser, 0.35 + wear * 0.3), 8);
       add(leg, b);
@@ -1138,7 +1134,6 @@ export class Figure {
       shin.position.set(0, -0.42, 0);
       const sb = new GeoBuilder();
       sb.surface = Surf.Fabric;
-      if (split) sb.limb(0.07, 0.056, 0.46, 0, -0.18, 0, trouser, 1.03, 10);
       if (!sari) sb.ring(0.066, 0.068, 0.035, 0, -0.34, 0, shadeHex(trouser, 0.78), 12);
       if (ex.has('reflective')) sb.ring(0.078, 0.08, 0.045, 0, -0.13, 0, '#d8e04a', 12);
       if (wear > 0.2 && !sari) sb.ring(0.071, 0.073, 0.12, 0, -0.27, 0, dusty(trouser, 0.3 + wear * 0.35), 12);
@@ -1529,20 +1524,14 @@ export class Figure {
       // the skin blend bends it at the elbow, so there is no seam there. A short sleeve goes over it.
       const covered = L.longSleeves && sleeve;
       b.surface = covered ? Surf.Fabric : L.eyes ? Surf.Rock : Surf.None;
-      if (split) {
-        // Upper arm from the shoulder, forearm from the elbow: the shader bends them apart.
-        b.limb(covered ? ra : ra - 0.006, ra * 0.88, 0.42, 0, -0.2, 0, covered ? sleeve : L.skin, 1, 10);
-        fb.surface = b.surface;
-        fb.limb(ra * 0.9, rf - 0.012, 0.34, 0, -0.14, 0, covered ? sleeve : L.skin, 1, 10);
-        fb.surface = Surf.Fabric;
-      } else b.limb(covered ? ra : ra - 0.006, rf - 0.014, 0.66, 0, -0.3, 0, covered ? sleeve : L.skin, 1, 10, 0, 0, 0, 8);
+      b.limb(covered ? ra : ra - 0.006, rf - 0.014, 0.66, 0, -0.3, 0, covered ? sleeve : L.skin, 1, 10, 0, 0, 0, 8);
       b.surface = Surf.Fabric;
 
       if (L.topStyle === 'tshirt') b.limb(ra + 0.004, ra - 0.002, 0.22, 0, -0.09, 0, L.top, 1, 10);
       else if (!covered && upper !== L.skin) b.limb(ra, ra - 0.006, 0.35, 0, -0.13, 0, upper, 1, 10);
       if (L.longSleeves && sleeve) fb.ring(rf - 0.008, rf - 0.005, 0.04, 0, -0.24, 0, shadeHex(sleeve, 0.8), 10);
       // A long sleeve creases on the inside of the elbow.
-      if (covered && !split) for (let k = 0; k < 2; k++) b.box(0.04, 0.006, 0.01, 0, -0.31 - k * 0.026, ra * 0.86, shadeHex(sleeve, 0.78), 0.15, 0, (k ? 1 : -1) * 0.25);
+      if (covered) for (let k = 0; k < 2; k++) b.box(0.04, 0.006, 0.01, 0, -0.31 - k * 0.026, ra * 0.86, shadeHex(sleeve, 0.78), 0.15, 0, (k ? 1 : -1) * 0.25);
       // Rolled sleeves on a short-sleeved shirt.
       else if (sleeve && !sari) b.ring(ra - 0.001, ra + 0.001, 0.05, 0, -0.285, 0, shadeHex(sleeve, 0.85), 10);
       if (ex.has('watch') && s < 0) fb.ring(rf - 0.009, rf - 0.006, 0.03, 0, -0.22, 0, '#2a2a2e', 10);

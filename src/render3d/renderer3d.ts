@@ -18,6 +18,7 @@ import { BlobLayer, blobStrength } from './blobs';
 import { Toss } from '../systems/toss';
 import { GeoBuilder, noShape } from './geo';
 import { castLess, roughFar } from './farShape';
+import { weld } from './weld';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
 import { LightBeam } from './beam';
@@ -64,7 +65,7 @@ import { SHADOW_ONLY } from './shadows';
 const BLOCK_VARIANTS = 6;
 const CHUNK_POOL = 8;
 /** Metres from which a street block shows rough copies of what is parked along it. */
-const ROUGH_FROM: Record<GraphicsQuality, number> = { low: 18, medium: 28, high: 40 };
+const ROUGH_FROM: Record<GraphicsQuality, number> = { low: 18, medium: 28, high: 34 };
 /** Seconds a rammed zombie spends in the air. */
 const ZOMBIE_AIR = 0.46;
 /** Obstacles that get knocked aside when hit. */
@@ -960,7 +961,24 @@ export class Renderer3D implements GameRenderer {
 
   /** Rebuilds the street, lighting and weather for a map. Takes a moment, so call it between runs. */
   /** Real places on this drive: the blocks they take, from block k0 on (see sights.ts). */
-  private sights: Array<{ k0: number; geos: BlockGeometry[]; kind: Sight }> = [];
+  private sights: Array<{ k0: number; geos: BlockGeometry[]; kind: Sight; every: number }> = [];
+
+  /** Which block of a real place block k is (0 the first), counting from its nearest repeat; outside it, below 0 or past its length. */
+  private static into(sg: { k0: number; every: number }, k: number, before = 0): number {
+    const d = k - sg.k0;
+    if (!sg.every || d < -before) return d;
+    return ((((d + before) % sg.every) + sg.every) % sg.every) - before;
+  }
+
+  /** True on (or `before` blocks ahead of, or `after` past) a bridge over a river. */
+  private nearBridge(k: number, before: number, after: number): boolean {
+    for (const sg of this.sights) {
+      if (sg.kind !== 'vashi' && sg.kind !== 'savitri' && sg.kind !== 'kali') continue;
+      const at = Renderer3D.into(sg, k, before);
+      if (at >= -before && at < sg.geos.length + after) return true;
+    }
+    return false;
+  }
 
   private dropSights(): void {
     for (const sg of this.sights) {
@@ -970,8 +988,8 @@ export class Renderer3D implements GameRenderer {
     for (const c of this.chunks) c.k = -999;
   }
 
-  /** Builds the real places of a Story drive into the road, each starting `from` metres along it. */
-  setSights(list: Array<{ kind: Sight; from: number; sign?: RoadSignId }>): void {
+  /** Builds real places into the road, each starting `from` metres along it and, with `every`, coming round again. */
+  setSights(list: Array<{ kind: Sight; from: number; every?: number; sign?: RoadSignId }>): void {
     this.pave();
     this.dropSights();
     const style = this.map.style;
@@ -982,21 +1000,23 @@ export class Renderer3D implements GameRenderer {
       const cell = s.sign ? this.atlas.cells.road[ROAD_SIGN[s.sign]] : undefined;
       const geos: BlockGeometry[] = [];
       for (let part = 0; part < n; part++) geos.push(this.windable(buildBlock(style, 5000 + k0 * 13 + part * 7, this.world.roadWidth, cells, sightHook(s.kind, part, n, cell))));
-      this.sights.push({ k0, geos, kind: s.kind });
+      this.sights.push({ k0, geos, kind: s.kind, every: Math.round((s.every ?? 0) / CHUNK_M) });
     }
   }
 
-  /** Gives a block's long walls, kerbs and verges corners to follow the bends with. */
+  /** Makes a built block ready to draw: corners for its long walls, kerbs and verges to follow the bends with, and no corner twice. */
   private windable(g: BlockGeometry): BlockGeometry {
     const t = this.map.style.terrain;
-    if (!CURVES[t]) return g;
     const step = t === 'ghat' ? 6 : 12;
-    for (const k of ['main', 'glow', 'pools', 'signs', 'water'] as const) g[k] = cutAlongRoad(g[k], step);
+    for (const k of ['main', 'glow', 'pools', 'signs', 'water'] as const) g[k] = weld(CURVES[t] ? cutAlongRoad(g[k], step) : g[k]);
     return g;
   }
 
   private sightBlock(k: number): BlockGeometry | undefined {
-    for (const sg of this.sights) if (k >= sg.k0 && k < sg.k0 + sg.geos.length) return sg.geos[k - sg.k0];
+    for (const sg of this.sights) {
+      const g = sg.geos[Renderer3D.into(sg, k)];
+      if (g) return g;
+    }
     return undefined;
   }
 
@@ -1023,7 +1043,7 @@ export class Renderer3D implements GameRenderer {
     const key = `${kind}|${this.roadW}|${this.quality}`;
     let list = this.madeShapes.get(key);
     if (!list) {
-      list = buildObstacleGeos(this.roadW, [kind])[kind] ?? [];
+      list = (buildObstacleGeos(this.roadW, [kind])[kind] ?? []).map(weld);
       this.madeShapes.set(key, list);
     }
     this.obstacleGeos[kind] = list;
@@ -2240,9 +2260,9 @@ export class Renderer3D implements GameRenderer {
    */
   private camFor(cam: number): { yaw: number; elev: number; ahead: number; dist: number } {
     const k = Math.floor(cam / CHUNK_M);
-    const onBridge = this.sights.some((sg) => (sg.kind === 'vashi' || sg.kind === 'savitri' || sg.kind === 'kali') && k >= sg.k0 - 2 && k < sg.k0 + sg.geos.length);
+    const onBridge = this.nearBridge(k, 2, 0);
     // The river lies well below the deck, so the ground plane drops while a bridge is in view.
-    const river = this.sights.some((sg) => (sg.kind === 'vashi' || sg.kind === 'savitri' || sg.kind === 'kali') && k >= sg.k0 - 6 && k < sg.k0 + sg.geos.length + 2);
+    const river = this.nearBridge(k, 6, 2);
     if (this.map.style.terrain !== 'ghat') this.ground.position.y = river ? RIVER_Y - 0.05 : -0.03;
     const t = this.map.style.terrain;
     const p = onBridge

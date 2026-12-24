@@ -7,7 +7,7 @@ import { Surf } from './surfaces';
 import { GeoBuilder } from './geo';
 import { waterStrip } from './water';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
+import { benchSitter, footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
 import { CrowdBuilder } from './crowd';
 import { outbreakProps, takeFires } from './outbreak';
 import { Placer } from './placement';
@@ -627,11 +627,8 @@ function buildLakeside(b: GeoBuilder, glow: GeoBuilder, rng: Rng, style: CitySty
   // Benches and a few people looking at the water.
   for (const bz of [6, 18]) {
     b.box(0.5, 0.1, 1.6, side * (lotX + 0.9), 0.55, -bz, '#7a5a3c');
-    b.box(0.1, 0.5, 1.6, side * (lotX + 1.1), 0.8, -bz, '#7a5a3c');
-    if (rng.chance(0.6)) {
-      b.box(0.45, 0.6, 0.32, side * (lotX + 0.9), 1.0, -bz + 0.3, pick(rng, ['#e05a47', '#3f7fd0', '#f2c230']));
-      b.box(0.26, 0.28, 0.26, side * (lotX + 0.9), 1.48, -bz + 0.3, '#8a5a3c');
-    }
+    b.box(0.1, 0.5, 1.6, side * (lotX + 0.62), 0.8, -bz, '#7a5a3c');
+    if (rng.chance(0.6)) benchSitter(b, rng, side * (lotX + 0.88), -bz + 0.3, side);
   }
   // A small temple shrine on some lakefronts.
   if (rng.chance(0.3)) {

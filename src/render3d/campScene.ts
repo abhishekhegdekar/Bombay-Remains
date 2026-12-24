@@ -527,7 +527,7 @@ export class CampScene {
         // Thick by the gate, thinning out along the wire.
         const x = side * (4.6 + Math.pow(rng.next(), 1.35) * 24);
         const z = 1.5 + row * 1.15 + rng.next() * 0.9 + (Math.abs(x) < 7.5 ? 0.6 : 0);
-        const fig = new Figure(zombieLook(kindOf(i), rng.int(0, 60)), this.mat, undefined, 'crowd');
+        const fig = new Figure(zombieLook(kindOf(i), rng.int(0, 11)), this.mat, undefined, 'crowd');
         const yaw = away ? side * (Math.PI / 2) * (0.35 + rng.next() * 0.5) : Math.PI + (rng.next() - 0.5) * 0.9;
         crowd.add(fig, x + (away ? side * 5 : 0), z + (away ? 6 + rng.next() * 9 : 0), yaw, { mode: away || i % 3 === 0 ? CrowdMode.ZombieShuffle : CrowdMode.ZombieIdle, seed: (i * 0.618 + 0.13) % 1 });
       }
@@ -545,7 +545,7 @@ export class CampScene {
     for (let i = 0; i < (few ? 8 : 14); i++) {
       const x = (i % 2 ? 1 : -1) * (3.4 + rng.next() * 9) + LANE_X;
       const z = STOP_Z - 3 + rng.next() * 17;
-      const fig = new Figure(zombieLook(kindOf(i), rng.int(0, 60)), this.mat, undefined, 'crowd');
+      const fig = new Figure(zombieLook(kindOf(i), rng.int(0, 11)), this.mat, undefined, 'crowd');
       crowd.add(fig, x, z, Math.atan2(LANE_X - x, STOP_Z - z), { mode: CrowdMode.ZombieShuffle, seed: (i * 0.618 + 0.4) % 1 });
     }
     this.later = this.addCrowd(crowd);

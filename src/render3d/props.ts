@@ -5,13 +5,16 @@ import { GeoBuilder } from './geo';
 import { farShape } from './farShape';
 import { HOLE_DRAWN } from './potholes';
 import { Surf } from './surfaces';
-import { bakeFigure, Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
+import { Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { boxTruck, cityBus } from './heavy';
 import { commuterBody, scooterBody, sportsBody } from './bikes';
 import { carShape, carSkin, frontSeat, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, steeringWheel, type CarStyle, VAN_LEN } from './cars';
 import { archWell, bodySurface, cabinSurface, cutArches, cutDeck, grid, ROOF_V, windowSpans, type Hatch, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { CrowdBuilder, CrowdMode } from './crowd';
+import { crowdBody, seatedBody } from './crowdBody';
+import { seatFor } from './riders';
+import type { SeatPose } from './seating';
 import { roadCone } from './indoorSets';
 import { roadWorks, words } from './roadSigns';
 import { addWreck, type WreckOptions } from './wrecks';
@@ -60,21 +63,6 @@ function bus(b: GeoBuilder, variant: number): void {
   cityBus(b, variant === 0 ? '#c8281f' : '#b5361d', variant === 1 ? 2 : 1);
 }
 
-/** How a rider sits: thighs, knees, torso lean, arms to the bars. */
-interface RidePose {
-  seat: number;
-  thigh: number;
-  knee: number;
-  lean: number;
-  arm: number;
-}
-
-const RIDE: Record<'scooter' | 'bike' | 'sports', RidePose> = {
-  scooter: { seat: 0.9, thigh: -1.1, knee: 1.1, lean: 0.3, arm: -1.25 },
-  bike: { seat: 0.93, thigh: -0.95, knee: 1.25, lean: 0.32, arm: -1.25 },
-  sports: { seat: 0.99, thigh: -1.0, knee: 1.75, lean: 0.85, arm: -1.55 },
-};
-
 let riderless = false;
 
 /** Runs `fn` with every ride left empty, for a rider added on top. */
@@ -88,29 +76,25 @@ export function withoutRider<T>(fn: () => T): T {
   }
 }
 
-/** Bakes a seated rider into `b`, hips at (x, z), facing -z (dir -1) or +z. */
-function rider(b: GeoBuilder, look: Look, pose: RidePose, x: number, z: number, dir: -1 | 1): void {
+/** Bakes a seated rider into `b`: the same people as everywhere else, let down to a light mesh. `m` turns the ride. */
+function rider(b: GeoBuilder, look: Look, seat: SeatPose, m = new THREE.Matrix4()): void {
   // The player's own rider is a real person added on top (riders.ts).
   if (riderless) return;
-  const f = new Figure({ ...look, rightArm: true }, bakeMat, undefined, 'crowd');
-  f.pose({ phase: 0, stride: 0, time: 0 });
-  // Seated square on the saddle: none of the standing weight shift.
-  f.hips.position.x = 0;
-  f.hips.rotation.set(0, 0, 0);
-  f.torso.rotation.set(0, 0, 0);
-  f.head.rotation.set(0, 0, 0);
-  for (const leg of [f.legL, f.legR]) leg.rotation.x = pose.thigh;
-  for (const shin of [f.shinL, f.shinR]) shin.rotation.x = pose.knee;
-  f.legL.rotation.z = 0.12;
-  f.legR.rotation.z = -0.12;
-  f.torso.rotation.x = pose.lean;
-  f.head.rotation.x = -pose.lean * 0.6;
-  f.armL.rotation.set(pose.arm, 0, 0.18);
-  f.armR.rotation.set(pose.arm, 0, -0.18);
-  f.foreL.rotation.x = -0.3;
-  f.foreR.rotation.x = -0.3;
-  f.root.position.y = pose.seat + 0.1 - 0.84;
-  bakeFigure(f, b, x, z, dir < 0 ? Math.PI : 0);
+  const g = seatedBody(look, seat);
+  b.addBuilt(g, m);
+  g.dispose();
+}
+
+/** Someone sitting on a bench 0.6 m high, looking out toward `side` (-1 left, 1 right). */
+export function benchSitter(b: GeoBuilder, rng: Rng, x: number, z: number, side: number): void {
+  const one = (a: readonly string[]): string => a[rng.int(0, a.length)]!;
+  const look: Look = {
+    skin: one(['#8a5a3c', '#a06a48', '#7a4e34']), hair: '#1a1410', hairStyle: 'short', topStyle: 'office',
+    top: one(['#e05a47', '#3f7fd0', '#f2c230']), legs: '#3a3f4c', shoes: '#2a2018',
+  };
+  const g = seatedBody(look, { x: 0, hipY: 0.7, hipZ: 0.05, lean: -0.05, hand: [0.14, 0.76, -0.32], foot: [0.12, 0.08, -0.46], splay: 0.15 });
+  b.addBuilt(g, new THREE.Matrix4().makeRotationY(-side * Math.PI / 2).setPosition(x, 0, z));
+  g.dispose();
 }
 
 const riderLook = (top: string, helmet: string, topStyle: TopStyle = 'jacket'): Look => ({
@@ -134,7 +118,7 @@ function motorbike(b: GeoBuilder, dir: -1 | 1, shirt: string, bike: string, box:
   } else {
     b.addBuilt(twoWheelerGeo('bike', bike, 0), m);
   }
-  rider(b, riderLook(shirt, ['#2a2c33', '#c8281f', '#e8e4d8', '#2c6fb0'][(shirt.charCodeAt(2) ?? 0) % 4]!), RIDE.bike, 0, -f * 0.18, dir);
+  rider(b, riderLook(shirt, ['#2a2c33', '#c8281f', '#e8e4d8', '#2c6fb0'][(shirt.charCodeAt(2) ?? 0) % 4]!), seatFor('bike')!, m);
   if (box) {
     b.box(0.55, 0.5, 0.5, 0, 1.15, -f * 0.62, box);
     b.box(0.57, 0.08, 0.52, 0, 1.42, -f * 0.62, shade(box, 0.75));
@@ -412,13 +396,19 @@ function cyclist(b: GeoBuilder, variant: number): void {
     for (let k = 0; k < 3; k++) t.b.box(0.012, 0.62, 0.012, t.x, t.y, t.z, '#b8bec4', (k * Math.PI) / 3);
     t.b.box(0.05, 0.06, 0.06, t.x, t.y, t.z, '#8a8e96');
   }
-  b.box(0.05, 0.05, 1.1, 0, 0.6, 0, frame, 0.25);
-  b.box(0.05, 0.55, 0.05, 0, 0.62, 0.15, frame);
-  b.box(0.5, 0.04, 0.04, 0, 1.0, -0.5, '#2a2a2e');
-  b.box(0.36, 0.6, 0.28, 0, 1.25, 0.05, jacket, 0.45);
-  b.box(0.3, 0.35, 0.45, 0, 0.92, 0.1, '#2c3140');
-  b.blob(0.18, 0, 1.68, -0.15, '#f4f2ee', 0.9);
-  for (const s of [-1, 1]) b.box(0.09, 0.09, 0.5, s * 0.2, 1.2, -0.3, jacket, 0.6);
+  // The frame: down from the head tube to the cranks, up to the saddle, back to the wheel, and the fork.
+  const tube = (pts: Array<[number, number, number]>, r = 0.018): void => void b.tube(pts, r, frame, 0, 6);
+  const [head, crank, post, axle] = [[0, 0.82, -0.36], [0, 0.34, 0.02], [0, 0.86, 0.2], [0, 0.36, 0.55]] as Array<[number, number, number]>;
+  tube([head!, crank!], 0.022);
+  tube([[0, 0.86, -0.34], [0, 0.8, 0.18]], 0.018);
+  tube([crank!, post!], 0.02);
+  tube([crank!, axle!], 0.012);
+  tube([post!, axle!], 0.011);
+  tube([[0, 0.98, -0.32], [0, 0.72, -0.42], [0, 0.36, -0.55]], 0.017);
+  b.tube([[-0.25, 1.0, -0.36], [0, 1.0, -0.36], [0.25, 1.0, -0.36]], 0.013, '#2a2a2e', 0, 6);
+  b.ellipsoid(0.075, 0.03, 0.13, 0, 0.9, 0.22, '#1c1c20', 8);
+  for (const s of [-1, 1]) b.box(0.1, 0.02, 0.07, s * 0.09, 0.34 - s * 0.13, 0.02, '#2a2a2e');
+  rider(b, { ...riderLook(jacket, '#f4f2ee'), sex: variant % 2 ? 'f' : 'm' }, { x: 0, hipY: 1.0, hipZ: 0.24, lean: 0.38, hand: [0.22, 1.045, -0.36], foot: [0.1, 0.38, 0.02], splay: 0.12 });
 }
 
 /** Men at work: a trench with its spoil heaped beside it, a shovel left in it, the board and cones all round. */
@@ -981,7 +971,7 @@ function openJeep(b: GeoBuilder, body: string): void {
   b.add(new THREE.CylinderGeometry(0.1, 0.1, 1.24, 12), '#8a7d5a', 0, 2.03, 0.74, 0, 0, Math.PI / 2);
   for (const xx of [-0.45, 0.45]) b.add(new THREE.TorusGeometry(0.104, 0.014, 5, 14), '#3a3428', xx, 2.03, 0.74, 0, Math.PI / 2, 0);
   // Driver on the right.
-  rider(b, { ...riderLook('#3f7fd0', '#000000', 'office'), hairStyle: 'short', helmet: undefined }, { seat: JEEP_SEAT.hipY - 0.16, thigh: -1.3, knee: 0.9, lean: -0.12, arm: -0.95 }, JEEP_SEAT.x, JEEP_SEAT.hipZ, -1);
+  rider(b, { ...riderLook('#3f7fd0', '#000000', 'office'), hairStyle: 'short', helmet: undefined }, seatFor('jeep')!);
 }
 
 const RIG_LEN = 4.6;
@@ -1066,7 +1056,7 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
     case 'scooter':
       scooterBody(b, paintOr(paint, '#3fa7c9'));
       // Rider in a white kurta and a red helmet, feet on the board, hands on the bars.
-      rider(b, riderLook('#f4f0e6', '#c8281f', 'kurta'), RIDE.scooter, 0, 0.18, -1);
+      rider(b, riderLook('#f4f0e6', '#c8281f', 'kurta'), seatFor('scooter')!);
       break;
     case 'bike':
       motorbike(b, -1, '#2b4a8a', paintOr(paint, '#b8262b'), null);
@@ -1075,7 +1065,7 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       const sp = paintOr(paint, '#22a35a');
       sportsBody(b, sp, glassInto(b));
       // Rider tucked in, black leathers, yellow helmet.
-      rider(b, { ...riderLook('#111114', '#f2c230'), legs: '#111114', top2: sp }, RIDE.sports, 0, 0.3, -1);
+      rider(b, { ...riderLook('#111114', '#f2c230'), legs: '#111114', top2: sp }, seatFor('sportsbike')!);
       break;
     }
     case 'hatch':
@@ -1187,13 +1177,23 @@ export function passerbyLook(rng: Rng, india: boolean): Look {
   };
 }
 
+/** How many different people walk a city's streets. Each takes several milliseconds to make, once. */
+const STREET_CAST = 12;
+const castLook = (n: number, india: boolean): Look => passerbyLook(new Rng(7000 + n * 97), india);
+
+/** Makes the people of the streets one at a time, a step each, while a menu is up: a road then opens sooner. `dead`: only those the story meets. */
+export function* makeCast(dead: boolean): Generator<void> {
+  if (!dead) for (let n = 0; n < STREET_CAST; n++) yield void crowdBody(castLook(n, true));
+  for (let v = 0; v < 11; v++) yield void crowdBody(zombieLook(v % 4 === 3 ? 'brute' : 'walker', v));
+}
+
 /**
  * A passer-by on the footpath. Most walk up and down a stretch of footpath from `z` towards smaller
  * z (no more than `room` metres); the rest stand about, some on their phones. `toward` picks which
  * way a walker sets off. Returns how much footpath the walk takes (0 for someone standing).
  */
 export function streetPerson(crowd: CrowdBuilder, rng: Rng, x: number, z: number, toward: boolean, india: boolean, room: number): number {
-  const f = new Figure(passerbyLook(rng, india), bakeMat, undefined, 'crowd');
+  const f = new Figure(castLook(rng.int(0, STREET_CAST), india), bakeMat, undefined, 'crowd');
   const walking = rng.chance(0.6);
   const seed = rng.range(0, 6) / 6;
   rng.range(0, 10);

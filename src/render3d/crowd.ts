@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { frozenFace, type Figure } from './rig';
+import type { Figure } from './rig';
+import { CrowdJoint, crowdBody } from './crowdBody';
 import { SOFT_CLOSE_LIGHT } from './finish';
-import { SHADOW_ONLY } from './shadows';
 
 /**
  * Street crowds that move without costing a draw call each: people and footpath zombies are baked
@@ -47,10 +47,7 @@ export interface CrowdAnim {
   range?: number;
 }
 
-/** Joint codes, as the shader reads them. */
-const J = { body: 0, torso: 1, head: 2, armL: 3, foreL: 4, armR: 5, foreR: 6, legL: 7, shinL: 8, legR: 9, shinR: 10 } as const;
-
-/** Collects posed-at-rest figures into one animated geometry. */
+/** Collects people into one animated geometry. */
 export class CrowdBuilder {
   private readonly parts: THREE.BufferGeometry[] = [];
 
@@ -58,64 +55,34 @@ export class CrowdBuilder {
     return this.parts.length === 0;
   }
 
-  /** Adds a figure standing at (x, z) facing ry, on ground at height y. The figure is disposed. */
+  /** Adds a person standing at (x, z) facing ry, on ground at height y. The figure (made as 'crowd') is disposed. */
   add(f: Figure, x: number, z: number, ry: number, anim: CrowdAnim, y = 0): void {
-    f.resetJoints();
-    const holder = new THREE.Group();
-    holder.position.y = y;
-    holder.add(f.root);
-    holder.updateMatrixWorld(true);
-    const pivot = (g: THREE.Object3D): THREE.Vector3 => g.getWorldPosition(new THREE.Vector3());
-    const joints: Array<[THREE.Object3D, number, THREE.Object3D | null]> = [
-      [f.shinL, J.shinL, f.legL], [f.shinR, J.shinR, f.legR], [f.legL, J.legL, null], [f.legR, J.legR, null],
-      [f.foreL, J.foreL, f.armL], [f.foreR, J.foreR, f.armR], [f.armL, J.armL, null], [f.armR, J.armR, null],
-      [f.head, J.head, null], [f.torso, J.torso, null],
-    ];
-    const hipY = pivot(f.torso).y;
-    f.root.traverse((o) => {
-      const m = o as THREE.Mesh;
-      // Contact shadows and shadow stand-ins belong to a live figure, not to a baked crowd: baked in,
-      // the flat shadow disc caught the rim light (a glow round the feet) and, on a zombie knocked
-      // flat, stood up off the road like a stick.
-      if (!m.isMesh || !m.visible || m === f.contact || m === f.shadowStand || m.layers.mask === 1 << SHADOW_ONLY) return;
-      // The nearest joint above this part decides how it moves.
-      let code: number = J.body;
-      let a = new THREE.Vector3(0, hipY, 0);
-      let b = a.clone();
-      for (let p: THREE.Object3D | null = m; p && p !== f.root; p = p.parent) {
-        const hit = joints.find((jt) => jt[0] === p);
-        if (!hit) continue;
-        code = hit[1];
-        // A: the joint itself (or, for knees and elbows, the hip or shoulder above); B: the knee or elbow.
-        b = pivot(hit[0]);
-        a = hit[2] ? pivot(hit[2]) : b.clone();
-        break;
-      }
-      const src = m === f.face ? frozenFace(m) : m.geometry;
-      const g = src.index ? src.toNonIndexed() : src.clone();
-      if (src !== m.geometry) src.dispose();
-      g.applyMatrix4(m.matrixWorld);
-      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
-      if (!g.getAttribute('color')) {
-        const c = new THREE.Color((m.material as THREE.MeshBasicMaterial).color ?? '#888888');
-        g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(g.getAttribute('position').count).fill(0).flatMap(() => [c.r, c.g, c.b]), 3));
-      }
-      const n = g.getAttribute('position').count;
-      const fill = (size: number, v: number[]): THREE.BufferAttribute => {
-        const arr = new Float32Array(n * size);
-        for (let i = 0; i < n; i++) for (let k = 0; k < size; k++) arr[i * size + k] = v[k]!;
-        return new THREE.BufferAttribute(arr, size);
-      };
-      g.setAttribute('aJoint', fill(1, [code]));
-      g.setAttribute('aPivotA', fill(3, [a.x, a.y, a.z]));
-      g.setAttribute('aPivotB', fill(3, [b.x, b.y, b.z]));
-      g.setAttribute('aBody', fill(4, [x, z, ry, hipY]));
-      g.setAttribute('aAnim', fill(4, [anim.mode, anim.seed, anim.speed ?? 1.2, anim.range ?? 0]));
-      g.clearGroups();
-      this.parts.push(g);
-    });
-    holder.remove(f.root);
+    const { geo, a, b, hipY } = crowdBody(f.look);
     f.dispose();
+    const g = geo.clone();
+    if (y) g.translate(0, y, 0);
+    const joint = g.getAttribute('aJoint');
+    const n = joint.count;
+    const pivot = (of: readonly THREE.Vector3[]): THREE.BufferAttribute => {
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const p = of[Math.floor(joint.getX(i))]!;
+        arr[i * 3] = p.x;
+        arr[i * 3 + 1] = p.y + y;
+        arr[i * 3 + 2] = p.z;
+      }
+      return new THREE.BufferAttribute(arr, 3);
+    };
+    const fill = (v: readonly [number, number, number, number]): THREE.BufferAttribute => {
+      const arr = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) arr.set(v, i * 4);
+      return new THREE.BufferAttribute(arr, 4);
+    };
+    g.setAttribute('aPivotA', pivot(a));
+    g.setAttribute('aPivotB', pivot(b));
+    g.setAttribute('aBody', fill([x, z, ry, hipY + y]));
+    g.setAttribute('aAnim', fill([anim.mode, anim.seed, anim.speed ?? 1.2, anim.range ?? 0]));
+    this.parts.push(g);
   }
 
   build(): THREE.BufferGeometry {
@@ -158,35 +125,37 @@ export function layDown(all: readonly Fallen[]): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   for (const { fig: f, x, z, y, yaw, seed } of all) {
     const r = (n: number): number => (seed * (7.13 + n * 3.71)) % 1;
-    f.resetJoints();
-    f.armL.rotation.set(0, 0, 0.5 + r(1) * 1.9);
-    f.armR.rotation.set(0, 0, -0.4 - r(2) * 2.1);
-    f.foreL.rotation.z = 0.2 + r(3) * 0.9;
-    f.foreR.rotation.z = -0.2 - r(4) * 0.9;
-    f.legL.rotation.z = 0.05 + r(5) * 0.35;
-    f.legR.rotation.z = -0.05 - r(6) * 0.35;
-    f.head.rotation.set(0, (r(7) - 0.5) * 2, 0);
-    const face = r(8) > 0.45 ? 1 : -1;
-    const put = new THREE.Matrix4().makeRotationY(yaw).multiply(new THREE.Matrix4().makeRotationX((face * Math.PI) / 2)).setPosition(x, y + 0.13, z);
-    f.root.position.set(0, 0, 0);
-    f.root.rotation.set(0, 0, 0);
-    f.root.updateMatrixWorld(true);
-    f.root.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh || !m.visible || m === f.contact || m === f.shadowStand || m.layers.mask === 1 << SHADOW_ONLY) return;
-      const src = m === f.face ? frozenFace(m) : m.geometry;
-      const g = src.index ? src.toNonIndexed() : src.clone();
-      if (src !== m.geometry) src.dispose();
-      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
-      if (!g.getAttribute('color')) {
-        const c = new THREE.Color((m.material as THREE.MeshBasicMaterial).color ?? '#888888');
-        g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(g.getAttribute('position').count).fill(0).flatMap(() => [c.r, c.g, c.b]), 3));
+    const made = crowdBody(f.look);
+    const g = made.geo.clone();
+    /** Each joint's turn: arms, forearms and legs flung out sideways, the head to one side. */
+    const out = [0, 0, 0, 0.5 + r(1) * 1.9, 0.2 + r(3) * 0.9, -0.4 - r(2) * 2.1, -0.2 - r(4) * 0.9, 0.05 + r(5) * 0.35, 0, -0.05 - r(6) * 0.35, 0];
+    const p = g.getAttribute('position');
+    const n = g.getAttribute('normal');
+    const joint = g.getAttribute('aJoint');
+    const [at, up] = [new THREE.Vector3(), new THREE.Vector3()];
+    const turn = (pivot: THREE.Vector3, axis: THREE.Vector3, by: number): void => {
+      at.sub(pivot).applyAxisAngle(axis, by).add(pivot);
+      up.applyAxisAngle(axis, by);
+    };
+    const [Y, Z] = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+    for (let i = 0; i < p.count; i++) {
+      const j = Math.floor(joint.getX(i));
+      const on = 1 - (joint.getX(i) - j);
+      at.fromBufferAttribute(p, i);
+      up.fromBufferAttribute(n, i);
+      if (j === CrowdJoint.head) turn(made.a[j]!, Y, (r(7) - 0.5) * 2 * on);
+      else if (j > CrowdJoint.head) {
+        const below = j % 2 === 0;
+        if (below) turn(made.b[j]!, Z, out[j]! * on);
+        turn(made.a[j]!, Z, out[below ? j - 1 : j]! * (below ? 1 : on));
       }
-      g.applyMatrix4(m.matrixWorld);
-      g.applyMatrix4(put);
-      g.clearGroups();
-      parts.push(g);
-    });
+      p.setXYZ(i, at.x, at.y, at.z);
+      n.setXYZ(i, up.x, up.y, up.z);
+    }
+    g.deleteAttribute('aJoint');
+    const face = r(8) > 0.45 ? 1 : -1;
+    g.applyMatrix4(new THREE.Matrix4().makeRotationY(yaw).multiply(new THREE.Matrix4().makeRotationX((face * Math.PI) / 2)).setPosition(x, y + 0.13, z));
+    parts.push(g);
     f.dispose();
   }
   const merged = parts.length ? mergeGeometries(parts, false) : new THREE.BufferGeometry();
@@ -260,7 +229,10 @@ void crowdPose(inout vec3 p, inout vec3 n) {
   float seed = aAnim.y;
   float speed = aAnim.z;
   float range = aAnim.w;
-  float j = aJoint;
+  // The joint it hangs from, and how far onto it: skin near a knee or a shoulder follows only part of
+  // the way, so a limb bends like a limb.
+  float j = floor(aJoint + 0.001);
+  float on = 1.0 - (aJoint - j);
   float t = uCrowdTime + seed * 37.0;
   float hipY = aBody.w;
   float stride = hipY * 1.55;
@@ -510,32 +482,35 @@ void crowdPose(inout vec3 p, inout vec3 n) {
   if (j > 6.5) {
     bool left = j < 8.5;
     if (j > 7.5 && j < 8.5 || j > 9.5) {
-      mat3 k = crRotX(left ? kneeL : kneeR);
+      mat3 k = crRotX((left ? kneeL : kneeR) * on);
+      on = 1.0;
       p = aPivotB + k * (p - aPivotB);
       n = k * n;
     }
-    mat3 h = crRotX(left ? hipL : hipR);
+    mat3 h = crRotX((left ? hipL : hipR) * on);
     p = aPivotA + h * (p - aPivotA);
     n = h * n;
   } else if (j > 2.5) {
     bool left = j < 4.5;
     if (j > 3.5 && j < 4.5 || j > 5.5) {
-      mat3 e = crRotX(left ? elbL : elbR);
+      mat3 e = crRotX((left ? elbL : elbR) * on);
+      on = 1.0;
       p = aPivotB + e * (p - aPivotB);
       n = e * n;
     }
-    mat3 s = crRotZ(left ? armOutL : armOutR) * crRotX(left ? armL : armR);
+    mat3 s = crRotZ((left ? armOutL : armOutR) * on) * crRotX((left ? armL : armR) * on);
     p = aPivotA + s * (p - aPivotA);
     n = s * n;
   } else if (j > 1.5) {
-    mat3 hd = crRotY(headY) * crRotX(headX) * crRotZ(headZ);
+    mat3 hd = crRotY(headY * on) * crRotX(headX * on) * crRotZ(headZ * on);
     p = aPivotA + hd * (p - aPivotA);
     n = hd * n;
   }
   // The upper body (torso, head, arms) leans, twists and rolls round the hips.
   if (j > 0.5 && j < 6.5) {
     vec3 hp = vec3(0.0, hipY, 0.0);
-    mat3 ub = crRotY(twist) * crRotX(lean) * crRotZ(roll);
+    float tw = j < 1.5 ? on : 1.0;
+    mat3 ub = crRotY(twist * tw) * crRotX(lean * tw) * crRotZ(roll * tw);
     p = hp + ub * (p - hp);
     n = ub * n;
   }
