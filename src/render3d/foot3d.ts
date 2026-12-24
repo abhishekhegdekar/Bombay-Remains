@@ -56,6 +56,7 @@ import { BackWeapon } from './backWeapon';
 import { addGrime } from './grime';
 import { followShadow, seeStandIns } from './shadows';
 import { CampPeople, dressCamp, floodMast, gateLamp, yardMarks, type Marks } from './footCamp';
+import { exitSign, govtSign, LOT, parkingShell } from './staffParking';
 import { stainMesh } from './stains';
 import { noticeBoard, pot } from './society';
 import { signMesh, type SignReq } from './checkpoints';
@@ -221,40 +222,6 @@ function roadblockDressing(
   }
 }
 
-/** A stencilled board on a post: the government staff parking where the Colonel's SUV stands. */
-function govtSign(): THREE.Group {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const x = c.getContext('2d');
-  const grp = new THREE.Group();
-  if (x) {
-    x.fillStyle = '#2f3a2a';
-    x.fillRect(0, 0, 256, 128);
-    x.strokeStyle = '#e8e4d8';
-    x.lineWidth = 6;
-    x.strokeRect(6, 6, 244, 116);
-    x.fillStyle = '#f2c230';
-    x.font = 'bold 30px sans-serif';
-    x.textAlign = 'center';
-    x.fillText('GOVT. STAFF', 128, 48);
-    x.fillText('PARKING', 128, 82);
-    x.fillStyle = '#e8e4d8';
-    x.font = 'bold 15px sans-serif';
-    x.fillText('AUTHORISED VEHICLES ONLY', 128, 110);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshBasicMaterial({ map: tex, color: '#b8b4a8' }));
-    board.position.set(1.5, 1.75, 3.15);
-    board.rotation.x = -0.35;
-    grp.add(board);
-  }
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.08), new THREE.MeshLambertMaterial({ color: '#3a3c42' }));
-  post.position.set(1.5, 0.75, 3.1);
-  grp.add(post);
-  return grp;
-}
-
 /** How far down each flight of the building's stairs goes, metres. */
 const FLIGHT_DROP = 1.6;
 
@@ -282,39 +249,6 @@ const TALL_KINDS = new Set([0, 2, 3, 5, 7, 9, 10, 21, 23, 26, 31, 32, ...TALL_PL
 
 /** Ground covered in one stride at a walk and at a gallop, before speed stretches it (metres). */
 const DOG_STRIDE = { walk: 0.5, run: 1.0 };
-
-/** A number stencilled on the floor, 0.6 m tall, read from the middle of the building. */
-function floorNumber(b: GeoBuilder, x: number, z: number, n: number, side: number): void {
-  // The strokes of each digit: top, upper left, upper right, middle, lower left, lower right, bottom.
-  const on = ['1110111', '0010010', '1011101', '1011011', '0111010', '1101011', '1101111', '1010010', '1111111', '1111011'];
-  const strokes: Array<[number, number, number, number]> = [[0, 1, 1, 0], [-0.5, 0.5, 0, 1], [0.5, 0.5, 0, 1], [0, 0, 1, 0], [-0.5, -0.5, 0, 1], [0.5, -0.5, 0, 1], [0, -1, 1, 0]];
-  const digits = String(n);
-  for (let i = 0; i < digits.length; i++) strokes.forEach(([u, v, w, h], k) => {
-    if (on[+digits[i]!]![k] !== '1') return;
-    const across = u * 0.3 + (i - (digits.length - 1) / 2) * 0.45;
-    const up = v * 0.28;
-    b.box(h ? 0.24 : 0.07, 0.006, w ? 0.28 : 0.07, x + side * up, 0.006, z + side * across, '#d8b02a');
-  });
-}
-
-/** A lit exit sign: a small dark-green box with a white arrow pointing down through the door. */
-function exitSign(b: GeoBuilder, g: GeoBuilder, x: number, y: number, z: number, face = 1): void {
-  b.box(0.86, 0.3, 0.07, x, y, z, '#22262c');
-  g.box(0.78, 0.22, 0.02, x, y, z + face * 0.035, '#0f6a3c');
-  const f = z + face * 0.05;
-  g.box(0.035, 0.12, 0.01, x + 0.24 * face, y + 0.015, f, '#dff5e6');
-  for (const s of [-1, 1]) g.box(0.03, 0.08, 0.01, x + 0.24 * face + s * 0.022, y - 0.045, f, '#dff5e6', 0, 0, s * -0.75);
-  // E X I T, in plain strokes.
-  const w = (dx: number, dy: number, sx: number, sy: number, r = 0): void => {
-    g.box(sx, sy, 0.01, x + (dx - 0.1) * face, y + dy, f, '#dff5e6', 0, 0, r * face);
-  };
-  w(-0.2, 0, 0.018, 0.12);
-  for (const q of [-0.05, 0, 0.05]) w(-0.17, q, 0.06, 0.018);
-  for (const r of [-0.55, 0.55]) w(-0.07, 0, 0.018, 0.135, r);
-  w(0.02, 0, 0.018, 0.12);
-  w(0.1, 0.05, 0.085, 0.018);
-  w(0.1, 0, 0.018, 0.12);
-}
 
 /** What a scene played in the place itself says about the people in it (see wolfFilm.ts). */
 export interface FootFilm {
@@ -1179,32 +1113,21 @@ export class Foot3D {
     }
     if (layout === 'apartment') {
       // Lobby in polished stone, the office in wood, then the parking's bare concrete with painted bays.
-      for (let x = 0; x < W; x += 1) for (let y = 0; y < D; y += 1) {
+      for (let x = 0; x < W; x += 1) for (let y = 0; y < LOT.from; y += 1) {
         const office = x < 7 && y >= 5.5 && y < 10;
-        const park = y >= 11;
-        const col = park ? ((x * 3 + y * 5) % 7 < 3 ? '#6c6a66' : '#66645f')
-          : office ? (y % 2 ? '#8a6a4a' : '#7f6243')
+        const col = office ? (y % 2 ? '#8a6a4a' : '#7f6243')
           : (x + y) % 2 ? '#d2ccbf' : '#c6bfb0';
-        b.surface = park ? Surf.Concrete : office ? Surf.Wood : Surf.Tile;
+        b.surface = office ? Surf.Wood : Surf.Tile;
         b.box(1, 0.05, 1, -W / 2 + x + 0.5, -0.025, -(y + 0.5), col);
       }
       b.surface = Surf.Generic;
-      // Bay lines, bay numbers (painted blocks), oil stains, a yellow walkway down the middle.
-      for (const sx of [-1, 1]) for (let y = 12; y < D - 4; y += 4.8) {
-        b.box(4.2, 0.01, 0.1, sx * (W / 2 - 2.2), 0.006, -y, '#e8e4d8');
-        floorNumber(b, sx * (W / 2 - 3.75), -y - 2.4, Math.round((y - 12) / 4.8) * 2 + (sx > 0 ? 2 : 1), sx);
-        // The stop at the head of the bay.
-        b.rbox(0.18, 0.12, 1.9, sx * (W / 2 - 0.45), 0.06, -y - 2.4, '#8f8b80', 0.03, 1);
-      }
-      for (let i = 0; i < 10; i++) b.box(0.9, 0.01, 0.6, -W / 2 + 2.2 + (i % 2) * (W - 4.4), 0.008, -13 - i * 2.1, '#3a3836', 0, i, 0);
-      for (const sx of [-1, 1]) b.box(0.12, 0.01, D - 13, sx * 2.6, 0.007, -(11 + (D - 13) / 2), '#d8b02a');
+      parkingShell({ b, glow: g, sign });
       // Walls round the lobby and the parking, the stairs at the front, the gate at the back.
       const paint = PAINTS.apartment!;
       for (const sx of [-1, 1]) {
         paintedWall(b, paint, 0.4, 3.4, D + 0.3, sx * (W / 2 + 0.2), -D / 2 - 0.15);
         paintedWall(b, paint, W / 2 - 1.2, 1, 0.3, sx * (W / 4 + 0.6), 0.15);
       }
-      for (const sx of [-1, 1]) paintedWall(b, paint, W / 2 - 2, 2.2, 0.3, sx * (W / 4 + 1), -D - 0.15);
       b.surface = Surf.Generic;
       // Shutter half up between the lobby and the parking.
       b.box(6, 0.9, 0.12, 0, 2.95, -11, '#8a8e96');
@@ -1225,15 +1148,6 @@ export class Foot3D {
       b.box(0.44, 0.54, 0.02, -W / 2 + 5.4, 1.45, -5.785, '#2a2d33');
       b.box(0.48, 0.58, 0.02, -W / 2 + 5.12, 1.45, -5.98, '#6a6e76', 0, 1.25, 0);
       for (let i = 0; i < 8; i++) b.box(0.02, 0.07, 0.012, -W / 2 + 5.24 + (i % 4) * 0.11, 1.56 - Math.floor(i / 4) * 0.2, -5.8, i % 3 ? '#c9a24a' : '#c2c7cc');
-      // Battens hung over the parking between the pillars and the lane: two of them still burn.
-      for (const y of [14, 18, 24.5, 30]) for (const sx of [-1, 1]) {
-        const on = (y === 18 && sx < 0) || (y === 24.5 && sx > 0);
-        b.box(1.4, 0.05, 0.14, sx * 3, 3.24, -y, '#b9bcbe');
-        for (const e of [-1, 1]) b.box(0.012, 0.5, 0.012, sx * 3 + e * 0.5, 3.5, -y, '#4a4e54');
-        (on ? g : b).box(1.3, 0.045, 0.05, sx * 3, 3.2, -y, on ? '#e8f0ff' : '#9aa0a4');
-      }
-      b.surface = Surf.Generic;
-      exitSign(b, g, 0, 2.4, -D + 0.1);
       return;
     }
     if (layout === 'flat') {
@@ -3147,7 +3061,7 @@ export class Foot3D {
       for (const sx of [-1, 1]) coverWall(b, paint.wall, thick, D + 0.6, sx * (W / 2 + thick / 2), -D / 2, side, top, 'foot', cuts);
       if (layout === 'apartment') {
         for (const sx of [-1, 1]) coverWall(b, paint.wall, W / 2 - 2, 0.3, sx * (W / 4 + 1), -D - 0.15, back, top, 'foot');
-        coverWall(b, paint.wall, 4, 0.3, 0, -D - 0.15, back, top, 'ends');
+        coverWall(b, paint.wall, 4, 0.3, 0, -D - 0.15, LOT.lintel, top, 'ends');
       } else coverWall(b, paint.wall, W + 0.6, 0.3, 0, -D - 0.15, back, top, 'foot');
       for (const sh of this.world.shelves) if (sh.kind === 3) coverWall(b, paint.wall, sh.hw * 2, sh.hh * 2, sh.x - W / 2, -sh.y, sh.hw > sh.hh ? 2.62 : 2.6, top, 'foot', this.stairs && sh.hh > sh.hw ? [sh.y - sh.hh, sh.y + sh.hh] : undefined);
       // Over the openings between them: [middle x, y, half width, height of the opening].

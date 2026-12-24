@@ -56,6 +56,8 @@ export interface Beat {
   eyes?: V3;
   /** The bedside lamp is on. */
   lamp?: boolean;
+  /** Doors of the parked SUV that stand open, by whose seat they are for. */
+  doors?: readonly ('raj' | 'tanvi' | 'lara' | 'sheru')[];
   /** Raj has the radio up to his ear. */
   radio?: true;
   /** And the tube on the ceiling. */
@@ -118,6 +120,34 @@ export const BEATS = {
     raj: { at: [-1.12, 0.55], face: 0.75 }, tanvi: { at: [-2.2, 1.95], face: 1.5 }, lara: { at: [-0.15, 1.6], face: -2.35 }, lamp: true, tube: true, phone: 'lit',
     view: { from: [0.75, 1.5, 2.75], to: [0.45, 1.46, 2.35], look: [-1.2, 1.28, 0.3] },
     tall: { from: [0.6, 1.5, 3.0], to: [0.35, 1.46, 2.6], look: [-1.1, 1.2, 0.3] },
+  },
+
+  // ---- The staff parking ----
+  /** The three of them behind the Colonel's SUV, his name on the wall ahead of it. */
+  bay: {
+    raj: { at: [0.72, 0.35], face: -2.4 }, tanvi: { at: [1.5, 0.1], face: -2.2 }, lara: { at: [1.15, 0.75], face: -2.4 },
+    view: { from: [-2.4, 1.75, 5.2], to: [-2.9, 1.65, 4.3], look: [-1.0, 1.0, -3.6] }, tall: { from: [-2.1, 1.9, 7.2], to: [-2.3, 1.8, 6.4], look: [-0.9, 1.1, -3.6] },
+  },
+  /** Lara at her door, Tanvi behind her, Raj at the wheel's side. */
+  belt: {
+    lara: { at: [0.0, -2.7], face: -1.75 }, tanvi: { at: [0.7, -1.75], face: -2.3 }, raj: { at: [0.1, -4.05], face: 0.1 }, doors: ['raj', 'lara'],
+    view: { from: [4.0, 1.7, -2.6], to: [3.5, 1.6, -2.75], look: [-0.6, 0.72, -2.9] }, tall: { from: [4.3, 1.75, -2.4], to: [4.1, 1.7, -2.5], look: [-0.2, 0.75, -2.8] },
+  },
+  /** In at the driver's door: the army set under the dashboard, its dial lit. */
+  crackle: {
+    raj: null, tanvi: null, lara: null, doors: ['raj'],
+    view: { from: [-0.95, 1.45, -3.4], to: [-1.12, 1.36, -3.6], look: [-1.5, 0.92, -4.32] },
+  },
+  /** And all three at that door, seen from beside the radio they are listening to. */
+  major: {
+    raj: { at: [0.02, -3.42], face: -1.45 }, tanvi: { at: [0.62, -3.85], face: -1.45 }, lara: { at: [-0.2, -3.95], face: -1.35 }, doors: ['raj'], keep: true, eyes: [-1.6, 1.0, -4.3],
+    view: { from: [-2.05, 1.36, -4.2], to: [-1.9, 1.35, -4.14], look: [0, 1.16, -3.66] },
+  },
+
+  /** The two of them face to face beside the car, with the talk of where to. */
+  whereTo: {
+    raj: { at: [0.35, -1.3], face: 1.35 }, tanvi: { at: [1.4, -1.15], face: -1.6 }, lara: { at: [0.75, -0.45], face: -2.9 }, doors: ['raj'], keep: true,
+    view: { from: [0.55, 1.6, 2.3], to: [0.65, 1.55, 1.8], look: [0.8, 1.18, -1.3] },
   },
 
   // ---- The toll plaza ----

@@ -12,6 +12,8 @@ import { campGate, campYard, CampSmoke } from './campSet';
 import { crowdClock } from './crowd';
 import { shapedCar } from './cars';
 import { SceneRide } from './sceneRide';
+import { ParkedCar, SEATS } from './boarding';
+import { govtSign } from './staffParking';
 import { Bedroom, holdInBed } from './bedroom';
 import { BEATS, BOOTH, IN_BED, type Beat, type BeatName, type BedHold, type Hold, type Mark } from './blocking';
 import { COMPANY, type Company, type CompanyName, type Extra } from './company';
@@ -135,7 +137,7 @@ interface Actor {
 
 const UP = new THREE.Vector3(0, 1, 0);
 /** How far to either side the camera may go in each room. */
-const ROOM_X: Record<Indoor, [number, number]> = { home: [-3.5, 5.2], landing: [-4.2, 5.8], basement: [-10, 9], workshop: [-7, 7] };
+const ROOM_X: Record<Indoor, [number, number]> = { home: [-3.5, 5.2], landing: [-4.2, 5.8], basement: [-12, 5], workshop: [-7, 7] };
 
 /** A hand held out low to a dog, palm up. */
 const KNEEL_REACH = { at: new THREE.Vector3(0.12, 0.02, 0.44), fingers: new THREE.Vector3(-0.1, -0.35, 1), palm: new THREE.Vector3(-0.2, 1, 0.3), pole: new THREE.Vector3(0.5, -1, -0.3) };
@@ -454,6 +456,10 @@ export class StoryStage {
   private floorAt: (z: number) => number = () => 0;
   /** The night drive, which plays inside the SUV on the move. */
   private ride: NightRide | null = null;
+  /** The doors of it that stay open from a beat that keeps. */
+  private doorsKept: NonNullable<Beat['doors']> = [];
+  /** The Colonel's SUV in the staff parking. */
+  private parked: ParkedCar | null = null;
   private vista: Vista | null = null;
   private hasWater = false;
   /** The lookout's wall and railing, taken away when a shot would look through it from close behind. */
@@ -623,9 +629,14 @@ export class StoryStage {
       this.scene.add(this.butterflies.mesh);
     }
     // The SUV, parked with its headlights on after dark.
-    const ride = new SceneRide('rig', cast.paint, this.mat, { top: L.hemiSky, low: L.sky, ground: dark ? '#0c0c10' : '#4a443c', lamps: dark ? 0.4 : 0, night: dark });
-    ride.lamps(room ? 0.15 : dark ? 1 : 0, dark && !room ? 0.3 : 0);
-    const suv = ride.group;
+    const ride = room === 'basement' ? null : new SceneRide('rig', cast.paint, this.mat, { top: L.hemiSky, low: L.sky, ground: dark ? '#0c0c10' : '#4a443c', lamps: dark ? 0.4 : 0, night: dark });
+    ride?.lamps(room ? 0.15 : dark ? 1 : 0, dark && !room ? 0.3 : 0);
+    // In the parking it is the one from the level before, whose doors open on its cabin.
+    const suv = room === 'basement' ? new THREE.Group() : ride!.group;
+    if (room === 'basement') {
+      this.parked = new ParkedCar(suv, this.mat, cast.paint ?? '#5f6a4c', 0, new THREE.Color(INDOOR_LIGHT.basement.dark));
+      suv.add(govtSign());
+    }
     suv.rotation.y = SUV_YAW;
     suv.position.set(SUV_X, 0, SUV_Z);
     const bay = room ? INDOOR_SUV[room] : undefined;
@@ -1576,6 +1587,11 @@ export class StoryStage {
       if (own) a.stance = 'none';
       else if (a.stance === 'none') a.stance = undefined;
     }
+    if (this.parked && (beat?.doors || !beat?.keep)) {
+      const open = beat?.doors ?? this.doorsKept;
+      for (const who of ['raj', 'tanvi', 'lara', 'sheru'] as const) this.parked.setDoor(SEATS[who], open.includes(who) ? 1 : 0);
+      if (beat?.keep) this.doorsKept = open;
+    }
     // He is where he ran to by then.
     if (beat?.keep && beat.dog !== undefined) this.dogHome = beat.dog && { ...beat.dog, from: undefined };
   }
@@ -1920,6 +1936,9 @@ export class StoryStage {
     this.lamps = [];
     this.bedroom = null;
     this.ride = null;
+    this.parked?.dispose();
+    this.doorsKept = [];
+    this.parked = null;
     this.vista?.dispose();
     this.vista = null;
     this.beat = null;

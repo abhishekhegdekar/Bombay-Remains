@@ -1476,9 +1476,10 @@ export class Cinematic {
     this.len = ESCAPE_AT.end;
     this.captions = [
       { from: 0.4, to: 3.2, text: 'Government parking, 3:31 in the morning. They are not alone in it.' },
-      { from: ESCAPE_AT.key + 0.2, to: 6.4, text: 'Tanvi turns the dead Colonel’s key. The army SUV coughs once…' },
+      { from: ESCAPE_AT.key + 0.2, to: 6.4, text: 'Raj turns the dead Colonel’s key. The army SUV coughs once…' },
       { from: ESCAPE_AT.turn + 0.1, to: ESCAPE_AT.window - 0.2, text: '…and roars. Every one of them turns round.' },
-      { from: ESCAPE_AT.wheels, to: ESCAPE_AT.street - 0.2, text: 'Raj puts his foot down.' },
+      { from: ESCAPE_AT.wheels, to: ESCAPE_AT.push - 0.05, text: 'Raj throws it into reverse.' },
+      { from: ESCAPE_AT.push, to: ESCAPE_AT.street + 0.1, text: 'Then he puts his foot down.' },
       { from: ESCAPE_AT.road + 0.4, to: ESCAPE_AT.end - 0.3, text: campName ? `Out of Sion, into the rain. Somewhere ahead is ${campName}.` : 'Out of Sion, into the rain. The road out of Mumbai is open.' },
     ];
     this.escape = new EscapeScene(this.gl, this.scene, this.mat, this.glowMat, new SceneRide('rig', paint, this.mat, NIGHT_SKY), this.hemi!, this.moon!);

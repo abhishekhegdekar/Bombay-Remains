@@ -131,7 +131,7 @@ function desk(k: PropKit, cx: number, cz: number, hw: number, hh: number, office
 }
 
 /** A square column: a painted pillar with its bumper stripes in the parking, a clad one in the shop. */
-function pillar(k: PropKit, cx: number, cz: number, hw: number, hh: number): void {
+export function pillar(k: Pick<PropKit, 'b' | 'sign'> & { level: Pick<FootLevel, 'layout'> }, cx: number, cz: number, hw: number, hh: number): void {
   const { b, level } = k;
   if (level.layout === 'pump') {
     // The canopy's steel legs, on their bolted feet.
@@ -370,7 +370,7 @@ function smallThings(k: PropKit, cx: number, cz: number, hw: number, hh: number,
 }
 
 /** Tanvi's bench: a heavy top, a vice, drawers, and her tools hung in their places on the wall over it. */
-function workbench(b: GeoBuilder, cx: number, cz: number, hw: number, hh: number): void {
+export function workbench(b: GeoBuilder, cx: number, cz: number, hw: number, hh: number): void {
   b.surface = Surf.Wood;
   b.rbox(hw * 2, 0.07, hh * 2, cx, 0.9, cz, '#7d5c3a', 0.015, 1);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.09, 0.87, 0.09, cx + sx * (hw - 0.07), 0.435, cz + sz * (hh - 0.08), '#5f4630');
