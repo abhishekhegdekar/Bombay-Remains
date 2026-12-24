@@ -1,4 +1,5 @@
 import type { DriveNode, Line, SceneBg, Speaker, TimeOfDay } from '../data/campaign';
+import type { BeatName } from '../render3d/blocking';
 
 /**
  * Story staging rules with no DOM or WebGL: how a line feels, which camera shot it gets,
@@ -86,4 +87,13 @@ export const TYPE_CPS = 55;
 /** How many characters of a line show after `t` seconds of typing. */
 export function typedChars(text: string, t: number): number {
   return Math.min(text.length, Math.max(0, Math.floor(t * TYPE_CPS)));
+}
+
+/**
+ * Every beat this scene can reach, the answers to its choice included: whoever only comes on in an
+ * answer has to be made with the rest, or the line plays to an empty road.
+ */
+export function beatsIn(scene: { lines: Line[]; choice?: { options: { reply: Line[] }[] } }, flags: readonly string[]): BeatName[] {
+  const answers = scene.choice?.options.flatMap((o) => o.reply) ?? [];
+  return [...visibleLines(scene.lines, flags), ...answers].flatMap((l) => l.beat ?? []);
 }

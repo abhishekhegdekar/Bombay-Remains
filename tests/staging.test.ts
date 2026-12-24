@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CAMPS, CAMP_ORDER, campaignNodes, ending, legMetres, type DriveNode, type SceneNode } from '../src/data/campaign';
-import { forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines } from '../src/systems/staging';
+import { beatsIn, forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines } from '../src/systems/staging';
 import { parseSave, defaultSave } from '../src/storage/save';
 
 describe('camera shots', () => {
@@ -97,5 +97,13 @@ describe('staged light', () => {
     expect(stageTime('dawn', null)).toBe('dawn');
     expect(stageTime('toll', 'dawn')).toBe('dawn');
     expect(stageTime('road', null)).toBe('night');
+  });
+});
+
+describe('who has to be made for a scene', () => {
+  it('counts the beats of every answer to its choice, not only its own lines', () => {
+    const tunnel = campaignNodes('south').find((n): n is SceneNode => n.kind === 'scene' && n.scene.company === 'sonali')!;
+    expect(tunnel.scene.lines.some((l) => l.beat === 'turban')).toBe(false);
+    expect(beatsIn(tunnel.scene, [])).toContain('turban');
   });
 });

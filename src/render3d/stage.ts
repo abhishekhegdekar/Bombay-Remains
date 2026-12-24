@@ -1224,6 +1224,8 @@ export class StoryStage {
       const x = rng.range(-30, 30);
       const z = rng.chance(0.5) ? rng.range(-12, -8.5) : rng.range(6, 12);
       if (Math.abs(x - 1.5) < 6 && z > 0) continue;
+      // Not on the dhaba's floor, nor where people walk round it.
+      if (bg === 'road' && z < 0 && x > -3 && x < 11) continue;
       const dry = region === 'deccan';
       const col = dry ? (rng.chance(0.5) ? '#7a7040' : '#8a7a48') : rng.chance(0.5) ? '#4f6a34' : '#626a38';
       const r = rng.range(0.35, 0.7);
