@@ -5,7 +5,6 @@ import type { Line } from '../data/campaign';
 import { clipId } from './clipId';
 import { Clips, clipNames, hasClip } from './clips';
 import { EngineSound } from './engine';
-import { timbreOf } from './timbre';
 
 /** Takes of one recorded sound, by name: `zombie-groan` has several, so it never repeats exactly. */
 const TAKES = new Map<string, string[]>();
@@ -757,7 +756,7 @@ export class Sfx {
 
   /**
    * Speaks a line of dialogue in its recorded voice, cutting off whoever was talking. Returns false
-   * when nobody has recorded it (the caller then uses `voice`). `onStart` gets its length in seconds.
+   * when nobody has recorded it: the words are then only read. `onStart` gets its length in seconds.
    */
   say(l: Line, onStart?: (seconds: number) => void): boolean {
     this.hush();
@@ -851,58 +850,6 @@ export class Sfx {
       src.start(t);
     });
     return true;
-  }
-
-  /**
-   * A short wordless voice for a line of dialogue: a vowel sung through two formant filters,
-   * pitched for each person and shaped by the mood (a rise for a question, a drop when sad,
-   * a sharp bark when tense). Kavita and alerts come through a radio band.
-   */
-  voice(who: string, mood: 'calm' | 'tense' | 'sad' | 'warm', question = false, name = ''): void {
-    const v = timbreOf(who, name);
-    if (!v) return;
-    // A different vowel each time: ah, eh, oh or mm.
-    const [a1, a2] = VOWELS[Math.floor(Math.random() * VOWELS.length)]!;
-    this.playOn(this.voiceBus, (c, t, out) => {
-      const f0 = v.pitch * (mood === 'tense' ? 1.15 : mood === 'sad' ? 0.92 : 1);
-      const dur = mood === 'tense' ? 0.22 : 0.34;
-      const o = c.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(f0, t);
-      const end = question ? f0 * 1.25 : mood === 'sad' ? f0 * 0.8 : mood === 'tense' ? f0 * 0.9 : f0 * 0.94;
-      o.frequency.linearRampToValueAtTime(end, t + dur);
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(mood === 'tense' ? 0.34 : 0.24, t + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      const mix = c.createGain();
-      mix.gain.value = 1;
-      for (const [f, q, lvl] of [[v.f1 * a1, 6, 1], [v.f2 * a2, 9, 0.6]] as const) {
-        const bp = c.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(f, t);
-        bp.frequency.linearRampToValueAtTime(f * (mood === 'warm' ? 1.12 : 0.92), t + dur);
-        bp.Q.value = q;
-        const lg = c.createGain();
-        lg.gain.value = lvl * 3;
-        o.connect(bp).connect(lg).connect(mix);
-      }
-      let tail: AudioNode = mix;
-      if (v.radio) {
-        const hp = c.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.value = 600;
-        const lp = c.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = 2600;
-        mix.connect(hp).connect(lp);
-        tail = lp;
-        this.noiseBurst(c, t, out, dur, 3000, 0.04);
-      }
-      tail.connect(g).connect(out);
-      o.start(t);
-      o.stop(t + dur + 0.05);
-    });
   }
 
   /**
@@ -1790,8 +1737,6 @@ export class Sfx {
 }
 
 /** Pitch and two vowel formants for each speaker. */
-/** How ah, eh, oh and mm move the two resonances of a voice. */
-const VOWELS = [[1, 1], [0.8, 1.22], [0.78, 0.8], [0.62, 0.92]] as const;
 
 /** How far over full scale the ceiling still takes in. */
 const CEILING_IN = 2.5;

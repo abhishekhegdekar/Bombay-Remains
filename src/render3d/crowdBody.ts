@@ -18,7 +18,9 @@ export const CrowdJoint = { body: 0, torso: 1, head: 2, armL: 3, foreL: 4, armR:
 const J = CrowdJoint;
 
 /** How finely: cell sizes in metres for the body and for the head. */
-const CELLS = { mid: [0.022, 0.011], few: [0.027, 0.013], box: [0.034, 0.014] } as const;
+const CELLS = { mid: [0.022, 0.011], few: [0.027, 0.013], box: [0.034, 0.014], far: [0.05, 0.03] } as const;
+/** `far`: for those never seen from nearer than across a river. */
+export type Fineness = keyof typeof CELLS;
 
 export interface CrowdBody {
   /** position, normal, color and aJoint, indexed, feet at the origin, facing +z. */
@@ -85,20 +87,40 @@ function lightFigure(look: Look): Figure {
   }
 }
 
-/** A rider on something in the traffic, seated for good (nose to -z), as one plain mesh. */
-export function seatedBody(look: Look, seat: SeatPose): THREE.BufferGeometry {
-  const f = lightFigure({ ...look, rightArm: true, fist: undefined });
-  f.setFingers('L', 0.7, 0.92, 0.95);
-  f.setFingers('R', 0.7, 0.92, 0.95);
-  takeSeat(f, seat);
-  sitting(f, seat);
+/** A rider on something in the traffic, seated for good (nose to -z), as one plain mesh. `also`: how they sit differently. */
+export function seatedBody(look: Look, seat: SeatPose, also?: (f: Figure) => void, cells: Fineness = Figure.crowdDetail): THREE.BufferGeometry {
+  return stillBody({ ...look, rightArm: true, fist: undefined }, (f) => {
+    f.setFingers('L', 0.7, 0.92, 0.95);
+    f.setFingers('R', 0.7, 0.92, 0.95);
+    takeSeat(f, seat);
+    sitting(f, seat);
+    also?.(f);
+  }, cells);
+}
+
+/**
+ * Someone who never moves, posed by `pose`, as one plain mesh in the shape of a GeoBuilder part: feet at
+ * the origin, facing +z. `from`: nothing of them lower than this is kept, for those behind a wall or a side.
+ */
+export function stillBody(look: Look, pose: (f: Figure) => void, cells: Fineness = Figure.crowdDetail, from = -Infinity): THREE.BufferGeometry {
+  const f = lightFigure(look);
+  pose(f);
   f.root.updateMatrixWorld(true);
   const posed = posedBody(f.body!);
-  const g = letDown(f, posed.applyMatrix4(f.body!.matrixWorld), CELLS[Figure.crowdDetail]);
+  const g = letDown(f, posed.applyMatrix4(f.body!.matrixWorld), CELLS[cells]);
   g.deleteAttribute('aJoint');
   posed.dispose();
   f.dispose();
-  // In the shape of a GeoBuilder part, to be merged with what they ride.
+  if (from > -Infinity) {
+    const [p, ix] = [g.getAttribute('position'), g.index!];
+    const kept: number[] = [];
+    for (let t = 0; t < ix.count; t += 3) {
+      const three = [ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)];
+      if (three.some((v) => p.getY(v) > from)) kept.push(...three);
+    }
+    g.setIndex(kept);
+  }
+  // To be merged with what they ride or stand on.
   const flat = g.toNonIndexed();
   g.dispose();
   const n = flat.getAttribute('position').count;

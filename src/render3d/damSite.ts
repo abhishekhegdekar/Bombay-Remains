@@ -6,9 +6,12 @@ import { airUniforms, AIR_PARS, setLowHaze } from './air';
 import { forest, landPaint, landSheet, mist, ribbon, tintMist, type LandPlan, type TreeSpot } from './country';
 import { GeoBuilder } from './geo';
 import { valueNoise } from './peaks';
+import { stillBody } from './crowdBody';
 import { car, stBus } from './props';
+import { zombieLook } from './rig';
 import { addSurfaces, Surf } from './surfaces';
 import { WaterMaterial } from './water';
+import { weld } from './weld';
 
 /**
  * The dam on the Vaitarna and the country round it, for the level along its top (footPlaces.ts) and for
@@ -629,22 +632,22 @@ void main() {
   }
 }
 
-/** One of the dead as they are seen from up there: a body, its arms out, its legs swinging as it walks. */
-function deadShape(): THREE.BufferGeometry {
-  const b = new GeoBuilder();
-  b.limb(0.19, 0.16, 0.62, 0, 1.42, 0, '#ffffff', 0.7, 7);
-  b.ellipsoid(0.11, 0.14, 0.12, 0, 1.6, 0.03, '#9fae94', 7);
-  b.ellipsoid(0.118, 0.09, 0.125, 0, 1.68, 0, '#2a2420', 7);
-  for (const s of [-1, 1]) {
-    b.limb(0.055, 0.045, 0.5, s * 0.23, 1.34, 0.02, '#ffffff', 1, 5, -0.9, 0, 0);
-    b.limb(0.085, 0.06, 0.82, s * 0.1, 0.84, 0, '#4c4a50', 1, 6);
-  }
-  return b.build();
+/** One of the dead as they are seen from up there: the same as those met on the road, arms out before them. */
+function deadShape(variant: number): THREE.BufferGeometry {
+  return weld(stillBody(zombieLook('walker', variant), (f) => {
+    f.armL.rotation.x = -1.2 - (variant % 3) * 0.12;
+    f.armR.rotation.x = -1.35 + (variant % 2) * 0.25;
+    f.head.rotation.z = variant % 2 ? 0.2 : -0.15;
+  }, 'far'));
 }
+
+/** How many different ones there are among them. */
+const DEAD_KINDS = 5;
 
 /** The crowd on the low bridge. The siren brings them down on to the river bed, towards it; the flood takes them. */
 export class Horde {
-  readonly mesh: THREE.InstancedMesh;
+  readonly mesh = new THREE.Group();
+  private readonly kinds: THREE.InstancedMesh[] = [];
   /** How many the water has not reached. */
   left: number;
   private readonly ones: Array<{ x: number; y: number; z: number; tx: number; tz: number; pace: number; seed: number; swept: number; ry: number }> = [];
@@ -668,11 +671,14 @@ export class Horde {
 }`);
     };
     mat.customProgramCacheKey = () => 'horde';
-    this.mesh = new THREE.InstancedMesh(deadShape(), mat, n);
-    this.mesh.frustumCulled = false;
-    this.mesh.userData.backdrop = this.mesh.userData.ownsMaterial = true;
+    for (let k = 0; k < DEAD_KINDS; k++) {
+      const m = new THREE.InstancedMesh(deadShape(k * 3 + 1), mat, Math.ceil((n - k) / DEAD_KINDS));
+      m.frustumCulled = false;
+      m.userData.backdrop = m.userData.ownsMaterial = true;
+      this.kinds.push(m);
+      this.mesh.add(m);
+    }
     const rng = new Rng(733);
-    const cloth = ['#7d5a4a', '#5a6a7a', '#8a7a5a', '#6a4a52', '#4f6652', '#9a8a78', '#54506a', '#a86a3a'].map(C);
     const z0 = riverZ(BRIDGE.x);
     for (let i = 0; i < n; i++) {
       // Most on the bridge, the rest on the roads down to it.
@@ -681,7 +687,7 @@ export class Horde {
       const x = BRIDGE.x + rng.range(-3.3, 3.3);
       const tx = rng.range(FOOT_X + 16, BRIDGE.x - 12);
       this.ones.push({ x, y: 0, z, tx, tz: riverZ(tx) + rng.range(-10, 10), pace: rng.range(1.5, 2.9), seed: rng.next(), swept: 0, ry: rng.range(-3, 3) });
-      this.mesh.setColorAt(i, cloth[rng.int(0, cloth.length)]!.clone().multiplyScalar(rng.range(0.8, 1.2)));
+      this.kinds[i % DEAD_KINDS]!.setColorAt(Math.floor(i / DEAD_KINDS), new THREE.Color().setScalar(rng.range(0.75, 1.15)));
     }
     this.left = n;
   }
@@ -720,9 +726,9 @@ export class Horde {
         at.scale.setScalar(1);
       }
       at.updateMatrix();
-      this.mesh.setMatrixAt(i, at.matrix);
+      this.kinds[i % DEAD_KINDS]!.setMatrixAt(Math.floor(i / DEAD_KINDS), at.matrix);
     });
-    this.mesh.instanceMatrix.needsUpdate = true;
+    for (const m of this.kinds) m.instanceMatrix.needsUpdate = true;
   }
 }
 

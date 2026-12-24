@@ -1,21 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { clipId, clipVoice } from '../src/audio/clipId';
-import { clipNames, hasClip, seamless } from '../src/audio/clips';
-import { campaignNodes } from '../src/data/campaign';
+import { clipNames, hasClip, hasSpeech, seamless } from '../src/audio/clips';
 import { storyLines } from '../tools/audio-lines';
 
 describe('recorded sounds', () => {
-  it('every line of the opening is spoken', () => {
-    for (const n of campaignNodes(null)) {
-      if (n.kind !== 'scene') continue;
-      for (const l of n.scene.lines) expect(hasClip(`voice/${clipId(l)}`), l.text).toBe(true);
-    }
-  });
-
   it('every spoken file still belongs to a line in the story', () => {
-    // Rewording a line leaves its old recording behind: run tools/voices/make.py, which also clears it away.
+    // Rewording a line leaves its old recording behind: delete it, or record the new words.
     const wanted = new Set(storyLines().map((l) => `voice/${clipId(l)}`));
     expect(clipNames().filter((n) => n.startsWith('voice/') && !wanted.has(n))).toEqual([]);
+  });
+
+  it('speech is all or nothing: a voice never comes and goes within the story', () => {
+    if (!hasSpeech) return;
+    expect(storyLines().filter((l) => !hasClip(`voice/${clipId(l)}`)).map((l) => l.text)).toEqual([]);
   });
 
   it('no two lines share a file name', () => {

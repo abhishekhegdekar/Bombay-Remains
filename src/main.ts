@@ -31,6 +31,7 @@ const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event
 import { Sfx } from './audio/sfx';
 import { damageStage } from './render3d/rideFx';
 import { makeCast } from './render3d/props';
+import { hasSpeech } from './audio/clips';
 import { Ambience, type AmbienceMix } from './audio/ambience';
 import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
@@ -292,8 +293,6 @@ function boot(): void {
   // Light shafts indoors are additive overdraw: off on Low.
   if (foot3d) foot3d.shaftsOn = save.settings.graphics !== 'low';
   if (foot3d) foot3d.onBark = (k) => (k === 'growl' ? sfx.growl() : sfx.bark());
-  // Tanvi and Lara speak up with a short voice: tense for a warning or a shove, warm for a find.
-  if (foot3d) foot3d.onFamilyCall = (who, kind) => sfx.voice(who, kind === 'loot' ? 'warm' : 'tense');
   /** The 3D cut scenes: the opening over the city, the arrival at the camp, and the gates opening. */
   const cine = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
   /** The cut scene on screen: one of Cinematic's, or the one a place with rules of its own plays itself. */
@@ -608,6 +607,7 @@ function boot(): void {
     toggle(el('btnShake'), st.reduceShake);
     for (const [id, v] of [['btnViewTop', 'top'], ['btnViewChase', 'chase'], ['btnViewCockpit', 'cockpit']] as const) el(id).setAttribute('aria-pressed', String(st.driveView === v));
     for (const [id, v] of [['btnFootTop', 'top'], ['btnFootThird', 'third']] as const) el(id).setAttribute('aria-pressed', String(st.footView === v));
+    el('rowVoice').hidden = !hasSpeech;
     for (const [input, v] of [[ui.volMusic, save.settings.musicVol], [ui.volSfx, save.settings.sfxVol], [ui.volVoice, save.settings.voiceVol], [ui.volAmb, save.settings.ambVol]] as const) {
       input.value = String(Math.round(v * 100));
       input.style.setProperty('--fill', `${Math.round(v * 100)}%`);
@@ -1321,9 +1321,8 @@ function boot(): void {
     if (l.who === 'kavita' || l.who === 'narrator' || l.who === 'alert') sfx.radio();
     commsT = 3.4 + l.text.length * 0.025;
     // The line stays up until it has been said.
-    const spoken = sfx.say(l, (sec) => (commsT = Math.max(commsT, sec + 0.5)));
+    sfx.say(l, (sec) => (commsT = Math.max(commsT, sec + 0.5)));
     if (l.who === 'sheru') sfx.bark();
-    else if (!spoken && l.who !== 'narrator' && l.who !== 'alert') sfx.voice(l.who, moodOf(l), l.text.trim().endsWith('?'), l.name);
     sfx.prepare(beatQueue[0]?.line);
   };
   const hideComms = (): void => {
@@ -1453,7 +1452,6 @@ function boot(): void {
     if (e.join || e.afraid) {
       const p = q.person;
       if (p) {
-        sfx.voice('survivor', e.afraid ? 'tense' : 'warm', false, p.who.name);
         foot3d?.popText(e.afraid ? t('Raj! Behind you!') : t('I am coming with you'), p.brain.x, p.brain.y, e.afraid ? '#ffb0b0' : '#ffd27a');
       }
     }
@@ -1662,10 +1660,7 @@ function boot(): void {
       sfx.alarm();
       haptics.play('phone');
     }
-    if (!sfx.say(l)) {
-      if (l.who === 'sheru') sfx.bark();
-      else if (!narr && l.who !== 'alert') sfx.voice(l.who, mood, l.text.trim().endsWith('?'), l.name);
-    }
+    if (!sfx.say(l) && l.who === 'sheru') sfx.bark();
     sfx.prepare(sceneLines[sceneI + 1]);
     if (sceneLog.length > 60) sceneLog.shift();
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -4932,7 +4927,8 @@ function boot(): void {
     if (heart.beat && feel.dread > 0.3 && state === 'play') haptics.play('heart', 0.4 + feel.dread * 0.6);
     const theme = spot && !endingMusic ? 'night' : themeFor({ mode, base: road.music, night: driveNight, ending: endingMusic });
     music.setMood(endingMusic ? 'run' : state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run', endingMusic ? 0 : threat, theme);
-    sfx.duck(!commsEl.hidden || !sc.root.hidden);
+    // Music makes room for speech only while the game has any.
+    sfx.duck(hasSpeech && (!commsEl.hidden || !sc.root.hidden));
     sfx.setHurt(mode === 'foot' && state === 'play' ? (spot ? hurtLevel(spot.hp, 100) : hurtLevel(foot.hp, foot.maxHp)) : 0);
     sfx.setRoom(mode === 'foot' && !spot && state !== 'menu' ? roomFor(footLevel.layout) : 'none');
     if (mode === 'story') {

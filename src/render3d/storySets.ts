@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import type { Rng } from '../core/rng';
+import { Rng } from '../core/rng';
 import { addBoat, konkanLook } from './boats';
 import { gable, poles, regionTree, type SetKit } from './checkpoints';
+import { seatedBody, stillBody } from './crowdBody';
 import { palm, shrub } from './flora';
 import { against } from './footExits';
 import { pickup } from './heavy';
@@ -9,6 +10,8 @@ import { cottage, garland, hut, lighthouse, netRack } from './footProps';
 import { lantern, vault } from './footPlaces3d';
 import { GeoBuilder } from './geo';
 import { bullockCart, haystack, locomotive, pick, stoneWeights, well } from './placeProps';
+import { passerbyLook } from './props';
+import { Figure, zombieLook } from './rig';
 import { pot } from './society';
 import { Surf } from './surfaces';
 import { ghatCliff } from './terrain';
@@ -742,6 +745,24 @@ function bogies(b: GeoBuilder, at: number): void {
   }
 }
 
+const windowFolk = new Map<string, THREE.BufferGeometry>();
+
+/** A passenger from the waist up, looking out of a window; `reach`: an arm out of it, palm up. */
+function atWindow(who: number, reach: boolean): THREE.BufferGeometry {
+  const key = `${Figure.crowdDetail}|${who}|${reach}`;
+  let g = windowFolk.get(key);
+  if (!g) {
+    g = stillBody({ ...passerbyLook(new Rng(510 + who * 23), true), rightArm: true, height: 1 }, (f) => {
+      if (!reach) return;
+      f.armR.rotation.set(-1.25 - (who % 3) * 0.12, 0, 0);
+      f.foreR.rotation.x = -0.25;
+      f.handR.rotation.y = Math.PI / 2;
+    }, Figure.crowdDetail, 0.86);
+    windowFolk.set(key, g);
+  }
+  return g;
+}
+
 /** A sleeper coach of the Night Mail, a hand out of every other window. */
 function coach(b: GeoBuilder, glow: GeoBuilder, rng: Rng, dark: boolean): void {
   const [hw, len] = [1.45, 10.6];
@@ -752,8 +773,6 @@ function coach(b: GeoBuilder, glow: GeoBuilder, rng: Rng, dark: boolean): void {
   b.rbox(hw * 2 - 0.1, 0.34, len - 0.1, 0, 3.4, 0, '#8f979c', 0.16, 2);
   b.box(hw * 2 + 0.02, 0.12, len - 0.1, 0, 1.78, 0, '#c9bd98');
   b.box(hw * 2 - 0.5, 0.9, len - 0.3, 0, 2.3, 0, dark ? '#4a3a26' : '#1d2226');
-  const skin = ['#8a5a3c', '#a06a48', '#6f4630', '#b07a54'];
-  const cloth = ['#b8423a', '#d8a530', '#3a6a8a', '#e4dcc8', '#4a7a4a', '#8a4a7a'];
   for (const s of [-1, 1]) for (let i = 0; i < 8; i++) {
     const z = -len / 2 + 0.95 + i * 1.245;
     b.box(0.08, 0.96, 0.34, s * (hw - 0.03), 2.28, z - 0.62, '#2f4a6a');
@@ -762,16 +781,7 @@ function coach(b: GeoBuilder, glow: GeoBuilder, rng: Rng, dark: boolean): void {
     for (let q = 0; q < 3; q++) b.box(0.025, 0.02, 0.92, s * (hw - 0.01), 2.02 + q * 0.18, z, '#8f979c');
     if (rng.chance(0.3)) continue;
     // A face at the window and an arm out of it, palm up.
-    const tone = pick(rng, skin);
-    const shirt = pick(rng, cloth);
-    b.ellipsoid(0.12, 0.15, 0.12, s * (hw - 0.2), 2.52, z + 0.1, tone, 10);
-    b.ellipsoid(0.13, 0.1, 0.13, s * (hw - 0.22), 2.62, z + 0.1, '#1a1512', 10);
-    b.ellipsoid(0.16, 0.2, 0.24, s * (hw - 0.26), 2.2, z + 0.1, shirt, 10);
-    if (rng.chance(0.65)) {
-      const y = rng.range(2.3, 2.62);
-      b.tube([[s * (hw - 0.2), 2.28, z - 0.12], [s * (hw + 0.24), y - 0.08, z - 0.16], [s * (hw + 0.5), y, z - 0.2]], 0.036, tone, 0.1, 7);
-      b.ellipsoid(0.06, 0.02, 0.045, s * (hw + 0.56), y + 0.01, z - 0.2, tone, 8);
-    }
+    b.addBuilt(atWindow(rng.int(0, 6), rng.chance(0.65)), new THREE.Matrix4().makeRotationY((s * Math.PI) / 2).setPosition(s * (hw - 0.3), 0.87 + rng.range(-0.04, 0.03), z + 0.05));
   }
 }
 
@@ -843,17 +853,6 @@ function scaled(k: SetKit, x: number, y: number, z: number, size: number, ry: nu
 /** A young palm: short enough that its head is in the picture from across the road. */
 const youngPalm = (k: SetKit, x: number, z: number, lean: number, size: number, y = 0): void => scaled(k, x, y, z, size, 0, ({ b }) => palm(b, k.rng, 0, 0, lean));
 
-/** Somebody a long way off, in a boat or on a bank: a body, a head, and an arm up if they are waving. */
-function faraway(b: GeoBuilder, x: number, y: number, z: number, s: number, top: string, waving = false): void {
-  b.surface = Surf.Fabric;
-  b.ellipsoid(0.2 * s, 0.36 * s, 0.15 * s, x, y + 0.36 * s, z, top, 10);
-  b.surface = Surf.None;
-  b.ellipsoid(0.11 * s, 0.13 * s, 0.11 * s, x, y + 0.86 * s, z, '#8a5a3c', 10);
-  b.ellipsoid(0.12 * s, 0.09 * s, 0.12 * s, x, y + 0.93 * s, z - 0.02, '#1c1614', 10);
-  if (waving) b.box(0.07 * s, 0.5 * s, 0.07 * s, x + 0.27 * s, y + 0.85 * s, z, '#8a5a3c', 0, 0, -0.35);
-  b.surface = Surf.Generic;
-}
-
 /** A plank river boat, as every village on the Deccan rivers has: tarred, wide, two oars. */
 const riverBoat = { kind: 'river', fine: true, paint: '#4a3524', trim: '#8a6a44', len: 6.4 } as const;
 
@@ -916,7 +915,16 @@ function riverbank(k: SetKit): void {
     for (let z = -10.6; z >= -43; z -= 1.8) b.box(0.12, 0.9, 0.12, bx - 3.3, by + 0.7, z, '#c8c2b4');
     b.box(0.14, 0.12, 34, bx - 3.3, by + 1.15, -27, '#c8c2b4');
     b.surface = Surf.Generic;
-    for (let i = 0; i < 26; i++) faraway(b, bx - 2.7 + rng.range(0, 1.6), by + 0.3, -11.4 - i * 1.15 + rng.range(-0.4, 0.4), 1.6, pick(rng, ['#3a3f3a', '#4a443c', '#33383f', '#514038']));
+    const dead = Array.from({ length: 5 }, (_, v) => stillBody(zombieLook(v === 3 ? 'brute' : 'walker', v * 2), (f) => {
+      f.armL.rotation.x = -0.5 - v * 0.2;
+      f.armR.rotation.x = -1.3 + v * 0.15;
+      f.head.rotation.z = v % 2 ? 0.25 : -0.2;
+    }, 'box'));
+    for (let i = 0; i < 26; i++) {
+      const at = new THREE.Vector3(bx - 2.7 + rng.range(0, 1.6), by + 0.3, -11.4 - i * 1.15 + rng.range(-0.4, 0.4));
+      b.addBuilt(dead[rng.int(0, dead.length)]!, new THREE.Matrix4().makeRotationY(-Math.PI / 2 + rng.range(-0.5, 0.5)).setPosition(at));
+    }
+    for (const g of dead) g.dispose();
     // The school bus over there, its lights flashing once they are across.
     b.surface = Surf.None;
     const [sx, sz] = [3.4, -31.6];
@@ -969,7 +977,16 @@ function riverbank(k: SetKit): void {
   }
   if (out === 1) for (let i = 0; i < 6; i++) {
     const t = (i / 5 - 0.5) * 3.6;
-    faraway(b, x - Math.sin(yaw) * t + (i % 2 ? 0.16 : -0.16), Y + 0.22, z - Math.cos(yaw) * t, i === 0 ? 1.4 : 1.1, i ? '#e8641e' : '#5a7a96', i === 2);
+    // Ramdas and five of the children in their orange jackets, one of them waving back at the bank.
+    const who = passerbyLook(new Rng(77 + i * 19), true);
+    const look = i ? { ...who, height: 0.7, top: '#e8641e', topStyle: 'tshirt' as const, extras: [] } : { ...who, sex: 'm' as const, hair: '#c8c4bc', hairStyle: 'short' as const, top: '#5a7a96', topStyle: 'kurta' as const, extras: [] };
+    const h = look.height ?? 1;
+    const g = seatedBody(look, { x: 0, hipY: 0.5, hipZ: 0, lean: 0.05, hand: [0.16 * h, 0.5 + 0.1 * h, -0.34 * h], foot: [0.1, 0.12, -0.42 * h], splay: 0.15 }, i === 2 ? (f) => {
+      f.armR.rotation.set(-2.7, 0, 0.35);
+      f.foreR.rotation.set(-0.3, 0, 0);
+    } : undefined, 'box');
+    b.addBuilt(g, new THREE.Matrix4().makeRotationY(yaw + (i === 2 ? Math.PI : 0)).setPosition(x - Math.sin(yaw) * t + (i % 2 ? 0.16 : -0.16), Y, z - Math.cos(yaw) * t));
+    g.dispose();
   }
   // Over the flood mark: a driftwood log, reeds.
   b.surface = Surf.Wood;
