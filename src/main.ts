@@ -304,6 +304,7 @@ function boot(): void {
     sfx.zombie('hit', at?.pan ?? 0, at?.near ?? 1);
     haptics.play('heavy');
   };
+  if (foot3d) foot3d.onWrench = () => sfx.hit('axe');
   if (foot3d) foot3d.onBark = (k) => (k === 'growl' ? sfx.growl() : sfx.bark());
   /** The 3D cut scenes: the opening over the city, the arrival at the camp, and the gates opening. */
   const cine = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;

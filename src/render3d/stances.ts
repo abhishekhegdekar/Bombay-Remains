@@ -90,3 +90,25 @@ export const pointHand = (a: number): HandPlace => {
   const z = Math.cos(a);
   return { at: V(s * 0.18 + x * 0.52, 0.42, 0.05 + z * 0.52), fingers: V(x, 0.05, z), palm: V(-s * 0.3 * z, -1, s * 0.3 * x), pole: V(s * 0.6, -1, -0.2) };
 };
+
+/** A wrench swung overarm in the right hand, `u` 0 (drawn back) to 1 (through): both hands, and how far the shoulders turn with it. */
+export function wrenchSwing(u: number): { right: HandPlace; left: HandPlace; twist: number } {
+  const keys: Array<[number, number[], number[]]> = [
+    [0, [0.26, 0.42, 0.26], [0, 0.6, 0.8]],
+    [0.24, [0.3, 0.7, -0.06], [0, 1, -0.1]],
+    [0.42, [0.06, 0.4, 0.5], [-0.25, -0.35, 1]],
+    [0.62, [-0.14, 0.06, 0.38], [-0.4, -1, 0.3]],
+    [1, [0.18, 0.14, 0.32], [-0.1, 0.2, 1]],
+  ];
+  let i = 0;
+  while (i < keys.length - 2 && u > keys[i + 1]![0]) i++;
+  const [a, b] = [keys[i]!, keys[i + 1]!];
+  const k = THREE.MathUtils.smoothstep(u, a[0], b[0]);
+  const mix = (p: number[], q: number[]): THREE.Vector3 => V(...(p.map((v, j) => v + (q[j]! - v) * k) as [number, number, number]));
+  const twist = -0.35 * Math.min(1, u / 0.24) + 0.8 * THREE.MathUtils.smoothstep(u, 0.24, 0.55) - 0.45 * THREE.MathUtils.smoothstep(u, 0.65, 1);
+  return {
+    right: { at: mix(a[1], b[1]), fingers: mix(a[2], b[2]), palm: V(-1, 0, 0), pole: V(0.9, -0.5, -0.3) },
+    left: { ...guardHand(-1), at: V(-0.24, 0.2 + 0.12 * (1 - u), 0.28) },
+    twist: -twist,
+  };
+}

@@ -16,7 +16,7 @@ interface Follower {
   gap: number;
   turn: number;
   run: number;
-  arms: { hold: number; clasp: number; hide: number; guard: number; point: number; pointA: number; shove: number };
+  arms: { hold: number; clasp: number; hide: number; guard: number; point: number; pointA: number; shove: number; swing: number; low: number; work: number };
 }
 
 interface ZombieSlot {
@@ -84,6 +84,7 @@ import { Sunrise } from './sunrise';
 import { TALL_PLACE_KINDS } from '../systems/footPlaces';
 import { lantern, PLACES, type PlaceKit } from './footPlaces3d';
 import { placeProp } from './placeProps';
+import { InHand } from './held';
 import { boardPose, DOG_IN, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
 import { dangers, type Danger } from '../systems/wolfLight';
@@ -98,7 +99,7 @@ import { Dog, Figure, LOOKS, NIGHT_LOOKS, wornLook, seatFamily, zombieLook, zomb
 import { actPose, Hunt3D } from './hunt3d';
 import { crouch, SNEAK_PACE, sneakArms } from './sneak';
 import { namedFigure } from './namedDead';
-import { guardHand, huddleHand, pointHand, shieldHand, shoveHand } from './stances';
+import { guardHand, huddleHand, pointHand, shieldHand, shoveHand, wrenchSwing } from './stances';
 
 const POPUPS = 6;
 /** The gate towers' floodlights, once the power is back. */
@@ -380,6 +381,8 @@ export class Foot3D {
   private glow: THREE.Mesh | null = null;
   private readonly raj = new THREE.Group();
   private rajFig!: Figure;
+  /** Off Tanvi's belt. */
+  private wrench!: InHand;
   /** How worn the family's clothes are (by chapter). */
   private wear = 0;
   /** They are still in their night clothes. */
@@ -712,7 +715,8 @@ export class Foot3D {
       const fig = new Figure(wornLook(look, this.wear), this.mat, this.glowMat);
       fig.root.visible = false;
       this.scene.add(fig.root);
-      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap, turn: 0, run: 0, arms: { hold: 0, clasp: 0, hide: 0, guard: 0, point: 0, pointA: 0, shove: 0 } });
+      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap, turn: 0, run: 0, arms: { hold: 0, clasp: 0, hide: 0, guard: 0, point: 0, pointA: 0, shove: 0, swing: 0, low: 0, work: 0 } });
+      if (!this.wrench) this.wrench = this.wrenchFor(fig);
     }
   }
 
@@ -2623,6 +2627,13 @@ export class Foot3D {
     return best;
   }
 
+  private wrenchFor(fig: Figure): InHand {
+    const w = new InHand('spanner', fig, this.mat, this.glowMat);
+    w.mesh.scale.setScalar(0.78);
+    w.mesh.visible = false;
+    return w;
+  }
+
   /** Dresses Raj, Tanvi and Lara for how far the story has come: 0 at home, 1 at the gates; `night`: what they slept in. */
   setWear(wear: number, night = false): void {
     const w = Math.round(wear * 4) / 4;
@@ -2647,6 +2658,7 @@ export class Foot3D {
       f.fig.dispose();
       f.fig = new Figure(wornLook(looks[i]!, w), this.mat, this.glowMat);
       f.fig.root.visible = false;
+      if (i === 0) this.wrench = this.wrenchFor(f.fig);
       this.scene.add(f.fig.root);
     });
   }
@@ -2671,6 +2683,11 @@ export class Foot3D {
       this.familyFor = fw.level;
       this.family.reset(this.dogWorld, fw);
     }
+    // At the SUV she has the bonnet up, and works under it while he keeps them off her.
+    const job = fw.tasks.step;
+    const fixing = !!this.ride && fw.level.layout === 'apartment' && job?.kind === 'hold' && !fw.leave;
+    this.family.post = fixing ? this.ride!.bench : null;
+    this.ride?.lift(fixing, dt);
     const out = [this.leaveWalk('tanvi', this.family.tanvi.brain, dt), this.leaveWalk('lara', this.family.lara.brain, dt)];
     if (!out[0] || !out[1]) {
       // Whoever has already set off for the car goes on by themselves; the other still follows.
@@ -2695,10 +2712,17 @@ export class Foot3D {
     for (const c of this.family.calls) {
       if (c.kind === 'loot') this.popText('Raj, there!', c.x, c.y, '#ffd27a');
       else if (c.kind === 'behind') this.popText('Papa, behind you!', fw.x, fw.y, '#ffb0b0');
-      else {
-        fw.interfere(c.index, this.family.tanvi.x, this.family.tanvi.y, 1.0, 1.6);
-        this.popText('Get away from him!', c.x, c.y, '#ffd27a');
-        this.addShake(4);
+      else if (c.kind === 'cover') this.popText('Lara, down. Behind here!', c.x, c.y, '#ffd27a');
+      else if (c.kind === 'blow') {
+        fw.strike(fw.zombies[c.index]!, 1, this.family.tanvi.x, this.family.tanvi.y);
+        this.addShake(5);
+        this.onWrench?.();
+      } else {
+        // (Her swing catches it before the wrench does: it reels, and does not bite.)
+        fw.interfere(c.index, this.family.tanvi.x, this.family.tanvi.y, c.kind === 'swing' ? 0.5 : 1.1, c.kind === 'swing' ? 0.1 : 1.6);
+        if (c.forRaj) this.popText('Get away from him!', c.x, c.y, '#ffd27a');
+        else if (c.kind === 'swing') this.popText('Not my daughter!', c.x, c.y, '#ffd27a');
+        if (c.kind === 'shove') this.addShake(4);
       }
     }
     const ox = -fw.level.width / 2;
@@ -2727,7 +2751,7 @@ export class Foot3D {
       fig.root.rotation.y = Math.atan2(Math.cos(f.face), -Math.sin(f.face));
       const scared = m.mood === 'hide' ? 0.3 : m.mood === 'guard' ? 0.14 : 0.06;
       // Waiting about, they fidget (looking back, rubbing a neck); not while hiding or fighting.
-      const calm = m.mood === 'hide' || m.mood === 'shove' || m.mood === 'guard' ? 0 : 0.85 * (1 - Math.max(f.arms.clasp, f.arms.hold));
+      const calm = m.mood !== 'walk' && m.mood !== 'idle' && m.mood !== 'point' ? 0 : 0.85 * (1 - Math.max(f.arms.clasp, f.arms.hold));
       fig.pose({ phase: f.phase, stride: f.stride, time: this.time + i * 1.7, lean: scared + (m.mood === 'shove' ? 0.25 : 0), run: f.run, turn: Number.isNaN(m.look) ? f.turn : 0, fidget: calm });
       // Bank into turns while walking, head level.
       const bank = THREE.MathUtils.clamp(-f.turn * 0.025, -0.12, 0.12) * f.stride;
@@ -2739,6 +2763,8 @@ export class Foot3D {
         h = Math.atan2(Math.sin(h), Math.cos(h));
         fig.head.rotation.y += Math.max(-1.1, Math.min(1.1, h));
       }
+      f.arms.low += ((m.mood === 'cover' ? 1 : 0) - f.arms.low) * Math.min(1, dt * 7);
+      crouch(fig, THREE.MathUtils.smoothstep(f.arms.low, 0, 1), f.stride, f.phase);
       this.familyArms(m, i === 0, f, dt);
       const w = out[i];
       if (w && this.ride && w.k > 0) {
@@ -2761,7 +2787,9 @@ export class Foot3D {
     arms.shove = ease(arms.shove, m.mood === 'shove', 16);
     arms.point = ease(arms.point, m.mood === 'point', 9);
     arms.guard = ease(arms.guard, m.mood === 'guard', 7);
-    arms.hide = ease(arms.hide, m.mood === 'hide', 7);
+    arms.hide = ease(arms.hide, m.mood === 'hide' || (!tanvi && m.mood === 'cover'), 7);
+    arms.swing = ease(arms.swing, m.mood === 'swing', 20);
+    arms.work = ease(arms.work, m.mood === 'work', 6);
     // Both faces must be turned roughly the same way, or an arm would have to reach round a back.
     const facing = Math.cos(mother.face - child.face) > 0.2;
     arms.hold = ease(arms.hold, this.family.holding && facing && (m.mood === 'walk' || m.mood === 'idle'), 6);
@@ -2785,6 +2813,23 @@ export class Foot3D {
       fig.hand(arms.pointA < 0 ? 'L' : 'R', pointHand(arms.pointA), K(arms.point), [0.5, 0, 0.85]);
     }
     if (arms.shove > 0.01) for (const s of [-1, 1]) fig.hand(s < 0 ? 'L' : 'R', shoveHand(s), K(arms.shove), [0.1, 0.05, 0.05]);
+    if (!tanvi) return;
+    // Crouched behind something she keeps the wrench by her, ready.
+    sneakArms(fig, K(arms.low), 0, 0, true);
+    if (arms.swing > 0.01) {
+      const u = 1 - m.gestureT / 0.7;
+      const { right, left, twist } = wrenchSwing(m.mood === 'swing' ? u : 1);
+      const k = K(arms.swing);
+      fig.torso.rotation.y += twist * k;
+      fig.torso.rotation.x += (0.12 + 0.22 * THREE.MathUtils.smoothstep(u, 0.2, 0.5)) * k;
+      fig.hand('R', right, k);
+      fig.hand('L', left, k, [0.3, 0.3, 0.35]);
+    }
+    if (arms.work > 0.01 && this.ride) this.ride.workAt(fig, K(arms.work), this.time);
+    // The wrench is on her belt until there is something to do with it.
+    const out = arms.guard + arms.swing + arms.work + arms.low > 0.25;
+    this.wrench.mesh.visible = out;
+    fig.setGrip('R', out ? 1 : 0);
   }
 
   /** Mother and daughter hand in hand: where their hands meet, between the two, with a small swing. */
@@ -2904,6 +2949,8 @@ export class Foot3D {
 
   /** Called when Sheru gives the alarm. */
   onAlarm: (() => void) | null = null;
+  /** Called when Tanvi's wrench lands. */
+  onWrench: (() => void) | null = null;
   /** Called when Little Wolf lands on one of them. */
   onStrike: ((x: number, y: number) => void) | null = null;
 

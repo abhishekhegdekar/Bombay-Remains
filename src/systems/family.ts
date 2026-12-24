@@ -125,7 +125,7 @@ export class Family {
   private quiet = 0;
   private helpCd = 4;
   private shoveCd = 0;
-  private swingCd = 2;
+  private swingCd = 1.5;
   private blow: { t: number; index: number } | null = null;
   private warnCd = 5;
   private spotCd = 3;
@@ -302,7 +302,7 @@ export class Family {
     this.coverCd = this.callCd = this.quiet = 0;
     this.helpCd = 4;
     this.shoveCd = 0;
-    this.swingCd = 2;
+    this.swingCd = 1.5;
     this.warnCd = 5;
     this.spotCd = 3;
     this.stillFor = 0;

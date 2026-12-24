@@ -198,7 +198,7 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       }
     }
     if (ex.has('satchel')) {
-      const strap = (q: number): [number, number] => [-0.15 + q * 0.33, S.y + 0.03 - q * (S.y + 0.03 - hipY - 0.02)];
+      const strap = (q: number): [number, number] => [-0.15 + q * 0.33, S.y + 0.03 - q * (S.y + 0.03 - hipY - 0.055)];
       // Over the end of a sari, too.
       const over = sari ? 0.03 : 0.012;
       ribbon(strap, 0.04, '#4e3521', over);

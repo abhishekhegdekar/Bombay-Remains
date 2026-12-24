@@ -10,7 +10,9 @@ import { shadeHex } from './tint';
  * -z; `side` is 1 for its right (the driver's), -1 for its left.
  */
 export interface Door { side: 1 | -1; rear: boolean; hinge: THREE.Vector3; body: THREE.BufferGeometry; glass: THREE.BufferGeometry }
-export interface OpenRide { shell: THREE.BufferGeometry; glass: THREE.BufferGeometry; cabin: THREE.BufferGeometry; doors: Door[] }
+export interface OpenRide { shell: THREE.BufferGeometry; glass: THREE.BufferGeometry; cabin: THREE.BufferGeometry; doors: Door[];
+  /** The bonnet, from its hinge, and what is under it. */
+  bonnet: THREE.BufferGeometry; bay: THREE.BufferGeometry }
 
 /** Where the doors are cut: along the car, and up. */
 export const DOOR = {
@@ -26,6 +28,10 @@ const ARCH: ReadonlyArray<readonly [z: number, y: number]> = [[0.9, 0.6], [1.02,
 const lean = (y: number): number => (y < 1.63 ? 0.94 - ((y - 1.19) / 0.44) * 0.08 : 0.86 - ((y - 1.63) / 0.21) * 0.13);
 /** The front edge of the front door's window, which leans back with the windscreen pillar. */
 const pillar = (y: number): number => -0.935 + ((y - DOOR.belt) / (DOOR.top - DOOR.belt)) * 0.42;
+
+/** The bonnet: its hinge line by the windscreen, its front edge, half its width, and how high it lies along the car. */
+export const BONNET = { hinge: -1.045, front: -2.13, half: 0.755, y: 1.19 } as const;
+const under = (z: number): number => 1.135 + (z - BONNET.hinge) * 0.068;
 
 /** Keeps what is on the side of a plane where a·x + b·y + c·z >= d. */
 type Plane = readonly [a: number, b: number, c: number, d: number];
@@ -56,6 +62,58 @@ function cellsOf(side: 1 | -1, rear: boolean): Cell[] {
     ...ARCH.slice(1).map((q, i): Cell => [over(0.7), from(ARCH[i]![0]), to(q[0]), line(ARCH[i]!, q), below(belt)]),
     [over(0.6), from(DOOR.rear.from), to(DOOR.rear.to), above(belt), below(top)],
   ];
+}
+
+/** The space the bonnet takes up. */
+const bonnetCell: Cell = [
+  [1, 0, 0, -BONNET.half], [-1, 0, 0, -BONNET.half], [0, 0, 1, BONNET.front], [0, 0, -1, -BONNET.hinge], [0, 1, -0.068, under(0)],
+];
+
+/** Under the bonnet: a dark well with the engine in it, the battery just fitted, hoses, and the rod that holds the lid. */
+function engineBay(): GeoBuilder {
+  const b = new GeoBuilder();
+  const [z0, z1, w, floor] = [BONNET.front + 0.03, BONNET.hinge - 0.02, BONNET.half - 0.02, 0.78];
+  const mid = (z0 + z1) / 2;
+  const dark = '#1d1f22';
+  b.box(w * 2, 0.02, z1 - z0, 0, floor, mid, dark);
+  for (const s of [-1, 1]) b.box(0.02, 0.36, z1 - z0, s * w, 0.94, mid, '#2c2f31');
+  b.box(w * 2, 0.36, 0.02, 0, 0.96, z1, '#2c2f31');
+  b.box(w * 2, 0.32, 0.02, 0, 0.92, z0, '#2c2f31');
+  // Block, rocker cover with its bolts, the air filter's drum, the radiator and its fan.
+  b.rbox(0.42, 0.24, 0.6, 0.02, 0.9, mid + 0.08, '#5b5f63', 0.03, 1);
+  b.rbox(0.26, 0.08, 0.56, 0.02, 1.05, mid + 0.08, '#8a2f24', 0.025, 2);
+  for (const z of [-0.2, 0, 0.2]) b.cylinder(0.016, 0.02, 0.02, 1.095, mid + 0.08 + z, '#c9ccd0', 8);
+  b.cylinder(0.14, 0.1, 0.44, 1.02, mid + 0.18, '#22252a', 16);
+  b.cylinder(0.05, 0.02, 0.44, 1.08, mid + 0.18, '#c9ccd0', 10);
+  b.tube([[0.34, 1.02, mid + 0.18], [0.24, 1.06, mid + 0.14], [0.12, 1.02, mid + 0.1]], 0.04, '#2f3338', 0.4, 8);
+  b.rbox(1.0, 0.28, 0.06, 0, 0.93, z0 + 0.08, '#3a3d40', 0.01, 1);
+  for (let i = 0; i < 9; i++) b.box(0.95, 0.008, 0.066, 0, 0.82 + i * 0.027, z0 + 0.08, '#55595d');
+  b.cylinder(0.035, 0.03, 0.2, 1.075, z0 + 0.08, '#c9ccd0', 10);
+  b.tube([[-0.3, 1.04, z0 + 0.1], [-0.34, 1.05, mid - 0.12], [-0.14, 0.98, mid + 0.0]], 0.026, '#17181a', 0.4, 7);
+  // The taxi's battery, red to red and black to black.
+  b.rbox(0.2, 0.18, 0.28, -0.52, 0.89, mid - 0.16, '#26303c', 0.012, 1);
+  b.box(0.21, 0.03, 0.29, -0.52, 0.965, mid - 0.16, '#d8d2c2');
+  for (const [z, c] of [[-0.09, '#b3271e'], [0.09, '#141518']] as const) {
+    b.cylinder(0.018, 0.035, -0.52, 1.0, mid - 0.16 + z, '#aeb2b6', 8);
+    b.tube([[-0.52, 1.015, mid - 0.16 + z], [-0.5, 1.07, mid + z], [-0.36, 0.98, mid + 0.2 + z]], 0.012, c, 0.5, 6);
+  }
+  b.rbox(0.16, 0.14, 0.2, -0.56, 0.9, mid + 0.28, '#c8ccc4', 0.02, 1);
+  b.tube([[0.66, 1.08, z0 + 0.06], [0.64, 1.86, BONNET.hinge - 0.62]], 0.007, '#9aa0a4', 0, 6);
+  return b;
+}
+
+/** The lining of the lid: ribs, and the latch at its front. In the car's frame, shut. */
+function lidLining(paint: string): GeoBuilder {
+  const b = new GeoBuilder();
+  const [z0, z1] = [BONNET.front, BONNET.hinge];
+  const mid = (z0 + z1) / 2;
+  const tilt = -Math.atan(0.068);
+  const edge = shadeHex(paint, 0.55);
+  b.box(BONNET.half * 2 - 0.02, 0.012, z1 - z0 - 0.02, 0, under(mid) + 0.004, mid, edge, tilt);
+  for (const x of [-0.4, 0, 0.4]) b.box(0.07, 0.03, z1 - z0 - 0.14, x, under(mid) - 0.008, mid, shadeHex(paint, 0.45), tilt);
+  for (const z of [z0 + 0.09, z1 - 0.07]) b.box(BONNET.half * 2 - 0.1, 0.03, 0.07, 0, under(z) - 0.008, z, shadeHex(paint, 0.45), tilt);
+  b.box(0.05, 0.05, 0.03, 0, under(z0) - 0.02, z0 + 0.05, '#b8bcc0');
+  return b;
 }
 
 const NAMES = ['position', 'normal', 'color', 'sway', 'surf', 'uv'] as const;
@@ -267,7 +325,7 @@ export function openRide(paint: string): OpenRide {
   if (had) return had;
   const car = captureCabin(() => playerVehicleGeo('rig', paint));
   const which = ([1, -1] as const).flatMap((side) => [false, true].map((rear) => ({ side, rear })));
-  const cells = which.map((w) => cellsOf(w.side, w.rear));
+  const cells = [...which.map((w) => cellsOf(w.side, w.rear)), [bonnetCell]];
   const body = carve(car.body, cells);
   const glass = carve(car.glass, cells);
   car.body.dispose();
@@ -277,7 +335,7 @@ export function openRide(paint: string): OpenRide {
     const home = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.translate(-hinge.x, 0, -hinge.z);
     return { side, rear, hinge, body: home(join(body.inside[i]!, inner(side, rear, paint).build())), glass: home(glass.inside[i]!) };
   });
-  const ride = { shell: join(body.rest, frame(paint).build()), glass: glass.rest, cabin: lampLight(join(car.cabin, furnish().build())), doors };
+  const ride = { shell: join(body.rest, frame(paint).build()), glass: glass.rest, cabin: lampLight(join(car.cabin, furnish().build())), doors, bonnet: join(body.inside[4]!, lidLining(paint).build()).translate(0, -BONNET.y, -BONNET.hinge), bay: engineBay().build() };
   kept.clear();
   kept.set(paint, ride);
   return ride;

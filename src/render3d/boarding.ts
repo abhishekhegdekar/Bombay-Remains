@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import type { Post } from '../systems/family';
 import type { CarBox, WayOut } from '../systems/leave';
-import { DOOR, openRide } from './carDoors';
+import { BONNET, DOOR, openRide } from './carDoors';
 import { GlassMaterial } from './finish';
 import type { Dog, Figure } from './rig';
 import { driverSeat, limb, passengerSeat, type SeatPose } from './seating';
@@ -39,6 +40,10 @@ const HALF_L = 2.4;
 /** How far a door swings (radians). */
 const SWING = 1.12;
 
+/** How far the bonnet goes up (radians), and where along the car the battery is. */
+const LID = 0.95;
+const WORK = { z: -1.72 } as const;
+
 const smooth = (a: number, b: number, v: number): number => {
   const u = Math.max(0, Math.min(1, (v - a) / (b - a)));
   return u * u * (3 - 2 * u);
@@ -54,6 +59,10 @@ export class ParkedCar {
   /** The cabin, lit by its own roof lamp: `openRide` paints that light in, this only turns it up. */
   private readonly lit = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly glass = new GlassMaterial();
+
+  private readonly bonnet = new THREE.Group();
+  private readonly bay: THREE.Mesh;
+  private lifted = 0;
 
   constructor(readonly group: THREE.Group, mat: THREE.Material, paint: string, readonly levelWidth: number, fog: THREE.Color) {
     const ride = openRide(paint);
@@ -74,6 +83,11 @@ export class ParkedCar {
       group.add(hinge);
       this.doors.push({ side: d.side, rear: d.rear, hinge, open: 0 });
     }
+    add(ride.bonnet, mat, this.bonnet);
+    this.bonnet.position.set(0, BONNET.y, BONNET.hinge);
+    this.bay = new THREE.Mesh(ride.bay, mat);
+    this.bay.visible = false;
+    group.add(this.bonnet, this.bay);
     this.glass.setSky(fog.clone().lerp(new THREE.Color('#5a6a7c'), 0.18), fog.clone().lerp(new THREE.Color('#8a8070'), 0.12), false);
     this.light();
   }
@@ -130,7 +144,45 @@ export class ParkedCar {
     return to.set(seat.side * out, y, along).applyAxisAngle(UP, hinge.rotation.y).add(hinge.position);
   }
 
+  /** The bonnet goes up while there is work to do under it, and is let down again after. */
+  lift(up: boolean, dt: number): void {
+    const to = up ? 1 : 0;
+    if (this.lifted === to) return;
+    this.lifted += Math.sign(to - this.lifted) * Math.min(Math.abs(to - this.lifted), dt * (up ? 1.5 : 2.2));
+    this.bonnet.rotation.x = smooth(0, 1, this.lifted) * LID;
+    this.bay.visible = this.lifted > 0.01;
+  }
+
+  /** Where somebody stands to work under the bonnet, at the left wing, and where a child waits by them. */
+  get bench(): Post {
+    const [x, y] = this.level(-1.33, WORK.z + 0.02);
+    const [tx, ty] = this.level(0, WORK.z);
+    const [lx, ly] = this.level(-1.36, WORK.z + 1.15);
+    return { x, y, face: Math.atan2(ty - y, tx - x), lara: { x: lx, y: ly } };
+  }
+
+  /** Leaning in over the wing: the left hand holds a lead to the battery, the right turns the wrench on it. */
+  workAt(fig: Figure, k: number, t: number): void {
+    fig.torso.rotation.x += 0.78 * k;
+    fig.torso.rotation.y *= 1 - k;
+    fig.head.rotation.x += 0.12 * k;
+    fig.head.rotation.y *= 1 - k * 0.8;
+    // A few turns of the wrench, a look, and on.
+    const beat = t % 3.4;
+    const turn = beat < 2.4 ? Math.sin(beat * 5.2) * 0.5 : 0;
+    this.group.updateMatrixWorld(true);
+    fig.root.updateMatrixWorld(true);
+    const world = (x: number, y: number, z: number): THREE.Vector3 => this.group.localToWorld(new THREE.Vector3(x, y, z));
+    const way = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z).transformDirection(this.group.matrixWorld);
+    // (Facing the car from its left, her wrench hand is the one nearer the nose.)
+    fig.handOn('R', { at: world(-0.66, 1.12 + Math.abs(turn) * 0.02, WORK.z - 0.12 + turn * 0.09), fingers: way(1, -0.35, 0.1), palm: way(0.1, -1, 0.3), pole: way(-0.6, 0.2, -1) }, k, [0.85, 0.95, 1]);
+    fig.handOn('L', { at: world(-0.55, 1.07, WORK.z + 0.22), fingers: way(0.8, -0.8, 0.1), palm: way(-0.1, -0.5, -1), pole: way(-0.6, 0.1, 1) }, k, [0.6, 0.6, 0.65]);
+  }
+
   shutAll(): void {
+    this.lifted = 0;
+    this.bonnet.rotation.x = 0;
+    this.bay.visible = false;
     for (const d of this.doors) {
       d.open = 0;
       d.hinge.rotation.y = 0;

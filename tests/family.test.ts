@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FootWorld, type FootLevel } from '../src/systems/foot';
 import { APARTMENT, STAIRWELL } from '../src/data/campaign';
-import { Family, GUARD_RANGE, type Threat } from '../src/systems/family';
+import { Family, FEND_REACH, GUARD_RANGE, HELP_COOLDOWN, type Threat } from '../src/systems/family';
 import { Companion } from '../src/systems/companion';
 import { Rng } from '../src/core/rng';
 
@@ -52,11 +52,12 @@ describe('Tanvi and Lara on foot', () => {
     expect(far).toBeLessThan(3);
   });
 
-  it('Lara hides behind Tanvi and Tanvi stands guard when a zombie comes near', () => {
-    const { w, world, fam } = setup(APARTMENT);
+  it('with nothing to hide behind, Lara hides behind Tanvi and Tanvi stands guard', () => {
+    const { w, fam } = setup(APARTMENT);
+    const open = { blocked: () => false, width: 40, depth: 40 };
     const t = fam.tanvi;
     const z = zombie(t.x + GUARD_RANGE * 0.6, t.y);
-    for (let i = 0; i < 90; i++) fam.update(DT, world, w, [z], []);
+    for (let i = 0; i < 90; i++) fam.update(DT, open, w, [z], []);
     expect(t.mood).toBe('guard');
     expect(fam.lara.mood).toBe('hide');
     // Tanvi looks at it; Lara is further from it than her mother.
@@ -65,17 +66,73 @@ describe('Tanvi and Lara on foot', () => {
     expect(fam.holding).toBe(false);
   });
 
+  it('crouch behind a pillar until it has gone, out of its sight, and then come back to Raj', () => {
+    const fam = new Family();
+    const w = { x: 10, y: 10, alive: true, facing: 0, moving: false };
+    // One wide pillar beside them on open floor.
+    const world = { blocked: (x: number, y: number, r: number) => Math.abs(x - 12) < 0.4 + r && Math.abs(y - 11) < 1.2 + r, width: 24, depth: 24 };
+    fam.reset(world, w);
+    const z = zombie(13.9, 11);
+    for (let i = 0; i < 150; i++) fam.update(DT, world, w, [z], []);
+    for (const m of [fam.tanvi, fam.lara]) {
+      expect(m.mood).toBe('cover');
+      // The pillar is on the line between.
+      const hit = Array.from({ length: 60 }, (_, i) => i / 60).some((k) => world.blocked(z.x + (m.x - z.x) * k, z.y + (m.y - z.y) * k, 0));
+      expect(hit).toBe(true);
+    }
+    z.active = false;
+    for (let i = 0; i < 240; i++) fam.update(DT, world, w, [z], []);
+    expect(fam.tanvi.mood).toBe('idle');
+    expect(Math.hypot(fam.tanvi.x - w.x, fam.tanvi.y - w.y)).toBeLessThan(2.4);
+  });
+
+  it('Tanvi fends off what gets to her: a shove, then the wrench, whose blow lands a moment later', () => {
+    const { w, fam } = setup(APARTMENT);
+    const open = { blocked: () => false, width: 40, depth: 40 };
+    const t = fam.tanvi;
+    const z = zombie(0, 0);
+    const kinds: string[] = [];
+    for (let i = 0; i < 60 * 8; i++) {
+      [z.x, z.y] = [t.x + FEND_REACH * 0.8, t.y];
+      fam.update(DT, open, w, [z], []);
+      kinds.push(...fam.calls.filter((c) => c.who === 'tanvi').map((c) => c.kind));
+    }
+    expect(kinds.slice(0, 3)).toEqual(['shove', 'swing', 'blow']);
+    expect(kinds.filter((k) => k === 'swing').length).toBeLessThanOrEqual(2);
+  });
+
   it('Tanvi shoves a zombie lunging at Raj beside her, then needs a while before the next', () => {
     const { w, world, fam } = setup(APARTMENT);
     const t = fam.tanvi;
     // Not straight away: they have only just arrived.
     for (let i = 0; i < 60 * 5; i++) fam.update(DT, world, w, [], []);
-    const z = zombie((t.x + w.x) / 2 + 0.3, (t.y + w.y) / 2, 0.3);
+    const at = Math.atan2(w.y - t.y, w.x - t.x);
+    const z = zombie(t.x + Math.cos(at) * 1.7, t.y + Math.sin(at) * 1.7, 0.3);
     fam.update(DT, world, w, [z], []);
-    expect(fam.calls).toEqual([expect.objectContaining({ who: 'tanvi', kind: 'shove', index: 0 })]);
+    expect(fam.calls).toContainEqual(expect.objectContaining({ who: 'tanvi', kind: 'shove', index: 0, forRaj: true }));
     expect(t.mood).toBe('shove');
-    fam.update(DT, world, w, [z], []);
-    expect(fam.calls.some((c) => c.kind === 'shove')).toBe(false);
+    let more = 0;
+    for (let i = 0; i < (HELP_COOLDOWN - 1) * 60; i++) {
+      const a = Math.atan2(w.y - t.y, w.x - t.x);
+      [z.x, z.y] = [t.x + Math.cos(a) * 1.7, t.y + Math.sin(a) * 1.7];
+      fam.update(DT, world, w, [z], []);
+      more += fam.calls.filter((c) => c.kind === 'shove' || c.kind === 'swing').length;
+    }
+    expect(more).toBe(0);
+  });
+
+  it('Tanvi works at her post with Lara by her until something gets to them', () => {
+    const { w, fam } = setup(APARTMENT);
+    const open = { blocked: () => false, width: 40, depth: 40 };
+    fam.post = { x: w.x + 3, y: w.y + 2, face: 1, lara: { x: w.x + 3, y: w.y + 1 } };
+    const far = zombie(w.x + 3, w.y + 6);
+    for (let i = 0; i < 200; i++) fam.update(DT, open, w, [far], []);
+    expect(fam.tanvi.mood).toBe('work');
+    expect(fam.tanvi.look).toBe(1);
+    expect(fam.lara.mood).toBe('cover');
+    [far.x, far.y] = [fam.tanvi.x, fam.tanvi.y + 1];
+    fam.update(DT, open, w, [far], []);
+    expect(['shove', 'swing']).toContain(fam.tanvi.mood);
   });
 
   it('Lara warns Raj of a zombie behind him, and Tanvi points out supplies once each', () => {
