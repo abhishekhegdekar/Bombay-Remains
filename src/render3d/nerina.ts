@@ -25,6 +25,25 @@ const SLID = -3.4;
 export const DECK = 9.4;
 const RAIL = 1.15;
 
+/** Seconds the loose box takes from the first inch to the water. */
+export const SLIP_SECS = 2.45;
+
+/**
+ * The loose box `s` seconds after it starts to go (before that it lies where it stopped, its end out
+ * over the side): `y` and `z` of the middle of its floor, and how far it has tipped. It slides until
+ * its weight is past the edge, tips over it, and falls.
+ */
+export function slip(s: number): { y: number; z: number; tip: number } {
+  const [slide, over] = [1, 0.85];
+  const w = THREE.MathUtils.clamp(s - slide, 0, over);
+  const k = THREE.MathUtils.clamp(s, 0, slide);
+  // How far its middle is past the edge, along its own floor.
+  const d = -1.4 + 1.55 * k * k + 1.5 * w + 1.2 * w * w;
+  const tip = 0.03 + 1.1 * w * w;
+  const f = Math.max(0, s - slide - over);
+  return { y: DECK + 0.05 - d * Math.sin(tip) - 5.4 * f - 4.9 * f * f, z: HALF + d * Math.cos(tip) + 2.3 * f, tip: tip + 1.2 * f };
+}
+
 /** Half her width at `u` (0 the stern, 1 the bow), at the deck or at the water. */
 function half(u: number, low: boolean): number {
   const bow = low ? 1 - THREE.MathUtils.smoothstep(u, 0.7, 0.965) : Math.sqrt(Math.max(0, 1 - ((Math.max(u, 0.78) - 0.78) / 0.22) ** 2.2));
@@ -84,6 +103,8 @@ export interface Nerina {
   group: THREE.Group;
   /** The dead at the rail as separate people, for close by: whoever poses them. */
   crew: Array<{ f: Figure; kind: ZombieKind; at: THREE.Vector3 }>;
+  /** Puts the loose box where it is `s` seconds after it starts to go (0 or less: not yet). */
+  slide(s: number): void;
 }
 
 /** `near`: how many of the dead are whole figures (the cut scene sees them from her deck). */
@@ -168,13 +189,18 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
   const boxes = new THREE.InstancedMesh(box.build(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), load.length + 1);
   const at = new THREE.Object3D();
   const worn = (hex: string): THREE.Color => new THREE.Color(hex).lerp(FADED, 0.6).multiplyScalar(0.5);
-  // One that slid when the others went, and took the rail with it.
-  at.position.set(SLID, DECK - 0.7, 10.3);
-  at.rotation.set(0.5, 0.2, 0);
-  at.updateMatrix();
-  boxes.setMatrixAt(load.length, at.matrix);
+  // One that slid when the others went, and took the rail with it. It has not gone yet.
+  const loose = new THREE.Object3D();
+  const slide = (s: number): void => {
+    const { y, z, tip } = slip(s);
+    loose.position.set(SLID, y, z);
+    loose.rotation.set(tip, 0.2, 0);
+    loose.updateMatrix();
+    boxes.setMatrixAt(load.length, loose.matrix);
+    boxes.instanceMatrix.needsUpdate = true;
+  };
+  slide(0);
   boxes.setColorAt(load.length, worn('#c86a2a'));
-  at.rotation.set(0, 0, 0);
   at.rotation.y = Math.PI / 2;
   load.forEach(([x, y, z, hex], i) => {
     at.position.set(x, y, z);
@@ -243,5 +269,5 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
   const many = crowdMesh(crowd.build());
   many.frustumCulled = false;
   group.add(many);
-  return { group, crew };
+  return { group, crew, slide };
 }
