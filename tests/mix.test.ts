@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { groanAt, hurtLevel, roomFor, squeals, surfaceFor, themeFor } from '../src/audio/mix';
-import { RUN_THEME_NAMES } from '../src/audio/music';
 import type { FootLayout } from '../src/systems/foot';
 import { defaultSave, parseSave } from '../src/storage/save';
 
@@ -13,7 +12,9 @@ describe('mix rules', () => {
     expect(themeFor({ mode: 'story', base: 'zombie', night: false, ending: false })).toBe('zombie');
     expect(themeFor({ mode: 'free', base: 'london', night: true, ending: false })).toBe('london');
     expect(themeFor({ mode: 'foot', base: 'zombie', night: true, ending: true })).toBe('ending');
-    for (const t of ['stealth', 'night', 'ending'] as const) expect(RUN_THEME_NAMES).toContain(t);
+    // Scenes and camps are quiet whatever the last drive was.
+    expect(themeFor({ mode: 'story', base: 'zombie', night: true, ending: false, talking: true })).toBe('scene');
+    expect(themeFor({ mode: 'foot', base: 'zombie', night: true, ending: false, camp: true })).toBe('camp');
   });
 
   it('every on-foot place has a surface and an echo', () => {

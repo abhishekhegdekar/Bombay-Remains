@@ -1,10 +1,11 @@
-/** Sound effects generated in code with Web Audio. Audio errors never break the game. */
+/** Sound effects: recordings (takes.ts), with a version made in code behind each one. Audio errors never break the game. */
 import type { Far } from './places';
 import type { Signature } from './signature';
 import type { Line } from '../data/campaign';
 import { clipId } from './clipId';
 import { Clips, clipNames, hasClip } from './clips';
 import { EngineSound } from './engine';
+import { LEVEL, RECORDED } from './takes';
 
 /** Takes of one recorded sound, by name: `zombie-groan` has several, so it never repeats exactly. */
 const TAKES = new Map<string, string[]>();
@@ -244,6 +245,7 @@ export class Sfx {
   /** Pothole thud: low noise burst plus a falling tone. */
   thud(): void {
     if (!this.gate('thud', 0.06)) return;
+    if (this.real('thud')) return;
     this.play((c, t, out) => {
       const v = 0.9 + Math.random() * 0.2;
       this.noiseBurst(c, t, out, 0.25, 420 * v, 0.9);
@@ -256,6 +258,7 @@ export class Sfx {
 
   crash(): void {
     if (!this.gate('crash', 0.12)) return;
+    if (this.real('crash')) return;
     this.play((c, t, out) => {
       const v = 0.9 + Math.random() * 0.2;
       // The body: a deep thump as the mass stops.
@@ -277,6 +280,7 @@ export class Sfx {
     if (kind === 'shot') return this.shot();
     if (kind === 'shriek') return this.shriek(0.2);
     if (kind.startsWith('zombie-')) return this.zombie(kind.slice(7) as 'idle', (Math.random() - 0.5) * 0.5, 0.9);
+    if (this.real(`piece:${kind}`)) return;
     this.play((c, t, out) => {
       switch (kind) {
         case 'starter':
@@ -521,6 +525,7 @@ export class Sfx {
 
   /** Radio click before a line from Major Kavita. */
   radio(): void {
+    if (this.real('radio')) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.12, 2600, 0.12);
       this.tone(c, t, out, 'square', 1200, 1200, 0.04, 0.04);
@@ -635,11 +640,13 @@ export class Sfx {
   }
 
   swish(): void {
+    if (this.real('swish')) return;
     this.play((c, t, out) => this.noiseBurst(c, t, out, 0.09, 2400, 0.12));
   }
 
   /** Two quick auto-rickshaw horn beeps. */
   horn(): void {
+    if (this.real('horn')) return;
     this.play((c, t, out) => {
       for (const at of [0, 0.16]) {
         this.swell(c, t + at, out, 'sawtooth', 460, 455, 0.11, 0.12, 2000, 0.01);
@@ -650,6 +657,7 @@ export class Sfx {
 
   /** A ride's horn blast to clear the road: long and loud; the double-decker's is deep. */
   hornBlast(deep: boolean): void {
+    if (this.real(deep ? 'hornDeep' : 'hornBlast')) return;
     const f = deep ? 240 : 420;
     this.play((c, t, out) => {
       // A real horn's two reeds, through a low-pass: loud but not a square wave's raw buzz.
@@ -662,6 +670,7 @@ export class Sfx {
   /** Metal on metal: a squeezed-through scrape. */
   scrape(): void {
     if (!this.gate('scrape', 0.15)) return;
+    if (this.real('scrape')) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.32, 3800, 0.35);
       this.tone(c, t, out, 'sawtooth', 900, 620, 0.26, 0.06);
@@ -679,6 +688,7 @@ export class Sfx {
   /** Coin pickup: a bright two-note ping that climbs with a quick streak. */
   coin(streak: number): void {
     if (!this.gate('coin', 0.05)) return;
+    if (this.real('coin', 1, Math.pow(1.05, Math.min(streak, 8)))) return;
     const f = 1320 * Math.pow(1.06, Math.min(streak, 8));
     this.play((c, t, out) => {
       this.tone(c, t, out, 'triangle', f, f, 0.07, 0.12);
@@ -689,6 +699,7 @@ export class Sfx {
   /** Roof gun: a sharp crack with a low thump. */
   shot(): void {
     if (!this.gate('shot', 0.05)) return;
+    if (this.real('shot')) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.12, 2600, 0.55);
       this.tone(c, t, out, 'square', 180, 60, 0.08, 0.3);
@@ -698,6 +709,7 @@ export class Sfx {
   /** Zombie hits the ram bar: a dull whack. */
   whack(): void {
     if (!this.gate('whack', 0.06)) return;
+    if (this.real('whack')) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.14, 600, 0.6);
       this.tone(c, t, out, 'sine', 120, 70, 0.12, 0.5);
@@ -706,6 +718,7 @@ export class Sfx {
 
   /** Fuel can: a slosh and a rising chime. */
   fuel(): void {
+    if (this.real('fuel')) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.25, 900, 0.25);
       this.tone(c, t + 0.05, out, 'triangle', 660, 990, 0.25, 0.16);
@@ -715,6 +728,7 @@ export class Sfx {
   /** Speed breaker: a dull double knock. */
   bump(): void {
     if (!this.gate('bump', 0.2)) return;
+    if (this.real('bump')) return;
     this.play((c, t, out) => {
       this.tone(c, t, out, 'sine', 110, 60, 0.12, 0.6);
       this.tone(c, t + 0.12, out, 'sine', 95, 55, 0.12, 0.45);
@@ -850,6 +864,45 @@ export class Sfx {
       src.start(t);
     });
     return true;
+  }
+
+  /**
+   * Plays a sound from its recordings: every layer of it, each with a take picked at random and a
+   * pitch of its own. False when they are not all ready, and then the sound made in code plays.
+   */
+  private layers(event: string, c: Ctx, t: number, out: AudioNode, k = 1, rate = 1): boolean {
+    const parts = RECORDED[event];
+    if (!parts) return false;
+    const picked: AudioBuffer[] = [];
+    for (const p of parts) {
+      const takes = TAKES.get(p.key) ?? [];
+      const name = takes[Math.floor(Math.random() * takes.length)];
+      const buf = name ? this.clips.ready(name) : null;
+      if (!buf) {
+        for (const n of takes) void this.clips.load(c, n);
+        return false;
+      }
+      picked.push(buf);
+    }
+    const level = k * (LEVEL[event] ?? 1);
+    parts.forEach((p, i) => {
+      const src = c.createBufferSource();
+      src.buffer = picked[i]!;
+      src.playbackRate.value = (p.rate ?? 1) * rate * (0.95 + Math.random() * 0.1);
+      const g = c.createGain();
+      g.gain.value = p.vol * level;
+      src.connect(g).connect(out);
+      src.onended = () => g.disconnect();
+      src.start(t + (p.at ?? 0));
+    });
+    return true;
+  }
+
+  /** The recorded version of an effect, if it can play now. */
+  private real(event: string, k = 1, rate = 1): boolean {
+    let done = false;
+    this.play((c, t, out) => (done = this.layers(event, c, t, out, k, rate)));
+    return done;
   }
 
   /**
@@ -1004,6 +1057,7 @@ export class Sfx {
 
   /** The pistol: a hard crack, a low punch and the room ringing after it. */
   pistol(): void {
+    if (this.real('pistol')) return;
     this.play((c, t, out) => {
       if (!this.noise) return;
       const s = c.createBufferSource();
@@ -1028,6 +1082,7 @@ export class Sfx {
 
   /** Reloading: the empty magazine out, a full one in, the slide racked. */
   reload(): void {
+    if (this.real('reload')) return;
     this.play((c, t, out) => {
       const click = (at: number, cut: number, vol: number, f: number): void => {
         this.noiseBurst(c, at, out, 0.035, cut, vol);
@@ -1043,6 +1098,7 @@ export class Sfx {
 
   /** The trigger on an empty gun. */
   dryFire(): void {
+    if (this.real('dryFire')) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.03, 3600, 0.18);
       this.tone(c, t, out, 'triangle', 2100, 1900, 0.025, 0.05);
@@ -1054,6 +1110,7 @@ export class Sfx {
    * wheel that squeals round, a crank, a ratchet, a radio searching, cloth, digging.
    */
   work(kind: string, k: number): void {
+    if (this.real(`work:${kind}`)) return;
     this.play((c, t, out) => {
       const v = 0.92 + Math.random() * 0.16;
       switch (kind) {
@@ -1121,6 +1178,7 @@ export class Sfx {
 
   /** A temple bell struck, or a hand bell: a bright strike and a long hum. `near` 0..1. */
   bell(near = 1): void {
+    if (this.real('bell', near)) return;
     this.play((c, t, out) => {
       this.ring(c, t, out, [312, 624, 937, 1402, 1890], 2.6, 0.075 * near);
       this.ring(c, t, out, [1250, 2510, 3340], 0.7, 0.04 * near);
@@ -1289,6 +1347,7 @@ export class Sfx {
     this.side = pan;
     this.play((c, t, out) => {
       const k = 0.25 + near * 0.75;
+      if (this.layers(`hunt:${kind}`, c, t, out, k)) return;
       const v = 0.92 + Math.random() * 0.16;
       switch (kind) {
         case 'throw':
@@ -1374,7 +1433,8 @@ export class Sfx {
       out.connect(late).connect(back).connect(late);
       back.connect(p);
       const r = Math.random();
-      if (kind === 'drip') for (let i = 0; i < 3; i++) this.tone(c, t + i * (0.5 + r * 0.3), out, 'sine', 1500 + r * 500, 900, 0.06, 0.12);
+      if (this.layers(`far:${kind}`, c, t, out)) { /* recorded */ }
+      else if (kind === 'drip') for (let i = 0; i < 3; i++) this.tone(c, t + i * (0.5 + r * 0.3), out, 'sine', 1500 + r * 500, 900, 0.06, 0.12);
       else if (kind === 'metal') {
         this.ring(c, t, out, [187 + r * 60, 431 + r * 90, 902, 1377], 1.6, 0.05);
         this.noiseBurst(c, t, out, 0.05, 900, 0.16);
@@ -1453,6 +1513,7 @@ export class Sfx {
       p.connect(out);
       const v = 0.85 + Math.random() * 0.3;
       const vol = 0.25 + near * 0.55;
+      if (this.layers(broke ? 'boards:break' : 'boards:hold', c, t, p, vol)) return;
       const thump = (at: number, k: number): void => {
         this.tone(c, t + at, p, 'sine', 128 * v, 52, 0.16, vol * k);
         this.noiseBurst(c, t + at, p, 0.08, 700 * v, vol * k * 0.8);
@@ -1475,6 +1536,7 @@ export class Sfx {
 
   /** A rifle from the tower: the crack, and it rolling back off the hills. */
   farShot(): void {
+    if (this.real('farShot')) return;
     this.play((c, t, out) => {
       this.noiseBurst(c, t, out, 0.05, 3400, 0.4);
       this.tone(c, t, out, 'triangle', 190, 60, 0.12, 0.25);
@@ -1506,6 +1568,7 @@ export class Sfx {
 
   /** A load picked up (a grunt of cloth and metal), or set down (the thud of its weight). */
   load(down: boolean): void {
+    if (this.real(down ? 'unload' : 'load')) return;
     this.play((c, t, out) => {
       if (down) {
         this.noiseBurst(c, t, out, 0.14, 420, 0.5);
@@ -1520,6 +1583,7 @@ export class Sfx {
 
   /** A footstep on tile, concrete, gravel or water. `soft`: put down with care. */
   step(surface: 'tile' | 'concrete' | 'gravel' | 'water' | 'metal', soft = false): void {
+    if (this.real(`step:${surface}`, (0.85 + Math.random() * 0.3) * (soft ? 0.35 : 1), soft ? 0.88 : 1)) return;
     this.play((c, t, out) => {
       // No two steps alike: each varies a little in brightness and weight, and lands heel then toe,
       // so a walk doesn't tick like a clock.
@@ -1550,6 +1614,7 @@ export class Sfx {
 
   /** A weapon landing: a bat thocks, a machete slices, an axe chops. */
   hit(weapon: string): void {
+    if (this.real(`hit:${weapon === 'machete' || weapon === 'axe' ? weapon : 'bat'}`)) return;
     this.play((c, t, out) => {
       const v = 0.9 + Math.random() * 0.2;
       if (weapon === 'machete') {
@@ -1570,6 +1635,7 @@ export class Sfx {
   squeal(): void {
     if (!this.gate('squeal', 0.45)) return;
     this.playOn(this.ambBus, (c, t, out) => {
+      if (this.layers('squeal', c, t, out)) return;
       const o = c.createOscillator();
       o.type = 'sawtooth';
       o.frequency.setValueAtTime(1150, t);
@@ -1735,8 +1801,6 @@ export class Sfx {
     s.stop(t + dur + 0.02);
   }
 }
-
-/** Pitch and two vowel formants for each speaker. */
 
 /** How far over full scale the ceiling still takes in. */
 const CEILING_IN = 2.5;

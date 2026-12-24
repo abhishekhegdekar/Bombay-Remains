@@ -2,7 +2,7 @@
 
 # Bombay Remains
 
-**Part 1 · The Long Road** &nbsp;·&nbsp; v4.7.0
+**Part 1 · The Long Road** &nbsp;·&nbsp; v4.8.0
 
 A low-poly 3D driving and survival game that plays in the browser on phones and computers.
 The night of the siren, Raj gets his family out of Mumbai and drives them 300 km to a survivor camp.
@@ -98,7 +98,7 @@ A game controller works too: the stick steers and walks, RT and LT boost and bra
 
 TypeScript, [Three.js](https://threejs.org), the Web Audio API and Vite, with Vitest for tests.
 
-Most of what you see and hear is made in code: the cities, the roads, the vehicles, the music and the effects. The people's bodies and clothes start from CC0 MakeHuman assets, Sheru, the weapons and some textures from other free assets, and the creature and background sounds were made with ElevenLabs. [CREDITS.md](CREDITS.md) lists all of them with their licences.
+Most of what you see and hear is made in code: the cities, the roads, the vehicles and the engines. The music and most of the sounds are public domain recordings. The people's bodies and clothes start from CC0 MakeHuman assets, Sheru, the weapons and some textures from other free assets, and the creature and background sounds were made with ElevenLabs. [CREDITS.md](CREDITS.md) lists all of them with their licences.
 
 ```
 src/
