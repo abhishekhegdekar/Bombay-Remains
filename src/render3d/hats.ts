@@ -194,7 +194,7 @@ export function drawHat(b: GeoBuilder, L: Look, s: Skull, neck: { y: number; z: 
     }
     case 'gandhi': {
       const c = L.cap ?? '#f2efe6';
-      // Folded flat: straight sides that close to a ridge from front to back, dipping in the middle.
+      // Folded flat: upright sides that lean in to a creased top, a little higher over the brow and at the back.
       const c0 = (s.z0 + s.z1) / 2;
       const d = ((s.z1 - s.z0) / 2) * 1.1;
       const N = low ? 12 : 22;
@@ -202,19 +202,22 @@ export function drawHat(b: GeoBuilder, L: Look, s: Skull, neck: { y: number; z: 
       const at = (a: number, v: number): THREE.Vector3 => {
         const zz = Math.cos(a);
         const y = brim(hat, s, c0 + zz * d);
-        const ridge = Math.max(s.crown + 0.012, y + 0.075) + 0.022 * zz * zz;
-        return new THREE.Vector3(Math.sin(a) * s.rx * 1.1 * (1 - 0.9 * v ** 1.6), THREE.MathUtils.lerp(y, ridge, v), c0 + zz * d * (1 + 0.05 * v));
+        const top = Math.max(s.crown + 0.012, y + 0.05) + 0.014 * zz * zz;
+        // The last step is the crease between the two sides.
+        const u = Math.min(1, v / 0.84);
+        const wide = v > 0.99 ? 0.02 : 1 - 0.6 * u ** 2.6;
+        return new THREE.Vector3(Math.sin(a) * s.rx * 1.1 * wide, THREE.MathUtils.lerp(y, top, u) - (v > 0.99 ? 0.012 : 0), c0 + zz * d * (1 + 0.03 * u - (v > 0.99 ? 0.05 : 0)));
       };
-      for (let j = 0; j < N; j++) for (let i = 0; i < 5; i++) {
+      for (let j = 0; j < N; j++) for (let i = 0; i < 6; i++) {
         const [a0, a1] = [(j / N) * Math.PI * 2, ((j + 1) / N) * Math.PI * 2];
-        const q = [at(a0, i / 5), at(a1, i / 5), at(a1, (i + 1) / 5), at(a0, (i + 1) / 5)];
+        const q = [at(a0, i / 6), at(a1, i / 6), at(a1, (i + 1) / 6), at(a0, (i + 1) / 6)];
         for (const n of [0, 1, 2, 0, 2, 3]) pos.push(...q[n]!.toArray());
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(softNormals(pos), 3));
       b.add(g, c, 0, 0, 0);
-      wrap(b, hat, s, 1.115, 0.0025, () => 0.034, shadeHex(c, 0.82), low);
+      wrap(b, hat, s, 1.1, 0.0022, () => 0.004, shadeHex(c, 0.84), low);
       break;
     }
     case 'beret': {

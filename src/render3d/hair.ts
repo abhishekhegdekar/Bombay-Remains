@@ -362,6 +362,9 @@ export function hairGeometry(style: Style, hb: HumanBody, plain: HumanBody, colo
       const under = THREE.MathUtils.smoothstep(v.y + mid.y - brim(hat, b, v.z + mid.z), -0.016, 0.004);
       const r = Math.hypot(v.x / b.rx, Math.max(0, v.y) / (b.crown - b.eye), v.z / ((b.z1 - b.z0) / 2));
       if (under > 0 && r > 0.96) v.multiplyScalar(1 - under * (1 - 0.96 / r));
+      // None of it hangs out over the forehead: there it is combed up inside.
+      const brow = 1 - THREE.MathUtils.smoothstep(Math.atan2(Math.abs(v.x) / b.rx, v.z / ((b.z1 - b.z0) / 2)), 0.75, 1.15);
+      if (brow > 0 && r > 0.88) v.multiplyScalar(1 - brow * (1 - 0.88 / r));
       p.setXYZ(i, v.x + mid.x, v.y + mid.y, v.z + mid.z);
     }
   }
