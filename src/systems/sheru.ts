@@ -118,6 +118,22 @@ export class Sheru {
     this.set('cower');
   }
 
+  /** Asked to do something (dogJobs.ts), he is held in the pose for it. */
+  pose(s: SheruState): void {
+    if (this.state !== s) this.set(s);
+  }
+
+  /** A bark, a growl or a word about something he has found, from where he is. */
+  say(kind: SheruCall['kind']): void {
+    this.call(kind);
+  }
+
+  /** Done with what he was asked: back at Raj's side. */
+  heel(world: CompanionWorld, raj: SheruRaj): void {
+    this.from = [this.legs.x, this.legs.y];
+    this.comeBack(world, raj);
+  }
+
   private set(s: SheruState): void {
     this.state = s;
     this.t = 0;

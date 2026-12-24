@@ -85,8 +85,10 @@ import { lantern, PLACES, type PlaceKit } from './footPlaces3d';
 import { placeProp } from './placeProps';
 import { boardPose, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
+import { DogJobs, type DogJob } from '../systems/dogJobs';
+import type { DogOrder } from '../core/footControls';
 import { Family, type Member } from '../systems/family';
-import { ShoulderCam, type FootView } from './views';
+import { ShoulderCam, TOP_TURN, turned, type FootView } from './views';
 import { CrowdBuilder, CrowdMode, crowdClock, crowdMesh, crowdRide } from './crowd';
 import { Dog, Figure, LOOKS, NIGHT_LOOKS, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
 import { actPose, crouch, Hunt3D } from './hunt3d';
@@ -380,6 +382,8 @@ export class Foot3D {
   private familyFor: FootLevel | null = null;
   /** Sheru's mind (systems/sheru.ts) and the legs that carry it. */
   private readonly mind = new Sheru();
+  /** What he does when he is asked. */
+  readonly jobs = new DogJobs(this.mind);
   private readonly dog = this.mind.legs;
   private smells: Smell[] = [];
   /** Top view (the classic) or over Raj's shoulder (see views.ts). */
@@ -2311,13 +2315,22 @@ export class Foot3D {
       c.near = 0.3;
       c.far = this.site ? 2600 : 200;
       c.updateProjectionMatrix();
-      const lookZ = pz - (portrait ? 3.2 : 2.2);
-      c.position.set(px * 0.85 + 2.2, dist * 0.82, lookZ + dist * 0.62);
+      // Turned by hand it goes round him; as he leaves it comes back to where it always stood.
+      const away = 1 - this.leaveK;
+      const round = this.topYaw * away;
+      const steep = Math.hypot(0.82, 0.62);
+      const tilt = Math.atan2(0.82, 0.62) + this.topTilt * away;
+      const [sin, cos] = [Math.sin(round), Math.cos(round)];
+      const ahead = portrait ? 3.2 : 2.2;
+      const lookX = px * 0.85 - ahead * sin;
+      const lookZ = pz - ahead * cos;
+      const [ox, oz] = [2.2, dist * steep * Math.cos(tilt)];
+      c.position.set(lookX + ox * cos + oz * sin, dist * steep * Math.sin(tilt), lookZ + oz * cos - ox * sin);
       if (this.shake > 0) {
         c.position.x += (Math.random() - 0.5) * this.shake * 0.02;
         c.position.y += (Math.random() - 0.5) * this.shake * 0.02;
       }
-      c.lookAt(px * 0.85, 0, lookZ);
+      c.lookAt(lookX, 0, lookZ);
     }
     followShadow(this.moon, this.moonAim.set(px, 0, pz), MOON_OFFSET);
     const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
@@ -2359,10 +2372,38 @@ export class Foot3D {
     this.updatePopups(dt);
   }
 
-  /** Turns the third-person camera round Raj by hand (drag, mouse, right stick, Q and E). */
-  turnCamera(dYaw: number): void {
-    this.shoulder.yaw += dYaw;
-    this.camHeld = 0;
+  /** The top view turned round and tipped by hand, radians. */
+  private topYaw = 0;
+  private topTilt = 0;
+  /** Seconds after the camera was last turned by hand before it swings round behind him again as he walks. */
+  followAfter = 1.2;
+
+  /** Turns the camera round Raj by hand, and tips it (drag, mouse, right stick, Q and E). */
+  turnCamera(dYaw: number, dPitch = 0): void {
+    if (this.footView === 'third') {
+      this.shoulder.turn(dYaw, dPitch);
+      this.camHeld = 0;
+      return;
+    }
+    const rest = Math.atan2(0.82, 0.62);
+    this.topYaw = Math.max(-TOP_TURN.most, Math.min(TOP_TURN.most, this.topYaw + dYaw));
+    this.topTilt = Math.max(TOP_TURN.low - rest, Math.min(TOP_TURN.high - rest, this.topTilt + dPitch));
+  }
+
+  /** The way the shoulder camera looks, as a heading in the level: what he throws, shoots and strikes at. Null from above. */
+  get aim(): number | null {
+    return this.footView === 'third' ? Math.atan2(Math.cos(this.shoulder.yaw), -Math.sin(this.shoulder.yaw)) : null;
+  }
+
+  /** Nearer or further (the mouse wheel), over his shoulder. */
+  zoomCamera(by: number): void {
+    if (this.footView === 'third') this.shoulder.zoom(by);
+  }
+
+  /** Puts the camera back behind him, or the top view back where it starts. */
+  centreCamera(): void {
+    this.topYaw = this.topTilt = 0;
+    if (this.footView === 'third') this.resetShoulder();
   }
 
   /**
@@ -2370,19 +2411,22 @@ export class Foot3D {
    * relative to where the camera looks in third person.
    */
   moveFor(ix: number, iy: number, out: { x: number; y: number }): void {
-    if (this.footView !== 'third') {
-      out.x = ix;
-      out.y = iy;
-      return;
-    }
     const w = this.moveTmp;
-    this.shoulder.toWorld(ix, iy, w);
+    turned(this.footView === 'third' ? this.shoulder.yaw : this.topYaw, ix, iy, w);
     // Scene z runs the other way from the level's y.
     out.x = w.x;
     out.y = -w.z;
   }
 
   private readonly moveTmp = { x: 0, z: 0 };
+
+  /** How high the camera can go before it meets the ceiling. */
+  private get roof(): number {
+    const layout = this.world.level.layout;
+    if (layout === 'mall') return 4.02;
+    if (layout === 'flat' || layout === 'stairwell' || layout === 'apartment') return 3.6;
+    return PLACES[layout]?.indoor ? 3 : layout === 'pump' ? 4.2 : Infinity;
+  }
 
   /** The way the compass reads: where the camera looks over his shoulder, where he faces in the top view. Degrees from north. */
   get heading(): number {
@@ -2402,8 +2446,7 @@ export class Foot3D {
 
   /** Which way on the screen (degrees clockwise from up) a level offset (dx, dy) lies. */
   compassDeg(dx: number, dy: number): number {
-    if (this.footView !== 'third') return 90 - (Math.atan2(dy, dx) * 180) / Math.PI;
-    const y = this.shoulder.yaw;
+    const y = this.footView === 'third' ? this.shoulder.yaw : this.topYaw;
     // Scene z runs the other way from the level's y. Forward (-sin, -cos), right (cos, -sin).
     const fwd = dx * -Math.sin(y) + -dy * -Math.cos(y);
     const rgt = dx * Math.cos(y) + -dy * -Math.sin(y);
@@ -2414,7 +2457,8 @@ export class Foot3D {
   resetShoulder(): void {
     const f = this.world.facing;
     this.shoulder.yaw = Math.atan2(-Math.cos(f), Math.sin(f));
-    this.shoulder.dist = ShoulderCam.FULL;
+    this.shoulder.pitch = ShoulderCam.REST;
+    this.shoulder.dist = this.shoulder.full;
     this.camHeld = 9;
   }
 
@@ -2426,7 +2470,7 @@ export class Foot3D {
     const fw = this.world;
     const c = this.camera;
     this.camHeld += dt;
-    if (fw.moving && fw.alive && this.camHeld > 1.2) {
+    if (fw.moving && fw.alive && this.camHeld > this.followAfter) {
       const want = Math.atan2(-Math.cos(fw.facing), Math.sin(fw.facing));
       let d = want - this.shoulder.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -2434,7 +2478,7 @@ export class Foot3D {
       if (Math.abs(d) < 2.4) this.shoulder.yaw += d * Math.min(1, dt * 1.6);
     }
     const W = fw.level.width;
-    this.shoulder.update(dt, px, pz, (x, z) => this.camBlocked(x, z));
+    this.shoulder.update(dt, px, pz, (x, z) => this.camBlocked(x, z), this.roof);
     // Down with him when he goes low, though not all the way.
     const low = 0.34 * this.hunt.down;
     c.fov = portrait ? 72 : 60;
@@ -2734,6 +2778,7 @@ export class Foot3D {
   /** A fresh Sheru for a level, and what there is in it for his nose. */
   private resetSheru(): void {
     const fw = this.world;
+    this.jobs.reset();
     this.mind.reset(this.dogWorld, fw, 1 + ((fw.level.width * 31 + fw.level.depth * 7 + fw.shelves.length * 13) | 0));
     this.smells = fw.crates.map((c) => ({ x: c.x, y: c.y, kind: 'crate', active: c.active }));
     // Pillars, posts, trees and the corners of parked cars. Not in the temple yard.
@@ -2768,28 +2813,51 @@ export class Foot3D {
     });
   }
 
+  /** Asks something of Sheru: to go (he picks what is wanted), or to stay or come. What he makes of it, or null. */
+  askSheru(order: DogOrder): DogJob | 'come' | 'rest' | null {
+    const fw = this.world;
+    if (!this.hasDog || !fw.alive || fw.escaped) return null;
+    if (order === 'stay') return this.jobs.stayOrCome() ? 'stay' : 'come';
+    const job = this.jobs.go(fw, this.dogWorld);
+    return job ?? (this.jobs.rest > 0 ? 'rest' : null);
+  }
+
   /** Something loud next to them: Sheru flinches. */
   startleSheru(): void {
-    if (this.sheru.root.visible && !this.world.escaped) this.mind.startle();
+    if (this.sheru.root.visible && !this.world.escaped && !this.jobs.busy) this.mind.startle();
+  }
+
+  /** Sheru is along: he joins the family on the road out of Mumbai, and stays with Lara at times. */
+  get hasDog(): boolean {
+    const l = this.world.level;
+    return l.layout !== 'flat' && l.layout !== 'stairwell' && l.layout !== 'apartment' && !l.alone;
   }
 
   /** Sheru where his mind has taken him, in the mood it is in. */
   private drawSheru(dt: number): void {
     const fw = this.world;
-    // Sheru only joins the family on the road out of Mumbai, and stays with Lara when they go out from the camp.
-    const home = fw.level.layout === 'flat' || fw.level.layout === 'stairwell' || fw.level.layout === 'apartment' || !!fw.level.alone;
+    const home = !this.hasDog;
     this.sheru.root.visible = !home;
     if (home) return;
     const ox = -fw.level.width / 2;
     const m = this.mind;
     const lw = this.leaveWalk('sheru', this.dog, dt);
-    if (!fw.escaped) this.sheruBite(dt);
+    if (fw.escaped) this.jobs.reset();
+    if (this.jobs.busy) this.biting = Math.max(0, this.biting - dt);
+    else if (!fw.escaped) this.sheruBite(dt);
     else this.biting = 0;
     if (lw) {
       m.state = 'heel';
       m.look = Number.NaN;
       m.bark = 0;
       m.wag = 1.1;
+    } else if (this.jobs.update(dt, fw, this.dogWorld)) {
+      // At what he was asked to do.
+      if (this.jobs.hold > 0) this.biting = 0.1;
+      for (const c of m.calls) {
+        if (c.kind === 'find') this.popText('Woof!', c.x, c.y, '#ffd27a');
+        this.onBark?.(c.kind === 'growl' ? 'growl' : 'bark');
+      }
     } else if (this.biting > 0) this.dog.speed = 0;
     else {
       fw.crates.forEach((c, i) => {

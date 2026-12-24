@@ -748,18 +748,43 @@ body.hi-contrast .fuel-bar { background: #444; }
 .set-group[hidden] { display: none; }
 .toggle:focus-visible, .seg button:focus-visible, .slider:focus-visible { outline: 3px solid var(--chalk); outline-offset: 2px; }
 
-/* Controls screen. */
-.controls-card { width: min(100%, 860px); }
-.ctl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; width: 100%; text-align: left; }
-.ctl-col h3 { margin: 0 0 8px; font-family: var(--display); font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--saffron); }
-.ctl-col dl { margin: 0; display: grid; gap: 8px; }
-.ctl-col dt { font-weight: 800; font-size: 14px; }
-.ctl-col dd { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
-kbd, span.pad {
-  display: inline-block; min-width: 1.7em; padding: 0 6px; border-radius: 5px; font: 800 12px/1.6 var(--body); text-align: center; color: var(--chalk);
+/* Controls screen: a page for each device, with the controller drawn on its own. */
+.controls-card { width: min(100%, 940px); }
+.ctl-body { width: 100%; min-height: 0; overflow-y: auto; }
+.ctl-pic { margin: 0 auto 12px; max-width: 660px; }
+.ctl-pic svg { display: block; width: 100%; height: auto; }
+.pp-g { font: 800 14px var(--body); text-anchor: middle; }
+.pp-s { font: 800 10px var(--body); text-anchor: middle; fill: #c9c2b2; }
+.pp-l { fill: none; stroke: rgba(255, 194, 26, 0.4); stroke-width: 1.3; }
+.pp-n { font: 800 11px var(--body); fill: var(--saffron); }
+.pp-t { font: 700 12.5px var(--body); fill: var(--chalk); }
+.ctl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px; width: 100%; text-align: left; }
+.ctl-col { display: grid; align-content: start; gap: 7px; }
+.ctl-col h3 { margin: 0 0 2px; font-family: var(--display); font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--saffron); }
+.ctl-row { display: grid; grid-template-columns: minmax(96px, 0.8fr) 1fr; gap: 2px 10px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: rgba(247, 242, 231, 0.05); }
+.ctl-row b { font-weight: 800; font-size: 13.5px; }
+.ctl-how { font-size: 13px; line-height: 1.75; color: var(--chalk); }
+.ctl-row small { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+kbd, .pbtn {
+  display: inline-block; min-width: 1.7em; padding: 0 6px; box-sizing: border-box; border-radius: 5px; font: 800 12px/1.6 var(--body); text-align: center; color: var(--chalk);
   background: rgba(247, 242, 231, 0.1); border: 1px solid rgba(247, 242, 231, 0.25); border-bottom-width: 2px;
 }
-span.pad { border-radius: 999px; background: rgba(111, 195, 255, 0.14); border-color: rgba(111, 195, 255, 0.4); }
+.pbtn { border-radius: 999px; border-bottom-width: 1px; }
+.pbtn-a { border-color: #6ccf6a; color: #9ff09c; }
+.pbtn-b { border-color: #f0685a; color: #ff9c90; }
+.pbtn-x { border-color: #6fc3ff; color: #a6dbff; }
+.pbtn-y { border-color: #f2c230; color: #ffe08a; }
+.pbtn-a.is-playstation { border-color: #8fb6ff; color: #bcd3ff; }
+.pbtn-b.is-playstation { border-color: #ff8a8a; color: #ffb3b3; }
+.pbtn-x.is-playstation { border-color: #f0a0dc; color: #ffc6ee; }
+.pbtn-y.is-playstation { border-color: #5fd8b8; color: #a8f0dc; }
+/* The card before a walk. */
+.foot-guide { width: min(100%, 640px); }
+.fg-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(262px, 1fr)); gap: 7px; width: 100%; min-height: 0; overflow-y: auto; text-align: left; }
+.fg-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; }
+@media (max-height: 460px) { .foot-guide .ctl-row small { display: none; } .foot-guide .ctl-row { padding: 2px 8px; } }
+.pause-gfx { display: grid; gap: 6px; justify-items: center; width: 100%; font-weight: 700; font-size: 14px; }
+.pause-gfx .setting-note { display: inline; margin-left: 8px; }
 
 /* Loading: the title, a status line and a thin bar. */
 .loading-card { background: radial-gradient(ellipse at 50% 40%, #1d2228, #08090c 72%); }

@@ -388,6 +388,8 @@ export class FootWorld {
   private shotCd = 0;
   /** 1 just after a shot, falling to 0: Raj holds the gun up while it's above 0. */
   aimK = 0;
+  /** Where the player's camera looks (a heading), when it is over Raj's shoulder: what he shoots and throws at. */
+  aim: number | null = null;
   x = 0;
   y = 0;
   prevX = 0;
@@ -1052,12 +1054,36 @@ export class FootWorld {
     this.pack.fell(z);
   }
 
+  /** The nearest of them in a narrow cone along `dir`, in the clear: who a shot that way is meant for. */
+  private ahead(dir: number): Zombie | null {
+    let target: Zombie | null = null;
+    let best = Infinity;
+    for (const z of this.zombies) {
+      if (!z.active || z.down > 0 || z.hp <= 0) continue;
+      const dx = z.x - this.x;
+      const dy = z.y - this.y;
+      const d = Math.hypot(dx, dy);
+      if (d > PISTOL.range) continue;
+      let da = Math.atan2(dy, dx) - dir;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (Math.abs(da) > PISTOL.cone) continue;
+      // Nearest first, but a zombie dead ahead beats one at the edge of the cone.
+      const score = d * (1 + Math.abs(da));
+      if (score < best && this.clearLine(this.x, this.y, z.x, z.y)) {
+        best = score;
+        target = z;
+      }
+    }
+    return target;
+  }
+
   /** A stone, without having to be down first. */
   throwStone(): void {
     if (!this.alive || this.escaped || this.pack.air.k >= 0) return;
     if (this.pack.stones <= 0) this.events.empty = true;
     else {
       this.tasks.letGo();
+      if (this.aim !== null) this.facing = this.aim;
       this.pack.toss();
     }
   }
@@ -1161,6 +1187,7 @@ export class FootWorld {
     if (dodge && this.pack.low) {
       if (this.pack.pressed) this.pack.low = false;
       else {
+        if (this.aim !== null) this.facing = this.aim;
         if (!this.pack.toss() && this.pack.stones <= 0) this.events.empty = true;
         dodge = false;
       }
@@ -1330,6 +1357,7 @@ export class FootWorld {
       }
     }
     if (best) this.facing = Math.atan2(best.y - this.y, best.x - this.x);
+    else if (this.aim !== null && !this.moving) this.facing = this.aim;
     for (const z of this.zombies) {
       if (!z.active || z.down > 0) continue;
       const def = ZOMBIES[z.type];
@@ -1407,24 +1435,9 @@ export class FootWorld {
     this.mag--;
     this.shotCd = PISTOL.cooldown;
     this.aimK = 1;
-    let target: Zombie | null = null;
-    let best = Infinity;
-    for (const z of this.zombies) {
-      if (!z.active || z.down > 0 || z.hp <= 0) continue;
-      const dx = z.x - this.x;
-      const dy = z.y - this.y;
-      const d = Math.hypot(dx, dy);
-      if (d > PISTOL.range) continue;
-      let da = Math.atan2(dy, dx) - this.facing;
-      da = Math.atan2(Math.sin(da), Math.cos(da));
-      if (Math.abs(da) > PISTOL.cone) continue;
-      // Nearest first, but a zombie dead ahead beats one at the edge of the cone.
-      const score = d * (1 + Math.abs(da));
-      if (score < best && this.clearLine(this.x, this.y, z.x, z.y)) {
-        best = score;
-        target = z;
-      }
-    }
+    // First whoever is where the player looks, then whoever is where Raj is turned.
+    const target = (this.aim !== null ? this.ahead(this.aim) : null) ?? this.ahead(this.facing);
+    if (!target && this.aim !== null) this.facing = this.aim;
     const e = this.events;
     e.shot = true;
     // Petrol with a few of them round it does more than one bullet.
@@ -1715,21 +1728,49 @@ export class FootWorld {
       c.search = near ? c.search + dt / SEARCH_TIME : Math.max(0, c.search - dt);
       if (c.search < 1) continue;
       c.active = false;
-      // There is always a bolt or a stone to be had among it.
-      this.pack.stones = Math.min(STONE.most, this.pack.stones + 1);
-      const e = this.events;
-      e.loot = c.kind;
-      e.lootAmount = c.amount;
-      e.lootX = c.x;
-      e.lootY = c.y;
-      if (c.kind === 'scrap') this.scrap += c.amount;
-      else if (c.kind === 'med') this.hp = Math.min(MAX_HP, this.hp + 35);
-      else if (c.kind === 'clue') this.clues++;
-      else if (c.kind === 'pistol') {
-        this.hasPistol = true;
-        this.mag = PISTOL.mag;
-      } else if (c.kind === 'ammo') this.ammo += c.amount;
-      else this.found++;
+      this.collect(c);
     }
+  }
+
+  /** What was in a box is Raj's: he found it himself, or Sheru brought it to him (`at`). */
+  collect(c: Crate, at: { x: number; y: number } = c): void {
+    // There is always a bolt or a stone to be had among it.
+    this.pack.stones = Math.min(STONE.most, this.pack.stones + 1);
+    const e = this.events;
+    e.loot = c.kind;
+    e.lootAmount = c.amount;
+    e.lootX = at.x;
+    e.lootY = at.y;
+    if (c.kind === 'scrap') this.scrap += c.amount;
+    else if (c.kind === 'med') this.hp = Math.min(MAX_HP, this.hp + 35);
+    else if (c.kind === 'clue') this.clues++;
+    else if (c.kind === 'pistol') {
+      this.hasPistol = true;
+      this.mag = PISTOL.mag;
+    } else if (c.kind === 'ammo') this.ammo += c.amount;
+    else this.found++;
+  }
+
+  /**
+   * Sheru has zombie `i` by the leg and hangs on for `hold` seconds. The lighter ones are hurt by it and
+   * may go down; one with a guard up has to drop it.
+   */
+  dogBite(i: number, fromX: number, fromY: number, hold: number): void {
+    const z = this.zombies[i];
+    if (!z || !z.active || z.down > 0) return;
+    this.interfere(i, fromX, fromY, hold, 0.15);
+    this.pack.grabbed(z, hold);
+    if (z.way || z.type === 'brute') return;
+    this.tasks.rouse(z);
+    z.hp -= 1;
+    this.events.hitX = z.x;
+    this.events.hitY = z.y;
+    if (z.hp > 0) return;
+    z.down = 0.0001;
+    z.fall = z.x >= fromX ? 1 : -1;
+    this.kills++;
+    this.events.kills++;
+    this.events.hits++;
+    this.pack.fell(z);
   }
 }

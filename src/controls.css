@@ -102,14 +102,21 @@ body.pad .dodge-btn b { right: auto; left: 0; }
 .reload-btn { --s: calc(var(--a) * var(--tb) * 0.5); --x: calc(var(--a) * var(--tb) * 0.25); bottom: calc(var(--lift) + var(--a) * var(--tb) * 1.71 + 28px); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(28, 30, 36, 0.8); font: 800 8px var(--body); letter-spacing: 0.04em; }
 /* A phone on its side has no room above Fire: there Reload sits beside Sneak. */
 @media (max-height: 430px) { .reload-btn { --x: calc(var(--a) * var(--tb) * 1.7 + 24px); bottom: calc(var(--lift) + var(--a) * var(--tb) * 0.69 + 13px); } }
-:is(.fire-btn, .reload-btn)[hidden] { display: none; }
+:is(.fire-btn, .reload-btn, .dog-btn)[hidden] { display: none; }
+/* Sheru, beside the dodge: what he would do is written on it. Held down, he stays. */
+.dog-btn { --s: calc(var(--a) * var(--tb) * 0.56); --x: calc(var(--a) * var(--tb) * 1.69 + 26px); bottom: calc(var(--lift) + 2px); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 210, 122, 0.6); background: rgba(92, 62, 28, 0.82); gap: 0; font: 800 9px var(--body); letter-spacing: 0.04em; }
+.dog-btn.is-on { background: rgba(255, 210, 122, 0.92); color: #1a1620; border-color: #fff; }
+.dog-btn.is-resting { opacity: 0.55; }
+/* Where a shot goes, over the shoulder. */
+.aim-dot { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45); pointer-events: none; }
+.aim-dot[hidden] { display: none; }
 .fire-btn b { font: 800 10px var(--body); color: #ffc21a; letter-spacing: 0; }
-:is(.dodge-btn, .sneak-btn, .fire-btn, .reload-btn):active { transform: scale(0.94); }
+:is(.dodge-btn, .sneak-btn, .fire-btn, .reload-btn, .dog-btn):active { transform: scale(0.94); }
 .fire-btn.is-empty { border-color: rgba(255, 255, 255, 0.25); opacity: 0.7; }
 .fire-btn.is-empty b { color: #ff7a5a; }
 
 /* What people say on foot keeps clear of the buttons: beside Swing and Dodge on a wide screen, above them and beside Fire upright. */
-#footPad:not([hidden]) ~ .comms { --keep: calc(var(--from-r) + var(--a) * var(--tb) * 1.69 + 26px); --cw: min(420px, calc(100% - var(--keep) - 130px)); width: var(--cw); left: min(50%, calc(100% - var(--keep) - var(--cw) / 2)); }
+#footPad:not([hidden]) ~ .comms { --keep: calc(var(--from-r) + var(--a) * var(--tb) * 2.25 + 36px); --cw: min(420px, calc(100% - var(--keep) - 130px)); width: var(--cw); left: min(50%, calc(100% - var(--keep) - var(--cw) / 2)); }
 body.lefty #footPad:not([hidden]) ~ .comms { left: max(50%, calc(var(--keep) + var(--cw) / 2)); }
 @media (max-width: 560px) {
   #footPad:not([hidden]) ~ .comms { --keep: calc(var(--from-r) + var(--a) * var(--tb) * 0.86 + 12px); --cw: calc(100% - var(--keep) - 14px); bottom: calc(var(--lift) + var(--a) * var(--tb) * 1.44 + 8px); }
@@ -121,6 +128,8 @@ body.pad { --tb: 0.72; }
 body.pad .pad-key { display: grid; place-items: center; position: absolute; right: -8px; top: -8px; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 999px; background: #15161a; color: var(--chalk); border: 2px solid rgba(255, 255, 255, 0.75); font: 800 11px/1 var(--body); font-style: normal; letter-spacing: 0; box-sizing: border-box; }
 body.pad .pad-key[data-pad='a'] { border-color: #6ccf6a; color: #9ff09c; }
 body.pad .pad-key[data-pad='b'] { border-color: #f0685a; color: #ff9c90; }
+body.pad .pad-key[data-pad='y'] { border-color: #f2c230; color: #ffe08a; }
+body.pad.pad-ps .pad-key[data-pad='y'] { border-color: #5fd8b8; color: #a8f0dc; }
 body.pad .pad-key[data-pad='x'] { border-color: #6fc3ff; color: #a6dbff; }
 body.pad.pad-ps .pad-key[data-pad='a'] { border-color: #8fb6ff; color: #bcd3ff; }
 body.pad.pad-ps .pad-key[data-pad='b'] { border-color: #ff8a8a; color: #ffb3b3; }

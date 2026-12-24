@@ -467,6 +467,16 @@ export class Hunt {
     this.spent(z);
   }
 
+  /** Sheru has it by the leg: a guard drops, a cry is cut short, and it has its hands full. */
+  grabbed(z: Zombie, hold: number): void {
+    z.turn = 0;
+    z.rest = Math.max(z.rest ?? 0, hold);
+    if (z.way === 'guard') {
+      z.act = 'open';
+      z.actT = hold;
+    } else if (z.way === 'crier') z.act = undefined;
+  }
+
   // ---- Stones and drums ----
 
   /** One of them has him and is almost on him: no time for stones, and he had better be able to jump. */

@@ -1,8 +1,15 @@
+import type { PadState } from './gamepad';
+
 /**
  * On-foot controls. Touch: a floating joystick on the left half of the screen and an attack
  * button and a dodge button on the right. Keyboard: WASD or arrow keys to walk, Space, J or K to
- * swing, Shift or L to dodge, X to go low (a tap, or for as long as it is held), G to throw a stone.
+ * swing, Shift or L to dodge, X to go low (a tap, or for as long as it is held), G to throw a stone,
+ * T to send Sheru and H to have him wait. Mouse: the left button swings, the right one fires.
+ * Controller: see `padStep`.
  */
+
+/** What can be asked of the dog: go and do something, or stay where he is (and come again). */
+export type DogOrder = 'go' | 'stay';
 /** Held for longer than this, X lets him stand up again when it is let go, milliseconds. */
 const HELD = 350;
 /** How far of its way the stick is pushed before Raj moves. */
@@ -36,7 +43,10 @@ export class FootControls {
   private fireQueued = false;
   private reloadQueued = false;
   private throwQueued = false;
-  /** Raj goes bent low (X, the Sneak button, the right stick pressed). */
+  private dogQueued: DogOrder | null = null;
+  /** The controller's sneak trigger is held down. */
+  private padLow = false;
+  /** Raj goes bent low (X, the Sneak button, B or the left trigger on a controller). */
   low = false;
   private lowAt = 0;
   enabled = false;
@@ -61,6 +71,8 @@ export class FootControls {
       if (e.code === 'KeyG' && !e.repeat) this.throwQueued = true;
       if ((e.code === 'KeyF' || e.code === 'KeyI') && !e.repeat) this.fireQueued = true;
       if (e.code === 'KeyR' && !e.repeat) this.reloadQueued = true;
+      if (e.code === 'KeyT' && !e.repeat) this.dogQueued = 'go';
+      if (e.code === 'KeyH' && !e.repeat) this.dogQueued = 'stay';
     });
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
@@ -146,7 +158,9 @@ export class FootControls {
 
   reset(): void {
     this.keys.clear();
-    this.attackQueued = this.attackHeld = this.padAttack = this.dodgeQueued = this.fireQueued = this.reloadQueued = this.throwQueued = this.low = false;
+    this.attackQueued = this.attackHeld = this.padAttack = this.dodgeQueued = this.fireQueued = this.reloadQueued = this.throwQueued = this.low = this.padLow = false;
+    this.padX = this.padY = 0;
+    this.dogQueued = null;
     this.release();
   }
 
@@ -180,12 +194,56 @@ export class FootControls {
     return a;
   }
 
-  /** A controller button press. */
-  padPress(which: 'attack' | 'dodge' | 'fire' | 'reload'): void {
-    if (which === 'attack') this.attackQueued = true;
-    else if (which === 'fire') this.fireQueued = true;
-    else if (which === 'reload') this.reloadQueued = true;
-    else this.dodgeQueued = true;
+  /**
+   * One frame of the controller: the left stick walks; X or RB swings (held, he keeps swinging); A
+   * dodges; B goes low and up again, and the left trigger keeps him low for as long as it is held; the
+   * right trigger fires, or swings until he has the pistol; LB throws a stone; Y sends Sheru; d-pad up
+   * has Sheru wait or come, and d-pad left reloads.
+   */
+  padStep(p: PadState, armed: boolean): void {
+    if (!this.enabled) return;
+    this.padX = p.x;
+    this.padY = p.y;
+    const has = (b: Parameters<typeof p.pressed.has>[0]): boolean => p.pressed.has(b);
+    if (has('x') || has('rb') || (has('rt') && !armed)) this.attackQueued = true;
+    this.padAttack = p.held.has('x') || p.held.has('rb') || (!armed && p.held.has('rt'));
+    if (armed && has('rt')) this.fireQueued = true;
+    if (has('a')) this.dodgeQueued = true;
+    if (has('lb')) this.throwQueued = true;
+    if (has('left')) this.reloadQueued = true;
+    if (has('y')) this.dogQueued = 'go';
+    if (has('up')) this.dogQueued = 'stay';
+    if (has('b')) this.pressSneak();
+    // Down with the trigger and up again when it is let go; not again while it stays down, so a jump
+    // clear of one that was on him leaves him on his feet.
+    const pull = p.held.has('lt');
+    if (pull !== this.padLow) this.low = pull;
+    this.padLow = pull;
+  }
+
+  /** The controller is gone, or a menu is up: nothing of it is held any more. */
+  padRest(): void {
+    this.padX = this.padY = 0;
+    this.padAttack = false;
+  }
+
+  /** A mouse button while the mouse has the camera: the left one swings for as long as it is held, the right one fires. */
+  mouse(button: number, down: boolean): void {
+    if (button === 0) {
+      if (down && this.enabled) this.attackQueued = true;
+      this.attackHeld = down && this.enabled;
+    } else if (button === 2 && down && this.enabled) this.fireQueued = true;
+  }
+
+  /** What Sheru was asked to do (T and H, Y and d-pad up, the Sheru button). */
+  pressDog(order: DogOrder): void {
+    if (this.enabled) this.dogQueued = order;
+  }
+
+  takeDog(): DogOrder | null {
+    const d = this.dogQueued;
+    this.dogQueued = null;
+    return d;
   }
 
   /** The fire button (touch) was pressed. */
@@ -198,14 +256,14 @@ export class FootControls {
     if (this.enabled) this.reloadQueued = true;
   }
 
-  /** Once per press of fire (F, the Fire button, controller Y). */
+  /** Once per press of fire (F, the Fire button, right trigger). */
   takeFire(): boolean {
     const f = this.fireQueued;
     this.fireQueued = false;
     return f;
   }
 
-  /** Once per press of reload (R, controller X while holding the pistol). */
+  /** Once per press of reload (R, d-pad left). */
   takeReload(): boolean {
     const r = this.reloadQueued;
     this.reloadQueued = false;

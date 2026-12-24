@@ -139,16 +139,39 @@ export class ChaseCam {
   }
 }
 
+/** How the camera is turned by hand while driving: a glance round that comes back when it is let go. */
+export class Glance {
+  yaw = 0;
+  pitch = 0;
+  /** `x`, `y`: the right stick, -1..1. `most`: how far round, radians. */
+  update(dt: number, x: number, y: number, most: number): void {
+    const k = Math.min(1, dt * 6);
+    this.yaw += (-x * most - this.yaw) * k;
+    this.pitch += (y * 0.3 - this.pitch) * k;
+    if (Math.abs(this.yaw) < 1e-3) this.yaw = 0;
+    if (Math.abs(this.pitch) < 1e-3) this.pitch = 0;
+  }
+}
+
+/** The top view turned by hand: this far round each way, and from this low to this steep, radians. */
+export const TOP_TURN = { most: 0.95, low: 0.62, high: 1.22 } as const;
+
 /**
  * The on-foot third-person camera: over Raj's right shoulder, `yaw` radians round from looking up
- * the level (towards -z). It slides in when a wall stands between it and Raj, using the level's
- * own wall test, so it never ends up inside a wall or behind one.
+ * the level (towards -z) and `pitch` radians down on him. It slides in when a wall stands between it
+ * and Raj, using the level's own wall test, so it never ends up inside a wall or behind one.
  */
 export class ShoulderCam {
+  /** The tilt it starts with. */
+  static readonly REST = 0.083;
   /** Where the camera looks round Raj (radians; 0 looks towards -z). */
   yaw = 0;
+  /** How far down it looks (below 0: up from near the ground). */
+  pitch = ShoulderCam.REST;
   /** Distance from Raj's shoulder, eased in when walls are close. */
   dist = 3.4;
+  /** How far off it stands with nothing in the way: the mouse wheel's. */
+  full = 3.4;
   readonly pos = new THREE.Vector3();
   readonly look = new THREE.Vector3();
   static readonly FULL = 3.4;
@@ -156,12 +179,28 @@ export class ShoulderCam {
   static readonly HEIGHT = 1.75;
   /** Over the right shoulder: this far to Raj's right. */
   static readonly SIDE = 0.55;
+  /** How far it can be tipped up and down. */
+  static readonly UP = -0.38;
+  static readonly DOWN = 0.95;
+  static readonly NEAR = 2.2;
+  static readonly WIDE = 5;
+
+  /** Turns and tips it by hand, radians. */
+  turn(dYaw: number, dPitch: number): void {
+    this.yaw += dYaw;
+    this.pitch = Math.max(ShoulderCam.UP, Math.min(ShoulderCam.DOWN, this.pitch + dPitch));
+  }
+
+  /** Nearer or further off, metres. */
+  zoom(by: number): void {
+    this.full = Math.max(ShoulderCam.NEAR, Math.min(ShoulderCam.WIDE, this.full + by));
+  }
 
   /**
    * Places the camera for Raj at scene (x, z). `blocked(x, z)` says whether a scene point is in a
-   * wall. The camera steps back from the shoulder until it would hit one.
+   * wall. The camera steps back from the shoulder until it would hit one. `roof`: the ceiling.
    */
-  update(dt: number, x: number, z: number, blocked: (x: number, z: number) => boolean): void {
+  update(dt: number, x: number, z: number, blocked: (x: number, z: number) => boolean, roof = Infinity): void {
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);
     // Right of the view direction.
@@ -169,24 +208,38 @@ export class ShoulderCam {
     const rz = fx;
     const sx = x + rx * ShoulderCam.SIDE;
     const sz = z + rz * ShoulderCam.SIDE;
-    let reach = ShoulderCam.FULL;
-    for (let d = 0.3; d <= ShoulderCam.FULL; d += 0.15) {
-      if (blocked(sx - fx * d, sz - fz * d)) {
+    const flat = Math.cos(this.pitch);
+    const rise = Math.sin(this.pitch);
+    let reach = this.full;
+    // Neither through the ceiling nor into the floor.
+    if (rise > 0.02) reach = Math.min(reach, Math.max(ShoulderCam.MIN, (roof - 0.25 - EYE) / rise));
+    else if (rise < -0.02) reach = Math.min(reach, (EYE - 0.3) / -rise);
+    for (let d = 0.3; d <= reach; d += 0.15) {
+      if (blocked(sx - fx * d * flat, sz - fz * d * flat)) {
         reach = Math.max(ShoulderCam.MIN, d - 0.35);
         break;
       }
     }
     // Pull in at once (never through a wall); ease back out.
     this.dist = reach < this.dist ? reach : this.dist + (reach - this.dist) * Math.min(1, dt * 2.5);
-    this.pos.set(sx - fx * this.dist, ShoulderCam.HEIGHT + 0.18 + (ShoulderCam.FULL - this.dist) * 0.08, sz - fz * this.dist);
-    this.look.set(sx + fx * 6, 1.15, sz + fz * 6);
+    const back = this.dist * flat;
+    this.pos.set(sx - fx * back, EYE + rise * this.dist + Math.max(0, ShoulderCam.FULL - this.dist) * 0.16 * flat, sz - fz * back);
+    this.look.set(sx + fx * 6 * flat, EYE - rise * 6, sz + fz * 6 * flat);
   }
 
   /** Turns a stick or key push (right, up) into a scene direction (x, z) relative to the camera. */
   toWorld(ix: number, iy: number, out: { x: number; z: number }): void {
-    const fx = -Math.sin(this.yaw);
-    const fz = -Math.cos(this.yaw);
-    out.x = -fz * ix + fx * iy;
-    out.z = fx * ix + fz * iy;
+    turned(this.yaw, ix, iy, out);
   }
+}
+
+/** The height the shoulder camera turns about. */
+const EYE = 1.65;
+
+/** A push (right, up) seen by a camera `yaw` round, as a scene direction. */
+export function turned(yaw: number, ix: number, iy: number, out: { x: number; z: number }): void {
+  const fx = -Math.sin(yaw);
+  const fz = -Math.cos(yaw);
+  out.x = -fz * ix + fx * iy;
+  out.z = fx * ix + fz * iy;
 }
