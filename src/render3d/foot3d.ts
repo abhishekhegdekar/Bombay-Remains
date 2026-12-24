@@ -84,7 +84,7 @@ import { Sunrise } from './sunrise';
 import { TALL_PLACE_KINDS } from '../systems/footPlaces';
 import { lantern, PLACES, type PlaceKit } from './footPlaces3d';
 import { placeProp } from './placeProps';
-import { boardPose, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
+import { boardPose, DOG_IN, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
 import { dangers, type Danger } from '../systems/wolfLight';
 import { SenseMarks } from './senseMarks';
@@ -1649,28 +1649,30 @@ export class Foot3D {
       this.rig.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
     }
     this.rig = new THREE.Group();
-    const body = new THREE.Mesh(playerVehicleGeo('rig', this.paint), this.mat);
-    body.castShadow = true;
-    this.rig.add(body);
+    // Inside the camp the SUV only stands in the motor pool; everywhere else they leave in it.
+    const stays = this.world.level.layout === 'camp';
+    if (stays) {
+      const body = new THREE.Mesh(playerVehicleGeo('rig', this.paint), this.mat);
+      body.castShadow = true;
+      this.rig.add(body);
+    }
     // Tanvi, Lara and Sheru wait inside; Raj is the one out on foot.
     const seats = seatFamily(this.rig, this.mat);
     seats.survivors.forEach((s, i) => (s.visible = i < this.survivors));
     if (this.world.level.alone) for (const o of [...seats.kids, ...seats.survivors]) o.visible = false;
-    const driver = this.rig.children[1];
-    if (driver) driver.visible = false;
+    seats.all[0]!.visible = false;
     // Still in the parking at home: the family is on foot, nobody in the seats yet.
     if (empty) {
-      for (const c of this.rig.children.slice(1)) c.visible = false;
+      for (const c of [...seats.all, seats.load]) c.visible = false;
       // Behind the building: the government staff bay where Colonel Rathod left his SUV.
       this.rig.add(govtSign());
     }
     this.rig.rotation.y = ry;
     this.rig.position.set(x, 0, z);
     this.scene.add(this.rig);
-    // Inside the camp the SUV only stands in the motor pool; everywhere else they leave in it.
-    if (this.world.level.layout === 'camp') return;
+    if (stays) return;
     this.ride?.dispose();
-    this.ride = new ParkedCar(this.rig, this.mat, this.paint ?? '#5f6a4c', this.world.level.width);
+    this.ride = new ParkedCar(this.rig, this.mat, this.paint ?? '#5f6a4c', this.world.level.width, (this.scene.fog as THREE.Fog).color);
     this.rideSeats = seats.all;
     this.rideHome = empty;
     this.rig.add(this.hazards, this.headlights);
@@ -1748,7 +1750,7 @@ export class Foot3D {
     b.speed = w.speed;
     if (w.k > 0 && this.ride) {
       this.ride.setDoor(SEATS[who], doorOpen(w.k));
-      if (w.k > 0.86) this.rideSeats[who === 'tanvi' ? 1 : who === 'lara' ? 2 : 3]!.visible = true;
+      if (w.k >= (who === 'sheru' ? DOG_IN : 1)) this.rideSeats[who === 'tanvi' ? 1 : who === 'lara' ? 2 : 3]!.visible = true;
     }
     return w;
   }
@@ -2113,7 +2115,7 @@ export class Foot3D {
       this.armMeshes.bat.visible = this.armMeshes.machete.visible = this.armMeshes.axe.visible = this.pistol.visible = this.back.group.visible = false;
       this.raj.visible = boardPose(f, this.raj, this.ride, SEATS.raj, lv.k, px, pz, this.rajYaw) && !lv.aboard;
       this.ride.setDoor(SEATS.raj, doorOpen(lv.k));
-      this.rideSeats[0]!.visible = lv.k > 0.86;
+      this.rideSeats[0]!.visible = lv.k >= 1;
       // Engine on: the headlights come up, and the springs take his weight.
       this.headMat.opacity = THREE.MathUtils.smoothstep(lv.k, 0.9, 1) * 0.36;
       this.rig!.rotation.z = Math.sin(THREE.MathUtils.smoothstep(lv.k, 0.45, 0.95) * Math.PI) * -0.012;
@@ -2738,7 +2740,7 @@ export class Foot3D {
       const w = out[i];
       if (w && this.ride && w.k > 0) {
         const seat: Seat = i ? SEATS.lara : SEATS.tanvi;
-        fig.root.visible = boardPose(fig, fig.root, this.ride, seat, w.k, fig.root.position.x, fig.root.position.z, fig.root.rotation.y, i ? 0.66 : 0.95) && !w.aboard;
+        fig.root.visible = boardPose(fig, fig.root, this.ride, seat, w.k, fig.root.position.x, fig.root.position.z, fig.root.rotation.y) && !w.aboard;
       }
     });
     this.holdHands();

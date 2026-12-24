@@ -261,7 +261,7 @@ function join(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.BufferGeo
 
 const kept = new Map<string, OpenRide>();
 
-/** Raj's SUV in a colour, taken apart; made once, and shared by every place it is parked in. */
+/** Raj's SUV in a colour, taken apart; the last one is kept, and shared by every place it is parked in. */
 export function openRide(paint: string): OpenRide {
   const had = kept.get(paint);
   if (had) return had;
@@ -278,6 +278,7 @@ export function openRide(paint: string): OpenRide {
     return { side, rear, hinge, body: home(join(body.inside[i]!, inner(side, rear, paint).build())), glass: home(glass.inside[i]!) };
   });
   const ride = { shell: join(body.rest, frame(paint).build()), glass: glass.rest, cabin: lampLight(join(car.cabin, furnish().build())), doors };
+  kept.clear();
   kept.set(paint, ride);
   return ride;
 }
