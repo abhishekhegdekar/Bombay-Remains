@@ -29,7 +29,7 @@ const sample = (): SaveData => ({
   points: 4500,
   scrap: 7,
   settings: { vibration: 'light', graphics: 'low', gfxAuto: false, gfxFor: 'Some GPU', ultra: true, musicVol: 0.25, sfxVol: 1, voiceVol: 0.5, ambVol: 0.3, blood: true, tilt: false, steerWith: 'arrows', buttons: 'l', lefty: true, textSize: 'l', colourBlind: true, captions: true, reduceShake: true, lang: 'en', autoLow: false, guideSeen: true, fps: 30, showFps: true, easyFont: true, contrast: true, assist: true, sling: false, guide: false, speedo: true, res: 75, sens: 1.3, padGlyphs: 'playstation', padRumble: 'off', padDead: 0.35, driveView: 'cockpit', footView: 'third' },
-  ownedMaps: ['mumbai', 'bangalore'],
+  ownedMaps: ['mumbai', 'deadcity', 'bangalore'],
   selectedMap: 'bangalore',
   bestByMap: { mumbai: 990, bangalore: 40 },
 });
@@ -43,7 +43,8 @@ describe('save', () => {
   it('drops Thane from older saves, and moves a player who picked it to Mumbai', () => {
     const raw = { ...sample(), ownedMaps: ['mumbai', 'thane', 'london'], selectedMap: 'thane' };
     const s = parseSave(JSON.stringify(raw));
-    expect(s.ownedMaps).toEqual(['mumbai', 'london']);
+    // (The dead city is free, so older saves have it too.)
+    expect(s.ownedMaps).toEqual(['mumbai', 'deadcity', 'london']);
     expect(s.selectedMap).toBe('mumbai');
   });
 

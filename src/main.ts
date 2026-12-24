@@ -26,10 +26,11 @@ import { nextDriveView, nextFootView, VIEW_NAMES } from './render3d/views';
 import { RIDE_PAINTS, VEHICLES, VEHICLE_ORDER, isVehicleId, ridePaintColour, type AbilityKind, type VehicleDef } from './data/vehicles';
 import { isMapId, MAP_ORDER, MAPS, type MapDef } from './data/maps';
 
-/** Free Run rules for a city: its grip and its road event. */
-const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event, city: m.id, forks: true, fares: true });
+/** Free Run rules for a road: its grip and its road event. */
+const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event, city: m.id, fares: true });
 import { Sfx } from './audio/sfx';
 import { damageStage } from './render3d/rideFx';
+import { makeCast } from './render3d/props';
 import { Ambience, type AmbienceMix } from './audio/ambience';
 import { Music } from './audio/music';
 import { Renderer } from './render/renderer';
@@ -230,9 +231,16 @@ function boot(): void {
   };
   let map: MapDef = isMapId(save.selectedMap) ? MAPS[save.selectedMap] : MAPS.mumbai;
   let vehicle: VehicleDef = isVehicleId(save.selectedVehicle) && save.ownedVehicles.includes(save.selectedVehicle) ? VEHICLES[save.selectedVehicle] : VEHICLES.auto;
-  const world = new World(vehicle, newSeed(), map.laneCount, map.mix);
-  // Free Run is the first mode: give the world this city's grip and road event from the start.
-  world.configure(vehicle, map.laneCount, map.mix, freeRules(map));
+  /** What is driven on this Free Run road: the ride from the garage, or Raj's SUV in the dead city. */
+  const freeRide = (): VehicleDef => (map.dead ? storyVehicle(save.upgrades) : vehicle);
+  const world = new World(freeRide(), newSeed(), map.laneCount, map.mix);
+  /** Gives the world this road's ride, traffic, grip and road event. The dead city adds the SUV's ram bar and roof gun, but no fuel to run out of. */
+  const setFreeRoad = (): void => {
+    const rules = map.dead ? { ...storyRules(save.upgrades), ...freeRules(map), ram: 1 + lvl(save.upgrades, 'ram'), gun: Math.max(1, lvl(save.upgrades, 'gun')) } : freeRules(map);
+    world.configure(freeRide(), map.laneCount, map.mix, rules);
+  };
+  // Free Run is the first mode: its road is there from the start.
+  setFreeRoad();
   // The first time on this device: pick the graphics level it can hold.
   const pickLevel = (): void => {
     const facts = readDevice();
@@ -256,7 +264,9 @@ function boot(): void {
   }
   /** A Free Run ride's paint, or undefined for stock. */
   const freePaint = (v: VehicleDef): string | undefined => ridePaintColour(v, save.ridePaint[v.id]);
-  renderer.setVehicle?.(vehicle.id, freePaint(vehicle));
+  /** Shows the ride of this Free Run road, in its paint. */
+  const showFreeRide = (): void => renderer.setVehicle?.(freeRide().id, map.dead ? paintColour(save.paint) : freePaint(vehicle));
+  showFreeRide();
   // Ultra is a desktop finish: phones and tablets keep the lighter High path.
   const canUltra = renderer instanceof Renderer3D && !matchMedia('(pointer: coarse)').matches;
   const applyUltra = (): void => {
@@ -383,6 +393,8 @@ function boot(): void {
   let squealAt = 0;
   let stepT = 0;
   let groanT = 2;
+  /** Driving among the dead: any story road, or the dead city of Free Run. */
+  const deadRoad = (): boolean => mode === 'story' || (mode === 'free' && !!map.dead);
   /** Each zombie's own voice: seconds to its next sound, and whether it was lunging last frame. */
   const zVoiceT: number[] = [];
   /** Seconds until something is heard far off (audio/places.ts). */
@@ -786,10 +798,12 @@ function boot(): void {
     show(null);
   };
 
+  /** The Free Run road whose real places are built into it now ('' while a story road has its own). */
+  let sightsOf = '';
   const start = (): void => {
     sfx.unlock();
     // A road not built yet, or a level (a retry makes it again): behind the dark card.
-    if (!veil.on && (mode === 'foot' || renderer.roadDue)) veil.cover('', begin);
+    if (!veil.on && (mode === 'foot' || renderer.roadDue || (mode === 'free' && sightsOf !== map.id))) veil.cover('', begin);
     else begin();
   };
   const begin = (): void => {
@@ -800,6 +814,10 @@ function boot(): void {
     if (mode === 'free') world.rules = { ...world.rules, letter: huntLetter() ?? undefined };
     world.reset(newSeed());
     renderer.resetRun();
+    if (mode === 'free' && sightsOf !== map.id) {
+      sightsOf = map.id;
+      renderer.setSights?.([...(map.sights ?? [])]);
+    }
     if (mode === 'free') save.last = 'free';
     if (tut.step > 0) endTutorial();
     if (mode === 'free') startTutorial();
@@ -1063,7 +1081,7 @@ function boot(): void {
     // Every Free Run pays something for the distance, so even a short run moves you toward the next ride.
     const distBonus = story ? 0 : Math.floor(d / B.distanceCoinMetres);
     const isBest = !story && score > save.bestScore;
-    // Best distance on this city, for the report card (stored with the old ghost record).
+    // Best distance on this road, for the report card (kept in the record older saves used for a ghost).
     const prevBestDist = mode === 'free' ? (save.ghosts[map.id]?.d ?? 0) : 0;
     save.runs++;
     if (isBest) save.bestScore = score;
@@ -1103,7 +1121,7 @@ function boot(): void {
     if (mode === 'free') {
       const run = {
         dist: d, nearMisses: world.nearMisses, bestCombo: world.bestCombo, coins: world.coinCount,
-        cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, powers: world.powersTaken, map: map.id,
+        cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, powers: world.powersTaken, kills: world.kills, map: map.id,
       };
       const done: string[] = [];
       let pay = 0;
@@ -1140,12 +1158,13 @@ function boot(): void {
     ui.overBadge.hidden = !isBest;
     ui.overTitle.textContent = story
       ? (world.endReason === 'fuel' ? 'Out of fuel!' : 'The SUV is wrecked!')
-      : isBest ? 'New record!' : `${vehicle.id === 'auto' ? 'Auto' : vehicle.name} broke down!`;
+      : isBest ? 'New record!' : map.dead ? 'The SUV is wrecked!' : `${vehicle.id === 'auto' ? 'Auto' : vehicle.name} broke down!`;
     const earned: string[] = [];
     if (story) {
       earned.push(`${countOf(world.kills, 'zombie')} knocked down`);
       if (world.coinCount > 0) earned.push(`+${fmt(world.coinCount)} scrap`);
     } else {
+      if (map.dead && world.kills > 0) earned.push(`${countOf(world.kills, 'zombie')} knocked down`);
       if (world.coinCount + distBonus > 0) earned.push(`+${fmt(world.coinCount + distBonus)} coins (${fmt(distBonus)} for distance)`);
       if (score > 0) earned.push(`+${fmt(score)} points for Story Mode`);
     }
@@ -1170,7 +1189,7 @@ function boot(): void {
         }
       }
       // Secret goals: each found one gives a paint you can't buy.
-      const sr = { bestCombo: world.bestCombo, fares: world.faresDone, cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, dist: d, abilities: world.abilitiesUsed };
+      const sr = { bestCombo: world.bestCombo, fares: world.faresDone, cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, dist: d, abilities: world.abilitiesUsed, kills: world.kills };
       for (const sec of SECRETS) {
         if (save.secrets.includes(sec.id) || !sec.test(sr)) continue;
         save.secrets.push(sec.id);
@@ -1181,7 +1200,7 @@ function boot(): void {
       store.save(save);
       const card = reportCard({
         dist: d, best: prevBestDist, nearMisses: world.nearMisses, bestCombo: world.bestCombo,
-        cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, coins: world.coinCount, fares: world.faresDone, abilities: world.abilitiesUsed,
+        cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, coins: world.coinCount, fares: world.faresDone, abilities: world.abilitiesUsed, kills: world.kills,
       });
       gradeEl.innerHTML = '<span class="grade-letter"></span><span class="grade-notes"></span>';
       gradeEl.querySelector('.grade-letter')!.textContent = card.grade;
@@ -1977,6 +1996,7 @@ function boot(): void {
     // Each place stands a little ahead of where its lines are said; any already passed, or too
     // close to appear without popping in, is left out.
     const list = driveSights.map((r) => ({ kind: r.kind, sign: r.sign, from: r.at * full - offset + 60 })).filter((x) => x.from > 140);
+    sightsOf = '';
     renderer.setSights?.(list);
   };
   const startDrive = (picked: DriveNode): void => veil.cover(picked.place, () => setDrive(picked));
@@ -2726,7 +2746,7 @@ function boot(): void {
   // Continue from the menu: back into the story, or another Free Run on the last map.
   continueSub = (): string | null => {
     if (save.last === 'story' && save.campaign.started) return node()?.place ?? storyStatus().replace(/^Continue · /, '');
-    if (save.last === 'free' && save.runs > 0) return `Free Run · ${map.name} in the ${vehicle.name}`;
+    if (save.last === 'free' && save.runs > 0) return `Free Run · ${map.name} in ${map.dead ? "Raj's SUV" : `the ${vehicle.name}`}`;
     return null;
   };
   renderWallet();
@@ -3070,10 +3090,13 @@ function boot(): void {
     save.selectedMap = map.id;
     store.save(save);
     road = map;
-    world.configure(vehicle, map.laneCount, map.mix, freeRules(map));
+    setFreeRoad();
     world.reset(newSeed());
+    showFreeRide();
     renderer.setMap?.(map);
     renderer.resetRun();
+    buildDents();
+    sightsOf = '';
   };
   /** Sets up the world, 3D view and HUD for Free Run or Story Mode. */
   const setMode = (next: 'free' | 'story' | 'foot'): void => {
@@ -3084,14 +3107,16 @@ function boot(): void {
     // The road behind the on-foot view stays the Story road, so the menu looks right after.
     if (wasFree !== !story) {
       road = story ? STORY_ROAD : map;
-      const v = story ? storyVehicle(save.upgrades) : vehicle;
-      world.configure(v, road.laneCount, road.mix, story ? storyRules(save.upgrades) : freeRules(map));
+      if (story) world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, storyRules(save.upgrades));
+      else setFreeRoad();
       world.reset(newSeed());
-      renderer.setVehicle?.(v.id, story ? paintColour(save.paint) : freePaint(v));
+      if (story) renderer.setVehicle?.('rig', paintColour(save.paint));
+      else showFreeRide();
       renderer.setMap?.(road);
       renderer.resetRun();
       buildDents();
     }
+    sightsOf = '';
     ui.hudFuel.hidden = mode !== 'story';
     noiseEl.hidden = mode !== 'story';
     ui.hudHp.hidden = mode !== 'foot';
@@ -3124,7 +3149,7 @@ function boot(): void {
       card.querySelector('.mc-cond')!.textContent = m.conditions;
       card.querySelector('.mc-name')!.textContent = m.name;
       card.querySelector('.mc-tag')!.textContent = m.tagline;
-      card.querySelector('.mc-best')!.textContent = owned ? (best > 0 ? `Best ${fmt(best)}` : `${m.laneCount} lanes`) : `${m.laneCount} lanes`;
+      card.querySelector('.mc-best')!.textContent = owned ? (best > 0 ? `Best ${fmt(best)}` : m.dead ? "Raj's SUV" : `${m.laneCount} lanes`) : `${m.laneCount} lanes`;
       card.querySelector('.mc-go')!.textContent = owned ? 'Drive' : `Unlock · ${fmt(m.price)} coins`;
       card.addEventListener('click', () => {
         if (!owned) {
@@ -3149,10 +3174,22 @@ function boot(): void {
       ui.mapList.appendChild(card);
     }
   };
+  /** The people and the dead of the streets are made in the pauses of the road list and the story page, so the road opens sooner. */
+  let cast: Generator<void> | null = null;
+  const makeOne = (): void => {
+    if (!cast || state !== 'menu' || (ui.maps.hidden && ui.storyPick.hidden)) cast = null;
+    else if (cast.next().done) cast = null;
+    else window.setTimeout(makeOne, 60);
+  };
+  const castAhead = (dead: boolean): void => {
+    if (!cast) window.setTimeout(makeOne, 200);
+    cast = makeCast(dead);
+  };
   const openMaps = (): void => {
     sfx.unlock();
     renderMaps();
     show(ui.maps);
+    castAhead(false);
     (ui.mapList.querySelector('.is-selected') as HTMLElement | null)?.focus({ preventScroll: true });
   };
   ui.btnMapsBack.addEventListener('click', () => show(ui.menu));
@@ -3607,6 +3644,7 @@ function boot(): void {
     sfx.unlock();
     renderStoryPick();
     show(ui.storyPick);
+    castAhead(true);
   });
   el('btnStoryBack').addEventListener('click', () => show(ui.menu));
   el('btnStoryRoad').addEventListener('click', () => {
@@ -3714,7 +3752,7 @@ function boot(): void {
     vehicle = v;
     save.selectedVehicle = v.id;
     store.save(save);
-    world.configure(vehicle, map.laneCount, map.mix, freeRules(map));
+    setFreeRoad();
     world.reset(newSeed());
     renderer.resetRun();
     buildDents();
@@ -3737,7 +3775,7 @@ function boot(): void {
   };
   const closeGarage = (): void => {
     garageOpen = false;
-    renderer.setVehicle?.(vehicle.id, freePaint(vehicle));
+    showFreeRide();
     renderWallet();
     show(ui.menu);
   };
@@ -4592,7 +4630,7 @@ function boot(): void {
         }
       }
       else if (!commsEl.hidden && state !== 'play') hideComms();
-      if (mode === 'story' && state === 'play') {
+      if (deadRoad() && state === 'play') {
         groanT -= dt;
         if (groanT <= 0) {
           groanT = 1.8 + Math.random() * 2.5;
@@ -4628,14 +4666,6 @@ function boot(): void {
       }
       if (ev.milestone > 0) milestone(ev.milestone);
       if (ev.district && mode === 'free' && state === 'play') flash(ev.district, 1800);
-      if (ev.forkAhead) {
-        flash(t('Fork ahead: left for the market, right for the flyover'), 2600);
-        sfx.beep(false);
-      }
-      if (ev.fork) {
-        flash(t(ev.fork === 'market' ? 'Market lane: more coins, more carts' : 'Flyover: faster, fewer coins'), 1800);
-        sfx.swish();
-      }
       if (ev.letter) {
         const h = hunt();
         save.hunt.found = Math.min(h.word.length, h.found + 1);
@@ -4775,7 +4805,7 @@ function boot(): void {
           sfx.thud();
           // Shoved away from whatever hit it.
           renderer.jolt?.('hit', -ev.hitFrom);
-          renderer.popText(mode === 'story' ? '−1 armour' : '−1 dent', ev.hitX, ev.hitY + 1, '#ff7a63', 20);
+          renderer.popText(deadRoad() ? '−1 armour' : '−1 dent', ev.hitX, ev.hitY + 1, '#ff7a63', 20);
         }
         haptics.play(ev.crash ? 'crash' : 'hit');
       }
@@ -4889,13 +4919,13 @@ function boot(): void {
     const running = state === 'play' && world.alive;
     const bolt = renderer.lightning ?? 0;
     lightningEl.style.opacity = bolt > 0.01 ? (bolt * 0.55).toFixed(2) : '0';
-    // Free Run follows speed and combos; Story follows danger, so the music stays calm on a clear
+    // Free Run follows speed and combos; Story and the dead city follow danger, so the music stays calm on a clear
     // road and builds only when zombies close in or the SUV (or Raj) is hurting.
-    const want = mode === 'free' ? Math.min(1, renderer.speedFx * 0.8 + Math.min(world.combo, 6) * 0.035) : threatNow();
+    const want = mode === 'free' && !map.dead ? Math.min(1, renderer.speedFx * 0.8 + Math.min(world.combo, 6) * 0.035) : threatNow();
     threat += (want - threat) * Math.min(1, frameDt * (want > threat ? 2.5 : 0.5));
     // The same danger drains the picture and closes the dark in round the edges (mood.ts).
-    const scary = mode !== 'free' && state === 'play';
-    const feel = moodFor(scary ? threat : 0, mode === 'free' || !driveNight);
+    const scary = (mode !== 'free' || !!map.dead) && state === 'play';
+    const feel = moodFor(scary ? threat : 0, mode === 'free' ? !map.dead : !driveNight);
     setMood(feel.dread, feel.wonder);
     dreadEl.style.opacity = heart.step(frameDt, feel.dread, calmMotion).toFixed(3);
     // The heart is felt too, once things are bad.
@@ -5060,7 +5090,7 @@ function boot(): void {
     }
     const pw = world.powerT;
     const fare = world.fare;
-    const powKey = `${world.shield ? 'S' : ''}${Math.ceil(pw.magnet)}|${Math.ceil(pw.double)}|${Math.ceil(pw.nitro)}|${fare ? `${Math.ceil(fare.timeLeft)}:${Math.ceil((fare.dropY - world.dist) / 10)}` : ''}|${world.fork ?? ''}`;
+    const powKey = `${world.shield ? 'S' : ''}${Math.ceil(pw.magnet)}|${Math.ceil(pw.double)}|${Math.ceil(pw.nitro)}|${fare ? `${Math.ceil(fare.timeLeft)}:${Math.ceil((fare.dropY - world.dist) / 10)}` : ''}`;
     if (powKey !== shownPowers) {
       shownPowers = powKey;
       const chips: string[] = [];
@@ -5070,7 +5100,6 @@ function boot(): void {
       if (pw.double > 0) chips.push(chip('double', `×2 coins ${Math.ceil(pw.double)}`));
       if (pw.nitro > 0) chips.push(chip('nitro', `Nitro ${Math.ceil(pw.nitro)}`));
       if (fare) chips.push(`<span class="power-chip fare-chip${fare.timeLeft < 6 ? ' is-low' : ''}" style="--c:#3ad17a"><i></i>${t('Fare')} ${Math.max(0, Math.ceil(fare.timeLeft))} s · ${Math.max(0, Math.round((fare.dropY - world.dist) / 10) * 10)} m</span>`);
-      if (world.fork) chips.push(`<span class="power-chip" style="--c:${world.fork === 'market' ? '#ffb020' : '#9fd4ff'}"><i></i>${t(world.fork === 'market' ? 'Market lane' : 'Flyover')}</span>`);
       hudPowers.innerHTML = chips.join('');
     }
     if (state !== 'menu' && state !== 'over' && world.score !== shownScore) {

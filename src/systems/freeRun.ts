@@ -1,6 +1,6 @@
 /**
- * Free Run systems that give a run a shape and reasons to come back: named districts, forks in
- * the road, taxi fares, a ghost of your best run, a weekly road, player levels and a report card.
+ * Free Run systems that give a run a shape and reasons to come back: named districts, taxi fares,
+ * a word hunt, player levels and a report card.
  * Plain data and rules with no DOM, so all of it can be tested. World uses the run-time parts.
  */
 
@@ -25,6 +25,21 @@ export const DISTRICTS: Record<string, District[]> = {
     { name: 'Bandra', busy: 1.1, coins: 1 },
     { name: 'Lalbaug', busy: 1.3, coins: 1.1 },
   ],
+  deadcity: [
+    { name: 'Sion', busy: 1, coins: 1 },
+    { name: 'Dharavi', busy: 1.25, coins: 1.2 },
+    { name: 'Kurla', busy: 1.1, coins: 1 },
+    { name: 'Chembur', busy: 0.8, coins: 1.1 },
+    { name: 'Mankhurd', busy: 1.2, coins: 1.1 },
+  ],
+  konkan: [
+    { name: 'Alibaug', busy: 1, coins: 1 },
+    { name: 'Murud', busy: 0.8, coins: 1.2 },
+    { name: 'Guhagar', busy: 1.1, coins: 1 },
+    { name: 'Ganpatipule', busy: 0.7, coins: 1.3 },
+    { name: 'Ratnagiri', busy: 1.3, coins: 1.1 },
+    { name: 'Malvan', busy: 1, coins: 1.1 },
+  ],
   bangalore: [
     { name: 'MG Road', busy: 1.2, coins: 1 },
     { name: 'Koramangala', busy: 1, coins: 1.2 },
@@ -32,6 +47,13 @@ export const DISTRICTS: Record<string, District[]> = {
     { name: 'Cubbon Park', busy: 0.6, coins: 1.1 },
     { name: 'Indiranagar', busy: 1.1, coins: 1.1 },
     { name: 'Whitefield', busy: 1.3, coins: 1 },
+  ],
+  ghat: [
+    { name: 'Shahapur', busy: 1.1, coins: 1 },
+    { name: 'Khardi', busy: 0.8, coins: 1.1 },
+    { name: 'Kasara', busy: 1.2, coins: 1.2 },
+    { name: 'Thal Ghat', busy: 1, coins: 1.3 },
+    { name: 'Igatpuri', busy: 0.9, coins: 1 },
   ],
   newyork: [
     { name: 'Midtown', busy: 1.3, coins: 1 },
@@ -60,25 +82,6 @@ export function districtAt(map: string, dist: number): { index: number; district
 }
 
 /**
- * Forks: the road splits for a while. Keep left for the market lane (more coins, more carts and
- * stalls) or right for the flyover (faster, clear, fewer coins). You pick by which half of the
- * road you are in when you reach the split.
- */
-export type ForkSide = 'market' | 'flyover';
-
-export const FORK = {
-  /** The first split, then one every `every` metres. */
-  first: 1100,
-  every: 1600,
-  /** Warning shown this far before the split. */
-  warn: 160,
-  /** How long the split lasts, metres. */
-  len: 380,
-  market: { busy: 1.7, coins: 2.2, speed: 1 },
-  flyover: { busy: 0.4, coins: 0.35, speed: 1.12 },
-} as const;
-
-/**
  * Taxi fares (auto, electric auto and cab): someone waves from the kerb; drive over the marker
  * to pick them up, then reach the drop-off before the meter runs out.
  */
@@ -94,48 +97,6 @@ export const FARE = {
   /** Rides that take fares. */
   rides: ['auto', 'eauto', 'cab'] as readonly string[],
 };
-
-/** The ghost: your lane every few metres on your best run of a city, packed into a short string. */
-export const GHOST_STEP = 4;
-const GHOST_MAX = 3000;
-
-/** Packs lane positions (0..7, quarter-lane steps) into one character each. */
-export function packGhost(lanes: number[]): string {
-  let out = '';
-  for (const l of lanes.slice(0, GHOST_MAX)) out += String.fromCharCode(48 + Math.max(0, Math.min(31, Math.round(l * 4))));
-  return out;
-}
-
-export function unpackGhost(s: string): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < s.length && i < GHOST_MAX; i++) out.push((s.charCodeAt(i) - 48) / 4);
-  return out;
-}
-
-/** Where the ghost was at a distance, or null past the end of its run. */
-export function ghostLane(lanes: number[], dist: number): number | null {
-  const f = dist / GHOST_STEP;
-  const i = Math.floor(f);
-  if (i < 0 || i + 1 >= lanes.length) return null;
-  const k = f - i;
-  return lanes[i]! * (1 - k) + lanes[i + 1]! * k;
-}
-
-/** The week a date is in, as a number that changes every Monday (UTC). */
-export function weekKey(d: Date): number {
-  const day = Math.floor(d.getTime() / 86400000);
-  // 1970-01-01 was a Thursday; shift so weeks start on Monday.
-  return Math.floor((day + 3) / 7);
-}
-
-/** The weekly road: the same seed and city for everyone in a week. */
-export function weeklyRoad(week: number, maps: readonly string[]): { seed: number; map: string } {
-  let h = (week * 2654435761) >>> 0;
-  h ^= h >>> 15;
-  h = Math.imul(h, 2246822507) >>> 0;
-  h ^= h >>> 13;
-  return { seed: (h % 900000) + 1000, map: maps[week % maps.length]! };
-}
 
 /** Player level from lifetime Free Run distance: each level needs a little more road than the last. */
 export function levelFor(metres: number): { level: number; into: number; need: number } {
@@ -164,6 +125,8 @@ export interface RunReport {
   coins: number;
   fares: number;
   abilities: number;
+  /** Zombies knocked down (Dead City). */
+  kills?: number;
 }
 
 /** A letter grade and up to three short notes: what went well, and one thing to try. */
@@ -174,12 +137,13 @@ export function reportCard(r: RunReport): { grade: 'S' | 'A' | 'B' | 'C' | 'D'; 
   pts += Math.min(20, r.nearMisses * 1.2);
   pts += Math.min(15, r.bestCombo * 2.5);
   pts += Math.min(15, (r.cleanDist / Math.max(1, r.dist)) * 15);
-  pts += Math.min(10, r.fares * 4 + r.abilities * 2);
+  pts += Math.min(10, r.fares * 4 + r.abilities * 2 + (r.kills ?? 0) * 0.25);
   const grade = pts >= 85 ? 'S' : pts >= 70 ? 'A' : pts >= 52 ? 'B' : pts >= 35 ? 'C' : 'D';
   const notes: string[] = [];
   if (r.best > 0 && r.dist >= r.best) notes.push('Your longest run yet');
   else if (vsBest >= 0.8) notes.push('Close to your best distance');
   if (r.bestCombo >= 5) notes.push(`A ×${r.bestCombo} near-miss chain`);
+  if (r.kills) notes.push(`${r.kills} of the dead knocked down`);
   if (r.fares > 0) notes.push(r.fares === 1 ? 'Dropped off a fare' : `Dropped off ${r.fares} fares`);
   if (r.cleanDist >= r.dist && r.dist > 300) notes.push('Not a scratch until the end');
   // One thing to try next time.
@@ -215,7 +179,7 @@ export interface Secret {
   name: string;
   hint: string;
   paint: string;
-  test: (r: { bestCombo: number; fares: number; cleanDist: number; dist: number; abilities: number }) => boolean;
+  test: (r: { bestCombo: number; fares: number; cleanDist: number; dist: number; abilities: number; kills: number }) => boolean;
 }
 
 export const SECRETS: Secret[] = [
@@ -223,6 +187,7 @@ export const SECRETS: Secret[] = [
   { id: 'meter', name: 'Meter running', hint: 'Three fares in one run', paint: 'saffron', test: (r) => r.fares >= 3 },
   { id: 'clean', name: 'Untouchable', hint: '2 km without a dent', paint: 'galaxy', test: (r) => r.cleanDist >= 2000 },
   { id: 'tricks', name: 'Show-off', hint: 'Use your ability five times in a run', paint: 'candy', test: (r) => r.abilities >= 5 },
+  { id: 'reaper', name: 'Street sweeper', hint: '60 zombies in one Dead City run', paint: 'ember', test: (r) => r.kills >= 60 },
 ];
 
 /** Every this many missions done in a row of three completes a set, for a bonus. */

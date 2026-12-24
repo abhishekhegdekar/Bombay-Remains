@@ -1,5 +1,5 @@
 import { MISSION_KINDS, type Mission } from '../systems/missions';
-import { isMapId } from '../data/maps';
+import { FREE_MAPS, isMapId } from '../data/maps';
 import { isCampId, migrateNode } from '../data/campaign';
 import { STRENGTHS, type Strength } from '../core/haptics';
 
@@ -106,10 +106,8 @@ export interface SaveData {
   /** Free Run paint: the colour picked for each ride (by vehicle id), and the colours bought. */
   ridePaint: Record<string, string>;
   ridePaints: string[];
-  /** Free Run: the ghost of the longest run on each city (packed lanes, see systems/freeRun.ts). */
+  /** Free Run: the longest run on each road (`l` held its recorded lanes; older saves still carry them). */
   ghosts: Record<string, { d: number; l: string }>;
-  /** This week's road: which week, the best score on it and how many tries. */
-  weekly: { week: number; best: number; tries: number };
   /** Lifetime Free Run metres (for the player level) and the level already rewarded. */
   freeDist: number;
   level: number;
@@ -221,13 +219,12 @@ export function defaultSave(): SaveData {
       easyFont: false, contrast: false, assist: false, sling: true, guide: true, speedo: false, res: 'auto', sens: 1,
       padGlyphs: 'auto', padRumble: 'strong', padDead: 0.25, driveView: 'top', footView: 'top',
     },
-    ownedMaps: ['mumbai'],
+    ownedMaps: [...FREE_MAPS],
     selectedMap: 'mumbai',
     ownedVehicles: ['auto'],
     ridePaint: {},
     ridePaints: ['stock'],
     ghosts: {},
-    weekly: { week: 0, best: 0, tries: 0 },
     freeDist: 0,
     level: 1,
     hunt: { day: '', found: 0 },
@@ -348,7 +345,8 @@ export function parseSave(raw: string | null): SaveData {
     return [...new Set([...base, ...list])];
   };
   // Thane left Free Run in v1.4: drop it from what is owned, so a save that picked it starts in Mumbai.
-  const ownedMaps: string[] = ids(d.ownedMaps, def.ownedMaps).filter((m) => isMapId(m));
+  // Roads that cost nothing are everyone's, in older saves too.
+  const ownedMaps: string[] = [...new Set([...FREE_MAPS, ...ids(d.ownedMaps, def.ownedMaps).filter((m) => isMapId(m))])];
   const ownedVehicles = ids(d.ownedVehicles, def.ownedVehicles);
   const best: Record<string, number> = {};
   if (typeof d.bestByMap === 'object' && d.bestByMap !== null) {
@@ -416,7 +414,6 @@ export function parseSave(raw: string | null): SaveData {
     ridePaint: parseRidePaint(d.ridePaint),
     ridePaints: ids(d.ridePaints, def.ridePaints).slice(0, 20),
     ghosts: parseGhosts(d.ghosts),
-    weekly: parseWeekly(d.weekly),
     freeDist: numOr(d.freeDist, 0),
     level: Math.max(1, Math.min(99, Math.floor(numOr(d.level, 1)))),
     hunt: parseHunt(d.hunt),
@@ -589,11 +586,6 @@ function parseGhosts(v: unknown): Record<string, { d: number; l: string }> {
     if (k.length < 20 && o && typeof o.l === 'string' && o.l.length <= 3000 && /^[0-O]*$/.test(o.l)) out[k] = { d: numOr(o.d, 0), l: o.l };
   }
   return out;
-}
-
-function parseWeekly(v: unknown): { week: number; best: number; tries: number } {
-  const o = (v ?? {}) as { week?: unknown; best?: unknown; tries?: unknown };
-  return { week: Math.floor(numOr(o.week, 0)), best: Math.floor(numOr(o.best, 0)), tries: Math.floor(numOr(o.tries, 0)) };
 }
 
 function parseHunt(v: unknown): { day: string; found: number } {

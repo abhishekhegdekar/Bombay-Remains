@@ -6,7 +6,7 @@ import { boxesOverlap, laneCenter, obstacleHalfH, obstacleHalfW } from './collis
 import { rowIntervalAt, speedAt } from './difficulty';
 import { nextMilestone } from './scoring';
 import { createRow, Spawner } from './spawner';
-import { districtAt, FARE, FORK, GHOST_STEP, type ForkSide } from './freeRun';
+import { districtAt, FARE } from './freeRun';
 import { addNoise, breakPart, CLING, clingDrag, directorMul, fadeNoise, moraleCharge, NOISE, PART_FX, zombieMul, type Part } from './roadTrip';
 
 export interface Obstacle {
@@ -82,8 +82,6 @@ export interface RunRules {
   grip?: number;
   /** Free Run: the city whose named districts the run passes through. */
   city?: string;
-  /** Free Run: the road forks now and then into a market lane or a flyover. */
-  forks?: boolean;
   /** Free Run: autos and cabs can pick up fares. */
   fares?: boolean;
   /** Free Run: today's word hunt letter to hide somewhere on this run. */
@@ -186,10 +184,6 @@ export interface WorldEvents {
   scattered: number;
   /** Entered a named district this step. */
   district: string | null;
-  /** A fork is coming up, or the road just split (which way the player went). */
-  forkAhead: boolean;
-  fork: ForkSide | null;
-  forkEnd: boolean;
   /** Fares: picked one up, dropped one off (coins paid), or ran out of time. */
   farePicked: boolean;
   farePaid: number;
@@ -215,7 +209,7 @@ export class World {
     nearMiss: 0, nearMissPoints: 0, nearMissX: 0, nearMissY: 0, milestone: 0, coins: 0, bump: false,
     rams: 0, ramX: 0, ramOff: 0, ramY: 0, shot: false, shotX: 0, shotY: 0, fuel: false, arrived: false, power: null, shieldPop: false, cityEvent: null,
     ability: null, abilityReady: false, scrape: false, shoved: 0, ploughed: 0, scattered: 0,
-    district: null, forkAhead: false, fork: null, forkEnd: false, farePicked: false, farePaid: 0, fareLost: false, letter: null,
+    district: null, farePicked: false, farePaid: 0, fareLost: false, letter: null,
     clung: false, unclung: 0, partBroken: null,
   };
   rules: RunRules = FREE_RULES;
@@ -287,19 +281,12 @@ export class World {
   abilitiesUsed = 0;
   /** The district the run is in (-1 before the first step). */
   districtIndex = -1;
-  /** The side of a fork the player took, while the road is split. */
-  fork: ForkSide | null = null;
-  private forkAt = Infinity;
-  private forkEndAt = 0;
-  private forkWarned = false;
   /** The fare on board: where the drop-off is and seconds left on the meter. */
   fare: { dropY: number; timeLeft: number; time: number } | null = null;
   faresDone = 0;
   private nextFareAt = Infinity;
   /** Where the word hunt letter appears (Infinity once placed or when there is none). */
   private letterAt = Infinity;
-  /** Lane position every GHOST_STEP metres of this run, for the ghost of a best run. */
-  readonly track: number[] = [];
   /** Story road trip: noise 0..1, zombies hanging on, broken parts, metres since the last dent. */
   noise = 0;
   clingers = 0;
@@ -366,14 +353,9 @@ export class World {
     this.abilityT = 0;
     this.abilitiesUsed = 0;
     this.districtIndex = -1;
-    this.fork = null;
-    this.forkAt = this.rules.forks ? FORK.first : Infinity;
-    this.forkEndAt = 0;
-    this.forkWarned = false;
     this.fare = null;
     this.faresDone = 0;
     this.nextFareAt = this.rules.fares && FARE.rides.includes(this.vehicle.id) ? 220 : Infinity;
-    this.track.length = 0;
     this.letterAt = this.rules.letter ? this.coinRng.range(350, 900) : Infinity;
     this.noise = this.rules.noise ?? 0;
     this.clingers = 0;
@@ -431,8 +413,7 @@ export class World {
     e.abilityReady = e.scrape = false;
     e.shoved = e.ploughed = e.scattered = 0;
     e.district = null;
-    e.fork = null;
-    e.forkAhead = e.forkEnd = e.farePicked = e.fareLost = false;
+    e.farePicked = e.fareLost = false;
     e.farePaid = 0;
     e.letter = null;
     e.clung = false;
@@ -454,13 +435,12 @@ export class World {
     }
   }
 
-  /** Coin trail chance multiplier from the district and the fork. */
+  /** Coin trail chance multiplier from the district. */
   private runCoinMul = 1;
 
-  /** Districts, forks, fares and the ghost track, once per step. */
+  /** Districts and fares, once per step. */
   private runFree(dt: number): void {
     const r = this.rules;
-    while (this.track.length * GHOST_STEP <= this.dist && this.track.length < 3000) this.track.push(this.lanePos);
     let busy = 1;
     let coins = 1;
     if (r.city) {
@@ -472,27 +452,6 @@ export class World {
         }
         busy = d.district.busy;
         coins = d.district.coins;
-      }
-    }
-    if (r.forks) {
-      if (!this.forkWarned && this.dist >= this.forkAt - FORK.warn) {
-        this.forkWarned = true;
-        this.events.forkAhead = true;
-      }
-      if (this.fork === null && this.dist >= this.forkAt) {
-        // Left half of the road takes the market lane, right half the flyover.
-        this.fork = this.lanePos < (this.laneCount - 1) / 2 ? 'market' : 'flyover';
-        this.forkEndAt = this.forkAt + FORK.len;
-        this.forkAt += FORK.every;
-        this.forkWarned = false;
-        this.events.fork = this.fork;
-      } else if (this.fork !== null && this.dist >= this.forkEndAt) {
-        this.fork = null;
-        this.events.forkEnd = true;
-      }
-      if (this.fork) {
-        busy *= FORK[this.fork].busy;
-        coins *= FORK[this.fork].coins;
       }
     }
     this.spawner.specialMul = busy;
@@ -600,7 +559,7 @@ export class World {
     const dm = B.throttleRate * dt;
     this.throttleMul += Math.max(-dm * 1.6, Math.min(dm, want - this.throttleMul));
     for (const k of ['magnet', 'double', 'nitro'] as const) if (this.powerT[k] > 0) this.powerT[k] = Math.max(0, this.powerT[k] - dt);
-    this.speed = base * this.speedMul * this.throttleMul * (this.powerT.nitro > 0 ? 1.35 : 1) * (this.fork ? FORK[this.fork].speed : 1) * clingDrag(this.clingers);
+    this.speed = base * this.speedMul * this.throttleMul * (this.powerT.nitro > 0 ? 1.35 : 1) * clingDrag(this.clingers);
     this.dist += this.speed * dt;
     this.runFree(dt);
     if (this.abilityT > 0) this.abilityT = Math.max(0, this.abilityT - dt);

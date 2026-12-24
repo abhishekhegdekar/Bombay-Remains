@@ -1,4 +1,6 @@
+import type { Sight } from './beats';
 import { ObstacleKind, type ObstacleMix } from './obstacles';
+import { storyLight } from './palette';
 
 /** How a city's streets look. Plain data, read by the 3D city builder. */
 export interface CityStyle {
@@ -94,9 +96,13 @@ export interface MapDef {
   grip: number;
   event: RoadEvent;
   intro: CityIntro;
+  /** Driven in Raj's SUV, with the ram bar and the roof gun as they are in the story. */
+  dead?: boolean;
+  /** Real places along the road: the first after `from` metres, then again every `every`. */
+  sights?: ReadonlyArray<{ kind: Sight; from: number; every: number; sign?: 'kasara' | 'mahad' | 'savitri' | 'goa' | 'vashi' }>;
 }
 
-export type MapId = 'mumbai' | 'bangalore' | 'newyork' | 'london';
+export type MapId = 'mumbai' | 'deadcity' | 'konkan' | 'bangalore' | 'ghat' | 'newyork' | 'london';
 
 /** A landmark that stands on some blocks of a city. */
 export type Landmark = 'terminus' | 'colonnade' | 'elevated' | 'clocktower';
@@ -354,7 +360,102 @@ MAPS.london = {
   intro: { line: 'Fog on the river, terraces and red buses.', tip: 'Fog hides what is ahead. Watch the bus lane on the left.' },
 };
 
-export const MAP_ORDER: MapId[] = ['mumbai', 'bangalore', 'newyork', 'london'];
+/** The story's open country, before the siren: villages and dhabas by the road, people about. */
+const COUNTRY: CityStyle = {
+  ...BASE_STYLE,
+  walls: ['#e9d7b8', '#cfc4a8', '#e3b98c', '#bcd2c0', '#f0e6d2', '#d8c0a0', '#c7d3dd'],
+  ground: '#9b8a62',
+  maxFloors: 5,
+  towers: 0.25,
+  chawls: 0.35,
+  hills: true,
+};
+
+MAPS.konkan = {
+  id: 'konkan',
+  name: 'Konkan Coast',
+  tagline: 'Palms, red earth and the sea on your side.',
+  conditions: 'Bright day · Sea breeze',
+  price: 1000,
+  laneCount: 3,
+  mix: {
+    puddleRate: 0,
+    specialRate: 0.32,
+    specials: { [ObstacleKind.Cow]: 3, [ObstacleKind.Biker]: 3, [ObstacleKind.Handcart]: 2, [ObstacleKind.Bus]: 2, [ObstacleKind.SpeedBreaker]: 1 },
+  },
+  style: { ...COUNTRY, terrain: 'coast', footpath: '#b8a27a', litRate: 0.05 },
+  light: storyLight('coast', 'day'),
+  weather: 'clear',
+  fog: 1,
+  music: 'mumbai',
+  card: ['#12586b', '#d9a65a'],
+  grip: 1,
+  event: { kind: ObstacleKind.Cow, every: 900, len: 140, text: 'Cows on the road!' },
+  intro: { line: 'The old coast road: palms, white churches and the river bridge.', tip: 'The road winds here. Look round the bend, not at the bonnet.' },
+  sights: [
+    { kind: 'savitri', from: 900, every: 4200, sign: 'savitri' },
+    { kind: 'goachurch', from: 520, every: 2100 },
+    { kind: 'goaarch', from: 2100, every: 4200, sign: 'goa' },
+  ],
+};
+
+MAPS.ghat = {
+  id: 'ghat',
+  name: 'Kasara Ghat',
+  tagline: 'Hairpins, cliffs and the valley below at sunrise.',
+  conditions: 'Sunrise · Mountain road',
+  price: 2200,
+  laneCount: 3,
+  mix: {
+    puddleRate: 0.05,
+    specialRate: 0.34,
+    specials: { [ObstacleKind.DeliveryTruck]: 3, [ObstacleKind.Biker]: 2, [ObstacleKind.Cow]: 1, [ObstacleKind.Barricade]: 2 },
+  },
+  style: { ...COUNTRY, terrain: 'ghat', footpath: '#7a6f5e', leaf: ['#2f6b34', '#3f7d3a', '#37713a'], litRate: 0.05 },
+  light: storyLight('ghat', 'dawn'),
+  weather: 'clear',
+  fog: 1,
+  music: 'bangalore',
+  card: ['#4a3a5c', '#e09a5c'],
+  grip: 0.96,
+  event: { kind: ObstacleKind.DeliveryTruck, every: 950, len: 150, text: 'Trucks broken down on the climb!' },
+  intro: { line: 'Up the Western Ghats with the sun coming over the edge.', tip: 'Trucks stop on the climb. Leave yourself a lane to get out.' },
+  sights: [
+    { kind: 'gantry', from: 380, every: 2600, sign: 'kasara' },
+    { kind: 'railbridge', from: 800, every: 1700 },
+  ],
+};
+
+MAPS.deadcity = {
+  id: 'deadcity',
+  name: 'Dead City',
+  tagline: "Mumbai after the siren. Take Raj's SUV and ram them all.",
+  conditions: 'Night · Infected streets',
+  price: 0,
+  laneCount: 3,
+  mix: {
+    puddleRate: 0.15,
+    specialRate: 0.66,
+    specials: { [ObstacleKind.Zombie]: 9, [ObstacleKind.Horde]: 2, [ObstacleKind.Wreck]: 3, [ObstacleKind.StoppedCar]: 1, [ObstacleKind.Barricade]: 1 },
+  },
+  style: { ...MAPS.mumbai.style, litRate: 0.12, taxis: false, outbreak: true },
+  light: storyLight('city', 'night'),
+  weather: 'wet',
+  fog: 0.85,
+  music: 'zombie',
+  card: ['#1c0f14', '#8a2a24'],
+  grip: 1,
+  event: { kind: ObstacleKind.Horde, every: 800, len: 90, text: 'Horde ahead!' },
+  intro: { line: 'Nobody left but them. The roof gun fires by itself.', tip: 'Every ram wears the bumper. Workshop upgrades from the story count here too.' },
+  dead: true,
+  sights: [{ kind: 'vashi', from: 1500, every: 4000, sign: 'vashi' }],
+};
+
+/** In order of price. */
+export const MAP_ORDER: MapId[] = ['mumbai', 'deadcity', 'konkan', 'bangalore', 'ghat', 'newyork', 'london'];
+
+/** Roads everyone has from the start. */
+export const FREE_MAPS: MapId[] = MAP_ORDER.filter((m) => MAPS[m].price === 0);
 
 export function isMapId(x: unknown): x is MapId {
   return typeof x === 'string' && x in MAPS;
