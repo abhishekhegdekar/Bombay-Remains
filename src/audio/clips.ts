@@ -23,6 +23,9 @@ async function bytes(url: string): Promise<ArrayBuffer> {
 }
 
 function unpack(url: string): ArrayBuffer {
+  // Newer browsers do this natively, at once; the loop costs a frame or two on a piece of music.
+  const native = (Uint8Array as unknown as { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> }).fromBase64;
+  if (native) return native.call(Uint8Array, url.slice(url.indexOf(',') + 1)).buffer;
   const raw = atob(url.slice(url.indexOf(',') + 1));
   const out = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
