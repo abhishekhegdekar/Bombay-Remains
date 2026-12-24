@@ -386,11 +386,6 @@ else if (vSign > 0.5) {
     return this.n;
   }
 
-  /** How far marker `i` is knocked over, 0 to 1. */
-  tipAt(i: number): number {
-    return this.info.getY(i);
-  }
-
   dispose(): void {
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();

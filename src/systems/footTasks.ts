@@ -133,8 +133,6 @@ export type Step = StepBase & (
   | { kind: 'reach'; at: readonly Spot[]; r?: number; prints?: boolean | 'petals' }
 );
 
-export type StepKind = Step['kind'];
-
 /** Raj's pace with his arms full. */
 export const CARRY_PACE = 0.55;
 /** Below this much of his full pace he is walking softly. */

@@ -16,7 +16,7 @@ import {
   CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, legMetres, routeKm, CHECKPOINT_MIN,
   type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene, type SceneBg,
 } from './data/campaign';
-import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait, sceneArt } from './ui/portraits';
+import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait } from './ui/portraits';
 import { questsFor, boardQuests, campTrust, nightReady, questOpen, type Quest } from './data/quests';
 import { routeMapSvg } from './ui/routeMap';
 import { defaultSave, newCampaign, type ButtonSize, type CampaignSave, type GraphicsQuality, type ResSetting } from './storage/save';
@@ -39,7 +39,6 @@ import { makeCast } from './render3d/props';
 import { hasSpeech } from './audio/clips';
 import { Ambience, type AmbienceMix } from './audio/ambience';
 import { Music } from './audio/music';
-import { Renderer } from './render/renderer';
 import { Renderer3D } from './render3d/renderer3d';
 import { Cinematic, type CineKind } from './render3d/cinematic';
 import { LampScene } from './render3d/lampScene';
@@ -75,7 +74,6 @@ import { signatureEvery, signatureOf } from './audio/signature';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY, driveRevs } from './audio/mix';
 import { cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from './audio/cineScore';
 import { beatsIn, flagsAllow, forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
-import type { GameRenderer } from './render/types';
 import { exportSave, importSave, SaveStore } from './storage/save';
 import { t } from './i18n';
 import { PerfWatch } from './systems/perf';
@@ -259,30 +257,28 @@ function boot(): void {
   };
   if (save.settings.gfxAuto && !save.settings.gfxFor) pickLevel();
   keepBodies(bodiesFor((navigator as Navigator & { deviceMemory?: number }).deviceMemory, matchMedia('(pointer: coarse)').matches));
-  let renderer: GameRenderer;
+  let renderer: Renderer3D;
   try {
     renderer = new Renderer3D(canvas, world, save.settings.graphics, map);
   } catch (err) {
-    // No WebGL: fall back to the flat 2D view so the game still runs.
-    console.warn('3D unavailable, using 2D', err);
-    const fresh = canvas.cloneNode() as HTMLCanvasElement;
-    canvas.replaceWith(fresh);
-    renderer = new Renderer(fresh, world);
+    // Every picture in the game is drawn in 3D: without it, say so and what to do.
+    el('errorTitle').textContent = 'This game needs 3D graphics';
+    el('errorText').textContent = 'Turn on hardware acceleration in the browser’s settings, or try the latest Chrome, Edge, Firefox or Safari.';
+    throw err;
   }
   /** A Free Run ride's paint, or undefined for stock. */
   const freePaint = (v: VehicleDef): string | undefined => ridePaintColour(v, save.ridePaint[v.id]);
   /** Shows the ride of this Free Run road, in its paint. */
-  const showFreeRide = (): void => renderer.setVehicle?.(freeRide().id, map.dead ? paintColour(save.paint) : freePaint(vehicle));
+  const showFreeRide = (): void => renderer.setVehicle(freeRide().id, map.dead ? paintColour(save.paint) : freePaint(vehicle));
   showFreeRide();
   // Ultra is a desktop finish: phones and tablets keep the lighter High path.
-  const canUltra = renderer instanceof Renderer3D && !matchMedia('(pointer: coarse)').matches;
+  const canUltra = !matchMedia('(pointer: coarse)').matches;
   const applyUltra = (): void => {
-    if (!(renderer instanceof Renderer3D)) return;
     setUltra(renderer.webgl, canUltra && save.settings.ultra && save.settings.graphics === 'high');
   };
   if (canUltra && save.settings.ultra && save.settings.graphics === 'high') {
     applyUltra();
-    renderer.setQuality?.(save.settings.graphics);
+    renderer.setQuality(save.settings.graphics);
   }
   // Steady frames: adaptive resolution and the optional FPS counter.
   const dynRes = new DynamicResolution();
@@ -293,28 +289,28 @@ function boot(): void {
   const staBar = el('hudSta');
   const staFill = el('hudStaFill');
   fpsEl.hidden = !save.settings.showFps;
-  // On-foot sections draw with the same WebGL renderer (not available in the 2D fallback).
+  // On-foot sections draw with the same WebGL renderer.
   const foot = new FootWorld(newSeed());
-  const foot3d = renderer instanceof Renderer3D ? new Foot3D(renderer.webgl, foot, app) : null;
+  const foot3d = new Foot3D(renderer.webgl, foot, app);
   // Light shafts indoors are additive overdraw: off on Low.
-  if (foot3d) foot3d.shaftsOn = save.settings.graphics !== 'low';
-  if (foot3d) foot3d.onAlarm = () => haptics.play('found');
-  if (foot3d) foot3d.onStrike = (x, y) => {
+  foot3d.shaftsOn = save.settings.graphics !== 'low';
+  foot3d.onAlarm = () => haptics.play('found');
+  foot3d.onStrike = (x, y) => {
     const at = heard(x, y, 20);
     sfx.zombie('hit', at?.pan ?? 0, at?.near ?? 1);
     haptics.play('heavy');
   };
-  if (foot3d) foot3d.onWrench = () => sfx.hit('axe');
-  if (foot3d) foot3d.onBark = (k) => (k === 'growl' ? sfx.growl() : sfx.bark());
+  foot3d.onWrench = () => sfx.hit('axe');
+  foot3d.onBark = (k) => (k === 'growl' ? sfx.growl() : sfx.bark());
   /** The 3D cut scenes: the opening over the city, the arrival at the camp, and the gates opening. */
-  const cine = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
+  const cine = new Cinematic(renderer.webgl);
   /** The cut scene on screen: one of Cinematic's, or the one a place with rules of its own plays itself. */
   let film: Film | null = null;
   /** The relay tower or the lamp at Jaitapur, while Raj is up there (ui/placePlay.ts). */
   let spot: PlacePlay | null = null;
-  const stage = renderer instanceof Renderer3D ? new StoryStage(renderer.webgl) : null;
+  const stage = new StoryStage(renderer.webgl);
   /** The main menu's backdrop: an abandoned street in the rain, built when the menu first shows. */
-  const menuBg = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
+  const menuBg = new Cinematic(renderer.webgl);
   /** A short dip from black when the 3D view cuts to a new place, so cuts never pop. */
   const curtain = document.createElement('div');
   curtain.className = 'curtain';
@@ -483,11 +479,11 @@ function boot(): void {
 
   const resize = (): void => {
     renderer.resize(app.clientWidth, app.clientHeight, window.devicePixelRatio);
-    foot3d?.resize(app.clientWidth, app.clientHeight);
-    cine?.resize(app.clientWidth, app.clientHeight);
+    foot3d.resize(app.clientWidth, app.clientHeight);
+    cine.resize(app.clientWidth, app.clientHeight);
     spot?.scene.resize(app.clientWidth, app.clientHeight);
     if (film instanceof WideScene) film.resize(app.clientWidth, app.clientHeight);
-    stage?.resize(app.clientWidth, app.clientHeight);
+    stage.resize(app.clientWidth, app.clientHeight);
   };
   resize();
   window.addEventListener('resize', resize);
@@ -506,13 +502,13 @@ function boot(): void {
     document.body.classList.toggle('easy-font', st.easyFont);
     document.body.classList.toggle('hi-contrast', st.contrast);
     const k = st.reduceShake ? 0.25 : 1;
-    if (renderer instanceof Renderer3D) renderer.shakeScale = k;
-    if (foot3d) foot3d.shakeScale = k;
+    renderer.shakeScale = k;
+    foot3d.shakeScale = k;
   };
   /** The camera views picked in Settings or with the camera button (see render3d/views.ts). */
   const applyViews = (): void => {
-    if (renderer instanceof Renderer3D) renderer.setDriveView(save.settings.driveView);
-    if (foot3d && foot3d.footView !== save.settings.footView) {
+    renderer.setDriveView(save.settings.driveView);
+    if (foot3d.footView !== save.settings.footView) {
       foot3d.footView = save.settings.footView;
       foot3d.resetShoulder();
     }
@@ -626,7 +622,7 @@ function boot(): void {
     pickSeg('segPauseGfx', auto ? 'auto' : ultraNow ? 'ultra' : st.graphics);
     el('segPauseGfx').querySelector<HTMLElement>('[data-v="ultra"]')!.hidden = !canUltra;
     el('pauseGfxNote').textContent = el('gfxNote').textContent;
-    if (foot3d) foot3d.sling.on = st.sling;
+    foot3d.sling.on = st.sling;
     toggle(el('btnShake'), st.reduceShake);
     for (const [id, v] of [['btnViewTop', 'top'], ['btnViewChase', 'chase'], ['btnViewCockpit', 'cockpit']] as const) el(id).setAttribute('aria-pressed', String(st.driveView === v));
     for (const [id, v] of [['btnFootTop', 'top'], ['btnFootThird', 'third']] as const) el(id).setAttribute('aria-pressed', String(st.footView === v));
@@ -830,7 +826,7 @@ function boot(): void {
     const d = deviceNow();
     const place = spot ? app.dataset.spot! : '';
     const list = place ? PLACE_CONTROLS[place]! : CONTROLS.find((g) => g.id === 'foot')!.list;
-    const has = { pistol: foot.hasPistol, dog: !!foot3d?.hasDog, wolf: !!foot3d?.jobs.wolf.woken };
+    const has = { pistol: foot.hasPistol, dog: !!foot3d.hasDog, wolf: !!foot3d.jobs.wolf.woken };
     el('fgTitle').textContent = `${t('Controls')} · ${t(DEVICE_NAMES[d])}`;
     el('fgGoal').textContent = t(questText() ?? '');
     const box = el('fgList');
@@ -875,7 +871,7 @@ function boot(): void {
     renderer.resetRun();
     if (mode === 'free' && sightsOf !== map.id) {
       sightsOf = map.id;
-      renderer.setSights?.([...(map.sights ?? [])]);
+      renderer.setSights([...(map.sights ?? [])]);
     }
     if (mode === 'free') save.last = 'free';
     if (tut.step > 0) endTutorial();
@@ -903,13 +899,11 @@ function boot(): void {
       foot.weapon = bestWeapon();
       footIn.reset();
       lesson = 0;
-      if (foot3d) {
-        const { wolf } = foot3d.jobs;
-        const woken = inCampaign && save.campaign.flags.includes('wolf');
-        if (wolf.woken && !woken) wolf.charge = 0;
-        wolf.woken = woken;
-      }
-      foot3d?.hidePopups();
+      const { wolf } = foot3d.jobs;
+      const woken = inCampaign && save.campaign.flags.includes('wolf');
+      if (wolf.woken && !woken) wolf.charge = 0;
+      wolf.woken = woken;
+      foot3d.hidePopups();
     }
     overReady = false;
     shownDents = shownScore = shownCombo = shownMeters = -1;
@@ -972,7 +966,7 @@ function boot(): void {
     state = 'paused';
     ui.count.hidden = true;
     const n = inCampaign ? node() : undefined;
-    el('btnPhoto').hidden = mode === 'foot' || !(renderer instanceof Renderer3D);
+    el('btnPhoto').hidden = mode === 'foot';
     el('btnRestart').textContent = mode === 'foot' ? 'Restart this stop' : inCampaign ? 'Restart this drive' : 'Restart run';
     el('btnRestartChapter').hidden = !inCampaign || chapterStart() === save.campaign.node;
     el('pauseNote').textContent = inCampaign
@@ -1427,7 +1421,7 @@ function boot(): void {
     while (beats.length && beats[0]!.at <= k) {
       const b = beats.shift()!;
       if (b.fx) {
-        renderer.stage?.(b.fx);
+        renderer.stage(b.fx);
         sfx.setPiece(b.fx);
         feelPiece(b.fx);
         if (b.fx.startsWith('march')) columnT = 11;
@@ -1526,13 +1520,13 @@ function boot(): void {
     if (e.join || e.afraid) {
       const p = q.person;
       if (p) {
-        foot3d?.popText(e.afraid ? t('Raj! Behind you!') : t('I am coming with you'), p.brain.x, p.brain.y, e.afraid ? '#ffb0b0' : '#ffd27a');
+        foot3d.popText(e.afraid ? t('Raj! Behind you!') : t('I am coming with you'), p.brain.x, p.brain.y, e.afraid ? '#ffb0b0' : '#ffd27a');
       }
     }
     if (e.woke) {
       const g = heard(e.x, e.y, 14);
       if (g) sfx.zombie('groan', g.pan, g.near);
-      foot3d?.popText('!', e.x, e.y, '#ff5a3a');
+      foot3d.popText('!', e.x, e.y, '#ff5a3a');
       haptics.play('shriek');
     }
     // Fists on the boards, and the boards going.
@@ -1540,8 +1534,8 @@ function boot(): void {
       const g = heard(e.x, e.y, 20);
       if (g) sfx.boards(e.broke, g.pan, g.near);
       if (e.broke) {
-        foot3d?.popText(t('They are through!'), e.x, e.y, '#ff8a6a');
-        foot3d?.addShake(9);
+        foot3d.popText(t('They are through!'), e.x, e.y, '#ff8a6a');
+        foot3d.addShake(9);
         haptics.play('thunder');
       }
     }
@@ -1549,7 +1543,7 @@ function boot(): void {
     // The front door goes, bolt and all.
     if (e.burst) {
       sfx.boards(true, 0, 1);
-      foot3d?.addShake(12);
+      foot3d.addShake(12);
       haptics.play('thunder');
     }
     // One with a name: who it is, over its head, and what it is heard by from then on.
@@ -1557,7 +1551,7 @@ function boot(): void {
       const z = e.named;
       const g = heard(z.x, z.y, 40);
       sfx.named(signatureOf(z.name!), g?.pan ?? 0, g?.near ?? 0, true);
-      foot3d?.popText(z.name!, z.x, z.y, '#ff8a6a');
+      foot3d.popText(z.name!, z.x, z.y, '#ff8a6a');
       haptics.play('thunder');
       namedT = 5;
     } else if (q.boss) {
@@ -1569,7 +1563,7 @@ function boot(): void {
     }
     if (e.shot) {
       sfx.farShot();
-      foot3d?.towerShot(e.x, e.y);
+      foot3d.towerShot(e.x, e.y);
     }
     // What pulls them goes on sounding while it does: a bell, a gong, a record, a truck's horn.
     if (q.lure.t > 0) {
@@ -1666,9 +1660,9 @@ function boot(): void {
     road = next;
     world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, storyRules(save.upgrades));
     world.reset(newSeed());
-    renderer.setVehicle?.('rig', paintColour(save.paint));
-    renderer.setPassengers?.(save.campaign.helpers, !!n?.alone);
-    renderer.setMap?.(road);
+    renderer.setVehicle('rig', paintColour(save.paint));
+    renderer.setPassengers(save.campaign.helpers, !!n?.alone);
+    renderer.setMap(road);
     renderer.resetRun();
   };
   /** The next drive from here, for the background. */
@@ -1679,9 +1673,9 @@ function boot(): void {
   };
 
   // Scene player: one line at a time, typed out; a tap finishes the line, the next tap goes on.
-  // The scene is staged in 3D behind the dialogue; the flat pictures are only for the 2D fallback.
+  // The scene is staged in 3D behind the dialogue.
   const sc = {
-    root: el('scene'), bg: el('sceneBg'), chapter: el('sceneChapter'), chNum: el('sceneChNum'), chTitle: el('sceneChTitle'), place: el('scenePlace'),
+    root: el('scene'), chapter: el('sceneChapter'), chNum: el('sceneChNum'), chTitle: el('sceneChTitle'), place: el('scenePlace'),
     panel: el('scenePanel'), portrait: el('scenePortrait'), who: el('sceneWho'), line: el('sceneLine'), choices: el('sceneChoices'), tap: el('sceneTap'),
     log: el('sceneLog'), logList: el('sceneLogList'),
   };
@@ -1757,7 +1751,7 @@ function boot(): void {
     }
     replay(sc.panel, 'is-in');
     sceneLock = performance.now() + 180;
-    if (staged && stage) {
+    if (staged) {
       // An arrival or an action reads only with the body in frame, so those lines never get a close-up.
       let shot = pickShot(sceneI, l.who, mood, lastShot);
       if (l.enter) shot = 'wide';
@@ -1790,24 +1784,17 @@ function boot(): void {
   const setScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
     const flags = save.campaign.flags;
     const c = camp();
-    staged = !!stage;
+    staged = true;
     // The story's first scenes are indoors, in Raj's own building; later a garage is a workshop.
     const indoor = scene.bg === 'building' ? 'landing' : scene.bg === 'garage' ? (c ? 'workshop' : 'basement') : scene.bg === 'night' && !c ? 'home' : undefined;
-    sc.root.classList.toggle('is-staged', staged);
-    sc.bg.className = `scene-bg live-${scene.bg}`;
     sceneBgNow = scene.bg;
-    if (staged && stage) {
-      sc.bg.innerHTML = '';
-      const list = nodes();
-      const before = list.slice(0, save.campaign.node + 1);
-      const dog = before.some((n) => n.kind === 'scene' && n.scene.lines.some((l) => l.who === 'sheru'));
-      const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
-      stage.resize(app.clientWidth, app.clientHeight);
-      dip();
-      stage.build(scene.bg, scene.time ?? stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), indoor, enters: scene.lines.some((l) => l.enter && l.who === 'survivor'), outside: chapter?.[0] === 6, after: cameOut(list), company: scene.company, beats: beatsIn(scene, save.campaign.flags) });
-    } else {
-      sc.bg.innerHTML = sceneArt(scene.bg);
-    }
+    const list = nodes();
+    const before = list.slice(0, save.campaign.node + 1);
+    const dog = before.some((n) => n.kind === 'scene' && n.scene.lines.some((l) => l.who === 'sheru'));
+    const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
+    stage.resize(app.clientWidth, app.clientHeight);
+    dip();
+    stage.build(scene.bg, scene.time ?? stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), indoor, enters: scene.lines.some((l) => l.enter && l.who === 'survivor'), outside: chapter?.[0] === 6, after: cameOut(list), company: scene.company, beats: beatsIn(scene, save.campaign.flags) });
     lastShot = null;
     sc.chapter.hidden = !chapter;
     if (chapter) {
@@ -1840,9 +1827,8 @@ function boot(): void {
     typing = null;
     sfx.hush();
     if (staged) {
-      stage?.dispose();
+      stage.dispose();
       staged = false;
-      sc.root.classList.remove('is-staged');
     }
     done();
   };
@@ -2048,9 +2034,7 @@ function boot(): void {
     if (n.kind === 'drive') startDrive(n);
     else if (n.kind === 'foot') startFoot(n);
     else if (n.kind === 'place') {
-      // (Without WebGL there is nothing to see it with, so the story goes on.)
-      if (renderer instanceof Renderer3D) runSpot(n.play, n.goal, n.label);
-      else advance();
+      runSpot(n.play, n.goal, n.label);
     }
     else if (n.kind === 'garage') {
       if (save.campaign.parts.length) flash('Tanvi patches everything that broke on the road', 2400);
@@ -2075,7 +2059,7 @@ function boot(): void {
     // close to appear without popping in, is left out.
     const list = driveSights.map((r) => ({ kind: r.kind, sign: r.sign, from: r.at * full - offset + 60 })).filter((x) => x.from > 140);
     sightsOf = '';
-    renderer.setSights?.(list);
+    renderer.setSights(list);
   };
   const startDrive = (picked: DriveNode): void => veil.cover(picked.place, () => setDrive(picked));
   const setDrive = (picked: DriveNode): void => {
@@ -2085,7 +2069,7 @@ function boot(): void {
     showRoad(n);
     driveOffset = 0;
     inCampaign = true;
-    renderer.setPassengers?.(save.campaign.helpers, !!n.alone);
+    renderer.setPassengers(save.campaign.helpers, !!n.alone);
     const startFuel = Math.max(save.campaign.fuel, 0.6);
     if (save.campaign.fuel < 0.6) flash('Tanvi siphons fuel from a wreck', 2400);
     // A full tank covers one whole drive (more with the tank upgrade); cans and pumps cover the rest.
@@ -2102,7 +2086,7 @@ function boot(): void {
     const drives = roadDrives(nodes());
     const di = drives.findIndex((x) => x.place === picked.place);
     beaconOn = di >= 0 && di >= drives.length - 2;
-    renderer.setBeacon?.(beaconOn, goal);
+    renderer.setBeacon(beaconOn, goal);
     roadBarks = 0;
     if (cpg.parts.length) flash(`Still broken: ${cpg.parts.map((p) => PART_NAMES[p]).join(', ')}`, 2600);
     buildDents();
@@ -2119,7 +2103,7 @@ function boot(): void {
         radio: chapterAt(c, save.campaign.node)[0] < 5, seed: save.campaign.node * 3 + save.campaign.crew.length, alone: n.alone,
       });
       beats = [...allBeats];
-      renderer.readyPieces?.(allBeats.flatMap((b) => (b.fx ? [b.fx] : [])));
+      renderer.readyPieces(allBeats.flatMap((b) => (b.fx ? [b.fx] : [])));
       driveSights = routeSights(c, n.place);
     } else {
       allBeats = [];
@@ -2128,11 +2112,6 @@ function boot(): void {
     placeSights(goal, 0);
   };
   const startFoot = (n: FootNode): void => {
-    if (!foot3d) {
-      // No WebGL: the on-foot parts cannot be drawn, so count them as done.
-      advance();
-      return;
-    }
     runFoot(stopLevel(n, chapterAt(camp(), save.campaign.node)[0], save.campaign.helpers), n.goal, n.label);
   };
   /** Raj on foot in `level`, with `goal` as the objective. */
@@ -2143,7 +2122,6 @@ function boot(): void {
   });
   /** One of the places with rules and a picture of its own, in place of a level. */
   const runSpot = (id: PlaceId, goal: string, label: string): void => veil.cover(goal, () => {
-    if (!(renderer instanceof Renderer3D)) return;
     closeSpot();
     inCampaign = true;
     const look = { low: save.settings.graphics === 'low', weapon: bestWeapon(), wear: wearNow() };
@@ -2209,7 +2187,6 @@ function boot(): void {
   /** Clothes get dustier, then torn, chapter by chapter (6 chapters). */
   const wearNow = (): number => Math.min(1, Math.max(0, (chapterAt(camp(), save.campaign.node)[0] - 1) / 5));
   const setFoot = (level: FootLevel, label?: string): void => {
-    if (!foot3d) return;
     closeSpot();
     inCampaign = true;
     footLevel = level;
@@ -2222,7 +2199,7 @@ function boot(): void {
     start();
   };
 
-  // 3D cut scenes. Without WebGL they are skipped and the comic scene plays as before.
+  // 3D cut scenes.
   let cineDone: (() => void) | null = null;
   let cineCap = -1;
   /** The scene time up to which cut-scene effects have been played. */
@@ -2232,17 +2209,12 @@ function boot(): void {
   const cineCaption = el('cineCaption');
   const playCine = (kind: CineKind | 'dam' | 'wolf', done: () => void): void => {
     cineSaid = [];
-    if (!cine) {
-      done();
-      return;
-    }
     veil.cover('', () => setCine(kind, done));
   };
   const setCine = (kind: CineKind | 'dam' | 'wolf', done: () => void): void => {
-    if (!cine) return;
     if (kind === 'wolf') {
-      const way = foot3d && wolfRoom(foot, (x, y) => foot3d!.camFree(x, y));
-      if (!foot3d || way === null) {
+      const way = wolfRoom(foot, (x, y) => foot3d.camFree(x, y));
+      if (way === null) {
         done();
         return;
       }
@@ -2251,7 +2223,6 @@ function boot(): void {
       return;
     }
     if (kind === 'dam') {
-      if (!(renderer instanceof Renderer3D)) return;
       const dam = new DamFilm(renderer.webgl, { low: save.settings.graphics === 'low', wear: wearNow() });
       dam.resize(app.clientWidth, app.clientHeight);
       dip();
@@ -2309,7 +2280,7 @@ function boot(): void {
     cineDone = null;
     sfx.setEngine(false, 0);
     // The credits and the last screen are read over the mountains the story ends on.
-    if (film?.current === 'epilogue' && renderer instanceof Renderer3D) {
+    if (film?.current === 'epilogue') {
       film.draw(0);
       document.documentElement.style.setProperty('--last-view', `url(${renderer.webgl.domElement.toDataURL('image/jpeg', 0.82)})`);
     }
@@ -2471,7 +2442,7 @@ function boot(): void {
     quest = null;
     // Nothing said in the last place is left on the screen of the next.
     hideComms();
-    foot3d?.hidePopups();
+    foot3d.hidePopups();
     save.last = 'story';
     if (!n) {
       // Finished or broken: back to the start.
@@ -2598,7 +2569,7 @@ function boot(): void {
       : 'Do the jobs marked Needed to reach the final night.';
     store.save(save);
     // Behind the board, the camp at night: the staged set, held on its wide shot.
-    if (stage && save.settings.graphics !== 'low' && !boardStaged) {
+    if (save.settings.graphics !== 'low' && !boardStaged) {
       stage.resize(app.clientWidth, app.clientHeight);
       stage.build('camp', 'night', { dog: true, survivor: null, crew: cp.helpers, crewNames: cp.crew, paint: paintColour(save.paint) });
       stage.speak('narrator', 'calm', 'wide');
@@ -2611,7 +2582,7 @@ function boot(): void {
   const leaveBoard = (): void => {
     if (!boardStaged) return;
     boardStaged = false;
-    stage?.dispose();
+    stage.dispose();
   };
   /** A side quest: its scene, the job on foot, then (from the results card) its payoff. */
   function startQuest(q: Quest): void {
@@ -2619,11 +2590,6 @@ function boot(): void {
     leaveBoard();
     quest = q;
     playScene({ bg: q.bg, lines: q.intro }, undefined, q.title, () => {
-      if (!foot3d) {
-        // No WebGL: the job can't be drawn, so it counts as done.
-        finishQuest();
-        return;
-      }
       quest = q;
       if (q.level) runFoot(q.level, q.goal, q.label);
       else runSpot('tower', q.goal, q.label);
@@ -3207,7 +3173,7 @@ function boot(): void {
     setFreeRoad();
     world.reset(newSeed());
     showFreeRide();
-    renderer.setMap?.(map);
+    renderer.setMap(map);
     renderer.resetRun();
     buildDents();
     sightsOf = '';
@@ -3224,9 +3190,9 @@ function boot(): void {
       if (story) world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, storyRules(save.upgrades));
       else setFreeRoad();
       world.reset(newSeed());
-      if (story) renderer.setVehicle?.('rig', paintColour(save.paint));
+      if (story) renderer.setVehicle('rig', paintColour(save.paint));
       else showFreeRide();
-      renderer.setMap?.(road);
+      renderer.setMap(road);
       renderer.resetRun();
       buildDents();
     }
@@ -3364,8 +3330,8 @@ function boot(): void {
     renderSettings();
   });
   const applyBlood = (): void => {
-    if (foot3d) foot3d.blood = save.settings.blood;
-    renderer.setBlood?.(save.settings.blood);
+    foot3d.blood = save.settings.blood;
+    renderer.setBlood(save.settings.blood);
   };
   applyBlood();
   ui.btnBlood.addEventListener('click', () => {
@@ -3432,11 +3398,11 @@ function boot(): void {
     save.settings.ultra = ultra && q === 'high';
     store.save(save);
     dynRes.reset();
-    renderer.setRenderScale?.(1);
+    renderer.setRenderScale(1);
     // Before setQuality, which sizes the shadow map for Ultra or not.
     applyUltra();
     renderer.setQuality(q);
-    if (foot3d) foot3d.shaftsOn = q !== 'low';
+    foot3d.shaftsOn = q !== 'low';
     resize();
     renderSettings();
   };
@@ -3469,7 +3435,7 @@ function boot(): void {
     save.settings.fps = cap;
     store.save(save);
     dynRes.reset();
-    renderer.setRenderScale?.(1);
+    renderer.setRenderScale(1);
     renderSettings();
   };
   el('btnFps60').addEventListener('click', () => setFps(60));
@@ -3485,7 +3451,7 @@ function boot(): void {
     save.settings.res = r;
     store.save(save);
     dynRes.reset();
-    renderer.setRenderScale?.(r === 'auto' ? 1 : r / 100);
+    renderer.setRenderScale(r === 'auto' ? 1 : r / 100);
     renderSettings();
   };
   for (const [id, v] of [['btnResAuto', 'auto'], ['btnRes100', 100], ['btnRes75', 75], ['btnRes50', 50]] as const) el(id).addEventListener('click', () => setRes(v));
@@ -3598,7 +3564,7 @@ function boot(): void {
   const camKeys = new Set<string>();
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyQ' || e.code === 'KeyE') camKeys.add(e.code);
-    if (e.code === 'KeyZ' && !e.repeat && mode === 'foot' && state === 'play') foot3d?.centreCamera();
+    if (e.code === 'KeyZ' && !e.repeat && mode === 'foot' && state === 'play') foot3d.centreCamera();
   });
   window.addEventListener('keyup', (e) => camKeys.delete(e.code));
   window.addEventListener('blur', () => camKeys.clear());
@@ -3609,7 +3575,7 @@ function boot(): void {
   const lookBy = (dx: number, dy: number): void => {
     const k = save.settings.camSpeed;
     if (spot) spot.drag(-dx * k);
-    else foot3d?.turnCamera(-dx * k, dy * k * (save.settings.camInvert ? -1 : 1));
+    else foot3d.turnCamera(-dx * k, dy * k * (save.settings.camInvert ? -1 : 1));
   };
   /** The mouse has the camera: from the first click until Esc, a menu or the end of the walk. */
   const mouse = new MouseLook(app, {
@@ -3618,10 +3584,10 @@ function boot(): void {
     },
     button: (which, down) => {
       if (which === 1) {
-        if (down) foot3d?.centreCamera();
+        if (down) foot3d.centreCamera();
       } else footIn.mouse(which, down && state === 'play');
     },
-    wheel: (n) => foot3d?.zoomCamera(n * 0.35),
+    wheel: (n) => foot3d.zoomCamera(n * 0.35),
     lost: pause,
   });
   const mouseWanted = (): boolean => mode === 'foot' && save.settings.mouseLook && state === 'play' && !foot.escaped && !padUsed;
@@ -3633,7 +3599,7 @@ function boot(): void {
     mouse.take(true);
   }, true);
   ui.footPad.addEventListener('pointerdown', (e) => {
-    if (lookId !== -1 || e.target !== ui.footPad || !foot3d) return;
+    if (lookId !== -1 || e.target !== ui.footPad) return;
     const r = ui.footPad.getBoundingClientRect();
     if (onStickSide(e.clientX, r.left, r.width, footIn.lefty)) return;
     lookId = e.pointerId;
@@ -3642,7 +3608,7 @@ function boot(): void {
     ui.footPad.setPointerCapture(e.pointerId);
   });
   ui.footPad.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== lookId || !foot3d) return;
+    if (e.pointerId !== lookId) return;
     foot3d.followAfter = 1.2;
     const k = 0.008 * save.settings.sens;
     lookBy((e.clientX - lookX) * k, (e.clientY - lookY) * k * 0.6);
@@ -3776,8 +3742,8 @@ function boot(): void {
         }
         save.paint = p.id;
         store.save(save);
-        renderer.setVehicle?.('rig', paintColour(save.paint));
-    renderer.setPassengers?.(save.campaign.helpers);
+        renderer.setVehicle('rig', paintColour(save.paint));
+    renderer.setPassengers(save.campaign.helpers);
         renderWorkshop();
       });
       paints.appendChild(b);
@@ -3787,8 +3753,8 @@ function boot(): void {
   function openWorkshop(): void {
     sfx.unlock();
     setMode('story');
-    renderer.setVehicle?.('rig', paintColour(save.paint));
-    renderer.setPassengers?.(save.campaign.helpers);
+    renderer.setVehicle('rig', paintColour(save.paint));
+    renderer.setPassengers(save.campaign.helpers);
     garageOpen = true;
     renderWorkshop();
     show(shop);
@@ -3815,7 +3781,7 @@ function boot(): void {
     setMode('story');
     if (road !== STORY_ROAD) {
       road = STORY_ROAD;
-      renderer.setMap?.(road);
+      renderer.setMap(road);
     }
     ui.hudLabel.textContent = 'Distance';
     world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, storyRules(save.upgrades));
@@ -3859,7 +3825,7 @@ function boot(): void {
       if (save.ownedVehicles.includes(id)) d.classList.add('owned');
       ui.gcDots.appendChild(d);
     });
-    renderer.setVehicle?.(v.id, freePaint(v));
+    renderer.setVehicle(v.id, freePaint(v));
   };
   /** Paint swatches for the ride on show. Colours are bought once and work on every ride. */
   const gcPaints = el('gcPaints');
@@ -3955,7 +3921,7 @@ function boot(): void {
   });
   ui.garage.addEventListener('pointermove', (e) => {
     if (turnX === null) return;
-    renderer.turnRide?.((e.clientX - turnX) * 0.009);
+    renderer.turnRide((e.clientX - turnX) * 0.009);
     turnX = e.clientX;
   });
   ui.garage.addEventListener('pointerup', endTurn);
@@ -4036,7 +4002,7 @@ function boot(): void {
     });
   };
   const openPhoto = (): void => {
-    if (!(renderer instanceof Renderer3D) || mode === 'foot') return;
+    if (mode === 'foot') return;
     renderer.photo = { yaw: 0.6, pitch: 0.45, dist: 9 };
     ui.paused.hidden = true;
     document.body.classList.add('photo-on');
@@ -4081,7 +4047,7 @@ function boot(): void {
     zoom(e.deltaY > 0 ? 1.1 : 0.9);
   }, { passive: false });
   el('btnPhotoSave').addEventListener('click', () => {
-    const url = renderer.snapshot?.(PHOTO_FILTERS[photoFilter]![1]);
+    const url = renderer.snapshot(PHOTO_FILTERS[photoFilter]![1]);
     if (!url) return;
     sfx.ding(2);
     const a = document.createElement('a');
@@ -4301,19 +4267,19 @@ function boot(): void {
     const ox = -foot.level.width / 2;
     const at = heard(e.x, e.y, 24);
     huntHud.update(dt, foot);
-    if (foot.events.empty) foot3d?.popText(t('No stones left'), foot.x, foot.y + 0.8, '#d8d0c0');
+    if (foot.events.empty) foot3d.popText(t('No stones left'), foot.x, foot.y + 0.8, '#d8d0c0');
     if (e.threw) {
       sfx.hunt('throw');
       haptics.play('toss');
     }
     if (e.stone) {
       if (at) sfx.hunt('stone', at.pan, at.near);
-      foot3d?.hunt.ring('stone', e.x, e.y, ox);
+      foot3d.hunt.ring('stone', e.x, e.y, ox);
     }
     if (e.silent) {
       sfx.hunt('silent');
       haptics.play('silent');
-      foot3d?.popText(t('Unseen!'), foot.events.hitX, foot.events.hitY + 0.6, '#bfe8d0');
+      foot3d.popText(t('Unseen!'), foot.events.hitX, foot.events.hitY + 0.6, '#bfe8d0');
     }
     if (e.glance) {
       sfx.hunt('glance', at?.pan ?? 0, at?.near ?? 1);
@@ -4325,8 +4291,8 @@ function boot(): void {
       const g = heard(e.x, e.y, 40);
       sfx.hunt('burst', g?.pan ?? 0, g?.near ?? 0.3);
       haptics.play('burst');
-      foot3d?.hunt.burst(e.x, e.y, ox);
-      foot3d?.addShake(16);
+      foot3d.hunt.burst(e.x, e.y, ox);
+      foot3d.addShake(16);
     }
     const z = e.who;
     if (z && e.did) {
@@ -4334,10 +4300,10 @@ function boot(): void {
       if (e.did === 'crash' && g) {
         sfx.hunt('crash', g.pan, g.near);
         haptics.play('hit');
-        foot3d?.addShake(9);
+        foot3d.addShake(9);
       } else if (e.did === 'cry' && g) {
         sfx.hunt('cry', g.pan, g.near);
-        foot3d?.hunt.ring('cry', z.x, z.y, ox);
+        foot3d.hunt.ring('cry', z.x, z.y, ox);
         haptics.play('shriek');
       } else if (e.did === 'wind' && z.way === 'bull' && g) {
         sfx.hunt('wind', g.pan, g.near);
@@ -4360,7 +4326,7 @@ function boot(): void {
   /** The Sheru button says what he would do if he were sent now; dimmed while he gets his breath back. */
   const drawDogButton = (dt: number): void => {
     dogT -= dt;
-    if (dogT > 0 || !foot3d) return;
+    if (dogT > 0) return;
     dogT = 0.12;
     const on = foot3d.hasDog && !foot.escaped;
     dogBtn.hidden = !on;
@@ -4375,11 +4341,11 @@ function boot(): void {
     dogBtn.classList.toggle('is-resting', jobs.rest > 0);
   };
   const askDog = (order: DogOrder): void => {
-    const did = foot3d?.askSheru(order);
+    const did = foot3d.askSheru(order);
     if (!did) return;
     dogT = 0;
     const say: Record<NonNullable<typeof did>, string> = { attack: 'Sheru, get it!', fetch: 'Fetch, Sheru!', show: 'What is it, boy?', lead: 'Show me the way!', stay: 'Stay, Sheru.', light: 'Little Wolf!', come: 'Come, Sheru!', rest: 'He needs a breath' };
-    foot3d!.popText(t(say[did]), foot.x, foot.y + 0.8, did === 'rest' ? '#9ab0c8' : '#ffd27a');
+    foot3d.popText(t(say[did]), foot.x, foot.y + 0.8, did === 'rest' ? '#9ab0c8' : '#ffd27a');
     if (did !== 'rest') haptics.play('swing');
   };
   // Little Wolf (systems/wolfLight.ts): Raj's blows fill the ring; the first time it is full there is a scene and a card.
@@ -4411,7 +4377,7 @@ function boot(): void {
     if (mouse.on || !padUsed) mouse.take(true);
   });
   const wolfWakes = (): void => {
-    const wolf = foot3d!.jobs.wolf;
+    const wolf = foot3d.jobs.wolf;
     foot.clearEvents();
     playCine('wolf', () => {
       wolf.woken = true;
@@ -4427,8 +4393,8 @@ function boot(): void {
   };
   /** One step of it. Gives back how fast time goes. */
   const wolfStep = (dt: number, play: boolean): number => {
-    const wolf = foot3d?.jobs.wolf;
-    const on = !!wolf && play && foot3d!.hasDog && !foot.escaped && foot.alive;
+    const wolf = foot3d.jobs.wolf;
+    const on = !!wolf && play && foot3d.hasDog && !foot.escaped && foot.alive;
     if (!on) {
       wolfBtn.hidden = wolfAsk.hidden = true;
       if (!play) return 1;
@@ -4437,13 +4403,13 @@ function boot(): void {
       return 1;
     }
     if (footIn.takeWolf()) {
-      if (foot3d!.wakeWolf()) {
+      if (foot3d.wakeWolf()) {
         lesson = 0;
         sfx.setPiece('howl');
         sfx.setPiece('wolfwake');
         haptics.play('thunder');
-        foot3d!.popText(t('Little Wolf!'), foot.x, foot.y + 1, '#ffd23a');
-      } else if (wolf.woken && !wolf.lit) foot3d!.popText(t('Not yet: fight on'), foot.x, foot.y + 0.8, '#d8c89a');
+        foot3d.popText(t('Little Wolf!'), foot.x, foot.y + 1, '#ffd23a');
+      } else if (wolf.woken && !wolf.lit) foot3d.popText(t('Not yet: fight on'), foot.x, foot.y + 0.8, '#d8c89a');
     }
     if (wolf.ready && !wolfWas) {
       sfx.setPiece('wolfready');
@@ -4459,7 +4425,7 @@ function boot(): void {
       const { live, spare } = wolfCast(foot);
       const named = foot.zombies.some((z) => z.way && prey(z) && Math.hypot(z.x - foot.x, z.y - foot.y) < 9);
       const busy = foot.dodgeT > 0 || foot.tasks.held >= 0 || foot.leave;
-      if (inCampaign && live.length && live.length + spare.length >= 3 && Math.hypot(live[0]!.x - foot.x, live[0]!.y - foot.y) < 7 && !named && !busy && wolfRoom(foot, (x, y) => foot3d!.camFree(x, y)) !== null) wolfWakes();
+      if (inCampaign && live.length && live.length + spare.length >= 3 && Math.hypot(live[0]!.x - foot.x, live[0]!.y - foot.y) < 7 && !named && !busy && wolfRoom(foot, (x, y) => foot3d.camFree(x, y)) !== null) wolfWakes();
     }
     if (lesson <= 0) return 1;
     lesson -= dt;
@@ -4490,7 +4456,7 @@ function boot(): void {
   const updateFoot = (dt: number): void => {
     if (spot) return updateSpot(spot, dt);
     const play = state === 'play';
-    if (foot3d && play) {
+    if (play) {
       const turn = (camKeys.has('KeyE') ? 1 : 0) - (camKeys.has('KeyQ') ? 1 : 0);
       if (turn) lookBy(turn * dt * 2.2, 0);
       if (padLook || padTilt) lookBy(padLook * dt * 3, -padTilt * dt * 1.7);
@@ -4500,11 +4466,7 @@ function boot(): void {
       else if (turn) foot3d.followAfter = 1.2;
       foot.aim = foot3d.aim;
     }
-    if (foot3d) foot3d.moveFor(play ? footIn.moveX : 0, play ? footIn.moveY : 0, footMove);
-    else {
-      footMove.x = play ? footIn.moveX : 0;
-      footMove.y = play ? footIn.moveY : 0;
-    }
+    foot3d.moveFor(play ? footIn.moveX : 0, play ? footIn.moveY : 0, footMove);
     foot.pack.low = play && footIn.low && !foot.leave;
     if (footIn.takeThrow() && play) foot.throwStone();
     const order = footIn.takeDog();
@@ -4521,9 +4483,9 @@ function boot(): void {
     const ev = foot.events;
     if (ev.shot) {
       sfx.pistol();
-      foot3d?.muzzle(ev.shotX, ev.shotY, ev.shotHit);
-      foot3d?.addShake(3);
-      foot3d?.startleSheru();
+      foot3d.muzzle(ev.shotX, ev.shotY, ev.shotHit);
+      foot3d.addShake(3);
+      foot3d.startleSheru();
       haptics.play('shot');
     }
     if (ev.reload) {
@@ -4533,7 +4495,7 @@ function boot(): void {
     if (ev.dry) {
       haptics.play('dry');
       sfx.dryFire();
-      foot3d?.popText(t('Out of rounds'), foot.x, foot.y + 0.8, '#ff9a7a');
+      foot3d.popText(t('Out of rounds'), foot.x, foot.y + 0.8, '#ff9a7a');
     }
     if (ev.swing || ev.dodge) {
       sfx.swish();
@@ -4542,7 +4504,7 @@ function boot(): void {
     if (ev.shriek) {
       haptics.play('shriek');
       sfx.shriek(Math.max(-1, Math.min(1, (ev.shriekX - foot.x) / 8)));
-      foot3d?.popText('!', ev.shriekX, ev.shriekY, '#ff5a3a');
+      foot3d.popText('!', ev.shriekX, ev.shriekY, '#ff5a3a');
     }
     if (play && foot.moving) {
       // (Softly, or with his arms full, the steps come further apart.)
@@ -4587,29 +4549,29 @@ function boot(): void {
       else sfx.far(all[Math.floor(Math.random() * all.length)]!, (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.5));
     }
     if (ev.hits > 0) {
-      foot3d?.hitFx(ev.hitX, ev.hitY, ev.kills > 0);
+      foot3d.hitFx(ev.hitX, ev.hitY, ev.kills > 0);
       if (!ev.shot && ev.hits > ev.dogHits) sfx.hit(foot.weapon);
       const hv = heard(ev.hitX, ev.hitY, 14);
       if (hv) sfx.zombie(ev.kills > 0 ? 'death' : 'hit', hv.pan, hv.near);
-      foot3d?.addShake(4);
+      foot3d.addShake(4);
       if (!ev.shot) haptics.play(ev.counter || ev.combo || ev.kills > 0 ? 'heavy' : 'strike');
     }
-    foot3d?.jobs.wolf.feed(ev.hits - ev.dogHits, ev.kills - ev.dogKills, ev.counter);
-    if (ev.kills > 0) foot3d?.popText(`+${ev.kills * 5}`, ev.hitX, ev.hitY, '#c9e08a');
+    foot3d.jobs.wolf.feed(ev.hits - ev.dogHits, ev.kills - ev.dogKills, ev.counter);
+    if (ev.kills > 0) foot3d.popText(`+${ev.kills * 5}`, ev.hitX, ev.hitY, '#c9e08a');
     if (ev.counter) {
-      foot3d?.popText(t('Counter!'), ev.hitX, ev.hitY + 0.6, '#ffd23a');
-      foot3d?.addShake(5);
-    } else if (ev.combo) foot3d?.popText(t('Heavy cut!'), ev.hitX, ev.hitY + 0.6, '#ffb070');
+      foot3d.popText(t('Counter!'), ev.hitX, ev.hitY + 0.6, '#ffd23a');
+      foot3d.addShake(5);
+    } else if (ev.combo) foot3d.popText(t('Heavy cut!'), ev.hitX, ev.hitY + 0.6, '#ffb070');
     if (ev.tired && performance.now() > tiredAt) {
       tiredAt = performance.now() + 2500;
-      foot3d?.popText(t('Out of breath'), foot.x, foot.y + 0.8, '#9ab0c8');
+      foot3d.popText(t('Out of breath'), foot.x, foot.y + 0.8, '#9ab0c8');
     }
     if (ev.hurt) {
       const hd = el('hurtDir');
       hd.style.setProperty('--a', `${foot3d ? foot3d.compassDeg(Math.cos(foot.hurtFrom), Math.sin(foot.hurtFrom)) : 90 - (foot.hurtFrom * 180) / Math.PI}deg`);
       replay(hd, 'is-on');
       sfx.thud();
-      foot3d?.hurt();
+      foot3d.hurt();
       replay(ui.flash, 'is-on');
       haptics.play('hurt');
     }
@@ -4631,7 +4593,7 @@ function boot(): void {
       }
       if (ev.loot === 'scrap') sfx.coin(2);
       else sfx.fuel();
-      foot3d?.popText(name, ev.lootX, ev.lootY, ev.loot === 'scrap' ? '#d4d8dc' : '#ffc21a');
+      foot3d.popText(name, ev.lootX, ev.lootY, ev.loot === 'scrap' ? '#d4d8dc' : '#ffc21a');
       // A clue to the cargo ship: remembered for the story, and worth a moment on screen.
       if (ev.loot === 'clue' && foot.level.clue && inCampaign) {
         const fl = save.campaign.flags;
@@ -4662,7 +4624,7 @@ function boot(): void {
       else waitFor = 0;
       // The others get a moment to climb in too; a tap or a swing skips the rest.
       const skip = leftFor > 0.6 && (footIn.takeAttack() || footIn.takeDodge());
-      if (skip || (foot.gone && (!foot3d || foot3d.allOut || waitFor > 2.5)) || leftFor > 9) {
+      if (skip || (foot.gone && (foot3d.allOut || waitFor > 2.5)) || leftFor > 9) {
         app.classList.remove('is-leaving');
         gameOver();
       }
@@ -4762,13 +4724,11 @@ function boot(): void {
     if (has(walking ? 'down' : 'ls')) toggleBook();
     padLook = walking ? lookCurve(p.rx) : 0;
     padTilt = walking ? lookCurve(p.ry) : 0;
-    if (renderer instanceof Renderer3D) {
-      const drive = state === 'play' && !walking;
-      renderer.lookX = drive ? p.rx : 0;
-      renderer.lookY = drive ? p.ry : 0;
-    }
+    const drive = state === 'play' && !walking;
+    renderer.lookX = drive ? p.rx : 0;
+    renderer.lookY = drive ? p.ry : 0;
     if (walking) {
-      if (has('rs') && !p.held.has('ls')) foot3d?.centreCamera();
+      if (has('rs') && !p.held.has('ls')) foot3d.centreCamera();
       footIn.padStep(p, foot.hasPistol && !spot);
       return;
     }
@@ -4893,9 +4853,9 @@ function boot(): void {
     } else if (bearings) {
       footMarks(foot, marks);
       if (!save.settings.guide) marks.length = 0;
-      compass.draw(foot3d!.heading, marks);
+      compass.draw(foot3d.heading, marks);
       const to = marks[0]?.kind === 'goal' || marks[0]?.kind === 'exit' ? marks[0] : null;
-      foot3d!.pointTo(to);
+      foot3d.pointTo(to);
     } else compass.hide();
   };
   const update = (dt: number): void => {
@@ -5015,7 +4975,7 @@ function boot(): void {
         if (k === 'horn') sfx.hornBlast(world.vehicle.id === 'van');
         else if (k === 'shove') sfx.whack();
         else sfx.swish();
-        renderer.ability?.(k);
+        renderer.ability(k);
         renderer.popText(t(ABILITY_UI[k].pop), laneCenterX(), world.dist + 2, ABILITY_UI[k].tint, 22);
         haptics.play('ability');
       }
@@ -5027,7 +4987,7 @@ function boot(): void {
       if (ev.scrape) {
         sfx.scrape();
         renderer.burst(ev.hitX, ev.hitY);
-        renderer.jolt?.('hit', -ev.hitFrom * 0.5);
+        renderer.jolt('hit', -ev.hitFrom * 0.5);
         renderer.addShake(5);
         renderer.popText(t('Squeezed through!'), ev.hitX, ev.hitY + 1.5, ABILITY_UI.jugaad.tint, 20);
         haptics.play('scrape');
@@ -5081,14 +5041,14 @@ function boot(): void {
         sfx.whack();
         renderer.burst(ev.ramX, ev.ramY);
         renderer.addShake(ev.rams > 1 ? 9 : 5);
-        renderer.jolt?.('ram', ev.ramOff, ev.rams);
+        renderer.jolt('ram', ev.ramOff, ev.rams);
         renderer.popText(`+${ev.rams * 5}`, ev.ramX, ev.ramY + 1, '#c9e08a', 18);
         haptics.play('ram', ev.rams > 1 ? 1 : 0.8);
       }
       if (ev.shot) {
         sfx.shot();
         haptics.play('gun');
-        renderer.shot?.(ev.shotX, ev.shotY);
+        renderer.shot(ev.shotX, ev.shotY);
       }
       if (ev.power) {
         const k = ev.power;
@@ -5109,7 +5069,7 @@ function boot(): void {
       }
       if (ev.bump) {
         sfx.bump();
-        renderer.jolt?.('bump');
+        renderer.jolt('bump');
         renderer.addShake(7);
         haptics.play('bump');
       }
@@ -5123,7 +5083,7 @@ function boot(): void {
         } else {
           sfx.thud();
           // Shoved away from whatever hit it.
-          renderer.jolt?.('hit', -ev.hitFrom);
+          renderer.jolt('hit', -ev.hitFrom);
           renderer.popText(deadRoad() ? '−1 armour' : '−1 dent', ev.hitX, ev.hitY + 1, '#ff7a63', 20);
         }
         haptics.play(ev.crash ? 'crash' : 'hit');
@@ -5145,7 +5105,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { towerKit: { TowerScene, Climb }, lampKit: { LampScene, Beam }, ropeKit: { RopeScene, Ride }, get spot() { return spot; }, runSpot: (id: PlaceId) => runSpot(id, 'Look around', 'Found'), get film() { return film; }, renderer, sfx, ambience, foot3d, get gl() { return renderer instanceof Renderer3D ? renderer.webgl : null; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage?.(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, taskProp, cine: (k: CineKind | 'dam') => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
+  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { towerKit: { TowerScene, Climb }, lampKit: { LampScene, Beam }, ropeKit: { RopeScene, Ride }, get spot() { return spot; }, runSpot: (id: PlaceId) => runSpot(id, 'Look around', 'Found'), get film() { return film; }, renderer, sfx, ambience, foot3d, get gl() { return renderer.webgl; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, taskProp, cine: (k: CineKind | 'dam') => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
@@ -5176,11 +5136,10 @@ function boot(): void {
   };
   /** Menu screens drawn over the lookout above the city rather than the live road. */
   const menuBgScreens = [ui.menu, ui.settings, el('controls'), el('exitAsk'), el('support'), el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick];
-  const menuBgOn = (): boolean => !!menuBg && state === 'menu' && menuBgScreens.some((x) => !x.hidden);
+  const menuBgOn = (): boolean => state === 'menu' && menuBgScreens.some((x) => !x.hidden);
   let menuBgW = 0;
   let menuBgH = 0;
   const drawMenuBg = (frameDt: number): void => {
-    if (!menuBg) return;
     if (!menuBg.active) {
       // Back from a drive or a scene: the lookout is built again behind the card.
       if (!veil.on && booted) {
@@ -5200,19 +5159,17 @@ function boot(): void {
   // The browser can take the graphics chip away (a phone short of memory, a driver restart). three.js
   // sets itself up again when it comes back; until then the game waits instead of running blind.
   let lostPicture = false;
-  if (renderer instanceof Renderer3D) {
-    const view = renderer.webgl.domElement;
-    view.addEventListener('webglcontextlost', () => {
-      lostPicture = true;
-      if (state === 'play' || state === 'countdown') pause();
-      flash(t('Getting the picture back…'), 8000);
-    });
-    view.addEventListener('webglcontextrestored', () => {
-      lostPicture = false;
-      ui.banner.hidden = true;
-      renderer.warm?.();
-    });
-  }
+  const view = renderer.webgl.domElement;
+  view.addEventListener('webglcontextlost', () => {
+    lostPicture = true;
+    if (state === 'play' || state === 'countdown') pause();
+    flash(t('Getting the picture back…'), 8000);
+  });
+  view.addEventListener('webglcontextrestored', () => {
+    lostPicture = false;
+    ui.banner.hidden = true;
+    renderer.warm();
+  });
   /** The loading card at the very start has gone. */
   let booted = false;
   // The screen stays on through play, scenes and cut scenes, and may sleep on menus and when paused.
@@ -5287,7 +5244,7 @@ function boot(): void {
       else endCine();
       return;
     }
-    if (stage?.active && ((staged && !el('scene').hidden) || (boardStaged && !el('campBoard').hidden))) {
+    if (stage.active && ((staged && !el('scene').hidden) || (boardStaged && !el('campBoard').hidden))) {
       sfx.setEngine(false, 0);
       stage.draw(Math.min(frameDt, 0.05));
       return;
@@ -5298,7 +5255,7 @@ function boot(): void {
       return;
     }
     // Leaving the menus for a drive frees the backdrop.
-    if (menuBg?.active && state !== 'menu') menuBg.dispose();
+    if (menuBg.active && state !== 'menu') menuBg.dispose();
     gearbox.update(frameDt, running ? world.speed : 0, running ? world.throttle : 0);
     sfx.setEngine(
       running || state === 'countdown',
@@ -5314,7 +5271,7 @@ function boot(): void {
       drawSpotHud(spot);
       return;
     }
-    if (mode === 'foot' && foot3d && state !== 'menu') {
+    if (mode === 'foot' && state !== 'menu') {
       sfx.setEngine(false, 0);
       foot3d.draw(alpha, state === 'paused' ? 0 : frameDt, foot.weapon);
       ui.hudHpFill.style.transform = `scaleX(${(foot.hp / foot.maxHp).toFixed(3)})`;
@@ -5364,7 +5321,7 @@ function boot(): void {
       }
       return;
     }
-    renderer.setArmour?.(lvl(save.upgrades, 'armour'));
+    renderer.setArmour(lvl(save.upgrades, 'armour'));
     // The ability button: its ring fills with the charge and lights up when it can be used.
     const abilityKey = `${world.vehicle.ability}|${world.activeAbility ? 1 : 0}|${world.charge >= 1 ? 1 : 0}`;
     const charge = Math.round(world.charge * 50) / 50;
@@ -5470,7 +5427,7 @@ function boot(): void {
     if (save.settings.res !== 'auto') return;
     // Frames spent building a place or making its shaders say nothing about how fast it draws.
     const scale = dynRes.feed(frameDt, target, !document.hidden && booted && !veil.on && !shadersPending(), state === 'menu');
-    if (scale !== null) renderer.setRenderScale?.(scale);
+    if (scale !== null) renderer.setRenderScale(scale);
     // On foot too: the levels share the road's renderer, so a step down applies at once and nothing is rebuilt mid-level.
     const active = state === 'play' && (mode === 'free' || mode === 'story' || mode === 'foot') && !document.hidden;
     if (save.settings.graphics === 'low' || save.settings.autoLow || !dynRes.atFloor) return;
@@ -5509,7 +5466,7 @@ function boot(): void {
       mix = bg === 'camp' ? { camp: 0.9, wind: 0.2 } : bg === 'dawn' ? { wind: 0.4, camp: 0.3 } : bg === 'garage' || bg === 'building' ? { rain: 0.3, city: camp() ? 0 : 0.35 } : bg === 'jetty' ? { sea: 0.8, wind: 0.3 } : bg === 'bridge' ? { sea: 0.35, wind: 0.5 } : doorBed(bg ?? '', el('campBoard').hidden ? sc.place.textContent ?? '' : '') ?? roadBed(road);
     } else if (state === 'menu') {
       // The rainy street behind the main menu.
-      mix = !ui.menu.hidden && menuBg?.active ? { rain: 0.5, wind: 0.2 } : {};
+      mix = !ui.menu.hidden && menuBg.active ? { rain: 0.5, wind: 0.2 } : {};
     } else if (spot) {
       mix = spot.bed();
     } else if (mode === 'foot') {

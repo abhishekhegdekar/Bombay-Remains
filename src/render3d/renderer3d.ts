@@ -28,7 +28,6 @@ import { BALANCE as B } from '../data/balance';
 import { laneCenter } from '../systems/collision';
 import type { PowerKind, World } from '../systems/world';
 import type { GraphicsQuality } from '../storage/save';
-import type { GameRenderer, ViewMode } from '../render/types';
 import { MAPS, type MapDef } from '../data/maps';
 import { OBSTACLES, ObstacleKind, POTHOLE_KINDS } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
@@ -130,12 +129,15 @@ const SUN_AHEAD_LOW = new THREE.Vector3(-13, 7.5, -32);
 
 /** Ability glow colours: the ring under the ride, and the horn's wave. */
 /** Height of the garage's display plinth, metres. */
+/** What the camera is for: the title screen, a run, or the ride on its turntable. */
+type ViewMode = 'menu' | 'game' | 'garage';
+
 /** Height of the garage turntable the ride stands on, metres. */
 const PLINTH_H = TABLE_H;
 
 const ABILITY_COLOUR: Record<AbilityKind, string> = { jugaad: '#ffc21a', wheelie: '#7fe08a', shove: '#ff8a3a', horn: '#9fd4ff' };
 
-export class Renderer3D implements GameRenderer {
+export class Renderer3D {
   speedFx = 0;
   private readonly gl: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();

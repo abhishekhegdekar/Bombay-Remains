@@ -301,7 +301,7 @@ transformed = birdTurn * (transformed * iPlace.w) + iPlace.xyz;`);
     else g.back = Math.max(0, g.back - dt);
     const K = BIRDS.pigeon;
     for (const [i, b] of g.birds.entries()) {
-      const up = g.back > (b.seed - 0.3) * 1.5;
+      const up = g.back > Math.max(0, (b.seed - 0.3) * 1.5);
       if (up) {
         // Up in a clatter, round over the roof, and down again when it is quiet.
         b.air = Math.min(1, b.air + dt * 4);

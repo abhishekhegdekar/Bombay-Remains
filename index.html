@@ -627,7 +627,6 @@
       <div id="tip" class="tip" hidden role="status"><strong id="tipTitle"></strong><span id="tipText"></span></div>
 
       <section id="scene" class="scene" hidden aria-live="polite">
-        <div id="sceneBg" class="scene-bg"></div>
         <div class="lb lb-top" aria-hidden="true"></div>
         <div class="lb lb-bottom" aria-hidden="true"></div>
         <div id="sceneChapter" class="scene-chapter" hidden><span id="sceneChNum"></span><strong id="sceneChTitle"></strong></div>
@@ -972,8 +971,8 @@
 
       <section id="error" class="overlay" hidden>
         <div class="card card-small">
-          <h2>Something went wrong</h2>
-          <p class="lede">The game hit an error. Restarting usually fixes it.</p>
+          <h2 id="errorTitle">Something went wrong</h2>
+          <p id="errorText" class="lede">The game hit an error. Restarting usually fixes it.</p>
           <button id="btnReload" class="btn" type="button">Restart</button>
         </div>
       </section>

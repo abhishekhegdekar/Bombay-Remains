@@ -63,7 +63,6 @@ body { font-family: var(--body); -webkit-tap-highlight-color: transparent; user-
   background: var(--saffron); color: var(--ink); border: 4px solid var(--ink); outline: 3px solid var(--saffron);
   border-radius: 14px; padding: 10px 22px 14px; transform: rotate(-2deg); box-shadow: 0 6px 0 var(--saffron-deep);
 }
-.plate-small { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; }
 h1 { margin: 2px 0 0; font-family: var(--display); font-size: clamp(40px, 13vw, 58px); line-height: 0.9; letter-spacing: -0.02em; text-transform: uppercase; }
 h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; color: var(--saffron); text-wrap: balance; }
 .lede { margin: 0; color: var(--chalk); font-size: 15px; line-height: 1.45; max-width: 30ch; text-wrap: balance; }
@@ -186,7 +185,6 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .setting > span { text-align: left; }
 .setting-note { display: block; font-size: 12px; opacity: 0.7; margin-top: 2px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 10px; background: rgba(247, 242, 231, 0.06); font-size: 15px; }
-.setting.is-muted { opacity: 0.65; }
 .toggle, .seg button {
   font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; padding: 6px 14px; border-radius: 999px;
   border: 1px solid rgba(247, 242, 231, 0.25); background: transparent; color: var(--chalk);
@@ -348,10 +346,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 
 /* Story scenes: comic panels over flat art, one line at a time. */
 .scene { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; animation: fade 0.25s ease-out; overflow: hidden; }
-.scene-bg { position: absolute; inset: 0; }
-.scene-bg svg { width: 100%; height: 100%; display: block; }
 .scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), transparent 30%, transparent 45%, rgba(0, 0, 0, 0.6)); pointer-events: none; }
-.scene > *:not(.scene-bg):not(.scene-place):not(.lb):not(.scene-log) { position: relative; z-index: 1; }
+.scene > *:not(.scene-place):not(.lb):not(.scene-log) { position: relative; z-index: 1; }
 .scene-place { z-index: 1; }
 .scene-place {
   position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 16px; padding: 6px 12px; border-radius: 999px;
@@ -497,7 +493,6 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .pause-row .btn { flex: 1 1 120px; }
 
 /* Settings extras. */
-.settings-controls { text-align: center; }
 .link-btn.danger { color: #ff7a63; }
 
 /* Save slots. */
@@ -633,12 +628,11 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
 }
 
 /* Staged story scenes: the 3D set shows through, with letterbox bars. */
-.scene.is-staged .scene-bg { display: none; }
-.scene.is-staged::after { background: linear-gradient(180deg, transparent 60%, rgba(0, 0, 0, 0.45)); }
+.scene::after { background: linear-gradient(180deg, transparent 60%, rgba(0, 0, 0, 0.45)); }
 .scene .lb { position: absolute; left: 0; right: 0; height: 0; background: #000; z-index: 0; transition: height 0.5s ease-out; pointer-events: none; }
 .scene .lb-top { top: 0; }
 .scene .lb-bottom { bottom: 0; }
-.scene.is-staged .lb { height: 7vh; }
+.scene .lb { height: 7vh; }
 .scene-panel[data-mood='tense'] .scene-portrait { animation: moodShake 0.4s ease-out; }
 .scene-panel[data-mood='sad'] .scene-portrait { filter: saturate(0.6) brightness(0.92); }
 .scene-panel[data-mood='warm'] .scene-portrait { box-shadow: 0 0 0 3px rgba(255, 194, 26, 0.5); }
@@ -649,25 +643,6 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
 .scene-log-card ol { margin: 0; padding: 0; list-style: none; overflow: auto; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.35; }
 .scene-log-card .scene-tap { color: #6a6458; align-self: center; }
 
-/* Living backdrops for the 2D scene art: a slow drift, birds, flickering light, weather. */
-.scene-bg svg { animation: bgDrift 26s ease-in-out infinite alternate; transform-origin: 50% 60%; }
-@keyframes bgDrift { from { transform: scale(1.04) translateX(-1%); } to { transform: scale(1.09) translateX(1.2%); } }
-.scene-bg::before, .scene-bg::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
-.scene-bg.live-night::after, .scene-bg.live-radio::after, .scene-bg.live-building::after, .scene-bg.live-godown::after, .scene-bg.live-flyover::after { background: radial-gradient(circle at 70% 30%, rgba(255, 180, 107, 0.16), transparent 45%); animation: flicker 3.7s steps(1) infinite; }
-@keyframes flicker { 0%, 40%, 44%, 70%, 100% { opacity: 1; } 42%, 72% { opacity: 0.2; } }
-.scene-bg.live-ghat::after { background: repeating-linear-gradient(100deg, transparent 0 18px, rgba(220, 230, 240, 0.12) 18px 19px); background-size: 200% 200%; animation: rain 0.6s linear infinite; }
-@keyframes rain { from { background-position: 0 0; } to { background-position: -40px 120px; } }
-.scene-bg.live-road::before, .scene-bg.live-toll::before, .scene-bg.live-dawn::before, .scene-bg.live-ghat::before,
-.scene-bg.live-jetty::before, .scene-bg.live-church::before, .scene-bg.live-bridge::before, .scene-bg.live-clinic::before {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='40'%3E%3Cpath d='M10 20 q6-7 12 0 q6-7 12 0 M60 12 q5-6 10 0 q5-6 10 0 M92 28 q4-5 8 0 q4-5 8 0' fill='none' stroke='%2315161a' stroke-width='2' opacity='0.6'/%3E%3C/svg%3E") no-repeat;
-  background-size: 120px 40px; inset: 10% auto auto -140px; width: 120px; height: 40px; animation: birds 22s linear infinite;
-}
-@keyframes birds { from { transform: translate(0, 0); } to { transform: translate(calc(100vw + 280px), -60px); } }
-.scene-bg.live-camp::after, .scene-bg.live-pump::after { background: linear-gradient(0deg, rgba(60, 60, 60, 0.25), transparent 50%); animation: smoke 9s ease-in-out infinite alternate; }
-@keyframes smoke { from { opacity: 0.4; transform: translateY(4%); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) {
-  .scene-bg svg, .scene-bg::before, .scene-bg::after { animation: none; }
-}
 .rn-km.is-ticking { color: var(--saffron); }
 .hud-noise .fuel-bar i { background: #b06aff; }
 .hud-noise.is-low .fuel-bar i { background: #ff5a8a; animation: fuelblink 0.6s steps(2) infinite; }
@@ -798,7 +773,7 @@ kbd, .pbtn {
 .wc-steps { margin: 0; padding: 0 0 0 1.3em; display: grid; gap: 8px; text-align: left; line-height: 1.4; }
 .wc-steps li::marker { color: #ffc940; font-weight: 800; }
 /* Behind a card there is only the place: no compass, no goal, nobody talking over it. */
-.has-card :is(.hud, .aim-dot, .compass, .comms, .tip, .popups, .hunt-hud) { visibility: hidden; }
+.has-card :is(.hud, .aim-dot, .compass, .comms, .tip, .popups) { visibility: hidden; }
 .fg-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; }
 @media (max-height: 460px) { .foot-guide .ctl-row small { display: none; } .foot-guide .ctl-row { padding: 2px 8px; } }
 .pause-gfx { display: grid; gap: 6px; justify-items: center; width: 100%; font-weight: 700; font-size: 14px; }
@@ -1034,5 +1009,5 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
   .sr-buy { min-height: 42px; justify-content: center; }
   .slider { min-height: 40px; }
   #btnLoad, #btnSupport, #btnCreditsSkip, .quest-go { min-height: 40px; }
-  .support-links a, .credits-links a, .settings a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 44px; }
+  .support-links a, .settings a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 44px; }
 }

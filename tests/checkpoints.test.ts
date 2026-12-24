@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CAMPS, type SceneBg, type TimeOfDay } from '../src/data/campaign';
 import { stageTime } from '../src/systems/staging';
 import { CHECKPOINT_SETS } from '../src/render3d/checkpoints';
-import { STORY_SETS } from '../src/render3d/storySets';
 import { doorBed } from '../src/audio/places';
-import { sceneArt } from '../src/ui/portraits';
 
 describe('checkpoints', () => {
   it('every survivor is met at a place of their own', () => {
@@ -19,19 +17,6 @@ describe('checkpoints', () => {
       }
     }
     expect(seen.size).toBe(6);
-  });
-
-  it('every backdrop has 2D art for Low graphics', () => {
-    const all: SceneBg[] = ['night', 'building', 'garage', 'radio', 'toll', 'road', 'ghat', 'pump', 'camp', 'dawn', 'ride', ...CHECKPOINT_SETS, ...STORY_SETS];
-    const arts = new Set<string>();
-    for (const bg of all) {
-      const svg = sceneArt(bg);
-      // A sky gradient with two real stops, and some art on it.
-      expect(svg, bg).not.toContain('undefined');
-      expect(svg.length, bg).toBeGreaterThan(1500);
-      arts.add(svg.replace(/sk-\w+|sa-[a-z]+-\w+/g, ''));
-    }
-    expect(arts.size).toBe(all.length);
   });
 });
 

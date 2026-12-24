@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ROPE_AT, type CineName } from '../audio/cineScore';
-import { BLOWS, CABIN, DOCK, LAST, PYLONS, REACH, type Ride } from '../systems/ride';
+import { CABIN, DOCK, LAST, PYLONS, REACH, type Ride } from '../systems/ride';
 import type { Caption } from './cinematic';
 import { GeoBuilder } from './geo';
 import { gustLines } from './gusts';
@@ -726,6 +726,3 @@ export class RopeScene extends WideScene {
     super.dispose();
   }
 }
-
-/** How many blows the brake takes, for whoever draws a bar of it. */
-export const BRAKE_BLOWS = BLOWS;

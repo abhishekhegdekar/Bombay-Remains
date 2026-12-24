@@ -4,7 +4,6 @@
  * (drawn as that controller prints it) and plain text is said as it is.
  */
 export type Device = 'keys' | 'xbox' | 'playstation' | 'touch';
-export const DEVICES: readonly Device[] = ['keys', 'xbox', 'playstation', 'touch'];
 export const DEVICE_NAMES: Record<Device, string> = { keys: 'Keyboard & mouse', xbox: 'Xbox', playstation: 'PlayStation', touch: 'Touch' };
 
 export interface Control {

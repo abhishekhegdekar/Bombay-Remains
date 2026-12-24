@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DOCK, PYLONS, SPAN } from '../systems/ride';
+import { PYLONS, SPAN } from '../systems/ride';
 import { roundedBox } from './cars';
 import { GeoBuilder } from './geo';
 import { words } from './roadSigns';
@@ -353,6 +353,3 @@ export function crank(b: GeoBuilder): void {
   }
   b.surface = Surf.Generic;
 }
-
-/** Where the cabin's floor is level with the platform. */
-export const DOCK_FLOOR = wireY(DOCK) + CABIN_FLOOR;

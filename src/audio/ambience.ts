@@ -36,10 +36,6 @@ const LEVEL: Record<Bed, number> = { rain: 0.1, wind: 0.17, sea: 0.12, camp: 0.1
 export class Ambience {
   private gains: Partial<Record<Bed, GainNode>> = {};
   private key = '';
-  /** The mix last set, for tests. */
-  get mixKey(): string {
-    return this.key;
-  }
   private started = false;
   /** Each bed's sound made in code, so a recording can take its place. */
   private readonly inner: Partial<Record<Bed, GainNode>> = {};

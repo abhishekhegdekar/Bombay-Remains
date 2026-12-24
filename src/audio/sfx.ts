@@ -77,11 +77,6 @@ export class Sfx {
     return this.ambBus;
   }
 
-  /** Shared white noise, 0.6 s long. */
-  get noiseBuffer(): AudioBuffer | null {
-    return this.noise;
-  }
-
   /** Called once, right after the context is first created. */
   onReady(fn: () => void): void {
     if (this.ctx) fn();

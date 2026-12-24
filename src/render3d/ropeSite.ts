@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
-import { CABIN, PYLONS, SPAN } from '../systems/ride';
+import { PYLONS, SPAN } from '../systems/ride';
 import { setLowHaze } from './air';
 import { forest, landPaint, landSheet, type LandPlan, type TreeSpot } from './country';
 import { GeoBuilder } from './geo';
@@ -595,6 +595,3 @@ const at = new THREE.Vector3();
 
 /** Where the water comes over: near which place of the rim, and half how wide. */
 const FALLS = [[-112, -96, 3.4], [-172, -262, 5.2], [128, -120, 5], [172, -286, 6.5], [214, -420, 8], [-262, -470, 5], [52, -14, 1.8], [-58, -34, 2.2]] as const;
-
-/** The middle of what the eye rests on while nobody is out there. */
-export const OUT_THERE = new THREE.Vector3(0, wireY(CABIN), -CABIN);
