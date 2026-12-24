@@ -104,6 +104,8 @@ export class FootBot {
     }
     if (z.way === 'guard') {
       if (z.act === 'open' || w.pack.behind(z, -0.1)) return come();
+      // Round and round and never behind it: he stands in front of it for a while and lets it swing.
+      if (this.t % 30 > 22 && z.lunge <= 0) return d < 0.9 ? go(a, 0.1) : go(a);
       if (z.lunge > 0 && d < 1.2) return go(a + Math.PI);
       return d < 1.4 ? go(a + side * 1.75) : go(a + side * 0.9);
     }
