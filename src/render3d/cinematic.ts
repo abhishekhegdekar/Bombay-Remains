@@ -26,6 +26,7 @@ import type { WheelRig } from './wheels';
 import { followShadow, seeStandIns } from './shadows';
 import { Rng } from '../core/rng';
 import { LampPool } from './lampPool';
+import { Docks, DOCKS_CUT } from './docks';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
 import { PrologueCast } from './prologueCast';
 import { buildGatewaySet, type GatewaySet } from './gateway';
@@ -121,7 +122,7 @@ function candleWindow(b: GeoBuilder, glow: GeoBuilder, halo: HaloLayer, out: rea
 
 /** What the wind carries in each of these, and whether it is night (bats for birds). */
 const AIRS: Partial<Record<CineKind, readonly [Outside, boolean]>> = {
-  menu: ['highway', false], opening: ['city', true], escape: ['city', true], arrival: ['camp', false], gates: ['camp', false],
+  prologue: ['coast', false], menu: ['highway', false], opening: ['city', true], escape: ['city', true], arrival: ['camp', false], gates: ['camp', false], epilogue: ['peaks', false],
 };
 
 export class Cinematic {
@@ -148,6 +149,7 @@ export class Cinematic {
   private carMoved = -10;
   private lookout: Lookout | null = null;
   private pro: PrologueSets | null = null;
+  private docks: Docks | null = null;
   /** The prologue's Gateway of India shot, and the harbour's water. */
   private gw: GatewaySet | null = null;
   private gwWater: WaterMaterial | null = null;
@@ -408,6 +410,8 @@ export class Cinematic {
     this.len = PROLOGUE_LEN;
     this.captions = PROLOGUE_CAPTIONS;
     this.pro = buildPrologueSets(this.scene, this.mat, this.glowMat);
+    this.docks = new Docks(SET_X[0]!, this.mat, this.glowMat, !GeoBuilder.leafFine);
+    this.scene.add(this.docks.group);
     this.gw = buildGatewaySet(this.scene, this.mat, this.glowMat, SET_X[4]!);
     this.proReel = null;
     this.buildRain();
@@ -421,14 +425,6 @@ export class Cinematic {
       this.scene.add(fig.root);
       this.walkers.push({ fig, dog: null, kind, x, z, vx, vz, phase: Math.random() * 6, delay, y });
     };
-    const docker: Look = {
-      skin: '#8a5a3e', hair: '#1a1410', hairStyle: 'cap', top: '#e0702a', top2: '#f2c230', topStyle: 'jacket',
-      legs: '#2a3450', shoes: '#1c1c1e', extras: ['reflective', 'stubble'], longSleeves: true,
-    };
-    // 1. The docker stumbling out of the container (he walks like the sick do); his mate comes to help.
-    const X0 = SET_X[0]!;
-    human({ ...docker, wear: 0.4 }, X0 - 6, -9.4, 0.02, -0.45, 0, 'walker');
-    human({ ...docker, top: '#f2c230', hairStyle: 'short', extras: ['reflective', 'torch', 'moustache'] }, X0 - 2, -22, -0.25, 0.9, 1.2);
     // 3. Families at the casualty door; Dr Meera in her white coat in the doorway.
     const X2 = SET_X[2]!;
     const crowd = [LOOKS.auntie, LOOKS.student, LOOKS.guard, LOOKS.rider, LOOKS.auntie, LOOKS.student];
@@ -448,7 +444,8 @@ export class Cinematic {
     // Night for the docks, the taxi and the blackout; a grey morning and day between.
     // Shot 2 is a grey monsoon morning, shot 3 a smoky evening on the platform.
     const day = shot === 2 ? 0.7 : shot === 3 || shot === 4 ? 0.85 : 0;
-    if (shot === 4) this.sky.copy(PRO_SUNSET);
+    if (shot === 0) this.sky.copy(PRO_HARBOUR);
+    else if (shot === 4) this.sky.copy(PRO_SUNSET);
     else if (shot === 3) this.sky.copy(this.night).lerp(PRO_DUSK, day);
     else this.sky.copy(this.night).lerp(PRO_MORNING, day);
     if (shot === 5) {
@@ -459,13 +456,15 @@ export class Cinematic {
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(this.sky);
     // The harbour shot looks a long way, across the water to the city.
-    fog.near = shot === 4 ? 110 : shot === 5 ? 160 : 40;
-    fog.far = shot === 4 ? 560 : shot === 5 ? 640 : 220;
+    fog.near = shot === 0 ? 70 : shot === 4 ? 110 : shot === 5 ? 160 : 40;
+    fog.far = shot === 0 ? 640 : shot === 4 ? 560 : shot === 5 ? 640 : 220;
     if (this.dome && shot !== this.proShot) {
       this.proShot = shot;
+      // Gulls over the docks and the Gateway, crows over the city by day.
+      this.outdoors.set(shot === 0 || shot === 4 ? 'coast' : 'city', { night: shot === 1 || shot === 5 });
       this.domeNight = day > 0 ? 0 : 1;
       this.domeDeep = shot === 4 ? 0.58 : shot === 3 ? 0.62 : day > 0 ? 0.4 : 0.74;
-      this.domeToward.set(shot === 4 ? '#3c4672' : shot === 3 ? '#39436e' : day > 0 ? '#7d93ad' : '#04050b');
+      this.domeToward.set(shot === 0 ? '#0a1020' : shot === 4 ? '#3c4672' : shot === 3 ? '#39436e' : day > 0 ? '#7d93ad' : '#04050b');
       // The moon over the docks and the skyline; a low hazy sun down the platform at dusk.
       if (shot === 3) this.dome.sunAt(new THREE.Vector3(0.12, 0.1, -1), new THREE.Color('#ffae78'), 0.5);
       // The sun going down over the city, behind the Taj, seen from the harbour.
@@ -474,10 +473,13 @@ export class Cinematic {
       else this.dome.sunAt(new THREE.Vector3(-0.35, 0.55, -0.75), new THREE.Color(day > 0 ? '#fff4dc' : '#c8d4ff'), 0);
     }
     // Lights kept off white: the hospital's pale walls burnt out to flat white before.
-    if (this.hemi) this.hemi.intensity = (shot === 0 ? 1.5 : shot === 1 ? 1.45 : 0.9) + day * (shot === 2 ? 0.45 : 0.75);
-    if (this.moon) this.moon.intensity = 0.9 + day * (shot === 3 ? 0.7 : 0.55);
+    if (this.hemi) this.hemi.intensity = (shot === 0 ? 1.5 : shot === 1 ? 1.45 : 0.9) + day * (shot === 2 ? 1.5 : 1.15);
+    if (this.moon) this.moon.intensity = 0.9 + day * (shot === 3 ? 0.9 : shot === 2 ? 1.2 : 0.55);
+    // The key light is the moon by night, and the low sun of the morning and the evening.
+    if (this.moon) this.moon.color.set(shot === 2 ? '#fff0d6' : shot === 3 || shot === 4 ? '#ffcf9e' : '#a9bcff');
     // Set dressing that moves with the shots; the camera comes from the reel below.
-    if (shot === 0) p.door.rotation.y = -0.9 - Math.sin(t * 1.3) * 0.08;
+    this.docks!.group.visible = shot === 0;
+    if (shot === 0) this.docks!.update(t, this.camera, this.gl.domElement.height);
     else if (shot === 1) {
       p.taxi.position.z = -110 + local * 11;
       p.streetFires.update(t);
@@ -509,10 +511,10 @@ export class Cinematic {
     const m = this.meeraAt;
     const taxi = new THREE.Vector3();
     const shots: Shot[] = [
-      // Under the title: low on the quay, looking along the ship's lit flank and the cranes over it.
-      crane('establish', 4.6, [X[0]! - 15, 2.2, 30], [X[0]! - 14.4, 3.1, 20], [X[0]! - 23, 8, -48], [X[0]! - 23, 9.5, -48], ease, 'the docks, after midnight'),
-      // Cut round: from the far end of the quay, a push towards the open container.
-      crane('establish', SHOT_AT[1]! - 4.6, [X[0]! - 12, 6, -38], [X[0]! - 8, 2.6, -18], [X[0]! - 8, 3, 0], [X[0]! - 6, 1.4, -7], ease, 'the container nobody expected'),
+      // Under the title: low on the wet quay as her bow comes in over it.
+      crane('establish', DOCKS_CUT, [X[0]! - 10.5, 1.7, 34], [X[0]! - 11.5, 2.5, 30], [X[0]! - 23, 8.2, -6], [X[0]! - 23.5, 9, -6], ease, 'the docks, after midnight'),
+      // In among the men at the open container, the ship's lit side behind them.
+      crane('establish', SHOT_AT[1]! - DOCKS_CUT, [X[0]! - 3.2, 2.3, 4.6], [X[0]! - 5.2, 1.75, 1.2], [X[0]! - 8.6, 1.7, -6], [X[0]! - 8.3, 1.35, -6], ease, 'the cold container out of hold four'),
       // The taxi comes down the empty street; the camera rides alongside, then lets it go.
       custom('track', SHOT_AT[2]! - SHOT_AT[1]!, (_u, local, out) => {
         const z = -110 + local * 11;
@@ -1676,6 +1678,8 @@ export class Cinematic {
 
   dispose(): void {
     this.outdoors.root.removeFromParent();
+    this.docks?.dispose();
+    this.docks = null;
     this.escape?.dispose();
     this.escape = null;
     this.camp = null;
@@ -1743,6 +1747,8 @@ const GW_SUN = new THREE.Vector3(-0.22, 0.05, -1).normalize();
 const GW_SUN_PATH = new THREE.Color('#ffb070');
 /** What the harbour mirrors: the violet blue still left overhead. */
 const GW_SEA_SKY = new THREE.Color('#566a96');
+/** The harbour at night: the city's light on low haze over the water. */
+const PRO_HARBOUR = new THREE.Color('#243252');
 const PRO_CITY_GLOW = new THREE.Color('#2c2430');
 /** The sky over the camp: open country, no city glow, a little lighter than the ground. */
 const CAMP_NIGHT = new THREE.Color('#141a2c');

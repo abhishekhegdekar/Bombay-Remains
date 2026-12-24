@@ -412,7 +412,7 @@ function clinic(k: SetKit): void {
   const near = civil && !k.after;
   const amb = k.park(near ? 9.2 : 10.5, near ? -9.4 : -6.2, { style: 'van', pose: 'parked', yaw: Math.PI / 2 - (near ? -0.12 : 0.1), door: -1, night: dark, paint: '#f4f2ee' }, 11);
   if (amb) {
-    glow.box(0.5, 0.18, 0.28, amb.x, 2.55, amb.z, '#4a8aff');
+    glow.rbox(0.5, 0.18, 0.28, amb.x, 2.55, amb.z, '#4a8aff', 0.05);
     k.halo(amb.x, 2.6, amb.z, 0.9, '#4a8aff', 0.6);
     if (dark) k.lamp(amb.x, 3, amb.z, '#4a8aff', 10);
   }

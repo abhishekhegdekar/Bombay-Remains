@@ -6,14 +6,18 @@ import { GeoBuilder, setMesh } from './geo';
 import { SceneRide } from './sceneRide';
 import { Surf } from './surfaces';
 import { Rng } from '../core/rng';
-import { car } from './props';
+import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
+import { signMesh } from './checkpoints';
+import { canopyTree } from './flora';
+import { ambulanceVan, passerbyLook } from './props';
+import { Figure } from './rig';
 import type { Caption } from './cinematic';
 
 /**
  * "Three Days Before": the prologue that shows how the outbreak reached Mumbai, before the siren
  * night of the opening. Five short shots, each on its own small set, far enough apart that the
  * fog hides one from the next:
- *   1. the docks at night, a cargo ship nobody expected, a container with its seal broken;
+ *   1. the docks at night, a cargo ship nobody expected, a cold container with its doors open (docks.ts);
  *   2. Raj's kaali-peeli taxi with his last fare of the night, a dock worker burning with fever;
  *   3. the hospital next morning, ambulances queued, and Dr Meera at the casualty door;
  *   4. day two, a railway platform, and the first attack in a crowd;
@@ -32,8 +36,9 @@ export const SET_X: readonly number[] = [0, 400, 800, 1200, 2600, 1600];
 export const SHOT_AT: readonly number[] = [0, 9.5, 18, 27, 36, 48];
 
 export const PROLOGUE_CAPTIONS: Caption[] = [
-  { from: 0.6, to: 4.4, text: 'Three days before' },
-  { from: 4.8, to: 9.2, text: 'Mumbai docks, after midnight. A cargo ship nobody was expecting comes in.' },
+  { from: 0.3, to: 1.7, text: 'Three days before' },
+  { from: 1.9, to: 5.5, text: 'Mumbai docks, after midnight. A cargo ship nobody was expecting comes in.' },
+  { from: 5.8, to: 9.4, text: 'Hold four. The men in white suits pay triple, and nobody may read the labels.' },
   { from: 10.2, to: 13.9, text: 'Raj takes one last fare: a dock worker, shivering and burning up.' },
   { from: 14.3, to: 17.8, text: 'He drops him at the hospital, and drives home to sleep.' },
   { from: 18.6, to: 22.3, text: 'By morning the casualty ward is full.' },
@@ -54,41 +59,8 @@ export interface PrologueSets {
   /** Raj's taxi, which drives through shot 2. */
   taxi: THREE.Group;
   taxiRide: SceneRide;
-  /** The broken container door in shot 1, which swings. */
-  door: THREE.Mesh;
   /** What burns in the taxi's street. */
   streetFires: FireLayer;
-}
-
-export const CONTAINER = ['#b5361d', '#2e6fb7', '#2f8a6a', '#d8a530', '#8a8f96', '#6a3f8a', '#c86a2a'];
-
-/** One container's pressed-steel skin, folded once and shared: ribbed sides and end, flat roof. */
-let ribs: { side: THREE.BufferGeometry; end: THREE.BufferGeometry } | null = null;
-function pressed(len: number, h: number, folds: number): THREE.BufferGeometry {
-  // Trapezoid ribs, as they are rolled: out, along, in, along.
-  const n = folds * 4;
-  const g = new THREE.PlaneGeometry(len, h, n, 1);
-  const p = g.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) p.setZ(i, (i % (n + 1)) % 4 < 2 ? 0 : -0.07);
-  g.computeVertexNormals();
-  return g;
-}
-
-/** A shipping container: corner posts and rails round ribbed steel, lock rods on its door end. */
-export function container(b: GeoBuilder, x: number, y: number, z: number, col: string): void {
-  ribs ??= { side: pressed(5.7, 2.36, 11), end: pressed(2.16, 2.36, 4) };
-  const was = b.surface;
-  b.surface = Surf.None;
-  const dark = new THREE.Color(col).multiplyScalar(0.78).getStyle();
-  for (const s of [-1, 1]) {
-    b.add(ribs.side.clone(), col, x + s * 1.18, y + 1.3, z, 0, (s * Math.PI) / 2, 0);
-    b.add(ribs.end.clone(), col, x, y + 1.3, z + s * 2.97, 0, s > 0 ? 0 : Math.PI, 0);
-    for (const e of [-1, 1]) b.box(0.13, 2.6, 0.13, x + s * 1.14, y + 1.3, z + e * 2.94, dark);
-    for (const ey of [0.07, 2.53]) b.box(0.12, 0.13, 5.9, x + s * 1.15, y + ey, z, dark);
-  }
-  b.box(2.2, 0.05, 5.86, x, y + 2.55, z, col);
-  for (const dx of [-0.72, -0.3, 0.3, 0.72]) b.box(0.04, 2.3, 0.04, x + dx, y + 1.3, z + 3.02, '#b8b4aa');
-  b.surface = was;
 }
 
 export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowMat: THREE.Material): PrologueSets {
@@ -107,129 +79,8 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     return p;
   };
 
-  let door!: THREE.Mesh;
   let streetFires!: FireLayer;
-  // 1. The docks.
   {
-    const X = SET_X[0]!;
-    const b = new GeoBuilder();
-    const glow = new GeoBuilder();
-    b.surface = Surf.Concrete;
-    b.box(120, 0.4, 220, X + 40, -0.2, -40, '#3a3c40');
-    b.surface = Surf.Generic;
-    b.box(200, 0.2, 260, X - 90, -1.4, -40, '#14202c');
-    // Quay edge with bollards.
-    b.box(1.2, 0.5, 220, X - 20, 0.05, -40, '#55585e');
-    for (let z = 40; z > -140; z -= 12) b.cylinder(0.3, 0.7, X - 19.6, 0.35, z, '#2a2a2e', 8);
-    // The ship: a long black hull, a red band at the waterline, containers stacked on deck.
-    const sx = X - 30;
-    // Weathered steel, lit from the quay: rust runs down from the deck and the hull plates show.
-    b.surface = Surf.None;
-    b.box(16, 9, 100, sx, 3, -60, '#3e4652');
-    b.box(16.1, 1.6, 100.1, sx, -0.6, -60, '#7a2a22');
-    b.add(new THREE.CylinderGeometry(8, 8, 9, 3, 1).rotateY(Math.PI / 6), '#3e4652', sx, 3, -112);
-    b.surface = Surf.Generic;
-    b.box(16.2, 0.4, 100.2, sx, 7.6, -60, '#a8a498');
-    for (let z = -14; z > -108; z -= 6.5) {
-      b.box(0.06, 9, 0.12, sx + 8.02, 3, z, '#353c46');
-      if (rng.chance(0.6)) b.box(0.05, rng.range(1.5, 4), rng.range(0.2, 0.6), sx + 8.04, 7.6 - rng.range(1, 2.2), z + rng.range(1, 5), '#6a4a34');
-    }
-    // A row of portholes, a few lit, and deck lamps along the side towards the quay.
-    for (let z = -10; z > -108; z -= 3.2) {
-      if (rng.chance(0.35)) glow.box(0.08, 0.45, 0.45, sx + 8.05, 5.6, z, '#ffe2a8');
-      else b.box(0.08, 0.45, 0.45, sx + 8.03, 5.6, z, '#1c2028');
-    }
-    for (let z = -12; z > -108; z -= 8) glow.box(0.3, 0.3, 0.3, sx + 8.2, 8.2, z, '#ffd9a0');
-    // The deck rail, catching the lamps.
-    glow.box(0.06, 0.06, 98, sx + 8.1, 8.6, -60, '#8a8478');
-    lamp('#ffd9a0', 120, 40, sx + 9, 10, -30);
-    // Floodlit from the quay, so the hull reads against the night instead of as a black wall.
-    lamp('#cfd8e8', 160, 46, sx + 15, 7, -50);
-    // Mooring lines from the bollards up to the deck, and the gangway.
-    const rope = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): void => {
-      const a = new THREE.Vector3(ax, ay, az);
-      const d = new THREE.Vector3(bx, by, bz).sub(a);
-      const g = new THREE.CylinderGeometry(0.05, 0.05, d.length(), 5);
-      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
-      b.add(g, '#c8b890', ax + d.x / 2, ay + d.y / 2, az + d.z / 2);
-    };
-    for (const z of [-16, -28, -88, -100]) rope(X - 19.6, 0.7, z, sx + 7.6, 7.4, z + (z > -60 ? 6 : -6));
-    b.box(1.2, 0.12, 9, sx + 11.5, 3.9, -46, '#7a7c80', 0.8, Math.PI / 2, 0);
-    // The dark water between hull and quay, with the lamps' reflections broken by the swell.
-    for (let i = 0; i < 26; i++) glow.box(rng.range(0.4, 1.6), 0.02, 0.12, sx + 9 + rng.range(0, 2.5), -1.28, -10 - i * 3.7 + rng.range(-1, 1), i % 3 ? '#4a4030' : '#7a6440');
-    for (let r = 0; r < 12; r++) {
-      for (let c = -2; c <= 2; c++) {
-        const h = rng.int(1, 4);
-        for (let k = 0; k < h; k++) container(b, sx + c * 2.6, 7.8 + k * 2.65, -22 - r * 6.4, CONTAINER[rng.int(0, CONTAINER.length)]!);
-      }
-    }
-    // Bridge at the stern, with a band of lit windows.
-    b.surface = Surf.None;
-    b.box(14, 12, 9, sx, 13.5, -4, '#cfcabd');
-    b.box(15, 0.5, 10, sx, 19.7, -4, '#b2ada0');
-    glow.box(14.1, 1.2, 9.1, sx, 17.5, -4, '#ffe2a8');
-    // Four decks of accommodation: a walkway and rail at each, cabin windows, a stair between them.
-    for (let d = 0; d < 3; d++) {
-      const y = 8.2 + d * 2.9;
-      b.box(15.6, 0.16, 10.6, sx, y + 2.75, -4, '#8f8b80');
-      for (const h of [0.5, 0.95]) b.box(15.7, 0.05, 10.7, sx, y + 2.8 + h, -4, '#5b5e63');
-      for (let k = -3; k <= 3; k++) {
-        const on = rng.chance(0.3);
-        (on ? glow : b).box(1, 0.8, 0.06, sx + k * 1.9, y + 1.4, 0.53, on ? '#ffd89a' : '#1f2730');
-        if (Math.abs(k) < 3) (on ? glow : b).box(0.06, 0.8, 0.9, sx + 7.03, y + 1.4, -4 + k * 1.4, on ? '#ffd89a' : '#1f2730');
-      }
-      b.box(0.14, 3.6, 0.7, sx + 7.6, y + 1.4, -5 + (d % 2) * 2, '#6d6f73', d % 2 ? 0.75 : -0.75, 0, 0);
-    }
-    // Radar mast and the funnel behind it.
-    b.box(3.4, 5, 3.4, sx - 2.6, 22, -6.4, '#7a2a22');
-    b.box(3.5, 0.9, 3.5, sx - 2.6, 23.4, -6.4, '#d8d2c2');
-    b.box(3.2, 0.2, 0.3, sx, 25.4, -2, '#c8c4b8', 0, 0.5, 0);
-    b.surface = Surf.Generic;
-    b.box(1.2, 6, 1.2, sx, 23, -2, '#c8281f');
-    // Two gantry cranes over the quay, booms out over the ship.
-    for (const cz of [-30, -70]) {
-      for (const lx of [-16, -2]) for (const lz of [-5, 5]) b.box(1, 26, 1, X + lx, 13, cz + lz, '#d8a530');
-      // Cross-bracing between the legs, so they read as a steel frame and not four poles.
-      for (const lx of [-16, -2]) for (const y of [7, 17]) b.box(0.4, 13, 0.4, X + lx, y, cz, '#c8901e', 0.72, 0, 0);
-      for (const lz of [-5, 5]) b.box(0.5, 0.6, 14, X - 9, 12, cz + lz, '#c8901e', 0, Math.PI / 2, 0);
-      b.box(16, 1.6, 12, X - 9, 26, cz, '#d8a530');
-      b.box(2.2, 1.6, 40, X - 9, 27.4, cz, '#c8901e', 0, Math.PI / 2, 0);
-      // The trolley and the driver's cab under the boom, its window lit; the spreader on its cables.
-      b.box(3, 2.4, 3, X - 26, 25.4, cz, '#3a3c42');
-      glow.box(0.1, 1, 2.2, X - 24.45, 25.4, cz, '#ffe2a8');
-      for (const dz of [-0.8, 0.8]) b.box(0.06, 8, 0.06, X - 26, 20.2, cz + dz, '#2a2a2e');
-      b.box(2.6, 0.5, 6.2, X - 26, 16, cz, '#e8c020');
-      glow.box(0.5, 0.5, 0.5, X - 9, 28.6, cz, '#ff4a3a');
-    }
-    // Container stacks on the quay.
-    for (let r = 0; r < 6; r++) {
-      for (let c = 0; c < 4; c++) {
-        const h = rng.int(1, 4);
-        for (let k = 0; k < h; k++) container(b, X + 4 + c * 2.6, k * 2.65, -16 - r * 7, CONTAINER[rng.int(0, CONTAINER.length)]!);
-      }
-    }
-    // The open container: seal tape cut, hazard stripes, a dark inside.
-    const ox = X - 6;
-    const oz = -6;
-    container(b, ox, 0, oz, '#5a6a56');
-    b.box(2.2, 2.4, 0.1, ox, 1.3, oz - 3.02, '#0c0c0e');
-    for (let i = 0; i < 6; i++) b.box(0.42, 0.18, 0.08, ox - 1 + i * 0.4, 2.2, oz - 3.08, i % 2 ? '#f2c230' : '#1c1c1e', 0, 0, 0.5);
-    b.box(0.6, 0.02, 0.3, ox + 0.6, 0.02, oz - 3.6, '#d8432f');
-    // Dock lights on masts.
-    for (const [lx, lz] of [[X - 12, 10], [X - 12, -40], [X + 2, -12]] as Array<[number, number]>) {
-      b.box(0.4, 14, 0.4, lx, 7, lz, '#55585e');
-      b.box(2, 0.5, 1, lx, 14.2, lz, '#2a2a2e');
-      glow.box(1.8, 0.1, 0.8, lx, 13.9, lz, '#fff0c8');
-      lamp('#ffd9a0', 160, 40, lx, 13, lz);
-    }
-    const doorB = new GeoBuilder();
-    doorB.box(1.1, 2.4, 0.08, 0.55, 1.3, 0, '#5a6a56');
-    door = new THREE.Mesh(doorB.build(), mat);
-    door.position.set(ox - 1.1, 0, oz - 3.05);
-    scene.add(door);
-    add(b);
-    add(glow, true);
-
     // 2. A street at night for the taxi (built below, shared builder for its lamps).
     const X2 = SET_X[1]!;
     const s = new GeoBuilder();
@@ -339,11 +190,32 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     for (let i = 0; i < 4; i++) {
       const ax = X - 14 + i * 5.5;
       const az = -12 + (i % 2) * 2;
-      car(b, ax, az, '#f4f2ee', -1, false, 4.6, null, 'suv');
-      b.box(2.05, 0.25, 4.62, ax, 1.05, az, '#c8281f');
-      glow.box(1.2, 0.2, 0.4, ax, 2.4, az + 1.2, i % 2 ? '#ff3a2a' : '#3a6aff');
-      blinkers.push(lamp(i % 2 ? '#ff3a2a' : '#3a6aff', 40, 18, ax, 3, az + 1.2));
+      const bar = ambulanceVan(b, glow, ax, az, Math.PI + [0.1, -0.06, 0.05, -0.12][i]!, true);
+      const col = i % 2 ? '#ff3a2a' : '#3a6aff';
+      blinkers.push(lamp(col, 40, 18, bar.x, 3, bar.z));
     }
+    // Neem trees by the gate, the board over the door, notices on the wall, an air conditioner here and there.
+    for (const [tx, tz, s2] of [[-19, -22, 1.05], [23, -23, 1.15], [-30, -21, 0.95]] as const) canopyTree(b, rng, ['#4d7a42', '#5d8a48'], '#5a4632', X + tx, tz, 1, s2 * 1.35, 1);
+    b.box(13.6, 0.9, 0.14, X, 4.6, -20, '#f4f2ea');
+    const over = signMesh([{ title: 'CASUALTY · OPEN 24 HOURS', bg: '#f4f2ea', fg: '#b8281f', w: 3.5, h: 0.875, x: X, y: 4.6, z: -19.92 }]);
+    if (over) scene.add(over);
+    for (let i = 0; i < 6; i++) b.box(0.5, 0.7, 0.02, X - 5.6 + (i % 2) * 0.62 - Math.floor(i / 2) * 1.4, 1.75, -27.94, ['#f0e8c8', '#dfe8ee', '#f0d8c0'][i % 3]!);
+    for (let i = 0; i < 9; i++) {
+      const [ax2, ay] = [X - 26.4 + i * 6.2, 1.05 + (1 + (i % 4)) * 3.4];
+      b.rbox(0.9, 0.6, 0.4, ax2, ay, -27.7, '#d8d6cc', 0.04);
+      b.cylinder(0.2, 0.02, ax2 - 0.16, ay, -27.49, '#8a8c8a', 12);
+    }
+    // Everybody who has come: in the chairs, on the ground along the wall, waiting for a name to be called.
+    const crowd = new CrowdBuilder();
+    const waits = (px: number, pz: number, ry: number): void => {
+      crowd.add(new Figure(passerbyLook(rng, true), mat, undefined, 'crowd'), X + px, pz, ry, { mode: rng.chance(0.25) ? CrowdMode.Phone : CrowdMode.Idle, seed: rng.next() });
+    };
+    for (let i = 0; i < 9; i++) waits(-8.6 + i * 2.05 + rng.range(-0.3, 0.3), -17.4 - rng.range(0, 1.6), Math.PI + rng.range(-0.5, 0.5));
+    for (let i = 0; i < 8; i++) waits(9.6 + rng.range(0, 8.4), -18.2 - rng.range(0, 5), rng.range(-2.6, 2.6));
+    for (let i = 0; i < 6; i++) waits(-9.4 - i * 1.5, -25.6 + rng.range(-0.4, 2.2), rng.range(-0.9, 0.9));
+    const many = crowdMesh(crowd.build());
+    many.frustumCulled = false;
+    scene.add(many);
     add(b);
     add(glow, true);
     lamp('#dceee2', 26, 26, X + 2.4, 3.7, -21);
@@ -548,5 +420,5 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     add(b);
     for (const g of glows) blackout.push(add(g, true));
   }
-  return { blackout, blinkers, taxi, taxiRide, door, streetFires };
+  return { blackout, blinkers, taxi, taxiRide, streetFires };
 }

@@ -5,7 +5,7 @@ import { SHIP } from '../systems/beam';
 import { signMesh } from './checkpoints';
 import { CrowdBuilder, crowdMesh, CrowdMode } from './crowd';
 import { GeoBuilder } from './geo';
-import { container, CONTAINER } from './prologue';
+import { container, CONTAINER } from './containers';
 import { Figure, zombieLook, type ZombieKind } from './rig';
 import { Surf } from './surfaces';
 
@@ -107,11 +107,21 @@ export interface Nerina {
   slide(s: number): void;
 }
 
-/** `near`: how many of the dead are whole figures (the cut scene sees them from her deck). */
-export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolean, near: number): Nerina {
+/**
+ * `near`: how many of the dead are whole figures (the cut scene sees them from her deck).
+ * `working`: the night she came in to Mumbai: her lights on, her load whole, nobody dead at the rail.
+ */
+export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolean, near: number, working = false): Nerina {
   const group = new THREE.Group();
   const b = new GeoBuilder();
+  const glow = new GeoBuilder();
   const rng = new Rng(9009);
+  // A window of the bridge: dark, or somebody still up behind it.
+  const pane = (w: number, h: number, d: number, x: number, y: number, z: number): void => {
+    const on = working && (x * 7.3 + y * 3.1 + z * 5.7) % 1 < 0.5;
+    if (on) glow.box(w, h, d, x, y, z, '#ffd9a0');
+    else b.box(w, h, d, x, y, z, '#161a20');
+  };
   b.surface = Surf.None;
   b.add(strake(-0.5, 0.02), '#4e1f1a', 0, 0, 0);
   b.add(strake(0.02, 0.2), '#7a2a22', 0, 0, 0);
@@ -165,12 +175,12 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
     for (let x = 64; x > -58; x -= 2.4) {
       const r = railAt(x);
       line.push([r.x, r.y, s * r.z]);
-      if (s > 0 && Math.abs(x - SLID) < 2) continue;
+      if (!working && s > 0 && Math.abs(x - SLID) < 2) continue;
       b.box(0.07, RAIL, 0.07, r.x, r.y + RAIL / 2, s * r.z, '#8a8478');
     }
     for (const h of low ? [RAIL] : [0.42, 0.8, RAIL]) for (let i = 1; i < line.length; i++) {
       const [a, c] = [line[i - 1]!, line[i]!];
-      if (s > 0 && Math.abs((a[0] + c[0]) / 2 - SLID) < 2.6) continue;
+      if (!working && s > 0 && Math.abs((a[0] + c[0]) / 2 - SLID) < 2.6) continue;
       const len = Math.hypot(c[0] - a[0], c[2] - a[2]);
       b.box(len, 0.05, 0.05, (a[0] + c[0]) / 2, (a[1] + c[1]) / 2 + h, (a[2] + c[2]) / 2, '#98928a', 0, Math.atan2(-(c[2] - a[2]), c[0] - a[0]), Math.atan2(c[1] - a[1], len));
     }
@@ -183,12 +193,12 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
   else container(box, 0, 0, 0, '#ffffff');
   const load: Array<readonly [x: number, y: number, z: number, hex: string]> = [];
   for (let row = 0; row < 11; row++) for (let c = -3; c <= 3; c++) {
-    const tall = (Math.abs(c) === 3 && row % 3 === 1) || (c === 3 && row === 5) ? 0 : rng.int(row > 8 ? 0 : 1, 4);
+    const tall = !working && ((Math.abs(c) === 3 && row % 3 === 1) || (c === 3 && row === 5)) ? 0 : rng.int(row > 8 ? 0 : 1, 4);
     for (let k = 0; k < tall; k++) load.push([30 - row * 6.6, DECK + 0.3 + k * 2.62, c * 2.55, CONTAINER[rng.int(0, CONTAINER.length)]!]);
   }
   const boxes = new THREE.InstancedMesh(box.build(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), load.length + 1);
   const at = new THREE.Object3D();
-  const worn = (hex: string): THREE.Color => new THREE.Color(hex).lerp(FADED, 0.6).multiplyScalar(0.5);
+  const worn = (hex: string): THREE.Color => (working ? new THREE.Color(hex).lerp(FADED, 0.18).multiplyScalar(0.86) : new THREE.Color(hex).lerp(FADED, 0.6).multiplyScalar(0.5));
   // One that slid when the others went, and took the rail with it. It has not gone yet.
   const loose = new THREE.Object3D();
   const slide = (s: number): void => {
@@ -199,7 +209,8 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
     boxes.setMatrixAt(load.length, loose.matrix);
     boxes.instanceMatrix.needsUpdate = true;
   };
-  slide(0);
+  if (!working) slide(0);
+  else boxes.count = load.length;
   boxes.setColorAt(load.length, worn('#c86a2a'));
   at.rotation.y = Math.PI / 2;
   load.forEach(([x, y, z, hex], i) => {
@@ -220,11 +231,27 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
   b.surface = Surf.None;
   for (let k = 0; k < 4; k++) {
     b.box(13.4, 0.22, 17.5, hx, hy + 3.2 * (k + 1), 0, '#8d877a');
-    for (let q = -3; q <= 3; q++) b.box(0.12, 1, 1.1, hx - 6.5, hy + 1.9 + k * 3.2, q * 2.2, '#161a20');
-    for (const s of [-1, 1]) for (let q = -2; q <= 2; q++) b.box(1, 1, 0.12, hx + q * 2.3, hy + 1.9 + k * 3.2, s * 8.5, '#161a20');
+    for (let q = -3; q <= 3; q++) pane(0.12, 1, 1.1, hx - 6.5, hy + 1.9 + k * 3.2, q * 2.2);
+    for (const s of [-1, 1]) for (let q = -2; q <= 2; q++) pane(1, 1, 0.12, hx + q * 2.3, hy + 1.9 + k * 3.2, s * 8.5);
   }
-  b.box(0.14, 1.25, 20.4, hx - 6.05, hy + 15.3, 0, '#10141a');
-  for (const s of [-1, 1]) b.box(8, 1.25, 0.14, hx - 1.5, hy + 15.3, s * 10.72, '#10141a');
+  const helm = working ? glow : b;
+  helm.box(0.14, 1.25, 20.4, hx - 6.05, hy + 15.3, 0, working ? '#b9d2c8' : '#10141a');
+  for (const s of [-1, 1]) helm.box(8, 1.25, 0.14, hx - 1.5, hy + 15.3, s * 10.72, working ? '#b9d2c8' : '#10141a');
+  if (working) {
+    // Portholes along her side, deck lamps on their posts, and the lights every ship shows at night.
+    for (let x = 40; x > -44; x -= 3.4) {
+      const o = side(0.5 - x / L, 0.76);
+      const on = rng.chance(0.6);
+      (on ? glow : b).add(new THREE.CylinderGeometry(0.27, 0.27, 0.08, 12).rotateX(Math.PI / 2), on ? '#ffd9a0' : '#14181e', x - o.lean, sheer(0.5 - x / L) * 0.76, o.z + 0.02);
+    }
+    for (let x = 38; x > -56; x -= 9.4) {
+      const r = railAt(x);
+      b.cylinder(0.05, 2.7, r.x, r.y + 1.35, r.z - 0.2, '#8a8478', 6);
+      glow.rbox(0.5, 0.16, 0.3, r.x, r.y + 2.75, r.z - 0.05, '#ffe6b8', 0.05);
+    }
+    glow.box(0.5, 0.5, 0.3, hx - 3, hy + 15.3, 10.95, '#46e07a');
+    for (const [x, y] of [[-52, DECK + 10.2], [hx - 2, hy + 25.6]] as const) glow.box(0.36, 0.36, 0.36, x, y, 0, '#fff6e0');
+  }
   b.cylinder(2.1, 7, hx + 4, hy + 17, 0, '#7a2a22', 18, 1.8);
   b.cylinder(1.86, 1.2, hx + 4, hy + 20, 0, '#1c1d20', 18, 1.8);
   b.cylinder(0.16, 9, hx - 2, hy + 21, 0, '#8a8478', 6);
@@ -236,6 +263,11 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
   b.cylinder(0.24, 9, -52, DECK + 5.6, 0, '#8a8478', 8, 0.14);
   b.box(0.7, 1.6, 0.3, -56, 7.6, half(0.915, false) - 0.5, '#23262a', 0.2, 0.5);
 
+  if (working) {
+    const lit = new THREE.Mesh(glow.build(), glowMat);
+    lit.userData.backdrop = true;
+    group.add(lit);
+  }
   const hull = new THREE.Mesh(b.build(), mat);
   hull.castShadow = false;
   hull.receiveShadow = true;
@@ -245,6 +277,7 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
     { title: 'NERINA', x: L / 2 + 0.1, y: 7.4, z: 0, w: 9, h: 2, bg: '#363d47', fg: '#d8d2c4', ry: Math.PI / 2, painted: true },
   ]);
   if (name) group.add(name);
+  if (working) return { group, crew: [], slide: () => undefined };
 
   // The dead, all along the rail, looking at the land.
   const kinds: ZombieKind[] = ['walker', 'walker', 'runner', 'walker', 'brute', 'walker'];

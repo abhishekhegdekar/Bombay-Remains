@@ -5,7 +5,7 @@ import { GeoBuilder } from './geo';
 import type { WindPlace } from './wind';
 
 /** Kinds of open place, by what the wind carries there and what flies over it. */
-export type Outside = 'city' | 'highway' | 'village' | 'farm' | 'ghat' | 'temple' | 'coast' | 'river' | 'camp';
+export type Outside = 'city' | 'highway' | 'village' | 'farm' | 'ghat' | 'temple' | 'coast' | 'river' | 'camp' | 'peaks';
 
 interface Air {
   wind: WindPlace;
@@ -26,6 +26,8 @@ export const OUTSIDE: Record<Outside, Air> = {
   coast: { wind: 'coast', litter: 'coast', much: 0.5, day: ['gull', 'egret'], night: ['bat'] },
   river: { wind: 'highway', litter: 'green', much: 0.6, day: ['egret', 'kite'], night: ['bat'] },
   camp: { wind: 'highway', litter: 'ash', much: 0.5, day: ['crow', 'egret'], night: ['bat'] },
+  // Snow country: nothing on the wind but the snow, and one or two kites very high.
+  peaks: { wind: 'ghat', litter: 'dry', much: 0, day: ['kite'], night: [] },
 };
 
 /** The living air of a scene: what the breeze carries and the birds over it. Add `root` to the scene. */
