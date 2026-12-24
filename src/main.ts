@@ -2308,6 +2308,11 @@ function boot(): void {
     const done = cineDone;
     cineDone = null;
     sfx.setEngine(false, 0);
+    // The credits and the last screen are read over the mountains the story ends on.
+    if (film?.current === 'epilogue' && renderer instanceof Renderer3D) {
+      film.draw(0);
+      document.documentElement.style.setProperty('--last-view', `url(${renderer.webgl.domElement.toDataURL('image/jpeg', 0.82)})`);
+    }
     film?.dispose();
     film = null;
     sfx.setScore(1);

@@ -126,7 +126,7 @@ export const HOME_BEATS = {
   /** All of them at the wire, and the beacon turning over the valley. */
   homeTower: {
     raj: { at: [2.2, 20.6], face: 0.05 }, lara: { at: [3.0, 20.65], face: 0.05 }, tanvi: { at: [3.75, 20.6], face: -0.05 }, dog: { at: [4.6, 20.45], face: -0.1 }, survivor: null, crew: null,
-    view: { from: [6.0, 1.25, 13.2], to: [5.7, 1.25, 13.8], look: [2.6, 1.75, 24] }, tall: { from: [5.0, 1.4, 11.8], to: [4.8, 1.4, 12.4], look: [2.9, 2.0, 24] },
+    view: { from: [6.0, 1.25, 13.2], to: [5.7, 1.25, 13.8], look: [2.6, 1.75, 24] }, tall: { from: [2.6, 1.4, 11.2], to: [2.5, 1.4, 11.8], look: [2.1, 2.2, 24] },
   } as Beat,
   /** The SUV, packed, and all of them by it. */
   homePacked: {
