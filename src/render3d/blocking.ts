@@ -277,12 +277,12 @@ export const BEATS = {
   // ---- The dhaba, over the road ----
   /** From inside the kitchen, over the pot that is still on the fire, at Tanvi on the other side of the counter. */
   chai: {
-    tanvi: { at: [0.42, -9.75], face: AWAY + 0.1 }, lara: { at: [1.75, -9.5], face: AWAY }, raj: { at: [-0.9, -8.2], face: 2.7 }, dog: null, crew: null,
+    tanvi: { at: [0.42, -9.85], face: AWAY + 0.1, y: 0.1 }, lara: { at: [1.5, -9.2], face: AWAY }, raj: { at: [-0.9, -8.2], face: 2.7 }, dog: null, crew: null,
     view: { from: [1.5, 1.82, -13.0], to: [1.35, 1.74, -12.7], look: [0.55, 1.1, -10.4] }, tall: { from: [0.9, 1.85, -13.2], to: [0.85, 1.78, -12.9], look: [0.45, 1.15, -10.4] },
   },
   /** Lara by the jars, and Sheru sitting as nicely as he knows how. */
   biscuits: {
-    lara: { at: [2.35, -9.75], face: -0.35 }, dog: { at: [3.2, -9.55], face: -1.1 }, raj: { at: [1.35, -8.6], face: 2.4 }, tanvi: null, crew: null,
+    lara: { at: [2.35, -9.85], face: -0.35, y: 0.1 }, dog: { at: [3.2, -9.55], face: -1.1 }, raj: { at: [1.35, -8.6], face: 2.4 }, tanvi: null, crew: null,
     view: { from: [4.6, 1.35, -6.2], to: [4.3, 1.3, -6.7], look: [2.3, 0.86, -10.0] }, tall: { from: [4.0, 1.4, -5.6], to: [3.8, 1.35, -6.1], look: [2.4, 0.9, -10.0] },
   },
   /** Round the side of the kitchen, at the drum. */
@@ -412,7 +412,7 @@ export const BEATS = {
   },
   /** On one knee at his own door, and what he has laid on the step. */
   mace: {
-    survivor: { at: [2.7, -10.75], face: AWAY + 0.25, hold: 'kneel' }, raj: { at: [0.2, -8.4], face: 2.5 }, tanvi: { at: [-0.8, -7.9], face: 2.5 }, lara: null, dog: null, crew: null,
+    survivor: { at: [2.7, -10.55], face: AWAY + 0.25, hold: 'kneel' }, raj: { at: [0.2, -8.4], face: 2.5 }, tanvi: { at: [-0.8, -7.9], face: 2.5 }, lara: null, dog: null, crew: null,
     view: { from: [4.9, 1.6, -7.7], to: [4.6, 1.5, -8.2], look: [2.2, 0.85, -11.8] }, tall: { from: [4.2, 1.8, -6.9], to: [4.0, 1.7, -7.4], look: [2.2, 0.95, -11.8] },
   },
   /** Three pairs of shoes for the yellow van. */

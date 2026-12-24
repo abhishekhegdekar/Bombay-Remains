@@ -1196,7 +1196,9 @@ export class StoryStage {
       this.park(b, glow, x, z, { ...randomWreck(rng, dark), yaw: side * 1.45 + rng.range(-0.25, 0.25), door: side > 0 ? -1 : 1 }, rng.int(0, 1000));
     }
     // A shuttered stall on the far verge: tin roof, rolling shutter, a bench, crates.
-    const sx = rng.chance(0.5) ? 9 : -2;
+    // (Beside the dhaba where there is one: it stands where the stall would.)
+    const side = rng.chance(0.5);
+    const sx = bg === 'road' ? -7.5 : side ? 9 : -2;
     const sz = -13;
     b.box(5, 2.8, 3, sx, 1.4, sz, '#b8a88a');
     b.box(5.6, 0.12, 3.8, sx, 2.9, sz + 0.3, '#7a8088', 0.12);
@@ -1205,7 +1207,7 @@ export class StoryStage {
     b.box(2, 0.08, 0.5, sx - 3.6, 0.45, sz + 1.2, '#6a4a2a');
     for (let i = 0; i < 3; i++) b.box(0.6, 0.4, 0.5, sx + 3.2 + (i % 2) * 0.3, 0.2 + Math.floor(i / 2) * 0.4, sz + 1.4, '#9a6a3a');
     // A weathered hoarding: the poster peeled half away.
-    const hx = sx > 0 ? -13 : 14;
+    const hx = sx > 0 ? -13 : bg === 'road' ? 22 : 14;
     b.box(0.2, 5, 0.2, hx - 2.6, 2.5, -14, '#5a5e66');
     b.box(0.2, 5, 0.2, hx + 2.6, 2.5, -14, '#5a5e66');
     b.box(6.2, 3, 0.15, hx, 5.2, -14, '#c9c1ad');
