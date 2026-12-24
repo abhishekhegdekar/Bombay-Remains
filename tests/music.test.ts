@@ -32,7 +32,7 @@ describe('music', () => {
   it('does not flicker between calm and danger', () => {
     expect(inDanger(false, TURN.on - 0.01, 99)).toBe(false);
     expect(inDanger(false, TURN.on, 0)).toBe(true);
-    expect(inDanger(true, 0.45, 99)).toBe(true);
+    expect(inDanger(true, 0.5, 99)).toBe(true);
     expect(inDanger(true, 0, 1)).toBe(true);
     expect(inDanger(true, 0.1, TURN.hold)).toBe(false);
     expect(fadeFor('night', 'danger')).toBeLessThan(fadeFor('danger', 'night'));

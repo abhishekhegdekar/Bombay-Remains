@@ -4928,7 +4928,7 @@ function boot(): void {
     // The camps and the story's scenes have their own quiet music, whatever the last drive was.
     const talking = !!film || !sc.root.hidden || !el('campBoard').hidden;
     const theme = spot && !endingMusic ? 'night' : themeFor({ mode, base: road.music, night: driveNight, ending: endingMusic, talking, camp: mode === 'foot' && footLevel.layout === 'camp' });
-    music.setMood(endingMusic ? 'run' : state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run', endingMusic ? 0 : threat, theme);
+    music.setMood(endingMusic ? 'run' : state === 'menu' ? 'menu' : state === 'over' ? 'over' : 'run', endingMusic || mode === 'free' ? 0 : threat, theme);
     // Music makes room for speech only while the game has any.
     sfx.duck(hasSpeech && (!commsEl.hidden || !sc.root.hidden));
     sfx.setHurt(mode === 'foot' && state === 'play' ? (spot ? hurtLevel(spot.hp, 100) : hurtLevel(foot.hp, foot.maxHp)) : 0);

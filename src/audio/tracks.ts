@@ -30,7 +30,7 @@ export const PLAYLISTS: Record<Playlist, readonly string[]> = {
 export const PLAYLIST_LEVEL: Record<Playlist, number> = { menu: 1.4, city: 1.2, day: 1.15, night: 1.15, foot: 0.95, rest: 1.05, danger: 1.2, over: 1.1, ending: 1.45 };
 
 /** Danger that turns the music, danger it has to fall under to turn back, and how long a turn lasts at least. */
-export const TURN = { on: 0.62, off: 0.3, hold: 9 } as const;
+export const TURN = { on: 0.7, off: 0.38, hold: 8 } as const;
 
 /** Whether the fight music should be on, given whether it is now and for how many seconds. */
 export function inDanger(was: boolean, danger: number, forSec: number): boolean {
