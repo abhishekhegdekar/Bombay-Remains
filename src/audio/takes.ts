@@ -104,6 +104,10 @@ export const RECORDED: Record<string, Layer[]> = {
   'piece:shutter': [l('shutter')],
   'piece:lamplit': [l('lighter')],
   'piece:brake': [l('airbrake')],
+  // Sheru's one howl; the light going out from him; the light in him ready to be let out.
+  'piece:howl': [l('howl')],
+  'piece:wolfwake': [l('fireup', 1, 0, 0.7), l('bell', 0.45, 0, 1.5), l('gust', 0.7, 0.1), l('thunder', 0.35, 0.05)],
+  'piece:wolfready': [l('bell', 0.6, 0, 2), l('windchime', 0.5, 0.1)],
   'piece:flare': [l('rocket')],
   // Far off, for the nights on foot.
   'far:drip': [l('drip', 1), l('drip', 0.8, 0.6), l('drip', 0.6, 1.3)],
@@ -134,6 +138,6 @@ export const LEVEL: Record<string, number> = {
   'piece:train': 0.31, 'piece:generator': 0.46, 'piece:floods': 0.3, 'piece:floodgate': 1.5, 'piece:flood': 1.26, 'piece:gate-roll': 0.43,
   'piece:gate-slam': 1.5, 'piece:radio-in': 0.25, 'piece:gust': 0.47, 'piece:winch': 1.33, 'piece:cabinbump': 1.14, 'piece:bump': 1.5,
   'piece:steelfall': 1, 'piece:shipgroan': 1.21, 'piece:splash': 0.77, 'piece:swash': 0.6, 'piece:shutter': 0.44, 'piece:lamplit': 0.98, 'piece:brake': 0.18,
-  'piece:flare': 0.51, 'far:drip': 0.23, 'far:metal': 0.3, 'far:door': 0.48, 'far:shutter': 0.26, 'far:branch': 0.24, 'far:knock': 0.37,
+  'piece:flare': 0.51, 'piece:howl': 0.75, 'piece:wolfwake': 0.7, 'piece:wolfready': 0.34, 'far:drip': 0.23, 'far:metal': 0.3, 'far:door': 0.48, 'far:shutter': 0.26, 'far:branch': 0.24, 'far:knock': 0.37,
   'far:chime': 0.5, 'far:crow': 0.21, 'far:owl': 0.46, 'far:howl': 0.24,
 };

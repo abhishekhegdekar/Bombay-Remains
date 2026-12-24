@@ -1,6 +1,7 @@
 import type { Companion, CompanionWorld } from './companion';
 import type { Crate, LootKind, Zombie, ZombieType } from './foot';
 import type { Way } from './hunt';
+import { LIGHT, WolfLight, prey } from './wolfLight';
 import type { Sheru, SheruRaj } from './sheru';
 
 /**
@@ -12,12 +13,15 @@ import type { Sheru, SheruRaj } from './sheru';
  *   stands by it and barks.
  * - Otherwise he leads the way to whatever Raj is after, waiting when Raj falls behind.
  *
+ * Near something that matters (a box with more than scrap in it) he goes to it by himself and calls
+ * Raj over. And as Little Wolf (wolfLight.ts) he goes from one of them to the next.
+ *
  * Asked to stay he sits where he is until he is called. Between bites he needs to get his breath back.
  *
  * Pure logic: the renderer owns the dog and calls `update` in place of his own mind while he is at it.
  */
 
-export type DogJob = 'attack' | 'fetch' | 'show' | 'lead' | 'stay';
+export type DogJob = 'attack' | 'fetch' | 'show' | 'lead' | 'stay' | 'light';
 
 /** What the jobs need of the world on foot (FootWorld has it all). */
 export interface DogWorld extends SheruRaj {
@@ -25,7 +29,9 @@ export interface DogWorld extends SheruRaj {
   readonly crates: Crate[];
   readonly exitOpen: boolean;
   target(): { x: number; y: number } | null;
-  dogBite(i: number, fromX: number, fromY: number, hold: number): void;
+  dogBite(i: number, fromX: number, fromY: number, hold: number, power?: number): void;
+  dazzle(x: number, y: number, range: number, reel: number, push?: number): void;
+  mend(hp: number): void;
   collect(c: Crate, at?: { x: number; y: number }): void;
   noise(x: number, y: number, range: number): void;
 }
@@ -37,6 +43,10 @@ const HOLD: Record<ZombieType, number> = { walker: 3.4, runner: 3, crawler: 2.2,
 const HOLD_NAMED: Record<Way, number> = { bull: 0, guard: 1.6, ears: 1.2, crier: 2.4 };
 /** What he can carry in his mouth. */
 const SMALL = new Set<LootKind>(['scrap', 'med', 'ammo', 'inhaler', 'phone', 'torch', 'keys', 'clue']);
+
+/** What he calls Raj over for by himself: what he is after, and what mends or arms him. */
+const DEAR = new Set<LootKind>(['fuel', 'med', 'inhaler', 'keys', 'tools', 'part', 'jack', 'phone', 'torch', 'clue', 'pistol', 'ammo']);
+const CALL = { range: 9, wait: 16, again: 25, quiet: 8, look: 0.8 } as const;
 
 const CELL = 0.5;
 
@@ -114,6 +124,26 @@ export class DogJobs {
   private barkT = 0;
   private stuck = 0;
 
+  /** The light in him, and how high off the ground he is in a leap, metres. */
+  readonly wolf = new WolfLight();
+  air = 0;
+  get rising(): boolean {
+    return this.leap > 0.5;
+  }
+  /** A blow of his has just landed (where), or he has just set off on a leap: for the sparks and the sound. */
+  readonly struck: Array<[number, number]> = [];
+  /** The box he is calling Raj to by himself. */
+  called: Crate | null = null;
+  /** Boxes he has called him to already, and when he looks for the next. */
+  private readonly told = new Map<Crate, number>();
+  private lookT = 2;
+  private clock = 0;
+  private leap = 0;
+  private from: [number, number] = [0, 0];
+  private to: [number, number] = [0, 0];
+  private landT = 0;
+  private idleT = 0;
+
   constructor(private readonly dog: Sheru) {}
 
   get busy(): boolean {
@@ -125,8 +155,29 @@ export class DogJobs {
     this.home = false;
     this.rest = this.hold = this.t = this.stuck = 0;
     this.foe = -1;
-    this.box = this.carrying = null;
+    this.box = this.carrying = this.called = null;
     this.path = [];
+    if (this.wolf.lit) this.wolf.out();
+    this.told.clear();
+    this.lookT = 2;
+    this.air = this.leap = this.landT = this.idleT = this.clock = 0;
+    this.struck.length = 0;
+  }
+
+  /** Lets the light out. False: there is not enough of it yet. */
+  shine(w: DogWorld): boolean {
+    if (!w.alive || !this.wolf.light()) return false;
+    if (this.carrying) w.collect(this.carrying, { x: w.x, y: w.y });
+    this.carrying = this.box = this.called = null;
+    this.begin('light');
+    this.hold = this.rest = this.leap = this.idleT = this.air = 0;
+    this.foe = -1;
+    this.path = [];
+    // (Time for the light to rise in him before the first leap.)
+    this.landT = 0.55;
+    w.dazzle(this.dog.x, this.dog.y, LIGHT.burst, LIGHT.reel);
+    this.dog.say('bark');
+    return true;
   }
 
   /** What "go" would have him do now; null when there is nothing for him. */
@@ -139,7 +190,8 @@ export class DogJobs {
 
   /** Sends him. What he sets off to do, or null: he is out of breath, or there is nothing. */
   go(w: DogWorld, world: CompanionWorld): DogJob | null {
-    if (this.hold > 0 || this.carrying || !w.alive) return null;
+    if (this.hold > 0 || this.carrying || !w.alive || this.wolf.lit) return null;
+    this.called = null;
     const L = this.dog.legs;
     const foe = this.foeFor(w);
     if (foe >= 0) {
@@ -166,6 +218,7 @@ export class DogJobs {
 
   /** Stay where he is, or come again. True: he stays. */
   stayOrCome(): boolean {
+    if (this.wolf.lit) return false;
     if (this.job) {
       const stayed = this.job === 'stay';
       this.leave();
@@ -189,7 +242,7 @@ export class DogJobs {
     this.home = true;
     this.hold = 0;
     this.foe = -1;
-    this.box = null;
+    this.box = this.called = null;
     this.path = [];
     this.planT = this.t = this.stuck = 0;
   }
@@ -228,7 +281,10 @@ export class DogJobs {
   /** One step of whatever he is at. False once he is back with Raj and his own dog again. */
   update(dt: number, w: DogWorld, world: CompanionWorld): boolean {
     this.rest = Math.max(0, this.rest - dt);
+    this.clock += dt;
+    this.struck.length = 0;
     const m = this.dog;
+    if (!this.busy) this.lookAbout(dt, w, world);
     if (!this.busy) return false;
     m.calls.length = 0;
     m.bark = Math.max(0, m.bark - dt);
@@ -237,8 +293,13 @@ export class DogJobs {
     m.legs.drop(w);
     this.t += dt;
     this.barkT -= dt;
-    if (!w.alive && this.job) this.leave();
-    if (this.job === 'attack') this.attack(dt, w, world);
+    if (!w.alive && this.job) {
+      if (this.wolf.lit) this.wolf.out();
+      this.air = 0;
+      this.leave();
+    }
+    if (this.job === 'light') this.light(dt, w, world);
+    else if (this.job === 'attack') this.attack(dt, w, world);
     else if (this.job === 'fetch' || this.job === 'show') this.toBox(dt, w, world);
     else if (this.job === 'lead') this.lead(dt, w, world);
     else if (this.job === 'stay') this.stay(w);
@@ -250,6 +311,106 @@ export class DogJobs {
     if (this.barkT > 0) return;
     this.barkT = every;
     this.dog.say(kind);
+  }
+
+  /** Nothing asked of him and nobody after Raj: is there something here worth calling him over for? */
+  private lookAbout(dt: number, w: DogWorld, world: CompanionWorld): void {
+    this.lookT -= dt;
+    if (this.lookT > 0) return;
+    this.lookT = CALL.look;
+    if (!w.alive || w.zombies.some((z) => prey(z) && Math.hypot(z.x - w.x, z.y - w.y) < CALL.quiet)) return;
+    const L = this.dog.legs;
+    let best: Crate | null = null;
+    let bestD: number = CALL.range;
+    for (const c of w.crates) {
+      if (!c.active || !DEAR.has(c.kind) || this.clock - (this.told.get(c) ?? -99) < CALL.again) continue;
+      const d = Math.hypot(c.x - w.x, c.y - w.y);
+      if (d < 2 || d >= bestD) continue;
+      best = c;
+      bestD = d;
+    }
+    if (!best) return;
+    this.told.set(best, this.clock);
+    const path = dogPath(world, L, L.x, L.y, best.x, best.y);
+    if (!path) return;
+    this.box = this.called = best;
+    this.path = path;
+    this.begin('show');
+  }
+
+  /** All gold: from one of them to the next, the nearest to Raj first, in leaps. */
+  private light(dt: number, w: DogWorld, world: CompanionWorld): void {
+    const m = this.dog;
+    const L = m.legs;
+    m.pose('guard');
+    m.wag = 0;
+    this.wolf.step(dt);
+    w.mend(LIGHT.mend * dt);
+    if (this.leap > 0) {
+      this.leap = Math.max(0, this.leap - dt / LIGHT.flight);
+      const u = 1 - this.leap;
+      L.x = this.from[0] + (this.to[0] - this.from[0]) * u;
+      L.y = this.from[1] + (this.to[1] - this.from[1]) * u;
+      this.air = Math.sin(u * Math.PI) * 0.75;
+      L.speed = LIGHT.speed;
+      if (this.leap > 0) return;
+      this.air = 0;
+      this.landT = LIGHT.land;
+      const z = w.zombies[this.foe];
+      if (z && prey(z)) {
+        w.dogBite(this.foe, this.from[0], this.from[1], 0.9, z.way ? LIGHT.named : LIGHT.bite);
+        this.struck.push([z.x, z.y]);
+        // Whoever stood next to it is knocked aside as well.
+        w.dazzle(z.x, z.y, LIGHT.splash, 0.7, 0.8);
+      }
+      this.foe = -1;
+      if (this.barkT <= 0) this.bark(0.9);
+      return;
+    }
+    if (!this.wolf.lit) {
+      this.leave();
+      return;
+    }
+    if (this.landT > 0) {
+      this.landT -= dt;
+      L.speed = 0;
+      return;
+    }
+    let near = Infinity;
+    this.foe = -1;
+    w.zombies.forEach((z, i) => {
+      if (!prey(z)) return;
+      const d = Math.hypot(z.x - w.x, z.y - w.y);
+      if (d > LIGHT.range) return;
+      const k = d + Math.hypot(z.x - L.x, z.y - L.y) * 0.5 - (z.lunge > 0 ? 3 : 0);
+      if (k < near) {
+        near = k;
+        this.foe = i;
+      }
+    });
+    const z = w.zombies[this.foe];
+    if (!z) {
+      // Nobody left. Back beside Raj, and it goes out of him.
+      this.idleT += dt;
+      if (this.idleT > LIGHT.idle) {
+        this.wolf.out();
+        this.leave();
+      } else if (Math.hypot(w.x - L.x, w.y - L.y) > 1.6) this.follow(dt, world, w.x, w.y, 6);
+      else L.speed = 0;
+      return;
+    }
+    this.idleT = 0;
+    const d = Math.hypot(z.x - L.x, z.y - L.y);
+    if (d < LIGHT.leap && lineFree(world, L, L.x, L.y, z.x, z.y)) {
+      // He comes down just short of where it stands.
+      const k = Math.max(0, d - 0.5) / Math.max(d, 1e-3);
+      this.from = [L.x, L.y];
+      this.to = [L.x + (z.x - L.x) * k, L.y + (z.y - L.y) * k];
+      L.heading = Math.atan2(z.y - L.y, z.x - L.x);
+      this.leap = 1;
+      return;
+    }
+    this.follow(dt, world, z.x, z.y, LIGHT.speed);
   }
 
   private attack(dt: number, w: DogWorld, world: CompanionWorld): void {
@@ -295,7 +456,8 @@ export class DogJobs {
   private toBox(dt: number, w: DogWorld, world: CompanionWorld): void {
     const m = this.dog;
     const c = this.box;
-    if (!c || !c.active || this.t > 14) {
+    const danger = this.called && w.zombies.some((z) => prey(z) && z.hunt > 0 && Math.hypot(z.x - w.x, z.y - w.y) < 6);
+    if (!c || !c.active || danger || this.t > (this.called ? 22 : 14)) {
       this.leave();
       return;
     }
@@ -312,7 +474,8 @@ export class DogJobs {
     if (this.job === 'show') {
       this.bark(1.4, 'find');
       if (Math.sin(this.t * 1.7) > 0) m.look = Math.atan2(w.y - m.y, w.x - m.x);
-      if (this.waitT > 9) this.leave();
+      const near = Math.hypot(w.x - c.x, w.y - c.y);
+      if (this.waitT > (this.called ? CALL.wait : 9) || (this.called && near > CALL.range + 5)) this.leave();
       return;
     }
     // His nose in it, and then something in his mouth.

@@ -129,8 +129,6 @@ export interface SaveData {
   campaign: CampaignSave;
   /** First-time tips already shown. */
   tips: string[];
-  /** The "Three Days Before" prologue has played once (it can still be skipped or rewatched). */
-  prologueSeen: boolean;
   /** Furthest chapter reached on each camp's route ('' is the prologue), for chapter select. */
   chapters: Record<string, number>;
   /** Three story save slots. The live game is `campaign` (auto-saved at every stop); a slot is a copy of it. */
@@ -244,7 +242,6 @@ export function defaultSave(): SaveData {
     weapons: ['bat'],
     campaign: newCampaign(),
     tips: [],
-    prologueSeen: false,
     chapters: {},
     slots: [null, null, null],
     last: null,
@@ -435,7 +432,6 @@ export function parseSave(raw: string | null): SaveData {
     weapons: ids(d.weapons, def.weapons),
     campaign: parseCampaign(d.campaign),
     tips: ids(d.tips, []).slice(0, 20),
-    prologueSeen: d.prologueSeen === true,
     chapters: parseChapters(d.chapters),
     slots: Array.from({ length: SLOT_COUNT }, (_, i) => parseSlot(Array.isArray(d.slots) ? d.slots[i] : null)),
     last: d.last === 'free' || d.last === 'story' ? d.last : null,

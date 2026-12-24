@@ -4,7 +4,7 @@ import type { PadState } from './gamepad';
  * On-foot controls. Touch: a floating joystick on the left half of the screen and an attack
  * button and a dodge button on the right. Keyboard: WASD or arrow keys to walk, Space, J or K to
  * swing, Shift or L to dodge, X to go low (a tap, or for as long as it is held), G to throw a stone,
- * T to send Sheru and H to have him wait. Mouse: the left button swings, the right one fires.
+ * T to send Sheru and H to have him wait, V to let Little Wolf out. Mouse: the left button swings, the right one fires.
  * Controller: see `padStep`.
  */
 
@@ -44,6 +44,7 @@ export class FootControls {
   private reloadQueued = false;
   private throwQueued = false;
   private dogQueued: DogOrder | null = null;
+  private wolfQueued = false;
   /** The controller's sneak trigger is held down. */
   private padLow = false;
   /** Raj goes bent low (X, the Sneak button, B or the left trigger on a controller). */
@@ -73,6 +74,7 @@ export class FootControls {
       if (e.code === 'KeyR' && !e.repeat) this.reloadQueued = true;
       if (e.code === 'KeyT' && !e.repeat) this.dogQueued = 'go';
       if (e.code === 'KeyH' && !e.repeat) this.dogQueued = 'stay';
+      if (e.code === 'KeyV' && !e.repeat) this.wolfQueued = true;
     });
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
@@ -161,6 +163,7 @@ export class FootControls {
     this.attackQueued = this.attackHeld = this.padAttack = this.dodgeQueued = this.fireQueued = this.reloadQueued = this.throwQueued = this.low = this.padLow = false;
     this.padX = this.padY = 0;
     this.dogQueued = null;
+    this.wolfQueued = false;
     this.release();
   }
 
@@ -198,7 +201,8 @@ export class FootControls {
    * One frame of the controller: the left stick walks; X or RB swings (held, he keeps swinging); A
    * dodges; B goes low and up again, and the left trigger keeps him low for as long as it is held; the
    * right trigger fires, or swings until he has the pistol; LB throws a stone; Y sends Sheru; d-pad up
-   * has Sheru wait or come, and d-pad left reloads.
+   * has Sheru wait or come, and d-pad left reloads; both sticks pressed together, or d-pad right, let
+   * Little Wolf out.
    */
   padStep(p: PadState, armed: boolean): void {
     if (!this.enabled) return;
@@ -213,6 +217,7 @@ export class FootControls {
     if (has('left')) this.reloadQueued = true;
     if (has('y')) this.dogQueued = 'go';
     if (has('up')) this.dogQueued = 'stay';
+    if (has('right') || ((has('ls') || has('rs')) && p.held.has('ls') && p.held.has('rs'))) this.wolfQueued = true;
     if (has('b')) this.pressSneak();
     // Down with the trigger and up again when it is let go; not again while it stays down, so a jump
     // clear of one that was on him leaves him on his feet.
@@ -243,6 +248,17 @@ export class FootControls {
   takeDog(): DogOrder | null {
     const d = this.dogQueued;
     this.dogQueued = null;
+    return d;
+  }
+
+  /** Little Wolf, let out (V, both sticks or d-pad right, the golden button). */
+  pressWolf(): void {
+    if (this.enabled) this.wolfQueued = true;
+  }
+
+  takeWolf(): boolean {
+    const d = this.wolfQueued;
+    this.wolfQueued = false;
     return d;
   }
 

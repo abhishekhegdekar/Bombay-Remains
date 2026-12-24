@@ -1301,9 +1301,11 @@ export interface DogPose {
   /** Turns the head: radians, + to his left; and up or down (+ down). */
   look: number;
   nod: number;
+  /** Nose to the sky. */
+  howl: number;
 }
 
-const DOG_REST_POSE: DogPose = { phase: 0, stride: 0, run: 0, time: 0, bark: 0, wag: 1, sit: 0, lie: 0, chin: 0, sniff: 0, alert: 0, growl: 0, mark: 0, shake: 0, look: 0, nod: 0 };
+const DOG_REST_POSE: DogPose = { phase: 0, stride: 0, run: 0, time: 0, bark: 0, wag: 1, sit: 0, lie: 0, chin: 0, sniff: 0, alert: 0, growl: 0, mark: 0, shake: 0, look: 0, nod: 0, howl: 0 };
 const DOG_COAT: DogCoat = { coat: '#a87440', light: '#dccbb0', saddle: '#5c3f27' };
 const DOG_X = new THREE.Vector3(1, 0, 0);
 const DOG_Y = new THREE.Vector3(0, 1, 0);
@@ -1351,6 +1353,18 @@ export class Dog {
   /** His skin as it is now, in the space of `within`. */
   skinIn(within: THREE.Object3D): THREE.Vector3[] {
     return skinIn(this.body.mesh, within);
+  }
+
+  get skin(): THREE.SkinnedMesh {
+    return this.body.mesh;
+  }
+
+  /** Where the middle of his neck is in the world, and which way it runs, up towards the head. */
+  neck(at: THREE.Vector3, along: THREE.Vector3): void {
+    this.body.bone('Neck1').getWorldPosition(at);
+    this.head.getWorldPosition(along).sub(at);
+    at.addScaledVector(along, 0.42);
+    along.normalize();
   }
 
   constructor(baseMat: THREE.Material, coat: DogCoat = DOG_COAT, skinned = true) {
@@ -1456,6 +1470,14 @@ export class Dog {
     this.turn(this.head, DOG_X, a.nod - bk * 0.42 + a.alert * 0.1);
     this.turn(this.head, DOG_Z, Math.sin(a.time * 0.37) * 0.05 * still);
     if (bk > 0) back.position.z += bk * 0.018;
+    // A howl: the whole neck goes up, and the nose after it, trembling with the breath.
+    if (a.howl > 0) {
+      const h = a.howl * (1 + Math.sin(a.time * 23) * 0.015);
+      for (const [n, by] of [['Neck1', 0.3], ['Neck2', 0.26], ['Neck3', 0.24], ['Head', 0.42]] as const) {
+        this.fk();
+        this.turn(bone(n), DOG_X, -by * h);
+      }
+    }
     // Ears: pricked forward when alert, laid back in a growl or flat out, one flicking now and then.
     const back1 = Math.max(a.growl, run * 0.8) * 0.75 - a.alert * 0.2 + (a.wag > 1.2 ? 0.3 : 0);
     const flick = Math.pow(Math.max(0, Math.sin(a.time * 0.9)), 40) * 0.5;

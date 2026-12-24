@@ -77,20 +77,29 @@ export const heroWindow = { value: new THREE.Vector3(0, 1, 0) };
  */
 export const heroGlow = { value: new THREE.Color(0) };
 
+/** Sheru as Little Wolf: where he is, and (w) how brightly it falls on what is round him. */
+export const wolfGlow = { value: new THREE.Vector4(0, 0, 0, 0) };
+
 /** Where the pixel is in the world, and Raj: once per material, whichever of the two asks first. */
 function heroPars(shader: THREE.WebGLProgramParametersWithUniforms): void {
   if (shader.uniforms.uHero) return;
   shader.uniforms.uHero = heroWindow;
   shader.uniforms.uHeroGlow = heroGlow;
+  shader.uniforms.uWolf = wolfGlow;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vHeroW;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvHeroW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vHeroW;\nuniform vec3 uHero;\nuniform vec3 uHeroGlow;')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vHeroW;\nuniform vec3 uHero;\nuniform vec3 uHeroGlow;\nuniform vec4 uWolf;')
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
         float far = length((vHeroW - uHero) * vec3(1.0, 0.8, 1.0));
         reflectedLight.directDiffuse += diffuseColor.rgb * uHeroGlow * (1.0 - smoothstep(0.2, 3.2, far)) * (0.55 + 0.45 * max(normal.z, 0.0));
+        if (uWolf.w > 0.0) {
+          float off = length(vHeroW - uWolf.xyz);
+          float lit = uWolf.w * (1.0 - smoothstep(0.0, 7.0, off));
+          reflectedLight.directDiffuse += (diffuseColor.rgb * 1.7 + 0.03) * vec3(1.0, 0.66, 0.24) * lit * lit;
+        }
       }`);
 }
 
@@ -108,7 +117,7 @@ export function addHeroGlow(mat: THREE.Material): void {
       }
       #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}-glow2`;
+  mat.customProgramCacheKey = () => `${prevKey()}-glow3`;
 }
 
 export function addHeroWindow(mat: THREE.Material): void {
@@ -136,5 +145,5 @@ export function addHeroWindow(mat: THREE.Material): void {
         }
       }`);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}-hero6`;
+  mat.customProgramCacheKey = () => `${prevKey()}-hero7`;
 }

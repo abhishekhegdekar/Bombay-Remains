@@ -781,6 +781,12 @@ kbd, .pbtn {
 /* The card before a walk. */
 .foot-guide { width: min(100%, 640px); }
 .fg-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(262px, 1fr)); gap: 7px; width: 100%; min-height: 0; overflow-y: auto; text-align: left; }
+.wolf-card { width: min(100%, 470px); border-color: #ffc940; }
+.wc-paw { color: #ffd45a; filter: drop-shadow(0 0 14px rgba(255, 190, 50, 0.8)); line-height: 0; }
+.wc-steps { margin: 0; padding: 0 0 0 1.3em; display: grid; gap: 8px; text-align: left; line-height: 1.4; }
+.wc-steps li::marker { color: #ffc940; font-weight: 800; }
+/* Behind a card there is only the place: no compass, no goal, nobody talking over it. */
+.has-card :is(.hud, .aim-dot, .compass, .comms, .tip, .popups, .hunt-hud) { visibility: hidden; }
 .fg-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; }
 @media (max-height: 460px) { .foot-guide .ctl-row small { display: none; } .foot-guide .ctl-row { padding: 2px 8px; } }
 .pause-gfx { display: grid; gap: 6px; justify-items: center; width: 100%; font-weight: 700; font-size: 14px; }

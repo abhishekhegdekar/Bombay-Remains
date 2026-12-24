@@ -94,8 +94,14 @@
         </button>
         <button id="btnDog" class="dog-btn at-main" type="button" aria-label="Send Sheru. Hold: stay, or come" hidden>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7.2 11.2c-1.2 0-2-1.4-2-3s.8-2.7 1.8-2.7 1.9 1.3 1.9 2.8-.6 2.9-1.7 2.9zM16.8 11.2c1.2 0 2-1.4 2-3s-.8-2.7-1.8-2.7-1.9 1.3-1.9 2.8.6 2.9 1.7 2.9zM3.8 15.2c-1 0-1.9-1-1.9-2.2s.7-1.8 1.5-1.8 1.7 1 1.7 2.2-.4 1.8-1.3 1.8zM20.2 15.2c1 0 1.9-1 1.9-2.2s-.7-1.8-1.5-1.8-1.7 1-1.7 2.2.4 1.8 1.3 1.8zM12 12.2c-2.6 0-5.2 3-5.2 5 0 1.5 1.2 2 2.4 2 1.1 0 1.8-.5 2.8-.5s1.7.5 2.8.5c1.2 0 2.4-.5 2.4-2 0-2-2.6-5-5.2-5z" fill="currentColor" /></svg>
+          <span class="dog-ring" aria-hidden="true"></span>
           <span id="dogWord">Sheru</span>
           <i class="pad-key" data-pad="y" aria-hidden="true">Y</i>
+        </button>
+        <button id="btnWolf" class="wolf-btn at-main" type="button" aria-label="Let Little Wolf out" hidden>
+          <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path fill-rule="evenodd" d="M4 2l7 6.5h10L28 2l.6 11.4L26 19l-4 3.6L18.6 29h-5.2L10 22.6 6 19l-2.6-5.6zM9.6 14.6l1.4 3 4 .9zM22.4 14.6l-1.4 3-4 .9zM14.3 25h3.4l-1.7 2z" fill="currentColor"/></svg>
+          <span>Little Wolf</span>
+          <i class="pad-key" id="wolfKey" aria-hidden="true"></i>
         </button>
       </div>
 
@@ -259,6 +265,21 @@
           </div>
         </div>
       </section>
+
+      <section id="wolfCard" class="overlay" hidden aria-labelledby="wcTitle">
+        <div class="card wolf-card">
+          <div class="wc-paw" aria-hidden="true"><svg viewBox="0 0 24 24" width="46" height="46"><path d="M7.2 11.2c-1.2 0-2-1.4-2-3s.8-2.7 1.8-2.7 1.9 1.3 1.9 2.8-.6 2.9-1.7 2.9zM16.8 11.2c1.2 0 2-1.4 2-3s-.8-2.7-1.8-2.7-1.9 1.3-1.9 2.8.6 2.9 1.7 2.9zM3.8 15.2c-1 0-1.9-1-1.9-2.2s.7-1.8 1.5-1.8 1.7 1 1.7 2.2-.4 1.8-1.3 1.8zM20.2 15.2c1 0 1.9-1 1.9-2.2s-.7-1.8-1.5-1.8-1.7 1-1.7 2.2.4 1.8 1.3 1.8zM12 12.2c-2.6 0-5.2 3-5.2 5 0 1.5 1.2 2 2.4 2 1.1 0 1.8-.5 2.8-.5s1.7.5 2.8.5c1.2 0 2.4-.5 2.4-2 0-2-2.6-5-5.2-5z" fill="currentColor" /></svg></div>
+          <h2 id="wcTitle">Little Wolf</h2>
+          <p class="lede">There is a light in Sheru, and every blow you land wakes it.</p>
+          <ol class="wc-steps">
+            <li>Fight: the golden ring round the paw fills up.</li>
+            <li>When it is full, let him out: <span id="wcHow" class="ctl-how"></span></li>
+            <li>He leaps from one of them to the next, and your wounds close while his light burns.</li>
+          </ol>
+          <button id="btnWolfGo" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Back to the fight</button>
+        </div>
+      </section>
+      <div id="wolfAsk" class="wolf-ask" hidden role="status"><b>Let Little Wolf out</b><span id="waHow" class="ctl-how"></span></div>
 
       <section id="exitAsk" class="overlay" hidden>
         <div class="card card-small">
@@ -579,9 +600,9 @@
               <p id="chapterHead" class="chapter-head" hidden>Chapters · play any one again</p>
               <div id="chapterList" class="chapter-list"></div>
             </div>
-            <button id="btnProlog" class="map-card" type="button" role="listitem" hidden style="background: linear-gradient(135deg, #10161c, #3a4a58)">
-              <span class="mc-cond">Prologue · 45 seconds</span><span class="mc-name">Three Days Before</span>
-              <span class="mc-tag">A ship at the docks, a taxi fare, a full hospital, the trains, and then the dark.</span>
+            <button id="btnProlog" class="map-card" type="button" role="listitem" style="background: linear-gradient(135deg, #10161c, #3a4a58)">
+              <span class="mc-cond">Prologue · 1 minute</span><span class="mc-name">Three Days Before</span>
+              <span class="mc-tag">A ship at the docks, a taxi fare, a full hospital, the trains, the Taj at sunset, and then the dark.</span>
               <span class="mc-foot"><span>How it began</span><span class="mc-go">Watch</span></span>
             </button>
             <button id="btnStoryShop" class="map-card" type="button" role="listitem" style="background: linear-gradient(135deg, #2a2418, #6a5530)">

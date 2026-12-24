@@ -250,7 +250,7 @@ export function stopLevel(node: FootNode, chapter: number, helpers: number): Foo
 }
 
 /** The story's first line: the opening speaks it over the city, or the first scene does if that was skipped. */
-export const OPENING_LINE: Line = { who: 'narrator', text: 'Mumbai, 2:47 in the morning. Raj drives a kaali-peeli taxi by day. Tonight he is asleep at home in Sion.', beat: 'asleep' };
+export const OPENING_LINE: Line = { who: 'narrator', text: 'Sion, 2:47 in the morning. The news said to stay at home. So Raj parked his kaali-peeli taxi, locked the door and went to sleep.', beat: 'asleep' };
 
 // Shared opening: the siren night.
 const PROLOGUE: CampaignNode[] = [
@@ -325,7 +325,7 @@ const sheru = (place: string, at: Place, toll: string): CampaignNode => ({
       { who: 'lara', text: 'Papa, stop! There is a puppy under the booth. He is all alone.', act: 'point' },
       { who: 'sheru', text: 'Woof!' },
       { who: 'raj', text: '…Fine. But he sits with you, and he does not chew my seats.' },
-      { who: 'lara', text: 'His name is Sheru. Little lion.' },
+      { who: 'lara', text: 'His name is Sheru. My little wolf.' },
     ],
   },
 });
@@ -364,7 +364,9 @@ const silence = (place: string, at: Place): CampaignNode => ({
       { who: 'kavita', text: '…shhhhhhh…' },
       { who: 'tanvi', text: 'Nothing since this morning. Not even the recorded message.' },
       { who: 'lara', text: 'Is the camp still there?' },
-      { who: 'raj', text: 'It is. It has to be. We drive through the night.' },
+      { who: 'lara', text: 'Papa, did Sheru really shine? Like a real wolf?', if: 'wolf' },
+      { who: 'raj', text: 'He did. I have asked him about it. He is not saying.', if: 'wolf', mood: 'warm' },
+      { who: 'raj', text: 'The camp is there. It has to be. We drive through the night.' },
       { who: 'tanvi', text: 'Past the next town the highway splits. The old state road cuts an hour off, but nobody has driven it since the sirens.', mood: 'tense' },
     ],
     choice: {
@@ -410,6 +412,8 @@ const inside = (camp: string, place: string, at: Place): CampaignNode => ({
       { who: 'raj', text: 'And a man called Vikram Kale who unloaded her. Men in white suits paid his shift triple to carry the cold boxes and not ask.', if: 'clue:kale' },
       { who: 'survivor', name: 'Major Kavita', text: 'Hold 4. Cold boxes. Men who left before the sirens. This was not an accident, Raj. It was a delivery.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale', mood: 'tense' },
       { who: 'survivor', name: 'Major Kavita', text: 'I am sending all of it to Command tonight. You did more on that road than drive.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale' },
+      { who: 'survivor', name: 'Major Kavita', text: 'One more thing. My man in the tower swears your dog was on fire last night. Gold fire. I told him to get some sleep.', if: 'wolf' },
+      { who: 'lara', text: 'That was not fire. That is just my little wolf.', if: 'wolf', mood: 'warm' },
       { who: 'survivor', name: 'Major Kavita', text: 'Everyone inside this fence works. Two jobs cannot wait: the fence lights, and the north fence after that.' },
       { who: 'tanvi', text: 'And the rest of the board? Half the camp needs help with something.' },
       { who: 'raj', text: 'Then we help. We are not going anywhere tonight.', mood: 'warm' },
@@ -833,6 +837,7 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
     ...(trust >= TRUST_HIGH
       ? [{ who: 'narrator' as const, text: 'Half the camp comes to sit by the family’s fire. People Raj helped bring chai, a blanket, biscuits for Sheru.' }]
       : []),
+    { who: 'lara', text: 'Sheru shines a little when he dreams, Papa. Only when nobody is looking. I looked.', if: 'wolf', mood: 'warm' },
     ...(did('chotu') ? [{ who: 'lara' as const, text: 'Chotu taught me to bowl, Papa. I got him out twice.', mood: 'warm' as const }] : []),
     ...(did('tower') ? [{ who: 'narrator' as const, text: 'On the relay tower the beacon turns. All down the valley, one by one, small lights answer it.', mood: 'warm' as const }] : []),
     ...(did('medicine') ? [{ who: 'tanvi' as const, text: 'Dr. Farah says Lara’s chest is the clearest it has been in a year.', mood: 'warm' as const }] : []),

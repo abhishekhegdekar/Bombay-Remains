@@ -5,7 +5,7 @@ import { clearBend } from './bend';
 import { warmScene } from './warm';
 import type { SightHook } from './city';
 import { signMesh } from './checkpoints';
-import { ANNOUNCE_AT, ARRIVAL_AT, ESCAPE_AT, GATES_AT, OPENING_AT, PROLOGUE_AT } from '../audio/cineScore';
+import { ANNOUNCE_AT, ARRIVAL_AT, ESCAPE_AT, GATES_AT, OPENING_AT, PROLOGUE_AT, RAIN_AT } from '../audio/cineScore';
 import { OPENING_LINE, type Line } from '../data/campaign';
 import { AlertPhone, readPhone } from './alertPhone';
 import { PARKED_POLICE, PATROL, patrolAt, STREET_WALKERS, walkerAt, type WalkerNow } from './openingStreet';
@@ -33,6 +33,9 @@ import { Lookout } from './lookout';
 import { SceneRide, type RideSky } from './sceneRide';
 import { closeUp, crane, easeOut, custom, DRIFT, flight, LENS, overShoulder, portraitFov, Reel, type CamPose, type Shot, type ShotKind } from './shots';
 import { Dog, Figure, LOOKS, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+
+/** How strongly a streak of rain is seen. */
+const RAIN_SEEN = 0.35;
 
 /**
  * Short 3D scenes that open and close the Story, drawn with the game's own renderer:
@@ -394,6 +397,7 @@ export class Cinematic {
     this.pro = buildPrologueSets(this.scene, this.mat, this.glowMat);
     this.gw = buildGatewaySet(this.scene, this.mat, this.glowMat, SET_X[4]!);
     this.proReel = null;
+    this.buildRain();
     this.gwWater = new WaterMaterial();
     this.scene.add(new THREE.Mesh(this.gw.water, this.gwWater));
     this.proShot = -1;
@@ -472,6 +476,13 @@ export class Cinematic {
     this.cast?.update(shot, t, this.dt);
     this.proReel ??= this.prologueReel();
     this.shoot(this.proReel, t);
+    // The siren night's rain comes in over the dark city, and goes on into the opening.
+    const wet = Math.min(1, Math.max(0, (t - RAIN_AT) / 4));
+    if (this.rain) {
+      this.rain.visible = wet > 0;
+      (this.rain.material as THREE.LineBasicMaterial).opacity = RAIN_SEEN * wet;
+    }
+    if (wet > 0) this.stepRain(t);
     p.blinkers.forEach((l, i) => (l.intensity = Math.sin(t * 9 + i * Math.PI) > 0 ? 40 : 4));
   }
 
@@ -1000,7 +1011,7 @@ export class Cinematic {
       seed[i * 3 + 2] = Math.random();
     }
     g.userData.seed = seed;
-    const m = new THREE.LineBasicMaterial({ color: '#9fb0d0', transparent: true, opacity: 0.35, depthWrite: false, fog: true });
+    const m = new THREE.LineBasicMaterial({ color: '#9fb0d0', transparent: true, opacity: RAIN_SEEN, depthWrite: false, fog: true });
     this.rain = new THREE.LineSegments(g, m);
     this.rain.frustumCulled = false;
     this.scene.add(this.rain);

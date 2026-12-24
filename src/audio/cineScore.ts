@@ -9,7 +9,7 @@
  */
 import type { AmbienceMix } from './ambience';
 
-export type CineName = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue' | 'tower' | 'dam' | 'lamp' | 'rope';
+export type CineName = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue' | 'tower' | 'dam' | 'lamp' | 'rope' | 'wolf';
 
 /** A set-piece sound (Sfx.setPiece kind) at a time in the scene, seconds. */
 export interface CineCue {
@@ -21,6 +21,9 @@ export interface CineCue {
 
 /** The prologue's shots start at these times (see prologue.ts SHOT_AT). */
 const SHOTS = [0, 9.5, 18, 27, 36, 48];
+
+/** The rain of the siren night starts over the dark city, so the prologue and the opening are one night. */
+export const RAIN_AT = 50.5;
 
 /** Moments in the prologue, seconds: the sheet that sits up, the leap at the lens, the last shot at the Gateway and its two rounds. */
 export const PROLOGUE_AT = {
@@ -110,6 +113,12 @@ export const TOWER_AT = {
   sun: 6.2,
   replies: [13.2, 14.6, 16.4, 17.3, 18.7, 19.5, 20.3],
 } as const;
+
+/**
+ * Little Wolf, seconds: Raj goes down, Sheru stands over him, the howl, the light going out from him, the
+ * two of them afterwards. (It is played where they are, wolfFilm.ts.)
+ */
+export const WOLF_AT = { stand: 3.4, howl: 6.4, wake: 9.4, after: 12.6, end: 16.4 } as const;
 
 /**
  * The dam (damFilm.ts), seconds: the last gate giving way under Raj's hands, the wall of water as they
@@ -258,6 +267,14 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
     { at: LAMP_AT.dark + 0.8, piece: 'shipgroan', len: 3.4 },
     { at: LAMP_AT.lit - 0.2, piece: 'lamplit', len: 1.2 },
   ],
+  wolf: [
+    { at: 0.5, piece: 'zombie-attack', len: 0.8 },
+    { at: 1.9, piece: 'zombie-groan', len: 1.4 },
+    { at: WOLF_AT.stand + 0.5, piece: 'dog-growl', len: 1.1 },
+    { at: WOLF_AT.stand + 1.9, piece: 'dog-bark', len: 0.6 },
+    { at: WOLF_AT.howl + 0.4, piece: 'howl', len: 2.4 },
+    { at: WOLF_AT.wake + 0.1, piece: 'wolfwake', len: 1.8 },
+  ],
   rope: [
     { at: 0.4, piece: 'winch', len: 3 },
     { at: ROPE_AT.dock, piece: 'cabinbump', len: 0.6 },
@@ -281,7 +298,7 @@ export function cineMusic(kind: CineName, t: number): number {
   if (kind === 'epilogue' || kind === 'menu') return 1;
   // Up on the tower it swells as the picture opens out.
   // Under captions and effects the music is a bed, not a tune to follow.
-  let base = kind === 'tower' ? (t < TOWER_AT.rise ? 0.6 : 1) : kind === 'dam' ? (t < DAM_AT.after ? 0.75 : 1) : kind === 'lamp' ? (t < LAMP_AT.again ? 0.45 : 1) : kind === 'rope' ? (t < ROPE_AT.part ? 0.7 : t < ROPE_AT.again ? 0.05 : 1) : kind === 'prologue' ? 0.6 : kind === 'opening' || kind === 'announce' ? 0.55 : 0.75;
+  let base = kind === 'tower' ? (t < TOWER_AT.rise ? 0.6 : 1) : kind === 'dam' ? (t < DAM_AT.after ? 0.75 : 1) : kind === 'lamp' ? (t < LAMP_AT.again ? 0.45 : 1) : kind === 'rope' ? (t < ROPE_AT.part ? 0.7 : t < ROPE_AT.again ? 0.05 : 1) : kind === 'wolf' ? (t < WOLF_AT.howl ? 0.35 : t < WOLF_AT.wake ? 0.12 : 1) : kind === 'prologue' ? 0.6 : kind === 'opening' || kind === 'announce' ? 0.55 : 0.75;
   // The phones screaming: the music all but stops.
   if (kind === 'opening' && t >= OPENING_AT.phones - 0.5) base = 0.22;
   // The parking is played almost without music, so the starter and the breathing carry it.
@@ -297,7 +314,7 @@ export function cineBed(kind: CineName, t: number): AmbienceMix {
       // Docks at night by the sea, a quiet street, a grey morning, a station by day, the harbour at
       // the Gateway, the blackout.
       const shot = SHOTS.filter((s) => t >= s).length - 1;
-      return [{ sea: 0.5, wind: 0.3 }, { wind: 0.2 }, { wind: 0.25 }, { wind: 0.2 }, { sea: 0.45, wind: 0.3 }, { wind: 0.35 }][Math.max(0, shot)]!;
+      return [{ sea: 0.5, wind: 0.3 }, { wind: 0.2 }, { wind: 0.25 }, { wind: 0.2 }, { sea: 0.45, wind: 0.3 }, { wind: 0.35, rain: 0.4 * Math.min(1, Math.max(0, (t - RAIN_AT) / 4)) }][Math.max(0, shot)]!;
     }
     case 'opening':
       return { rain: 0.4, wind: 0.2, city: 0.6 };
@@ -311,6 +328,8 @@ export function cineBed(kind: CineName, t: number): AmbienceMix {
       return { wind: 0.4, camp: 0.5 };
     case 'epilogue':
       return { wind: 1 };
+    case 'wolf':
+      return { wind: 0.3 };
     case 'dam':
       // The river fills everything, but for the old man's door high above it and the quiet afternoon.
       return t < DAM_AT.open ? { wind: 0.5, sea: 0.25 } : t < DAM_AT.door ? { sea: 1, wind: 0.3 } : t < DAM_AT.after ? { sea: 0.6, wind: 0.3 } : { sea: 0.3, hills: 0.6, wind: 0.2 };

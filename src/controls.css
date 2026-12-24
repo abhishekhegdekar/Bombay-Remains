@@ -102,16 +102,24 @@ body.pad .dodge-btn b { right: auto; left: 0; }
 .reload-btn { --s: calc(var(--a) * var(--tb) * 0.5); --x: calc(var(--a) * var(--tb) * 0.25); bottom: calc(var(--lift) + var(--a) * var(--tb) * 1.71 + 28px); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(28, 30, 36, 0.8); font: 800 8px var(--body); letter-spacing: 0.04em; }
 /* A phone on its side has no room above Fire: there Reload sits beside Sneak. */
 @media (max-height: 430px) { .reload-btn { --x: calc(var(--a) * var(--tb) * 1.7 + 24px); bottom: calc(var(--lift) + var(--a) * var(--tb) * 0.69 + 13px); } }
-:is(.fire-btn, .reload-btn, .dog-btn)[hidden] { display: none; }
+:is(.fire-btn, .reload-btn, .dog-btn, .wolf-btn, .wolf-ask)[hidden] { display: none; }
 /* Sheru, beside the dodge: what he would do is written on it. Held down, he stays. */
 .dog-btn { --s: calc(var(--a) * var(--tb) * 0.56); --x: calc(var(--a) * var(--tb) * 1.69 + 26px); bottom: calc(var(--lift) + 2px); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid rgba(255, 210, 122, 0.6); background: rgba(92, 62, 28, 0.82); gap: 0; font: 800 9px var(--body); letter-spacing: 0.04em; }
 .dog-btn.is-on { background: rgba(255, 210, 122, 0.92); color: #1a1620; border-color: #fff; }
 .dog-btn.is-resting { opacity: 0.55; }
+#dogWord { text-transform: uppercase; position: relative; }
+.dog-ring { --c: 0; position: absolute; inset: -5px; border-radius: 50%; background: conic-gradient(#ffd23a calc(var(--c) * 1turn), rgba(255, 255, 255, 0.16) 0); -webkit-mask: radial-gradient(circle closest-side, transparent 86%, #000 89%); mask: radial-gradient(circle closest-side, transparent 86%, #000 89%); pointer-events: none; }
+/* Little Wolf, ready to be let out: over Sheru's button, all gold. */
+.wolf-btn { --s: calc(var(--a) * var(--tb) * 0.72); --x: calc(var(--a) * var(--tb) * 1.66 + 24px); bottom: calc(var(--lift) + var(--a) * var(--tb) * 0.56 + 16px); width: var(--s); height: var(--s); border-radius: 50%; border: 2px solid #fff3c4; background: radial-gradient(circle at 50% 35%, #ffe58a, #f3a51c 70%); color: #2a1804; gap: 0; font: 800 9px/1 var(--body); letter-spacing: 0.02em; text-transform: uppercase; box-shadow: 0 0 0 4px rgba(255, 201, 64, 0.35), 0 0 26px rgba(255, 190, 50, 0.75); animation: ab-pulse 1.1s ease-in-out infinite; }
+.wolf-btn span { width: min-content; text-align: center; }
+.wolf-btn #wolfKey { white-space: nowrap; }
+.wolf-ask { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 12px; padding: 10px 18px; border-radius: 999px; background: rgba(20, 15, 8, 0.86); border: 2px solid #ffc940; color: #ffe9b0; font-size: 17px; box-shadow: 0 0 28px rgba(255, 190, 50, 0.45); animation: ab-pulse 1.1s ease-in-out infinite; pointer-events: none; z-index: 6; }
+@media (prefers-reduced-motion: reduce) { .wolf-btn, .wolf-ask { animation: none; } }
 /* Where a shot goes, over the shoulder. */
 .aim-dot { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45); pointer-events: none; }
 .aim-dot[hidden] { display: none; }
 .fire-btn b { font: 800 10px var(--body); color: #ffc21a; letter-spacing: 0; }
-:is(.dodge-btn, .sneak-btn, .fire-btn, .reload-btn, .dog-btn):active { transform: scale(0.94); }
+:is(.dodge-btn, .sneak-btn, .fire-btn, .reload-btn, .dog-btn, .wolf-btn):active { transform: scale(0.94); }
 .fire-btn.is-empty { border-color: rgba(255, 255, 255, 0.25); opacity: 0.7; }
 .fire-btn.is-empty b { color: #ff7a5a; }
 

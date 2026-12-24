@@ -85,6 +85,9 @@ import { lantern, PLACES, type PlaceKit } from './footPlaces3d';
 import { placeProp } from './placeProps';
 import { boardPose, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
+import { dangers, type Danger } from '../systems/wolfLight';
+import { SenseMarks } from './senseMarks';
+import { WolfAura } from './wolfAura';
 import { DogJobs, type DogJob } from '../systems/dogJobs';
 import type { DogOrder } from '../core/footControls';
 import { Family, type Member } from '../systems/family';
@@ -310,6 +313,20 @@ function exitSign(b: GeoBuilder, g: GeoBuilder, x: number, y: number, z: number,
   w(0.1, 0, 0.018, 0.12);
 }
 
+/** What a scene played in the place itself says about the people in it (see wolfFilm.ts). */
+export interface FootFilm {
+  /** How much of the light is in Sheru, and whether the great wolf stands about him. */
+  readonly light: number;
+  readonly big: boolean;
+  /** 0..1: how far his nose is up. */
+  readonly howl: number;
+  /** How bright the rest of it is: 1 as it always is here. */
+  readonly dim: number;
+  dog(dt: number): void;
+  raj(fig: Figure, at: THREE.Object3D): void;
+  frame(camera: THREE.PerspectiveCamera, portrait: boolean): void;
+}
+
 export class Foot3D {
   private readonly scene = new THREE.Scene();
   /** The ceiling indoors and its light fittings: drawn only when the camera is down in the room. */
@@ -385,6 +402,14 @@ export class Foot3D {
   /** What he does when he is asked. */
   readonly jobs = new DogJobs(this.mind);
   private readonly dog = this.mind.legs;
+  private aura!: WolfAura;
+  private sense!: SenseMarks;
+  /** What is coming for Raj, by Sheru's nose; and seconds since there was last anything. */
+  private readonly near: Danger[] = [];
+  private quietFor = 9;
+  private alarmT = 0;
+  /** A scene played where they are (wolfFilm.ts): it moves them, poses them and holds the camera. */
+  film: FootFilm | null = null;
   private smells: Smell[] = [];
   /** Top view (the classic) or over Raj's shoulder (see views.ts). */
   footView: FootView = 'top';
@@ -679,6 +704,8 @@ export class Foot3D {
     this.rajFig.torso.add(this.back.group);
     this.sheru = new Dog(this.mat);
     this.scene.add(this.sheru.root);
+    this.aura = new WolfAura(this.scene, this.sheru);
+    this.sense = new SenseMarks(this.scene);
     for (const [look, gap] of [[this.clothes.tanvi, 1.5], [this.clothes.lara, 2.7]] as Array<[Look, number]>) {
       const fig = new Figure(wornLook(look, this.wear), this.mat, this.glowMat);
       fig.root.visible = false;
@@ -2072,7 +2099,8 @@ export class Foot3D {
     for (const m of Object.values(this.back.meshes)) m.visible &&= away;
     if (put && !aiming) this.grip.visible = false;
     this.easeArms(dt, aiming);
-    this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
+    if (this.film) this.film.raj(f, this.raj);
+    this.raj.visible = !!this.film || !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     const lv = fw.leave;
     if (lv && this.ride && fw.way?.out.board && (lv.k > 0 || lv.aboard)) {
       this.armMeshes.bat.visible = this.armMeshes.machete.visible = this.armMeshes.axe.visible = this.pistol.visible = this.back.group.visible = false;
@@ -2306,7 +2334,8 @@ export class Foot3D {
         sh.level(i, base > 0 ? l.intensity / base : l.intensity / 10);
       }
     }
-    if (this.footView === 'third') this.placeShoulder(dt, px, pz, portrait);
+    if (this.film) this.film.frame(c, portrait);
+    else if (this.footView === 'third') this.placeShoulder(dt, px, pz, portrait);
     else {
       // Leaving, the camera comes down a little to watch them go.
       this.leaveK += ((fw.leave ? 1 : 0) - this.leaveK) * Math.min(1, dt * 1.6);
@@ -2332,6 +2361,7 @@ export class Foot3D {
       }
       c.lookAt(lookX, 0, lookZ);
     }
+    this.drawWolf(dt, ox, px, pz);
     followShadow(this.moon, this.moonAim.set(px, 0, pz), MOON_OFFSET);
     const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
     this.sunrise.update(dt, this.tasks.sunrise, this.air, this.sky, this.scene.fog as THREE.Fog);
@@ -2361,7 +2391,8 @@ export class Foot3D {
 
     // A darker exposure than the street views; put the street's back afterwards.
     const exposure = this.gl.toneMappingExposure;
-    this.gl.toneMappingExposure = day ? day.exposure : 1.0;
+    // The day dims about him while he shines.
+    this.gl.toneMappingExposure = (day ? day.exposure : 1.0) * (this.film ? this.film.dim : 1 - this.aura.k * this.aura.k * (day ? 0.24 : 0.1) * (this.jobs.wolf.lit ? 1 : 0));
     if (this.warmNext) {
       this.warmNext = false;
       warmScene(this.gl, this.scene, c);
@@ -2779,6 +2810,9 @@ export class Foot3D {
   private resetSheru(): void {
     const fw = this.world;
     this.jobs.reset();
+    this.aura.clear();
+    this.sense.hide();
+    this.quietFor = 9;
     this.mind.reset(this.dogWorld, fw, 1 + ((fw.level.width * 31 + fw.level.depth * 7 + fw.shelves.length * 13) | 0));
     this.smells = fw.crates.map((c) => ({ x: c.x, y: c.y, kind: 'crate', active: c.active }));
     // Pillars, posts, trees and the corners of parked cars. Not in the temple yard.
@@ -2813,6 +2847,78 @@ export class Foot3D {
     });
   }
 
+  /** Little Wolf: lets the light out of him, if there is enough of it. */
+  wakeWolf(): boolean {
+    const fw = this.world;
+    if (!this.hasDog || fw.escaped || !this.jobs.shine(fw)) return false;
+    this.aura.wake();
+    this.addShake(9);
+    return true;
+  }
+
+  /** The light about him, the marks of what is coming for Raj, and the paw over what he has found. */
+  private drawWolf(dt: number, ox: number, px: number, pz: number): void {
+    const fw = this.world;
+    const film = this.film;
+    const wolf = this.jobs.wolf;
+    const c = this.camera;
+    const on = this.hasDog && !fw.escaped;
+    const want = !on ? 0 : film ? film.light : wolf.lit ? 1 : wolf.ready ? 0.3 : 0;
+    this.aura.update(dt, this.time, want, film ? film.big : wolf.lit, c, this.gl.domElement.height);
+    if (!on || film || !fw.alive) {
+      this.sense.hide();
+      return;
+    }
+    dangers(fw, fw.zombies, this.near);
+    this.sense.update(dt, this.time, this.near, ox, px, pz, c, this.footView === 'third');
+    const box = this.jobs.called;
+    this.sense.call(dt, this.time, box ? { x: ox + box.x, z: -box.y } : null, c);
+    // The first of them after a quiet while, and one about to strike from behind: he says so.
+    this.alarmT = Math.max(0, this.alarmT - dt);
+    const first = this.near[0];
+    if (!first) {
+      this.quietFor += dt;
+      return;
+    }
+    const back = this.near.some((z) => z.strike && Math.cos(Math.atan2(z.y - fw.y, z.x - fw.x) - fw.facing) < -0.2);
+    if (this.alarmT <= 0 && (this.quietFor > 2.5 || back) && !wolf.lit) {
+      this.alarmT = back ? 3 : 5;
+      this.mind.bark = 0.5;
+      this.onBark?.('bark');
+      this.onAlarm?.();
+    }
+    this.quietFor = 0;
+  }
+
+  /** Called when Sheru gives the alarm. */
+  onAlarm: (() => void) | null = null;
+  /** Called when Little Wolf lands on one of them. */
+  onStrike: ((x: number, y: number) => void) | null = null;
+
+  /** People and dog stand where they have just been put: nobody walks, turns or eases there. */
+  cutPeople(): void {
+    for (const z of this.zombieMeshes) if (z) z.lx = Number.NaN;
+    this.rajYaw = this.lastPx = Number.NaN;
+    this.sheru.root.rotation.y = Math.atan2(Math.cos(this.dog.heading), -Math.sin(this.dog.heading));
+    this.dogLast.x = this.dog.x;
+    this.dogLast.y = this.dog.y;
+  }
+
+  /** Sheru, for a scene: his legs and his mood. */
+  get sheruMind(): Sheru {
+    return this.mind;
+  }
+
+  flareWolf(): void {
+    this.aura.wake();
+    this.addShake(14);
+  }
+
+  /** Whether the camera may stand at a point of the level. */
+  camFree(x: number, y: number): boolean {
+    return !this.camBlocked(x - this.world.level.width / 2, -y);
+  }
+
   /** Asks something of Sheru: to go (he picks what is wanted), or to stay or come. What he makes of it, or null. */
   askSheru(order: DogOrder): DogJob | 'come' | 'rest' | null {
     const fw = this.world;
@@ -2843,7 +2949,9 @@ export class Foot3D {
     const m = this.mind;
     const lw = this.leaveWalk('sheru', this.dog, dt);
     if (fw.escaped) this.jobs.reset();
-    if (this.jobs.busy) this.biting = Math.max(0, this.biting - dt);
+    if (this.film) this.film.dog(dt);
+    if (this.film) this.biting = 0;
+    else if (this.jobs.busy) this.biting = Math.max(0, this.biting - dt);
     else if (!fw.escaped) this.sheruBite(dt);
     else this.biting = 0;
     if (lw) {
@@ -2851,9 +2959,16 @@ export class Foot3D {
       m.look = Number.NaN;
       m.bark = 0;
       m.wag = 1.1;
+    } else if (this.film) {
+      // (The scene has him.)
     } else if (this.jobs.update(dt, fw, this.dogWorld)) {
       // At what he was asked to do.
       if (this.jobs.hold > 0) this.biting = 0.1;
+      for (const [x, y] of this.jobs.struck) {
+        this.aura.burst(ox + x, -y);
+        this.addShake(5);
+        this.onStrike?.(x, y);
+      }
       for (const c of m.calls) {
         if (c.kind === 'find') this.popText('Woof!', c.x, c.y, '#ffd27a');
         this.onBark?.(c.kind === 'growl' ? 'growl' : 'bark');
@@ -2899,19 +3014,20 @@ export class Foot3D {
     const look = Number.isNaN(m.look) ? 0 : Math.atan2(Math.sin(m.look - this.dog.heading), Math.cos(m.look - this.dog.heading));
     M.look = ease(M.look, THREE.MathUtils.clamp(look, -1.3, 1.3), 5);
     const dog = this.sheru.root;
-    dog.position.set(ox + this.dog.x, 0, -this.dog.y);
+    dog.position.set(ox + this.dog.x, this.jobs.air, -this.dog.y);
     this.dogFace = Math.atan2(Math.cos(this.dog.heading), -Math.sin(this.dog.heading));
     let a = this.dogFace - dog.rotation.y;
     a = Math.atan2(Math.sin(a), Math.cos(a));
-    dog.rotation.y += a * Math.min(1, dt * 10);
+    dog.rotation.y += a * Math.min(1, dt * (this.jobs.wolf.lit ? 22 : 10));
     this.sheru.act({
       phase: this.dogPhase, stride: this.dogStride, run: M.run, time: this.time, bark: m.bark, wag: M.wag,
       sit: M.sit, lie: M.lie, sniff: M.sniff, alert: M.alert * (1 - M.growl * 0.5), growl: M.growl, mark: M.mark,
-      shake: m.shake > 0 ? Math.min(1, m.shake * 4) : 0, look: M.look, nod: m.state === 'lie' ? 0.12 : 0,
+      shake: m.shake > 0 ? Math.min(1, m.shake * 4) : 0, look: M.look, nod: m.state === 'lie' ? 0.12 : 0, howl: this.film?.howl ?? 0,
     });
     // Tugging at a leg: the whole dog jerks back and forth.
     if (this.biting > 0) dog.rotation.y += Math.sin(this.time * 26) * 0.12;
-    dog.rotation.x = 0;
+    // In the air his nose comes up and then goes down onto it.
+    dog.rotation.x = this.jobs.air > 0 ? (this.jobs.rising ? -0.3 : 0.28) * Math.min(1, this.jobs.air * 2) : 0;
     if (lw && this.ride && lw.k > 0) dog.visible = dogBoard(this.sheru, this.ride, SEATS.sheru, lw.k, dog.position.x, dog.position.z, dog.rotation.y) && !lw.aboard;
   }
 

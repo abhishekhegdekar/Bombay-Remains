@@ -15,8 +15,8 @@ export interface Control {
   pad?: string;
   touch?: string;
   note?: string;
-  /** On the card before a walk: always, or only once he has the pistol, or Sheru, along. */
-  card?: true | 'pistol' | 'dog';
+  /** On the card before a walk: always, or only once he has the pistol, or Sheru, along, or Sheru has been Little Wolf. */
+  card?: true | 'pistol' | 'dog' | 'wolf';
 }
 
 export const CONTROLS: ReadonlyArray<{ title: string; id: 'foot' | 'drive' | 'menus'; list: readonly Control[] }> = [
@@ -32,6 +32,7 @@ export const CONTROLS: ReadonlyArray<{ title: string; id: 'foot' | 'drive' | 'me
       { does: 'Reload', keys: '[R]', pad: '{left}', touch: 'Reload button', card: 'pistol' },
       { does: 'Send Sheru', keys: '[T]', pad: '{y}', touch: 'Sheru button', note: 'He pulls down the nearest zombie, or fetches what is close by, or leads the way', card: 'dog' },
       { does: 'Sheru, stay or come', keys: '[H]', pad: '{up}', touch: 'Hold the Sheru button', card: 'dog' },
+      { does: 'Little Wolf', keys: '[V]', pad: '{ls} and {rs} together, or {right}', touch: 'The golden paw', note: 'Your blows fill the ring round the paw. When it is full, let him out', card: 'wolf' },
       { does: 'Camera behind Raj', keys: '[Z] or middle click', pad: '{rs}' },
       { does: 'Search, work, lift', keys: 'Stand by it', pad: 'Stand by it', touch: 'Stand by it', note: 'Swing puts down what you carry' },
     ],
@@ -49,7 +50,7 @@ export const CONTROLS: ReadonlyArray<{ title: string; id: 'foot' | 'drive' | 'me
   {
     title: 'Any time', id: 'menus', list: [
       { does: 'Pause, and settings', keys: '[Esc] or [P]', pad: '{start}', touch: '❚❚ at the top' },
-      { does: 'Quest book', keys: '[B]', pad: '{ls}, or {down} on foot', touch: 'The book at the top left' },
+      { does: 'Quest book', keys: '[B]', pad: '{down} on foot, {ls} on the road', touch: 'The book at the top left' },
       { does: 'Change view', keys: '[C]', pad: '{select}', touch: 'The camera button' },
       { does: 'Next line of the story', keys: '[Enter], or click', pad: '{a}', touch: 'Tap' },
       { does: 'Skip a scene', keys: 'Skip', pad: '{y}', touch: 'Skip' },
@@ -86,6 +87,6 @@ export function howTo(c: Control, d: Device): string | undefined {
 }
 
 /** What the card before a walk shows: only what he can do now. */
-export function cardFor(list: readonly Control[], has: { pistol: boolean; dog: boolean }): Control[] {
-  return list.filter((c) => c.card === true || (c.card === 'pistol' && has.pistol) || (c.card === 'dog' && has.dog));
+export function cardFor(list: readonly Control[], has: { pistol: boolean; dog: boolean; wolf?: boolean }): Control[] {
+  return list.filter((c) => c.card === true || (c.card === 'pistol' && has.pistol) || (c.card === 'dog' && has.dog) || (c.card === 'wolf' && has.dog && !!has.wolf));
 }

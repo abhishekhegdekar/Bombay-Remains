@@ -6,8 +6,8 @@ import './controls.css';
 import { Action, Input } from './core/input';
 import { GLYPHS, Gamepad, lookCurve, padThrottle, type PadButton, type PadFamily } from './core/gamepad';
 import { MouseLook } from './core/mouseLook';
-import { cardFor, CONTROLS, DEVICE_NAMES, PLACE_CONTROLS, type Device } from './data/controls';
-import { controlRow, drawControls } from './ui/controlsPage';
+import { cardFor, CONTROLS, DEVICE_NAMES, howTo, PLACE_CONTROLS, type Device } from './data/controls';
+import { controlRow, drawControls, writeHow } from './ui/controlsPage';
 import { ACHIEVEMENTS, unlock, type Feat } from './systems/achievements';
 import { startLoop } from './core/loop';
 import { STORY_ROAD, legRoad } from './data/story';
@@ -24,6 +24,7 @@ import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehi
 import { FootWorld, MALL_TEST, PISTOL, stairFlights, type FootLevel } from './systems/foot';
 import { type DogOrder, FootControls, onStickSide } from './core/footControls';
 import type { DogJob } from './systems/dogJobs';
+import { prey } from './systems/wolfLight';
 import { Heart, moodFor, setMood } from './render3d/mood';
 import { Foot3D } from './render3d/foot3d';
 import { nextDriveView, nextFootView, VIEW_NAMES } from './render3d/views';
@@ -47,6 +48,7 @@ import { Ride } from './systems/ride';
 import { TowerScene } from './render3d/towerScene';
 import { Beam } from './systems/beam';
 import { DamFilm } from './render3d/damFilm';
+import { WolfFilm, wolfCast, wolfRoom } from './render3d/wolfFilm';
 import { taskProp } from './render3d/taskProps';
 import { WideScene, type Film } from './render3d/wideScene';
 import { LampPlay } from './ui/lampPlay';
@@ -296,6 +298,12 @@ function boot(): void {
   const foot3d = renderer instanceof Renderer3D ? new Foot3D(renderer.webgl, foot, app) : null;
   // Light shafts indoors are additive overdraw: off on Low.
   if (foot3d) foot3d.shaftsOn = save.settings.graphics !== 'low';
+  if (foot3d) foot3d.onAlarm = () => haptics.play('found');
+  if (foot3d) foot3d.onStrike = (x, y) => {
+    const at = heard(x, y, 20);
+    sfx.zombie('hit', at?.pan ?? 0, at?.near ?? 1);
+    haptics.play('heavy');
+  };
   if (foot3d) foot3d.onBark = (k) => (k === 'growl' ? sfx.growl() : sfx.bark());
   /** The 3D cut scenes: the opening over the city, the arrival at the camp, and the gates opening. */
   const cine = renderer instanceof Renderer3D ? new Cinematic(renderer.webgl) : null;
@@ -704,15 +712,16 @@ function boot(): void {
       renderWallet();
       el('missionsDot').hidden = !canClaim();
     }
-    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('support'), el('finale'), el('campBoard'), el('book'), el('footGuide')]) o.hidden = o !== which;
+    for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('support'), el('finale'), el('campBoard'), el('book'), el('footGuide'), el('wolfCard')]) o.hidden = o !== which;
     ui.hud.classList.toggle('is-hidden', state === 'menu');
+    app.classList.toggle('has-card', which === el('cine') || (which !== null && state !== 'menu'));
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
     ui.footPad.hidden = mode !== 'foot' || which !== null || state === 'menu' || state === 'over' || foot.escaped;
     // With a controller in hand a new screen opens with its main button ready.
     if (which && padUsed) window.setTimeout(padFocus, 0);
   };
   /** The button a screen opens on for a controller, where that is not its first. */
-  const OPENS_ON: Partial<Record<string, string>> = { exitAsk: 'btnExitNo', route: 'btnRouteGo', paused: 'btnResume', settings: 'setTabs', controls: 'btnControlsDone', book: 'btnBookClose', footGuide: 'btnGuideGo' };
+  const OPENS_ON: Partial<Record<string, string>> = { exitAsk: 'btnExitNo', route: 'btnRouteGo', paused: 'btnResume', settings: 'setTabs', controls: 'btnControlsDone', book: 'btnBookClose', footGuide: 'btnGuideGo', wolfCard: 'btnWolfGo' };
   const leftOn = new Map<string, HTMLElement>();
   document.addEventListener('focusin', (e) => {
     const root = navRoot();
@@ -737,7 +746,7 @@ function boot(): void {
    * Keyboard and controller navigation for the menu screens: ↑ ↓ (or the d-pad and stick) move the
    * focus through the visible buttons, Enter (A) chooses, Esc (B) goes back.
    */
-  const navScreens = (): HTMLElement[] => [el('sceneChoices'), el('donate'), el('finale'), el('book'), el('footGuide'), el('campBoard'), el('exitAsk'), el('support'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
+  const navScreens = (): HTMLElement[] => [el('sceneChoices'), el('donate'), el('finale'), el('book'), el('footGuide'), el('wolfCard'), el('campBoard'), el('exitAsk'), el('support'), el('controls'), ui.settings, el('slots'), el('missions'), el('stats'), el('guide'), ui.storyPick, ui.maps, ui.garage, el('workshop'), el('route'), ui.paused, ui.over, ui.menu];
   const navRoot = (): HTMLElement | null => navScreens().find((x) => !x.hidden && !x.closest('[hidden]')) ?? null;
   const navList = (root: HTMLElement): HTMLElement[] =>
     Array.from(root.querySelectorAll<HTMLElement>('button, a[href], input[type="range"]')).filter((b) => !(b as HTMLButtonElement).disabled && !b.closest('[hidden]') && b.getClientRects().length > 0);
@@ -820,7 +829,7 @@ function boot(): void {
     const d = deviceNow();
     const place = spot ? app.dataset.spot! : '';
     const list = place ? PLACE_CONTROLS[place]! : CONTROLS.find((g) => g.id === 'foot')!.list;
-    const has = { pistol: foot.hasPistol, dog: !!foot3d?.hasDog };
+    const has = { pistol: foot.hasPistol, dog: !!foot3d?.hasDog, wolf: !!foot3d?.jobs.wolf.woken };
     el('fgTitle').textContent = `${t('Controls')} · ${t(DEVICE_NAMES[d])}`;
     el('fgGoal').textContent = t(questText() ?? '');
     const box = el('fgList');
@@ -892,6 +901,13 @@ function boot(): void {
       foot.assist = inCampaign && save.settings.assist;
       foot.weapon = bestWeapon();
       footIn.reset();
+      lesson = 0;
+      if (foot3d) {
+        const { wolf } = foot3d.jobs;
+        const woken = inCampaign && save.campaign.flags.includes('wolf');
+        if (wolf.woken && !woken) wolf.charge = 0;
+        wolf.woken = woken;
+      }
       foot3d?.hidePopups();
     }
     overReady = false;
@@ -1287,17 +1303,22 @@ function boot(): void {
   const TIPS: Record<string, [string, string]> = {
     route: ['The road to the camp', 'Each stop is a drive or a stop on foot. Fuel carries over between drives, so grab cans on the road.'],
     drive: ['Driving the SUV', 'Ram zombies with the bumper, but every ram wears it down. Red cans refill the tank; an empty tank ends the drive. The roof gun fires by itself.'],
-    climb: ['Up the relay tower', 'Push up to climb (W), and stand still by a dead relay box to mend it. When the wind howls, let go of the stick and hold on. The big button (Space) jumps a gap.'],
-    lamp: ['The old lamp', 'Push left and right to turn the light, up and down to reach further out or closer in (or drag the picture). A boat follows a light that stays close to her bow. The big button (Space) pumps.'],
-    rope: ['Out on the wire', 'Push up to crank yourself along (W), and lean left and right against the swing (A and D, or drag the picture). Wind takes your grip, and a pylon has to be passed hanging straight. The big button (Space) steps across and hits.'],
-    foot: ['On foot', 'Drag on the left to walk (or WASD). Swing hits the nearest zombie (Space). Dodge hops out of a lunge (Shift). Stand next to a crate to search it.'],
-    sleepers: ['They sleep standing up', 'Running wakes them, and so does a fight close by. Walk softly: push the stick only half way, or sneak (X).'],
-    sneak: ['It has not seen you', 'Sneak (X) and come up from behind: one blow is enough, and quiet. Dodge throws a stone while you are down, and they go to look.'],
-    dog: ['Send Sheru', 'He goes for the nearest of them and hangs on (T). With nobody about he fetches from the boxes close by, or leads the way. H has him stay, or come again.'],
+    climb: ['Up the relay tower', 'Climb with %walk%, and stand still by a dead relay box to mend it. When the wind howls, let go and hold on. %act% jumps a gap.'],
+    lamp: ['The old lamp', 'Turn the light with %walk%, left and right; up and down reaches further out or closer in. A boat follows a light that stays close to her bow. %act% pumps.'],
+    rope: ['Out on the wire', 'Crank yourself along with %walk%, and lean left and right against the swing. Wind takes your grip, and a pylon has to be passed hanging straight. %act% steps across and hits.'],
+    foot: ['On foot', 'Walk with %walk%. %swing% hits the nearest zombie, %dodge% hops out of a lunge. Stand next to a crate to search it.'],
+    sleepers: ['They sleep standing up', 'Running wakes them, and so does a fight close by. Walk softly: push the stick only half way, or sneak with %sneak%.'],
+    sneak: ['It has not seen you', 'Go low with %sneak% and come up from behind: one blow is enough, and quiet. %stone% throws a stone, and they go to look.'],
+    dog: ['Send Sheru', '%dog% sends him at the nearest of them, and he hangs on. With nobody about he fetches from the boxes close by, or leads the way.'],
     carry: ['Both hands full', 'You are slower with a load. Swinging or dodging puts it down where you stand; step back to it to pick it up.'],
     escort: ['Somebody is with you', 'They stop and crouch when one of them comes near. Clear the way, and don’t run too far ahead.'],
     lure: ['Listen to that', 'The dead walk to the loudest thing they can hear. While it rings, they leave you alone.'],
     shop: ["Tanvi's workshop", 'Free Run points and Story scrap buy upgrades. They last for the whole story, so drive Free Run to earn more points.'],
+  };
+  /** The keys and buttons in a tip, for what the player has in hand. */
+  const TIP_KEYS: Record<string, [keys: string, pad: string, touch: string]> = {
+    walk: ['[W] [A] [S] [D]', '{lstick}', 'your left thumb'], act: ['[Space]', '{x}', 'The big button'], swing: ['[Space]', '{x}', 'Swing'], dodge: ['[Shift]', '{a}', 'Dodge'],
+    sneak: ['[X]', '{b}', 'Sneak'], stone: ['[G]', '{lb}', 'Throw'], dog: ['[T]', '{y}', "Sheru's button"],
   };
   let tipTimer = 0;
   const tipEl = el('tip');
@@ -1312,7 +1333,8 @@ function boot(): void {
     save.tips.push(id);
     store.save(save);
     el('tipTitle').textContent = TIPS[id]![0];
-    el('tipText').textContent = TIPS[id]![1];
+    const d = deviceNow();
+    writeHow(el('tipText'), t(TIPS[id]![1]).replace(/%(\w+)%/g, (_, k: string) => TIP_KEYS[k]![d === 'keys' ? 0 : d === 'touch' ? 2 : 1]), d);
     tipEl.hidden = false;
     document.body.classList.add('has-tip');
     window.clearTimeout(tipTimer);
@@ -2198,7 +2220,7 @@ function boot(): void {
   /** Lines of the script the last cut scene has spoken to the end: the scene after it goes on from there. */
   let cineSaid: Line[] = [];
   const cineCaption = el('cineCaption');
-  const playCine = (kind: CineKind | 'dam', done: () => void): void => {
+  const playCine = (kind: CineKind | 'dam' | 'wolf', done: () => void): void => {
     cineSaid = [];
     if (!cine) {
       done();
@@ -2206,8 +2228,18 @@ function boot(): void {
     }
     veil.cover('', () => setCine(kind, done));
   };
-  const setCine = (kind: CineKind | 'dam', done: () => void): void => {
+  const setCine = (kind: CineKind | 'dam' | 'wolf', done: () => void): void => {
     if (!cine) return;
+    if (kind === 'wolf') {
+      const way = foot3d && wolfRoom(foot, (x, y) => foot3d!.camFree(x, y));
+      if (!foot3d || way === null) {
+        done();
+        return;
+      }
+      dip();
+      rollFilm(new WolfFilm(foot3d, foot, way), done);
+      return;
+    }
     if (kind === 'dam') {
       if (!(renderer instanceof Renderer3D)) return;
       const dam = new DamFilm(renderer.webgl, { low: save.settings.graphics === 'low', wear: wearNow() });
@@ -2448,12 +2480,10 @@ function boot(): void {
       showRoad(nextDrive());
       const scene = (): void => playScene({ ...n.scene, lines: n.scene.lines.filter((l) => !cineSaid.includes(l)) }, n.chapter, n.place, advance);
       // The night over the city before the first scene, the building waking up, and the camp in sight before chapter 6.
-      // A new game first shows how it began: "Three Days Before", once (Skip works as for any scene).
-      if (n.cine === 'opening' && !save.prologueSeen) {
-        save.prologueSeen = true;
-        store.save(save);
-        playCine('prologue', () => playCine('opening', scene));
-      } else if (n.cine) playCine(n.cine, scene);
+      // The story always starts with how it began: "Three Days Before" runs on into the siren night.
+      // It used to play once per save, so nobody with an older save ever saw the Gateway and the Taj again.
+      if (n.cine === 'opening') playCine('prologue', () => playCine('opening', scene));
+      else if (n.cine) playCine(n.cine, scene);
       else if (n.chapter?.[0] === 6) playCine('arrival', scene);
       else {
         cineSaid = [];
@@ -2686,7 +2716,6 @@ function boot(): void {
     el('storyGoKm').textContent = camp() ? `${kmLeft()} km to go` : cp.endings.length ? `Endings seen: ${cp.endings.length} of 2` : 'Eight chapters, three camps';
     el('storyGoBtn').textContent = cp.started ? 'Continue' : 'Play';
     el('btnStoryNew').hidden = !cp.started;
-    el('btnProlog').hidden = !save.prologueSeen;
     const free = save.slots.findIndex((x) => x === null);
     el('storyNewKeep').textContent = free >= 0 ? `Your current story is kept in Slot ${free + 1}` : 'All 3 slots are full: save first to keep it';
     renderChapters();
@@ -3541,7 +3570,8 @@ function boot(): void {
   window.addEventListener('keydown', (e) => {
     if (state !== 'play' && state !== 'countdown') return;
     if (e.target instanceof HTMLInputElement) return;
-    if ((e.code === 'KeyC' || e.code === 'KeyV') && !e.repeat) {
+    // (On foot V is Little Wolf's.)
+    if ((e.code === 'KeyC' || (e.code === 'KeyV' && mode !== 'foot')) && !e.repeat) {
       cycleView();
       e.preventDefault();
     }
@@ -4079,6 +4109,7 @@ function boot(): void {
       [el('support'), () => show(ui.menu)],
       [el('controls'), () => show(controlsFrom)],
       [el('footGuide'), closeFootGuide],
+      [el('wolfCard'), () => el('btnWolfGo').click()],
       [ui.settings, closeSettings],
       [el('book'), closeBook],
     ];
@@ -4305,18 +4336,22 @@ function boot(): void {
   const aimDot = el('aimDot');
   const dogBtn = el('btnDog');
   const dogWord = el('dogWord');
-  const DOG_WORDS: Record<DogJob | 'none', string> = { attack: 'Attack', fetch: 'Fetch', show: 'Show', lead: 'Lead', stay: 'Stay', none: 'Sheru' };
+  const dogRing = dogBtn.querySelector<HTMLElement>('.dog-ring')!;
+  const DOG_WORDS: Record<DogJob | 'none', string> = { light: 'Wolf', attack: 'Attack', fetch: 'Fetch', show: 'Show', lead: 'Lead', stay: 'Stay', none: 'Sheru' };
   let dogT = 0;
   /** The Sheru button says what he would do if he were sent now; dimmed while he gets his breath back. */
   const drawDogButton = (dt: number): void => {
     dogT -= dt;
     if (dogT > 0 || !foot3d) return;
-    dogT = 0.25;
+    dogT = 0.12;
     const on = foot3d.hasDog && !foot.escaped;
     dogBtn.hidden = !on;
     if (!on) return;
     const jobs = foot3d.jobs;
-    const word = jobs.job ? DOG_WORDS[jobs.job] : DOG_WORDS[jobs.next(foot) ?? 'none'];
+    dogRing.style.setProperty('--c', jobs.wolf.charge.toFixed(3));
+    const next = jobs.next(foot);
+    if (next && next !== 'lead' && foot.t > 7 && tipEl.hidden && !tipSoon && !save.tips.includes('dog')) tip('dog');
+    const word = jobs.called ? 'Come' : jobs.job ? DOG_WORDS[jobs.job] : DOG_WORDS[next ?? 'none'];
     if (dogWord.textContent !== t(word)) dogWord.textContent = t(word);
     dogBtn.classList.toggle('is-on', jobs.job !== null);
     dogBtn.classList.toggle('is-resting', jobs.rest > 0);
@@ -4325,9 +4360,93 @@ function boot(): void {
     const did = foot3d?.askSheru(order);
     if (!did) return;
     dogT = 0;
-    const say: Record<NonNullable<typeof did>, string> = { attack: 'Sheru, get it!', fetch: 'Fetch, Sheru!', show: 'What is it, boy?', lead: 'Show me the way!', stay: 'Stay, Sheru.', come: 'Come, Sheru!', rest: 'He needs a breath' };
+    const say: Record<NonNullable<typeof did>, string> = { attack: 'Sheru, get it!', fetch: 'Fetch, Sheru!', show: 'What is it, boy?', lead: 'Show me the way!', stay: 'Stay, Sheru.', light: 'Little Wolf!', come: 'Come, Sheru!', rest: 'He needs a breath' };
     foot3d!.popText(t(say[did]), foot.x, foot.y + 0.8, did === 'rest' ? '#9ab0c8' : '#ffd27a');
     if (did !== 'rest') haptics.play('swing');
+  };
+  // Little Wolf (systems/wolfLight.ts): Raj's blows fill the ring; the first time it is full there is a scene and a card.
+  const wolfBtn = el('btnWolf');
+  const wolfAsk = el('wolfAsk');
+  /** Seconds left of the slow moment after the card, in which nobody can hurt Raj and he is asked to try it. */
+  let lesson = 0;
+  let wolfT = 0;
+  let wolfWas = false;
+  const wolfHow = (): void => {
+    const c = CONTROLS[0]!.list.find((x) => x.card === 'wolf')!;
+    const d = deviceNow();
+    for (const id of ['wcHow', 'waHow']) writeHow(el(id), howTo(c, d)!, d);
+    const g = GLYPHS[glyphFamily()];
+    el('wolfKey').textContent = `${g.ls}+${g.rs}`;
+  };
+  wolfBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    footIn.pressWolf();
+  });
+  el('btnWolfGo').addEventListener('click', () => {
+    if (el('wolfCard').hidden) return;
+    lesson = 9;
+    footIn.reset();
+    sfx.unlock();
+    state = 'play';
+    show(null);
+    if (mouse.on || !padUsed) mouse.take(true);
+  });
+  const wolfWakes = (): void => {
+    const wolf = foot3d!.jobs.wolf;
+    foot.clearEvents();
+    playCine('wolf', () => {
+      wolf.woken = true;
+      wolf.charge = 1;
+      if (inCampaign && !save.campaign.flags.includes('wolf')) {
+        save.campaign.flags.push('wolf');
+        store.save(save);
+      }
+      state = 'paused';
+      wolfHow();
+      show(el('wolfCard'));
+    });
+  };
+  /** One step of it. Gives back how fast time goes. */
+  const wolfStep = (dt: number, play: boolean): number => {
+    const wolf = foot3d?.jobs.wolf;
+    const on = !!wolf && play && foot3d!.hasDog && !foot.escaped && foot.alive;
+    if (!on) {
+      wolfBtn.hidden = wolfAsk.hidden = true;
+      if (!play) return 1;
+      lesson = 0;
+      footIn.takeWolf();
+      return 1;
+    }
+    if (footIn.takeWolf()) {
+      if (foot3d!.wakeWolf()) {
+        lesson = 0;
+        sfx.setPiece('howl');
+        sfx.setPiece('wolfwake');
+        haptics.play('thunder');
+        foot3d!.popText(t('Little Wolf!'), foot.x, foot.y + 1, '#ffd23a');
+      } else if (wolf.woken && !wolf.lit) foot3d!.popText(t('Not yet: fight on'), foot.x, foot.y + 0.8, '#d8c89a');
+    }
+    if (wolf.ready && !wolfWas) {
+      sfx.setPiece('wolfready');
+      feelPiece('wolfready');
+    }
+    wolfWas = wolf.ready;
+    wolfBtn.hidden = !wolf.ready;
+    wolfAsk.hidden = lesson <= 0;
+    wolfT -= dt;
+    // Full for the first time, in the middle of a fight, with room for the scene: he does it by himself.
+    if (!wolf.woken && wolf.charge >= 1 && wolfT <= 0) {
+      wolfT = 0.4;
+      const { live, spare } = wolfCast(foot);
+      const named = foot.zombies.some((z) => z.way && prey(z) && Math.hypot(z.x - foot.x, z.y - foot.y) < 9);
+      const busy = foot.dodgeT > 0 || foot.tasks.held >= 0 || foot.leave;
+      if (inCampaign && live.length && live.length + spare.length >= 3 && Math.hypot(live[0]!.x - foot.x, live[0]!.y - foot.y) < 7 && !named && !busy && wolfRoom(foot, (x, y) => foot3d!.camFree(x, y)) !== null) wolfWakes();
+    }
+    if (lesson <= 0) return 1;
+    lesson -= dt;
+    foot.invuln = Math.max(foot.invuln, 0.2);
+    return 0.3;
   };
   // The button on the screen: a tap sends him, held down it has him stay (or come).
   let dogHeld = 0;
@@ -4373,6 +4492,8 @@ function boot(): void {
     const order = footIn.takeDog();
     if (order && play) askDog(order);
     drawDogButton(dt);
+    dt *= wolfStep(dt, play);
+    if (state !== 'play' && play) return;
     aimDot.hidden = !(play && foot.aim !== null && foot.hasPistol && foot.alive && !foot.escaped);
     foot.update(dt, footMove.x, footMove.y, play && footIn.takeAttack(), play && footIn.takeDodge(), play && footIn.takeFire(), play && footIn.takeReload());
     // (He is up again to jump clear of one that was on him.)
@@ -4449,12 +4570,13 @@ function boot(): void {
     }
     if (ev.hits > 0) {
       foot3d?.hitFx(ev.hitX, ev.hitY, ev.kills > 0);
-      if (!ev.shot) sfx.hit(foot.weapon);
+      if (!ev.shot && ev.hits > ev.dogHits) sfx.hit(foot.weapon);
       const hv = heard(ev.hitX, ev.hitY, 14);
       if (hv) sfx.zombie(ev.kills > 0 ? 'death' : 'hit', hv.pan, hv.near);
       foot3d?.addShake(4);
       if (!ev.shot) haptics.play(ev.counter || ev.combo || ev.kills > 0 ? 'heavy' : 'strike');
     }
+    foot3d?.jobs.wolf.feed(ev.hits - ev.dogHits, ev.kills - ev.dogKills, ev.counter);
     if (ev.kills > 0) foot3d?.popText(`+${ev.kills * 5}`, ev.hitX, ev.hitY, '#c9e08a');
     if (ev.counter) {
       foot3d?.popText(t('Counter!'), ev.hitX, ev.hitY + 0.6, '#ffd23a');
@@ -4581,6 +4703,7 @@ function boot(): void {
     applyGlyphs();
     if (on) mouse.give();
     if (!el('footGuide').hidden) drawFootGuide();
+    wolfHow();
     if (tut.step > 0) showTut();
   };
   // The screen, the mouse or a key takes over from the controller, and any button gives it back.
@@ -4618,7 +4741,7 @@ function boot(): void {
     if (has('start')) input.feed(Action.Pause);
     if (has('select') && (state === 'play' || state === 'countdown')) cycleView();
     const walking = mode === 'foot' && state === 'play';
-    if (has('ls') || (walking && has('down'))) toggleBook();
+    if (has(walking ? 'down' : 'ls')) toggleBook();
     padLook = walking ? lookCurve(p.rx) : 0;
     padTilt = walking ? lookCurve(p.ry) : 0;
     if (renderer instanceof Renderer3D) {
@@ -4627,7 +4750,7 @@ function boot(): void {
       renderer.lookY = drive ? p.ry : 0;
     }
     if (walking) {
-      if (has('rs')) foot3d?.centreCamera();
+      if (has('rs') && !p.held.has('ls')) foot3d?.centreCamera();
       footIn.padStep(p, foot.hasPistol && !spot);
       return;
     }

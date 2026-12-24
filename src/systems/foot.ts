@@ -228,6 +228,9 @@ export interface FootEvents {
   hitX: number;
   hitY: number;
   kills: number;
+  /** How many of those hits and kills were Sheru's. */
+  dogHits: number;
+  dogKills: number;
   hurt: boolean;
   loot: LootKind | null;
   lootAmount: number;
@@ -376,7 +379,7 @@ export class FootWorld {
   readonly things: Thing[] = [];
   /** Drawn but walk-through: stair flights. */
   readonly decor: Shelf[] = [];
-  readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null, dodge: false, counter: false, combo: false, tired: false, shriek: false, shriekX: 0, shriekY: 0, shot: false, shotHit: false, shotX: 0, shotY: 0, dry: false, reload: false, empty: false };
+  readonly events: FootEvents = { swing: false, hits: 0, hitX: 0, hitY: 0, kills: 0, dogHits: 0, dogKills: 0, hurt: false, loot: null, lootAmount: 0, lootX: 0, lootY: 0, done: null, dodge: false, counter: false, combo: false, tired: false, shriek: false, shriekX: 0, shriekY: 0, shot: false, shotHit: false, shotX: 0, shotY: 0, dry: false, reload: false, empty: false };
   level: FootLevel = MALL_TEST;
   weapon: WeaponId = 'bat';
   /** Raj has found the pistol. Rounds in the gun, and spare rounds; both carry between levels. */
@@ -531,7 +534,7 @@ export class FootWorld {
   clearEvents(): void {
     const e = this.events;
     e.swing = e.hurt = e.dodge = e.counter = e.combo = e.tired = e.shriek = e.shot = e.shotHit = e.dry = e.reload = e.empty = false;
-    e.hits = e.kills = e.lootAmount = 0;
+    e.hits = e.kills = e.dogHits = e.dogKills = e.lootAmount = 0;
     e.loot = null;
     e.done = null;
     this.tasks?.clearEvents();
@@ -1755,22 +1758,42 @@ export class FootWorld {
    * Sheru has zombie `i` by the leg and hangs on for `hold` seconds. The lighter ones are hurt by it and
    * may go down; one with a guard up has to drop it.
    */
-  dogBite(i: number, fromX: number, fromY: number, hold: number): void {
+  dogBite(i: number, fromX: number, fromY: number, hold: number, power = 1): void {
     const z = this.zombies[i];
     if (!z || !z.active || z.down > 0) return;
-    this.interfere(i, fromX, fromY, hold, 0.15);
+    this.interfere(i, fromX, fromY, hold, power > 1 ? 1.1 : 0.15);
     this.pack.grabbed(z, hold);
-    if (z.way || z.type === 'brute') return;
+    if (power <= 1 && (z.way || z.type === 'brute')) return;
     this.tasks.rouse(z);
-    z.hp -= 1;
-    this.events.hitX = z.x;
-    this.events.hitY = z.y;
+    z.hp -= power;
+    const e = this.events;
+    e.hitX = z.x;
+    e.hitY = z.y;
+    if (z.hp <= 0 || power > 1) {
+      e.hits++;
+      e.dogHits++;
+    }
     if (z.hp > 0) return;
     z.down = 0.0001;
     z.fall = z.x >= fromX ? 1 : -1;
     this.kills++;
-    this.events.kills++;
-    this.events.hits++;
+    e.kills++;
+    e.dogKills++;
     this.pack.fell(z);
+  }
+
+  /** The ring of light as it leaves him: everything dead within `range` is thrown back and reels for `reel` seconds. */
+  dazzle(x: number, y: number, range: number, reel: number, push = 1.6): void {
+    this.zombies.forEach((z, i) => {
+      const d = Math.hypot(z.x - x, z.y - y);
+      if (!z.active || z.down > 0 || z.asleep || z.by || d > range) return;
+      this.interfere(i, x, y, reel, push * (1 - (0.6 * d) / range));
+      this.pack.grabbed(z, reel);
+    });
+  }
+
+  /** Raj's wounds close a little. */
+  mend(hp: number): void {
+    if (this.alive) this.hp = Math.min(MAX_HP, this.hp + hp);
   }
 }
