@@ -152,7 +152,7 @@ export const BEATS = {
   /** The two of them face to face beside the car, with the talk of where to. */
   whereTo: {
     raj: { at: [0.35, -1.3], face: 1.35 }, tanvi: { at: [1.4, -1.15], face: -1.6 }, lara: { at: [0.75, -0.45], face: -2.9 }, doors: ['raj'], keep: true,
-    view: { from: [0.55, 1.6, 2.3], to: [0.65, 1.55, 1.8], look: [0.8, 1.18, -1.3] },
+    view: { from: [1.75, 1.55, 1.75], to: [1.7, 1.5, 1.35], look: [0.8, 1.18, -1.3] }, tall: { from: [1.95, 1.65, 2.5], to: [1.9, 1.6, 2.1], look: [0.85, 1.1, -1.3] },
   },
 
   // ---- The toll plaza ----
