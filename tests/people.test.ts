@@ -3,7 +3,8 @@ import { CAMPS, campaignNodes, type CampId } from '../src/data/campaign';
 import { questsFor } from '../src/data/quests';
 import { ROAD_EVENTS } from '../src/systems/roadTrip';
 import { namedLook, VOICES } from '../src/render3d/stage';
-import { portrait, portraitKey } from '../src/ui/portraits';
+import { portraitKey } from '../src/ui/portraitKey';
+import { portrait } from '../src/ui/portraits';
 import * as THREE from 'three';
 import { Figure, LOOKS, sexOf } from '../src/render3d/rig';
 
@@ -48,7 +49,8 @@ describe('named people', () => {
       const other = keys.get(k);
       if (other) expect(other, `${n} and ${other} share a portrait`).toBe(n);
       keys.set(k, n);
-      expect(portrait('survivor', n)).toContain('<svg');
+      // A picture of the 3D person; only the radio is a drawing. Made by tools/bake-faces.mjs.
+      expect(portrait('survivor', n), n).toContain(k === 'radio' ? '<svg' : `/${k}.webp`);
     }
   });
 

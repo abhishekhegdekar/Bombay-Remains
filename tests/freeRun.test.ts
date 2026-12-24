@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { STEP } from '../src/core/loop';
-import { MAPS } from '../src/data/maps';
+import { MAP_ORDER, MAPS } from '../src/data/maps';
 import { VEHICLES, type VehicleId } from '../src/data/vehicles';
 import {
-  DISTRICT_LEN, DISTRICTS, FARE, FORK, districtAt, ghostLane, levelFor, packGhost, reportCard, unpackGhost, weekKey, weeklyRoad,
+  DISTRICT_LEN, DISTRICTS, FARE, districtAt, levelFor, reportCard,
 } from '../src/systems/freeRun';
 import { laneCenter } from '../src/systems/collision';
 import { FREE_RULES, World } from '../src/systems/world';
@@ -13,7 +13,7 @@ const mumbai = MAPS.mumbai;
 /** A Free Run on Mumbai with every system on, invulnerable so it keeps going. */
 function run(id: VehicleId = 'auto', seed = 5): World {
   const w = new World(VEHICLES[id], seed, mumbai.laneCount, mumbai.mix);
-  w.configure(VEHICLES[id], mumbai.laneCount, mumbai.mix, { ...FREE_RULES, city: 'mumbai', forks: true, fares: true });
+  w.configure(VEHICLES[id], mumbai.laneCount, mumbai.mix, { ...FREE_RULES, city: 'mumbai', fares: true });
   w.reset(seed);
   return w;
 }
@@ -28,8 +28,8 @@ const driveTo = (w: World, metres: number, each?: (w: World) => void): void => {
 };
 
 describe('districts', () => {
-  it('every city has named districts, and the run moves through them in order', () => {
-    for (const id of ['mumbai', 'bangalore', 'newyork', 'london']) expect(DISTRICTS[id]!.length).toBeGreaterThanOrEqual(5);
+  it('every road has named districts, and the run moves through them in order', () => {
+    for (const id of MAP_ORDER) expect(DISTRICTS[id]!.length).toBeGreaterThanOrEqual(5);
     expect(districtAt('mumbai', 0)!.district.name).toBe('Dadar');
     expect(districtAt('mumbai', DISTRICT_LEN + 1)!.index).toBe(1);
     expect(districtAt('nowhere', 10)).toBeNull();
@@ -40,34 +40,6 @@ describe('districts', () => {
     const seen: string[] = [];
     driveTo(w, DISTRICT_LEN * 2 + 10, (x) => x.events.district && seen.push(x.events.district));
     expect(seen).toEqual(['Dadar', 'Worli Sea Face', 'Crawford Market']);
-  });
-});
-
-describe('forks', () => {
-  it('keeping left takes the market lane: more coins on the road', () => {
-    const w = run();
-    let warned = false;
-    let side: string | null = null;
-    driveTo(w, FORK.first + 5, (x) => {
-      // Hold the left lane.
-      if (x.targetLane > 0) x.steer(-1);
-      warned ||= x.events.forkAhead;
-      side ??= x.events.fork;
-    });
-    expect(warned).toBe(true);
-    expect(side).toBe('market');
-  });
-
-  it('keeping right takes the flyover: faster', () => {
-    const w = run();
-    driveTo(w, FORK.first + 30, (x) => {
-      if (x.targetLane < x.laneCount - 1) x.steer(1);
-    });
-    expect(w.fork).toBe('flyover');
-    const fast = w.speed;
-    driveTo(w, FORK.first + FORK.len + 30);
-    expect(w.fork).toBeNull();
-    expect(w.speed).toBeLessThan(fast);
   });
 });
 
@@ -99,32 +71,7 @@ describe('fares', () => {
   });
 });
 
-describe('ghost, weekly road, levels and the report card', () => {
-  it('a ghost packs and unpacks to the same lanes, and is read between samples', () => {
-    const lanes = [0, 0.25, 1, 1.5, 2, 2];
-    const back = unpackGhost(packGhost(lanes));
-    expect(back).toEqual(lanes);
-    expect(ghostLane(back, 4 * 2.5)).toBeCloseTo(1.25);
-    expect(ghostLane(back, 999)).toBeNull();
-  });
-
-  it('a run records its lanes for the ghost', () => {
-    const w = run();
-    driveTo(w, 400);
-    expect(w.track.length).toBeGreaterThan(90);
-  });
-
-  it('the weekly road is the same all week and changes the next', () => {
-    const mon = weekKey(new Date('2026-11-30T00:30:00Z'));
-    const sun = weekKey(new Date('2026-12-06T23:30:00Z'));
-    const next = weekKey(new Date('2026-12-07T00:30:00Z'));
-    expect(mon).toBe(sun);
-    expect(next).toBe(mon + 1);
-    const maps = ['mumbai', 'london'];
-    expect(weeklyRoad(mon, maps)).toEqual(weeklyRoad(sun, maps));
-    expect(weeklyRoad(next, maps).seed).not.toBe(weeklyRoad(mon, maps).seed);
-  });
-
+describe('levels and the report card', () => {
   it('levels need a little more road each time', () => {
     expect(levelFor(0).level).toBe(1);
     expect(levelFor(1500).level).toBe(2);

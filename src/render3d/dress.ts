@@ -100,6 +100,30 @@ function faceCell(L: Look, kind: string): number {
   return SKIN_FACES.indexOf(name);
 }
 
+const topBone = [0, 0, 0, 0];
+const topShare = [0, 0, 0, 0];
+
+/** Adds the four bones that hold a corner most (its weights start at `at`), their shares made to add up to one. */
+function topFour(w: ArrayLike<number>, at: number, bones: number[], shares: number[]): void {
+  topShare.fill(-1);
+  for (let k = 0; k < HUMAN_BONES.length; k++) {
+    const v = w[at + k]!;
+    if (v <= topShare[3]!) continue;
+    let j = 3;
+    for (; j > 0 && v > topShare[j - 1]!; j--) {
+      topShare[j] = topShare[j - 1]!;
+      topBone[j] = topBone[j - 1]!;
+    }
+    topShare[j] = v;
+    topBone[j] = k;
+  }
+  const sum = topShare[0]! + topShare[1]! + topShare[2]! + topShare[3]! || 1;
+  for (let k = 0; k < 4; k++) {
+    bones.push(topBone[k]!);
+    shares.push(topShare[k]! / sum);
+  }
+}
+
 export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boolean } = {}): Dressed {
   const J = body.joints;
   const fit = outfitFor(L, sexOf(L) === 'f');
@@ -640,12 +664,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
           out.uv[o * 2] = EYE_UV + pa.x;
           out.uv[o * 2 + 1] = pa.y;
         }
-        const ws = Array.from({ length: NB }, (_, k) => [k, vsk[i * NB + k]!] as const).sort((x, y) => y[1] - x[1]).slice(0, 4);
-        const sum = ws.reduce((a2, [, w]) => a2 + w, 0) || 1;
-        for (const [k, w] of ws) {
-          out.si.push(k);
-          out.sw.push(w / sum);
-        }
+        topFour(vsk, i * NB, out.si, out.sw);
         const src = vm[i]!;
         for (let k = 0; k < 4; k++) {
           out.fi.push(src[k] ? -src[k]![0] : 0);
@@ -713,12 +732,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
           out.s.push(surf);
           out.uv[o * 2] = cloth.uv[i * 2]!;
           out.uv[o * 2 + 1] = cloth.uv[i * 2 + 1]!;
-          const ws = Array.from({ length: NB }, (_, k) => [k, cloth.w[i * NB + k]!] as const).sort((x, y) => y[1] - x[1]).slice(0, 4);
-          const sum = ws.reduce((s0, [, w]) => s0 + w, 0) || 1;
-          for (const [k, w] of ws) {
-            out.si.push(k);
-            out.sw.push(w / sum);
-          }
+          topFour(cloth.w, i * NB, out.si, out.sw);
           out.fi.push(0, 0, 0, 0);
           out.fw.push(0, 0, 0, 0);
         }

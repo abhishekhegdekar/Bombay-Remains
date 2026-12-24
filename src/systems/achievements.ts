@@ -36,7 +36,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'kills500', name: 'Clean streets', desc: 'Put down 500 zombies', test: (s) => s.totals.kills >= 500 },
   { id: 'fleet', name: 'Small fleet', desc: 'Own 3 rides', test: (s) => s.ownedVehicles.length >= 3 },
   { id: 'garage', name: 'Full garage', desc: 'Own every ride', test: (s) => VEHICLE_ORDER.every((v) => s.ownedVehicles.includes(v)) },
-  { id: 'globe', name: 'Globetrotter', desc: 'Unlock every city', test: (s) => MAP_ORDER.every((m) => s.ownedMaps.includes(m)) },
+  { id: 'globe', name: 'Globetrotter', desc: 'Unlock every road', test: (s) => MAP_ORDER.every((m) => s.ownedMaps.includes(m)) },
   { id: 'paints', name: 'Fresh coat', desc: 'Buy 3 paints', test: (s) => s.ridePaints.length >= 3 },
   { id: 'armoury', name: 'Armoury', desc: 'Own the machete and the axe', test: (s) => s.weapons.includes('machete') && s.weapons.includes('axe') },
   { id: 'tuned', name: 'Fully tuned', desc: 'Take an SUV upgrade to the top', test: (s) => maxUpgrade(s) >= 3 },

@@ -2,7 +2,7 @@
 
 # Bombay Remains
 
-**Part 1 · The Long Road** &nbsp;·&nbsp; v4.6.0
+**Part 1 · The Long Road** &nbsp;·&nbsp; v4.7.0
 
 A low-poly 3D driving and survival game that plays in the browser on phones and computers.
 The night of the siren, Raj gets his family out of Mumbai and drives them 300 km to a survivor camp.
@@ -28,7 +28,7 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 - **Camp side quests:** help the people at the camp once you get there. One of them sends Raj up the old relay tower to bring the network back, with the whole valley below him at sunrise.
 - **A quest book and a compass bar:** open the book on the left to see your goal, the camp's jobs and who is with you. The bar along the top shows which way to go, in degrees.
 
-**Free Run.** Endless driving across Mumbai, Bangalore, New York and London, each with its own traffic, weather and music. Near misses build your combo, and coins buy new rides and cities. There are daily rewards, missions and 30 achievements.
+**Free Run.** Endless driving on seven roads: Mumbai, Bangalore, New York and London, the Konkan coast, the hairpins of Kasara Ghat, and Dead City, Mumbai after the siren, in Raj's SUV with its ram bar and roof gun. Each has its own traffic, weather and places to pass. Near misses build your combo, and coins buy new rides and cities. There are daily rewards, missions and 30 achievements.
 
 **Also included:**
 - **Graphics settings:** Low, Medium, High and Ultra, picked for your device the first time and lowered by itself if it runs slowly.

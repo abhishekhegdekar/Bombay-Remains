@@ -142,6 +142,7 @@ export const RIDE_PAINTS: Array<{ id: string; name: string; colour: string | nul
   { id: 'saffron', name: 'Saffron', colour: '#ff9933', price: -1 },
   { id: 'galaxy', name: 'Galaxy', colour: '#3b2a6b', price: -1 },
   { id: 'candy', name: 'Candy stripe', colour: '#e8455a', price: -1 },
+  { id: 'ember', name: 'Ember', colour: '#a8431f', price: -1 },
 ];
 
 /** The colour to paint a ride with, or undefined for its stock look. */

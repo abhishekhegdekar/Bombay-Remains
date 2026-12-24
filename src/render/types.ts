@@ -40,8 +40,8 @@ export interface GameRenderer {
   stage?(kind: import('../data/beats').SetPiece): void;
   /** The set pieces of the drive about to start, so what takes long to make is made behind the curtain. */
   readyPieces?(kinds: ReadonlyArray<import('../data/beats').SetPiece>): void;
-  /** Real places built into this drive's road, each from `from` metres along it (3D view only). */
-  setSights?(list: Array<{ kind: import('../data/beats').Sight; from: number; sign?: import('../render3d/signs').RoadSignId }>): void;
+  /** Real places built into the road, each from `from` metres along it, again every `every` (3D view only). */
+  setSights?(list: Array<{ kind: import('../data/beats').Sight; from: number; every?: number; sign?: import('../render3d/signs').RoadSignId }>): void;
   /** Adaptive resolution, 1 = full. */
   setRenderScale?(scale: number): void;
   /** Vehicle body reactions. */

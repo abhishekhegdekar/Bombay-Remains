@@ -2,7 +2,7 @@
  * Free Run goals: three missions at a time, a daily challenge and a daily reward.
  * Pure data and rules, no DOM, so it can be tested.
  */
-export type MissionKind = 'dist' | 'near' | 'combo' | 'coins' | 'clean' | 'total' | 'runs' | 'power' | 'city';
+export type MissionKind = 'dist' | 'near' | 'combo' | 'coins' | 'clean' | 'total' | 'runs' | 'power' | 'city' | 'kills';
 
 export interface Mission {
   kind: MissionKind;
@@ -24,6 +24,8 @@ export interface RunResult {
   cleanDist: number;
   /** Power-ups picked up. */
   powers: number;
+  /** Zombies knocked down (Dead City). */
+  kills?: number;
   /** The map the run was on. */
   map?: string;
 }
@@ -50,10 +52,11 @@ const T: Record<MissionKind, Template> = {
   runs: { base: 4, step: 1, pay: 50, payStep: 8, round: 1, sum: true },
   power: { base: 2, step: 1, pay: 60, payStep: 10, round: 1, sum: true },
   city: { base: 1000, step: 250, pay: 80, payStep: 12, round: 50, sum: true },
+  kills: { base: 25, step: 8, pay: 70, payStep: 12, round: 5, sum: true },
 };
 
 /** City names for mission text (kept here so this file stays free of map data). */
-const CITY: Record<string, string> = { mumbai: 'Mumbai', bangalore: 'Bangalore', newyork: 'New York', london: 'London' };
+const CITY: Record<string, string> = { mumbai: 'Mumbai', deadcity: 'Dead City', konkan: 'Konkan Coast', ghat: 'Kasara Ghat', bangalore: 'Bangalore', newyork: 'New York', london: 'London' };
 
 export const MISSION_KINDS = Object.keys(T) as MissionKind[];
 
@@ -81,6 +84,7 @@ export function missionText(m: Mission): string {
     case 'total': return `Drive ${km(m.target)} in total`;
     case 'runs': return `Finish ${m.target} runs`;
     case 'power': return `Pick up ${m.target} power-ups`;
+    case 'kills': return `Knock down ${m.target} zombies in Dead City`;
     case 'city': return `Drive ${km(m.target)} in ${CITY[m.map ?? 'mumbai'] ?? 'Mumbai'}`;
   }
 }
@@ -95,6 +99,7 @@ function measure(m: Mission, r: RunResult): number {
     case 'total': return Math.floor(r.dist);
     case 'runs': return 1;
     case 'power': return r.powers;
+    case 'kills': return r.kills ?? 0;
     case 'city': return r.map === m.map ? Math.floor(r.dist) : 0;
   }
 }

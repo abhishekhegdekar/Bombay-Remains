@@ -51,8 +51,9 @@ describe('secrets', () => {
   });
 
   it('a ×10 chain finds the close-shave secret; an ordinary run finds none', () => {
-    const base = { bestCombo: 3, fares: 0, cleanDist: 400, dist: 900, abilities: 1 };
+    const base = { bestCombo: 3, fares: 0, cleanDist: 400, dist: 900, abilities: 1, kills: 0 };
     expect(SECRETS.filter((s) => s.test(base))).toEqual([]);
     expect(SECRETS.find((s) => s.test({ ...base, bestCombo: 10 }))?.id).toBe('shave');
+    expect(SECRETS.filter((s) => s.test({ ...base, kills: 60 })).map((s) => s.id)).toEqual(['reaper']);
   });
 });

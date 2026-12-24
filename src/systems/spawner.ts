@@ -120,7 +120,7 @@ export class Spawner {
 
   /** A city road event: while set, more specials appear and most of them are this kind. */
   surge: ObstacleKind | null = null;
-  /** Busier or quieter than the city's usual mix (districts and forks). */
+  /** Busier or quieter than the city's usual mix (districts). */
   specialMul = 1;
 
   private pickSpecial(): ObstacleKind | null {

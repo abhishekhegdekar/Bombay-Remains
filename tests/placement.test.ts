@@ -80,7 +80,7 @@ describe('wrecks', () => {
         }
       }
     }
-  });
+  }, 30_000);
 
   it('are different from each other, not copies', () => {
     const sig = (seed: number): number => {

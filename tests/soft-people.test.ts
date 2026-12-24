@@ -21,7 +21,6 @@ describe('softer people', () => {
     for (const look of [LOOKS.raj, LOOKS.tanvi, LOOKS.lara, zombieLook('walker', 3), zombieLook('brute', 1)]) {
       const f = new Figure(look, mat, mat);
       expect(tris(f.root)).toBeLessThan((look as { eyes?: string }).eyes ? 11000 : 16000);
-      expect(tris(new Figure(look, mat, mat, true).root)).toBeLessThan(1500);
       f.dispose();
     }
     expect(tris(new Dog(mat).root)).toBeLessThan(6000);

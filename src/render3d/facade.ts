@@ -29,8 +29,10 @@ export function framedWindow(
   b.surface = Surf.Generic;
   // The pane sits proud of the frame's face so the two never share a plane.
   (lit ? glow : b).box(0.06, h, w, face + out * 0.05, y, z, lit ? litPane : pane);
-  // A cross bar: two panes, not one sheet.
+  // A cross bar: two panes, not one sheet. (Like the grille's rods, thinner than a pixel from far off.)
+  b.closeOnly = true;
   b.box(0.03, h, 0.05, face + out * 0.085, y, z, frame);
+  b.closeOnly = false;
   // Sill with a drip lip.
   b.surface = Surf.Concrete;
   b.box(0.22, 0.07, w + 0.3, face + out * 0.1, y - h / 2 - 0.08, z, frame);
@@ -45,12 +47,14 @@ export function framedWindow(
     const g = '#2e2f33';
     const d = 0.35;
     const gx = face + out * (d + 0.06);
+    b.closeOnly = true;
     for (const k of [-0.5, 0, 0.5]) b.box(0.03, h + 0.1, 0.03, gx, y, z + k * w, g);
     for (const ky of [-0.5, 0.5]) {
       b.box(0.03, 0.03, w + 0.06, gx, y + ky * (h + 0.1), z, g);
       b.box(d, 0.03, 0.03, face + out * (d / 2 + 0.06), y + ky * (h + 0.1), z - w / 2, g);
       b.box(d, 0.03, 0.03, face + out * (d / 2 + 0.06), y + ky * (h + 0.1), z + w / 2, g);
     }
+    b.closeOnly = false;
     // Pots or a towel on some of them.
     if (rng.chance(0.4)) b.box(0.18, 0.2, 0.2, face + out * 0.3, y - h / 2 + 0.06, z + rng.range(-w / 3, w / 3), rng.chance(0.5) ? '#b0583a' : '#3f7d3a');
   } else if (india && rng.chance(0.22)) {

@@ -10,7 +10,7 @@ import { driverSeat, sitting, takeSeat, type SeatPose } from './seating';
  * bodywork: seated by placing hips, hands and feet, with the knees and elbows bending to suit. The
  * head turns into corners and the shoulders go with it, while the hands stay on the bars.
  */
-interface SeatSpec extends SeatPose {
+export interface SeatSpec extends SeatPose {
   look: Look;
   /** Seen only through glass: the light body will do. */
   indoors?: boolean;
@@ -30,7 +30,8 @@ function inCar(style: CarStyle, len: number, look: Look): SeatSpec {
 
 const TOURIST: Look = { ...LOOKS.raj, hairStyle: 'short', top: '#3f7fd0', top2: '#33679f', topStyle: 'office', extras: ['watch'], scarf: undefined };
 
-function seatFor(id: string): SeatSpec | null {
+/** How the rider of each ride sits and what they wear. */
+export function seatFor(id: string): SeatSpec | null {
   switch (id) {
     case 'scooter':
       return { look: rider('#f0ebde', '#c8281f', { topStyle: 'office', legs: '#4a5468' }), x: 0, hipY: 0.955, hipZ: 0.2, lean: 0.06, hand: [0.29, 1.12, -0.44], foot: [0.1, 0.45, -0.2], splay: 0.35 };

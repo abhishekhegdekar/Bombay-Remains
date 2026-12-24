@@ -1,11 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GeoBuilder } from '../src/render3d/geo';
-import { bakeFigure, blinking, EXPRESSIONS, Figure, frozenFace, LOOKS, zombieLook, type Expression } from '../src/render3d/rig';
+import { bakeFigure, blinking, EXPRESSIONS, Figure, frozenFace, LOOKS, zombieLook, type Expression, type Look } from '../src/render3d/rig';
 import { faceFor, stanceFor } from '../src/render3d/stage';
 import { portrait } from '../src/ui/portraits';
 
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+describe('one kind of people', () => {
+  it('everyone in the game is a real human body: no other builder, and none made by hand out of balls and boxes', () => {
+    const src = Object.entries(import.meta.glob('../src/render3d/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>);
+    expect(src.length).toBeGreaterThan(100);
+    const skins = /(ellipsoid|limb|box|tube|blob)\([^;\n]*'#(8a5a3c|a06a48|6f4630|b07a54|9fae94)'/;
+    for (const [file, text] of src) {
+      // (Rust is the one brown the task props share with skin.)
+      expect(text.split('\n').filter((l) => skins.test(l) && !/RUST/.test(l)), file).toEqual([]);
+    }
+    const f = new Figure(LOOKS.guard as Look, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    expect(f.body).toBeTruthy();
+    f.dispose();
+  });
+});
 
 describe('Main characters', () => {
   it('gives full-detail people a moving face with six shapes, and none to crowds or the infected', () => {
@@ -31,7 +46,6 @@ describe('Main characters', () => {
       expect(open.getAttribute('aFaceI')).toBeUndefined();
       expect(face!.geometry.userData.face).toBeDefined();
     } else expect(face!.geometry.morphAttributes.position).toHaveLength(6);
-    expect(new Figure(LOOKS.raj, mat, undefined, true).face).toBeNull();
     expect(new Figure(zombieLook('walker', 1), mat, mat).face).toBeNull();
   });
 
@@ -144,9 +158,8 @@ describe('Main characters', () => {
     expect(Math.max(...gaps.slice(1)) - Math.min(...gaps.slice(1))).toBeGreaterThan(1);
   });
 
-  it('draws Kavita in her beret whether she is on the radio or in person', () => {
-    expect(portrait('kavita')).toContain('#7a1f2b');
-    expect(portrait('survivor', 'Major Kavita')).toContain('#7a1f2b');
-    expect(portrait('survivor', 'Dr Meera')).toContain('#4f86a6');
+  it('shows the family, Sheru and Kavita as they stand in the scenes, by the same picture on the radio or in person', () => {
+    for (const who of ['raj', 'tanvi', 'lara', 'sheru', 'kavita'] as const) expect(portrait(who)).toContain(`/${who}.webp`);
+    expect(portrait('survivor', 'Major Kavita')).toBe(portrait('kavita'));
   });
 });
