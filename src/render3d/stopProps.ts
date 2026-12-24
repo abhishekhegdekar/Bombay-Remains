@@ -12,6 +12,7 @@ import { CrowdBuilder, crowdMesh, CrowdMode, layDown } from './crowd';
 import { GeoBuilder } from './geo';
 import { pickup } from './heavy';
 import { beacon, landing, relay } from './lampStop';
+import { form, roadPapers } from './papers';
 import { deliveryVan, passerbyLook, stBus } from './props';
 import { Dog, Figure, figureMaterial, zombieLook } from './rig';
 import { bullock } from './storySets';
@@ -172,58 +173,6 @@ function mace(k: PropKit): void {
   if (k.dark) k.lamp(x + 1.5, 2.6, z + 2.6, '#9db8e8', 9);
 }
 
-/**
- * The form off the white lorry: a clipboard on a plank table under a lantern, near enough to read.
- * `filled` once the Major has written on the last line of it.
- */
-function form(k: PropKit, filled: boolean): void {
-  const { b } = k;
-  const [x, z] = [-13, 13];
-  b.surface = Surf.Wood;
-  for (let i = 0; i < 5; i++) b.rbox(1.5, 0.04, 0.17, x, 0.74, z - 0.36 + i * 0.18, i % 2 ? '#7a5a38' : '#86643e', 0.006, 1);
-  for (const [dx, dz] of [[-0.66, -0.34], [0.66, -0.34], [-0.66, 0.34], [0.66, 0.34]] as const) b.box(0.07, 0.74, 0.07, x + dx, 0.37, z + dz, '#5a4028');
-  b.rbox(0.34, 0.012, 0.47, x, 0.768, z, '#6a4a2a', 0.004, 1);
-  b.surface = Surf.None;
-  b.rbox(0.13, 0.022, 0.035, x, 0.785, z - 0.21, '#aeb4b8', 0.006, 1);
-  b.cylinder(0.006, 0.15, x + 0.215, 0.77, z + 0.06, '#22345a', 8);
-  b.add(new THREE.CylinderGeometry(0.0055, 0.0055, 0.15, 8).rotateX(Math.PI / 2), '#22345a', x + 0.23, 0.768, z + 0.05, 0, 0.3, 0);
-  b.surface = Surf.Generic;
-  k.hold(x, z, 0.8, 0.5, 'table');
-  if (typeof document === 'undefined') return;
-  const c = document.createElement('canvas');
-  [c.width, c.height] = [512, 700];
-  const g = c.getContext('2d');
-  if (!g) return;
-  g.fillStyle = '#f1ede0';
-  g.fillRect(0, 0, 512, 700);
-  g.fillStyle = '#23262b';
-  g.font = '700 30px Inter, Arial, sans-serif';
-  g.fillText('OBSERVATION RECORD', 44, 92);
-  g.fillRect(44, 108, 424, 4);
-  const rows = [['STATION', 'Three'], ['POPULATION', '412'], ['TIME TO FAILURE', filled ? 'NEVER' : '']] as const;
-  for (const [i, [label, value]] of rows.entries()) {
-    const y = 176 + i * 158;
-    g.fillStyle = '#5b5f66';
-    g.font = '600 25px Inter, Arial, sans-serif';
-    g.fillText(label, 44, y);
-    g.fillStyle = '#8d9096';
-    g.fillRect(44, y + 92, 424, 3);
-    // What the machine did not print: a neat blue hand, and the Major's square one in black.
-    const major = i === 2;
-    g.fillStyle = major ? '#15171a' : '#2a4a92';
-    g.font = major ? '800 84px "Arial Narrow", Arial, sans-serif' : 'italic 500 62px Georgia, serif';
-    g.fillText(value, 54, y + 78);
-  }
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.41).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map }));
-  paper.position.set(x, 0.777, z + 0.012);
-  paper.receiveShadow = true;
-  k.add(paper);
-  if (k.dark) k.lamp(x - 0.5, 1.7, z + 0.1, '#ffc27a', 5);
-}
-
 export const STOP_PROPS: Record<PropName, (k: PropKit) => void> = {
   pickup: (k) => {
     put(k, 10.9, -3.6, 0.2, (b) => {
@@ -364,6 +313,7 @@ export const STOP_PROPS: Record<PropName, (k: PropKit) => void> = {
   mace,
   form: (k) => form(k, false),
   formNever: (k) => form(k, true),
+  papers: roadPapers,
   beacon,
   landing,
 };

@@ -21,7 +21,7 @@ export interface Extra extends Mark {
 }
 
 /** What the shared sets are given on top of their own (stopProps.ts). */
-export type PropName = 'pickup' | 'cans' | 'bus' | 'busLit' | 'busYard' | 'pilgrims' | 'steam' | 'courierVan' | 'signalFire' | 'horde' | 'whiteDog' | 'fence' | 'tide' | 'beacon' | 'landing' | 'prowl' | 'fallen' | 'mace' | 'form' | 'formNever' | 'lanterns' | 'relay';
+export type PropName = 'pickup' | 'cans' | 'bus' | 'busLit' | 'busYard' | 'pilgrims' | 'steam' | 'courierVan' | 'signalFire' | 'horde' | 'whiteDog' | 'fence' | 'tide' | 'beacon' | 'landing' | 'prowl' | 'fallen' | 'mace' | 'form' | 'formNever' | 'papers' | 'lanterns' | 'relay';
 
 export interface Company {
   people?: Readonly<Record<string, Extra>>;
@@ -178,6 +178,8 @@ export const COMPANY = {
   home: { props: ['fence', 'lanterns', 'relay'], people: HOME_PEOPLE },
   /** And the morning after it. */
   tide: { props: ['tide', 'formNever'] },
+  /** The first morning at the camp, and what they found on the road laid out for the Major. */
+  morning: { props: ['papers'] },
   lamp: { holds: 'lantern' },
   /** The gatekeeper in his chair at the far end of the dam, talking to them on the wireless. */
   keeper: { unseen: true, people: { 'Baban Kaka': { look: 'Baban Kaka', at: [-5.62, -99.2], face: 0.1, y: 0.47, hold: 'sit', has: 'wireless' } } },

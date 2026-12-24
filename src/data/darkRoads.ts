@@ -499,8 +499,8 @@ export const lastStand = (place: string, at: Place): CampaignNode[] => [
       bg: 'camp', time: 'dawn', company: 'tide',
       lines: [
         { who: 'narrator', text: 'Sunrise. The dead lie along the wire like something the sea brought in. For a long time, nobody at the fence says anything at all.', beat: 'tide' },
-        { who: 'lara', text: 'Is it morning? Sheru says that it is morning.', act: 'hug' },
-        { who: 'tanvi', text: 'It is morning, beta. It really is.', mood: 'warm' },
+        { who: 'lara', text: 'Is it morning? Sheru says that it is morning.', beat: 'sunrise' },
+        { who: 'tanvi', text: 'It is morning, beta. It really is.', mood: 'warm', beat: 'itsMorning' },
         { who: 'survivor', name: 'Major Kavita', text: 'The gate held, the wire held, and four hundred people are asking about breakfast. That is your doing, Raj. All of yours.', mood: 'warm' },
         { who: 'survivor', name: 'Major Kavita', text: 'The one in the white suit had a card on him. No name. A number, a drawing of a ship, and one word. “Observer.”', mood: 'tense' },
         { who: 'raj', text: 'There were three chairs at that table. He was only one of them.', mood: 'tense' },

@@ -13,6 +13,7 @@ export type V3 = readonly [x: number, y: number, z: number];
  * shaking somebody, sitting up, on its edge.
  */
 import { HOME_BEATS } from './homecoming';
+import { PAPER_BEATS } from './papers';
 
 export type Hold = 'stand' | 'lie' | 'kneel' | 'palm' | 'sit' | 'cheer' | 'wave' | 'push' | 'lamp' | 'count' | 'ring' | 'hop' | 'cough' | BedHold;
 export type BedHold = 'asleep' | 'waking' | 'shake' | 'sitting' | 'edge';
@@ -95,6 +96,7 @@ const UNDER_BOOTH: Mark = { at: [BOOTH.x - 0.1, BOOTH.z + 0.1], face: -0.95, hol
 
 export const BEATS = {
   ...HOME_BEATS,
+  ...PAPER_BEATS,
   /** 2:47. All of them asleep, one phone on charge. */
   asleep: {
     raj: RAJ_ASLEEP, tanvi: TANVI_ASLEEP, lara: null,
@@ -583,6 +585,15 @@ export const BEATS = {
   tide: {
     raj: { at: [3.5, 20.7], face: -0.15 }, tanvi: { at: [2.75, 20.75], face: 0.1 }, survivor: { at: [6.4, 20.5], face: -0.3 }, lara: null, dog: null, crew: null,
     view: { from: [6.6, 2.5, 15.2], to: [6.1, 2.35, 15.9], look: [1.9, 0.55, 24] }, tall: { from: [4.6, 2.6, 14.6], to: [4.4, 2.5, 15.3], look: [3.1, 0.7, 24] },
+  },
+  /** Lara and Sheru come out to them, and it is morning. */
+  sunrise: {
+    raj: { at: [3.7, 20.4], face: -2.3 }, tanvi: { at: [2.85, 20.55], face: 2.75 }, lara: { at: [2.75, 19.35], face: 0.25 }, dog: { at: [1.9, 19.2], face: 0.5 }, survivor: { at: [6.6, 20.5], face: -0.3 }, crew: null, hug: ['lara', 'tanvi'],
+    view: { from: [-0.6, 1.45, 17.4], to: [-0.3, 1.4, 17.6], look: [2.9, 0.95, 20.1] }, tall: { from: [0.0, 1.6, 15.6], to: [0.2, 1.55, 15.9], look: [2.9, 0.95, 20.1] },
+  },
+  itsMorning: {
+    raj: { at: [3.7, 20.4], face: -2.3 }, tanvi: { at: [2.85, 20.55], face: 2.75 }, lara: { at: [2.75, 19.35], face: 0.25 }, dog: { at: [1.9, 19.2], face: 0.5 }, survivor: { at: [6.6, 20.5], face: -0.3 }, crew: null,
+    view: { from: [-0.3, 1.4, 17.6], to: [0.0, 1.4, 17.8], look: [3.0, 1.05, 20.2] }, tall: { from: [0.2, 1.55, 15.9], to: [0.4, 1.5, 16.2], look: [2.9, 0.95, 20.1] },
   },
   /** A very old lady at her gate, with a lamp. */
   gate: {

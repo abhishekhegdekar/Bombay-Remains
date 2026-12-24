@@ -398,6 +398,7 @@ const inside = (camp: string, place: string, at: Place): CampaignNode => ({
   scene: {
     bg: 'camp',
     time: 'dawn',
+    company: 'morning',
     lines: [
       { who: 'narrator', text: `Morning at ${camp}. Rows of tents, smoke from the mess, children queueing for milk. Outside the wire, the dead still stand and wait.` },
       { who: 'survivor', name: 'Major Kavita', text: 'Raj. Finally a face to go with the voice. Sleep, eat, and then come to the notice board by the mess tent.' },
@@ -405,10 +406,10 @@ const inside = (camp: string, place: string, at: Place): CampaignNode => ({
       { who: 'survivor', name: 'Major Kavita', text: 'You saw it too. A cargo ship came in that night. We sealed the port three days too late.' },
       { who: 'survivor', name: 'Major Kavita', text: 'Its papers say it sailed from a port that stopped answering the radio a month ago. Somebody knew, Raj. One day we find out who.', mood: 'tense' },
       { who: 'raj', text: 'Maybe sooner than you think, Major. We picked things up on the road.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale' },
-      { who: 'tanvi', text: 'A manifest from a supermarket stock room: “MV Nerina, Hold 4, biological samples, keep frozen.”', if: 'clue:manifest' },
-      { who: 'raj', text: 'A courier’s waybill from a van on the ghat: Hold 4 again, cold chain, to a lab in Nashik that isn’t on your lists.', if: 'clue:waybill' },
-      { who: 'tanvi', text: 'A nurse’s notebook. Every first case was a dock worker from the same night shift. Fever, then rage, in thirty hours.', if: 'clue:notes' },
-      { who: 'raj', text: 'A lighthouse keeper’s log. Ratnagiri turned the Nerina away nine days before. No papers. She went north until somebody said yes.', if: 'clue:log' },
+      { who: 'tanvi', text: 'A manifest from a supermarket stock room: “MV Nerina, Hold 4, biological samples, keep frozen.”', if: 'clue:manifest', beat: 'paperManifest' },
+      { who: 'raj', text: 'A courier’s waybill from a van on the ghat: Hold 4 again, cold chain, to a lab in Nashik that isn’t on your lists.', if: 'clue:waybill', beat: 'paperWaybill' },
+      { who: 'tanvi', text: 'A nurse’s notebook. Every first case was a dock worker from the same night shift. Fever, then rage, in thirty hours.', if: 'clue:notes', beat: 'paperNotes' },
+      { who: 'raj', text: 'A lighthouse keeper’s log. Ratnagiri turned the Nerina away nine days before. No papers. She went north until somebody said yes.', if: 'clue:log', beat: 'paperLog' },
       { who: 'raj', text: 'And a man called Vikram Kale who unloaded her. Men in white suits paid his shift triple to carry the cold boxes and not ask.', if: 'clue:kale' },
       { who: 'survivor', name: 'Major Kavita', text: 'Hold 4. Cold boxes. Men who left before the sirens. This was not an accident, Raj. It was a delivery.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale', mood: 'tense' },
       { who: 'survivor', name: 'Major Kavita', text: 'I am sending all of it to Command tonight. You did more on that road than drive.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale' },
