@@ -145,8 +145,8 @@ export const BEATS = {
   },
   /** And all three at that door, seen from beside the radio they are listening to. */
   major: {
-    raj: { at: [0.02, -3.42], face: -1.45 }, tanvi: { at: [0.62, -3.85], face: -1.45 }, lara: { at: [-0.2, -3.95], face: -1.35 }, doors: ['raj'], keep: true, eyes: [-1.6, 1.0, -4.3],
-    view: { from: [-2.05, 1.36, -4.2], to: [-1.9, 1.35, -4.14], look: [0, 1.16, -3.66] },
+    raj: { at: [0.5, -3.1], face: -1.35 }, tanvi: { at: [0.72, -3.68], face: -1.45 }, lara: { at: [0.05, -3.62], face: -1.35 }, doors: ['raj'], keep: true, eyes: [-1.6, 1.0, -4.3],
+    view: { from: [-2.05, 1.36, -4.2], to: [-1.95, 1.35, -4.16], look: [0, 1.2, -3.62] },
   },
 
   /** The two of them face to face beside the car, with the talk of where to. */
