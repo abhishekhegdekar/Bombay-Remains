@@ -130,7 +130,7 @@ export const DAM_AT = {
 
 /**
  * The lamp at Jaitapur (lampScene.ts), seconds: the last boat at the jetty, the light finding a hull
- * out there, along it to her name and her rail, the shore as they see it from her deck, the dark while
+ * out there, along it to her name and her rail, where a loose box goes over the side, the shore as they see it from her deck, the dark while
  * she goes by, and the lamp lit again.
  */
 export const LAMP_AT = {
@@ -138,6 +138,7 @@ export const LAMP_AT = {
   hull: 8.6,
   name: 11.2,
   turn: 14.2,
+  slip: 14.7,
   rail: 17,
   over: 19.2,
   cover: 21.6,
@@ -247,7 +248,9 @@ export const CINE_CUES: Record<CineName, CineCue[]> = {
   lamp: [
     { at: 2.6, piece: 'bump', len: 0.7 },
     { at: LAMP_AT.hull + 0.3, piece: 'shipgroan', len: 3.4 },
-    { at: LAMP_AT.turn + 0.5, piece: 'zombie-groan', len: 1.5 },
+    { at: LAMP_AT.turn - 0.3, piece: 'zombie-groan', len: 1.5 },
+    { at: LAMP_AT.slip + 1, piece: 'steelfall', len: 0.7 },
+    { at: LAMP_AT.slip + 2.2, piece: 'splash', len: 0.6 },
     { at: LAMP_AT.over, piece: 'zombie-attack', len: 0.8 },
     { at: LAMP_AT.over + 1.1, piece: 'splash', len: 0.6 },
     { at: LAMP_AT.over + 1.75, piece: 'splash', len: 0.6 },

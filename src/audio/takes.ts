@@ -96,6 +96,8 @@ export const RECORDED: Record<string, Layer[]> = {
   'piece:winch': [l('ratchet', 0.8, 0.1, 0.8), l('ratchet', 0.8, 0.85, 0.85), l('ratchet', 0.8, 1.6, 0.9), l('ratchet', 0.8, 2.3, 0.95)],
   'piece:cabinbump': [l('clang', 0.7, 0, 0.8), l('blow', 1, 0, 0.8)],
   'piece:bump': [l('bang', 1, 0, 0.8), l('creak', 0.4, 0.15, 0.7)],
+  // A steel box going over a ship's rail.
+  'piece:steelfall': [l('gateslam', 1, 0, 0.75), l('metalcreak', 0.35, 0, 0.9)],
   'piece:shipgroan': [l('metalcreak', 1, 0, 0.7)],
   'piece:splash': [l('splash')],
   'piece:swash': [l('wave')],
@@ -131,7 +133,7 @@ export const LEVEL: Record<string, number> = {
   'piece:storm': 1.5, 'piece:temple': 0.58, 'piece:horn': 0.43, 'piece:convoy': 0.44, 'piece:siren': 0.21, 'piece:ambulance': 0.7,
   'piece:train': 0.31, 'piece:generator': 0.46, 'piece:floods': 0.3, 'piece:floodgate': 1.5, 'piece:flood': 1.26, 'piece:gate-roll': 0.43,
   'piece:gate-slam': 1.5, 'piece:radio-in': 0.25, 'piece:gust': 0.47, 'piece:winch': 1.33, 'piece:cabinbump': 1.14, 'piece:bump': 1.5,
-  'piece:shipgroan': 1.21, 'piece:splash': 0.77, 'piece:swash': 0.6, 'piece:shutter': 0.44, 'piece:lamplit': 0.98, 'piece:brake': 0.18,
+  'piece:steelfall': 1, 'piece:shipgroan': 1.21, 'piece:splash': 0.77, 'piece:swash': 0.6, 'piece:shutter': 0.44, 'piece:lamplit': 0.98, 'piece:brake': 0.18,
   'piece:flare': 0.51, 'far:drip': 0.23, 'far:metal': 0.3, 'far:door': 0.48, 'far:shutter': 0.26, 'far:branch': 0.24, 'far:knock': 0.37,
   'far:chime': 0.5, 'far:crow': 0.21, 'far:owl': 0.46, 'far:howl': 0.24,
 };

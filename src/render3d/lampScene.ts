@@ -341,7 +341,10 @@ export class LampScene extends WideScene {
     });
     const s = this.ship.group;
     s.visible = g.ship.on;
-    if (g.ship.on) this.drift(g.ship.x, g.ship.lit > 0 ? 1 : 0);
+    if (g.ship.on) {
+      this.ship.slide(0);
+      this.drift(g.ship.x, g.ship.lit > 0 ? 1 : 0);
+    }
     this.tanvi.root.visible = this.lara.root.visible = this.dog.root.visible = this.closed.visible = false;
     this.atLens(g.a, this.placed ? turned / Math.max(dt, 1e-3) : 0, g.stroked, dt);
     this.stand(g);
@@ -524,6 +527,7 @@ export class LampScene extends WideScene {
     this.ship.group.visible = away;
     if (away) {
       this.drift(shipX, v > T.turn ? 1 : 0);
+      this.ship.slide(v - T.slip);
       this.goOver(v);
     }
     this.atLens(Math.atan2(this.light.lamp.x, -this.light.lamp.z), v < T.hull && v > T.found ? -0.4 : 0, 9, dt);

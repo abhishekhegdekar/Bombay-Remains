@@ -393,6 +393,7 @@ export class Sfx {
           for (let i = 0; i < 7; i++) this.noiseBurst(c, t + 0.1 + i * 0.27, out, 0.05, 1500, 0.12);
           break;
         case 'gate-slam':
+        case 'steelfall':
           this.tone(c, t, out, 'sine', 96, 36, 0.5, 0.9);
           this.noiseBurst(c, t, out, 0.3, 500, 0.8);
           this.ring(c, t + 0.005, out, [233, 391, 672, 1120], 0.9, 0.08);
