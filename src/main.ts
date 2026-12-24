@@ -722,7 +722,7 @@ function boot(): void {
     if (which && padUsed) window.setTimeout(padFocus, 0);
   };
   /** The button a screen opens on for a controller, where that is not its first. */
-  const OPENS_ON: Partial<Record<string, string>> = { exitAsk: 'btnExitNo', route: 'btnRouteGo', paused: 'btnResume', settings: 'setTabs', controls: 'btnControlsDone', book: 'btnBookClose', footGuide: 'btnGuideGo', wolfCard: 'btnWolfGo' };
+  const OPENS_ON: Partial<Record<string, string>> = { exitAsk: 'btnExitNo', route: 'btnRouteGo', paused: 'btnResume', settings: 'setTabs', controls: 'ctlTabs', book: 'btnBookClose', footGuide: 'btnGuideGo', wolfCard: 'btnWolfGo' };
   const leftOn = new Map<string, HTMLElement>();
   document.addEventListener('focusin', (e) => {
     const root = navRoot();
@@ -3101,15 +3101,18 @@ function boot(): void {
   let controlsFrom: HTMLElement = ui.menu;
   const ctlTabs = Array.from(el('ctlTabs').querySelectorAll<HTMLButtonElement>('[role="tab"]'));
   const openDevice = (d: Device): void => {
-    for (const b of ctlTabs) b.setAttribute('aria-selected', String(b.dataset.device === d));
+    for (const b of ctlTabs) {
+      b.setAttribute('aria-selected', String(b.dataset.device === d));
+      if (b.dataset.device === d) b.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
     drawControls(el('ctlBody'), d);
     el('ctlBody').scrollTop = 0;
   };
   for (const b of ctlTabs) b.addEventListener('click', () => openDevice(b.dataset.device as Device));
   const openControls = (from: HTMLElement): void => {
     controlsFrom = from;
-    openDevice(deviceNow());
     show(el('controls'));
+    openDevice(deviceNow());
   };
   el('btnControls').addEventListener('click', () => openControls(ui.menu));
   el('btnSettingsControls').addEventListener('click', () => openControls(ui.settings));

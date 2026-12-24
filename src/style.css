@@ -765,6 +765,18 @@ body.hi-contrast .fuel-bar { background: #444; }
 .ctl-row b { font-weight: 800; font-size: 13.5px; }
 .ctl-how { font-size: 13px; line-height: 1.75; color: var(--chalk); }
 .ctl-row small { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+/* An upright phone: the pad on its own, big enough to see; what each part does is in the list under it. */
+@media (max-width: 560px) {
+  .ctl-pic { overflow: hidden; }
+  .ctl-pic svg { width: 176%; margin-left: -38%; }
+  .ctl-pic :is(.pp-n, .pp-t, .pp-l) { display: none; }
+}
+/* A phone on its side: Back is enough, and the room goes to the page. */
+@media (max-height: 480px) {
+  .controls-card { padding-block: 8px; gap: 4px; }
+  .controls-card #btnControlsDone { display: none; }
+  .ctl-pic { max-width: 540px; }
+}
 kbd, .pbtn {
   display: inline-block; min-width: 1.7em; padding: 0 6px; box-sizing: border-box; border-radius: 5px; font: 800 12px/1.6 var(--body); text-align: center; color: var(--chalk);
   background: rgba(247, 242, 231, 0.1); border: 1px solid rgba(247, 242, 231, 0.25); border-bottom-width: 2px;
@@ -791,6 +803,17 @@ kbd, .pbtn {
 @media (max-height: 460px) { .foot-guide .ctl-row small { display: none; } .foot-guide .ctl-row { padding: 2px 8px; } }
 .pause-gfx { display: grid; gap: 6px; justify-items: center; width: 100%; font-weight: 700; font-size: 14px; }
 .pause-gfx .setting-note { display: inline; margin-left: 8px; }
+.pause-gfx .seg { flex-wrap: wrap; justify-content: center; }
+@media (max-width: 400px) { .pause-gfx .seg button { padding-inline: 9px; font-size: 12.5px; } }
+/* A phone on its side: the pause card is wide and low, so that graphics and quitting are on it too. */
+@media (max-height: 480px) and (orientation: landscape) {
+  #paused .card { width: min(100%, 640px); padding-block: 10px; gap: 7px; }
+  #paused .lede { display: none; }
+  #paused .btn { min-height: 0; padding-block: 9px; }
+  #paused .pause-row .btn { flex-basis: 180px; font-size: 14px; }
+  .pause-gfx { grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 14px; }
+}
+@media (min-width: 900px) and (max-height: 620px) { .foot-guide { width: min(100%, 900px); } }
 
 /* Loading: the title, a status line and a thin bar. */
 .loading-card { background: radial-gradient(ellipse at 50% 40%, #1d2228, #08090c 72%); }
