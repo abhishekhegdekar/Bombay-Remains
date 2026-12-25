@@ -59,7 +59,7 @@ android {
         buildConfig = true
     }
 
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("game"))
+    sourceSets["main"].assets.directories.add(layout.buildDirectory.dir("game").get().asFile.path)
 
     androidResources {
         // Already packed as tight as they go: stored as they are, they open at once and can be read from any point.
