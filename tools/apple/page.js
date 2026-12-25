@@ -2,7 +2,11 @@
 // ASK.measure the frame rate of a long drive.
 const ask = (more) => webkit.messageHandlers.bombay.postMessage({ name: 'test', ...more });
 const say = (line) => ask({ say: String(line) });
-const shot = (name) => ask({ shot: name });
+/** The computer outside takes the picture: the web view's own ones leave the 3D out. */
+const shot = async (name) => {
+  await say(`SHOT ${name}`);
+  await wait(1800);
+};
 const check = (ok, what, more = '') => say(`${ok ? 'ok  ' : 'FAIL'} ${what}${more === '' ? '' : `: ${more}`}`);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const el = (id) => document.getElementById(id);
@@ -62,6 +66,11 @@ if (ASK.measure) {
     [...document.querySelectorAll('#mapList button')].find((b) => b.offsetParent && !b.disabled).click();
     await until(() => driving() && metres() > 20, 90);
     for (let i = 0; i < ASK.measure.rounds; i++) {
+      if (shown('paused')) {
+        await say('paused by itself: another window came to the front');
+        esc();
+        await wait(5000);
+      }
       await say(`${level} drive ${i + 1}: ${await watch(ASK.measure.secs)} | ${size()} | ${el('fpsMeter').textContent} | heat ${facts().heat}`);
       if (i === 0) await shot(`${level}-drive`);
     }
@@ -97,8 +106,8 @@ if (facts().os === 'ios') check(typeof DeviceOrientationEvent !== 'undefined', '
 // Music has to start again from the middle of a piece, and go through the game's own mixer.
 const js = await (await fetch(document.querySelector('script[type=module]').src)).text();
 const track = new URL(/[\w./-]*motions-[\w-]+\.m4a/.exec(js)[0].replace(/^.*assets/, 'assets'), location.href);
-const tune = new Audio(track);
-const heard = await (async () => {
+const listen = async (from) => {
+  const tune = new Audio(from);
   try {
     const ctx = new AudioContext();
     await ctx.resume();
@@ -123,9 +132,11 @@ const heard = await (async () => {
   } catch (e) {
     return { at: 0, loud: 0, state: String(e) };
   }
-})();
+};
+const heard = await listen(URL.createObjectURL(await (await fetch(track)).blob()));
 check(heard.at > 40, 'a piece of music can start from the middle', JSON.stringify(heard));
 check(heard.loud > 0.0005, 'the music comes through the mixer');
+await say(`straight from the app's address: ${JSON.stringify(await listen(track))}`);
 
 press('btnSupport');
 await wait(600);
@@ -160,7 +171,8 @@ await shot('4-drive');
 for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { key: 'ArrowRight', code: 'ArrowRight', bubbles: true }));
 await wait(1500);
 await shot('5-steer');
-esc();
+if (shown('paused')) await say('paused by itself: another window came to the front');
+else esc();
 await wait(700);
 check(shown('paused'), 'Esc pauses');
 await shot('6-paused');

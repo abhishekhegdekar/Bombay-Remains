@@ -14,16 +14,16 @@ mkdirSync(shots, { recursive: true });
 const ask = how === 'measure' ? { measure: { levels: ['high', 'ultra'], rounds: Number(process.env.ROUNDS ?? 4), secs: 60 } } : {};
 const env = {
   BOMBAY_TEST: Buffer.from(`const ASK = ${JSON.stringify(ask)};\n${readFileSync(new URL('page.js', import.meta.url), 'utf8')}`).toString('base64'),
-  BOMBAY_SHOTS: shots,
   ...(how === 'measure' ? { BOMBAY_FULL: '1' } : {}),
 };
 const id = 'com.abhishekhegdekar.bombayremains';
 let run;
+let udid;
 if (on === 'mac') run = spawn(join(resolve(app), 'Contents/MacOS/Bombay Remains'), [], { env: { ...process.env, ...env } });
 else {
   const sim = (...a) => execFileSync('xcrun', ['simctl', ...a], { encoding: 'utf8' });
   const all = Object.values(JSON.parse(sim('list', 'devices', 'available', '-j')).devices).flat();
-  const udid = all.filter((d) => d.name === on).at(-1)?.udid;
+  udid = all.filter((d) => d.name === on).at(-1)?.udid;
   if (!udid) throw new Error(`no ${on} here, only: ${[...new Set(all.map((d) => d.name))].join(', ')}`);
   try {
     sim('boot', udid);
@@ -43,6 +43,13 @@ const hear = (d) => {
   text = lines.pop();
   for (const line of lines) {
     if (!line.startsWith('BR> ')) continue;
+    const shot = /^BR> SHOT (\S+)/.exec(line)?.[1];
+    if (shot) {
+      const file = join(shots, `${shot}.jpg`);
+      if (on === 'mac') spawn('screencapture', ['-x', '-t', 'jpg', file]);
+      else spawn('xcrun', ['simctl', 'io', udid, 'screenshot', '--type=jpeg', file]);
+      continue;
+    }
     console.log(line.slice(4));
     if (line.startsWith('BR> FAIL')) failed++;
     if (line.includes('THE END')) ended = true;
