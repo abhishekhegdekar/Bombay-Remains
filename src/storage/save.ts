@@ -206,6 +206,7 @@ export function newCampaign(endings: string[] = []): CampaignSave {
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+  removeItem?(key: string): void;
 }
 
 export function defaultSave(): SaveData {
@@ -263,6 +264,19 @@ const int = (x: unknown): number => Math.floor(num(x));
 
 /** Key of the backup copy: the last save that was at least a minute older than the current one. */
 const BACKUP_KEY = 'pothole-dash.save.backup';
+
+/** Where a save made by a newer version of the game is kept, untouched, when an older one is opened. */
+const NEWER_KEY = `${KEY}.newer`;
+
+/** The version number written in a save, or 0. */
+const versionOf = (raw: string | null): number => {
+  try {
+    const d = JSON.parse(raw ?? '0') as { v?: unknown } | null;
+    return typeof d?.v === 'number' ? d.v : 0;
+  } catch {
+    return 0;
+  }
+};
 
 /** True when `raw` is a save this version can read (current or migratable), not junk. */
 export function isSave(raw: string | null): boolean {
@@ -536,6 +550,11 @@ export class SaveStore {
 
   /** True when the last load had to fall back to the backup copy. */
   restored = false;
+  /** True when the save found was made by a newer version: it is put aside, and this one starts its own. */
+  newer = false;
+  /** True while saves do not reach the disk: storage is full, or the browser blocks it. */
+  failing = false;
+  private hold = false;
   private backupAt = 0;
 
   load(): SaveData {
@@ -548,6 +567,27 @@ export class SaveStore {
       }
     } catch {
       /* use memory */
+    }
+    if (versionOf(raw) > SAVE_VERSION) {
+      this.newer = true;
+      try {
+        this.storage?.setItem(NEWER_KEY, raw!);
+      } catch {
+        // No room for a second copy: leave it where it is, and write nothing over it.
+        this.hold = true;
+      }
+      raw = null;
+    } else {
+      // Back on the version that made it: the save that was put aside goes on.
+      try {
+        const kept = this.storage?.getItem(NEWER_KEY) ?? null;
+        if (isSave(kept) && versionOf(kept) > versionOf(raw)) {
+          raw = kept;
+          this.storage?.removeItem?.(NEWER_KEY);
+        }
+      } catch {
+        /* nothing kept */
+      }
     }
     // A damaged save (cut off mid-write, edited by hand) falls back to the backup.
     this.restored = !!raw && !isSave(raw) && isSave(backup);
@@ -568,9 +608,12 @@ export class SaveStore {
     }
     this.memory = raw;
     try {
-      this.storage?.setItem(KEY, raw);
+      if (!this.storage || this.hold) throw new Error('nowhere to save');
+      this.storage.setItem(KEY, raw);
+      this.failing = false;
     } catch {
-      /* memory copy is kept */
+      // (The copy in memory is kept, and the player is told: see main.ts.)
+      this.failing = true;
     }
   }
 }

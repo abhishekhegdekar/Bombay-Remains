@@ -87,7 +87,6 @@ export class HuntHud {
     if (eye === this.eyeShown) return;
     this.eyeShown = eye;
     this.eye.hidden = !low || (!!z && z.way !== 'ears');
-    this.eye.classList.toggle('is-under', !!z);
     this.eye.classList.toggle('is-near', seen > 0.3 && seen < 1);
     this.eye.classList.toggle('is-seen', seen >= 1);
     // Shut while nobody looks, wide open when one of them has him.

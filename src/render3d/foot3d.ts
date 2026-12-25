@@ -69,7 +69,7 @@ import { addSway, leafLight, wind } from './wind';
 import { armyTruck, campTent, car, playerVehicleGeo, stBus, twoWheeler, passerbyLook, type TentStyle } from './props';
 import { Rng } from '../core/rng';
 import { waterStrip, WaterMaterial } from './water';
-import { addHeroGlow, addHeroWindow, heroGlow, heroWindow } from './seeThrough';
+import { addHeroGlow, addHeroWindow, heroGlow, heroWindow, nightRim } from './seeThrough';
 import { Falls, wetRock } from './falls';
 import { ghatCliff } from './terrain';
 import { Butterflies, BUTTERFLIES } from './butterflies';
@@ -709,10 +709,10 @@ export class Foot3D {
     // Daylight for the places to explore; the night levels keep the moon and Raj's torch.
     const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
     this.hemi.color.set(day ? day.hemi : '#8fa0c8');
-    this.hemi.groundColor.set(day ? day.ground : '#2a2622');
-    this.hemi.intensity = day ? day.hemiI : 0.9;
+    this.hemi.groundColor.set(day ? day.ground : '#38364a');
+    this.hemi.intensity = day ? day.hemiI : indoor ? 1.05 : 1.35;
     this.moon.color.set(day ? day.sun : '#a9bcff');
-    this.moon.intensity = day ? day.sunI : 0.9;
+    this.moon.intensity = day ? day.sunI : 1.35;
     // What steel on the weapons reflects: the lit ceiling indoors, the sky outside, and the key light.
     glintUniforms.uGlintTop.value.set(day ? day.hemi : '#8fa0c8').lerp(new THREE.Color(indoor ? '#e8e4dc' : '#ffffff'), indoor ? 0.55 : day ? 0.3 : 0.1);
     glintUniforms.uGlintLow.value.set(day ? day.ground : '#2a2622').multiplyScalar(0.5);
@@ -2331,6 +2331,8 @@ export class Foot3D {
       this.waterMat.path(day ? null : undefined);
     }
     heroWindow.value.set(px, 1, pz);
+    if (day) nightRim.value.setScalar(0);
+    else nightRim.value.set('#9db8ff').multiplyScalar(0.6);
     if (day) heroGlow.value.setScalar(0);
     else heroGlow.value.set('#ffcf98').multiplyScalar(PLACES[fw.level.layout]?.indoor || !this.sky?.mesh.visible ? 0.25 : 0.55);
     if (!this.outside) wind.set(0.4, 0.1, 0.3);

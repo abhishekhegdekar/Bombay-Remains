@@ -19,11 +19,15 @@
       <div id="dread" class="dread" aria-hidden="true"></div>
 
       <div id="fpsMeter" class="fps-meter" aria-hidden="true" hidden></div>
+      <!-- A hit: under the numbers, so they can always be read. -->
+      <div id="flash" class="flash" aria-hidden="true"></div>
       <div id="hud" class="hud is-hidden">
         <div class="hud-left">
-          <div id="hudLabel" class="hud-label">Distance</div>
-          <div id="hudDist" class="hud-dist">0 m</div>
-          <div class="hud-sub"><span id="hudScore">Score 0</span><span id="hudCombo" class="combo" hidden>Combo ×2</span></div>
+          <div id="hudScoreBox" class="hud-score">
+            <div id="hudLabel" class="hud-label">Distance</div>
+            <div id="hudDist" class="hud-dist">0 m</div>
+            <div class="hud-sub"><span id="hudScore">Score 0</span><span id="hudCombo" class="combo" hidden>Combo ×2</span></div>
+          </div>
           <div id="hudPowers" class="hud-powers" aria-live="polite"></div>
           <div id="hudBeacon" class="hud-beacon" hidden><i class="hb-dot" aria-hidden="true"></i><span>Camp beacon in sight</span></div>
           <div class="hud-goal">
@@ -33,7 +37,7 @@
             <div id="hudQuest" class="hud-quest" aria-live="polite" hidden><span class="hq-tag">Goal</span><span id="hudQuestText"></span></div>
           </div>
         </div>
-        <div class="hud-right">
+        <div id="hudRight" class="hud-right">
           <div id="hudHp" class="hud-fuel hud-hp" hidden aria-label="Health">
             <span class="fuel-label">Health</span>
             <span class="fuel-bar"><i id="hudHpFill"></i></span>
@@ -143,7 +147,6 @@
       <div id="hurtDir" class="hurt-dir" aria-hidden="true"></div>
       <div id="achToast" class="ach-toast" role="status" hidden><span class="ach-tag">Achievement</span><b id="achName"></b><span id="achDesc"></span></div>
       <div id="speedfx" class="speedfx" aria-hidden="true"></div>
-      <div id="flash" class="flash" aria-hidden="true"></div>
       <div id="count" class="count" aria-live="assertive" hidden></div>
       <div id="banner" class="banner" aria-live="polite" hidden></div>
       <div id="cityCard" class="city-card" aria-live="polite" hidden>

@@ -78,6 +78,7 @@ import { exportSave, importSave, SaveStore } from './storage/save';
 import { t } from './i18n';
 import { PerfWatch } from './systems/perf';
 import { shadersPending } from './render3d/warm';
+import { TopLane } from './ui/topLane';
 import { Veil } from './ui/veil';
 import { bodiesFor, qualityFor, readDevice } from './systems/device';
 import { keepBodies } from './render3d/bodyCache';
@@ -1120,6 +1121,7 @@ function boot(): void {
     el('achName').textContent = a.name;
     el('achDesc').textContent = a.desc;
     box.hidden = false;
+    lane.now();
     replay(box, 'is-in');
     sfx.ding(3);
     window.setTimeout(nextAch, 3200);
@@ -1319,7 +1321,6 @@ function boot(): void {
   const tipEl = el('tip');
   const hideTip = (): void => {
     tipEl.hidden = true;
-    document.body.classList.remove('has-tip');
     window.clearTimeout(tipTimer);
   };
   tipEl.addEventListener('click', hideTip);
@@ -1331,9 +1332,26 @@ function boot(): void {
     const d = deviceNow();
     writeHow(el('tipText'), t(TIPS[id]![1]).replace(/%(\w+)%/g, (_, k: string) => TIP_KEYS[k]![d === 'keys' ? 0 : d === 'touch' ? 2 : 1]), d);
     tipEl.hidden = false;
-    document.body.classList.add('has-tip');
+    lane.now();
     window.clearTimeout(tipTimer);
     tipTimer = window.setTimeout(hideTip, 7500);
+  };
+
+  /** Something the player must know, whatever they are doing: up until it is tapped, or a good while. */
+  const notice = (title: string, text: string): void => {
+    el('tipTitle').textContent = t(title);
+    el('tipText').textContent = t(text);
+    tipEl.hidden = false;
+    lane.now();
+    window.clearTimeout(tipTimer);
+    tipTimer = window.setTimeout(hideTip, 20_000);
+  };
+  /** Progress that does not reach the disk is lost on closing: say so at once, and again every ten minutes. */
+  let saveWarned = -Infinity;
+  const watchSave = (): void => {
+    if (!store.failing || performance.now() - saveWarned < 600_000) return;
+    saveWarned = performance.now();
+    notice('Your progress is not being saved', 'This phone or browser has no room left, or does not let the game save. Free some space, or keep your save as a file: Settings, Your save, Export.');
   };
 
   // Story campaign.
@@ -1446,6 +1464,7 @@ function boot(): void {
     card.style.setProperty('--cc-a', m.card[0]);
     card.style.setProperty('--cc-b', m.card[1]);
     card.hidden = false;
+    lane.now();
     replay(card, 'is-on');
     window.clearTimeout(cityCardTimer);
     cityCardTimer = window.setTimeout(() => (card.hidden = true), 3400);
@@ -1594,6 +1613,7 @@ function boot(): void {
     flash(whatToDo(q.step!.goal), 2600);
   };
 
+  const lane = new TopLane(el, app);
   const flash = (text: string, ms = 2200): void => {
     ui.banner.textContent = text;
     // A sentence stays up long enough to be read.
@@ -1603,6 +1623,7 @@ function boot(): void {
     ui.banner.classList.toggle('is-long', long);
     ui.banner.style.setProperty('--up', `${up}ms`);
     ui.banner.hidden = false;
+    lane.now();
     replay(ui.banner, 'is-on');
     window.clearTimeout(bannerTimer);
     bannerTimer = window.setTimeout(() => (ui.banner.hidden = true), ms);
@@ -2242,6 +2263,10 @@ function boot(): void {
   };
   /** Plays a scene that has been set up: its captions, its sounds, and Skip. */
   const rollFilm = (f: Film, done: () => void): void => {
+    // Nothing of the play is left over the film.
+    window.clearTimeout(bannerTimer);
+    ui.banner.hidden = true;
+    hideTip();
     film = f;
     cineDone = done;
     cineCap = -1;
@@ -5304,7 +5329,7 @@ function boot(): void {
         }
         if (sup !== shownMeters) {
           shownMeters = sup;
-          ui.score.textContent = `Zombies ${foot.kills}`;
+          ui.score.textContent = foot.kills ? `Zombies down: ${foot.kills}` : '';
         }
       } else if (sup !== shownMeters) {
         shownMeters = sup;
@@ -5313,7 +5338,7 @@ function boot(): void {
           ? (floor === 0 ? 'Ground' : `${floor}${['', 'st', 'nd', 'rd'][floor]}`)
           : kg && foot.found >= foot.level.goal ? `${Math.min(foot.kills, kg)} / ${kg}` : `${Math.min(foot.found, foot.level.goal)} / ${foot.level.goal}`;
         updateQuest();
-        ui.score.textContent = `Zombies ${foot.kills}`;
+        ui.score.textContent = foot.kills ? `Zombies down: ${foot.kills}` : '';
       }
       if (foot.scrap !== shownCoins) {
         shownCoins = foot.scrap;
@@ -5482,6 +5507,8 @@ function boot(): void {
     // would show one blank frame (a black flash) before the next one is drawn.
     watchFrame(frameDt);
     render(alpha, frameDt);
+    lane.update(frameDt);
+    watchSave();
     updateAmbience();
   }, () => save.settings.fps);
   // The loading card goes once the first frames are on screen, shaders and all.
@@ -5496,7 +5523,8 @@ function boot(): void {
     window.setTimeout(() => (card.hidden = true), 400);
   };
   requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(lift)));
-  if (store.restored) flash('Your save was damaged. Restored the backup.', 3200);
+  if (store.restored) notice('Save repaired', 'Your save was damaged, so the copy kept beside it was opened.');
+  if (store.newer) notice('Save from a newer version', 'This save was made by a newer version of the game. It is kept safe, and comes back when you open that version. This version starts its own save.');
 }
 
 try {

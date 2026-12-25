@@ -18,6 +18,31 @@ export const seeThrough = {
   on: { value: 0 },
 };
 
+/**
+ * What the ride leaves behind: in the low views the camera follows close to the road, and would go
+ * through a bus or a lorry as it falls back. x: the camera's x; y: the ride's z; z: 1 when on.
+ */
+export const passing = { value: new THREE.Vector3(0, 0, 0) };
+
+/** Fades a whole vehicle out, by where its middle is, once it is beside the camera's path and level with the ride. */
+export function addPassing(mat: THREE.Material): void {
+  const prev = mat.onBeforeCompile.bind(mat);
+  const prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    shader.uniforms.uPassing = passing;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uPassing;\nvarying float vPassed;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+      vPassed = uPassing.z * smoothstep(-1.5, 1.6, modelMatrix[3].z - uPassing.y) * (1.0 - smoothstep(2.2, 3.0, abs(modelMatrix[3].x - uPassing.x)));`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vPassed;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (vPassed > 0.0 && vPassed >= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;`);
+  };
+  mat.customProgramCacheKey = () => `${prevKey()}-pass`;
+}
+
 /** Height above the ground under which nothing is cut: the tallest rides stand below it. */
 const ROOF = 3.0;
 
@@ -77,6 +102,9 @@ export const heroWindow = { value: new THREE.Vector3(0, 1, 0) };
  */
 export const heroGlow = { value: new THREE.Color(0) };
 
+/** At night a thin cool edge on everybody, near or far, so the dead stand out from the ground. Black by day. */
+export const nightRim = { value: new THREE.Color(0) };
+
 /** Sheru as Little Wolf: where he is, and (w) how brightly it falls on what is round him. */
 export const wolfGlow = { value: new THREE.Vector4(0, 0, 0, 0) };
 
@@ -110,14 +138,17 @@ export function addHeroGlow(mat: THREE.Material): void {
   mat.onBeforeCompile = (shader, renderer) => {
     prev(shader, renderer);
     heroPars(shader);
+    shader.uniforms.uNightRim = nightRim;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uNightRim;');
     // And a rim of light round his own edges: he wears dark clothes on dark ground.
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `{
         float rim = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
         outgoingLight += uHeroGlow * rim * rim * 0.6 * (1.0 - smoothstep(0.75, 1.15, length(vHeroW - uHero)));
+        outgoingLight += uNightRim * (rim * rim + 0.16) * (0.35 + diffuseColor.rgb);
       }
       #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}-glow3`;
+  mat.customProgramCacheKey = () => `${prevKey()}-glow4`;
 }
 
 export function addHeroWindow(mat: THREE.Material): void {
@@ -137,13 +168,13 @@ export function addHeroWindow(mat: THREE.Material): void {
           float off = length(vHeroW - cameraPosition - line * along);
           float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
           // Overhead: a wide window. Behind his shoulder (a trunk, a post): a narrow one.
-          float over = (1.0 - smoothstep(0.9, 1.7, off / (0.2 + 0.8 * along))) * smoothstep(2.1, 2.5, up);
+          float over = (1.0 - smoothstep(1.5, 2.6, off / (0.2 + 0.8 * along))) * smoothstep(1.9, 2.3, up);
           // (Both narrow towards the camera: what is beside the line of sight hides nothing of him.)
-          float behind = (1.0 - smoothstep(0.55, 0.85, off / (0.15 + 0.95 * along))) * (1.0 - smoothstep(0.72, 0.86, along));
+          float behind = (1.0 - smoothstep(0.6, 0.95, off / (0.15 + 0.95 * along))) * (1.0 - smoothstep(0.84, 0.94, along));
           // (A trace of it would only pepper a wall with specks.)
           if (max(over, behind) > 0.12 + 0.88 * n) discard;
         }
       }`);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}-hero7`;
+  mat.customProgramCacheKey = () => `${prevKey()}-hero8`;
 }

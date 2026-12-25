@@ -7,7 +7,7 @@ import { Rider } from './riders';
 import { addLampFlicker, lampUniforms, LAMP_FAIL, wetness } from './lamps';
 import { leafLit, SWAY_PLANTS, wind, WIND_GLSL } from './wind';
 import { addGrime } from './grime';
-import { addSeeThrough, seeThrough } from './seeThrough';
+import { addPassing, addSeeThrough, passing, seeThrough } from './seeThrough';
 import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
 import { sendAhead, warmScene } from './warm';
@@ -175,6 +175,8 @@ export class Renderer3D {
   private readonly dirt = addRoadDirt(this.paintMat);
   /** Moving traffic: the prop material, with wheels that turn as it drives (see wheels.ts). */
   private readonly trafficMat = trafficMaterial(this.propMat);
+  /** Things standing in the road (cars, lorries, cows): the props' look, and it fades as the camera passes. */
+  private readonly stoodMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly waterMat = new WaterMaterial();
   private obstacleGeos: THREE.BufferGeometry[][] = [];
   private readonly coinMeshes: THREE.Mesh[] = [];
@@ -416,6 +418,11 @@ export class Renderer3D {
     // Traffic shells are smooth lofts (cars.ts): shade them smooth, with a softer clear coat.
     this.trafficMat.flatShading = false;
     addPaintGloss(this.trafficMat, { value: 0.55 });
+    // The ones that stand still go by the same way, so they need the look of the props with it.
+    addSurfaces(this.stoodMat, -1, 0.7);
+    addSoftCloseLight(this.stoodMat);
+    addPassing(this.trafficMat);
+    addPassing(this.stoodMat);
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene, this.propMat);
     this.motes = new LightMotes(this.scene);
@@ -1797,7 +1804,7 @@ export class Renderer3D {
       // A zombie knocked down gets materials of its own for the slot, so its limbs can go limp.
       const knocked = animated && o.down > 0;
       if (knocked) m.hit ??= crowdHitMaterials();
-      m.prop.material = knocked ? m.hit!.mat : animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.propMat;
+      m.prop.material = knocked ? m.hit!.mat : animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.stoodMat;
       m.prop.customDepthMaterial = knocked ? m.hit!.depth : animated ? crowdDepthMaterial() : undefined;
       m.group.position.set(o.x - this.roadW / 2, 0, -o.y);
       if (POTHOLE_KINDS.has(o.kind)) {
@@ -2139,6 +2146,7 @@ export class Renderer3D {
     if (!menu) {
       // Keep the road round the ride clear of anything overhead (see seeThrough.ts).
       seeThrough.on.value = 1;
+      passing.value.z = 0;
       seeThrough.box.value.set(0, this.roadW / 2, -cam + 5, -cam - 24);
     }
     const fog = this.scene.fog as THREE.Fog;
@@ -2212,6 +2220,7 @@ export class Renderer3D {
     if (c.near !== near) c.near = near;
     c.updateProjectionMatrix();
     seeThrough.on.value = 0;
+    passing.value.set(c.position.x, a.position.z + def.length * 0.5, inside ? 0 : 1);
     this.skyDome.mesh.visible = true;
     this.skyDome.update(c, this.time, roadHeading());
     const fog = this.scene.fog as THREE.Fog;
