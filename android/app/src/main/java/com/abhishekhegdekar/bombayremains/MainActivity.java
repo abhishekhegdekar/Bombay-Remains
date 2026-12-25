@@ -62,9 +62,7 @@ public final class MainActivity extends Activity {
     private static final long REST_AFTER_MS = 2000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable rest = () -> {
-        if (web != null) web.pauseTimers();
-    };
+    private final Runnable rest = this::stopTimers;
     private final BroadcastReceiver saverChanged = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -241,6 +239,10 @@ public final class MainActivity extends Activity {
         web.onResume();
         tell("awake", "");
         tellState();
+    }
+
+    private void stopTimers() {
+        if (web != null) web.pauseTimers();
     }
 
     @Override
