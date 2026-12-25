@@ -75,7 +75,7 @@ import { BALANCE as B } from './data/balance';
 import { HUNT_PRIZE, huntNext, huntWord, levelFor } from './systems/freeRun';
 import { formatDistance } from './ui/format';
 import { installGrade } from './render3d/grade';
-import { setUltra, ultraOn } from './render3d/post';
+import { postNow, setUltra, sheetNow, ultraOn } from './render3d/post';
 import { installBend } from './render3d/bend';
 import { installShadowFilter } from './render3d/shadows';
 import { saveSlots } from './app/saveSlots';
@@ -2683,7 +2683,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { towerKit: { TowerScene, Climb }, lampKit: { LampScene, Beam }, ropeKit: { RopeScene, Ride }, get spot() { return spot; }, runSpot: (id: PlaceId) => runSpot(id, 'Look around', 'Found'), get film() { return film; }, renderer, sfx, ambience, foot3d, get gl() { return renderer.webgl; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, taskProp, cine: (k: CineKind | 'dam') => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
+  if (import.meta.env.DEV || import.meta.env.VITE_PROBE) (window as unknown as { pd: unknown }).pd = { get post() { return postNow(); }, get sheet() { return sheetNow(); },  towerKit: { TowerScene, Climb }, lampKit: { LampScene, Beam }, ropeKit: { RopeScene, Ride }, get spot() { return spot; }, runSpot: (id: PlaceId) => runSpot(id, 'Look around', 'Found'), get film() { return film; }, renderer, sfx, ambience, foot3d, get gl() { return renderer.webgl; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, taskProp, cine: (k: CineKind | 'dam') => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;

@@ -55,6 +55,10 @@ check(up !== null, 'the game starts', `${(performance.now() / 1000).toFixed(1)} 
 if (shown('guide')) esc();
 await wait(1500);
 
+if (ASK.profile) {
+  /* PROFILE */
+  return;
+}
 if (ASK.measure) {
   await say(`facts ${BombayApp.facts()}`);
   press('btnShowFps');

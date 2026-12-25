@@ -8,10 +8,11 @@ struct BombayRemainsApp: App {
     var body: some Scene {
         #if os(macOS)
         Window("Bombay Remains", id: "game") {
+            // Below the title bar: under it, the window's own buttons would cover the score, and beside the notch
+            // the top of the page is cut off.
             GameView(game: game)
-                .ignoresSafeArea()
                 .frame(minWidth: 960, minHeight: 600)
-                .background(Color.ink)
+                .background(Color.ink.ignoresSafeArea())
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)

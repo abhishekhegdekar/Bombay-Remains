@@ -286,7 +286,7 @@ export class Renderer3D {
 
   constructor(canvas: HTMLCanvasElement, readonly world: World, quality: GraphicsQuality, map: MapDef = MAPS.mumbai) {
     this.quality = quality;
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality === 'medium', powerPreference: 'high-performance' });
     // Reading each shader's log makes the page wait for it to link, which stopped the game for up to
     // two seconds at every new place. Only the dev server asks.
     this.gl.debug.checkShaderErrors = import.meta.hot !== undefined;
@@ -1130,7 +1130,7 @@ export class Renderer3D {
   setQuality(q: GraphicsQuality): void {
     this.quality = q;
     this.bladeFar.value = ultraOn() ? 60 : ROUGH_FROM[q];
-    setRays(q === 'high');
+    setRays(q === 'high', q !== 'low');
     this.applyLeafGlow();
     this.applyMotes();
     // Surface textures: they load once, after the first frame, and fade in. Low reads them the cheap way.
