@@ -8,7 +8,15 @@ final class Saves {
     private let writer = DispatchQueue(label: "saves", qos: .utility)
 
     init() {
-        let folder = URL.applicationSupportDirectory.appending(path: "Bombay Remains", directoryHint: .isDirectory)
+        var name = "Bombay Remains"
+        #if DEBUG
+        // A script plays a new game each time, and never the person's own.
+        if ProcessInfo.processInfo.environment["BOMBAY_TEST"] != nil {
+            name = "Bombay Remains test"
+            try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: name, directoryHint: .isDirectory))
+        }
+        #endif
+        let folder = URL.applicationSupportDirectory.appending(path: name, directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         file = folder.appending(path: "saves.json")
         all = (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))) ?? [:]
