@@ -296,7 +296,7 @@ export function campYard(k: SetKit, mat: THREE.Material, over = false): CampSet 
   // Washing between two tents.
   laundry(b, rng, -13, -8.7, 1.95, 4.2, true);
   for (const x of [-13.05, -8.75]) b.cylinder(0.04, 2.1, x, 1.05, -8.7, '#6a5c44', 7);
-  if (!low) armyTruck(b, 21, -5.6, 6.2, 2);
+  armyTruck(b, 21, -5.6, 6.2, 2);
   for (const [x, z, ry] of [[-1.6, -9.5, 0.7], [-3.6, -8.3, 2.3], [7.6, -7.7, 2.9]] as const) plasticChair(b, x, z, ry, '#d8d4c8');
   if (dark) k.fire(-2.6, -9.6);
 
@@ -340,7 +340,7 @@ export function campYard(k: SetKit, mat: THREE.Material, over = false): CampSet 
   }
   if (!low) {
     stand(passerbyLook(new Rng(8), true), 13.2, -6.5, -2.7, 0.55);
-    stand(passerbyLook(new Rng(21), true), -7.6, -13.5, 0.4, 0.3, CrowdMode.Walk, 4.5);
+    stand(passerbyLook(new Rng(21), true), -10.6, -13.8, 0.2, 0.3, CrowdMode.Walk, 3.5);
     stand(passerbyLook(new Rng(44), true), 17, -7, -1.2, 0.8);
   }
   add.push(crowdMesh(crowd.build()));

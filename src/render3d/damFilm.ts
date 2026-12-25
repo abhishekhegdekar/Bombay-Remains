@@ -67,6 +67,7 @@ export class DamFilm extends WideScene {
   constructor(gl: THREE.WebGLRenderer, opts: { low: boolean; wear: number }) {
     super(gl, { sky: { ...skyFor('day', NOON.air), sunDir: SUN_NOON }, fog: [90, 1900], exposure: 1.1, shadow: 13 });
     const s = this.scene;
+    this.living('ghat');
     this.site = new DamSite(!opts.low, stoneMaterial());
     s.add(this.site.group, this.bow.mesh);
     this.siteAir = { air: this.air, sky: new THREE.Color(), sun: this.key, hemi: this.hemi };

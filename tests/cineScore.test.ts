@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANNOUNCE_AT, ARRIVAL_AT, CINE_CUES, ESCAPE_AT, GATES_AT, OPENING_AT, cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from '../src/audio/cineScore';
+import { ANNOUNCE_AT, ARRIVAL_AT, CINE_CUES, ESCAPE_AT, GATES_AT, OPENING_AT, RAIN_AT, cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from '../src/audio/cineScore';
 import { driveRevs } from '../src/audio/mix';
 import { PROLOGUE_LEN, SHOT_AT } from '../src/render3d/prologue';
 import { PATROL } from '../src/render3d/openingStreet';
@@ -90,10 +90,11 @@ describe('cut scene sound', () => {
     for (const kind of KINDS) for (let t = 0; t < 40; t += 0.5) expect(cineMusic(kind, t)).toBeLessThanOrEqual(1);
   });
 
-  it('has no rain over the prologue, and sea only at the docks and the Gateway', () => {
+  it('starts the rain only over the dark city, where the siren night takes over, and has sea only at the docks and the Gateway', () => {
     for (let t = 0; t < PROLOGUE_LEN; t += 0.5) {
       const bed = cineBed('prologue', t);
-      expect(bed.rain ?? 0).toBe(0);
+      if (t < RAIN_AT) expect(bed.rain ?? 0).toBe(0);
+      if (t > RAIN_AT + 4) expect(bed.rain).toBeCloseTo(cineBed('opening', 0).rain!);
       if ((bed.sea ?? 0) > 0) expect(t < SHOT_AT[1]! || (t >= SHOT_AT[4]! && t < SHOT_AT[5]!)).toBe(true);
     }
     expect(cineBed('opening', 5).rain).toBeGreaterThan(0);

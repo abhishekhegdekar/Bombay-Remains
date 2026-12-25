@@ -5,8 +5,11 @@
  */
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
+import { TOP } from '../systems/climb';
 import { HaloLayer } from './atmosphere';
 import { addBoat } from './boats';
+import { GeoBuilder } from './geo';
+import { relayTower } from './relayTower';
 import { Shaft } from './shaft';
 import type { PropKit } from './stopProps';
 import { LENS } from './storySets';
@@ -60,6 +63,32 @@ export function beacon(k: PropKit): void {
     // (Edge on to the eye it would be a wall of white.)
     for (const i of [0, 1]) lit.aim(i, a + i * Math.PI, 0.012, 0.5 * left);
     lit.burn(left);
+  });
+}
+
+/** The relay tower on its hill beyond the wire. On the line that says so its beacon turns, and lights come on down the valley. */
+export function relay(k: PropKit): void {
+  const [at, size] = [new THREE.Vector3(-13, -36, 92), 0.62];
+  const own = new GeoBuilder();
+  relayTower(own);
+  // Dark against the night, and clear of the mist, which would have had all of it at this distance.
+  const tower = new THREE.Mesh(own.build(), new THREE.MeshBasicMaterial({ color: '#4a5066', fog: false }));
+  tower.position.copy(at);
+  tower.scale.setScalar(size);
+  const lamp = new HaloLayer();
+  lamp.add(at.x, at.y + (TOP + 15) * size, at.z, 10, '#ffe2b0', 0);
+  const valley = new HaloLayer();
+  for (let i = 0; i < 18; i++) valley.add(-62 + i * 6 + Math.sin(i * 5.1) * 2.3, 3.2 + ((i * 7) % 5) * 0.8, 74 + ((i * 11) % 7) * 2, 1.7, i % 3 ? '#ffc070' : '#ffe2b0', 0.1);
+  const [lit, lights] = [lamp.build(1)!, valley.build(0)!];
+  for (const m of [lit, lights]) (m.material as THREE.ShaderMaterial).fog = false;
+  tower.userData.ownsMaterial = tower.userData.backdrop = true;
+  for (const m of [tower, lit, lights]) k.add(m);
+  k.every((t, line, beat) => {
+    const on = beat === 'homeTower';
+    tower.visible = lit.visible = lights.visible = on;
+    if (!on) return;
+    lamp.strength(0.4 + 0.9 * Math.max(0, Math.cos(t * 1.4)) ** 3);
+    valley.strength(Math.min(1.2, line / 2.5));
   });
 }
 

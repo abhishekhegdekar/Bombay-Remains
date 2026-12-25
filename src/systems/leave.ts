@@ -69,8 +69,8 @@ export function routeRound(a: Point, b: Point, box: CarBox | null): Point[] {
   return best ?? [b];
 }
 
-/** Seconds from the hand on the door to sitting down. */
-export const BOARD_TIME = 1.25;
+/** Seconds from the hand on the door to the door shut behind them. */
+export const BOARD_TIME = 2.3;
 
 const turnTo = (from: number, to: number, max: number): number => {
   const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));

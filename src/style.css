@@ -63,7 +63,6 @@ body { font-family: var(--body); -webkit-tap-highlight-color: transparent; user-
   background: var(--saffron); color: var(--ink); border: 4px solid var(--ink); outline: 3px solid var(--saffron);
   border-radius: 14px; padding: 10px 22px 14px; transform: rotate(-2deg); box-shadow: 0 6px 0 var(--saffron-deep);
 }
-.plate-small { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; }
 h1 { margin: 2px 0 0; font-family: var(--display); font-size: clamp(40px, 13vw, 58px); line-height: 0.9; letter-spacing: -0.02em; text-transform: uppercase; }
 h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; color: var(--saffron); text-wrap: balance; }
 .lede { margin: 0; color: var(--chalk); font-size: 15px; line-height: 1.45; max-width: 30ch; text-wrap: balance; }
@@ -186,7 +185,6 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .setting > span { text-align: left; }
 .setting-note { display: block; font-size: 12px; opacity: 0.7; margin-top: 2px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 10px; background: rgba(247, 242, 231, 0.06); font-size: 15px; }
-.setting.is-muted { opacity: 0.65; }
 .toggle, .seg button {
   font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; padding: 6px 14px; border-radius: 999px;
   border: 1px solid rgba(247, 242, 231, 0.25); background: transparent; color: var(--chalk);
@@ -348,10 +346,8 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 
 /* Story scenes: comic panels over flat art, one line at a time. */
 .scene { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; animation: fade 0.25s ease-out; overflow: hidden; }
-.scene-bg { position: absolute; inset: 0; }
-.scene-bg svg { width: 100%; height: 100%; display: block; }
 .scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), transparent 30%, transparent 45%, rgba(0, 0, 0, 0.6)); pointer-events: none; }
-.scene > *:not(.scene-bg):not(.scene-place):not(.lb):not(.scene-log) { position: relative; z-index: 1; }
+.scene > *:not(.scene-place):not(.lb):not(.scene-log) { position: relative; z-index: 1; }
 .scene-place { z-index: 1; }
 .scene-place {
   position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 16px; padding: 6px 12px; border-radius: 999px;
@@ -476,7 +472,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .cine-skip:hover, .cine-skip:focus-visible { background: rgba(21, 22, 26, 0.9); }
 
 /* End credits roll. */
-.credits { position: absolute; inset: 0; z-index: 30; overflow: hidden; background: radial-gradient(ellipse at 50% 120%, #3a2418 0%, #0b0c12 65%); color: var(--chalk); animation: fade 0.6s ease-out; }
+.credits { position: absolute; inset: 0; z-index: 30; overflow: hidden; background: linear-gradient(180deg, rgba(8, 10, 18, 0.62), rgba(8, 10, 18, 0.84)), var(--last-view, none) center / cover, radial-gradient(ellipse at 50% 120%, #3a2418 0%, #0b0c12 65%); color: var(--chalk); animation: fade 0.6s ease-out; }
 .credits[hidden] { display: none; }
 .credits-roll { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); width: min(calc(100% - 32px), 420px); text-align: center; animation: credits-roll 26s linear forwards; }
 .credits-roll h2 { margin: 0; font-family: var(--display); font-size: clamp(32px, 9vw, 48px); color: var(--saffron); }
@@ -497,7 +493,6 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 .pause-row .btn { flex: 1 1 120px; }
 
 /* Settings extras. */
-.settings-controls { text-align: center; }
 .link-btn.danger { color: #ff7a63; }
 
 /* Save slots. */
@@ -633,12 +628,11 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
 }
 
 /* Staged story scenes: the 3D set shows through, with letterbox bars. */
-.scene.is-staged .scene-bg { display: none; }
-.scene.is-staged::after { background: linear-gradient(180deg, transparent 60%, rgba(0, 0, 0, 0.45)); }
+.scene::after { background: linear-gradient(180deg, transparent 60%, rgba(0, 0, 0, 0.45)); }
 .scene .lb { position: absolute; left: 0; right: 0; height: 0; background: #000; z-index: 0; transition: height 0.5s ease-out; pointer-events: none; }
 .scene .lb-top { top: 0; }
 .scene .lb-bottom { bottom: 0; }
-.scene.is-staged .lb { height: 7vh; }
+.scene .lb { height: 7vh; }
 .scene-panel[data-mood='tense'] .scene-portrait { animation: moodShake 0.4s ease-out; }
 .scene-panel[data-mood='sad'] .scene-portrait { filter: saturate(0.6) brightness(0.92); }
 .scene-panel[data-mood='warm'] .scene-portrait { box-shadow: 0 0 0 3px rgba(255, 194, 26, 0.5); }
@@ -649,25 +643,6 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
 .scene-log-card ol { margin: 0; padding: 0; list-style: none; overflow: auto; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.35; }
 .scene-log-card .scene-tap { color: #6a6458; align-self: center; }
 
-/* Living backdrops for the 2D scene art: a slow drift, birds, flickering light, weather. */
-.scene-bg svg { animation: bgDrift 26s ease-in-out infinite alternate; transform-origin: 50% 60%; }
-@keyframes bgDrift { from { transform: scale(1.04) translateX(-1%); } to { transform: scale(1.09) translateX(1.2%); } }
-.scene-bg::before, .scene-bg::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
-.scene-bg.live-night::after, .scene-bg.live-radio::after, .scene-bg.live-building::after, .scene-bg.live-godown::after, .scene-bg.live-flyover::after { background: radial-gradient(circle at 70% 30%, rgba(255, 180, 107, 0.16), transparent 45%); animation: flicker 3.7s steps(1) infinite; }
-@keyframes flicker { 0%, 40%, 44%, 70%, 100% { opacity: 1; } 42%, 72% { opacity: 0.2; } }
-.scene-bg.live-ghat::after { background: repeating-linear-gradient(100deg, transparent 0 18px, rgba(220, 230, 240, 0.12) 18px 19px); background-size: 200% 200%; animation: rain 0.6s linear infinite; }
-@keyframes rain { from { background-position: 0 0; } to { background-position: -40px 120px; } }
-.scene-bg.live-road::before, .scene-bg.live-toll::before, .scene-bg.live-dawn::before, .scene-bg.live-ghat::before,
-.scene-bg.live-jetty::before, .scene-bg.live-church::before, .scene-bg.live-bridge::before, .scene-bg.live-clinic::before {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='40'%3E%3Cpath d='M10 20 q6-7 12 0 q6-7 12 0 M60 12 q5-6 10 0 q5-6 10 0 M92 28 q4-5 8 0 q4-5 8 0' fill='none' stroke='%2315161a' stroke-width='2' opacity='0.6'/%3E%3C/svg%3E") no-repeat;
-  background-size: 120px 40px; inset: 10% auto auto -140px; width: 120px; height: 40px; animation: birds 22s linear infinite;
-}
-@keyframes birds { from { transform: translate(0, 0); } to { transform: translate(calc(100vw + 280px), -60px); } }
-.scene-bg.live-camp::after, .scene-bg.live-pump::after { background: linear-gradient(0deg, rgba(60, 60, 60, 0.25), transparent 50%); animation: smoke 9s ease-in-out infinite alternate; }
-@keyframes smoke { from { opacity: 0.4; transform: translateY(4%); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) {
-  .scene-bg svg, .scene-bg::before, .scene-bg::after { animation: none; }
-}
 .rn-km.is-ticking { color: var(--saffron); }
 .hud-noise .fuel-bar i { background: #b06aff; }
 .hud-noise.is-low .fuel-bar i { background: #ff5a8a; animation: fuelblink 0.6s steps(2) infinite; }
@@ -748,18 +723,72 @@ body.hi-contrast .fuel-bar { background: #444; }
 .set-group[hidden] { display: none; }
 .toggle:focus-visible, .seg button:focus-visible, .slider:focus-visible { outline: 3px solid var(--chalk); outline-offset: 2px; }
 
-/* Controls screen. */
-.controls-card { width: min(100%, 860px); }
-.ctl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; width: 100%; text-align: left; }
-.ctl-col h3 { margin: 0 0 8px; font-family: var(--display); font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--saffron); }
-.ctl-col dl { margin: 0; display: grid; gap: 8px; }
-.ctl-col dt { font-weight: 800; font-size: 14px; }
-.ctl-col dd { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
-kbd, span.pad {
-  display: inline-block; min-width: 1.7em; padding: 0 6px; border-radius: 5px; font: 800 12px/1.6 var(--body); text-align: center; color: var(--chalk);
+/* Controls screen: a page for each device, with the controller drawn on its own. */
+.controls-card { width: min(100%, 940px); }
+.ctl-body { width: 100%; min-height: 0; overflow-y: auto; }
+.ctl-pic { margin: 0 auto 12px; max-width: 660px; }
+.ctl-pic svg { display: block; width: 100%; height: auto; }
+.pp-g { font: 800 14px var(--body); text-anchor: middle; }
+.pp-s { font: 800 10px var(--body); text-anchor: middle; fill: #c9c2b2; }
+.pp-l { fill: none; stroke: rgba(255, 194, 26, 0.4); stroke-width: 1.3; }
+.pp-n { font: 800 11px var(--body); fill: var(--saffron); }
+.pp-t { font: 700 12.5px var(--body); fill: var(--chalk); }
+.ctl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px; width: 100%; text-align: left; }
+.ctl-col { display: grid; align-content: start; gap: 7px; }
+.ctl-col h3 { margin: 0 0 2px; font-family: var(--display); font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--saffron); }
+.ctl-row { display: grid; grid-template-columns: minmax(96px, 0.8fr) 1fr; gap: 2px 10px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: rgba(247, 242, 231, 0.05); }
+.ctl-row b { font-weight: 800; font-size: 13.5px; }
+.ctl-how { font-size: 13px; line-height: 1.75; color: var(--chalk); }
+.ctl-row small { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+/* An upright phone: the pad on its own, big enough to see; what each part does is in the list under it. */
+@media (max-width: 560px) {
+  .ctl-pic { overflow: hidden; }
+  .ctl-pic svg { width: 176%; margin-left: -38%; }
+  .ctl-pic :is(.pp-n, .pp-t, .pp-l) { display: none; }
+}
+/* A phone on its side: Back is enough, and the room goes to the page. */
+@media (max-height: 480px) {
+  .controls-card { padding-block: 8px; gap: 4px; }
+  .controls-card #btnControlsDone { display: none; }
+  .ctl-pic { max-width: 540px; }
+}
+kbd, .pbtn {
+  display: inline-block; min-width: 1.7em; padding: 0 6px; box-sizing: border-box; border-radius: 5px; font: 800 12px/1.6 var(--body); text-align: center; color: var(--chalk);
   background: rgba(247, 242, 231, 0.1); border: 1px solid rgba(247, 242, 231, 0.25); border-bottom-width: 2px;
 }
-span.pad { border-radius: 999px; background: rgba(111, 195, 255, 0.14); border-color: rgba(111, 195, 255, 0.4); }
+.pbtn { border-radius: 999px; border-bottom-width: 1px; }
+.pbtn-a { border-color: #6ccf6a; color: #9ff09c; }
+.pbtn-b { border-color: #f0685a; color: #ff9c90; }
+.pbtn-x { border-color: #6fc3ff; color: #a6dbff; }
+.pbtn-y { border-color: #f2c230; color: #ffe08a; }
+.pbtn-a.is-playstation { border-color: #8fb6ff; color: #bcd3ff; }
+.pbtn-b.is-playstation { border-color: #ff8a8a; color: #ffb3b3; }
+.pbtn-x.is-playstation { border-color: #f0a0dc; color: #ffc6ee; }
+.pbtn-y.is-playstation { border-color: #5fd8b8; color: #a8f0dc; }
+/* The card before a walk. */
+.foot-guide { width: min(100%, 640px); }
+.fg-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(262px, 1fr)); gap: 7px; width: 100%; min-height: 0; overflow-y: auto; text-align: left; }
+.wolf-card { width: min(100%, 470px); border-color: #ffc940; }
+.wc-paw { color: #ffd45a; filter: drop-shadow(0 0 14px rgba(255, 190, 50, 0.8)); line-height: 0; }
+.wc-steps { margin: 0; padding: 0 0 0 1.3em; display: grid; gap: 8px; text-align: left; line-height: 1.4; }
+.wc-steps li::marker { color: #ffc940; font-weight: 800; }
+/* Behind a card there is only the place: no compass, no goal, nobody talking over it. */
+.has-card :is(.hud, .aim-dot, .compass, .comms, .tip, .popups) { visibility: hidden; }
+.fg-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; }
+@media (max-height: 460px) { .foot-guide .ctl-row small { display: none; } .foot-guide .ctl-row { padding: 2px 8px; } }
+.pause-gfx { display: grid; gap: 6px; justify-items: center; width: 100%; font-weight: 700; font-size: 14px; }
+.pause-gfx .setting-note { display: inline; margin-left: 8px; }
+.pause-gfx .seg { flex-wrap: wrap; justify-content: center; }
+@media (max-width: 400px) { .pause-gfx .seg button { padding-inline: 9px; font-size: 12.5px; } }
+/* A phone on its side: the pause card is wide and low, so that graphics and quitting are on it too. */
+@media (max-height: 480px) and (orientation: landscape) {
+  #paused .card { width: min(100%, 640px); padding-block: 10px; gap: 7px; }
+  #paused .lede { display: none; }
+  #paused .btn { min-height: 0; padding-block: 9px; }
+  #paused .pause-row .btn { flex-basis: 180px; font-size: 14px; }
+  .pause-gfx { grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 14px; }
+}
+@media (min-width: 900px) and (max-height: 620px) { .foot-guide { width: min(100%, 900px); } }
 
 /* Loading: the title, a status line and a thin bar. */
 .loading-card { background: radial-gradient(ellipse at 50% 40%, #1d2228, #08090c 72%); }
@@ -843,7 +872,21 @@ span.pad { border-radius: 999px; background: rgba(111, 195, 255, 0.14); border-c
 /* The last screen of Part 1. */
 .finale {
   position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; overflow-y: auto; padding: 24px 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
-  background: radial-gradient(ellipse at 50% 30%, #2a3442 0%, #0b0d12 70%); animation: fade 1.2s ease-out;
+  background: linear-gradient(180deg, rgba(8, 10, 18, 0.5), rgba(8, 10, 18, 0.8)), var(--last-view, none) center / cover, radial-gradient(ellipse at 50% 30%, #2a3442 0%, #0b0d12 70%); animation: fade 1.2s ease-out;
+}
+/* A phone on its side: all of it on one screen, the way on included. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .finale { padding-block: 10px; }
+  .finale .fn-inner { gap: 4px; }
+  .finale .fn-title { font-size: 30px; }
+  .finale .fn-sub { margin: -2px 0 2px; font-size: 11px; }
+  .finale .fn-face { gap: 2px; }
+  .finale .fn-face :is(svg, img) { width: 62px; }
+  .finale .fn-face figcaption { font-size: 12px; }
+  .finale .fn-line { margin: 2px 0 0; font-size: 13px; }
+  .finale .fn-maker { margin: 2px 0 0; }
+  .finale .fn-links { margin-top: 4px; }
+  .finale .fn-actions { flex-direction: row; gap: 16px; margin-top: 4px; }
 }
 .finale[hidden] { display: none; }
 .fn-inner { width: min(100%, 640px); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
@@ -966,5 +1009,5 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
   .sr-buy { min-height: 42px; justify-content: center; }
   .slider { min-height: 40px; }
   #btnLoad, #btnSupport, #btnCreditsSkip, .quest-go { min-height: 40px; }
-  .support-links a, .credits-links a, .settings a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 44px; }
+  .support-links a, .settings a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 44px; }
 }

@@ -8,10 +8,11 @@ import { FENCE_Z, LINE_Z, type BeatName } from './blocking';
 import { alongTheWire, wire } from './campSet';
 import type { SetKit } from './checkpoints';
 import type { Extra, PropName } from './company';
-import { CrowdBuilder, crowdMesh, CrowdMode } from './crowd';
+import { CrowdBuilder, crowdMesh, CrowdMode, layDown } from './crowd';
 import { GeoBuilder } from './geo';
 import { pickup } from './heavy';
-import { beacon, landing } from './lampStop';
+import { beacon, landing, relay } from './lampStop';
+import { form, roadPapers } from './papers';
 import { deliveryVan, passerbyLook, stBus } from './props';
 import { Dog, Figure, figureMaterial, zombieLook } from './rig';
 import { bullock } from './storySets';
@@ -134,6 +135,44 @@ function horde(k: PropKit): void {
   k.every((t) => (m.position.x = -9 * (1 - Math.exp((-t * 0.55) / 9))));
 }
 
+/** The dead between the godowns, a good way off yet, and coming. */
+function prowl(k: PropKit): void {
+  const rng = new Rng(77);
+  const crowd = new CrowdBuilder();
+  const from = [[-7.6, -11.2], [-6.4, -10.6], [-4.9, -11.6], [6.9, -11.4], [15.4, -10.4], [16.9, -11.1], [18.6, -10.2], [-19.5, -10.8], [-20.8, -10.0]] as const;
+  for (const [i, [x, z]] of from.entries()) crowd.add(new Figure(zombieLook(i % 4 === 2 ? 'runner' : 'walker', i + 3), k.mat, undefined, 'crowd'), x, z, rng.range(-0.35, 0.35) - x * 0.03, { mode: CrowdMode.March, seed: rng.next(), speed: 0.4 });
+  const m = crowdMesh(crowd.build());
+  m.frustumCulled = false;
+  k.add(m);
+  k.every((t) => (m.position.z = 2.2 * (1 - Math.exp(-t * 0.05))));
+}
+
+/** One of them that had hold of the SUV, on the road behind its back wheel. */
+function fallen(k: PropKit): void {
+  const m = new THREE.Mesh(layDown([{ fig: new Figure(zombieLook('walker', 5), k.mat, undefined, 'crowd'), x: -8.6, z: -3.0, y: 0.02, yaw: 1.2, seed: 0.3 }]), figureMaterial(k.mat));
+  m.receiveShadow = m.castShadow = true;
+  k.add(m);
+}
+
+/** A wrestler's mace, all silver, laid along the step of the hall with a garland round its neck. */
+function mace(k: PropKit): void {
+  const { b } = k;
+  const [x, y, z] = [2.15, 0.52, -11.72];
+  b.surface = Surf.None;
+  b.add(new THREE.CylinderGeometry(0.026, 0.03, 0.82, 14).rotateZ(Math.PI / 2), '#c9ced4', x + 0.26, y - 0.06, z, 0, 0.12, 0);
+  for (let i = 0; i < 7; i++) b.add(new THREE.TorusGeometry(0.031, 0.006, 6, 14).rotateY(Math.PI / 2), '#8f969c', x + 0.02 + i * 0.09, y - 0.06, z - (0.02 + i * 0.09) * 0.12 + 0.03, 0, 0.12, 0);
+  b.ellipsoid(0.17, 0.155, 0.155, x - 0.26, y + 0.06, z + 0.06, '#d6dbe0', 22);
+  for (const s of [-1, 0, 1]) b.add(new THREE.TorusGeometry(Math.sqrt(0.158 ** 2 - (s * 0.07) ** 2), 0.007, 6, 26).rotateY(Math.PI / 2), '#a4abb1', x - 0.26 + s * 0.07, y + 0.06, z + 0.06, 0, 0.12, 0);
+  b.ellipsoid(0.045, 0.04, 0.04, x - 0.45, y + 0.06, z + 0.082, '#e8c050', 12);
+  for (let i = 0; i < 15; i++) {
+    const a = (i / 15) * Math.PI * 2;
+    b.ellipsoid(0.026, 0.026, 0.026, x - 0.06 + Math.sin(i * 2) * 0.012, y - 0.055 + Math.cos(a) * 0.058, z + 0.04 + Math.sin(a) * 0.06, i % 2 ? '#e8941e' : '#f2b632', 8);
+  }
+  b.surface = Surf.Generic;
+  // The moon, enough to see him by.
+  if (k.dark) k.lamp(x + 1.5, 2.6, z + 2.6, '#9db8e8', 9);
+}
+
 export const STOP_PROPS: Record<PropName, (k: PropKit) => void> = {
   pickup: (k) => {
     put(k, 10.9, -3.6, 0.2, (b) => {
@@ -176,6 +215,21 @@ export const STOP_PROPS: Record<PropName, (k: PropKit) => void> = {
     k.add(d.root);
     k.every((t) => d.pose(0, 0, t * 1.3 + 2, 0, 1.5, 1));
   },
+  /** Hurricane lamps hung on posts, by the lane and by the truck, so nobody is met in the dark. */
+  lanterns: (k) => {
+    for (const [x, z, dx, dz] of [[-6.3, -7.7, 0.7, -0.6], [16.6, -4.9, 0.5, 1.9]] as const) {
+      k.b.surface = Surf.Wood;
+      k.b.cylinder(0.06, 2.5, x, 1.25, z, '#6a5c44', 8, 0.045);
+      k.b.box(0.5, 0.05, 0.05, x + 0.2, 2.42, z, '#6a5c44');
+      k.b.surface = Surf.Metal;
+      k.b.lathe([[0.075, 0], [0.085, 0.03], [0.05, 0.05], [0.05, 0.19], [0.08, 0.21], [0.03, 0.27], [0, 0.27]], x + 0.4, 2.08, z, '#8a3a2a', 1, 12);
+      k.glow.ellipsoid(0.05, 0.075, 0.05, x + 0.4, 2.2, z, '#ffd9a0', 10);
+      k.halo(x + 0.4, 2.2, z, 1.3, '#ffb860', 0.4);
+      k.lamp(x + dx, 2.6, z + dz, '#ffc987', 15);
+    }
+    k.b.surface = Surf.Generic;
+  },
+  relay,
   fence: (k) => {
     campFence(k);
     // Camp people, further along on both sides.
@@ -254,6 +308,12 @@ export const STOP_PROPS: Record<PropName, (k: PropKit) => void> = {
     k.blaze(x, z, 1.9);
   },
   horde,
+  prowl,
+  fallen,
+  mace,
+  form: (k) => form(k, false),
+  formNever: (k) => form(k, true),
+  papers: roadPapers,
   beacon,
   landing,
 };

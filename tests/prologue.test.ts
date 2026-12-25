@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT } from '../src/render3d/prologue';
-import { parseSave } from '../src/storage/save';
-import { campaignNodes } from '../src/data/campaign';
+import { cineBed } from '../src/audio/cineScore';
+import { campaignNodes, OPENING_LINE } from '../src/data/campaign';
 
 describe('Three Days Before', () => {
   it('has six shots in order, each with a set far enough from every other to be hidden by fog', () => {
@@ -26,11 +26,13 @@ describe('Three Days Before', () => {
     expect(PROLOGUE_CAPTIONS[0]!.text).toBe('Three days before');
   });
 
-  it('remembers that it was seen, and a new save has not seen it', () => {
-    const fresh = parseSave(null);
-    expect(fresh.prologueSeen).toBe(false);
-    const seen = parseSave(JSON.stringify({ ...fresh, prologueSeen: true }));
-    expect(seen.prologueSeen).toBe(true);
+  it('runs on into the siren night: the city is dark at 2:40, it starts to rain, and Sion wakes at 2:47', () => {
+    expect(PROLOGUE_CAPTIONS.some((c) => c.from >= SHOT_AT[5]! && c.text.includes('2:40'))).toBe(true);
+    expect(cineBed('prologue', SHOT_AT[5]!).rain ?? 0).toBe(0);
+    expect(cineBed('prologue', PROLOGUE_LEN - 0.1).rain).toBeCloseTo(cineBed('opening', 0).rain!);
+    const first = campaignNodes(null)[0]!;
+    expect(first.kind === 'scene' && first.cine).toBe('opening');
+    expect(OPENING_LINE.text).toContain('2:47');
   });
 
   it('pays off later: Kavita names the ship at the camp', () => {

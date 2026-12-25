@@ -76,6 +76,13 @@ export interface Settings {
   driveView: 'top' | 'chase' | 'cockpit';
   /** On-foot camera: the classic top view, or over Raj's shoulder. */
   footView: 'top' | 'third';
+  /** On foot the mouse turns the camera and its buttons swing and fire. */
+  mouseLook: boolean;
+  /** How fast the mouse, the right stick and a drag turn the camera (0.4 to 2), and whether up is down. */
+  camSpeed: number;
+  camInvert: boolean;
+  /** The controls are shown before Raj sets off on foot. */
+  footGuide: boolean;
 }
 
 export type ResSetting = 'auto' | 100 | 75 | 50;
@@ -122,8 +129,6 @@ export interface SaveData {
   campaign: CampaignSave;
   /** First-time tips already shown. */
   tips: string[];
-  /** The "Three Days Before" prologue has played once (it can still be skipped or rewatched). */
-  prologueSeen: boolean;
   /** Furthest chapter reached on each camp's route ('' is the prologue), for chapter select. */
   chapters: Record<string, number>;
   /** Three story save slots. The live game is `campaign` (auto-saved at every stop); a slot is a copy of it. */
@@ -218,6 +223,7 @@ export function defaultSave(): SaveData {
       textSize: 'm', colourBlind: false, captions: false, reduceShake: false, lang: 'en', autoLow: false, guideSeen: false, fps: 60, showFps: false,
       easyFont: false, contrast: false, assist: false, sling: true, guide: true, speedo: false, res: 'auto', sens: 1,
       padGlyphs: 'auto', padRumble: 'strong', padDead: 0.25, driveView: 'top', footView: 'top',
+      mouseLook: true, camSpeed: 1, camInvert: false, footGuide: true,
     },
     ownedMaps: [...FREE_MAPS],
     selectedMap: 'mumbai',
@@ -236,7 +242,6 @@ export function defaultSave(): SaveData {
     weapons: ['bat'],
     campaign: newCampaign(),
     tips: [],
-    prologueSeen: false,
     chapters: {},
     slots: [null, null, null],
     last: null,
@@ -404,6 +409,10 @@ export function parseSave(raw: string | null): SaveData {
       padDead: typeof s.padDead === 'number' && Number.isFinite(s.padDead) ? Math.max(0.1, Math.min(0.45, s.padDead)) : 0.25,
       driveView: s.driveView === 'chase' || s.driveView === 'cockpit' ? s.driveView : 'top',
       footView: s.footView === 'third' ? 'third' : 'top',
+      mouseLook: s.mouseLook !== false,
+      camSpeed: typeof s.camSpeed === 'number' && Number.isFinite(s.camSpeed) ? Math.max(0.4, Math.min(2, s.camSpeed)) : 1,
+      camInvert: s.camInvert === true,
+      footGuide: s.footGuide !== false,
     },
     ownedMaps,
     selectedMap: typeof d.selectedMap === 'string' && ownedMaps.includes(d.selectedMap) ? d.selectedMap : def.selectedMap,
@@ -423,7 +432,6 @@ export function parseSave(raw: string | null): SaveData {
     weapons: ids(d.weapons, def.weapons),
     campaign: parseCampaign(d.campaign),
     tips: ids(d.tips, []).slice(0, 20),
-    prologueSeen: d.prologueSeen === true,
     chapters: parseChapters(d.chapters),
     slots: Array.from({ length: SLOT_COUNT }, (_, i) => parseSlot(Array.isArray(d.slots) ? d.slots[i] : null)),
     last: d.last === 'free' || d.last === 'story' ? d.last : null,

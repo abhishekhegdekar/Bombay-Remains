@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { Held } from './company';
 import type { Hold } from './blocking';
-import { crouch } from './hunt3d';
+import { sink } from './sneak';
 import type { Figure } from './rig';
 import { RADIO, waveHand } from './stances';
 
@@ -108,7 +108,7 @@ export function strike(f: Figure, hold: Hold, seat: number, floor: number, has: 
       const up = Math.max(0, Math.sin(Math.PI * Math.min(1, beat / 0.8)));
       const bend = u < 1.2 ? 1 - up : 0.15;
       f.root.position.y += 0.19 * up;
-      crouch(f, 0.3 * bend, 0, 0);
+      sink(f, 0.09 * bend);
       for (const [side, s] of [['L', -1], ['R', 1]] as const) f.hand(side, { at: V(s * (0.26 + 0.12 * up), 0.12 + 0.3 * up, 0.14), fingers: V(s * 0.3, -0.7 + up, 0.5), palm: V(-s, 0, 0), pole: V(s, -0.2, -0.6) }, e, [0.4, 0.45, 0.5]);
       return;
     }
@@ -136,6 +136,16 @@ export function strike(f: Figure, hold: Hold, seat: number, floor: number, has: 
       const k = (Math.sin(t * 2.4) + 1) / 2;
       f.hand('R', { at: V(0.17 - k * 0.14, 0.2 + 0.015 * Math.sin(t * 9.6), 0.42), fingers: V(-0.25, -0.35, 1), palm: V(-0.4, -1, 0), pole: V(0.9, -0.7, -0.1) }, e, [0.55, 0.02, 0.92]);
       f.head.rotation.x += 0.12 * e;
+      return;
+    }
+    case 'cough': {
+      // Two or three together, a hand up to the mouth, then a breath.
+      const u = (t * 0.55) % 1;
+      const jolt = u < 0.62 ? Math.max(0, Math.sin((u / 0.62) * Math.PI * 6)) ** 2 * (1 - u) : 0;
+      f.torso.rotation.x += (0.16 + 0.13 * jolt) * e;
+      f.head.rotation.x += (0.18 + 0.12 * jolt) * e;
+      f.hand('R', { at: V(0.05, 0.43 - 0.02 * jolt, 0.2), fingers: V(-0.9, 0.35, 0.1), palm: V(0, 0.1, -1), pole: V(0.7, -1, 0.1) }, e, [0.75, 0.85, 0.9]);
+      f.hand('L', { at: V(-0.06, 0.16, 0.2), fingers: V(0.9, 0.3, 0.1), palm: V(0, 0, -1), pole: V(-0.8, -0.8, 0) }, e, [0.3, 0.35, 0.4]);
       return;
     }
     case 'ring': {

@@ -10,9 +10,6 @@ export const PERF_BUDGET = {
   slowFor: 6,
   /** Seconds ignored after play starts (loading hitches, shader warm-up). */
   grace: 3,
-  /** Triangles for one ride, and draw calls for a street (for reference in tests and reviews). */
-  rideTris: 3000,
-  drawCalls: 160,
 };
 
 export class PerfWatch {

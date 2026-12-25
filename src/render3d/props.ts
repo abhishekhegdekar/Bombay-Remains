@@ -879,6 +879,36 @@ export function deliveryVan(b: GeoBuilder, body: string): void {
   roundedBox(b, 1.3, 0.05, 0.2, 0, 0.42, 2.5, '#3a3c42', 0.02);
 }
 
+let medic: THREE.BufferGeometry | null = null;
+/**
+ * An ambulance, nose to -z before it is turned by `ry`: the van's own body in white with a red band
+ * right round it, a red cross on either side, and a light bar over the cab. Where the bar is, for a halo.
+ */
+export function ambulanceVan(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, ry: number, lit: boolean): { x: number; y: number; z: number } {
+  if (!medic) {
+    const v = new GeoBuilder();
+    shapedCar(v, 0, 0, { style: 'van', len: VAN_LEN, body: '#eeece4' });
+    const { add } = onCar(v);
+    const cabin = cabinSurface(carShape('van', VAN_LEN));
+    const win = windowSpans(carShape('van', VAN_LEN));
+    for (const [v0, v1] of [[0.2, 0.36], [0.42, 0.46]] as const) for (const [a0, a1] of [[win.sideF[1] + 0.02, win.sideR[1] + 0.12], [2 * Math.PI - win.sideR[1] - 0.12, 2 * Math.PI - win.sideF[1] - 0.02]] as const) {
+      add(grid(cabin, a0, a1, v0 * ROOF_V, v1 * ROOF_V, 16, 1, { lift: 0.006 }), '#c8281f');
+    }
+    const skin = carSkin('van', VAN_LEN);
+    for (const s of [-1, 1]) for (const [w, h] of [[0.5, 0.17], [0.17, 0.5]] as const) add(panel(skin.side(s), -1.0, 1.82, w, h, { lift: 0.014, round: 0.1 }), '#c8281f');
+    roundedBox(v, 1.34, 0.09, 0.3, 0, 2.2, -0.62, '#3a3c42', 0.03);
+    medic = v.build();
+  }
+  b.addBuilt(medic, new THREE.Matrix4().makeRotationY(ry).setPosition(x, 0, z));
+  const at = (u: number, v: number): [number, number] => [x + u * Math.cos(ry) + v * Math.sin(ry), z - u * Math.sin(ry) + v * Math.cos(ry)];
+  for (const s of [-1, 1]) {
+    const [px, pz] = at(s * 0.34, -0.62);
+    (lit ? glow : b).rbox(0.58, 0.17, 0.26, px, 2.31, pz, s > 0 ? '#ff4030' : '#3a78ff', 0.05, 1, 0, ry, 0);
+  }
+  const [hx, hz] = at(0, -0.62);
+  return { x: hx, y: 2.4, z: hz };
+}
+
 const JEEP: LoftShape = {
   halfL: 1.85, halfW: 0.8, base: 0.5, belt: 1.1, roof: 1.9, hoodEnd: 0.5, bootEnd: -1.8,
   gFront: 0.5, gRear: -1.8, rakeF: 0.1, rakeR: 0.1, hoodDrop: 0.07, bootDrop: 0.02,
@@ -1001,7 +1031,8 @@ function rigArmour(b: GeoBuilder, body: string): void {
   const plateC = shade(body, 0.7);
   for (const s of [-1, 1]) {
     const side = skin.side(s);
-    for (const [x, w] of [[0.5, 0.92], [-0.52, 0.92]] as const) {
+    // (One to a door, clear of the seams: they open.)
+    for (const [x, w] of [[0.24, 1.26], [-0.69, 0.4]] as const) {
       add(panel(side, x, 0.76, w, 0.34, { lift: 0.024, round: 0.06, nu: 3 }), plateC);
       add(panel(side, x, 0.76, w - 0.1, 0.24, { lift: 0.029, dome: 0.002, round: 0.06, nu: 3 }), shade(body, 0.8));
       for (const dx of [-1, 1]) for (const dy of [-1, 1]) add(disc(side, x + dx * (w / 2 - 0.045), 0.76 + dy * 0.125, 0.016, { lift: 0.034, dome: 0.004, seg: 7 }), '#8e8f8a');

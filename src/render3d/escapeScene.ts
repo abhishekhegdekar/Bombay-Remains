@@ -6,11 +6,12 @@ import { signMesh, type SignReq } from './checkpoints';
 import { CHUNK_M, type SightHook } from './city';
 import { ParticleCloud } from './cloud';
 import { GeoBuilder, setMesh } from './geo';
-import { BUILD_INDOOR, INDOOR_LIGHT, INDOOR_SUV } from './indoorSets';
+import { INDOOR_LIGHT } from './indoorSets';
 import { NightStreet } from './nightStreet';
 import { Figure, seatFamily, zombieLook, zombiePose, type ZombieKind } from './rig';
 import type { SceneRide } from './sceneRide';
 import { contactShadow } from './shadows';
+import { govtSign, LOT, LOT_LAMPS, LOT_SUV, staffParking } from './staffParking';
 import { closeUp, custom, ease, Reel } from './shots';
 import { bins, boxGrill, acUnit, drainPipe, watchCabin } from './society';
 import { Surf } from './surfaces';
@@ -20,16 +21,18 @@ import { Rng } from '../core/rng';
 const LOT_X = 4.5 + 0.35 + 2.6;
 /** The room's front wall and how thick it is. */
 const ROOM_FRONT = 13;
-/** The room stands to the right of the road, its open front towards it: room +z is world -x. */
+/** The parking stands to the right of the road, its gate towards it: here +z is towards the gate, world -x. */
 const GX = LOT_X + 0.35 + ROOM_FRONT;
 /** The way out, across the room (room x). */
-const EXIT_X = 2;
-const EXIT_HALF = 2.5;
+const EXIT_X = 1;
+const EXIT_HALF = LOT.gate;
 
 /** A point of the parking in the world. */
 function at(x: number, z: number, y = 0): THREE.Vector3 {
   return new THREE.Vector3(GX - z, y, x);
 }
+/** Where the SUV stands in it: beside the gate, nose to the wall, as they found it. */
+const BAY = [EXIT_X - LOT_SUV.x, ROOM_FRONT - LOT.depth - LOT_SUV.z] as const;
 
 type Mind = 'back' | 'turn' | 'come' | 'thrown' | 'street' | 'gone';
 
@@ -64,10 +67,11 @@ interface Bit {
 }
 
 /**
- * The night the family gets away. The government parking of the scene before, the same room, bay
- * and lamps: the infected stand between the SUV and the way out with their backs turned. The engine
- * catches, they all turn round into the headlights, one hits Raj's window, and he drives through
- * them, through the barrier and out onto the same wet street the first drive is played on.
+ * The night the family gets away. The government parking of the scene before, the same bay and
+ * lamps: the infected have come in by the gate and stand about the lane with their backs turned.
+ * The engine catches, they all turn round into the light, one hits Raj's window; he throws it into
+ * reverse, swings back into the lane, and drives through them, through the barrier and out onto the
+ * same wet street the first drive is played on.
  */
 export class EscapeScene {
   readonly reel: Reel;
@@ -84,6 +88,12 @@ export class EscapeScene {
   private readonly street: NightStreet;
   private readonly path: THREE.CatmullRomCurve3;
   private readonly pathLen: number;
+  private readonly out: THREE.CatmullRomCurve3;
+  private readonly outLen: number;
+  /** How far it has backed out of its bay. */
+  private backed = 0;
+  /** The parking's board on its post, behind the tail: the first thing to go. */
+  private readonly post = new THREE.Group();
   /** Distance along the path, and where on it the nose meets the barrier. */
   private s = 0;
   private readonly hitAt: number;
@@ -123,17 +133,16 @@ export class EscapeScene {
     this.tubes = this.buildParking();
     this.buildFront();
 
-    // The SUV in the bay it stood in a moment ago.
-    const [bx, bz, yaw] = INDOOR_SUV.basement!;
-    const nose = new THREE.Vector2(-Math.sin(yaw), -Math.cos(yaw));
-    this.path = new THREE.CatmullRomCurve3(
-      [
-        [bx, bz], [bx + nose.x * 1.6, bz + nose.y * 1.6], [0.9, 0.2], [1.8, 3.6], [EXIT_X, 7.5], [EXIT_X, 12], [EXIT_X, 16],
-        [1.5, 19.6], [-0.9, 22.0], [-4.2, 22.8], [-9, 22.9], [-20, 22.9], [-45, 22.9], [-90, 22.9],
-      ].map(([x, z]) => at(x!, z!)),
-      false,
-      'centripetal',
-    );
+    // The SUV in the bay it stood in a moment ago: the way it backs out into the lane (drawn nose
+    // first, so that it is taken from its end), and the way from there to the street.
+    const curve = (list: [number, number][]): THREE.CatmullRomCurve3 => new THREE.CatmullRomCurve3(list.map(([x, z]) => at(x, z)), false, 'centripetal');
+    const [bx, bz] = BAY;
+    this.out = curve([[EXIT_X, -4], [0.5, 0], [-1.9, 4.2], [bx, bz - 2.2], [bx, bz]]);
+    this.outLen = this.out.getLength();
+    this.path = curve([
+        [0.8, -7.2], [0.95, -4], [EXIT_X, 0], [EXIT_X, 7.5], [EXIT_X, 12], [EXIT_X, 16],
+        [0.5, 19.6], [-1.9, 22.0], [-5.0, 22.8], [-9, 22.9], [-20, 22.9], [-45, 22.9], [-90, 22.9],
+    ]);
     this.path.arcLengthDivisions = 600;
     this.pathLen = this.path.getLength();
     this.hitAt = this.along((p) => p.x < GX - (ROOM_FRONT + 0.9) + 2.7);
@@ -173,7 +182,7 @@ export class EscapeScene {
     scene.add(this.smoke.points);
 
     this.buildDead();
-    this.place(0);
+    this.reverse(0);
     this.reel = this.shots();
   }
 
@@ -191,19 +200,18 @@ export class EscapeScene {
     const glow = new GeoBuilder();
     const signs: SignReq[] = [];
     const halos = new HaloLayer();
+    staffParking({ b, shell, glow, sign: (q) => signs.push(q) }, 0, 0, { lane: false, right: true });
     const lights: Array<[THREE.Vector3, string, number]> = [];
-    BUILD_INDOOR.basement({
-      b, shell, glow,
-      lamp: (x, y, z, col, power, halo) => {
-        lights.push([at(x, z, y), col, power]);
-        if (halo !== false) halos.add(x, y + 0.45, z, 0.8, col);
-      },
-      halo: (x, y, z, size, col) => halos.add(x, y, z, size, col),
-      sign: (q) => signs.push(q),
-    });
+    // From the level's own frame: its gate wall onto the front of the building.
+    const deep = (z: number): number => ROOM_FRONT - LOT.depth - z;
+    for (const [x, z] of LOT_LAMPS) {
+      lights.push([at(EXIT_X - x, deep(z), 2.7), '#dcecf6', 18]);
+      for (const s of [-1, 0, 1]) halos.add(x + s * 0.42, 3.17, z, 0.7, '#9fb0c8');
+    }
+    lights.push([at(EXIT_X - 0.5, 10.6, 2.6), '#e8e4c8', 10]);
     const room = new THREE.Group();
-    room.rotation.y = -Math.PI / 2;
-    room.position.x = GX;
+    room.rotation.y = Math.PI / 2;
+    room.position.set(GX - deep(0), 0, EXIT_X);
     room.add(setMesh(b, this.mat));
     const walls = new THREE.Mesh(shell.build(), this.mat);
     walls.userData.noCast = true;
@@ -214,6 +222,14 @@ export class EscapeScene {
     const sm = signMesh(signs);
     if (sm) room.add(sm);
     this.scene.add(room);
+    const [x, z] = BAY;
+    const board = govtSign();
+    // It tips over about its foot.
+    board.position.set(-1.5, 0, -3.1);
+    this.post.add(board);
+    this.post.position.copy(at(x - 1.5, z - 3.1));
+    this.post.rotation.y = Math.PI / 2;
+    this.scene.add(this.post);
     // The room's lamps become the street's once the camera is out there: one set of lights for both.
     const road: Array<[THREE.Vector3, string, number]> = [
       [new THREE.Vector3(6.2, 5.2, 9), '#ffb060', 34],
@@ -248,14 +264,6 @@ export class EscapeScene {
     b.box(0.34, top, lo + 12, x, top / 2, (lo - 12) / 2, wall);
     b.box(0.34, top, 12 - hi, x, top / 2, (hi + 12) / 2, wall);
     b.box(0.34, top - 2.75, EXIT_HALF * 2, x, (top + 2.75) / 2, EXIT_X, wall);
-    // Its inside face is the parking's: grey over a darker dado, with the yellow line between.
-    for (const [a, z] of [[lo + 12, (lo - 12) / 2], [12 - hi, (hi + 12) / 2]] as const) {
-      b.surface = Surf.Generic;
-      b.box(0.03, top - 1.15, a, x + 0.18, (top + 1.15) / 2, z, '#9a9c96');
-      b.box(0.03, 1.15, a, x + 0.18, 0.575, z, '#6f7672');
-      b.box(0.02, 0.05, a, x + 0.2, 1.15, z, '#d8b030');
-    }
-    b.box(0.03, top - 2.75, EXIT_HALF * 2, x + 0.18, (top + 2.75) / 2, EXIT_X, '#9a9c96');
     b.surface = Surf.Plaster;
     // Four floors of government quarters over it, set back a hand's width.
     b.box(9, 13, 24, LOT_X + 4.75, top + 6.55, 0, '#c4b596');
@@ -316,7 +324,7 @@ export class EscapeScene {
     const lights = new THREE.Mesh(glow.build(), this.glowMat);
     this.scene.add(front, lights);
     const sm = signMesh([
-      { title: 'GOVERNMENT STAFF PARKING', sub: 'Exit · Headlamps on · Max height 2.6 m', bg: '#1f3f66', fg: '#f2ecdc', w: 4.4, h: 0.62, x: LOT_X - 0.02, y: 3.02, z: EXIT_X, ry: -Math.PI / 2 },
+      { title: 'GOVERNMENT STAFF PARKING', sub: 'Exit · Headlamps on · Max height 2.6 m', bg: '#1f3f66', fg: '#f2ecdc', w: 4.4, h: 0.62, x: LOT_X - 0.2, y: 3.86, z: EXIT_X, ry: -Math.PI / 2 },
     ]);
     if (sm) this.scene.add(sm);
     const halo = new HaloLayer();
@@ -356,18 +364,18 @@ export class EscapeScene {
     this.bits.push({ mesh, v: new THREE.Vector3(), spin: new THREE.Vector3(), loose: false, rest: 0 });
   }
 
-  /** The infected: a loose crowd between the bay and the way out, facing the street and its sirens. */
+  /** The infected: in by the gate, a loose crowd in the lane, facing the street and its sirens. */
   private buildDead(): void {
     const few = GeoBuilder.lowDetail || !GeoBuilder.facade;
     const list: Array<[number, number, ZombieKind, number, number, number]> = [
       // room x, room z, kind, outfit, turns after (s), speed
-      [2.5, 1.9, 'walker', 1, 1.1, 0.9],
-      [4.3, 3.2, 'runner', 0, 0.95, 1.9],
-      [2.2, 4.7, 'walker', 11, 1.3, 0.9],
-      [3.5, 6.4, 'runner', 6, 1.15, 2.2],
-      [1.0, 8.4, 'walker', 2, 1.5, 0.9],
-      [5.6, 4.9, 'walker', 4, 1.45, 0.9],
-      [4.2, 9.2, 'runner', 9, 1.25, 2.3],
+      [2.7, 8.9, 'walker', 1, 1.1, 0.9],
+      [0.7, 10.4, 'runner', 0, 0.95, 1.9],
+      [2.0, 6.4, 'walker', 11, 1.3, 0.9],
+      [0.1, 7.2, 'runner', 6, 1.15, 2.2],
+      [1.3, 3.9, 'walker', 2, 1.5, 0.9],
+      [3.5, 11.2, 'walker', 4, 1.45, 0.9],
+      [4.1, 5.0, 'runner', 9, 1.25, 2.3],
     ];
     for (const [x, z, kind, v, late, speed] of few ? list.slice(0, 5) : list) this.addDead(x, z, kind, v, late, speed);
     // The one nobody saw, waiting by Raj's door.
@@ -402,6 +410,15 @@ export class EscapeScene {
     this.suv.rotation.y = Math.atan2(-this.tmp.x, -this.tmp.z);
   }
 
+  /** Backed out of its bay by so many metres, nose still ahead. */
+  private reverse(m: number): void {
+    const u = Math.max(0, 1 - m / this.outLen);
+    this.out.getPointAt(u, this.suv.position);
+    this.out.getTangentAt(u, this.tmp);
+    this.suv.rotation.y = Math.atan2(-this.tmp.x, -this.tmp.z);
+    this.post.children[0]!.parent!.rotation.x = 1.45 * ease((m - 0.6) / 0.9);
+  }
+
   /** A point in the SUV's own space (nose to -z), in the world. */
   private on(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3 {
     this.suv.updateMatrixWorld();
@@ -415,21 +432,21 @@ export class EscapeScene {
     return new Reel([
       // On the floor behind the feet of the ones who stand there, the SUV beyond them, someone in it.
       custom('establish', AT.key, (u, _l, out) => {
-        out.pos.copy(at(4.9 - 0.8 * ease(u), 8.3 - 0.9 * ease(u), 0.5 + 0.12 * u));
-        out.look.copy(at(-0.9, -1.4, 1.2));
-        out.fov = 40;
+        out.pos.copy(at(3.6 - 0.7 * ease(u), 2.2 + 0.8 * ease(u), 0.5 + 0.12 * u));
+        out.look.copy(at(-1.6, 9.6, 1.15));
+        out.fov = out.narrow ? 54 : 44;
       }, 'the parking, and who is in it'),
-      closeUp('close', AT.lamps - AT.key, () => this.on(0.02, 1.27, -0.35, p), this.dirOf(0.2, 0.1, -1), 3.5, { push: 0.5, rise: 0.02, beat: 'Tanvi turns the key' }),
+      closeUp('close', AT.lamps - AT.key, () => this.on(0.02, 1.27, -0.35, p), this.dirOf(0.2, 0.1, -1), 2.6, { push: 0.35, rise: 0.02, beat: 'Raj turns the key' }),
       custom('insert', AT.turn - AT.lamps, (u, _l, out) => {
-        this.on(1.75 - 0.15 * u, 0.62, -5.1 + 0.25 * u, out.pos);
-        this.on(0, 1.0, -1.6, out.look);
-        out.fov = 38;
+        this.on(-2.9 + 0.2 * u, 0.7, -2.75, out.pos);
+        this.on(-0.2, 1.0, -1.9, out.look);
+        out.fov = 48;
       }, 'the engine catches, the headlamps come up'),
-      // Beside the bonnet, looking where the lamps look.
+      // Across the bonnet, at the lane and the gate.
       custom('ots', AT.window - AT.turn, (u, _l, out) => {
-        this.on(1.55 - 0.1 * ease(u), 1.32, -2.2 - 1.0 * ease(u), out.pos);
-        out.look.copy(at(3.4, 4.2, 1.0));
-        out.fov = out.narrow ? 54 : 42;
+        this.on(0.25 - 0.3 * ease(u), 1.72, -1.75 - 0.2 * ease(u), out.pos);
+        out.look.copy(at(1.9, 8.0, 1.0));
+        out.fov = out.narrow ? 60 : 50;
       }, 'they turn round'),
       custom('reaction', AT.wheels - AT.window, (u, _l, out) => {
         this.on(-0.78 + 0.1 * u, 1.5, -2.0 + 0.12 * u, out.pos);
@@ -440,7 +457,7 @@ export class EscapeScene {
         this.on(-1.75, 0.34, 2.9 - 0.3 * u, out.pos);
         this.on(-0.7, 0.55, 0.4, out.look);
         out.fov = 44;
-      }, 'the wheels spin'),
+      }, 'the wheels spin, and back out of the bay'),
       custom('track', AT.street - AT.push, (u, _l, out) => {
         this.on(1.5 - 0.7 * u, 0.95 + 0.35 * u, -6.6 - 0.4 * u, out.pos);
         this.on(0, 1.05, 0, out.look);
@@ -492,14 +509,14 @@ export class EscapeScene {
     // The drive: each shot says how fast the SUV goes.
     const local = t - starts[shot]!;
     let want = 0;
-    if (shot === 5) want = local < 0.75 ? 0.25 : 2.4;
+    if (shot === 5) want = local < 0.5 ? -0.25 : -4.8;
     else if (shot === 6) want = 4.6 + local * 1.7;
     else if (shot === 7) want = since < 0 ? 9.6 : 8.2 + Math.min(5, Math.max(0, since - 1.2) * 3);
     else if (shot === 8) want = 7.5 + local * 1.4;
     this.speed += (want - this.speed) * Math.min(1, dt * (shot >= 7 ? 12 : 5));
     if (want === 0) this.speed = 0;
-    this.s += this.speed * d;
-    this.place(this.s);
+    if (shot < 6) this.reverse((this.backed -= this.speed * d));
+    else this.place((this.s += this.speed * d));
     this.rev = shot === 5 ? 0.85 : this.engine && t < AT.turn ? 0.55 - 0.3 * ease((t - AT.catch) / 0.8) : -1;
 
     // How the body moves on its springs: the starter's shudder, the squat, the lean out of the turn.
@@ -516,7 +533,7 @@ export class EscapeScene {
       suv.rotation.y -= 0.24 * turning;
     }
     // Wheels: spinning on the spot in their own shot, rolling with the ground in the rest.
-    this.ride.wheels.update(d, shot === 5 && local < 1.1 ? 13 : this.speed, suv.rotation.y, { lift: 0, pitch: 0, roll: 0 });
+    this.ride.wheels.update(d, shot === 5 && local < 0.9 ? -13 : this.speed, suv.rotation.y, { lift: 0, pitch: 0, roll: 0 });
 
     this.light(t, shot);
     this.walkDead(t, shot, local, d);
@@ -537,8 +554,19 @@ export class EscapeScene {
 
   /** Cuts: the SUV and the infected take their marks for the next shot. */
   private enter(shot: number): void {
-    if (shot === 5) this.s = 0;
-    if (shot === 6) this.s = 1.6;
+    if (shot === 5) this.backed = 0;
+    if (shot === 6) {
+      // Back in the lane, facing the gate, and all of them between.
+      this.s = 0;
+      this.speed = 0;
+      this.place(this.s);
+      const marks = [[1.6, 1.4], [0.3, 2.6], [2.3, 3.8], [-0.3, 4.9], [1.3, 6.0], [2.7, 7.4], [0.5, 8.8]] as const;
+      this.dead.slice(0, -1).forEach((q, i) => {
+        const [x, z] = marks[i]!;
+        const p = at(x, z);
+        [q.x, q.z, q.yaw, q.mind, q.alert] = [p.x, p.z, Math.PI / 2 + ((i % 3) - 1) * 0.25, 'come', 1];
+      });
+    }
     if (shot === 7) {
       this.s = this.hitAt - 9.6 * (AT.burst - AT.street) - 0.1;
       this.speed = 9.6;
@@ -643,7 +671,10 @@ export class EscapeScene {
         d.alert = Math.min(1, d.alert + dt * 2.6);
         if (shot !== 4) d.yaw += Math.max(-3.4 * dt, Math.min(3.4 * dt, gap));
         if (d.mind === 'turn' && Math.abs(gap) < 0.25 && t > AT.catch + d.late + 0.9) d.mind = 'come';
-        if (d.mind === 'come' && d.speed > 0) {
+        // At the side of it they stop, and claw.
+        const there = shot < 6 && Math.hypot(toX, toZ) < 2.3;
+        if (there) lunge = 0.35 + 0.3 * Math.sin(t * 9 + d.apart);
+        if (d.mind === 'come' && d.speed > 0 && !there) {
           const v = d.speed * Math.min(1, (t - AT.catch - d.late - 0.9) / 0.8);
           d.x += Math.sin(d.yaw) * v * dt;
           d.z += Math.cos(d.yaw) * v * dt;
@@ -777,7 +808,7 @@ export class EscapeScene {
       if (shot === 5) {
         // Burnt rubber off the back tyres.
         const p = this.on(sx + r() * 0.25, 0.1, 1.55, this.tmp);
-        const back = this.on(sx, 0.1, 3, new THREE.Vector3()).sub(p).normalize();
+        const back = this.on(sx, 0.1, 0, new THREE.Vector3()).sub(p).normalize();
         this.add(p, new THREE.Vector3(back.x * 0.9 + r() * 0.8, 0.45 + this.rng.next() * 0.6, back.z * 0.9 + r() * 0.8), 1.6, 0.42 + this.rng.next() * 0.4, 0.34, '#c9c0b8');
       } else {
         // Spray off the wet road.

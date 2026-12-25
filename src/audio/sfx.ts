@@ -77,11 +77,6 @@ export class Sfx {
     return this.ambBus;
   }
 
-  /** Shared white noise, 0.6 s long. */
-  get noiseBuffer(): AudioBuffer | null {
-    return this.noise;
-  }
-
   /** Called once, right after the context is first created. */
   onReady(fn: () => void): void {
     if (this.ctx) fn();
@@ -280,6 +275,8 @@ export class Sfx {
     if (kind === 'shot') return this.shot();
     if (kind === 'shriek') return this.shriek(0.2);
     if (kind.startsWith('zombie-')) return this.zombie(kind.slice(7) as 'idle', (Math.random() - 0.5) * 0.5, 0.9);
+    if (kind === 'dog-growl') return this.growl();
+    if (kind === 'dog-bark') return this.bark();
     if (this.real(`piece:${kind}`)) return;
     this.play((c, t, out) => {
       switch (kind) {
@@ -496,6 +493,19 @@ export class Sfx {
           // An iron cover dropped over a lamp.
           this.ring(c, t, out, [312, 517, 860], 0.5, 0.09);
           this.noiseBurst(c, t, out, 0.12, 800, 0.5);
+          break;
+        case 'howl':
+          this.swell(c, t, out, 'triangle', 340, 590, 0.7, 0.16, 1300, 0.35);
+          this.swell(c, t + 0.6, out, 'triangle', 585, 390, 1.9, 0.16, 1200, 0.1);
+          break;
+        case 'wolfwake':
+          // A deep breath of warm air, and brass bowls struck all at once.
+          this.swell(c, t, out, 'sine', 58, 116, 1.2, 0.4, 260, 0.25);
+          this.ring(c, t + 0.02, out, [392, 588, 784, 1176], 1.7, 0.07);
+          this.noiseBurst(c, t, out, 0.9, 900, 0.3);
+          break;
+        case 'wolfready':
+          this.ring(c, t, out, [588, 784, 1176], 0.9, 0.05);
           break;
         case 'lamplit':
           // A mantle catching: the match, the soft thump of it, and the hiss once it burns.

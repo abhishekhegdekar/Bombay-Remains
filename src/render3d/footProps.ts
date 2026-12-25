@@ -8,7 +8,9 @@ import type { FireLayer } from './fire';
 import { GeoBuilder } from './geo';
 import type { Goods } from './goods';
 import { Surf } from './surfaces';
+import { banyan } from './flora';
 import { hillTemple } from './temple';
+import { lampTower, planter, tulsi } from './templeYard';
 
 /**
  * The furniture of the places searched on foot: what stands on each blocker of a level (see the
@@ -131,7 +133,7 @@ function desk(k: PropKit, cx: number, cz: number, hw: number, hh: number, office
 }
 
 /** A square column: a painted pillar with its bumper stripes in the parking, a clad one in the shop. */
-function pillar(k: PropKit, cx: number, cz: number, hw: number, hh: number): void {
+export function pillar(k: Pick<PropKit, 'b' | 'sign'> & { level: Pick<FootLevel, 'layout'> }, cx: number, cz: number, hw: number, hh: number): void {
   const { b, level } = k;
   if (level.layout === 'pump') {
     // The canopy's steel legs, on their bolted feet.
@@ -370,7 +372,7 @@ function smallThings(k: PropKit, cx: number, cz: number, hw: number, hh: number,
 }
 
 /** Tanvi's bench: a heavy top, a vice, drawers, and her tools hung in their places on the wall over it. */
-function workbench(b: GeoBuilder, cx: number, cz: number, hw: number, hh: number): void {
+export function workbench(b: GeoBuilder, cx: number, cz: number, hw: number, hh: number): void {
   b.surface = Surf.Wood;
   b.rbox(hw * 2, 0.07, hh * 2, cx, 0.9, cz, '#7d5c3a', 0.015, 1);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.09, 0.87, 0.09, cx + sx * (hw - 0.07), 0.435, cz + sz * (hh - 0.08), '#5f4630');
@@ -836,43 +838,6 @@ export function templeCourt(b: GeoBuilder, W: number, D: number): void {
   b.surface = Surf.Generic;
 }
 
-/** The banyan: a fluted trunk grown together from many, its hanging roots, a wide dark crown, a stone seat round its foot. */
-function banyan(b: GeoBuilder, cx: number, cz: number, hw: number, seed: number): void {
-  const rng = new Rng(seed + 5);
-  b.surface = Surf.Rock;
-  b.cylinder(hw * 1.18, 0.42, cx, 0.21, cz, '#8f8674', 20);
-  b.cylinder(hw * 1.24, 0.09, cx, 0.45, cz, '#a59b86', 20);
-  b.surface = Surf.Wood;
-  const bark = ['#5a4a38', '#64533f', '#524332'];
-  // Stems leaning together, and big limbs out of them.
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const r = 0.34 + (i % 3) * 0.07;
-    b.tube([[cx + Math.cos(a) * (r + 0.3), 0.42, cz + Math.sin(a) * (r + 0.3)], [cx + Math.cos(a) * r, 1.2, cz + Math.sin(a) * r], [cx + Math.cos(a + 0.4) * r * 0.8, 2.6, cz + Math.sin(a + 0.4) * r * 0.8], [cx + Math.cos(a + 0.5) * 1.1, 3.9, cz + Math.sin(a + 0.5) * 1.1]], 0.2 - (i % 3) * 0.03, bark[i % 3]!, 0.3, 7);
-  }
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.05 + 0.3;
-    b.tube([[cx + Math.cos(a) * 0.4, 2.9, cz + Math.sin(a) * 0.4], [cx + Math.cos(a) * 1.5, 3.8, cz + Math.sin(a) * 1.5], [cx + Math.cos(a) * 2.7, 4.1, cz + Math.sin(a) * 2.7]], 0.12, bark[i % 3]!, 0.3, 6);
-  }
-  // Roots let down from the limbs: thin ones that stop short, a few that have reached the ground.
-  for (let i = 0; i < 26; i++) {
-    const a = rng.range(0, Math.PI * 2);
-    const r = rng.range(1.2, 2.7);
-    const [x, z] = [cx + Math.cos(a) * r, cz + Math.sin(a) * r];
-    const to = rng.range(2.2, 3.1);
-    b.tube([[x, 4.0, z], [x + rng.range(-0.08, 0.08), (4.0 + to) / 2, z + rng.range(-0.08, 0.08)], [x + rng.range(-0.12, 0.12), to, z + rng.range(-0.12, 0.12)]], rng.range(0.012, 0.028), bark[i % 3]!, 0.2, 4);
-  }
-  b.surface = Surf.Leaf;
-  const green = ['#355c2c', '#3f6a33', '#2c5026'];
-  b.sway = 0.5;
-  for (const [i, [dx, dy, dz, r]] of ([[0, 5.0, 0, 2.1], [1.9, 4.7, 0.6, 1.5], [-1.8, 4.75, -0.4, 1.6], [0.4, 4.7, -1.9, 1.5], [-0.5, 4.65, 1.9, 1.45], [1.4, 5.3, -1.0, 1.3], [-1.2, 5.35, 1.0, 1.3], [2.6, 4.4, -0.9, 1.0], [-2.6, 4.4, 0.9, 1.0]] as const).entries()) b.puff(r, cx + dx, dy, cz + dz, green[i % 3]!, 0.62, seed + i * 3);
-  b.sway = 0;
-  // Red and gold thread wound round it, a diya and marigolds left on the seat.
-  b.surface = Surf.Generic;
-  for (let i = 0; i < 5; i++) b.ring(0.62 - i * 0.01, 0.62 - i * 0.01, 0.02, cx, 1.0 + i * 0.05, cz, i % 2 ? '#d8a530' : '#b8281f', 18);
-  for (let i = 0; i < 7; i++) b.ellipsoid(0.045, 0.035, 0.045, cx + 0.5 + (i % 3) * 0.09, 0.52, cz + hw * 0.92 + (i % 2) * 0.06, i % 2 ? '#f0941e' : '#f4c430', 7);
-}
-
 /** The lighthouse: courses of whitewashed stone drawn in to the gallery, red bands, a railed lamp room with its lens. */
 export function lighthouse(k: Pick<PropKit, 'b' | 'glow'>, cx: number, cz: number, hw: number, lit = true): [number, number, number] {
   const { b, glow } = k;
@@ -948,8 +913,11 @@ export function footProp(k: PropKit, cx: number, cz: number, hw: number, hh: num
     case 26: level.shore === 'lighthouse' ? cottage(k, cx, cz, hw, hh) : hut(k, cx, cz, hw, hh, seed); return true;
     case 27: netRack(b, cx, cz, hw, seed); return true;
     case 29: hillTemple(b, k.glow, cx, cz - 0.52, 0, 1.0); return true;
-    case 30: banyan(b, cx, cz, hw, seed); return true;
+    case 30: banyan(b, new Rng(seed + 5), cx, cz, hw * 0.67); return true;
     case 32: return lighthouse(k, cx, cz, hw);
+    case 71: tulsi(b, k.glow, cx, cz); return true;
+    case 72: lampTower(b, k.glow, cx, cz, 5.2, true); return true;
+    case 73: planter(b, new Rng(seed + 3), cx, cz, hw); return true;
     case 36: bellPost(b, cx, cz); return true;
     default: return false;
   }
@@ -1039,7 +1007,7 @@ export function chillers(k: PropKit, W: number, z: number): void {
   b.surface = Surf.Generic;
 }
 
-/** A pair of panelled leaves swung in against the walls, in their frame: the flat's front door, `half` wide each. `z` is the wall's face, the room on its +z side. */
+/** A pair of panelled leaves swung in against the walls, in their frame: the doors of a hall or a ward, `half` wide each. `z` is the wall's face, the room on its +z side. */
 export function doubleDoor(b: GeoBuilder, x: number, z: number, half: number, colour: string): void {
   b.surface = Surf.Wood;
   for (const s of [-1, 1]) {

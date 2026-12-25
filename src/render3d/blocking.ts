@@ -8,10 +8,14 @@ export type V3 = readonly [x: number, y: number, z: number];
 /**
  * How someone is on a beat. By the road and in a house (posed in poses.ts): standing, down on one
  * knee, a palm flat on the ground, sitting (on whatever is `y` high), both arms up, waving, leaning
- * into something heavy, holding a lamp up, counting with a finger, ringing a bell by its rope, jumping on the spot. In a bed (see bedroom.ts): asleep, being woken,
+ * into something heavy, holding a lamp up, counting with a finger, ringing a bell by its rope, jumping on the spot, coughing into a hand;
+ * and a dog lying down, chin on his paws. In a bed (see bedroom.ts): asleep, being woken,
  * shaking somebody, sitting up, on its edge.
  */
-export type Hold = 'stand' | 'kneel' | 'palm' | 'sit' | 'cheer' | 'wave' | 'push' | 'lamp' | 'count' | 'ring' | 'hop' | BedHold;
+import { HOME_BEATS } from './homecoming';
+import { PAPER_BEATS } from './papers';
+
+export type Hold = 'stand' | 'lie' | 'kneel' | 'palm' | 'sit' | 'cheer' | 'wave' | 'push' | 'lamp' | 'count' | 'ring' | 'hop' | 'cough' | BedHold;
 export type BedHold = 'asleep' | 'waking' | 'shake' | 'sitting' | 'edge';
 export const IN_BED: ReadonlySet<Hold> = new Set<Hold>(['asleep', 'waking', 'shake', 'sitting', 'edge']);
 
@@ -55,6 +59,8 @@ export interface Beat {
   eyes?: V3;
   /** The bedside lamp is on. */
   lamp?: boolean;
+  /** Doors of the parked SUV that stand open, by whose seat they are for. */
+  doors?: readonly ('raj' | 'tanvi' | 'lara' | 'sheru')[];
   /** Raj has the radio up to his ear. */
   radio?: true;
   /** And the tube on the ceiling. */
@@ -84,7 +90,13 @@ const arrival = (x: number, others: readonly string[], back = 0): Beat => ({
 const RAJ_ASLEEP: Mark = { at: [BED.raj, 1.07], face: 0.3, hold: 'asleep' };
 const TANVI_ASLEEP: Mark = { at: [BED.tanvi, 1.0], face: -0.35, hold: 'asleep' };
 
+/** Sheru, before he is anybody's: flat on the ground under the toll collector's cabin. */
+export const BOOTH = { x: 5.7, z: 1.75, w: 2.1, d: 1.5, floor: 0.66 } as const;
+const UNDER_BOOTH: Mark = { at: [BOOTH.x - 0.1, BOOTH.z + 0.1], face: -0.95, hold: 'lie' };
+
 export const BEATS = {
+  ...HOME_BEATS,
+  ...PAPER_BEATS,
   /** 2:47. All of them asleep, one phone on charge. */
   asleep: {
     raj: RAJ_ASLEEP, tanvi: TANVI_ASLEEP, lara: null,
@@ -115,6 +127,49 @@ export const BEATS = {
     tall: { from: [0.6, 1.5, 3.0], to: [0.35, 1.46, 2.6], look: [-1.1, 1.2, 0.3] },
   },
 
+  // ---- The staff parking ----
+  /** The three of them behind the Colonel's SUV, his name on the wall ahead of it. */
+  bay: {
+    raj: { at: [0.72, 0.35], face: -2.4 }, tanvi: { at: [1.5, 0.1], face: -2.2 }, lara: { at: [1.15, 0.75], face: -2.4 },
+    view: { from: [-2.4, 1.75, 5.2], to: [-2.9, 1.65, 4.3], look: [-1.0, 1.0, -3.6] }, tall: { from: [-2.1, 1.9, 7.2], to: [-2.3, 1.8, 6.4], look: [-0.9, 1.1, -3.6] },
+  },
+  /** Lara at her door, Tanvi behind her, Raj at the wheel's side. */
+  belt: {
+    lara: { at: [0.0, -2.7], face: -1.75 }, tanvi: { at: [0.7, -1.75], face: -2.3 }, raj: { at: [0.1, -4.05], face: 0.1 }, doors: ['raj', 'lara'],
+    view: { from: [4.0, 1.7, -2.6], to: [3.5, 1.6, -2.75], look: [-0.6, 0.72, -2.9] }, tall: { from: [4.3, 1.75, -2.4], to: [4.1, 1.7, -2.5], look: [-0.2, 0.75, -2.8] },
+  },
+  /** In at the driver's door: the army set under the dashboard, its dial lit. */
+  crackle: {
+    raj: null, tanvi: null, lara: null, doors: ['raj'],
+    view: { from: [-0.95, 1.45, -3.4], to: [-1.12, 1.36, -3.6], look: [-1.5, 0.92, -4.32] },
+  },
+  /** And all three at that door, seen from beside the radio they are listening to. */
+  major: {
+    raj: { at: [0.5, -3.1], face: -1.35 }, tanvi: { at: [0.72, -3.68], face: -1.45 }, lara: { at: [0.05, -3.62], face: -1.35 }, doors: ['raj'], keep: true, eyes: [-1.6, 1.0, -4.3],
+    view: { from: [-2.05, 1.36, -4.2], to: [-1.95, 1.35, -4.16], look: [0, 1.2, -3.62] },
+  },
+
+  /** The two of them face to face beside the car, with the talk of where to. */
+  whereTo: {
+    raj: { at: [0.35, -1.3], face: 1.35 }, tanvi: { at: [1.4, -1.15], face: -1.6 }, lara: { at: [0.75, -0.45], face: -2.9 }, doors: ['raj'], keep: true,
+    view: { from: [1.75, 1.55, 1.75], to: [1.7, 1.5, 1.35], look: [0.8, 1.18, -1.3] }, tall: { from: [1.95, 1.65, 2.5], to: [1.9, 1.6, 2.1], look: [0.85, 1.1, -1.3] },
+  },
+
+  // ---- The toll plaza ----
+  /** Nobody about, but for something under the collector's cabin on the verge. */
+  tollEmpty: { dog: UNDER_BOOTH },
+  /** Lara has seen him: right in under the floor of it, between its legs. */
+  booth: {
+    lara: { at: [3.75, 2.75], face: 2.0 }, raj: { at: [2.45, 1.35], face: 1.45 }, tanvi: { at: [1.7, 2.35], face: 1.6 }, crew: null, dog: UNDER_BOOTH,
+    view: { from: [4.5, 1.15, 5.9], to: [4.75, 0.95, 5.2], look: [4.8, 0.3, 1.8] }, tall: { from: [4.6, 1.2, 6.9], to: [4.75, 1.05, 6.2], look: [4.75, 0.35, 1.8] },
+  },
+  /** And out he comes to her, all the way, and stays. */
+  puppyOut: {
+    lara: { at: [3.4, 2.7], face: 1.8, hold: 'kneel' }, raj: { at: [2.45, 1.35], face: 1.2 }, tanvi: { at: [1.75, 2.45], face: 1.5 }, crew: null, keep: true,
+    dog: { at: [4.35, 2.45], face: -1.3, from: [5.55, 1.85], secs: 0.9 },
+    view: { from: [4.1, 1.15, 5.6], to: [4.0, 1.0, 5.1], look: [3.9, 0.35, 2.4] }, tall: { from: [4.0, 1.2, 6.6], to: [3.95, 1.1, 6.1], look: [3.85, 0.4, 2.4] },
+  },
+
   // ---- The hospital ----
   /** From the road: one torch in one window, and the three of them looking up at it. */
   sos: {
@@ -133,6 +188,11 @@ export const BEATS = {
     raj: { at: [-1.15, -10.9], face: 0.35 }, tanvi: { at: [-2.35, -10.6], face: 1.1 }, lara: { at: [-1.75, -9.9], face: 2.2 }, dog: { at: [-0.2, -10.2], face: -0.9 }, crew: null, keep: true, radio: true,
     view: { from: [0.5, 1.35, -6.6], to: [0.25, 1.35, -7.3], look: [-1.35, 2.35, -11.6] }, tall: { from: [-0.6, 1.4, -5.4], to: [-0.7, 1.4, -6.0], look: [-1.55, 2.5, -11.6] },
   },
+  /** Tanvi, and what she has seen by the door. */
+  ambulance: {
+    tanvi: { at: [0.9, -9.2], face: 1.55 }, raj: { at: [-0.2, -10.1], face: 1.3 }, lara: { at: [-0.9, -9.2], face: 1.5 }, dog: { at: [-0.2, -8.5], face: 1.6 }, crew: null, keep: true,
+    view: { from: [-2.6, 1.9, -5.4], to: [-2.0, 1.8, -5.9], look: [6.4, 1.15, -10.6] }, tall: { from: [-2.6, 2.0, -5.6], to: [-2.1, 1.9, -6.0], look: [5.2, 1.3, -10.6] },
+  },
   /** Four in one cot, and Lara counting. */
   cot: {
     raj: { at: [1.55, 0.75], face: 0.6 }, tanvi: { at: [1.2, 1.95], face: 1.45 }, lara: { at: [2.3, 2.75], face: AWAY, hold: 'count' }, survivor: { at: [3.35, 1.45], face: -1.0 }, dog: { at: [3.6, 2.9], face: -2.4 }, crew: null, keep: true,
@@ -145,6 +205,15 @@ export const BEATS = {
   forecourt: {
     raj: { at: [2.1, 1.7], face: 2.35 }, tanvi: null, lara: null, dog: null, crew: null,
     view: { from: [0.2, 1.8, 4.3], to: [0.7, 1.75, 3.8], look: [5.9, 0.75, -1.2] }, tall: { from: [1.6, 1.9, 5.6], to: [1.8, 1.85, 5.0], look: [6.3, 0.9, -1.2] },
+  },
+  /** From where the SUV is coming from: all of them running for it. */
+  scatter: {
+    raj: null, tanvi: null, lara: null, dog: null, crew: null, survivor: null,
+    others: {
+      gun: { at: [9.6, 2.6], face: 0.9, from: [6.5, 0.0], secs: 1.8, hold: 'cheer' }, one: { at: [3.4, 3.4], face: -0.3, from: [4.55, -0.75], secs: 1.8 }, two: { at: [5.7, 3.6], face: 0.1, from: [5.5, -0.2], secs: 1.7 },
+      three: { at: [8.0, 3.4], face: 0.3, from: [7.55, -0.1], secs: 1.7 }, four: { at: [11.0, 1.4], face: 1.0, from: [8.5, -0.55], secs: 1.8 }, five: { at: [12.0, 0.2], face: 1.3, from: [9.2, -1.4], secs: 1.8 },
+    },
+    view: { from: [-4.6, 2.1, -1.4], to: [-1.8, 1.8, -1.5], look: [8.4, 0.9, 0.4] }, tall: { from: [-3.6, 2.2, -1.4], to: [-1.4, 1.9, -1.5], look: [8.0, 1.0, 0.8] },
   },
   /** The jam from one kerb to the other, and the pickup beyond it. */
   jam: {
@@ -165,7 +234,7 @@ export const BEATS = {
   },
   /** Lara, up in the porch, with the rope of the big bell in her hand. */
   bell: {
-    lara: { at: [5.26, -11.24], face: 0.5, y: 0.81, hold: 'ring' }, dog: { at: [5.35, -8.75], face: 3.3 }, raj: null, tanvi: null, survivor: null, crew: null,
+    lara: { at: [5.26, -11.24], face: 0.5, y: 0.81, hold: 'ring' }, dog: { at: [6.15, -10.75], face: 0.15, y: 0.81 }, raj: null, tanvi: null, survivor: null, crew: null,
     view: { from: [4.7, 1.75, -5.6], to: [4.8, 1.75, -6.4], look: [5.35, 1.45, -11.0] }, tall: { from: [4.6, 1.8, -4.9], to: [4.7, 1.8, -5.7], look: [5.35, 1.5, -11.0] },
   },
   /** Fog, a bell, and one old woman on the end of its rope. */
@@ -177,6 +246,16 @@ export const BEATS = {
   steaming: {
     raj: { at: [-13.3, -2.8], face: 2.5 }, tanvi: { at: [-14.9, -3.6], face: 1.9 }, lara: { at: [-11.6, -1.7], face: 3.4 }, dog: { at: [-10.9, -1.5], face: 3.4 }, survivor: null, crew: null,
     view: { from: [-15.2, 1.8, 2.6], to: [-14.9, 1.75, 1.9], look: [-11.6, 1.15, -4.6] }, tall: { from: [-14.4, 1.9, 4.2], to: [-14.2, 1.85, 3.4], look: [-12.4, 1.2, -4.6] },
+  },
+  /** Lara at the edge of the pool, and the colours over it. */
+  rainbowfall: {
+    lara: { at: [4.35, -4.9], face: AWAY - 0.25 }, tanvi: { at: [3.45, -4.5], face: AWAY - 0.35 }, dog: { at: [5.2, -4.6], face: AWAY }, raj: null, crew: null,
+    view: { from: [2.5, 1.55, -0.3], to: [2.8, 1.5, -0.9], look: [5.6, 2.35, -8.6] }, tall: { from: [3.5, 1.6, 0.6], to: [3.7, 1.55, 0], look: [5.4, 2.6, -8.6] },
+  },
+  /** At the top of the ghat: Lara with her hand to her mouth, and her mother down beside her. */
+  cough: {
+    lara: { at: [1.35, 1.35], face: 0.45, hold: 'cough' }, tanvi: { at: [0.72, 1.1], face: 1.15, hold: 'kneel' }, raj: { at: [2.15, 0.85], face: -0.75 }, dog: { at: [2.35, 1.9], face: -1.9 }, crew: null, keep: true,
+    view: { from: [2.6, 1.45, 4.3], to: [2.35, 1.35, 3.8], look: [1.3, 0.72, 1.0] }, tall: { from: [2.4, 1.5, 5.0], to: [2.2, 1.4, 4.5], look: [1.35, 0.75, 1.0] },
   },
   /** The courier van over on its side by the railings, its doors open. */
   courier: {
@@ -200,7 +279,50 @@ export const BEATS = {
     view: { from: [1.7, 1.7, 3.9], to: [2.1, 1.65, 3.4], look: [7.4, 1.15, -2.2] }, tall: { from: [2.7, 1.7, 4.8], to: [2.9, 1.65, 4.2], look: [6.6, 1.2, -2.2] },
   },
 
+  // ---- The dhaba, over the road ----
+  /** From inside the kitchen, over the pot that is still on the fire, at Tanvi on the other side of the counter. */
+  chai: {
+    tanvi: { at: [0.42, -9.85], face: AWAY + 0.1, y: 0.1 }, lara: { at: [1.5, -9.2], face: AWAY }, raj: { at: [-0.9, -8.2], face: 2.7 }, dog: null, crew: null,
+    view: { from: [1.5, 1.82, -13.0], to: [1.35, 1.74, -12.7], look: [0.55, 1.1, -10.4] }, tall: { from: [0.9, 1.85, -13.2], to: [0.85, 1.78, -12.9], look: [0.45, 1.15, -10.4] },
+  },
+  /** Lara by the jars, and Sheru sitting as nicely as he knows how. */
+  biscuits: {
+    lara: { at: [2.35, -9.85], face: -0.35, y: 0.1 }, dog: { at: [3.2, -9.55], face: -1.1 }, raj: { at: [1.35, -8.6], face: 2.4 }, tanvi: null, crew: null,
+    view: { from: [4.6, 1.35, -6.2], to: [4.3, 1.3, -6.7], look: [2.3, 0.86, -10.0] }, tall: { from: [4.0, 1.4, -5.6], to: [3.8, 1.35, -6.1], look: [2.4, 0.9, -10.0] },
+  },
+  /** Round the side of the kitchen, at the drum. */
+  drum: {
+    tanvi: { at: [9.55, -12.35], face: -1.35 }, raj: { at: [8.0, -10.9], face: 2.7 }, lara: null, dog: null, crew: null,
+    view: { from: [10.3, 1.7, -7.8], to: [10.1, 1.6, -8.3], look: [8.8, 0.8, -12.4] }, tall: { from: [9.9, 1.8, -7.2], to: [9.8, 1.7, -7.7], look: [8.85, 0.9, -12.4] },
+  },
+
   // ---- The tunnels ----
+  /** The slip road round the side of the hill, and what it is shut with. */
+  slipgate: {
+    raj: { at: [11.2, -7.6], face: 2.6 }, tanvi: { at: [10.1, -7.2], face: 2.4 }, lara: null, dog: null, crew: null,
+    view: { from: [8.0, 1.9, -3.2], to: [8.7, 1.8, -4.0], look: [13.4, 1.0, -10.2] }, tall: { from: [10.4, 2.0, -2.4], to: [10.8, 1.9, -3.2], look: [13.2, 1.1, -10.2] },
+  },
+  /** Near enough to read the board on it, Tanvi's finger under the words. */
+  slipsign: {
+    tanvi: { at: [11.55, -8.95], face: 2.35 }, raj: null, lara: null, dog: null, crew: null,
+    view: { from: [13.4, 1.6, -6.5], to: [13.3, 1.55, -6.9], look: [12.7, 1.3, -9.9] }, tall: { from: [13.1, 1.6, -5.8], to: [13.0, 1.55, -6.2], look: [12.6, 1.3, -9.9] },
+  },
+  /** Down the slip road at a run, in a turban somebody has sat on. */
+  turban: {
+    survivor: { at: [-7.0, -2.6], face: 1.5 }, raj: null, tanvi: null, lara: null, dog: null, crew: null, others: { Kabir: { at: [-4.6, -2.7], face: -1.55, from: [8.5, -4.4], secs: 4.6, hold: 'cheer' } }, keep: true,
+    view: { from: [-8.9, 1.75, -0.3], to: [-8.6, 1.7, -0.6], look: [0.6, 1.1, -4.2] }, tall: { from: [-8.8, 1.8, -1.2], to: [-8.5, 1.75, -1.4], look: [0, 1.15, -4.0] },
+  },
+  /** And all the way into her arms. */
+  fool: {
+    survivor: { at: [-7.0, -2.6], face: 1.5 }, raj: { at: [-9.6, -2.3], face: 1.7 }, tanvi: { at: [-10.2, -1.7], face: 1.7 }, lara: { at: [-9.2, -1.5], face: 1.8 }, dog: { at: [-8.6, -1.1], face: 1.9 }, crew: null, others: { Kabir: { at: [-6.4, -2.6], face: -1.55 } }, hug: ['survivor', 'Kabir'], keep: true,
+    view: { from: [-5.0, 1.6, 1.9], to: [-5.3, 1.55, 1.4], look: [-7.0, 1.15, -2.4] }, tall: { from: [-5.6, 1.7, 2.8], to: [-5.8, 1.65, 2.3], look: [-7.0, 1.15, -2.4] },
+  },
+  /** A voice out of the wireless, and a boy who knows it. */
+  hiss: {
+    raj: { at: [3.15, -11.5], face: -2.2, hold: 'kneel', y: 0 }, radio: true, tanvi: { at: [0.9, -9.0], face: 2.7 }, lara: { at: [1.4, -9.6], face: 2.8 }, dog: { at: [3.9, -9.8], face: 3.4 }, crew: null,
+    survivor: { at: [2.15, -12.15], face: 0.75, y: 0.42 }, keep: true,
+    view: { from: [1.2, 1.5, -8.6], to: [1.35, 1.45, -9.0], look: [2.6, 1.1, -12] }, tall: { from: [1.7, 1.6, -7.8], to: [1.8, 1.5, -8.3], look: [2.6, 1.15, -12] },
+  },
   /** At the blue house: the boy in the lit doorway, and his grandmother behind him. */
   bluedoor: {
     raj: { at: [2.45, -10.4], face: AWAY + 0.05 }, tanvi: { at: [0.9, -9.0], face: 2.7 }, lara: { at: [1.4, -8.5], face: 2.8 }, dog: { at: [3.6, -8.7], face: 3.4 }, crew: null,
@@ -235,6 +357,16 @@ export const BEATS = {
     raj: null, tanvi: null, crew: null, lara: { at: [4.55, -8.7], face: 2.6 }, dog: { at: [5.0, -9.55], face: 2.2 }, survivor: null,
     view: { from: [4.6, 1.25, -6.2], to: [4.9, 1.2, -6.7], look: [6.0, 0.45, -10.6] }, tall: { from: [4.3, 1.4, -5.6], to: [4.6, 1.35, -6.1], look: [6.2, 0.7, -10.9] },
   },
+  /** Lara and Sheru at the edge of the water, with the boat gone. */
+  farewell: {
+    lara: { at: [4.35, -9.55], face: AWAY - 0.15, hold: 'wave' }, dog: { at: [5.1, -9.5], face: AWAY - 0.1 }, raj: null, tanvi: null, survivor: null, crew: null,
+    view: { from: [2.7, 1.35, -6.1], to: [2.9, 1.3, -6.6], look: [5.0, 0.95, -13.5] }, tall: { from: [3.4, 1.4, -5.6], to: [3.5, 1.35, -6.1], look: [4.8, 1.05, -13.5] },
+  },
+  /** The first time he sees it: four feet planted, ears up. */
+  firstsea: {
+    lara: { at: [0.75, -12.3], face: AWAY + 0.45, hold: 'cheer' }, dog: { at: [-0.1, -13.6], face: AWAY + 0.15 }, raj: null, tanvi: null, survivor: null, crew: null,
+    view: { from: [2.4, 1.6, -8.7], to: [2.1, 1.5, -9.2], look: [-0.4, 0.55, -16] }, tall: { from: [1.6, 1.6, -8.2], to: [1.4, 1.5, -8.7], look: [0.1, 0.7, -16] },
+  },
   /** Halfway over, in their orange jackets, a lantern in the bow. */
   crossing: {
     raj: { at: [2.6, -9.9], face: 2.9 }, tanvi: { at: [1.5, -9.7], face: 2.8 }, lara: { at: [3.4, -9.6], face: AWAY, hold: 'wave' }, dog: { at: [4.0, -9.4], face: AWAY }, survivor: null, crew: null,
@@ -262,6 +394,36 @@ export const BEATS = {
   headlights: {
     raj: null, tanvi: null, lara: null, dog: null, crew: null, survivor: { at: [-15.2, -4.9], face: 1.5, from: [-16.6, 1.6], secs: 1.8, hold: 'cheer' },
     view: { from: [-6.4, 2.1, -1.2], to: [-6.9, 2.0, -1.5], look: [-15.2, 1.05, -4.9] }, tall: { from: [-7.6, 2.2, -1.0], to: [-8.0, 2.1, -1.3], look: [-15.2, 1.2, -4.9] },
+  },
+  /** Over the bonnet of the SUV: a dark village, and one lamp in it. */
+  onelamp: {
+    raj: null, tanvi: null, lara: null, dog: null, survivor: null, crew: null,
+    view: { from: [-16.6, 2.5, 0.8], to: [-16.0, 2.35, 0.2], look: [1.0, 1.7, -11.5] }, tall: { from: [-9.5, 2.6, 3.2], to: [-9.0, 2.5, 2.6], look: [0.8, 1.9, -11.5] },
+  },
+  /** What had hold of the back door, on the road under it. */
+  slowone: {
+    raj: null, tanvi: null, lara: null, dog: null, survivor: null, crew: null,
+    view: { from: [-6.1, 1.35, 0.9], to: [-6.5, 1.2, 0.4], look: [-9.6, 0.5, -3.6] }, tall: { from: [-7.2, 1.5, 2.0], to: [-7.5, 1.35, 1.5], look: [-9.4, 0.7, -3.6] },
+  },
+  /** Up on the ridge of his own roof, against the sky. */
+  onroof: {
+    raj: null, tanvi: null, lara: null, dog: null, crew: null, survivor: { at: [2.9, -18], face: -0.35, y: 5.72 }, keep: true,
+    view: { from: [-3.4, 1.8, -8.4], to: [-3.0, 1.9, -9.0], look: [2.6, 5.5, -18] }, tall: { from: [0.2, 1.8, -7.6], to: [0.4, 1.9, -8.2], look: [2.7, 5.3, -18] },
+  },
+  /** The same man from the road, with his gate and his name under him. */
+  hisgate: {
+    raj: { at: [0.7, -2.6], face: 2.9 }, tanvi: { at: [-0.4, -2.1], face: 2.8 }, lara: { at: [1.5, -2.2], face: AWAY }, dog: { at: [2.3, -1.9], face: AWAY }, crew: null, survivor: { at: [2.9, -18], face: -0.35, y: 5.72 }, keep: true,
+    view: { from: [-1.6, 1.6, 2.2], to: [-1.2, 1.6, 1.5], look: [2.3, 2.55, -10] }, tall: { from: [0.2, 1.6, 2.8], to: [0.4, 1.6, 2.2], look: [2.2, 2.9, -10] },
+  },
+  /** On one knee at his own door, and what he has laid on the step. */
+  mace: {
+    survivor: { at: [2.7, -10.55], face: AWAY + 0.25, hold: 'kneel' }, raj: { at: [0.2, -8.4], face: 2.5 }, tanvi: { at: [-0.8, -7.9], face: 2.5 }, lara: null, dog: null, crew: null,
+    view: { from: [4.9, 1.6, -7.7], to: [4.6, 1.5, -8.2], look: [2.2, 0.85, -11.8] }, tall: { from: [4.2, 1.8, -6.9], to: [4.0, 1.7, -7.4], look: [2.2, 0.95, -11.8] },
+  },
+  /** Three pairs of shoes for the yellow van. */
+  boys: {
+    survivor: { at: [6.6, -0.9], face: 1.9, hold: 'wave' }, others: { boy1: { at: [10.6, -3.6], face: 1.5, from: [4.6, -2.6], secs: 2.6 }, boy2: { at: [9.6, -4.5], face: 1.5, from: [3.4, -3.6], secs: 2.8 }, boy3: { at: [8.7, -3.4], face: 1.5, from: [2.0, -2.8], secs: 2.9 } }, raj: null, tanvi: null, lara: null, dog: null, crew: null,
+    view: { from: [4.4, 1.9, 3.0], to: [4.9, 1.8, 2.5], look: [9.8, 1.0, -4.6] }, tall: { from: [5.2, 1.9, 3.6], to: [5.6, 1.85, 3.0], look: [9.4, 1.0, -4.4] },
   },
   /** Raj on one knee, his palm on the tar. */
   tar: {
@@ -401,6 +563,8 @@ export const BEATS = {
   },
 
   // ---- The last night: everyone who comes to the fence, and the morning after ----
+  /** The form off the lorry, under a lamp on somebody's table. */
+  form: { view: { from: [-13.0, 1.72, 13.42], to: [-13.0, 1.5, 13.3], look: [-13.0, 0.78, 12.98] }, tall: { from: [-13.0, 1.9, 13.5], to: [-13.0, 1.7, 13.4], look: [-13.0, 0.78, 13.02] } },
   /** The fence in the dark, and the first of them walking up to it. */
   fence: {
     others: { Bhau: 'come', Joseph: 'come', Sunita: 'come', Pawar: 'come' }, keep: true,
@@ -421,6 +585,15 @@ export const BEATS = {
   tide: {
     raj: { at: [3.5, 20.7], face: -0.15 }, tanvi: { at: [2.75, 20.75], face: 0.1 }, survivor: { at: [6.4, 20.5], face: -0.3 }, lara: null, dog: null, crew: null,
     view: { from: [6.6, 2.5, 15.2], to: [6.1, 2.35, 15.9], look: [1.9, 0.55, 24] }, tall: { from: [4.6, 2.6, 14.6], to: [4.4, 2.5, 15.3], look: [3.1, 0.7, 24] },
+  },
+  /** Lara and Sheru come out to them, and it is morning. */
+  sunrise: {
+    raj: { at: [3.7, 20.4], face: -2.3 }, tanvi: { at: [2.85, 20.55], face: 2.75 }, lara: { at: [2.75, 19.35], face: 0.25 }, dog: { at: [1.9, 19.2], face: 0.5 }, survivor: { at: [6.6, 20.5], face: -0.3 }, crew: null, hug: ['lara', 'tanvi'],
+    view: { from: [-0.6, 1.45, 17.4], to: [-0.3, 1.4, 17.6], look: [2.9, 0.95, 20.1] }, tall: { from: [0.0, 1.6, 15.6], to: [0.2, 1.55, 15.9], look: [2.9, 0.95, 20.1] },
+  },
+  itsMorning: {
+    raj: { at: [3.7, 20.4], face: -2.3 }, tanvi: { at: [2.85, 20.55], face: 2.75 }, lara: { at: [2.75, 19.35], face: 0.25 }, dog: { at: [1.9, 19.2], face: 0.5 }, survivor: { at: [6.6, 20.5], face: -0.3 }, crew: null,
+    view: { from: [-0.3, 1.4, 17.6], to: [0.0, 1.4, 17.8], look: [3.0, 1.05, 20.2] }, tall: { from: [0.2, 1.55, 15.9], to: [0.4, 1.5, 16.2], look: [2.9, 0.95, 20.1] },
   },
   /** A very old lady at her gate, with a lamp. */
   gate: {

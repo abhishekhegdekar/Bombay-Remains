@@ -216,7 +216,7 @@ export const ROADBLOCK: FootLevel = {
 };
 /** The second jam, at night: far too many of them to fight, all asleep on their feet. */
 export const ROADBLOCK_NIGHT: FootLevel = {
-  layout: 'roadblock', width: 26, depth: 34, goal: 0, supplies: [], zombies: {}, crates: 7, ...ROADBLOCK_NIGHT_MISSION,
+  layout: 'roadblock', width: 26, depth: 34, goal: 0, supplies: [], zombies: {}, crates: 7, lorry: [22.85, 29.2], ...ROADBLOCK_NIGHT_MISSION,
 };
 
 /** Later chapters send more zombies into the same places. */
@@ -250,7 +250,7 @@ export function stopLevel(node: FootNode, chapter: number, helpers: number): Foo
 }
 
 /** The story's first line: the opening speaks it over the city, or the first scene does if that was skipped. */
-export const OPENING_LINE: Line = { who: 'narrator', text: 'Mumbai, 2:47 in the morning. Raj drives a kaali-peeli taxi by day. Tonight he is asleep at home in Sion.', beat: 'asleep' };
+export const OPENING_LINE: Line = { who: 'narrator', text: 'Sion, 2:47 in the morning. The news said to stay at home. So Raj parked his kaali-peeli taxi, locked the door and went to sleep.', beat: 'asleep' };
 
 // Shared opening: the siren night.
 const PROLOGUE: CampaignNode[] = [
@@ -299,13 +299,13 @@ const PROLOGUE: CampaignNode[] = [
     scene: {
       bg: 'garage',
       lines: [
-        { who: 'narrator', text: 'The Colonel’s SUV waits in the government bay: armour plates, a roof gun, a full tank. His name is still on the windscreen pass.' },
-        { who: 'tanvi', text: 'Keys. Toolbox. Lara, belt on. He would want it used, Raj. Let’s use it well.' },
-        { who: 'narrator', text: 'The army radio under the dashboard crackles to life.' },
-        { who: 'kavita', text: '…this is Major Kavita, Sahyadri Command, on all frequencies. Mumbai cannot be held. Get out of the city.' },
-        { who: 'kavita', text: 'Three survivor camps are holding. Choose one and drive. The camp gates close in 72 hours.' },
-        { who: 'raj', text: 'Seventy-two hours. Tanvi, where do we go?' },
-        { who: 'tanvi', text: 'You know every road out of this city, Raj. You choose.' },
+        { who: 'narrator', text: 'The Colonel’s SUV waits in the government bay: armour plates, a roof gun, a full tank. His name is still on the wall beside it.', beat: 'bay' },
+        { who: 'tanvi', text: 'Keys. Toolbox. Lara, belt on. He would want it used, Raj. Let’s use it well.', beat: 'belt' },
+        { who: 'narrator', text: 'The army radio under the dashboard crackles to life.', beat: 'crackle' },
+        { who: 'kavita', text: '…this is Major Kavita, Sahyadri Command, on all frequencies. Mumbai cannot be held. Get out of the city.', beat: 'major' },
+        { who: 'kavita', text: 'Three survivor camps are holding. Choose one and drive. The camp gates close in 72 hours.', beat: 'major' },
+        { who: 'raj', text: 'Seventy-two hours. Tanvi, where do we go?', beat: 'whereTo' },
+        { who: 'tanvi', text: 'You know every road out of this city, Raj. You choose.', beat: 'whereTo' },
       ],
     },
   },
@@ -321,11 +321,11 @@ const sheru = (place: string, at: Place, toll: string): CampaignNode => ({
   scene: {
     bg: 'toll',
     lines: [
-      { who: 'narrator', text: `${toll} toll plaza. The booths are empty and the barriers are up.` },
-      { who: 'lara', text: 'Papa, stop! There is a puppy under the booth. He is all alone.', act: 'point' },
-      { who: 'sheru', text: 'Woof!' },
+      { who: 'narrator', text: `${toll} toll plaza. The booths are empty and the barriers are up.`, beat: 'tollEmpty' },
+      { who: 'lara', text: 'Papa, stop! There is a puppy under the booth. He is all alone.', act: 'point', beat: 'booth' },
+      { who: 'sheru', text: 'Woof!', beat: 'puppyOut' },
       { who: 'raj', text: '…Fine. But he sits with you, and he does not chew my seats.' },
-      { who: 'lara', text: 'His name is Sheru. Little lion.' },
+      { who: 'lara', text: 'His name is Sheru. My little wolf.' },
     ],
   },
 });
@@ -335,7 +335,7 @@ const inhalerScene = (place: string, at: Place): CampaignNode => ({
   scene: {
     bg: 'ghat',
     lines: [
-      { who: 'narrator', text: 'At the top of the ghat, the fog lifts for a moment. Lara is coughing.' },
+      { who: 'narrator', text: 'At the top of the ghat, the fog lifts for a moment. Lara is coughing.', beat: 'cough' },
       { who: 'lara', text: 'Papa… only one puff left in my inhaler.' },
       { who: 'raj', text: 'We will find more at the next town. I promise.', act: 'kneel' },
       { who: 'tanvi', text: 'And the SUV needs work. I heard the engine knock on every bend.' },
@@ -360,11 +360,13 @@ const silence = (place: string, at: Place): CampaignNode => ({
   scene: {
     bg: 'radio',
     lines: [
-      { who: 'raj', text: 'Major Kavita, come in. Major? This is Raj, the driver. Come in.' },
+      { who: 'raj', text: 'Major Kavita, come in. Major? This is Raj, the driver. Come in.', beat: 'wireless' },
       { who: 'kavita', text: '…shhhhhhh…' },
       { who: 'tanvi', text: 'Nothing since this morning. Not even the recorded message.' },
       { who: 'lara', text: 'Is the camp still there?' },
-      { who: 'raj', text: 'It is. It has to be. We drive through the night.' },
+      { who: 'lara', text: 'Papa, did Sheru really shine? Like a real wolf?', if: 'wolf' },
+      { who: 'raj', text: 'He did. I have asked him about it. He is not saying.', if: 'wolf', mood: 'warm' },
+      { who: 'raj', text: 'The camp is there. It has to be. We drive through the night.' },
       { who: 'tanvi', text: 'Past the next town the highway splits. The old state road cuts an hour off, but nobody has driven it since the sirens.', mood: 'tense' },
     ],
     choice: {
@@ -396,6 +398,7 @@ const inside = (camp: string, place: string, at: Place): CampaignNode => ({
   scene: {
     bg: 'camp',
     time: 'dawn',
+    company: 'morning',
     lines: [
       { who: 'narrator', text: `Morning at ${camp}. Rows of tents, smoke from the mess, children queueing for milk. Outside the wire, the dead still stand and wait.` },
       { who: 'survivor', name: 'Major Kavita', text: 'Raj. Finally a face to go with the voice. Sleep, eat, and then come to the notice board by the mess tent.' },
@@ -403,13 +406,15 @@ const inside = (camp: string, place: string, at: Place): CampaignNode => ({
       { who: 'survivor', name: 'Major Kavita', text: 'You saw it too. A cargo ship came in that night. We sealed the port three days too late.' },
       { who: 'survivor', name: 'Major Kavita', text: 'Its papers say it sailed from a port that stopped answering the radio a month ago. Somebody knew, Raj. One day we find out who.', mood: 'tense' },
       { who: 'raj', text: 'Maybe sooner than you think, Major. We picked things up on the road.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale' },
-      { who: 'tanvi', text: 'A manifest from a supermarket stock room: “MV Nerina, Hold 4, biological samples, keep frozen.”', if: 'clue:manifest' },
-      { who: 'raj', text: 'A courier’s waybill from a van on the ghat: Hold 4 again, cold chain, to a lab in Nashik that isn’t on your lists.', if: 'clue:waybill' },
-      { who: 'tanvi', text: 'A nurse’s notebook. Every first case was a dock worker from the same night shift. Fever, then rage, in thirty hours.', if: 'clue:notes' },
-      { who: 'raj', text: 'A lighthouse keeper’s log. Ratnagiri turned the Nerina away nine days before. No papers. She went north until somebody said yes.', if: 'clue:log' },
+      { who: 'tanvi', text: 'A manifest from a supermarket stock room: “MV Nerina, Hold 4, biological samples, keep frozen.”', if: 'clue:manifest', beat: 'paperManifest' },
+      { who: 'raj', text: 'A courier’s waybill from a van on the ghat: Hold 4 again, cold chain, to a lab in Nashik that isn’t on your lists.', if: 'clue:waybill', beat: 'paperWaybill' },
+      { who: 'tanvi', text: 'A nurse’s notebook. Every first case was a dock worker from the same night shift. Fever, then rage, in thirty hours.', if: 'clue:notes', beat: 'paperNotes' },
+      { who: 'raj', text: 'A lighthouse keeper’s log. Ratnagiri turned the Nerina away nine days before. No papers. She went north until somebody said yes.', if: 'clue:log', beat: 'paperLog' },
       { who: 'raj', text: 'And a man called Vikram Kale who unloaded her. Men in white suits paid his shift triple to carry the cold boxes and not ask.', if: 'clue:kale' },
       { who: 'survivor', name: 'Major Kavita', text: 'Hold 4. Cold boxes. Men who left before the sirens. This was not an accident, Raj. It was a delivery.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale', mood: 'tense' },
       { who: 'survivor', name: 'Major Kavita', text: 'I am sending all of it to Command tonight. You did more on that road than drive.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale' },
+      { who: 'survivor', name: 'Major Kavita', text: 'One more thing. My man in the tower swears your dog was on fire last night. Gold fire. I told him to get some sleep.', if: 'wolf' },
+      { who: 'lara', text: 'That was not fire. That is just my little wolf.', if: 'wolf', mood: 'warm' },
       { who: 'survivor', name: 'Major Kavita', text: 'Everyone inside this fence works. Two jobs cannot wait: the fence lights, and the north fence after that.' },
       { who: 'tanvi', text: 'And the rest of the board? Half the camp needs help with something.' },
       { who: 'raj', text: 'Then we help. We are not going anywhere tonight.', mood: 'warm' },
@@ -427,19 +432,25 @@ const finale = (camp: string, place: string, at: Place): CampaignNode[] => [
   { kind: 'end', place, at },
 ];
 
+/** Who else is there when they meet them. */
+const STOP_COMPANY: Readonly<Record<string, CompanyName>> = { meera: 'students', anwar: 'godown', bhosale: 'sentry' };
+/** The ones who have nobody with them. */
+const ALONE: ReadonlySet<string> = new Set(['anwar', 'bhosale', 'ganpat']);
+
 /** A survivor met on the road, with the three usual answers. */
 function survivor(chapter: [number, string] | undefined, place: string, at: Place, bg: SceneBg, name: string, id: string, lines: string[], take: string, give: string, leave: string): CampaignNode {
+  const them = ALONE.has(id) ? 'him' : 'them';
   return {
     kind: 'scene', chapter, place, at,
     scene: {
       bg,
-      ...(id === 'meera' ? { company: 'students' as const } : {}),
+      ...(STOP_COMPANY[id] ? { company: STOP_COMPANY[id] } : {}),
       lines: lines.map((text, i): Line => (i % 2 === 0 ? { who: 'survivor', name, text, ...(i === 0 ? { enter: true, act: 'wave' as const } : {}) } : { who: 'raj', text })),
       choice: {
         prompt: `What do you do about ${name}?`,
         options: [
-          { label: 'Take them with us', helper: true, crew: name, kind: true, fuel: -0.12, flag: `took:${id}`, reply: [{ who: 'tanvi', text: take }] },
-          { label: 'Give them 15 scrap', scrap: -15, kind: true, flag: `gave:${id}`, reply: [{ who: 'survivor', name, text: give }] },
+          { label: `Take ${them} with us`, helper: true, crew: name, kind: true, fuel: -0.12, flag: `took:${id}`, reply: [{ who: 'tanvi', text: take }] },
+          { label: `Give ${them} 15 scrap`, scrap: -15, kind: true, flag: `gave:${id}`, reply: [{ who: 'survivor', name, text: give }] },
           { label: 'Drive on', flag: `left:${id}`, reply: [{ who: 'lara', text: leave }] },
         ],
       },
@@ -464,10 +475,10 @@ const dhaba = (place: string, at: Place, time?: TimeOfDay): CampaignNode => ({
     bg: 'road', time,
     lines: [
       { who: 'narrator', text: `A highway dhaba near ${place}. The lights still run on a generator. Nobody is inside.` },
-      { who: 'tanvi', text: 'The chai is still warm in the pot. They left in a hurry.' },
-      { who: 'lara', text: 'Papa, can Sheru have the biscuits? He is so hungry.' },
+      { who: 'tanvi', text: 'The chai is still warm in the pot. They left in a hurry.', beat: 'chai' },
+      { who: 'lara', text: 'Papa, can Sheru have the biscuits? He is so hungry.', beat: 'biscuits' },
       { who: 'raj', text: 'Ten minutes. Eat something. Then we drive.' },
-      { who: 'tanvi', text: 'There is a drum of diesel behind the kitchen.' },
+      { who: 'tanvi', text: 'There is a drum of diesel behind the kitchen.', beat: 'drum' },
     ],
     choice: {
       prompt: 'What about the diesel?',
@@ -660,7 +671,7 @@ export const CAMPS: Record<CampId, Camp> = {
           bg: 'radio',
           lines: [
             { who: 'kavita', text: 'Driver, Kashedi Ghat is the only road south. It is narrow and the fog is thick. Do not stop.' },
-            { who: 'lara', text: 'I can see the clouds below us!' },
+            { who: 'lara', text: 'The hill goes right up into the clouds, Papa!' },
           ],
         },
       },
@@ -799,55 +810,56 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
   const name = CAMPS[camp].name;
   const did = (q: string): boolean => quests.includes(q);
   const crewLine: Line[] = crew.length
-    ? [{ who: 'narrator', text: `${names(crew)} ${crew.length > 1 ? 'have bunks in the same tent' : 'has a bunk near the gate'} now. ${crew[0]} has been helping in the camp kitchen since the first morning.` }]
+    ? [{ who: 'narrator', text: `${names(crew)} ${crew.length > 1 ? 'have bunks in the same tent' : 'has a bunk near the gate'} now. ${crew[0]} has been helping in the camp kitchen since the first morning.`, beat: 'homeKitchen' }]
     : [];
   // The family who found Lara's note: met at the fence in a quest, or arriving on their own.
   const noteLine: Line[] = did('note')
-    ? [{ who: 'narrator', text: 'The family who found Lara’s note have a tent two rows down. Their boys follow Sheru everywhere.', if: 'note' }]
-    : [{ who: 'narrator', text: 'Before noon one day, a dusty car pulls up at the gate. The family inside still has Lara’s note on the windscreen.', if: 'note' }];
+    ? [{ who: 'narrator', text: 'The family who found Lara’s note have a tent two rows down. Their boys follow Sheru everywhere.', if: 'note', beat: 'homeNote' }]
+    : [{ who: 'narrator', text: 'The family who found Lara’s note got here a day later. It is still on the windscreen of their car. Their boys follow Sheru everywhere.', if: 'note', beat: 'homeNote' }];
   // The people met on the road: what became of each, by what Raj did. Lines carry their own flags.
   const fates: Line[] = [
-    { who: 'narrator', text: 'On the third morning, Anwar’s truck rolls up to the gate on a patched tyre. “Bhai! I told you I knew the short cuts!”', if: 'gave:anwar', mood: 'warm' },
-    { who: 'narrator', text: 'Nobody at the camp has seen a truck driver called Anwar. Raj asks every new arrival.', if: 'left:anwar', mood: 'sad' },
-    { who: 'narrator', text: 'Dr Meera and her two students walk in on the fifth day, dusty to the knees. The medical tent has three more pairs of hands.', if: 'gave:meera', mood: 'warm' },
-    { who: 'narrator', text: 'When Lara coughs at night, Tanvi lies awake thinking of the doctor they drove past in Malegaon.', if: 'left:meera', mood: 'sad' },
-    { who: 'narrator', text: 'The Pintos come through the gate on the fourth day in a car Mr Pinto rebuilt with his own hands.', if: 'gave:pinto', mood: 'warm' },
-    { who: 'narrator', text: 'Raj still sees the Pintos’ boy crying in the back of a dead car on the flyover.', if: 'left:pinto', mood: 'sad' },
-    { who: 'narrator', text: 'A convoy from Pune arrives with a tired sergeant waving it through the checkposts. Bhosale held his bridge.', if: 'gave:bhosale', mood: 'warm' },
-    { who: 'narrator', text: 'Nobody holds the Pune bridge any more. The convoys stop coming that way.', if: 'left:bhosale', mood: 'sad' },
-    { who: 'narrator', text: 'A fishing boat ties up at the naval jetty. Ganpat kaka is at the tiller, grinning, with a sack of fish for the mess.', if: 'gave:ganpat', mood: 'warm' },
-    { who: 'narrator', text: 'Lara asks about the old fisherman from Pen. Nobody has an answer for her.', if: 'left:ganpat', mood: 'sad' },
-    { who: 'narrator', text: 'Sister Agnes and her three children arrive in the back of a navy truck on the fourth day. The smallest one runs straight to Sheru.', if: 'gave:agnes', mood: 'warm' },
-    { who: 'narrator', text: 'Raj looks for three small children in school uniform in every truck that comes in. They never come.', if: 'left:agnes', mood: 'sad' },
-    { who: 'narrator', text: 'Vikram Kale’s yellow pickup comes through the gate behind the SUV. He brings eleven people and a tanker of diesel, and works the fuel depot without being asked.', if: 'gang:camp', mood: 'warm' },
-    { who: 'narrator', text: 'A boat from the Girna comes down the river one evening. Every boatman on it knows Sakharam’s name, and Raj’s.', if: 'boat:gave', mood: 'warm' },
-    { who: 'narrator', text: 'Imran limps in through the gate on his brother’s arm, in a clean shirt. He made it to the wedding. Half of it, he says.', if: 'saved:imran', mood: 'warm' },
-    { who: 'narrator', text: 'Sana came in on her father’s milk van. She runs the camp store now, and gives nobody credit except Lara.', if: 'saved:sana', mood: 'warm' },
-    { who: 'narrator', text: 'Every evening somebody blows a whistle for supper: three short, three long. Priya won’t let anyone else do it.', if: 'saved:priya', mood: 'warm' },
-    { who: 'narrator', text: 'Shalini’s boat is already at the naval jetty when the SUV arrives. Her girls have saved Lara a shell.', if: 'boat:camp', mood: 'warm' },
+    { who: 'narrator', text: 'On the third evening, a truck rolls in on a patched tyre, and Anwar jumps down from it. “Bhai! I told you I knew the short cuts!”', if: 'gave:anwar', beat: 'homeAnwar', mood: 'warm' },
+    { who: 'narrator', text: 'Nobody at the camp has seen a truck driver called Anwar. Raj asks every new arrival.', if: 'left:anwar', beat: 'homeAsks', mood: 'sad' },
+    { who: 'narrator', text: 'Dr Meera and her two students walked in on the fifth day, dusty to the knees. The medical tent has three more pairs of hands.', if: 'gave:meera', beat: 'homeMeera', mood: 'warm' },
+    { who: 'narrator', text: 'When Lara coughs at night, Tanvi stands by the fire and thinks of the doctor they drove past in Malegaon.', if: 'left:meera', beat: 'homeAwake', mood: 'sad' },
+    { who: 'narrator', text: 'The Pintos came in on the fourth day. Mr Pinto had rebuilt the car with his own hands, and he and Tanvi have not stopped talking about it since.', if: 'gave:pinto', beat: 'homePinto', mood: 'warm' },
+    { who: 'narrator', text: 'Raj still sees the Pintos’ boy crying in the back of a dead car on the flyover.', if: 'left:pinto', beat: 'homeWire', mood: 'sad' },
+    { who: 'narrator', text: 'A convoy from Pune comes in late, and a tired sergeant gets down at the gate. Bhosale held his bridge.', if: 'gave:bhosale', beat: 'homeBhosale', mood: 'warm' },
+    { who: 'narrator', text: 'Nobody holds the Pune bridge any more. The convoys stop coming that way.', if: 'left:bhosale', beat: 'homeAsks', mood: 'sad' },
+    { who: 'narrator', text: 'Ganpat kaka sailed all the way from Pen. He walks up from the naval jetty, grinning, with fish for the whole mess.', if: 'gave:ganpat', beat: 'homeGanpat', mood: 'warm' },
+    { who: 'narrator', text: 'Lara asks about the old fisherman from Pen. Nobody has an answer for her.', if: 'left:ganpat', beat: 'homeLara', mood: 'sad' },
+    { who: 'narrator', text: 'Sister Agnes and her three children came in the back of a truck on the fourth day. The smallest one goes everywhere with Sheru.', if: 'gave:agnes', beat: 'homeAgnes', mood: 'warm' },
+    { who: 'narrator', text: 'Raj looks for three small children in school uniform in every truck that comes in. They never come.', if: 'left:agnes', beat: 'homeAsks', mood: 'sad' },
+    { who: 'narrator', text: 'Vikram Kale brought eleven people and a tanker of diesel in with him. He and his men run the fuel depot. Nobody asked them to.', if: 'gang:camp', beat: 'homeKale', mood: 'warm' },
+    { who: 'narrator', text: 'Sakharam and his boatmen walk in from the river one evening. Every man of them knows Raj’s name.', if: 'boat:gave', beat: 'homeBoatmen', mood: 'warm' },
+    { who: 'narrator', text: 'Imran limps in at the gate with his brother beside him. He made it to the wedding. Half of it, he says.', if: 'saved:imran', beat: 'homeImran', mood: 'warm' },
+    { who: 'narrator', text: 'Sana came in on her father’s milk van. She runs the camp store now, and gives nobody credit except Lara.', if: 'saved:sana', beat: 'homeSana', mood: 'warm' },
+    { who: 'narrator', text: 'Every evening somebody blows a whistle for supper: three short, three long. Priya won’t let anyone else do it.', if: 'saved:priya', beat: 'homePriya', mood: 'warm' },
+    { who: 'narrator', text: 'Shalini and her girls got here first, by sea. They have saved Lara a shell.', if: 'boat:camp', beat: 'homeGirls', mood: 'warm' },
     ...DARK_FATES,
     ...HIGH_FATES,
   ];
   const night: Line[] = [
     { who: 'narrator', text: `The evening after, at ${name}. The fence lights hum${did('lights') ? ', every one of them burning' : ''}.` },
     ...(trust >= TRUST_HIGH
-      ? [{ who: 'narrator' as const, text: 'Half the camp comes to sit by the family’s fire. People Raj helped bring chai, a blanket, biscuits for Sheru.' }]
+      ? [{ who: 'narrator' as const, text: 'Half the camp comes to sit by the family’s fire. People Raj helped bring chai, a blanket, biscuits for Sheru.', beat: 'homeFire' as const }]
       : []),
+    { who: 'lara', text: 'Sheru shines a little when he dreams, Papa. Only when nobody is looking. I looked.', if: 'wolf', mood: 'warm', beat: 'homeDreams' },
     ...(did('chotu') ? [{ who: 'lara' as const, text: 'Chotu taught me to bowl, Papa. I got him out twice.', mood: 'warm' as const }] : []),
-    ...(did('tower') ? [{ who: 'narrator' as const, text: 'On the relay tower the beacon turns. All down the valley, one by one, small lights answer it.', mood: 'warm' as const }] : []),
+    ...(did('tower') ? [{ who: 'narrator' as const, text: 'On the relay tower the beacon turns. All down the valley, one by one, small lights answer it.', mood: 'warm' as const, beat: 'homeTower' as const }] : []),
     ...(did('medicine') ? [{ who: 'tanvi' as const, text: 'Dr. Farah says Lara’s chest is the clearest it has been in a year.', mood: 'warm' as const }] : []),
   ];
   // Part 2's thread: another ship, if Raj brought back anything about the first one.
   const shipLines: Line[] = [
-    { who: 'kavita', text: 'Raj. Command answered about your papers. The company that chartered the Nerina has a second ship.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale', mood: 'tense' },
-    { who: 'kavita', text: 'The coast guard saw her this morning, heading north. Same colours. Same cold boxes on deck.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale', mood: 'tense' },
+    { who: 'survivor', name: 'Major Kavita', text: 'Raj. Command answered about your papers. The company that chartered the Nerina has a second ship.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale', mood: 'tense' },
+    { who: 'survivor', name: 'Major Kavita', text: 'The coast guard saw her this morning, heading north. Same colours. Same cold boxes on deck.', if: 'clue:manifest|clue:waybill|clue:notes|clue:log|clue:kale', mood: 'tense' },
   ];
   const offer: Line[] = did('signal')
     ? [
-        { who: 'kavita', text: 'Joseph played me the message again. Another camp, north, past the mountains. They have a way through.' },
-        { who: 'kavita', text: 'I need someone to drive there and come back. Someone who does not leave people behind.' },
+        { who: 'survivor', name: 'Major Kavita', text: 'Joseph played me the message again. Another camp, north, past the mountains. They have a way through.' },
+        { who: 'survivor', name: 'Major Kavita', text: 'I need someone to drive there and come back. Someone who does not leave people behind.' },
       ]
-    : [{ who: 'kavita', text: 'There are more families out on that road. I need drivers who do not leave people behind. Interested?' }];
+    : [{ who: 'survivor', name: 'Major Kavita', text: 'There are more families out on that road. I need drivers who do not leave people behind. Interested?' }];
   const ready: Line[] = did('road')
     ? [{ who: 'raj', text: 'The car is ready. Tanvi made sure of that. We go together, all of us.' }]
     : [{ who: 'raj', text: 'Give me a full tank and a map.' }];
@@ -856,7 +868,7 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
       title: 'Ending: Everyone Gets In',
       gate: [
         { who: 'narrator', text: 'The floodlights burst on. The gate grinds open, and everyone who rode in the SUV runs through it together.' },
-        { who: 'kavita', text: `Raj. You did not just save your family. You brought people who will keep ${name} alive.` },
+        { who: 'survivor', name: 'Major Kavita', text: `Raj. You did not just save your family. You brought people who will keep ${name} alive.` },
         { who: 'tanvi', text: 'We made it. All of us.', act: 'hug' },
         { who: 'lara', text: 'Sheru too!', act: 'hug' },
       ],
@@ -868,7 +880,7 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
         ...shipLines,
         ...offer,
         ...ready,
-        { who: 'narrator', text: 'Three weeks later, a battered SUV rolls out of the camp at dawn, heading back down the road. Raj is driving. Tanvi has the map. Sheru has the window.' },
+        { who: 'narrator', text: 'Three weeks later, long before it is light, a battered SUV stands packed. Raj has the keys. Tanvi has the map. Sheru has the window.', beat: 'homePacked' },
       ],
     };
   }
@@ -876,7 +888,7 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
     title: 'Ending: The Gate Closes',
     gate: [
       { who: 'narrator', text: `The floodlights burst on. The gate opens just wide enough for the SUV, and slams shut behind it.` },
-      { who: 'kavita', text: `Welcome to ${name}. You are safe now. All three of you.` },
+      { who: 'survivor', name: 'Major Kavita', text: `Welcome to ${name}. You are safe now. All three of you.` },
       { who: 'lara', text: 'And Sheru.' },
       { who: 'raj', text: 'Safe…' },
     ],
@@ -887,13 +899,14 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
       {
         who: 'narrator',
         text: kindness > 0
-          ? 'That night Raj sits by the fence, thinking of the people he helped and the ones he could not bring. Maybe next time.'
-          : 'That night Raj sits by the fence, looking at the dark road. He thinks of every car he did not stop for.',
+          ? 'That night Raj stands at the fence, thinking of the people he helped and the ones he could not bring. Maybe next time.'
+          : 'That night Raj stands at the fence, looking at the dark road. He thinks of every car he did not stop for.',
+        beat: 'homeWire',
       },
-      ...(crew.length ? [{ who: 'narrator' as const, text: `The doctors let ${names(crew)} in by the side gate that first night. Raj keeps the radio on, every night, for the ones still out there.` }] : []),
+      ...(crew.length ? [{ who: 'narrator' as const, text: `The doctors let ${names(crew)} in by the side gate that first night. Raj keeps the radio on, every night, for the ones still out there.`, beat: 'homeRadio' as const }] : []),
       ...noteLine,
       ...(did('signal') ? offer : []),
-      { who: 'narrator', text: 'A month later, Lara pins a drawing to the camp wall: the city, the ghats, the long road, and a small dog in the back seat.' },
+      { who: 'narrator', text: 'A month later, Lara pins a drawing to the camp board: the city, the ghats, the long road, and a small dog in the back seat.', beat: 'homeLara' },
     ],
   };
 }

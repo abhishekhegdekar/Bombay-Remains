@@ -62,15 +62,15 @@ export function sitting(f: Figure, p: SeatPose, turn = 0, look = 0): void {
   }
 }
 
-/** Bends one limb so that its end lands on `at`; `hand` also turns the hand onto its grip. */
-function limb(ride: THREE.Matrix4, upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, at: THREE.Vector3, pole: THREE.Vector3, hand: { fingers: THREE.Vector3; palm: THREE.Vector3; grip: THREE.Vector3 } | null): void {
+/** Bends one limb so that its end lands on `at`, by `k` of the way; `hand` also turns the hand onto its grip. */
+export function limb(ride: THREE.Matrix4, upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, at: THREE.Vector3, pole: THREE.Vector3, hand: { fingers: THREE.Vector3; palm: THREE.Vector3; grip: THREE.Vector3 } | null, k = 1): void {
   const toBody = ride.clone().multiply(upper.parent!.matrixWorld).invert();
   const turn = new THREE.Matrix3().setFromMatrix4(toBody);
   const want = at.clone().applyMatrix4(toBody);
   pole.applyMatrix3(turn);
-  if (hand) placeHand(upper, lower, end, hand.grip, { at: want, fingers: hand.fingers.applyMatrix3(turn), palm: hand.palm.applyMatrix3(turn), pole });
+  if (hand) placeHand(upper, lower, end, hand.grip, { at: want, fingers: hand.fingers.applyMatrix3(turn), palm: hand.palm.applyMatrix3(turn), pole }, k);
   // Feet flat, toes ahead and a little out.
-  else placeLimb(upper, lower, end, want, pole, new THREE.Quaternion().setFromRotationMatrix(toBody.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI))), 1, false);
+  else placeLimb(upper, lower, end, want, pole, new THREE.Quaternion().setFromRotationMatrix(toBody.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI))), k, false);
 }
 
 /** Behind a car's wheel, on the seat the car was built with (cars.ts). Hands at a quarter to three. */

@@ -254,8 +254,8 @@ function lampPost(k: ExitKit, x: number, z: number, armX: number): void {
   k.glow.box(0.4, 0.03, 0.14, x + armX, 4.645, z, '#ffe2a8');
 }
 
-/** Behind the building: the gate's barrier is up, a lane, the compound wall opposite and the blocks beyond. */
-function lane(k: ExitKit, W: number, D: number): Annex {
+/** Behind the building: the gate's barrier, a lane, the compound wall opposite and the blocks beyond. */
+export function lane(k: ExitKit, W: number, D: number): Annex {
   const { b } = k;
   const a: Annex = { x0: -W / 2 - 6, x1: W / 2 + 6, z0: -D - 9, z1: -D - WALL, door: [-2, 2] };
   const cz = (a.z0 + a.z1) / 2;
@@ -270,10 +270,10 @@ function lane(k: ExitKit, W: number, D: number): Annex {
   for (let x = -W / 2 - 12; x < W / 2 + 12; x += 4) b.box(1.8, 0.01, 0.12, x, 0.002, cz - 0.4, '#d8d4c8');
   skyline(k, a.z0 - 5, -24, 24, 77, 1);
   lampPost(k, 3.4, a.z0 + 1.1, -1);
-  // The barrier's box, its arm swung up out of the way, striped red and white.
-  b.rbox(0.42, 1.1, 0.42, -2.25, 0.55, -D - 0.65, '#e8e4d8', 0.03, 1);
-  b.rbox(0.3, 0.12, 0.3, -2.25, 1.16, -D - 0.65, '#c8281f', 0.03, 1);
-  for (let i = 0; i < 6; i++) b.box(0.6, 0.09, 0.07, -2.2 + (i * 0.6 + 0.2) * Math.cos(1.25), 1.05 + (i * 0.6 + 0.2) * Math.sin(1.25), -D - 0.65, i % 2 ? '#c8281f' : '#f4f0e6', 0, 0, 1.25);
+  // The barrier's box, its arm down across the gate, striped red and white.
+  b.rbox(0.42, 1.1, 0.42, -2.25, 0.55, -D - 0.65, '#e0b020', 0.03, 1);
+  for (let i = 0; i < 9; i++) b.box(0.48, 0.12, 0.08, -1.96 + i * 0.48, 1.16, -D - 0.65, i % 2 ? '#efe9da' : '#c8281f');
+  b.rbox(0.16, 1.1, 0.16, 2.2, 0.55, -D - 0.65, '#e0b020', 0.03, 1);
   return a;
 }
 

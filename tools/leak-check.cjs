@@ -4,6 +4,7 @@
 // that keeps climbing from one lap to the next.
 //
 // Usage: node tools/leak-check.cjs [url] [--laps 6] [--quality high|low]  (at least 5 laps)
+//        --each   which scene of the lap it is (--stop 0..6 for only one of them); --films  every cut scene three times, one after another
 // Exit 1 if either count keeps growing: the lowest of the last two laps is above the highest of
 // laps 2 and 3. Counts wobble by a few from lap to lap (levels roll different numbers of zombies
 // and crates), so one lap against another is not enough; a real leak climbs every lap.
@@ -64,20 +65,42 @@ const SKIP = ['#btnCineSkip', '#btnSceneSkip', '.sc-choice', '#btnRouteGo'];
     await p.waitForTimeout(1500);
   };
   if (args.includes('--each')) {
-    // Find which scene leaks: each one entered three times, back at the first scene in between.
-    for (const [name, i] of [...stops, ['garage', -1], ['freerun', -2]]) {
+    // Find which scene leaks: each one entered five times, back at the first scene in between.
+    const one = args.includes('--stop') ? Number(args[args.indexOf('--stop') + 1]) : null;
+    for (const [name, i] of [...stops, ['garage', -1], ['freerun', -2]].filter((_, k) => one === null || k === one)) {
       const counts = [];
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 5; k++) {
         if (i === -1 || i === -2) {
           await p.evaluate(() => { for (const o of document.querySelectorAll('.overlay')) o.hidden = true; document.getElementById('menu').hidden = false; });
           if (i === -1) { await click(['#btnGarage']); await p.waitForTimeout(2000); await click(['#btnGarageBack']); }
           else { await click(['#btnStart']); await p.waitForTimeout(400); await p.evaluate(() => document.querySelectorAll('#mapList button')[0]?.click()); await p.waitForTimeout(4000); }
         } else await goTo(i);
         await goTo(stops[0][1]);
-        counts.push((await memory()).geometries);
+        counts.push(await memory());
       }
-      console.log(`${name} ${i}: geometries ${counts.join(' → ')}`);
+      console.log(`${name} ${i}: geometries ${counts.map((c) => c.geometries).join(' → ')}  textures ${counts.map((c) => c.textures).join(' → ')}`);
     }
+    await b.close();
+    return;
+  }
+  if (args.includes('--films')) {
+    let grew = false;
+    for (const kind of ['prologue', 'opening', 'announce', 'escape', 'arrival', 'gates', 'epilogue', 'dam']) {
+      const rows = [];
+      for (let k = 0; k < 3; k++) {
+        await p.evaluate((x) => window.pd.cine(x), kind);
+        await p.waitForTimeout(3500);
+        await click(['#btnCineSkip']);
+        await p.waitForTimeout(1500);
+        rows.push(await memory());
+      }
+      // (The first time round makes what is kept for good.)
+      const more = ['geometries', 'textures'].some((k) => rows[2][k] > rows[1][k]);
+      grew ||= more;
+      console.log(`${more ? 'FAIL' : 'ok  '} ${kind.padEnd(9)} geometries ${rows.map((r) => r.geometries).join(' → ')}  textures ${rows.map((r) => r.textures).join(' → ')}`);
+    }
+    if (errs.length) console.log('page errors:', errs.slice(0, 5));
+    if (grew || errs.length) process.exitCode = 1;
     await b.close();
     return;
   }

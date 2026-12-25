@@ -48,6 +48,8 @@ export interface BodySpec {
   lean: number;
   /** 0..1, men only. */
   muscle: number;
+  /** A grown woman's waist and hips, 0..1: a little narrower and wider than the average the bodies were baked on. */
+  shape?: number;
   /** The coarse mesh (Low quality): same vertices, about 2.4k body triangles instead of 5.5k. */
   low?: boolean;
 }
@@ -130,8 +132,8 @@ export class HumanBody {
     this.face = faceData(spec.kind, this.morphs, base, Q);
     if (spec.kind === 'girl') {
       this.straight = new StraightFront(new DepthMap(this, new Set(['hips', 'torso'].map((b) => HumanBody.boneId(b)))));
-      this.straighten(pos);
     }
+    this.straighten(pos);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setIndex(new THREE.BufferAttribute(this.index, 1));
@@ -140,8 +142,20 @@ export class HumanBody {
     g.dispose();
   }
 
-  /** Lays points of the body, or of clothes on it, along its straight front. */
+  /** Lays points of the body, or of clothes on it, along its straight front, or draws them in at the waist. */
   straighten(pos: Float32Array): void {
+    const shape = this.spec.kind === 'woman' ? this.spec.shape ?? 0 : 0;
+    if (shape) {
+      for (let i = 0; i < pos.length; i += 3) {
+        const [x, y] = [Math.abs(pos[i]!), pos[i + 1]!];
+        const waist = Math.exp(-(((y - 1.1) / 0.075) ** 2));
+        const hips = Math.exp(-(((y - 0.92) / 0.1) ** 2));
+        // The hands hang beside the hips and stay where they are.
+        const k = shape * (1 - THREE.MathUtils.smoothstep(x, 0.2, 0.25));
+        pos[i]! *= 1 + (0.06 * hips - 0.055 * waist) * k;
+        pos[i + 2]! *= 1 + (0.05 * hips - 0.03 * waist) * k;
+      }
+    }
     if (!this.straight) return;
     for (let i = 0; i < pos.length; i += 3) {
       const z = pos[i + 2]!;
@@ -456,8 +470,8 @@ function faceData(kind: BodyKind, morphs: Float32Array[], base: Int16Array, Q: n
 export function humanBody(spec: BodySpec): HumanBody {
   // Up to 1 is an ordinary person; brutes go past it.
   const r = (v: number): number => Math.round(Math.max(0, Math.min(1.8, v)) * 10) / 10;
-  const s: BodySpec = { kind: spec.kind, heavy: r(spec.heavy), lean: r(spec.lean), muscle: r(spec.muscle), low: !!spec.low };
-  const key = `${s.kind}|${s.heavy}|${s.lean}|${s.muscle}|${s.low}`;
+  const s: BodySpec = { kind: spec.kind, heavy: r(spec.heavy), lean: r(spec.lean), muscle: r(spec.muscle), shape: r(spec.shape ?? 0), low: !!spec.low };
+  const key = `${s.kind}|${s.heavy}|${s.lean}|${s.muscle}|${s.shape}|${s.low}`;
   let b = bodies.get(key);
   if (!b) {
     b = new HumanBody(s);

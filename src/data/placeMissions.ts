@@ -28,7 +28,8 @@ export function mirrored(m: Mission, width: number): Mission {
       ...(s.lure && s.lure !== 'stop' ? { lure: { ...s.lure, at: p(s.lure.at) } } : {}),
     };
     switch (base.kind) {
-      case 'work': case 'reach': return { ...base, at: base.at.map(p) };
+      case 'work': return { ...base, at: base.at.map(p), ...(base.wall ? { wall: base.wall.map(p) } : {}) };
+      case 'reach': return { ...base, at: base.at.map(p) };
       case 'carry': return { ...base, from: base.from.map(p), to: p(base.to) };
       case 'escort': return { ...base, at: p(base.at), to: p(base.to) };
       case 'hold': return { ...base, at: p(base.at) };
@@ -71,12 +72,12 @@ export const HOSPITAL_MISSION: Mission = {
       rise: [{ type: 'walker', at: [12.6, 20.6] }],
     },
     {
-      kind: 'work', at: [[18.4, 28.6]], sec: 9, prop: 'valve', loud: 11, label: 'Oxygen plant', goal: 'Open the valves and start the plant.',
+      kind: 'work', at: [[18.4, 28.6]], sec: 5, prop: 'valve', loud: 11, label: 'Oxygen plant', goal: 'Open the valves and start the plant.',
       draws: { every: 2.8, cap: 4, total: 5, from: 'front' },
       say: [other(LATHA, 'Left valve, then right, slowly. It will hiss. It hisses very loudly. I am sorry.', 'tense')],
     },
     {
-      kind: 'hold', at: [11, 29.4], r: 3, sec: 45, label: 'Packing', goal: 'Latha is lifting the babies into one warm cot. Hold the passage.',
+      kind: 'hold', at: [11, 29.4], r: 3, sec: 29, label: 'Packing', goal: 'Latha is lifting the babies into one warm cot. Hold the passage.',
       draws: { every: 2.1, cap: 6, from: 'front' },
       say: [other(LATHA, 'They are breathing. All four. Give me one minute to wrap them up.', 'warm'), raj('The ward is getting out of bed.', 'tense')],
     },
@@ -109,7 +110,7 @@ export const REKHA_MISSION: Mission = {
   ],
   tasks: [
     {
-      kind: 'work', at: [[13.9, 13]], sec: 3, prop: 'phone', lights: 'out', label: 'Telephone', goal: 'A telephone is ringing in the dark, on the right-hand wall. Answer it.',
+      kind: 'work', at: [[13.9, 13]], sec: 2.5, prop: 'phone', lights: 'out', label: 'Telephone', goal: 'A telephone is ringing in the dark, on the right-hand wall. Answer it.',
       say: [lara('Papa, it has been ringing since we stopped.'), raj('Emergency phone. Somebody knows we are here.', 'tense')],
       parts: [other(REKHA, 'Do not speak loudly. This is tunnel control. My name is Rekha. They are asleep in the lanes.', 'tense')],
     },
@@ -136,12 +137,12 @@ export const REKHA_MISSION: Mission = {
       parts: [raj('That is one. How long have you been in there?'), other(REKHA, 'Since Monday’s night shift. Somebody has to watch the tunnel.')],
     },
     {
-      kind: 'work', at: [[13.9, 41.5]], sec: 8, prop: 'fuse', loud: 13, label: 'Fans', goal: 'The service road is full of smoke. Throw the fan breaker on the far wall.',
+      kind: 'work', at: [[14.25, 43.3]], wall: [[14.98, 43.3]], sec: 4.5, prop: 'fuse', loud: 13, label: 'Fans', goal: 'The service road is full of smoke. Throw the fan breaker on the far wall.',
       draws: { every: 2.6, cap: 5, total: 6, from: 'back' },
       say: [other(REKHA, 'Your little girl coughs. I heard her on the phone. So first we clear the smoke for her.', 'warm'), other(REKHA, 'The fans are loud. I am sorry. They will all hear them.', 'tense')],
     },
     {
-      kind: 'hold', at: [6.6, 46.5], r: 3.2, sec: 45, label: 'Gate opening', goal: 'The gate is opening. Keep them off the cables at her door.',
+      kind: 'hold', at: [6.6, 46.5], r: 3.2, sec: 29, label: 'Gate opening', goal: 'The gate is opening. Keep them off the cables at her door.',
       draws: { every: 2.1, cap: 6, from: 'any' },
       say: [other(REKHA, 'The gate motor is older than I am. Forty-five seconds. Stay by the cables!', 'tense')],
     },
@@ -190,7 +191,7 @@ export const WEDDING_MISSION: Mission = {
       ],
     },
     {
-      kind: 'hold', at: [2.9, 35.6], r: 1.9, sec: 24, hush: true, label: 'The procession', goal: 'The wedding procession is coming back through. Get behind the lorry, and keep still.',
+      kind: 'hold', at: [2.9, 35.6], r: 1.9, sec: 16, hush: true, label: 'The procession', goal: 'The wedding procession is coming back through. Get behind the lorry, and keep still.',
       rise: [
         { type: 'walker', at: [7.4, 50], by: [7.2, 9.4] }, { type: 'walker', at: [8.7, 50.6], by: [7.2, 9.4] }, { type: 'walker', at: [7.6, 52.2], by: [7.2, 9.4] },
         { type: 'walker', at: [8.9, 52.8], by: [7.2, 9.4] }, { type: 'runner', at: [8.2, 54.4], by: [7.2, 9.4] }, { type: 'walker', at: [7.7, 56], by: [7.2, 9.4] },
@@ -203,7 +204,7 @@ export const WEDDING_MISSION: Mission = {
       parts: [other(SONALI, 'Is somebody there? Please be somebody. I am in the control room. I have been in here for two days.', 'tense')],
     },
     {
-      kind: 'work', at: [[9.6, 58.4]], sec: 5, prop: 'speaker', rings: { sec: 46, range: 30 }, label: 'Loudspeaker', goal: 'Five uncles stand against her door. Turn up the music at the far end to draw them off.',
+      kind: 'work', at: [[9.6, 58.4]], sec: 3, prop: 'speaker', rings: { sec: 46, range: 30 }, label: 'Loudspeaker', goal: 'Five uncles stand against her door. Turn up the music at the far end to draw them off.',
       say: [
         other(SONALI, 'Those are my uncles outside. They pushed me in here and stood in front of the door. They are still standing there.', 'sad'),
         raj('The band left a loudspeaker at the far end. If I turn that one up, they will go to it.'),
@@ -221,7 +222,7 @@ export const WEDDING_MISSION: Mission = {
       say: [other(SONALI, 'The battery. The music was on the lorry’s battery…', 'tense'), other(SONALI, 'That is the bandmaster. He would not stop playing. Even when they came in, he would not stop.', 'sad')],
     },
     {
-      kind: 'work', at: [[13.9, 13]], sec: 4, prop: 'phone', label: 'Telephone', goal: 'A phone by the entrance is ringing. Sonali knows who it is. Pick it up for her.',
+      kind: 'work', at: [[13.9, 13]], sec: 2.5, prop: 'phone', label: 'Telephone', goal: 'A phone by the entrance is ringing. Sonali knows who it is. Pick it up for her.',
       draws: { every: 4, cap: 3, total: 3, from: 'back' },
       say: [other(SONALI, 'That is him. That is Kabir. He has called every hour, and I could hear it, and I could not reach it.', 'tense')],
       parts: [other('Kabir', 'Sonali? Sonali! I am at the hall in Pune. I am still in this stupid turban. Where are you?', 'warm')],
@@ -261,7 +262,7 @@ export const TRAIN_MISSION: Mission = {
       ],
     },
     {
-      kind: 'work', at: [[3.7, 24.6], [9.8, 39.8], [3.7, 54.4]], sec: 5, prop: 'brake', loud: 5, label: 'Handbrakes', goal: 'The engine is good, but every coach is braked. Let off the three handbrakes.',
+      kind: 'work', at: [[3.7, 24.6], [9.8, 39.8], [3.7, 54.4]], sec: 3, prop: 'brake', loud: 5, label: 'Handbrakes', goal: 'The engine is good, but every coach is braked. Let off the three handbrakes.',
       say: [other(NAIR, 'When the signals died I put every handbrake on, as the book says. The book does not say who takes them off.')],
       parts: [
         other(NAIR, 'S1 is free! I felt her move!'),
@@ -279,12 +280,12 @@ export const TRAIN_MISSION: Mission = {
       ],
     },
     {
-      kind: 'work', at: [[3.6, 10.5]], sec: 10, prop: 'engine', loud: 14, label: 'Engine', goal: 'Start the diesel, on the left side of the engine.',
+      kind: 'work', at: [[3.6, 10.5]], sec: 5.5, prop: 'engine', loud: 14, label: 'Engine', goal: 'Start the diesel, on the left side of the engine.',
       draws: { every: 2.4, cap: 5, total: 6, from: 'any' },
       say: [other(NAIR, 'Prime her until the needle moves, then hold the starter down. She is a grand old lady. She does not like to be hurried.')],
     },
     {
-      kind: 'hold', at: [3.2, 9.6], r: 3.4, sec: 48, label: 'Brake pressure', goal: 'The brakes need air before she can roll. Keep them off the engine.',
+      kind: 'hold', at: [3.2, 9.6], r: 3.4, sec: 31, label: 'Brake pressure', goal: 'The brakes need air before she can roll. Keep them off the engine.',
       draws: { every: 2, cap: 7, from: 'any' },
       say: [other(NAIR, 'Five kilos of pressure, sir, and not before. I will watch the needle. You watch the platform.', 'tense')],
     },
@@ -295,7 +296,7 @@ export const TRAIN_MISSION: Mission = {
       say: [raj('The lights are on in the coaches. Nair, S2 is open!', 'tense'), other(NAIR, 'Mr Salvi will be the first one out. Thirty years on this train, and nobody ever travelled without a ticket.', 'sad')],
     },
     {
-      kind: 'work', at: [[10.8, 3.4]], sec: 7, prop: 'brake', loud: 6, label: 'Points', goal: 'Set the points by the tunnel mouth, so she takes the line south.',
+      kind: 'work', at: [[10.8, 3.4]], sec: 4, prop: 'brake', loud: 6, label: 'Points', goal: 'Set the points by the tunnel mouth, so she takes the line south.',
       draws: { every: 3, cap: 4, total: 4, from: 'back' },
       say: [other(NAIR, 'Pressure is five! One last thing. The points at the mouth are set for the siding. Pull the lever over to the right.')],
       parts: [other(NAIR, 'Main line south. Clear all the way to Karwar. Thank you, points.', 'warm')],
@@ -322,7 +323,7 @@ export const FARM_MISSION: Mission = {
       parts: [tanvi('I have the nails. Lara, count them out for me.'), other(KAKA, 'My father built these walls after the great flood. They will do.'), other(KAKA, 'Good wood. That was going to be my daughter’s wedding cot.')],
     },
     {
-      kind: 'work', at: [[7, 12.6], [19, 11.4], [19, 18]], sec: 5, prop: 'board', shuts: [1, 2, 3], loud: 4, label: 'Boarded up', goal: 'Nail the planks across the three side doors.',
+      kind: 'work', at: [[7, 12.6], [19, 11.4], [19, 18]], sec: 3, prop: 'board', shuts: [1, 2, 3], loud: 4, label: 'Boarded up', goal: 'Nail the planks across the three side doors.',
       say: [tanvi('Stand still to hammer, Raj. You always walk about when you hammer.')],
       parts: [lara('Forty-one nails left, Papa.'), raj('Next one. I can hear them now. Like rain, far away.', 'tense'), other(KAKA, 'Only the front and the back now. Where is my wife?')],
     },
@@ -332,17 +333,17 @@ export const FARM_MISSION: Mission = {
       say: [other(KAKA, 'She is with Sarja. Our bullock. Forty years, and she says good night to him before she says it to me.'), other('Patil kaki', 'He has not eaten. He knows. Animals always know.', 'sad')],
     },
     {
-      kind: 'work', at: [[13, 9.2], [10.4, 20.3]], sec: 5, prop: 'board', shuts: [0, 4], loud: 3, label: 'Boarded up', goal: 'Everyone is in. Shut the front and the back.',
+      kind: 'work', at: [[13, 9.2], [10.4, 20.3]], sec: 3, prop: 'board', shuts: [0, 4], loud: 3, label: 'Boarded up', goal: 'Everyone is in. Shut the front and the back.',
       say: [tanvi('They are at the milestone, Raj. I can see the shapes of them.', 'tense')],
       parts: [other(KAKA, 'And now the lamps. All of them. Nobody speaks.', 'tense'), lara('Sheru, you too. Shh.', 'tense')],
     },
     {
-      kind: 'hold', at: [13, 12.6], r: 7, sec: 38, hush: true, lights: 'out', label: 'Passing', goal: 'Stand still, or walk softly, until they have gone by.',
+      kind: 'hold', at: [13, 12.6], r: 7, sec: 25, hush: true, lights: 'out', label: 'Passing', goal: 'Stand still, or walk softly, until they have gone by.',
       rise: [{ type: 'walker', n: 5, from: 'left', by: true }, { type: 'walker', n: 4, from: 'right', by: true }, { type: 'runner', from: 'left', by: true }],
       say: [tanvi('Hold my hand, beta. Squeeze it if you are frightened.', 'tense'), other('Patil kaki', 'There goes the postman. There goes the schoolmaster. Everybody I know.', 'sad')],
     },
     {
-      kind: 'hold', at: [13, 13], r: 8.6, sec: 75, breaks: [2], label: 'Hold the house', goal: 'Sarja has broken his rope, and his bell has told them. Hold the house and mend the boards.',
+      kind: 'hold', at: [13, 13], r: 8.6, sec: 49, breaks: [2], label: 'Hold the house', goal: 'Sarja has broken his rope, and his bell has told them. Hold the house and mend the boards.',
       draws: { every: 1.9, cap: 9, from: 'any' },
       say: [other(KAKA, 'That bell. That is Sarja’s bell! The fool has come looking for us!', 'tense'), raj('The right side is open! Tanvi, take everyone to the back wall!', 'tense')],
     },
@@ -378,7 +379,7 @@ export const WADA_MISSION: Mission = {
       parts: [other(SUBEDAR, 'Good. This rifle is older than I am, and it shoots straighter.'), other(SUBEDAR, 'Now I can be of some use to you.', 'warm')],
     },
     {
-      kind: 'work', at: [[21.2, 5.2]], sec: 18, prop: 'pump', loud: 7, label: 'Water', goal: 'They have had no water for two days. Work the pump by the well.',
+      kind: 'work', at: [[21.2, 5.2]], sec: 10, prop: 'pump', loud: 7, label: 'Water', goal: 'They have had no water for two days. Work the pump by the well.',
       draws: { every: 2.4, cap: 6, total: 9, from: 'any' }, cover: { every: 3.4, from: [13, 11] },
       say: [other(VEER, 'We drank the flower water, uncle. There is no more flower water.', 'sad'), other(SUBEDAR, 'Go to the well. I will keep them off your back. Walk straight. Zigzags spoil my aim.')],
       parts: [other(SUBEDAR, 'Nine rounds, nine hits. Do not tell anyone that I am enjoying this.', 'warm')],
@@ -389,7 +390,7 @@ export const WADA_MISSION: Mission = {
       say: [other(SUBEDAR, 'Veer? He was behind me! Where is the boy?', 'tense'), other(VEER, 'I am waiting for him to get out. He always sits for one minute before he gets out.', 'sad')],
     },
     {
-      kind: 'hold', at: [13, 8.4], r: 5, sec: 48, label: 'The gate', goal: 'Every one of them in the village is awake. Hold the front of the house with the old man.',
+      kind: 'hold', at: [13, 8.4], r: 5, sec: 31, label: 'The gate', goal: 'Every one of them in the village is awake. Hold the front of the house with the old man.',
       draws: { every: 1.5, cap: 8, from: 'any' }, cover: { every: 2.8, from: [13, 11] },
       say: [raj('He gave us his car, Veer. He is the reason that we are alive.', 'sad'), other(SUBEDAR, 'Forty of them on the road! Stand your ground, driver!', 'tense')],
     },
@@ -400,7 +401,7 @@ export const WADA_MISSION: Mission = {
       say: [other(SUBEDAR, 'That is Jadhav. We joined up on the same day. He played at my wedding. I… you do it. Please.', 'sad')],
     },
     {
-      kind: 'work', at: [[15.4, 19.9]], sec: 9, prop: 'lamp', label: 'The lamp', goal: 'It is quiet. Light the lamp in front of the Colonel’s photograph.',
+      kind: 'work', at: [[15.4, 19.9]], sec: 5, prop: 'lamp', label: 'The lamp', goal: 'It is quiet. Light the lamp in front of the Colonel’s photograph.',
       say: [other(SUBEDAR, 'He is dead, is he not? You may say it. I have been a soldier for a long time.', 'sad'), raj('He went back in, sir, so that other people could get out. This was on the seat. It is his cap.', 'sad')],
       parts: [other(SUBEDAR, 'Then he died facing the right way. Stand with me, both of you. One minute.', 'sad')],
     },
@@ -420,7 +421,7 @@ export const HALL_MISSION: Mission = {
       parts: [other(VASTAD, 'There are hundreds of them behind you on the road. We hold this hall, or we do not see the morning.', 'tense')],
     },
     {
-      kind: 'work', at: [[7, 12.6], [19, 11.4]], sec: 5, prop: 'board', shuts: [1, 2], loud: 4, label: 'Boarded up', goal: 'Nail the benches across the two side doors.',
+      kind: 'work', at: [[7, 12.6], [19, 11.4]], sec: 3, prop: 'board', shuts: [1, 2], loud: 4, label: 'Boarded up', goal: 'Nail the benches across the two side doors.',
       rise: [{ type: 'walker', from: 'left' }],
       say: [other(VASTAD, 'The benches are teak. Champions have sat on them. Break them up.')],
       parts: [other(VASTAD, 'You hammer like a taxi driver.'), raj('I am a taxi driver.', 'warm')],
@@ -431,18 +432,18 @@ export const HALL_MISSION: Mission = {
       say: [other(VASTAD, 'I have three boys left. Two are behind the cupboard. Nandu went for water.', 'tense'), other('Nandu', 'I am not crying. I was only sitting here.', 'sad')],
     },
     {
-      kind: 'work', at: [[13, 9.2], [19, 18], [10.4, 20.3]], sec: 5, prop: 'board', shuts: [0, 3, 4], loud: 6, label: 'Boarded up', goal: 'They are in the yard. Shut the front, the right and the back.',
+      kind: 'work', at: [[13, 9.2], [19, 18], [10.4, 20.3]], sec: 3, prop: 'board', shuts: [0, 3, 4], loud: 6, label: 'Boarded up', goal: 'They are in the yard. Shut the front, the right and the back.',
       draws: { every: 4, cap: 4, total: 5, from: 'front' },
       say: [tanvi('Raj, the yard is filling up!', 'tense')],
       parts: [tanvi('Front is shut!', 'tense'), other(VASTAD, 'One more! Behind you, by the weights!', 'tense'), raj('That is all of them. Now let them knock.')],
     },
     {
-      kind: 'hold', at: [13, 14.4], r: 8.6, sec: 70, label: 'Hold the hall', goal: 'Hold the hall. Mend every door they beat on.',
+      kind: 'hold', at: [13, 14.4], r: 8.6, sec: 46, label: 'Hold the hall', goal: 'Hold the hall. Mend every door they beat on.',
       draws: { every: 1.8, cap: 9, from: 'any' },
       say: [other(VASTAD, 'Feet apart. Breathe. A wrestler does not run round the pit, taxi driver. He goes where he is needed.', 'tense')],
     },
     {
-      kind: 'work', at: [[4, 23.4]], sec: 4, prop: 'gong', rings: { sec: 26, range: 40 }, breaks: [4], label: 'The gong', goal: 'Out by the back. Ring the gong in the yard, and draw them off the doors.',
+      kind: 'work', at: [[4, 23.4]], sec: 2.5, prop: 'gong', rings: { sec: 26, range: 40 }, breaks: [4], label: 'The gong', goal: 'Out by the back. Ring the gong in the yard, and draw them off the doors.',
       draws: { every: 3.4, cap: 6, from: 'front' },
       say: [other(VASTAD, 'The gong! They come to a gong like pupils. Ring it, and then get away from it!', 'tense')],
       parts: [other(VASTAD, 'Look at them go. Forty years I have been ringing that gong to make boys come running.', 'sad')],
@@ -454,7 +455,7 @@ export const HALL_MISSION: Mission = {
       say: [other(VASTAD, 'Ranjit. My Ranjit. He won the silver mace three years running. Nobody has ever put him down.', 'sad'), raj('Forgive me, Vastad.', 'sad')],
     },
     {
-      kind: 'hold', at: [13, 13.6], r: 6.5, sec: 22, hush: true, lights: 'out', label: 'Silence', goal: 'The gong has stopped. Lamps out, and not a sound, until the last of them have gone by.',
+      kind: 'hold', at: [13, 13.6], r: 6.5, sec: 14, hush: true, lights: 'out', label: 'Silence', goal: 'The gong has stopped. Lamps out, and not a sound, until the last of them have gone by.',
       rise: [{ type: 'walker', n: 4, from: 'left', by: true }, { type: 'walker', n: 3, from: 'right', by: true }],
       say: [other(VASTAD, 'Lamps out. One minute of silence. For him, and for us.', 'sad')],
     },
@@ -481,29 +482,29 @@ export const VILLA_MISSION: Mission = {
       parts: [other(DONA, 'Mind the piano!'), other(DONA, 'Good. He always said that he would finish that job.', 'warm')],
     },
     {
-      kind: 'work', at: [[7, 12.6], [19, 11.4], [19, 18], [10.4, 20.3]], sec: 4, prop: 'board', shuts: [1, 2, 3, 4], loud: 4, label: 'Shuttered', goal: 'Fit the storm shutters over the four garden doors.',
+      kind: 'work', at: [[7, 12.6], [19, 11.4], [19, 18], [10.4, 20.3]], sec: 2.5, prop: 'board', shuts: [1, 2, 3, 4], loud: 4, label: 'Shuttered', goal: 'Fit the storm shutters over the four garden doors.',
       draws: { every: 6, cap: 3, total: 3, from: 'back' },
       say: [lara('Can I play the piano while Papa hammers?'), tanvi('No, beta. Definitely not.', 'tense')],
       parts: [other(DONA, 'That one sticks. Hit it as if it owed you money.'), raj('Two. There are lights on the beach. No. Eyes.', 'tense'), other(DONA, 'One left, by the kitchen.'), other(DONA, 'Now they will want music.')],
     },
     {
-      kind: 'work', at: [[4, 19.6]], sec: 4, prop: 'gramophone', rings: { sec: 34, range: 40 }, label: 'Gramophone', goal: 'They cannot leave a song alone. Wind up the gramophone in the garden.',
+      kind: 'work', at: [[4, 19.6]], sec: 2.5, prop: 'gramophone', rings: { sec: 34, range: 40 }, label: 'Gramophone', goal: 'They cannot leave a song alone. Wind up the gramophone in the garden.',
       rise: [{ type: 'walker', n: 4, from: 'back' }],
       say: [other(DONA, 'My fado record, side one. It lasts exactly as long as a prayer. Put it on, and come straight back in.')],
       parts: [raj('They have stopped. They are all just… listening.', 'tense')],
     },
     {
-      kind: 'work', at: [[13, 9.2]], sec: 5, prop: 'board', shuts: [0], loud: 0, label: 'Front door', goal: 'Back inside while the record plays. Shut the front door behind you.',
+      kind: 'work', at: [[13, 9.2]], sec: 3, prop: 'board', shuts: [0], loud: 0, label: 'Front door', goal: 'Back inside while the record plays. Shut the front door behind you.',
       say: [tanvi('Run, Raj, run! It is a short song!', 'tense')],
       parts: [other(DONA, 'And now the lamps, children.')],
     },
     {
-      kind: 'hold', at: [13, 12], r: 7, sec: 32, hush: true, lights: 'out', label: 'Listening', goal: 'The song is over. Stand still, or walk softly, while they look for the singer.',
+      kind: 'hold', at: [13, 12], r: 7, sec: 21, hush: true, lights: 'out', label: 'Listening', goal: 'The song is over. Stand still, or walk softly, while they look for the singer.',
       rise: [{ type: 'walker', n: 5, from: 'left', by: true }, { type: 'walker', n: 3, from: 'right', by: true }],
       say: [other(DONA, 'She sang that for us at the club in 1955. I wore green.', 'warm'), lara('Mumma, somebody is breathing outside the window.', 'tense')],
     },
     {
-      kind: 'hold', at: [13, 13], r: 8.6, sec: 72, breaks: [1], label: 'Hold the villa', goal: 'The shutter by the piano has fallen on the keys. Hold the house.',
+      kind: 'hold', at: [13, 13], r: 8.6, sec: 47, breaks: [1], label: 'Hold the villa', goal: 'The shutter by the piano has fallen on the keys. Hold the house.',
       draws: { every: 1.9, cap: 9, from: 'any' },
       say: [other(DONA, 'B flat. It has always been a very loud B flat.', 'tense'), raj('Left side! They are through the left side!', 'tense')],
     },
@@ -543,12 +544,12 @@ export const SIREN_MISSION: Mission = {
       parts: [raj('Not one of them has turned its head.', 'tense'), raj('Fresh tyre marks. This lorry came here tonight.'), raj('Three chairs. Three cups. The tea is still warm.', 'tense')],
     },
     {
-      kind: 'work', at: [[13.6, 25.2]], sec: 13, prop: 'radio', label: 'Their radio', goal: 'Somebody is talking on the radio by their table. Listen.',
+      kind: 'work', at: [[13.6, 25.2]], sec: 7, prop: 'radio', label: 'Their radio', goal: 'Somebody is talking on the radio by their table. Listen.',
       say: [{ who: 'narrator', text: '“Station three, this is Control. Report, please. What is the time to failure?”' }, raj('The chairs are all facing our camp.', 'tense')],
       parts: [raj('They are not asking if we are alive. They are asking how long it takes.', 'tense')],
     },
     {
-      kind: 'work', at: [[17.1, 27.9], [21.7, 26.4], [19.4, 21.4]], sec: 8, prop: 'siren', label: 'Batteries', goal: 'The siren runs off three battery cases round the lorry. Go in among them, and pull every switch.',
+      kind: 'work', at: [[17.1, 27.9], [21.7, 26.4], [19.4, 21.4]], sec: 4.5, prop: 'siren', label: 'Batteries', goal: 'The siren runs off three battery cases round the lorry. Go in among them, and pull every switch.',
       say: [tanvi('Whatever that radio is, leave it. Cut the siren and come back to me.', 'tense'), raj('Three batteries. Somebody did not want this to be easy.', 'tense')],
       parts: [raj('One. I could have touched his sleeve.', 'tense'), raj('When it stops, they will have nothing left to listen to. Only me.', 'tense'), raj('…Quiet.', 'tense')],
     },
@@ -565,7 +566,7 @@ export const SIREN_MISSION: Mission = {
       parts: [tanvi('One. That is two hundred bandages, Raj.', 'warm'), tanvi('There are more of them, coming down the road behind you.', 'tense'), tanvi('That is all of it. Get in, get in!', 'tense')],
     },
     {
-      kind: 'hold', at: [13, 3.6], r: 4.4, sec: 34, label: 'The engine', goal: 'The engine will not catch. Keep them off the SUV until Tanvi gets it going.',
+      kind: 'hold', at: [13, 3.6], r: 4.4, sec: 22, label: 'The engine', goal: 'The engine will not catch. Keep them off the SUV until Tanvi gets it going.',
       draws: { every: 1.6, cap: 7, from: 'any' },
       say: [tanvi('No. No, no, no. She has flooded. Half a minute, Raj!', 'tense'), raj('You can have half a minute. You can’t have more.', 'tense')],
     },
@@ -586,18 +587,18 @@ export const LAST_STAND_MISSION: Mission = {
       parts: [other(MORE, 'That is the rifles fed.'), other(MORE, 'Keep them coming!'), other(MAJOR, 'Good. Now nobody shoots until I say.', 'tense')],
     },
     {
-      kind: 'work', at: [[6.6, 3.4], [21.6, 3.2]], sec: 6, prop: 'wire', loud: 6, label: 'Wire', goal: 'The wire is loose on both sides of the gate. Twist it tight.',
+      kind: 'work', at: [[6.6, 3.4], [21.6, 3.2]], sec: 3.5, prop: 'wire', loud: 6, label: 'Wire', goal: 'The wire is loose on both sides of the gate. Twist it tight.',
       draws: { every: 5, cap: 3, total: 4, from: 'front' },
       say: [tanvi('Lara is with Dr. Farah. Sheru is on her feet, and he won’t move. Go on. I have the wrench.', 'warm')],
       parts: [tanvi('Mine is done. Yours looks like knitting.', 'warm'), raj('Here they come.', 'tense')],
     },
     {
-      kind: 'hold', at: [14, 7.4], r: 5.6, sec: 60, label: 'The gate', goal: 'Hold the gate with the soldiers.',
+      kind: 'hold', at: [14, 7.4], r: 5.6, sec: 39, label: 'The gate', goal: 'Hold the gate with the soldiers.',
       draws: { every: 1.5, cap: 9, from: 'front' }, cover: { every: 3.6, from: [14, 1] },
       say: [other(MAJOR, 'Now! Pick your target! Raj, whatever gets past the rifles is yours!', 'tense')],
     },
     {
-      kind: 'work', at: [[16, 4.9]], sec: 9, prop: 'crank', loud: 9, lights: 'out', label: 'Generator', goal: 'The lights are gone, and so are the rifles. Get the generator back.',
+      kind: 'work', at: [[16, 4.9]], sec: 5, prop: 'crank', loud: 9, lights: 'out', label: 'Generator', goal: 'The lights are gone, and so are the rifles. Get the generator back.',
       draws: { every: 2.2, cap: 7, from: 'front' },
       say: [other(MORE, 'The generator! It did not fail, Raj. The fuel line has been cut. Cut, with a knife!', 'tense'), raj('Cut by who?', 'tense')],
       parts: [other(MORE, 'She lives! Lights, lights, lights!', 'warm')],
@@ -608,7 +609,7 @@ export const LAST_STAND_MISSION: Mission = {
       say: [other(MAJOR, 'It is my leg. It is only my leg. Stop looking at me like that and watch the lane.', 'tense'), other(MAJOR, 'I saw him, Raj. By the generator. A man in a white suit. Inside my wire.', 'tense')],
     },
     {
-      kind: 'work', at: [[8, 23.2]], sec: 5, prop: 'gong', rings: { sec: 26, range: 40 }, label: 'Mess gong', goal: 'They are among the tents, with the children. Beat the mess gong, and bring them to you.',
+      kind: 'work', at: [[8, 23.2]], sec: 3, prop: 'gong', rings: { sec: 26, range: 40 }, label: 'Mess gong', goal: 'They are among the tents, with the children. Beat the mess gong, and bring them to you.',
       rise: [{ type: 'walker', at: [8.6, 10.6] }, { type: 'walker', at: [19.6, 15.4] }, { type: 'walker', at: [8.2, 18.6] }, { type: 'runner', at: [19.4, 10.4] }],
       say: [lara('Papa! They are outside our tent! Sheru is growling!', 'tense'), raj('Get under the bed, beta. Papa is going to make a lot of noise.', 'tense')],
       parts: [other('Bhau', 'Supper is served, you ugly devils!', 'tense')],
@@ -620,13 +621,13 @@ export const LAST_STAND_MISSION: Mission = {
       say: [raj('A white suit. A number on his chest. Nobody bit this one. He did it to himself.', 'tense')],
     },
     {
-      kind: 'work', at: [[14, 3]], sec: 8, prop: 'winch', loud: 8, label: 'The gate', goal: 'The gate is hanging open. Winch it shut.',
+      kind: 'work', at: [[14, 3]], sec: 4.5, prop: 'winch', loud: 8, label: 'The gate', goal: 'The gate is hanging open. Winch it shut.',
       draws: { every: 2, cap: 7, from: 'front' }, cover: { every: 4, from: [14, 1] },
       say: [other(MORE, 'The gate, Raj! He opened it from the inside! Winch it shut!', 'tense')],
       parts: [other(MORE, 'Shut! It is shut!', 'warm')],
     },
     {
-      kind: 'hold', at: [14, 7.6], r: 6, sec: 60, dawn: true, label: 'Until sunrise', goal: 'One more minute until the sun comes up. Stand with them.',
+      kind: 'hold', at: [14, 7.6], r: 6, sec: 39, dawn: true, label: 'Until sunrise', goal: 'One more minute until the sun comes up. Stand with them.',
       draws: { every: 1.6, cap: 9, from: 'any' }, cover: { every: 3, from: [14, 1] },
       say: [tanvi('Move over. I have a wrench, and I am very angry.', 'tense'), raj('Look at the sky, Tanvi. It is going grey.', 'warm')],
     },

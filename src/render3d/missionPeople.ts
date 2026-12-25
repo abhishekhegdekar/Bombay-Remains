@@ -60,7 +60,7 @@ export const MISSION_PEOPLE: Record<string, Look> = {
   /** The night nurse who stayed: a white tunic with a blue collar, a bun coming loose, four nights awake. */
   Latha: {
     skin: '#9a6a48', hair: '#17110f', hairStyle: 'bun', top: '#eef1ee', top2: '#3f7f9a', topStyle: 'office',
-    legs: '#eef1ee', shoes: '#f2f0ea', height: 0.92, build: 0.9, extras: ['lashes', 'watch', 'badge', 'fringe'], sex: 'f', wear: 0.35,
+    legs: '#eef1ee', shoes: '#f2f0ea', height: 0.92, build: 0.9, extras: ['lashes', 'watch', 'badge'], sex: 'f', wear: 0.35,
   },
   /** Tunnel control: an orange road-crew waistcoat over a grey salwar. */
   Rekha: {

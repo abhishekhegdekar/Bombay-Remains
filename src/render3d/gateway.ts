@@ -7,6 +7,7 @@ import { Figure, zombieLook, type Look } from './rig';
 import { armyTruck, car, passerbyLook } from './props';
 import { ambulance, overturnedCar, tippedCart } from './outbreak';
 import { FireLayer } from './fire';
+import { canopyTree } from './flora';
 import { waterStrip } from './water';
 import { LightBeam } from './beam';
 
@@ -364,8 +365,7 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
   // Rain trees along the road, dark canopies against the sky.
   for (let x = -180; x <= 180; x += 13) {
     if (Math.abs(x) < 30) continue;
-    b.box(0.5, 3.6, 0.5, X + x, 1.8, -44, '#3a2e24');
-    b.ellipsoid(4 + rng.range(0, 1.4), 2.6, 3.6, X + x, 5.2, -44, '#2f4a2c', 10);
+    canopyTree(b, rng, ['#3f5f34', '#4a6a38', '#38563a'], '#4a3626', X + x, -44, x % 32 ? 1 : -1, rng.range(1.25, 1.6));
   }
   gatewayOfIndia(b, glow, X, -9);
   tajPalace(b, glow, rng, X - 46, -72);
@@ -551,6 +551,8 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     tail.position.set(0.2, 0.9, -7);
     heli.add(tail);
     heli.userData.tail = tail;
+    // Over its own set from the start: at the origin it lay across the docks of the first shot.
+    heli.position.set(X, 30, -46);
     scene.add(heli);
     heli.userData.rotor = rotor;
   }

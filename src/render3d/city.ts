@@ -324,7 +324,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
             if (rng.chance(0.85)) {
               const sw = Math.min(width - 1.2, 5.5);
               const sh = Math.min(1.15, sw / 4);
-              b.box(0.12, sh + 0.12, sw + 0.12, face - side * 0.04, 3.55 + sh / 2, cz, '#2a2a2e');
+              b.box(0.12, sh + 0.12, sw + 0.12, face - side * 0.045, 3.55 + sh / 2, cz, '#2a2a2e');
               sign(sw, sh, face - side * 0.12, 3.55 + sh / 2, cz, side);
             }
           }

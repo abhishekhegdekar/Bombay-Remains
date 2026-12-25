@@ -244,7 +244,7 @@ export class World {
   comboTimer = 0;
   nearMisses = 0;
   bestCombo = 0;
-  /** Metres of road the camera shows ahead of the player. The 3D view sees further than the 2D one. */
+  /** Metres of road the camera shows ahead of the player. */
   viewAhead: number = B.visibleMeters - B.playerOffset;
 
   private speedMul = 1;

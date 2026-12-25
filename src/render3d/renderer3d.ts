@@ -28,7 +28,6 @@ import { BALANCE as B } from '../data/balance';
 import { laneCenter } from '../systems/collision';
 import type { PowerKind, World } from '../systems/world';
 import type { GraphicsQuality } from '../storage/save';
-import type { GameRenderer, ViewMode } from '../render/types';
 import { MAPS, type MapDef } from '../data/maps';
 import { OBSTACLES, ObstacleKind, POTHOLE_KINDS } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
@@ -55,7 +54,7 @@ import type { Sight } from '../data/beats';
 import { buildShowroom, paintShowroomArt, TABLE_H, TANVI_AT } from './showroom';
 import { FloorMirror } from './floorMirror';
 import type { SetPiece } from '../data/beats';
-import { ChaseCam, lowViewFog, viewAheadFor, seatKind, type DriveView } from './views';
+import { ChaseCam, Glance, lowViewFog, viewAheadFor, seatKind, type DriveView } from './views';
 import { Cockpit, screenShape } from './cockpit';
 import { NO_INFO, type DashInfo } from './dashScreen';
 import { SkyDome, skyFor } from './atmosphere';
@@ -130,12 +129,15 @@ const SUN_AHEAD_LOW = new THREE.Vector3(-13, 7.5, -32);
 
 /** Ability glow colours: the ring under the ride, and the horn's wave. */
 /** Height of the garage's display plinth, metres. */
+/** What the camera is for: the title screen, a run, or the ride on its turntable. */
+type ViewMode = 'menu' | 'game' | 'garage';
+
 /** Height of the garage turntable the ride stands on, metres. */
 const PLINTH_H = TABLE_H;
 
 const ABILITY_COLOUR: Record<AbilityKind, string> = { jugaad: '#ffc21a', wheelie: '#7fe08a', shove: '#ff8a3a', horn: '#9fd4ff' };
 
-export class Renderer3D implements GameRenderer {
+export class Renderer3D {
   speedFx = 0;
   private readonly gl: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -303,6 +305,10 @@ export class Renderer3D implements GameRenderer {
   /** Which driving view the player picked (see views.ts). Cut scenes, the menu and the garage ignore it. */
   private driveView: DriveView = 'top';
   private readonly chase = new ChaseCam();
+  private readonly glance = new Glance();
+  /** The right stick while driving: a look round, let go it comes back. */
+  lookX = 0;
+  lookY = 0;
   /** The dashboard, wheel and bonnet for the cockpit view, built for the current ride when first needed. */
   private cockpit: Cockpit | null = null;
   /** What the dials and the phone on the dash say; kept up to date by the game. */
@@ -411,7 +417,7 @@ export class Renderer3D implements GameRenderer {
     this.trafficMat.flatShading = false;
     addPaintGloss(this.trafficMat, { value: 0.55 });
     this.atlas = createSignAtlas();
-    this.ambient = new Ambient(this.scene);
+    this.ambient = new Ambient(this.scene, this.propMat);
     this.motes = new LightMotes(this.scene);
     this.scene.add(this.butterflies.mesh);
     this.beacon = new Beacon(this.scene);
@@ -1181,10 +1187,11 @@ export class Renderer3D implements GameRenderer {
     this.beam.strength = map.weather === 'rain' ? 0.2 : map.fog < 0.75 ? 0.16 : 0.1;
     this.night = L.night;
     this.applyHeadMat();
-    this.ambient.configure(L.night, map.weather === 'rain');
-    // Strays on Indian streets (none on the deserted Story roads); pigeons unless it pours.
-    this.ambient.setStreetLife(!map.style.outbreak && !['newyork', 'london'].includes(map.id), map.weather !== 'rain');
-    this.ambient.setAsh(!!map.style.outbreak);
+    // Strays on Indian streets, none on the deserted Story roads; no leaves in the snow.
+    const T = map.style.terrain;
+    this.ambient.configure(map.weather === 'snow' ? null : map.style.outbreak && T === 'city' ? 'camp' : T === 'highway' ? 'farm' : T, {
+      night: L.night, wet: map.weather === 'rain', strays: !map.style.outbreak && !['newyork', 'london'].includes(map.id), pigeons: !map.style.outbreak,
+    });
     this.skySmoke?.setOn(!!map.style.outbreak, map.id.length * 7919 + 3);
     this.ambient.setSteam(map.id === 'newyork' ? 'manhole' : map.id === 'london' ? 'none' : 'stall');
     this.rainCount = map.weather === 'rain' ? RAIN_MAX : map.weather === 'drizzle' ? 260 : 0;
@@ -1696,7 +1703,7 @@ export class Renderer3D implements GameRenderer {
     this.snow.visible = !this.inGarage && this.map.weather === 'snow';
     this.updateRain(frameDt, px, -cam - 10);
     this.ambient.root.visible = !this.inGarage;
-    if (!this.inGarage) this.ambient.update(frameDt, 0, -cam - 10, this.roadW / 2);
+    if (!this.inGarage) this.ambient.update(frameDt, this.camera, 0, -cam - 10, this.roadW / 2);
     if (this.beacon.active) {
       const show = mode === 'game';
       this.beacon.group.visible = show;
@@ -2145,6 +2152,8 @@ export class Renderer3D implements GameRenderer {
     this.hemi.intensity = this.map.light.hemi * (1 + this.flashK * 2.5);
   }
 
+  private readonly glanceTmp = new THREE.Vector3();
+
   private lowView(): boolean {
     return this.driveView !== 'top' && !this.photo && !this.inGarage;
   }
@@ -2159,13 +2168,16 @@ export class Renderer3D implements GameRenderer {
     const a = this.auto;
     const portrait = c.aspect < 1;
     let near = 0.3;
+    const inside = this.driveView === 'cockpit' && this.cockpit;
+    const g = this.glance;
+    g.update(dt, this.lookX, this.lookY, inside ? 1.25 : 0.9);
     if (this.driveView === 'cockpit' && this.cockpit) {
       a.updateMatrixWorld();
       const eye = a.localToWorld(this.eyeTmp.copy(this.cockpit.eye));
       // Look down the road a little below the horizon, where the potholes are, along most of the
       // nose's turn; take only a little of its pitch and roll (a head steadies itself).
-      this.fwdTmp.set(0, portrait ? -0.12 : -0.1, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y * 0.7 - roadCurve() * 9);
-      this.fwdTmp.y -= a.rotation.x * 0.35;
+      this.fwdTmp.set(0, portrait ? -0.12 : -0.1, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y * 0.7 - roadCurve() * 9 + g.yaw);
+      this.fwdTmp.y += g.pitch - a.rotation.x * 0.35;
       c.position.copy(eye);
       c.lookAt(eye.x + this.fwdTmp.x, eye.y + this.fwdTmp.y, eye.z + this.fwdTmp.z);
       c.rotateZ(a.rotation.z * 0.3);
@@ -2177,7 +2189,20 @@ export class Renderer3D implements GameRenderer {
       // Look where the road goes: into the bend, not straight off its edge.
       const into = bendPoint(this.fwdTmp.set(0, 0, a.position.z - 24)).x * 0.7;
       c.position.copy(this.chase.pos);
-      c.lookAt(this.chase.look.x + into, this.chase.look.y, this.chase.look.z);
+      if (g.yaw || g.pitch) {
+        // Round the ride, to see what is beside and behind it.
+        const [sin, cos] = [Math.sin(g.yaw), Math.cos(g.yaw)];
+        const turn = (p: THREE.Vector3): void => {
+          const [dx, dz] = [p.x - a.position.x, p.z - a.position.z];
+          p.x = a.position.x + dx * cos + dz * sin;
+          p.z = a.position.z + dz * cos - dx * sin;
+        };
+        turn(c.position);
+        c.position.y = Math.max(0.6, c.position.y - g.pitch * 4);
+        this.glanceTmp.set(this.chase.look.x + into, this.chase.look.y, this.chase.look.z);
+        turn(this.glanceTmp);
+        c.lookAt(this.glanceTmp);
+      } else       c.lookAt(this.chase.look.x + into, this.chase.look.y, this.chase.look.z);
       c.fov = (portrait ? 72 : 56) + this.speedFx * 8;
     }
     if (this.shake > 0) {

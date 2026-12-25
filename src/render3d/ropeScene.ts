@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { ROPE_AT, type CineName } from '../audio/cineScore';
-import { BLOWS, CABIN, DOCK, LAST, PYLONS, REACH, type Ride } from '../systems/ride';
+import { CABIN, DOCK, LAST, PYLONS, REACH, type Ride } from '../systems/ride';
 import type { Caption } from './cinematic';
 import { GeoBuilder } from './geo';
 import { gustLines } from './gusts';
-import { crouch } from './hunt3d';
+import { crouch } from './sneak';
 import { InHand } from './held';
 import { strike } from './poses';
 import { Dog, Figure, LOOKS, wornLook, zombieLook, zombiePose, type ZombieKind } from './rig';
@@ -125,6 +125,7 @@ export class RopeScene extends WideScene {
   constructor(gl: THREE.WebGLRenderer, opts: { low: boolean; wear: number }) {
     super(gl, { sky: { horizon: AIR, zenith: TOP, sun: SUN_COL, glow: 0.8, sunDir: SUN, night: 0, rays: 0.35, clouds: 0.3 }, fog: [140, 3700], haze: 0.75, exposure: 1.16, shadow: 10 });
     const s = this.scene;
+    this.living('ghat', false, null);
     this.air.copy(AIR);
     (s.fog as THREE.Fog).color.copy(AIR);
     this.hemi.color.set('#dcebff');
@@ -725,6 +726,3 @@ export class RopeScene extends WideScene {
     super.dispose();
   }
 }
-
-/** How many blows the brake takes, for whoever draws a bar of it. */
-export const BRAKE_BLOWS = BLOWS;

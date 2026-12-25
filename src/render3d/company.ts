@@ -5,6 +5,7 @@
  * that tests can hold the picture to the words.
  */
 import { LINE_Z, type Mark } from './blocking';
+import { HOME_PEOPLE } from './homecoming';
 
 /** Something in somebody's right hand, or (the shotgun) across their knees (held.ts). */
 export type Held = 'bat' | 'shotgun' | 'pin' | 'lantern' | 'rifle' | 'spanner' | 'iron' | 'shovel' | 'spear' | 'biscuit' | 'flask' | 'wireless';
@@ -20,7 +21,7 @@ export interface Extra extends Mark {
 }
 
 /** What the shared sets are given on top of their own (stopProps.ts). */
-export type PropName = 'pickup' | 'cans' | 'bus' | 'busLit' | 'busYard' | 'pilgrims' | 'steam' | 'courierVan' | 'signalFire' | 'horde' | 'whiteDog' | 'fence' | 'tide' | 'beacon' | 'landing';
+export type PropName = 'pickup' | 'cans' | 'bus' | 'busLit' | 'busYard' | 'pilgrims' | 'steam' | 'courierVan' | 'signalFire' | 'horde' | 'whiteDog' | 'fence' | 'tide' | 'beacon' | 'landing' | 'prowl' | 'fallen' | 'mace' | 'form' | 'formNever' | 'papers' | 'lanterns' | 'relay';
 
 export interface Company {
   people?: Readonly<Record<string, Extra>>;
@@ -59,6 +60,23 @@ export const COMPANY = {
     people: {
       first: { look: 'student1', at: [6.2, -1.6], face: -0.8 },
       second: { look: 'student2', at: [6.95, -1.35], face: -0.95 },
+    },
+  },
+  /** Bhiwandi: the ones Anwar is running from. */
+  godown: { props: ['prowl'] },
+  /** Pune: the last man on the bridge, still under arms. */
+  sentry: { holds: 'rifle' },
+  /** Satara: an old man on his roof, and the one he has just shot off the SUV. */
+  roof: { props: ['fallen'], holds: 'rifle' },
+  /** Kamshet: Kabir did not wait in Pune. */
+  sonali: { people: { Kabir: { look: 'Kabir', at: [-4.6, -2.7], face: -1.55, later: true } } },
+  /** Kolhapur, after: the champion's mace, and the three who are left. */
+  mourning: {
+    props: ['mace'],
+    people: {
+      boy1: { look: 'boy1', at: [5.9, -8.9], face: -0.5 },
+      boy2: { look: 'boy2', at: [6.7, -9.1], face: -0.55 },
+      boy3: { look: 'boy3', at: [7.4, -8.8], face: -0.7 },
     },
   },
   pilgrimsIn: { props: ['bus'] },
@@ -128,7 +146,7 @@ export const COMPANY = {
   horde: { props: ['horde'] },
   /** The last night: whoever Raj helped on the way here, in the order the words name them. */
   muster: {
-    props: ['fence'],
+    props: ['fence', 'form'],
     people: {
       Bhau: { look: 'Bhau', at: [21.0, LINE_Z - 0.1], face: 0.2, from: [17.4, 14.6], secs: 5.5, has: 'pin', later: true },
       Joseph: { look: 'Joseph', at: [21.9, LINE_Z + 0.3], face: 0.0, from: [18.6, 15.6], secs: 5.5, has: 'spanner', later: true },
@@ -156,8 +174,12 @@ export const COMPANY = {
       Latha: { look: 'Latha', at: [16.5, LINE_Z], face: AWAY - 0.35, later: true },
     },
   },
+  /** The evenings after: whoever the last scene has news of. */
+  home: { props: ['fence', 'lanterns', 'relay'], people: HOME_PEOPLE },
   /** And the morning after it. */
-  tide: { props: ['tide'] },
+  tide: { props: ['tide', 'formNever'] },
+  /** The first morning at the camp, and what they found on the road laid out for the Major. */
+  morning: { props: ['papers'] },
   lamp: { holds: 'lantern' },
   /** The gatekeeper in his chair at the far end of the dam, talking to them on the wireless. */
   keeper: { unseen: true, people: { 'Baban Kaka': { look: 'Baban Kaka', at: [-5.62, -99.2], face: 0.1, y: 0.47, hold: 'sit', has: 'wireless' } } },

@@ -1,3 +1,4 @@
+import { WIND_GUST_GLSL, wind } from './wind';
 import * as THREE from 'three';
 import { HAND_ROW, type FaceData } from './human';
 import { FLOW_UV } from './hair';
@@ -72,6 +73,15 @@ vec3 brFace = vec3(0.0);
     float w = uFlow.x - along * 5.5 + side * 1.7;
     float amp = along * along * (0.02 + 0.035 * fast);
     brFace += vec3(sin(w + 1.0) * amp * 1.2, along * (0.09 * fast) + cos(w) * amp * 0.7, -along * (0.13 * fast) - sin(w) * amp - amp);
+    // The wind has it too: it swings out to the side the air is going, never into the back behind it,
+    // rises in a gust and flaps along its length.
+    float air = clamp(uWind.z * brGust(modelMatrix[3].xyz) - 0.25, 0.0, 1.6);
+    vec3 way = normalize(vec3(uWind.x, 0.0, uWind.y) * mat3(modelMatrix));
+    way = vec3(way.x + (way.x < 0.0 ? -0.35 : 0.35) * max(way.z, 0.0), 0.0, min(way.z, 0.0) - 0.12);
+    float reach = along * sqrt(along) * air;
+    float flap = uWindT * 5.2 - along * 6.5 + side * 2.3 + modelMatrix[3].x;
+    brFace += way * reach * (0.17 + 0.035 * sin(flap * 0.43)) + vec3(0.0, reach * (0.075 + 0.02 * sin(flap)), -abs(sin(flap)) * reach * 0.035);
+    brFace.x += cos(flap) * reach * 0.022;
   }
 #endif
 `;
@@ -97,17 +107,17 @@ export function faceMaterial(shared: THREE.Material, face: FaceData, scale: THRE
   };
   m.userData.face = u;
   m.onBeforeCompile = (shader, renderer) => {
-    Object.assign(shader.uniforms, u);
+    Object.assign(shader.uniforms, u, { uWind: wind.uWind, uWindT: wind.uWindT });
     shared.onBeforeCompile(shader, renderer);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec4 aFaceI;\nattribute vec4 aFaceW;\nuniform sampler2D uFaceTex;\nuniform vec3 uFaceA;\nuniform vec3 uFaceB;\nuniform vec3 uFaceScale;\nuniform vec3 uCurlR;\nuniform vec3 uCurlL;\nuniform vec2 uFlow;',
+        '#include <common>\nattribute vec4 aFaceI;\nattribute vec4 aFaceW;\nuniform sampler2D uFaceTex;\nuniform vec3 uFaceA;\nuniform vec3 uFaceB;\nuniform vec3 uFaceScale;\nuniform vec3 uCurlR;\nuniform vec3 uCurlL;\nuniform vec2 uFlow;\n' + WIND_GUST_GLSL,
       )
       .replace('#include <morphnormal_vertex>', '#include <morphnormal_vertex>\n' + FACE_NORMAL)
       .replace('#include <morphtarget_vertex>', '#include <morphtarget_vertex>\ntransformed += brFace;');
   };
-  m.customProgramCacheKey = () => `${shared.customProgramCacheKey()}|face4`;
+  m.customProgramCacheKey = () => `${shared.customProgramCacheKey()}|face5`;
   return m;
 }
 

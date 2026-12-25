@@ -67,7 +67,7 @@
         <button id="btnAttack" class="attack-btn at-main" type="button" aria-label="Swing">
           <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M5 19l9-9M14 10l2-6 4 4-6 2M4 20l2-2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span id="attackWord">Swing</span>
-          <i class="pad-key" data-pad="a" aria-hidden="true">A</i>
+          <i class="pad-key" data-pad="x" aria-hidden="true">A</i>
         </button>
         <button id="btnFire" class="fire-btn at-main" type="button" aria-label="Fire the pistol" hidden>
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 8h15l1 2h2v3h-7l-1 2h-2l-1 4H6l1.5-6H3z" fill="currentColor" /></svg>
@@ -78,19 +78,30 @@
         <button id="btnReloadGun" class="reload-btn at-main" type="button" aria-label="Reload the pistol" hidden>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.2-5.1M17 2.5v4.6h-4.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span>Reload</span>
-          <i class="pad-key" data-pad="x" aria-hidden="true">X</i>
+          <i class="pad-key" data-pad="left" aria-hidden="true">X</i>
         </button>
         <button id="btnDodge" class="dodge-btn at-main" type="button" aria-label="Dodge">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 16c4-8 10-10 16-8M16 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <svg class="db-stone" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 15l3-6 6-2 5 5-1 6-7 2zM8 9l4 4 6-1M12 13l-1 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span id="dodgeWord">Dodge</span>
           <b id="dodgeCount" aria-hidden="true"></b>
-          <i class="pad-key" data-pad="b" aria-hidden="true">B</i>
+          <i class="pad-key" data-pad="a" aria-hidden="true">B</i>
         </button>
         <button id="btnSneak" class="sneak-btn at-main" type="button" aria-label="Sneak" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="16.4" cy="7" r="2.3" fill="currentColor" /><path d="M14 10.4l-5.4 1.4-1.2 4.2 4.8.4L10.6 21M12.4 11.6l2.8 3.4 3.4-.6M7.4 16l-3 4.6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <span>Sneak</span>
-          <i class="pad-key" data-pad="rs" aria-hidden="true">RS</i>
+          <i class="pad-key" data-pad="b" aria-hidden="true">B</i>
+        </button>
+        <button id="btnDog" class="dog-btn at-main" type="button" aria-label="Send Sheru. Hold: stay, or come" hidden>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7.2 11.2c-1.2 0-2-1.4-2-3s.8-2.7 1.8-2.7 1.9 1.3 1.9 2.8-.6 2.9-1.7 2.9zM16.8 11.2c1.2 0 2-1.4 2-3s-.8-2.7-1.8-2.7-1.9 1.3-1.9 2.8.6 2.9 1.7 2.9zM3.8 15.2c-1 0-1.9-1-1.9-2.2s.7-1.8 1.5-1.8 1.7 1 1.7 2.2-.4 1.8-1.3 1.8zM20.2 15.2c1 0 1.9-1 1.9-2.2s-.7-1.8-1.5-1.8-1.7 1-1.7 2.2.4 1.8 1.3 1.8zM12 12.2c-2.6 0-5.2 3-5.2 5 0 1.5 1.2 2 2.4 2 1.1 0 1.8-.5 2.8-.5s1.7.5 2.8.5c1.2 0 2.4-.5 2.4-2 0-2-2.6-5-5.2-5z" fill="currentColor" /></svg>
+          <span class="dog-ring" aria-hidden="true"></span>
+          <span id="dogWord">Sheru</span>
+          <i class="pad-key" data-pad="y" aria-hidden="true">Y</i>
+        </button>
+        <button id="btnWolf" class="wolf-btn at-main" type="button" aria-label="Let Little Wolf out" hidden>
+          <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path fill-rule="evenodd" d="M4 2l7 6.5h10L28 2l.6 11.4L26 19l-4 3.6L18.6 29h-5.2L10 22.6 6 19l-2.6-5.6zM9.6 14.6l1.4 3 4 .9zM22.4 14.6l-1.4 3-4 .9zM14.3 25h3.4l-1.7 2z" fill="currentColor"/></svg>
+          <span>Little Wolf</span>
+          <i class="pad-key" id="wolfKey" aria-hidden="true"></i>
         </button>
       </div>
 
@@ -119,6 +130,7 @@
         </button>
       </div>
       <div id="hudSpeed" class="hud-speed at-off" hidden aria-hidden="true"><b id="hudSpeedNum">0</b><span>km/h</span></div>
+      <div id="aimDot" class="aim-dot" hidden aria-hidden="true"></div>
       <div id="footCompass" class="compass" hidden aria-hidden="true"></div>
       <!-- Up the relay tower: how far a box is mended, or how strong the signal is. -->
       <div id="climbGauge" class="climb-gauge" hidden><b id="climbGaugeText"></b><span><i id="climbGaugeFill"></i></span></div>
@@ -229,46 +241,45 @@
             <button id="btnControlsBack" class="back-btn" type="button" aria-label="Back">‹ <span>Back</span></button>
             <h2>Controls</h2>
           </div>
-          <div class="ctl-grid">
-            <div class="ctl-col">
-              <h3>Driving</h3>
-              <dl>
-                <dt>Change lane</dt><dd><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> · swipe or tap a side, or arrows on the screen (Settings) · left stick or d-pad</dd>
-                <dt>Boost</dt><dd><kbd>↑</kbd> or <kbd>W</kbd> · hold Gas · <span class="pad" data-pad="rt">RT</span> (press part way for a gentle boost) or <span class="pad" data-pad="a">A</span></dd>
-                <dt>Brake</dt><dd><kbd>↓</kbd> or <kbd>S</kbd> · hold Brake · <span class="pad" data-pad="lt">LT</span> (as hard as you squeeze) or <span class="pad" data-pad="b">B</span></dd>
-                <dt>Ability</dt><dd><kbd>E</kbd> or <kbd>Shift</kbd> · the round button · <span class="pad" data-pad="x">X</span>, <span class="pad" data-pad="y">Y</span> or <span class="pad" data-pad="rb">RB</span></dd>
-                <dt>Tilt</dt><dd>Lean the phone, if Tilt to steer is on</dd>
-              </dl>
-            </div>
-            <div class="ctl-col">
-              <h3>On foot</h3>
-              <dl>
-                <dt>Walk</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrows · drag on the left · left stick</dd>
-                <dt>Swing</dt><dd><kbd>Space</kbd>, <kbd>J</kbd> or <kbd>K</kbd> · Swing button · <span class="pad" data-pad="a">A</span> or <span class="pad" data-pad="rb">RB</span> (hold to keep swinging)</dd>
-                <dt>Dodge</dt><dd><kbd>Shift</kbd> or <kbd>L</kbd> · Dodge button · <span class="pad" data-pad="b">B</span> or <span class="pad" data-pad="lb">LB</span></dd>
-                <dt>Pistol</dt><dd>Fire: <kbd>F</kbd> · Fire button · <span class="pad" data-pad="rt">RT</span> or <span class="pad" data-pad="y">Y</span>. Reload: <kbd>R</kbd> · <span class="pad" data-pad="x">X</span></dd>
-                <dt>Sneak</dt><dd><kbd>X</kbd> (tap, or hold) · Sneak button · <span class="pad" data-pad="rs">RS</span> (press the right stick). They see and hear less of you</dd>
-                <dt>Throw a stone</dt><dd><kbd>G</kbd>, or Dodge while you sneak. They go to look</dd>
-                <dt>Look round</dt><dd><kbd>Q</kbd> <kbd>E</kbd> · drag on the right · right stick (third person view)</dd>
-                <dt>Search, work, lift</dt><dd>Stand inside a glowing ring. Swing puts down what you carry</dd>
-              </dl>
-            </div>
-            <div class="ctl-col">
-              <h3>Menus</h3>
-              <dl>
-                <dt>Move</dt><dd>Arrow keys or <kbd>Tab</kbd> · d-pad or left stick. Right stick scrolls</dd>
-                <dt>Choose</dt><dd><kbd>Enter</kbd> · tap · <span class="pad" data-pad="a">A</span></dd>
-                <dt>Back</dt><dd><kbd>Esc</kbd> · Back button · <span class="pad" data-pad="b">B</span></dd>
-                <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd> · ❚❚ · <span class="pad" data-pad="start">Menu</span></dd>
-                <dt>Quest book</dt><dd><kbd>B</kbd> · the book at the top left · <span class="pad" data-pad="ls">LS</span> (press the left stick)</dd>
-                <dt>Camera</dt><dd><kbd>C</kbd> · the camera button · <span class="pad" data-pad="select">View</span></dd>
-                <dt>Story text</dt><dd>Tap, click or <kbd>Enter</kbd> for the next line</dd>
-              </dl>
-            </div>
+          <div id="ctlTabs" class="set-tabs" role="tablist" aria-label="Controls for">
+            <button type="button" role="tab" data-device="keys" aria-selected="true">Keyboard &amp; mouse</button>
+            <button type="button" role="tab" data-device="xbox" aria-selected="false">Xbox</button>
+            <button type="button" role="tab" data-device="playstation" aria-selected="false">PlayStation</button>
+            <button type="button" role="tab" data-device="touch" aria-selected="false">Touch</button>
           </div>
+          <div id="ctlBody" class="ctl-body" role="tabpanel"></div>
           <button id="btnControlsDone" class="btn" type="button">Done</button>
         </div>
       </section>
+
+      <!-- Before Raj sets off on foot: what each key or button does, closed to begin. -->
+      <section id="footGuide" class="overlay" hidden aria-labelledby="fgTitle">
+        <div class="card foot-guide">
+          <h2 id="fgTitle">On foot</h2>
+          <p id="fgGoal" class="lede"></p>
+          <div id="fgList" class="fg-list"></div>
+          <button id="btnGuideGo" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Begin</button>
+          <div class="fg-foot">
+            <button id="btnGuideAll" class="link-btn" type="button">All controls</button>
+            <button id="btnGuideOff" class="link-btn" type="button">Don't show this again</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="wolfCard" class="overlay" hidden aria-labelledby="wcTitle">
+        <div class="card wolf-card">
+          <div class="wc-paw" aria-hidden="true"><svg viewBox="0 0 24 24" width="46" height="46"><path d="M7.2 11.2c-1.2 0-2-1.4-2-3s.8-2.7 1.8-2.7 1.9 1.3 1.9 2.8-.6 2.9-1.7 2.9zM16.8 11.2c1.2 0 2-1.4 2-3s-.8-2.7-1.8-2.7-1.9 1.3-1.9 2.8.6 2.9 1.7 2.9zM3.8 15.2c-1 0-1.9-1-1.9-2.2s.7-1.8 1.5-1.8 1.7 1 1.7 2.2-.4 1.8-1.3 1.8zM20.2 15.2c1 0 1.9-1 1.9-2.2s-.7-1.8-1.5-1.8-1.7 1-1.7 2.2.4 1.8 1.3 1.8zM12 12.2c-2.6 0-5.2 3-5.2 5 0 1.5 1.2 2 2.4 2 1.1 0 1.8-.5 2.8-.5s1.7.5 2.8.5c1.2 0 2.4-.5 2.4-2 0-2-2.6-5-5.2-5z" fill="currentColor" /></svg></div>
+          <h2 id="wcTitle">Little Wolf</h2>
+          <p class="lede">There is a light in Sheru, and every blow you land wakes it.</p>
+          <ol class="wc-steps">
+            <li>Fight: the golden ring round the paw fills up.</li>
+            <li>When it is full, let him out: <span id="wcHow" class="ctl-how"></span></li>
+            <li>He leaps from one of them to the next, and your wounds close while his light burns.</li>
+          </ol>
+          <button id="btnWolfGo" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Back to the fight</button>
+        </div>
+      </section>
+      <div id="wolfAsk" class="wolf-ask" hidden role="status"><b>Let Little Wolf out</b><span id="waHow" class="ctl-how"></span></div>
 
       <section id="exitAsk" class="overlay" hidden>
         <div class="card card-small">
@@ -427,6 +438,22 @@
               <span>Stick dead zone<small class="setting-note">Raise it if the car or Raj drifts on their own</small></span>
               <input id="volPadDead" class="slider" type="range" min="10" max="45" step="5" value="25" />
             </label>
+            <label class="setting">
+              <span>Camera speed<small class="setting-note">Mouse, right stick and drag, on foot</small></span>
+              <input id="volCam" class="slider" type="range" min="40" max="200" step="10" value="100" />
+            </label>
+            <div class="setting">
+              <span>Invert camera up and down</span>
+              <button id="btnCamInvert" class="toggle" type="button" aria-pressed="false">Off</button>
+            </div>
+            <div id="rowMouseLook" class="setting">
+              <span>Mouse moves the camera<small class="setting-note">On foot: left click swings, right click fires. Esc pauses</small></span>
+              <button id="btnMouseLook" class="toggle" type="button" aria-pressed="true">On</button>
+            </div>
+            <div class="setting">
+              <span>Controls card<small class="setting-note">Shown in the story before Raj sets off on foot</small></span>
+              <button id="btnFootGuide" class="toggle" type="button" aria-pressed="true">On</button>
+            </div>
             <div class="setting">
               <span>Keys and buttons</span>
               <button id="btnSettingsControls" class="toggle" type="button">Show</button>
@@ -450,7 +477,7 @@
               </div>
             </div>
             <div class="setting">
-              <span>On-foot camera<small class="setting-note">Third person: drag on the right side, or Q and E, to look round</small></span>
+              <span>On-foot camera<small class="setting-note">Mouse, right stick, a drag on the right side, or Q and E move it</small></span>
               <div class="seg" role="group" aria-label="On-foot camera">
                 <button id="btnFootTop" type="button" aria-pressed="true">Top</button>
                 <button id="btnFootThird" type="button" aria-pressed="false">Third person</button>
@@ -573,9 +600,9 @@
               <p id="chapterHead" class="chapter-head" hidden>Chapters · play any one again</p>
               <div id="chapterList" class="chapter-list"></div>
             </div>
-            <button id="btnProlog" class="map-card" type="button" role="listitem" hidden style="background: linear-gradient(135deg, #10161c, #3a4a58)">
-              <span class="mc-cond">Prologue · 45 seconds</span><span class="mc-name">Three Days Before</span>
-              <span class="mc-tag">A ship at the docks, a taxi fare, a full hospital, the trains, and then the dark.</span>
+            <button id="btnProlog" class="map-card" type="button" role="listitem" style="background: linear-gradient(135deg, #10161c, #3a4a58)">
+              <span class="mc-cond">Prologue · 1 minute</span><span class="mc-name">Three Days Before</span>
+              <span class="mc-tag">A ship at the docks, a taxi fare, a full hospital, the trains, the Taj at sunset, and then the dark.</span>
               <span class="mc-foot"><span>How it began</span><span class="mc-go">Watch</span></span>
             </button>
             <button id="btnStoryShop" class="map-card" type="button" role="listitem" style="background: linear-gradient(135deg, #2a2418, #6a5530)">
@@ -600,7 +627,6 @@
       <div id="tip" class="tip" hidden role="status"><strong id="tipTitle"></strong><span id="tipText"></span></div>
 
       <section id="scene" class="scene" hidden aria-live="polite">
-        <div id="sceneBg" class="scene-bg"></div>
         <div class="lb lb-top" aria-hidden="true"></div>
         <div class="lb lb-bottom" aria-hidden="true"></div>
         <div id="sceneChapter" class="scene-chapter" hidden><span id="sceneChNum"></span><strong id="sceneChTitle"></strong></div>
@@ -694,12 +720,13 @@
               <div class="guide-icon" aria-hidden="true">🔦</div>
               <h3>On foot</h3>
               <ul>
-                <li><b>Walk:</b> drag on the left side of the screen (WASD on a keyboard).</li>
-                <li><b>Swing</b> hits the nearest zombie (Space). <b>Dodge</b> hops out of a lunge (Shift).</li>
+                <li><b>Walk</b> with the left of the screen, WASD or the left stick. <b>Look round</b> with the right of the screen, the mouse or the right stick.</li>
+                <li><b>Swing</b> hits the nearest zombie (left click or Space). <b>Dodge</b> hops out of a lunge (Shift).</li>
                 <li>Stand next to a crate with a <b>glowing ring</b> to search it. Coloured rings hold what you need.</li>
                 <li>Every stop has a job of several steps. The <b>Goal</b> box and the marker show the next one.</li>
                 <li>Some of them <b>sleep standing up</b>. Walk softly: push the stick half way, or sneak (X).</li>
-                <li><b>Sneak</b> behind one that has not seen you: one blow is enough, and nobody hears it. A stone (Dodge while you sneak) turns their heads.</li>
+                <li><b>Sneak</b> behind one that has not seen you: one blow is enough, and nobody hears it. A stone (G) turns their heads.</li>
+                <li><b>Sheru</b> barks before they come near, calls you to good loot, and goes for whoever you send him after (T). Your blows fill his light: when the ring is full, let <b>Little Wolf</b> out (V).</li>
                 <li>Those with a <b>name</b> each have a weakness. The line under the name says what to try.</li>
               </ul>
             </article>
@@ -709,7 +736,8 @@
               <ul>
                 <li>Free Run points buy SUV upgrades at Tanvi's workshop in Story Mode. Scrap from crates helps too.</li>
                 <li>Daily missions pay extra coins.</li>
-                <li>Pause any time with the ❚❚ button, Esc or P.</li>
+                <li>Pause any time with the ❚❚ button, Esc or P. You can change the graphics there without leaving the game.</li>
+                <li>Every key and button, for each kind of controller, is under <b>Controls</b>.</li>
                 <li>In Settings you can change the text size, and turn on sound captions or less camera shake.</li>
               </ul>
             </article>
@@ -892,14 +920,25 @@
       <section id="paused" class="overlay" hidden>
         <div class="card card-small">
           <h2>Paused</h2>
-          <p class="lede">Chai break. Tap to keep driving.</p>
+          <p class="lede">Chai break.</p>
           <button id="btnResume" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Resume</button>
           <div class="pause-row">
             <button id="btnPauseBook" class="btn btn-ghost" type="button">Quest book</button>
             <button id="btnPhoto" class="btn btn-ghost" type="button">Photo mode</button>
             <button id="btnRestart" class="btn btn-ghost" type="button">Restart</button>
             <button id="btnRestartChapter" class="btn btn-ghost" type="button" hidden>Restart chapter</button>
+            <button id="btnPauseControls" class="btn btn-ghost" type="button">Controls</button>
             <button id="btnPauseSettings" class="btn btn-ghost" type="button">Settings</button>
+          </div>
+          <div class="pause-gfx">
+            <span>Graphics<small id="pauseGfxNote" class="setting-note"></small></span>
+            <div id="segPauseGfx" class="seg" role="group" aria-label="Graphics quality">
+              <button type="button" data-v="auto" aria-pressed="false">Auto</button>
+              <button type="button" data-v="ultra" aria-pressed="false">Ultra</button>
+              <button type="button" data-v="high" aria-pressed="false">High</button>
+              <button type="button" data-v="medium" aria-pressed="false">Medium</button>
+              <button type="button" data-v="low" aria-pressed="false">Low</button>
+            </div>
           </div>
           <button id="btnQuit" class="link-btn" type="button">Quit to menu</button>
           <p id="pauseNote" class="hint"></p>
@@ -934,8 +973,8 @@
 
       <section id="error" class="overlay" hidden>
         <div class="card card-small">
-          <h2>Something went wrong</h2>
-          <p class="lede">The game hit an error. Restarting usually fixes it.</p>
+          <h2 id="errorTitle">Something went wrong</h2>
+          <p id="errorText" class="lede">The game hit an error. Restarting usually fixes it.</p>
           <button id="btnReload" class="btn" type="button">Restart</button>
         </div>
       </section>

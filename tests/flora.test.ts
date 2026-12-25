@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GeoBuilder, noShape } from '../src/render3d/geo';
-import { BLADE_SWAY, canopyTree, palm, shrub, sward, verge } from '../src/render3d/flora';
+import { banyan, BLADE_SWAY, canopyTree, conePine, palm, shrub, sward, verge } from '../src/render3d/flora';
 import { Rng } from '../src/core/rng';
 import { parseSave } from '../src/storage/save';
 
@@ -14,11 +14,23 @@ const tris = (fn: (b: GeoBuilder) => void): { n: number; swayed: number } => {
   return { n: g.getAttribute('position').count / 3, swayed };
 };
 
+/** Triangles left once it is seen from down the road. */
+const far = (fn: (b: GeoBuilder) => void): number => {
+  const b = new GeoBuilder();
+  fn(b);
+  const [from, to] = (b.build(true).userData.tiers as { far: [number, number] }).far;
+  return (to - from) / 3;
+};
+
 describe('Flora', () => {
   it('keeps each plant cheap: a palm, a shade tree and a shrub stay within their triangle budgets', () => {
-    expect(tris((b) => palm(b, new Rng(1), 0, 0, 0.2)).n).toBeLessThanOrEqual(700);
-    expect(tris((b) => canopyTree(b, new Rng(2), ['#3f7d3a'], '#6b4a2f', 0, 0, 1, 1, 1)).n).toBeLessThanOrEqual(970);
-    expect(tris((b) => shrub(b, new Rng(3), 0, 0)).n).toBeLessThanOrEqual(200);
+    expect(tris((b) => palm(b, new Rng(1), 0, 0, 0.2)).n).toBeLessThanOrEqual(760);
+    expect(tris((b) => canopyTree(b, new Rng(2), ['#3f7d3a'], '#6b4a2f', 0, 0, 1, 1, 1)).n).toBeLessThanOrEqual(1700);
+    // Further off only the clumps and the trunk are drawn: fewer than half.
+    expect(far((b) => canopyTree(b, new Rng(2), ['#3f7d3a'], '#6b4a2f', 0, 0, 1, 1, 1))).toBeLessThanOrEqual(820);
+    expect(tris((b) => conePine(b, new Rng(2), 0, 0, 0, 2)).n).toBeLessThanOrEqual(150);
+    expect(tris((b) => banyan(b, new Rng(2), 0, 0)).n).toBeLessThanOrEqual(3000);
+    expect(tris((b) => shrub(b, new Rng(3), 0, 0)).n).toBeLessThanOrEqual(420);
     expect(tris((b) => verge(b, new Rng(4), 0, 5, 0, -40, 34)).n).toBeLessThanOrEqual(34 * 50);
   });
 

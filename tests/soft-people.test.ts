@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { Dog, Figure, LOOKS, faceZ, headShape, zombieLook } from '../src/render3d/rig';
+import { GeoBuilder } from '../src/render3d/geo';
+import { hairGeometry, skull } from '../src/render3d/hair';
+import { drawHat } from '../src/render3d/hats';
+import { humanBody } from '../src/render3d/human';
+import { Dog, Figure, LOOKS, zombieLook } from '../src/render3d/rig';
 
 const tris = (o: THREE.Object3D): number => {
   let n = 0;
@@ -35,15 +39,28 @@ describe('softer people', () => {
     f.dispose();
   });
 
-  it('puts the face on the curve of the head', () => {
-    const H = headShape(LOOKS.raj);
-    const centre = faceZ(H, 0, 0.2);
-    // The face is furthest forward in the middle and curves back towards the ears and the chin.
-    expect(centre).toBeGreaterThan(0.13);
-    expect(faceZ(H, 0.06, 0.2)).toBeLessThan(centre);
-    expect(faceZ(H, 0, 0.04)).toBeLessThan(faceZ(H, 0, 0.1));
-    expect(faceZ(H, 0.5, 0.2)).toBe(0);
-    // A woman's jaw narrows more than a man's.
-    expect(headShape(LOOKS.tanvi).taper).toBeGreaterThan(H.taper);
+  it('gives every hairstyle and hat a shape of its own, on this skull', () => {
+    const body = humanBody({ kind: 'woman', heavy: 0, lean: 0, muscle: 0, low: false });
+    const s = skull(body);
+    const seen = new Set<number>();
+    for (const style of ['bun', 'ponytail', 'braid', 'braids', 'french', 'long', 'bangs'] as const) {
+      const g = hairGeometry(style, body, body, '#1a1210', false)!;
+      const p = g.getAttribute('position');
+      seen.add(p.count);
+      g.computeBoundingBox();
+      // On the head, not over it, and nothing of it in front of the nose.
+      expect(g.boundingBox!.max.y).toBeLessThan(s.crown + 0.04);
+      expect(g.boundingBox!.max.z).toBeLessThan(s.z1 + 0.05);
+      for (let i = 0; i < p.array.length; i++) expect(Number.isFinite(p.array[i]!)).toBe(true);
+    }
+    expect(seen.size).toBe(7);
+    for (const hairStyle of ['cap', 'police', 'topi', 'gandhi', 'beret', 'headcloth', 'turban', 'veil', 'helmet'] as const) {
+      const b = new GeoBuilder();
+      drawHat(b, { ...LOOKS.raj, hairStyle }, s, body.joints.neck!, false);
+      const g = b.build();
+      g.computeBoundingBox();
+      expect(g.boundingBox!.max.y, hairStyle).toBeGreaterThan(s.crown);
+      expect(g.boundingBox!.max.y, hairStyle).toBeLessThan(s.crown + 0.08);
+    }
   });
 });

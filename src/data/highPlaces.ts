@@ -52,12 +52,12 @@ export const DAM_MISSION: Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves'
       parts: [raj('One. This wall is longer than it looks.'), other(BABAN, 'And two! She has not had a new battery since my hair was black.', 'warm')],
     },
     {
-      kind: 'work', at: [[7.2, DAM.siren[1]]], sec: 7, prop: 'siren', loud: 12, label: 'Flood siren', goal: 'Wind up the flood siren.',
+      kind: 'work', at: [[7.2, DAM.siren[1]]], sec: 4, prop: 'siren', loud: 12, label: 'Flood siren', goal: 'Wind up the flood siren.',
       draws: { every: 2.6, cap: 4, total: 5, from: 'back' },
       say: [other(BABAN, 'Now wind it until it sings. It will bring a few of them up here as well. I am sorry for that.', 'tense')],
     },
     {
-      kind: 'work', at: [[CRANK_X, G1], [CRANK_X, G2]], sec: 9, prop: 'crank', loud: 10, label: 'Flood gates', goal: 'They are coming down to the siren. Open the first two gates by hand.',
+      kind: 'work', at: [[CRANK_X, G1], [CRANK_X, G2]], sec: 5, prop: 'crank', loud: 10, label: 'Flood gates', goal: 'They are coming down to the siren. Open the first two gates by hand.',
       lure: { kind: 'siren', at: [7.2, DAM.siren[1]] },
       draws: { every: 3, cap: 5, total: 9, from: 'back' },
       say: [raj('Look at them. They are walking off the bridge, straight into the river bed.', 'tense'), other(BABAN, 'Now the first gate. Slowly. Let the river wake up before you shout at it.')],
@@ -70,7 +70,7 @@ export const DAM_MISSION: Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves'
       say: [other(BABAN, 'Oh. That is Tukaram. He has the other shift. Thirty years we have shared one kettle.', 'sad'), other(BABAN, 'He never could stop once he started running. Do it kindly, if you can.', 'sad')],
     },
     {
-      kind: 'work', at: [[CRANK_X, G3]], sec: 11, prop: 'crank', loud: 12, label: 'The last gate', goal: 'Open the last gate.',
+      kind: 'work', at: [[CRANK_X, G3]], sec: 6, prop: 'crank', loud: 12, label: 'The last gate', goal: 'Open the last gate.',
       draws: { every: 2.6, cap: 5, total: 6, from: 'front' },
       say: [raj('He is down, kaka. I put his cap on him.', 'sad'), other(BABAN, 'Thank you. Now the last one. That was always his gate.', 'sad')],
     },
@@ -239,13 +239,13 @@ export const JAITAPUR_LAMP: CampaignNode[] = [
 
 /** What became of the people met up there, told at the end (each line by what Raj did). */
 export const HIGH_FATES: Line[] = [
-  { who: 'narrator', text: 'The school below Vaitarna calls in every Monday. The water is good and the gates are good. The gatekeeper would like to know if anybody has more ginger.', if: 'baban:tea', mood: 'warm' },
-  { who: 'narrator', text: 'Two boys went out to Vaitarna with the supply truck. The next day the wireless said: one of them can make tea. He is the other shift now.', if: 'baban:camp', mood: 'warm' },
-  { who: 'narrator', text: 'There is a blue mark on the Major’s map, on the river at Vaitarna. Every Sunday at noon a siren goes there, and then the gates. Always in that order.', if: 'baban:diesel', mood: 'warm' },
-  { who: 'narrator', text: 'The big gate at Ghataprabha is wound up and down by a girl of fifteen and a half. One evening a thin man with a coil of rope asks for her there, by name.', if: 'chikki:camp', mood: 'warm' },
-  { who: 'narrator', text: 'A man comes up the old road to Tiger Point on foot, with a bandaged hand. He stops to count the faces at the winch house window. Seven.', if: 'chikki:wait', mood: 'warm' },
-  { who: 'narrator', text: 'Nobody in this family will eat chikki for a year. Lara has kept the tin. Inside the lid it says, in very careful letters: “Thank you, Uncle. In writing. Om.”', if: 'chikki:box', mood: 'warm' },
-  { who: 'narrator', text: 'Three fishing boats come round the point in a line, the smallest in the middle. Nalini Miss has the register open before her feet are dry.', if: 'boats:camp', mood: 'warm' },
-  { who: 'narrator', text: 'Every night at eight the camp’s radio finds a headland a long way north. Eleven small voices say the same thing: the light is burning.', if: 'boats:light', mood: 'warm' },
-  { who: 'narrator', text: 'The navy finds the Nerina adrift off Karwar, and sinks her in deep water. Nobody on the jetty cheers.', if: 'boats:camp|boats:light|boats:diesel', mood: 'sad' },
+  { who: 'narrator', text: 'The school below Vaitarna calls in every Monday. The water is good and the gates are good. The gatekeeper would like to know if anybody has more ginger.', if: 'baban:tea', beat: 'homeRadio', mood: 'warm' },
+  { who: 'narrator', text: 'Two boys went out to Vaitarna with the supply truck. The next day the wireless said: “One of them can make tea. He is the other shift now.”', if: 'baban:camp', beat: 'homeRadio', mood: 'warm' },
+  { who: 'narrator', text: 'Every Sunday at noon the radio carries a siren from Vaitarna, and then the gates. Always in that order.', if: 'baban:diesel', beat: 'homeRadio', mood: 'warm' },
+  { who: 'narrator', text: 'The big gate at Ghataprabha is wound up and down by a girl of fifteen and a half. One evening a thin, tired man asks for her there, by name.', if: 'chikki:camp', beat: 'homeRope', mood: 'warm' },
+  { who: 'narrator', text: 'A man comes up the old road to Tiger Point on foot, with a bandaged hand. He stops to count the faces at the winch house window. Seven.', if: 'chikki:wait', beat: 'homeFire', mood: 'warm' },
+  { who: 'narrator', text: 'Nobody in this family will eat chikki for a year. Lara has kept the tin. Inside the lid it says, in very careful letters: “Thank you, Uncle. In writing. Om.”', if: 'chikki:box', beat: 'homeLara', mood: 'warm' },
+  { who: 'narrator', text: 'Three fishing boats came in at the jetty in a line, the smallest in the middle. Nalini Miss calls the register twice before she lets anybody eat.', if: 'boats:camp', beat: 'homeClass', mood: 'warm' },
+  { who: 'narrator', text: 'Every night at eight the camp’s radio finds a headland a long way north. Eleven small voices say the same thing: the light is burning.', if: 'boats:light', beat: 'homeRadio', mood: 'warm' },
+  { who: 'narrator', text: 'The navy finds the Nerina adrift off Karwar, and sinks her in deep water. Nobody on the jetty cheers.', if: 'boats:camp|boats:light|boats:diesel', beat: 'homeWire', mood: 'sad' },
 ];

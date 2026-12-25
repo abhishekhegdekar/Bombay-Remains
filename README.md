@@ -2,7 +2,7 @@
 
 # Bombay Remains
 
-**Part 1 · The Long Road** &nbsp;·&nbsp; v4.8.0
+**Part 1 · The Long Road** &nbsp;·&nbsp; v5.0.0
 
 A low-poly 3D driving and survival game that plays in the browser on phones and computers.
 The night of the siren, Raj gets his family out of Mumbai and drives them 300 km to a survivor camp.
@@ -22,6 +22,7 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 - **Missions on foot:** a dark hospital, a tunnel full of sleepers, a night siege in an old house, fuel pumps, temples and beaches. Carry, creep, tow, ring a bell to draw the dead away, and lead people out alive.
 - **One high place on every road,** each with its own way to play, its own view and a cut scene: three flood gates to open on a hill dam, a lighthouse lamp to turn by hand for the boats, and a cable car stuck above the clouds with a school trip inside.
 - **Sneak or fight:** crouch past the dead or throw a stone to turn their heads, watch for packs that call each other and circle, and find out what each kind of boss is weak to.
+- **Sheru has a job of his own:** he barks before the dead come near, and marks round Raj show which side they come from. He calls you to loot worth having, and pulls down whoever you send him after. Fight well and his light fills: let it out, and he is Little Wolf.
 - **Sixteen named infected** with their own look and sound, and a last stand at the camp that ends at sunrise.
 - **3D dialogue scenes and cut scenes.** Your choices change later scenes and the ending.
 - **Tanvi's workshop:** eight SUV upgrades and paint jobs, bought with points from Free Run.
@@ -50,7 +51,7 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 
 ## Download and play
 
-1. Open the [latest release](https://github.com/abhishekhegdekar/pothole-dash/releases/latest) and download **`bombay-remains.html`** (about 45 MB).
+1. Open the [latest release](https://github.com/abhishekhegdekar/pothole-dash/releases/latest) and download **`bombay-remains.html`** (about 69 MB).
 2. Double-click it to open it in Chrome, Edge, Firefox or Safari.
 
 That is all. It is a single file with nothing to install, and it plays without an internet connection. Your progress is saved in that browser. To move it to another device, use **Settings → Your save → Export**, then **Import** on the other device.
@@ -73,26 +74,37 @@ Open the address it prints (usually http://localhost:5173). The dev server also 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server with live reload |
-| `npm test` | Unit tests (about 640): the spawner, collisions, saves, the campaign, physics, the budgets for characters and scenes, and a bot that plays every mission to the end |
+| `npm test` | Unit tests (about 750): the spawner, collisions, saves, the campaign, physics, the budgets for characters and scenes, and a bot that plays every mission to the end |
 | `npm run build` | Builds the website into `dist/`, with offline support. Host it anywhere static, such as GitHub Pages, Cloudflare Pages or Netlify |
 | `npm run build:single` | Builds the one-file version into `dist-single/index.html` (the release download) |
 
 ## Controls
 
-| | Phone | Keyboard |
-|---|---|---|
-| Change lane | Swipe or tap left / right | ← → or A / D |
-| Boost / brake | Boost and Brake pedals | ↑ ↓ or W / S |
-| Ride ability | Ability button | Space |
-| Walk (on foot) | Drag on the left side | WASD or arrows |
-| Swing / dodge | Swing and Dodge buttons | J or K / Shift or L |
-| Sneak / throw a stone | Sneak button; Dodge while sneaking | X; Shift while sneaking |
-| Climb (relay tower) | Push up on the left side; Jump button | W or ↑; Space |
-| Quest book | Book button on the left | B |
-| Story scenes | Tap | Enter or → |
-| Pause | Pause button | P or Esc |
+The Controls screen in the game has a page each for keyboard and mouse, Xbox, PlayStation and touch. A short card shows the ones you need before the first walk.
 
-A game controller works too: the stick steers and walks, RT and LT boost and brake, A swings and B dodges, and pressing the right stick sneaks.
+**On foot**
+
+| | Keyboard and mouse | Xbox | PlayStation | Touch |
+|---|---|---|---|---|
+| Walk | WASD | Left stick | Left stick | Drag on the left |
+| Move the camera | Mouse, or Q / E | Right stick | Right stick | Drag on the right |
+| Swing | Left click or Space | X or RB | □ or R1 | Swing |
+| Dodge | Shift | A | ✕ | Dodge |
+| Sneak | X (tap or hold) | B, or hold LT | ○, or hold L2 | Sneak |
+| Throw a stone | G | LB | L1 | Sneak, then Throw |
+| Fire / reload | Right click or F / R | RT / d-pad left | R2 / d-pad left | Fire / Reload |
+| Send Sheru / stay | T / H | Y / d-pad up | △ / d-pad up | Sheru: tap / hold |
+| Little Wolf | V | Both sticks, or d-pad right | Both sticks, or d-pad right | The golden paw |
+
+**Driving**
+
+| | Keyboard | Xbox | PlayStation | Touch |
+|---|---|---|---|---|
+| Change lane | ← → or A / D | Left stick or d-pad | Left stick or d-pad | Swipe or tap a side |
+| Faster / brake | ↑ ↓ or W / S | RT / LT | R2 / L2 | Boost / Brake |
+| Ability | Space | X or RB | □ or R1 | The round button |
+
+**Any time:** Esc or P pauses (Menu or Options on a controller), and graphics can be changed there without leaving the game. B opens the quest book and C changes the view.
 
 ## How it's made
 

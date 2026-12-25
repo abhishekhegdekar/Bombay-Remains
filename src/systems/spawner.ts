@@ -114,10 +114,6 @@ export class Spawner {
     this.blockRows.fill(0);
   }
 
-  get previousMask(): number {
-    return this.prevMask;
-  }
-
   /** A city road event: while set, more specials appear and most of them are this kind. */
   surge: ObstacleKind | null = null;
   /** Busier or quieter than the city's usual mix (districts). */

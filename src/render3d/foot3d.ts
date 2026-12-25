@@ -16,7 +16,7 @@ interface Follower {
   gap: number;
   turn: number;
   run: number;
-  arms: { hold: number; clasp: number; hide: number; guard: number; point: number; pointA: number; shove: number };
+  arms: { hold: number; clasp: number; hide: number; guard: number; point: number; pointA: number; shove: number; swing: number; low: number; work: number };
 }
 
 interface ZombieSlot {
@@ -46,20 +46,22 @@ import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { FireLayer } from './fire';
 import { DamSite, damState, stoneMaterial, type SiteAir } from './damSite';
 import { edgeGreen, farRound, tallGrass } from './footAround';
-import { hash2, noiseGround } from './groundSheet';
+import { noiseGround } from './groundSheet';
 import { droppedItem, supplyCrate, trolley } from './footLitter';
-import { chillers, childBed, divider, doubleDoor, fence, fireDrum, footProp, garland, NEIGHBOURS, pumpCanopy, templeCourt, type PropKit } from './footProps';
+import { chillers, childBed, divider, fence, fireDrum, footProp, garland, NEIGHBOURS, pumpCanopy, templeCourt, type PropKit } from './footProps';
 import { Goods } from './goods';
 import { Stairs } from './stairs';
 import { Sling } from '../systems/sling';
-import { BackWeapon, REACH } from './backWeapon';
+import { BackWeapon } from './backWeapon';
 import { addGrime } from './grime';
 import { followShadow, seeStandIns } from './shadows';
 import { CampPeople, dressCamp, floodMast, gateLamp, yardMarks, type Marks } from './footCamp';
+import { exitSign, govtSign, LOT, parkingShell } from './staffParking';
 import { stainMesh } from './stains';
 import { noticeBoard, pot } from './society';
 import { signMesh, type SignReq } from './checkpoints';
 import { deadLift, flatDoor } from './indoorSets';
+import { FrontDoor } from './frontDoor';
 import { PAINTS, against, buildEntry, buildExit, buildExitLid, coverWall, longWall, paintedWall, type Annex } from './footExits';
 import { addSurfaces, Surf } from './surfaces';
 import { dressWeapons, weaponModel } from './weapons';
@@ -71,6 +73,8 @@ import { addHeroGlow, addHeroWindow, heroGlow, heroWindow } from './seeThrough';
 import { Falls, wetRock } from './falls';
 import { ghatCliff } from './terrain';
 import { Butterflies, BUTTERFLIES } from './butterflies';
+import { Outdoors, OUTSIDE, type Outside } from './outdoors';
+import { templeGround } from './templeYard';
 import { canopyTree, palm, shrub, verge } from './flora';
 import { addBoat, konkanLook } from './boats';
 import { BlobLayer, blobStrength } from './blobs';
@@ -83,15 +87,22 @@ import { Sunrise } from './sunrise';
 import { TALL_PLACE_KINDS } from '../systems/footPlaces';
 import { lantern, PLACES, type PlaceKit } from './footPlaces3d';
 import { placeProp } from './placeProps';
-import { boardPose, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
+import { InHand } from './held';
+import { boardPose, DOG_IN, dogBoard, doorOpen, glowTexture, ParkedCar, SEATS, type Seat } from './boarding';
 import { Sheru, type SheruZombie, type Smell } from '../systems/sheru';
+import { dangers, type Danger } from '../systems/wolfLight';
+import { SenseMarks } from './senseMarks';
+import { WolfAura } from './wolfAura';
+import { DogJobs, type DogJob } from '../systems/dogJobs';
+import type { DogOrder } from '../core/footControls';
 import { Family, type Member } from '../systems/family';
-import { ShoulderCam, type FootView } from './views';
+import { ShoulderCam, TOP_TURN, turned, type FootView } from './views';
 import { CrowdBuilder, CrowdMode, crowdClock, crowdMesh, crowdRide } from './crowd';
 import { Dog, Figure, LOOKS, NIGHT_LOOKS, wornLook, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
-import { actPose, crouch, Hunt3D } from './hunt3d';
+import { actPose, Hunt3D } from './hunt3d';
+import { crouch, SNEAK_PACE, sneakArms } from './sneak';
 import { namedFigure } from './namedDead';
-import { guardHand, huddleHand, pointHand, shieldHand, shoveHand } from './stances';
+import { guardHand, huddleHand, pointHand, shieldHand, shoveHand, wrenchSwing } from './stances';
 
 const POPUPS = 6;
 /** The gate towers' floodlights, once the power is back. */
@@ -213,40 +224,6 @@ function roadblockDressing(
   }
 }
 
-/** A stencilled board on a post: the government staff parking where the Colonel's SUV stands. */
-function govtSign(): THREE.Group {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const x = c.getContext('2d');
-  const grp = new THREE.Group();
-  if (x) {
-    x.fillStyle = '#2f3a2a';
-    x.fillRect(0, 0, 256, 128);
-    x.strokeStyle = '#e8e4d8';
-    x.lineWidth = 6;
-    x.strokeRect(6, 6, 244, 116);
-    x.fillStyle = '#f2c230';
-    x.font = 'bold 30px sans-serif';
-    x.textAlign = 'center';
-    x.fillText('GOVT. STAFF', 128, 48);
-    x.fillText('PARKING', 128, 82);
-    x.fillStyle = '#e8e4d8';
-    x.font = 'bold 15px sans-serif';
-    x.fillText('AUTHORISED VEHICLES ONLY', 128, 110);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshBasicMaterial({ map: tex, color: '#b8b4a8' }));
-    board.position.set(1.5, 1.75, 3.15);
-    board.rotation.x = -0.35;
-    grp.add(board);
-  }
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 0.08), new THREE.MeshLambertMaterial({ color: '#3a3c42' }));
-  post.position.set(1.5, 0.75, 3.1);
-  grp.add(post);
-  return grp;
-}
-
 /** How far down each flight of the building's stairs goes, metres. */
 const FLIGHT_DROP = 1.6;
 
@@ -275,37 +252,32 @@ const TALL_KINDS = new Set([0, 2, 3, 5, 7, 9, 10, 21, 23, 26, 31, 32, ...TALL_PL
 /** Ground covered in one stride at a walk and at a gallop, before speed stretches it (metres). */
 const DOG_STRIDE = { walk: 0.5, run: 1.0 };
 
-/** A number stencilled on the floor, 0.6 m tall, read from the middle of the building. */
-function floorNumber(b: GeoBuilder, x: number, z: number, n: number, side: number): void {
-  // The strokes of each digit: top, upper left, upper right, middle, lower left, lower right, bottom.
-  const on = ['1110111', '0010010', '1011101', '1011011', '0111010', '1101011', '1101111', '1010010', '1111111', '1111011'];
-  const strokes: Array<[number, number, number, number]> = [[0, 1, 1, 0], [-0.5, 0.5, 0, 1], [0.5, 0.5, 0, 1], [0, 0, 1, 0], [-0.5, -0.5, 0, 1], [0.5, -0.5, 0, 1], [0, -1, 1, 0]];
-  const digits = String(n);
-  for (let i = 0; i < digits.length; i++) strokes.forEach(([u, v, w, h], k) => {
-    if (on[+digits[i]!]![k] !== '1') return;
-    const across = u * 0.3 + (i - (digits.length - 1) / 2) * 0.45;
-    const up = v * 0.28;
-    b.box(h ? 0.24 : 0.07, 0.006, w ? 0.28 : 0.07, x + side * up, 0.006, z + side * across, '#d8b02a');
-  });
+/** What a scene played in the place itself says about the people in it (see wolfFilm.ts). */
+export interface FootFilm {
+  /** How much of the light is in Sheru, and whether the great wolf stands about him. */
+  readonly light: number;
+  readonly big: boolean;
+  /** 0..1: how far his nose is up. */
+  readonly howl: number;
+  /** How bright the rest of it is: 1 as it always is here. */
+  readonly dim: number;
+  dog(dt: number): void;
+  raj(fig: Figure, at: THREE.Object3D): void;
+  frame(camera: THREE.PerspectiveCamera, portrait: boolean): void;
 }
 
-/** A lit exit sign: a small dark-green box with a white arrow pointing down through the door. */
-function exitSign(b: GeoBuilder, g: GeoBuilder, x: number, y: number, z: number, face = 1): void {
-  b.box(0.86, 0.3, 0.07, x, y, z, '#22262c');
-  g.box(0.78, 0.22, 0.02, x, y, z + face * 0.035, '#0f6a3c');
-  const f = z + face * 0.05;
-  g.box(0.035, 0.12, 0.01, x + 0.24 * face, y + 0.015, f, '#dff5e6');
-  for (const s of [-1, 1]) g.box(0.03, 0.08, 0.01, x + 0.24 * face + s * 0.022, y - 0.045, f, '#dff5e6', 0, 0, s * -0.75);
-  // E X I T, in plain strokes.
-  const w = (dx: number, dy: number, sx: number, sy: number, r = 0): void => {
-    g.box(sx, sy, 0.01, x + (dx - 0.1) * face, y + dy, f, '#dff5e6', 0, 0, r * face);
-  };
-  w(-0.2, 0, 0.018, 0.12);
-  for (const q of [-0.05, 0, 0.05]) w(-0.17, q, 0.06, 0.018);
-  for (const r of [-0.55, 0.55]) w(-0.07, 0, 0.018, 0.135, r);
-  w(0.02, 0, 0.018, 0.12);
-  w(0.1, 0.05, 0.085, 0.018);
-  w(0.1, 0, 0.018, 0.12);
+/** What is in the air at a place on foot. */
+function outsideOf(l: FootLevel): Outside {
+  switch (l.layout) {
+    case 'temple': return 'temple';
+    case 'falls': return 'ghat';
+    case 'shore': return l.shore === 'river' ? 'river' : 'coast';
+    case 'camp':
+    case 'gates': return 'camp';
+    case 'house': return l.look === 'villa' ? 'coast' : 'village';
+    case 'dam': return 'ghat';
+    default: return 'highway';
+  }
 }
 
 export class Foot3D {
@@ -359,6 +331,8 @@ export class Foot3D {
   private glow: THREE.Mesh | null = null;
   private readonly raj = new THREE.Group();
   private rajFig!: Figure;
+  /** Off Tanvi's belt. */
+  private wrench!: InHand;
   /** How worn the family's clothes are (by chapter). */
   private wear = 0;
   /** They are still in their night clothes. */
@@ -380,7 +354,17 @@ export class Foot3D {
   private familyFor: FootLevel | null = null;
   /** Sheru's mind (systems/sheru.ts) and the legs that carry it. */
   private readonly mind = new Sheru();
+  /** What he does when he is asked. */
+  readonly jobs = new DogJobs(this.mind);
   private readonly dog = this.mind.legs;
+  private aura!: WolfAura;
+  private sense!: SenseMarks;
+  /** What is coming for Raj, by Sheru's nose; and seconds since there was last anything. */
+  private readonly near: Danger[] = [];
+  private quietFor = 9;
+  private alarmT = 0;
+  /** A scene played where they are (wolfFilm.ts): it moves them, poses them and holds the camera. */
+  film: FootFilm | null = null;
   private smells: Smell[] = [];
   /** Top view (the classic) or over Raj's shoulder (see views.ts). */
   footView: FootView = 'top';
@@ -426,6 +410,10 @@ export class Foot3D {
   private readonly waterMat = new WaterMaterial();
   private falls: Falls | null = null;
   private butterflies: Butterflies | null = null;
+  /** The leaves and birds of a place in the open; `outside` is null within walls. */
+  private readonly outdoors = new Outdoors();
+  private outside: Outside | null = null;
+  private readonly walkers: Array<{ x: number; z: number }> = [];
   private water: THREE.Mesh | null = null;
   /** The camp's survivors going about their day: one animated crowd mesh (idle, shifting, looking about). */
   private people: THREE.Mesh | null = null;
@@ -671,15 +659,18 @@ export class Foot3D {
     this.rajFig.handR.add(this.grip);
     this.grip.position.copy(this.rajFig.holdR);
     this.rajFig.setGrip('R', 1);
-    this.back = new BackWeapon(this.armMeshes, this.mat);
-    this.rajFig.torso.add(this.back.group);
+    this.back = new BackWeapon(this.armMeshes, this.mat, this.rajFig.trunk);
+    this.rajFig.torso.add(this.back.group, this.back.belt);
     this.sheru = new Dog(this.mat);
     this.scene.add(this.sheru.root);
+    this.aura = new WolfAura(this.scene, this.sheru);
+    this.sense = new SenseMarks(this.scene);
     for (const [look, gap] of [[this.clothes.tanvi, 1.5], [this.clothes.lara, 2.7]] as Array<[Look, number]>) {
       const fig = new Figure(wornLook(look, this.wear), this.mat, this.glowMat);
       fig.root.visible = false;
       this.scene.add(fig.root);
-      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap, turn: 0, run: 0, arms: { hold: 0, clasp: 0, hide: 0, guard: 0, point: 0, pointA: 0, shove: 0 } });
+      this.followers.push({ fig, x: 0, y: 0, face: 0, phase: 0, stride: 0, gap, turn: 0, run: 0, arms: { hold: 0, clasp: 0, hide: 0, guard: 0, point: 0, pointA: 0, shove: 0, swing: 0, low: 0, work: 0 } });
+      if (!this.wrench) this.wrench = this.wrenchFor(fig);
     }
   }
 
@@ -754,6 +745,13 @@ export class Foot3D {
       edgeGreen(b, fw.level, W * 3 + D);
       tallGrass(b, fw.level, (x, y) => !fw.blocked(x, y, 0.35));
     }
+    this.outside = indoor || !this.sky?.mesh.visible ? null : outsideOf(fw.level);
+    this.outdoors.set(this.outside, {
+      night: !day,
+      yard: layout === 'temple' ? { x: -4.6, z: -D + 13.4, r: 1.7, n: 9 } : layout === 'shore' && fw.level.shore === 'river' ? { x: W / 2 - 7.5, z: -D + 8.5, r: 1.6 } : undefined,
+    });
+    if (this.outside) this.scene.add(this.outdoors.root);
+    else this.outdoors.root.removeFromParent();
     leafLight(this.leafGlow.value, day ? 0 : 1, GeoBuilder.leafFine);
     // (buildFloor sets lampAt when the level has a lighthouse.)
     const lamp = this.lampAt as [number, number, number] | null;
@@ -1094,11 +1092,16 @@ export class Foot3D {
     }
   }
 
+  /** The flat's front door, which somebody breaks in by. */
+  private frontDoor: FrontDoor | null = null;
+
   /** Floor, outer walls and the way out, for each kind of place. */
   private buildFloor(b: GeoBuilder, g: GeoBuilder, W: number, D: number): void {
     const layout = this.world.level.layout;
     const sign = (q: SignReq): void => void this.signs.push(q);
     const place = PLACES[layout];
+    this.frontDoor?.dispose();
+    this.frontDoor = null;
     this.annex = place ? place.ground(this.placeKit(b, g), W, D) : buildExit(layout, { b, glow: g, sign }, W, D);
     this.entry = buildEntry(layout, { b, glow: g, sign }, W);
     if (place) return;
@@ -1137,32 +1140,21 @@ export class Foot3D {
     }
     if (layout === 'apartment') {
       // Lobby in polished stone, the office in wood, then the parking's bare concrete with painted bays.
-      for (let x = 0; x < W; x += 1) for (let y = 0; y < D; y += 1) {
+      for (let x = 0; x < W; x += 1) for (let y = 0; y < LOT.from; y += 1) {
         const office = x < 7 && y >= 5.5 && y < 10;
-        const park = y >= 11;
-        const col = park ? ((x * 3 + y * 5) % 7 < 3 ? '#6c6a66' : '#66645f')
-          : office ? (y % 2 ? '#8a6a4a' : '#7f6243')
+        const col = office ? (y % 2 ? '#8a6a4a' : '#7f6243')
           : (x + y) % 2 ? '#d2ccbf' : '#c6bfb0';
-        b.surface = park ? Surf.Concrete : office ? Surf.Wood : Surf.Tile;
+        b.surface = office ? Surf.Wood : Surf.Tile;
         b.box(1, 0.05, 1, -W / 2 + x + 0.5, -0.025, -(y + 0.5), col);
       }
       b.surface = Surf.Generic;
-      // Bay lines, bay numbers (painted blocks), oil stains, a yellow walkway down the middle.
-      for (const sx of [-1, 1]) for (let y = 12; y < D - 4; y += 4.8) {
-        b.box(4.2, 0.01, 0.1, sx * (W / 2 - 2.2), 0.006, -y, '#e8e4d8');
-        floorNumber(b, sx * (W / 2 - 3.75), -y - 2.4, Math.round((y - 12) / 4.8) * 2 + (sx > 0 ? 2 : 1), sx);
-        // The stop at the head of the bay.
-        b.rbox(0.18, 0.12, 1.9, sx * (W / 2 - 0.45), 0.06, -y - 2.4, '#8f8b80', 0.03, 1);
-      }
-      for (let i = 0; i < 10; i++) b.box(0.9, 0.01, 0.6, -W / 2 + 2.2 + (i % 2) * (W - 4.4), 0.008, -13 - i * 2.1, '#3a3836', 0, i, 0);
-      for (const sx of [-1, 1]) b.box(0.12, 0.01, D - 13, sx * 2.6, 0.007, -(11 + (D - 13) / 2), '#d8b02a');
+      parkingShell({ b, glow: g, sign });
       // Walls round the lobby and the parking, the stairs at the front, the gate at the back.
       const paint = PAINTS.apartment!;
       for (const sx of [-1, 1]) {
         paintedWall(b, paint, 0.4, 3.4, D + 0.3, sx * (W / 2 + 0.2), -D / 2 - 0.15);
         paintedWall(b, paint, W / 2 - 1.2, 1, 0.3, sx * (W / 4 + 0.6), 0.15);
       }
-      for (const sx of [-1, 1]) paintedWall(b, paint, W / 2 - 2, 2.2, 0.3, sx * (W / 4 + 1), -D - 0.15);
       b.surface = Surf.Generic;
       // Shutter half up between the lobby and the parking.
       b.box(6, 0.9, 0.12, 0, 2.95, -11, '#8a8e96');
@@ -1183,15 +1175,6 @@ export class Foot3D {
       b.box(0.44, 0.54, 0.02, -W / 2 + 5.4, 1.45, -5.785, '#2a2d33');
       b.box(0.48, 0.58, 0.02, -W / 2 + 5.12, 1.45, -5.98, '#6a6e76', 0, 1.25, 0);
       for (let i = 0; i < 8; i++) b.box(0.02, 0.07, 0.012, -W / 2 + 5.24 + (i % 4) * 0.11, 1.56 - Math.floor(i / 4) * 0.2, -5.8, i % 3 ? '#c9a24a' : '#c2c7cc');
-      // Battens hung over the parking between the pillars and the lane: two of them still burn.
-      for (const y of [14, 18, 24.5, 30]) for (const sx of [-1, 1]) {
-        const on = (y === 18 && sx < 0) || (y === 24.5 && sx > 0);
-        b.box(1.4, 0.05, 0.14, sx * 3, 3.24, -y, '#b9bcbe');
-        for (const e of [-1, 1]) b.box(0.012, 0.5, 0.012, sx * 3 + e * 0.5, 3.5, -y, '#4a4e54');
-        (on ? g : b).box(1.3, 0.045, 0.05, sx * 3, 3.2, -y, on ? '#e8f0ff' : '#9aa0a4');
-      }
-      b.surface = Surf.Generic;
-      exitSign(b, g, 0, 2.4, -D + 0.1);
       return;
     }
     if (layout === 'flat') {
@@ -1225,8 +1208,9 @@ export class Foot3D {
       paintedWall(b, paint, W + 0.6, 1, 0.3, 0, 0.15);
       for (const s2 of [-1, 1]) paintedWall(b, paint, W / 2 - 1, 3, 0.3, s2 * (W / 4 + 0.5), -D - 0.15);
       coverWall(b, paint.wall, 2, 0.3, 0, -D - 0.15, 2.4, 3, 'ends', undefined, 0.002);
-      // The front door stands open, a marigold toran over it; beside it the calendar and the hook for the keys.
-      doubleDoor(b, 0, -D, 1, '#7a4a30');
+      // The front door (its leaves move: frontDoor.ts), a marigold toran over it; beside it the calendar and the hook for the keys.
+      this.frontDoor = new FrontDoor(D, this.mat);
+      this.scene.add(this.frontDoor.group);
       garland(b, -0.92, 0.92, 2.3, -D + 0.2, 0.16);
       sign({ title: '22', sub: 'DECEMBER', bg: '#f2ead6', fg: '#b8281f', w: 0.42, h: 0.42, x: 1.75, y: 1.75, z: -D + 0.012 });
       b.surface = Surf.Wood;
@@ -1254,7 +1238,6 @@ export class Foot3D {
         }
       }
       b.surface = Surf.Generic;
-      exitSign(b, g, 0, 2.4, -D + 0.1);
       return;
     }
     if (layout === 'stairwell') {
@@ -1447,17 +1430,12 @@ export class Foot3D {
     const L = this.world.level;
     const layout = L.layout;
     const shore = L.shore ?? 'sea';
-    const ground = layout === 'temple' ? ['#8a8274', '#827a6c', '#8e8678'] : layout === 'falls' ? ['#5f7044', '#667a4a', '#586a40']
+    const ground = layout === 'falls' ? ['#5f7044', '#667a4a', '#586a40']
       : shore === 'river' ? ['#7a6a50', '#746448', '#806e54'] : shore === 'lighthouse' ? ['#6e6a62', '#66625a', '#74706a'] : ['#d8c49a', '#d2bd92', '#dccaa2'];
-    const surf = layout === 'temple' ? Surf.Concrete : layout === 'falls' || shore === 'lighthouse' ? Surf.Grass : Surf.Sand;
+    const surf = layout === 'falls' || shore === 'lighthouse' ? Surf.Grass : Surf.Sand;
     b.surface = surf;
     if (layout === 'temple') {
-      // Worn flagstones with dark joints between them, each a slightly different stone.
-      b.box(W, 0.04, D, 0, -0.03, -D / 2, '#5a554c');
-      for (let x = 0; x < W; x += 1.5) for (let y = 0; y < D; y += 1.5) {
-        const h = hash2(x, y);
-        b.box(1.44, 0.05, 1.44, -W / 2 + x + 0.75, -0.02 + h * 0.008, -(y + 0.75), ground[Math.floor(h * 3)]!);
-      }
+      templeGround(b, g, W, D);
     } else {
       const sheet = noiseGround(W, D, ground, layout === 'falls' ? '#7a7a5c' : shore === 'lighthouse' ? '#6e6a5a' : null);
       b.addBuilt(sheet, new THREE.Matrix4().makeTranslation(0, 0, -D / 2));
@@ -1612,28 +1590,30 @@ export class Foot3D {
       this.rig.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
     }
     this.rig = new THREE.Group();
-    const body = new THREE.Mesh(playerVehicleGeo('rig', this.paint), this.mat);
-    body.castShadow = true;
-    this.rig.add(body);
+    // Inside the camp the SUV only stands in the motor pool; everywhere else they leave in it.
+    const stays = this.world.level.layout === 'camp';
+    if (stays) {
+      const body = new THREE.Mesh(playerVehicleGeo('rig', this.paint), this.mat);
+      body.castShadow = true;
+      this.rig.add(body);
+    }
     // Tanvi, Lara and Sheru wait inside; Raj is the one out on foot.
     const seats = seatFamily(this.rig, this.mat);
     seats.survivors.forEach((s, i) => (s.visible = i < this.survivors));
     if (this.world.level.alone) for (const o of [...seats.kids, ...seats.survivors]) o.visible = false;
-    const driver = this.rig.children[1];
-    if (driver) driver.visible = false;
+    seats.all[0]!.visible = false;
     // Still in the parking at home: the family is on foot, nobody in the seats yet.
     if (empty) {
-      for (const c of this.rig.children.slice(1)) c.visible = false;
+      for (const c of [...seats.all, seats.load]) c.visible = false;
       // Behind the building: the government staff bay where Colonel Rathod left his SUV.
       this.rig.add(govtSign());
     }
     this.rig.rotation.y = ry;
     this.rig.position.set(x, 0, z);
     this.scene.add(this.rig);
-    // Inside the camp the SUV only stands in the motor pool; everywhere else they leave in it.
-    if (this.world.level.layout === 'camp') return;
+    if (stays) return;
     this.ride?.dispose();
-    this.ride = new ParkedCar(this.rig, this.mat, this.paint ?? '#5f6a4c', this.world.level.width);
+    this.ride = new ParkedCar(this.rig, this.mat, this.paint ?? '#5f6a4c', this.world.level.width, (this.scene.fog as THREE.Fog).color);
     this.rideSeats = seats.all;
     this.rideHome = empty;
     this.rig.add(this.hazards, this.headlights);
@@ -1711,7 +1691,7 @@ export class Foot3D {
     b.speed = w.speed;
     if (w.k > 0 && this.ride) {
       this.ride.setDoor(SEATS[who], doorOpen(w.k));
-      if (w.k > 0.86) this.rideSeats[who === 'tanvi' ? 1 : who === 'lara' ? 2 : 3]!.visible = true;
+      if (w.k >= (who === 'sheru' ? DOG_IN : 1)) this.rideSeats[who === 'tanvi' ? 1 : who === 'lara' ? 2 : 3]!.visible = true;
     }
     return w;
   }
@@ -1927,7 +1907,7 @@ export class Foot3D {
     if (dt > 0) this.rajSpeed += (Math.min(9, covered / dt) - this.rajSpeed) * Math.min(1, dt * 14);
     const pace = fw.alive ? THREE.MathUtils.clamp((this.rajSpeed - 0.12) / 3, 0, 1) : 0;
     this.stride += (pace - this.stride) * Math.min(1, dt * 12);
-    this.walkPhase += Math.min(covered, 0.4) * 2.25;
+    this.walkPhase += Math.min(covered, 0.4) * 2.25 * (1 + (SNEAK_PACE - 1) * this.hunt.down);
     this.raj.position.set(px, 0, pz);
     // Turn quickly but not in one frame, and keep the turn rate for the bank.
     const wantYaw = Math.atan2(Math.cos(fw.facing), -Math.sin(fw.facing));
@@ -2047,7 +2027,7 @@ export class Foot3D {
       // Up and back over the shoulder, to the handle.
       const up = this.sling.reach;
       if (up > 0) {
-        f.hand('R', REACH, up);
+        f.hand('R', this.back.reach, up);
         f.torso.rotation.y -= 0.12 * up;
         f.head.rotation.y += 0.1 * up;
         // The weapon swings round with the hand, to lie down his back as it gets there.
@@ -2061,6 +2041,9 @@ export class Foot3D {
         f.setGrip('L', 0.45 * rk);
       }
     }
+    // Low, the arms come in: both when the weapon is on his back, the free one when it is in his hand.
+    if (!aiming && k <= 0) sneakArms(f, this.hunt.down * (1 - this.sling.reach), this.stride, this.walkPhase, put);
+    this.frontDoor?.update(fw.tasks.door.open, fw.tasks.door.hit, dt);
     this.tasks.hands(f, this.grip, dt);
     // One of the two is drawn: the one in his hand, or the one on his back.
     this.back.group.visible = this.sling.on;
@@ -2068,13 +2051,14 @@ export class Foot3D {
     for (const m of Object.values(this.back.meshes)) m.visible &&= away;
     if (put && !aiming) this.grip.visible = false;
     this.easeArms(dt, aiming);
-    this.raj.visible = !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
+    if (this.film) this.film.raj(f, this.raj);
+    this.raj.visible = !!this.film || !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     const lv = fw.leave;
     if (lv && this.ride && fw.way?.out.board && (lv.k > 0 || lv.aboard)) {
       this.armMeshes.bat.visible = this.armMeshes.machete.visible = this.armMeshes.axe.visible = this.pistol.visible = this.back.group.visible = false;
       this.raj.visible = boardPose(f, this.raj, this.ride, SEATS.raj, lv.k, px, pz, this.rajYaw) && !lv.aboard;
       this.ride.setDoor(SEATS.raj, doorOpen(lv.k));
-      this.rideSeats[0]!.visible = lv.k > 0.86;
+      this.rideSeats[0]!.visible = lv.k >= 1;
       // Engine on: the headlights come up, and the springs take his weight.
       this.headMat.opacity = THREE.MathUtils.smoothstep(lv.k, 0.9, 1) * 0.36;
       this.rig!.rotation.z = Math.sin(THREE.MathUtils.smoothstep(lv.k, 0.45, 0.95) * Math.PI) * -0.012;
@@ -2302,7 +2286,8 @@ export class Foot3D {
         sh.level(i, base > 0 ? l.intensity / base : l.intensity / 10);
       }
     }
-    if (this.footView === 'third') this.placeShoulder(dt, px, pz, portrait);
+    if (this.film) this.film.frame(c, portrait);
+    else if (this.footView === 'third') this.placeShoulder(dt, px, pz, portrait);
     else {
       // Leaving, the camera comes down a little to watch them go.
       this.leaveK += ((fw.leave ? 1 : 0) - this.leaveK) * Math.min(1, dt * 1.6);
@@ -2311,14 +2296,24 @@ export class Foot3D {
       c.near = 0.3;
       c.far = this.site ? 2600 : 200;
       c.updateProjectionMatrix();
-      const lookZ = pz - (portrait ? 3.2 : 2.2);
-      c.position.set(px * 0.85 + 2.2, dist * 0.82, lookZ + dist * 0.62);
+      // Turned by hand it goes round him; as he leaves it comes back to where it always stood.
+      const away = 1 - this.leaveK;
+      const round = this.topYaw * away;
+      const steep = Math.hypot(0.82, 0.62);
+      const tilt = Math.atan2(0.82, 0.62) + this.topTilt * away;
+      const [sin, cos] = [Math.sin(round), Math.cos(round)];
+      const ahead = portrait ? 3.2 : 2.2;
+      const lookX = px * 0.85 - ahead * sin;
+      const lookZ = pz - ahead * cos;
+      const [ox, oz] = [2.2, dist * steep * Math.cos(tilt)];
+      c.position.set(lookX + ox * cos + oz * sin, dist * steep * Math.sin(tilt), lookZ + oz * cos - ox * sin);
       if (this.shake > 0) {
         c.position.x += (Math.random() - 0.5) * this.shake * 0.02;
         c.position.y += (Math.random() - 0.5) * this.shake * 0.02;
       }
-      c.lookAt(px * 0.85, 0, lookZ);
+      c.lookAt(lookX, 0, lookZ);
     }
+    this.drawWolf(dt, ox, px, pz);
     followShadow(this.moon, this.moonAim.set(px, 0, pz), MOON_OFFSET);
     const day = fw.level.time ? DAY_LIGHT[fw.level.time] : null;
     this.sunrise.update(dt, this.tasks.sunrise, this.air, this.sky, this.scene.fog as THREE.Fog);
@@ -2338,17 +2333,24 @@ export class Foot3D {
     heroWindow.value.set(px, 1, pz);
     if (day) heroGlow.value.setScalar(0);
     else heroGlow.value.set('#ffcf98').multiplyScalar(PLACES[fw.level.layout]?.indoor || !this.sky?.mesh.visible ? 0.25 : 0.55);
-    const place = PLACES[fw.level.layout];
-    if (place?.indoor || !this.sky?.mesh.visible) wind.set(0.4, 0.1, 0.3);
-    else wind.setPlace(fw.level.layout === 'shore' ? 'coast' : fw.level.layout === 'falls' || fw.level.layout === 'temple' || this.site ? 'ghat' : 'highway');
+    if (!this.outside) wind.set(0.4, 0.1, 0.3);
+    else wind.setPlace(OUTSIDE[this.outside].wind);
     wind.update(dt);
+    if (this.outside) {
+      // The pigeons mind anybody who comes near, him most of all.
+      this.walkers.length = 0;
+      this.walkers.push({ x: px, z: pz });
+      for (const z of fw.zombies) if (z.active) this.walkers.push({ x: z.x - fw.level.width / 2, z: -z.y });
+      this.outdoors.update(dt, c, 0, this.walkers);
+    }
     this.falls?.update(this.time);
     this.butterflies?.update(this.time, null);
     if (this.beam.visible) this.beam.rotation.y = this.time * 0.6;
 
     // A darker exposure than the street views; put the street's back afterwards.
     const exposure = this.gl.toneMappingExposure;
-    this.gl.toneMappingExposure = day ? day.exposure : 1.0;
+    // The day dims about him while he shines.
+    this.gl.toneMappingExposure = (day ? day.exposure : 1.0) * (this.film ? this.film.dim : 1 - this.aura.k * this.aura.k * (day ? 0.24 : 0.1) * (this.jobs.wolf.lit ? 1 : 0));
     if (this.warmNext) {
       this.warmNext = false;
       warmScene(this.gl, this.scene, c);
@@ -2359,10 +2361,38 @@ export class Foot3D {
     this.updatePopups(dt);
   }
 
-  /** Turns the third-person camera round Raj by hand (drag, mouse, right stick, Q and E). */
-  turnCamera(dYaw: number): void {
-    this.shoulder.yaw += dYaw;
-    this.camHeld = 0;
+  /** The top view turned round and tipped by hand, radians. */
+  private topYaw = 0;
+  private topTilt = 0;
+  /** Seconds after the camera was last turned by hand before it swings round behind him again as he walks. */
+  followAfter = 1.2;
+
+  /** Turns the camera round Raj by hand, and tips it (drag, mouse, right stick, Q and E). */
+  turnCamera(dYaw: number, dPitch = 0): void {
+    if (this.footView === 'third') {
+      this.shoulder.turn(dYaw, dPitch);
+      this.camHeld = 0;
+      return;
+    }
+    const rest = Math.atan2(0.82, 0.62);
+    this.topYaw = Math.max(-TOP_TURN.most, Math.min(TOP_TURN.most, this.topYaw + dYaw));
+    this.topTilt = Math.max(TOP_TURN.low - rest, Math.min(TOP_TURN.high - rest, this.topTilt + dPitch));
+  }
+
+  /** The way the shoulder camera looks, as a heading in the level: what he throws, shoots and strikes at. Null from above. */
+  get aim(): number | null {
+    return this.footView === 'third' ? Math.atan2(Math.cos(this.shoulder.yaw), -Math.sin(this.shoulder.yaw)) : null;
+  }
+
+  /** Nearer or further (the mouse wheel), over his shoulder. */
+  zoomCamera(by: number): void {
+    if (this.footView === 'third') this.shoulder.zoom(by);
+  }
+
+  /** Puts the camera back behind him, or the top view back where it starts. */
+  centreCamera(): void {
+    this.topYaw = this.topTilt = 0;
+    if (this.footView === 'third') this.resetShoulder();
   }
 
   /**
@@ -2370,19 +2400,22 @@ export class Foot3D {
    * relative to where the camera looks in third person.
    */
   moveFor(ix: number, iy: number, out: { x: number; y: number }): void {
-    if (this.footView !== 'third') {
-      out.x = ix;
-      out.y = iy;
-      return;
-    }
     const w = this.moveTmp;
-    this.shoulder.toWorld(ix, iy, w);
+    turned(this.footView === 'third' ? this.shoulder.yaw : this.topYaw, ix, iy, w);
     // Scene z runs the other way from the level's y.
     out.x = w.x;
     out.y = -w.z;
   }
 
   private readonly moveTmp = { x: 0, z: 0 };
+
+  /** How high the camera can go before it meets the ceiling. */
+  private get roof(): number {
+    const layout = this.world.level.layout;
+    if (layout === 'mall') return 4.02;
+    if (layout === 'flat' || layout === 'stairwell' || layout === 'apartment') return 3.6;
+    return PLACES[layout]?.indoor ? 3 : layout === 'pump' ? 4.2 : Infinity;
+  }
 
   /** The way the compass reads: where the camera looks over his shoulder, where he faces in the top view. Degrees from north. */
   get heading(): number {
@@ -2402,8 +2435,7 @@ export class Foot3D {
 
   /** Which way on the screen (degrees clockwise from up) a level offset (dx, dy) lies. */
   compassDeg(dx: number, dy: number): number {
-    if (this.footView !== 'third') return 90 - (Math.atan2(dy, dx) * 180) / Math.PI;
-    const y = this.shoulder.yaw;
+    const y = this.footView === 'third' ? this.shoulder.yaw : this.topYaw;
     // Scene z runs the other way from the level's y. Forward (-sin, -cos), right (cos, -sin).
     const fwd = dx * -Math.sin(y) + -dy * -Math.cos(y);
     const rgt = dx * Math.cos(y) + -dy * -Math.sin(y);
@@ -2414,7 +2446,8 @@ export class Foot3D {
   resetShoulder(): void {
     const f = this.world.facing;
     this.shoulder.yaw = Math.atan2(-Math.cos(f), Math.sin(f));
-    this.shoulder.dist = ShoulderCam.FULL;
+    this.shoulder.pitch = ShoulderCam.REST;
+    this.shoulder.dist = this.shoulder.full;
     this.camHeld = 9;
   }
 
@@ -2426,7 +2459,7 @@ export class Foot3D {
     const fw = this.world;
     const c = this.camera;
     this.camHeld += dt;
-    if (fw.moving && fw.alive && this.camHeld > 1.2) {
+    if (fw.moving && fw.alive && this.camHeld > this.followAfter) {
       const want = Math.atan2(-Math.cos(fw.facing), Math.sin(fw.facing));
       let d = want - this.shoulder.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -2434,7 +2467,7 @@ export class Foot3D {
       if (Math.abs(d) < 2.4) this.shoulder.yaw += d * Math.min(1, dt * 1.6);
     }
     const W = fw.level.width;
-    this.shoulder.update(dt, px, pz, (x, z) => this.camBlocked(x, z));
+    this.shoulder.update(dt, px, pz, (x, z) => this.camBlocked(x, z), this.roof);
     // Down with him when he goes low, though not all the way.
     const low = 0.34 * this.hunt.down;
     c.fov = portrait ? 72 : 60;
@@ -2536,6 +2569,13 @@ export class Foot3D {
     return best;
   }
 
+  private wrenchFor(fig: Figure): InHand {
+    const w = new InHand('spanner', fig, this.mat, this.glowMat);
+    w.mesh.scale.setScalar(0.78);
+    w.mesh.visible = false;
+    return w;
+  }
+
   /** Dresses Raj, Tanvi and Lara for how far the story has come: 0 at home, 1 at the gates; `night`: what they slept in. */
   setWear(wear: number, night = false): void {
     const w = Math.round(wear * 4) / 4;
@@ -2552,14 +2592,15 @@ export class Foot3D {
     this.rajFig.handR.add(this.grip);
     this.grip.position.copy(this.rajFig.holdR);
     this.rajFig.setGrip('R', 1);
-    this.back = new BackWeapon(this.armMeshes, this.mat);
-    this.rajFig.torso.add(this.back.group);
+    this.back = new BackWeapon(this.armMeshes, this.mat, this.rajFig.trunk);
+    this.rajFig.torso.add(this.back.group, this.back.belt);
     const looks = [this.clothes.tanvi, this.clothes.lara];
     this.followers.forEach((f, i) => {
       this.scene.remove(f.fig.root);
       f.fig.dispose();
       f.fig = new Figure(wornLook(looks[i]!, w), this.mat, this.glowMat);
       f.fig.root.visible = false;
+      if (i === 0) this.wrench = this.wrenchFor(f.fig);
       this.scene.add(f.fig.root);
     });
   }
@@ -2584,6 +2625,11 @@ export class Foot3D {
       this.familyFor = fw.level;
       this.family.reset(this.dogWorld, fw);
     }
+    // At the SUV she has the bonnet up, and works under it while he keeps them off her.
+    const job = fw.tasks.step;
+    const fixing = !!this.ride && fw.level.layout === 'apartment' && job?.kind === 'hold' && !fw.leave;
+    this.family.post = fixing ? this.ride!.bench : null;
+    this.ride?.lift(fixing, dt);
     const out = [this.leaveWalk('tanvi', this.family.tanvi.brain, dt), this.leaveWalk('lara', this.family.lara.brain, dt)];
     if (!out[0] || !out[1]) {
       // Whoever has already set off for the car goes on by themselves; the other still follows.
@@ -2608,10 +2654,17 @@ export class Foot3D {
     for (const c of this.family.calls) {
       if (c.kind === 'loot') this.popText('Raj, there!', c.x, c.y, '#ffd27a');
       else if (c.kind === 'behind') this.popText('Papa, behind you!', fw.x, fw.y, '#ffb0b0');
-      else {
-        fw.interfere(c.index, this.family.tanvi.x, this.family.tanvi.y, 1.0, 1.6);
-        this.popText('Get away from him!', c.x, c.y, '#ffd27a');
-        this.addShake(4);
+      else if (c.kind === 'cover') this.popText('Lara, down. Behind here!', c.x, c.y, '#ffd27a');
+      else if (c.kind === 'blow') {
+        fw.strike(fw.zombies[c.index]!, 1, this.family.tanvi.x, this.family.tanvi.y);
+        this.addShake(5);
+        this.onWrench?.();
+      } else {
+        // (Her swing catches it before the wrench does: it reels, and does not bite.)
+        fw.interfere(c.index, this.family.tanvi.x, this.family.tanvi.y, c.kind === 'swing' ? 0.5 : 1.1, c.kind === 'swing' ? 0.1 : 1.6);
+        if (c.forRaj) this.popText('Get away from him!', c.x, c.y, '#ffd27a');
+        else if (c.kind === 'swing') this.popText('Not my daughter!', c.x, c.y, '#ffd27a');
+        if (c.kind === 'shove') this.addShake(4);
       }
     }
     const ox = -fw.level.width / 2;
@@ -2640,7 +2693,7 @@ export class Foot3D {
       fig.root.rotation.y = Math.atan2(Math.cos(f.face), -Math.sin(f.face));
       const scared = m.mood === 'hide' ? 0.3 : m.mood === 'guard' ? 0.14 : 0.06;
       // Waiting about, they fidget (looking back, rubbing a neck); not while hiding or fighting.
-      const calm = m.mood === 'hide' || m.mood === 'shove' || m.mood === 'guard' ? 0 : 0.85 * (1 - Math.max(f.arms.clasp, f.arms.hold));
+      const calm = m.mood !== 'walk' && m.mood !== 'idle' && m.mood !== 'point' ? 0 : 0.85 * (1 - Math.max(f.arms.clasp, f.arms.hold));
       fig.pose({ phase: f.phase, stride: f.stride, time: this.time + i * 1.7, lean: scared + (m.mood === 'shove' ? 0.25 : 0), run: f.run, turn: Number.isNaN(m.look) ? f.turn : 0, fidget: calm });
       // Bank into turns while walking, head level.
       const bank = THREE.MathUtils.clamp(-f.turn * 0.025, -0.12, 0.12) * f.stride;
@@ -2652,11 +2705,13 @@ export class Foot3D {
         h = Math.atan2(Math.sin(h), Math.cos(h));
         fig.head.rotation.y += Math.max(-1.1, Math.min(1.1, h));
       }
+      f.arms.low += ((m.mood === 'cover' ? 1 : 0) - f.arms.low) * Math.min(1, dt * 7);
+      crouch(fig, THREE.MathUtils.smoothstep(f.arms.low, 0, 1), f.stride, f.phase);
       this.familyArms(m, i === 0, f, dt);
       const w = out[i];
       if (w && this.ride && w.k > 0) {
         const seat: Seat = i ? SEATS.lara : SEATS.tanvi;
-        fig.root.visible = boardPose(fig, fig.root, this.ride, seat, w.k, fig.root.position.x, fig.root.position.z, fig.root.rotation.y, i ? 0.66 : 0.95) && !w.aboard;
+        fig.root.visible = boardPose(fig, fig.root, this.ride, seat, w.k, fig.root.position.x, fig.root.position.z, fig.root.rotation.y) && !w.aboard;
       }
     });
     this.holdHands();
@@ -2674,7 +2729,9 @@ export class Foot3D {
     arms.shove = ease(arms.shove, m.mood === 'shove', 16);
     arms.point = ease(arms.point, m.mood === 'point', 9);
     arms.guard = ease(arms.guard, m.mood === 'guard', 7);
-    arms.hide = ease(arms.hide, m.mood === 'hide', 7);
+    arms.hide = ease(arms.hide, m.mood === 'hide' || (!tanvi && m.mood === 'cover'), 7);
+    arms.swing = ease(arms.swing, m.mood === 'swing', 20);
+    arms.work = ease(arms.work, m.mood === 'work', 6);
     // Both faces must be turned roughly the same way, or an arm would have to reach round a back.
     const facing = Math.cos(mother.face - child.face) > 0.2;
     arms.hold = ease(arms.hold, this.family.holding && facing && (m.mood === 'walk' || m.mood === 'idle'), 6);
@@ -2698,6 +2755,23 @@ export class Foot3D {
       fig.hand(arms.pointA < 0 ? 'L' : 'R', pointHand(arms.pointA), K(arms.point), [0.5, 0, 0.85]);
     }
     if (arms.shove > 0.01) for (const s of [-1, 1]) fig.hand(s < 0 ? 'L' : 'R', shoveHand(s), K(arms.shove), [0.1, 0.05, 0.05]);
+    if (!tanvi) return;
+    // Crouched behind something she keeps the wrench by her, ready.
+    sneakArms(fig, K(arms.low), 0, 0, true);
+    if (arms.swing > 0.01) {
+      const u = 1 - m.gestureT / 0.7;
+      const { right, left, twist } = wrenchSwing(m.mood === 'swing' ? u : 1);
+      const k = K(arms.swing);
+      fig.torso.rotation.y += twist * k;
+      fig.torso.rotation.x += (0.12 + 0.22 * THREE.MathUtils.smoothstep(u, 0.2, 0.5)) * k;
+      fig.hand('R', right, k);
+      fig.hand('L', left, k, [0.3, 0.3, 0.35]);
+    }
+    if (arms.work > 0.01 && this.ride) this.ride.workAt(fig, K(arms.work), this.time);
+    // The wrench is on her belt until there is something to do with it.
+    const out = arms.guard + arms.swing + arms.work + arms.low > 0.25;
+    this.wrench.mesh.visible = out;
+    fig.setGrip('R', out ? 1 : 0);
   }
 
   /** Mother and daughter hand in hand: where their hands meet, between the two, with a small swing. */
@@ -2734,6 +2808,10 @@ export class Foot3D {
   /** A fresh Sheru for a level, and what there is in it for his nose. */
   private resetSheru(): void {
     const fw = this.world;
+    this.jobs.reset();
+    this.aura.clear();
+    this.sense.hide();
+    this.quietFor = 9;
     this.mind.reset(this.dogWorld, fw, 1 + ((fw.level.width * 31 + fw.level.depth * 7 + fw.shelves.length * 13) | 0));
     this.smells = fw.crates.map((c) => ({ x: c.x, y: c.y, kind: 'crate', active: c.active }));
     // Pillars, posts, trees and the corners of parked cars. Not in the temple yard.
@@ -2768,28 +2846,134 @@ export class Foot3D {
     });
   }
 
+  /** Little Wolf: lets the light out of him, if there is enough of it. */
+  wakeWolf(): boolean {
+    const fw = this.world;
+    if (!this.hasDog || fw.escaped || !this.jobs.shine(fw)) return false;
+    this.aura.wake();
+    this.addShake(9);
+    return true;
+  }
+
+  /** The light about him, the marks of what is coming for Raj, and the paw over what he has found. */
+  private drawWolf(dt: number, ox: number, px: number, pz: number): void {
+    const fw = this.world;
+    const film = this.film;
+    const wolf = this.jobs.wolf;
+    const c = this.camera;
+    const on = this.hasDog && !fw.escaped;
+    const want = !on ? 0 : film ? film.light : wolf.lit ? 1 : wolf.ready ? 0.3 : 0;
+    this.aura.update(dt, this.time, want, film ? film.big : wolf.lit, c, this.gl.domElement.height);
+    if (!on || film || !fw.alive) {
+      this.sense.hide();
+      return;
+    }
+    dangers(fw, fw.zombies, this.near);
+    this.sense.update(dt, this.time, this.near, ox, px, pz, c, this.footView === 'third');
+    const box = this.jobs.called;
+    this.sense.call(dt, this.time, box ? { x: ox + box.x, z: -box.y } : null, c);
+    // The first of them after a quiet while, and one about to strike from behind: he says so.
+    this.alarmT = Math.max(0, this.alarmT - dt);
+    const first = this.near[0];
+    if (!first) {
+      this.quietFor += dt;
+      return;
+    }
+    const back = this.near.some((z) => z.strike && Math.cos(Math.atan2(z.y - fw.y, z.x - fw.x) - fw.facing) < -0.2);
+    if (this.alarmT <= 0 && (this.quietFor > 2.5 || back) && !wolf.lit) {
+      this.alarmT = back ? 3 : 5;
+      this.mind.bark = 0.5;
+      this.onBark?.('bark');
+      this.onAlarm?.();
+    }
+    this.quietFor = 0;
+  }
+
+  /** Called when Sheru gives the alarm. */
+  onAlarm: (() => void) | null = null;
+  /** Called when Tanvi's wrench lands. */
+  onWrench: (() => void) | null = null;
+  /** Called when Little Wolf lands on one of them. */
+  onStrike: ((x: number, y: number) => void) | null = null;
+
+  /** People and dog stand where they have just been put: nobody walks, turns or eases there. */
+  cutPeople(): void {
+    for (const z of this.zombieMeshes) if (z) z.lx = Number.NaN;
+    this.rajYaw = this.lastPx = Number.NaN;
+    this.sheru.root.rotation.y = Math.atan2(Math.cos(this.dog.heading), -Math.sin(this.dog.heading));
+    this.dogLast.x = this.dog.x;
+    this.dogLast.y = this.dog.y;
+  }
+
+  /** Sheru, for a scene: his legs and his mood. */
+  get sheruMind(): Sheru {
+    return this.mind;
+  }
+
+  flareWolf(): void {
+    this.aura.wake();
+    this.addShake(14);
+  }
+
+  /** Whether the camera may stand at a point of the level. */
+  camFree(x: number, y: number): boolean {
+    return !this.camBlocked(x - this.world.level.width / 2, -y);
+  }
+
+  /** Asks something of Sheru: to go (he picks what is wanted), or to stay or come. What he makes of it, or null. */
+  askSheru(order: DogOrder): DogJob | 'come' | 'rest' | null {
+    const fw = this.world;
+    if (!this.hasDog || !fw.alive || fw.escaped) return null;
+    if (order === 'stay') return this.jobs.stayOrCome() ? 'stay' : 'come';
+    const job = this.jobs.go(fw, this.dogWorld);
+    return job ?? (this.jobs.rest > 0 ? 'rest' : null);
+  }
+
   /** Something loud next to them: Sheru flinches. */
   startleSheru(): void {
-    if (this.sheru.root.visible && !this.world.escaped) this.mind.startle();
+    if (this.sheru.root.visible && !this.world.escaped && !this.jobs.busy) this.mind.startle();
+  }
+
+  /** Sheru is along: he joins the family on the road out of Mumbai, and stays with Lara at times. */
+  get hasDog(): boolean {
+    const l = this.world.level;
+    return l.layout !== 'flat' && l.layout !== 'stairwell' && l.layout !== 'apartment' && !l.alone;
   }
 
   /** Sheru where his mind has taken him, in the mood it is in. */
   private drawSheru(dt: number): void {
     const fw = this.world;
-    // Sheru only joins the family on the road out of Mumbai, and stays with Lara when they go out from the camp.
-    const home = fw.level.layout === 'flat' || fw.level.layout === 'stairwell' || fw.level.layout === 'apartment' || !!fw.level.alone;
+    const home = !this.hasDog;
     this.sheru.root.visible = !home;
     if (home) return;
     const ox = -fw.level.width / 2;
     const m = this.mind;
     const lw = this.leaveWalk('sheru', this.dog, dt);
-    if (!fw.escaped) this.sheruBite(dt);
+    if (fw.escaped) this.jobs.reset();
+    if (this.film) this.film.dog(dt);
+    if (this.film) this.biting = 0;
+    else if (this.jobs.busy) this.biting = Math.max(0, this.biting - dt);
+    else if (!fw.escaped) this.sheruBite(dt);
     else this.biting = 0;
     if (lw) {
       m.state = 'heel';
       m.look = Number.NaN;
       m.bark = 0;
       m.wag = 1.1;
+    } else if (this.film) {
+      // (The scene has him.)
+    } else if (this.jobs.update(dt, fw, this.dogWorld)) {
+      // At what he was asked to do.
+      if (this.jobs.hold > 0) this.biting = 0.1;
+      for (const [x, y] of this.jobs.struck) {
+        this.aura.burst(ox + x, -y);
+        this.addShake(5);
+        this.onStrike?.(x, y);
+      }
+      for (const c of m.calls) {
+        if (c.kind === 'find') this.popText('Woof!', c.x, c.y, '#ffd27a');
+        this.onBark?.(c.kind === 'growl' ? 'growl' : 'bark');
+      }
     } else if (this.biting > 0) this.dog.speed = 0;
     else {
       fw.crates.forEach((c, i) => {
@@ -2831,19 +3015,20 @@ export class Foot3D {
     const look = Number.isNaN(m.look) ? 0 : Math.atan2(Math.sin(m.look - this.dog.heading), Math.cos(m.look - this.dog.heading));
     M.look = ease(M.look, THREE.MathUtils.clamp(look, -1.3, 1.3), 5);
     const dog = this.sheru.root;
-    dog.position.set(ox + this.dog.x, 0, -this.dog.y);
+    dog.position.set(ox + this.dog.x, this.jobs.air, -this.dog.y);
     this.dogFace = Math.atan2(Math.cos(this.dog.heading), -Math.sin(this.dog.heading));
     let a = this.dogFace - dog.rotation.y;
     a = Math.atan2(Math.sin(a), Math.cos(a));
-    dog.rotation.y += a * Math.min(1, dt * 10);
+    dog.rotation.y += a * Math.min(1, dt * (this.jobs.wolf.lit ? 22 : 10));
     this.sheru.act({
       phase: this.dogPhase, stride: this.dogStride, run: M.run, time: this.time, bark: m.bark, wag: M.wag,
       sit: M.sit, lie: M.lie, sniff: M.sniff, alert: M.alert * (1 - M.growl * 0.5), growl: M.growl, mark: M.mark,
-      shake: m.shake > 0 ? Math.min(1, m.shake * 4) : 0, look: M.look, nod: m.state === 'lie' ? 0.12 : 0,
+      shake: m.shake > 0 ? Math.min(1, m.shake * 4) : 0, look: M.look, nod: m.state === 'lie' ? 0.12 : 0, howl: this.film?.howl ?? 0,
     });
     // Tugging at a leg: the whole dog jerks back and forth.
     if (this.biting > 0) dog.rotation.y += Math.sin(this.time * 26) * 0.12;
-    dog.rotation.x = 0;
+    // In the air his nose comes up and then goes down onto it.
+    dog.rotation.x = this.jobs.air > 0 ? (this.jobs.rising ? -0.3 : 0.28) * Math.min(1, this.jobs.air * 2) : 0;
     if (lw && this.ride && lw.k > 0) dog.visible = dogBoard(this.sheru, this.ride, SEATS.sheru, lw.k, dog.position.x, dog.position.z, dog.rotation.y) && !lw.aboard;
   }
 
@@ -2904,7 +3089,7 @@ export class Foot3D {
       for (const sx of [-1, 1]) coverWall(b, paint.wall, thick, D + 0.6, sx * (W / 2 + thick / 2), -D / 2, side, top, 'foot', cuts);
       if (layout === 'apartment') {
         for (const sx of [-1, 1]) coverWall(b, paint.wall, W / 2 - 2, 0.3, sx * (W / 4 + 1), -D - 0.15, back, top, 'foot');
-        coverWall(b, paint.wall, 4, 0.3, 0, -D - 0.15, back, top, 'ends');
+        coverWall(b, paint.wall, 4, 0.3, 0, -D - 0.15, LOT.lintel, top, 'ends');
       } else coverWall(b, paint.wall, W + 0.6, 0.3, 0, -D - 0.15, back, top, 'foot');
       for (const sh of this.world.shelves) if (sh.kind === 3) coverWall(b, paint.wall, sh.hw * 2, sh.hh * 2, sh.x - W / 2, -sh.y, sh.hw > sh.hh ? 2.62 : 2.6, top, 'foot', this.stairs && sh.hh > sh.hw ? [sh.y - sh.hh, sh.y + sh.hh] : undefined);
       // Over the openings between them: [middle x, y, half width, height of the opening].

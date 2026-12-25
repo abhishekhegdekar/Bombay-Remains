@@ -9,7 +9,7 @@ const mk = require('./padlib.cjs');
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto('http://localhost:5179/'); await p.waitForTimeout(3000);
   // Setup only: jump to the Dr Meera roadside scene (it ends in a choice). Input from here on is the pad.
-  await p.evaluate(() => { const pd = window.pd; pd.save.settings.guideSeen = true; pd.save.prologueSeen = true; Object.assign(pd.save.campaign, { started: true, camp: 'north', node: 0, quests: [], flags: [], crew: [], helpers: 0 }); pd.save.tips = ['tutorial', 'route', 'drive', 'foot']; const n = pd.nodes('north'); pd.story(n.findIndex((x) => x.kind === 'scene' && x.scene && x.scene.lines.some((l) => l.name === 'Dr Meera'))); });
+  await p.evaluate(() => { const pd = window.pd; pd.save.settings.guideSeen = true; Object.assign(pd.save.campaign, { started: true, camp: 'north', node: 0, quests: [], flags: [], crew: [], helpers: 0 }); pd.save.tips = ['tutorial', 'route', 'drive', 'foot']; const n = pd.nodes('north'); pd.story(n.findIndex((x) => x.kind === 'scene' && x.scene && x.scene.lines.some((l) => l.name === 'Dr Meera'))); });
   await p.waitForTimeout(4000);
   const line = () => p.evaluate(() => document.getElementById('sceneLine').textContent.slice(0, 50));
   console.log('line', await line());

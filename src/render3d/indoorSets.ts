@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import type { SignReq } from './checkpoints';
 import type { Stain } from './stains';
 import type { CarStyle } from './cars';
+import { supplyCrate } from './footLitter';
 import type { GeoBuilder } from './geo';
-import { roomWindow } from './shopfront';
 import { noticeBoard, pot } from './society';
+import { LOT, LOT_LAMPS, LOT_SUV, staffParking } from './staffParking';
 import { Surf } from './surfaces';
 import { Rng } from '../core/rng';
 
@@ -36,20 +37,24 @@ export interface IndoorKit {
 export const INDOOR_LIGHT: Record<Indoor, { top: string; ground: string; hemi: number; key: string; keyI: number; dark: string }> = {
   home: { top: '#8f93b8', ground: '#5a4636', hemi: 0.75, key: '#ffdcae', keyI: 0.7, dark: '#0a0c14' },
   landing: { top: '#8ea2a8', ground: '#4a4438', hemi: 0.7, key: '#dff0ea', keyI: 0.6, dark: '#0a0d10' },
-  basement: { top: '#7f8ea0', ground: '#3c3a36', hemi: 0.65, key: '#d6e6f2', keyI: 0.6, dark: '#0b0e13' },
+  basement: { top: '#7f8ea0', ground: '#3c3a36', hemi: 0.9, key: '#d6e6f2', keyI: 0.85, dark: '#0b0e13' },
   workshop: { top: '#ffe0bd', ground: '#4a3f3a', hemi: 0.95, key: '#ffd3a0', keyI: 1.5, dark: '#1c1a20' },
 };
 
+/** Where the level's own origin goes in the parking's scene. */
+const PARKING_AT = [-5.5, 27.2] as const;
+const TOOLBOX = [1.5, 0, -2.35] as const;
+
 /** Where the SUV stands in the rooms that have one: x, z, yaw. */
 export const INDOOR_SUV: Partial<Record<Indoor, [number, number, number]>> = {
-  basement: [-2.9, -3.6, -2.15],
+  basement: [PARKING_AT[0] + LOT_SUV.x, PARKING_AT[1] + LOT_SUV.z, 0],
   workshop: [-0.6, -4.2, -2.3],
 };
 
-/** The other cars in the staff parking: x, z, yaw, and what they are. An officer's old Ambassador, a jeep, a hatchback. */
+/** The cars left in the bays across the lane, the same ones the level has there: x, z, yaw, and what they are. */
 export const PARKED: ReadonlyArray<{ x: number; z: number; yaw: number; style: CarStyle; len: number; body: string; vintage?: boolean; hero?: boolean }> = [
-  { x: 4.55, z: -6.15, yaw: Math.PI + 0.03, style: 'classic', len: 4.3, body: '#e6e2d6', vintage: true, hero: true },
-  { x: -7.85, z: -6.3, yaw: -0.02, style: 'hatch', len: 3.7, body: '#7a2f2a' },
+  { x: PARKING_AT[0] - 8.8, z: PARKING_AT[1] - 24, yaw: Math.PI, style: 'hatch', len: 3.9, body: '#3d3f44' },
+  { x: PARKING_AT[0] - 8.8, z: PARKING_AT[1] - 19.2, yaw: Math.PI, style: 'sedan', len: 3.9, body: '#e8e4d8' },
 ];
 
 /** Where the workshop's room sits, so its ride stands on its turntable behind the family. */
@@ -359,56 +364,22 @@ function landing(k: IndoorKit): void {
   k.lamp(-1.1, 1.4, r.z0 + 0.5, '#ff8a5a', 1.2, false);
 }
 
-/** The government parking: a low slab on painted columns, the Colonel's SUV in its bay. */
+/** The staff parking as the level has it, moved so that the SUV stands behind the family. */
 function basement(k: IndoorKit): void {
-  const { b, shell, glow } = k;
-  const rng = new Rng(7707);
-  const r: Room = { x0: -11, x1: 10, z0: -9.5, z1: 13, h: 3.3 };
-  shellOf(shell, r, '#9a9c96', '#6f7672', '#d8b030', '#7d7f7c');
-  shell.surface = Surf.Concrete;
-  shell.box(r.x1 - r.x0, 0.1, r.z1 - r.z0, -0.5, -0.05, 1.75, '#6d6f70');
-  // Beams under the slab.
-  for (const x of [-7.2, -0.2, 6.6]) shell.box(0.5, 0.36, r.z1 - r.z0, x, r.h - 0.18, 1.75, '#74767a');
-  for (const x of [-7.2, -0.2, 6.6]) for (const z of [-7.2, 5.6]) {
-    if (x === -0.2 && z > 0) continue;
-    b.surface = Surf.Concrete;
-    b.rbox(0.55, r.h, 0.55, x, r.h / 2, z, '#a5a6a0', 0.04);
-    b.surface = Surf.None;
-    for (let i = 0; i < 4; i++) b.rbox(0.575, 0.22, 0.575, x, 0.2 + i * 0.22, z, i % 2 ? '#1f2022' : '#d8a92a', 0.04);
-    b.surface = Surf.Generic;
-  }
-  // Bays: painted lines, wheel stops, numbers on the wall, oil where cars have stood.
-  for (let i = 0; i < 6; i++) b.box(0.1, 0.008, 4.8, -9.4 + i * 3.1, 0.006, -6.6, '#cfcab8');
-  for (let i = 0; i < 5; i++) {
-    const x = -7.85 + i * 3.1;
-    b.surface = Surf.Concrete;
-    b.rbox(1.7, 0.13, 0.2, x, 0.065, -8.6, '#b9b7ac', 0.04);
-    b.surface = Surf.Generic;
-    k.sign({ title: `G ${11 + i}`, bg: '#6f7672', fg: '#e8d9a0', w: 0.6, h: 0.3, x, y: 0.85, z: r.z0 + 0.03 });
-    k.stain?.({ x: x + rng.range(-0.4, 0.4), z: -6 + rng.range(-0.8, 0.8), rx: rng.range(0.35, 0.8), rz: rng.range(0.3, 0.55), ry: rng.range(0, 3), col: '#17181a', a: 0.5 });
-  }
-  k.sign({ title: 'GOVERNMENT STAFF PARKING', bg: '#1f3f66', fg: '#f2ecdc', w: 3.6, h: 0.44, x: 1.9, y: 2.35, z: r.z0 + 0.04 });
-  // Pipes and a cable tray along the slab, a leak and its puddle.
-  for (const [y, z, rad, c] of [[2.88, -8.9, 0.08, '#b8281f'], [2.98, -8.5, 0.055, '#7f8a90'], [2.92, -9.2, 0.07, '#5f6a70']] as const) b.tube([[r.x0, y, z], [r.x1, y, z]], rad, c, 0, 10);
-  b.box(r.x1 - r.x0, 0.05, 0.26, -0.5, 2.8, -7.9, '#4f555b');
-  k.stain?.({ x: 7.6, z: -5.2, rx: 1.5, rz: 1.0, ry: 0.4, col: '#1d2125', a: 0.55 });
-  k.stain?.({ x: 7.7, z: -5.2, rx: 0.8, rz: 0.5, ry: 0.4, col: '#2a3036', a: 0.85, water: true });
-  for (const [x, z, a] of [[-3.2, 0.6, 0.2], [2.4, 3.2, 0.9], [5.8, 1.4, 1.6], [-6.4, 5.8, 0.4]] as const) k.stain?.({ x, z, rx: 1.7, rz: 0.9, ry: a, col: '#2c2e30', a: 0.24 });
-  // (The cars in the bays are real ones: PARKED below.) Stores, tyres, the guard's table and chair.
-  for (let i = 0; i < 6; i++) b.rbox(0.62, 0.42, 0.5, 8.7 + (i % 2) * 0.1, 0.21 + Math.floor(i / 2) * 0.43, -7.6 + (i % 2) * 0.62, i % 3 ? '#6a5a3a' : '#5a6340', 0.02, 1, 0, (i % 3) * 0.08, 0);
-  for (let i = 0; i < 4; i++) b.add(new THREE.TorusGeometry(0.27, 0.1, 10, 22).rotateX(Math.PI / 2), '#1a1b1d', -9.9, 0.1 + i * 0.2, -4.9);
-  b.surface = Surf.Wood;
-  b.rbox(1.1, 0.05, 0.6, 7.6, 0.76, -1.6, '#6a4630', 0.01);
-  b.surface = Surf.Generic;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.05, 0.74, 0.05, 7.6 + sx * 0.5, 0.37, -1.6 + sz * 0.25, '#3a3c40');
-  b.cylinder(0.05, 0.13, 7.35, 0.85, -1.6, '#b8c0c4', 12);
-  b.box(0.3, 0.03, 0.22, 7.75, 0.8, -1.55, '#7a2f2a', 0, 0.3, 0);
-  roomWindow(b, glow, [0, 1], 8.0, 1.75, r.z0 + 0.01, 1.2, 0.9, 10);
-  // Lights: every other tube is out.
-  for (const [x, z, on] of [[-3.7, -2.2, true], [3.2, -2.2, false], [-3.7, 4.5, false], [3.2, 4.2, true], [-8.8, -6, false], [3.2, -8.3, true]] as const) tube(k, x, 3.02, z, true, on);
-  k.lamp(-3.7, 2.6, -1.4, '#dcecf6', 15, false);
-  k.lamp(3.2, 2.4, 4.6, '#dcecf6', 12, false);
-  k.lamp(3.2, 2.5, -6.6, '#e8e4c8', 7, false);
+  const [x, z] = PARKING_AT;
+  staffParking(k, x, z, { lane: true, right: false });
+  for (const [lx, lz] of LOT_LAMPS) for (const s of [-1, 0, 1]) k.halo(x + lx + s * 0.42, 3.17, z + lz, 0.62, '#9fb0c8');
+  // Tanvi's toolbox, at the back of the SUV.
+  const box = supplyCrate('tools', '#b0281f');
+  const at = new THREE.Matrix4().makeRotationY(0.5).setPosition(...TOOLBOX);
+  k.b.addBuilt(box.box, at);
+  k.b.addBuilt(box.lid, at.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.5, 0)));
+  box.box.dispose();
+  box.lid.dispose();
+  k.lamp(x + LOT_LAMPS[1]![0], 2.7, z + LOT_LAMPS[1]![1] + 0.6, '#dcecf6', 20, false);
+  // The SUV's own roof lamp, on whoever stands at its doors.
+  k.lamp(x + LOT_SUV.x + 0.1, 1.68, z + LOT_SUV.z - 0.3, '#ffe6bc', 3.2, false);
+  k.lamp(x, 3.4, z - LOT.depth - 3, '#ffe2b0', 10, false);
 }
 
 export const BUILD_INDOOR: Record<Exclude<Indoor, 'workshop'>, (k: IndoorKit) => void> = { home, landing, basement };

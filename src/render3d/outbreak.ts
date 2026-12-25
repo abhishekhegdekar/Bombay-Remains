@@ -3,6 +3,7 @@ import type { Rng } from '../core/rng';
 import type { GeoBuilder } from './geo';
 import { addHalo, CHUNK_M } from './city';
 import { addWreck, wreckSize, type WreckStyle } from './wrecks';
+import { ambulanceVan } from './props';
 import { Placer, type Footprint } from './placement';
 
 /**
@@ -142,23 +143,11 @@ export function overturnedCar(b: GeoBuilder, rng: Rng, x: number, z: number, glo
 
 /** An ambulance left with its back doors open, a stretcher on the road, lights still turning. */
 export function ambulance(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, side: number, night: boolean): void {
-  b.box(2.0, 2.2, 5.0, x, 1.3, z, '#f2f0ea');
-  b.box(1.9, 0.9, 1.4, x, 0.85, z - 3.1, '#f2f0ea');
-  b.box(1.7, 0.55, 0.05, x, 1.45, z - 2.5, '#2a3440', 0.4, 0, 0);
-  // A green stripe and a plain green cross: no real service's markings.
-  b.box(2.02, 0.25, 5.02, x, 1.1, z, '#2f9e5a');
-  for (const s of [-1, 1]) {
-    b.box(0.02, 0.6, 0.18, x + s * 1.01, 1.75, z + 0.4, '#2f9e5a');
-    b.box(0.02, 0.18, 0.6, x + s * 1.01, 1.75, z + 0.4, '#2f9e5a');
-  }
-  for (const zz of [z - 3, z + 1.6]) for (const s of [-1, 1]) b.cylinder(0.4, 0.26, x + s * 0.95, 0.4, zz, '#18181b', 10);
+  ambulanceVan(b, glow, x, z, 0, night);
   // Rear doors swung wide, and the stretcher half out.
   for (const s of [-1, 1]) b.box(0.05, 1.8, 0.95, x + s * 1.45, 1.2, z + 2.85, '#ecebe4', 0, s * 1.2, 0);
   b.box(0.6, 0.12, 1.9, x - side * 0.2, 0.6, z + 3.6, '#c8ccd2', 0.25, 0, 0);
   b.box(0.5, 0.06, 1.6, x - side * 0.2, 0.68, z + 3.6, '#2e6fb7', 0.25, 0, 0);
-  const L = night ? glow : b;
-  L.box(0.35, 0.14, 0.2, x - 0.5, 2.48, z - 2.4, '#ff3a2a');
-  L.box(0.35, 0.14, 0.2, x + 0.5, 2.48, z - 2.4, '#3a6aff');
 }
 
 /** A handcart of vegetables tipped over, its tarp torn, onions and tomatoes everywhere. */

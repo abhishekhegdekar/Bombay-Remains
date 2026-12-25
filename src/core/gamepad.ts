@@ -31,6 +31,14 @@ export type PadGlyphs = 'auto' | PadFamily;
 const INDEX: Record<PadButton, number> = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, select: 8, start: 9, ls: 10, rs: 11, up: 12, down: 13, left: 14, right: 15 };
 export const DEFAULT_DEAD = 0.25;
 
+/**
+ * A PlayStation controller the browser hands over raw (no "standard" mapping: some versions of
+ * Firefox and Linux do): the face buttons are in Sony's own order, the sticks' clicks sit two places
+ * on, the right stick is on axes 2 and 5 and the d-pad is one more axis.
+ */
+const SONY: Partial<Record<PadButton, number>> = { x: 0, a: 1, b: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, select: 8, start: 9, ls: 10, rs: 11 };
+const RAW_HAT = 9;
+
 /** On-screen names for each button, per controller family. */
 export const GLYPHS: Record<PadFamily, Record<PadButton, string>> = {
   xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', start: 'Menu', select: 'View', ls: 'LS', rs: 'RS', up: '↑', down: '↓', left: '←', right: '→' },
@@ -46,6 +54,8 @@ export function padFamily(id: string): PadFamily {
 
 export interface PadLike {
   id?: string;
+  /** "standard" when the browser has put the buttons in the usual order, "" when it has not. */
+  mapping?: string;
   buttons: ReadonlyArray<{ pressed: boolean; value: number }>;
   axes: ReadonlyArray<number>;
   vibrationActuator?: PadMotor | null;
@@ -62,6 +72,22 @@ export type PadMotors = 'triggers' | 'grips' | 'none';
 
 export function deadZone(v: number, dz: number): number {
   return Math.abs(v) < dz ? 0 : (v - Math.sign(v) * dz) / (1 - dz);
+}
+
+/** A stick's push for turning the camera: slow and steady near the middle, quick at the edge. */
+export function lookCurve(v: number): number {
+  return v * (0.35 + 0.65 * Math.abs(v));
+}
+
+/** The d-pad as one axis (raw controllers): which way it is pressed. */
+function hat(v: number | undefined, out: Set<PadButton>): void {
+  if (v === undefined || v < -1.05 || v > 1.05) return;
+  // Eight ways from -1 (up), clockwise, in steps of 2/7.
+  const k = Math.round(((v + 1) * 7) / 2);
+  if (k === 7 || k <= 1) out.add('up');
+  if (k >= 1 && k <= 3) out.add('right');
+  if (k >= 3 && k <= 5) out.add('down');
+  if (k >= 5 && k <= 7) out.add('left');
 }
 
 export class Gamepad {
@@ -87,14 +113,16 @@ export class Gamepad {
     let rx = 0;
     let ry = 0;
     if (pad) {
-      for (const [name, i] of Object.entries(INDEX) as Array<[PadButton, number]>) {
+      const raw = pad.mapping === '' && pad.axes.length > 5 && padFamily(pad.id ?? '') === 'playstation';
+      for (const [name, i] of Object.entries(raw ? SONY : INDEX) as Array<[PadButton, number]>) {
         const b = pad.buttons[i];
         if (b && (b.pressed || b.value > 0.5)) held.add(name);
       }
+      if (raw) hat(pad.axes[RAW_HAT], held);
       x = deadZone(pad.axes[0] ?? 0, this.dead);
       y = -deadZone(pad.axes[1] ?? 0, this.dead);
       rx = deadZone(pad.axes[2] ?? 0, this.dead);
-      ry = -deadZone(pad.axes[3] ?? 0, this.dead);
+      ry = -deadZone(pad.axes[raw ? 5 : 3] ?? 0, this.dead);
       const trig = (i: number): number => {
         const b = pad.buttons[i];
         if (!b) return 0;

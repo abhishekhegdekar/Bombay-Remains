@@ -112,6 +112,7 @@ export class TowerScene extends WideScene {
   constructor(gl: THREE.WebGLRenderer, opts: { low: boolean; weapon: SlungId; wear: number }) {
     super(gl, { sky: { horizon: '#36436c', zenith: '#0a1030', sun: '#ffb070', glow: 0, sunDir: MOON, night: 1, rays: 0, clouds: 0.5 }, fog: [90, 2100] });
     const s = this.scene;
+    this.living('ghat', true, null);
     s.add(this.lamp);
     this.valley = new Valley(!opts.low);
     s.add(this.valley.group);
@@ -162,9 +163,9 @@ export class TowerScene extends WideScene {
     const steelMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     dressWeapons(steelMat);
     const arm = (id: SlungId): THREE.Mesh => new THREE.Mesh(weaponModel(id), steelMat);
-    this.back = new BackWeapon({ bat: arm('bat'), machete: arm('machete'), axe: arm('axe') }, this.mat);
+    this.back = new BackWeapon({ bat: arm('bat'), machete: arm('machete'), axe: arm('axe') }, this.mat, this.raj.trunk);
     this.back.show(opts.weapon);
-    this.raj.torso.add(this.back.group);
+    this.raj.torso.add(this.back.group, this.back.belt);
     this.joseph = new Figure(NAMED.Joseph!, this.mat, this.glowMat);
     this.joseph.root.position.set(4.9, 0, 8.3);
     this.joseph.root.rotation.y = -1.9;

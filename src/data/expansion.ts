@@ -25,8 +25,8 @@ export function gangAtPump(place: string, at: Place): CampaignNode {
       lines: [
         { who: 'narrator', text: `${place}. A yellow pickup is parked across the forecourt. Six men with cricket bats sit on the fuel cans, and one of them has a shotgun across his knees.`, beat: 'forecourt' },
         { who: 'survivor', name: KALE, text: 'Stop there, SUV. This pump belongs to me now. Vikram Kale. Ask anyone from here to the docks.', mood: 'tense', enter: true },
-        { who: 'raj', text: 'We only need enough diesel to reach the camp. I have a wife and a little girl in the car.' },
-        { who: 'survivor', name: KALE, text: 'Everybody has a little girl in the car. Fuel costs. Everything costs now.' },
+        { who: 'raj', text: 'We only need enough diesel to reach the camp. I have my wife and a little girl with me.' },
+        { who: 'survivor', name: KALE, text: 'Everybody has a little girl. Fuel costs. Everything costs now.' },
         { who: 'tanvi', text: 'Raj, the pumps have no power anyway. Whatever they have is in those cans.', mood: 'tense' },
       ],
       choice: {
@@ -49,7 +49,7 @@ export function gangAtPump(place: string, at: Place): CampaignNode {
           {
             label: 'Drive straight through them', flag: 'gang:fought', noise: true,
             reply: [
-              { who: 'narrator', text: 'Raj stands on the throttle. The men scatter, the pickup’s mirror goes flying, and the shotgun fires into the sky.' },
+              { who: 'narrator', text: 'Raj stands on the throttle. The men scatter, the pickup’s mirror goes flying, and the shotgun fires into the sky.', beat: 'scatter' },
               { who: 'survivor', name: KALE, text: 'You will remember my face, SUV!', mood: 'tense', act: 'point' },
               { who: 'tanvi', text: 'And every one of the dead heard that. The cans are still inside. Go!', mood: 'tense' },
             ],
@@ -198,7 +198,7 @@ export const IGATPURI_FALLS: CampaignNode[] = stop({
   outro: {
     bg: 'ghat', company: 'courier',
     lines: [
-      { who: 'narrator', text: 'The radio warms up with the new battery. Static, then a voice.' },
+      { who: 'narrator', text: 'The radio warms up with the new battery. Static, then a voice.', beat: 'wireless' },
       { who: 'kavita', text: '…Major Kavita for the driver in the Colonel’s SUV. If you hear this, you are still on schedule. Keep coming.' },
       { who: 'raj', text: 'Major, the courier van up here. Its waybill says “Nerina, Hold 4, cold chain, to Nashik lab.” What lab?', if: 'clue:waybill' },
       { who: 'kavita', text: 'There is no lab in Nashik on any list I have. Keep that paper safe, driver.', if: 'clue:waybill', mood: 'tense' },
@@ -252,7 +252,7 @@ export const KHANDALA_FALLS: CampaignNode[] = stop({
     lines: [
       { who: 'narrator', text: 'Halfway up Bhor Ghat, the old road passes a waterfall above the Khandala viewpoint. The temperature needle is in the red.' },
       { who: 'tanvi', text: 'The fan belt has snapped and the coolant is gone. Water from the pool, and a belt from one of those cars by the railings.', beat: 'steaming' },
-      { who: 'lara', text: 'Mumma, is that a rainbow in the waterfall?', act: 'point' },
+      { who: 'lara', text: 'Mumma, is that a rainbow in the waterfall?', act: 'point', beat: 'rainbowfall' },
       { who: 'tanvi', text: 'It is. Make a wish while Papa works.', mood: 'warm' },
     ],
   },
@@ -333,7 +333,7 @@ export const KARAD_RIVER: CampaignNode[] = stop({
     lines: [
       { who: 'narrator', text: 'One by one, in orange jackets far too big for them, the children cross the Krishna. The bus on the far side flashes its lights.', beat: 'crossing' },
       { who: 'survivor', name: 'Ramdas', text: 'That is all of them. All fourteen.' },
-      { who: 'lara', text: 'Sheru and the white dog said goodbye. They touched noses.', mood: 'warm' },
+      { who: 'lara', text: 'Sheru and the white dog said goodbye. They touched noses.', mood: 'warm', beat: 'farewell' },
     ],
   },
 });
@@ -376,7 +376,7 @@ export const GANPATIPULE_SHORE: CampaignNode[] = stop({
       { who: 'survivor', name: 'Shalini', text: 'My husband’s boat. The engine needs a fuel line and a spark plug, and the oars are in the net sheds. My children are in the temple on the rocks.' },
       { who: 'raj', text: 'The sea is safe?' },
       { who: 'survivor', name: 'Shalini', text: 'The dead sink. The sea is the safest road there is now.' },
-      { who: 'lara', text: 'Sheru has never seen the sea, Papa! Look at him!', mood: 'warm', act: 'point' },
+      { who: 'lara', text: 'Sheru has never seen the sea, Papa! Look at him!', mood: 'warm', beat: 'firstsea' },
     ],
   },
   level: exploreLevel({

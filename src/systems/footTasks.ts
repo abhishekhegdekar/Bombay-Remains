@@ -48,6 +48,8 @@ export interface Rise {
   way?: Way;
   /** They are only passing, unless they notice him: straight across from the side they come in by, or round to a spot where they stop and stand asleep. */
   by?: boolean | Spot;
+  /** It breaks in by the door at the back: that door is shut until this step begins, and gives way then. */
+  breaksIn?: boolean;
 }
 
 /** They keep coming while the step lasts (or while the noise is being made, for work). */
@@ -81,6 +83,9 @@ export interface Board extends Opening {
   way: Field | null;
 }
 
+/** The door that one of them breaks in by: from giving way to standing open, when she starts through it and how long she takes to be in the room, seconds. */
+export const BREAK_IN = { swing: 0.42, wait: 0.3, walk: 1.5, from: 1.7, to: -1.05, shove: 0.34, push: 4.4 } as const;
+
 /** How fast one of the dead beats a board down and Raj mends it (a whole one, per second), how near he has to be, and when it wants him. */
 export const BOARD = { beat: 0.034, mend: 0.3, reach: 1.05, weak: 0.6 } as const;
 
@@ -99,6 +104,8 @@ interface StepBase {
   parts?: readonly Line[];
   /** Openings (by number, see FootLevel.openings) whose boards give way as it begins. */
   breaks?: readonly number[];
+  /** Somebody on the other side beats on the back door while this lasts, harder and harder. */
+  knocks?: boolean;
   /** Somebody up high with a rifle: a shot every so many seconds, from this point. */
   cover?: { every: number; from: Spot };
   /** The sun comes up over the length of it. */
@@ -113,7 +120,7 @@ export type Step = StepBase & (
   /** Search until `n` supplies have been found in all (counting earlier steps). */
   | { kind: 'find'; n: number }
   /** Stand at each place for `sec` seconds, in any order. Progress stays when he has to break off to fight. */
-  | { kind: 'work'; at: readonly Spot[]; sec: number; prop: PropKind; loud?: number; rings?: { sec: number; range: number }; /** The openings they board up, in the same order. */ shuts?: readonly number[] }
+  | { kind: 'work'; at: readonly Spot[]; sec: number; prop: PropKind; /** Where each one hangs on a wall or a pillar, for things that do not stand on the floor: he works facing it. */ wall?: readonly Spot[]; loud?: number; rings?: { sec: number; range: number }; /** The openings they board up, in the same order. */ shuts?: readonly number[] }
   /** Bring each thing to one place, two hands, slowly. A swing, a dodge or a blow puts it down. */
   | { kind: 'carry'; from: readonly Spot[]; to: Spot; prop: PropKind; into?: PropKind }
   /** Walk somebody to a place. They stop and crouch when one of the dead is near. */
@@ -125,8 +132,6 @@ export type Step = StepBase & (
   /** Get to each place in turn. `prints`: a trail is drawn between them, of footprints or of flower petals. */
   | { kind: 'reach'; at: readonly Spot[]; r?: number; prints?: boolean | 'petals' }
 );
-
-export type StepKind = Step['kind'];
 
 /** Raj's pace with his arms full. */
 export const CARRY_PACE = 0.55;
@@ -172,6 +177,8 @@ export interface TaskEvents {
   broke: boolean;
   /** Raj took the planks off an opening himself. */
   unbar: boolean;
+  /** The back door burst open. */
+  burst: boolean;
   /** A shot from above: who it hit. */
   shot: boolean;
   /** One of the dead with a name came in. */
@@ -198,6 +205,8 @@ export interface TaskWorld extends CompanionWorld {
   strike(z: Zombie, damage: number, fromX: number, fromY: number): void;
   interfere(i: number, fromX: number, fromY: number, stagger: number, push: number): void;
   clearLine(x0: number, y0: number, x1: number, y1: number): boolean;
+  /** Pushes Raj back `sec` seconds long at `speed`, along `dir`. */
+  shove(dir: number, speed: number, sec: number): void;
   wakeSlot(z: Zombie, type: ZombieType, x: number, y: number, hp?: number): void;
   roll(): number;
 }
@@ -365,7 +374,7 @@ export class FootTasks {
   busy = false;
   /** Whether a ground point is in view (set by the renderer; see Companion). */
   seen: ((x: number, y: number) => boolean) | undefined;
-  readonly events: TaskEvents = { step: false, over: false, part: false, line: null, tick: false, take: false, drop: false, put: false, join: false, afraid: false, rings: false, woke: false, bang: false, broke: false, unbar: false, shot: false, named: null, x: 0, y: 0 };
+  readonly events: TaskEvents = { step: false, over: false, part: false, line: null, tick: false, take: false, drop: false, put: false, join: false, afraid: false, rings: false, woke: false, bang: false, broke: false, unbar: false, burst: false, shot: false, named: null, x: 0, y: 0 };
   /** Goes up each time a mission is set up, so the picture is made afresh. */
   serial = 0;
   private killed0 = 0;
@@ -386,6 +395,8 @@ export class FootTasks {
   /** The one he is nailing up again now, and the one that wants it most (-1 none). */
   mending = -1;
   weak = -1;
+  /** The door somebody breaks in by: which step that is (-1: this place has none), how far open it stands, 0..1, and how hard it was last hit. */
+  readonly door = { step: -1, open: 0, hit: 0, knockT: 0 };
   private coverT = 0;
   private readonly dir = { x: 0, y: 0 };
   /** How hard he is walking this step, 0..1. */
@@ -414,7 +425,7 @@ export class FootTasks {
 
   clearEvents(): void {
     const e = this.events;
-    e.step = e.over = e.part = e.tick = e.take = e.drop = e.put = e.join = e.afraid = e.rings = e.woke = e.bang = e.broke = e.unbar = e.shot = false;
+    e.step = e.over = e.part = e.tick = e.take = e.drop = e.put = e.join = e.afraid = e.rings = e.woke = e.bang = e.broke = e.unbar = e.burst = e.shot = false;
     e.named = null;
     e.line = null;
   }
@@ -453,6 +464,9 @@ export class FootTasks {
     this.field = this.lureField = this.march = this.echo = null;
     this.boards.length = 0;
     this.mending = this.weak = -1;
+    this.door.step = steps.findIndex((q) => q.rise?.some((r) => r.breaksIn));
+    this.door.open = this.door.hit = 0;
+    this.door.knockT = 0.8;
     this.clearEvents();
     if (!steps.length) return;
     this.serial++;
@@ -469,7 +483,7 @@ export class FootTasks {
         if (prop) w.things.push({ kind: 'task', x: q[0], y: q[1], hw, hh, turn: 0 });
         return q;
       };
-      if (s.kind === 'work') for (const p of s.at) props.push(place(p, s.shuts ? undefined : s.prop));
+      if (s.kind === 'work') for (const p of s.at) props.push(place(p, s.shuts || s.wall ? undefined : s.prop));
       else if (s.kind === 'carry') for (const p of s.from) props.push(place(p));
       else if (s.kind === 'reach') for (const p of s.at) props.push(place(p));
       else if (s.kind === 'hold') props.push(place(s.at, s.prop));
@@ -577,6 +591,12 @@ export class FootTasks {
       brain.y = spots[0]![1];
       brain.heading = Math.atan2(w.y - brain.y, w.x - brain.x);
       this.person = { who: s.who, brain, state: 'waiting', cry: 0, shove: 0, lost: false };
+    }
+    if (this.i === this.door.step) {
+      // It throws him back off the door as it goes.
+      this.events.burst = true;
+      this.door.hit = 1;
+      w.shove(-Math.PI / 2, BREAK_IN.push, BREAK_IN.shove);
     }
     for (const r of s.rise ?? []) for (let n = 0; n < (r.n ?? 1); n++) this.call(r.type, r.at ?? null, r.from ?? 'any', r);
   }
@@ -689,11 +709,29 @@ export class FootTasks {
     this.events.drop = true;
   }
 
+  /** The door somebody is behind: shut, hit from outside while he holds it, then thrown open for good. */
+  private backDoor(dt: number): void {
+    const d = this.door;
+    if (d.step < 0) return;
+    d.hit = Math.max(0, d.hit - dt * 3.2);
+    d.open = this.i < d.step ? 0 : this.i > d.step ? 1 : Math.min(1, this.t / BREAK_IN.swing);
+    if (!this.step?.knocks) return;
+    d.knockT -= dt;
+    if (d.knockT > 0) return;
+    const far = this.k[0] ?? 0;
+    d.knockT = 1.5 - far * 0.95;
+    d.hit = 0.55 + far * 0.45;
+    this.events.bang = true;
+    this.events.x = this.w.width / 2;
+    this.events.y = this.w.depth;
+  }
+
   /** One step of the mission. `walk`: how hard the stick is pushed, 0..1. */
   update(dt: number, walk: number): void {
     this.pace01 = this.w.moving ? walk : 0;
     if (!this.on) return;
     this.t += dt;
+    this.backDoor(dt);
     this.steer(dt);
     this.sleepers();
     this.mending = -1;
@@ -709,7 +747,8 @@ export class FootTasks {
       const n = spots.findIndex((p, q) => this.k[q]! < 1 && Math.hypot(p[0] - w.x, p[1] - w.y) < REACH.work);
       if (n >= 0) {
         this.busy = true;
-        if (!w.moving) w.facing = Math.atan2(spots[n]![1] - w.y, spots[n]![0] - w.x);
+        const face = s.wall?.[n] ?? spots[n]!;
+        if (!w.moving) w.facing = Math.atan2(face[1] - w.y, face[0] - w.x);
         this.k[n] = Math.min(1, this.k[n]! + dt / s.sec);
         this.clank(dt, spots[n]!, s.loud ?? 6);
         const over = this.boards[s.shuts?.[n] ?? -1];
@@ -729,6 +768,7 @@ export class FootTasks {
       if (loud) this.clatter(dt);
       if (!loud && Math.hypot(spots[0]![0] - w.x, spots[0]![1] - w.y) < s.r) {
         this.busy = true;
+        if (s.knocks && !w.moving) w.facing = Math.PI / 2;
         this.k[0] = Math.min(1, this.k[0]! + dt / s.sec);
         this.clank(dt, spots[0]!, 0);
         if (this.k[0]! >= 1) return this.finish();
@@ -1196,7 +1236,7 @@ export class FootTasks {
   }
 
   /** One more of them comes in, and heads for Raj. */
-  private call(type: ZombieType, at: Spot | null, from: Side, more: Pick<Rise, 'hp' | 'name' | 'by' | 'way'> = {}): boolean {
+  private call(type: ZombieType, at: Spot | null, from: Side, more: Pick<Rise, 'hp' | 'name' | 'by' | 'way' | 'breaksIn'> = {}): boolean {
     const w = this.w;
     const z = w.zombies.find((q) => !q.active && !q.waiting);
     if (!z) return false;
@@ -1206,6 +1246,12 @@ export class FootTasks {
     z.called = !more.by;
     z.by = !!more.by;
     z.march = !!to;
+    if (more.breaksIn) {
+      z.x = w.width / 2;
+      z.y = w.depth + BREAK_IN.from;
+      z.facing = -Math.PI / 2;
+      z.enter = BREAK_IN.wait + BREAK_IN.walk;
+    }
     z.name = more.name;
     z.way = more.way;
     if (z.name) this.events.named = z;
