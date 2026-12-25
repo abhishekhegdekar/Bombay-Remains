@@ -24,10 +24,10 @@ type Bed = keyof AmbienceMix;
 const BEDS: Bed[] = ['rain', 'wind', 'sea', 'camp', 'city', 'hills', 'deep'];
 /** Beds with a recording, and how loud it plays at 1. Until it has loaded, the bed made in code stands in. */
 const RECORDED: Partial<Record<Bed, { file: string; level: number }>> = {
-  sea: { file: 'bed/shore', level: 0.55 },
-  camp: { file: 'bed/camp', level: 0.6 },
-  city: { file: 'bed/city', level: 0.5 },
-  hills: { file: 'bed/hills', level: 0.5 },
+  sea: { file: 'bed/shore', level: 0.32 },
+  camp: { file: 'bed/camp', level: 0.38 },
+  city: { file: 'bed/city', level: 0.45 },
+  hills: { file: 'bed/hills', level: 0.24 },
 };
 
 /** Loudness of each bed at 1, before the Background slider. */

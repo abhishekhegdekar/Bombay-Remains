@@ -1,5 +1,6 @@
 import { MISSION_PEOPLE } from './missionPeople';
-import { LOOKS, type Look } from './rig';
+import { LOOKS } from './familyLooks';
+import { type Look } from './rig';
 
 /** People met in the camp, dressed for their jobs. */
 export const NAMED: Record<string, Look> = {
@@ -14,8 +15,8 @@ export const NAMED: Record<string, Look> = {
     skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'cap', top: '#5f6a48', top2: '#3e4630', topStyle: 'uniform',
     legs: '#4a5236', shoes: '#1c1c1e', build: 1.08, extras: ['moustache', 'torch'], longSleeves: true,
   },
-  'Dr. Farah': {
-    skin: '#c08866', hair: '#1a1210', hairStyle: 'long', top: '#f2f0ea', top2: '#2e6fb7', topStyle: 'office',
+  'Dr Farah': {
+    face: 7, skin: '#c08866', hair: '#1a1210', hairStyle: 'long', top: '#f2f0ea', top2: '#2e6fb7', topStyle: 'office',
     legs: '#3a4a6a', shoes: '#2a2420', height: 0.95, build: 0.9, extras: ['glasses', 'watch'], longSleeves: true,
   },
   Bhau: {
@@ -27,7 +28,7 @@ export const NAMED: Record<string, Look> = {
     legs: '#2a2e38', shoes: '#1c1c1e', build: 0.95, extras: ['glasses', 'watch', 'beard'],
   },
   Sunita: {
-    skin: '#c08866', hair: '#1a1210', hairStyle: 'bun', top: '#8a2a5a', top2: '#d8a530', topStyle: 'sari',
+    face: 5, skin: '#c08866', hair: '#1a1210', hairStyle: 'bun', top: '#8a2a5a', top2: '#d8a530', topStyle: 'sari',
     legs: '#8a2a5a', shoes: '#6b4a2f', height: 0.92, extras: ['bindi', 'dupatta'],
   },
   // The people met on the road, each dressed for who they were before.
@@ -53,7 +54,7 @@ export const NAMED: Record<string, Look> = {
   },
   /** A teaching sister: blue-grey veil and habit with a white band, a wooden cross. */
   'Sister Agnes': {
-    skin: '#c99a76', hair: '#2a2420', hairStyle: 'veil', cap: '#3a4a6a', top: '#8a96a8', top2: '#6a7488', topStyle: 'habit',
+    face: 3, skin: '#c99a76', hair: '#2a2420', hairStyle: 'veil', cap: '#3a4a6a', top: '#8a96a8', top2: '#6a7488', topStyle: 'habit',
     legs: '#8a96a8', shoes: '#2a2420', height: 0.9, build: 0.88, extras: ['crucifix', 'glasses', 'lashes'], longSleeves: true,
   },
   /** The gurudwara's sewadar: saffron turban, white beard, a plain white kurta. */
@@ -96,7 +97,7 @@ export const NAMED: Record<string, Look> = {
   /** A Koli fisherwoman: bright sari tucked up for work, hair in a bun with flowers. */
   /** Fifteen and a half, in her father's jacket from the ropeway, its sleeves turned up twice. */
   Asmita: {
-    skin: '#a06e4c', hair: '#17110f', hairStyle: 'braid', top: '#8a6a34', top2: '#e8d9b0', topStyle: 'jacket',
+    face: 6, skin: '#a06e4c', hair: '#17110f', hairStyle: 'braid', top: '#8a6a34', top2: '#e8d9b0', topStyle: 'jacket',
     legs: '#2f4256', shoes: '#3a2a1e', height: 0.9, build: 0.9, extras: ['lashes', 'watch', 'toolbelt'], longSleeves: true, sex: 'f', wear: 0.4,
   },
   /** Nine, and speaks for all six of them. */
@@ -105,7 +106,7 @@ export const NAMED: Record<string, Look> = {
     legs: '#27406b', shoes: '#1c1c1e', height: 0.6, build: 0.84, headScale: 1.3, extras: ['glasses'], sex: 'm', wear: 0.35,
   },
   Shalini: {
-    skin: '#9a6444', hair: '#1a1210', hairStyle: 'bun', top: '#c8281f', top2: '#2e6fb7', topStyle: 'sari',
+    face: 1, skin: '#9a6444', hair: '#1a1210', hairStyle: 'bun', top: '#c8281f', top2: '#2e6fb7', topStyle: 'sari',
     legs: '#c8281f', shoes: '#5a4030', height: 0.92, build: 0.96, extras: ['bindi', 'lashes'], sex: 'f', wear: 0.2,
   },
   /** The lighthouse keeper: white hair, beard, navy sweater, a torch on his belt. */
@@ -120,7 +121,7 @@ export const NAMED: Record<string, Look> = {
   },
   /** A village schoolteacher after a day at the tiller: a cotton sari, glasses on a string, a satchel with the register in it. */
   'Nalini Miss': {
-    skin: '#a87452', hair: '#1a1210', hairStyle: 'braid', top: '#e8d9b8', top2: '#9a3a5a', topStyle: 'sari',
+    face: 7, skin: '#a87452', hair: '#1a1210', hairStyle: 'braid', top: '#e8d9b8', top2: '#9a3a5a', topStyle: 'sari',
     legs: '#e8d9b8', shoes: '#5a3a24', height: 0.91, build: 0.88, extras: ['glasses', 'bindi', 'lashes', 'satchel'], sex: 'f', wear: 0.3,
   },
   /** The gatekeeper of the dam: an irrigation department shirt older than his grandchildren, a white moustache, a checked muffler. */

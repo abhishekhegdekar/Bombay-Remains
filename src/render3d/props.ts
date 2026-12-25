@@ -4,12 +4,14 @@ import { ALL_KINDS, ObstacleKind, OBSTACLES } from '../data/obstacles';
 import { GeoBuilder } from './geo';
 import { farShape } from './farShape';
 import { HOLE_DRAWN } from './potholes';
+import { roadCow } from './cow';
 import { Surf } from './surfaces';
-import { Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
+import { Figure, type Extra, type Look, type TopStyle } from './rig';
+import { zombieLook, type ZombieKind } from './zombieRig';
 import { boxTruck, cityBus } from './heavy';
 import { commuterBody, scooterBody, sportsBody } from './bikes';
-import { carShape, carSkin, frontSeat, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, steeringWheel, type CarStyle, VAN_LEN } from './cars';
-import { archWell, bodySurface, cabinSurface, cutArches, cutDeck, grid, ROOF_V, windowSpans, type Hatch, type LoftShape } from './loft';
+import { cargoBox, carShape, carSkin, frontSeat, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, steeringWheel, type CarStyle, VAN_LEN, vanBox } from './cars';
+import { archWell, bodySurface, cabinSurface, cutArches, cutDeck, grid, windowSpans, type Hatch, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { CrowdBuilder, CrowdMode } from './crowd';
 import { crowdBody, seatedBody } from './crowdBody';
@@ -123,108 +125,6 @@ function motorbike(b: GeoBuilder, dir: -1 | 1, shirt: string, bike: string, box:
     b.box(0.55, 0.5, 0.5, 0, 1.15, -f * 0.62, box);
     b.box(0.57, 0.08, 0.52, 0, 1.42, -f * 0.62, shade(box, 0.75));
   }
-}
-
-/** Coats: white with black patches, a brown, a grey. Variants 3 to 5 are the same cows lying down. */
-const COW_COATS = ['#ecebe6', '#b48a5f', '#8f8d88'];
-/** Festive back cloths and horn paint, as cows wear for a festival. */
-const COW_CLOTH = ['#c8281f', '#2f8a4a', '#a8327a'];
-const HORN_PAINT = [['#c8281f', '#2e6fb7'], ['#f2a01a', '#c8281f'], ['#2e6fb7', '#f2c230']];
-
-const cowLying = (v: number): boolean => v >= 3;
-
-/** The cow's body, without the head and tail (those move). A brown cow sometimes has a calf. */
-function cow(b: GeoBuilder, variant: number): void {
-  const v = variant % 3;
-  const lying = cowLying(variant);
-  const coat = COW_COATS[v]!;
-  const dark = shade(coat, 0.7);
-  const y0 = lying ? -0.62 : 0;
-  // Barrel of the body, the zebu hump, the dewlap hanging under the neck.
-  b.box(0.85, 0.8, 1.6, 0, 1.15 + y0, 0.05, coat);
-  b.box(0.8, 0.12, 1.5, 0, 0.72 + y0, 0.05, shade(coat, 0.9));
-  b.blob(0.3, 0, 1.6 + y0, -0.48, shade(coat, 0.95), 0.9);
-  b.box(0.45, 0.45, 0.5, 0, 1.35 + y0, -0.8, coat, 0.35);
-  b.box(0.1, 0.42, 0.45, 0, 0.9 + y0, -0.82, shade(coat, 0.92), -0.2);
-  if (v === 0) {
-    // Black patches on the white cow.
-    b.box(0.87, 0.36, 0.5, 0, 1.25 + y0, 0.35, '#2e2a26');
-    b.box(0.87, 0.28, 0.3, 0, 1.05 + y0, -0.35, '#2e2a26');
-  }
-  // A festival cloth over the back with a gold border and little mirrors.
-  const cloth = COW_CLOTH[v]!;
-  b.box(0.92, 0.55, 0.95, 0, 1.33 + y0, 0.2, cloth);
-  b.box(0.93, 0.07, 0.96, 0, 1.08 + y0, 0.2, '#f2c230');
-  for (const s of [-1, 1]) for (const z of [-0.1, 0.2, 0.5]) b.box(0.012, 0.07, 0.07, s * 0.47, 1.3 + y0, z, '#e8f2ff');
-  // Rope collar with a brass bell, and a marigold garland.
-  b.box(0.5, 0.06, 0.5, 0, 1.18 + y0, -0.95, '#c8281f', 0.35);
-  b.cylinder(0.08, 0.14, 0, 0.98 + y0, -1.06, '#d8a530', 8, 0.05);
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 6) * Math.PI;
-    b.blob(0.06, Math.cos(a) * 0.27, 1.1 + y0 - Math.sin(a) * 0.16, -0.98, i % 2 ? '#f2a01a' : '#f6c21a');
-  }
-  if (lying) {
-    // Legs folded under, hooves showing.
-    for (const s of [-1, 1]) {
-      b.box(0.18, 0.16, 0.7, s * 0.5, 0.1, -0.35, dark, 0, s * 0.3, 0);
-      b.box(0.18, 0.16, 0.6, s * 0.48, 0.1, 0.55, dark, 0, -s * 0.2, 0);
-      b.box(0.17, 0.1, 0.12, s * 0.62, 0.06, -0.72, '#2a2420');
-    }
-  } else {
-    for (const [sx, sz] of [[-0.28, -0.6], [0.28, -0.6], [-0.28, 0.62], [0.28, 0.62]] as const) {
-      b.box(0.15, 0.7, 0.15, sx, 0.4, sz, dark);
-      b.box(0.17, 0.09, 0.18, sx, 0.045, sz - 0.01, '#2a2420');
-    }
-    b.box(0.22, 0.14, 0.2, 0, 0.7, 0.45, '#e0a8a0');
-  }
-  if (v === 1) {
-    // A calf at her side.
-    const c = new GeoBuilder();
-    c.box(0.42, 0.4, 0.8, 0, 0.62, 0, '#c8a070');
-    c.box(0.26, 0.28, 0.34, 0, 0.82, -0.5, '#c8a070', 0.2);
-    c.box(0.18, 0.12, 0.14, 0, 0.74, -0.68, '#e0b8a8');
-    for (const s of [-1, 1]) c.box(0.12, 0.06, 0.08, s * 0.17, 0.92, -0.45, '#9a7450');
-    for (const [sx, sz] of [[-0.13, -0.28], [0.13, -0.28], [-0.13, 0.3], [0.13, 0.3]] as const) c.box(0.08, 0.44, 0.08, sx, 0.22, sz, '#9a7450');
-    c.box(0.03, 0.3, 0.03, 0, 0.6, 0.42, '#9a7450', -0.3);
-    const m = new THREE.Matrix4().makeRotationY(lying ? 0.5 : -0.25).setPosition(lying ? 0.7 : 0.62, 0, lying ? -0.2 : 0.75);
-    b.addBuilt(c.build(), m);
-  }
-}
-
-/** The head, built around the neck pivot (it turns and chews). Painted horns, ears, a pink muzzle. */
-export function cowHead(variant: number): THREE.BufferGeometry {
-  const v = variant % 3;
-  const coat = COW_COATS[v]!;
-  const b = new GeoBuilder();
-  b.box(0.4, 0.4, 0.52, 0, -0.02, -0.25, v === 0 ? '#2e2a26' : coat, 0.25);
-  b.box(0.34, 0.24, 0.24, 0, -0.16, -0.52, '#d9b4a2', 0.25);
-  for (const s of [-1, 1]) {
-    b.box(0.05, 0.05, 0.02, s * 0.07, -0.16, -0.645, '#3a2420');
-    b.box(0.07, 0.07, 0.03, s * 0.21, 0.06, -0.33, '#1c1612');
-    b.box(0.25, 0.08, 0.13, s * 0.3, 0.06, -0.12, shade(coat, 0.75), 0, 0, s * -0.3);
-    // Painted horns: two bands of colour and a gold tip.
-    const [c1, c2] = HORN_PAINT[v]!;
-    b.box(0.07, 0.14, 0.07, s * 0.14, 0.24, -0.12, c1!, 0, 0, s * -0.45);
-    b.box(0.065, 0.12, 0.065, s * 0.2, 0.36, -0.12, c2!, 0, 0, s * -0.35);
-    b.box(0.05, 0.08, 0.05, s * 0.24, 0.46, -0.12, '#f2c230', 0, 0, s * -0.2);
-  }
-  b.box(0.2, 0.04, 0.06, 0, 0.17, -0.42, '#c8281f');
-  return b.build();
-}
-
-/** The tail, hanging from its pivot at the rump (it swishes). */
-export function cowTail(variant: number): THREE.BufferGeometry {
-  const coat = COW_COATS[variant % 3]!;
-  const b = new GeoBuilder();
-  b.box(0.05, 0.7, 0.05, 0, -0.35, 0.03, shade(coat, 0.8));
-  b.box(0.1, 0.16, 0.1, 0, -0.74, 0.03, '#2a2420');
-  return b.build();
-}
-
-/** Where the head and tail hang on the body. */
-export function cowPivots(variant: number): { head: [number, number, number]; tail: [number, number, number] } {
-  const y0 = cowLying(variant) ? -0.62 : 0;
-  return { head: [0, 1.48 + y0, -1.02], tail: [0, 1.45 + y0, 0.86] };
 }
 
 /** A fruit seller's cart left on the road: a plank bed on two spoked wheels, shafts, crates of fruit and a canvas shade. */
@@ -796,6 +696,10 @@ export function buildObstacleGeos(roadW: number, kinds: readonly ObstacleKind[] 
   const out: THREE.BufferGeometry[][] = [];
   for (const kind of kinds) {
     const list: THREE.BufferGeometry[] = [];
+    if (kind === ObstacleKind.Cow) {
+      out[kind] = Array.from({ length: OBSTACLES[kind].variants }, (_, v) => roadCow(v, GeoBuilder.lowDetail));
+      continue;
+    }
     for (let v = 0; v < OBSTACLES[kind].variants; v++) {
       const b = new GeoBuilder();
       const crowd = new CrowdBuilder();
@@ -804,7 +708,6 @@ export function buildObstacleGeos(roadW: number, kinds: readonly ObstacleKind[] 
           case ObstacleKind.SmallPothole: pothole(b, false, v); break;
           case ObstacleKind.LargePothole: pothole(b, true, v); break;
           case ObstacleKind.Puddle: puddle(b, v); break;
-          case ObstacleKind.Cow: cow(b, v); break;
           case ObstacleKind.Handcart: handcart(b, v); break;
           case ObstacleKind.SpeedBreaker: speedBreaker(b, roadW); break;
           case ObstacleKind.Barricade: barricade(b, v); break;
@@ -859,24 +762,17 @@ function onCar(b: GeoBuilder): { add: (g: THREE.BufferGeometry, colour: string) 
   };
 }
 
-/** A delivery van, nose to -z: a short bonnet, a tall cargo body, and a courier's stripe round it. */
-export function deliveryVan(b: GeoBuilder, body: string): void {
-  shapedCar(b, 0, 0, { style: 'van', len: VAN_LEN, body });
-  const { add } = onCar(b);
-  const shape = carShape('van', VAN_LEN);
-  const cabin = cabinSurface(shape);
-  const win = windowSpans(shape);
-  // The stripe is part of the side panel: it runs back from the door and round the rear corner.
-  for (const [v0, v1, c] of [[0.3, 0.46, '#d8432f'], [0.2, 0.25, '#f2a01a']] as const) {
-    for (const [a0, a1] of [[win.sideF[1] + 0.02, win.sideR[1] + 0.12], [2 * Math.PI - win.sideR[1] - 0.12, 2 * Math.PI - win.sideF[1] - 0.02]] as const) {
-      add(grid(cabin, a0, a1, v0 * ROOF_V, v1 * ROOF_V, 16, 1, { lift: 0.005 }), c);
-    }
+/** A delivery van, nose to -z: an upright cab, a tall load box, and a courier's stripe along it. `open`: its load doors are off (see cargoBox). */
+export function deliveryVan(b: GeoBuilder, body: string, open = false): void {
+  shapedCar(b, 0, 0, { style: 'van', len: VAN_LEN, body, openTail: open });
+  cargoBox(b, VAN_LEN, body, open);
+  const v = vanBox(VAN_LEN);
+  for (const s of [-1, 1]) for (const [y, h, c] of [[1.62, 0.2, '#d8432f'], [1.46, 0.05, '#f2a01a']] as const) {
+    b.add(panel(v.skin.side(s), 0, y, v.l * 1.62, h, { lift: 0.005, round: 0, nu: 6 }), c, 0, 0, -v.x, 0, Math.PI / 2);
   }
-  // Sliding door rail, a roof vent and a rear step.
-  const skin = carSkin('van', VAN_LEN);
-  add(panel(skin.side(-1), -0.95, 1.06, 1.5, 0.03, { lift: 0.012, round: 0.4 }), '#2a2a2e');
-  roundedBox(b, 0.52, 0.12, 0.52, 0, 2.23, 0.8, shade(body, 0.86), 0.05);
-  roundedBox(b, 1.3, 0.05, 0.2, 0, 0.42, 2.5, '#3a3c42', 0.02);
+  // A roof vent and a rear step.
+  roundedBox(b, 0.52, 0.12, 0.52, 0, 2.27, 1.2, shade(body, 0.86), 0.05);
+  roundedBox(b, 1.3, 0.05, 0.2, 0, 0.42, 2.55, '#3a3c42', 0.02);
 }
 
 let medic: THREE.BufferGeometry | null = null;
@@ -888,14 +784,13 @@ export function ambulanceVan(b: GeoBuilder, glow: GeoBuilder, x: number, z: numb
   if (!medic) {
     const v = new GeoBuilder();
     shapedCar(v, 0, 0, { style: 'van', len: VAN_LEN, body: '#eeece4' });
-    const { add } = onCar(v);
-    const cabin = cabinSurface(carShape('van', VAN_LEN));
-    const win = windowSpans(carShape('van', VAN_LEN));
-    for (const [v0, v1] of [[0.2, 0.36], [0.42, 0.46]] as const) for (const [a0, a1] of [[win.sideF[1] + 0.02, win.sideR[1] + 0.12], [2 * Math.PI - win.sideR[1] - 0.12, 2 * Math.PI - win.sideF[1] - 0.02]] as const) {
-      add(grid(cabin, a0, a1, v0 * ROOF_V, v1 * ROOF_V, 16, 1, { lift: 0.006 }), '#c8281f');
+    cargoBox(v, VAN_LEN, '#eeece4');
+    const box = vanBox(VAN_LEN);
+    const add = (g: THREE.BufferGeometry, c: string): void => v.add(g, c, 0, 0, -box.x, 0, Math.PI / 2);
+    for (const s of [-1, 1]) {
+      for (const [y, h] of [[1.38, 0.2], [1.55, 0.04]] as const) add(panel(box.skin.side(s), 0, y, box.l * 1.62, h, { lift: 0.006, round: 0, nu: 6 }), '#c8281f');
+      for (const [w, h] of [[0.4, 0.13], [0.13, 0.4]] as const) add(panel(box.skin.side(s), 0.15, 1.8, w, h, { lift: 0.011, round: 0.1 }), '#c8281f');
     }
-    const skin = carSkin('van', VAN_LEN);
-    for (const s of [-1, 1]) for (const [w, h] of [[0.5, 0.17], [0.17, 0.5]] as const) add(panel(skin.side(s), -1.0, 1.82, w, h, { lift: 0.014, round: 0.1 }), '#c8281f');
     roundedBox(v, 1.34, 0.09, 0.3, 0, 2.2, -0.62, '#3a3c42', 0.03);
     medic = v.build();
   }
@@ -1016,7 +911,7 @@ export function rideSkin(id: string): BodySkin | null {
     case 'van': return carSkin('van', VAN_LEN);
     case 'jeep': return (jeepSkin ??= BodySkin.body(JEEP));
     // The auto's tub, whose flanks carry its scrapes.
-    case 'auto': case 'eauto': return BodySkin.box(1.24, 0.7, 0.29, 0.58, 7, 5);
+    case 'auto': case 'eauto': return BodySkin.box(1.24, 0.69, 0.26, 0.62, 9, 6);
     default: return null;
   }
 }
@@ -1116,20 +1011,26 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       const body = paint ?? '#5f6a4c';
       shapedCar(b, 0, 0, { style: 'suv', len: 4.6, body, grime: 1, track: 0.1 });
       rigArmour(b, body);
-      // Ram bar: a bent steel bull bar, a hoop round the nose with a crossbar and two uprights
-      // guarding the winch, over a skid plate.
+      // A steel off-road bumper bolted over the car's own, close to the nose and turned back round the
+      // wings; a hoop on it in front of the grille, stayed to the bonnet's edge, and a sloping skid plate.
       const bar = '#666b70';
-      b.tube([[-1.04, 0.42, -2.36], [-1.06, 1.04, -2.46], [1.06, 1.04, -2.46], [1.04, 0.42, -2.36]], 0.065, bar, 0.16);
-      b.tube([[-1.05, 0.62, -2.48], [1.05, 0.62, -2.48]], 0.06, bar, 0, 6);
-      for (const xx of [-0.34, 0.34]) b.tube([[xx, 0.42, -2.42], [xx, 1.0, -2.47]], 0.05, shade(bar, 0.9), 0, 6);
-      b.box(1.3, 0.12, 0.42, 0, 0.36, -2.34, '#34363a', -0.25);
-      // A winch between the ram bar's middle posts: the drum wound with cable, a roller fairlead
-      // and the hook hanging off it.
-      b.add(new THREE.CylinderGeometry(0.1, 0.1, 0.46, 8), '#2e3032', 0, 0.8, -2.36, 0, 0, Math.PI / 2);
-      b.add(new THREE.CylinderGeometry(0.115, 0.115, 0.36, 8, 1, true), '#5a5852', 0, 0.8, -2.36, 0, 0, Math.PI / 2);
-      for (const xx of [-0.25, 0.25]) b.box(0.04, 0.26, 0.24, xx, 0.8, -2.36, '#3a3c40');
-      b.box(0.3, 0.08, 0.06, 0, 0.82, -2.53, '#9aa0a6');
-      b.box(0.04, 0.2, 0.05, 0, 0.68, -2.57, '#b8862a');
+      roundedBox(b, 1.72, 0.24, 0.22, 0, 0.58, -2.33, '#3b3e43', 0.05);
+      for (const s2 of [-1, 1]) {
+        b.add(new THREE.BoxGeometry(0.3, 0.22, 0.2), '#3b3e43', s2 * 0.92, 0.58, -2.24, 0, -s2 * 0.72, 0);
+        b.tube([[s2 * 0.6, 0.98, -2.42], [s2 * 0.6, 1.0, -2.2]], 0.03, shade(bar, 0.85), 0, 6);
+        for (const yy of [0.52, 0.64]) b.add(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 6).rotateX(Math.PI / 2), '#8e8f8a', s2 * 0.72, yy, -2.445);
+        // Recovery eyes.
+        b.add(new THREE.TorusGeometry(0.05, 0.016, 6, 12), '#a8261c', s2 * 0.5, 0.5, -2.46, Math.PI / 2 - 0.3, 0, 0);
+      }
+      b.tube([[-0.62, 0.68, -2.36], [-0.6, 1.06, -2.44], [0.6, 1.06, -2.44], [0.62, 0.68, -2.36]], 0.04, bar, 0.14, 8);
+      b.tube([[-0.61, 0.88, -2.4], [0.61, 0.88, -2.4]], 0.028, bar, 0, 6);
+      b.box(1.3, 0.04, 0.4, 0, 0.36, -2.24, '#34363a', 0.5);
+      // A winch sunk in the bumper's middle: the drum wound with cable, a roller fairlead and the hook hanging off it.
+      b.box(0.62, 0.05, 0.2, 0, 0.72, -2.33, '#2a2c30');
+      b.add(new THREE.CylinderGeometry(0.07, 0.07, 0.44, 12), '#5a5852', 0, 0.79, -2.33, 0, 0, Math.PI / 2);
+      for (const xx of [-0.24, 0.24]) b.rbox(0.05, 0.19, 0.18, xx, 0.79, -2.33, '#2e3032', 0.02, 1);
+      b.rbox(0.34, 0.09, 0.03, 0, 0.6, -2.455, '#9aa0a6', 0.012, 1);
+      b.tube([[0, 0.6, -2.47], [0, 0.53, -2.485], [0.035, 0.49, -2.485], [0.03, 0.46, -2.485], [-0.015, 0.47, -2.485]], 0.012, '#c8962e', 0.02, 6);
       // Roll bar: a hoop over the back of the roof, braced to the rack, and a light bar up front.
       b.tube([[-0.8, 1.9, 1.55], [-0.8, 2.4, 1.55], [0.8, 2.4, 1.55], [0.8, 1.9, 1.55]], 0.04, '#2a2a2e', 0.14, 6);
       for (const s2 of [-1, 1]) b.tube([[s2 * 0.8, 2.36, 1.55], [s2 * 0.76, 2.0, 1.05]], 0.028, '#2a2a2e');
@@ -1178,8 +1079,8 @@ export function passerbyLook(rng: Rng, india: boolean): Look {
   const old = rng.chance(0.17);
   const tops: Array<[string, TopStyle]> = india
     ? woman
-      ? [['#c2185b', 'sari'], ['#2e7d6b', 'kurta'], ['#f2c230', 'kurta'], ['#7a4fb3', 'sari'], ['#e8e4d8', 'office'], ['#e07a3a', 'sari'], ['#3a8ac0', 'kurta'], ['#f2efe6', 'shirt'], ['#a03050', 'kurta'], ['#2a6a4a', 'sari']]
-      : [['#f4f0e6', 'shirt'], ['#3f7fd0', 'checked'], ['#e05a47', 'tshirt'], ['#dcd2b8', 'kurta'], ['#2f3e5a', 'office'], ['#b49a62', 'shirt'], ['#6a3a8a', 'tshirt'], ['#f2efe6', 'kurta'], ['#2a6a4a', 'checked'], ['#e8e4d8', 'vest']]
+      ? [['#a83260', 'sari'], ['#2e7d6b', 'kurta'], ['#d9ac3c', 'kurta'], ['#6f5196', 'sari'], ['#e8e4d8', 'office'], ['#c96a3c', 'sari'], ['#3f7ea6', 'kurta'], ['#f2efe6', 'shirt'], ['#8f3a50', 'kurta'], ['#2f6349', 'sari'], ['#c98f9c', 'kurta'], ['#37456e', 'sari'], ['#8aa88c', 'tshirt'], ['#b5703a', 'shirt']]
+      : [['#e9e4d6', 'shirt'], ['#4a76ad', 'checked'], ['#b5503e', 'tshirt'], ['#dcd2b8', 'kurta'], ['#2f3e5a', 'office'], ['#a88f5e', 'shirt'], ['#5d4a72', 'tshirt'], ['#8ea6b8', 'shirt'], ['#3c6650', 'checked'], ['#e8e4d8', 'vest'], ['#7d8590', 'tshirt'], ['#8a4438', 'checked'], ['#c9b8a0', 'office'], ['#56663f', 'shirt'], ['#a7b9cf', 'office'], ['#3a3f48', 'tshirt'], ['#c58d4e', 'kurta']]
     : woman
       ? [['#2b2f3a', 'jacket'], ['#a03050', 'jacket'], ['#d9d4c7', 'office'], ['#3a8ac0', 'tshirt'], ['#e8c040', 'shirt']]
       : [['#2b2f3a', 'jacket'], ['#7a2f2f', 'jacket'], ['#d9d4c7', 'office'], ['#3f7fd0', 'tshirt'], ['#4a5a3a', 'jacket']];
@@ -1197,14 +1098,15 @@ export function passerbyLook(rng: Rng, india: boolean): Look {
     height: (woman ? rng.range(0.9, 0.96) : rng.range(0.96, 1.04)) * (old ? 0.97 : 1),
     build: rng.range(0.9, 1.15),
     extras: [
-      ...(rng.chance(0.3) ? [pick(['satchel', 'backpack'] as const)] : []),
+      ...(rng.chance(0.2) ? [pick(['satchel', 'backpack', 'backpack'] as const)] : []),
       ...(rng.chance(0.2) ? (['glasses'] as const) : []),
       ...(india && woman && rng.chance(0.5) ? (['bindi', 'dupatta'] as const) : []),
       ...(india && !woman && rng.chance(0.4) ? (['moustache'] as const) : []),
       ...(!woman && rng.chance(old ? 0.5 : 0.15) ? (['beard'] as const) : []),
       ...(old && rng.chance(0.5) ? (['glasses'] as const) : []),
     ] as Extra[],
-    longSleeves: !india,
+    longSleeves: !india || (topStyle !== 'tshirt' && rng.chance(0.3)),
+    bag: pick(['#6b4a2f', '#3a3f4a', '#7a6c50', '#5c2f2b', '#46553f']),
   };
 }
 

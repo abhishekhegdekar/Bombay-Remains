@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Outdoors, type Outside } from './outdoors';
-import { Dog } from './rig';
+import type { DogCoat } from './dogBody';
+import { Dog } from './dogRig';
 
 const DOGS = 3;
 const PUFFS = 28;
@@ -22,11 +23,12 @@ function puffTexture(): THREE.CanvasTexture {
 /** Smoke from roadside food stalls, steam from New York manholes, or neither. */
 export type SteamKind = 'stall' | 'manhole' | 'none';
 
-const COATS = [
-  { coat: '#c89a62', light: '#ecd6ae', saddle: '#a87a48' },
-  { coat: '#8a6642', light: '#c8a880', saddle: '#5e432c' },
-  { coat: '#e0d2b8', light: '#f4ecdc', saddle: '#b89a72' },
-] as const;
+/** Nobody's dogs: lean, no collar, each with ears, tail and coat of its own. */
+const COATS: readonly DogCoat[] = [
+  { coat: '#d8b98a', light: '#f0e2c6', saddle: '#c09a68', fold: [0.55, 0.6], drop: 0.8, lean: true, stray: true },
+  { coat: '#e9e2d4', light: '#f4efe4', saddle: '#d3c8b4', patch: '#3a2d24', fold: [0, 0.8], drop: 0.35, lean: true, stray: true },
+  { coat: '#4a3a30', light: '#a98a68', saddle: '#2a211c', drop: 0.7, lean: true, stray: true },
+];
 
 interface Stray {
   dog: Dog;

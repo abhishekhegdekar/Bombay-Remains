@@ -774,7 +774,7 @@ export function garland(b: GeoBuilder, x0: number, x1: number, y: number, z: num
     const u = i / n;
     const yy = y - Math.sin(u * Math.PI) * sag;
     const x = x0 + (x1 - x0) * u;
-    b.ellipsoid(step * 0.55, 0.04, 0.04, x, yy, z, Math.floor(i / 4) % 3 ? (i % 2 ? '#f0941e' : '#e8861a') : '#f4c430', 8, i, 0, i * 0.7);
+    b.ellipsoid(step * 0.55, 0.04, 0.04, x, yy, z, Math.floor(i / 4) % 3 ? (i % 2 ? '#f0941e' : '#e8861a') : '#f4c430', 6, i, 0, i * 0.7);
     if (i % 7 === 3) b.add(new THREE.ConeGeometry(0.022, 0.15, 6).scale(1, 1, 0.3), i % 2 ? '#3f7a3a' : '#356a32', x, yy - 0.1, z, Math.PI, 0, (chance(i) - 0.5) * 0.3);
   }
   b.surface = was;

@@ -85,22 +85,22 @@ export function questsFor(campName: string): Quest[] {
       ],
     },
     {
-      id: 'medicine', title: 'Medicine Run', giver: 'Dr. Farah, medical tent', trust: 2, scrap: 25, bg: 'camp',
+      id: 'medicine', title: 'Medicine Run', giver: 'Dr Farah, medical tent', trust: 2, scrap: 25, bg: 'camp',
       blurb: 'The medical tent is out of inhalers and antibiotics. There is a chemist in the market up the road.',
       intro: [
-        { who: 'survivor', name: 'Dr. Farah', text: 'Your daughter has asthma. So do eleven other children here, and I have four inhalers left.' },
-        { who: 'survivor', name: 'Dr. Farah', text: 'The chemist in the market up the road was never looted. It is crawling with them, but it is full.' },
+        { who: 'survivor', name: 'Dr Farah', text: 'Your daughter has asthma. So do eleven other children here, and I have four inhalers left.' },
+        { who: 'survivor', name: 'Dr Farah', text: 'The chemist in the market up the road was never looted. It is crawling with them, but it is full.' },
         { who: 'raj', text: 'Write me a list. I will bring all of it.' },
       ],
       level: {
         layout: 'mall', width: 24, depth: 34, goal: 3, supplies: ['inhaler', 'inhaler', 'inhaler', 'inhaler'], zombies: { walker: 2 }, crates: 9,
         supplyNames: { inhaler: 'Box of medicine!' }, ...MEDICINE_JOB,
       },
-      goal: 'Bring back everything on Dr. Farah’s list. Quietly.',
+      goal: 'Bring back everything on Dr Farah’s list. Quietly.',
       label: 'Medicine', doneFlash: 'Enough medicine! Back to the door', doneTitle: 'Back with the medicine',
       outro: [
-        { who: 'survivor', name: 'Dr. Farah', text: 'Inhalers, antibiotics, insulin. This is months, Raj. Months.' },
-        { who: 'lara', text: 'Papa, Dr. Farah says I can help her count the boxes.', mood: 'warm' },
+        { who: 'survivor', name: 'Dr Farah', text: 'Inhalers, antibiotics, insulin. This is months, Raj. Months.' },
+        { who: 'lara', text: 'Papa, Dr Farah says I can help her count the boxes.', mood: 'warm' },
         { who: 'tanvi', text: 'Go on, beta. Count carefully.' },
       ],
     },
@@ -219,7 +219,7 @@ export function questsFor(campName: string): Quest[] {
       label: 'Cleared', doneFlash: 'The gap is clear! Back to the gate', doneTitle: 'The family is inside',
       outro: [
         { who: 'narrator', text: 'The wire is shut again. A mother, a father and two boys sit on an ammunition box and can’t stop shaking. The younger boy is still holding Lara’s note.' },
-        { who: 'lara', text: 'You read it! "Head for the camp. Good luck. Lara and Sheru." That is me. And that is Sheru.', mood: 'warm' },
+        { who: 'lara', text: 'You read it! “Head for the camp. Good luck. Lara and Sheru.” That is me. And that is Sheru.', mood: 'warm' },
         { who: 'tanvi', text: 'One note, Raj. One piece of paper, and four people are alive.', mood: 'warm' },
       ],
     },

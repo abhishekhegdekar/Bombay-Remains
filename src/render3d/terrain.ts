@@ -59,6 +59,67 @@ export function farHill(b: GeoBuilder, rng: Rng, x: number, z: number): void {
 }
 
 /**
+ * A hill of the Sahyadri: grass slopes and steep bands of black rock by turns, a level top with a smaller
+ * one on it. The outline is worn into spurs and gullies, so no edge runs straight.
+ */
+function trapHill(b: GeoBuilder, rng: Rng, x: number, y0: number, z: number, r: number, h1: number, r2: number, h2: number, falls = Number.NaN): void {
+  // From the foot up: how far out (of r), how high (of h1, then of h2), and what lies there.
+  const rock = mixHex(pick(rng, BASALT), '#57564e', 0.45);
+  const [grass, moss] = [pick(rng, ['#66774a', '#5c7044', '#6f7d52']), pick(rng, MOSS)];
+  const q = r2 / r;
+  const rows: Array<[number, number, string]> = [
+    [1.28, -1, grass], [1.06, h1 * 0.2, grass], [0.98, h1 * 0.4, moss], [0.95, h1 * 0.41, rock], [0.9, h1 * 0.56, rock], [0.86, h1 * 0.575, grass],
+    [0.74, h1 * 0.74, moss], [0.72, h1 * 0.75, rock], [0.67, h1 * 0.98, rock], [0.63, h1, grass], [q * 1.12, h1 + h2 * 0.16, moss],
+    [q * 1.02, h1 + h2 * 0.2, rock], [q * 0.9, h1 + h2 * 0.9, rock], [q * 0.8, h1 + h2, moss], [0, h1 + h2 * 1.06, grass],
+  ];
+  const low = GeoBuilder.lowDetail;
+  const SEG = low ? 14 : 30;
+  const [s1, s2, s3] = [rng.range(0, 6.28), rng.range(0, 6.28), rng.range(0, 6.28)];
+  const fold = (a: number, v: number): number => 0.5 * Math.sin(a * 3 + s1) + 0.3 * Math.sin(a * 7 + s2 + v * 0.02) + 0.22 * Math.sin(a * 13 + s3);
+  const [pos, col]: [number[], number[]] = [[], []];
+  const c = new THREE.Color();
+  const deep = new THREE.Color('#2c3426');
+  const point = (i: number, k: number): [number, number, number] => {
+    const [out, up] = rows[i]!;
+    const a = ((k % SEG) / SEG) * Math.PI * 2;
+    const f = fold(a, up);
+    const rad = out * r * (1 + f * 0.13);
+    return [x + Math.cos(a) * rad, y0 + up + (i > 0 && i < rows.length - 1 ? Math.sin(a * 4 + s2) * 0.9 + f * 0.7 : 0), z - Math.sin(a) * rad];
+  };
+  for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k < SEG; k++) {
+    for (const [di, dk] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] as const) {
+      pos.push(...point(i + di, k + dk));
+      const a = (((k + dk) % SEG) / SEG) * Math.PI * 2;
+      // (A band keeps its own colour right to its edge.)
+      c.set(rows[i + 1]![2] === rock && rows[i]![2] === rock ? rock : rows[i + di]![2] === rock ? moss : rows[i + di]![2]);
+      c.lerp(deep, Math.max(0, -fold(a, rows[i + di]![1])) * 0.55);
+      c.multiplyScalar(0.94 + 0.1 * Math.sin(a * 9 + i * 2.1));
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  if (Number.isFinite(falls)) {
+    // Water off the big top, down over every band and slope to the foot, wider where it breaks.
+    const k0 = Math.round((falls / (Math.PI * 2)) * SEG);
+    const [across, away] = [new THREE.Vector3(Math.sin(falls), 0, Math.cos(falls)), new THREE.Vector3(Math.cos(falls), 0, -Math.sin(falls))];
+    const at = (i: number, s: number): number[] => {
+      const p = point(i, k0);
+      const w = (0.45 + (9 - i) * 0.1) * s;
+      return [p[0] + across.x * w + away.x * 0.3, p[1] + 0.25, p[2] + across.z * w + away.z * 0.3];
+    };
+    for (let i = 0; i < 9; i++) {
+      pos.push(...at(i, 1), ...at(i, -1), ...at(i + 1, -1), ...at(i, 1), ...at(i + 1, -1), ...at(i + 1, 1));
+      c.set(rows[i]![2] === rock ? '#f2f7f8' : '#d3dfe2');
+      for (let q = 0; q < 6; q++) col.push(c.r, c.g, c.b);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  b.addPainted(g);
+}
+
+/**
  * Deccan trap basalt: the rock comes in flat lava layers, so the cliff is a stack of tiers, each
  * stepped back a little from the one below, moss and ferns on every ledge, dark seeps of
  * monsoon water down the face and a forest on top. Seen from the driver's camera the top is most
@@ -341,22 +402,12 @@ export function ghatValley(b: GeoBuilder, rng: Rng, side: number, edge: number, 
     const r = rng.range(16, 24);
     const h1 = rng.range(26, 40);
     const base = floor;
-    b.surface = Surf.Rock;
-    b.cylinder(r, h1, hx, base + h1 / 2, hz, pick(rng, ['#5a6a44', '#53643f', '#60704a']), 8, r * 0.82);
-    for (const k of [0.45, 0.8]) b.cylinder(r * (1 - k * 0.18) + 0.3, 1.4, hx, base + h1 * k, hz, pick(rng, BASALT), 8, r * (1 - k * 0.18) + 0.2);
     const r2 = r * rng.range(0.45, 0.6);
     const h2 = rng.range(6, 12);
-    b.cylinder(r2, h2, hx, base + h1 + h2 / 2, hz, '#4f5f3c', 8, r2 * 0.9);
-    b.cylinder(r2 * 0.9 + 0.1, 0.4, hx, base + h1 + h2, hz, '#5e7a3e', 8);
+    b.surface = Surf.None;
+    trapHill(b, rng, hx, base, hz, r, h1, r2, h2, rng.chance(0.6) ? (side > 0 ? Math.PI : 0) + rng.range(-0.4, 0.4) : Number.NaN);
     b.surface = Surf.Leaf;
-    for (let i = 0; i < 6; i++) conePine(b, rng, hx + rng.range(-r2, r2) * 0.65, base + h1 + h2 + 0.2, hz + rng.range(-r2, r2) * 0.65, rng.range(2, 3.2));
-    if (rng.chance(0.6)) {
-      // The waterfall comes down the face that looks at the road.
-      const fx = hx - side * (r * 0.92);
-      b.surface = Surf.Generic;
-      b.box(0.3, h1 * 0.9, 1.4, fx, base + h1 * 0.5, hz, '#e6eff2');
-      b.box(0.2, h1 * 0.9, 0.6, fx - side * 0.1, base + h1 * 0.5, hz + 0.3, '#f6fafb');
-    }
+    for (let i = 0; i < 6; i++) conePine(b, rng, hx + rng.range(-r2, r2) * 0.65, base + h1 + h2 - 0.3, hz + rng.range(-r2, r2) * 0.65, rng.range(2, 3.2));
   }
   b.surface = was;
 }

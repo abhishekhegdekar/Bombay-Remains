@@ -50,8 +50,54 @@ export interface BodySpec {
   muscle: number;
   /** A grown woman's waist and hips, 0..1: a little narrower and wider than the average the bodies were baked on. */
   shape?: number;
+  /** Which of FACE_SHAPES. */
+  face?: number;
   /** The coarse mesh (Low quality): same vertices, about 2.4k body triangles instead of 5.5k. */
   low?: boolean;
+}
+
+/**
+ * Faces of different shapes, drawn out of the one face each body was baked with. Jaw, cheek, nose and
+ * mouth are parts of their width, chin and nose length are metres.
+ */
+export const FACE_SHAPES: ReadonlyArray<{ jaw: number; cheek: number; chin: number; nose: number; tip: number; bridge: number; mouth: number; brow: number }> = [
+  { jaw: 0, cheek: 0, chin: 0, nose: 0, tip: 0, bridge: 0, mouth: 0, brow: 0 },
+  // Broad and square.
+  { jaw: 0.1, cheek: 0.05, chin: -0.002, nose: 0.16, tip: -0.001, bridge: -0.001, mouth: 0.08, brow: 0.002 },
+  // Long and narrow, a fine straight nose.
+  { jaw: -0.07, cheek: -0.05, chin: 0.008, nose: -0.14, tip: 0.0035, bridge: 0.003, mouth: -0.05, brow: 0 },
+  // Round, with a small nose.
+  { jaw: 0.05, cheek: 0.09, chin: -0.005, nose: 0.05, tip: -0.003, bridge: -0.002, mouth: -0.08, brow: -0.001 },
+  // Heart-shaped: wide at the cheeks, a pointed chin, a full mouth.
+  { jaw: -0.1, cheek: 0.05, chin: 0.004, nose: 0.02, tip: 0.001, bridge: 0, mouth: 0.1, brow: -0.001 },
+  // A strong curved nose and a firm chin.
+  { jaw: 0.03, cheek: -0.03, chin: 0.005, nose: 0.08, tip: 0.002, bridge: 0.005, mouth: 0.02, brow: 0.003 },
+  // Wide mouth, high cheeks, a flat broad nose.
+  { jaw: 0.02, cheek: 0.08, chin: 0.001, nose: 0.24, tip: -0.002, bridge: -0.003, mouth: 0.14, brow: 0.001 },
+  // Lean, hollow below the cheekbones.
+  { jaw: -0.05, cheek: -0.09, chin: 0.006, nose: 0, tip: 0.003, bridge: 0.002, mouth: 0.04, brow: 0.003 },
+];
+
+/** Moves the front of the head into one of FACE_SHAPES. The skull and the eyes keep their place, for hair, hats and glasses. */
+function shapeFace(pos: Float32Array, eye: THREE.Vector3, headZ: number, feature: Uint8Array, face: number): void {
+  const F = FACE_SHAPES[face % FACE_SHAPES.length]!;
+  const bump = (d: number, w: number): number => Math.exp(-((d / w) ** 2));
+  let my = 0;
+  let n = 0;
+  for (let i = 0; i < feature.length; i++) if (feature[i] === Feature.Lips) [my, n] = [my + pos[i * 3 + 1]!, n + 1];
+  my = my / Math.max(1, n) - eye.y;
+  for (let i = 0; i < pos.length; i += 3) {
+    const [x, d] = [pos[i]!, pos[i + 1]! - eye.y];
+    if (d < -0.17 || d > 0.05 || Math.abs(x) > 0.11 || feature[i / 3] === Feature.Eye) continue;
+    const front = THREE.MathUtils.smoothstep(pos[i + 2]!, headZ + 0.02, headZ + 0.075);
+    const near = THREE.MathUtils.smoothstep(pos[i + 2]!, headZ - 0.03, headZ + 0.03);
+    let kx = 1 + F.jaw * bump(d + 0.088, 0.03) * near + F.cheek * bump(d + 0.036, 0.024) * near;
+    kx += F.nose * bump(x, 0.024) * bump(d + 0.043, 0.013) * front;
+    kx += F.mouth * bump(x, 0.036) * bump(d - my, 0.014) * front;
+    pos[i] = x * kx;
+    pos[i + 1]! -= F.chin * THREE.MathUtils.smoothstep(-d, 0.066, 0.108) * near * (1 - THREE.MathUtils.smoothstep(-d, 0.135, 0.17));
+    pos[i + 2]! += (F.tip * bump(x, 0.015) * bump(d + 0.041, 0.013) + F.bridge * bump(x, 0.012) * bump(d + 0.016, 0.016) + F.brow * bump(Math.abs(x) - 0.026, 0.022) * bump(d - 0.018, 0.012)) * front;
+  }
 }
 
 /**
@@ -127,6 +173,7 @@ export class HumanBody {
       for (let i = 0; i < d.length; i++) f[i] = (d[i]! / Q) * s;
       return f;
     });
+    if (spec.face) shapeFace(pos, joints.eyeL!, joints.head!.z, this.feature, spec.face);
     const uv = c.get('uv') as Uint16Array;
     this.uv = Float32Array.from(uv, (v) => v / 65535);
     this.face = faceData(spec.kind, this.morphs, base, Q);
@@ -470,8 +517,8 @@ function faceData(kind: BodyKind, morphs: Float32Array[], base: Int16Array, Q: n
 export function humanBody(spec: BodySpec): HumanBody {
   // Up to 1 is an ordinary person; brutes go past it.
   const r = (v: number): number => Math.round(Math.max(0, Math.min(1.8, v)) * 10) / 10;
-  const s: BodySpec = { kind: spec.kind, heavy: r(spec.heavy), lean: r(spec.lean), muscle: r(spec.muscle), shape: r(spec.shape ?? 0), low: !!spec.low };
-  const key = `${s.kind}|${s.heavy}|${s.lean}|${s.muscle}|${s.shape}|${s.low}`;
+  const s: BodySpec = { kind: spec.kind, heavy: r(spec.heavy), lean: r(spec.lean), muscle: r(spec.muscle), shape: r(spec.shape ?? 0), face: spec.face ?? 0, low: !!spec.low };
+  const key = `${s.kind}|${s.heavy}|${s.lean}|${s.muscle}|${s.shape}|${s.face}|${s.low}`;
   let b = bodies.get(key);
   if (!b) {
     b = new HumanBody(s);

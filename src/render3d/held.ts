@@ -61,9 +61,11 @@ function shape(kind: Exclude<Held, 'bat' | 'lantern'>): THREE.BufferGeometry {
       }
       break;
     case 'iron':
-      rod(0.011, 0.56, 0.17, '#7d848a');
-      b.add(new THREE.CylinderGeometry(0.02, 0.02, 0.07, 6).rotateZ(Math.PI / 2), '#6d747a', 0.03, 0.45, 0);
-      b.rbox(0.02, 0.05, 0.006, 0, -0.12, 0, '#8d949a', 0.002, 1);
+      // The bent kind: a long bar with a wheel-nut socket turned out at its end, the other end beaten flat.
+      rod(0.0165, 0.6, 0.2, '#b4bbc0');
+      b.add(new THREE.CylinderGeometry(0.017, 0.017, 0.13, 8).rotateZ(Math.PI / 2), '#b4bbc0', 0.055, 0.495, 0);
+      b.add(new THREE.CylinderGeometry(0.031, 0.031, 0.06, 8).rotateZ(Math.PI / 2), '#8d949a', 0.13, 0.495, 0);
+      b.rbox(0.04, 0.07, 0.01, 0, -0.13, 0, '#cfd4d7', 0.003, 1);
       break;
     case 'shovel':
       rod(0.018, 1.05, 0.3, '#8a6a42');
@@ -120,6 +122,14 @@ export class InHand {
       this.mesh = m;
       if (LONG.has(kind)) f.torso.add(m);
       else f.holdInFist(m, kind === 'wireless' ? 0.7 : undefined);
+      if (kind === 'iron') {
+        // And in the other hand, by its neck, the flask of tea.
+        const tea = new THREE.Mesh(shape('flask'), mat);
+        tea.position.copy(f.holdR).setX(-f.holdR.x);
+        tea.position.y -= 0.17;
+        tea.castShadow = true;
+        f.handL.add(tea);
+      }
     }
     this.mesh.traverse((o) => {
       if ((o as THREE.Mesh).isMesh && !o.userData.noCast) o.castShadow = true;

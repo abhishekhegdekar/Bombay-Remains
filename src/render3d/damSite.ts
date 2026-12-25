@@ -7,11 +7,11 @@ import { forest, landPaint, landSheet, mist, ribbon, tintMist, type LandPlan, ty
 import { GeoBuilder } from './geo';
 import { valueNoise } from './peaks';
 import { stillBody } from './crowdBody';
+import { farShape } from './farShape';
 import { car, stBus } from './props';
-import { zombieLook } from './rig';
+import { zombieLook } from './zombieRig';
 import { addSurfaces, Surf } from './surfaces';
 import { WaterMaterial } from './water';
-import { weld } from './weld';
 
 /**
  * The dam on the Vaitarna and the country round it, for the level along its top (footPlaces.ts) and for
@@ -436,15 +436,19 @@ class Flood {
   surge = 0;
   private readonly runs = [0, 0, 0];
   private readonly u = {
-    uTime: { value: 0 }, uRuns: { value: new THREE.Vector3() }, uOpen: { value: new THREE.Vector3() }, uFront: { value: 0 }, uRise: { value: 0 }, uSurge: { value: 0 }, uHigh: { value: 0 }, uTone: { value: new THREE.Color() },
+    uTime: { value: 0 }, uRuns: { value: new THREE.Vector3() }, uOpen: { value: new THREE.Vector3() }, uFront: { value: 0 }, uRise: { value: 0 }, uSurge: { value: 0 }, uHigh: { value: 0 }, uWave: { value: new THREE.Vector4() }, uCrest: { value: new THREE.Vector4() }, uTone: { value: new THREE.Color() },
   };
 
   constructor() {
     const pos: number[] = [];
     const run: number[] = [];
     const idx: number[] = [];
+    /** How high the ground is under each corner of the river, where it is and where the great wave carries it. */
+    const land: number[] = [];
     const vert = (x: number, y: number, z: number, s: number, t: number, w: number, kind: number): number => {
       pos.push(x, y, z);
+      if (kind === 3) land.push(landAt(x, z), landAt(x, z + t * w * 0.75));
+      else land.push(-999, -999);
       run.push(s, t, w, kind);
       return pos.length / 3 - 1;
     };
@@ -471,8 +475,10 @@ class Flood {
         return [px, py + 0.5 + 0.16 * i, -y + t * w, s, w];
       }, g);
     });
-    strip(78, 18, (i, t) => {
-      const s = (i / 77) ** 1.35 * (RUN - FOOT_X + 6);
+    // Close rows where its front is seen, so that the wall of it breaks smoothly.
+    const LINES = 150;
+    strip(LINES, 34, (i, t) => {
+      const s = i < 104 ? i * 2.2 : 104 * 2.2 + ((i - 104) / (LINES - 1 - 104)) ** 1.5 * (RUN - FOOT_X + 6 - 104 * 2.2);
       const x = FOOT_X - 6 + s;
       const slope = (riverZ(x + 2) - riverZ(x - 2)) / 4;
       const n = Math.hypot(1, slope);
@@ -488,17 +494,25 @@ class Flood {
         idx.push(q[0]!, q[1]!, q[2]!, q[0]!, q[2]!, q[3]!);
       }
     });
+    // What flies off the great wave and off the first water, all across the front of each (8 and 9).
+    for (const kind of [8, 9]) for (let i = 0; i < (kind === 8 ? 64 : 34); i++) {
+      const [across, back, seed] = [rng.range(-1, 1), rng.range(-1, 1), rng.next()];
+      const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => vert(back, 0, across, a!, b!, seed, kind));
+      idx.push(q[0]!, q[1]!, q[2]!, q[0]!, q[2]!, q[3]!);
+    }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('aRun', new THREE.Float32BufferAttribute(run, 4));
+    geo.setAttribute('aLand', new THREE.Float32BufferAttribute(land, 2));
     geo.setIndex(idx);
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...airUniforms(), ...this.u },
       vertexShader: /* glsl */ `
-attribute vec4 aRun;
+attribute vec4 aRun; attribute vec2 aLand;
+varying float vDeep;
 varying vec4 vRun; varying vec3 vW; varying float vAhead; varying float vWall; varying float vBank;
-uniform float uTime; uniform vec3 uRuns; uniform vec3 uOpen; uniform float uFront; uniform float uRise; uniform float uSurge; uniform float uHigh;
+uniform float uTime; uniform vec3 uRuns; uniform vec3 uOpen; uniform float uFront; uniform float uRise; uniform float uSurge; uniform float uHigh; uniform vec4 uWave; uniform vec4 uCrest;
 float at3(vec3 v, float k) { return k < 0.5 ? v.x : k < 1.5 ? v.y : v.z; }
 void main() {
   vRun = aRun;
@@ -507,6 +521,7 @@ void main() {
   vAhead = 0.0;
   vWall = 0.0;
   vBank = 0.0;
+  vDeep = 99.0;
   if (kind < 2.5) {
     vAhead = at3(uRuns, kind) - aRun.x;
     p.y += 0.12 * sin(aRun.x * 0.9 - uTime * 9.0 + aRun.y * 3.0) * smoothstep(6.0, 22.0, aRun.x);
@@ -521,15 +536,25 @@ void main() {
     // The great one comes over the top of it as a wall.
     float past = uSurge - aRun.x - 13.0 * held;
     float over = smoothstep(-5.0, 6.0, past) * uHigh;
-    p.y += over * 6.2 + exp(-pow((past - 6.0) / 7.0, 2.0)) * (3.2 + 0.9 * sin(aRun.y * aRun.z * 0.27 + uTime * 0.8) + 0.5 * sin(aRun.y * aRun.z * 0.61 - uTime * 1.3)) * uHigh;
+    p.y += over * 6.2 + exp(-pow((past - 6.0) / 7.0, 2.0)) * (3.2 + 0.9 * sin(aRun.y * aRun.z * 0.27 + uTime * 0.8) + 0.5 * sin(aRun.y * aRun.z * 0.61 - uTime * 1.3)) * uHigh * (1.0 - 0.5 * smoothstep(0.45, 0.95, abs(aRun.y)));
     p.y += up * (0.14 * uRise + 0.6 * over) * (1.0 - 0.9 * held) * (sin(aRun.x * 0.33 - uTime * 2.2 + aRun.y * 2.0) + 0.55 * sin(aRun.x * 0.71 - uTime * 3.4 - aRun.y * 4.0));
     p.z += aRun.y * aRun.z * 0.75 * over;
+    // How deep it is, by what counts as shallow in the first water and in the great one.
+    vDeep = (p.y - mix(aLand.x, aLand.y, over)) / mix(0.3, 3.2, over);
     vWall = uHigh * exp(-pow((past - 3.0) / 6.0, 2.0));
     vBank = smoothstep(12.0, 24.0, side * (1.0 + 0.75 * over));
   }
   vec4 w = modelMatrix * vec4(p, 1.0);
   vec4 mv = viewMatrix * w;
-  if (kind > 3.5) {
+  if (kind > 7.5) {
+    // x along the river from the crest, z across it; uWave and uCrest: where the front is (x, z), how high, how wide.
+    vec4 f = kind < 8.5 ? uWave : uCrest;
+    float life = fract(aRun.z * 5.1 + uTime * (0.45 + 0.4 * aRun.z));
+    vec3 c = vec3(f.x + position.x * 3.0 - 13.0 * smoothstep(0.35, 1.0, abs(position.z)) + life * 4.0, f.z * (0.35 + 0.75 * aRun.z + 0.5 * life - 0.5 * life * life) , position.z * f.w);
+    mv = viewMatrix * vec4(c.x, ${(BED + 0.4).toFixed(1)} - 0.012 * c.x + c.y, f.y + c.z, 1.0);
+    mv.xy += aRun.xy * (1.6 + 0.34 * f.z * (0.5 + aRun.z)) * (0.6 + 0.9 * life);
+    vRun.z = sin(life * 3.14159) * smoothstep(0.5, 3.0, f.z) * 1.35;
+  } else if (kind > 3.5) {
     float k = kind - 4.0;
     float life = fract(aRun.z * 7.3 + uTime * (0.11 + 0.07 * aRun.z));
     float on = smoothstep(34.0, 52.0, at3(uRuns, k)) * at3(uOpen, k);
@@ -543,6 +568,7 @@ void main() {
       fragmentShader: /* glsl */ `
 uniform float uTime; uniform vec3 uTone; uniform float uRise;
 uniform vec3 fogColor;
+varying float vDeep;
 varying vec4 vRun; varying vec3 vW; varying float vAhead; varying float vWall; varying float vBank;
 ${AIR_PARS}
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -568,14 +594,18 @@ void main() {
     float white = smoothstep(0.62 - rough * 0.34, 0.86 - rough * 0.3, foam);
     white = max(white, max(smoothstep(14.0, 2.0, vAhead), vWall) * (0.6 + 0.6 * foam));
     // Froth where it tears along the rock.
+    white = max(white, smoothstep(1.4, 0.3, vDeep) * smoothstep(0.25, 0.6, foam));
     white = max(white, vBank * smoothstep(0.3, 0.62, foam));
     // Lumps and hollows, lit from one side; the wall itself is dark at the foot, where it breaks.
     float relief = broad - n(vec2(across * (chute ? 0.9 : 0.35) + 0.42, s * 0.16 + 0.3));
     float shade = 0.9 + relief * 0.85 + (fine - 0.5) * 0.16;
     if (!chute) shade *= 1.0 - 0.3 * vWall * (1.0 - foam);
     c = shade * mix(mix(vec3(0.24, 0.42, 0.42), vec3(0.42, 0.52, 0.42), chute ? 0.0 : 0.5), vec3(0.95, 0.985, 1.0), white) * uTone;
-    float edge = (1.0 - abs(vRun.y)) * vRun.z;
+    // (Torn into the rock at its sides, never a clean line.)
+    float edge = (1.0 - abs(vRun.y)) * vRun.z - (chute ? 0.0 : 5.0 * broad);
     a = smoothstep(0.0, chute ? 0.5 : 1.6, edge + (fine - 0.5)) * smoothstep(-2.5 + 2.5 * fine, 1.5, vAhead);
+    // Thin where it runs up the rock, and white there.
+    if (!chute) a *= smoothstep(0.0, 1.0, vDeep + 1.05 * (broad - 0.5) + 0.5 * (hair - 0.5));
     a *= chute ? 0.97 : smoothstep(0.02, 0.2, uRise) * 0.97;
   }
   if (a < 0.01) discard;
@@ -618,6 +648,12 @@ void main() {
       u.uHigh.value = (1 - ebb) ** 2;
       u.uRise.value = 1 - 0.5 * ebb;
     }
+    const crest = (v: THREE.Vector4, run: number, high: number, wide: number): void => {
+      const x = Math.min(RUN, FOOT_X - 6 + run);
+      v.set(x, riverZ(x), run > 2 && run < RUN - 20 ? high : 0, wide + x * 0.05);
+    };
+    crest(u.uWave.value, this.surge - 3, 9.5 * u.uHigh.value, 25);
+    crest(u.uCrest.value, this.front - 4, 2.6 * u.uRise.value * (1 - u.uHigh.value), 15);
     // Lit flatly, by the sky and by the sun: foam scatters it every way.
     const c = u.uTone.value.copy(at.hemi.color).multiplyScalar(at.hemi.intensity * 0.2);
     c.r += at.sun.color.r * at.sun.intensity * 0.22;
@@ -634,11 +670,15 @@ void main() {
 
 /** One of the dead as they are seen from up there: the same as those met on the road, arms out before them. */
 function deadShape(variant: number): THREE.BufferGeometry {
-  return weld(stillBody(zombieLook('walker', variant), (f) => {
+  const whole = stillBody(zombieLook('walker', variant), (f) => {
     f.armL.rotation.x = -1.2 - (variant % 3) * 0.12;
     f.armR.rotation.x = -1.35 + (variant % 2) * 0.25;
     f.head.rotation.z = variant % 2 ? 0.2 : -0.15;
-  }, 'far'));
+  }, 'far');
+  // They are never nearer than the foot of the dam, some 60 metres down.
+  const rough = farShape(whole, 0.08);
+  whole.dispose();
+  return rough;
 }
 
 /** How many different ones there are among them. */
@@ -653,6 +693,9 @@ export class Horde {
   private readonly ones: Array<{ x: number; y: number; z: number; tx: number; tz: number; pace: number; seed: number; swept: number; ry: number }> = [];
   private readonly clock = { value: 0 };
   private readonly at = new THREE.Object3D();
+  /** Round all of them, wherever they have got to. */
+  private readonly round = new THREE.Sphere();
+  private readonly box = new THREE.Box3();
 
   constructor(n: number) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -673,7 +716,7 @@ export class Horde {
     mat.customProgramCacheKey = () => 'horde';
     for (let k = 0; k < DEAD_KINDS; k++) {
       const m = new THREE.InstancedMesh(deadShape(k * 3 + 1), mat, Math.ceil((n - k) / DEAD_KINDS));
-      m.frustumCulled = false;
+      m.boundingSphere = this.round;
       m.userData.backdrop = m.userData.ownsMaterial = true;
       this.kinds.push(m);
       this.mesh.add(m);
@@ -701,6 +744,7 @@ export class Horde {
     this.clock.value = t;
     this.left = 0;
     const { at } = this;
+    this.box.makeEmpty();
     this.ones.forEach((o, i) => {
       if (o.swept === 0 && surge > 0 && o.x < FOOT_X - 6 + surge - 2) o.swept = 0.001;
       if (o.swept > 0) {
@@ -725,9 +769,11 @@ export class Horde {
         at.rotation.set(0, o.ry, 0);
         at.scale.setScalar(1);
       }
+      this.box.expandByPoint(at.position);
       at.updateMatrix();
       this.kinds[i % DEAD_KINDS]!.setMatrixAt(Math.floor(i / DEAD_KINDS), at.matrix);
     });
+    this.box.expandByScalar(2).getBoundingSphere(this.round);
     for (const m of this.kinds) m.instanceMatrix.needsUpdate = true;
   }
 }

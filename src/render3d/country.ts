@@ -62,6 +62,23 @@ vec3 cropCol(float k) {
   float px = max(length(dFdx(q)), length(dFdy(q)));
   float near = 1.0 - smoothstep(0.7, 2.6, px);
   diffuseColor.rgb *= 0.9 + 0.2 * ln(q * 0.09) + 0.22 * (ln(q * 0.52) - 0.5) * near;
+  // Close to: tufts and bare earth on what lies flat, and beds of rock breaking through where it is steep.
+  float up = inverseTransformDirection(normalize(vNormal), viewMatrix).y;
+  float mid = 1.0 - smoothstep(0.35, 1.3, px);
+  float fineBit = 1.0 - smoothstep(0.1, 0.4, px);
+  float cliff = smoothstep(0.93, 0.74, up) * (1.0 - vCrop.x);
+  float tuft = (ln(q * 0.95 + 5.0) - 0.5) * 0.42 * mid + (ln(q * 3.1) - 0.5) * 0.4 * fineBit;
+  diffuseColor.rgb *= 1.0 + tuft * (1.0 - 0.6 * cliff);
+  float worn = smoothstep(0.62, 0.8, ln(q * 0.23 + 31.0)) * mid * (1.0 - cliff) * (1.0 - vCrop.x);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${linear('#7d6f4c')}, worn * 0.35);
+  if (cliff > 0.01) {
+    float bend = ln(q * 0.06) * 5.0;
+    float bed1 = ln(vec2((q.x + q.y) * 0.13, vLand.y * 0.62 + bend));
+    float bed2 = ln(vec2((q.x - q.y) * 0.55, vLand.y * 1.9 + bend * 2.0));
+    float bare = smoothstep(0.34, 0.62, ln(q * 0.085 + 17.0) * 0.6 + bed1 * 0.5) * cliff;
+    vec3 stone = ${linear('#7a7166')} * (0.55 + 0.55 * bed1 + 0.4 * (bed2 - 0.5) * mid);
+    diffuseColor.rgb = mix(diffuseColor.rgb, stone, bare * 0.8);
+  }
   if (vCrop.x > 0.01) {
     vec2 f = vec2(q.x * 0.94 + q.y * 0.34, q.y * 0.94 - q.x * 0.34) + (vec2(ln(q * 0.021), ln(q * 0.021 + 9.0)) - 0.5) * 34.0;
     vec2 size = vec2(41.0, 29.0);
@@ -88,7 +105,7 @@ vec3 cropCol(float k) {
   diffuseColor.rgb *= 1.0 + 0.1 * vCrop.y * smoothstep(0.7, 1.0, at) * (1.0 - smoothstep(0.16, 0.42, w));
 }`);
   };
-  m.customProgramCacheKey = () => 'land';
+  m.customProgramCacheKey = () => 'land2';
   return m;
 }
 
@@ -197,29 +214,42 @@ function treeShape(tall: boolean, far: boolean): THREE.BufferGeometry {
 /** Where a tree stands, and how far that is from the middle. */
 export type TreeSpot = readonly [x: number, z: number, r: number];
 
+/** A wood of more trees than this is cut into slices, like a cake, so those behind you are not drawn. */
+const SLICED = 160;
+const SLICES = 8;
+
 /** The forest: near trees in a few more faces than the far ones. `near`: where the change comes. */
 export function forest(plan: LandPlan, spots: readonly TreeSpot[], rng: Rng, near: number): THREE.InstancedMesh[] {
   const greens = ['#4f8440', '#639a45', '#437a48', '#79ab4c', '#3c6c46', '#9ab552'].map(C);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const at = new THREE.Object3D();
-  const tone = new THREE.Color();
-  return ([[false, false], [true, false], [false, true], [true, true]] as const).map(([tall, far]) => {
+  const n = Math.max(1, spots.length);
+  const [mx, mz] = [spots.reduce((s, p) => s + p[0], 0) / n, spots.reduce((s, p) => s + p[1], 0) / n];
+  return ([[false, false], [true, false], [false, true], [true, true]] as const).flatMap(([tall, far]) => {
     const mine = spots.filter(([, , r], i) => (i % 3 === 0) === tall && r > near === far);
-    const m = new THREE.InstancedMesh(treeShape(tall, far), mat, mine.length);
-    mine.forEach(([x, z, r], i) => {
+    const slices: Array<Array<{ at: THREE.Matrix4; tone: THREE.Color }>> = Array.from({ length: mine.length > SLICED ? SLICES : 1 }, () => []);
+    for (const [x, z, r] of mine) {
       // Far off, one stands for a few.
       const s = (tall ? 9 : 7.5) * rng.range(0.75, 1.3) * (1 + 0.9 * smooth(r, 260, 800));
       at.position.set(x, plan.at(x, z) - 0.3, z);
       at.rotation.set(0, rng.range(0, 6), 0);
       at.scale.set(s * (tall ? 1 : 1.12), s, s * (tall ? 1 : 1.12));
       at.updateMatrix();
-      m.setMatrixAt(i, at.matrix);
       // (In the instance's colour space the leaves are lit from white.)
-      m.setColorAt(i, tone.copy(greens[Math.floor(rng.next() * greens.length)]!).multiplyScalar(rng.range(0.85, 1.2)));
+      const tone = greens[Math.floor(rng.next() * greens.length)]!.clone().multiplyScalar(rng.range(0.85, 1.2));
+      const turn = (Math.atan2(x - mx, z - mz) / (Math.PI * 2) + 1) % 1;
+      slices[Math.floor(turn * slices.length) % slices.length]!.push({ at: at.matrix.clone(), tone });
+    }
+    const shape = treeShape(tall, far);
+    return slices.filter((l) => l.length).map((l) => {
+      const m = new THREE.InstancedMesh(shape, mat, l.length);
+      l.forEach((t, i) => {
+        m.setMatrixAt(i, t.at);
+        m.setColorAt(i, t.tone);
+      });
+      m.userData.backdrop = m.userData.ownsMaterial = true;
+      return m;
     });
-    m.frustumCulled = false;
-    m.userData.backdrop = m.userData.ownsMaterial = true;
-    return m;
   });
 }
 

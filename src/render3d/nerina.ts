@@ -6,7 +6,8 @@ import { signMesh } from './checkpoints';
 import { CrowdBuilder, crowdMesh, CrowdMode } from './crowd';
 import { GeoBuilder } from './geo';
 import { container, CONTAINER } from './containers';
-import { Figure, zombieLook, type ZombieKind } from './rig';
+import { Figure } from './rig';
+import { zombieLook, type ZombieKind } from './zombieRig';
 import { Surf } from './surfaces';
 
 /**

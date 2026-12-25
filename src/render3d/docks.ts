@@ -6,7 +6,8 @@ import { ParticleCloud } from './cloud';
 import { container, CONTAINER } from './containers';
 import { GeoBuilder } from './geo';
 import { nerina, type Nerina } from './nerina';
-import { Figure, zombiePose, type Look } from './rig';
+import { Figure, type Look } from './rig';
+import { zombiePose } from './zombieRig';
 import { Surf } from './surfaces';
 
 /**

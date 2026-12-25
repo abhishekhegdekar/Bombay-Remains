@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GeoBuilder } from '../src/render3d/geo';
-import { bakeFigure, blinking, EXPRESSIONS, Figure, frozenFace, LOOKS, sexOf, zombieLook, type Expression, type Look } from '../src/render3d/rig';
+import { bakeFigure, frozenFace } from '../src/render3d/posedBody';
+import { blinking, EXPRESSIONS, Figure, sexOf, type Expression, type Look } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
+import { zombieLook } from '../src/render3d/zombieRig';
 import { bodySpecFor } from '../src/render3d/dress';
 import { NAMED } from '../src/render3d/namedLooks';
 import { faceFor, stanceFor } from '../src/render3d/stage';
@@ -35,7 +38,7 @@ describe('named people', () => {
   });
 
   it('gives everyone the body their name says', () => {
-    const women = ['Major Kavita', 'Dr Meera', 'Dr. Farah', 'Sunita', 'Sister Agnes', 'Aaji', 'Asmita', 'Shalini', 'Nalini Miss',
+    const women = ['Major Kavita', 'Dr Meera', 'Dr Farah', 'Sunita', 'Sister Agnes', 'Aaji', 'Asmita', 'Shalini', 'Nalini Miss',
       'Desai aunty', 'Sana', 'Priya', 'Meenu', 'Tara', 'Their mother', 'Latha', 'Rekha', 'Sonali', 'Kashibai', 'Patil kaki', 'Dona Philomena'];
     const wrong = Object.entries(NAMED).filter(([name, look]) => sexOf(look) !== (women.includes(name) ? 'f' : 'm')).map(([name]) => name);
     expect(wrong).toEqual([]);
@@ -156,12 +159,18 @@ describe('Main characters', () => {
     expect(faceFor('tanvi', 'raj', 'calm', 'Where did the others go?')).toBe('neutral');
   });
 
-  it('keeps listeners ready when it is tense and children only clasp their hands', () => {
+  it('keeps listeners ready when it is tense and children only clasp their hands or hold a strap', () => {
     for (let r = 0; r < 1; r += 0.05) {
-      expect(stanceFor('tense', r, false, true)).toBe('none');
-      expect(['none', 'clasp']).toContain(stanceFor('calm', r, true, false));
+      expect(['none', 'strap', 'hip', 'belt']).toContain(stanceFor('tense', r, false, true));
+      expect(['none', 'clasp', 'strap']).toContain(stanceFor('calm', r, true, false));
       expect(stanceFor('warm', r, false, false)).not.toBe('hips');
     }
+  });
+
+  it('gives a talk at least five ways to stand, and seldom arms hanging', () => {
+    const ways = Array.from({ length: 100 }, (_, i) => stanceFor('calm', i / 100, false, i % 2 === 0));
+    expect(new Set(ways).size).toBeGreaterThanOrEqual(5);
+    expect(ways.filter((w) => w === 'none').length).toBeLessThan(15);
   });
 
   it('blinks at no fixed beat, a few times every ten seconds', () => {

@@ -560,9 +560,9 @@ export const SIREN_MISSION: Mission = {
       say: [tanvi('Raj. Raj, they have all turned round.', 'tense'), raj('The big one was in the cab. He still has his seat belt on.', 'tense')],
     },
     {
-      kind: 'carry', from: [[17.4, 20.8], [21.2, 20.9], [12.4, 27.4]], to: [13, 2.2], prop: 'box', label: 'Medicine', goal: 'The lorry is full of medicine. Carry three boxes to the SUV for Dr. Farah.',
+      kind: 'carry', from: [[17.4, 20.8], [21.2, 20.9], [12.4, 27.4]], to: [13, 2.2], prop: 'box', label: 'Medicine', goal: 'The lorry is full of medicine. Carry three boxes to the SUV for Dr Farah.',
       draws: { every: 3.4, cap: 4, total: 9, from: 'back' },
-      say: [raj('Bandages. Plasma. Adrenaline. They had all this in here, and they sat outside and drank tea.', 'tense'), tanvi('Bring it. Dr. Farah was cutting up bedsheets this morning.')],
+      say: [raj('Bandages. Plasma. Adrenaline. They had all this in here, and they sat outside and drank tea.', 'tense'), tanvi('Bring it. Dr Farah was cutting up bedsheets this morning.')],
       parts: [tanvi('One. That is two hundred bandages, Raj.', 'warm'), tanvi('There are more of them, coming down the road behind you.', 'tense'), tanvi('That is all of it. Get in, get in!', 'tense')],
     },
     {
@@ -589,7 +589,7 @@ export const LAST_STAND_MISSION: Mission = {
     {
       kind: 'work', at: [[6.6, 3.4], [21.6, 3.2]], sec: 3.5, prop: 'wire', loud: 6, label: 'Wire', goal: 'The wire is loose on both sides of the gate. Twist it tight.',
       draws: { every: 5, cap: 3, total: 4, from: 'front' },
-      say: [tanvi('Lara is with Dr. Farah. Sheru is on her feet, and he won’t move. Go on. I have the wrench.', 'warm')],
+      say: [tanvi('Lara is with Dr Farah. Sheru is on her feet, and he won’t move. Go on. I have the wrench.', 'warm')],
       parts: [tanvi('Mine is done. Yours looks like knitting.', 'warm'), raj('Here they come.', 'tense')],
     },
     {

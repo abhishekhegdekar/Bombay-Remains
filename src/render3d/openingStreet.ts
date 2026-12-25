@@ -3,7 +3,7 @@
  * comes tearing up the other lane. Where each of them is at any moment is worked out here, away from
  * the picture, so that a test can hold the car clear of every one of them from first frame to last.
  */
-import type { ZombieKind } from './rig';
+import type { ZombieKind } from './zombieRig';
 
 export interface StreetWalker {
   kind: ZombieKind;

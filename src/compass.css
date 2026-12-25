@@ -39,7 +39,6 @@
 body.hi-contrast .cp-bar { background: #000; }
 
 /* It has the top middle to itself; what else comes up there moves down while it shows. */
-.has-compass .banner { top: calc(env(safe-area-inset-top, 0px) + 104px); }
 @media (max-width: 1180px) {
   /* Room for it in the row: the bars say what they are by colour. */
   .has-compass .hud .hud-hp .fuel-label, .has-compass .hud .hud-sta .fuel-label { display: none; }
@@ -47,14 +46,14 @@ body.hi-contrast .cp-bar { background: #000; }
   .compass { width: min(272px, calc(100% - 32px)); margin-left: calc(min(272px, 100% - 32px) / -2); }
 }
 @media (max-width: 799px) {
-  /* A row of its own above the numbers. */
   .has-compass .hud .hud-hp .fuel-bar, .has-compass .hud .hud-sta .fuel-bar { width: 34px; }
-  .has-compass .hud { padding-top: calc(env(safe-area-inset-top, 0px) + 58px); }
+}
+@media (max-width: 560px) {
+  /* Upright: a row of its own above the numbers. */
+  .has-compass .hud { padding-top: calc(env(safe-area-inset-top, 0px) + 68px); }
   .has-compass .hud::before { height: 176px; }
   .compass { top: calc(env(safe-area-inset-top, 0px) + 9px); width: min(420px, calc(100% - 40px)); margin-left: calc(min(420px, 100% - 40px) / -2); }
-  .has-compass .banner { top: calc(env(safe-area-inset-top, 0px) + 148px); }
 }
-@media (max-width: 799px) and (max-height: 480px) { .has-compass .banner { top: calc(env(safe-area-inset-top, 0px) + 84px); } }
 
 /* A place with rules of its own (ui/placePlay.ts): one bar under the compass, for whatever matters most just then. */
 .climb-gauge { position: absolute; z-index: 3; top: calc(env(safe-area-inset-top, 0px) + 66px); left: 50%; width: 190px; margin-left: -95px; text-align: center; pointer-events: none; }
@@ -86,7 +85,6 @@ body.hi-contrast .cp-bar { background: #000; }
 
 /* Going low: an eye that opens as they begin to see him, and the stones in his pocket. */
 .foot-eye { --open: 0.2; position: absolute; z-index: 3; top: calc(env(safe-area-inset-top, 0px) + 62px); left: 50%; display: flex; align-items: center; gap: 8px; padding: 1px 11px 1px 7px; border-radius: 16px; transform: translateX(-50%); pointer-events: none; color: rgba(247, 242, 231, 0.92); background: rgba(12, 14, 22, 0.55); }
-.foot-eye.is-under { top: calc(env(safe-area-inset-top, 0px) + 134px); }
 .fe-lid { transform: scaleY(var(--open)); transform-origin: 24px 14px; }
 .fe-lid path { fill: rgba(12, 14, 22, 0.5); stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .fe-iris { fill: currentColor; }
@@ -94,9 +92,4 @@ body.hi-contrast .cp-bar { background: #000; }
 .foot-eye.is-seen { color: #ff5a3f; }
 .fe-stones { display: inline-flex; align-items: center; gap: 5px; color: var(--chalk); font: 800 14px/1 var(--body); font-variant-numeric: tabular-nums; }
 .fe-stones i { width: 10px; height: 8px; border-radius: 55% 45% 50% 50%; background: #c9c2b4; }
-@media (max-width: 560px) {
-  /* Upright, under the numbers and the goal. */
-  .boss-bar { top: calc(env(safe-area-inset-top, 0px) + 206px); }
-  .foot-eye { top: calc(env(safe-area-inset-top, 0px) + 208px); }
-  .foot-eye.is-under { top: calc(env(safe-area-inset-top, 0px) + 288px); }
-}
+/* (Where each stands under the numbers and the goal is worked out in ui/topLane.ts.) */

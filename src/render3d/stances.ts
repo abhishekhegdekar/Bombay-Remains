@@ -3,10 +3,10 @@ import type { HandPlace } from './limbs';
 
 /**
  * How people hold their arms when they are not busy: hands clasped in front, arms folded, hands on
- * the hips. Each hand is placed on the person's own body (its real front and sides, clothes
+ * the hips (or one of them), thumbs in the belt, a hand at the chin or on the strap of a bag. Each hand is placed on the person's own body (its real front and sides, clothes
  * included), so it lies on them and never through them, whatever their size or build.
  */
-export type Stance = 'none' | 'clasp' | 'fold' | 'hips';
+export type Stance = 'none' | 'clasp' | 'fold' | 'hips' | 'hip' | 'belt' | 'chin' | 'strap';
 
 /** A person's own trunk, in the torso's space: how far forward it comes, and half its width. */
 export interface Trunk {
@@ -19,8 +19,9 @@ export const PLAIN_TRUNK: Trunk = { front: (x) => 0.15 - Math.abs(x) * 0.25, bac
 
 /** Both hands of a stance, left (at -x) then right, and how far their fingers close: thumb, index, rest. */
 export interface Hands {
-  L: HandPlace;
-  R: HandPlace;
+  /** null: that arm hangs. */
+  L: HandPlace | null;
+  R: HandPlace | null;
   curlL: [number, number, number];
   curlR: [number, number, number];
 }
@@ -59,11 +60,39 @@ export function handsFor(kind: Exclude<Stance, 'none'>, t: Trunk): Hands {
         curlR: [0.2, 0.35, 0.4],
       };
     }
-    case 'hips': {
+    case 'hips':
+    case 'hip': {
       const y = -0.035;
       const w = t.half(y);
       const one = (s: number): HandPlace => ({ at: V(s * (w + 0.022), y, 0.035), fingers: V(-s * 0.3, -0.42, 0.85), palm: V(-s, 0, -0.1), pole: V(s, 0.15, -0.7) });
-      return { L: one(-1), R: one(1), curlL: [0.3, 0.32, 0.4], curlR: [0.3, 0.32, 0.4] };
+      return { L: kind === 'hip' ? null : one(-1), R: one(1), curlL: [0.3, 0.32, 0.4], curlR: [0.3, 0.32, 0.4] };
+    }
+    case 'belt': {
+      // Thumbs hooked at the front of the waist.
+      const y = -0.03;
+      const one = (s: number): HandPlace => ({ at: V(s * 0.115, y, clear(t, s * 0.06, s * 0.15, y, 0.04) + 0.035), fingers: V(-s * 0.35, -1, 0.1), palm: V(s * 0.1, 0, -1), pole: V(s, -0.25, -0.6) });
+      return { L: one(-1), R: one(1), curlL: [0.1, 0.4, 0.5], curlR: [0.1, 0.4, 0.5] };
+    }
+    case 'chin': {
+      // Thinking: one arm across, the other elbow on it and the fingers at the chin.
+      const y = 0.15;
+      const z = clear(t, -0.1, 0.13, y, 0.05);
+      return {
+        L: { at: V(0.115, y, z + 0.045), fingers: V(1, 0.12, -0.2), palm: V(0, 0.35, -1), pole: V(-0.75, -1, 0.1) },
+        R: { at: V(0.022, 0.482, Math.max(0.2, t.front(0.04, 0.4) + 0.08)), fingers: V(-0.42, 0.9, -0.28), palm: V(-0.35, -0.1, -1), pole: V(0.5, -1, 0.25) },
+        curlL: [0.2, 0.3, 0.35],
+        curlR: [0.15, 0.3, 0.62],
+      };
+    }
+    case 'strap': {
+      // A hand up on the strap of a bag, or on the collar.
+      const y = 0.31;
+      return {
+        L: null,
+        R: { at: V(0.105, y, clear(t, 0.05, 0.14, y, 0.04) + 0.045), fingers: V(-0.6, 0.8, -0.05), palm: V(-0.1, 0, -1), pole: V(0.7, -1, -0.15) },
+        curlL: [0.25, 0.3, 0.38],
+        curlR: [0.4, 0.7, 0.8],
+      };
     }
   }
 }

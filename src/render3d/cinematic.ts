@@ -34,7 +34,11 @@ import { WaterMaterial } from './water';
 import { Lookout } from './lookout';
 import { SceneRide, type RideSky } from './sceneRide';
 import { closeUp, crane, easeOut, custom, DRIFT, flight, LENS, overShoulder, portraitFov, Reel, type CamPose, type Shot, type ShotKind } from './shots';
-import { Dog, Figure, LOOKS, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { Dog } from './dogRig';
+import { Figure, type Look } from './rig';
+import { LOOKS } from './familyLooks';
+import { seatFamily } from './seatedFamily';
+import { zombieLook, zombiePose, type ZombieKind } from './zombieRig';
 
 /** How strongly a streak of rain is seen. */
 const RAIN_SEEN = 0.35;
@@ -52,6 +56,9 @@ const RAIN_SEEN = 0.35;
  * - menu: behind the main menu, the family at a lookout above the city, endlessly (lookout.ts).
  * Each has a few captions; the caller shows them and offers Skip.
  */
+/** Where the epilogue cuts, seconds: it comes past, from above, the whole range. (Each on a new line of the words.) */
+const EPI_CUT = { pass: 5.8, high: 12.1, range: 18.1 } as const;
+
 export type CineKind = 'prologue' | 'opening' | 'announce' | 'escape' | 'arrival' | 'gates' | 'menu' | 'epilogue';
 
 export interface Caption {
@@ -860,6 +867,8 @@ export class Cinematic {
     this.suv = new THREE.Group();
     const ride = this.ride(paint, { top: '#5f7098', low: '#c8b4b8', ground: '#8a93a6' });
     this.suv.add(ride.group);
+    // Seen from the front as it goes by: all of them are in it.
+    seatFamily(this.suv, this.mat);
     ride.lamps(1);
     for (const sx of [-0.6, 0.6]) {
       const head = new THREE.SpotLight('#fff1c8', 70, 55, 0.45, 0.6, 1.2);
@@ -890,18 +899,34 @@ export class Cinematic {
   }
 
   /**
-   * The epilogue's camera at time t: low behind the SUV with a slow drift, then craning up and back
-   * to the whole range. Also used when the scene is built, to keep pines out of its way.
+   * The epilogue's camera at time t, in four shots: low behind the SUV; standing by the road as it comes and
+   * goes past; high over it, the road winding away through the snow; and then up from the roadside to the
+   * whole range. Also used when the scene is built, to keep pines out of its way.
    */
   private epiCam(t: number, pos: THREE.Vector3, look: THREE.Vector3): void {
     const path = this.roadPath!;
-    const k = Math.min(0.98, 0.03 + t * 0.0062);
-    const p = path.getPoint(k);
-    const crane = ease((t - 11) / 14);
-    const back = path.getPoint(Math.max(0, k - 0.026));
-    const drift = Math.sin(t * 0.37) * 0.25;
-    pos.set(lerp(back.x + 2.6 + drift, p.x + 16, crane), lerp(2.1 + Math.sin(t * 0.29) * 0.1, 30, crane), lerp(back.z + 5, p.z + 80, crane));
-    look.set(lerp(p.x, p.x * 0.5, crane), lerp(1.3, 70, crane), lerp(p.z - 12, -560, crane));
+    const where = (s: number): number => Math.min(0.98, 0.03 + s * 0.0062);
+    const p = path.getPoint(where(t));
+    if (t < EPI_CUT.pass) {
+      const back = path.getPoint(Math.max(0, where(t) - 0.026));
+      pos.set(back.x + 2.6 + Math.sin(t * 0.37) * 0.25, 2.1 + Math.sin(t * 0.29) * 0.1, back.z + 5);
+      look.set(p.x, 1.3, p.z - 12);
+    } else if (t < EPI_CUT.high) {
+      // On the bank ahead of it; it passes close, and the lens goes round with it.
+      const at = path.getPoint(where(EPI_CUT.pass + 3.6));
+      const on = path.getPoint(where(EPI_CUT.pass + 3.9));
+      const n = Math.hypot(on.x - at.x, on.z - at.z);
+      pos.set(at.x - ((on.z - at.z) / n) * 5.6, 1.25, at.z + ((on.x - at.x) / n) * 5.6);
+      look.set(p.x, 1.25, p.z);
+    } else if (t < EPI_CUT.range) {
+      const u = (t - EPI_CUT.high) / (EPI_CUT.range - EPI_CUT.high);
+      pos.set(p.x + 26 - 10 * u, 34 + 9 * u, p.z + 30 - 4 * u);
+      look.set(p.x - 2, 0, p.z - 7 - 2 * u);
+    } else {
+      const crane = ease((t - EPI_CUT.range + 2.5) / 12);
+      pos.set(p.x + lerp(3.5, 16, crane), lerp(3, 30, crane), p.z + lerp(22, 80, crane));
+      look.set(lerp(p.x, p.x * 0.5, crane), lerp(6, 70, crane), lerp(p.z - 30, -560, crane));
+    }
   }
 
   private stepEpilogue(t: number): void {
@@ -929,10 +954,10 @@ export class Cinematic {
     const c = this.camera;
     this.epiCam(t, c.position, this.aim);
     c.lookAt(this.aim);
-    // One unbroken take: a tracking shot behind the SUV that cranes up into the widest shot of the
-    // game, so the lens opens and the camera steadies as it rises, with no cut.
-    const rise = ease((t - 11) / 14);
-    this.use('track', lerp(LENS.track, LENS.establish, rise));
+    // The last of them rises into the widest shot of the game: the lens opens and the camera steadies with it.
+    const rise = ease((t - EPI_CUT.range) / 9);
+    const by = t >= EPI_CUT.pass && t < EPI_CUT.high;
+    this.use('track', by ? 34 : t >= EPI_CUT.high && t < EPI_CUT.range ? 38 : lerp(LENS.track, LENS.establish, rise));
     this.drift = lerp(DRIFT.track, DRIFT.establish, rise);
     // Snow drifting down and across.
     const s = this.snow!;

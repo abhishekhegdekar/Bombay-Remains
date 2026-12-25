@@ -51,9 +51,24 @@ describe('Release basics', () => {
     a.coins = 20;
     store.save(a, 120_000);
     // The backup holds the earlier save; now damage the main one.
-    mem.setItem('pothole-dash.save', '{"v":7,"coins":');
+    mem.setItem('bombay-remains.save', '{"v":7,"coins":');
     const loaded = new SaveStore(mem).load();
     expect(loaded.coins).toBe(10);
+  });
+
+  it('finds a save from before the game had its name, and leaves it for the older download', () => {
+    const mem = new Mem();
+    const old = JSON.stringify({ ...defaultSave(), coins: 77 });
+    mem.setItem('pothole-dash.save', old);
+    const store = new SaveStore(mem);
+    const s = store.load();
+    expect(s.coins).toBe(77);
+    s.coins = 80;
+    store.save(s, 0);
+    expect(new SaveStore(mem).load().coins).toBe(80);
+    expect(mem.getItem('pothole-dash.save')).toBe(old);
+    expect(importSave(JSON.stringify({ game: 'pothole-dash', save: s }))?.coins).toBe(80);
+    expect(importSave(exportSave(s))?.coins).toBe(80);
   });
 
   it('remembers the chapters reached for chapter select', () => {

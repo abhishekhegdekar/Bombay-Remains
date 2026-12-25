@@ -112,6 +112,8 @@ export interface CarOptions {
   track?: number;
   /** Window colour: smashed-out or soot-black glass on wrecks. */
   glass?: string;
+  /** A van only: open at the back, for load doors that stand open (see cargoBox). */
+  openTail?: boolean;
 }
 
 /** The measurements of a body style, for things that dress a car after it is built (wreck damage). */
@@ -366,7 +368,9 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   // Wheel arches are cut right through the shell, with a dark well behind each.
   const openings = axles.map((a) => ({ x: a, y: p.wheelR, r: p.wheelR + 0.065 }));
   const wellIn = W / 2 - 0.34;
-  const shell = cutArches(grid(bodySurface(shape), -Math.PI, Math.PI, 0, 1, segs, hero ? 12 : GeoBuilder.leafFine ? 9 : 7, { wrap: true }), openings, wellIn, hero ? 36 : 20);
+  // A van with its load doors open has no tail to its shell either.
+  const round = Math.PI - (o.openTail ? 0.42 : 0);
+  const shell = cutArches(grid(bodySurface(shape), -round, round, 0, 1, segs, hero ? 12 : GeoBuilder.leafFine ? 9 : 7, { wrap: !o.openTail }), openings, wellIn, hero ? 36 : 20);
   b.add(hero ? cutDeck(shell, cabinHatch(shape, o.style === 'van')) : shell, o.body, x, 0, z, 0, ry);
   const cabin = cabinSurface(shape);
   const win = windowSpans(shape);
@@ -390,21 +394,13 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   for (const [a0, a1] of order) b.add(grid(cabin, a0, a1, V0, V1, steps(a0, a1), rows), roof, x, 0, z, 0, ry);
   const van = o.style === 'van';
   panes.forEach(([a0, a1], i) => {
-    // A van's load space has no side windows: the same panel in paint, and two small panes behind.
+    // A van's load space has no side windows: the same panel in paint.
     if (van && (i === 2 || i === 4)) {
       b.add(grid(cabin, a0, a1, V0, V1, steps(a0, a1), rows), roof, x, 0, z, 0, ry);
       return;
     }
-    if (van && i === 3) {
-      b.add(grid(cabin, a0, a1, V0, V1, steps(a0, a1), rows), roof, x, 0, z, 0, ry);
-      const half = (a1 - a0) / 2;
-      for (const s of [-1, 1]) {
-        const lo = Math.PI + (s < 0 ? -half * 0.92 : half * 0.0005);
-        const hi = Math.PI + (s < 0 ? -half * 0.0005 : half * 0.92);
-        glassInto(b).add(grid(cabin, lo, hi, V1 * 0.42, V1 * 0.86, 6, 2, { lift: 0.006 }), glassC, x, 0, z, 0, ry);
-      }
-      return;
-    }
+    // Its back is the load box's (see cargoBox).
+    if (van && i === 3) return;
     const pane = grid(cabin, a0, a1, V0, V1, steps(a0, a1), rows, { lift: 0.004 });
     if (hero || o.glass || GeoBuilder.lowDetail) glassInto(b).add(pane, glassC, x, 0, z, 0, ry);
     else {
@@ -444,10 +440,10 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     const doorLow = p.base + 0.13;
     add(panel(side, (axles[0]! + axles[1]!) / 2, p.base + 0.05, axles[0]! - axles[1]! - p.wheelR * 2 - 0.16, 0.12, { lift: 0.022, round: 0.1, nu: 1 }), TRIM);
     add(panel(side, 0, p.belt - 0.16, L * 0.8, o.vintage ? 0.03 : 0.045, { lift: o.vintage ? 0.012 : 0.008, round: 0, nu: hero ? 6 : 3 }), o.vintage ? CHROME : shadeK(o.body, 0.72));
-    const doors = van ? [gFront - 0.1, mid + 0.55, mid - 0.75] : [gFront - 0.16, mid + 0.03, mid - Math.min(L * 0.22, 0.95)];
+    const doors = van ? [gFront - 0.1, mid + 0.55] : [gFront - 0.16, mid + 0.03, mid - Math.min(L * 0.22, 0.95)];
     if (fine) for (const d of doors) add(panel(side, d, (doorTop + doorLow) / 2, 0.012, doorTop - doorLow, { lift: hero ? 0.007 : 0.0025, flat: true, round: 0, nv: hero ? 10 : 1 }), seam);
-    if (hero) add(panel(side, (doors[0]! + doors[2]!) / 2, doorLow, doors[0]! - doors[2]!, 0.012, { lift: 0.007, flat: true, round: 0, nu: 6 }), seam);
-    for (const h of [doors[1]! + 0.14, doors[2]! + 0.14]) {
+    if (hero && !van) add(panel(side, (doors[0]! + doors[2]!) / 2, doorLow, doors[0]! - doors[2]!, 0.012, { lift: 0.007, flat: true, round: 0, nu: 6 }), seam);
+    for (const h of doors.slice(1).map((d) => d + 0.14)) {
       if (hero) add(panel(side, h, p.belt - 0.235, 0.21, 0.075, { lift: 0.002, round: 0.6 }), seam);
       add(panel(side, h, p.belt - 0.232, 0.16, 0.03, { lift: 0.022, dome: 0.008, round: 0.6 }), o.vintage ? CHROME : hero ? shadeK(o.body, 0.9) : TRIM);
     }
@@ -529,6 +525,36 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
       lit('head', disc(skin.front, u, ly + 0.005, 0.098, { lift: 0.012, dome: 0.022, seg }));
       lit(s < 0 ? 'left' : 'right', disc(skin.front, u, ly - 0.155, 0.036, { lift: 0.008, dome: 0.012, seg: 10 }));
     }
+  } else if (van) {
+    // Upright and plain: a wide black mouth with three bars, tall square lamps with the indicator under each.
+    const lw = 0.27;
+    const between = W - 2 * lw - 0.3;
+    add(panel(skin.front, 0, ly - 0.02, between, 0.27, { lift: 0.008, round: 0.18, nu: fine ? 8 : 4 }), '#1a1b1e');
+    for (const dy of [-0.085, -0.02, 0.045]) add(panel(skin.front, 0, ly + dy, between - 0.08, 0.024, { lift: 0.016, dome: 0.004, round: 0.4, nu: 4 }), hero ? '#6f757c' : '#3a3c42');
+    add(disc(skin.front, 0, ly - 0.02, 0.06, { lift: 0.024, dome: 0.006, seg: 14 }), CHROME);
+    for (const s of [-1, 1]) {
+      const u = s * (hw - lw / 2 - 0.1);
+      add(panel(skin.front, u, ly - 0.02, lw, 0.3, { lift: 0.006, round: 0.22, nu: 3 }), BOWL);
+      add(panel(skin.front, u, ly + 0.03, lw - 0.045, 0.165, { lift: 0.011, round: 0.25, nu: 3 }), REFLECTOR);
+      lit('head', panel(skin.front, u, ly + 0.03, lw - 0.075, 0.135, { lift: 0.017, dome: 0.012, round: 0.35, nu: 3 }));
+      lit(s < 0 ? 'left' : 'right', panel(skin.front, u, ly - 0.115, lw - 0.05, 0.06, { lift: 0.013, dome: 0.005, round: 0.3, nu: 3 }));
+    }
+  } else if (o.style === 'hatch') {
+    // A small friendly face: big drop-shaped lamps, a slit with the maker's badge, and the air let in low down.
+    add(panel(skin.front, 0, ly - 0.03, W - 1.02, 0.045, { lift: 0.005, round: 0.4, nu: fine ? 5 : 3 }), BOWL);
+    add(disc(skin.front, 0, ly - 0.03, 0.05, { lift: 0.012, dome: 0.008, seg: 14 }), CHROME);
+    add(panel(skin.front, 0, by + 0.01, W * 0.6, 0.15, { lift: on + 0.003, round: 0.55, nu: fine ? 6 : 3 }), '#17181b');
+    if (fine) for (const dy of [-0.03, 0.02]) add(panel(skin.front, 0, by + 0.01 + dy, W * 0.5, 0.009, { lift: on + 0.007, round: 0, flat: true, nu: 4 }), '#4b4e54');
+    for (const s of [-1, 1]) {
+      const u = s * (hw - 0.24);
+      const sk = 0.12;
+      const up = (d: number): number => ly - 0.02 + d * sk;
+      add(panel(skin.front, u, ly - 0.02, 0.42, 0.17, { lift: 0.004, round: 0.95, skew: s * sk, nu: fine ? 7 : 4, nv: 2 }), BOWL);
+      add(disc(skin.front, u - s * 0.03, up(-0.03), 0.076, { lift: 0.008, seg }), REFLECTOR);
+      lit('head', disc(skin.front, u - s * 0.03, up(-0.03), 0.062, { lift: 0.013, dome: 0.02, seg }));
+      lit(s < 0 ? 'left' : 'right', disc(skin.front, u + s * 0.11, up(0.11), 0.042, { lift: 0.01, dome: 0.01, seg: 10 }));
+      if (hero) glassInto(b).add(panel(skin.front, u, ly - 0.02, 0.41, 0.16, { lift: 0.024, dome: 0.01, round: 0.95, skew: s * sk, nu: 6, nv: 2 }), '#aebccb', x, 0, z, 0, ry);
+    }
   } else if (o.style === 'suv') {
     // One dark face from wing to wing, as on the old army-style SUVs: slotted grille, round lamps.
     add(panel(skin.front, 0, ly, W * 0.93, 0.27, { lift: 0.008, round: 0.3, nu: fine ? 10 : 6 }), '#17181b');
@@ -544,8 +570,8 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
   } else {
     // Lamps swept back round the corner: two bowls behind clear glass, a running light under them,
     // the indicator at the outer end, and the grille let in between.
-    const w = van ? 0.36 : 0.5;
-    const h = van ? 0.23 : 0.16;
+    const w = 0.5;
+    const h = 0.16;
     const sk = 0.1;
     add(panel(skin.front, 0, ly - 0.015, W - 2 * w + 0.1, h * 0.8, { lift: 0.005, round: 0.2, nu: fine ? 5 : 3 }), BOWL);
     for (const dy of [-0.033, 0, 0.033]) add(panel(skin.front, 0, ly - 0.015 + dy, W - 2 * w + 0.04, 0.012, { lift: 0.012, round: 0, nu: 3, flat: !hero }), hero ? '#8d939b' : '#3a3c42');
@@ -564,16 +590,16 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     }
   }
   // Tail lamps round the corners: brake, a reversing lamp, an indicator, all in one red-black glass.
-  const th = o.vintage ? 0.25 : o.style === 'suv' || van ? 0.33 : 0.17;
+  const th = o.vintage ? 0.25 : o.style === 'suv' ? 0.33 : 0.17;
   const ty = p.belt - shape.bootDrop - 0.03 - th / 2;
-  for (const s of [-1, 1]) {
+  if (!van) for (const s of [-1, 1]) {
     const blink = s < 0 ? 'left' : 'right';
     if (o.vintage) {
       const u = s * (hw - 0.17);
       add(panel(skin.rear, u, ty, 0.17, 0.25, { lift: 0.012, dome: 0.006, round: 0.5 }), CHROME);
       lit('tail', panel(skin.rear, u, ty + 0.035, 0.12, 0.13, { lift: 0.022, dome: 0.01, round: 0.5 }));
       lit(blink, panel(skin.rear, u, ty - 0.065, 0.12, 0.055, { lift: 0.022, dome: 0.008, round: 0.4 }));
-    } else if (o.style === 'suv' || van) {
+    } else if (o.style === 'suv') {
       const u = s * (hw - 0.13);
       add(panel(skin.rear, u, ty, 0.19, 0.33, { lift: 0.008, round: 0.3 }), '#1c1012');
       lit('tail', panel(skin.rear, u, ty + 0.075, 0.15, 0.14, { lift: 0.018, dome: 0.006, round: 0.35 }));
@@ -588,17 +614,16 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
     }
   }
   // Shut lines of the boot or tailgate.
-  if (fine) {
+  if (fine && !van) {
     const gw = o.style === 'suv' ? hw - 0.3 : hw - 0.4;
     const lo = p.base + 0.27;
     const hi = p.belt - shape.bootDrop - 0.02;
-    if (van) add(panel(skin.rear, 0, (lo + hi) / 2, 0.014, hi - lo, { lift: 0.0025, flat: true, round: 0 }), seam);
     for (const s of [-1, 1]) add(panel(skin.rear, s * gw, (lo + hi) / 2, 0.012, hi - lo, { lift: 0.0025, flat: true, round: 0 }), seam);
     add(panel(skin.rear, 0, lo, gw * 2, 0.012, { lift: 0.0025, flat: true, round: 0, nu: 4 }), seam);
   }
   plate(add, skin.front, by + (o.vintage ? 0.0 : 0.03), on + 0.006);
-  if (!o.vintage && fine) add(panel(skin.rear, 0, p.base + 0.375, 0.64, 0.17, { lift: 0.003, round: 0.2 }), seam);
-  plate(add, skin.rear, p.base + (o.vintage ? 0.3 : 0.37), 0.006, o.vintage ? '#f2c230' : '#f4f2ea');
+  if (!o.vintage && fine && !van) add(panel(skin.rear, 0, p.base + 0.375, 0.64, 0.17, { lift: 0.003, round: 0.2 }), seam);
+  if (!van) plate(add, skin.rear, p.base + (o.vintage ? 0.3 : 0.37), 0.006, o.vintage ? '#f2c230' : '#f4f2ea');
   if (o.grime) {
     // Pale scratches in the paint, along the doors.
     for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {
@@ -620,6 +645,64 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
 /** Mumbai's black-and-yellow taxi: a rounded 1960s sedan, black body, yellow roof, roof carrier. */
 export function kaaliPeeli(b: GeoBuilder, x: number, z: number, dir: -1 | 1 = -1): void {
   shapedCar(b, x, z, { style: 'classic', len: 4.05, body: '#18181b', roof: '#f3c316', dir, vintage: true, carrier: true });
+}
+
+/** The load box of a delivery van of this length: where its middle is (front at +x), and its half sizes. */
+export function vanBox(len: number): { x: number; l: number; w: number; h: number; y: number; skin: BodySkin } {
+  const { mid } = carStations('van', len);
+  const [front, back] = [mid - 0.05, -len / 2 - 0.03];
+  const box = { x: (front + back) / 2, l: (front - back) / 2, w: PROFILES.van.width / 2 + 0.012, h: 0.87, y: 1.37 };
+  return { ...box, skin: BodySkin.box(box.l, box.w, box.h, box.y, 15, 15) };
+}
+
+/**
+ * The load box behind a van's cab, nose to -z: one tall pressing with ribs down its sides, two hinged doors
+ * with a window in each at the back, and the tail lamps up its corners. `open`: the doors are off
+ * their catch, so there is a hold to look into (hang the leaves yourself).
+ */
+export function cargoBox(b: GeoBuilder, len: number, body: string, open = false): void {
+  const v = vanBox(len);
+  const wasSurf = b.surface;
+  b.surface = Surf.None;
+  const fine = glassSink !== null || GeoBuilder.leafFine;
+  const seam = shadeK(body, 0.32);
+  const put = (g: THREE.BufferGeometry, colour: string): void => b.add(g, colour, 0, 0, -v.x, 0, Math.PI / 2);
+  const lit = (lamp: Lamp, g: THREE.BufferGeometry): void => lampInto(b, lamp).add(g, LAMP_COLOUR[lamp], 0, 0, -v.x, 0, Math.PI / 2);
+  const p = PROFILES.van;
+  const round = Math.PI - (open ? 0.24 : 0);
+  const arch = { x: -len * 0.33 * 0.95, y: p.wheelR, r: p.wheelR + 0.065 };
+  const shell = grid(boxSurface(v.l, v.w, v.h, 15, 15), -round, round, 0, 1, fine ? 40 : 28, fine ? 12 : 8, { wrap: !open }).translate(v.x, 0, 0).translate(0, v.y, 0);
+  b.add(cutArches(shell, [arch], v.w - 0.34, fine ? 30 : 18), body, 0, 0, 0, 0, Math.PI / 2);
+  for (const s of [-1, 1]) {
+    const side = v.skin.side(s);
+    // Swages pressed into the panel, a rubbing strip, and the sliding door's rail on the kerb side.
+    for (const y of [1.98, 1.24]) put(panel(side, 0, y, v.l * 1.6, 0.05, { lift: 0.004, dome: 0.006, round: 0.5, nu: 4 }), shadeK(body, 0.94));
+    put(panel(side, 0, 0.98, v.l * 1.66, 0.05, { lift: 0.006, dome: 0.008, round: 0.3, nu: 4 }), TRIM);
+    if (s < 0) put(panel(side, -0.1, 1.17, v.l * 1.5, 0.028, { lift: 0.01, round: 0.4, nu: 3 }), '#2a2a2e');
+  }
+  const back = v.skin.rear;
+  const [lo, hi] = [0.68, 2.1];
+  const lamps = v.w - 0.085;
+  for (const s of [-1, 1]) {
+    put(panel(back, s * lamps, 1.12, 0.12, 0.52, { lift: 0.006, round: 0.3 }), '#1c1012');
+    lit('tail', panel(back, s * lamps, 1.25, 0.09, 0.22, { lift: 0.014, dome: 0.006, round: 0.3 }));
+    lit(s < 0 ? 'left' : 'right', panel(back, s * lamps, 1.06, 0.09, 0.1, { lift: 0.014, dome: 0.005, round: 0.3 }));
+    put(panel(back, s * lamps, 0.94, 0.09, 0.08, { lift: 0.014, dome: 0.004, round: 0.3 }), '#e4e2dc');
+    if (open) continue;
+    const mid = s * 0.385;
+    for (const y of [lo, hi]) put(panel(back, mid, y, 0.76, 0.014, { lift: 0.003, flat: true, round: 0, nu: 3 }), seam);
+    put(panel(back, s * 0.765, (lo + hi) / 2, 0.014, hi - lo, { lift: 0.003, flat: true, round: 0 }), seam);
+    put(panel(back, mid, 1.72, 0.62, 0.5, { lift: 0.005, round: 0.2, nu: 3 }), '#17181b');
+    put(panel(back, mid, 1.72, 0.56, 0.44, { lift: 0.009, round: 0.18, nu: 3 }), GLASS);
+    put(panel(back, mid, 1.13, 0.56, 0.42, { lift: 0.004, dome: 0.006, round: 0.15, nu: 3 }), shadeK(body, 0.95));
+    for (const y of [0.86, 1.4, 1.98]) put(panel(back, s * 0.775, y, 0.07, 0.09, { lift: 0.012, dome: 0.008, round: 0.4 }), '#2a2b2f');
+  }
+  if (!open) {
+    put(panel(back, 0, (lo + hi) / 2, 0.016, hi - lo, { lift: 0.004, flat: true, round: 0 }), seam);
+    put(panel(back, 0.07, 1.36, 0.05, 0.24, { lift: 0.02, dome: 0.008, round: 0.5 }), '#202125');
+    plate(put, back, 0.8, 0.012, '#f2c230', -0.385);
+  }
+  b.surface = wasSurf;
 }
 
 /**

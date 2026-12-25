@@ -28,7 +28,9 @@ const shots = await page.evaluate(async () => {
   // The same three.js the game's own files get from the dev server.
   const src = await (await fetch('/src/render3d/rig.ts')).text();
   const THREE = await import(/from "([^"]*\/three\.js[^"]*)"/.exec(src)[1]);
-  const { Figure, Dog, LOOKS } = await import('/src/render3d/rig.ts');
+  const { Figure } = await import('/src/render3d/rig.ts');
+  const { Dog } = await import('/src/render3d/dogRig.ts');
+  const { LOOKS } = await import('/src/render3d/familyLooks.ts');
   const { NAMED } = await import('/src/render3d/namedLooks.ts');
   const { portraitKey } = await import('/src/ui/portraitKey.ts');
   Figure.contactShadows = false;

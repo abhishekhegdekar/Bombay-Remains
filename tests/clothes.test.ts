@@ -4,7 +4,8 @@ import { covers, GARMENT_LIST, hang, outfitFor } from '../src/render3d/clothes';
 import { dressBody, hangingCloth } from '../src/render3d/dress';
 import { CLOTH_UV } from '../src/render3d/hair';
 import { humanBody, type BodyKind } from '../src/render3d/human';
-import { Figure, LOOKS, type Look } from '../src/render3d/rig';
+import { Figure, type Look } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
 
 const KINDS: BodyKind[] = ['man', 'woman', 'boy', 'girl', 'oldman', 'oldwoman'];
 const plain = (kind: BodyKind, low = false) => humanBody({ kind, heavy: 0, lean: 0, muscle: 0, low });

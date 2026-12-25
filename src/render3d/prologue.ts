@@ -6,6 +6,7 @@ import { GeoBuilder, setMesh } from './geo';
 import { SceneRide } from './sceneRide';
 import { Surf } from './surfaces';
 import { Rng } from '../core/rng';
+import { COACH, coach, passengers } from './localTrain';
 import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
 import { signMesh } from './checkpoints';
 import { canopyTree } from './flora';
@@ -38,7 +39,7 @@ export const SHOT_AT: readonly number[] = [0, 9.5, 18, 27, 36, 48];
 export const PROLOGUE_CAPTIONS: Caption[] = [
   { from: 0.3, to: 1.7, text: 'Three days before' },
   { from: 1.9, to: 5.5, text: 'Mumbai docks, after midnight. A cargo ship nobody was expecting comes in.' },
-  { from: 5.8, to: 9.4, text: 'Hold four. The men in white suits pay triple, and nobody may read the labels.' },
+  { from: 5.8, to: 9.4, text: 'Hold 4. The men in white suits pay triple, and nobody may read the labels.' },
   { from: 10.2, to: 13.9, text: 'Raj takes one last fare: a dock worker, shivering and burning up.' },
   { from: 14.3, to: 17.8, text: 'He drops him at the hospital, and drives home to sleep.' },
   { from: 18.6, to: 22.3, text: 'By morning the casualty ward is full.' },
@@ -274,12 +275,17 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
       b.box(4, 0.12, 0.12, X + 8.4, 6.6, z, '#5a5e66');
     }
     b.box(0.03, 0.03, 200, X + 7.7, 6.2, -60, '#2a2a2e');
-    // The local train: nine coaches with open doors and a window band.
+    // The local train: nine coaches with open doors and a window band. The near ones can be seen into.
+    const riders = passengers(rng);
     for (let i = 0; i < 9; i++) {
-      const z = 20 - i * 21;
+      const z = 20 - i * COACH.pitch;
+      if (i < 5) {
+        coach(b, glow, X + 5.9, z, riders, rng, i < 3 ? 13 : 8);
+        continue;
+      }
       b.box(3.6, 3.6, 20.4, X + 7.7, 2.3, z, '#8a2f3a');
       b.box(3.62, 0.5, 20.42, X + 7.7, 3.2, z, '#f2c230');
-      // The window band: lit from the ceiling, bars across it, people standing inside.
+      // The window band: lit from the ceiling, bars across it.
       const side = X + 7.7 - 1.8;
       glow.box(0.04, 0.95, 18, side - 0.01, 2.6, z, '#86724e');
       glow.box(0.04, 0.26, 18, side - 0.02, 2.95, z, '#d8c08c');
@@ -287,15 +293,10 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
       b.box(0.06, 0.07, 18, side - 0.03, 2.11, z, '#5c1f28');
       for (let w = -9; w <= 9; w += 1.5) b.box(0.06, 0.95, 0.28, side - 0.03, 2.6, z + w, '#7a2a34');
       for (const bar of [2.35, 2.52, 2.69]) b.box(0.03, 0.025, 18, side - 0.035, bar, z, '#3a2a2a');
-      for (let w = 0; w < 14; w++) {
-        const at = z - 8.4 + ((w * 7 + i * 5) % 17) + (w % 3) * 0.2;
-        const tall = 2.66 + ((w * 5 + i) % 4) * 0.05;
-        b.box(0.02, tall - 2.12, 0.4, side - 0.022, (2.12 + tall) / 2 - 0.09, at, '#241c1e');
-        b.ellipsoid(0.02, 0.13, 0.1, side - 0.022, tall + 0.02, at, '#1c1517', 8);
-      }
       for (const dz of [-6, 6]) b.box(3.66, 2.6, 1.4, X + 7.7, 1.9, z + dz, '#1c1c1e');
       b.box(3.4, 0.3, 20.2, X + 7.7, 4.25, z, '#6a6a70');
     }
+    riders.forEach((g) => g.dispose());
     add(b);
     add(glow, true);
     for (let z = 10; z > -120; z -= 40) blinkers.push(lamp('#fff0d8', 50, 24, X, 4.6, z));

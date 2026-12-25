@@ -119,3 +119,45 @@ All CC0 1.0, from [Freesound](https://freesound.org) through the [FSD50K](https:
 | rapids | [rapidsclose.wav](https://freesound.org/s/82084/) | bsumusictech |
 | gust | [Sound of the wind](https://freesound.org/s/425044/) | ritacataludo |
 | wave | [Crashing Waves into Rocks 1](https://freesound.org/s/376799/) | amholma |
+| zombie-groan | [Moans and screams of agony of military soldiers.flac](https://freesound.org/s/166943/) | qubodup |
+| zombie-groan | [SZ_Zombies_05.wav](https://freesound.org/s/196723/) | PaulMorek |
+| zombie-groan | [Scream.wav](https://freesound.org/s/320247/) | nicktermer |
+| zombie-groan | [SZ_Zombies_04.wav](https://freesound.org/s/196718/) | PaulMorek |
+| zombie-groan | [hard breath.wav](https://freesound.org/s/396048/) | rezidentevil |
+| zombie-idle | [SZ_Zombies_02.wav](https://freesound.org/s/196720/) | PaulMorek |
+| zombie-idle | [zombie breath](https://freesound.org/s/426229/) | derjuli |
+| zombie-idle | [SZ_Zombies_01.wav](https://freesound.org/s/196721/) | PaulMorek |
+| zombie-attack | [Beast Roar from raw to finish.wav](https://freesound.org/s/326743/) | cylon8472 |
+| zombie-attack | [Scream3_Hissy.aif](https://freesound.org/s/104030/) | RutgerMuller |
+| zombie-attack | [Scream5_Hissy.aif](https://freesound.org/s/104032/) | RutgerMuller |
+| zombie-hit | [Scream.wav](https://freesound.org/s/320247/) | nicktermer |
+| zombie-hit | [Beast Roar from raw to finish.wav](https://freesound.org/s/326743/) | cylon8472 |
+| zombie-death | [Scream.wav](https://freesound.org/s/320247/) | nicktermer |
+| zombie-death | [Moans and screams of agony of military soldiers.flac](https://freesound.org/s/166943/) | qubodup |
+| zombie-shriek | [Scary scream 2.wav](https://freesound.org/s/110140/) | Ryding |
+| zombie-shriek | [Scary scream 1.wav](https://freesound.org/s/110139/) | Ryding |
+| dog-bark | [Dog bark.wav](https://freesound.org/s/413544/) | tec studios |
+| dog-bark | [Barking 3.wav](https://freesound.org/s/420448/) | Mrthenoronha |
+| dog-bark | [Barking 5.wav](https://freesound.org/s/420452/) | Mrthenoronha |
+| dog-growl | [Aggressive Dog.WAV](https://freesound.org/s/427871/) | larebl |
+| dog-growl | [Very angry dog](https://freesound.org/s/395921/) | locontrario23 |
+| city (background) | [Traffic](https://freesound.org/s/425077/) | joaocardoso9 |
+| city (background) | [traffic outside car.wav](https://freesound.org/s/50920/) | RutgerMuller |
+| city (background) | [auto horn honk in traffic Middle East Gaza 2016.wav](https://freesound.org/s/406163/) | kyles |
+| city (background) | [auto horn honks heads up nearby stuck in traffic Middle East Gaza 2016.wav](https://freesound.org/s/406171/) | kyles |
+| city (background) | [Dog barking London Fields](https://freesound.org/s/381692/) | bengomori |
+| shore (background) | [20161230 Kijjaz - Pattaya Beach - Far 02](https://freesound.org/s/372020/) | kijjaz |
+| shore (background) | [Ambience EXT day beach medium waves splash (estoril portugal).flac](https://freesound.org/s/392647/) | corkob |
+| shore (background) | [Ocean waves Kauai .wav](https://freesound.org/s/222638/) | tec studios |
+| shore (background) | [Crashing Waves into Rocks 1](https://freesound.org/s/376799/) | amholma |
+| hills (background) | [cricketsDSC741.wav](https://freesound.org/s/395207/) | AGC66 |
+| hills (background) | [crickets2.wav](https://freesound.org/s/395222/) | AGC66 |
+| hills (background) | [birds.wav](https://freesound.org/s/392635/) | romabelenya |
+| hills (background) | [Forest Birds singing](https://freesound.org/s/427085/) | Maxyspb |
+| hills (background) | [Morning birds](https://freesound.org/s/414710/) | fauzansensei |
+| hills (background) | [Dog Barking in deep woods.mp3](https://freesound.org/s/35296/) | Bansemer |
+| camp (background) | [generator small 01](https://freesound.org/s/367175/) | DiscoveryME |
+| camp (background) | [Campfire 2_01.aif](https://freesound.org/s/400900/) | bobv2 |
+| camp (background) | [Generic Crowd Noise](https://freesound.org/s/340928/) | SoundsAreGr8 |
+| camp (background) | [bus station parking lot busy crowd and vans idling shouting voices and nice horn honk close short Kampala, Uganda, Africa 2016.wav](https://freesound.org/s/407097/) | kyles |
+| camp (background) | [cricketsDSC741.wav](https://freesound.org/s/395207/) | AGC66 |

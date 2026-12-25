@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Dog } from './rig';
+import type { Dog } from './dogRig';
 import { wolfGlow } from './seeThrough';
 
 /**

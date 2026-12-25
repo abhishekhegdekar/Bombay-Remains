@@ -45,6 +45,7 @@ const BUMP = [0.12, 0.55, 0.42, 0.85, 0.55, 0.6, 0.35, 0.9, 0.6, 0.75, 0.32, 0.6
 const GLSL = /* glsl */ `
 uniform highp sampler2DArray uSurfTex;
 uniform float uSurfOn;
+uniform float uSurfPlain;
 uniform float uSurfFixed;
 uniform float uSurfTile[${LAYERS}];
 uniform float uSurfBump[${LAYERS}];
@@ -142,6 +143,7 @@ const RUSTED = /* glsl */ `
 const uniforms = {
   uSurfTex: { value: null as THREE.DataArrayTexture | null },
   uSurfOn: { value: 0 },
+  uSurfPlain: { value: 0 },
   uSurfTile: { value: TILE_M.map((m) => 1 / m) },
   uSurfBump: { value: BUMP },
   uSurfTint: { value: TINT },
@@ -150,7 +152,7 @@ const uniforms = {
 
 let loading: Promise<void> | null = null;
 
-/** Starts loading the textures once (High graphics only). Fades them in when ready. */
+/** Starts loading the textures once (on every quality). Fades them in when ready. */
 export function loadSurfaces(gl: THREE.WebGLRenderer): Promise<void> {
   if (loading) return loading;
   loading = (async () => {
@@ -194,10 +196,11 @@ export function loadSurfaces(gl: THREE.WebGLRenderer): Promise<void> {
   return loading;
 }
 
-/** Turns the detail off (Low graphics) or back on. */
-export function setSurfacesOn(on: boolean): void {
-  if (!on) uniforms.uSurfOn.value = 0;
-  else if (uniforms.uSurfTex.value) uniforms.uSurfOn.value = 1;
+/** Low graphics (`plain`) keep the pictures of walls and floors, read once instead of ten times: no bumps, weather or shine. `deep` (Ultra) cuts the bumps deeper. */
+export function setSurfacesPlain(plain: boolean, deep = false): void {
+  uniforms.uSurfPlain.value = plain ? 1 : 0;
+  uniforms.uSurfBump.value = deep ? BUMP.map((b) => b * 1.7) : BUMP;
+  if (uniforms.uSurfTex.value) uniforms.uSurfOn.value = 1;
 }
 
 /** Adds surface detail to a shader in an onBeforeCompile hook. `fixed` picks one surface for the whole material. */
@@ -242,6 +245,16 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
       }
       // Surf.None (-1) marks parts that stay smooth, such as faces and hands.
       surfUse = uSurfOn > 0.0 && (uSurfFixed >= 0.0 || surfV > -0.5);
+      if (surfUse && uSurfPlain > 0.5) {
+        int li = int(uSurfFixed >= 0.0 ? uSurfFixed : floor(surfV + 0.5));
+        vec3 a = abs(vSurfN);
+        vec2 at = (a.y > a.x && a.y > a.z ? vSurfPos.xz : a.x > a.z ? vSurfPos.zy : vSurfPos.xy) * uSurfTile[li];
+        // (Leaves and grass keep their soft shapes: there the picture only darkens a little.)
+        float det = textureGrad(uSurfTex, vec3(at, float(li)), dFdx(vSurfPos.xz + vSurfPos.y) * uSurfTile[li], dFdy(vSurfPos.xz + vSurfPos.y) * uSurfTile[li]).b;
+        if (li == 10) det = 0.47 + (max(det, 0.42) - 0.47) * 0.6;
+        diffuseColor.rgb *= mix(1.0, clamp(det / 0.47, 0.6, 1.4), uSurfOn * uSurfStrength * (li == 12 || li == 5 ? 0.45 : 0.85));
+        surfUse = false;
+      }
       if (surfUse) {
         int li = int(uSurfFixed >= 0.0 ? uSurfFixed : floor(surfV + 0.5));
         float layer = float(li);

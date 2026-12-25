@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Rng } from '../core/rng';
 import { addBoat, konkanLook } from './boats';
+import { sarja } from './cow';
 import { gable, poles, regionTree, type SetKit } from './checkpoints';
 import { seatedBody, stillBody } from './crowdBody';
 import { palm, shrub } from './flora';
@@ -11,7 +12,8 @@ import { lantern, vault } from './footPlaces3d';
 import { GeoBuilder } from './geo';
 import { bullockCart, haystack, locomotive, pick, stoneWeights, well } from './placeProps';
 import { passerbyLook } from './props';
-import { Figure, zombieLook } from './rig';
+import { Figure } from './rig';
+import { zombieLook } from './zombieRig';
 import { pot } from './society';
 import { Surf } from './surfaces';
 import { ghatCliff } from './terrain';
@@ -233,30 +235,13 @@ function frontWall(b: GeoBuilder, rng: Rng, kind: 'bamboo' | 'stone' | 'brick' |
 export function bullock(k: SetKit, x: number, z: number, ry: number, y = 0): void {
   against(k, x, z, ry, (q) => {
     const b = new GeoBuilder();
-    const [hide, shade] = ['#d9d1c0', '#b9ae9a'];
+    // Modelled facing -z; he stands facing +z here.
+    const body = sarja(GeoBuilder.lowDetail);
+    b.addBuilt(body, new THREE.Matrix4().makeRotationY(Math.PI));
+    body.dispose();
     b.surface = Surf.None;
-    b.ellipsoid(0.36, 0.42, 0.82, 0, 1.0, -0.1, hide, 16);
-    b.ellipsoid(0.32, 0.38, 0.4, 0, 1.06, 0.5, hide, 14);
-    b.ellipsoid(0.16, 0.24, 0.24, 0, 1.46, 0.42, shade, 12);
-    b.limb(0.2, 0.27, 0.62, 0, 1.24, 0.86, hide, 1.2, 12, -0.9, 0, 0);
-    b.ellipsoid(0.15, 0.19, 0.2, 0, 1.5, 1.12, hide, 12);
-    b.ellipsoid(0.1, 0.12, 0.2, 0, 1.38, 1.32, shade, 12, 0.35);
-    b.ellipsoid(0.085, 0.07, 0.06, 0, 1.33, 1.49, '#4a403a', 10);
-    b.ellipsoid(0.05, 0.2, 0.16, 0, 0.92, 0.86, shade, 10);
-    for (const s of [-1, 1]) {
-      b.ellipsoid(0.15, 0.045, 0.07, s * 0.24, 1.52, 1.04, shade, 10, 0, 0, s * -0.35);
-      b.ellipsoid(0.022, 0.026, 0.016, s * 0.125, 1.53, 1.22, '#17120f', 8);
-      b.tube([[s * 0.09, 1.64, 1.06], [s * 0.24, 1.84, 1.02], [s * 0.19, 2.08, 0.96]], 0.034, '#b8623a', 0.1, 7);
-      b.ellipsoid(0.03, 0.04, 0.03, s * 0.19, 2.1, 0.955, '#d8b04a', 8);
-      for (const [lz, lean] of [[0.52, 0], [-0.66, 0.06]] as const) {
-        b.limb(0.1, 0.055, 0.62, s * 0.2, 0.42, lz, hide, 1.1, 10, lean, 0, 0);
-        b.cylinder(0.07, 0.09, s * 0.2, 0.045, lz + 0.01, '#2c2622', 10, 0.055);
-      }
-    }
-    b.tube([[0, 1.24, -0.9], [0.03, 0.9, -1.02], [0.02, 0.5, -1]], 0.022, shade, 0.1, 6);
-    b.ellipsoid(0.05, 0.12, 0.05, 0.02, 0.42, -1, '#2c2622', 8);
-    b.add(new THREE.TorusGeometry(0.26, 0.022, 6, 18), '#b8423a', 0, 1.2, 0.84, 1.1, 0, 0);
-    b.cylinder(0.05, 0.09, 0, 0.93, 1.0, '#c89a3a', 10, 0.03);
+    b.tube(Array.from({ length: 13 }, (_, i) => [Math.sin((i / 6) * Math.PI) * 0.2, 1.24 + Math.cos((i / 6) * Math.PI) * 0.36, 0.7 - Math.cos((i / 6) * Math.PI) * 0.075] as [number, number, number]), 0.018, '#b8423a', 0, 6);
+    b.cylinder(0.05, 0.09, 0, 0.83, 0.79, '#c89a3a', 10, 0.03);
     const g = b.build();
     q.b.addBuilt(g, new THREE.Matrix4().makeTranslation(0, y, 0));
     g.dispose();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { Figure, LOOKS } from '../src/render3d/rig';
+import { Figure } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
 import { crouch, sneakArms } from '../src/render3d/sneak';
 import { ShoulderCam } from '../src/render3d/views';
 

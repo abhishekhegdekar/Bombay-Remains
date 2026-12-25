@@ -4,8 +4,9 @@ import { Surf } from './surfaces';
 import { hairFor, hairGeometry, skull } from './hair';
 import { drawHat, isHat } from './hats';
 import { Feature, HUMAN_BONES, humanBody, type HumanBody } from './human';
-import { dhoti, dupatta, hangingCloth, pallu, scarf, uparna, type Dressed } from './dress';
-import { sexOf, drapeRibbon, shadeHex, type Extra, type Look } from './rig';
+import { castNet, dhoti, dupatta, hangingCloth, pallu, sariSkirt, scarf, uparna, type Dressed } from './dress';
+import { sexOf, shadeHex, type Extra, type Look } from './rig';
+import { drapeRibbon } from './posedBody';
 
 /**
  * The kit a real human body (human.ts) wears over its painted clothes: hair and headwear fitted to
@@ -61,7 +62,19 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
   // ---- Head: real hair, and what is worn over it. ----
   const strands = hairFor(L, hb.spec.kind);
   const real = strands && hairGeometry(strands, hb, humanBody({ kind: hb.spec.kind, heavy: 0, lean: 0, muscle: 0, low: hb.spec.low }), L.hair, low || zombie, zombie, L.hairStyle);
-  if (real) out.push({ joint: 'head', geo: real });
+  if (real) {
+    // What hangs below the neck lies on the clothes, not in them.
+    const p = real.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+      if (y > J.neck!.y - 0.03) continue;
+      const behind = z < J.neck!.z;
+      const on = behind ? dressed.trunk.backAt(x, y, Number.NaN) : dressed.trunk.frontAt(x, y, Number.NaN);
+      const clear = dressed.puff + 0.007 + (i % 3) * 0.0012;
+      if (Number.isFinite(on)) p.setZ(i, behind ? Math.min(z, on - clear) : Math.max(z, on + clear));
+    }
+    out.push({ joint: 'head', geo: real });
+  }
   if (isHat(L.hairStyle)) {
     const b = new GeoBuilder();
     drawHat(b, L, skull(hb), J.neck!, low || zombie);
@@ -173,7 +186,29 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       const l = lift + dressed.puff;
       b.add(drapeRibbon(path, backSide ? back : front, w, 0, backSide ? -l : l), colour, 0, 0, 0);
     };
-    const button = (y: number, colour: string): void => b.ellipsoid(0.007, 0.007, 0.003, 0, y, front(0, y) + 0.009, colour, 6);
+    // A flat piece sewn or pinned on: it bends with the chest as one smooth sheet, not with every small step of it.
+    const panel = (x: number, y0: number, y1: number, w: number, colour: string, lift: number): void => {
+      const N = 5;
+      const g = new THREE.PlaneGeometry(w, y1 - y0, N, N);
+      const p = g.getAttribute('position');
+      const near = (px: number, py: number): number => {
+        let sum = 0;
+        let most = -Infinity;
+        for (const dx of [-0.008, 0, 0.008]) for (const dy of [-0.008, 0, 0.008]) {
+          const z = front(px + dx, py + dy);
+          sum += z / 9;
+          most = Math.max(most, z);
+        }
+        return (sum + most) / 2;
+      };
+      for (let i = 0; i < p.count; i++) {
+        const [px, py] = [x + p.getX(i), (y0 + y1) / 2 + p.getY(i)];
+        p.setXYZ(i, px, py, near(px, py) + dressed.puff + lift);
+      }
+      g.computeVertexNormals();
+      b.add(g, colour, 0, 0, 0);
+    };
+    const button = (y: number, colour: string): void => b.ellipsoid(0.007, 0.007, 0.003, 0, y, front(0, y) + dressed.puff + 0.0045, colour, 6);
     const tuckBottom = style === 'office' || style === 'uniform' || style === 'school' ? waistY + 0.03 : dressed.hemY + 0.02;
     switch (style) {
       case 'checked':
@@ -182,14 +217,14 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       case 'uniform':
       case 'school': {
         const open = ex.has('labcoat') ? S.y - 0.27 : vTip;
-        ribbon((q) => [0.0, open - q * (open - tuckBottom)], 0.026, shadeHex(ex.has('labcoat') ? '#f6f5f0' : top, 0.88), 0.008);
-        for (let y = open - 0.03; y > tuckBottom + 0.02; y -= 0.09) button(y, style === 'checked' ? '#e8e4d8' : shadeHex(top, 0.75));
+        ribbon((q) => [0.0, open - q * (open - tuckBottom)], 0.026, shadeHex(ex.has('labcoat') ? '#f6f5f0' : top, 0.88), 0.003);
+        if (!ex.has('tie')) for (let y = open - 0.03; y > tuckBottom + 0.02; y -= 0.09) button(y, style === 'checked' ? '#e8e4d8' : shadeHex(top, 0.75));
         if (style === 'uniform' && !low) {
           // Chest pockets.
           for (const x of [-0.09, 0.09]) {
             const y = S.y - 0.12;
-            ribbon((q) => [x, y + 0.05 - q * 0.1], 0.085, shadeHex(top, 0.85), 0.012);
-            ribbon((q) => [x, y + 0.055 - q * 0.03], 0.09, shadeHex(top, 0.75), 0.016);
+            panel(x, y - 0.05, y + 0.05, 0.085, shadeHex(top, 0.85), 0.006);
+            panel(x, y + 0.025, y + 0.055, 0.09, shadeHex(top, 0.75), 0.009);
           }
         }
         if (style === 'uniform') {
@@ -215,31 +250,44 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       }
       case 'jacket': {
         // Zip down the open front and a high collar.
-        ribbon((q) => [0.036, neckline - q * (neckline - dressed.hemY - 0.02)], 0.012, shadeHex(top, 0.7), 0.009);
-        ribbon((q) => [-0.036, neckline - q * (neckline - dressed.hemY - 0.02)], 0.012, shadeHex(top, 0.7), 0.009);
+        ribbon((q) => [0.036, neckline - q * (neckline - dressed.hemY - 0.02)], 0.012, shadeHex(top, 0.7), 0.004);
+        ribbon((q) => [-0.036, neckline - q * (neckline - dressed.hemY - 0.02)], 0.012, shadeHex(top, 0.7), 0.004);
         break;
       }
       case 'kurta':
-        ribbon((q) => [0, neckline - q * 0.16], 0.03, ex.has('dhoti') ? shadeHex(top, 0.86) : trim, 0.008);
+        ribbon((q) => [0, neckline - q * 0.16], 0.03, ex.has('dhoti') ? shadeHex(top, 0.86) : trim, 0.003);
         break;
       default:
         break;
     }
     if (ex.has('tie')) {
       const col = L.top2 ?? '#8a2a2a';
-      ribbon((q) => [0, neckline - 0.03 - q * (neckline - 0.03 - waistY - 0.04)], 0.045, col, 0.012);
+      ribbon((q) => [0, neckline - 0.03 - q * (neckline - 0.03 - waistY - 0.04)], 0.045, col, 0.008);
       b.ellipsoid(0.018, 0.016, 0.01, 0, neckline - 0.022, front(0, neckline - 0.022) + 0.012, col, 8);
     }
-    if (ex.has('badge')) b.box(0.05, 0.06, 0.01, -0.1, S.y - 0.09, front(-0.1, S.y - 0.09) + 0.014, '#d8b040');
+    if (ex.has('badge')) {
+      // Pinned flat to the cloth.
+      panel(-0.092, S.y - 0.118, S.y - 0.07, 0.04, '#8f7228', 0.0125);
+      panel(-0.092, S.y - 0.115, S.y - 0.073, 0.034, '#d8b040', 0.0145);
+    }
     if (ex.has('stethoscope')) {
-      const tube = '#25292f';
-      for (const s of [-1, 1]) ribbon((q) => [s * (0.055 + q * 0.01), neckline + 0.01 - q * 0.2], 0.014, tube, 0.016);
-      b.add(new THREE.CylinderGeometry(0.02, 0.02, 0.012, 10), '#c0c8d0', 0.065, neckline - 0.2, front(0.065, neckline - 0.2) + 0.02, Math.PI / 2);
+      // A rubber tube round the back of the neck and down both sides, the two ends meeting low on the
+      // chest in the one that carries the disc; the ear-pieces hang off the other end.
+      const rubber = '#2b3a44';
+      const on = (x: number, y: number, lift = 0.012): [number, number, number] => [x, y, front(x, y) + dressed.puff + lift];
+      const nape = back(0, neckY - 0.01) - 0.016;
+      for (const s of [-1, 1]) {
+        b.tube([[0, neckY + 0.012, nape], [s * 0.05, neckY + 0.012, nape * 0.6], [s * 0.074, neckline + 0.055, front(s * 0.07, neckline) * 0.35], on(s * 0.07, neckline - 0.015, 0.018), on(s * 0.052, neckline - 0.1), on(s * 0.02, neckline - 0.17), on(0, neckline - 0.19)], 0.0055, rubber, 0.03, 7);
+      }
+      b.tube([on(0, neckline - 0.185), on(0.004, neckline - 0.22), on(0.03, neckline - 0.262, 0.014)], 0.0062, rubber, 0.02, 7);
+      const [dx, dy, dz] = on(0.036, neckline - 0.274, 0.012);
+      b.add(new THREE.CylinderGeometry(0.021, 0.018, 0.013, 16), '#c6ccd2', dx, dy, dz, Math.PI / 2);
+      b.add(new THREE.CylinderGeometry(0.0165, 0.0165, 0.004, 16), '#e9edf0', dx, dy, dz + 0.008, Math.PI / 2);
     }
     if (ex.has('cross')) {
       const y = S.y - 0.1;
-      b.box(0.07, 0.022, 0.006, -0.09, y, front(-0.09, y) + 0.01, '#c8281f');
-      b.box(0.022, 0.07, 0.006, -0.09, y, front(-0.09, y) + 0.01, '#c8281f');
+      ribbon((q) => [-0.112 + q * 0.05, y], 0.016, '#c8281f', 0.004);
+      ribbon((q) => [-0.087, y + 0.025 - q * 0.05], 0.016, '#c8281f', 0.004);
     }
     if (ex.has('crucifix')) {
       ribbon((q) => [0, neckline - q * 0.12], 0.006, '#3a2a1e', 0.01);
@@ -258,29 +306,48 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       }
     }
     if (ex.has('satchel')) {
-      const strap = (q: number): [number, number] => [-0.15 + q * 0.33, S.y + 0.03 - q * (S.y + 0.03 - hipY - 0.055)];
+      const bag = L.bag ?? '#6b4a2f';
+      const leather = shadeHex(bag, 0.73);
       // Over the end of a sari, too.
-      const over = sari ? 0.03 : 0.012;
-      ribbon(strap, 0.04, '#4e3521', over);
-      ribbon(strap, 0.04, '#4e3521', over, true);
+      const over = sari ? 0.03 : 0.01;
+      // One strap: up from the bag, across the back, over the far shoulder, across the chest and round the side to the bag.
+      const y0 = topAt(0.1 * wk) - 0.004;
+      const y1 = hipY + 0.13;
+      const edge = side(y1) * 0.9;
+      const across = (to: number, low: number) => (q: number): [number, number] => [-0.1 + (to + 0.1) * q ** 1.15, y0 - q * (y0 - low)];
+      ribbon(across(edge, y1), 0.036, leather, over);
+      ribbon(across(edge * 0.85, hipY + 0.06), 0.036, leather, over, true);
+      const zf = front(edge, y1) + dressed.puff + over;
+      const zb = back(edge, y1) - dressed.puff - over;
+      const out = side(y1 - 0.02) * 1.03 + (dressed.puff + 0.006) / wk;
+      b.tube([[edge * 0.96, y1 + 0.012, zf], [out * 0.99, y1 - 0.012, zf * 0.62 + zb * 0.38], [out, y1 - 0.03, zf * 0.3 + zb * 0.7], [side(hipY) * 0.95, hipY + 0.075, zb - 0.012]], 0.0115, leather, 0.02, 7);
       // The bag lies on the back of the hip, turned with it, out of the way of the hand that hangs there.
       const bx = side(hipY) * 0.72;
       const [bz, turn] = [Math.min(back(bx, hipY - 0.1), back(bx, hipY + 0.1), back(bx * 0.6, hipY)) - 0.045 - dressed.puff, -0.5];
       const flap = (x: number, z: number): [number, number] => [bx + x * Math.cos(turn) + z * Math.sin(turn), bz - x * Math.sin(turn) + z * Math.cos(turn)];
-      b.rbox(0.25, 0.22, 0.08, bx, hipY - 0.03, bz, '#6b4a2f', 0.022, 2, 0, turn);
+      b.rbox(0.25, 0.22, 0.08, bx, hipY - 0.03, bz, bag, 0.022, 2, 0, turn);
       const [fx, fz] = flap(0, -0.012);
-      b.rbox(0.26, 0.12, 0.084, fx, hipY + 0.04, fz, '#5a3e26', 0.022, 2, 0, turn);
+      b.rbox(0.26, 0.12, 0.084, fx, hipY + 0.04, fz, shadeHex(bag, 0.84), 0.022, 2, 0, turn);
       const [cx, cz] = flap(0, -0.056);
       b.rbox(0.035, 0.05, 0.008, cx, hipY - 0.015, cz, '#c8a45a', 0.003, 1, 0, turn);
     }
     if (ex.has('backpack')) {
       const pc = L.top2 ?? '#c8281f';
       const y = S.y - 0.2;
-      const bz = back(0, y) - 0.085;
-      b.rbox(0.3, 0.38, 0.16, 0, y, bz, pc, 0.05, 3);
-      b.rbox(0.24, 0.13, 0.05, 0, y - 0.1, bz - 0.09, shadeHex(pc, 0.8), 0.02, 2);
+      // Its flat side rests on the shoulder blades.
+      const bz = Math.min(back(0, y + 0.1), back(0.08, y + 0.1), back(0, y - 0.1)) - 0.066 - dressed.puff;
+      b.rbox(0.3, 0.38, 0.14, 0, y, bz, pc, 0.05, 3);
+      b.rbox(0.24, 0.13, 0.05, 0, y - 0.1, bz - 0.08, shadeHex(pc, 0.8), 0.02, 2);
+      // Each strap runs over the shoulder, down the front, round under the arm and back to the pack.
+      const strap = '#2a2a2e';
       const y0 = topAt(0.09 * wk) - 0.004;
-      for (const s of [-1, 1]) ribbon((q) => [s * (0.09 + q * q * 0.05), y0 - q * 0.34], 0.036, '#2a2a2e', 0.01);
+      const y1 = S.y - 0.3;
+      const edge = side(y1) * 0.9;
+      for (const s of [-1, 1]) {
+        ribbon((q) => [s * (0.09 + (edge - 0.09) * q ** 2.2), y0 - q * (y0 - y1)], 0.034, strap, 0.008);
+        const [zf, zb] = [front(edge, y1) + dressed.puff + 0.008, back(edge, y1) - dressed.puff - 0.008];
+        b.tube([[s * edge * 0.97, y1 + 0.004, zf], [s * side(y1) * 1.04, y1, (zf * 2 + zb) / 3], [s * side(y1) * 1.04, y1 - 0.004, (zf + zb * 2) / 3], [s * edge * 0.95, y1 - 0.01, zb], [s * 0.12, y1 - 0.03, bz + 0.03]], 0.0105, strap, 0.03, 7);
+      }
     }
     if (ex.has('toolbelt')) {
       for (const s of [-1, 1]) {
@@ -296,8 +363,10 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     }
     if (ex.has('lathi')) b.add(new THREE.CylinderGeometry(0.014, 0.014, 0.95, 6), '#b08a4a', side(hipY) + 0.03 / wk, hipY - 0.02, 0.05, 0.35, 0, 0.12);
     if (ex.has('net')) {
-      b.box(0.1, 0.36, 0.24, -0.17, S.y - 0.06, 0, '#7a7a5c', 0, 0, 0.25);
-      for (const z of [-0.1, 0, 0.1]) b.box(0.06, 0.06, 0.06, -0.25, S.y - 0.25, z, '#e0602a');
+      const n = new GeoBuilder();
+      n.surface = Surf.Fabric;
+      castNet(n, torso, waistY, S, dressed.puff + 0.008);
+      part('torso', n);
     }
     if (ex.has('dupatta') && !sari) {
       const d = new GeoBuilder();
@@ -343,7 +412,7 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     if (style === 'sari') {
       const p = new GeoBuilder();
       p.surface = Surf.Fabric;
-      p.addPainted(pallu(torso, waistY, J.armL!, top, L.top2 ?? '#d8a530', dressed.puff + 0.008));
+      p.addPainted(pallu(torso, waistY, J.armL!, top, L.top2 ?? '#d8a530', dressed.puff + 0.01, ex.has('seated') ? waistY + 0.02 : hipY - 0.06, !hb.spec.low));
       part('torso', p);
     }
     {
@@ -368,7 +437,8 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
   // ---- Hanging cloth from the hips: a sari's or habit's skirt, kurta and coat tails, a skirt. ----
   {
     const cloth: THREE.BufferGeometry[] = [];
-    if (sari && !ex.has('seated')) cloth.push(hangingCloth(hb, waistY, ankleY - 0.035, top, 1.16, { map: dressed.whole, border: style === 'sari' ? L.top2 ?? '#d8a530' : undefined }));
+    if (style === 'sari' && !ex.has('seated')) cloth.push(sariSkirt(hb, dressed.whole, waistY + 0.03, ankleY - 0.035, top, L.top2 ?? '#d8a530'));
+    if (style === 'habit' && !ex.has('seated')) cloth.push(hangingCloth(hb, waistY, ankleY - 0.035, top, 1.16, { map: dressed.whole }));
     // (Over a dhoti the kurta is cut shorter, to show it.)
     if (ex.has('dhoti')) cloth.push(dhoti(hb, dressed.whole, kneeY + 0.25, ankleY + 0.05, L.legs, trim));
     if (style === 'kurta') cloth.push(hangingCloth(hb, Math.max(hipY + (ex.has('dhoti') ? 0.04 : -0.02), dressed.hemY + 0.07), kneeY + (ex.has('dhoti') ? 0.2 : 0.08), top, ex.has('dhoti') ? 1.18 : 1.12, { map: dressed.whole, lined: true, border: L.top2 && !ex.has('dhoti') ? shadeHex(L.top2, 1) : undefined, folds: 7 }));
@@ -380,7 +450,7 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       const half = ex.has('toolbelt') ? 0.03 : 0.02;
       const belt = new GeoBuilder();
       belt.surface = Surf.Fabric;
-      belt.addPainted(hangingCloth(hb, waistY - 0.026 + half, waistY - 0.026 - half, ex.has('toolbelt') ? '#5a3e26' : '#2a2420', 1.02, { map: dressed.whole, snug: true, folds: 0 }));
+      belt.addPainted(hangingCloth(hb, dressed.beltY + half, dressed.beltY - half, ex.has('toolbelt') ? '#5a3e26' : '#2a2420', 1.02, { map: dressed.whole, snug: true, folds: 0 }));
       part('hips', belt);
     }
     for (const g of cloth) {

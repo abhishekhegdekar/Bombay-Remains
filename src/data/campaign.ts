@@ -2,9 +2,10 @@ import type { FootLevel } from '../systems/foot';
 import type { BeatName } from '../render3d/blocking';
 import type { CompanyName } from '../render3d/company';
 import { APARTMENT_MISSION, FLAT_MISSION, GATES_MISSION, MALL_MISSION, PUMP_MISSION, ROADBLOCK_MISSION, ROADBLOCK_NIGHT_MISSION, STAIRWELL_MISSION } from './footMissions';
-import { DARK_FATES, hospital, IGATPURI_TUNNEL, KAMSHET_TUNNEL, KOLHAPUR_HALL, LAST_STAND, lastStand, NIGHT_MAIL, PAROLA_FARM, RATHOD_HOUSE, SIOLIM_VILLA } from './darkRoads';
+import { DARK_FATES, hospital, IGATPURI_TUNNEL, KAMSHET_TUNNEL, KOLHAPUR_HALL, lastStand, NIGHT_MAIL, PAROLA_FARM, RATHOD_HOUSE, SIOLIM_VILLA } from './darkRoads';
 import { HIGH_FATES, JAITAPUR_LAMP, TIGER_POINT, VAITARNA_DAM } from './highPlaces';
 import { TRUST_HIGH } from './quests';
+import { retell } from './retell';
 import { GANPATIPULE_SHORE, GIRNA_RIVER, IGATPURI_FALLS, JAITAPUR_LIGHTHOUSE, KARAD_RIVER, KASARA_TEMPLE, KASHEDI_TEMPLE, KHAMBATKI_TEMPLE, KHANDALA_FALLS, gangAtPump, gangAtRoadblock } from './expansion';
 
 /**
@@ -136,6 +137,8 @@ export interface FootNode extends NodeBase {
   goal: string;
   /** What the found counter is called, where it isn't the place's usual. */
   label?: string;
+  /** A stand at the camp: whoever came along on the road fights beside Raj there. */
+  stand?: 'gates' | 'last';
 }
 /** A place with rules of its own instead of a level (ui/placePlay.ts). Its cut scene follows by itself. */
 export interface PlaceNode extends NodeBase {
@@ -206,7 +209,7 @@ export const MALL: FootLevel = {
  * Chapter 4's supermarket, on every road. Besides the manifest, the security guard's pistol lies
  * by the entrance: Raj's only gun, found halfway through the journey rather than at the start.
  */
-const MALL_CLUE: FootLevel = { ...MALL, clue: { name: 'A shipping manifest', flag: 'clue:manifest' }, pistol: { name: "The security guard's pistol" } };
+const MALL_CLUE: FootLevel = { ...MALL, clue: { name: 'A shipping manifest', flag: 'clue:manifest' }, pistol: { name: 'The security guard’s pistol' } };
 export const GATES: FootLevel = {
   layout: 'gates', width: 28, depth: 32, goal: 3, supplies: ['part', 'part', 'part'], zombies: { walker: 5, runner: 2, brute: 1 }, crates: 7, ...GATES_MISSION,
 };
@@ -237,15 +240,15 @@ function helped(level: FootLevel, helpers: number): FootLevel {
   const h = Math.min(3, helpers);
   return h ? { ...level, tasks: level.tasks!.map((s) => (s.draws ? { ...s, draws: { ...s.draws, every: s.draws.every + h * 0.5, cap: s.draws.cap - h } } : s)) } : level;
 }
-export function gatesLevel(helpers: number): FootLevel {
+export function gatesLevel(helpers: number, level = GATES): FootLevel {
   const h = Math.min(3, helpers);
-  return { ...helped(GATES, h), zombies: { walker: 5 - h, runner: 3 - h, brute: h >= 2 ? 0 : 1 } };
+  return { ...helped(level, h), zombies: { walker: 5 - h, runner: 3 - h, brute: h >= 2 ? 0 : 1 } };
 }
 
 /** A stop's level as it is played: thicker in the later chapters, easier at the camp with help. */
 export function stopLevel(node: FootNode, chapter: number, helpers: number): FootLevel {
-  if (node.level === GATES) return gatesLevel(helpers);
-  if (node.level === LAST_STAND) return helped(LAST_STAND, helpers);
+  if (node.stand === 'gates') return gatesLevel(helpers, node.level);
+  if (node.stand === 'last') return helped(node.level, helpers);
   return scaleLevel(node.level, chapter);
 }
 
@@ -322,7 +325,7 @@ const sheru = (place: string, at: Place, toll: string): CampaignNode => ({
     bg: 'toll',
     lines: [
       { who: 'narrator', text: `${toll} toll plaza. The booths are empty and the barriers are up.`, beat: 'tollEmpty' },
-      { who: 'lara', text: 'Papa, stop! There is a puppy under the booth. He is all alone.', act: 'point', beat: 'booth' },
+      { who: 'lara', text: 'Papa, stop! There is a dog under the booth. He is all alone.', act: 'point', beat: 'booth' },
       { who: 'sheru', text: 'Woof!', beat: 'puppyOut' },
       { who: 'raj', text: '…Fine. But he sits with you, and he does not chew my seats.' },
       { who: 'lara', text: 'His name is Sheru. My little wolf.' },
@@ -424,7 +427,7 @@ const inside = (camp: string, place: string, at: Place): CampaignNode => ({
 
 const finale = (camp: string, place: string, at: Place): CampaignNode[] => [
   arrival(camp, place, at),
-  { kind: 'foot', place, at, level: GATES, goal: 'Find three generator parts in the yard and bring them to the gate.' },
+  { kind: 'foot', place, at, level: GATES, stand: 'gates', goal: 'Find three generator parts in the yard and bring them to the gate.' },
   { kind: 'gate', place, at },
   inside(camp, place, at),
   { kind: 'hub', place, at },
@@ -486,7 +489,7 @@ const dhaba = (place: string, at: Place, time?: TimeOfDay): CampaignNode => ({
         { label: 'Fill the tank from the drum', fuel: 0.3, flag: 'diesel', reply: [{ who: 'tanvi', text: 'Full enough to reach the next town.' }] },
         {
           label: 'Leave it for the next family', kind: true, flag: 'note',
-          reply: [{ who: 'lara', text: 'I wrote them a note: "Head for the camp. Good luck. Lara and Sheru."' }],
+          reply: [{ who: 'lara', text: 'I wrote them a note: “Head for the camp. Good luck. Lara and Sheru.”' }],
         },
       ],
     },
@@ -586,7 +589,7 @@ export const CAMPS: Record<CampId, Camp> = {
     at: [74.5, 15.85],
     blurb: 'South-east up Bhor Ghat, past Pune and Satara, to a hill camp across the Karnataka border.',
     traits: 'Middle road · Two ghats',
-    nodes: [
+    nodes: retell('south', [
       { kind: 'drive', place: 'Sion to Vashi', at: [73.0, 19.07], km: 25, theme: 'city', time: 'night', danger: 0.65 },
       sheru('Vashi', [73.0, 19.07], 'Vashi'),
       ...hospital('Vashi', [73.0, 19.08], true),
@@ -642,7 +645,7 @@ export const CAMPS: Record<CampId, Camp> = {
       lastNight('Kagal', [74.31, 16.58]),
       { kind: 'drive', place: 'Kagal to Belagavi', at: [74.5, 15.85], km: 105, theme: 'highway', time: 'night', danger: 0.9 },
       ...finale('Camp Ghataprabha', 'Camp Ghataprabha', [74.5, 15.85]),
-    ],
+    ]),
   },
   coast: {
     id: 'coast',
@@ -651,7 +654,7 @@ export const CAMPS: Record<CampId, Camp> = {
     at: [74.12, 14.81],
     blurb: 'Down the Konkan coast, over Kashedi Ghat and past Goa, to a naval camp by the sea.',
     traits: 'Longest road · Fewer zombies · More fuel',
-    nodes: [
+    nodes: retell('coast', [
       { kind: 'drive', place: 'Sion to Vashi', at: [73.0, 19.07], km: 25, theme: 'city', time: 'night', danger: 0.6 },
       sheru('Vashi', [73.0, 19.07], 'Vashi'),
       ...hospital('Vashi', [73.0, 19.08]),
@@ -705,7 +708,7 @@ export const CAMPS: Record<CampId, Camp> = {
       lastNight('Margao', [73.96, 15.28]),
       { kind: 'drive', place: 'Margao to Karwar', at: [74.12, 14.81], km: 90, theme: 'coast', time: 'night', danger: 0.8 },
       ...finale('Naval Camp Kali', 'Naval Camp Kali', [74.12, 14.81]),
-    ],
+    ]),
   },
 };
 
@@ -847,7 +850,7 @@ export function ending(helpers: number, kindness: number, camp: CampId, crew: st
     { who: 'lara', text: 'Sheru shines a little when he dreams, Papa. Only when nobody is looking. I looked.', if: 'wolf', mood: 'warm', beat: 'homeDreams' },
     ...(did('chotu') ? [{ who: 'lara' as const, text: 'Chotu taught me to bowl, Papa. I got him out twice.', mood: 'warm' as const }] : []),
     ...(did('tower') ? [{ who: 'narrator' as const, text: 'On the relay tower the beacon turns. All down the valley, one by one, small lights answer it.', mood: 'warm' as const, beat: 'homeTower' as const }] : []),
-    ...(did('medicine') ? [{ who: 'tanvi' as const, text: 'Dr. Farah says Lara’s chest is the clearest it has been in a year.', mood: 'warm' as const }] : []),
+    ...(did('medicine') ? [{ who: 'tanvi' as const, text: 'Dr Farah says Lara’s chest is the clearest it has been in a year.', mood: 'warm' as const }] : []),
   ];
   // Part 2's thread: another ship, if Raj brought back anything about the first one.
   const shipLines: Line[] = [

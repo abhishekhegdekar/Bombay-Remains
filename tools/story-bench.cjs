@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
     const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
     await p.goto(url);
     await p.waitForTimeout(2500);
-    await p.evaluate(() => { const s = window.pd.save; s.settings.guideSeen = true; s.settings.graphics = 'high'; localStorage.setItem('pothole-dash.save', JSON.stringify(s)); });
+    await p.evaluate(() => { const s = window.pd.save; s.settings.guideSeen = true; s.settings.graphics = 'high'; localStorage.setItem('bombay-remains.save', JSON.stringify(s)); });
     await p.reload();
     await p.waitForTimeout(2500);
     await p.evaluate(([camp, theme, time]) => { const pd = window.pd; Object.assign(pd.save.campaign, { started: true, camp, node: 0, quests: [], flags: [], crew: [], helpers: 0 }); pd.save.tips = ['tutorial', 'route', 'drive', 'foot']; const n = pd.nodes(camp); let i = -1; if (theme === 'last') n.forEach((x, k) => { if (x.kind === 'drive') i = k; }); else i = n.findIndex((x) => x.kind === 'drive' && x.theme === theme && (!time || x.time === time)); pd.story(i); }, [camp, theme, time]);

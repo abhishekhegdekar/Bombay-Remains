@@ -27,7 +27,7 @@ describe('recorded sounds', () => {
 
   it('has a take of every creature sound and every bed', () => {
     for (const k of ['idle', 'groan', 'attack', 'hit', 'death']) expect(clipNames().some((n) => n.startsWith(`sfx/zombie-${k}`)), k).toBe(true);
-    for (const n of ['sfx/zombie-shriek', 'sfx/dog-bark-1', 'sfx/dog-growl', 'bed/city', 'bed/hills', 'bed/shore', 'bed/camp']) expect(hasClip(n), n).toBe(true);
+    for (const n of ['sfx/zombie-shriek-1', 'sfx/dog-bark-1', 'sfx/dog-growl-1', 'bed/city', 'bed/hills', 'bed/shore', 'bed/camp']) expect(hasClip(n), n).toBe(true);
   });
 
   it('loops meet without a step', () => {

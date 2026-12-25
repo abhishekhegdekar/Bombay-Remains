@@ -39,6 +39,9 @@ export const BIRDS: Record<BirdKind, Kind> = {
 /** Room for two flocks in the air and one on the ground. */
 const MOST = 28;
 const TAU = Math.PI * 2;
+/** How high a flock crosses under a camera that looks down, and how near any bird comes to the lens (m). */
+const LOW_FLIGHT = 2.6;
+export const KEEP_OFF = 11;
 
 /** One bird, a metre of wing at size 2, its beak to +z. `aWing` is how far out along a wing a corner is, with its side. */
 function birdShape(): THREE.InstancedBufferGeometry {
@@ -106,6 +109,7 @@ interface Flock {
 
 const tmp = new THREE.Vector3();
 const ahead = new THREE.Vector3();
+const eye = new THREE.Vector3();
 
 export class Birds {
   readonly mesh: THREE.Mesh;
@@ -224,8 +228,10 @@ transformed = birdTurn * (transformed * iPlace.w) + iPlace.xyz;`);
       f.wait -= dt;
       if (f.wait > 0) return this.hide(f);
       this.launch(f, camera);
+      if (!f.up) return;
     }
     f.t += dt;
+    camera.getWorldPosition(eye);
     const [cs, sn] = [Math.sin(f.dir), Math.cos(f.dir)];
     const ring = f.low ? 0 : (K.ring ?? 0);
     if (!ring) f.at.add(tmp.set(cs * K.speed * dt, 0, sn * K.speed * dt));
@@ -252,7 +258,9 @@ transformed = birdTurn * (transformed * iPlace.w) + iPlace.xyz;`);
       const cyc = (f.t * 0.22 + s) % 1;
       const held = cyc < K.glide;
       const beat = held ? 0.5 + Math.sin(f.t * 1.7 + i) * 0.12 : f.t * K.beat * (0.92 + s * 0.16) + i * 0.9;
-      this.put(f.from + i, b.p, K.size, yaw, lean, beat, 1);
+      // One that comes at the camera is gone before it fills the picture.
+      const near = THREE.MathUtils.smoothstep(b.p.distanceTo(eye), KEEP_OFF, KEEP_OFF + 5);
+      this.put(f.from + i, b.p, K.size * near, yaw, lean, beat, 1);
     }
     // Gone by, or its circle no longer anywhere the camera looks: the next flock comes in view.
     camera.getWorldPosition(tmp);
@@ -281,9 +289,18 @@ transformed = birdTurn * (transformed * iPlace.w) + iPlace.xyz;`);
     const tilt = Math.asin(THREE.MathUtils.clamp(ahead.y, -1, 1));
     f.low = tilt + half < 0.08;
     if (f.low) {
-      const drop = Math.min(16, (tmp.y * 0.5) / Math.max(0.2, -ahead.y));
-      const wide = Math.min(1, half * (cam.aspect ?? 1.6)) * drop + 4;
-      f.at.set(tmp.x + ahead.x * drop - f.turn * Math.cos(yaw) * wide, tmp.y * 0.5, tmp.z + ahead.z * drop + f.turn * Math.sin(yaw) * wide);
+      // No sky in the picture: they cross over the ground at the far edge of it, well beyond whoever
+      // the camera is on. Where there is no such place (a close view, a room), they stay away.
+      const down = -(tilt + half * 0.7);
+      const drop = (tmp.y - LOW_FLIGHT) / Math.tan(Math.max(0.02, down));
+      if (drop < 15) {
+        f.up = false;
+        f.wait = 3;
+        return this.hide(f);
+      }
+      const flat = Math.min(38, drop);
+      const wide = Math.min(1, half * (cam.aspect ?? 1.6)) * flat + 4;
+      f.at.set(tmp.x + Math.sin(yaw) * flat - f.turn * Math.cos(yaw) * wide, LOW_FLIGHT, tmp.z + Math.cos(yaw) * flat + f.turn * Math.sin(yaw) * wide);
       f.dir = yaw + f.turn * (Math.PI / 2 - 0.35);
       return;
     }

@@ -14,7 +14,9 @@ import { pickup } from './heavy';
 import { beacon, landing, relay } from './lampStop';
 import { form, roadPapers } from './papers';
 import { deliveryVan, passerbyLook, stBus } from './props';
-import { Dog, Figure, figureMaterial, zombieLook } from './rig';
+import { Dog } from './dogRig';
+import { Figure, figureMaterial } from './rig';
+import { zombieLook } from './zombieRig';
 import { bullock } from './storySets';
 import { Surf } from './surfaces';
 
@@ -89,8 +91,8 @@ function put(k: PropKit, x: number, z: number, ry: number, build: (b: GeoBuilder
 function jerrycan(b: GeoBuilder, x: number, z: number, ry: number, colour: string): void {
   const [c, s] = [Math.cos(ry), Math.sin(ry)];
   b.surface = Surf.None;
-  b.rbox(0.36, 0.4, 0.3, x, 0.2, z, colour, 0.055, 3, 0, ry, 0);
-  for (const y of [0.1, 0.2, 0.3]) b.rbox(0.368, 0.022, 0.308, x, y, z, colour, 0.01, 1, 0, ry, 0);
+  b.rbox(0.36, 0.4, 0.3, x, 0.2, z, colour, 0.055, 2, 0, ry, 0);
+  for (const y of [0.1, 0.2, 0.3]) b.box(0.366, 0.018, 0.306, x, y, z, colour, 0, ry);
   b.tube([[x - c * 0.09, 0.39, z + s * 0.09], [x - c * 0.07, 0.45, z + s * 0.07], [x + c * 0.05, 0.45, z - s * 0.05], [x + c * 0.07, 0.39, z - s * 0.07]], 0.016, colour, 0.2, 6);
   b.cylinder(0.032, 0.06, x + c * 0.12, 0.425, z - s * 0.12, '#1c1c1e', 12);
   b.surface = Surf.Generic;
@@ -120,12 +122,15 @@ function horde(k: PropKit): void {
   const rng = new Rng(511);
   const many = GeoBuilder.lowDetail ? 26 : 54;
   const crowd = new CrowdBuilder();
+  const detail = Figure.crowdDetail;
   for (let i = 0; i < many; i++) {
     const u = i / many;
+    Figure.crowdDetail = u < 0.4 ? 'box' : 'far';
     const kind = i % 7 === 3 ? 'runner' : i % 11 === 5 ? 'brute' : 'walker';
     // Thick at the front and thicker behind, from one verge to the other.
     crowd.add(new Figure(zombieLook(kind, i), k.mat, undefined, 'crowd'), 17 + u ** 1.15 * 30 + rng.range(-0.8, 0.8), rng.range(-8.6, -0.7), -Math.PI / 2 + rng.range(-0.22, 0.22), { mode: CrowdMode.March, seed: rng.next(), speed: 0.55 });
   }
+  Figure.crowdDetail = detail;
   const m = crowdMesh(crowd.build());
   // Lost in the dark back there, and it would draw every one of them twice.
   m.castShadow = false;
@@ -276,13 +281,36 @@ export const STOP_PROPS: Record<PropName, (k: PropKit) => void> = {
     // Over on its left side: its roof to the road, its load doors to the camera's right.
     const over = new THREE.Matrix4().makeTranslation(0, 0.96, 0).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2 - 0.03)).multiply(new THREE.Matrix4().makeTranslation(0, -1.2, 0));
     put(k, -7.4, 3.2, 1.72, (b) => {
-      deliveryVan(b, '#e8e4da');
-      b.rbox(1.5, 1.42, 0.03, 0, 1.36, 2.405, '#101114', 0.03, 1);
-      b.box(1.3, 1.2, 0.02, 0, 1.36, 2.412, '#1a1c20');
+      deliveryVan(b, '#e8e4da', true);
+      // Its hold: ply on the walls, a chequer-plate floor, racking down one side, and what has not slid out.
+      const [back, front] = [2.49, 0.5];
+      const [deep, mid] = [back - front, (back + front) / 2];
+      b.surface = Surf.Wood;
+      for (const s of [-1, 1]) b.box(0.02, 1.36, deep, s * 0.9, 1.42, mid, '#a58d68');
+      b.surface = Surf.Metal;
+      b.box(1.82, 0.03, deep, 0, 0.72, mid, '#6b6f74');
+      b.box(1.82, 0.02, deep, 0, 2.11, mid, '#c9c6bd');
+      b.box(1.82, 1.4, 0.02, 0, 1.42, front, '#b9b6ac');
+      for (const s of [-1, 1]) b.rbox(0.05, 1.46, 0.05, s * 0.91, 1.42, back + 0.01, '#d2cec3', 0.012, 1);
+      for (const y of [0.7, 2.13]) b.rbox(1.86, 0.05, 0.05, 0, y, back + 0.01, '#d2cec3', 0.012, 1);
+      for (const y of [1.12, 1.62]) b.box(0.42, 0.025, deep - 0.3, 0.68, y, mid - 0.1, '#7d8288');
+      for (const z of [0.8, 1.5, 2.2]) b.box(0.03, 1.38, 0.03, 0.47, 1.42, z, '#7d8288');
+      b.surface = Surf.None;
+      for (const [x, y, z, w, h, d] of [[-0.68, 1.0, 0.85, 0.4, 0.5, 0.5], [-0.7, 1.52, 0.9, 0.36, 0.4, 0.42], [-0.72, 0.95, 1.5, 0.32, 0.38, 0.4], [0.68, 1.3, 1.2, 0.34, 0.3, 0.4]] as const) {
+        b.rbox(w, h, d, x, y, z, '#a9804e', 0.012, 1, 0, x * 0.2, 0);
+        b.box(w * 1.004, h * 1.004, 0.05, x, y, z, '#c9a878', 0, x * 0.2, 0);
+      }
       // The leaf now on top is thrown right back over the van; the lower one lies open on the ground.
-      b.rbox(0.045, 1.46, 0.74, 0.985, 1.36, 2.06, '#dcd8cd', 0.018, 1);
-      b.rbox(0.045, 1.46, 0.74, -0.86, 1.36, 2.8, '#dcd8cd', 0.018, 1);
-      for (const y of [0.95, 1.75]) b.rbox(0.03, 0.12, 0.06, -0.83, y, 2.5, '#2a2a2e', 0.01, 1);
+      for (const [x, z, out] of [[1.005, 2.1, 1], [-0.9, 2.88, -1]] as const) {
+        b.rbox(0.045, 1.42, 0.74, x, 1.39, z, '#e4e0d5', 0.02, 2);
+        for (const s of [-1, 1]) {
+          b.rbox(0.012, 0.5, 0.56, x + s * 0.02, 1.76, z, '#17181b', 0.03, 1);
+          b.rbox(0.014, 0.44, 0.5, x + s * 0.022, 1.76, z, '#2f4350', 0.03, 1);
+          b.rbox(0.012, 0.46, 0.54, x + s * 0.02, 1.14, z, '#d3cfc3', 0.03, 1);
+        }
+        b.rbox(0.03, 0.24, 0.05, x + out * 0.035, 1.38, z + out * 0.3, '#202125', 0.012, 1);
+      }
+      for (const y of [0.9, 1.4, 1.98]) b.rbox(0.05, 0.1, 0.07, -0.93, y, 2.52, '#2a2a2e', 0.01, 1);
     }, 0, over);
     k.hold(-7.4, 3.2, 2.6, 1.3, 'van');
     const { b } = k;

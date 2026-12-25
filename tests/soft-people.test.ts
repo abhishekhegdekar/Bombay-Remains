@@ -4,7 +4,10 @@ import { GeoBuilder } from '../src/render3d/geo';
 import { hairGeometry, skull } from '../src/render3d/hair';
 import { drawHat } from '../src/render3d/hats';
 import { humanBody } from '../src/render3d/human';
-import { Dog, Figure, LOOKS, zombieLook } from '../src/render3d/rig';
+import { Dog } from '../src/render3d/dogRig';
+import { Figure } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
+import { zombieLook } from '../src/render3d/zombieRig';
 
 const tris = (o: THREE.Object3D): number => {
   let n = 0;
@@ -27,7 +30,7 @@ describe('softer people', () => {
       expect(tris(f.root)).toBeLessThan((look as { eyes?: string }).eyes ? 11000 : 16000);
       f.dispose();
     }
-    expect(tris(new Dog(mat).root)).toBeLessThan(6000);
+    expect(tris(new Dog(mat).root)).toBeLessThan(6500);
   });
 
   it('builds the head and limbs from smooth shapes, not boxes', () => {

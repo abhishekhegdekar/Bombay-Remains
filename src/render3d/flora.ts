@@ -316,6 +316,126 @@ export function canopyTree(
   b.sway = 0;
 }
 
+/** Clumps on limbs from one fork: the crown of a tree, and the leaves that stand off it. */
+function crownOn(b: GeoBuilder, rng: Rng, fork: readonly [number, number, number], crowns: readonly Crown[], trunkCol: string, limb: number, leafSize: number, tufts: number): void {
+  const fine = GeoBuilder.leafFine;
+  const was = b.surface;
+  if (limb > 0) for (const [i, c] of crowns.entries()) {
+    if (!fine && i > 2) break;
+    b.sway = 0.1;
+    bole(b, [fork, [(fork[0] + c.x) / 2 + rng.range(-0.1, 0.1), (fork[1] + c.y) / 2, (fork[2] + c.z) / 2], [c.x, c.y, c.z]], limb, limb * 0.4, trunkCol, 0, 5);
+  }
+  b.sway = 1;
+  b.surface = Surf.Leaf;
+  const leaves = new Leaves();
+  for (const c of crowns) {
+    clump(b, c);
+    leaves.tufts(rng, c, fine ? tufts : Math.round(tufts * 0.55), leafSize);
+  }
+  b.surface = Surf.None;
+  b.closeOnly = true;
+  leaves.into(b);
+  b.closeOnly = false;
+  b.surface = was;
+  b.sway = 0;
+}
+
+/** A London plane: a tall pale trunk with bark flaking off in patches, and a high, deep crown turning at its edges. */
+export function planeTree(b: GeoBuilder, rng: Rng, x: number, z: number, side: number, s = 1): void {
+  const bark = '#9a937c';
+  const th = rng.range(3.5, 4.2) * s;
+  const lean = rng.range(-0.12, 0.12);
+  bole(b, [[x, 0, z], [x + lean * 0.3, th * 0.4, z], [x + lean, th, z]], 0.21 * s, 0.14 * s, bark, 0.5, GeoBuilder.leafFine ? 8 : 6);
+  if (GeoBuilder.leafFine) for (let i = 0; i < 7; i++) {
+    // Where the bark has come away: olive and cream.
+    const [a, y] = [rng.range(0, 6.28), rng.range(0.5, th * 0.9)];
+    const rr = (0.2 - 0.06 * (y / th)) * s;
+    b.ellipsoid(0.07 * s, rng.range(0.1, 0.2) * s, 0.02, x + lean * (y / th) + Math.cos(a) * rr, y, z + Math.sin(a) * rr, i % 2 ? '#cfc7a6' : '#6e6f55', 6, 0, Math.PI / 2 - a);
+  }
+  const leaf = pickR(rng, ['#5c7a34', '#6d8436', '#4e7036']);
+  const [low, top] = [new THREE.Color(mix(leaf, '#16240e', 0.45)), new THREE.Color(mix(leaf, '#d8c860', 0.4))];
+  const crowns: Crown[] = [];
+  const spin = rng.range(0, 6);
+  for (let i = 0; i < 6; i++) {
+    const a = spin + i * 2.2;
+    const up = i / 5;
+    const out = (0.75 - 0.5 * up) * s;
+    const size = (1.0 - 0.25 * up) * s;
+    crowns.push({ x: x + lean + Math.cos(a) * out - side * 0.15, y: th + (0.5 + up * 2.3) * s, z: z + Math.sin(a) * out, rx: size, ry: size * 0.95, rz: size, seed: i * 1.7 + z, low, top: i % 3 === 1 ? new THREE.Color(mix(leaf, '#d89a3a', 0.45)) : top });
+  }
+  crownOn(b, rng, [x + lean, th - 0.1, z], crowns, bark, 0.075 * s, 0.4 * s, 26);
+}
+
+/** A street tree in winter: bare limbs forking twice, snow along their tops, and strings of small warm lamps wound round it. */
+export function winterTree(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number, s = 1, lamps = true): void {
+  const bark = '#4a4038';
+  const fine = GeoBuilder.leafFine;
+  const th = rng.range(2.1, 2.6) * s;
+  bole(b, [[x, 0, z], [x + 0.04, th * 0.5, z], [x, th, z]], 0.13 * s, 0.095 * s, bark, 0.5, fine ? 7 : 5);
+  const lamp = (p: readonly [number, number, number]): void => glow.box(0.05, 0.05, 0.05, p[0], p[1], p[2], '#ffd9a0');
+  if (lamps) for (let i = 0; i < (fine ? 16 : 8); i++) {
+    const [a, y] = [i * 1.25, 0.5 + (i / (fine ? 16 : 8)) * (th - 0.5)];
+    lamp([x + Math.cos(a) * 0.15 * s, y, z + Math.sin(a) * 0.15 * s]);
+  }
+  const spin = rng.range(0, 6);
+  const N = fine ? 6 : 4;
+  for (let i = 0; i < N; i++) {
+    const a = spin + (i / N) * Math.PI * 2;
+    const [ox, oz] = [Math.cos(a), Math.sin(a)];
+    const out = rng.range(0.9, 1.3) * s;
+    const up = rng.range(1.2, 1.9) * s;
+    const from = [x, th - 0.05, z] as const;
+    const mid = [x + ox * out * 0.5, th + up * 0.4, z + oz * out * 0.5] as const;
+    const tip = [x + ox * out, th + up, z + oz * out] as const;
+    b.sway = 0.1;
+    bole(b, [from, mid, tip], 0.06 * s, 0.018 * s, bark, 0, 5);
+    // Snow lies where a limb runs flat enough to hold it.
+    bole(b, [[mid[0], mid[1] + 0.045 * s, mid[2]], [(mid[0] + tip[0]) / 2, (mid[1] + tip[1]) / 2 + 0.04 * s, (mid[2] + tip[2]) / 2]], 0.032 * s, 0.018 * s, '#eef2f8', 0, 4);
+    for (let k = 0; k < (fine ? 3 : 1); k++) {
+      const u = 0.45 + k * 0.22;
+      const at = [mid[0] + (tip[0] - mid[0]) * u, mid[1] + (tip[1] - mid[1]) * u, mid[2] + (tip[2] - mid[2]) * u] as const;
+      const b2 = a + (k % 2 ? 0.9 : -0.9);
+      const end = [at[0] + Math.cos(b2) * 0.5 * s, at[1] + rng.range(0.4, 0.75) * s, at[2] + Math.sin(b2) * 0.5 * s] as const;
+      b.sway = 0.2;
+      bole(b, [at, end], 0.022 * s, 0.007 * s, bark, 0, 3);
+      if (lamps) lamp([(at[0] + end[0]) / 2, (at[1] + end[1]) / 2, (at[2] + end[2]) / 2]);
+    }
+    if (lamps) lamp(mid), lamp([(mid[0] + tip[0]) / 2, (mid[1] + tip[1]) / 2 - 0.03, (mid[2] + tip[2]) / 2]);
+  }
+  b.sway = 0;
+}
+
+/** The mast tree of every Mumbai lane (false ashoka): a tall narrow column of drooping leaves. */
+export function mastTree(b: GeoBuilder, rng: Rng, x: number, z: number, s = 1): void {
+  const h = rng.range(5.2, 7) * s;
+  bole(b, [[x, 0, z], [x + 0.03, h * 0.5, z], [x, h * 0.92, z]], 0.12 * s, 0.04 * s, '#6d6152', 0.4, 6);
+  const leaf = pickR(rng, ['#2f6a34', '#3a7836', '#2c5f36']);
+  const [low, top] = [new THREE.Color(mix(leaf, '#0c1e10', 0.5)), new THREE.Color(mix(leaf, '#b8d86a', 0.38))];
+  const crowns: Crown[] = Array.from({ length: 5 }, (_, i) => {
+    const u = i / 4;
+    const w = (0.62 - 0.36 * u) * s;
+    return { x: x + rng.range(-0.05, 0.05), y: 1.55 * s + u * (h - 1.7 * s), z: z + rng.range(-0.05, 0.05), rx: w, ry: (h / 5) * 0.86, rz: w, seed: i * 2.3 + z, low, top };
+  });
+  crownOn(b, rng, [x, 1, z], crowns, '#6d6152', 0, 0.42 * s, 22);
+}
+
+/** A gulmohar in flower: a wide flat umbrella, more scarlet than green. */
+export function gulmohar(b: GeoBuilder, rng: Rng, x: number, z: number, side: number, s = 1): void {
+  const bark = '#7b6a58';
+  const th = rng.range(2.6, 3.1) * s;
+  const fx = x - side * 0.2 * s;
+  bole(b, [[x, 0, z], [x + side * 0.05, th * 0.5, z], [fx, th, z]], 0.24 * s, 0.15 * s, bark, 0.8, GeoBuilder.leafFine ? 8 : 6);
+  const green = new THREE.Color('#1f4a20');
+  const crowns: Crown[] = [{ x: fx, y: th + 1.35 * s, z, rx: 1.35 * s, ry: 0.6 * s, rz: 1.35 * s, seed: z, low: green, top: new THREE.Color('#d8452a') }];
+  const spin = rng.range(0, 6);
+  for (let i = 0; i < 5; i++) {
+    const a = spin + (i / 5) * Math.PI * 2;
+    const size = rng.range(0.85, 1.1) * s;
+    crowns.push({ x: fx + Math.cos(a) * 1.45 * s, y: th + rng.range(0.85, 1.2) * s, z: z + Math.sin(a) * 1.45 * s, rx: size, ry: size * 0.5, rz: size, seed: i * 2.7 + z, low: green, top: new THREE.Color(i % 3 === 0 ? '#5f9438' : i % 3 === 1 ? '#e2562c' : '#cf3a26') });
+  }
+  crownOn(b, rng, [fx, th - 0.08, z], crowns, bark, 0.09 * s, 0.4 * s, 28);
+}
+
 /**
  * An old banyan: a trunk of many stems grown together, a wide low crown, and roots let down from its
  * boughs that sway. It stands at temples and village squares, on a round stone seat.

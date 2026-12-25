@@ -2,19 +2,24 @@
 
 Everything comes from two public domain (CC0) collections on Hugging Face:
   music    Youmiel/FreePD-Data (the FreePD.com archive); music.json: file name -> [title, artist]
-  effects  Atotti/fsd50k-cc0-Qwen3-Omni-captioned (FSD50K's CC0 clips, from Freesound);
+  effects  Fhrozen/FSD50k (FSD50K, clips from Freesound; only its CC0 ones are used);
            sounds.json: file name -> [[Freesound id, how to cut it], ...], one entry per take
            cut: start and len in seconds, or hits: take the nth separate sounds in the clip (footsteps)
+           pitch: played at this speed (under 1 is lower and slower); dirt: driven this hard, for the dead
+  beds     beds.json: file name -> seconds long, and its layers: [Freesound id, dB, {start, len, at}].
+           A layer is repeated, its ends melted into each other, for the whole bed (or heard once, `at`
+           some second), and the bed's own end melts into its beginning.
 
-  python3 -I tools/audio-library/build.py LIBRARY [music|sfx] [name ...]
+  python3 -I tools/audio-library/build.py LIBRARY [music|sfx|bed] [name ...]
 
-LIBRARY holds the downloads: music/<title>.mp3, fsd/<n>.parquet, and fsd/index.json, a list of
-[parquet number, row group, row, Freesound id]. Needs numpy, soundfile, pyarrow and ffmpeg.
+LIBRARY holds the downloads, music/<title>.mp3 and clips/<Freesound id>.wav; what is missing is
+fetched into it. Needs numpy, soundfile and ffmpeg.
 """
-import io
 import json
 import subprocess
 import sys
+import urllib.parse
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -23,7 +28,8 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent.parent / 'src/assets/audio'
 RATE = 44100
-LONGEST = 175  # seconds of one piece of music
+LONGEST = 130  # seconds of one piece of music
+FREEPD = 'https://huggingface.co/datasets/Youmiel/FreePD-Data/resolve/main'
 LOUD = -20  # LUFS, every piece alike
 
 
@@ -49,7 +55,7 @@ def music(lib, name, title):
     end = min(length, LONGEST)
     fade = 6 if length > LONGEST else 1.5
     ffmpeg('-ss', str(start), '-i', str(src), '-t', str(end), '-af', f'volume={gain:.2f}dB,afade=t=in:d=0.3,afade=t=out:st={end - fade}:d={fade}', '-map', '0:a', '-map_metadata', '-1',
-           '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '96k', str(OUT / 'music' / f'{name}.mp3'))
+           '-ar', '44100', '-c:a', 'aac', '-b:a', '72k', '-movflags', '+faststart', str(OUT / 'music' / f'{name}.m4a'))
     return f'{name}: {end:.0f}s from {start:.1f}s {gain:+.1f} dB'
 
 
@@ -85,6 +91,17 @@ def cuts(s, how):
     yield s[at:min(at + length, at + (tail[-1] + 3) * n)]
 
 
+def sung(s, how):
+    """A throat made bigger (pitch) and rougher (dirt)."""
+    p = how.get('pitch', 1)
+    if p != 1:
+        s = np.interp(np.arange(int(len(s) / p)) * p, np.arange(len(s)), s)
+    d = how.get('dirt', 0)
+    if d:
+        s = np.tanh(s / (abs(s).max() + 1e-6) * d)
+    return s
+
+
 def level(s):
     """Same loudness for every take: its loudest 50 ms at -15 dB, peaks kept under -1 dB."""
     s = s - s.mean()
@@ -97,41 +114,115 @@ def level(s):
     return s
 
 
-def effects(lib, names):
-    import pyarrow.parquet as pq
+def clip(lib, name):
+    """One Freesound recording, mono, from the library or fetched into it."""
     import soundfile as sf
-    table = {k: v for k, v in json.loads((HERE / 'sounds.json').read_text()).items() if not names or k in names}
-    where = {x[3]: x[:3] for x in json.loads((lib / 'fsd/index.json').read_text())}
+    f = lib / f'clips/{name}.wav'
+    if not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        for part in ('dev', 'eval'):
+            try:
+                urllib.request.urlretrieve(f'https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/clips/{part}/{name}.wav', f)
+                break
+            except OSError:
+                continue
+    s, r = sf.read(f, dtype='float32', always_2d=True)
+    s = s.mean(1)
+    if r != RATE:
+        s = np.interp(np.arange(int(len(s) * RATE / r)) / RATE, np.arange(len(s)) / r, s)
+    return s
 
-    def clip(name):
+
+def save(s, out, rate):
+    """Writes an mp3 whose decoded peaks stay under full scale: the encoder itself adds a little."""
+    import soundfile as sf
+    out.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(5):
+        ffmpeg('-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', 'pipe:0', '-c:a', 'libmp3lame', '-b:a', rate, '-map_metadata', '-1', str(out),
+               data=s.astype('<f4').tobytes())
+        top = abs(sf.read(out)[0]).max()
+        if top < 0.97:
+            return
+        s = s * (0.95 / top)
+
+
+def effects(lib, names):
+    table = {k: v for k, v in json.loads((HERE / 'sounds.json').read_text()).items() if not names or k in names}
+
+    def make(name):
         takes = []
         for src, *how in table[name]:
-            f, group, row = where[src]
-            b = pq.ParquetFile(lib / f'fsd/{f}.parquet').read_row_group(group, columns=['audio']).column(0)[row].as_py()
-            s, r = sf.read(io.BytesIO(b['bytes'] if isinstance(b, dict) else b), dtype='float32', always_2d=True)
-            s = s.mean(1)
-            if r != RATE:
-                s = np.interp(np.arange(int(len(s) * RATE / r)) / RATE, np.arange(len(s)) / r, s)
-            takes += [level(c) for c in cuts(s, how[0] if how else {})]
+            how = how[0] if how else {}
+            takes += [level(sung(c, how)) for c in cuts(clip(lib, src), how)]
         for i, s in enumerate(takes, 1):
-            out = OUT / 'sfx' / f'{name}-{i}.mp3'
-            out.parent.mkdir(parents=True, exist_ok=True)
-            ffmpeg('-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', 'pipe:0', '-c:a', 'libmp3lame', '-b:a', '80k', '-map_metadata', '-1', str(out),
-                   data=s.astype('<f4').tobytes())
+            save(s, OUT / 'sfx' / f'{name}-{i}.mp3', '80k')
         return f'{name}: ' + ' '.join(f'{len(s) / RATE:.2f}s' for s in takes)
 
     with ThreadPoolExecutor(4) as pool:
-        yield from pool.map(clip, table)
+        yield from pool.map(make, table)
+
+
+def melt(s, n):
+    """A loop: the last n samples melted into the first n (equal power)."""
+    k = np.linspace(0, np.pi / 2, n)
+    body = s[:-n].copy()
+    body[:n] = body[:n] * np.sin(k) + s[-n:] * np.cos(k)
+    return body
+
+
+def beds(lib, names):
+    for name, bed in json.loads((HERE / 'beds.json').read_text()).items():
+        if names and name not in names:
+            continue
+        tail = RATE * 3
+        total = bed['seconds'] * RATE + tail
+        mix = np.zeros(total)
+        for src, db, *how in bed['layers']:
+            how = how[0] if how else {}
+            s = clip(lib, src)
+            a = int(how.get('start', 0) * RATE)
+            s = s[a:a + int(how.get('len', 60) * RATE)]
+            s = s - s.mean()
+            loud = envelope(s, RATE // 10)
+            s = s * 10 ** ((db - np.percentile(loud, 85)) / 20)
+            # Bangs and knocks in a background would be heard coming round again: hold them down.
+            s = np.where(abs(s) > 0.3, np.sign(s) * (0.3 + 0.1 * np.tanh((abs(s) - 0.3) / 0.1)), s)
+            if 'at' in how:
+                e = min(RATE // 2, len(s) // 3)
+                s[:e] *= np.linspace(0, 1, e)
+                s[-e:] *= np.linspace(1, 0, e)
+                at = int(how['at'] * RATE)
+                s = s[:total - at]
+                mix[at:at + len(s)] += s
+                continue
+            one = melt(s, min(RATE * 2, len(s) // 4))
+            mix += np.tile(one, total // len(one) + 1)[:total]
+        out = melt(mix, tail)
+        out *= 10 ** ((-24 - 20 * np.log10(np.sqrt((out ** 2).mean()))) / 20)
+        save(np.clip(out, -0.9, 0.9), OUT / 'bed' / f'{name}.mp3', '64k')
+        yield f'{name}: {len(out) / RATE:.0f}s'
 
 
 def main():
     lib, what, names = Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else 'all', set(sys.argv[3:])
     if what in ('all', 'music'):
         tracks = json.loads((HERE / 'music.json').read_text())
+        archive = {}
+        for kind in json.loads(urllib.request.urlopen(FREEPD.replace('/resolve/main', '/tree/main/music').replace('/datasets/', '/api/datasets/')).read()):
+            for f in json.loads(urllib.request.urlopen(FREEPD.replace('/resolve/main', '/tree/main/').replace('/datasets/', '/api/datasets/') + kind['path']).read()):
+                archive.setdefault(Path(f['path']).name, f['path'])
+        (lib / 'music').mkdir(parents=True, exist_ok=True)
+        for name, (title, _) in tracks.items():
+            f = lib / 'music' / f'{title}.mp3'
+            if (not names or name in names) and not f.exists():
+                urllib.request.urlretrieve(f'{FREEPD}/{urllib.parse.quote(archive[f.name])}', f)
         with ThreadPoolExecutor(4) as pool:
             print('\n'.join(pool.map(lambda kv: music(lib, kv[0], kv[1][0]), [kv for kv in tracks.items() if not names or kv[0] in names])))
     if what in ('all', 'sfx'):
         for said in effects(lib, names):
+            print(said)
+    if what in ('all', 'bed'):
+        for said in beds(lib, names):
             print(said)
 
 

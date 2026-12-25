@@ -8,7 +8,9 @@ import { ParticleCloud } from './cloud';
 import { GeoBuilder, setMesh } from './geo';
 import { INDOOR_LIGHT } from './indoorSets';
 import { NightStreet } from './nightStreet';
-import { Figure, seatFamily, zombieLook, zombiePose, type ZombieKind } from './rig';
+import { Figure } from './rig';
+import { seatFamily } from './seatedFamily';
+import { zombieLook, zombiePose, type ZombieKind } from './zombieRig';
 import type { SceneRide } from './sceneRide';
 import { contactShadow } from './shadows';
 import { govtSign, LOT, LOT_LAMPS, LOT_SUV, staffParking } from './staffParking';
@@ -371,9 +373,9 @@ export class EscapeScene {
       // room x, room z, kind, outfit, turns after (s), speed
       [2.7, 8.9, 'walker', 1, 1.1, 0.9],
       [0.7, 10.4, 'runner', 0, 0.95, 1.9],
-      [2.0, 6.4, 'walker', 11, 1.3, 0.9],
+      [1.5, 7.9, 'walker', 11, 1.3, 0.9],
       [0.1, 7.2, 'runner', 6, 1.15, 2.2],
-      [1.3, 3.9, 'walker', 2, 1.5, 0.9],
+      [-0.4, 5.4, 'walker', 2, 1.5, 0.9],
       [3.5, 11.2, 'walker', 4, 1.45, 0.9],
       [4.1, 5.0, 'runner', 9, 1.25, 2.3],
     ];

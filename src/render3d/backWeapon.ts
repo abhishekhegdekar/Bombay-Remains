@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder } from './geo';
 import type { HandPlace } from './limbs';
-import { drapeRibbon } from './rig';
+import { drapeRibbon } from './posedBody';
 import type { Trunk } from './stances';
 
 export type SlungId = 'bat' | 'machete' | 'axe';

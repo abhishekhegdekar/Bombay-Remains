@@ -94,7 +94,7 @@ float leafSize;`)
   leafAt = vec3(uAt.x + mod(go.x - uAt.x, ${BOX.x.toFixed(1)}) - ${(BOX.x / 2).toFixed(1)}, uAt.y + 0.02 + high * ${BOX.y.toFixed(1)} + (1.0 - down) * sin(t * 2.1) * 0.12, uAt.z + mod(go.y - uAt.z, ${BOX.z.toFixed(1)}) - ${(BOX.z / 2).toFixed(1)});
   // Not on the lens, and coming and going at the edges of the box and of its time.
   vec2 edge = abs(leafAt.xz - uAt.xz) / ${(BOX.x / 2).toFixed(1)};
-  leafSize = uMix.x * (0.65 + aSeed.w * 0.7) * smoothstep(0.0, 0.04, life) * (1.0 - smoothstep(0.95, 1.0, life)) * (1.0 - smoothstep(0.86, 1.0, max(edge.x, edge.y))) * smoothstep(0.8, 1.9, distance(cameraPosition, leafAt));
+  leafSize = uMix.x * (0.65 + aSeed.w * 0.7) * smoothstep(0.0, 0.04, life) * (1.0 - smoothstep(0.95, 1.0, life)) * (1.0 - smoothstep(0.86, 1.0, max(edge.x, edge.y))) * smoothstep(2.6, 5.5, distance(cameraPosition, leafAt));
   // Tumbling as it falls; flat and only trembling once it is down.
   float roll = mix(t * 2.6, sin(t * 3.0) * 0.18, down);
   float tip = mix(sin(t * 1.7) * 1.2, 0.0, down);

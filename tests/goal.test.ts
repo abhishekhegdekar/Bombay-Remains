@@ -6,7 +6,7 @@ describe('what a goal comes down to', () => {
   it('is its last sentence, or two when that is one word', () => {
     expect(whatToDo('Lamps are lit in the wrestling hall. Get inside.')).toBe('Get inside.');
     expect(whatToDo('Walk the length of the train to the last coach. Softly.')).toBe('Walk the length of the train to the last coach. Softly.');
-    expect(whatToDo('Wait. Find Dr. Meera’s bag.')).toBe('Find Dr. Meera’s bag.');
+    expect(whatToDo('Wait. Find Dr Meera’s bag.')).toBe('Find Dr Meera’s bag.');
     expect(whatToDo('Find the keys')).toBe('Find the keys');
   });
 

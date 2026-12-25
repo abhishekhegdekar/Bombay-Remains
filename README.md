@@ -2,12 +2,12 @@
 
 # Bombay Remains
 
-**Part 1 · The Long Road** &nbsp;·&nbsp; v5.0.0
+**Part 1 · The Long Road** &nbsp;·&nbsp; v5.1.0
 
 A low-poly 3D driving and survival game that plays in the browser on phones and computers.
 The night of the siren, Raj gets his family out of Mumbai and drives them 300 km to a survivor camp.
 
-[**Download the game**](https://github.com/abhishekhegdekar/pothole-dash/releases/latest) &nbsp;·&nbsp; [Play from source](#run-it-from-source) &nbsp;·&nbsp; [Controls](#controls)
+[**Download the game**](https://github.com/abhishekhegdekar/bombay-remains/releases/latest) &nbsp;·&nbsp; [Play from source](#run-it-from-source) &nbsp;·&nbsp; [Controls](#controls)
 
 ![Bombay Remains main menu: a wet Mumbai street at night](docs/screenshots/menu.webp)
 
@@ -51,7 +51,7 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 
 ## Download and play
 
-1. Open the [latest release](https://github.com/abhishekhegdekar/pothole-dash/releases/latest) and download **`bombay-remains.html`** (about 69 MB).
+1. Open the [latest release](https://github.com/abhishekhegdekar/bombay-remains/releases/latest) and download **`bombay-remains.html`** (about 67 MB; the menu opens before the sounds have finished loading).
 2. Double-click it to open it in Chrome, Edge, Firefox or Safari.
 
 That is all. It is a single file with nothing to install, and it plays without an internet connection. Your progress is saved in that browser. To move it to another device, use **Settings → Your save → Export**, then **Import** on the other device.
@@ -63,8 +63,8 @@ On a phone, copy the file to the phone and open it in the browser, or host it (s
 You need [Node.js](https://nodejs.org) 22 or newer and Git.
 
 ```bash
-git clone https://github.com/abhishekhegdekar/pothole-dash.git
-cd pothole-dash
+git clone https://github.com/abhishekhegdekar/bombay-remains.git
+cd bombay-remains
 npm install
 npm run dev
 ```
@@ -74,7 +74,7 @@ Open the address it prints (usually http://localhost:5173). The dev server also 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server with live reload |
-| `npm test` | Unit tests (about 750): the spawner, collisions, saves, the campaign, physics, the budgets for characters and scenes, and a bot that plays every mission to the end |
+| `npm test` | Unit tests (about 770): the spawner, collisions, saves, the campaign, physics, the budgets for characters and scenes, and a bot that plays every mission to the end |
 | `npm run build` | Builds the website into `dist/`, with offline support. Host it anywhere static, such as GitHub Pages, Cloudflare Pages or Netlify |
 | `npm run build:single` | Builds the one-file version into `dist-single/index.html` (the release download) |
 
@@ -110,10 +110,12 @@ The Controls screen in the game has a page each for keyboard and mouse, Xbox, Pl
 
 TypeScript, [Three.js](https://threejs.org), the Web Audio API and Vite, with Vitest for tests.
 
-Most of what you see and hear is made in code: the cities, the roads, the vehicles and the engines. The music and most of the sounds are public domain recordings. The people's bodies and clothes start from CC0 MakeHuman assets, Sheru, the weapons and some textures from other free assets, and the creature and background sounds were made with ElevenLabs. [CREDITS.md](CREDITS.md) lists all of them with their licences.
+Most of what you see and hear is made in code: the cities, the roads, the vehicles and the engines. The music, the creatures and the other sounds are public domain recordings. The people's bodies and clothes start from CC0 MakeHuman assets, and Sheru, the weapons and some textures from other free assets. [CREDITS.md](CREDITS.md) lists all of them with their licences.
 
 ```
 src/
+  main.ts     the loop that ties it all together
+  app/        one file for each menu, page and part of play
   render3d/   3D world, characters, cut scenes, shadows, textures
   audio/      music, engine sounds, effects, ambience
   systems/    driving rules, physics, on-foot combat, missions

@@ -6,7 +6,8 @@ import { namedLook, VOICES } from '../src/render3d/stage';
 import { portraitKey } from '../src/ui/portraitKey';
 import { portrait } from '../src/ui/portraits';
 import * as THREE from 'three';
-import { Figure, LOOKS, sexOf } from '../src/render3d/rig';
+import { Figure, sexOf } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
 
 /** Every name a survivor line is spoken under, anywhere in the story. */
 function speakers(): Set<string> {
@@ -67,7 +68,7 @@ describe('named people', () => {
 });
 
 describe('men and women', () => {
-  const F = ['Sister Agnes', 'Sunita', 'Dr. Farah', 'Dr Meera', 'Major Kavita'];
+  const F = ['Sister Agnes', 'Sunita', 'Dr Farah', 'Dr Meera', 'Major Kavita'];
   const M = ['Anwar', 'Mr Pinto', 'Sergeant Bhosale', 'Ganpat the fisherman', 'Sewadar ji', 'The father', 'Havaldar More', 'Naik Pawar', 'Bhau', 'Joseph'];
   it('every named person has the right body shape', () => {
     for (const n of F) expect(sexOf(namedLook(n)!), n).toBe('f');

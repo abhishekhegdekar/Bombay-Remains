@@ -429,7 +429,7 @@ MAPS.ghat = {
 MAPS.deadcity = {
   id: 'deadcity',
   name: 'Dead City',
-  tagline: "Mumbai after the siren. Take Raj's SUV and ram them all.",
+  tagline: 'Mumbai after the siren. Take Raj’s SUV and ram them all.',
   conditions: 'Night · Infected streets',
   price: 0,
   laneCount: 3,

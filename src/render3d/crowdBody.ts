@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder } from './geo';
-import { Figure, posedBody, type Look } from './rig';
+import { Figure, type Look } from './rig';
+import { posedBody } from './posedBody';
 import { sitting, takeSeat, type SeatPose } from './seating';
 
 /**

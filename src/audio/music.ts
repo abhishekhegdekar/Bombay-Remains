@@ -145,7 +145,11 @@ export class Music {
       d = this.decks.find((x) => !x.track) ?? this.decks.filter((x) => x !== old).sort((a, b) => a.stopAt - b.stopAt)[0]!;
       this.stop(d);
       const src = clipSource(`music/${track}`);
-      if (!src) return;
+      if (!src) {
+        // Still on its way in the one-file download: ask again in the next frame.
+        this.list = null;
+        return;
+      }
       d.track = track;
       d.el.src = src;
       d.el.currentTime = this.places.get(track) ?? 0;

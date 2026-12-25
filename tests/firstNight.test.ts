@@ -3,7 +3,7 @@ import { campaignNodes, OPENING_LINE } from '../src/data/campaign';
 import { FLAT_MISSION } from '../src/data/footMissions';
 import { BEATS, BED, PHONE_AT, type Beat } from '../src/render3d/blocking';
 import { PARKED_POLICE, PATROL, patrolAt, STREET_WALKERS, walkerAt } from '../src/render3d/openingStreet';
-import { LOOKS, NIGHT_LOOKS } from '../src/render3d/rig';
+import { LOOKS, NIGHT_LOOKS } from '../src/render3d/familyLooks';
 
 /** How far a point is from the car's sides, 0 inside it. */
 const fromCar = (x: number, z: number, cx: number, cz: number): number => Math.hypot(Math.max(0, Math.abs(x - cx) - PATROL.halfW), Math.max(0, Math.abs(z - cz) - PATROL.halfL));

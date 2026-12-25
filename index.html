@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0c0e12" />
-    <meta name="description" content="Bombay Remains: get Raj's family out of a fallen Mumbai and 300 km to safety. Part 1 of a survival story." />
+    <meta name="description" content="Bombay Remains: get Raj’s family out of a fallen Mumbai and 300 km to safety. Part 1 of a survival story." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -19,11 +19,15 @@
       <div id="dread" class="dread" aria-hidden="true"></div>
 
       <div id="fpsMeter" class="fps-meter" aria-hidden="true" hidden></div>
+      <!-- A hit: under the numbers, so they can always be read. -->
+      <div id="flash" class="flash" aria-hidden="true"></div>
       <div id="hud" class="hud is-hidden">
         <div class="hud-left">
-          <div id="hudLabel" class="hud-label">Distance</div>
-          <div id="hudDist" class="hud-dist">0 m</div>
-          <div class="hud-sub"><span id="hudScore">Score 0</span><span id="hudCombo" class="combo" hidden>Combo ×2</span></div>
+          <div id="hudScoreBox" class="hud-score">
+            <div id="hudLabel" class="hud-label">Distance</div>
+            <div id="hudDist" class="hud-dist">0 m</div>
+            <div class="hud-sub"><span id="hudScore">Score 0</span><span id="hudCombo" class="combo" hidden>Combo ×2</span></div>
+          </div>
           <div id="hudPowers" class="hud-powers" aria-live="polite"></div>
           <div id="hudBeacon" class="hud-beacon" hidden><i class="hb-dot" aria-hidden="true"></i><span>Camp beacon in sight</span></div>
           <div class="hud-goal">
@@ -33,7 +37,7 @@
             <div id="hudQuest" class="hud-quest" aria-live="polite" hidden><span class="hq-tag">Goal</span><span id="hudQuestText"></span></div>
           </div>
         </div>
-        <div class="hud-right">
+        <div id="hudRight" class="hud-right">
           <div id="hudHp" class="hud-fuel hud-hp" hidden aria-label="Health">
             <span class="fuel-label">Health</span>
             <span class="fuel-bar"><i id="hudHpFill"></i></span>
@@ -143,7 +147,6 @@
       <div id="hurtDir" class="hurt-dir" aria-hidden="true"></div>
       <div id="achToast" class="ach-toast" role="status" hidden><span class="ach-tag">Achievement</span><b id="achName"></b><span id="achDesc"></span></div>
       <div id="speedfx" class="speedfx" aria-hidden="true"></div>
-      <div id="flash" class="flash" aria-hidden="true"></div>
       <div id="count" class="count" aria-live="assertive" hidden></div>
       <div id="banner" class="banner" aria-live="polite" hidden></div>
       <div id="cityCard" class="city-card" aria-live="polite" hidden>
@@ -261,7 +264,7 @@
           <button id="btnGuideGo" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Begin</button>
           <div class="fg-foot">
             <button id="btnGuideAll" class="link-btn" type="button">All controls</button>
-            <button id="btnGuideOff" class="link-btn" type="button">Don't show this again</button>
+            <button id="btnGuideOff" class="link-btn" type="button">Don’t show this again</button>
           </div>
         </div>
       </section>
@@ -292,10 +295,13 @@
 
       <section id="support" class="overlay" hidden>
         <div class="card card-small support-card">
-          <h2>Support the development of Bombay Remains <span class="mi-heart" aria-hidden="true">&#10084;</span></h2>
+          <div class="card-head">
+            <button id="btnSupportBack" class="back-btn" type="button" aria-label="Back to menu">‹ <span>Back</span></button>
+            <h2>Support the game <span class="mi-heart" aria-hidden="true">&#10084;</span></h2>
+          </div>
           <p class="lede">Bombay Remains is free, with no ads. Contributions help fund future development: Part 2, new roads and more of the story.</p>
           <button id="btnSupportGo" class="btn" type="button" hidden>Continue to Razorpay</button>
-          <p class="hint">Opens Razorpay's secure page in your browser. The game never sees your payment details.</p>
+          <p class="hint">Opens Razorpay’s secure page in your browser. The game never sees your payment details.</p>
           <p id="supportNote" class="hint support-note" aria-live="polite" hidden></p>
           <p id="supportSoon" class="hint">Donations open soon. Follow on GitHub or LinkedIn to hear when Part 2 is on the way.</p>
           <p class="support-links">
@@ -303,8 +309,7 @@
             <a data-link="github" href="#" target="_blank" rel="noopener">GitHub</a>
           </p>
           <p class="support-thanks">Thank you for playing, and for helping the road go on.</p>
-          <p class="hint">Game built and story by Abhishek Hegdekar. Creature sounds made with ElevenLabs (elevenlabs.io).</p>
-          <button id="btnSupportBack" class="link-btn" type="button">Back</button>
+          <p class="hint">Game built and story by Abhishek Hegdekar.</p>
         </div>
       </section>
 
@@ -461,7 +466,7 @@
           </div>
           <div class="set-group" data-tab="gameplay" role="tabpanel" hidden>
             <div class="setting">
-              <span>Story assist<small class="setting-note">Drives and stops can't be lost, and zombies on foot are slower</small></span>
+              <span>Story assist<small class="setting-note">Drives and stops can’t be lost, and zombies on foot are slower</small></span>
               <button id="btnAssist" class="toggle" type="button" aria-pressed="false">Off</button>
             </div>
             <div class="setting">
@@ -484,7 +489,7 @@
               </div>
             </div>
             <div class="setting">
-              <span>Put weapon away<small class="setting-note">On foot, it goes on Raj's back when nothing is near. A swing draws it</small></span>
+              <span>Put weapon away<small class="setting-note">On foot, it goes on Raj’s back when nothing is near. A swing draws it</small></span>
               <button id="btnSling" class="toggle" type="button" aria-pressed="true">On</button>
             </div>
             <div class="setting">
@@ -606,7 +611,7 @@
               <span class="mc-foot"><span>How it began</span><span class="mc-go">Watch</span></span>
             </button>
             <button id="btnStoryShop" class="map-card" type="button" role="listitem" style="background: linear-gradient(135deg, #2a2418, #6a5530)">
-              <span class="mc-cond">Upgrades · Paint</span><span class="mc-name">Tanvi's workshop</span>
+              <span class="mc-cond">Upgrades · Paint</span><span class="mc-name">Tanvi’s workshop</span>
               <span class="mc-tag">Spend Free Run points and scrap on the SUV.</span>
               <span class="mc-foot"><span>8 upgrades</span><span class="mc-go">Open</span></span>
             </button>
@@ -618,7 +623,7 @@
             <button id="btnStoryRoad" class="map-card" type="button" role="listitem" style="background: linear-gradient(135deg, #0f1116, #2e4a5a)">
               <span class="mc-cond">Endless · Night</span><span class="mc-name">Zombie run</span>
               <span class="mc-tag">No story, no finish line. Ram, shoot and collect scrap for the workshop.</span>
-              <span class="mc-foot"><span>Raj's SUV</span><span class="mc-go">Drive</span></span>
+              <span class="mc-foot"><span>Raj’s SUV</span><span class="mc-go">Drive</span></span>
             </button>
           </div>
         </div>
@@ -652,7 +657,10 @@
 
       <section id="slots" class="overlay" hidden>
         <div class="card slots-card">
-          <h2>Save slots</h2>
+          <div class="card-head">
+            <button id="btnSlotsBack" class="back-btn" type="button" aria-label="Back">‹ <span>Back</span></button>
+            <h2>Save slots</h2>
+          </div>
           <p class="lede">Your game saves itself at every stop. Slots keep a copy you can go back to.</p>
           <div id="slotList" class="slot-list"></div>
           <button id="btnSlotsFile" class="link-btn" type="button">Load a save file</button>
@@ -663,13 +671,16 @@
 
       <section id="missions" class="overlay" hidden>
         <div class="card missions-card">
-          <h2>Missions</h2>
+          <div class="card-head">
+            <button id="btnMissionsBack" class="back-btn" type="button" aria-label="Back to menu">‹ <span>Back</span></button>
+            <h2>Missions</h2>
+          </div>
           <div class="daily">
             <div class="daily-head"><strong>Daily reward</strong><span id="dailyStreak" class="daily-streak"></span></div>
             <div id="dailyDays" class="daily-days"></div>
             <button id="btnClaim" class="btn btn-claim" type="button">Claim</button>
           </div>
-          <p class="mission-sec">Today's challenge</p>
+          <p class="mission-sec">Today’s challenge</p>
           <div id="dailyMission" class="mission-list"></div>
           <p class="mission-sec">Missions <span class="mission-note">Free Run · coins paid when done</span></p>
           <div id="missionList" class="mission-list"></div>
@@ -679,7 +690,10 @@
 
       <section id="stats" class="overlay" hidden>
         <div class="card stats-card">
-          <h2>Your stats</h2>
+          <div class="card-head">
+            <button id="btnStatsBack" class="back-btn" type="button" aria-label="Back to menu">‹ <span>Back</span></button>
+            <h2>Your stats</h2>
+          </div>
           <dl id="statsList" class="stats stats-big"></dl>
           <h3 class="ach-head">Achievements <span id="achCount"></span></h3>
           <ul id="achList" class="ach-list"></ul>
@@ -734,7 +748,7 @@
               <div class="guide-icon" aria-hidden="true">🔧</div>
               <h3>Upgrades and tips</h3>
               <ul>
-                <li>Free Run points buy SUV upgrades at Tanvi's workshop in Story Mode. Scrap from crates helps too.</li>
+                <li>Free Run points buy SUV upgrades at Tanvi’s workshop in Story Mode. Scrap from crates helps too.</li>
                 <li>Daily missions pay extra coins.</li>
                 <li>Pause any time with the ❚❚ button, Esc or P. You can change the graphics there without leaving the game.</li>
                 <li>Every key and button, for each kind of controller, is under <b>Controls</b>.</li>
@@ -783,7 +797,7 @@
             <p class="cr-role">Game built, story by</p>
             <p class="cr-name">Abhishek Hegdekar</p>
           </div>
-          <p class="credits-sub">Made with TypeScript, Three.js and Vite. Music by Rafael Krux, Jason Shaw, Kevin MacLeod, Komiku and dogsounds (FreePD.com). Sound effects recorded by the people of Freesound.org. The creatures and background sounds are made with ElevenLabs (elevenlabs.io).</p>
+          <p class="credits-sub">Made with TypeScript, Three.js and Vite. Music by Rafael Krux, Jason Shaw, Kevin MacLeod, Komiku, dogsounds, Phase Shift and Bryan Teoh (FreePD.com). Creatures, places and sound effects recorded by the people of Freesound.org.</p>
           <p class="credits-sub">Thank you for playing</p>
           <p class="credits-end">The road goes on.</p>
         </div>
@@ -868,7 +882,7 @@
                 <span id="routeNextGoal" class="rn-goal"></span>
                 <div class="rn-actions">
                   <button id="btnRouteGo" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Drive</button>
-                  <button id="btnRouteShop" class="link-btn" type="button">Tanvi's workshop</button>
+                  <button id="btnRouteShop" class="link-btn" type="button">Tanvi’s workshop</button>
                 </div>
               </div>
             </div>
@@ -881,7 +895,7 @@
           <button id="btnShopBack" class="icon-btn" type="button" aria-label="Back">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
           </button>
-          <h2>Tanvi's workshop</h2>
+          <h2>Tanvi’s workshop</h2>
           <span class="chip"><span class="chip-dot chip-points" aria-hidden="true"></span><span id="shopPoints">0</span></span>
           <span class="chip"><span class="chip-dot chip-scrap" aria-hidden="true"></span><span id="shopScrap">0</span></span>
         </div>
@@ -967,7 +981,7 @@
           <button id="btnAgain" class="btn" type="button"><span class="pad-hint" data-pad="a" aria-hidden="true"></span>Drive again</button>
           <button id="btnMenu" class="link-btn" type="button">Main menu</button>
           <button id="btnCredits" class="link-btn" type="button" hidden>Credits</button>
-          <p class="hint only-keys">Space or Enter also restarts</p>
+          <p class="hint only-keys">Space or Enter works too</p>
         </div>
       </section>
 

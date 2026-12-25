@@ -1,10 +1,9 @@
 /**
  * Recorded sounds: the music, the effects and the background beds, made ready ahead of time by
- * tools/audio-library (zombies, Sheru and the beds by tools/audio-gen.mjs). Files load when they are
- * first wanted, and an effect that is missing simply plays the sound made in code instead.
+ * tools/audio-library. Files load when they are first wanted, and an effect that is missing simply plays the sound made in code instead.
  */
-const files = import.meta.glob('../assets/audio/**/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const urls = new Map(Object.entries(files).map(([path, url]) => [path.replace(/^.*\/audio\//, '').replace(/\.mp3$/, ''), url]));
+const files = import.meta.glob('../assets/audio/**/*.{mp3,m4a}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const urls = new Map(Object.entries(files).map(([path, url]) => [path.replace(/^.*\/audio\//, '').replace(/\.(mp3|m4a)$/, ''), url]));
 
 /** Names of every recording: `voice/raj-1a2b3c4d`, `sfx/zombie-groan-1`, `bed/camp`. */
 export const clipNames = (): string[] => [...urls.keys()];
@@ -12,21 +11,37 @@ export const clipNames = (): string[] => [...urls.keys()];
 export const hasSpeech = clipNames().some((n) => n.startsWith('voice/'));
 export const hasClip = (name: string): boolean => urls.has(name);
 
-/** The one-file build carries its sounds inside the page, where fetch may be refused (file://). */
+/**
+ * The one-file build carries its sounds at the end of the page (tools/one-file.ts), and they are still
+ * coming in when the menu shows. The text of one that has arrived, with its type; null for one that has not.
+ */
+function arrived(url: string): HTMLScriptElement | null {
+  const el = document.getElementById(url) as HTMLScriptElement | null;
+  // A block with nothing after it may be only half read.
+  return el && (el.nextSibling || document.readyState !== 'loading') ? el : null;
+}
+
 async function bytes(url: string): Promise<ArrayBuffer> {
-  if (!url.startsWith('data:')) {
+  if (!url.startsWith('clip:')) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`${res.status} ${url}`);
     return res.arrayBuffer();
   }
-  return unpack(url);
+  let el = arrived(url);
+  while (!el && document.readyState === 'loading') {
+    await new Promise((done) => setTimeout(done, 250));
+    el = arrived(url);
+  }
+  el ??= arrived(url);
+  if (!el) throw new Error(`no ${url}`);
+  return unpack(el.text);
 }
 
-function unpack(url: string): ArrayBuffer {
+function unpack(text: string): ArrayBuffer {
   // Newer browsers do this natively, at once; the loop costs a frame or two on a piece of music.
   const native = (Uint8Array as unknown as { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> }).fromBase64;
-  if (native) return native.call(Uint8Array, url.slice(url.indexOf(',') + 1)).buffer;
-  const raw = atob(url.slice(url.indexOf(',') + 1));
+  if (native) return native.call(Uint8Array, text).buffer;
+  const raw = atob(text);
   const out = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
   return out.buffer;
@@ -35,14 +50,17 @@ function unpack(url: string): ArrayBuffer {
 const blobs = new Map<string, string>();
 /**
  * An address an <audio> element can stream a recording from. In the one-file build that is a blob made
- * from the page's own copy, once: an element given the data itself would hold it all as text again.
+ * from the page's own copy, once, and the text is let go. Null while the piece is still coming in.
  */
 export function clipSource(name: string): string | null {
   const url = urls.get(name);
-  if (!url?.startsWith('data:')) return url ?? null;
+  if (!url?.startsWith('clip:')) return url ?? null;
   let blob = blobs.get(name);
   if (!blob) {
-    blob = URL.createObjectURL(new Blob([unpack(url)], { type: 'audio/mpeg' }));
+    const el = arrived(url);
+    if (!el) return null;
+    blob = URL.createObjectURL(new Blob([unpack(el.text)], { type: el.type }));
+    el.text = '';
     blobs.set(name, blob);
   }
   return blob;
