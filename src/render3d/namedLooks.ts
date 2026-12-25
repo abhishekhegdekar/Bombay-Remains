@@ -78,10 +78,10 @@ export const NAMED: Record<string, Look> = {
     skin: '#7a4e32', hair: '#2a2420', hairStyle: 'headcloth', cap: '#e8e4da', top: '#5a7a5a', topStyle: 'tshirt',
     legs: '#a83a2a', shoes: '#5a4030', build: 1.0, extras: ['stubble'], wear: 0.3,
   },
-  /** A temple priest: shaven head, white dhoti-kurta, a saffron shawl, sandal-paste on the forehead. */
+  /** A temple priest: a shaven head with its tuft, a thick white moustache, a cream kurta over a white dhoti, a saffron cloth over one shoulder, sandal paste on the forehead. */
   'Pujari Kulkarni': {
-    skin: '#c08866', hair: '#e8e4dc', hairStyle: 'bald', top: '#f2efe6', top2: '#e07a1f', topStyle: 'kurta',
-    legs: '#f2efe6', shoes: '#6b4a2f', height: 0.94, build: 0.92, extras: ['glasses', 'dupatta'], longSleeves: true,
+    skin: '#b07a56', hair: '#e8e4dc', hairStyle: 'bald', top: '#f0e6cf', top2: '#e07a1f', topStyle: 'kurta', sex: 'm',
+    legs: '#f6f3ea', shoes: '#6b4a2f', height: 0.96, build: 1.02, extras: ['glasses', 'whiskers', 'dhoti', 'uparna', 'tilak', 'shikha', 'mala'],
   },
   /** The Krishna ferryman: grey stubble, faded blue shirt rolled to the elbows. */
   Ramdas: {

@@ -49,7 +49,7 @@ export function bodySpecFor(L: Look, sex: 'f' | 'm'): BodySpec {
   const hair = col(L.hair);
   const hsl = { h: 0, s: 0, l: 0 };
   hair.getHSL(hsl);
-  const old = !child && hsl.l > 0.45 && hsl.s < 0.2;
+  const old = !child && hsl.l > 0.45 && hsl.s < (hsl.l > 0.7 ? 0.3 : 0.2);
   const kind = child ? (sex === 'f' ? 'girl' : 'boy') : old ? (sex === 'f' ? 'oldwoman' : 'oldman') : sex === 'f' ? 'woman' : 'man';
   const bw = L.build ?? 1;
   return {
@@ -59,8 +59,8 @@ export function bodySpecFor(L: Look, sex: 'f' | 'm'): BodySpec {
     lean: Math.max(0, (0.97 - bw) * 6),
     // Uniformed men and brutes carry muscle.
     muscle: sex === 'm' && (L.topStyle === 'uniform' || bw > 1.25) ? (bw > 1.25 ? 1.2 : 0.6) : L.muscle ?? 0,
-    // Grown women only: schoolgirls and anyone still short of a woman's height are left as they are.
-    shape: kind === 'woman' && L.topStyle !== 'school' && (L.height ?? 1) > 0.88 ? 1 : 0,
+    // Grown women only: schoolgirls, a nun in her habit and anyone still short of a woman's height are left as they are.
+    shape: kind === 'woman' && L.topStyle !== 'school' && L.topStyle !== 'habit' && (L.height ?? 1) > 0.88 ? 1 : 0,
   };
 }
 
@@ -135,8 +135,8 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const wear = zombie ? 0 : L.wear ?? 0;
   const skin = col(L.skin);
   const hair = col(L.hair);
-  /** The picture of a bearded face is a dark one, so what goes on under the jaw matches it. */
-  const beard = hair.getHSL({ h: 0, s: 0, l: 0 }).l > 0.4 ? col('#3a322c') : hair;
+  /** The picture of a bearded face is a dark one, or an old man's grey one: what goes on under the jaw matches it. */
+  const beard = body.spec.kind === 'oldman' ? mix(skin, hair, 0.12) : hair.getHSL({ h: 0, s: 0, l: 0 }).l > 0.4 ? col('#3a322c') : hair;
   const top = col(L.top);
   const trim = L.top2 ? col(L.top2) : shade(top, 0.75);
   const legs = style === 'overalls' ? top : col(L.legs);
@@ -182,7 +182,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   void mx;
   const child = body.spec.kind === 'boy' || body.spec.kind === 'girl';
   const zN = J.neck!.z;
-  const collarR = sexOf(L) === 'f' ? 0.08 : 0.074;
+  const collarR = style === 'habit' ? 0.052 : sexOf(L) === 'f' ? 0.08 : 0.074;
   // Thinned out for Low (and the infected), long hair no longer lies clear of the scalp everywhere:
   // the scalp under it gives way, or skin shows through on the crown. Cropped hair keeps its hairline.
   const worn = hairFor(L, body.spec.kind);
@@ -256,19 +256,22 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
       if (wear > 0.7 && a.side < 0 && a.t > 1.2 && a.t < 1.45) return [col('#e8e2d4'), 0.005, fabric];
       return [skin, 0, skinSurf];
     }
-    // Feet and the bottom of the shin: shoes.
+    // Feet and the bottom of the shin: shoes, or none in a temple.
     if (/^(foot|shin|leg)/.test(bone) && p.y < ankleY + 0.035) {
+      if (ex.has('dhoti')) return [skin, 0, skinSurf];
       if (ex.has('oneShoe') && a.side < 0) return [skin, 0, skinSurf];
       if (p.y < 0.022) return [shade(shoes, 0.5), 0.009, Surf.Generic];
       return [p.y > ankleY + 0.02 ? shade(shoes, 0.85) : shoes, 0.009, Surf.Generic];
     }
     // The head and neck.
-    if (bone === 'head' || (bone === 'torso' && p.y > neckY - 0.15 && neckMask(p) < 0 && style !== 'habit')) {
+    if (bone === 'head' || (bone === 'torso' && p.y > neckY - 0.15 && neckMask(p) < 0)) {
       return [skin, bone === 'head' ? -sunk(p) : 0, skinSurf];
     }
     // Legs, below the hem.
     if (/^(foot|shin|leg)/.test(bone) || ((bone === 'hips' || bone === 'torso') && p.y < hemY)) {
       if (p.y < hemY || /^(foot|shin)/.test(bone)) {
+        // Below a dhoti's hem the leg is bare.
+        if (ex.has('dhoti') && p.y < ankleY + 0.1) return [skin, 0, skinSurf];
         let c = legs;
         if (ex.has('reflective') && Math.abs(p.y - (kneeY - 0.1)) < 0.025) c = col('#d8e04a');
         // Trousers stand off the shin more than the thigh: cloth hangs from the knee.
@@ -306,6 +309,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     const bare: [THREE.Color, number, number] = [skin, 0, zombie ? Surf.Rock : Surf.None];
     if (a.t >= 0) return fit.top && a.t < sleeveTo ? bare : painted(a);
     if (bone === 'head') return painted(a);
+    if (bone === 'hips' && ex.has('dhoti')) return [top, 0.003, Surf.Fabric];
     const leg = /^(foot|shin|leg)/.test(bone);
     if (leg && p.y < ankleY + 0.035) return fit.shoes ? bare : painted(a);
     const lower = leg || p.y < hemY;
@@ -515,7 +519,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     if (!body.spec.low) refine(field, zombie ? size * 1.7 : size);
     return field;
   };
-  if (style !== 'habit' && topPaint) cut(fine(onBones(/^(torso|head|arm[LR])$/, (p) => (p.y > neckY - 0.15 ? neckMask(p) : Number.NaN)), 0.024));
+  if (topPaint) cut(fine(onBones(/^(torso|head|arm[LR])$/, (p) => (p.y > neckY - 0.15 ? neckMask(p) : Number.NaN)), 0.024));
   // (The infected come in crowds: the picture of the face is mouth enough for them.)
   if (!zombie) cut(onBones(/^head$/, (p) => (p.z > mz - 0.03 && Math.abs(p.y - my) < 0.03 ? lipMask(p) : Number.NaN)));
   if (vNeck && topPaint) cut(fine(onBones(/^torso$/, (p) => (p.y > neckline - 0.14 && p.z > 0 ? vMask(p) : Number.NaN)), 0.018));
@@ -1064,6 +1068,122 @@ export function dupatta(map: DepthMap, waistY: number, shoulder: THREE.Vector3, 
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
   g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * A dhoti: one length of white cotton wrapped into two loose legs, tucked up between them, with its
+ * pleats falling in a fan down the front and a coloured border along the hem. It clears the legs all
+ * the way down and ends above the ankle.
+ */
+export function dhoti(body: HumanBody, map: DepthMap, y0: number, y1: number, colour: string, border: string): THREE.BufferGeometry {
+  const SEG = body.spec.low ? 32 : 56;
+  const ROWS = 12;
+  const main = col(colour);
+  const edge = col(border);
+  const cz = (map.frontAt(0, y0, 0.1) + map.backAt(0, y0, -0.1)) / 2;
+  let reach = map.ring(y0, cz, SEG).map((x) => x + 0.005);
+  const rings: THREE.Vector3[][] = [];
+  const tint: number[][] = [];
+  const { smoothstep } = THREE.MathUtils;
+  for (let r = 0; r <= ROWS; r++) {
+    // The last two rows are the border.
+    const v = r === ROWS ? 1 : (r / (ROWS - 1)) * 0.955;
+    const y = y0 + (y1 - y0) * v;
+    const at = map.ring(y, cz, SEG);
+    reach = reach.map((x, k) => Math.max(x * (r ? 0.985 : 1), at[k]! + 0.005 + 0.011 * Math.min(1, v * 4)));
+    reach = reach.map((x, k) => Math.max(x, (reach[(k + 1) % SEG]! + reach[(k + SEG - 1) % SEG]!) / 2));
+    const loose = smoothstep(v, 0.1, 0.6);
+    const ring: THREE.Vector3[] = [];
+    const shades: number[] = [];
+    for (let k = 0; k <= SEG; k++) {
+      const a = (k / SEG) * Math.PI * 2;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      // Taken in between the legs, behind and (less, under the pleats) in front.
+      const cleft = Math.exp(-((c / 0.26) ** 2)) * loose * (s < 0 ? 0.42 : 0.24);
+      // Fine pleats down the front, broad soft folds round the rest.
+      const fan = s > 0 ? Math.exp(-((c / 0.4) ** 2)) : 0;
+      const wave = fan * Math.cos(c * 44) * 0.008 + (1 - fan) * Math.sin(a * 7 + v * 1.6) * 0.007;
+      const rr = Math.max(reach[k % SEG]! * (1 - cleft), at[k % SEG]! + 0.012 * loose) + wave * Math.min(1, v * 2.5) + fan * 0.02 * loose;
+      ring.push(new THREE.Vector3(c * rr, y - fan * 0.03 * loose * v, cz + s * rr));
+      shades.push(1 + wave * 13 - cleft * 0.35);
+    }
+    rings.push(ring);
+    tint.push(shades);
+  }
+  const pos: number[] = [];
+  const colr: number[] = [];
+  for (let r = 0; r < ROWS; r++) for (let k = 0; k < SEG; k++) {
+    const at = [[r, k], [r, k + 1], [r + 1, k], [r, k + 1], [r + 1, k + 1], [r + 1, k]] as const;
+    const c = r === ROWS - 1 ? edge : main;
+    // Outside, then the inside that shows past the hem.
+    for (const back of [false, true]) for (const [i, j] of back ? [...at].reverse() : at) {
+      const p = rings[i]![j]!;
+      const t = Math.min(1.04, tint[i]![j]!) * (back ? 0.6 : 1);
+      pos.push(p.x, p.y, p.z);
+      colr.push(c.r * t, c.g * t, c.b * t);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  smoothNormals(g);
+  return g;
+}
+
+/**
+ * A man's shoulder cloth (an uparna): folded lengthwise, laid over the left shoulder, hanging
+ * straight down in front and behind. A border runs along both edges and across each end.
+ */
+export function uparna(map: DepthMap, waistY: number, shoulder: THREE.Vector3, colour: string, border: string, lift: number): THREE.BufferGeometry {
+  const X = -Math.abs(shoulder.x) * 0.62;
+  const ACROSS = 10;
+  const DOWN = 14;
+  const topY = (x: number): number => {
+    for (let y = shoulder.y + 0.12; y > shoulder.y - 0.1; y -= 0.004) if (Number.isFinite(map.frontAt(x, y, Number.NaN))) return y;
+    return shoulder.y;
+  };
+  const grid: THREE.Vector3[][] = [];
+  for (let i = 0; i <= DOWN * 2; i++) {
+    const front = i <= DOWN;
+    // 0 at the end that hangs, 1 on top of the shoulder.
+    const q = front ? i / DOWN : 2 - i / DOWN;
+    const row: THREE.Vector3[] = [];
+    for (let k = 0; k <= ACROSS; k++) {
+      const u = (k / ACROSS) * 2 - 1;
+      const x = X + u * (0.056 - 0.008 * q) + (1 - q) * 0.004;
+      const top = topY(x);
+      const y = THREE.MathUtils.lerp(waistY + (front ? -0.03 : 0.02), top, 1 - (1 - q) ** 1.15);
+      const off = lift + Math.abs(Math.cos(k * 1.9)) * 0.007 + 0.006 * q ** 6;
+      row.push(new THREE.Vector3(x, y + 0.012 * q ** 8, front ? map.frontAt(x, y, 0.05) + off : map.backAt(x, y, -0.05) - off));
+    }
+    grid.push(row);
+  }
+  // It hangs from the chest and the shoulder blade: never further in than what is above it.
+  for (let k = 0; k <= ACROSS; k++) for (const [from, step, s] of [[DOWN - 3, -1, 1], [DOWN + 3, 1, -1]] as const) {
+    for (let i = from; i >= 0 && i <= DOWN * 2; i += step) {
+      const p = grid[i]![k]!;
+      const above = grid[i - step]![k]!;
+      p.z = s * Math.max(s * p.z, s * above.z - 0.004);
+    }
+  }
+  const pos: number[] = [];
+  const colr: number[] = [];
+  const main = col(colour);
+  const edge = col(border);
+  for (let i = 0; i < DOWN * 2; i++) for (let k = 0; k < ACROSS; k++) {
+    const [a, b, c, d] = [grid[i]![k]!, grid[i]![k + 1]!, grid[i + 1]![k]!, grid[i + 1]![k + 1]!];
+    const cc = k === 0 || k === ACROSS - 1 || i === 0 || i === DOWN * 2 - 1 ? edge : main;
+    [a, b, c, b, d, c, a, c, b, b, c, d].forEach((p, n) => {
+      const t = n < 6 ? 1 : 0.62;
+      pos.push(p.x, p.y, p.z);
+      colr.push(cc.r * t, cc.g * t, cc.b * t);
+    });
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  smoothNormals(g);
   return g;
 }
 
