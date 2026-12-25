@@ -165,7 +165,7 @@ const main = async () => {
   await p.until("!document.getElementById('hud').classList.contains('is-hidden')", 60);
   await wait(9000);
   shot('6-drive');
-  const [w, h] = /(\d+)x(\d+)/.exec(sh('wm size')).slice(1).map(Number);
+  const [w, h] = /(\d+)x(\d+)/.exec(sh('wm size').split('\n').at(-1)).slice(1).map(Number);
   sh(`input swipe ${w * 0.5} ${h * 0.6} ${w * 0.8} ${h * 0.6} 120`);
   await wait(1500);
   shot('7-steer');

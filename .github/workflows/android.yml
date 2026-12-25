@@ -76,6 +76,7 @@ jobs:
       - name: The pictures, small, in the log too
         if: always()
         run: |
+          tail -25 /tmp/emulator.log
           command -v montage > /dev/null || sudo apt-get install -y -q imagemagick > /dev/null
           ls shots/*.png > /dev/null && montage shots/*.png -tile 5x -geometry '420x420>+4+4' -quality 62 /tmp/sheet.jpg && echo "SHEET ${{ matrix.name }}" && base64 -w 4000 /tmp/sheet.jpg && echo "END SHEET"
       - uses: actions/upload-artifact@v7

@@ -13,6 +13,13 @@ avdmanager create avd --force --name play --package "$image" --device "$device" 
 printf 'hw.ramSize=4096\nhw.gpu.enabled=yes\nhw.keyboard=yes\ndisk.dataPartition.size=4G\n' >> "$ANDROID_AVD_HOME/play.avd/config.ini"
 nohup emulator -avd play -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 4 > /tmp/emulator.log 2>&1 &
 timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 /tmp/emulator.log; exit 1; }
+# These phones draw on the processor: half the size each way is four times less to draw. The layout stays the same.
+size=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | head -1)
+density=$(adb shell wm density | grep -o '[0-9]*' | head -1)
+if [ "$api" -ge 33 ]; then
+  adb shell wm size "$((${size%x*} / 2))x$((${size#*x} / 2))"
+  adb shell wm density "$((density / 2))"
+fi
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put secure immersive_mode_confirmations confirmed

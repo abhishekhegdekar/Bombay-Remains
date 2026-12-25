@@ -4,7 +4,7 @@
 
 **Part 1 · The Long Road** &nbsp;·&nbsp; v5.2.0
 
-A low-poly 3D driving and survival game that plays in the browser on phones and computers.
+A low-poly 3D driving and survival game that plays in the browser on phones and computers, and as an Android app.
 The night of the siren, Raj gets his family out of Mumbai and drives them 300 km to a survivor camp.
 
 [**Download the game**](https://github.com/abhishekhegdekar/bombay-remains/releases/latest) &nbsp;·&nbsp; [Play from source](#run-it-from-source) &nbsp;·&nbsp; [Controls](#controls)
@@ -56,7 +56,9 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 
 That is all. It is a single file with nothing to install, and it plays without an internet connection. Your progress is saved in that browser. To move it to another device, use **Settings → Your save → Export**, then **Import** on the other device.
 
-On a phone, copy the file to the phone and open it in the browser, or host it (see below) and use **Add to Home Screen**.
+**On Android** there is an app of its own, tuned for phones and tablets: see [android/](android/README.md). It plays offline and asks for no internet access.
+
+On any other phone, copy the file to the phone and open it in the browser, or host it (see below) and use **Add to Home Screen**.
 
 ## Run it from source
 
