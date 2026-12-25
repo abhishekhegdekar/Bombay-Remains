@@ -1122,7 +1122,7 @@ export class Renderer3D {
     const tar = map.light.night ? (map.light.sunLow ? '#5d5860' : '#524e59') : map.light.sunLow === 1 ? '#6f686a' : '#827c78';
     for (let i = 0; i < 4; i++) {
       const puddles: Puddle[] | undefined = rainy ? [] : undefined;
-      const canvas = roadTexture(this.world.laneCount, this.roadW, i === 3, 50 + i, map.style.busLane, puddles, tar);
+      const canvas = roadTexture(this.world.laneCount, this.roadW, i === 3, 50 + i, map.style.busLane, puddles, tar, map.style.furniture);
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = Math.min(8, aniso);

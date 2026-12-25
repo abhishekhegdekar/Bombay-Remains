@@ -13,7 +13,7 @@ import { CrowdBuilder } from './crowd';
 import { outbreakProps, takeFires } from './outbreak';
 import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
-import { canopyTree, palm, shrub, sward, verge } from './flora';
+import { canopyTree, gulmohar, mastTree, palm, planeTree, shrub, sward, verge, winterTree } from './flora';
 import { floorLedge, framedWindow, roofParapet } from './facade';
 import { hamlet, shopRow, type BoardFn } from './village';
 import { farHill, fieldDetail, ghatCliff, ghatValley, shoulderLitter } from './terrain';
@@ -355,7 +355,14 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         shade.push([tz, 3.4]);
         tz += rng.range(5, 8);
       } else {
-        canopyTree(b, rng, style.leaf, style.trunk, tx, -tz, side, 0.62, rng.chance(0.2) ? 0.5 : 0);
+        // Each city's own: planes in London, bare lit trees in a New York winter, and in Mumbai a mix.
+        const kind = rng.next();
+        if (style.furniture === 'london') planeTree(b, rng, tx, -tz, side, 0.95);
+        else if (style.furniture === 'ny') winterTree(b, glow, rng, tx, -tz, 1.15, kind < 0.7);
+        else if (kind < 0.34) mastTree(b, rng, tx, -tz, 0.95);
+        else if (kind < 0.56 && !style.outbreak) gulmohar(b, rng, tx, -tz, side, 0.72);
+        else if (kind < 0.7) palm(b, rng, tx, -tz, side * -0.3);
+        else canopyTree(b, rng, style.leaf, style.trunk, tx, -tz, side, 0.62, rng.chance(0.2) ? 0.5 : 0);
         shade.push([tz, 2.1]);
         tz += rng.range(7, 12);
       }
@@ -864,7 +871,7 @@ export type Puddle = [x: number, y: number, rx: number, ry: number];
  * One road tile. Worn tar, patch repairs, cracks, oil, faded paint. When `puddles` is given the tile
  * also gets rain puddles, and their spots are pushed into it so a shine map can match them.
  */
-export function roadTexture(laneCount: number, roadW: number, zebra: boolean, seed: number, busLane = false, puddles?: Puddle[], tar = '#4b4751'): HTMLCanvasElement {
+export function roadTexture(laneCount: number, roadW: number, zebra: boolean, seed: number, busLane = false, puddles?: Puddle[], tar = '#4b4751', city: 'india' | 'ny' | 'london' = 'india'): HTMLCanvasElement {
   const pxPerM = 28;
   const c = document.createElement('canvas');
   c.width = Math.round(roadW * pxPerM);
@@ -879,12 +886,53 @@ export function roadTexture(laneCount: number, roadW: number, zebra: boolean, se
     ctx.fillStyle = rng.chance(0.5) ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)';
     ctx.fillRect(rng.range(0, c.width), rng.range(0, c.height), 1.5, 1.5);
   }
-  for (let i = 0; i < 4; i++) {
+  if (city === 'london') {
+    // Trenches dug for pipes and filled again: long straight strips along the road, and one across it.
+    for (let i = 0; i < 3; i++) {
+      const [x, w] = [rng.range(m(0.8), c.width - m(1.6)), m(rng.range(0.35, 0.6))];
+      const [y, h] = [rng.range(0, c.height * 0.5), m(rng.range(6, 14))];
+      ctx.fillStyle = i % 2 ? 'rgba(24,25,30,0.34)' : 'rgba(150,146,140,0.16)';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(14,14,18,0.5)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, w, h);
+    }
+    const y = rng.range(m(2), c.height - m(2));
+    ctx.fillStyle = 'rgba(24,25,30,0.3)';
+    ctx.fillRect(0, y, c.width * rng.range(0.4, 1), m(0.5));
+  } else if (city === 'ny') {
+    // Black sealant poured along the cracks, and a steel plate over a hole in the street.
+    ctx.strokeStyle = 'rgba(12,12,16,0.62)';
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (let i = 0; i < 6; i++) {
+      let [x, y] = [rng.range(0, c.width), rng.range(0, c.height)];
+      const along = i % 2 ? 1 : 0;
+      ctx.lineWidth = m(rng.range(0.05, 0.09));
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (let k = 0; k < 14; k++) {
+        x += m(along ? rng.range(-0.12, 0.12) : rng.range(0.25, 0.5));
+        y += m(along ? rng.range(0.3, 0.6) : rng.range(-0.12, 0.12));
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    if (rng.chance(0.6)) {
+      const [x, y, w, h] = [rng.range(m(0.8), c.width - m(2.6)), rng.range(m(1), c.height - m(4)), m(1.5), m(2.4)];
+      ctx.fillStyle = '#5a5552';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = 'rgba(120,74,44,0.35)';
+      for (let k = 0; k < 26; k++) ctx.fillRect(x + rng.range(0, w - 8), y + rng.range(0, h - 8), rng.range(4, 16), rng.range(3, 10));
+      ctx.strokeStyle = 'rgba(16,16,20,0.7)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x, y, w, h);
+    }
+  } else for (let i = 0; i < 4; i++) {
     ctx.fillStyle = 'rgba(25,25,30,0.3)';
     ctx.fillRect(rng.range(0, c.width - m(3)), rng.range(0, c.height - m(3)), m(rng.range(1.2, 3.2)), m(rng.range(1, 3)));
   }
   // Patch repairs: squares of newer, darker tar with a lighter seam.
-  for (let i = 0; i < 2; i++) {
+  if (city === 'india') for (let i = 0; i < 2; i++) {
     if (!rng.chance(0.7)) continue;
     const pw = m(rng.range(1.2, 2.6));
     const ph = m(rng.range(1.4, 3.4));
@@ -956,7 +1004,7 @@ export function roadTexture(laneCount: number, roadW: number, zebra: boolean, se
     ctx.fillRect(cx - m(0.85), 0, m(0.35), c.height);
     ctx.fillRect(cx + m(0.5), 0, m(0.35), c.height);
     ctx.fillStyle = 'rgba(10,10,12,0.25)';
-    for (let i = 0; i < 2; i++) {
+    if (city === 'india') for (let i = 0; i < 2; i++) {
       ctx.beginPath();
       ctx.ellipse(cx + m(rng.range(-0.3, 0.3)), rng.range(0, c.height), m(0.3), m(0.5), 0, 0, Math.PI * 2);
       ctx.fill();
@@ -979,7 +1027,7 @@ export function roadTexture(laneCount: number, roadW: number, zebra: boolean, se
     }
   }
   // Tyre-darkened tar seams and oil spots.
-  for (let i = 0; i < 3; i++) {
+  if (city === 'india') for (let i = 0; i < 3; i++) {
     ctx.fillStyle = 'rgba(15,15,18,0.18)';
     ctx.beginPath();
     ctx.ellipse(rng.range(0, c.width), rng.range(0, c.height), m(rng.range(0.2, 0.5)), m(rng.range(0.15, 0.3)), rng.range(0, 3), 0, Math.PI * 2);
@@ -1009,8 +1057,7 @@ export function roadTexture(laneCount: number, roadW: number, zebra: boolean, se
       const p: Puddle = [rng.range(m(0.8), c.width - m(0.8)), rng.range(m(1), c.height - m(1)), m(rng.range(0.5, 1.3)), m(rng.range(0.35, 0.8))];
       puddles.push(p);
       ctx.fillStyle = 'rgba(40,48,64,0.55)';
-      ctx.beginPath();
-      ctx.ellipse(p[0], p[1], p[2], p[3], 0, 0, Math.PI * 2);
+      puddleShape(ctx, p, 1);
       ctx.fill();
       ctx.strokeStyle = 'rgba(170,186,210,0.25)';
       ctx.lineWidth = 2;
@@ -1018,6 +1065,17 @@ export function roadTexture(laneCount: number, roadW: number, zebra: boolean, se
     }
   }
   return c;
+}
+
+/** The outline of a puddle: water lies in the low places, so it never makes a neat oval. */
+function puddleShape(ctx: CanvasRenderingContext2D, [x, y, rx, ry]: Puddle, k: number): void {
+  ctx.beginPath();
+  for (let i = 0; i <= 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    const r = 0.8 + 0.2 * Math.sin(a * 2 + x) + 0.16 * Math.sin(a * 3 + y) + 0.09 * Math.sin(a * 5 + x + y);
+    ctx.lineTo((x + Math.cos(a) * rx * r) * k, (y + Math.sin(a) * ry * r) * k);
+  }
+  ctx.closePath();
 }
 
 /** Shine map for a wet road tile: damp tar shines a little, puddles shine a lot. */
@@ -1030,9 +1088,8 @@ export function roadShine(w: number, h: number, puddles: Puddle[]): HTMLCanvasEl
   ctx.fillStyle = '#4a4a4a';
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.fillStyle = '#ffffff';
-  for (const [x, y, rx, ry] of puddles) {
-    ctx.beginPath();
-    ctx.ellipse(x / 4, y / 4, rx / 4, ry / 4, 0, 0, Math.PI * 2);
+  for (const p of puddles) {
+    puddleShape(ctx, p, 0.25);
     ctx.fill();
   }
   return c;
@@ -1189,6 +1246,76 @@ function endWalls(b: GeoBuilder, glow: GeoBuilder, rng: Rng, row: readonly EndWa
   });
 }
 
+/** A café's corner of the footpath: round tables with bent-back chairs, and boxes of box-hedge at both ends. */
+function cafeTables(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number, side: number): void {
+  const iron = '#33383c';
+  const seat = pick(rng, ['#8a3a30', '#2f5a4e', '#b08a3c']);
+  for (const t of [0, 1]) {
+    const tz = z - 0.9 - t * 1.75;
+    b.cylinder(0.24, 0.03, x, 0.175, tz, iron, 14);
+    b.cylinder(0.028, 0.72, x, 0.53, tz, iron, 7);
+    b.cylinder(0.36, 0.03, x, 0.9, tz, '#d9d2c2', 20);
+    b.add(new THREE.TorusGeometry(0.36, 0.014, 5, 22), iron, x, 0.9, tz, Math.PI / 2);
+    // A candle in a glass, still burning.
+    b.cylinder(0.035, 0.08, x + 0.06, 0.955, tz + 0.05, '#c9d4d8', 8);
+    glow.ellipsoid(0.014, 0.028, 0.014, x + 0.06, 1.01, tz + 0.05, '#ffcf80', 6);
+    for (const s of [-1, 1]) {
+      const cz = tz + s * 0.56;
+      b.cylinder(0.19, 0.03, x, 0.61, cz, seat, 14);
+      for (const [dx, dz] of [[-0.13, -0.13], [0.13, -0.13], [-0.13, 0.13], [0.13, 0.13]] as const) b.tube([[x + dx, 0.6, cz + dz], [x + dx * 1.25, 0.16, cz + dz * 1.25]], 0.012, iron, 0, 5);
+      const back = Array.from({ length: 7 }, (_, i) => {
+        const a = (i / 6) * Math.PI;
+        return [x + Math.cos(a) * 0.18, 0.62 + Math.sin(a) * 0.42, cz + s * (0.13 + Math.sin(a) * 0.08)] as [number, number, number];
+      });
+      b.tube(back, 0.014, iron, 0, 5);
+    }
+  }
+  const was = b.surface;
+  for (const pz of [z + 0.2, z - 3.75]) {
+    b.surface = Surf.Wood;
+    b.rbox(0.62, 0.42, 0.36, x, 0.36, pz, '#5e4632', 0.02, 2);
+    b.surface = Surf.Leaf;
+    b.sway = 0.2;
+    for (const dx of [-0.18, 0, 0.18]) b.puff(0.2, x + dx, 0.68, pz, '#33553a', 0.9, pz + dx);
+    b.sway = 0;
+  }
+  b.surface = was;
+  void side;
+}
+
+/** A hot-dog cart: a steel box with a counter and lids, two wheels, a row of bottles and a striped umbrella. */
+function hotDogCart(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, side: number): void {
+  b.rbox(0.72, 0.62, 1.35, x, 0.82, z, '#c3c8ce', 0.03, 2);
+  b.rbox(0.82, 0.05, 1.45, x, 1.155, z, '#e2e6ea', 0.015, 2);
+  b.box(0.012, 0.36, 1.1, x - side * 0.366, 0.84, z, '#c8362a');
+  b.box(0.014, 0.1, 0.9, x - side * 0.372, 0.86, z, '#f6d25a');
+  for (const [dz, c] of [[-0.35, '#9aa2aa'], [0, '#9aa2aa']] as const) b.ellipsoid(0.17, 0.07, 0.15, x, 1.18, z + dz, c, 12);
+  for (const [i, c] of ['#c8281f', '#e2b32c', '#5d3a22'].entries()) {
+    b.cylinder(0.032, 0.15, x - side * 0.24, 1.255, z + 0.36 + i * 0.09, c, 8);
+    b.cylinder(0.012, 0.05, x - side * 0.24, 1.35, z + 0.36 + i * 0.09, c, 6, 0.004);
+  }
+  for (const s of [-1, 1]) {
+    b.add(new THREE.TorusGeometry(0.21, 0.035, 6, 18), '#1c1d20', x + s * 0.4, 0.4, z - 0.25, 0, Math.PI / 2);
+    for (let k = 0; k < 3; k++) b.box(0.012, 0.4, 0.014, x + s * 0.4, 0.4, z - 0.25, '#8a9098', (k * Math.PI) / 3);
+  }
+  b.box(0.05, 0.4, 0.05, x, 0.33, z + 0.55, '#8a9098');
+  b.cylinder(0.02, 1.35, x, 1.8, z + 0.1, '#d6d9dd', 7);
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    const [a0, a1] = [(i / N) * Math.PI * 2, ((i + 1) / N) * Math.PI * 2];
+    const at = (a: number, r: number, y: number): [number, number, number] => [x + Math.cos(a) * r, y, z + 0.1 + Math.sin(a) * r];
+    const [t, m0, m1, e0, e1] = [[x, 2.56, z + 0.1] as [number, number, number], at(a0, 0.6, 2.42), at(a1, 0.6, 2.42), at(a0, 1.05, 2.16), at(a1, 1.05, 2.16)];
+    const f0 = at(a0, 1.05, 2.05);
+    const f1 = at(a1, 1.05, 2.05);
+    const up = [t, m1, m0, m0, m1, e1, m0, e1, e0, e0, e1, f1, e0, f1, f0];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...up, ...up.map((_, k) => up[k - (k % 3) + (2 - (k % 3))]!)].flat(), 3));
+    g.computeVertexNormals();
+    b.add(g, i % 2 ? '#f0ead8' : '#d0402e', 0, 0, 0);
+  }
+  glow.ellipsoid(0.05, 0.06, 0.05, x, 2.2, z + 0.1, '#ffd9a0', 8);
+}
+
 /** A London terrace house: brick, white sash windows, chimney, coloured door and railings. */
 function buildTerrace(
   b: GeoBuilder, glow: GeoBuilder, rng: Rng, style: CityStyle, lotX: number, side: number, z: number,
@@ -1264,23 +1391,29 @@ function buildBridgeSide(b: GeoBuilder, glow: GeoBuilder, rng: Rng, lotX: number
 function streetFurniture(b: GeoBuilder, glow: GeoBuilder, rng: Rng, kind: 'india' | 'ny' | 'london', x: number, z: number, side: number): void {
   const r = rng.next();
   if (kind === 'ny') {
-    if (r < 0.35) {
+    if (r < 0.25) {
       // Fire hydrant.
-      b.cylinder(0.16, 0.6, x, 0.46, z, '#c8281f', 8);
-      b.cylinder(0.2, 0.12, x, 0.8, z, '#c8281f', 8, 0.1);
-      b.box(0.5, 0.1, 0.1, x, 0.55, z, '#a52019');
-    } else if (r < 0.65) {
-      // Newspaper boxes.
-      for (let i = 0; i < 3; i++) b.box(0.45, 0.9, 0.45, x, 0.6, z + i * 0.5, pick(rng, ['#2b4a8a', '#c8281f', '#f2c230', '#2f9e74']));
-    } else {
-      // Mesh bin and a hot-dog cart umbrella.
-      b.cylinder(0.3, 0.9, x, 0.6, z, '#3a4a3e', 8);
-      if (rng.chance(0.5)) {
-        b.box(0.8, 0.9, 1.4, x, 0.6, z - 1.5, '#c9ccd2');
-        b.cylinder(1.0, 0.2, x, 2.2, z - 1.5, '#f2c230', 8, 0.05);
-        b.cylinder(0.04, 1.3, x, 1.5, z - 1.5, '#3a3a3e', 4);
+      b.cylinder(0.2, 0.08, x, 0.2, z, '#a52019', 10);
+      b.cylinder(0.14, 0.5, x, 0.46, z, '#c8281f', 10);
+      b.cylinder(0.18, 0.05, x, 0.72, z, '#a52019', 10);
+      b.ellipsoid(0.14, 0.13, 0.14, x, 0.75, z, '#c8281f', 10);
+      b.cylinder(0.035, 0.08, x, 0.9, z, '#a52019', 5);
+      for (const s of [-1, 1]) b.add(new THREE.CylinderGeometry(0.065, 0.065, 0.12, 8), '#d8d4c8', x, 0.56, z + s * 0.18, Math.PI / 2);
+    } else if (r < 0.45) {
+      // Newspaper boxes: a sloping top, a window with today's paper in it, on a stubby leg.
+      for (let i = 0; i < 3; i++) {
+        const [c, bz] = [pick(rng, ['#2b4a8a', '#c8281f', '#d8a52a', '#2f7e5a']), z + i * 0.52];
+        b.box(0.12, 0.3, 0.12, x, 0.3, bz, '#2c2e33');
+        b.rbox(0.42, 0.66, 0.44, x, 0.78, bz, c, 0.03, 2);
+        b.box(0.02, 0.3, 0.32, x - side * 0.21, 0.9, bz, '#e6e2d4');
+        b.box(0.022, 0.07, 0.28, x - side * 0.211, 0.99, bz, '#33353a');
       }
-    }
+    } else if (r < 0.68) {
+      // A bin of steel slats, and a hot-dog cart under its striped umbrella.
+      b.cylinder(0.27, 0.8, x, 0.58, z, '#2e3b34', 14, 0.31);
+      b.add(new THREE.TorusGeometry(0.31, 0.025, 5, 16), '#465a4e', x, 0.98, z, Math.PI / 2);
+      hotDogCart(b, glow, x, z - 1.9, side);
+    } else cafeTables(b, glow, rng, x, z, side);
   } else {
     if (r < 0.3) {
       // Red phone box with lit panels.
