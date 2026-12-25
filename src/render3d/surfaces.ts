@@ -156,23 +156,24 @@ let loading: Promise<void> | null = null;
 export function loadSurfaces(gl: THREE.WebGLRenderer): Promise<void> {
   if (loading) return loading;
   loading = (async () => {
-    const bitmaps = await Promise.all(
-      URLS.map(async (u) => createImageBitmap(await (await fetch(u)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })),
-    );
     // Phones and small tablets get half-size layers: a quarter of the memory, and the detail
     // is still finer than their pixels at the distances the camera keeps.
     const small = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
-    const size = small ? Math.min(512, bitmaps[0]!.width) : bitmaps[0]!.width;
-    const data = new Uint8Array(size * size * 4 * bitmaps.length);
+    const open = async (u: string): Promise<ImageBitmap> => createImageBitmap(await (await fetch(u)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const first = await open(URLS[0]!);
+    const size = small ? Math.min(512, first.width) : first.width;
+    const data = new Uint8Array(size * size * 4 * URLS.length);
     const canvas = new OffscreenCanvas(size, size);
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-    bitmaps.forEach((bmp, i) => {
+    // One at a time: all of them open at once would take 50 MB, at the moment a phone has the least to spare.
+    for (let i = 0; i < URLS.length; i++) {
+      const bmp = i === 0 ? first : await open(URLS[i]!);
       ctx.clearRect(0, 0, size, size);
       ctx.drawImage(bmp, 0, 0, size, size);
       data.set(ctx.getImageData(0, 0, size, size).data, i * size * size * 4);
       bmp.close();
-    });
-    const tex = new THREE.DataArrayTexture(data, size, size, bitmaps.length);
+    }
+    const tex = new THREE.DataArrayTexture(data, size, size, URLS.length);
     tex.format = THREE.RGBAFormat;
     tex.type = THREE.UnsignedByteType;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;

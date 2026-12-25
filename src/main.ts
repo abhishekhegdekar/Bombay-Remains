@@ -59,12 +59,13 @@ import { el, newSeed, save, sfx, store, ui, type State } from './app/core';
 import { PerfWatch } from './systems/perf';
 import { shadersPending } from './render3d/warm';
 import { Veil } from './ui/veil';
-import { bodiesFor, qualityFor, readDevice } from './systems/device';
-import { keepBodies } from './render3d/bodyCache';
+import { bodiesFor, deviceMemory, qualityFor, readDevice } from './systems/device';
+import { keepBodies, keepFewerBodies } from './render3d/bodyCache';
 import { Awake } from './core/awake';
 import { Haptics, PIECE_FEELINGS, phoneMotor, switchTick } from './core/haptics';
 import { nextIn, wrapIn, type Box } from './ui/nav';
-import { DynamicResolution, FpsMeter } from './systems/frameRate';
+import { DynamicResolution, FpsMeter, type FrameCap } from './systems/frameRate';
+import { android, inApp, limitsFor, listen, phoneFacts, type Limits } from './platform/androidApp';
 import { Gearbox } from './systems/vehicleBody';
 import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
@@ -172,14 +173,21 @@ function boot(): void {
     store.save(save);
   };
   if (save.settings.gfxAuto && !save.settings.gfxFor) pickLevel();
-  keepBodies(bodiesFor((navigator as Navigator & { deviceMemory?: number }).deviceMemory, matchMedia('(pointer: coarse)').matches));
+  keepBodies(bodiesFor(deviceMemory(), matchMedia('(pointer: coarse)').matches));
+  const phone = phoneFacts();
+  if (phone?.crashed) {
+    // Android closed the page, most often for want of memory: start again one step lighter.
+    save.settings.graphics = save.settings.graphics === 'high' ? 'medium' : 'low';
+    store.save(save);
+    keepFewerBodies();
+  }
   let renderer: Renderer3D;
   try {
     renderer = new Renderer3D(canvas, world, save.settings.graphics, map);
   } catch (err) {
     // Every picture in the game is drawn in 3D: without it, say so and what to do.
     el('errorTitle').textContent = 'This game needs 3D graphics';
-    el('errorText').textContent = 'Turn on hardware acceleration in the browser’s settings, or try the latest Chrome, Edge, Firefox or Safari.';
+    el('errorText').textContent = inApp ? 'Update “Android System WebView” in the Play Store, then open the game again.' : 'Turn on hardware acceleration in the browser’s settings, or try the latest Chrome, Edge, Firefox or Safari.';
     throw err;
   }
   /** A Free Run ride's paint, or undefined for stock. */
@@ -198,6 +206,9 @@ function boot(): void {
   }
   // Steady frames: adaptive resolution and the optional FPS counter.
   const dynRes = new DynamicResolution();
+  /** What the phone can take just now: less when it is hot or saving its battery (Android app only). */
+  let limits: Limits = limitsFor({ saver: false, heat: 0, mode: 'standard' });
+  const fpsNow = (): FrameCap => (limits.fps < save.settings.fps ? limits.fps : save.settings.fps);
   // The engine note climbs through the gears and dips on each shift.
   const gearbox = new Gearbox([8, 12, 16, 21, 28]);
   const fpsMeter = new FpsMeter();
@@ -256,6 +267,7 @@ function boot(): void {
   const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'), el('btnSneak'));
   const huntHud = new HuntHud(el);
   const pad = new Gamepad();
+  pad.motorsElsewhere = android;
   pad.dead = save.settings.padDead;
   let padOn = false;
   /** The controller is what the player is using now, not the screen or the keys. */
@@ -1899,6 +1911,34 @@ function boot(): void {
   });
   window.addEventListener('blur', pause);
 
+  // The Android app: its Back button, the background, heat and battery, and memory running short.
+  listen({
+    back: () => {
+      if (state === 'menu' && !ui.menu.hidden) show(el('exitAsk'));
+      else {
+        // The same as Esc, which every screen already knows.
+        const at = document.activeElement ?? document.body;
+        for (const type of ['keydown', 'keyup']) at.dispatchEvent(new KeyboardEvent(type, { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      }
+      return true;
+    },
+    asleep: () => {
+      pause();
+      store.save(save);
+      sfx.suspend();
+    },
+    awake: () => {
+      if (state === 'menu') sfx.unlock();
+    },
+    state: (s) => {
+      const next = limitsFor(s);
+      if (next.why && next.why !== limits.why && save.settings.fps > next.fps) flash(t(next.why), 3200);
+      limits = next;
+      dynRes.limit = next.scale;
+    },
+    shortOfMemory: keepFewerBodies,
+  });
+
   /** Screens that are just buttons: Enter / A chooses what has focus, Esc / B goes back. False when none is open. */
   const onScreen = (a: Action): boolean => {
     const navBack: Array<[HTMLElement, () => void]> = [
@@ -2704,7 +2744,7 @@ function boot(): void {
   /** The loading card at the very start has gone. */
   let booted = false;
   // The screen stays on through play, scenes and cut scenes, and may sleep on menus and when paused.
-  const awake = new Awake(navigator as ConstructorParameters<typeof Awake>[0], () => !document.hidden);
+  const awake = new Awake(android ?? (navigator as ConstructorParameters<typeof Awake>[0]), () => !document.hidden);
   window.setInterval(() => awake.keep(state === 'play' || state === 'countdown' || !el('scene').hidden || !el('cine').hidden || !el('credits').hidden), 2000);
   // Two fingers on an iPhone would zoom the page, and a long press would open a menu, in the middle of a fight.
   document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -2951,7 +2991,7 @@ function boot(): void {
   // with the resolution at its floor, drop to Low once.
   let perf = new PerfWatch();
   const watchFrame = (frameDt: number): void => {
-    const target = 1 / save.settings.fps;
+    const target = 1 / fpsNow();
     if (save.settings.showFps && fpsMeter.feed(frameDt)) {
       fpsEl.textContent = `${fpsMeter.fps} fps · ${fpsMeter.worst} ms · ${Math.round(dynRes.scale * 100)}%`;
     }
@@ -3016,7 +3056,7 @@ function boot(): void {
     lane.update(frameDt);
     watchSave();
     updateAmbience();
-  }, () => save.settings.fps);
+  }, fpsNow);
   // The loading card goes once the first frames are on screen, shaders and all.
   const lift = (): void => {
     if (shadersPending()) {
@@ -3040,7 +3080,7 @@ try {
 }
 
 // Offline play: the normal build registers a service worker; the one-file preview does not.
-if (import.meta.env.PROD && import.meta.env.MODE !== 'single' && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && import.meta.env.MODE !== 'single' && !inApp && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('Offline cache unavailable', err));
   });

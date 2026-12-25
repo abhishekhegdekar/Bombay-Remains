@@ -31,6 +31,11 @@ export function keepBodies(n: number): void {
   trim();
 }
 
+/** Memory is short: lets half of them go, and keeps to that from now on. */
+export function keepFewerBodies(): void {
+  keepBodies(Math.max(6, Math.floor(limit / 2)));
+}
+
 function trim(): void {
   for (const k of kept.keys()) {
     if (kept.size <= limit) return;

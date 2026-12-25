@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer: only the saves go into the phone's own backup, or to a new phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="saves.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="saves.xml" />
+    </device-transfer>
+</data-extraction-rules>

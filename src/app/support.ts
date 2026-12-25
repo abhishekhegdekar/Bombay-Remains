@@ -1,5 +1,6 @@
 import { LINKS, openExternal } from '../config';
 import { t } from '../i18n';
+import { android, inApp } from '../platform/androidApp';
 import { DONATE_URL, el, save, store, ui } from './core';
 import { credits } from './credits';
 
@@ -16,12 +17,16 @@ export function support(g: Host) {
   // Exit: only an installed app can close itself, so the button only shows there.
   // The installed app opens full screen (see the manifest); a browser tab made full screen by the page doesn't count.
   const mm = (q: string): boolean => window.matchMedia?.(q).matches === true;
-  const installed = mm('(display-mode: standalone)') || (mm('(display-mode: fullscreen)') && !document.fullscreenElement) || (navigator as { standalone?: boolean }).standalone === true;
+  const installed = inApp || mm('(display-mode: standalone)') || (mm('(display-mode: fullscreen)') && !document.fullscreenElement) || (navigator as { standalone?: boolean }).standalone === true;
   el('btnExit').hidden = !installed;
   el('btnExit').addEventListener('click', () => show(el('exitAsk')));
   el('btnExitNo').addEventListener('click', () => show(ui.menu));
   el('btnExitYes').addEventListener('click', () => {
     store.save(save);
+    if (android) {
+      android.exit();
+      return;
+    }
     window.close();
     // Some systems don't let an app close itself: say how instead.
     window.setTimeout(() => {
@@ -48,6 +53,11 @@ export function support(g: Host) {
   if (DONATE_URL) {
     supportGo.hidden = false;
     el('supportSoon').hidden = true;
+  }
+  if (inApp) {
+    // No other way of paying is shown or spoken of in the app (see LINKS).
+    for (const id of ['supportSoon', 'supportHow', 'btnDonate']) el(id).hidden = true;
+    el('supportLede').textContent = 'Bombay Remains is free, with no ads. The best help is to tell a friend about it, and to follow along for Part 2.';
   }
   supportGo.addEventListener('click', () => {
     const offline = navigator.onLine === false;

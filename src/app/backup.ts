@@ -1,3 +1,4 @@
+import { giveFile, inApp } from '../platform/androidApp';
 import { exportSave, importSave } from '../storage/save';
 import { el, save, sfx, store, ui } from './core';
 import { settingsPage } from './settingsPage';
@@ -19,14 +20,8 @@ export function backup(g: Host) {
   };
   el('btnExport').addEventListener('click', () => {
     const blob = new Blob([exportSave(save)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `bombay-remains-save-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    note('Save exported. Keep the file somewhere safe.');
+    void giveFile(`bombay-remains-save-${new Date().toISOString().slice(0, 10)}.json`, blob);
+    note(inApp ? 'Pick where to keep the file, somewhere safe.' : 'Save exported. Keep the file somewhere safe.');
   });
   const importFile = el('importFile') as HTMLInputElement;
   el('btnImport').addEventListener('click', () => importFile.click());

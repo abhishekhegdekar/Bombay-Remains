@@ -1,11 +1,14 @@
+import { android, inApp } from './platform/androidApp';
+
 /**
  * Links shown in the game, kept in one place. The Razorpay page is a public payment page: the game
  * only opens it in the browser. It never handles payments, keys or card details, and it never
  * knows whether anyone paid.
  */
 export const LINKS = {
-  /** Razorpay payment page for supporting the game. Empty hides every Donate button. */
-  donate: 'https://razorpay.me/@abhishekpravinhegdekar',
+  /** Razorpay payment page for supporting the game. Empty hides every Donate button, as in the Android app: Google Play
+   * does not want links to other ways of paying. */
+  donate: inApp ? '' : 'https://razorpay.me/@abhishekpravinhegdekar',
   linkedin: 'https://www.linkedin.com/in/abhishek-hegdekar/',
   github: 'https://github.com/abhishekhegdekar',
 } as const;
@@ -16,6 +19,7 @@ export const LINKS = {
  */
 export function openExternal(url: string, open: (u: string, target: string) => Window | null = (u, t) => window.open(u, t)): boolean {
   if (!/^https:\/\//.test(url)) return false;
+  if (android) return android.open(url);
   let w: Window | null = null;
   try {
     w = open(url, '_blank');

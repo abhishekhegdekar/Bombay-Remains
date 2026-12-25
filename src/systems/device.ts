@@ -1,4 +1,5 @@
 import type { GraphicsQuality } from '../storage/save';
+import { phoneFacts, type PhoneFacts } from '../platform/androidApp';
 
 /**
  * Picks the graphics level for the device the game is opened on for the first time: a short timed
@@ -16,6 +17,9 @@ export interface DeviceFacts {
   cores?: number;
   /** A phone or a tablet. */
   touch: boolean;
+  /** The Android app knows more: one of Google's better device classes, or a phone Android treats with care. */
+  goodClass?: boolean;
+  lowRam?: boolean;
 }
 
 /** Drivers that draw on the processor: anything but Low crawls on them. */
@@ -26,14 +30,43 @@ export const PROBE_HIGH = 14;
 export const PROBE_HIGH_TOUCH = 7;
 export const PROBE_MEDIUM = 45;
 
+/**
+ * The most a phone's graphics chip is good for, by its name; null for one that is not known. The timed
+ * test alone misjudges phones both ways: a resting chip has not sped up yet, and a cheap one gets through
+ * a short test but not through a whole evening.
+ */
+export function chipLevel(gpu: string): GraphicsQuality | null {
+  const num = (r: RegExp): number => Number(r.exec(gpu)?.[1] ?? 0);
+  const adreno = num(/Adreno\D*(\d{3})/i);
+  if (adreno) return adreno < 530 || (adreno >= 600 && adreno < 615) ? 'low' : adreno < 640 || (adreno >= 700 && adreno < 720) ? 'medium' : 'high';
+  if (/Immortalis/i.test(gpu)) return 'high';
+  const mali = num(/Mali-G(\d+)/i);
+  if (mali) return mali === 31 || mali === 51 ? 'low' : [76, 77, 78, 615, 710, 715, 720, 725].includes(mali) || mali > 725 ? 'high' : 'medium';
+  if (/Mali-(T|4)/i.test(gpu)) return 'low';
+  if (/PowerVR/i.test(gpu)) return /GE8|SGX|G6/i.test(gpu) ? 'low' : 'medium';
+  const xclipse = num(/Xclipse\D*(\d{3})/i);
+  if (xclipse) return xclipse >= 900 ? 'high' : 'medium';
+  return null;
+}
+
+const ORDER: GraphicsQuality[] = ['low', 'medium', 'high'];
+const least = (a: GraphicsQuality, b: GraphicsQuality): GraphicsQuality => (ORDER.indexOf(a) < ORDER.indexOf(b) ? a : b);
+
 export function qualityFor(d: DeviceFacts): GraphicsQuality {
+  const chip = d.touch ? chipLevel(d.gpu) : null;
+  const level = byTest(d, chip === 'high' || d.goodClass === true);
+  return chip ? least(level, chip) : level;
+}
+
+/** What the timed test and the memory allow. A chip `known` to be strong gets the benefit of the doubt. */
+function byTest(d: DeviceFacts, known: boolean): GraphicsQuality {
   if (SOFTWARE.test(d.gpu) || d.probeMs === null) return 'low';
-  if (d.memory !== undefined && d.memory <= 2) return 'low';
+  if (d.lowRam || (d.memory !== undefined && d.memory <= 2)) return 'low';
   if (d.probeMs > PROBE_MEDIUM) return 'low';
   // A 3 or 4 GB phone keeps too little free for High's extra textures and shadow maps.
   const tight = (d.memory !== undefined && d.memory <= 4 && d.touch) || (d.cores !== undefined && d.cores <= 2);
   if (tight) return 'medium';
-  return d.probeMs <= (d.touch ? PROBE_HIGH_TOUCH : PROBE_HIGH) ? 'high' : 'medium';
+  return d.probeMs <= (d.touch && !known ? PROBE_HIGH_TOUCH : PROBE_HIGH) ? 'high' : 'medium';
 }
 
 /** How many dressed people to keep ready (see bodyCache.ts): fewer where memory is short. */
@@ -56,10 +89,25 @@ void main(){
 }`;
 const SIZE = 1024;
 
+/** The memory as sold, in GB: a 6 GB phone says 5.5, because part is kept for its chips. (Browsers call that one 4.) */
+const memoryOf = (p: PhoneFacts): number | undefined => (p.ramMb ? Math.ceil(p.ramMb / 1024) : undefined);
+
+/** Gigabytes of memory, as well as it can be known. */
+export function deviceMemory(): number | undefined {
+  const phone = phoneFacts();
+  return (phone && memoryOf(phone)) ?? (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+}
+
 /** Reads the device. Takes about a tenth of a second, once; its drawing context is let go at once. */
 export function readDevice(): DeviceFacts {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const facts: DeviceFacts = { gpu: '', probeMs: null, memory: nav.deviceMemory, cores: nav.hardwareConcurrency, touch: matchMedia('(pointer: coarse)').matches };
+  const phone = phoneFacts();
+  if (phone) {
+    facts.memory = memoryOf(phone);
+    facts.goodClass = phone.mediaClass >= 31;
+    facts.lowRam = phone.lowRam;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
   const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
