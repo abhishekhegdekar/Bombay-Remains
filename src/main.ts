@@ -4,24 +4,21 @@ import './compass.css';
 import './questBook.css';
 import './controls.css';
 import { Action, Input } from './core/input';
-import { GLYPHS, Gamepad, lookCurve, padThrottle, type PadButton, type PadFamily } from './core/gamepad';
+import { GLYPHS, Gamepad, type PadFamily } from './core/gamepad';
 import { MouseLook } from './core/mouseLook';
-import { cardFor, CONTROLS, DEVICE_NAMES, howTo, PLACE_CONTROLS, type Device } from './data/controls';
+import { cardFor, CONTROLS, DEVICE_NAMES, PLACE_CONTROLS, type Device } from './data/controls';
 import { controlRow, writeHow } from './ui/controlsPage';
 import { unlock, type Feat } from './systems/achievements';
 import { startLoop } from './core/loop';
-import { STORY_ROAD, legRoad } from './data/story';
-import { driveBeats, hoursUsed, routeSights, type Beat, type RouteSight } from './data/beats';
-import { CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, legMetres, routeKm, CHECKPOINT_MIN, type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene, type SceneBg } from './data/campaign';
+import { driveBeats, hoursUsed, routeSights, type RouteSight } from './data/beats';
+import { CAMPS, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, routeKm, CHECKPOINT_MIN, type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene, type SceneBg } from './data/campaign';
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait } from './ui/portraits';
-import { questsFor, boardQuests, campTrust, nightReady, questOpen, type Quest } from './data/quests';
-import { routeMapSvg } from './ui/routeMap';
+import { questsFor, campTrust, nightReady, type Quest } from './data/quests';
 import { newCampaign, type GraphicsQuality } from './storage/save';
 import { lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
 import { FootWorld, MALL_TEST, PISTOL, stairFlights, type FootLevel } from './systems/foot';
-import { type DogOrder, FootControls, onStickSide } from './core/footControls';
+import { FootControls, onStickSide } from './core/footControls';
 import type { DogJob } from './systems/dogJobs';
-import { prey } from './systems/wolfLight';
 import { Heart, moodFor, setMood } from './render3d/mood';
 import { Foot3D } from './render3d/foot3d';
 import { nextDriveView, nextFootView, VIEW_NAMES } from './render3d/views';
@@ -41,8 +38,6 @@ import { RopeScene } from './render3d/ropeScene';
 import { Ride } from './systems/ride';
 import { TowerScene } from './render3d/towerScene';
 import { Beam } from './systems/beam';
-import { DamFilm } from './render3d/damFilm';
-import { WolfFilm, wolfCast, wolfRoom, wolfSpot } from './render3d/wolfFilm';
 import { taskProp } from './render3d/taskProps';
 import { WideScene, type Film } from './render3d/wideScene';
 import { LampPlay } from './ui/lampPlay';
@@ -51,27 +46,22 @@ import { PLACES, type PlaceId, type PlacePlay, type PlaceStage } from './ui/plac
 import { TowerPlay } from './ui/towerPlay';
 import { Climb } from './systems/climb';
 
-import { openExternal } from './config';
 import { StoryStage } from './render3d/stage';
 import { BEATS, type Beat as Blocking } from './render3d/blocking';
 import type { Region } from './render3d/checkpoints';
-import { moraleWord, PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
-import { journal, trackedJob } from './systems/journal';
+import { PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { HuntHud } from './ui/huntHud';
-import { writeBook, type BookPage, type NowPage } from './ui/questBook';
 import { SOFT } from './systems/footTasks';
 import { BIRDS_WAKE, doorBed, farEvery, farSounds, footBed } from './audio/places';
 import { CompassBar, footMarks, type Mark } from './ui/compass';
 import { driveGoal, whatToDo } from './ui/goal';
-import { signatureEvery, signatureOf } from './audio/signature';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY, driveRevs } from './audio/mix';
 import { cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from './audio/cineScore';
-import { beatsIn, flagsAllow, forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
+import { beatsIn, flagsAllow, forkDrive, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
 import { t } from './i18n';
-import { DONATE_URL, el, newSeed, save, sfx, store, ui, type State } from './app/core';
+import { el, newSeed, save, sfx, store, ui, type State } from './app/core';
 import { PerfWatch } from './systems/perf';
 import { shadersPending } from './render3d/warm';
-import { TopLane } from './ui/topLane';
 import { Veil } from './ui/veil';
 import { bodiesFor, qualityFor, readDevice } from './systems/device';
 import { keepBodies } from './render3d/bodyCache';
@@ -90,7 +80,6 @@ import { installGrade } from './render3d/grade';
 import { setUltra, ultraOn } from './render3d/post';
 import { installBend } from './render3d/bend';
 import { installShadowFilter } from './render3d/shadows';
-import { credits } from './app/credits';
 import { saveSlots } from './app/saveSlots';
 import { missionsPage } from './app/missionsPage';
 import { guide } from './app/guide';
@@ -101,6 +90,15 @@ import { backup } from './app/backup';
 import { workshop } from './app/workshop';
 import { garagePage } from './app/garagePage';
 import { photoMode } from './app/photo';
+import { questBook } from './app/questBook';
+import { noticeBoard } from './app/board';
+import { chapterSelect } from './app/chapters';
+import { finale } from './app/finale';
+import { routeMap } from './app/route';
+import { cinePlayer } from './app/cine';
+import { dogHelp } from './app/dogHelp';
+import { padInput } from './app/pad';
+import { storyStrip } from './app/strip';
 
 // One look for every scene: aerial perspective, valley haze and the colour grade (grade.ts).
 installGrade();
@@ -813,13 +811,13 @@ function boot(): void {
       // Down part of the way through a mission, he goes in again where he had got to.
       foot.reset(newSeed(), footLevel, foot.level === footLevel && !foot.alive ? foot.tasks.i : 0);
       hideComms();
-      shownCount = '';
-      darkWas = foot.tasks.dark;
+      storyStripPart.shownCount = '';
+      storyStripPart.darkWas = foot.tasks.dark;
       sayStep();
       foot.assist = inCampaign && save.settings.assist;
       foot.weapon = bestWeapon();
       footIn.reset();
-      lesson = 0;
+      dogHelpPart.lesson = 0;
       const { wolf } = foot3d.jobs;
       const woken = inCampaign && save.campaign.flags.includes('wolf');
       if (wolf.woken && !woken) wolf.charge = 0;
@@ -906,121 +904,34 @@ function boot(): void {
     beginCountdown();
   };
 
-  // The quest book: where the story stands, this minute's goal, the camp's jobs and who is along.
-  // Opened on the left from play, the pause card or the camp's notice board; time stands still while it is up.
-  let bookFrom: 'play' | 'paused' | 'board' = 'play';
-  const steadyGoal = (): boolean => mode === 'foot' && !spot && foot.exitOpen && (foot.tasks.on ? foot.tasks.over : questDone);
-  const bookPage = (): BookPage => {
-    const cp = save.campaign;
-    const story = inCampaign || bookFrom === 'board';
-    const n = story ? node() : undefined;
-    const c = story ? camp() : null;
-    const facts: Array<[string, string]> = [];
-    let now: NowPage | null = null;
-    if (bookFrom !== 'board') {
-      const steps: NowPage['steps'] = [];
-      if (spot) steps.push(...spot.steps());
-      else if (mode === 'foot') {
-        const all = foot.level.tasks ?? [];
-        const at = foot.tasks.over ? all.length : foot.tasks.i;
-        all.slice(0, at + 1).forEach((s, i) => steps.push({ text: t(whatToDo(s.goal)), done: i < at, count: i === at ? foot.tasks.count() : undefined }));
-        if (!all.length && foot.level.goal > 0) facts.push([t(ui.hudLabel.textContent ?? 'Found'), `${Math.min(foot.found, foot.level.goal)} of ${foot.level.goal}`]);
-      } else if (mode === 'story' && inCampaign && n?.kind === 'drive') {
-        const m = driveMetres(n);
-        facts.push(['This drive', `${formatDistance(Math.min(m, world.dist + driveOffset))} of ${formatDistance(m)}`]);
-        facts.push(['Tank', `${Math.round(Math.max(0, world.fuel) * 100)}%`]);
-      } else facts.push([t('Distance'), formatDistance(world.dist)]);
-      const goal = steadyGoal() ? foot.level.out ?? quest?.doneFlash ?? 'Got everything. Now out.' : questText() ?? '';
-      now = { place: quest?.title ?? n?.place ?? (mode === 'free' ? 'Free Run' : 'The road'), goal: t(goal), steps };
-    }
-    const j = story ? journal(cp) : null;
-    const km = roadKm();
-    if (j?.road && km) j.road = { done: km[0], total: km[1] };
-    if (j && c) facts.push(['Hours to spare', String(hoursLeft())]);
-    if (j) {
-      facts.push(['Zombies put down', fmt(cp.kills + (mode === 'foot' && !spot && bookFrom !== 'board' ? foot.kills : 0))]);
-      facts.push(['Kind acts', String(cp.kindness)]);
-    }
-    if (j) facts.push(['Scrap', fmt(save.scrap)]);
-    else facts.push(['Coins', fmt(save.coins)], ['Best run', formatDistance(save.bestDistance)]);
-    return {
-      journal: j, now, guided: save.settings.guide,
-      missions: mode === 'free' ? [...save.missions, ...(save.daily.mission ? [save.daily.mission] : [])].map((m) => ({ text: missionText(m), done: m.progress >= m.target, count: `${fmt(m.progress)} of ${fmt(m.target)}` })) : [],
-      facts, crew: j ? cp.crew : [], morale: j && c ? { k: cp.morale / 100, word: moraleWord(cp.morale) } : null,
-    };
-  };
-  const drawBook = (focus?: string): void => {
-    const body = el('bookBody');
-    const top = body.scrollTop;
-    writeBook(body, bookPage(), {
-      guide: (on) => {
-        save.settings.guide = on;
-        store.save(save);
-        if (bookFrom !== 'board' && !questDone) setQuest(questText());
-        questEl.hidden = !on || !questTextEl.textContent;
-        drawBook('#btnBookGuide');
-      },
-      track: (id) => {
-        save.campaign.track = id;
-        store.save(save);
-        drawBook(`[data-job="${id}"]`);
-      },
-    });
-    body.scrollTop = focus ? top : 0;
-    if (focus) body.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
-  };
-  const openBook = (from: typeof bookFrom): void => {
-    bookFrom = from;
-    if (from === 'play') {
-      if (state !== 'play' && state !== 'countdown') return;
-      state = 'paused';
-      ui.count.hidden = true;
-      sfx.suspend();
-      haptics.stop();
-    }
-    drawBook();
-    show(el('book'));
-    // The board stays up behind it, with the camp at night.
-    if (from === 'board') el('campBoard').hidden = false;
-    el('btnBookClose').focus({ preventScroll: true });
-  };
-  const closeBook = (): void => {
-    if (el('book').hidden) return;
-    if (bookFrom === 'board') {
-      setBoard();
-    } else if (bookFrom === 'paused') show(ui.paused);
-    else if (mode === 'foot') {
-      // On foot he looks up and walks on; at the wheel the road counts back in.
-      sfx.unlock();
-      input.clear();
-      footIn.reset();
-      state = 'play';
-      show(null);
-    } else resume();
-  };
-  const toggleBook = (): void => {
-    if (!el('book').hidden) closeBook();
-    else if (state === 'play' || state === 'countdown') openBook('play');
-    else if (!ui.paused.hidden) openBook('paused');
-    else if (!el('campBoard').hidden) openBook('board');
-  };
-  el('btnBook').addEventListener('click', (e) => {
-    e.stopPropagation();
-    openBook('play');
+  const { closeBook, toggleBook } = questBook({
+    get camp() { return camp; },
+    get driveMetres() { return driveMetres; },
+    get driveOffset() { return driveOffset; },
+    fmt,
+    foot,
+    footIn,
+    haptics,
+    get hoursLeft() { return hoursLeft; },
+    get inCampaign() { return inCampaign; },
+    input,
+    get mode() { return mode; },
+    get node() { return node; },
+    get quest() { return quest; },
+    get questDone() { return questDone; },
+    questEl,
+    questText,
+    questTextEl,
+    resume,
+    get roadKm() { return roadKm; },
+    get setBoard() { return setBoard; },
+    setQuest,
+    show,
+    get spot() { return spot; },
+    get state() { return state; },
+    set state(v) { state = v; },
+    world,
   });
-  el('btnBook').addEventListener('pointerdown', (e) => e.stopPropagation());
-  el('btnPauseBook').addEventListener('click', () => openBook('paused'));
-  el('btnBoardBook').addEventListener('click', () => openBook('board'));
-  el('btnBookClose').addEventListener('click', closeBook);
-  // A tap beside the page closes it.
-  el('book').addEventListener('click', (e) => {
-    if (e.target === el('book')) closeBook();
-  });
-  window.addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyB' || e.repeat || e.target instanceof HTMLInputElement) return;
-    toggleBook();
-  });
-
   const milestone = (m: number): void => {
     flash(`${formatDistance(m)}!`, 1700);
     sfx.horn();
@@ -1297,322 +1208,39 @@ function boot(): void {
     const done = kmDone(c, save.campaign.node) + (n?.kind === 'drive' && state !== 'menu' ? Math.min(1, (world.dist + driveOffset) / driveMetres(n)) * n.km : 0);
     return Math.max(0, Math.round(routeKm(c) - done));
   };
-  // Lines and set pieces during a Story drive.
-  let beats: Beat[] = [];
-  /** Companion lines this drive (clingers, broken parts, noise), so they stay rare. */
-  let roadBarks = 0;
-  const noiseEl = el('hudNoise');
-  const noiseFill = el('hudNoiseFill');
-  let noiseWarned = false;
-  /** A short line from the family over the drive, unless the radio or a beat is talking. */
-  const bark = (who: 'tanvi' | 'lara' | 'raj', text: string): void => {
-    if (roadBarks >= 6 || beatQueue.length > 1) return;
-    roadBarks++;
-    beatQueue.push({ line: { who, text }, at: 0 });
-    if (commsEl.hidden) commsT = 0;
-  };
-  /** Every beat of the current drive, to replay them on a retry. */
-  let allBeats: Beat[] = [];
-  let beatQueue: Array<{ line: import('./data/campaign').Line; at: number }> = [];
-  let commsT = 0;
-  const commsEl = el('comms');
-  const sayLine = (l: import('./data/campaign').Line): void => {
-    commsEl.hidden = false;
-    commsEl.classList.toggle('is-radio', l.who === 'kavita' || l.who === 'narrator');
-    commsEl.classList.toggle('is-alert', l.who === 'alert');
-    el('commsFace').innerHTML = l.who === 'narrator' || l.who === 'alert' ? '' : portrait(l.who, l.name ?? '');
-    el('commsWho').textContent = l.who === 'survivor' ? l.name ?? '' : l.who === 'narrator' ? 'Radio' : SPEAKER_NAMES[l.who] || 'Radio';
-    el('commsText').textContent = l.text;
-    replay(commsEl, 'comms');
-    if (l.who === 'kavita' || l.who === 'narrator' || l.who === 'alert') sfx.radio();
-    commsT = 3.4 + l.text.length * 0.025;
-    // The line stays up until it has been said.
-    sfx.say(l, (sec) => (commsT = Math.max(commsT, sec + 0.5)));
-    if (l.who === 'sheru') sfx.bark();
-    sfx.prepare(beatQueue[0]?.line);
-  };
-  const hideComms = (): void => {
-    if (!commsEl.hidden) sfx.hush();
-    commsEl.hidden = true;
-    beatQueue = [];
-    beats = [];
-  };
-  /** Fires the beats the drive has reached, and steps through queued lines. */
-  let windT = 0;
-  /** Seconds left of a column of the dead going by, and to its next groan. */
-  let columnT = 0;
-  let columnGroan = 0;
-  const updateBeats = (dt: number, goal: number): void => {
-    const k = goal > 0 ? (world.dist + driveOffset) / goal : 0;
-    // On the way out the siren is always there: faint at the camp's fence, over everything by the lorry.
-    const at = node();
-    if (at?.kind === 'drive' && at.alone === 'out' && (windT -= dt) <= 0) windT = sfx.lure('siren', 0.12 + 0.6 * k * k, Math.sin(k * 5) * 0.3);
-    // They come up out of the dark about four seconds after the beat, and are on both sides at once.
-    if (columnT > 0) {
-      columnT -= dt;
-      if ((columnGroan -= dt) <= 0) {
-        const near = Math.sin(Math.PI * Math.min(1, Math.max(0, (10.5 - columnT) / 9.5)));
-        sfx.groan((Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.6), 0.12 + near * 0.45);
-        columnGroan = 0.55 - near * 0.3 + Math.random() * 0.2;
-      }
-    }
-    while (beats.length && beats[0]!.at <= k) {
-      const b = beats.shift()!;
-      if (b.fx) {
-        renderer.stage(b.fx);
-        sfx.setPiece(b.fx);
-        feelPiece(b.fx);
-        if (b.fx.startsWith('march')) columnT = 11;
-      }
-      if (b.rush) {
-        world.rush(6);
-        sfx.ding(3);
-      }
-      const start = beatQueue.length ? beatQueue[beatQueue.length - 1]!.at + 0.1 : 0;
-      b.lines.forEach((line, i) => beatQueue.push({ line, at: start + i * 0.0001 }));
-    }
-    runStrip(dt);
-  };
-  /** The city card: name, mood and a driving tip, over the first seconds of a Free Run. */
-  let cityCardTimer = 0;
-  const showCityCard = (m: MapDef): void => {
-    const card = el('cityCard');
-    card.querySelector('.cc-name')!.textContent = m.name;
-    card.querySelector('.cc-cond')!.textContent = m.conditions;
-    card.querySelector('.cc-line')!.textContent = m.intro.line;
-    card.querySelector('.cc-tip')!.textContent = m.intro.tip;
-    card.style.setProperty('--cc-a', m.card[0]);
-    card.style.setProperty('--cc-b', m.card[1]);
-    card.hidden = false;
-    lane.now();
-    replay(card, 'is-on');
-    window.clearTimeout(cityCardTimer);
-    cityCardTimer = window.setTimeout(() => (card.hidden = true), 3400);
-  };
-  // ---- Missions on foot (systems/footTasks.ts): what is said, shown, heard and felt at each step ----
-  let shownCount = '';
-  let darkWas = false;
-  let tollT = 0;
-  /** A first-time tip waiting for the strip and the goal to have their say. */
-  let tipSoon: string | null = null;
-  let tipIn = 0;
-  /** What the step in hand opens with: its lines on the strip, its goal and its counter. */
-  const sayStep = (): void => {
-    const s = foot.tasks.step;
-    if (!s) return;
-    for (const line of s.say ?? []) beatQueue.push({ line, at: 0 });
-    if (commsEl.hidden) commsT = 0.6;
-    ui.hudLabel.textContent = t(s.label);
-    const id = foot.zombies.some((z) => z.active && z.asleep) && !save.tips.includes('sleepers') ? 'sleepers' : s.kind === 'carry' || s.kind === 'escort' ? s.kind : null;
-    tipSoon = id && !save.tips.includes(id) ? id : null;
-    tipIn = 3;
-  };
-  /** Steps through the lines waiting for the strip. */
-  const runStrip = (dt: number): void => {
-    commsT -= dt;
-    if (commsT > 0) return;
-    const next = beatQueue.shift();
-    if (next) sayLine(next.line);
-    else commsEl.hidden = true;
-  };
-  /** Where a point in the level is heard: left or right as the camera sees it, and how near. */
-  const heard = (x: number, y: number, range: number): ReturnType<typeof groanAt> => {
-    const dx = x - foot.x;
-    const dy = y - foot.y;
-    const d = Math.hypot(dx, dy);
-    const a = foot3d ? (foot3d.compassDeg(dx, dy) * Math.PI) / 180 : Math.atan2(dx, dy);
-    return groanAt(Math.sin(a) * d, Math.cos(a) * d, range);
-  };
-  let namedT = 0;
-
-  const updateTasks = (dt: number): void => {
-    const q = foot.tasks;
-    if (!q.on) return;
-    const e = q.events;
-    if (state === 'play') {
-      runStrip(dt);
-      if (tipSoon && (tipIn -= dt) <= 0 && tipEl.hidden) {
-        tip(tipSoon);
-        tipSoon = null;
-      }
-    }
-    if (e.rings) {
-      tipSoon = 'lure';
-      tipIn = 1.5;
-    }
-    if (e.tick && q.step) {
-      const kind = q.mending >= 0 ? 'board' : q.step.kind === 'work' ? q.step.prop : q.step.kind === 'hold' ? q.step.prop ?? '' : '';
-      if (kind === 'bell' || kind === 'gong') sfx.lure(kind, 1);
-      else if (kind) sfx.work(kind, q.mending >= 0 ? q.boards[q.mending]!.k : Math.max(...q.k));
-      if (kind) haptics.play(kind === 'bell' ? 'bell' : 'work');
-    }
-    if (e.take || e.drop || e.put) {
-      sfx.load(!e.take);
-      haptics.play(e.take ? 'lift' : 'setDown');
-    }
-    if (e.part || e.put) sfx.ding(2);
-    // Something said about the place or the load just done, ahead of what the next step opens with.
-    if (e.line) {
-      beatQueue.push({ line: e.line, at: 0 });
-      if (commsEl.hidden) commsT = 0.35;
-    }
-    if (e.join || e.afraid) {
-      const p = q.person;
-      if (p) {
-        foot3d.popText(e.afraid ? t('Raj! Behind you!') : t('I am coming with you'), p.brain.x, p.brain.y, e.afraid ? '#ffb0b0' : '#ffd27a');
-      }
-    }
-    if (e.woke) {
-      const g = heard(e.x, e.y, 14);
-      if (g) sfx.zombie('groan', g.pan, g.near);
-      foot3d.popText('!', e.x, e.y, '#ff5a3a');
-      haptics.play('shriek');
-    }
-    // Fists on the boards, and the boards going.
-    if (e.bang || e.broke) {
-      const g = heard(e.x, e.y, 20);
-      if (g) sfx.boards(e.broke, g.pan, g.near);
-      if (e.broke) {
-        foot3d.popText(t('They are through!'), e.x, e.y, '#ff8a6a');
-        foot3d.addShake(9);
-        haptics.play('thunder');
-      }
-    }
-    if (e.unbar) sfx.boards(true, 0, 0.6);
-    // The front door goes, bolt and all.
-    if (e.burst) {
-      sfx.boards(true, 0, 1);
-      foot3d.addShake(12);
-      haptics.play('thunder');
-    }
-    // One with a name: who it is, over its head, and what it is heard by from then on.
-    if (e.named?.name) {
-      const z = e.named;
-      const g = heard(z.x, z.y, 40);
-      sfx.named(signatureOf(z.name!), g?.pan ?? 0, g?.near ?? 0, true);
-      foot3d.popText(z.name!, z.x, z.y, '#ff8a6a');
-      haptics.play('thunder');
-      namedT = 5;
-    } else if (q.boss) {
-      namedT -= dt;
-      const z = q.boss;
-      const g = namedT <= 0 ? heard(z.x, z.y, 24) : null;
-      if (g) sfx.named(signatureOf(z.name!), g.pan, g.near);
-      if (namedT <= 0) namedT = signatureEvery(g?.near ?? 0, z.hp / (z.hp0 ?? z.hp), Math.random());
-    }
-    if (e.shot) {
-      sfx.farShot();
-      foot3d.towerShot(e.x, e.y);
-    }
-    // What pulls them goes on sounding while it does: a bell, a gong, a record, a truck's horn.
-    if (q.lure.t > 0) {
-      tollT -= dt;
-      if (tollT <= 0) {
-        const near = Math.max(0.25, 1 - Math.hypot(q.lure.x - foot.x, q.lure.y - foot.y) / 30);
-        // From its own side, but never in one ear alone.
-        tollT = sfx.lure(q.lure.kind, near, (heard(q.lure.x, q.lure.y, Infinity)?.pan ?? 0) * 0.6);
-      }
-    } else tollT = 0;
-    if (q.dark !== darkWas) {
-      darkWas = q.dark;
-      if (q.dark) sfx.lightsOut();
-      else sfx.lightsOn();
-      haptics.play(q.dark ? 'thunder' : 'ready');
-    }
-    if (!e.step) return;
-    sfx.ding(3);
-    haptics.play('prize');
-    if (e.over) {
-      updateQuest();
-      flash(foot.level.out ?? 'Done. Get out of here!', 2200);
-      return;
-    }
-    sayStep();
-    setQuest(q.step!.goal);
-    // The whole of it is on the goal card; the banner says only what to do.
-    flash(whatToDo(q.step!.goal), 2600);
-  };
-
-  const lane = new TopLane(el, app);
-  const flash = (text: string, ms = 2200): void => {
-    ui.banner.textContent = text;
-    // A sentence stays up long enough to be read.
-    const long = text.length > 34;
-    const up = long ? Math.min(5200, 900 + text.length * 42) : 1600;
-    if (long) ms = Math.max(ms, up + 100);
-    ui.banner.classList.toggle('is-long', long);
-    ui.banner.style.setProperty('--up', `${up}ms`);
-    ui.banner.hidden = false;
-    lane.now();
-    replay(ui.banner, 'is-on');
-    window.clearTimeout(bannerTimer);
-    bannerTimer = window.setTimeout(() => (ui.banner.hidden = true), ms);
-  };
-
-  /** Results of a campaign drive or stop, on the game-over card. */
-  function campaignOver(): void {
-    const n = node();
-    const ok = mode === 'foot' ? foot.escaped : world.endReason === 'arrived';
-    if (!n) return;
-    if (ok) {
-      if (quest) {
-        ui.overTitle.textContent = quest.doneTitle;
-      } else if (n.kind === 'drive') {
-        save.campaign.fuel = world.fuel;
-        save.campaign.parts = [...world.parts];
-        save.scrap += 10;
-        ui.overTitle.textContent = `Made it: ${n.place.split(' to ').pop()}`;
-        ui.overEarned.textContent = `${countOf(world.kills, 'zombie')} knocked down · +${fmt(world.coinCount + 10)} scrap`;
-        ui.overDist.textContent = `${n.alone === 'out' ? n.km : kmLeft()} km`;
-        el('overFinalLabel').textContent = n.alone === 'out' ? 'Back to the camp' : 'Left to the camp';
-      } else if (n.kind === 'foot') {
-        if (n.level.layout === 'pump') save.campaign.fuel = 1;
-        else if (n.level.layout === 'mall') save.campaign.fuel = Math.max(save.campaign.fuel, 0.75);
-        // Tanvi patches what broke on the road while the stop is cleared.
-        if (n.level.layout === 'pump' || n.level.layout === 'mall') save.campaign.parts = [];
-        // A stop to explore: whoever was helped shares what they have.
-        if (n.level.helps) {
-          save.scrap += 15;
-          ui.overEarned.textContent += ' · +15 more from the people you helped';
-        }
-        ui.overTitle.textContent = footOut(n.level);
-      }
-      overAction = 'continue';
-      ui.btnAgain.textContent = 'Continue';
-    } else {
-      ui.btnAgain.textContent = 'Try again';
-      if (mode !== 'foot' && checkpoint?.passed) {
-        overAction = 'checkpoint';
-        ui.btnAgain.textContent = 'Retry from checkpoint';
-      }
-      if (mode !== 'foot') ui.overEarned.textContent = `${countOf(world.kills, 'zombie')} knocked down · ${n.kind === 'drive' && n.alone ? n.km : kmLeft()} km still to go`;
-    }
-    ui.overBest.textContent = '';
-    ui.overBadge.hidden = true;
-    store.save(save);
-  }
-
-  /** Puts a campaign drive's road behind the menus, so the scene and the map sit on it. */
-  /** Game metres for a drive, after the short-cut fork. */
-  const driveMetres = (n: DriveNode): number => forkMetres(legMetres(n.km), save.campaign.road);
-  const showRoad = (n: DriveNode | null): void => {
-    const next = n ? legRoad(n.theme, n.time, n.danger, n.place) : STORY_ROAD;
-    if (mode !== 'story') setMode('story');
-    road = next;
-    world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, storyRules(save.upgrades));
-    world.reset(newSeed());
-    renderer.setVehicle('rig', paintColour(save.paint));
-    renderer.setPassengers(save.campaign.helpers, !!n?.alone);
-    renderer.setMap(road);
-    renderer.resetRun();
-  };
-  /** The next drive from here, for the background. */
-  const nextDrive = (): DriveNode | null => {
-    const list = nodes();
-    for (let i = save.campaign.node; i < list.length; i++) if (list[i]!.kind === 'drive') return list[i] as DriveNode;
-    return null;
-  };
-
+  const storyStripPart = storyStrip({
+    app,
+    get bannerTimer() { return bannerTimer; },
+    set bannerTimer(v) { bannerTimer = v; },
+    get checkpoint() { return checkpoint; },
+    countOf,
+    get driveOffset() { return driveOffset; },
+    feelPiece,
+    fmt,
+    foot,
+    foot3d,
+    footOut,
+    haptics,
+    kmLeft,
+    get mode() { return mode; },
+    node,
+    nodes,
+    get overAction() { return overAction; },
+    set overAction(v) { overAction = v; },
+    get quest() { return quest; },
+    get renderer() { return renderer; },
+    replay,
+    get road() { return road; },
+    set road(v) { road = v; },
+    get setMode() { return setMode; },
+    setQuest,
+    get state() { return state; },
+    tip,
+    tipEl,
+    updateQuest,
+    world,
+  });
+  const { bark, campaignOver, commsEl, driveMetres, flash, heard, hideComms, lane, nextDrive, noiseEl, noiseFill, runStrip, sayStep, showCityCard, showRoad, updateBeats, updateTasks } = storyStripPart;
   // Scene player: one line at a time, typed out; a tap finishes the line, the next tap goes on.
   // The scene is staged in 3D behind the dialogue.
   const sc = {
@@ -1862,134 +1490,32 @@ function boot(): void {
     sc.log.hidden = true;
   });
 
-  // Route map: pick a camp, or see the road so far and the next stop.
-  let pickCamp: CampId | null = null;
-  const renderRoute = (): void => {
-    const c = camp();
-    const n = node();
-    el('routeScrap').textContent = fmt(save.scrap);
-    const camps = el('routeCamps');
-    const next = el('routeNext');
-    camps.textContent = '';
-    const go = el<HTMLButtonElement>('btnRouteGo');
-    el('btnRouteShop').hidden = !c;
-    if (n?.kind === 'choose' || (!c && !n)) {
-      el('routeTitle').textContent = 'Choose a camp';
-      el('routeMap').innerHTML = routeMapSvg(null, 0, pickCamp);
-      for (const id of CAMP_ORDER) {
-        const cp = CAMPS[id];
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = `camp-card camp-${id}`;
-        b.setAttribute('aria-pressed', String(pickCamp === id));
-        b.innerHTML = '<span class="cc-name"></span><span class="cc-near"></span><span class="cc-blurb"></span><span class="cc-traits"></span>';
-        b.querySelector('.cc-name')!.textContent = cp.name;
-        b.querySelector('.cc-near')!.textContent = `${cp.near} · ${routeKm(id)} km`;
-        b.querySelector('.cc-blurb')!.textContent = cp.blurb;
-        b.querySelector('.cc-traits')!.textContent = cp.traits;
-        b.addEventListener('click', () => {
-          pickCamp = id;
-          sfx.swish();
-          renderRoute();
-          go.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        });
-        camps.appendChild(b);
-      }
-      camps.hidden = false;
-      next.classList.add('is-pick');
-      el('routeChapter').textContent = 'Chapter 1 · Siren Night';
-      el('routeKm').textContent = pickCamp ? `${routeKm(pickCamp)} km` : '72 hours';
-      el('routeNextName').textContent = pickCamp ? `${CAMPS[pickCamp].name}, ${CAMPS[pickCamp].near}` : 'Pick a camp on the map';
-      el('routeNextGoal').textContent = pickCamp ? CAMPS[pickCamp].traits : 'Each camp is a different road out of Mumbai.';
-      go.textContent = pickCamp ? 'Head there' : 'Choose a camp';
-      go.disabled = !pickCamp;
-      return;
-    }
-    camps.hidden = true;
-    next.classList.remove('is-pick');
-    go.disabled = false;
-    el('routeTitle').textContent = c ? CAMPS[c].name : 'Get out of Mumbai';
-    const from = lastRouteNode >= 0 && lastRouteNode < save.campaign.node ? lastRouteNode : undefined;
-    el('routeMap').innerHTML = routeMapSvg(c, save.campaign.node, null, from);
-    lastRouteNode = save.campaign.node;
-    const [num, title] = chapterAt(c, save.campaign.node);
-    el('routeChapter').textContent = `Chapter ${num} · ${title}`;
-    const toGo = (km: number, h: number): string => (km > 0 ? `${km} km to go · ${h} h left` : `At the camp · ${h} h left`);
-    el('routeKm').textContent = c ? toGo(kmLeft(), hoursLeft()) : '72 hours';
-    if (c && from !== undefined) {
-      // Map interlude: while the SUV slides along the road, the clock and the distance count down.
-      const h0 = hoursLeftAt(from);
-      const h1 = hoursLeft();
-      const k0 = routeKm(c) - kmDone(c, from);
-      const k1 = kmLeft();
-      const t0 = performance.now();
-      const kmEl = el('routeKm');
-      kmEl.classList.add('is-ticking');
-      const tick = (): void => {
-        const q = Math.min(1, (performance.now() - t0) / 1800);
-        const e = q * q * (3 - 2 * q);
-        kmEl.textContent = toGo(Math.round(k0 + (k1 - k0) * e), Math.round(h0 + (h1 - h0) * e));
-        if (q < 1) requestAnimationFrame(tick);
-        else kmEl.classList.remove('is-ticking');
-      };
-      requestAnimationFrame(tick);
-    }
-    if (!n) return;
-    el('routeNextName').textContent = n.place;
-    if (n.kind === 'drive') {
-      const tod = { night: 'Night', dawn: 'Dawn', day: 'Day', dusk: 'Dusk' }[n.time];
-      const terr = { city: 'City streets', highway: 'Highway', ghat: 'Ghat road, fog', coast: 'Coast road' }[n.theme];
-      const cp = save.campaign;
-      const broke = cp.parts.length ? ` · Broken: ${cp.parts.map((p: Part) => PART_NAMES[p]).join(', ')}` : '';
-      el('routeNextGoal').textContent = `${n.km} km · ${terr} · ${tod} · Tank ${Math.round(Math.max(cp.fuel, 0.6) * 100)}% · Family: ${moraleWord(cp.morale)}${broke}`;
-      go.textContent = 'Drive';
-    } else if (n.kind === 'foot' || n.kind === 'place') {
-      el('routeNextGoal').textContent = n.goal;
-      go.textContent = 'Go in';
-    } else if (n.kind === 'garage') {
-      el('routeNextGoal').textContent = 'Spend scrap and points on the SUV before the next road.';
-      go.textContent = 'Open the workshop';
-    } else {
-      el('routeNextGoal').textContent = '';
-      go.textContent = 'Continue';
-    }
-  };
-  const openRoute = (): void => {
-    state = 'menu';
-    renderRoute();
-    show(el('route'));
-    if (camp()) tip('route');
-  };
-  el('btnRouteGo').addEventListener('click', () => {
-    sfx.unlock();
-    const n = node();
-    if (n?.kind === 'choose') {
-      if (!pickCamp) return;
-      save.campaign.camp = pickCamp;
-      sfx.ding(3);
-      if (n.cine) playCine(n.cine, advance);
-      else advance();
-      return;
-    }
-    if (!n) return;
-    if (n.kind === 'drive') startDrive(n);
-    else if (n.kind === 'foot') startFoot(n);
-    else if (n.kind === 'place') {
-      runSpot(n.play, n.goal, n.label);
-    }
-    else if (n.kind === 'garage') {
-      if (save.campaign.parts.length) flash('Tanvi patches everything that broke on the road', 2400);
-      save.campaign.parts = [];
-      shopReturn = 'advance';
-      openWorkshop();
-    } else runNode();
+  const routeMapPart = routeMap({
+    get advance() { return advance; },
+    camp,
+    flash,
+    fmt,
+    hoursLeft,
+    hoursLeftAt,
+    kmLeft,
+    get lastRouteNode() { return lastRouteNode; },
+    set lastRouteNode(v) { lastRouteNode = v; },
+    node,
+    get openWorkshop() { return openWorkshop; },
+    get playCine() { return playCine; },
+    get runNode() { return runNode; },
+    get runSpot() { return runSpot; },
+    get shopReturn() { return shopReturn; },
+    set shopReturn(v) { shopReturn = v; },
+    show,
+    get startDrive() { return startDrive; },
+    get startFoot() { return startFoot; },
+    get state() { return state; },
+    set state(v) { state = v; },
+    tip,
+    get toMenu() { return toMenu; },
   });
-  el('btnRouteShop').addEventListener('click', () => {
-    shopReturn = 'route';
-    openWorkshop();
-  });
-  el('btnRouteBack').addEventListener('click', () => toMenu());
-
+  const { openRoute } = routeMapPart;
   /** Halfway checkpoint on long drives: metres already behind us after a retry, and the save point. */
   let driveOffset = 0;
   let checkpoint: { at: number; fuel: number; passed: boolean } | null = null;
@@ -2028,7 +1554,7 @@ function boot(): void {
     const di = drives.findIndex((x) => x.place === picked.place);
     beaconOn = di >= 0 && di >= drives.length - 2;
     renderer.setBeacon(beaconOn, goal);
-    roadBarks = 0;
+    storyStripPart.roadBarks = 0;
     if (cpg.parts.length) flash(`Still broken: ${cpg.parts.map((p) => PART_NAMES[p]).join(', ')}`, 2600);
     buildDents();
     ui.hudLabel.textContent = n.alone === 'out' ? 'To the siren' : 'To the camp';
@@ -2037,17 +1563,17 @@ function boot(): void {
     if (save.campaign.fuel >= 0.6) flash(`${n.place}${save.campaign.road === 'short' ? ' · short cut' : ''} · ${n.km} km`, 2400);
     const c = camp();
     hideComms();
-    commsT = 2.6;
+    storyStripPart.commsT = 2.6;
     if (c) {
-      allBeats = driveBeats({
+      storyStripPart.allBeats = driveBeats({
         camp: c, place: n.place, theme: n.theme, time: n.time, crew: save.campaign.crew,
         radio: chapterAt(c, save.campaign.node)[0] < 5, seed: save.campaign.node * 3 + save.campaign.crew.length, alone: n.alone,
       });
-      beats = [...allBeats];
-      renderer.readyPieces(allBeats.flatMap((b) => (b.fx ? [b.fx] : [])));
+      storyStripPart.beats = [...storyStripPart.allBeats];
+      renderer.readyPieces(storyStripPart.allBeats.flatMap((b) => (b.fx ? [b.fx] : [])));
       driveSights = routeSights(c, n.place);
     } else {
-      allBeats = [];
+      storyStripPart.allBeats = [];
       driveSights = [];
     }
     placeSights(goal, 0);
@@ -2070,8 +1596,8 @@ function boot(): void {
       sfx, haptics,
       say: (lines) => {
         // What was still waiting to be said is behind him by now.
-        beatQueue = lines.map((line) => ({ line, at: 0 }));
-        if (commsEl.hidden) commsT = 0.6;
+        storyStripPart.beatQueue = lines.map((line) => ({ line, at: 0 }));
+        if (commsEl.hidden) storyStripPart.commsT = 0.6;
       },
       flash: (text, ms) => flash(t(text), ms),
       button: (word) => byHand(`Press ${GLYPHS[glyphFamily()].x}`, `Tap ${word}`, 'Press Space'),
@@ -2140,166 +1666,32 @@ function boot(): void {
     start();
   };
 
-  // 3D cut scenes.
-  let cineDone: (() => void) | null = null;
-  let cineCap = -1;
-  /** The scene time up to which cut-scene effects have been played. */
-  let cineHeard = -1;
-  /** Lines of the script the last cut scene has spoken to the end: the scene after it goes on from there. */
-  let cineSaid: Line[] = [];
-  const cineCaption = el('cineCaption');
-  const playCine = (kind: CineKind | 'dam' | 'wolf', done: () => void): void => {
-    cineSaid = [];
-    veil.cover('', () => setCine(kind, done));
-  };
-  const setCine = (kind: CineKind | 'dam' | 'wolf', done: () => void): void => {
-    if (kind === 'wolf') {
-      const way = wolfRoom(foot, (x, y) => foot3d.camFree(x, y));
-      if (way === null) {
-        done();
-        return;
-      }
-      dip();
-      rollFilm(new WolfFilm(foot3d, foot, wolfSpot(foot, foot3d, way)), done);
-      return;
-    }
-    if (kind === 'dam') {
-      const dam = new DamFilm(renderer.webgl, { low: save.settings.graphics === 'low', wear: wearNow() });
-      dam.resize(app.clientWidth, app.clientHeight);
-      dip();
-      rollFilm(dam, done);
-      return;
-    }
-    const c = camp();
-    cine.resize(app.clientWidth, app.clientHeight);
-    dip();
-    cine.start(kind, {
-      paint: paintColour(save.paint),
-      crew: save.campaign.helpers,
-      campName: c ? CAMPS[c].name : '',
-      everyone: save.campaign.helpers >= 2,
-    });
-    rollFilm(cine, done);
-  };
-  /** Plays a scene that has been set up: its captions, its sounds, and Skip. */
-  const rollFilm = (f: Film, done: () => void): void => {
-    // Nothing of the play is left over the film.
-    window.clearTimeout(bannerTimer);
-    ui.banner.hidden = true;
-    hideTip();
-    film = f;
-    cineDone = done;
-    cineCap = -1;
-    cineCaption.textContent = '';
-    cineCaption.classList.remove('is-on');
-    state = 'menu';
-    sfx.setEngine(false, 0);
-    // Effects play on the scene's own clock (see cineScore.ts), from just before its start.
-    cineHeard = -1;
-    for (const c of f.captions) sfx.prepare(c.say);
-    show(el('cine'));
-  };
-  /**
-   * The order to leave the city, as Raj reads it on his phone in the courtyard scene. Written for this
-   * story; the sender is a made-up state alert system, with no real emblem or agency name.
-   */
-  let phoneShown = 0;
-  const phoneEl = el('cinePhone');
-  const cinePhone = (n: number): void => {
-    if (n === phoneShown) return;
-    phoneShown = n;
-    phoneEl.hidden = n === 0;
-    el('cine').classList.toggle('has-phone', n > 0);
-    if (!n) return;
-    phoneEl.classList.remove('is-buzz');
-    void phoneEl.offsetWidth;
-    phoneEl.classList.add('is-buzz');
-    sfx.alarm();
-    haptics.play('phone');
-  };
-  const endCine = (): void => {
-    cinePhone(0);
-    if (!cineDone) return;
-    sfx.hush();
-    const done = cineDone;
-    cineDone = null;
-    sfx.setEngine(false, 0);
-    // The credits and the last screen are read over the mountains the story ends on.
-    if (film?.current === 'epilogue') {
-      film.draw(0);
-      document.documentElement.style.setProperty('--last-view', `url(${renderer.webgl.domElement.toDataURL('image/jpeg', 0.82)})`);
-    }
-    film?.dispose();
-    film = null;
-    sfx.setScore(1);
-    el('cine').hidden = true;
-    done();
-  };
-  el('btnCineSkip').addEventListener('click', (e) => {
-    e.stopPropagation();
-    sfx.swish();
-    endCine();
-  });
-  /** Shows the caption for this moment of the cut scene, fading between them. */
-  const cineCaptions = (): void => {
-    if (!film) return;
-    const t = film.time;
-    const i = film.captions.findIndex((cp) => t >= cp.from && t < cp.to);
-    if (i === cineCap) return;
-    const told = film.captions[cineCap]?.say;
-    if (told) cineSaid.push(told);
-    cineCap = i;
-    cineCaption.classList.remove('is-on');
-    if (i >= 0) {
-      const { text, say } = film.captions[i]!;
-      if (say) sfx.say(say);
-      // A caption starting with # is a title card: bigger, centred on the screen.
-      cineCaption.classList.toggle('is-title', text.startsWith('#'));
-      cineCaption.textContent = text.replace(/^#/, '');
-      void cineCaption.offsetWidth;
-      cineCaption.classList.add('is-on');
-    }
-  };
-
-  /** The last screen of Part 1: the family together, the title, and who made it. */
-  let finaleDone: (() => void) | null = null;
-  const showFinale = (done: () => void): void => {
-    finaleDone = done;
-    const row = el('finaleCast');
-    row.textContent = '';
-    for (const who of ['raj', 'tanvi', 'lara', 'sheru'] as const) {
-      const fig = document.createElement('figure');
-      fig.className = 'fn-face';
-      fig.innerHTML = portrait(who);
-      const cap = document.createElement('figcaption');
-      cap.textContent = SPEAKER_NAMES[who];
-      fig.appendChild(cap);
-      row.appendChild(fig);
-    }
-    state = 'menu';
-    show(el('finale'));
-    el('btnFinaleOn').focus();
-  };
-  el('btnFinaleOn').addEventListener('click', () => {
-    const d = finaleDone;
-    finaleDone = null;
-    d?.();
-  });
-  el('btnFinaleMenu').addEventListener('click', () => {
-    finaleDone = null;
-    toMenu();
-  });
-  el('btnFinaleDonate').addEventListener('click', () => {
-    if (!openExternal(DONATE_URL)) window.location.href = DONATE_URL;
-  });
-  el('btnFinaleDonate').hidden = !DONATE_URL;
-
-  const creditsPart = credits({
+  const cinePlayerPart = cinePlayer({
+    app,
+    get bannerTimer() { return bannerTimer; },
+    camp,
+    cine,
+    dip,
+    get film() { return film; },
+    set film(v) { film = v; },
+    foot,
+    foot3d,
+    haptics,
+    hideTip,
+    get renderer() { return renderer; },
     show,
     get state() { return state; },
     set state(v) { state = v; },
+    veil,
+    wearNow,
   });
-  const { endCredits, rollCredits } = creditsPart;
+  const { cineCaptions, cinePhone, endCine, playCine, rollFilm } = cinePlayerPart;
+  const { creditsPart, endCredits, rollCredits, showFinale } = finale({
+    show,
+    get state() { return state; },
+    set state(v) { state = v; },
+    get toMenu() { return toMenu; },
+  });
   /**
    * First Free Run: three short steps (steer, boost and brake, near misses). Nothing can dent the
    * ride until the player has steered and used the pedals, then the tips get out of the way.
@@ -2385,7 +1777,7 @@ function boot(): void {
     }
     if (n.kind === 'scene') {
       showRoad(nextDrive());
-      const scene = (): void => playScene({ ...n.scene, lines: n.scene.lines.filter((l) => !cineSaid.includes(l)) }, n.chapter, n.place, advance);
+      const scene = (): void => playScene({ ...n.scene, lines: n.scene.lines.filter((l) => !cinePlayerPart.cineSaid.includes(l)) }, n.chapter, n.place, advance);
       // The night over the city before the first scene, the building waking up, and the camp in sight before chapter 6.
       // The story always starts with how it began: "Three Days Before" runs on into the siren night.
       // It used to play once per save, so nobody with an older save ever saw the Gateway and the Taj again.
@@ -2393,7 +1785,7 @@ function boot(): void {
       else if (n.cine) playCine(n.cine, scene);
       else if (n.chapter?.[0] === 6) playCine('arrival', scene);
       else {
-        cineSaid = [];
+        cinePlayerPart.cineSaid = [];
         scene();
       }
     } else if (n.kind === 'gate') {
@@ -2422,89 +1814,24 @@ function boot(): void {
       });
     } else {
       showRoad(n.kind === 'drive' ? n : nextDrive());
-      pickCamp = null;
+      routeMapPart.pickCamp = null;
       openRoute();
     }
   }
-  /** The camp notice board: side quests, Camp Trust, and the way on to the final night. */
-  function openBoard(): void {
-    veil.cover('', setBoard);
-  }
-  function setBoard(): void {
-    const c = camp();
-    if (!c) return;
-    const cp = save.campaign;
-    state = 'menu';
-    if (mode !== 'story') setMode('story');
-    el('boardCamp').textContent = CAMPS[c].name;
-    const { trust, max } = campTrust(cp.quests, cp.flags);
-    el('boardTrust').textContent = `${trust} of ${max}`;
-    el('boardTrustFill').style.transform = `scaleX(${max ? (trust / max).toFixed(3) : '0'})`;
-    const list = el('questList');
-    list.textContent = '';
-    let first: HTMLElement | null = null;
-    const followed = trackedJob(cp);
-    for (const q of boardQuests(CAMPS[c].name, cp.flags)) {
-      const done = cp.quests.includes(q.id);
-      const open = questOpen(q, cp.quests);
-      const row = document.createElement('div');
-      row.className = `quest${done ? ' is-done' : ''}${!done && !open ? ' is-locked' : ''}${q.id === followed ? ' is-tracked' : ''}`;
-      const head = document.createElement('div');
-      head.className = 'quest-head';
-      const title = document.createElement('span');
-      title.className = 'quest-title';
-      title.textContent = q.title;
-      head.appendChild(title);
-      if (q.required) {
-        const tag = document.createElement('span');
-        tag.className = 'quest-tag';
-        tag.textContent = 'Needed';
-        head.appendChild(tag);
-      }
-      const giver = document.createElement('span');
-      giver.className = 'quest-giver';
-      giver.textContent = q.giver;
-      const blurb = document.createElement('span');
-      blurb.className = 'quest-blurb';
-      const before = q.after ? boardQuests('', cp.flags).find((x) => x.id === q.after) : undefined;
-      blurb.textContent = !done && !open && before ? `After “${before.title}”. ${q.blurb}` : q.blurb;
-      const go = document.createElement('button');
-      go.type = 'button';
-      go.className = 'quest-go';
-      go.disabled = done || !open;
-      go.textContent = done ? 'Done' : open ? 'Help' : 'Later';
-      go.setAttribute('aria-label', `${q.title}: ${go.textContent}`);
-      const reward = document.createElement('span');
-      reward.className = 'quest-reward';
-      reward.textContent = `+${q.trust} trust · +${q.scrap} scrap`;
-      go.addEventListener('click', () => startQuest(q));
-      row.append(head, giver, blurb, reward, go);
-      list.appendChild(row);
-      if (!go.disabled && (!first || q.id === followed)) first = go;
-    }
-    const ready = nightReady(cp.quests);
-    const night = el('btnNight') as HTMLButtonElement;
-    night.disabled = !ready;
-    el('boardNote').textContent = ready
-      ? trust >= max ? 'Everyone in the camp knows your name.' : 'The jobs marked Needed are done. The rest can still help people before the final night.'
-      : 'Do the jobs marked Needed to reach the final night.';
-    store.save(save);
-    // Behind the board, the camp at night: the staged set, held on its wide shot.
-    if (save.settings.graphics !== 'low' && !boardStaged) {
-      stage.resize(app.clientWidth, app.clientHeight);
-      stage.build('camp', 'night', { dog: true, survivor: null, crew: cp.helpers, crewNames: cp.crew, paint: paintColour(save.paint) });
-      stage.speak('narrator', 'calm', 'wide');
-      boardStaged = true;
-    }
-    show(el('campBoard'));
-    (first ?? night).focus({ preventScroll: true });
-  }
-  /** Frees the board's backdrop when leaving it. */
-  const leaveBoard = (): void => {
-    if (!boardStaged) return;
-    boardStaged = false;
-    stage.dispose();
-  };
+  const { leaveBoard, openBoard, setBoard } = noticeBoard({
+    app,
+    get boardStaged() { return boardStaged; },
+    set boardStaged(v) { boardStaged = v; },
+    camp,
+    get mode() { return mode; },
+    get setMode() { return setMode; },
+    show,
+    stage,
+    get startQuest() { return startQuest; },
+    get state() { return state; },
+    set state(v) { state = v; },
+    veil,
+  });
   /** A side quest: its scene, the job on foot, then (from the results card) its payoff. */
   function startQuest(q: Quest): void {
     sfx.uiSelect?.();
@@ -2622,124 +1949,23 @@ function boot(): void {
     el('storyNewKeep').textContent = free >= 0 ? `Your current story is kept in Slot ${free + 1}` : 'All 3 slots are full: save first to keep it';
     renderChapters();
   };
-  /** Chapter select: every chapter reached on any route can be played again from its start. */
-  const chapterList = el('chapterList');
-  const renderChapters = (): void => {
-    chapterList.textContent = '';
-    if (save.campaign.started) {
-      // Saves from before chapter select: count the chapter the story is in now.
-      const key = camp() ?? '';
-      save.chapters[key] = Math.max(save.chapters[key] ?? 0, chapterAt(camp(), save.campaign.node)[0]);
-    }
-    const entries: Array<{ camp: CampId | null; num: number; title: string; at: number }> = [];
-    const add = (c: CampId | null, upTo: number, from: number): void => {
-      campaignNodes(c).forEach((n, i) => {
-        if (n.chapter && n.chapter[0] >= from && n.chapter[0] <= upTo) entries.push({ camp: c, num: n.chapter[0], title: n.chapter[1], at: i });
-      });
-    };
-    if ((save.chapters[''] ?? 0) >= 1 || save.campaign.started) add(null, 1, 1);
-    for (const c of CAMP_ORDER) if ((save.chapters[c] ?? 0) >= 2) add(c, save.chapters[c]!, 2);
-    el('chapterHead').hidden = entries.length === 0;
-    for (const e of entries) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'chapter-chip';
-      const label = `${e.num} · ${e.title}${e.camp ? ` · ${CAMPS[e.camp].name}` : ''}`;
-      b.textContent = label;
-      let armed = 0;
-      b.addEventListener('click', () => {
-        const free = save.slots.findIndex((x) => x === null);
-        if (performance.now() >= armed) {
-          armed = performance.now() + 3000;
-          b.textContent = save.campaign.started
-            ? free >= 0 ? `Tap again · story so far goes to Slot ${free + 1}` : 'Tap again · slots full, story so far is lost'
-            : 'Tap again to play';
-          sfx.thud();
-          window.setTimeout(() => {
-            if (performance.now() >= armed) b.textContent = label;
-          }, 3100);
-          return;
-        }
-        if (save.campaign.started && free >= 0) save.slots[free] = { at: Date.now(), campaign: structuredClone(save.campaign) };
-        // A replayed chapter starts fresh: a full tank, nobody picked up yet.
-        save.campaign = { ...newCampaign(save.campaign.endings), started: true, camp: e.camp, node: e.at };
-        save.last = 'story';
-        store.save(save);
-        sfx.unlock();
-        renderWallet();
-        runNode();
-      });
-      chapterList.appendChild(b);
-    }
-  };
-  el('btnStoryGo').addEventListener('click', () => {
-    sfx.unlock();
-    runNode();
+  const { confirmTap, renderChapters } = chapterSelect({
+    get again() { return again; },
+    camp,
+    get continueSub() { return continueSub; },
+    set continueSub(v) { continueSub = v; },
+    get map() { return map; },
+    node,
+    playCine,
+    renderStoryPick,
+    renderWallet,
+    runNode,
+    get setMode() { return setMode; },
+    show,
+    start,
+    storyStatus,
+    get vehicle() { return vehicle; },
   });
-  /** A button that needs a second tap within 3 s to do something that cannot be undone. */
-  const confirmTap = (b: HTMLElement, label: string, act: () => void): void => {
-    let armed = 0;
-    b.addEventListener('click', () => {
-      if (performance.now() < armed) {
-        armed = 0;
-        b.textContent = label;
-        act();
-        return;
-      }
-      armed = performance.now() + 3000;
-      b.textContent = 'Tap again to confirm';
-      sfx.thud();
-      window.setTimeout(() => {
-        if (performance.now() >= armed) b.textContent = label;
-      }, 3100);
-    });
-  };
-  // New game: back to Chapter 1. The story so far goes into an empty slot so it is never lost by accident.
-  const newGameBtn = el('storyNewBtn');
-  let newArmed = 0;
-  el('btnProlog').addEventListener('click', () => {
-    const back = el('storyPick');
-    playCine('prologue', () => show(back));
-  });
-  el('btnStoryNew').addEventListener('click', () => {
-    const free = save.slots.findIndex((x) => x === null);
-    if (performance.now() >= newArmed) {
-      newArmed = performance.now() + 3000;
-      newGameBtn.textContent = free >= 0 ? 'Tap again' : 'Tap again to lose it';
-      sfx.thud();
-      window.setTimeout(() => {
-        if (performance.now() >= newArmed) newGameBtn.textContent = 'Start';
-      }, 3100);
-      return;
-    }
-    newArmed = 0;
-    newGameBtn.textContent = 'Start';
-    if (free >= 0) save.slots[free] = { at: Date.now(), campaign: structuredClone(save.campaign) };
-    save.campaign = newCampaign(save.campaign.endings);
-    save.last = 'story';
-    store.save(save);
-    sfx.unlock();
-    renderStoryPick();
-    renderWallet();
-    runNode();
-  });
-
-  // Continue from the menu: back into the story, or another Free Run on the last map.
-  continueSub = (): string | null => {
-    if (save.last === 'story' && save.campaign.started) return node()?.place ?? storyStatus().replace(/^Continue · /, '');
-    if (save.last === 'free' && save.runs > 0) return `Free Run · ${map.name} in ${map.dead ? 'Raj’s SUV' : `the ${vehicle.name}`}`;
-    return null;
-  };
-  renderWallet();
-  el('btnContinue').addEventListener('click', () => {
-    sfx.unlock();
-    if (save.last === 'story' && save.campaign.started) runNode();
-    else {
-      setMode('free');
-      start();
-    }
-  });
-
   const saveSlotsPart = saveSlots({
     fmt,
     renderStoryPick,
@@ -2821,7 +2047,7 @@ function boot(): void {
       world.configure(world.vehicle, road.laneCount, road.mix, { ...world.rules, goal: full - checkpoint.at, startFuel: checkpoint.fuel });
       start();
       hideComms();
-      beats = allBeats.filter((b) => b.at * full > checkpoint!.at);
+      storyStripPart.beats = storyStripPart.allBeats.filter((b) => b.at * full > checkpoint!.at);
       placeSights(full, checkpoint.at);
       flash('Back at the checkpoint', 1800);
       return;
@@ -2844,7 +2070,7 @@ function boot(): void {
       start();
       if (drive) {
         hideComms();
-        beats = [...allBeats];
+        storyStripPart.beats = [...storyStripPart.allBeats];
         placeSights(driveMetres(node() as DriveNode), 0);
       }
     }
@@ -3347,7 +2573,7 @@ function boot(): void {
       } else if ((e.did === 'listen' || e.did === 'flail') && g) sfx.hunt(e.did, g.pan, g.near);
     }
     // The first time one of them stands about near him and has not seen him: how to go about it.
-    if (!play || save.tips.includes('sneak') || foot.t < 4 || tipSoon) return;
+    if (!play || save.tips.includes('sneak') || foot.t < 4 || storyStripPart.tipSoon) return;
     sneakTipT -= dt;
     if (sneakTipT > 0) return;
     sneakTipT = 0.5;
@@ -3359,136 +2585,32 @@ function boot(): void {
   const dogRing = dogBtn.querySelector<HTMLElement>('.dog-ring')!;
   const DOG_WORDS: Record<DogJob | 'none', string> = { light: 'Wolf', attack: 'Attack', fetch: 'Fetch', show: 'Show', lead: 'Lead', stay: 'Stay', none: 'Sheru' };
   let dogT = 0;
-  /** The Sheru button says what he would do if he were sent now; dimmed while he gets his breath back. */
-  const drawDogButton = (dt: number): void => {
-    dogT -= dt;
-    if (dogT > 0) return;
-    dogT = 0.12;
-    const on = foot3d.hasDog && !foot.escaped;
-    dogBtn.hidden = !on;
-    if (!on) return;
-    const jobs = foot3d.jobs;
-    dogRing.style.setProperty('--c', jobs.wolf.charge.toFixed(3));
-    const next = jobs.next(foot);
-    if (next && next !== 'lead' && foot.t > 7 && tipEl.hidden && !tipSoon && !save.tips.includes('dog')) tip('dog');
-    const word = jobs.called ? 'Come' : jobs.job ? DOG_WORDS[jobs.job] : DOG_WORDS[next ?? 'none'];
-    if (dogWord.textContent !== t(word)) dogWord.textContent = t(word);
-    dogBtn.classList.toggle('is-on', jobs.job !== null);
-    dogBtn.classList.toggle('is-resting', jobs.rest > 0);
-  };
-  const askDog = (order: DogOrder): void => {
-    const did = foot3d.askSheru(order);
-    if (!did) return;
-    dogT = 0;
-    const say: Record<NonNullable<typeof did>, string> = { attack: 'Sheru, get it!', fetch: 'Fetch, Sheru!', show: 'What is it, boy?', lead: 'Show me the way!', stay: 'Stay, Sheru.', light: 'Little Wolf!', come: 'Come, Sheru!', rest: 'He needs a breath' };
-    foot3d.popText(t(say[did]), foot.x, foot.y + 0.8, did === 'rest' ? '#9ab0c8' : '#ffd27a');
-    if (did !== 'rest') haptics.play('swing');
-  };
-  // Little Wolf (systems/wolfLight.ts): Raj's blows fill the ring; the first time it is full there is a scene and a card.
-  const wolfBtn = el('btnWolf');
-  const wolfAsk = el('wolfAsk');
-  /** Seconds left of the slow moment after the card, in which nobody can hurt Raj and he is asked to try it. */
-  let lesson = 0;
-  let wolfT = 0;
-  let wolfWas = false;
-  const wolfHow = (): void => {
-    const c = CONTROLS[0]!.list.find((x) => x.card === 'wolf')!;
-    const d = deviceNow();
-    for (const id of ['wcHow', 'waHow']) writeHow(el(id), howTo(c, d)!, d);
-    const g = GLYPHS[glyphFamily()];
-    el('wolfKey').textContent = `${g.ls}+${g.rs}`;
-  };
-  wolfBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    footIn.pressWolf();
+  const dogHelpPart = dogHelp({
+    DOG_WORDS,
+    deviceNow,
+    dogBtn,
+    dogRing,
+    get dogT() { return dogT; },
+    set dogT(v) { dogT = v; },
+    dogWord,
+    feelPiece,
+    foot,
+    foot3d,
+    footIn,
+    get glyphFamily() { return glyphFamily; },
+    haptics,
+    get inCampaign() { return inCampaign; },
+    mouse,
+    get padUsed() { return padUsed; },
+    playCine,
+    show,
+    get state() { return state; },
+    set state(v) { state = v; },
+    tip,
+    tipEl,
+    get tipSoon() { return storyStripPart.tipSoon; },
   });
-  el('btnWolfGo').addEventListener('click', () => {
-    if (el('wolfCard').hidden) return;
-    lesson = 9;
-    footIn.reset();
-    sfx.unlock();
-    state = 'play';
-    show(null);
-    if (mouse.on || !padUsed) mouse.take(true);
-  });
-  const wolfWakes = (): void => {
-    const wolf = foot3d.jobs.wolf;
-    foot.clearEvents();
-    playCine('wolf', () => {
-      wolf.woken = true;
-      wolf.charge = 1;
-      if (inCampaign && !save.campaign.flags.includes('wolf')) {
-        save.campaign.flags.push('wolf');
-        store.save(save);
-      }
-      state = 'paused';
-      wolfHow();
-      show(el('wolfCard'));
-    });
-  };
-  /** One step of it. Gives back how fast time goes. */
-  const wolfStep = (dt: number, play: boolean): number => {
-    const wolf = foot3d.jobs.wolf;
-    const on = !!wolf && play && foot3d.hasDog && !foot.escaped && foot.alive;
-    if (!on) {
-      wolfBtn.hidden = wolfAsk.hidden = true;
-      if (!play) return 1;
-      lesson = 0;
-      footIn.takeWolf();
-      return 1;
-    }
-    if (footIn.takeWolf()) {
-      if (foot3d.wakeWolf()) {
-        lesson = 0;
-        sfx.setPiece('howl');
-        sfx.setPiece('wolfwake');
-        haptics.play('thunder');
-        foot3d.popText(t('Little Wolf!'), foot.x, foot.y + 1, '#ffd23a');
-      } else if (wolf.woken && !wolf.lit) foot3d.popText(t('Not yet: fight on'), foot.x, foot.y + 0.8, '#d8c89a');
-    }
-    if (wolf.ready && !wolfWas) {
-      sfx.setPiece('wolfready');
-      feelPiece('wolfready');
-    }
-    wolfWas = wolf.ready;
-    wolfBtn.hidden = !wolf.ready;
-    wolfAsk.hidden = lesson <= 0;
-    wolfT -= dt;
-    // Full for the first time, in the middle of a fight, with room for the scene: he does it by himself.
-    if (!wolf.woken && wolf.charge >= 1 && wolfT <= 0) {
-      wolfT = 0.4;
-      const { live, spare } = wolfCast(foot);
-      const named = foot.zombies.some((z) => z.way && prey(z) && Math.hypot(z.x - foot.x, z.y - foot.y) < 9);
-      const busy = foot.dodgeT > 0 || foot.tasks.held >= 0 || foot.leave;
-      if (inCampaign && live.length && live.length + spare.length >= 3 && Math.hypot(live[0]!.x - foot.x, live[0]!.y - foot.y) < 7 && !named && !busy && wolfRoom(foot, (x, y) => foot3d.camFree(x, y)) !== null) wolfWakes();
-    }
-    if (lesson <= 0) return 1;
-    lesson -= dt;
-    foot.invuln = Math.max(foot.invuln, 0.2);
-    return 0.3;
-  };
-  // The button on the screen: a tap sends him, held down it has him stay (or come).
-  let dogHeld = 0;
-  dogBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    window.clearTimeout(dogHeld);
-    dogHeld = window.setTimeout(() => {
-      dogHeld = 0;
-      footIn.pressDog('stay');
-    }, 420);
-  });
-  dogBtn.addEventListener('pointerup', () => {
-    if (!dogHeld) return;
-    window.clearTimeout(dogHeld);
-    dogHeld = 0;
-    footIn.pressDog('go');
-  });
-  dogBtn.addEventListener('pointercancel', () => {
-    window.clearTimeout(dogHeld);
-    dogHeld = 0;
-  });
+  const { askDog, drawDogButton, wolfHow, wolfStep } = dogHelpPart;
   const updateFoot = (dt: number): void => {
     if (spot) return updateSpot(spot, dt);
     const play = state === 'play';
@@ -3679,144 +2801,48 @@ function boot(): void {
   let padStick = 0;
   let padSide = 0;
   let padRepeat = 0;
-  /** The prompt family on screen: the Settings choice, or the controller's own. */
-  const glyphFamily = (): PadFamily => (save.settings.padGlyphs === 'auto' ? padFam : save.settings.padGlyphs);
-  const applyGlyphs = (): void => {
-    const fam = glyphFamily();
-    const names = GLYPHS[fam];
-    document.body.classList.toggle('pad-ps', fam === 'playstation');
-    for (const n of Array.from(document.querySelectorAll<HTMLElement>('[data-pad]'))) n.textContent = names[n.dataset.pad as PadButton] ?? n.textContent;
-    el('btnAbility').querySelector('.ab-key')!.textContent = padUsed ? names.x : 'Space';
-    el('padStatus').textContent = padOn
-      ? `${fam === 'playstation' ? 'PlayStation' : 'Xbox-style'} controller connected.`
-      : 'No controller connected. Plug one in or pair it, then press any button.';
-  };
-  /** Scrolls the open screen, or the part of it that scrolls. */
-  const scrollScreen = (by: number): void => {
-    const root = navRoot() ?? (el('credits').hidden ? null : el('credits'));
-    if (!root) return;
-    for (const n of [root, ...Array.from(root.querySelectorAll<HTMLElement>('*'))]) {
-      if (n.scrollHeight <= n.clientHeight + 4 || !/auto|scroll/.test(getComputedStyle(n).overflowY)) continue;
-      n.scrollTop += by;
-      return;
-    }
-  };
-  /** Left and right on a focused slider move it a step, as the arrow keys do. */
-  const nudgeSlider = (dir: number): boolean => {
-    const a = document.activeElement as HTMLInputElement | null;
-    if (!a || a.tagName !== 'INPUT' || a.type !== 'range') return false;
-    if (dir > 0) a.stepUp();
-    else a.stepDown();
-    a.dispatchEvent(new Event('input', { bubbles: true }));
-    a.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  };
-  /** Whether the prompts on screen are the controller's: it was the last thing touched. */
-  const usePad = (on: boolean): void => {
-    if (padUsed === on) return;
-    padUsed = on;
-    document.body.classList.toggle('pad', on);
-    applyGlyphs();
-    if (on) mouse.give();
-    if (!el('footGuide').hidden) drawFootGuide();
-    wolfHow();
-    if (tut.step > 0) showTut();
-  };
-  // The screen, the mouse or a key takes over from the controller, and any button gives it back.
-  window.addEventListener('pointerdown', (e) => {
-    if (e.isTrusted) usePad(false);
-  }, true);
-  window.addEventListener('keydown', (e) => {
-    if (e.isTrusted) usePad(false);
-  }, true);
-  const readPad = (): void => {
-    const p = pad.poll();
-    if (p.connected !== padOn || (p.connected && p.family !== padFam)) {
-      const was = padOn;
-      padOn = p.connected;
-      padFam = p.family;
-      usePad(padOn);
-      applyGlyphs();
-      renderSettings();
-      if (padOn && !was) {
-        flash(`${padFam === 'playstation' ? 'PlayStation' : 'Xbox'} controller connected`, 1600);
-        haptics.play('go');
-      } else if (!padOn && was && (state === 'play' || state === 'countdown')) {
-        // Never leave the player driving blind: a lost controller pauses the game.
-        pause();
-        flash('Controller disconnected', 2000);
-      }
-    }
-    if (!padOn) {
-      input.padThrottle = 0;
-      padLook = padTilt = 0;
-      return;
-    }
-    if (p.pressed.size || pad.flick || Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.rx), Math.abs(p.ry), p.lt, p.rt) > 0.3) usePad(true);
-    const has = (b: PadButton): boolean => p.pressed.has(b);
-    if (has('start')) input.feed(Action.Pause);
-    if (has('select') && (state === 'play' || state === 'countdown')) cycleView();
-    const walking = mode === 'foot' && state === 'play';
-    if (has(walking ? 'down' : 'ls')) toggleBook();
-    padLook = walking ? lookCurve(p.rx) : 0;
-    padTilt = walking ? lookCurve(p.ry) : 0;
-    const drive = state === 'play' && !walking;
-    renderer.lookX = drive ? p.rx : 0;
-    renderer.lookY = drive ? p.ry : 0;
-    if (walking) {
-      if (has('rs') && !p.held.has('ls')) foot3d.centreCamera();
-      footIn.padStep(p, foot.hasPistol && !spot);
-      return;
-    }
-    footIn.padRest();
-    if (state === 'play') {
-      if (pad.flick < 0 || has('left')) input.feed(Action.Left);
-      if (pad.flick > 0 || has('right')) input.feed(Action.Right);
-      if (has('x') || has('y') || has('rb')) input.feed(Action.Ability);
-      input.padThrottle = padThrottle(p);
-    } else {
-      input.padThrottle = 0;
-      if (has('a')) input.feed(Action.Confirm);
-      if (has('b')) input.feed(Action.Pause);
-      // Y skips a story scene or a cinematic.
-      if (has('y')) {
-        if (!el('scene').hidden) el('btnSceneSkip').click();
-        else if (!el('cine').hidden) input.feed(Action.Confirm);
-      }
-      // Menus: d-pad or stick up and down move the focus, repeating while held.
-      const dir = has('up') ? -1 : has('down') ? 1 : 0;
-      const stick = p.y > 0.6 ? -1 : p.y < -0.6 ? 1 : 0;
-      const now = performance.now();
-      if (dir) navMove(dir);
-      else if (stick && (stick !== padStick || now > padRepeat)) {
-        navMove(stick);
-        padRepeat = now + (stick !== padStick ? 380 : 160);
-      }
-      padStick = stick;
-      // Left and right: sliders step, and screens that page sideways (garage, guide) turn.
-      const side = has('left') ? -1 : has('right') ? 1 : 0;
-      const sideStick = p.x < -0.6 ? -1 : p.x > 0.6 ? 1 : 0;
-      const sd = side || (sideStick !== padSide ? sideStick : 0);
-      padSide = sideStick;
-      if (sd && !nudgeSlider(sd)) {
-        // Screens that turn sideways (garage, guide, a story scene) take it; on the rest it moves the focus.
-        const root = navRoot();
-        if (root && root !== ui.garage && root !== el('guide')) navGo(sd, 0);
-        else input.feed(sd < 0 ? Action.Left : Action.Right);
-      }
-      // The right stick scrolls whatever is longer than the screen.
-      if (Math.abs(p.ry) > 0.2) scrollScreen(-p.ry * 14);
-      // Bumpers switch the Settings tabs.
-      if ((!ui.settings.hidden || !el('controls').hidden) && (has('lb') || has('rb'))) {
-        const tabs = Array.from(el(ui.settings.hidden ? 'ctlTabs' : 'setTabs').querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-        const cur = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
-        const next = tabs[(cur + (has('rb') ? 1 : -1) + tabs.length) % tabs.length];
-        next?.click();
-        next?.focus();
-      }
-    }
-  };
-  let dashIn = 0;
+  const padInputPart = padInput({
+    cycleView,
+    drawFootGuide,
+    flash,
+    foot,
+    foot3d,
+    footIn,
+    haptics,
+    input,
+    get mode() { return mode; },
+    mouse,
+    navGo,
+    navMove,
+    navRoot,
+    pad,
+    get padFam() { return padFam; },
+    set padFam(v) { padFam = v; },
+    get padLook() { return padLook; },
+    set padLook(v) { padLook = v; },
+    get padOn() { return padOn; },
+    set padOn(v) { padOn = v; },
+    get padRepeat() { return padRepeat; },
+    set padRepeat(v) { padRepeat = v; },
+    get padSide() { return padSide; },
+    set padSide(v) { padSide = v; },
+    get padStick() { return padStick; },
+    set padStick(v) { padStick = v; },
+    get padTilt() { return padTilt; },
+    set padTilt(v) { padTilt = v; },
+    get padUsed() { return padUsed; },
+    set padUsed(v) { padUsed = v; },
+    pause,
+    renderSettings,
+    get renderer() { return renderer; },
+    showTut,
+    get spot() { return spot; },
+    get state() { return state; },
+    toggleBook,
+    tut,
+    wolfHow,
+  });
+  const { applyGlyphs, glyphFamily, readPad } = padInputPart;
   /** What the cockpit's dials and phone say: the next stop on the route and how the ride is doing. */
   const updateDash = (dt: number): void => {
     const view = renderer.inCockpit ? 'cockpit' : '';
@@ -3824,9 +2850,9 @@ function boot(): void {
     const dash = renderer.dash;
     if (!dash || !renderer.inCockpit) return;
     dash.speed = Math.max(0, world.speed * 3.6);
-    dashIn -= dt;
-    if (dashIn > 0) return;
-    dashIn = 0.2;
+    padInputPart.dashIn -= dt;
+    if (padInputPart.dashIn > 0) return;
+    padInputPart.dashIn = 0.2;
     dash.topSpeed = 100;
     dash.body = world.dents;
     dash.bodyMax = world.vehicle.dents;
@@ -4068,10 +3094,10 @@ function boot(): void {
           bark('tanvi', line[ev.partBroken]);
           flash(`${PART_NAMES[ev.partBroken]} broken`, 1800);
         }
-        if (world.noise > 0.75 && !noiseWarned) {
-          noiseWarned = true;
+        if (world.noise > 0.75 && !storyStripPart.noiseWarned) {
+          storyStripPart.noiseWarned = true;
           if (!(inCampaign && (node() as DriveNode).alone)) bark('lara', 'Papa, the noise! More of them are coming out!');
-        } else if (world.noise < 0.3) noiseWarned = false;
+        } else if (world.noise < 0.3) storyStripPart.noiseWarned = false;
       }
       if (ev.rams > 0) {
         sfx.whack();
@@ -4259,7 +3285,7 @@ function boot(): void {
     music.setMuffled(state === 'paused');
     drawHudExtras();
     music.update();
-    if (cineDone && film) {
+    if (cinePlayerPart.cineDone && film) {
       if (!film.car) sfx.setEngine(false, 0);
       // draw() is false once the scene is over. (A dev-only line used to sit between this test and its
       // else, so release builds ended every cut scene on its first frame.)
@@ -4267,11 +3293,11 @@ function boot(): void {
       cinePhone(film.alert);
       // The scene's sound: its effects on cue, the music stepping back under them, the car on screen.
       const ck = film.current as CineName;
-      for (const cue of cuesBetween(ck, cineHeard, film.time)) {
+      for (const cue of cuesBetween(ck, cinePlayerPart.cineHeard, film.time)) {
         sfx.setPiece(cue.piece);
         feelPiece(cue.piece);
       }
-      cineHeard = film.time;
+      cinePlayerPart.cineHeard = film.time;
       sfx.setScore(cineMusic(ck, film.time));
       const car = film.car;
       if (car) sfx.setEngine(true, car.rev ?? cineRevs(car.speed), car.id, Math.min(1, Math.abs(car.speed) / 25), ck === 'escape' || ck === 'opening');
@@ -4332,8 +3358,8 @@ function boot(): void {
         // A mission's own counter: how many, how far along, how long still, or how strong the one with a name.
         const boss = foot.tasks.boss;
         const count = foot.tasks.over ? t('Get out') : `${boss ? `${boss.name}|` : ''}${foot.tasks.count()}`;
-        if (count !== shownCount) {
-          shownCount = count;
+        if (count !== storyStripPart.shownCount) {
+          storyStripPart.shownCount = count;
           const [who, left] = boss ? count.split('|') : [undefined, count];
           ui.dist.textContent = left!;
           if (foot.tasks.step) ui.hudLabel.textContent = who ?? t(foot.tasks.step.label);
