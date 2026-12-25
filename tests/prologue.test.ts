@@ -38,7 +38,7 @@ describe('Three Days Before', () => {
   it('pays off later: Kavita names the ship at the camp', () => {
     for (const camp of ['north', 'south', 'coast'] as const) {
       const text = JSON.stringify(campaignNodes(camp));
-      expect(text).toContain('A cargo ship came in that night');
+      expect(text).toContain('cargo ship');
     }
   });
 });

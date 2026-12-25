@@ -96,9 +96,15 @@ export class Clutter {
 
   /** Does anything stand on this round of floor, up to `top` metres? */
   stands(x: number, z: number, r: number, top: number): boolean {
-    for (let dx = -r; dx <= r; dx += CELL) for (let dz = -r; dz <= r; dz += CELL) {
-      if (dx * dx + dz * dz > r * r) continue;
-      for (let y = FLOOR + SLAB / 2; y < top; y += SLAB) if (this.at(x + dx, y, z + dz)) return true;
+    // Cell by cell, not by steps of a cell's size: those can step over one that starts on a round number.
+    const [cx, cz, far] = [(x - this.x0) / CELL, (z - this.z0) / CELL, r / CELL];
+    let mask = 0;
+    for (let up = Math.floor(FLOOR / SLAB); up < SLABS && up * SLAB < top; up++) mask |= 1 << up;
+    for (let gx = Math.max(0, Math.floor(cx - far)); gx <= Math.min(this.n - 1, cx + far); gx++) {
+      for (let gz = Math.max(0, Math.floor(cz - far)); gz <= Math.min(this.n - 1, cz + far); gz++) {
+        const [dx, dz] = [Math.max(gx - cx, cx - gx - 1, 0), Math.max(gz - cz, cz - gz - 1, 0)];
+        if (dx * dx + dz * dz <= far * far && (this.cells[gz * this.n + gx]! & mask) !== 0) return true;
+      }
     }
     return false;
   }

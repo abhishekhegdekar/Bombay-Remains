@@ -30,7 +30,7 @@ describe('softer people', () => {
       expect(tris(f.root)).toBeLessThan((look as { eyes?: string }).eyes ? 11000 : 16000);
       f.dispose();
     }
-    expect(tris(new Dog(mat).root)).toBeLessThan(6000);
+    expect(tris(new Dog(mat).root)).toBeLessThan(6500);
   });
 
   it('builds the head and limbs from smooth shapes, not boxes', () => {

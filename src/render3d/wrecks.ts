@@ -75,8 +75,8 @@ function dims(style: WreckStyle): Dims {
 /** How much ground a wreck takes, for the placer. Turn it with the same yaw the wreck gets. */
 export function wreckSize(style: WreckStyle, pose: WreckPose): { hw: number; hl: number } {
   const d = dims(style);
-  // A car on its side lies across its own height. A truck's mirrors stand well out from its cab.
-  const hw = pose === 'side' ? d.roof / 2 : d.hw + 0.15;
+  // A car on its side lies across its own height (a van's, with the ribs of its roof). A truck's mirrors stand well out from its cab.
+  const hw = pose === 'side' ? d.roof / 2 + (style === 'van' ? 0.05 : 0) : d.hw + 0.15;
   return { hw: style === 'truck' ? hw + 0.15 : hw, hl: d.len / 2 + (pose === 'ditch' ? 0.4 : 0.1) };
 }
 

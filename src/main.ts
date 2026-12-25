@@ -7,8 +7,8 @@ import { Action, Input } from './core/input';
 import { GLYPHS, Gamepad, type PadFamily } from './core/gamepad';
 import { MouseLook } from './core/mouseLook';
 import { cardFor, CONTROLS, DEVICE_NAMES, PLACE_CONTROLS, type Device } from './data/controls';
-import { controlRow, writeHow } from './ui/controlsPage';
-import { unlock, type Feat } from './systems/achievements';
+import { controlRow } from './ui/controlsPage';
+import { unlock } from './systems/achievements';
 import { startLoop } from './core/loop';
 import { driveBeats, hoursUsed, routeSights, type RouteSight } from './data/beats';
 import { CAMPS, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, routeKm, CHECKPOINT_MIN, type CampId, type CampaignNode, type DriveNode, type FootNode, type SceneBg } from './data/campaign';
@@ -20,7 +20,7 @@ import { FootControls, onStickSide } from './core/footControls';
 import { Heart, moodFor, setMood } from './render3d/mood';
 import { Foot3D } from './render3d/foot3d';
 import { nextDriveView, nextFootView, VIEW_NAMES } from './render3d/views';
-import { RIDE_PAINTS, VEHICLES, isVehicleId, ridePaintColour, type AbilityKind, type VehicleDef } from './data/vehicles';
+import { VEHICLES, isVehicleId, ridePaintColour, type AbilityKind, type VehicleDef } from './data/vehicles';
 import { isMapId, MAPS, type MapDef } from './data/maps';
 
 /** Free Run rules for a road: its grip and its road event. */
@@ -68,9 +68,9 @@ import { DynamicResolution, FpsMeter } from './systems/frameRate';
 import { Gearbox } from './systems/vehicleBody';
 import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
-import { addRun, dailyChallenge, dayKey, fillMissions, missionText } from './systems/missions';
+import { dailyChallenge, dayKey, fillMissions, missionText } from './systems/missions';
 import { BALANCE as B } from './data/balance';
-import { HUNT_PRIZE, MISSION_SET, SECRETS, SET_BONUS, huntNext, huntWord, levelFor, levelReward, reportCard } from './systems/freeRun';
+import { HUNT_PRIZE, huntNext, huntWord, levelFor } from './systems/freeRun';
 import { formatDistance } from './ui/format';
 import { installGrade } from './render3d/grade';
 import { setUltra, ultraOn } from './render3d/post';
@@ -97,6 +97,8 @@ import { padInput } from './app/pad';
 import { storyStrip } from './app/strip';
 import { scenePlayer } from './app/scenePlayer';
 import { spotPlay } from './app/spotPlay';
+import { results } from './app/results';
+import { tips } from './app/tips';
 
 // One look for every scene: aerial perspective, valley haze and the colour grade (grade.ts).
 installGrade();
@@ -457,8 +459,8 @@ function boot(): void {
       };
     }
     const PIECES: Record<string, string> = {
-      helicopter: '[Helicopter overhead]', quake: '[Rumbling]', storm: '[Thunder]', temple: '[Temple bells]', horn: "[A ship's horn]", siren: '[A siren in the distance]',
-      ambulance: '[An ambulance siren]', train: "[A train's horn]", powerdown: '[The power dies]',
+      helicopter: '[Helicopter overhead]', quake: '[Rumbling]', storm: '[Thunder]', temple: '[Temple bells]', horn: '[A ship’s horn]', siren: '[A siren in the distance]',
+      ambulance: '[An ambulance siren]', train: '[A train’s horn]', powerdown: '[The power dies]',
     };
     const piece = sfx.setPiece.bind(sfx);
     sfx.setPiece = (kind: string) => {
@@ -935,254 +937,36 @@ function boot(): void {
     sfx.horn();
   };
 
-  // Achievements: unlocked from the save after each run, or by a feat; a toast shows each new one.
-  const achQueue: Array<{ name: string; desc: string }> = [];
-  let achShowing = false;
-  const nextAch = (): void => {
-    const a = achQueue.shift();
-    const box = el('achToast');
-    if (!a) {
-      achShowing = false;
-      box.hidden = true;
-      return;
-    }
-    achShowing = true;
-    el('achName').textContent = a.name;
-    el('achDesc').textContent = a.desc;
-    box.hidden = false;
-    lane.now();
-    replay(box, 'is-in');
-    sfx.ding(3);
-    window.setTimeout(nextAch, 3200);
-  };
-  const achieve = (feat?: Feat): void => {
-    const got = unlock(save, feat);
-    if (!got.length) return;
-    store.save(save);
-    achQueue.push(...got);
-    if (!achShowing) nextAch();
-  };
-  const gameOver = (): void => {
-    state = 'over';
-    if (mode === 'foot') hideComms();
-    for (const x of document.querySelectorAll<HTMLElement>('.stats-extra')) x.hidden = true;
-    el('btnCredits').hidden = true;
-    const d = world.dist;
-    const score = world.score;
-    const story = mode !== 'free';
-    // Every Free Run pays something for the distance, so even a short run moves you toward the next ride.
-    const distBonus = story ? 0 : Math.floor(d / B.distanceCoinMetres);
-    const isBest = !story && score > save.bestScore;
-    // Best distance on this road, for the report card (kept in the record older saves used for a ghost).
-    const prevBestDist = mode === 'free' ? (save.ghosts[map.id]?.d ?? 0) : 0;
-    save.runs++;
-    if (isBest) save.bestScore = score;
-    const tot = save.totals;
-    if (mode === 'foot') tot.kills += foot.kills;
-    else {
-      tot.dist += d;
-      tot.coins += world.coinCount + distBonus;
-      tot.kills += world.kills;
-      tot.nearMisses += world.nearMisses;
-    }
-    achieve(mode === 'story' && world.endReason === 'arrived' && world.firstDentAt < 0 ? 'untouched' : undefined);
-    if (mode === 'foot') {
-      // Escaping keeps the scrap and adds a bonus; going down still keeps half of it.
-      save.scrap += foot.escaped ? foot.scrap + 15 : Math.floor(foot.scrap / 2);
-      if (inCampaign) save.campaign.kills += foot.kills;
-      // Rounds spent or found count only if Raj got out; going down puts him back as he went in.
-      if (inCampaign && foot.escaped && foot.hasPistol) {
-        save.campaign.mag = foot.mag;
-        save.campaign.ammo = foot.ammo;
-      }
-    } else if (story) {
-      save.scrap += world.coinCount;
-    } else {
-      save.points += score;
-      save.coins += world.coinCount + distBonus;
-      save.bestByMap[map.id] = Math.max(save.bestByMap[map.id] ?? 0, score);
-      if (d > save.bestDistance) save.bestDistance = d;
-      if (d > prevBestDist) save.ghosts[map.id] = { d, l: '' };
-    }
-    store.save(save);
-    ui.overDist.textContent = formatDistance(d);
-    ui.overScore.textContent = score.toLocaleString('en-IN');
-    ui.overNear.textContent = String(world.nearMisses);
-    ui.overCombo.textContent = world.bestCombo > 1 ? `×${world.bestCombo}` : String(world.bestCombo);
-    ui.overBest.textContent = `Best score: ${save.bestScore.toLocaleString('en-IN')} · Best distance: ${formatDistance(save.bestDistance)}`;
-    if (mode === 'free') {
-      const run = {
-        dist: d, nearMisses: world.nearMisses, bestCombo: world.bestCombo, coins: world.coinCount,
-        cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, powers: world.powersTaken, kills: world.kills, map: map.id,
-      };
-      const done: string[] = [];
-      let pay = 0;
-      for (const m of save.missions) {
-        if (addRun(m, run)) {
-          pay += m.reward;
-          save.missionLevel++;
-          done.push(`${missionText(m)} (+${fmt(m.reward)})`);
-          // Every third mission finishes a set, for a bonus.
-          if (save.missionLevel % MISSION_SET === 0) {
-            pay += SET_BONUS;
-            done.push(`Mission set ${save.missionLevel / MISSION_SET} complete (+${fmt(SET_BONUS)})`);
-          }
-        }
-      }
-      const dm = save.daily.mission;
-      if (dm && !save.daily.done && addRun(dm, run)) {
-        save.daily.done = true;
-        pay += dm.reward;
-        done.push(`Daily challenge: ${missionText(dm)} (+${fmt(dm.reward)})`);
-      }
-      save.coins += pay;
-      refreshGoals();
-      store.save(save);
-      if (done.length) {
-        ui.overBest.textContent = `Mission done! ${done.join(' · ')}`;
-        sfx.ding(3);
-      } else {
-        // The closest mission, so there is always a next thing to go for.
-        const next = [...save.missions].sort((a, b) => b.progress / b.target - a.progress / a.target)[0];
-        if (next) ui.overBest.textContent = `Next mission: ${missionText(next)} · ${fmt(next.progress)} of ${fmt(next.target)}`;
-      }
-    }
-    ui.overBadge.hidden = !isBest;
-    ui.overTitle.textContent = story
-      ? (world.endReason === 'fuel' ? 'Out of fuel!' : 'The SUV is wrecked!')
-      : isBest ? 'New record!' : map.dead ? 'The SUV is wrecked!' : `${vehicle.id === 'auto' ? 'Auto' : vehicle.name} broke down!`;
-    const earned: string[] = [];
-    if (story) {
-      earned.push(`${countOf(world.kills, 'zombie')} knocked down`);
-      if (world.coinCount > 0) earned.push(`+${fmt(world.coinCount)} scrap`);
-    } else {
-      if (map.dead && world.kills > 0) earned.push(`${countOf(world.kills, 'zombie')} knocked down`);
-      if (world.coinCount + distBonus > 0) earned.push(`+${fmt(world.coinCount + distBonus)} coins (${fmt(distBonus)} for distance)`);
-      if (score > 0) earned.push(`+${fmt(score)} points for Story Mode`);
-    }
-    // Free Run: the player level, and a report card on the run.
-    const gradeEl = el('overGrade');
-    gradeEl.hidden = mode !== 'free';
-    if (mode === 'free') {
-      save.freeDist += d;
-      const lv = levelFor(save.freeDist).level;
-      while (save.level < lv) {
-        save.level++;
-        const pay = levelReward(save.level);
-        save.coins += pay;
-        earned.push(`Level ${save.level}! +${fmt(pay)} coins`);
-        // Every fifth level gives the next paint free.
-        if (save.level % 5 === 0) {
-          const p = RIDE_PAINTS.find((x) => x.price >= 0 && !save.ridePaints.includes(x.id));
-          if (p) {
-            save.ridePaints.push(p.id);
-            earned.push(`${p.name} paint unlocked`);
-          }
-        }
-      }
-      // Secret goals: each found one gives a paint you can't buy.
-      const sr = { bestCombo: world.bestCombo, fares: world.faresDone, cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, dist: d, abilities: world.abilitiesUsed, kills: world.kills };
-      for (const sec of SECRETS) {
-        if (save.secrets.includes(sec.id) || !sec.test(sr)) continue;
-        save.secrets.push(sec.id);
-        if (!save.ridePaints.includes(sec.paint)) save.ridePaints.push(sec.paint);
-        earned.push(`Secret found: ${sec.name}! ${RIDE_PAINTS.find((x) => x.id === sec.paint)?.name ?? ''} paint unlocked`);
-        sfx.ding(5);
-      }
-      store.save(save);
-      const card = reportCard({
-        dist: d, best: prevBestDist, nearMisses: world.nearMisses, bestCombo: world.bestCombo,
-        cleanDist: world.firstDentAt < 0 ? d : world.firstDentAt, coins: world.coinCount, fares: world.faresDone, abilities: world.abilitiesUsed, kills: world.kills,
-      });
-      gradeEl.innerHTML = '<span class="grade-letter"></span><span class="grade-notes"></span>';
-      gradeEl.querySelector('.grade-letter')!.textContent = card.grade;
-      gradeEl.querySelector('.grade-notes')!.textContent = card.notes.map((n) => t(n)).join(' · ');
-      gradeEl.dataset.grade = card.grade;
-    }
-    ui.overEarned.textContent = earned.join(' · ');
-    const labels = mode === 'foot' ? ['You found', 'Zombies', 'Health', 'Scrap'] : ['You drove', 'Score', 'Near misses', 'Best combo'];
-    ['overFinalLabel', 'overL1', 'overL2', 'overL3'].forEach((id, i) => (el(id).textContent = labels[i]!));
-    ui.btnAgain.textContent = mode === 'foot' ? 'Go in again' : 'Drive again';
-    if (mode === 'foot') {
-      const q = foot.tasks;
-      if (q.on) el('overFinalLabel').textContent = 'You did';
-      ui.overDist.textContent = q.on ? `${q.i} of ${q.steps.length} jobs` : foot.level.goal ? `${Math.min(foot.found, foot.level.goal)} of ${foot.level.goal} supplies` : 'On the stairs';
-      ui.overScore.textContent = String(foot.kills);
-      ui.overNear.textContent = `${Math.round(foot.hp)}%`;
-      ui.overCombo.textContent = String(foot.scrap);
-      ui.overBadge.hidden = true;
-      ui.overBest.textContent = '';
-      ui.overTitle.textContent = foot.escaped ? footOut(foot.level) : 'Raj is down. Tanvi pulls him out.';
-      ui.overEarned.textContent = foot.escaped ? `+${foot.scrap + 15} scrap (+15 for getting out)` : `+${Math.floor(foot.scrap / 2)} scrap`;
-    }
-    overAction = 'again';
-    if (inCampaign) campaignOver();
-    renderWallet();
-    overTimer = window.setTimeout(() => {
-      overReady = true;
-      show(ui.over);
-      ui.btnAgain.focus({ preventScroll: true });
-    }, mode === 'foot' && foot.escaped ? 250 : 1300);
-  };
-
-  // First-time tips: shown once each, tap to close.
-  const TIPS: Record<string, [string, string]> = {
-    route: ['The road to the camp', 'Each stop is a drive or a stop on foot. Fuel carries over between drives, so grab cans on the road.'],
-    drive: ['Driving the SUV', 'Ram zombies with the bumper, but every ram wears it down. Red cans refill the tank; an empty tank ends the drive. The roof gun fires by itself.'],
-    climb: ['Up the relay tower', 'Climb with %walk%, and stand still by a dead relay box to mend it. When the wind howls, let go and hold on. %act% jumps a gap.'],
-    lamp: ['The old lamp', 'Turn the light with %walk%, left and right; up and down reaches further out or closer in. A boat follows a light that stays close to her bow. %act% pumps.'],
-    rope: ['Out on the wire', 'Crank yourself along with %walk%, and lean left and right against the swing. Wind takes your grip, and a pylon has to be passed hanging straight. %act% steps across and hits.'],
-    foot: ['On foot', 'Walk with %walk%. %swing% hits the nearest zombie, %dodge% hops out of a lunge. Stand next to a crate to search it.'],
-    sleepers: ['They sleep standing up', 'Running wakes them, and so does a fight close by. Walk softly: push the stick only half way, or sneak with %sneak%.'],
-    sneak: ['It has not seen you', 'Go low with %sneak% and come up from behind: one blow is enough, and quiet. %stone% throws a stone, and they go to look.'],
-    dog: ['Send Sheru', '%dog% sends him at the nearest of them, and he hangs on. With nobody about he fetches from the boxes close by, or leads the way.'],
-    carry: ['Both hands full', 'You are slower with a load. Swinging or dodging puts it down where you stand; step back to it to pick it up.'],
-    escort: ['Somebody is with you', 'They stop and crouch when one of them comes near. Clear the way, and don’t run too far ahead.'],
-    lure: ['Listen to that', 'The dead walk to the loudest thing they can hear. While it rings, they leave you alone.'],
-    shop: ["Tanvi's workshop", 'Free Run points and Story scrap buy upgrades. They last for the whole story, so drive Free Run to earn more points.'],
-  };
-  /** The keys and buttons in a tip, for what the player has in hand. */
-  const TIP_KEYS: Record<string, [keys: string, pad: string, touch: string]> = {
-    walk: ['[W] [A] [S] [D]', '{lstick}', 'your left thumb'], act: ['[Space]', '{x}', 'The big button'], swing: ['[Space]', '{x}', 'Swing'], dodge: ['[Shift]', '{a}', 'Dodge'],
-    sneak: ['[X]', '{b}', 'Sneak'], stone: ['[G]', '{lb}', 'Throw'], dog: ['[T]', '{y}', "Sheru's button"],
-  };
-  let tipTimer = 0;
-  const tipEl = el('tip');
-  const hideTip = (): void => {
-    tipEl.hidden = true;
-    window.clearTimeout(tipTimer);
-  };
-  tipEl.addEventListener('click', hideTip);
-  const tip = (id: keyof typeof TIPS & string): void => {
-    if (save.tips.includes(id)) return;
-    save.tips.push(id);
-    store.save(save);
-    el('tipTitle').textContent = TIPS[id]![0];
-    const d = deviceNow();
-    writeHow(el('tipText'), t(TIPS[id]![1]).replace(/%(\w+)%/g, (_, k: string) => TIP_KEYS[k]![d === 'keys' ? 0 : d === 'touch' ? 2 : 1]), d);
-    tipEl.hidden = false;
-    lane.now();
-    window.clearTimeout(tipTimer);
-    tipTimer = window.setTimeout(hideTip, 7500);
-  };
-
-  /** Something the player must know, whatever they are doing: up until it is tapped, or a good while. */
-  const notice = (title: string, text: string): void => {
-    el('tipTitle').textContent = t(title);
-    el('tipText').textContent = t(text);
-    tipEl.hidden = false;
-    lane.now();
-    window.clearTimeout(tipTimer);
-    tipTimer = window.setTimeout(hideTip, 20_000);
-  };
-  /** Progress that does not reach the disk is lost on closing: say so at once, and again every ten minutes. */
-  let saveWarned = -Infinity;
-  const watchSave = (): void => {
-    if (!store.failing || performance.now() - saveWarned < 600_000) return;
-    saveWarned = performance.now();
-    notice('Your progress is not being saved', 'This phone or browser has no room left, or does not let the game save. Free some space, or keep your save as a file: Settings, Your save, Export.');
-  };
-
+  const { achieve, gameOver } = results({
+    get campaignOver() { return campaignOver; },
+    countOf,
+    fmt,
+    foot,
+    footOut,
+    get hideComms() { return hideComms; },
+    get inCampaign() { return inCampaign; },
+    get lane() { return lane; },
+    get map() { return map; },
+    get mode() { return mode; },
+    get overAction() { return overAction; },
+    set overAction(v) { overAction = v; },
+    get overReady() { return overReady; },
+    set overReady(v) { overReady = v; },
+    get overTimer() { return overTimer; },
+    set overTimer(v) { overTimer = v; },
+    refreshGoals,
+    renderWallet,
+    replay,
+    show,
+    get state() { return state; },
+    set state(v) { state = v; },
+    get vehicle() { return vehicle; },
+    world,
+  });
+  const { hideTip, notice, tip, tipEl, watchSave } = tips({
+    deviceNow,
+    get lane() { return lane; },
+  });
   // Story campaign.
   const camp = (): CampId | null => (isCampId(save.campaign.camp) ? save.campaign.camp : null);
   const nodes = (): CampaignNode[] => campaignNodes(camp());
@@ -2421,8 +2205,8 @@ function boot(): void {
     if (ev.loot) {
       haptics.play(ev.loot === 'scrap' ? 'found' : 'prize');
       const name = foot.level.supplyNames?.[ev.loot] ?? {
-        scrap: `+${ev.lootAmount} scrap`, fuel: 'Fuel can!', med: 'Medkit +35', inhaler: "Lara's inhaler!",
-        keys: "Colonel's keys!", tools: "Tanvi's toolbox!", part: 'Generator part!', jack: 'Car jack!',
+        scrap: `+${ev.lootAmount} scrap`, fuel: 'Fuel can!', med: 'Medkit +35', inhaler: 'Lara’s inhaler!',
+        keys: 'Colonel’s keys!', tools: 'Tanvi’s toolbox!', part: 'Generator part!', jack: 'Car jack!',
         phone: 'Your phone', torch: 'Torch!', clue: foot.level.clue?.name ?? 'Something useful',
         pistol: foot.level.pistol?.name ?? 'A pistol', ammo: `+${ev.lootAmount} rounds`,
       }[ev.loot] ?? '';

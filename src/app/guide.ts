@@ -26,7 +26,7 @@ export function guide(g: Host) {
     guidePages.forEach((p, k) => (p.hidden = k !== guidePage));
     guideDots.forEach((d, k) => d.classList.toggle('is-on', k === guidePage));
     el('btnGuidePrev').style.visibility = guidePage === 0 ? 'hidden' : 'visible';
-    el('btnGuideNext').textContent = t(guidePage === guidePages.length - 1 ? "Let's go" : 'Next');
+    el('btnGuideNext').textContent = t(guidePage === guidePages.length - 1 ? 'Let’s go' : 'Next');
   };
   const openGuide = (): void => {
     showGuidePage(0);
