@@ -4,7 +4,9 @@ import { GeoBuilder } from './geo';
 import { HaloLayer, SkyDome } from './atmosphere';
 import { Rng } from '../core/rng';
 import { shrub, verge } from './flora';
-import { Dog, Figure, LOOKS, type Look } from './rig';
+import { Dog } from './dogRig';
+import { Figure, type Look } from './rig';
+import { LOOKS } from './familyLooks';
 import { SceneRide } from './sceneRide';
 import { addSurfaces, Surf } from './surfaces';
 

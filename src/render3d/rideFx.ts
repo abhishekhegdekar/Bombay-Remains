@@ -3,7 +3,8 @@ import type { VehicleDef, VehicleId } from '../data/vehicles';
 import { GeoBuilder } from './geo';
 import { rideSkin } from './props';
 import { disc, panel, scuff, type Face, type LampSet } from './panels';
-import { Figure, zombieLook, zombiePose } from './rig';
+import { Figure } from './rig';
+import { zombieLook, zombiePose } from './zombieRig';
 
 /**
  * Dressing on the player's ride that changes during a run: indicators that blink in lane

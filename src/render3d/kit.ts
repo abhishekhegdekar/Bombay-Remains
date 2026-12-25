@@ -5,7 +5,8 @@ import { hairFor, hairGeometry, skull } from './hair';
 import { drawHat, isHat } from './hats';
 import { Feature, HUMAN_BONES, humanBody, type HumanBody } from './human';
 import { castNet, dhoti, dupatta, hangingCloth, pallu, sariSkirt, scarf, uparna, type Dressed } from './dress';
-import { sexOf, drapeRibbon, shadeHex, type Extra, type Look } from './rig';
+import { sexOf, shadeHex, type Extra, type Look } from './rig';
+import { drapeRibbon } from './posedBody';
 
 /**
  * The kit a real human body (human.ts) wears over its painted clothes: hair and headwear fitted to

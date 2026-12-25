@@ -34,7 +34,11 @@ import { WaterMaterial } from './water';
 import { Lookout } from './lookout';
 import { SceneRide, type RideSky } from './sceneRide';
 import { closeUp, crane, easeOut, custom, DRIFT, flight, LENS, overShoulder, portraitFov, Reel, type CamPose, type Shot, type ShotKind } from './shots';
-import { Dog, Figure, LOOKS, seatFamily, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { Dog } from './dogRig';
+import { Figure, type Look } from './rig';
+import { LOOKS } from './familyLooks';
+import { seatFamily } from './seatedFamily';
+import { zombieLook, zombiePose, type ZombieKind } from './zombieRig';
 
 /** How strongly a streak of rain is seen. */
 const RAIN_SEEN = 0.35;

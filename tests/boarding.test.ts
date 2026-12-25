@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { boardPose, doorOpen, ParkedCar, SEATS } from '../src/render3d/boarding';
 import { openRide } from '../src/render3d/carDoors';
-import { Figure, LOOKS } from '../src/render3d/rig';
+import { Figure } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
 
 const mat = new THREE.MeshBasicMaterial();
 

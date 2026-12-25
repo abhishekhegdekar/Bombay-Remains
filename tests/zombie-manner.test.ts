@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ROADBLOCK } from '../src/data/campaign';
-import { Figure, LOOKS } from '../src/render3d/rig';
+import { Figure } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
 import { FootWorld, zombiePace, zombieSurge, type Zombie } from '../src/systems/foot';
 
 const fake = (type: Zombie['type'], variant: number): Zombie => ({ type, variant }) as Zombie;

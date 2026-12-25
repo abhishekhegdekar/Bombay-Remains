@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GeoBuilder } from '../src/render3d/geo';
-import { bakeFigure, blinking, EXPRESSIONS, Figure, frozenFace, LOOKS, sexOf, zombieLook, type Expression, type Look } from '../src/render3d/rig';
+import { bakeFigure, frozenFace } from '../src/render3d/posedBody';
+import { blinking, EXPRESSIONS, Figure, sexOf, type Expression, type Look } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
+import { zombieLook } from '../src/render3d/zombieRig';
 import { bodySpecFor } from '../src/render3d/dress';
 import { NAMED } from '../src/render3d/namedLooks';
 import { faceFor, stanceFor } from '../src/render3d/stage';

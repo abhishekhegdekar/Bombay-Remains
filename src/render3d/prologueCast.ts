@@ -4,7 +4,9 @@ import { Rng } from '../core/rng';
 import { GeoBuilder } from './geo';
 import { passerbyLook } from './props';
 import { SET_X } from './prologue';
-import { Figure, LOOKS, zombieLook, zombiePose, type Look, type ZombieKind } from './rig';
+import { Figure, type Look } from './rig';
+import { LOOKS } from './familyLooks';
+import { zombieLook, zombiePose, type ZombieKind } from './zombieRig';
 import type { SceneRide } from './sceneRide';
 import { passengerSeat, sitting, takeSeat, type SeatPose } from './seating';
 

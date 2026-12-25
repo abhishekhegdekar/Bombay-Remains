@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { barHolds, DriverArms, elbowAt, wheelHolds } from '../src/render3d/driverArms';
-import { LOOKS } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
 import { VEHICLES, type VehicleId } from '../src/data/vehicles';
 import { Cockpit } from '../src/render3d/cockpit';
 

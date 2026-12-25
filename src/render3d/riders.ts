@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { driverPlace, type CarStyle } from './cars';
 import { GeoBuilder } from './geo';
 import { JEEP_SEAT } from './props';
-import { Figure, LOOKS, type Look } from './rig';
+import { Figure, type Look } from './rig';
+import { LOOKS } from './familyLooks';
 import { driverSeat, sitting, takeSeat, type SeatPose } from './seating';
 
 /**

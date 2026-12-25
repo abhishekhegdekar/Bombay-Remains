@@ -11,7 +11,10 @@ import { bath, FLOOR, lantern, lens, LENS_Y, PUMP, pumpHandle, pumpTank, PUSH, t
 import { headlandAt, JETTY, LampSea } from './lampSea';
 import { DECK, nerina, type Nerina } from './nerina';
 import { passerbyLook } from './props';
-import { Dog, Figure, LOOKS, wornLook, zombiePose } from './rig';
+import { Dog } from './dogRig';
+import { Figure, wornLook } from './rig';
+import { LOOKS } from './familyLooks';
+import { zombiePose } from './zombieRig';
 import { custom, ease, portraitFov, Reel } from './shots';
 import { NAMED } from './namedLooks';
 import { Shaft } from './shaft';

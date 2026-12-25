@@ -8,14 +8,14 @@ import { addLampFlicker, lampUniforms, LAMP_FAIL, wetness } from './lamps';
 import { leafLit, SWAY_PLANTS, wind, WIND_GLSL } from './wind';
 import { addGrime } from './grime';
 import { addCowMove, cowTime } from './cow';
-import { addPassing, addSeeThrough, passing, seeThrough } from './seeThrough';
+import { addPassing, addSeeThrough } from './seeThrough';
 import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesPlain, Surf } from './surfaces';
 import { sendAhead, warmScene } from './warm';
 import { contactShadow, followShadow, seeStandIns } from './shadows';
-import { HOLE_DRAWN, PotholeDecals } from './potholes';
+import { PotholeDecals } from './potholes';
 import { pickupFade } from './pickups';
-import { BlobLayer, blobStrength } from './blobs';
+import { BlobLayer } from './blobs';
 import { Toss } from '../systems/toss';
 import { GeoBuilder, noShape } from './geo';
 import { castLess, roughFar } from './farShape';
@@ -30,13 +30,13 @@ import { laneCenter } from '../systems/collision';
 import type { PowerKind, World } from '../systems/world';
 import type { GraphicsQuality } from '../storage/save';
 import { MAPS, type MapDef } from '../data/maps';
-import { OBSTACLES, ObstacleKind, POTHOLE_KINDS } from '../data/obstacles';
+import { ObstacleKind } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
 import { buildAuto } from './models';
-import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, fuelCanGeo, playerVehicleGeo, withoutRider } from './props';
+import { fuelCanGeo, playerVehicleGeo, withoutRider } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
-import { creep, RoadDead } from './roadDead';
+import { RoadDead } from './roadDead';
 import { captureGlass } from './cars';
 import { GlassMaterial, addRoadDirt, addPaintGloss, addSoftCloseLight, paintUniforms } from './finish';
 import { FreeRunFx } from './freeRunFx';
@@ -46,71 +46,26 @@ import { Butterflies, BUTTERFLIES } from './butterflies';
 import { LightMotes, MOTES_HIGH, MOTES_MEDIUM } from './motes';
 import { Ambient } from './ambient';
 import { captureWheels, roadDistance, trafficMaterial, WheelRig, wheelTravel } from './wheels';
-import { crowdClock, crowdDepthMaterial, crowdHitMaterials, crowdMaterial, crowdMesh, crowdRide } from './crowd';
-import { Figure, LOOKS, seatFamily } from './rig';
+import { crowdClock, crowdMesh, crowdRide } from './crowd';
+import { Figure } from './rig';
+import { LOOKS } from './familyLooks';
+import { seatFamily } from './seatedFamily';
 import { SetPieces } from './setpieces';
-import { RIVER_Y, SIGHT_BLOCKS, sightHook } from './sights';
+import { SIGHT_BLOCKS, sightHook } from './sights';
 import { ROAD_SIGN, type RoadSignId } from './signs';
 import type { Sight } from '../data/beats';
 import { buildShowroom, paintShowroomArt, TABLE_H, TANVI_AT } from './showroom';
 import { FloorMirror } from './floorMirror';
 import type { SetPiece } from '../data/beats';
-import { ChaseCam, Glance, lowViewFog, viewAheadFor, seatKind, type DriveView } from './views';
-import { Cockpit, screenShape } from './cockpit';
+import { ChaseCam, Glance, viewAheadFor, seatKind, type DriveView } from './views';
+import { Cockpit } from './cockpit';
 import { NO_INFO, type DashInfo } from './dashScreen';
 import { SkyDome, skyFor } from './atmosphere';
 import { cloudShade, setClouds } from './air';
-import { SHADOW_ONLY } from './shadows';
-
-const BLOCK_VARIANTS = 6;
-const CHUNK_POOL = 8;
-/** Metres from which a street block shows rough copies of what is parked along it. */
-const ROUGH_FROM: Record<GraphicsQuality, number> = { low: 18, medium: 28, high: 34 };
-/** Seconds a rammed zombie spends in the air. */
-const ZOMBIE_AIR = 0.46;
-/** Obstacles that get knocked aside when hit. */
-const KNOCKABLE: ReadonlySet<number> = new Set([ObstacleKind.Handcart, ObstacleKind.Barricade, ObstacleKind.Roadworks]);
-const PARTICLES = 90;
-const RAIN_MAX = 700;
-const SNOW_MAX = 520;
-const POPUPS = 8;
-/** The 3D camera sees further up the road than the 2D view, so rows are spawned further ahead. */
-const VIEW_AHEAD = 46;
-
-const DUST = 0;
-const DEBRIS = 1;
-const EXHAUST = 2;
-const SMOKE = 3;
-const PARTICLE_COLOURS = ['#c8b08a', '#3a332c', '#e2e2e6', '#3b3b40'];
-
-/** Picks a block design for chunk k (deterministic, so a block looks the same when you pass it again). */
-function blockVariant(k: number): number {
-  return (Math.imul(k + 7, 2654435761) >>> 0) % BLOCK_VARIANTS;
-}
-function roadVariant(k: number): number {
-  const h = (Math.imul(k + 3, 40503) >>> 0) % 7;
-  return h === 0 ? 3 : h % 3;
-}
-
-interface Chunk {
-  k: number;
-  block: THREE.Mesh;
-  glow: THREE.Mesh;
-  pools: THREE.Mesh;
-  fires: number[];
-  signs: THREE.Mesh;
-  road: THREE.Mesh;
-  water: THREE.Mesh;
-  crowd: THREE.Mesh;
-}
-
-/** One slot of the world's obstacle pool. */
-interface ObstacleMesh {
-  group: THREE.Group;
-  prop: THREE.Mesh;
-  /** A knocked-down zombie's own crowd materials (made the first time one in this slot goes down). */
-  hit?: ReturnType<typeof crowdHitMaterials>;
-}
+import { placeCamera, lowView, dropCockpit, syncCockpit } from './roadCamera';
+import { placeCoins, placePotholes, obstacleShapes, fadeSplats, lightFires, placeChunks } from './roadThings';
+import { resetDrop, resetFlake, updateRain, setRain } from './roadWeather';
+import { BLOCK_VARIANTS, CHUNK_POOL, ROUGH_FROM, PARTICLES, RAIN_MAX, SNOW_MAX, POPUPS, VIEW_AHEAD, DUST, DEBRIS, EXHAUST, SMOKE, PARTICLE_COLOURS, into, type Chunk, type ObstacleMesh } from './roadKit';
 
 /** 2.5D isometric view: a low-poly 3D street under an angled camera. */
 
@@ -128,7 +83,7 @@ const SUN_AHEAD_LOW = new THREE.Vector3(-13, 7.5, -32);
 /** Ability glow colours: the ring under the ride, and the horn's wave. */
 /** Height of the garage's display plinth, metres. */
 /** What the camera is for: the title screen, a run, or the ride on its turntable. */
-type ViewMode = 'menu' | 'game' | 'garage';
+export type ViewMode = 'menu' | 'game' | 'garage';
 
 /** Height of the garage turntable the ride stands on, metres. */
 const PLINTH_H = TABLE_H;
@@ -138,28 +93,28 @@ const ABILITY_COLOUR: Record<AbilityKind, string> = { jugaad: '#ffc21a', wheelie
 export class Renderer3D {
   speedFx = 0;
   private readonly gl: THREE.WebGLRenderer;
-  private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400);
   private readonly sunAim = new THREE.Vector3();
-  private readonly sun: THREE.DirectionalLight;
-  private readonly hemi: THREE.HemisphereLight;
+  readonly sun: THREE.DirectionalLight;
+  readonly hemi: THREE.HemisphereLight;
   private readonly headlight: THREE.SpotLight;
-  private readonly ground: THREE.Mesh;
-  private readonly chunks: Chunk[] = [];
-  private blockGeos: BlockGeometry[] = [];
-  private roadMats: Array<THREE.MeshLambertMaterial | THREE.MeshPhongMaterial> = [];
+  readonly ground: THREE.Mesh;
+  readonly chunks: Chunk[] = [];
+  blockGeos: BlockGeometry[] = [];
+  roadMats: Array<THREE.MeshLambertMaterial | THREE.MeshPhongMaterial> = [];
   private roadGeo: THREE.PlaneGeometry;
   /** Stands in for a shape that is not there (yet). */
-  private readonly empty = noShape();
+  readonly empty = noShape();
   private crowdStand: THREE.Mesh | null = null;
-  private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly poolMat: THREE.MeshBasicMaterial;
-  private readonly propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  readonly propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   /**
    * Player cars and vans: lit like the props, but with a clear-coat sheen, so paint and glass catch
    * the sun, street lamps and headlights (a matte finish read as plastic).
    */
-  private readonly paintMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#3c3c40', shininess: 55 });
+  readonly paintMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#3c3c40', shininess: 55 });
   /** The garage floor's mirror (High only), the turntable, and how far the player has turned it. */
   private mirror: FloorMirror | null = null;
   private garageArt: THREE.Texture | null = null;
@@ -172,38 +127,38 @@ export class Renderer3D {
   /** Road dirt on the player's paint: builds up through a drive, washed off for the next. */
   private readonly dirt = addRoadDirt(this.paintMat);
   /** Moving traffic: the prop material, with wheels that turn as it drives (see wheels.ts). */
-  private readonly trafficMat = trafficMaterial(this.propMat);
+  readonly trafficMat = trafficMaterial(this.propMat);
   /** Things standing in the road (cars, lorries, cows): the props' look, and it fades as the camera passes. */
-  private readonly stoodMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  private readonly cowMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  readonly stoodMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  readonly cowMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly waterMat = new WaterMaterial();
-  private obstacleGeos: THREE.BufferGeometry[][] = [];
-  private readonly coinMeshes: THREE.Mesh[] = [];
-  private readonly canMeshes: THREE.Mesh[] = [];
+  obstacleGeos: THREE.BufferGeometry[][] = [];
+  readonly coinMeshes: THREE.Mesh[] = [];
+  readonly canMeshes: THREE.Mesh[] = [];
   /** Free Run power-ups: a small pool of each kind, and the shield bubble and nitro flames on the player. */
-  private readonly powerPool: Record<PowerKind, THREE.Group[]> = { magnet: [], shield: [], double: [], nitro: [], chest: [] };
-  private shieldBubble!: THREE.Mesh;
-  private nitroFlame!: THREE.Group;
-  private readonly coinMat = new THREE.MeshLambertMaterial({ color: '#ffc21a', emissive: '#7a5200', emissiveIntensity: 0.8 });
+  readonly powerPool: Record<PowerKind, THREE.Group[]> = { magnet: [], shield: [], double: [], nitro: [], chest: [] };
+  shieldBubble!: THREE.Mesh;
+  nitroFlame!: THREE.Group;
+  readonly coinMat = new THREE.MeshLambertMaterial({ color: '#ffc21a', emissive: '#7a5200', emissiveIntensity: 0.8 });
   private readonly coinRimMat = new THREE.MeshLambertMaterial({ color: '#e09a00', emissive: '#5a3a00' });
   /** Coins turn see-through in the low views (pickups.ts). */
-  private readonly coinFade = pickupFade();
+  readonly coinFade = pickupFade();
   private readonly tracer: THREE.Line;
   private readonly flash: THREE.PointLight;
   private tracerT = 0;
-  private readonly rain: THREE.LineSegments;
-  private readonly rainPos: Float32Array;
-  private rainCount = 0;
-  private readonly snow: THREE.Points;
-  private readonly snowPos: Float32Array;
-  private readonly snowPhase = new Float32Array(SNOW_MAX);
-  private map: MapDef = MAPS.mumbai;
+  readonly rain: THREE.LineSegments;
+  readonly rainPos: Float32Array;
+  rainCount = 0;
+  readonly snow: THREE.Points;
+  readonly snowPos: Float32Array;
+  readonly snowPhase = new Float32Array(SNOW_MAX);
+  map: MapDef = MAPS.mumbai;
   private readonly atlas: SignAtlas;
   private readonly ambient: Ambient;
   private readonly signMat: THREE.MeshLambertMaterial;
   /** Shared clock for the wind shader. */
   private readonly windTime = { value: 0 };
-  private readonly windV = new THREE.Vector2();
+  readonly windV = new THREE.Vector2();
   /** Pollen by day and fireflies by night over the verges (Medium and High). */
   private readonly motes: LightMotes;
   private motesWanted = 0;
@@ -228,11 +183,11 @@ export class Renderer3D {
   /** The vehicle's springy body: lean, pitch, bumps and hit reactions on top of the lane rules. */
   readonly body = new VehicleBody();
   /** Obstacles knocked aside, with when and which way. */
-  private readonly knocked = new Map<object, { t0: number; dir: number; toss?: Toss; last?: number }>();
+  readonly knocked = new Map<object, { t0: number; dir: number; toss?: Toss; last?: number }>();
   /** Indicators, damage and armour plates on the ride. */
   private dressing: RideDressing | null = null;
   /** The zombies near the ride, with full bodies (null on roads without any). */
-  private dead: RoadDead | null = null;
+  dead: RoadDead | null = null;
   /** Headlight strength for this map, before damage. */
   private headBase = 0;
   private armourLevel = 0;
@@ -243,18 +198,18 @@ export class Renderer3D {
   private bonnetSmoke = 0;
   /** Fares and drop-off gates. */
   private freeFx!: FreeRunFx;
-  private roadW = 9;
-  private readonly slots: ObstacleMesh[] = [];
-  private auto = new THREE.Group();
+  roadW = 9;
+  readonly slots: ObstacleMesh[] = [];
+  auto = new THREE.Group();
   private wheelRig: WheelRig | null = null;
   /** Tanvi's workshop, shown instead of the road in the garage (built the first time it opens). */
   private showroom: THREE.Group | null = null;
   /** True while the garage is open: the road, its traffic and its coins are hidden. */
-  private inGarage = false;
+  inGarage = false;
   /** Whether the garage's own light is on (swapped back to the map's when the garage closes). */
   private garageLit = false;
-  private vehicleId: VehicleId = 'auto';
-  private vehiclePaint: string | undefined;
+  vehicleId: VehicleId = 'auto';
+  vehiclePaint: string | undefined;
   private readonly pX = new Float32Array(PARTICLES);
   private readonly pY = new Float32Array(PARTICLES);
   private readonly pH = new Float32Array(PARTICLES);
@@ -270,9 +225,9 @@ export class Renderer3D {
   /** The headlight's visible cone at night; stronger in rain and fog. */
   private readonly beam = new LightBeam();
   /** Smoke columns over a burning city (Story roads only). */
-  private skySmoke!: SkySmoke;
+  skySmoke!: SkySmoke;
   /** Every fire along the stretch of road in view: braziers in the blocks, debris under the smoke. */
-  private readonly roadFires = new FireLayer();
+  readonly roadFires = new FireLayer();
   /** Where the sun sits relative to what it lights: lower at dawn and dusk. */
   private readonly sunOffset = SUN_OFFSET.clone();
   /** The sun's place for the chase and cockpit views (see SUN_AHEAD). */
@@ -288,47 +243,47 @@ export class Renderer3D {
   private w = 1;
   private h = 1;
   private dpr = 1;
-  private quality: GraphicsQuality;
+  quality: GraphicsQuality;
   /** The soft shadow under the player's ride where the shadow map is off. */
   private readonly contact = contactShadow(0.62);
   /** Contact patches under people, zombies and cows on the road, one draw for them all. */
-  private readonly roadBlobs = new BlobLayer(96);
+  readonly roadBlobs = new BlobLayer(96);
   /** Pale broken lips on potholes and puddles, so they read from the chase and cockpit views. */
   /** Every pothole and puddle on the road: one parallax decal each, in one draw. */
-  private readonly holes = new PotholeDecals();
+  readonly holes = new PotholeDecals();
   /** 0 in the top view, easing to 1 in the chase and cockpit views. */
-  private lowK = 0;
+  lowK = 0;
   private readonly coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  private camX = 0;
-  private camRoll = 0;
+  camX = 0;
+  camRoll = 0;
   /** Which driving view the player picked (see views.ts). Cut scenes, the menu and the garage ignore it. */
-  private driveView: DriveView = 'top';
-  private readonly chase = new ChaseCam();
-  private readonly glance = new Glance();
+  driveView: DriveView = 'top';
+  readonly chase = new ChaseCam();
+  readonly glance = new Glance();
   /** The right stick while driving: a look round, let go it comes back. */
   lookX = 0;
   lookY = 0;
   /** The dashboard, wheel and bonnet for the cockpit view, built for the current ride when first needed. */
-  private cockpit: Cockpit | null = null;
+  cockpit: Cockpit | null = null;
   /** What the dials and the phone on the dash say; kept up to date by the game. */
   readonly dash: DashInfo = { ...NO_INFO };
   /** Interior trim for the cockpit: smooth-shaded, not faceted like the street props. */
-  private readonly cockpitMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  readonly cockpitMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   /** True while the ride's outside is drawn only into the shadow map (the cockpit view). */
-  private outsideHidden = false;
+  outsideHidden = false;
   /** The sky over the road, for the low views that look at the horizon (the top view never sees it). */
-  private readonly skyDome = new SkyDome(skyFor('day', '#9fb8d0'));
-  private readonly eyeTmp = new THREE.Vector3();
-  private readonly fwdTmp = new THREE.Vector3();
-  private time = 0;
-  private shake = 0;
+  readonly skyDome = new SkyDome(skyFor('day', '#9fb8d0'));
+  readonly eyeTmp = new THREE.Vector3();
+  readonly fwdTmp = new THREE.Vector3();
+  time = 0;
+  shake = 0;
   /** 1 normal; lower with the Less camera shake setting. */
   shakeScale = 1;
   private crashDir = 1;
   private puff = 0;
   private smoke = 0;
 
-  constructor(canvas: HTMLCanvasElement, private readonly world: World, quality: GraphicsQuality, map: MapDef = MAPS.mumbai) {
+  constructor(canvas: HTMLCanvasElement, readonly world: World, quality: GraphicsQuality, map: MapDef = MAPS.mumbai) {
     this.quality = quality;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
     // Reading each shader's log makes the page wait for it to link, which stopped the game for up to
@@ -847,8 +802,8 @@ export class Renderer3D {
   private readonly pieces: SetPieces;
   private readonly muzzle = new THREE.Vector3();
   private baseRain = 0;
-  private fogK = 0;
-  private flashK = 0;
+  fogK = 0;
+  flashK = 0;
   get lightning(): number {
     return this.flashK;
   }
@@ -865,10 +820,10 @@ export class Renderer3D {
     this.pieces.start(kind, this.world.dist, this.roadW);
   }
 
-  private blood = false;
-  private readonly splats: Array<{ m: THREE.Mesh; life: number }> = [];
-  private splatNext = 0;
-  private readonly splatted = new WeakSet<object>();
+  blood = false;
+  readonly splats: Array<{ m: THREE.Mesh; life: number }> = [];
+  splatNext = 0;
+  readonly splatted = new WeakSet<object>();
 
   /** Blood setting: splats on the road when the SUV hits a zombie. */
   setBlood(on: boolean): void {
@@ -886,24 +841,6 @@ export class Renderer3D {
         this.splats.push({ m, life: 0 });
       }
       this.warmNext = true;
-    }
-  }
-
-  private splat(x: number, z: number): void {
-    const s = this.splats[this.splatNext]!;
-    this.splatNext = (this.splatNext + 1) % this.splats.length;
-    s.m.position.set(x, 0.03, z);
-    s.m.rotation.y = Math.random() * 0.6 - 0.3;
-    s.life = 1;
-    s.m.visible = true;
-  }
-
-  private fadeSplats(dt: number): void {
-    for (const s of this.splats) {
-      if (s.life <= 0) continue;
-      s.life -= dt / 8;
-      (s.m.material as THREE.MeshLambertMaterial).opacity = Math.min(0.85, s.life * 2);
-      if (s.life <= 0) s.m.visible = false;
     }
   }
 
@@ -944,14 +881,13 @@ export class Renderer3D {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) mesh.geometry.dispose();
     });
-    this.dropCockpit();
+    dropCockpit(this);
     this.outsideHidden = false;
     this.auto = this.buildVehicle(id, paint);
     this.scene.add(this.auto);
     // Raj's rig wears matt military paint; everything else a polished coat.
     paintUniforms.uPaintGloss.value = id === 'rig' ? 0.6 : 1;
   }
-
 
   /** Picks the driving view (top, chase or cockpit; see views.ts). */
   setDriveView(v: DriveView): void {
@@ -977,24 +913,7 @@ export class Renderer3D {
 
   /** Rebuilds the street, lighting and weather for a map. Takes a moment, so call it between runs. */
   /** Real places on this drive: the blocks they take, from block k0 on (see sights.ts). */
-  private sights: Array<{ k0: number; geos: BlockGeometry[]; kind: Sight; every: number }> = [];
-
-  /** Which block of a real place block k is (0 the first), counting from its nearest repeat; outside it, below 0 or past its length. */
-  private static into(sg: { k0: number; every: number }, k: number, before = 0): number {
-    const d = k - sg.k0;
-    if (!sg.every || d < -before) return d;
-    return ((((d + before) % sg.every) + sg.every) % sg.every) - before;
-  }
-
-  /** True on (or `before` blocks ahead of, or `after` past) a bridge over a river. */
-  private nearBridge(k: number, before: number, after: number): boolean {
-    for (const sg of this.sights) {
-      if (sg.kind !== 'vashi' && sg.kind !== 'savitri' && sg.kind !== 'kali') continue;
-      const at = Renderer3D.into(sg, k, before);
-      if (at >= -before && at < sg.geos.length + after) return true;
-    }
-    return false;
-  }
+  sights: Array<{ k0: number; geos: BlockGeometry[]; kind: Sight; every: number }> = [];
 
   private dropSights(): void {
     for (const sg of this.sights) {
@@ -1028,9 +947,9 @@ export class Renderer3D {
     return g;
   }
 
-  private sightBlock(k: number): BlockGeometry | undefined {
+  sightBlock(k: number): BlockGeometry | undefined {
     for (const sg of this.sights) {
-      const g = sg.geos[Renderer3D.into(sg, k)];
+      const g = sg.geos[into(sg, k)];
       if (g) return g;
     }
     return undefined;
@@ -1051,20 +970,7 @@ export class Renderer3D {
   }
 
   /** Everything on the roads so far, by kind, road width and quality: built once, on first meeting. */
-  private readonly madeShapes = new Map<string, THREE.BufferGeometry[]>();
-
-  private obstacleShapes(kind: ObstacleKind): THREE.BufferGeometry[] {
-    const had = this.obstacleGeos[kind];
-    if (had) return had;
-    const key = `${kind}|${this.roadW}|${this.quality}`;
-    let list = this.madeShapes.get(key);
-    if (!list) {
-      list = (buildObstacleGeos(this.roadW, [kind])[kind] ?? []).map((g) => (g.index ? g : weld(g)));
-      this.madeShapes.set(key, list);
-    }
-    this.obstacleGeos[kind] = list;
-    return list;
-  }
+  readonly madeShapes = new Map<string, THREE.BufferGeometry[]>();
 
   /** How finely everything built from here on is made, in every place and not only on the road. */
   private setDetail(): void {
@@ -1105,7 +1011,7 @@ export class Renderer3D {
     this.setDetail();
     for (let i = 0; i < BLOCK_VARIANTS; i++) this.blockGeos.push(this.windable(buildBlock(map.style, 1000 + i * 77 + seedBase, this.roadW, this.atlas.cells[map.style.signs])));
     this.obstacleGeos = [];
-    for (const kind of Object.keys(map.mix.specials)) this.obstacleShapes(Number(kind) as ObstacleKind);
+    for (const kind of Object.keys(map.mix.specials)) obstacleShapes(this, Number(kind) as ObstacleKind);
     // On the chip before they come into view.
     sendAhead([...this.blockGeos.flatMap((g) => [g.main, g.glow, g.pools, g.signs, g.water, g.crowd]), ...this.obstacleGeos.flat().filter(Boolean)]);
     // The dead near the ride: the same few bodies serve every road of this width.
@@ -1208,7 +1114,7 @@ export class Renderer3D {
     this.baseRain = this.rainCount;
     this.rain.visible = this.rainCount > 0;
     this.rain.geometry.setDrawRange(0, this.rainCount * 2);
-    for (let i = 0; i < this.rainCount; i++) this.resetDrop(i, Math.random() * 18);
+    for (let i = 0; i < this.rainCount; i++) resetDrop(this, i, Math.random() * 18);
     this.snow.visible = map.weather === 'snow';
     // Motes of light: none in snow (the flakes fill that role), fewer in the city than on open road.
     const damp = map.weather === 'rain' || map.weather === 'drizzle' || map.weather === 'wet';
@@ -1217,125 +1123,7 @@ export class Renderer3D {
     // Flowers grow by the open road, not in a burning city, and nothing so light flies in the wet.
     this.butterfliesWanted = L.night || damp || map.weather === 'snow' ? 0 : map.style.terrain === 'city' ? 0.3 : 1;
     this.applyMotes();
-    if (this.snow.visible) for (let i = 0; i < SNOW_MAX; i++) this.resetFlake(i, Math.random() * 16);
-  }
-
-  private resetDrop(i: number, y: number): void {
-    const p = this.rainPos;
-    // Start upwind by about the distance the gust will carry it on the way down, so the
-    // shower stays centred on the camera instead of piling up downwind.
-    const fallT = y / (this.map.weather === 'rain' ? 24 : 16);
-    const x = (Math.random() - 0.5) * 30 - this.windV.x * 1.6 * fallT;
-    const z = (Math.random() - 0.5) * 50 - this.windV.y * 1.6 * fallT;
-    p[i * 6] = x;
-    p[i * 6 + 1] = y;
-    p[i * 6 + 2] = z;
-    p[i * 6 + 3] = x + 0.12;
-    p[i * 6 + 4] = y + 0.75;
-    p[i * 6 + 5] = z - 0.1;
-  }
-
-  private resetFlake(i: number, y: number): void {
-    const p = this.snowPos;
-    const fallT = y / 1.8;
-    p[i * 3] = (Math.random() - 0.5) * 34 - this.windV.x * 0.45 * fallT;
-    p[i * 3 + 1] = y;
-    p[i * 3 + 2] = (Math.random() - 0.5) * 54 - this.windV.y * 0.45 * fallT;
-    this.snowPhase[i] = Math.random() * 6.28;
-  }
-
-  /** Snow drifts down slowly and sways; it is drawn as soft round points. */
-  private updateSnow(dt: number, cx: number, cz: number): void {
-    if (!this.snow.visible) return;
-    const p = this.snowPos;
-    // Flakes ride the shared wind (slowly: they are light and the air near the ground is slower).
-    wind.at(cx, cz, this.windV);
-    const wx = this.windV.x * 0.45 * dt;
-    const wz = this.windV.y * 0.45 * dt;
-    for (let i = 0; i < SNOW_MAX; i++) {
-      const ph = this.snowPhase[i]!;
-      p[i * 3] = p[i * 3]! + Math.sin(this.time * 1.3 + ph) * 0.6 * dt + wx;
-      p[i * 3 + 2] = p[i * 3 + 2]! + wz;
-      p[i * 3 + 1] = p[i * 3 + 1]! - (1.3 + (ph % 1)) * dt;
-      p[i * 3 + 2] = p[i * 3 + 2]! + Math.cos(this.time * 0.9 + ph) * 0.3 * dt;
-      if (p[i * 3 + 1]! < 0) this.resetFlake(i, 14 + Math.random() * 3);
-    }
-    this.snow.position.set(cx, 0, cz);
-    this.snow.geometry.attributes.position!.needsUpdate = true;
-  }
-
-  private updateRain(dt: number, cx: number, cz: number): void {
-    this.updateSnow(dt, cx, cz);
-    if (this.rainCount === 0) return;
-    const p = this.rainPos;
-    const fallV = this.map.weather === 'rain' ? 24 : 16;
-    const fall = fallV * dt;
-    // Rain is blown by the shared wind: each streak slants with the gust where it falls, and the
-    // streak itself leans the same way (its top end trails upwind).
-    for (let i = 0; i < this.rainCount; i++) {
-      wind.at(cx + p[i * 6]!, cz + p[i * 6 + 2]!, this.windV);
-      const sx = this.windV.x * 1.6 * dt;
-      const sz = this.windV.y * 1.6 * dt;
-      p[i * 6 + 1] = p[i * 6 + 1]! - fall;
-      p[i * 6 + 4] = p[i * 6 + 4]! - fall;
-      p[i * 6] = p[i * 6]! + sx;
-      p[i * 6 + 2] = p[i * 6 + 2]! + sz;
-      // Top end: upwind of the bottom by the slant of the fall.
-      p[i * 6 + 3] = p[i * 6]! - (this.windV.x * 1.6 / fallV) * (p[i * 6 + 4]! - p[i * 6 + 1]!);
-      p[i * 6 + 5] = p[i * 6 + 2]! - (this.windV.y * 1.6 / fallV) * (p[i * 6 + 4]! - p[i * 6 + 1]!);
-      if (p[i * 6 + 1]! < 0) this.resetDrop(i, 16 + Math.random() * 4);
-    }
-    this.rain.position.set(cx, 0, cz);
-    this.rain.geometry.attributes.position!.needsUpdate = true;
-  }
-
-  private placeCoins(cam: number): void {
-    const coins = this.world.coins;
-    const used: Record<PowerKind, number> = { magnet: 0, shield: 0, double: 0, nitro: 0, chest: 0 };
-    for (const k of Object.keys(this.powerPool) as PowerKind[]) for (const g of this.powerPool[k]) g.visible = false;
-    const w = this.world;
-    this.shieldBubble.visible = w.shield && w.alive;
-    if (this.shieldBubble.visible) (this.shieldBubble.material as THREE.MeshBasicMaterial).opacity = 0.16 + Math.sin(this.time * 6) * 0.06;
-    this.nitroFlame.visible = w.powerT.nitro > 0 && w.alive;
-    if (this.nitroFlame.visible) this.nitroFlame.scale.set(1, 1, 0.8 + Math.random() * 0.5);
-    // From the low views pickups stand right in the sightline to the road: there they are smaller,
-    // sit lower, and turn to see-through gold (coinFade) so the potholes behind them still show.
-    const low = this.lowK;
-    const lift = -0.22 * low;
-    const pickK = 1 - 0.18 * low;
-    this.coinFade.uniforms.uLow.value = low;
-    this.coinMat.emissiveIntensity = 0.8 - 0.3 * low;
-    for (let i = 0; i < coins.length; i++) {
-      const c = coins[i]!;
-      const can = this.canMeshes[i]!;
-      // Fares and drop-offs are drawn by FreeRunFx.
-      const show = !this.inGarage && c.active && !c.fare && !c.letter && c.y < cam + this.world.viewAhead + 10;
-      can.visible = show && c.fuel;
-      if (can.visible) {
-        can.position.set(c.x - this.roadW / 2, 0.75 + lift + Math.sin(this.time * 3 + c.y) * 0.12, -c.y);
-        can.scale.setScalar(pickK);
-        can.rotation.y = this.time * 1.6;
-      }
-      const m = this.coinMeshes[i]!;
-      m.visible = show && !c.fuel && !c.power;
-      if (show && c.power) {
-        const g = this.powerPool[c.power][used[c.power]++];
-        if (g) {
-          g.visible = true;
-          g.position.set(c.x - this.roadW / 2, 0, -c.y);
-          const icon = g.children[1]!;
-          icon.position.y = 1.0 + lift + Math.sin(this.time * 3 + c.y) * 0.15;
-          g.scale.setScalar(pickK);
-          icon.rotation.y = this.time * 2;
-          const ring = g.children[0]!;
-          ring.scale.setScalar(1 + Math.sin(this.time * 5) * 0.08);
-        }
-      }
-      if (!m.visible) continue;
-      m.position.set(c.x - this.roadW / 2, 0.75 + lift + Math.sin(this.time * 4 + c.y) * 0.1, -c.y);
-      m.scale.setScalar(1 - 0.36 * low);
-      m.rotation.y = this.time * 3 + c.y * 0.4;
-    }
+    if (this.snow.visible) for (let i = 0; i < SNOW_MAX; i++) resetFlake(this, i, Math.random() * 16);
   }
 
   setQuality(q: GraphicsQuality): void {
@@ -1411,7 +1199,7 @@ export class Renderer3D {
     this.warmNext = true;
   }
 
-  private warmNext = true;
+  warmNext = true;
 
   resize(wCss: number, hCss: number, devicePixelRatio: number): void {
     this.w = Math.max(1, wCss);
@@ -1429,16 +1217,7 @@ export class Renderer3D {
     for (const el of this.popEls) el.hidden = true;
     this.shake = 0;
     this.pieces.clear();
-    this.setRain(this.baseRain);
-  }
-
-  private setRain(n: number): void {
-    const want = Math.round(Math.min(RAIN_MAX, n));
-    if (want === this.rainCount) return;
-    for (let i = this.rainCount; i < want; i++) this.resetDrop(i, Math.random() * 18);
-    this.rainCount = want;
-    this.rain.visible = want > 0;
-    this.rain.geometry.setDrawRange(0, want * 2);
+    setRain(this, this.baseRain);
   }
 
   addShake(amount: number): void {
@@ -1492,7 +1271,7 @@ export class Renderer3D {
     this.popLife[i] = 1;
   }
 
-  private spawn(x: number, y: number, h: number, vx: number, vy: number, vh: number, life: number, size: number, kind: number): void {
+  spawn(x: number, y: number, h: number, vx: number, vy: number, vh: number, life: number, size: number, kind: number): void {
     const i = this.pNext;
     this.pNext = (this.pNext + 1) % PARTICLES;
     this.pX[i] = x;
@@ -1533,7 +1312,7 @@ export class Renderer3D {
     if (mode !== 'garage') this.pave();
     this.mount();
     if (world.rules.fares) this.freeFx.ready();
-    if (this.blockGeos.length) this.placeChunks(cam);
+    if (this.blockGeos.length) placeChunks(this, cam);
     // The garage is a clean showroom on the road: the buildings step away so the orbiting camera never clips them.
     const street = mode !== 'garage';
     this.inGarage = !street;
@@ -1545,8 +1324,8 @@ export class Renderer3D {
       }
       this.ground.visible = street;
     }
-    this.placePotholes(cam, frameDt);
-    this.placeCoins(cam);
+    placePotholes(this, cam, frameDt);
+    placeCoins(this, cam);
     this.freeFx.update(world, cam, this.time, this.roadW, mode === 'game');
 
     // The auto: steer yaw, body roll, engine bounce, spin-out after the crash.
@@ -1617,11 +1396,11 @@ export class Renderer3D {
     this.nitroFlame.position.copy(this.auto.position);
     this.nitroFlame.rotation.copy(this.auto.rotation);
     this.drawTanvi(mode === 'garage', px, cam);
-    this.fadeSplats(frameDt);
+    fadeSplats(this, frameDt);
     const fx = this.pieces.update(frameDt, cam, this.time);
     if (fx.shake > 0) this.addShake(fx.shake);
     this.fogK = fx.fog;
-    if (fx.rain > 0.01 || this.rainCount > this.baseRain) this.setRain(Math.max(this.baseRain, fx.rain * RAIN_MAX));
+    if (fx.rain > 0.01 || this.rainCount > this.baseRain) setRain(this, Math.max(this.baseRain, fx.rain * RAIN_MAX));
     this.flashK = fx.flash;
 
     // Exhaust while driving, smoke after the crash.
@@ -1671,7 +1450,7 @@ export class Renderer3D {
     }
     // Seen from behind the wheel the road runs far ahead: the lamps throw further and tighter, as
     // real headlights do (the top view only ever sees the first few metres).
-    const far = this.lowView();
+    const far = lowView(this);
     const reach = far ? 34 : 14;
     if (this.headlight.intensity > 0) {
       const yaw = this.auto.rotation.y;
@@ -1707,12 +1486,12 @@ export class Renderer3D {
     const low = mode === 'game' && !this.photo && this.driveView !== 'top';
     const aheadWant = viewAheadFor(low ? this.driveView : 'top', this.quality === 'low');
     world.viewAhead += Math.max(-40 * frameDt, Math.min(30 * frameDt, aheadWant - world.viewAhead));
-    this.syncCockpit(low && this.driveView === 'cockpit', steer + (live ? roadCurve() * 48 : 0), frameDt);
-    this.placeCamera(cam, px, mode, frameDt);
+    syncCockpit(this, low && this.driveView === 'cockpit', steer + (live ? roadCurve() * 48 : 0), frameDt);
+    placeCamera(this, cam, px, mode, frameDt);
     // Indoors in the garage: no rain or snow.
     this.rain.visible = !this.inGarage && this.rainCount > 0;
     this.snow.visible = !this.inGarage && this.map.weather === 'snow';
-    this.updateRain(frameDt, px, -cam - 10);
+    updateRain(this, frameDt, px, -cam - 10);
     this.ambient.root.visible = !this.inGarage;
     if (!this.inGarage) this.ambient.update(frameDt, this.camera, 0, -cam - 10, this.roadW / 2);
     if (this.beacon.active) {
@@ -1729,7 +1508,7 @@ export class Renderer3D {
       this.motes.update(this.time, -cam - 10, this.roadW / 2 + 0.6, this.gl.domElement.height, this.camera.fov, (this.scene.fog as THREE.Fog).far);
     }
     this.skySmoke.update(frameDt, -cam, this.roadW / 2, this.camera, this.gl.domElement.height);
-    this.lightFires();
+    lightFires(this);
     this.placeSun(px, cam);
     if (!this.inGarage) setClouds(cloudShade(this.map.weather, !!this.map.light.night), this.time);
     if (this.warmNext) {
@@ -1745,235 +1524,6 @@ export class Renderer3D {
     // Other views (story sets, on foot, cut scenes) share the crowd material: no ride there.
     crowdRide.value.w = 0;
     this.updatePopups(cam, frameDt);
-  }
-
-  private lightFires(): void {
-    this.roadFires.update(this.time);
-    this.roadFires.refill((put) => {
-      if (this.inGarage) return;
-      for (const c of this.chunks) for (let i = 0; i < c.fires.length; i += 4) put(c.fires[i]!, c.fires[i + 1]!, c.fires[i + 2]! + c.block.position.z, c.fires[i + 3]!);
-      this.skySmoke.fires(put);
-    });
-  }
-
-  private placeChunks(cam: number): void {
-    const first = Math.floor((cam - 40) / CHUNK_M);
-    for (let k = first; k < first + CHUNK_POOL; k++) {
-      const c = this.chunks[((k % CHUNK_POOL) + CHUNK_POOL) % CHUNK_POOL]!;
-      if (c.k === k) continue;
-      c.k = k;
-      const g = this.sightBlock(k) ?? this.blockGeos[blockVariant(k)]!;
-      const shape = (s: THREE.BufferGeometry): THREE.BufferGeometry => (s.getAttribute('position') ? s : this.empty);
-      c.block.geometry = g.main;
-      c.glow.geometry = shape(g.glow);
-      c.pools.geometry = shape(g.pools);
-      c.signs.geometry = shape(g.signs);
-      c.water.geometry = shape(g.water);
-      c.crowd.geometry = shape(g.crowd);
-      c.fires = g.fires;
-      c.road.material = this.roadMats[roadVariant(k)]!;
-      for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water, c.crowd]) m.position.z = -k * CHUNK_M;
-    }
-    // In steps of its own rows, so its corners stay put on the winding road.
-    this.ground.position.z = -Math.floor(cam / 12) * 12;
-  }
-
-  private placePotholes(cam: number, dt: number): void {
-    const obs = this.world.obstacles;
-    this.roadBlobs.begin();
-    const hz = this.holes;
-    this.lowK += ((this.lowView() ? 1 : 0) - this.lowK) * 0.15;
-    hz.uniforms.uLowView.value = this.lowK;
-    hz.uniforms.uTime.value = this.time;
-    hz.uniforms.uSun.value.copy(this.sun.position).sub(this.sun.target.position).normalize();
-    hz.uniforms.uSky.value.copy(this.hemi.color);
-    // The markers and paint throw the headlamps back at night, and a little of them in murk.
-    hz.uniforms.uGlow.value = this.map.light.night ? 1 : THREE.MathUtils.clamp((1.6 - this.sun.intensity) * 0.3, 0, 0.35);
-    hz.begin();
-    if (this.dead) {
-      this.dead.group.visible = !this.inGarage;
-      const def = VEHICLES[this.vehicleId];
-      if (!this.inGarage) this.dead.update(obs, this.auto.position.x, cam, def.width, def.length, dt, this.time, this.roadBlobs, this.quality === 'high');
-    }
-    for (let i = 0; i < obs.length; i++) {
-      const o = obs[i]!;
-      const m = this.slots[i]!;
-      const show = !this.inGarage && o.active && o.y > cam - 30 && o.y < cam + this.world.viewAhead + 10;
-      m.group.visible = show;
-      if (!show) continue;
-      m.prop.visible = !this.dead?.drawn(o);
-      m.prop.geometry = this.obstacleShapes(o.kind)[o.variant] ?? m.prop.geometry;
-      // People and zombies are crowds: the shader moves their limbs, and their shadows with them.
-      const animated = ANIMATED_KINDS.has(o.kind);
-      // A zombie knocked down gets materials of its own for the slot, so its limbs can go limp.
-      const knocked = animated && o.down > 0;
-      if (knocked) m.hit ??= crowdHitMaterials();
-      m.prop.material = knocked ? m.hit!.mat : animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : o.kind === ObstacleKind.Cow ? this.cowMat : this.stoodMat;
-      m.prop.customDepthMaterial = knocked ? m.hit!.depth : animated ? crowdDepthMaterial() : undefined;
-      m.group.position.set(o.x - this.roadW / 2, 0, -o.y);
-      if (POTHOLE_KINDS.has(o.kind)) {
-        const d = OBSTACLES[o.kind];
-        const kind = o.kind === ObstacleKind.Puddle ? 'puddle' : o.kind === ObstacleKind.LargePothole ? 'large' : 'small';
-        hz.add(o.x - this.roadW / 2, -o.y, d.w * HOLE_DRAWN, d.h * HOLE_DRAWN, kind, o.variant * 13 + Math.floor(o.y), this.auto.position.x, this.auto.position.z);
-      }
-      // Cows stand at an angle; bikes wobble a little.
-      let ry = 0;
-      let rx = 0;
-      let rz = 0;
-      if (o.kind === ObstacleKind.Cow) ry = ((o.variant * 7 + Math.floor(o.y)) % 5) * 0.35 - 0.7;
-      else if (o.kind === ObstacleKind.Biker || o.kind === ObstacleKind.DeliveryBike) ry = Math.sin(this.time * 3 + o.y) * 0.05;
-      else if (o.kind === ObstacleKind.Zombie || o.kind === ObstacleKind.Horde) {
-        if (o.down === 0) this.splatted.delete(o);
-        else if (this.blood && !this.splatted.has(o)) {
-          this.splatted.add(o);
-          this.splat(o.x - this.roadW / 2, -o.y);
-        }
-        if (o.down > 0) {
-          // Rammed: thrown up and ahead of the bumper, tumbling, then it lands flat and slides to
-          // rest, and stays down until the road behind takes it off screen (blood only with the setting on).
-          const t = o.down;
-          const air = Math.min(t, ZOMBIE_AIR);
-          const landed = t >= ZOMBIE_AIR;
-          const k = Math.min(1, t / 0.35);
-          const u = air / ZOMBIE_AIR;
-          // Tips over backwards through the air, over-rotating a little mid-flight, and comes down
-          // flat on its back: no snap at the landing. The limbs go limp in the shader (uCrowdHit).
-          // Where the blow landed sets the direction: struck on one side, the body is thrown out
-          // that way and spins about its feet; struck square, it goes straight ahead. How hard (the
-          // speed at impact) sets how far and how high. A shot body barely leaves the ground.
-          const push = o.push ?? o.fall * 0.5;
-          const force = o.force ?? 1;
-          const spin = push * (0.6 + 0.5 * force);
-          rx = -1.5 * u - Math.sin(Math.PI * u) * 0.8 * Math.min(1, force);
-          rz = o.fall * k * 0.6 + (landed ? 0 : Math.sin(air * 9) * 0.25 * Math.min(1, force));
-          ry = o.fall * k * 0.3 + spin * k;
-          // Thrown, it slides on and loses speed to friction: fast at first, easing to a stop with no
-          // creep at the end (the exponential reaches rest within a second and a half).
-          const slide = 1 - Math.exp(-t * 3.2);
-          m.group.position.x += push * slide * (0.6 + 1.6 * force);
-          m.group.position.z -= slide * (1.2 + 2.6 * force);
-          // Lying on its back the body is about a hand thick. It lands with a short, heavy settle
-          // (the dead do not bounce), then lies still.
-          const after = Math.max(0, t - ZOMBIE_AIR);
-          const hop = Math.min(1, 0.35 + 0.65 * force);
-          m.group.position.y = landed ? 0.12 + 0.05 * Math.exp(-after * 12) * Math.sin(Math.min(Math.PI, after * 14)) : (3.4 * air - 7.4 * air * air) * hop + 0.12 * u;
-          m.hit?.hit.value.set(t, o.fall || 1, ZOMBIE_AIR, 1);
-        } else {
-          // Staggering shuffle: the legs and lolling heads are in the crowd shader; the group drifts
-          // and turns a little as it lurches about.
-          const ph = this.time * 2.2 + o.y;
-          rz = Math.sin(ph) * 0.03;
-          ry = Math.sin(ph * 0.5) * 0.2;
-          m.group.position.x += Math.sin(ph * 0.5) * 0.12;
-          m.group.position.z -= creep(o.y - cam);
-        }
-      }
-      // Carts, barricades and roadworks that get hit (or ploughed with nitro) are knocked aside along
-      // an arc and slide to rest. Cosmetic only: the rules already let the vehicle through.
-      if (o.cleared === 2) {
-        // Scurries off to the nearer kerb at a horn blast.
-        let kn = this.knocked.get(o);
-        if (!kn) {
-          kn = { t0: this.time, dir: o.x < this.roadW / 2 ? -1 : 1 };
-          this.knocked.set(o, kn);
-        }
-        const all = this.time - kn.t0;
-        const t = Math.min(1.4, all);
-        const edge = kn.dir < 0 ? -0.6 - o.x : this.roadW + 0.6 - o.x;
-        m.group.position.x += edge * (1 - Math.pow(1 - t / 1.4, 2));
-        if (all < 1.4 || o.kind !== ObstacleKind.Jaywalker) {
-          ry += kn.dir * Math.min(1, t * 3) * 1.3;
-          if (o.kind !== ObstacleKind.Cow) m.group.position.y += Math.abs(Math.sin(t * 14)) * 0.06;
-        } else {
-          // On the footpath: walk on up the road, glancing back at the ride now and then.
-          const w = all - 1.4;
-          m.group.position.x += kn.dir * Math.min(0.5, w * 0.8);
-          m.group.position.z -= w * 1.25;
-          // Baked facing: even variants look up the road, odd ones back down it.
-          const turn = Math.min(1, w * 2.5);
-          const along = o.variant % 2 ? Math.PI : 0;
-          const glance = Math.max(0, Math.sin(w * 1.7 + o.y)) ** 6 * 1.2 * kn.dir;
-          ry += kn.dir * 1.3 * (1 - turn) + (along + glance) * turn;
-          m.group.position.y += Math.abs(Math.sin(w * 7)) * 0.03;
-        }
-      } else if (KNOCKABLE.has(o.kind) || o.cleared === 1) {
-        if (!o.hit) this.knocked.delete(o);
-        else {
-          let kn = this.knocked.get(o);
-          if (!kn) {
-            const away = o.x - (this.world.lanePos + 0.5) * (this.world.roadWidth / this.world.laneCount);
-            kn = { t0: this.time, dir: away === 0 ? (o.y % 2 < 1 ? 1 : -1) : Math.sign(away) };
-            this.knocked.set(o, kn);
-          }
-          // Light clutter flies, tumbles and bounces (systems/toss.ts); a shoved car just slews aside.
-          const light = KNOCKABLE.has(o.kind);
-          if (light) {
-            kn.toss ??= new Toss(kn.dir, this.world.speed, (o.y * 0.37) % 1);
-            const toss = kn.toss;
-            const hard = toss.step(this.time - (kn.last ?? kn.t0));
-            kn.last = this.time;
-            m.group.position.x += toss.x;
-            m.group.position.y += toss.y;
-            m.group.position.z += toss.z;
-            ry += toss.yaw;
-            rz += toss.roll;
-            // A puff of road dust where it lands.
-            if (hard) {
-              const gx = m.group.position.x + this.roadW / 2;
-              for (let i = 0; i < 4; i++) {
-                const a = Math.random() * Math.PI * 2;
-                this.spawn(gx, -m.group.position.z, 0.1, Math.cos(a) * 1.2, Math.sin(a) * 1.2, 0.8 + Math.random(), 0.45, 0.3 + Math.random() * 0.2, i === 0 ? DEBRIS : DUST);
-              }
-            }
-          } else {
-            const t = Math.min(1.6, this.time - kn.t0);
-            const slide = 1 - Math.exp(-t * 3);
-            m.group.position.x += kn.dir * slide * 2.2;
-            m.group.position.z -= slide * 1.2;
-            ry += kn.dir * slide * 0.7;
-            rz += kn.dir * Math.min(1, t / 0.3) * 0.06;
-          }
-        }
-      }
-      // Yaw last, about the world's up: a thrown body spins round on the road and still lies flat,
-      // instead of rolling onto its side. (Nothing else here tips on x, so for them it is the same.)
-      m.group.rotation.set(rx, ry, rz, 'YXZ');
-      if (!this.dead?.drawn(o)) this.groundBlob(o, m.group.position, ry, rx);
-    }
-    this.roadBlobs.end();
-    hz.end();
-  }
-
-  /** The soft patch under a person, zombie or cow on the road: under its feet, or under its body once down. */
-  private groundBlob(o: World['obstacles'][number], p: THREE.Vector3, ry: number, rx: number): void {
-    const k = o.kind;
-    const people = k === ObstacleKind.Zombie || k === ObstacleKind.Jaywalker;
-    if (!people && k !== ObstacleKind.Horde && k !== ObstacleKind.Cow) return;
-    const shadowMap = this.quality === 'high';
-    if (k === ObstacleKind.Cow) {
-      const lying = o.variant >= 3;
-      this.roadBlobs.add(p.x, 0.03, p.z, lying ? 1.5 : 1.15, lying ? 2.2 : 2.3, blobStrength(shadowMap) * 0.9, ry);
-      return;
-    }
-    // Lying down, the body spreads from the feet the way it tipped (rx < 0 lays it towards -z), so the patch does too.
-    const flat = Math.min(1, Math.abs(rx) / 1.5);
-    const lift = Math.max(0, p.y - 0.12 * flat);
-    const st = blobStrength(shadowMap, lift);
-    const sx = 0.7 + flat * 0.25;
-    const sz = 0.6 + flat * 1.3;
-    const back = Math.sign(rx) * flat * 0.75;
-    const c = Math.cos(ry);
-    const sn = Math.sin(ry);
-    const at = (dx: number, dz: number): void => {
-      const wx = dx * c + dz * sn;
-      const wz = -dx * sn + dz * c;
-      this.roadBlobs.add(p.x + wx, 0.03, p.z + wz, sx, sz, st, ry);
-    };
-    if (k === ObstacleKind.Horde) {
-      at(-1.15, 0.15 + back);
-      at(0.05, -0.3 + back);
-      at(1.15, 0.25 + back);
-    } else at(0, back);
   }
 
   /** The ability ring: the horn's wave rolls up the road; other abilities glow under the ride. */
@@ -2046,279 +1596,10 @@ export class Renderer3D {
     return yaw;
   }
 
-  private placeCamera(cam: number, px: number, mode: ViewMode, dt = 1 / 60): void {
-    const c = this.camera;
-    const ph = this.photo;
-    seeThrough.on.value = 0;
-    if (ph && mode === 'game') {
-      c.fov = 40;
-      c.updateProjectionMatrix();
-      const tx = this.auto.position.x;
-      const tz = this.auto.position.z;
-      const flat = Math.cos(ph.pitch) * ph.dist;
-      c.position.set(tx + Math.sin(ph.yaw) * flat, 0.6 + Math.sin(ph.pitch) * ph.dist, tz + Math.cos(ph.yaw) * flat);
-      c.lookAt(tx, 0.8, tz);
-      const fog = this.scene.fog as THREE.Fog;
-      this.clipToFog(c, fog);
-      return;
-    }
-    if (mode === 'garage') {
-      // Standing in the workshop, low and close, swaying a little while the ride turns. The card
-      // takes the right of a wide screen or the bottom of a tall one, so the picture shifts clear.
-      const tall = c.aspect < 1;
-      const w = 1000 * c.aspect;
-      c.fov = tall ? 40 : 30;
-      c.near = 0.5;
-      c.setViewOffset(w, 1000, tall ? 0 : w * 0.17, tall ? 215 : 20, w, 1000);
-      const len = VEHICLES[this.vehicleId].length;
-      const room = c.aspect * (tall ? 0.96 : 0.6);
-      const fit = (len * 0.5 + 0.35) / (Math.tan((c.fov * Math.PI) / 360) * room);
-      const d = Math.max(tall ? 7.5 : 6.6, fit + len * 0.18);
-      const a = 0.05 + Math.sin(this.time * 0.17) * 0.09;
-      const y = 1.5 + Math.sin(this.time * 0.13 + 1) * 0.12 + (tall ? 0.35 : 0);
-      c.position.set(px + Math.sin(a) * d, y, -cam + Math.cos(a) * d);
-      c.lookAt(px, 0.82, -cam);
-      const fog = this.scene.fog as THREE.Fog;
-      fog.near = 30;
-      fog.far = 90;
-      this.clipToFog(c, fog);
-      return;
-    }
-    if (mode === 'game' && this.driveView !== 'top') {
-      this.placeLowCamera(cam, px, dt);
-      return;
-    }
-    this.skyDome.mesh.visible = false;
-    if (c.near !== 0.5) {
-      c.near = 0.5;
-      c.updateProjectionMatrix();
-    }
-    const menu = mode === 'menu';
-    c.fov = menu ? 34 : 38 + this.speedFx * 9;
-    c.updateProjectionMatrix();
-    // Angled view from above, behind and a little to the right: the 2.5D look. Each kind of road
-    // has its own angle (see camFor), eased in over a second or two.
-    const want = this.camFor(cam);
-    const ek = Math.min(1, dt * 1.1);
-    const cp = this.camProf;
-    cp.yaw += (want.yaw - cp.yaw) * ek;
-    cp.elev += (want.elev - cp.elev) * ek;
-    cp.ahead += (want.ahead - cp.ahead) * ek;
-    cp.dist += (want.dist - cp.dist) * ek;
-    const yaw = menu ? 0.38 + Math.sin(this.time * 0.15) * 0.12 : cp.yaw;
-    const elev = menu ? 0.82 : cp.elev;
-    // Pull back far enough that the road plus its footpaths fill the width on narrow phones.
-    const halfH = Math.tan((c.fov * Math.PI) / 360);
-    const needW = (menu ? 17 : 13.5) + (this.roadW - 9);
-    let dist = needW / 2 / (halfH * c.aspect);
-    const wide = c.aspect > 1;
-    dist = Math.max(menu ? 22 : wide ? 24 : 19, Math.min(menu ? 40 : 44, dist));
-    if (!menu) dist *= cp.dist;
-    // The camera follows lane changes a beat behind, and leans into them a touch.
-    const wantX = menu ? 0 : px * 0.3;
-    const ck = Math.min(1, dt * 7);
-    const prevX = this.camX;
-    this.camX += (wantX - this.camX) * ck;
-    if (Math.abs(this.camX - wantX) > 6) this.camX = wantX;
-    const rollWant = menu ? 0 : Math.max(-0.03, Math.min(0.03, ((this.camX - prevX) / Math.max(dt, 1e-3)) * -0.004));
-    this.camRoll += (rollWant - this.camRoll) * ck;
-    const lookX = this.camX;
-    const lookZ = -cam - (menu ? 16 : (wide ? 4 : 7) + cp.ahead);
-    c.position.set(lookX + Math.sin(yaw) * Math.cos(elev) * dist, Math.sin(elev) * dist, lookZ + Math.cos(yaw) * Math.cos(elev) * dist);
-    if (this.shake > 0) {
-      c.position.x += (Math.random() - 0.5) * this.shake * 0.03;
-      c.position.y += (Math.random() - 0.5) * this.shake * 0.03;
-    }
-    c.lookAt(lookX, 0, lookZ);
-    c.rotateZ(this.camRoll);
-    if (!menu) {
-      // Keep the road round the ride clear of anything overhead (see seeThrough.ts).
-      seeThrough.on.value = 1;
-      passing.value.z = 0;
-      seeThrough.box.value.set(0, this.roadW / 2, -cam + 5, -cam - 24);
-    }
-    const fog = this.scene.fog as THREE.Fog;
-    const f = this.map.fog;
-    // Set-piece fog pulls in close around the SUV.
-    const k = this.fogK;
-    fog.near = (dist + 18 * f - (1 - f) * 10) * (1 - k) + (dist - 6) * k;
-    fog.far = (dist + 75 * f) * (1 - k) + (dist + 16) * k;
-    this.clipToFog(c, fog);
-    // Lightning: the whole scene goes white for a moment.
-    this.hemi.intensity = this.map.light.hemi * (1 + this.flashK * 2.5);
-  }
-
-  private readonly glanceTmp = new THREE.Vector3();
-
-  private lowView(): boolean {
-    return this.driveView !== 'top' && !this.photo && !this.inGarage;
-  }
-
-  /**
-   * The chase and cockpit views: low behind the ride, or at the driver's eyes, looking down the
-   * road to the horizon, with the sky above and the fog pushed out so the road ahead fades into haze.
-   */
-  private placeLowCamera(cam: number, px: number, dt: number): void {
-    const c = this.camera;
-    const def = VEHICLES[this.vehicleId];
-    const a = this.auto;
-    const portrait = c.aspect < 1;
-    let near = 0.3;
-    const inside = this.driveView === 'cockpit' && this.cockpit;
-    const g = this.glance;
-    g.update(dt, this.lookX, this.lookY, inside ? 1.25 : 0.9);
-    if (this.driveView === 'cockpit' && this.cockpit) {
-      a.updateMatrixWorld();
-      const eye = a.localToWorld(this.eyeTmp.copy(this.cockpit.eye));
-      // Look down the road a little below the horizon, where the potholes are, along most of the
-      // nose's turn; take only a little of its pitch and roll (a head steadies itself).
-      this.fwdTmp.set(0, portrait ? -0.12 : -0.1, -1).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a.rotation.y * 0.7 - roadCurve() * 9 + g.yaw);
-      this.fwdTmp.y += g.pitch - a.rotation.x * 0.35;
-      c.position.copy(eye);
-      c.lookAt(eye.x + this.fwdTmp.x, eye.y + this.fwdTmp.y, eye.z + this.fwdTmp.z);
-      c.rotateZ(a.rotation.z * 0.3);
-      c.fov = (portrait ? 80 : 60) + this.speedFx * 6;
-      near = 0.05;
-    } else {
-      const height = this.vehicleId === 'rig' ? 2.1 : ['scooter', 'bike', 'sportsbike'].includes(this.vehicleId) ? 1.5 : 1.7;
-      this.chase.update(dt, { x: a.position.x, y: 0, z: a.position.z, yaw: a.rotation.y, speedK: this.speedFx, length: def.length, height });
-      // Look where the road goes: into the bend, not straight off its edge.
-      const into = bendPoint(this.fwdTmp.set(0, 0, a.position.z - 24)).x * 0.7;
-      c.position.copy(this.chase.pos);
-      if (g.yaw || g.pitch) {
-        // Round the ride, to see what is beside and behind it.
-        const [sin, cos] = [Math.sin(g.yaw), Math.cos(g.yaw)];
-        const turn = (p: THREE.Vector3): void => {
-          const [dx, dz] = [p.x - a.position.x, p.z - a.position.z];
-          p.x = a.position.x + dx * cos + dz * sin;
-          p.z = a.position.z + dz * cos - dx * sin;
-        };
-        turn(c.position);
-        c.position.y = Math.max(0.6, c.position.y - g.pitch * 4);
-        this.glanceTmp.set(this.chase.look.x + into, this.chase.look.y, this.chase.look.z);
-        turn(this.glanceTmp);
-        c.lookAt(this.glanceTmp);
-      } else       c.lookAt(this.chase.look.x + into, this.chase.look.y, this.chase.look.z);
-      c.fov = (portrait ? 72 : 56) + this.speedFx * 8;
-    }
-    if (this.shake > 0) {
-      c.position.x += (Math.random() - 0.5) * this.shake * 0.015;
-      c.position.y += (Math.random() - 0.5) * this.shake * 0.015;
-    }
-    if (c.near !== near) c.near = near;
-    c.updateProjectionMatrix();
-    seeThrough.on.value = 0;
-    passing.value.set(c.position.x, a.position.z + def.length * 0.5, inside ? 0 : 1);
-    this.skyDome.mesh.visible = true;
-    this.skyDome.update(c, this.time, roadHeading());
-    const fog = this.scene.fog as THREE.Fog;
-    const f = this.map.fog;
-    const k = this.fogK;
-    const lf = lowViewFog(f, this.quality === 'low');
-    fog.near = lf.near * (1 - k) + 3 * k;
-    fog.far = lf.far * (1 - k) + 26 * k;
-    this.clipToFog(c, fog);
-    this.hemi.intensity = this.map.light.hemi * (1 + this.flashK * 2.5);
-    void px;
-    void cam;
-  }
-
-  private dropCockpit(): void {
-    this.cockpit?.dispose();
-    this.cockpit = null;
-  }
-
-  /**
-   * Shows the cockpit (dashboard, wheel, bonnet) and hides the ride's outside, which keeps casting
-   * its shadow from the shadow-only layer; or puts the outside back.
-   */
-  private syncCockpit(on: boolean, steer: number, dt: number): void {
-    // Turning a phone or resizing the window can change which dash layout fits.
-    const shape = screenShape(this.camera.aspect);
-    if (on && this.cockpit && this.cockpit.shape !== shape) this.dropCockpit();
-    if (on && !this.cockpit) {
-      this.cockpit = new Cockpit(this.vehicleId, this.vehiclePaint, { interior: this.cockpitMat, paint: this.paintMat, glow: this.glowMat, person: this.propMat }, shape);
-      this.auto.add(this.cockpit.group);
-      this.warmNext = true;
-    }
-    if (this.cockpit) {
-      this.cockpit.group.visible = on;
-      if (on) {
-        const L = this.map.light;
-        this.cockpit.screen.setSky(L.hemiSky, L.sky, !!L.night, this.map.style.terrain);
-        this.cockpit.update(dt, steer, this.dash);
-      }
-    }
-    if (on === this.outsideHidden) return;
-    this.outsideHidden = on;
-    const keep = this.cockpit?.group;
-    this.auto.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh || o === this.auto) return;
-      let p: THREE.Object3D | null = o;
-      while (p && p !== keep) p = p.parent;
-      if (p) return;
-      if (on) {
-        m.userData.layerMask = m.layers.mask;
-        // A shadow caster stays in the shadow pass; anything else simply goes.
-        if (m.castShadow) m.layers.set(SHADOW_ONLY);
-        else m.layers.disableAll();
-      } else if (m.userData.layerMask !== undefined) {
-        m.layers.mask = m.userData.layerMask as number;
-        delete m.userData.layerMask;
-      }
-    });
-  }
+  readonly glanceTmp = new THREE.Vector3();
 
   /** The driving camera's angle now, eased toward camFor's. */
-  private readonly camProf = { yaw: 0.3, elev: 0.92, ahead: 0, dist: 1 };
-
-  /**
-   * The camera for the road under the ride. City streets: the classic high angle. Highway: a
-   * little lower, to show the open country. Ghat: lower still and from the cliff side, looking
-   * across the road and down the drop to the valley. Coast: from the land side, out over the
-   * sea. On a bridge: low and wide, the water and the bridges beside it in view. With a horde
-   * ahead: higher and further back, to see the way through.
-   */
-  private camFor(cam: number): { yaw: number; elev: number; ahead: number; dist: number } {
-    const k = Math.floor(cam / CHUNK_M);
-    const onBridge = this.nearBridge(k, 2, 0);
-    // The river lies well below the deck, so the ground plane drops while a bridge is in view.
-    const river = this.nearBridge(k, 6, 2);
-    if (this.map.style.terrain !== 'ghat') this.ground.position.y = river ? RIVER_Y - 0.05 : -0.03;
-    const t = this.map.style.terrain;
-    const p = onBridge
-      ? { yaw: 0.5, elev: 0.66, ahead: 2, dist: 1.04 }
-      : t === 'ghat'
-        ? { yaw: -0.4, elev: 0.7, ahead: 1, dist: 1.04 }
-        : t === 'coast'
-          ? { yaw: 0.42, elev: 0.78, ahead: 2, dist: 1.02 }
-          : t === 'highway'
-            ? { yaw: 0.26, elev: 0.82, ahead: 2, dist: 1.03 }
-            : { yaw: 0.3, elev: 0.92, ahead: 0, dist: 1 };
-    let horde = 0;
-    for (const o of this.world.obstacles) {
-      if (!o.active || o.kind !== ObstacleKind.Horde) continue;
-      const ahead = o.y - cam;
-      if (ahead > 0 && ahead < 70) horde = 1;
-    }
-    if (horde) {
-      p.elev = Math.min(1.0, p.elev + 0.1);
-      p.dist *= 1.08;
-    }
-    return p;
-  }
-
-  /**
-   * The sky is the fog colour, so anything past the fog's far end draws as plain sky.
-   * Clipping the camera there skips those draws (a chunk or two of buildings) for free.
-   */
-  private clipToFog(c: THREE.PerspectiveCamera, fog: THREE.Fog): void {
-    const far = fog.far + 2;
-    if (Math.abs(c.far - far) < 0.25) return;
-    c.far = far;
-    c.updateProjectionMatrix();
-  }
+  readonly camProf = { yaw: 0.3, elev: 0.92, ahead: 0, dist: 1 };
 
   /** The sun follows the player so its shadow map covers the screen, snapped so shadows don't shimmer. */
   private placeSun(px: number, cam: number): void {
@@ -2326,7 +1607,7 @@ export class Renderer3D {
       followShadow(this.sun, this.sunAim.set(px, 0, -cam), this.sunOffset);
       return;
     }
-    followShadow(this.sun, this.sunAim.set(px, 0, -cam - (this.lowView() ? 22 : 14)), this.lowView() ? this.sunAhead : this.sunOffset);
+    followShadow(this.sun, this.sunAim.set(px, 0, -cam - (lowView(this) ? 22 : 14)), lowView(this) ? this.sunAhead : this.sunOffset);
   }
 
   private updateParticles(dt: number): void {

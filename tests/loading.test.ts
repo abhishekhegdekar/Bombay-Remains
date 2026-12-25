@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { bodiesKept, finishedBody, keepBodies } from '../src/render3d/bodyCache';
-import { Figure, LOOKS, zombieLook, type Look } from '../src/render3d/rig';
+import { Figure, type Look } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
+import { zombieLook } from '../src/render3d/zombieRig';
 import { warmScene } from '../src/render3d/warm';
 
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });

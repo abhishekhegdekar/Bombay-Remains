@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { crowdBody, seatedBody } from '../src/render3d/crowdBody';
-import { LOOKS } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
 
 describe('crowd bodies', () => {
   it('a crowd person is the same height as the full character, in far fewer corners', () => {

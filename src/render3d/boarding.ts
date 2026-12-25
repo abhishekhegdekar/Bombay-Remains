@@ -3,7 +3,8 @@ import type { Post } from '../systems/family';
 import type { CarBox, WayOut } from '../systems/leave';
 import { BONNET, DOOR, openRide } from './carDoors';
 import { GlassMaterial } from './finish';
-import type { Dog, Figure } from './rig';
+import type { Dog } from './dogRig';
+import type { Figure } from './rig';
 import { driverSeat, limb, passengerSeat, type SeatPose } from './seating';
 
 /**

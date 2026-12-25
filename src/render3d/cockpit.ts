@@ -6,7 +6,8 @@ import { cockpitEye, seatKind } from './views';
 import { barHolds, DriverArms, MAX_TURN, wheelHolds, type Hold } from './driverArms';
 import { DashScreen, DIALS, NO_INFO, screenPlane, type DashInfo, type Region } from './dashScreen';
 import { hull } from './loft';
-import { LOOKS, type Look } from './rig';
+import { LOOKS } from './familyLooks';
+import { type Look } from './rig';
 
 /** A stretch of moulded trim: a side profile swept across the car. */
 type Profile = ReadonlyArray<readonly [z: number, y: number]>;

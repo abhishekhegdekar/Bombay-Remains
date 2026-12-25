@@ -14,7 +14,9 @@ import { pickup } from './heavy';
 import { beacon, landing, relay } from './lampStop';
 import { form, roadPapers } from './papers';
 import { deliveryVan, passerbyLook, stBus } from './props';
-import { Dog, Figure, figureMaterial, zombieLook } from './rig';
+import { Dog } from './dogRig';
+import { Figure, figureMaterial } from './rig';
+import { zombieLook } from './zombieRig';
 import { bullock } from './storySets';
 import { Surf } from './surfaces';
 

@@ -1,5 +1,6 @@
 import { MISSION_PEOPLE } from './missionPeople';
-import { LOOKS, type Look } from './rig';
+import { LOOKS } from './familyLooks';
+import { type Look } from './rig';
 
 /** People met in the camp, dressed for their jobs. */
 export const NAMED: Record<string, Look> = {

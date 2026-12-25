@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { roadCow, sarja } from '../src/render3d/cow';
 import { GeoBuilder } from '../src/render3d/geo';
-import { Dog } from '../src/render3d/rig';
+import { Dog } from '../src/render3d/dogRig';
 
 const size = (g: THREE.BufferGeometry): THREE.Box3 => {
   g.computeBoundingBox();

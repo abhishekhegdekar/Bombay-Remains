@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { Figure, zombieLook } from '../src/render3d/rig';
+import { Figure } from '../src/render3d/rig';
+import { zombieLook } from '../src/render3d/zombieRig';
 import { Ragdoll, RagdollPool } from '../src/render3d/ragdoll';
 
 const mat = new THREE.MeshLambertMaterial();

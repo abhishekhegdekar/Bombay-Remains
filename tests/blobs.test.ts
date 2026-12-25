@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { BlobLayer, blobStrength } from '../src/render3d/blobs';
-import { Dog, Figure, LOOKS, zombieLook } from '../src/render3d/rig';
+import { Dog } from '../src/render3d/dogRig';
+import { Figure } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
+import { zombieLook } from '../src/render3d/zombieRig';
 
 describe('contact shadows', () => {
   it('one instanced draw holds every patch, and stops when full', () => {

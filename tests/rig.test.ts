@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GeoBuilder } from '../src/render3d/geo';
-import { bakeFigure, Dog, Figure, LOOKS, SURVIVOR_LOOKS, seatFamily, wornLook, zombieLook, zombiePose, type Look } from '../src/render3d/rig';
+import { bakeFigure } from '../src/render3d/posedBody';
+import { Dog } from '../src/render3d/dogRig';
+import { Figure, wornLook, type Look } from '../src/render3d/rig';
+import { LOOKS, SURVIVOR_LOOKS } from '../src/render3d/familyLooks';
+import { seatFamily } from '../src/render3d/seatedFamily';
+import { zombieLook, zombiePose } from '../src/render3d/zombieRig';
 
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 

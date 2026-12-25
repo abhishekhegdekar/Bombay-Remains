@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { HAIR_UV, hairFor, hairGeometry } from '../src/render3d/hair';
 import { humanBody } from '../src/render3d/human';
-import { Figure, LOOKS } from '../src/render3d/rig';
+import { Figure } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
 import { weaponModel } from '../src/render3d/weapons';
 
 const plain = (kind: 'man' | 'woman' | 'girl', heavy = 0) => humanBody({ kind, heavy, lean: 0, muscle: 0 });

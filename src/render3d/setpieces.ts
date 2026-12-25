@@ -6,7 +6,9 @@ import { boatGeometry } from './boats';
 import { hillTemple } from './temple';
 import { Rng } from '../core/rng';
 import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
-import { Figure, LOOKS, SURVIVOR_LOOKS, zombieLook } from './rig';
+import { Figure } from './rig';
+import { LOOKS, SURVIVOR_LOOKS } from './familyLooks';
+import { zombieLook } from './zombieRig';
 
 /**
  * One-off moments during a Story drive: a helicopter overhead, an army convoy, a tanker fire,

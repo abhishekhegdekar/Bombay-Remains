@@ -3,7 +3,8 @@ import { ObstacleKind, OBSTACLES, ZOMBIE_KINDS } from '../data/obstacles';
 import type { World } from '../systems/world';
 import { blobStrength, type BlobLayer } from './blobs';
 import { Ragdoll, RagdollPool } from './ragdoll';
-import { Figure, zombieLook, zombiePose } from './rig';
+import { Figure } from './rig';
+import { zombieLook, zombiePose } from './zombieRig';
 import { roadZombieKind } from './props';
 
 /**

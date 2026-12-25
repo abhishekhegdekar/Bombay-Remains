@@ -6,7 +6,8 @@ import { namedLook, VOICES } from '../src/render3d/stage';
 import { portraitKey } from '../src/ui/portraitKey';
 import { portrait } from '../src/ui/portraits';
 import * as THREE from 'three';
-import { Figure, LOOKS, sexOf } from '../src/render3d/rig';
+import { Figure, sexOf } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
 
 /** Every name a survivor line is spoken under, anywhere in the story. */
 function speakers(): Set<string> {

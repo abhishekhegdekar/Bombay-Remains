@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { carShape, driverPlace } from '../src/render3d/cars';
-import { Figure, LOOKS, seatFamily } from '../src/render3d/rig';
+import { Figure } from '../src/render3d/rig';
+import { LOOKS } from '../src/render3d/familyLooks';
+import { seatFamily } from '../src/render3d/seatedFamily';
 import { driverSeat, passengerSeat, sitting, takeSeat, type SeatPose } from '../src/render3d/seating';
 
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });

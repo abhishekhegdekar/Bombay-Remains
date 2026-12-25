@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Outdoors, type Outside } from './outdoors';
 import type { DogCoat } from './dogBody';
-import { Dog } from './rig';
+import { Dog } from './dogRig';
 
 const DOGS = 3;
 const PUFFS = 28;

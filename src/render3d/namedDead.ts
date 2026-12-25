@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GeoBuilder } from './geo';
 import { MISSION_PEOPLE } from './missionPeople';
-import { Figure, zombieLook, type Look, type ZombieKind } from './rig';
+import { Figure, type Look } from './rig';
+import { zombieLook, type ZombieKind } from './zombieRig';
 
 /**
  * The dead who still have a name (Rise.name in systems/footTasks.ts): each is dressed as who they

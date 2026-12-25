@@ -9,7 +9,7 @@ import { valueNoise } from './peaks';
 import { stillBody } from './crowdBody';
 import { farShape } from './farShape';
 import { car, stBus } from './props';
-import { zombieLook } from './rig';
+import { zombieLook } from './zombieRig';
 import { addSurfaces, Surf } from './surfaces';
 import { WaterMaterial } from './water';
 
