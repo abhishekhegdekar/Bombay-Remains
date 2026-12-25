@@ -11,14 +11,12 @@ import { controlRow, writeHow } from './ui/controlsPage';
 import { unlock, type Feat } from './systems/achievements';
 import { startLoop } from './core/loop';
 import { driveBeats, hoursUsed, routeSights, type RouteSight } from './data/beats';
-import { CAMPS, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, routeKm, CHECKPOINT_MIN, type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene, type SceneBg } from './data/campaign';
-import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait } from './ui/portraits';
+import { CAMPS, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, routeKm, CHECKPOINT_MIN, type CampId, type CampaignNode, type DriveNode, type FootNode, type SceneBg } from './data/campaign';
 import { questsFor, campTrust, nightReady, type Quest } from './data/quests';
 import { newCampaign, type GraphicsQuality } from './storage/save';
 import { lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
 import { FootWorld, MALL_TEST, PISTOL, stairFlights, type FootLevel } from './systems/foot';
 import { FootControls, onStickSide } from './core/footControls';
-import type { DogJob } from './systems/dogJobs';
 import { Heart, moodFor, setMood } from './render3d/mood';
 import { Foot3D } from './render3d/foot3d';
 import { nextDriveView, nextFootView, VIEW_NAMES } from './render3d/views';
@@ -47,8 +45,6 @@ import { TowerPlay } from './ui/towerPlay';
 import { Climb } from './systems/climb';
 
 import { StoryStage } from './render3d/stage';
-import { BEATS, type Beat as Blocking } from './render3d/blocking';
-import type { Region } from './render3d/checkpoints';
 import { PART_NAMES, roadEventFor, type Part } from './systems/roadTrip';
 import { HuntHud } from './ui/huntHud';
 import { SOFT } from './systems/footTasks';
@@ -57,7 +53,7 @@ import { CompassBar, footMarks, type Mark } from './ui/compass';
 import { driveGoal, whatToDo } from './ui/goal';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY, driveRevs } from './audio/mix';
 import { cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from './audio/cineScore';
-import { beatsIn, flagsAllow, forkDrive, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
+import { forkDrive } from './systems/staging';
 import { t } from './i18n';
 import { el, newSeed, save, sfx, store, ui, type State } from './app/core';
 import { PerfWatch } from './systems/perf';
@@ -99,6 +95,8 @@ import { cinePlayer } from './app/cine';
 import { dogHelp } from './app/dogHelp';
 import { padInput } from './app/pad';
 import { storyStrip } from './app/strip';
+import { scenePlayer } from './app/scenePlayer';
+import { spotPlay } from './app/spotPlay';
 
 // One look for every scene: aerial perspective, valley haze and the colour grade (grade.ts).
 installGrade();
@@ -1241,255 +1239,24 @@ function boot(): void {
     world,
   });
   const { bark, campaignOver, commsEl, driveMetres, flash, heard, hideComms, lane, nextDrive, noiseEl, noiseFill, runStrip, sayStep, showCityCard, showRoad, updateBeats, updateTasks } = storyStripPart;
-  // Scene player: one line at a time, typed out; a tap finishes the line, the next tap goes on.
-  // The scene is staged in 3D behind the dialogue.
-  const sc = {
-    root: el('scene'), chapter: el('sceneChapter'), chNum: el('sceneChNum'), chTitle: el('sceneChTitle'), place: el('scenePlace'),
-    panel: el('scenePanel'), portrait: el('scenePortrait'), who: el('sceneWho'), line: el('sceneLine'), choices: el('sceneChoices'), tap: el('sceneTap'),
-    log: el('sceneLog'), logList: el('sceneLogList'),
-  };
-  let sceneLines: Line[] = [];
-  let sceneI = 0;
-  let sceneChoice: Scene['choice'] | undefined;
-  let sceneDone: (() => void) | null = null;
-  let sceneLock = 0;
-  let staged = false;
-  /** The camp set is drawn behind the notice board. */
-  let boardStaged = false;
-  let lastShot: Shot | null = null;
-  /** The line being typed: its text and when typing started. */
-  let typing: { text: string; at: number } | null = null;
-  /** Lines already shown, for the log. */
-  const sceneLog: Array<{ who: string; text: string }> = [];
-  let typedN = -1;
-  const typeTick = (): void => {
-    if (!typing) return;
-    const n = typedChars(typing.text, (performance.now() - typing.at) / 1000);
-    // Only touch the DOM when another letter shows: each write restyles and relays the box.
-    if (n !== typedN) {
-      typedN = n;
-      sc.line.textContent = typing.text.slice(0, n);
-    }
-    if (n >= typing.text.length) {
-      typing = null;
-      return;
-    }
-    requestAnimationFrame(typeTick);
-  };
-  let shownFace = '';
-  const finishTyping = (): void => {
-    if (!typing) return;
-    sc.line.textContent = typing.text;
-    typing = null;
-  };
-  const showLine = (l: Line): void => {
-    const narr = l.who === 'narrator';
-    const mood = moodOf(l);
-    sc.panel.classList.toggle('is-narrator', narr);
-    sc.panel.classList.toggle('is-radio', l.who === 'kavita' || l.who === 'alert');
-    sc.panel.dataset.mood = mood;
-    sc.panel.style.setProperty('--who', SPEAKER_COLOUR[l.who]);
-    // The same speaker twice running keeps the portrait already drawn.
-    const face = narr ? '' : `${l.who}|${l.name ?? ''}`;
-    if (face !== shownFace) {
-      shownFace = face;
-      sc.portrait.innerHTML = narr ? '' : portrait(l.who, l.name);
-    }
-    sc.portrait.hidden = narr;
-    const name = l.who === 'survivor' ? l.name ?? '' : SPEAKER_NAMES[l.who];
-    sc.who.textContent = name;
-    sceneLog.push({ who: name, text: l.text });
-    if (l.beat && (BEATS[l.beat] as Blocking).phone === 'rings') {
-      sfx.alarm();
-      haptics.play('phone');
-    }
-    if (!sfx.say(l) && l.who === 'sheru') sfx.bark();
-    sfx.prepare(sceneLines[sceneI + 1]);
-    if (sceneLog.length > 60) sceneLog.shift();
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    // How far down the picture is free, with all of the line in the box: the shot is framed in that.
-    sc.line.textContent = l.text;
-    const freeTo = sc.panel.offsetTop > 0 || sc.panel.offsetHeight > 0 ? sc.panel.getBoundingClientRect().top / Math.max(1, app.clientHeight) : 1;
-    if (reduce) {
-      typing = null;
-    } else {
-      sc.line.textContent = '';
-      typedN = 0;
-      typing = { text: l.text, at: performance.now() };
-      requestAnimationFrame(typeTick);
-    }
-    replay(sc.panel, 'is-in');
-    sceneLock = performance.now() + 180;
-    if (staged) {
-      // An arrival or an action reads only with the body in frame, so those lines never get a close-up.
-      let shot = pickShot(sceneI, l.who, mood, lastShot);
-      if (l.enter) shot = 'wide';
-      else if (l.act && (shot === 'close' || shot === 'ots')) shot = 'two';
-      lastShot = shot;
-      stage.framed(freeTo);
-      stage.speak(l.who, mood, shot, l.act, l.text, l.beat, l.name);
-    }
-  };
-  /** The last drive before this stop, for the light of a staged scene. */
-  const lastDriveTime = (): DriveNode['time'] | null => {
-    const list = nodes();
-    for (let i = Math.min(save.campaign.node, list.length) - 1; i >= 0; i--) if (list[i]!.kind === 'drive') return (list[i] as DriveNode).time;
-    return null;
-  };
-  /** The country the family is driving through now: the last drive's theme, as a region. */
-  const lastRegion = (): Region | undefined => {
-    const list = nodes();
-    for (let i = Math.min(save.campaign.node, list.length) - 1; i >= 0; i--) {
-      const n = list[i]!;
-      if (n.kind === 'drive') return n.theme === 'highway' ? 'deccan' : n.theme;
-    }
-    return undefined;
-  };
-  const playScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
-    veil.cover(place, () => setScene(scene, chapter, place, done), () => {
-      if (sceneDone === done && sceneLines.length) showLine(sceneLines[0]!);
-    });
-  };
-  const setScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
-    const flags = save.campaign.flags;
-    const c = camp();
-    staged = true;
-    // The story's first scenes are indoors, in Raj's own building; later a garage is a workshop.
-    const indoor = scene.bg === 'building' ? 'landing' : scene.bg === 'garage' ? (c ? 'workshop' : 'basement') : scene.bg === 'night' && !c ? 'home' : undefined;
-    sceneBgNow = scene.bg;
-    const list = nodes();
-    const before = list.slice(0, save.campaign.node + 1);
-    const dog = before.some((n) => n.kind === 'scene' && n.scene.lines.some((l) => l.who === 'sheru'));
-    const surv = scene.lines.find((l) => l.who === 'survivor')?.name ?? null;
-    stage.resize(app.clientWidth, app.clientHeight);
-    dip();
-    stage.build(scene.bg, scene.time ?? stageTime(scene.bg, lastDriveTime()), { dog, survivor: surv, crew: save.campaign.helpers, crewNames: save.campaign.crew, paint: paintColour(save.paint), place, region: lastRegion(), indoor, enters: scene.lines.some((l) => l.enter && l.who === 'survivor'), outside: chapter?.[0] === 6, after: cameOut(list), company: scene.company, beats: beatsIn(scene, save.campaign.flags) });
-    lastShot = null;
-    sc.chapter.hidden = !chapter;
-    if (chapter) {
-      sc.chNum.textContent = `Chapter ${chapter[0]}`;
-      sc.chTitle.textContent = chapter[1];
-      replay(sc.chapter, 'is-in');
-    }
-    sc.place.textContent = place;
-    sc.choices.hidden = true;
-    sc.tap.hidden = false;
-    sc.log.hidden = true;
-    sceneLines = visibleLines(scene.lines, flags);
-    sceneChoice = scene.choice;
-    sceneI = 0;
-    sceneDone = done;
-    state = 'menu';
-    // The first line is said once the place is on screen (see playScene).
-    sc.line.textContent = '';
-    typing = null;
-    sceneLock = Infinity;
-    show(sc.root);
-  };
-  const endScene = (): void => {
-    if (!sceneDone) return;
-    const done = sceneDone;
-    sceneDone = null;
-    softCut(() => closeScene(done));
-  };
-  const closeScene = (done: () => void): void => {
-    typing = null;
-    sfx.hush();
-    if (staged) {
-      stage.dispose();
-      staged = false;
-    }
-    done();
-  };
-  const showChoices = (): void => {
-    const ch = sceneChoice!;
-    sceneChoice = undefined;
-    sc.choices.textContent = '';
-    sc.tap.hidden = true;
-    const prompt = document.createElement('p');
-    prompt.className = 'sc-prompt';
-    prompt.textContent = ch.prompt;
-    sc.choices.appendChild(prompt);
-    for (const o of ch.options.filter((op) => flagsAllow(op, save.campaign.flags))) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'sc-choice';
-      const cant = (o.scrap ?? 0) < 0 && save.scrap < -(o.scrap ?? 0);
-      b.disabled = cant;
-      b.textContent = cant ? `${o.label} (not enough scrap)` : o.label;
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const cpg = save.campaign;
-        if (o.helper) cpg.helpers++;
-        if (o.crew && !cpg.crew.includes(o.crew)) cpg.crew.push(o.crew);
-        if (o.kind) cpg.kindness++;
-        if (o.fuel) cpg.fuel = Math.max(0.2, Math.min(1, cpg.fuel + o.fuel));
-        if (o.scrap) save.scrap = Math.max(0, save.scrap + o.scrap);
-        for (const f of [...(o.flag ? [o.flag] : []), ...(o.flags ?? [])]) if (!cpg.flags.includes(f)) cpg.flags.push(f);
-        if (o.road) cpg.road = o.road;
-        if (o.morale) cpg.morale = Math.max(0, Math.min(100, cpg.morale + o.morale));
-        if (o.fix) cpg.parts = [];
-        if (o.noise) cpg.noisy = true;
-        store.save(save);
-        sfx.ding(2);
-        sc.choices.hidden = true;
-        sc.tap.hidden = false;
-        sceneLines = visibleLines(o.reply, cpg.flags);
-        sceneI = 0;
-        showLine(sceneLines[0]!);
-      });
-      sc.choices.appendChild(b);
-    }
-    sc.choices.hidden = false;
-  };
-  const nextLine = (): void => {
-    if (!sc.choices.hidden || !sc.log.hidden || performance.now() < sceneLock) return;
-    if (typing) {
-      finishTyping();
-      return;
-    }
-    sfx.swish();
-    sceneI++;
-    if (sceneI < sceneLines.length) showLine(sceneLines[sceneI]!);
-    else if (sceneChoice) showChoices();
-    else endScene();
-  };
-  sc.root.addEventListener('click', nextLine);
-  el('btnSceneSkip').addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (!sc.choices.hidden) return;
-    sc.log.hidden = true;
-    if (sceneChoice) {
-      sceneI = sceneLines.length - 1;
-      showLine(sceneLines[sceneI]!);
-      sfx.hush();
-      finishTyping();
-      showChoices();
-    } else endScene();
+  const scenePlayerPart = scenePlayer({
+    app,
+    get cameOut() { return cameOut; },
+    camp,
+    dip,
+    haptics,
+    nodes,
+    replay,
+    get sceneBgNow() { return sceneBgNow; },
+    set sceneBgNow(v) { sceneBgNow = v; },
+    show,
+    softCut,
+    stage,
+    get state() { return state; },
+    set state(v) { state = v; },
+    veil,
   });
-  // The log: every line said so far, newest at the bottom.
-  el('btnSceneLog').addEventListener('click', (e) => {
-    e.stopPropagation();
-    finishTyping();
-    sc.logList.textContent = '';
-    for (const r of sceneLog) {
-      const li = document.createElement('li');
-      if (r.who) {
-        const b = document.createElement('b');
-        b.textContent = `${r.who}: `;
-        li.appendChild(b);
-      }
-      li.appendChild(document.createTextNode(r.text));
-      sc.logList.appendChild(li);
-    }
-    sc.log.hidden = false;
-    sc.logList.scrollTop = sc.logList.scrollHeight;
-  });
-  sc.log.addEventListener('click', (e) => {
-    e.stopPropagation();
-    sc.log.hidden = true;
-  });
-
+  const { nextLine, playScene, sc } = scenePlayerPart;
   const routeMapPart = routeMap({
     get advance() { return advance; },
     camp,
@@ -1820,8 +1587,8 @@ function boot(): void {
   }
   const { leaveBoard, openBoard, setBoard } = noticeBoard({
     app,
-    get boardStaged() { return boardStaged; },
-    set boardStaged(v) { boardStaged = v; },
+    get boardStaged() { return scenePlayerPart.boardStaged; },
+    set boardStaged(v) { scenePlayerPart.boardStaged = v; },
     camp,
     get mode() { return mode; },
     get setMode() { return setMode; },
@@ -2463,135 +2230,53 @@ function boot(): void {
   let shownGauge = '';
   let spotGoal = '';
   let shownTally = '';
-  /** One step of a place with its own rules; when it is over, its cut scene, and then what came of it. */
-  const updateSpot = (at: PlacePlay, dt: number): void => {
-    const play = state === 'play';
-    // (Both are read, so neither waits in the queue for later.)
-    const [hit, hop] = [footIn.takeAttack(), footIn.takeDodge()];
-    footIn.takeFire();
-    footIn.takeReload();
-    const look = (camKeys.has('KeyQ') ? 1 : 0) - (camKeys.has('KeyE') ? 1 : 0) - padLook;
-    const won = at.update(dt, play ? footIn.moveX : 0, play ? footIn.moveY : 0, play && (hit || hop), play ? look : 0);
-    if (play) runStrip(dt);
-    const goal = at.goal();
-    if (goal !== spotGoal) {
-      spotGoal = goal;
-      setQuest(goal);
-    }
-    if (!won) return;
-    hideComms();
-    setQuest(null);
-    gaugeEl.hidden = true;
-    endingMusic = true;
-    at.scene.playFilm();
-    rollFilm(at.scene, () => {
-      endingMusic = false;
-      // (A job at the camp, or a stop on the road.)
-      if (quest) {
-        closeSpot();
-        finishQuest();
-      } else advance();
-    });
-  };
-  /** Its numbers: how far, how many, the two bars, and the one bar under the compass. */
-  const drawSpotHud = (at: PlacePlay): void => {
-    ui.hudHpFill.style.transform = `scaleX(${(at.hp / 100).toFixed(3)})`;
-    ui.hudHp.classList.toggle('is-low', at.hp < 30);
-    staFill.style.transform = `scaleX(${at.breath.toFixed(3)})`;
-    staBar.classList.toggle('is-low', at.breath < 0.3);
-    const [far, count] = at.tally();
-    if (ui.dist.textContent !== far) ui.dist.textContent = far;
-    if (shownTally !== count) {
-      shownTally = count;
-      ui.score.textContent = t(count);
-    }
-    if (shownCoins !== save.scrap) {
-      shownCoins = save.scrap;
-      ui.hudCoins.textContent = fmt(shownCoins);
-    }
-    app.classList.toggle('can-act', at.canAct);
-    attackWord(at.actWord);
-    const g = state === 'play' ? at.gauge() : null;
-    const key = g ? `${g.text}|${g.k.toFixed(2)}|${g.tone}` : '';
-    if (key === shownGauge) return;
-    shownGauge = key;
-    gaugeEl.hidden = !g;
-    if (!g) return;
-    gaugeText.textContent = t(g.text);
-    gaugeFill.style.transform = `scaleX(${g.k.toFixed(3)})`;
-    gaugeEl.classList.toggle('is-good', g.tone === 'good');
-    gaugeEl.classList.toggle('is-bad', g.tone === 'bad');
-  };
-  /** What the hunt sounds and feels like, and the first-time tips that go with it (systems/hunt.ts). */
-  let sneakTipT = 0;
-  const huntFeel = (dt: number, play: boolean): void => {
-    const e = foot.pack.events;
-    const ox = -foot.level.width / 2;
-    const at = heard(e.x, e.y, 24);
-    huntHud.update(dt, foot);
-    if (foot.events.empty) foot3d.popText(t('No stones left'), foot.x, foot.y + 0.8, '#d8d0c0');
-    if (e.threw) {
-      sfx.hunt('throw');
-      haptics.play('toss');
-    }
-    if (e.stone) {
-      if (at) sfx.hunt('stone', at.pan, at.near);
-      foot3d.hunt.ring('stone', e.x, e.y, ox);
-    }
-    if (e.silent) {
-      sfx.hunt('silent');
-      haptics.play('silent');
-      foot3d.popText(t('Unseen!'), foot.events.hitX, foot.events.hitY + 0.6, '#bfe8d0');
-    }
-    if (e.glance) {
-      sfx.hunt('glance', at?.pan ?? 0, at?.near ?? 1);
-      haptics.play('glance');
-    }
-    if (e.rally && at) sfx.hunt('rally', at.pan, at.near);
-    if (e.caught && at) sfx.hunt('caught', at.pan, at.near);
-    if (e.burst) {
-      const g = heard(e.x, e.y, 40);
-      sfx.hunt('burst', g?.pan ?? 0, g?.near ?? 0.3);
-      haptics.play('burst');
-      foot3d.hunt.burst(e.x, e.y, ox);
-      foot3d.addShake(16);
-    }
-    const z = e.who;
-    if (z && e.did) {
-      const g = heard(z.x, z.y, 26);
-      if (e.did === 'crash' && g) {
-        sfx.hunt('crash', g.pan, g.near);
-        haptics.play('hit');
-        foot3d.addShake(9);
-      } else if (e.did === 'cry' && g) {
-        sfx.hunt('cry', g.pan, g.near);
-        foot3d.hunt.ring('cry', z.x, z.y, ox);
-        haptics.play('shriek');
-      } else if (e.did === 'wind' && z.way === 'bull' && g) {
-        sfx.hunt('wind', g.pan, g.near);
-        haptics.play('charge');
-      } else if ((e.did === 'listen' || e.did === 'flail') && g) sfx.hunt(e.did, g.pan, g.near);
-    }
-    // The first time one of them stands about near him and has not seen him: how to go about it.
-    if (!play || save.tips.includes('sneak') || foot.t < 4 || storyStripPart.tipSoon) return;
-    sneakTipT -= dt;
-    if (sneakTipT > 0) return;
-    sneakTipT = 0.5;
-    if (foot.zombies.some((q) => q.active && q.down === 0 && !q.asleep && !q.by && foot.pack.unaware(q) && Math.hypot(q.x - foot.x, q.y - foot.y) < 9)) tip('sneak');
-  };
-  const aimDot = el('aimDot');
-  const dogBtn = el('btnDog');
-  const dogWord = el('dogWord');
-  const dogRing = dogBtn.querySelector<HTMLElement>('.dog-ring')!;
-  const DOG_WORDS: Record<DogJob | 'none', string> = { light: 'Wolf', attack: 'Attack', fetch: 'Fetch', show: 'Show', lead: 'Lead', stay: 'Stay', none: 'Sheru' };
-  let dogT = 0;
+  const spotPlayPart = spotPlay({
+    advance,
+    app,
+    attackWord,
+    camKeys,
+    closeSpot,
+    get endingMusic() { return endingMusic; },
+    set endingMusic(v) { endingMusic = v; },
+    finishQuest,
+    fmt,
+    foot,
+    foot3d,
+    footIn,
+    gaugeEl,
+    gaugeFill,
+    gaugeText,
+    haptics,
+    heard,
+    hideComms,
+    huntHud,
+    get padLook() { return padLook; },
+    get quest() { return quest; },
+    rollFilm,
+    runStrip,
+    setQuest,
+    get shownCoins() { return shownCoins; },
+    set shownCoins(v) { shownCoins = v; },
+    get shownGauge() { return shownGauge; },
+    set shownGauge(v) { shownGauge = v; },
+    get shownTally() { return shownTally; },
+    set shownTally(v) { shownTally = v; },
+    get spotGoal() { return spotGoal; },
+    set spotGoal(v) { spotGoal = v; },
+    staBar,
+    staFill,
+    get state() { return state; },
+    storyStripPart,
+    tip,
+  });
+  const { DOG_WORDS, aimDot, dogBtn, dogRing, dogWord, drawSpotHud, huntFeel, updateSpot } = spotPlayPart;
   const dogHelpPart = dogHelp({
     DOG_WORDS,
     deviceNow,
     dogBtn,
     dogRing,
-    get dogT() { return dogT; },
-    set dogT(v) { dogT = v; },
+    get dogT() { return spotPlayPart.dogT; },
+    set dogT(v) { spotPlayPart.dogT = v; },
     dogWord,
     feelPiece,
     foot,
@@ -3306,7 +2991,7 @@ function boot(): void {
       else endCine();
       return;
     }
-    if (stage.active && ((staged && !el('scene').hidden) || (boardStaged && !el('campBoard').hidden))) {
+    if (stage.active && ((scenePlayerPart.staged && !el('scene').hidden) || (scenePlayerPart.boardStaged && !el('campBoard').hidden))) {
       sfx.setEngine(false, 0);
       stage.draw(Math.min(frameDt, 0.05));
       return;
