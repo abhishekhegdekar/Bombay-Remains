@@ -70,8 +70,9 @@ export class TopLane {
         const row = taken.filter((b) => b.top < start + 34);
         const half = Math.min(...row.map((b) => (b.right < mid ? mid - b.right : b.left > mid ? b.left - mid : 0)), width / 2 - 16) - 10;
         const w = half * 2 >= COMPASS.least ? Math.min(COMPASS.most, half * 2) : Math.min(COMPASS.most, width - 32);
-        e.style.width = `${Math.round(w)}px`;
-        e.style.marginLeft = `${Math.round(-w / 2)}px`;
+        const by = Number.parseFloat(getComputedStyle(e).zoom) || 1;
+        e.style.width = `${Math.round(w / by)}px`;
+        e.style.marginLeft = `${Math.round(-w / 2 / by)}px`;
       }
       const zoom = Number.parseFloat(getComputedStyle(e).zoom) || 1;
       const [w, h] = [e.offsetWidth * zoom, e.offsetHeight * zoom];

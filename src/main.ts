@@ -479,6 +479,9 @@ function boot(): void {
   };
 
   const resize = (): void => {
+    // Menus and words keep their share of a big screen; a phone stays at 1.
+    const ui = Math.min(2.4, Math.max(1, Math.min(app.clientWidth / 1180, app.clientHeight / 700)));
+    app.style.setProperty('--ui', ui.toFixed(2));
     renderer.resize(app.clientWidth, app.clientHeight, window.devicePixelRatio);
     foot3d.resize(app.clientWidth, app.clientHeight);
     cine.resize(app.clientWidth, app.clientHeight);
@@ -2918,6 +2921,7 @@ function boot(): void {
     renderSlots();
     show(el('slots'));
   });
+  el('btnSlotsBack').addEventListener('click', () => el('btnSlotsDone').click());
   el('btnSlotsDone').addEventListener('click', () => {
     if (slotsFrom === ui.menu) {
       show(ui.menu);
@@ -2978,7 +2982,7 @@ function boot(): void {
     renderAchievements();
     show(el('stats'));
   });
-  el('btnStatsDone').addEventListener('click', () => show(ui.menu));
+  for (const id of ['btnStatsDone', 'btnStatsBack']) el(id).addEventListener('click', () => show(ui.menu));
 
   // Missions screen: daily reward, today's challenge, three missions.
   const missionRow = (m: Mission, extra = ''): HTMLElement => {
@@ -3039,7 +3043,7 @@ function boot(): void {
     renderMissions();
     show(el('missions'));
   });
-  el('btnMissionsDone').addEventListener('click', () => show(ui.menu));
+  for (const id of ['btnMissionsDone', 'btnMissionsBack']) el(id).addEventListener('click', () => show(ui.menu));
   // A returning player sees the daily reward first.
   window.setTimeout(() => {
     if (state === 'menu' && !ui.menu.hidden && canClaim() && save.runs > 0) {

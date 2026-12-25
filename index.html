@@ -655,7 +655,10 @@
 
       <section id="slots" class="overlay" hidden>
         <div class="card slots-card">
-          <h2>Save slots</h2>
+          <div class="card-head">
+            <button id="btnSlotsBack" class="back-btn" type="button" aria-label="Back">‹ <span>Back</span></button>
+            <h2>Save slots</h2>
+          </div>
           <p class="lede">Your game saves itself at every stop. Slots keep a copy you can go back to.</p>
           <div id="slotList" class="slot-list"></div>
           <button id="btnSlotsFile" class="link-btn" type="button">Load a save file</button>
@@ -666,7 +669,10 @@
 
       <section id="missions" class="overlay" hidden>
         <div class="card missions-card">
-          <h2>Missions</h2>
+          <div class="card-head">
+            <button id="btnMissionsBack" class="back-btn" type="button" aria-label="Back to menu">‹ <span>Back</span></button>
+            <h2>Missions</h2>
+          </div>
           <div class="daily">
             <div class="daily-head"><strong>Daily reward</strong><span id="dailyStreak" class="daily-streak"></span></div>
             <div id="dailyDays" class="daily-days"></div>
@@ -682,7 +688,10 @@
 
       <section id="stats" class="overlay" hidden>
         <div class="card stats-card">
-          <h2>Your stats</h2>
+          <div class="card-head">
+            <button id="btnStatsBack" class="back-btn" type="button" aria-label="Back to menu">‹ <span>Back</span></button>
+            <h2>Your stats</h2>
+          </div>
           <dl id="statsList" class="stats stats-big"></dl>
           <h3 class="ach-head">Achievements <span id="achCount"></span></h3>
           <ul id="achList" class="ach-list"></ul>
