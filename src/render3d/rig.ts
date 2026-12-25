@@ -1218,7 +1218,8 @@ function dogCollar(): THREE.BufferGeometry {
       const v = Math.sin(t) * 0.142 - 0.007;
       ring.push([Math.cos(t) * 0.087, 0.63 - 0.57 * v, 0.4 + 0.82 * v]);
     }
-    b.tube(ring, 0.013, '#a3261d', 0, 6);
+    ring.pop();
+    b.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ring.map((p) => new THREE.Vector3(...p)), true), 28, 0.013, 7, true), '#a3261d', 0, 0, 0);
     b.ellipsoid(0.016, 0.02, 0.008, 0, 0.527, 0.52, '#c9a040', 8);
     GeoBuilder.soft = wasSoft;
     collarGeo = b.build();
@@ -1235,6 +1236,7 @@ export class Dog {
   readonly root = new THREE.Group();
   readonly head: THREE.Bone;
   private readonly body: DogBody;
+  private readonly coat: DogCoat;
   private readonly at: DogPose = { ...DOG_REST_POSE };
   /** World (root-local) rotation and position of each bone, refreshed by `fk`. */
   private readonly wq = new Map<THREE.Object3D, THREE.Quaternion>();
@@ -1261,7 +1263,8 @@ export class Dog {
   }
 
   constructor(baseMat: THREE.Material, coat: DogCoat = DOG_COAT, skinned = true) {
-    this.body = new DogBody(figureMaterial(baseMat), coat, dogCollar());
+    this.body = new DogBody(figureMaterial(baseMat), coat, coat.stray ? null : dogCollar());
+    this.coat = coat;
     this.root.add(this.body.root);
     this.head = this.body.bone('Head');
     for (const b of this.body.bones) {
@@ -1376,10 +1379,23 @@ export class Dog {
     const flick = Math.pow(Math.max(0, Math.sin(a.time * 0.9)), 40) * 0.5;
     this.fk();
     for (const [n, f] of [['Ear1L', flick], ['Ear1R', 0]] as const) this.turn(bone(n), DOG_X, -back1 - f);
+    if (this.coat.fold) {
+      this.fk();
+      for (const [n, k] of [['Ear2L', 0], ['Ear2R', 1]] as const) this.turn(bone(n), DOG_X, this.coat.fold[k]! * 1.9);
+    }
+    // The mouth: wide on a bark, a crack in a growl, and he pants when he has been running.
+    const pant = Math.max(run, a.wag > 1.1 ? 0.5 : 0) * (1 - a.growl) * (1 - sniff);
+    B.gape(Math.max(bk * 0.62, a.growl * (0.17 + Math.sin(a.time * 31) * 0.02), pant * (0.24 + Math.sin(a.time * 15) * 0.05), a.howl * 0.4));
     // Tail: wags from the root, stiff and high on guard, low when he slinks.
     const wag = Math.sin(a.time * (7 + a.wag * 6)) * 0.42 * a.wag * (1 - a.alert * 0.85) * (1 - a.growl);
     this.turn(bone('Tail1'), DOG_Y, wag);
-    this.turn(bone('Tail1'), DOG_X, a.alert * 0.25 - a.growl * 0.7);
+    this.turn(bone('Tail1'), DOG_X, a.alert * 0.25 - a.growl * 0.7 - (this.coat.drop ?? 0) * 1.5);
+    if (this.coat.drop) {
+      this.fk();
+      this.turn(bone('Tail2'), DOG_X, -this.coat.drop * 0.9);
+      this.fk();
+      this.turn(bone('Tail3'), DOG_X, -this.coat.drop * 1.1);
+    }
     this.fk();
     this.turn(bone('Tail2'), DOG_Y, wag * 0.7);
     if (a.wag > 1.1) this.turn(back, DOG_Y, -wag * 0.12);

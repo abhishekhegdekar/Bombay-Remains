@@ -266,6 +266,9 @@ export function sarja(low: boolean): THREE.BufferGeometry {
   g.deleteAttribute('aCow');
   const flat = g.toNonIndexed();
   g.dispose();
+  const n = flat.getAttribute('position').count;
+  // What everything a GeoBuilder merges has.
+  for (const [name, size] of [['uv', 2], ['sway', 1], ['surf', 1]] as const) flat.setAttribute(name, new THREE.BufferAttribute(new Float32Array(n * size), size));
   return flat;
 }
 
