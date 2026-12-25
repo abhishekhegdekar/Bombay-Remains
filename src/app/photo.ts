@@ -1,4 +1,4 @@
-import { giveFile, inApp } from '../platform/androidApp';
+import { giveFile, inApp } from '../platform/nativeApp';
 import { defaultSave } from '../storage/save';
 import { Renderer3D } from '../render3d/renderer3d';
 import { t } from '../i18n';

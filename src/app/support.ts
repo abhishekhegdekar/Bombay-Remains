@@ -1,6 +1,6 @@
 import { LINKS, openExternal } from '../config';
 import { t } from '../i18n';
-import { android, inApp } from '../platform/androidApp';
+import { appOS, inApp, native } from '../platform/nativeApp';
 import { DONATE_URL, el, save, store, ui } from './core';
 import { credits } from './credits';
 
@@ -14,17 +14,17 @@ export interface Host {
 /** The maker’s links, the donate panel and the exit button. */
 export function support(g: Host) {
   const { creditsPart, endCredits, show } = g;
-  // Exit: only an installed app can close itself, so the button only shows there.
+  // Exit: only an installed app can close itself, so the button only shows there. (On an iPhone or iPad no app does.)
   // The installed app opens full screen (see the manifest); a browser tab made full screen by the page doesn't count.
   const mm = (q: string): boolean => window.matchMedia?.(q).matches === true;
-  const installed = inApp || mm('(display-mode: standalone)') || (mm('(display-mode: fullscreen)') && !document.fullscreenElement) || (navigator as { standalone?: boolean }).standalone === true;
+  const installed = appOS === 'ios' ? false : inApp || mm('(display-mode: standalone)') || (mm('(display-mode: fullscreen)') && !document.fullscreenElement) || (navigator as { standalone?: boolean }).standalone === true;
   el('btnExit').hidden = !installed;
   el('btnExit').addEventListener('click', () => show(el('exitAsk')));
   el('btnExitNo').addEventListener('click', () => show(ui.menu));
   el('btnExitYes').addEventListener('click', () => {
     store.save(save);
-    if (android) {
-      android.exit();
+    if (native) {
+      native.exit();
       return;
     }
     window.close();

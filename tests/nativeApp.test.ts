@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { limitsFor } from '../src/platform/androidApp';
+import { limitsFor } from '../src/platform/nativeApp';
 import { chipLevel, qualityFor } from '../src/systems/device';
 import { DynamicResolution } from '../src/systems/frameRate';
 import { withSafeArea } from '../tools/safe-area';
@@ -87,7 +87,7 @@ describe('in the app', () => {
       removeSave: (k: string) => void kept.delete(k),
     };
     vi.resetModules();
-    const { appStorage, phoneFacts } = await import('../src/platform/androidApp');
+    const { appStorage, phoneFacts } = await import('../src/platform/nativeApp');
     const { SaveStore, defaultSave } = await import('../src/storage/save');
     const { LINKS } = await import('../src/config');
     expect(LINKS.donate).toBe('');

@@ -16,6 +16,7 @@ import { contactShadow, followShadow, seeStandIns } from './shadows';
 import { PotholeDecals } from './potholes';
 import { pickupFade } from './pickups';
 import { BlobLayer } from './blobs';
+import { dotBudget } from '../systems/apple';
 import { Toss } from '../systems/toss';
 import { GeoBuilder, noShape } from './geo';
 import { castLess, roughFar } from './farShape';
@@ -1184,7 +1185,8 @@ export class Renderer3D {
   }
 
   private applyPixelRatio(): void {
-    const full = Math.min(this.dpr, this.quality === 'high' ? (this.coarse ? 1.75 : 2) : this.quality === 'medium' ? (this.coarse ? 1.25 : 1.5) : 1);
+    const dots = dotBudget(this.quality, ultraOn());
+    const full = Math.min(this.dpr, this.quality === 'high' ? (this.coarse ? 1.75 : 2) : this.quality === 'medium' ? (this.coarse ? 1.25 : 1.5) : 1, Math.sqrt(dots / (this.w * this.h)));
     // Never below half a CSS pixel per pixel, so text-like detail (signs, HUD-adjacent art) stays readable.
     const ratio = Math.max(0.5, full * this.renderScale);
     if (Math.abs(this.gl.getPixelRatio() - ratio) > 1e-3) this.gl.setPixelRatio(ratio);

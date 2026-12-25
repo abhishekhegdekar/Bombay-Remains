@@ -1,0 +1,91 @@
+name: Apple
+
+# Builds the app for Mac, iPhone and iPad and plays it on a Mac and on virtual devices. Nothing here is
+# signed with a developer's name: that is done in Xcode (see apple/README.md).
+on:
+  pull_request:
+    paths: ['apple/**', 'src/**', 'public/**', 'index.html', 'package.json', 'vite.config.ts', 'tools/apple/**', '.github/workflows/apple.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build:apple
+      - run: sw_vers; swiftc --version; system_profiler SPDisplaysDataType | head -20
+      - run: bash tools/apple/build-mac.sh debug /tmp/debug && bash tools/apple/build-mac.sh release /tmp/release
+      - run: node tools/apple/play.mjs mac "/tmp/debug/Bombay Remains.app" shots
+      - name: The finished app starts and stays up
+        if: always()
+        run: |
+          open "/tmp/release/Bombay Remains.app"; sleep 25
+          pgrep -fl "release/Bombay Remains.app/Contents/MacOS"; pgrep -fl WebKit.WebContent | head -3
+          screencapture -x shots/release.png || true
+          ls -la "$HOME/Library/Containers/com.abhishekhegdekar.bombayremains/Data/Library/Application Support/Bombay Remains" || true
+      - name: The app and the pictures, in the log too
+        if: always()
+        run: |
+          brew list imagemagick > /dev/null 2>&1 || brew install -q imagemagick > /dev/null 2>&1
+          bash tools/apple/to-log.sh mac shots "/tmp/release/Bombay Remains.app"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac
+          path: |
+            /tmp/release
+            shots
+          retention-days: 7
+
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build:apple
+      - run: xcodebuild -version; xcrun simctl list devices available | grep -E "^--|iPhone|iPad" | head -30
+      - name: Build for iPhones and iPads, unsigned, and for the virtual ones
+        run: |
+          cd apple
+          xcodebuild -scheme "Bombay Remains" -configuration Release -destination generic/platform=iOS -derivedDataPath /tmp/ios CODE_SIGNING_ALLOWED=NO build -quiet
+          xcodebuild -scheme "Bombay Remains" -configuration Debug -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/sim build -quiet
+          xcodebuild -scheme "Bombay Remains" -configuration Release -destination generic/platform=macOS -derivedDataPath /tmp/mac build -quiet
+          plutil -p "/tmp/ios/Build/Products/Release-iphoneos/Bombay Remains.app/Info.plist"
+      - name: Play it on a virtual iPhone and iPad
+        run: |
+          pick() { xcrun simctl list devices available | grep -oE "$1" | head -1 | sed 's/ *$//'; }
+          phone=$(pick 'iPhone [0-9]+ Pro( Max)?'); pad=$(pick 'iPad Pro 1[13]-inch \(M[0-9]\)')
+          a=0; node tools/apple/play.mjs "$phone" "/tmp/sim/Build/Products/Debug-iphonesimulator/Bombay Remains.app" shots/phone || a=1
+          xcrun simctl shutdown all
+          node tools/apple/play.mjs "$pad" "/tmp/sim/Build/Products/Debug-iphonesimulator/Bombay Remains.app" shots/pad || a=1
+          exit $a
+      - name: The app and the pictures, in the log too
+        if: always()
+        run: |
+          brew list imagemagick > /dev/null 2>&1 || brew install -q imagemagick > /dev/null 2>&1
+          mkdir -p shots; for d in phone pad; do for f in shots/$d/*.jpg; do [ -f "$f" ] && mv "$f" "shots/$d-$(basename "$f")"; done; done
+          bash tools/apple/to-log.sh ios shots "/tmp/ios/Build/Products/Release-iphoneos/Bombay Remains.app"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios
+          path: |
+            /tmp/ios/Build/Products/Release-iphoneos
+            shots
+          retention-days: 7

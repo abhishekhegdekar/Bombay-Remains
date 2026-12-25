@@ -1,8 +1,8 @@
 /**
  * Draws the app's icon and the Play Store pictures from the game itself, so they never show anything the
  * game does not have. Needs the dev server (npm run dev) and Playwright's Chromium.
- *   node tools/android/store-art.mjs [http://localhost:5173/]
- * Writes the icon layers into android/, and the store's icon and banner into docs/play-store/.
+ *   node tools/android/store-art.mjs [http://localhost:5173/ [icons]]
+ * Writes the icon layers into android/, the icon into apple/ (tools/apple/mac-icons.py makes the Mac's sizes from it), and the store's icon and banner into docs/play-store/.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -120,12 +120,15 @@ const icon = await page.evaluate(async () => {
     front: sized(car(canvas(), 650, 520), 432),
     mono: sized(shape(canvas()), 432),
     store: sized(car(backdrop(canvas()), 650, 520), 512, 160),
+    apple: sized(car(backdrop(canvas()), 650, 520), 1024, 160),
   };
 });
 put(`${RES}/ic_background.png`, icon.back);
 put(`${RES}/ic_foreground.png`, icon.front);
 put(`${RES}/ic_monochrome.png`, icon.mono);
 put(`${STORE}/icon-512.png`, icon.store);
+put('apple/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png', icon.apple);
+if (process.argv[3] === 'icons') process.exit(0);
 
 // The banner (1024 x 500): the lookout from the main menu, with the name and nothing else over it.
 await page.evaluate(() => {

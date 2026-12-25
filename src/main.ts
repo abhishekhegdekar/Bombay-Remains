@@ -59,13 +59,14 @@ import { el, newSeed, save, sfx, store, ui, type State } from './app/core';
 import { PerfWatch } from './systems/perf';
 import { shadersPending } from './render3d/warm';
 import { Veil } from './ui/veil';
+import { appleFacts, appleLevel, strongApple } from './systems/apple';
 import { bodiesFor, deviceMemory, qualityFor, readDevice } from './systems/device';
 import { keepBodies, keepFewerBodies } from './render3d/bodyCache';
 import { Awake } from './core/awake';
 import { Haptics, PIECE_FEELINGS, phoneMotor, switchTick } from './core/haptics';
 import { nextIn, wrapIn, type Box } from './ui/nav';
 import { DynamicResolution, FpsMeter, type FrameCap } from './systems/frameRate';
-import { android, inApp, limitsFor, listen, phoneFacts, type Limits } from './platform/androidApp';
+import { appOS, inApp, native, limitsFor, listen, phoneFacts, type Limits } from './platform/nativeApp';
 import { Gearbox } from './systems/vehicleBody';
 import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
@@ -165,10 +166,14 @@ function boot(): void {
   setFreeRoad();
   // The first time on this device: pick the graphics level it can hold.
   const pickLevel = (): void => {
-    const facts = readDevice();
-    save.settings.graphics = qualityFor(facts);
-    save.settings.gfxFor = facts.gpu.slice(0, 160) || 'unknown';
-    save.settings.ultra = false;
+    if (appleFacts) {
+      Object.assign(save.settings, appleLevel(appleFacts), { gfxFor: appleFacts.chip || 'Apple' });
+    } else {
+      const facts = readDevice();
+      save.settings.graphics = qualityFor(facts);
+      save.settings.gfxFor = facts.gpu.slice(0, 160) || 'unknown';
+      save.settings.ultra = false;
+    }
     save.settings.autoLow = save.settings.graphics === 'low';
     store.save(save);
   };
@@ -176,7 +181,7 @@ function boot(): void {
   keepBodies(bodiesFor(deviceMemory(), matchMedia('(pointer: coarse)').matches));
   const phone = phoneFacts();
   if (phone?.crashed) {
-    // Android closed the page, most often for want of memory: start again one step lighter.
+    // The system closed the page, most often for want of memory: start again one step lighter.
     save.settings.graphics = save.settings.graphics === 'high' ? 'medium' : 'low';
     store.save(save);
     keepFewerBodies();
@@ -187,7 +192,7 @@ function boot(): void {
   } catch (err) {
     // Every picture in the game is drawn in 3D: without it, say so and what to do.
     el('errorTitle').textContent = 'This game needs 3D graphics';
-    el('errorText').textContent = inApp ? 'Update “Android System WebView” in the Play Store, then open the game again.' : 'Turn on hardware acceleration in the browser’s settings, or try the latest Chrome, Edge, Firefox or Safari.';
+    el('errorText').textContent = appOS === 'android' ? 'Update “Android System WebView” in the Play Store, then open the game again.' : 'Turn on hardware acceleration in the browser’s settings, or try the latest Chrome, Edge, Firefox or Safari.';
     throw err;
   }
   /** A Free Run ride's paint, or undefined for stock. */
@@ -195,8 +200,8 @@ function boot(): void {
   /** Shows the ride of this Free Run road, in its paint. */
   const showFreeRide = (): void => renderer.setVehicle(freeRide().id, map.dead ? paintColour(save.paint) : freePaint(vehicle));
   showFreeRide();
-  // Ultra is a desktop finish: phones and tablets keep the lighter High path.
-  const canUltra = !matchMedia('(pointer: coarse)').matches;
+  // Ultra is a desktop finish: phones and tablets keep the lighter High path, all but iPads with a Mac's chip.
+  const canUltra = !matchMedia('(pointer: coarse)').matches || strongApple();
   const applyUltra = (): void => {
     setUltra(renderer.webgl, canUltra && save.settings.ultra && save.settings.graphics === 'high');
   };
@@ -206,7 +211,7 @@ function boot(): void {
   }
   // Steady frames: adaptive resolution and the optional FPS counter.
   const dynRes = new DynamicResolution();
-  /** What the phone can take just now: less when it is hot or saving its battery (Android app only). */
+  /** What the phone can take just now: less when it is hot or saving its battery (in the apps only). */
   let limits: Limits = limitsFor({ saver: false, heat: 0, mode: 'standard' });
   const fpsNow = (): FrameCap => (limits.fps < save.settings.fps ? limits.fps : save.settings.fps);
   // The engine note climbs through the gears and dips on each shift.
@@ -267,7 +272,7 @@ function boot(): void {
   const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'), el('btnSneak'));
   const huntHud = new HuntHud(el);
   const pad = new Gamepad();
-  pad.motorsElsewhere = android;
+  pad.motorsElsewhere = native;
   pad.dead = save.settings.padDead;
   let padOn = false;
   /** The controller is what the player is using now, not the screen or the keys. */
@@ -519,13 +524,13 @@ function boot(): void {
     ui.btnGfxHigh.setAttribute('aria-pressed', String(!auto && save.settings.graphics === 'high' && !ultraNow));
     ui.btnGfxMed.setAttribute('aria-pressed', String(!auto && save.settings.graphics === 'medium'));
     ui.btnGfxLow.setAttribute('aria-pressed', String(!auto && save.settings.graphics === 'low'));
-    el('gfxNote').textContent = auto ? `${{ high: 'High', medium: 'Medium', low: 'Low' }[save.settings.graphics]} suits this device` : '';
+    el('gfxNote').textContent = auto ? `${ultraNow ? 'Ultra' : { high: 'High', medium: 'Medium', low: 'Low' }[save.settings.graphics]} suits this device` : '';
     const st = save.settings;
     el('btnFps60').setAttribute('aria-pressed', String(st.fps === 60));
     el('btnFps30').setAttribute('aria-pressed', String(st.fps === 30));
     toggle(el('btnShowFps'), st.showFps);
     for (const [id, v] of [['btnResAuto', 'auto'], ['btnRes100', 100], ['btnRes75', 75], ['btnRes50', 50]] as const) el(id).setAttribute('aria-pressed', String(st.res === v));
-    toggle(el('btnFullscreen'), !!document.fullscreenElement);
+    toggle(el('btnFullscreen'), native?.full?.on() ?? !!document.fullscreenElement);
     const sens = el<HTMLInputElement>('volSens');
     sens.value = String(Math.round(st.sens * 100));
     sens.style.setProperty('--fill', `${Math.round((st.sens - 0.5) * 100)}%`);
@@ -1934,6 +1939,8 @@ function boot(): void {
       const next = limitsFor(s);
       if (next.why && next.why !== limits.why && save.settings.fps > next.fps) flash(t(next.why), 3200);
       limits = next;
+      // On a Mac this also says that the window went full screen, or came back.
+      if (!ui.settings.hidden) renderSettings();
       dynRes.limit = next.scale;
     },
     shortOfMemory: keepFewerBodies,
@@ -2744,7 +2751,7 @@ function boot(): void {
   /** The loading card at the very start has gone. */
   let booted = false;
   // The screen stays on through play, scenes and cut scenes, and may sleep on menus and when paused.
-  const awake = new Awake(android ?? (navigator as ConstructorParameters<typeof Awake>[0]), () => !document.hidden);
+  const awake = new Awake(native ?? (navigator as ConstructorParameters<typeof Awake>[0]), () => !document.hidden);
   window.setInterval(() => awake.keep(state === 'play' || state === 'countdown' || !el('scene').hidden || !el('cine').hidden || !el('credits').hidden), 2000);
   // Two fingers on an iPhone would zoom the page, and a long press would open a menu, in the middle of a fight.
   document.addEventListener('gesturestart', (e) => e.preventDefault());

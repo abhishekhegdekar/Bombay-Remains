@@ -1,4 +1,4 @@
-import { giveFile, inApp } from '../platform/androidApp';
+import { giveFile, inApp } from '../platform/nativeApp';
 import { exportSave, importSave } from '../storage/save';
 import { el, save, sfx, store, ui } from './core';
 import { settingsPage } from './settingsPage';

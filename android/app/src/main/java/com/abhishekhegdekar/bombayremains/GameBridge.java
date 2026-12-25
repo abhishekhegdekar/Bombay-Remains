@@ -5,7 +5,7 @@ import android.util.Base64;
 import android.webkit.JavascriptInterface;
 
 /**
- * What the game can ask of Android. The page knows this as BombayApp (src/platform/androidApp.ts). Only
+ * What the game can ask of Android. The page knows this as BombayApp (src/platform/nativeApp.ts). Only
  * the game's own page is ever opened in the web view, so nobody else can call it. Calls come in on a
  * thread of their own.
  */

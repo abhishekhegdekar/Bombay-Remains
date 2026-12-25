@@ -155,6 +155,12 @@ class Post {
     this.ao = new GTAOPass(dummy, cam, size.x, size.y, { depthTexture: this.sceneTarget.depthTexture ?? undefined });
     this.ao.blendIntensity = 1;
     this.ao.updateGtaoMaterial({ radius: 1.5, distanceExponent: 1.2, thickness: 1.4, scale: 1.15, samples: 16 });
+    // Soft by nature, and by far the dearest pass: on a sharp screen a quarter of the dots looks the same.
+    const aoSize = this.ao.setSize.bind(this.ao);
+    this.ao.setSize = (w, h) => {
+      const part = gl.getPixelRatio() >= 1.4 ? 0.5 : 1;
+      aoSize(Math.ceil(w * part), Math.ceil(h * part));
+    };
     this.composer.addPass(this.ao);
     this.far = new SoftFar(this.sceneTarget.depthTexture!);
     this.composer.addPass(this.far);

@@ -36,7 +36,7 @@ Without that file, release builds come out unsigned.
 |---|---|
 | `MainActivity.java` | The one screen: full screen, Back, sleeping and waking, heat, a crash of the page |
 | `AssetServer.java` | Hands the game its files out of the app, parts of files too (music starts from the middle) |
-| `GameBridge.java` | What the game can ask for; the page's side is `src/platform/androidApp.ts` |
+| `GameBridge.java` | What the game can ask for; the page's side is `src/platform/nativeApp.ts` |
 | `Phone.java`, `Rumble.java` | Facts about the device; the motors of a controller |
 
 What the app leaves out: the Razorpay button and all talk of donations (`LINKS` in `src/config.ts`), because Google Play does not want links to other ways of paying.

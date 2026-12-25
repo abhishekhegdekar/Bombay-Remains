@@ -1,5 +1,5 @@
 import type { GraphicsQuality } from '../storage/save';
-import { phoneFacts, type PhoneFacts } from '../platform/androidApp';
+import { phoneFacts, type PhoneFacts } from '../platform/nativeApp';
 
 /**
  * Picks the graphics level for the device the game is opened on for the first time: a short timed

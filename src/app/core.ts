@@ -4,7 +4,7 @@
  */
 import { Sfx } from '../audio/sfx';
 import { LINKS } from '../config';
-import { appStorage } from '../platform/androidApp';
+import { appStorage } from '../platform/nativeApp';
 import { SaveStore } from '../storage/save';
 
 export type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';

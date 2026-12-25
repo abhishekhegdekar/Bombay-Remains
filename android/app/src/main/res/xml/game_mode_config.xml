@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The game follows the phone's game modes itself (see src/platform/androidApp.ts), so the system need not scale it down. -->
+<!-- The game follows the phone's game modes itself (see src/platform/nativeApp.ts), so the system need not scale it down. -->
 <game-mode-config xmlns:android="http://schemas.android.com/apk/res/android"
     android:allowGameAngleDriver="true"
     android:allowGameDownscaling="false"
