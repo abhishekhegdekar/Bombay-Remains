@@ -104,7 +104,7 @@ export function mapPicker(g: Host) {
       card.querySelector('.mc-name')!.textContent = m.name;
       card.querySelector('.mc-tag')!.textContent = m.tagline;
       card.querySelector('.mc-best')!.textContent = owned ? (best > 0 ? `Best ${fmt(best)}` : m.dead ? 'Raj’s SUV' : `${m.laneCount} lanes`) : `${m.laneCount} lanes`;
-      card.querySelector('.mc-go')!.textContent = owned ? 'Drive' : `Unlock · ${fmt(m.price)} coins`;
+      card.querySelector('.mc-go')!.textContent = owned ? 'Drive' : m.price ? `Unlock · ${fmt(m.price)} coins` : 'Unlock · free';
       card.addEventListener('click', () => {
         if (!owned) {
           if (!afford) {
