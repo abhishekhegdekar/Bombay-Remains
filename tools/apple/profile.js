@@ -68,6 +68,36 @@ await wait(1500);
 esc();
 await wait(500);
 pd.save.settings.res = 100;
+if (ASK.profile.pace) {
+  // How evenly the screen asks for pictures, from nothing drawn to everything: what a frame costs besides the chip's own work.
+  const seen = async (name) => {
+    const alone = [];
+    for (let i = 0; i < 15; i++) {
+      alone.push(once(1)[0]);
+      await new Promise(requestAnimationFrame);
+    }
+    await wait(300);
+    await say(`${name.padEnd(28)} ${await watch(3)}, one picture alone ${middle(alone).toFixed(1)} ms`);
+  };
+  const real = r.draw;
+  const kids = r.scene.children;
+  r.draw = () => {};
+  await seen('nothing drawn');
+  r.draw = real;
+  r.scene.children = [];
+  await seen('empty scene');
+  r.scene.children = kids;
+  for (const level of ASK.profile.levels) {
+    el('segPauseGfx').querySelector(`[data-v="${level}"]`).click();
+    await wait(2000);
+    for (const part of [1, 0.85, 0.7, 0.5]) {
+      r.setRenderScale(part);
+      await seen(`${level} ${size().split(' ')[0]}`);
+    }
+    r.setRenderScale(1);
+  }
+  return;
+}
 for (const level of ASK.profile.levels) {
   el('segPauseGfx').querySelector(`[data-v="${level}"]`).click();
   await say(`changing to ${level}: ${await watch(4)}`);

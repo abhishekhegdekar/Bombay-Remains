@@ -3,6 +3,7 @@
  *   node tools/apple/play.mjs mac "<path>/Bombay Remains.app" <folder for pictures> [measure]
  *   node tools/apple/play.mjs "iPhone 17 Pro" "<path>/Bombay Remains.app" <folder for pictures>
  * With `profile` (and a game built with VITE_PROBE=1) it times each part of the picture in about a minute.
+ * `pace` (same build) says how evenly pictures come, from nothing drawn to everything, in about a minute.
  * With `measure` it drives for minutes on High and Ultra and prints the frame rate instead.
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -13,9 +14,9 @@ const [, , on = 'mac', app, shotsAt = 'shots', how] = process.argv;
 const shots = resolve(shotsAt);
 mkdirSync(shots, { recursive: true });
 const script = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
-const ask = how === 'profile' ? { profile: { levels: ['high', 'ultra'] } } : how === 'measure' ? { measure: { levels: ['high', 'ultra'], rounds: Number(process.env.ROUNDS ?? 4), secs: Number(process.env.SECS ?? 60) } } : {};
+const ask = how === 'profile' || how === 'pace' ? { profile: { levels: ['high', 'ultra'], pace: how === 'pace' } } : how === 'measure' ? { measure: { levels: ['high', 'ultra'], rounds: Number(process.env.ROUNDS ?? 4), secs: Number(process.env.SECS ?? 60) } } : {};
 const env = {
-  BOMBAY_TEST: Buffer.from(`const ASK = ${JSON.stringify(ask)};\n${script('page.js').replace('/* PROFILE */', () => (how === 'profile' ? script('profile.js') : ''))}`).toString('base64'),
+  BOMBAY_TEST: Buffer.from(`const ASK = ${JSON.stringify(ask)};\n${script('page.js').replace('/* PROFILE */', () => (ask.profile ? script('profile.js') : ''))}`).toString('base64'),
   ...(how ? { BOMBAY_FULL: '1' } : {}),
 };
 const id = 'com.abhishekhegdekar.bombayremains';
