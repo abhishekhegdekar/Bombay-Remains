@@ -427,7 +427,7 @@ export class Figure {
   morphFace: THREE.Mesh | null = null;
 
   /** How finely street crowds are made (see crowdBody.ts): Medium and High, Low close by, and Low. */
-  static crowdDetail: 'mid' | 'few' | 'box' = 'mid';
+  static crowdDetail: 'mid' | 'few' | 'box' | 'far' = 'mid';
   /** Off while a body is made only to be let down for a crowd: it is not one to hold on to. */
   static keep = true;
   /**

@@ -795,7 +795,8 @@ export class StoryStage {
       const m = o as THREE.Mesh;
       if (!m.isMesh || m.material === this.glowMat || m.userData.backdrop) return;
       // A person's skin casts through its shadow stand-in instead (see rig.ts shadowStandIn).
-      m.castShadow = !m.userData.noCast;
+      // (A crowd knows for itself: whoever set it up may have left it without, far off or in the dark.)
+      if (!m.customDepthMaterial) m.castShadow = !m.userData.noCast;
       m.receiveShadow = true;
     });
     this.speak('narrator', 'calm', 'wide');

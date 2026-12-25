@@ -133,14 +133,18 @@ function gateway(b: GeoBuilder, gx: number, z: number, out: 1 | -1): void {
 
 /** The dead along the wire, thick by the gate and thinning out, facing it. */
 function atTheWire(crowd: CrowdBuilder, mat: THREE.Material, rng: Rng, n: number, gx: number, z: number, out: 1 | -1, rows: number, spread: number): void {
+  const detail = Figure.crowdDetail;
   for (let i = 0; i < n; i++) {
     const side = i % 2 ? 1 : -1;
     const x = gx + side * (0.4 + Math.pow(rng.next(), 1.2) * spread);
     const d = 0.75 + (i % rows) * 1.05 + rng.next() * 0.7 + (Math.abs(x - gx) > GATE_HALF && Math.abs(x - gx) < GATE_HALF + 5 ? 0.7 : 0);
     const kind = i % 11 === 6 ? 'brute' : i % 4 === 1 ? 'runner' : 'walker';
     const yaw = (out > 0 ? Math.PI : 0) + (rng.next() - 0.5) * 0.9;
+    // Seen from across a road, or past the family's shoulders: the front row a little finer than those behind it.
+    Figure.crowdDetail = i % rows > 0 || Math.abs(x - gx) > 9 ? 'far' : 'box';
     crowd.add(new Figure(zombieLook(kind, rng.int(0, 11)), mat, undefined, 'crowd'), x, z + out * d, yaw, { mode: i % 3 === 0 ? CrowdMode.ZombieShuffle : CrowdMode.ZombieIdle, seed: (i * 0.618 + 0.13) % 1 });
   }
+  Figure.crowdDetail = detail;
 }
 
 const SHADE = new THREE.MeshBasicMaterial();
@@ -160,6 +164,7 @@ export function alongTheWire(mat: THREE.Material, rng: Rng, n: number, x0: numbe
   const ends = all.filter((f) => Math.abs(f.x - mid) >= 7);
   const m = new THREE.Mesh(layDown(near), figureMaterial(mat));
   m.receiveShadow = true;
+  m.userData.noCast = true;
   const shade = new THREE.Mesh(farShape(m.geometry, 0.09), SHADE);
   shade.layers.set(SHADOW_ONLY);
   shade.castShadow = true;
@@ -213,7 +218,10 @@ export function campGate(k: SetKit, mat: THREE.Material, name: string): CampSet 
   k.fire(-7.5, -10.2);
   const crowd = new CrowdBuilder();
   atTheWire(crowd, mat, new Rng(52), low ? 26 : 52, OUT_GATE, OUT_Z, 1, 4, 21);
-  add.push(crowdMesh(crowd.build()));
+  const pressed = crowdMesh(crowd.build());
+  // In the dark behind each other: a shadow of theirs falls on nothing that can be seen.
+  pressed.castShadow = false;
+  add.push(pressed);
   return { add, smoke: null };
 }
 
@@ -374,7 +382,9 @@ export function campYard(k: SetKit, mat: THREE.Material, over = false): CampSet 
   else {
     const dead = new CrowdBuilder();
     atTheWire(dead, mat, new Rng(77), low ? 18 : 40, IN_GATE, IN_Z, -1, 3, 24);
-    add.push(crowdMesh(dead.build()));
+    const beyond = crowdMesh(dead.build());
+    beyond.castShadow = false;
+    add.push(beyond);
   }
   return { add, smoke: new CampSmoke([[mx - 1.7, 2.9, mz - 1], [mx, 3.3, mz - 1], [mx + 1.7, 2.9, mz - 1]], dark) };
 }

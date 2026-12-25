@@ -186,6 +186,28 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       const l = lift + dressed.puff;
       b.add(drapeRibbon(path, backSide ? back : front, w, 0, backSide ? -l : l), colour, 0, 0, 0);
     };
+    // A flat piece sewn or pinned on: it bends with the chest as one smooth sheet, not with every small step of it.
+    const panel = (x: number, y0: number, y1: number, w: number, colour: string, lift: number): void => {
+      const N = 5;
+      const g = new THREE.PlaneGeometry(w, y1 - y0, N, N);
+      const p = g.getAttribute('position');
+      const near = (px: number, py: number): number => {
+        let sum = 0;
+        let most = -Infinity;
+        for (const dx of [-0.008, 0, 0.008]) for (const dy of [-0.008, 0, 0.008]) {
+          const z = front(px + dx, py + dy);
+          sum += z / 9;
+          most = Math.max(most, z);
+        }
+        return (sum + most) / 2;
+      };
+      for (let i = 0; i < p.count; i++) {
+        const [px, py] = [x + p.getX(i), (y0 + y1) / 2 + p.getY(i)];
+        p.setXYZ(i, px, py, near(px, py) + dressed.puff + lift);
+      }
+      g.computeVertexNormals();
+      b.add(g, colour, 0, 0, 0);
+    };
     const button = (y: number, colour: string): void => b.ellipsoid(0.007, 0.007, 0.003, 0, y, front(0, y) + dressed.puff + 0.0045, colour, 6);
     const tuckBottom = style === 'office' || style === 'uniform' || style === 'school' ? waistY + 0.03 : dressed.hemY + 0.02;
     switch (style) {
@@ -201,8 +223,8 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
           // Chest pockets.
           for (const x of [-0.09, 0.09]) {
             const y = S.y - 0.12;
-            ribbon((q) => [x, y + 0.05 - q * 0.1], 0.085, shadeHex(top, 0.85), 0.009);
-            ribbon((q) => [x, y + 0.055 - q * 0.03], 0.09, shadeHex(top, 0.75), 0.0125);
+            panel(x, y - 0.05, y + 0.05, 0.085, shadeHex(top, 0.85), 0.006);
+            panel(x, y + 0.025, y + 0.055, 0.09, shadeHex(top, 0.75), 0.009);
           }
         }
         if (style === 'uniform') {
@@ -245,8 +267,8 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     }
     if (ex.has('badge')) {
       // Pinned flat to the cloth.
-      ribbon((q) => [-0.092, S.y - 0.07 - q * 0.048], 0.04, '#8f7228', 0.004);
-      ribbon((q) => [-0.092, S.y - 0.073 - q * 0.042], 0.034, '#d8b040', 0.0065);
+      panel(-0.092, S.y - 0.118, S.y - 0.07, 0.04, '#8f7228', 0.0125);
+      panel(-0.092, S.y - 0.115, S.y - 0.073, 0.034, '#d8b040', 0.0145);
     }
     if (ex.has('stethoscope')) {
       // A rubber tube round the back of the neck and down both sides, the two ends meeting low on the
@@ -285,11 +307,20 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     }
     if (ex.has('satchel')) {
       const bag = L.bag ?? '#6b4a2f';
-      const strap = (q: number): [number, number] => [-0.15 + q * 0.33, S.y + 0.03 - q * (S.y + 0.03 - hipY - 0.055)];
+      const leather = shadeHex(bag, 0.73);
       // Over the end of a sari, too.
-      const over = sari ? 0.03 : 0.012;
-      ribbon(strap, 0.04, shadeHex(bag, 0.73), over);
-      ribbon(strap, 0.04, shadeHex(bag, 0.73), over, true);
+      const over = sari ? 0.03 : 0.01;
+      // One strap: up from the bag, across the back, over the far shoulder, across the chest and round the side to the bag.
+      const y0 = topAt(0.1 * wk) - 0.004;
+      const y1 = hipY + 0.13;
+      const edge = side(y1) * 0.9;
+      const across = (to: number, low: number) => (q: number): [number, number] => [-0.1 + (to + 0.1) * q ** 1.15, y0 - q * (y0 - low)];
+      ribbon(across(edge, y1), 0.036, leather, over);
+      ribbon(across(edge * 0.85, hipY + 0.06), 0.036, leather, over, true);
+      const zf = front(edge, y1) + dressed.puff + over;
+      const zb = back(edge, y1) - dressed.puff - over;
+      const out = side(y1 - 0.02) * 1.03 + (dressed.puff + 0.006) / wk;
+      b.tube([[edge * 0.96, y1 + 0.012, zf], [out * 0.99, y1 - 0.012, zf * 0.62 + zb * 0.38], [out, y1 - 0.03, zf * 0.3 + zb * 0.7], [side(hipY) * 0.95, hipY + 0.075, zb - 0.012]], 0.0115, leather, 0.02, 7);
       // The bag lies on the back of the hip, turned with it, out of the way of the hand that hangs there.
       const bx = side(hipY) * 0.72;
       const [bz, turn] = [Math.min(back(bx, hipY - 0.1), back(bx, hipY + 0.1), back(bx * 0.6, hipY)) - 0.045 - dressed.puff, -0.5];

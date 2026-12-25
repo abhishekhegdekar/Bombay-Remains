@@ -122,12 +122,15 @@ function horde(k: PropKit): void {
   const rng = new Rng(511);
   const many = GeoBuilder.lowDetail ? 26 : 54;
   const crowd = new CrowdBuilder();
+  const detail = Figure.crowdDetail;
   for (let i = 0; i < many; i++) {
     const u = i / many;
+    Figure.crowdDetail = u < 0.4 ? 'box' : 'far';
     const kind = i % 7 === 3 ? 'runner' : i % 11 === 5 ? 'brute' : 'walker';
     // Thick at the front and thicker behind, from one verge to the other.
     crowd.add(new Figure(zombieLook(kind, i), k.mat, undefined, 'crowd'), 17 + u ** 1.15 * 30 + rng.range(-0.8, 0.8), rng.range(-8.6, -0.7), -Math.PI / 2 + rng.range(-0.22, 0.22), { mode: CrowdMode.March, seed: rng.next(), speed: 0.55 });
   }
+  Figure.crowdDetail = detail;
   const m = crowdMesh(crowd.build());
   // Lost in the dark back there, and it would draw every one of them twice.
   m.castShadow = false;
