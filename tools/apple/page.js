@@ -62,6 +62,7 @@ if (ASK.profile) {
 }
 if (ASK.measure) {
   await say(`facts ${BombayApp.facts()}`);
+  await shot('0-menu');
   press('btnShowFps');
   for (const level of ASK.measure.levels) {
     press({ ultra: 'btnGfxUltra', high: 'btnGfxHigh', medium: 'btnGfxMed' }[level]);

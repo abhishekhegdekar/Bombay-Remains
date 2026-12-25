@@ -13,7 +13,7 @@ const [, , on = 'mac', app, shotsAt = 'shots', how] = process.argv;
 const shots = resolve(shotsAt);
 mkdirSync(shots, { recursive: true });
 const script = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
-const ask = how === 'profile' ? { profile: { levels: ['high', 'ultra'] } } : how === 'measure' ? { measure: { levels: ['high', 'ultra'], rounds: Number(process.env.ROUNDS ?? 4), secs: 60 } } : {};
+const ask = how === 'profile' ? { profile: { levels: ['high', 'ultra'] } } : how === 'measure' ? { measure: { levels: ['high', 'ultra'], rounds: Number(process.env.ROUNDS ?? 4), secs: Number(process.env.SECS ?? 60) } } : {};
 const env = {
   BOMBAY_TEST: Buffer.from(`const ASK = ${JSON.stringify(ask)};\n${script('page.js').replace('/* PROFILE */', () => (how === 'profile' ? script('profile.js') : ''))}`).toString('base64'),
   ...(how ? { BOMBAY_FULL: '1' } : {}),
