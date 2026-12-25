@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { present, shadowRes, shadowSoft, setRays } from './post';
+import { present, shadowRes, shadowSoft, setRays, ultraOn } from './post';
 import { bendPoint, clearBend, CURVES, roadCurve, roadHeading, setBend, SIDE } from './bend';
 import { cutAlongRoad } from './tessellate';
 import { captureLamps } from './panels';
@@ -443,7 +443,7 @@ export class Renderer3D {
       const block = new THREE.Mesh(empty, blockMat);
       block.castShadow = true;
       castLess(block);
-      roughFar(block, CHUNK_M, () => ROUGH_FROM[this.quality]);
+      roughFar(block, CHUNK_M, () => this.bladeFar.value);
       block.receiveShadow = true;
       const glow = new THREE.Mesh(empty, this.glowMat);
       const pools = new THREE.Mesh(empty, this.poolMat);
@@ -1340,13 +1340,13 @@ export class Renderer3D {
 
   setQuality(q: GraphicsQuality): void {
     this.quality = q;
-    this.bladeFar.value = ROUGH_FROM[q];
+    this.bladeFar.value = ultraOn() ? 60 : ROUGH_FROM[q];
     setRays(q === 'high');
     this.applyLeafGlow();
     this.applyMotes();
     // Surface textures: they load once, after the first frame, and fade in. Low reads them the cheap way.
     void loadSurfaces(this.gl);
-    setSurfacesPlain(q === 'low');
+    setSurfacesPlain(q === 'low', ultraOn());
     const shadows = q === 'high';
     // Without a shadow map, soft contact shadows keep the ride and people on the ground.
     Figure.contactStrength = shadows ? 0.52 : 0.7;

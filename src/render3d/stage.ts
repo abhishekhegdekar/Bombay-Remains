@@ -2000,7 +2000,7 @@ export class StoryStage {
     }
     clearBend();
     this.gl.toneMappingExposure = this.exposure;
-    present(this.gl, this.scene, this.camera);
+    present(this.gl, this.scene, this.camera, this.indoor || this.vista ? 0 : this.camera.position.distanceTo(this.lookAt));
     this.gl.toneMappingExposure = was;
   }
 

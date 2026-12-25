@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
+import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { clearAir, skyAlpha } from './air';
 import { GodRays } from './godrays';
@@ -22,9 +23,97 @@ class RayPass extends Pass {
 }
 
 /**
- * The Ultra profile's finish, for desktops with power to spare: ambient occlusion in creases and
- * under things, a gentle bloom on lamps and fires only (a high threshold, so floodlit stone never
- * blows out), and SMAA for clean edges. The colour grade is already in the materials (grade.ts).
+ * A camera's soft background behind the people of a story scene: whatever is well beyond the focus
+ * blurs a little more with every metre. The people in front never bleed into it, because only
+ * points that are themselves behind the focus are averaged.
+ */
+class SoftFar extends Pass {
+  focus = 0;
+  private readonly quad: FullScreenQuad;
+  private readonly mat: THREE.ShaderMaterial;
+  /**
+   * Drawn aside and copied back: the chain's other buffer is the one whose depth this reads, and a
+   * buffer can't be read and written at once.
+   */
+  private readonly aside = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  private readonly copy = new FullScreenQuad(new THREE.ShaderMaterial({ ...CopyShader, uniforms: THREE.UniformsUtils.clone(CopyShader.uniforms), depthTest: false, depthWrite: false, toneMapped: false }));
+
+  constructor(depth: THREE.Texture) {
+    super();
+    this.needsSwap = false;
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { tPic: { value: null }, tDepth: { value: depth }, uNear: { value: 0.1 }, uFar: { value: 400 }, uFocus: { value: 5 }, uPx: { value: new THREE.Vector2() } },
+      vertexShader: 'varying vec2 vAt;\nvoid main() { vAt = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `
+        varying vec2 vAt;
+        uniform sampler2D tPic, tDepth;
+        uniform float uNear, uFar, uFocus;
+        uniform vec2 uPx;
+        float blurAt(vec2 p) {
+          float d = uNear * uFar / (uFar - texture2D(tDepth, p).x * (uFar - uNear));
+          return smoothstep(uFocus + 1.6, uFocus * 2.0 + 16.0, d);
+        }
+        void main() {
+          vec4 c = texture2D(tPic, vAt);
+          float b = blurAt(vAt);
+          if (b < 0.02) { gl_FragColor = c; return; }
+          vec3 sum = c.rgb;
+          float n = 1.0;
+          for (int i = 0; i < 22; i++) {
+            float k = float(i) + 0.5;
+            float a = k * 2.399963;
+            vec2 p = vAt + vec2(cos(a), sin(a)) * sqrt(k / 22.0) * uPx * b;
+            vec3 s = texture2D(tPic, p).rgb;
+            // Lamps stay bright discs instead of fading out.
+            float w = min(1.0, blurAt(p) * 4.0) * (1.0 + 3.0 * pow(max(s.r, max(s.g, s.b)), 6.0));
+            sum += s * w;
+            n += w;
+          }
+          gl_FragColor = vec4(sum / n, c.a);
+        }`,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.quad = new FullScreenQuad(this.mat);
+  }
+
+  override setSize(w: number, h: number): void {
+    // A disc about one part in ninety of the picture's height.
+    (this.mat.uniforms.uPx!.value as THREE.Vector2).set(h / 90 / w, 1 / 90);
+    this.aside.setSize(w, h);
+  }
+
+  aim(camera: THREE.Camera, focus: number): void {
+    const c = camera as THREE.PerspectiveCamera;
+    this.enabled = focus > 0;
+    this.mat.uniforms.uNear!.value = c.near;
+    this.mat.uniforms.uFar!.value = c.far;
+    this.mat.uniforms.uFocus!.value = focus;
+  }
+
+  override render(gl: THREE.WebGLRenderer, _write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget): void {
+    this.mat.uniforms.tPic!.value = read.texture;
+    gl.setRenderTarget(this.aside);
+    this.quad.render(gl);
+    (this.copy.material as THREE.ShaderMaterial).uniforms.tDiffuse!.value = this.aside.texture;
+    gl.setRenderTarget(read);
+    this.copy.render(gl);
+  }
+
+  override dispose(): void {
+    this.mat.dispose();
+    this.quad.dispose();
+    (this.copy.material as THREE.Material).dispose();
+    this.copy.dispose();
+    this.aside.dispose();
+  }
+}
+
+/**
+ * The Ultra profile's finish, for desktops with power to spare: deep ambient occlusion in creases
+ * and under things, a glow round lamps and fires (a high threshold, so floodlit stone never
+ * blows out), a soft background behind people who talk, and SMAA for clean edges. The colour grade is already in the materials (grade.ts).
  *
  * All four scene renderers (drives, story sets, on foot, cut scenes) share one WebGLRenderer and
  * draw through `present()`, so Ultra reaches every scene. With Ultra off, `present()` is a plain
@@ -39,6 +128,7 @@ class Post {
   private readonly scenePass: RenderPass;
   private readonly rayPass = new RayPass();
   private readonly ao: GTAOPass;
+  private readonly far: SoftFar;
   private readonly target: THREE.WebGLRenderTarget;
   private readonly sceneTarget: THREE.WebGLRenderTarget;
   private w = 0;
@@ -63,15 +153,18 @@ class Post {
     this.sceneTarget.texture.colorSpace = THREE.SRGBColorSpace;
     (this.sceneTarget as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
     this.ao = new GTAOPass(dummy, cam, size.x, size.y, { depthTexture: this.sceneTarget.depthTexture ?? undefined });
-    this.ao.blendIntensity = 0.8;
-    this.ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1, scale: 1, samples: 12 });
+    this.ao.blendIntensity = 1;
+    this.ao.updateGtaoMaterial({ radius: 1.5, distanceExponent: 1.2, thickness: 1.4, scale: 1.15, samples: 16 });
     this.composer.addPass(this.ao);
-    // Display colour runs 0 to 1, so only lamps, fires and headlights near white pass the threshold.
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.22, 0.35, 0.95));
+    this.far = new SoftFar(this.sceneTarget.depthTexture!);
+    this.composer.addPass(this.far);
+    // Display colour runs 0 to 1, so only lamps, fires, headlights and glints near white pass the threshold.
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.42, 0.55, 0.88));
     this.composer.addPass(new SMAAPass());
   }
 
-  render(scene: THREE.Scene, camera: THREE.Camera, sunRays: ((target: THREE.WebGLRenderTarget) => void) | null): void {
+  render(scene: THREE.Scene, camera: THREE.Camera, sunRays: ((target: THREE.WebGLRenderTarget) => void) | null, focus = 0): void {
+    this.far.aim(camera, focus);
     this.rayPass.draw = sunRays;
     const size = this.gl.getSize(new THREE.Vector2());
     const ratio = this.gl.getPixelRatio();
@@ -92,6 +185,7 @@ class Post {
   }
 
   dispose(): void {
+    this.far.dispose();
     for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) t.depthTexture?.dispose();
     this.composer.dispose();
   }
@@ -128,8 +222,9 @@ export function ultraOn(): boolean {
 /**
  * Draws a scene: through the Ultra chain when it is on, else straight to the screen. While a new
  * place's shaders are still linking it draws nothing (see warm.ts); the last picture stays up.
+ * `focus` is how far off the people are that the picture is about: on Ultra, what lies well behind them is soft.
  */
-export function present(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
+export function present(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, focus = 0): void {
   if (shadersPending()) {
     clearAir();
     sendSome(gl);
@@ -143,7 +238,7 @@ export function present(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THR
     if (strength <= 0.01) strength = 0;
   }
   skyAlpha.value = strength > 0 ? 0 : 1;
-  if (ultra && post) post.render(scene, camera, strength > 0 ? (t) => rays!.over(gl, t, strength) : null);
+  if (ultra && post) post.render(scene, camera, strength > 0 ? (t) => rays!.over(gl, t, strength) : null, focus);
   else {
     gl.render(scene, camera);
     if (rays) {

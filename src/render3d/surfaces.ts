@@ -196,9 +196,10 @@ export function loadSurfaces(gl: THREE.WebGLRenderer): Promise<void> {
   return loading;
 }
 
-/** Low graphics (`plain`) keep the pictures of walls and floors, read once instead of ten times: no bumps, weather or shine. */
-export function setSurfacesPlain(plain: boolean): void {
+/** Low graphics (`plain`) keep the pictures of walls and floors, read once instead of ten times: no bumps, weather or shine. `deep` (Ultra) cuts the bumps deeper. */
+export function setSurfacesPlain(plain: boolean, deep = false): void {
   uniforms.uSurfPlain.value = plain ? 1 : 0;
+  uniforms.uSurfBump.value = deep ? BUMP.map((b) => b * 1.7) : BUMP;
   if (uniforms.uSurfTex.value) uniforms.uSurfOn.value = 1;
 }
 
