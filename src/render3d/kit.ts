@@ -3,8 +3,8 @@ import { GeoBuilder } from './geo';
 import { Surf } from './surfaces';
 import { hairFor, hairGeometry, skull } from './hair';
 import { drawHat, isHat } from './hats';
-import { humanBody, type HumanBody } from './human';
-import { dupatta, hangingCloth, pallu, scarf, type Dressed } from './dress';
+import { Feature, HUMAN_BONES, humanBody, type HumanBody } from './human';
+import { dhoti, dupatta, hangingCloth, pallu, scarf, uparna, type Dressed } from './dress';
 import { sexOf, drapeRibbon, shadeHex, type Extra, type Look } from './rig';
 
 /**
@@ -18,6 +18,13 @@ export interface KitPart {
   joint: KitJoint;
   geo: THREE.BufferGeometry;
   glow?: boolean;
+}
+
+/** Height of the upper lip's top edge. */
+function lipLine(hb: HumanBody): number {
+  let y = -Infinity;
+  for (let i = 0; i < hb.n; i++) if (hb.feature[i] === Feature.Lips) y = Math.max(y, hb.pos[i * 3 + 1]!);
+  return y;
 }
 
 export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean): KitPart[] {
@@ -76,12 +83,65 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       b.add(new THREE.ConeGeometry(0.0034, 0.013, 6).rotateX(Math.PI / 2), '#e8d0a0', at.rx + 0.0065, y - 0.0044, 0.1, 0.12, -0.04);
     }
     if (ex.has('bindi') && !zombie) b.ellipsoid(0.0045, 0.0045, 0.002, 0, eyeY + 0.03, fz(0, eyeY + 0.03) + 0.001, '#c8281f', 6);
+    if (ex.has('tilak') && !zombie) {
+      // Three lines of sandal paste across the brow, and a spot of red.
+      const brow = (x: number, y: number): number => head.frontAt(x, y, fz(0, y));
+      for (const [i, half] of [0.027, 0.03, 0.027].entries()) b.add(drapeRibbon((q) => [(q * 2 - 1) * half, eyeY + 0.043 + i * 0.0085], brow, 0.0048, 0, 0.0014), '#f0dc9a', 0, 0, 0);
+      b.ellipsoid(0.0052, 0.0052, 0.002, 0, eyeY + 0.0515, fz(0, eyeY + 0.0515) + 0.0022, '#c8281f', 8);
+    }
+    if (ex.has('whiskers') && !zombie) {
+      // A thick moustache, combed out to both sides over the corners of the mouth.
+      const lip = lipLine(hb);
+      const N = 14;
+      for (const s of [-1, 1]) for (let lock = 0; lock < (low ? 3 : 5); lock++) {
+        const v = lock / (low ? 2 : 4);
+        const pts = Array.from({ length: N + 1 }, (_, i) => {
+          const q = i / N;
+          const x = s * (0.0015 + q * (0.036 - v * 0.006));
+          const y = lip + 0.0125 - v * 0.0075 - q * q * (0.0135 - v * 0.004) + Math.sin(q * 3) * 0.0015;
+          return new THREE.Vector3(x, y, fz(x, y) + 0.0032 * (1 - q * 0.55) - 0.0005);
+        });
+        const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), N, 0.0032, 6);
+        // It tapers to its tip.
+        const p = g.getAttribute('position');
+        for (let i = 0; i <= N; i++) for (let k = 0; k <= 6; k++) {
+          const at = i * 7 + k;
+          const t = Math.sqrt(Math.max(0.02, 1 - (i / N) ** 3)) * (i ? 1 : 0.7);
+          p.setXYZ(at, pts[i]!.x + (p.getX(at) - pts[i]!.x) * t, pts[i]!.y + (p.getY(at) - pts[i]!.y) * t, pts[i]!.z + (p.getZ(at) - pts[i]!.z) * t);
+        }
+        g.computeVertexNormals();
+        b.add(g, shadeHex(L.hair, 0.86 + ((lock * 2 + (s > 0 ? 1 : 0)) % 3) * 0.07), 0, 0, 0);
+      }
+    }
+    if (ex.has('shikha') && !zombie) {
+      // The lock left at the back of a shaven head, tied and falling.
+      const at = skull(hb);
+      const y = at.crown - 0.052;
+      const nape = (q: number): number => head.backAt(0, y - q * 0.075, at.z0);
+      b.ellipsoid(0.02, 0.018, 0.006, 0, y, nape(0) + 0.001, shadeHex(L.hair, 0.86), 10);
+      for (const s of [-1, 0, 1]) {
+        const lock = [0, 0.3, 0.65, 1].map((q) => new THREE.Vector3(s * 0.006 * (1 - q * 0.6), y - q * 0.075, Math.min(nape(q), nape(0)) - 0.006 - Math.sin(q * Math.PI) * 0.004));
+        b.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lock), 8, 0.0055, 6), shadeHex(L.hair, 0.88 + s * 0.05), 0, 0, 0);
+      }
+      b.ellipsoid(0.0125, 0.006, 0.009, 0, y - 0.012, Math.min(nape(0.16), nape(0)) - 0.007, '#c8281f', 8);
+    }
     if (ex.has('glasses')) {
       // They rest on the bridge of the nose, clear of the brows and lashes.
+      const sk = skull(hb);
+      const earZ = sk.z1 - (sk.z1 - sk.z0) * 0.52;
       const gz = Math.max(fz(0, eyeY - 0.004), fz(ex0, eyeY + 0.02), fz(ex0, eyeY - 0.022)) + 0.006;
+      // Each arm runs straight from a hinge beside the lens to the top of the ear, clear of the temple.
+      const side: Array<[number, number]> = [];
+      for (let i = 0; i < hb.n; i++) {
+        const [x, y, z] = [Math.abs(hb.pos[i * 3]!), hb.pos[i * 3 + 1]!, hb.pos[i * 3 + 2]!];
+        if (HUMAN_BONES[hb.bone[i]!] === 'head' && Math.abs(y - eyeY - 0.005) < 0.016 && z > earZ + 0.012 && z < gz) side.push([x + 0.003, (z - earZ) / (gz - earZ)]);
+      }
+      const ear = Math.max(ex0 + 0.03, ...side.map((q) => q[0]));
+      const hinge = Math.max(ex0 + 0.029, ...side.filter((q) => q[1] > 0.15).map(([x, t]) => (x - ear * (1 - t)) / t));
       for (const s of [-1, 1]) {
         b.add(new THREE.TorusGeometry(0.0235, 0.0018, 5, 20), '#1c1c1e', s * ex0, eyeY, gz);
-        b.box(0.004, 0.004, 0.1, s * (ex0 + 0.032), eyeY + 0.004, gz - 0.05, '#1c1c1e');
+        b.box(hinge - ex0 - 0.02, 0.004, 0.004, s * (hinge + ex0 + 0.022) * 0.5, eyeY + 0.004, gz, '#1c1c1e');
+        b.box(0.003, 0.004, Math.hypot(gz - earZ, ear - hinge), s * (hinge + ear) * 0.5, eyeY + 0.004, (gz + earZ) / 2, '#1c1c1e', 0, s * Math.atan2(hinge - ear, gz - earZ));
       }
       b.box(0.022, 0.004, 0.004, 0, eyeY + 0.006, gz + 0.002, '#1c1c1e');
     }
@@ -160,7 +220,7 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
         break;
       }
       case 'kurta':
-        ribbon((q) => [0, neckline - q * 0.16], 0.03, trim, 0.008);
+        ribbon((q) => [0, neckline - q * 0.16], 0.03, ex.has('dhoti') ? shadeHex(top, 0.86) : trim, 0.008);
         break;
       default:
         break;
@@ -193,7 +253,7 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
         for (let i = 0; i <= n; i++) {
           const q = (i / n) * 2 - 1;
           const [x, y] = [Math.sin(q * 1.35) * (0.066 + row * 0.011), neckline + 0.028 - Math.cos(q * 1.35) * (0.03 + row * 0.026)];
-          b.ellipsoid(0.0072, 0.0072, 0.0072, x, y, front(x, y) + 0.011, '#f6f0e2', 8);
+          b.ellipsoid(0.0072, 0.0072, 0.0072, x, y, front(x, y) + 0.017, '#f6f0e2', 8);
         }
       }
     }
@@ -245,7 +305,41 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
       d.addPainted(dupatta(torso, waistY, S, trim, dressed.puff + 0.01));
       part('torso', d);
     }
+    if (ex.has('uparna')) {
+      const u = new GeoBuilder();
+      u.surface = Surf.Fabric;
+      u.addPainted(uparna(torso, waistY, S, trim, '#a8341c', dressed.puff + 0.007));
+      part('torso', u);
+    }
+    if (ex.has('mala')) {
+      // A string of dark beads down the front, over the shirt.
+      for (let i = 0; i <= 26; i++) {
+        const q = (i / 26) * 2 - 1;
+        const x = Math.sin(q * 1.4) * 0.074;
+        const y = neckline + 0.03 - Math.cos(q * 1.4) * 0.17;
+        b.ellipsoid(0.0066, 0.0066, 0.0066, x, y, front(x, y) + 0.009, i % 2 ? '#6b3418' : '#7d4120', 6);
+      }
+    }
     if (ex.has('scarf') && !zombie) out.push({ joint: 'torso', geo: scarf(torso, J.neck!, S, L.scarf ?? '#c4552d', ex.has('seated') || ex.has('backpack') ? 'none' : /braid|long|ponytail|french/.test(L.hairStyle) ? 'side' : 'both') });
+    if (style === 'habit' && L.hairStyle === 'veil') {
+      // The white collar stands close round the neck, its ends under the veil.
+      const pos: number[] = [];
+      const on = (i: number, k: number): [number, number, number] => {
+        const a = ((i / 24) * 2 - 1) * 1.75;
+        const u = k / 5;
+        const ahead = Math.cos(a);
+        const r = 0.069 + 0.042 * u ** 1.4;
+        return [Math.sin(a) * r * (1 + 0.2 * u), neckY + 0.034 - ahead * 0.02 - u * (0.066 + ahead * 0.012), J.neck!.z + 0.004 + ahead * r];
+      };
+      for (let i = 0; i < 24; i++) for (let k = 0; k < 5; k++) for (const [p, q] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] as const) pos.push(...on(i + p, k + q));
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      const c = new GeoBuilder();
+      c.surface = Surf.Fabric;
+      c.add(g, '#f2efe6', 0, 0, 0);
+      part('torso', c);
+    }
     if (style === 'sari') {
       const p = new GeoBuilder();
       p.surface = Surf.Fabric;
@@ -275,7 +369,9 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
   {
     const cloth: THREE.BufferGeometry[] = [];
     if (sari && !ex.has('seated')) cloth.push(hangingCloth(hb, waistY, ankleY - 0.035, top, 1.16, { map: dressed.whole, border: style === 'sari' ? L.top2 ?? '#d8a530' : undefined }));
-    if (style === 'kurta') cloth.push(hangingCloth(hb, Math.max(hipY - 0.02, dressed.hemY + 0.07), kneeY + 0.08, top, 1.12, { map: dressed.whole, lined: true, border: L.top2 ? shadeHex(L.top2, 1) : undefined, folds: 7 }));
+    // (Over a dhoti the kurta is cut shorter, to show it.)
+    if (ex.has('dhoti')) cloth.push(dhoti(hb, dressed.whole, kneeY + 0.25, ankleY + 0.05, L.legs, trim));
+    if (style === 'kurta') cloth.push(hangingCloth(hb, Math.max(hipY + (ex.has('dhoti') ? 0.04 : -0.02), dressed.hemY + 0.07), kneeY + (ex.has('dhoti') ? 0.2 : 0.08), top, ex.has('dhoti') ? 1.18 : 1.12, { map: dressed.whole, lined: true, border: L.top2 && !ex.has('dhoti') ? shadeHex(L.top2, 1) : undefined, folds: 7 }));
     if (ex.has('labcoat')) cloth.push(hangingCloth(hb, Math.min(waistY + 0.02, Math.max(hipY, dressed.hemY + 0.15)), kneeY + 0.02, '#f6f5f0', 1.12, { map: dressed.whole, open: true, folds: 6 }));
     if (style === 'school' && sexOf(L) === 'f') cloth.push(hangingCloth(hb, waistY - 0.02, kneeY + 0.1, L.top2 ?? '#2a3a6a', 1.2, { map: dressed.whole, lined: true, folds: 12 }));
     // A belt round a tucked shirt, or a tool belt.

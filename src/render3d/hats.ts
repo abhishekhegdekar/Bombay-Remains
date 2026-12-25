@@ -283,26 +283,32 @@ function badge(b: GeoBuilder, [x, y, z]: [number, number, number]): void {
   b.surface = was;
 }
 
-/** A nun's veil: a white band across the brow, and the cloth over the crown and down past the shoulders. */
+/** A nun's veil: a white band across the brow, and the cloth over the crown, round the face and down onto the shoulders and back. */
 function veil(b: GeoBuilder, s: Skull, neck: { y: number; z: number }, colour: string, low: boolean): void {
+  const { smoothstep, clamp } = THREE.MathUtils;
   const c0 = (s.z0 + s.z1) / 2;
   const d = (s.z1 - s.z0) / 2;
-  const cols = low ? 14 : 26;
-  const rows = low ? 8 : 14;
-  const end = neck.y - 0.17;
+  const cols = low ? 18 : 32;
+  const rows = low ? 12 : 22;
+  const brow = s.eye + (s.crown - s.eye) * 0.42;
   const sheet = (off: number): number[] => {
     const at = (j: number, i: number): THREE.Vector3 => {
-      // Round the back from one cheek to the other; its front edge draws back as it falls.
       const v = i / rows;
-      const up = Math.max(0, 1 - v / 0.38);
-      const a = Math.PI + ((j / cols) * 2 - 1) * (Math.PI - (0.62 + 0.5 * v - 0.62 * up ** 0.5));
-      const y = v < 0.38 ? s.eye - 0.02 + (s.crown + 0.012 + off - s.eye + 0.02) * Math.sin((up * Math.PI) / 2) : s.eye - 0.02 - (s.eye - 0.02 - end) * ((v - 0.38) / 0.62);
-      const round = Math.sqrt(Math.max(0, 1 - up ** 2.4));
-      const fall = Math.max(0, (v - 0.38) / 0.62);
+      const up = Math.max(0, 1 - v / 0.45);
+      const over = s.eye - 0.02 + (s.crown + 0.014 + off - s.eye + 0.02) * Math.sin((up * Math.PI) / 2);
+      const fall = Math.max(0, (v - 0.45) / 0.55);
+      // Whole over the crown; from the band down it opens round the face, and draws back as it falls.
+      const open = 0.95 * Math.sqrt(clamp((brow + 0.026 - over) / 0.055, 0, 1)) + 0.25 * fall;
+      const a = Math.PI + ((j / cols) * 2 - 1) * (Math.PI - open);
+      // It ends on the shoulders at the sides, and hangs lower behind.
+      const end = neck.y - 0.035 - 0.15 * smoothstep(-Math.cos(a), 0.05, 0.75);
+      const y = fall ? s.eye - 0.02 - (s.eye - 0.02 - end) * fall : over;
+      const round = Math.sqrt(Math.max(0, 1 - up ** 2.6));
       const fold = 1 + 0.045 * fall * Math.sin(a * 9);
-      const wide = (s.rx * 1.14 + off) * round * fold * (1 + 0.55 * fall ** 1.5);
-      const deep = (d * 1.12 + off) * round * fold * (1 + 0.12 * fall);
-      return new THREE.Vector3(Math.sin(a) * wide, y, c0 + Math.cos(a) * deep - 0.012 * fall);
+      const ear = 0.013 * Math.exp(-(((y - s.eye + 0.008) / 0.05) ** 2)) * Math.abs(Math.sin(a));
+      const wide = (s.rx * 1.17 + off) * round * fold * (1 + 0.42 * fall ** 1.5) + ear;
+      const deep = (d * 1.15 + off) * round * fold * (1 + 0.22 * fall);
+      return new THREE.Vector3(Math.sin(a) * wide, y, c0 + Math.cos(a) * deep - 0.022 * fall);
     };
     const pos: number[] = [];
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
@@ -318,14 +324,17 @@ function veil(b: GeoBuilder, s: Skull, neck: { y: number; z: number }, colour: s
     g.setAttribute('normal', new THREE.Float32BufferAttribute(softNormals(pos), 3));
     b.add(g, off ? colour : shadeHex(colour, 0.7), 0, 0, 0);
   }
-  // The band, and the white cap it is pinned to.
-  const y = s.eye + (s.crown - s.eye) * 0.42;
-  const pts: Array<[number, number, number]> = [];
-  for (let i = 0; i <= 16; i++) {
-    const a = ((i / 16) * 2 - 1) * 1.75;
-    pts.push([Math.sin(a) * s.rx * 1.02, y + 0.012, c0 + Math.cos(a) * d * 1.05]);
-  }
-  for (const [dy, r] of [[0, 0.008], [0.013, 0.008], [0.026, 0.008]] as const) b.tube(pts.map(([x, yy, z]) => [x * (1 - dy), yy + dy, c0 + (z - c0) * (1 - dy * 3)] as [number, number, number]), r, '#f2efe6', 0.02, 6);
+  // The band: a flat strip that lies on the brow and goes in under the cloth.
+  const strip: number[] = [];
+  const on = (i: number, k: number): number[] => {
+    const a = ((i / 20) * 2 - 1) * 1.35;
+    return [Math.sin(a) * s.rx * (1.05 - k * 0.02), brow - 0.012 + k * 0.045, c0 + Math.cos(a) * d * (1.07 - k * 0.05)];
+  };
+  for (let i = 0; i < 20; i++) for (const [p, q] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) strip.push(...on(i + p, q));
+  const band = new THREE.BufferGeometry();
+  band.setAttribute('position', new THREE.Float32BufferAttribute(strip, 3));
+  band.setAttribute('normal', new THREE.Float32BufferAttribute(softNormals(strip), 3));
+  b.add(band, '#f2efe6', 0, 0, 0);
 }
 
 /** A rider's full helmet: a round shell, a chin guard and a dark visor. */

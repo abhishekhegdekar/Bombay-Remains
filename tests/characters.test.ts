@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GeoBuilder } from '../src/render3d/geo';
-import { bakeFigure, blinking, EXPRESSIONS, Figure, frozenFace, LOOKS, zombieLook, type Expression, type Look } from '../src/render3d/rig';
+import { bakeFigure, blinking, EXPRESSIONS, Figure, frozenFace, LOOKS, sexOf, zombieLook, type Expression, type Look } from '../src/render3d/rig';
+import { bodySpecFor } from '../src/render3d/dress';
+import { NAMED } from '../src/render3d/namedLooks';
 import { faceFor, stanceFor } from '../src/render3d/stage';
 import { portrait } from '../src/ui/portraits';
 
@@ -19,6 +21,29 @@ describe('one kind of people', () => {
     const f = new Figure(LOOKS.guard as Look, new THREE.MeshLambertMaterial({ vertexColors: true }));
     expect(f.body).toBeTruthy();
     f.dispose();
+  });
+});
+
+describe('named people', () => {
+  it('Pujari Kulkarni is an old man in a priest\'s clothes, not a woman in a dupatta', () => {
+    const look = NAMED['Pujari Kulkarni']!;
+    expect(sexOf(look)).toBe('m');
+    expect(bodySpecFor(look, sexOf(look)).kind).toBe('oldman');
+    expect(look.extras).toEqual(expect.arrayContaining(['dhoti', 'uparna', 'tilak', 'whiskers']));
+    // Nothing a priest wears makes a woman of whoever wears it.
+    expect(sexOf({ ...look, sex: undefined })).toBe('m');
+  });
+
+  it('gives everyone the body their name says', () => {
+    const women = ['Major Kavita', 'Dr Meera', 'Dr. Farah', 'Sunita', 'Sister Agnes', 'Aaji', 'Asmita', 'Shalini', 'Nalini Miss',
+      'Desai aunty', 'Sana', 'Priya', 'Meenu', 'Tara', 'Their mother', 'Latha', 'Rekha', 'Sonali', 'Kashibai', 'Patil kaki', 'Dona Philomena'];
+    const wrong = Object.entries(NAMED).filter(([name, look]) => sexOf(look) !== (women.includes(name) ? 'f' : 'm')).map(([name]) => name);
+    expect(wrong).toEqual([]);
+  });
+
+  it('a white-haired man has a white beard', () => {
+    const look = NAMED['Keeper D’Souza']!;
+    expect(bodySpecFor(look, sexOf(look)).kind).toBe('oldman');
   });
 });
 

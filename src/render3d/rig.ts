@@ -33,6 +33,8 @@ export type Extra =
   | 'scarf' | 'lashes' | 'pencil' | 'stethoscope' | 'labcoat' | 'pips' | 'holster'
   // Trades of the people met on the road.
   | 'crucifix' | 'net' | 'lathi' | 'pearls'
+  // A temple priest's: a wrapped dhoti for trousers (and bare feet), a folded cloth over one shoulder, sandal paste on the brow, a tuft at the back of a shaven head, a string of beads, a thick moustache.
+  | 'whiskers' | 'dhoti' | 'uparna' | 'tilak' | 'shikha' | 'mala'
   // Built sitting down (a sari drapes over the lap).
   | 'seated';
 
@@ -85,7 +87,7 @@ export function sexOf(L: Look): 'f' | 'm' {
   if (L.sex) return L.sex;
   const ex = L.extras ?? [];
   if (L.topStyle === 'sari' || L.topStyle === 'habit' || ex.includes('bindi') || ex.includes('lashes') || ex.includes('dupatta')) return 'f';
-  if (ex.includes('moustache') || ex.includes('beard') || ex.includes('stubble')) return 'm';
+  if ((['moustache', 'beard', 'stubble', 'whiskers', 'dhoti'] as const).some((e) => ex.includes(e))) return 'm';
   return FEMININE_HAIR.has(L.hairStyle) ? 'f' : 'm';
 }
 
