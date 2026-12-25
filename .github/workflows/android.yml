@@ -73,6 +73,11 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - run: bash tools/android/emulator.sh ${{ matrix.api }} ${{ matrix.device }}
       - run: node tools/android/play.mjs builds shots
+      - name: The pictures, small, in the log too
+        if: always()
+        run: |
+          command -v montage > /dev/null || sudo apt-get install -y -q imagemagick > /dev/null
+          ls shots/*.png > /dev/null && montage shots/*.png -tile 5x -geometry '420x420>+4+4' -quality 62 /tmp/sheet.jpg && echo "SHEET ${{ matrix.name }}" && base64 -w 4000 /tmp/sheet.jpg && echo "END SHEET"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
