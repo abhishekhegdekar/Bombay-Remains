@@ -4,6 +4,7 @@ import { ALL_KINDS, ObstacleKind, OBSTACLES } from '../data/obstacles';
 import { GeoBuilder } from './geo';
 import { farShape } from './farShape';
 import { HOLE_DRAWN } from './potholes';
+import { roadCow } from './cow';
 import { Surf } from './surfaces';
 import { Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { boxTruck, cityBus } from './heavy';
@@ -123,108 +124,6 @@ function motorbike(b: GeoBuilder, dir: -1 | 1, shirt: string, bike: string, box:
     b.box(0.55, 0.5, 0.5, 0, 1.15, -f * 0.62, box);
     b.box(0.57, 0.08, 0.52, 0, 1.42, -f * 0.62, shade(box, 0.75));
   }
-}
-
-/** Coats: white with black patches, a brown, a grey. Variants 3 to 5 are the same cows lying down. */
-const COW_COATS = ['#ecebe6', '#b48a5f', '#8f8d88'];
-/** Festive back cloths and horn paint, as cows wear for a festival. */
-const COW_CLOTH = ['#c8281f', '#2f8a4a', '#a8327a'];
-const HORN_PAINT = [['#c8281f', '#2e6fb7'], ['#f2a01a', '#c8281f'], ['#2e6fb7', '#f2c230']];
-
-const cowLying = (v: number): boolean => v >= 3;
-
-/** The cow's body, without the head and tail (those move). A brown cow sometimes has a calf. */
-function cow(b: GeoBuilder, variant: number): void {
-  const v = variant % 3;
-  const lying = cowLying(variant);
-  const coat = COW_COATS[v]!;
-  const dark = shade(coat, 0.7);
-  const y0 = lying ? -0.62 : 0;
-  // Barrel of the body, the zebu hump, the dewlap hanging under the neck.
-  b.box(0.85, 0.8, 1.6, 0, 1.15 + y0, 0.05, coat);
-  b.box(0.8, 0.12, 1.5, 0, 0.72 + y0, 0.05, shade(coat, 0.9));
-  b.blob(0.3, 0, 1.6 + y0, -0.48, shade(coat, 0.95), 0.9);
-  b.box(0.45, 0.45, 0.5, 0, 1.35 + y0, -0.8, coat, 0.35);
-  b.box(0.1, 0.42, 0.45, 0, 0.9 + y0, -0.82, shade(coat, 0.92), -0.2);
-  if (v === 0) {
-    // Black patches on the white cow.
-    b.box(0.87, 0.36, 0.5, 0, 1.25 + y0, 0.35, '#2e2a26');
-    b.box(0.87, 0.28, 0.3, 0, 1.05 + y0, -0.35, '#2e2a26');
-  }
-  // A festival cloth over the back with a gold border and little mirrors.
-  const cloth = COW_CLOTH[v]!;
-  b.box(0.92, 0.55, 0.95, 0, 1.33 + y0, 0.2, cloth);
-  b.box(0.93, 0.07, 0.96, 0, 1.08 + y0, 0.2, '#f2c230');
-  for (const s of [-1, 1]) for (const z of [-0.1, 0.2, 0.5]) b.box(0.012, 0.07, 0.07, s * 0.47, 1.3 + y0, z, '#e8f2ff');
-  // Rope collar with a brass bell, and a marigold garland.
-  b.box(0.5, 0.06, 0.5, 0, 1.18 + y0, -0.95, '#c8281f', 0.35);
-  b.cylinder(0.08, 0.14, 0, 0.98 + y0, -1.06, '#d8a530', 8, 0.05);
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 6) * Math.PI;
-    b.blob(0.06, Math.cos(a) * 0.27, 1.1 + y0 - Math.sin(a) * 0.16, -0.98, i % 2 ? '#f2a01a' : '#f6c21a');
-  }
-  if (lying) {
-    // Legs folded under, hooves showing.
-    for (const s of [-1, 1]) {
-      b.box(0.18, 0.16, 0.7, s * 0.5, 0.1, -0.35, dark, 0, s * 0.3, 0);
-      b.box(0.18, 0.16, 0.6, s * 0.48, 0.1, 0.55, dark, 0, -s * 0.2, 0);
-      b.box(0.17, 0.1, 0.12, s * 0.62, 0.06, -0.72, '#2a2420');
-    }
-  } else {
-    for (const [sx, sz] of [[-0.28, -0.6], [0.28, -0.6], [-0.28, 0.62], [0.28, 0.62]] as const) {
-      b.box(0.15, 0.7, 0.15, sx, 0.4, sz, dark);
-      b.box(0.17, 0.09, 0.18, sx, 0.045, sz - 0.01, '#2a2420');
-    }
-    b.box(0.22, 0.14, 0.2, 0, 0.7, 0.45, '#e0a8a0');
-  }
-  if (v === 1) {
-    // A calf at her side.
-    const c = new GeoBuilder();
-    c.box(0.42, 0.4, 0.8, 0, 0.62, 0, '#c8a070');
-    c.box(0.26, 0.28, 0.34, 0, 0.82, -0.5, '#c8a070', 0.2);
-    c.box(0.18, 0.12, 0.14, 0, 0.74, -0.68, '#e0b8a8');
-    for (const s of [-1, 1]) c.box(0.12, 0.06, 0.08, s * 0.17, 0.92, -0.45, '#9a7450');
-    for (const [sx, sz] of [[-0.13, -0.28], [0.13, -0.28], [-0.13, 0.3], [0.13, 0.3]] as const) c.box(0.08, 0.44, 0.08, sx, 0.22, sz, '#9a7450');
-    c.box(0.03, 0.3, 0.03, 0, 0.6, 0.42, '#9a7450', -0.3);
-    const m = new THREE.Matrix4().makeRotationY(lying ? 0.5 : -0.25).setPosition(lying ? 0.7 : 0.62, 0, lying ? -0.2 : 0.75);
-    b.addBuilt(c.build(), m);
-  }
-}
-
-/** The head, built around the neck pivot (it turns and chews). Painted horns, ears, a pink muzzle. */
-export function cowHead(variant: number): THREE.BufferGeometry {
-  const v = variant % 3;
-  const coat = COW_COATS[v]!;
-  const b = new GeoBuilder();
-  b.box(0.4, 0.4, 0.52, 0, -0.02, -0.25, v === 0 ? '#2e2a26' : coat, 0.25);
-  b.box(0.34, 0.24, 0.24, 0, -0.16, -0.52, '#d9b4a2', 0.25);
-  for (const s of [-1, 1]) {
-    b.box(0.05, 0.05, 0.02, s * 0.07, -0.16, -0.645, '#3a2420');
-    b.box(0.07, 0.07, 0.03, s * 0.21, 0.06, -0.33, '#1c1612');
-    b.box(0.25, 0.08, 0.13, s * 0.3, 0.06, -0.12, shade(coat, 0.75), 0, 0, s * -0.3);
-    // Painted horns: two bands of colour and a gold tip.
-    const [c1, c2] = HORN_PAINT[v]!;
-    b.box(0.07, 0.14, 0.07, s * 0.14, 0.24, -0.12, c1!, 0, 0, s * -0.45);
-    b.box(0.065, 0.12, 0.065, s * 0.2, 0.36, -0.12, c2!, 0, 0, s * -0.35);
-    b.box(0.05, 0.08, 0.05, s * 0.24, 0.46, -0.12, '#f2c230', 0, 0, s * -0.2);
-  }
-  b.box(0.2, 0.04, 0.06, 0, 0.17, -0.42, '#c8281f');
-  return b.build();
-}
-
-/** The tail, hanging from its pivot at the rump (it swishes). */
-export function cowTail(variant: number): THREE.BufferGeometry {
-  const coat = COW_COATS[variant % 3]!;
-  const b = new GeoBuilder();
-  b.box(0.05, 0.7, 0.05, 0, -0.35, 0.03, shade(coat, 0.8));
-  b.box(0.1, 0.16, 0.1, 0, -0.74, 0.03, '#2a2420');
-  return b.build();
-}
-
-/** Where the head and tail hang on the body. */
-export function cowPivots(variant: number): { head: [number, number, number]; tail: [number, number, number] } {
-  const y0 = cowLying(variant) ? -0.62 : 0;
-  return { head: [0, 1.48 + y0, -1.02], tail: [0, 1.45 + y0, 0.86] };
 }
 
 /** A fruit seller's cart left on the road: a plank bed on two spoked wheels, shafts, crates of fruit and a canvas shade. */
@@ -796,6 +695,10 @@ export function buildObstacleGeos(roadW: number, kinds: readonly ObstacleKind[] 
   const out: THREE.BufferGeometry[][] = [];
   for (const kind of kinds) {
     const list: THREE.BufferGeometry[] = [];
+    if (kind === ObstacleKind.Cow) {
+      out[kind] = Array.from({ length: OBSTACLES[kind].variants }, (_, v) => roadCow(v, GeoBuilder.lowDetail));
+      continue;
+    }
     for (let v = 0; v < OBSTACLES[kind].variants; v++) {
       const b = new GeoBuilder();
       const crowd = new CrowdBuilder();
@@ -804,7 +707,6 @@ export function buildObstacleGeos(roadW: number, kinds: readonly ObstacleKind[] 
           case ObstacleKind.SmallPothole: pothole(b, false, v); break;
           case ObstacleKind.LargePothole: pothole(b, true, v); break;
           case ObstacleKind.Puddle: puddle(b, v); break;
-          case ObstacleKind.Cow: cow(b, v); break;
           case ObstacleKind.Handcart: handcart(b, v); break;
           case ObstacleKind.SpeedBreaker: speedBreaker(b, roadW); break;
           case ObstacleKind.Barricade: barricade(b, v); break;

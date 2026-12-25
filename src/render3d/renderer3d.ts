@@ -7,6 +7,7 @@ import { Rider } from './riders';
 import { addLampFlicker, lampUniforms, LAMP_FAIL, wetness } from './lamps';
 import { leafLit, SWAY_PLANTS, wind, WIND_GLSL } from './wind';
 import { addGrime } from './grime';
+import { addCowMove, cowTime } from './cow';
 import { addPassing, addSeeThrough, passing, seeThrough } from './seeThrough';
 import { WaterMaterial } from './water';
 import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
@@ -32,7 +33,7 @@ import { MAPS, type MapDef } from '../data/maps';
 import { OBSTACLES, ObstacleKind, POTHOLE_KINDS } from '../data/obstacles';
 import { buildBlock, CHUNK_M, poolTexture, roadShine, roadTexture, type BlockGeometry, type Puddle } from './city';
 import { buildAuto } from './models';
-import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, cowHead, cowPivots, cowTail, fuelCanGeo, playerVehicleGeo, withoutRider } from './props';
+import { ANIMATED_KINDS, TRAFFIC_KINDS, buildObstacleGeos, fuelCanGeo, playerVehicleGeo, withoutRider } from './props';
 import { VEHICLES, type AbilityKind, type VehicleId } from '../data/vehicles';
 import { damageStage, RideDressing } from './rideFx';
 import { creep, RoadDead } from './roadDead';
@@ -107,9 +108,6 @@ interface Chunk {
 interface ObstacleMesh {
   group: THREE.Group;
   prop: THREE.Mesh;
-  /** A cow's head and tail, which move. */
-  head: THREE.Mesh;
-  tail: THREE.Mesh;
   /** A knocked-down zombie's own crowd materials (made the first time one in this slot goes down). */
   hit?: ReturnType<typeof crowdHitMaterials>;
 }
@@ -177,12 +175,11 @@ export class Renderer3D {
   private readonly trafficMat = trafficMaterial(this.propMat);
   /** Things standing in the road (cars, lorries, cows): the props' look, and it fades as the camera passes. */
   private readonly stoodMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private readonly cowMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly waterMat = new WaterMaterial();
   private obstacleGeos: THREE.BufferGeometry[][] = [];
   private readonly coinMeshes: THREE.Mesh[] = [];
   private readonly canMeshes: THREE.Mesh[] = [];
-  private readonly cowHeads = Array.from({ length: 6 }, (_, v) => cowHead(v));
-  private readonly cowTails = Array.from({ length: 6 }, (_, v) => cowTail(v));
   /** Free Run power-ups: a small pool of each kind, and the shield bubble and nitro flames on the player. */
   private readonly powerPool: Record<PowerKind, THREE.Group[]> = { magnet: [], shield: [], double: [], nitro: [], chest: [] };
   private shieldBubble!: THREE.Mesh;
@@ -423,6 +420,9 @@ export class Renderer3D {
     addSoftCloseLight(this.stoodMat);
     addPassing(this.trafficMat);
     addPassing(this.stoodMat);
+    addSoftCloseLight(this.cowMat);
+    addCowMove(this.cowMat);
+    addPassing(this.cowMat);
     this.atlas = createSignAtlas();
     this.ambient = new Ambient(this.scene, this.propMat);
     this.motes = new LightMotes(this.scene);
@@ -465,14 +465,17 @@ export class Renderer3D {
       const prop = new THREE.Mesh(empty, this.propMat);
       prop.castShadow = true;
       prop.receiveShadow = true;
-      const head = new THREE.Mesh(empty, this.propMat);
-      const tail = new THREE.Mesh(empty, this.propMat);
-      head.castShadow = tail.castShadow = true;
-      head.visible = tail.visible = false;
-      group.add(prop, head, tail);
+      group.add(prop);
       group.visible = false;
       this.scene.add(group);
-      this.slots.push({ group, prop, head, tail });
+      this.slots.push({ group, prop });
+    }
+    // Hidden, never drawn: they have the shaders of what comes down the road made ready with the rest (warm.ts).
+    for (const mat of [this.trafficMat, this.stoodMat, this.cowMat]) {
+      const first = new THREE.Mesh(empty, mat);
+      first.receiveShadow = true;
+      first.visible = false;
+      this.scene.add(first);
     }
 
     // Coins: gold discs standing on edge.
@@ -1056,7 +1059,7 @@ export class Renderer3D {
     const key = `${kind}|${this.roadW}|${this.quality}`;
     let list = this.madeShapes.get(key);
     if (!list) {
-      list = (buildObstacleGeos(this.roadW, [kind])[kind] ?? []).map(weld);
+      list = (buildObstacleGeos(this.roadW, [kind])[kind] ?? []).map((g) => (g.index ? g : weld(g)));
       this.madeShapes.set(key, list);
     }
     this.obstacleGeos[kind] = list;
@@ -1511,6 +1514,7 @@ export class Renderer3D {
     // Traffic drives at a fixed share of the player's speed, so the distance the player covers turns its wheels.
     if (mode !== 'garage') roadDistance.value += world.speed * frameDt;
     this.windTime.value = this.time;
+    cowTime.value = this.time;
     // (A level on foot or a story scene may have set its own since.)
     wind.setPlace(this.map.style.terrain, this.map.weather);
     wind.update(frameDt);
@@ -1804,7 +1808,7 @@ export class Renderer3D {
       // A zombie knocked down gets materials of its own for the slot, so its limbs can go limp.
       const knocked = animated && o.down > 0;
       if (knocked) m.hit ??= crowdHitMaterials();
-      m.prop.material = knocked ? m.hit!.mat : animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : this.stoodMat;
+      m.prop.material = knocked ? m.hit!.mat : animated ? crowdMaterial() : TRAFFIC_KINDS.has(o.kind) ? this.trafficMat : o.kind === ObstacleKind.Cow ? this.cowMat : this.stoodMat;
       m.prop.customDepthMaterial = knocked ? m.hit!.depth : animated ? crowdDepthMaterial() : undefined;
       m.group.position.set(o.x - this.roadW / 2, 0, -o.y);
       if (POTHOLE_KINDS.has(o.kind)) {
@@ -1816,23 +1820,7 @@ export class Renderer3D {
       let ry = 0;
       let rx = 0;
       let rz = 0;
-      const isCow = o.kind === ObstacleKind.Cow;
-      m.head.visible = m.tail.visible = isCow;
-      if (isCow) {
-        ry = ((o.variant * 7 + Math.floor(o.y)) % 5) * 0.35 - 0.7;
-        const v = o.variant;
-        const piv = cowPivots(v);
-        m.head.geometry = this.cowHeads[v]!;
-        m.tail.geometry = this.cowTails[v]!;
-        m.head.position.set(...piv.head);
-        m.tail.position.set(...piv.tail);
-        const t = this.time + o.y * 0.37;
-        const lying = v >= 3;
-        // Looks around slowly, chews, flicks the tail at flies; a lying cow is lazier.
-        m.head.rotation.set(Math.sin(t * 7) * 0.03 + (lying ? 0.15 : 0.05), Math.sin(t * 0.5) * (lying ? 0.25 : 0.45), Math.sin(t * 0.8) * 0.05);
-        if (lying) m.tail.rotation.set(-1.2, 0, Math.sin(t * 1.2) * 0.25);
-        else m.tail.rotation.set(0.15 + Math.sin(t * 2.2) * 0.1, 0, Math.sin(t * 3.1) * 0.45 * Math.max(0, Math.sin(t * 0.7)));
-      }
+      if (o.kind === ObstacleKind.Cow) ry = ((o.variant * 7 + Math.floor(o.y)) % 5) * 0.35 - 0.7;
       else if (o.kind === ObstacleKind.Biker || o.kind === ObstacleKind.DeliveryBike) ry = Math.sin(this.time * 3 + o.y) * 0.05;
       else if (o.kind === ObstacleKind.Zombie || o.kind === ObstacleKind.Horde) {
         if (o.down === 0) this.splatted.delete(o);
