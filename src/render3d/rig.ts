@@ -987,7 +987,8 @@ export class Figure {
     const both = which > 0.72;
     const right = both || which > 0.3;
     const left = both || !right;
-    const up = (0.35 + r(2) * 0.45) * env * k;
+    // (Between phrases the hand stays up at the waist: nobody talks with both arms hanging.)
+    const up = (0.35 + r(2) * 0.45) * (0.45 + 0.55 * env) * k;
     const open = (r(3) - 0.3) * 0.5 * env * k;
     const beatNod = Math.max(0, Math.sin(u * Math.PI * 2)) * 0.07 * k;
     if (this.morphFace) {
@@ -1027,8 +1028,23 @@ export class Figure {
   stance(kind: Stance, k: number): void {
     if (k <= 0 || kind === 'none') return;
     const h = (this.stanceHands[kind] ??= handsFor(kind, this.trunk));
-    this.hand('L', h.L, k, h.curlL);
-    this.hand('R', h.R, k, h.curlR);
+    if (h.L) this.hand('L', h.L, k, h.curlL);
+    if (h.R) this.hand('R', h.R, k, h.curlR);
+  }
+
+  /** Standing at ease: the weight on one leg (`side` 1 the right), the other knee loose and its foot a little out. */
+  lounge(side: 1 | -1, k: number): void {
+    if (k <= 0 || this.longSkirt) return;
+    const [leg, shin, foot] = side > 0 ? [this.legL, this.shinL, this.footL] : [this.legR, this.shinR, this.footR];
+    this.hips.rotation.z += side * 0.045 * k;
+    this.hips.position.x += side * 0.022 * k;
+    this.torso.rotation.z -= side * 0.07 * k;
+    this.torso.rotation.y += side * 0.09 * k;
+    leg.rotation.x -= 0.2 * k;
+    leg.rotation.z -= side * 0.085 * k;
+    shin.rotation.x += 0.27 * k;
+    foot.rotation.x -= 0.07 * k;
+    foot.rotation.y -= side * 0.22 * k;
   }
 
   /**

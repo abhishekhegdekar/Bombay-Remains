@@ -151,17 +151,20 @@ function hash01(a: number, b: number): number {
 }
 
 /**
- * How a listener holds their arms on a line: hands clasped when it is sad, arms by the sides and
- * ready when it is tense, and at ease (folded, on the hips, clasped, or just hanging) otherwise.
- * Children only ever clasp their hands.
+ * How someone holds their arms while they listen, or once they have said their piece: hands clasped
+ * or one at the strap of a bag when it is sad, ready when it is tense, and at ease in one of seven
+ * ways otherwise. Children clasp their hands or hold on to the strap of a satchel.
  */
 export function stanceFor(mood: Mood, r: number, child: boolean, masc: boolean): Stance {
-  if (mood === 'tense') return 'none';
-  if (mood === 'sad') return r < 0.6 ? 'clasp' : 'none';
-  if (child) return r < 0.3 ? 'clasp' : 'none';
-  if (r < 0.32) return 'fold';
-  if (r < 0.46) return masc ? 'hips' : 'clasp';
-  if (r < 0.62) return 'clasp';
+  if (child) return r < 0.32 ? 'clasp' : r < 0.6 ? 'strap' : 'none';
+  if (mood === 'tense') return r < 0.3 ? 'strap' : r < 0.5 ? 'hip' : r < 0.62 ? (masc ? 'belt' : 'fold') : 'none';
+  if (mood === 'sad') return r < 0.5 ? 'clasp' : r < 0.72 ? 'strap' : r < 0.86 ? 'chin' : 'none';
+  if (r < 0.24) return 'fold';
+  if (r < 0.4) return masc ? 'belt' : 'hip';
+  if (r < 0.54) return 'clasp';
+  if (r < 0.68) return 'chin';
+  if (r < 0.8) return 'strap';
+  if (r < 0.92) return masc ? 'hips' : 'hip';
   return 'none';
 }
 
@@ -544,6 +547,10 @@ export class StoryStage {
   private readonly leafGlow = { value: new THREE.Color(0) };
 
   private freeTo = 1;
+  /** How long this line takes to say, in seconds. */
+  private sayFor = 3;
+  /** The picture is checked for cut-off heads once everybody has taken their pose. */
+  private fitDue = false;
   private shiftBy = 0;
 
   constructor(private readonly gl: THREE.WebGLRenderer) {
@@ -595,7 +602,7 @@ export class StoryStage {
     this.camera.far = isVista(bg) ? VISTAS[bg].far : 400;
     this.camera.updateProjectionMatrix();
     // Mist hangs in every ghat; where the words say fog, the cliff itself goes into it.
-    const mist: readonly [number, number] = bg === 'ride' ? [22, 125] : bg !== 'ghat' ? L.fog : /kashedi/i.test(cast.place ?? '') ? [5, 27] : [10, 45];
+    const mist: readonly [number, number] = bg === 'ride' ? [22, 125] : bg === 'radio' && /kasara/i.test(cast.place ?? '') ? [6, 30] : bg !== 'ghat' ? L.fog : /kashedi/i.test(cast.place ?? '') ? [5, 27] : [10, 45];
     this.scene.fog = new THREE.Fog(sky, mist[0], mist[1]);
     const hemi = new THREE.HemisphereLight(L.hemiSky, L.hemiGround, L.hemi);
     this.scene.add(hemi);
@@ -1367,6 +1374,32 @@ export class StoryStage {
   }
 
   /**
+   * No two lines are shot alike: closer or further off, from a child's height or from above the
+   * shoulder, drifting sideways as well as in, and whoever talks stands to one side of the picture,
+   * looking into the rest of it, instead of dead in the middle.
+   */
+  private operator(sp: Actor, other: Actor, shot: Shot): void {
+    const r = (n: number): number => hash01(this.lineN * 1.7 + n, n * 5.3 + this.actors.length);
+    const at = this.lookAt;
+    const out = this.camTo.clone().sub(at).setY(0).normalize();
+    const right = new THREE.Vector3(out.z, 0, -out.x);
+    const far = shot === 'close' ? 0.88 + r(1) * 0.5 : 0.9 + r(1) * 0.25;
+    const turn = (r(2) - 0.5) * (shot === 'close' ? 0.6 : 0.45);
+    const rise = r(3) < 0.3 ? -0.42 : r(3) > 0.8 ? 0.4 : (r(3) - 0.55) * 0.4;
+    const slide = (r(4) < 0.5 ? -1 : 1) * (0.18 + r(5) * 0.3);
+    for (const v of [this.camFrom, this.camTo]) {
+      v.sub(at).multiplyScalar(far).applyAxisAngle(UP, turn).add(at);
+      v.y += rise;
+    }
+    this.camFrom.addScaledVector(right, slide);
+    if (shot !== 'close') return;
+    // Room on the side they are looking to.
+    const to = Math.sign((other.tx - sp.tx) * right.x + (other.tz - sp.tz) * right.z) || 1;
+    const aside = to * (this.portrait ? 0.1 : 0.34 + r(6) * 0.16) * far;
+    for (const v of [at, this.camFrom, this.camTo]) v.addScaledVector(right, aside);
+  }
+
+  /**
    * Nobody is left cut in half by the edge of the picture: whoever would show as an arm or half a
    * back steps out of the shot. `keep` are the ones it is about.
    */
@@ -1384,6 +1417,45 @@ export class StoryStage {
       const body = 0.4 * (a.fig.look.height ?? 1);
       const shown = Math.min(wide, at.x + body) - Math.max(-wide, at.x - body);
       if (at.z > -0.3 || shown < body * 2 * 0.94) a.fig.root.visible = false;
+    }
+  }
+
+  /**
+   * No head is cut off by the bar along the top: the camera backs off a little and tilts up until
+   * everyone whose body is in the picture has their face in it too.
+   */
+  private headroom(): void {
+    const cam = this.camera;
+    const top = this.portrait ? 0.9 : 0.84;
+    const p = new THREE.Vector3();
+    const over = (at: THREE.Vector3): number => {
+      cam.position.copy(at);
+      cam.lookAt(this.lookAt);
+      cam.updateMatrixWorld();
+      let most = 0;
+      for (const a of this.actors) {
+        const kneels = a.hold === 'kneel' || (this.act === 'kneel' && a === this.actBy);
+        if (!a.fig.root.visible || a.mark?.from || (a.hold && IN_BED.has(a.hold))) continue;
+        a.fig.head.updateWorldMatrix(true, false);
+        const s = a.fig.root.scale.x;
+        p.set(0, 0.27, 0).applyMatrix4(a.fig.head.matrixWorld);
+        if (kneels) p.y -= 0.42 * s;
+        const d = p.distanceTo(at);
+        if (d > 11) continue;
+        const z = p.clone().applyMatrix4(cam.matrixWorldInverse).z;
+        p.project(cam);
+        // Someone right beside the lens, or out at the side, is not who the picture is of.
+        if (z > -0.9 || Math.abs(p.x) > 1 || p.y - top > 1.1) continue;
+        most = Math.max(most, p.y - top);
+      }
+      return most;
+    };
+    for (let i = 0; i < 4; i++) {
+      const e = Math.max(over(this.camFrom), over(this.camTo));
+      if (e < 0.01) return;
+      const far = this.camTo.distanceTo(this.lookAt);
+      if (i < 2 && !this.indoor) for (const v of [this.camFrom, this.camTo]) v.sub(this.lookAt).multiplyScalar(1 + Math.min(0.14, e * 0.3)).add(this.lookAt);
+      this.lookAt.y += e * 0.8 * far * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
     }
   }
 
@@ -1408,6 +1480,8 @@ export class StoryStage {
     this.mood = mood;
     this.lineT = 0;
     this.lineN++;
+    this.sayFor = THREE.MathUtils.clamp(0.8 + text.length / 16, 1.8, 7);
+    this.fitDue = true;
     // Listeners settle into a way of standing and mostly keep it for a few lines.
     for (const [i, a] of this.actors.entries()) {
       if (a.stance === undefined || hash01(this.lineN, i) < 0.35 || (mood !== 'calm' && mood !== 'warm')) {
@@ -1514,6 +1588,7 @@ export class StoryStage {
         this.camTo.copy(mid).addScaledVector(side, 4.8 * near * wideBack).setY(mid.y + 0.4 * near);
       }
     }
+    if (sp && other && (shot === 'close' || shot === 'two') && !this.radioUp && !view && act !== 'hug') this.operator(sp, other, shot);
     if (sp && other && shot !== 'wide' && !this.radioUp && !view) {
       const [x0, x1] = this.indoor ? ROOM_X[this.indoor] : [-Infinity, Infinity];
       this.clearShot(shot === 'close' ? [sp] : [sp, other], x0, x1, shot === 'two' ? (act === 'hug' ? 2.4 : 0.8) : 0);
@@ -1738,7 +1813,7 @@ export class StoryStage {
     }
     this.camera.lookAt(this.lookAt);
     // People: idle breathing, turn toward who is talking, the speaker gestures and their mouth moves.
-    const talking = this.lineT < 0.4 + 2.6;
+    const talking = this.lineT < 0.4 + this.sayFor;
     for (const a of this.actors) {
       const f = a.fig;
       const cur = f.root.rotation.y;
@@ -1810,8 +1885,8 @@ export class StoryStage {
       f.head.rotation.y += a.look;
       f.head.rotation.x -= up * 0.8;
       // Listeners ease into their stance; whoever speaks, acts or hugs lets their arms go.
-      const busy = speaking || (this.act && (a === this.actBy || a === this.actWith)) || (this.radioUp && a.who === 'raj') || stride > 0;
-      const sk = busy ? 0 : Math.min(1, Math.max(0, this.lineT - 0.5) * 1.2);
+      const busy = (speaking && talking) || (this.act && (a === this.actBy || a === this.actWith)) || (this.radioUp && a.who === 'raj') || stride > 0;
+      const sk = busy ? 0 : speaking ? 1 : Math.min(1, Math.max(0, this.lineT - 0.5) * 1.2);
       a.stanceK = (a.stanceK ?? 0) + (sk - (a.stanceK ?? 0)) * Math.min(1, dt * 3);
       f.emph = 0;
       let gest = 0;
@@ -1829,6 +1904,7 @@ export class StoryStage {
       f.setGrip('both', 0);
       // After the per-frame resets above, so the stance holds both arms and the grip.
       if (a.stance) f.stance(a.stance, a.stanceK ?? 0);
+      if (stride === 0 && (a.hold ?? 'stand') === 'stand' && !this.act) f.lounge(hash01(this.actors.indexOf(a), 3.3) < 0.5 ? 1 : -1, Math.min(1, this.lineT * 1.5) * (tense ? 0.4 : 1));
       if (this.act && (a === this.actBy || (this.act === 'hug' && a === this.actWith))) this.doAct(a, this.act, t);
       // Raj holds the radio up by his face, leaning in to hear it.
       if (this.radioUp && a.who === 'raj') {
@@ -1878,6 +1954,12 @@ export class StoryStage {
       if (dm?.from) [fx, fz] = [(dm.at[0] - dm.from[0]) * (dm.loop && u % 2 > 1 ? -1 : 1), (dm.at[1] - dm.from[1]) * (dm.loop && u % 2 > 1 ? -1 : 1)];
       else if (dm && this.speaker !== 'sheru') [fx, fz] = [Math.sin(dm.face), Math.cos(dm.face)];
       this.dog.root.rotation.y = Math.atan2(fx, fz);
+    }
+    if (this.fitDue) {
+      this.fitDue = false;
+      this.headroom();
+      this.camera.position.copy(this.camFrom).lerp(this.camTo, k);
+      this.camera.lookAt(this.lookAt);
     }
     this.bedroom?.update(this.lineT);
     this.ride?.update(dt, t, this.lineT);

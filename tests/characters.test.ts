@@ -156,12 +156,18 @@ describe('Main characters', () => {
     expect(faceFor('tanvi', 'raj', 'calm', 'Where did the others go?')).toBe('neutral');
   });
 
-  it('keeps listeners ready when it is tense and children only clasp their hands', () => {
+  it('keeps listeners ready when it is tense and children only clasp their hands or hold a strap', () => {
     for (let r = 0; r < 1; r += 0.05) {
-      expect(stanceFor('tense', r, false, true)).toBe('none');
-      expect(['none', 'clasp']).toContain(stanceFor('calm', r, true, false));
+      expect(['none', 'strap', 'hip', 'belt']).toContain(stanceFor('tense', r, false, true));
+      expect(['none', 'clasp', 'strap']).toContain(stanceFor('calm', r, true, false));
       expect(stanceFor('warm', r, false, false)).not.toBe('hips');
     }
+  });
+
+  it('gives a talk at least five ways to stand, and seldom arms hanging', () => {
+    const ways = Array.from({ length: 100 }, (_, i) => stanceFor('calm', i / 100, false, i % 2 === 0));
+    expect(new Set(ways).size).toBeGreaterThanOrEqual(5);
+    expect(ways.filter((w) => w === 'none').length).toBeLessThan(15);
   });
 
   it('blinks at no fixed beat, a few times every ten seconds', () => {

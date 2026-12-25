@@ -10,7 +10,7 @@ import { addGrime } from './grime';
 import { addCowMove, cowTime } from './cow';
 import { addPassing, addSeeThrough, passing, seeThrough } from './seeThrough';
 import { WaterMaterial } from './water';
-import { addSurfaces, loadSurfaces, setSurfacesOn, Surf } from './surfaces';
+import { addSurfaces, loadSurfaces, setSurfacesPlain, Surf } from './surfaces';
 import { sendAhead, warmScene } from './warm';
 import { contactShadow, followShadow, seeStandIns } from './shadows';
 import { HOLE_DRAWN, PotholeDecals } from './potholes';
@@ -1344,9 +1344,9 @@ export class Renderer3D {
     setRays(q === 'high');
     this.applyLeafGlow();
     this.applyMotes();
-    // Surface textures on Medium and High: they load once, after the first frame, and fade in.
-    if (q !== 'low') void loadSurfaces(this.gl).then(() => setSurfacesOn(this.quality !== 'low'));
-    setSurfacesOn(q !== 'low');
+    // Surface textures: they load once, after the first frame, and fade in. Low reads them the cheap way.
+    void loadSurfaces(this.gl);
+    setSurfacesPlain(q === 'low');
     const shadows = q === 'high';
     // Without a shadow map, soft contact shadows keep the ride and people on the ground.
     Figure.contactStrength = shadows ? 0.52 : 0.7;
