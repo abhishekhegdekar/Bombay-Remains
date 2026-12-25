@@ -42,7 +42,8 @@ export function tips(g: Host) {
   };
   tipEl.addEventListener('click', hideTip);
   const tip = (id: keyof typeof TIPS & string): void => {
-    if (save.tips.includes(id)) return;
+    // Not in a boss fight, which has a hint of its own to read: the next time will do.
+    if (save.tips.includes(id) || !el('bossBar').hidden) return;
     save.tips.push(id);
     store.save(save);
     el('tipTitle').textContent = TIPS[id]![0];

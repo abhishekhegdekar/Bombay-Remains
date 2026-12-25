@@ -31,12 +31,14 @@ const COMPASS = { least: 164, most: 380 };
 export class TopLane {
   private readonly fixed: HTMLElement[];
   private readonly loose: HTMLElement[];
+  private readonly card: HTMLElement;
   private wait = 0;
   private was = '';
 
   constructor(el: (id: string) => HTMLElement, private readonly app: HTMLElement) {
     this.fixed = FIXED.map(el);
     this.loose = LOOSE.map(el);
+    this.card = el('over');
   }
 
   /** A few times a second; `now()` at once when something new is put up. */
@@ -60,7 +62,7 @@ export class TopLane {
     }
     // Under a phone's notch, if it has one.
     const start = 8 + (Number.parseFloat(getComputedStyle(this.app).getPropertyValue('--notch')) || 0);
-    const key = [width, this.app.clientHeight, ...taken.map((b) => `${b.left | 0},${b.right | 0},${b.bottom | 0}`), ...this.loose.map((e) => (e.hidden ? '' : `${e.offsetWidth}x${e.offsetHeight}`))].join('|');
+    const key = [width, this.card.hidden, this.app.clientHeight, ...taken.map((b) => `${b.left | 0},${b.right | 0},${b.bottom | 0}`), ...this.loose.map((e) => (e.hidden ? '' : `${e.offsetWidth}x${e.offsetHeight}`))].join('|');
     if (key === this.was) return;
     this.was = key;
     for (const e of this.loose) {
@@ -76,7 +78,8 @@ export class TopLane {
       }
       const zoom = Number.parseFloat(getComputedStyle(e).zoom) || 1;
       const [w, h] = [e.offsetWidth * zoom, e.offsetHeight * zoom];
-      const top = firstFree(taken, mid, w, h, start);
+      // Over the card at the end of a run it goes to the foot of the screen, clear of the numbers and the button.
+      const top = e.id === 'achToast' && !this.card.hidden ? this.app.clientHeight - h - 10 : firstFree(taken, mid, w, h, start);
       if (e.id === 'banner') {
         // No room left above the play: the goal box says the same thing, so it flashes instead.
         const goal = this.fixed[FIXED.indexOf('hudQuest')]!;

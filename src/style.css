@@ -659,6 +659,7 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
 
 /* v2.0 UI: menu motion */
 .overlay > .card, .overlay > .menu-panel { animation: cardIn 0.28s cubic-bezier(0.2, 1.2, 0.4, 1); }
+@keyframes toastIn { from { transform: translate(-50%, -14px) scale(0.97); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 @keyframes cardIn { from { transform: translateY(14px) scale(0.97); opacity: 0; } to { transform: none; opacity: 1; } }
 .btn, .back-btn, .toggle, .seg button { transition: transform 0.08s ease-out, filter 0.12s; }
 .btn:active, .back-btn:active, .toggle:active, .seg button:active { transform: scale(0.95); filter: brightness(0.92); }
@@ -679,7 +680,7 @@ body.cb .hud-fuel.is-low .fuel-bar i, body.cb .hud-hp.is-low .fuel-bar i { backg
 
 /* Achievement toast */
 .ach-toast { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 12px); transform: translateX(-50%); display: grid; gap: 1px; min-width: 220px; max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 12px; background: rgba(21, 22, 26, 0.9); border: 2px solid #ffd23a; color: #fff; text-align: center; z-index: 40; pointer-events: none; }
-.ach-toast.is-in { animation: cardIn 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.ach-toast.is-in { animation: toastIn 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .ach-tag { font-size: 12px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; color: #ffd23a; }
 .ach-toast b { font-size: 15px; }
 .ach-toast span:last-child { font-size: 12px; opacity: 0.8; }
