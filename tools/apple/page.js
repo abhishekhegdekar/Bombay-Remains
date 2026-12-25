@@ -5,7 +5,8 @@ const say = (line) => ask({ say: String(line) });
 /** The computer outside takes the picture: the web view's own ones leave the 3D out. */
 const shot = async (name) => {
   await say(`SHOT ${name}`);
-  await wait(1800);
+  // A virtual phone on a busy machine takes seconds over a picture.
+  await wait(facts().os === 'ios' ? 7000 : 1800);
 };
 const check = (ok, what, more = '') => say(`${ok ? 'ok  ' : 'FAIL'} ${what}${more === '' ? '' : `: ${more}`}`);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -49,7 +49,13 @@ const hear = (d) => {
     if (shot) {
       const file = join(shots, `${shot}.jpg`);
       if (on === 'mac') spawn('screencapture', ['-x', '-t', 'jpg', file]);
-      else spawn('xcrun', ['simctl', 'io', udid, 'screenshot', '--type=jpeg', file]);
+      else {
+        try {
+          execFileSync('xcrun', ['simctl', 'io', udid, 'screenshot', '--type=jpeg', file], { stdio: 'ignore', timeout: 20000 });
+        } catch {
+          console.log(`no picture of ${shot}`);
+        }
+      }
       continue;
     }
     console.log(line.slice(4));
