@@ -59,14 +59,24 @@ const ADD = /* glsl */ `
 uniform sampler2D tSrc;
 uniform vec3 uColour;
 uniform float uStrength;
+varying vec2 vUv;
+void main() { gl_FragColor = vec4(min(texture2D(tSrc, vUv).rgb * uColour * uStrength, 1.0), 1.0); }
+`;
+
+/** The finished picture on the screen: the scene, and the light over it as a screen blend, so nothing pale blows out. */
+const WHOLE = /* glsl */ `
+uniform sampler2D tSrc;
+uniform sampler2D tRays;
+uniform vec3 uColour;
+uniform float uStrength;
 uniform sampler2D tBloom;
 uniform float uBloom;
 varying vec2 vUv;
 void main() {
-  vec3 c = vec3(0.0);
-  if (uStrength > 0.0) c += texture2D(tSrc, vUv).rgb * uColour * uStrength;
-  if (uBloom > 0.0) c += texture2D(tBloom, vUv).rgb * uBloom;
-  gl_FragColor = vec4(min(c, 1.0), 1.0);
+  vec3 c = texture2D(tBloom, vUv).rgb * uBloom;
+  if (uStrength > 0.0) c += texture2D(tRays, vUv).rgb * uColour * uStrength;
+  c = min(c, 1.0);
+  gl_FragColor = vec4(c + texture2D(tSrc, vUv).rgb * (1.0 - c), 1.0);
 }
 `;
 
@@ -102,16 +112,15 @@ export class GodRays {
   private readonly a: THREE.WebGLRenderTarget;
   private readonly b: THREE.WebGLRenderTarget;
   private readonly sun = new THREE.Vector2();
-  private readonly size = new THREE.Vector2();
-  private screen: THREE.FramebufferTexture | null = null;
   private readonly mask = step(MASK, { tSrc: { value: null }, uSun: { value: this.sun }, uAspect: { value: 1 } });
   private readonly blur = step(BLUR, { tSrc: { value: null }, uSun: { value: this.sun }, uReach: { value: 0 } });
   private readonly add = step(
     ADD,
-    { tSrc: { value: null }, uColour: { value: raySun.colour }, uStrength: { value: 0 }, tBloom: { value: null }, uBloom: { value: 0 } },
+    { tSrc: { value: null }, uColour: { value: raySun.colour }, uStrength: { value: 0 } },
     // Screen blend, so rays never blow out a pale sky; alpha goes back to 1.
     { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor },
   );
+  private readonly whole = step(WHOLE, { tSrc: { value: null }, tRays: { value: null }, uColour: { value: raySun.colour }, uStrength: { value: 0 }, tBloom: { value: null }, uBloom: { value: 0 } });
   private readonly quad = new FullScreenQuad(this.mask);
 
   constructor() {
@@ -125,52 +134,49 @@ export class GodRays {
     return raySun.strength > 0.01 ? raySun.strength * sunOnScreen(camera, raySun.dir, this.sun) : 0;
   }
 
-  /** Adds the rays (if any) and a soft bloom to the picture just drawn to the screen. */
-  overScreen(gl: THREE.WebGLRenderer, strength: number): void {
-    gl.getDrawingBufferSize(this.size);
-    const { x: w, y: h } = this.size;
-    if (!this.screen || this.screen.image.width !== w || this.screen.image.height !== h) {
-      this.screen?.dispose();
-      this.screen = new THREE.FramebufferTexture(w, h);
-      this.screen.minFilter = this.screen.magFilter = THREE.LinearFilter;
-    }
-    gl.copyFramebufferToTexture(this.screen);
+  /**
+   * The picture `src`, put on the screen with its rays (if any) and a soft bloom, in one pass: the dots on
+   * the screen are written once and never read back.
+   */
+  toScreen(gl: THREE.WebGLRenderer, src: THREE.Texture, w: number, h: number, strength: number): void {
     const clear = gl.autoClear;
     gl.autoClear = false;
     this.bloom ??= new SoftBloom();
-    this.add.uniforms.tBloom!.value = this.bloom.run(gl, this.screen, w, h);
-    this.add.uniforms.uBloom!.value = raySun.strength > 0 ? BLOOM_SUNLIT : BLOOM;
+    const u = this.whole.uniforms;
+    u.tBloom!.value = this.bloom.run(gl, src, w, h);
+    u.uBloom!.value = raySun.strength > 0 ? BLOOM_SUNLIT : BLOOM;
+    if (strength > 0) this.smear(gl, src, w, h);
+    u.tRays!.value = this.a.texture;
+    u.uStrength!.value = strength;
+    this.pass(gl, this.whole, src, null);
     gl.autoClear = clear;
-    this.draw(gl, this.screen, null, w, h, strength);
   }
 
   /** Adds the rays to a picture in a target (the Ultra chain). */
   over(gl: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, strength: number): void {
-    this.add.uniforms.uBloom!.value = 0;
-    this.draw(gl, target.texture, target, target.width, target.height, strength);
+    const clear = gl.autoClear;
+    gl.autoClear = false;
+    this.smear(gl, target.texture, target.width, target.height);
+    this.add.uniforms.uStrength!.value = strength;
+    this.pass(gl, this.add, this.a.texture, target);
+    gl.setRenderTarget(null);
+    gl.autoClear = clear;
   }
 
-  private draw(gl: THREE.WebGLRenderer, src: THREE.Texture, out: THREE.WebGLRenderTarget | null, w: number, h: number, strength: number): void {
+  /** The sky's light near the sun, smeared away from it, into `a`. */
+  private smear(gl: THREE.WebGLRenderer, src: THREE.Texture, w: number, h: number): void {
     const qw = Math.max(1, w >> 2);
     const qh = Math.max(1, h >> 2);
     if (this.a.width !== qw || this.a.height !== qh) {
       this.a.setSize(qw, qh);
       this.b.setSize(qw, qh);
     }
-    const clear = gl.autoClear;
-    gl.autoClear = false;
-    if (strength > 0) {
-      this.mask.uniforms.uAspect!.value = w / h;
-      this.pass(gl, this.mask, src, this.a);
-      this.blur.uniforms.uReach!.value = 0.85;
-      this.pass(gl, this.blur, this.a.texture, this.b);
-      this.blur.uniforms.uReach!.value = 0.1;
-      this.pass(gl, this.blur, this.b.texture, this.a);
-    }
-    this.add.uniforms.uStrength!.value = strength;
-    this.pass(gl, this.add, this.a.texture, out);
-    gl.setRenderTarget(null);
-    gl.autoClear = clear;
+    this.mask.uniforms.uAspect!.value = w / h;
+    this.pass(gl, this.mask, src, this.a);
+    this.blur.uniforms.uReach!.value = 0.85;
+    this.pass(gl, this.blur, this.a.texture, this.b);
+    this.blur.uniforms.uReach!.value = 0.1;
+    this.pass(gl, this.blur, this.b.texture, this.a);
   }
 
   private pass(gl: THREE.WebGLRenderer, mat: THREE.ShaderMaterial, src: THREE.Texture, to: THREE.WebGLRenderTarget | null): void {
@@ -183,9 +189,8 @@ export class GodRays {
   dispose(): void {
     this.a.dispose();
     this.b.dispose();
-    this.screen?.dispose();
     this.bloom?.dispose();
-    for (const m of [this.mask, this.blur, this.add]) m.dispose();
+    for (const m of [this.mask, this.blur, this.add, this.whole]) m.dispose();
     this.quad.dispose();
   }
 }

@@ -16,6 +16,7 @@ import { contactShadow, followShadow, seeStandIns } from './shadows';
 import { PotholeDecals } from './potholes';
 import { pickupFade } from './pickups';
 import { BlobLayer } from './blobs';
+import { dotBudget } from '../systems/apple';
 import { Toss } from '../systems/toss';
 import { GeoBuilder, noShape } from './geo';
 import { castLess, roughFar } from './farShape';
@@ -51,6 +52,7 @@ import { Figure } from './rig';
 import { LOOKS } from './familyLooks';
 import { seatFamily } from './seatedFamily';
 import { SetPieces } from './setpieces';
+import { groundBeside, vergeOf } from './footway';
 import { SIGHT_BLOCKS, sightHook } from './sights';
 import { ROAD_SIGN, type RoadSignId } from './signs';
 import type { Sight } from '../data/beats';
@@ -285,7 +287,7 @@ export class Renderer3D {
 
   constructor(canvas: HTMLCanvasElement, readonly world: World, quality: GraphicsQuality, map: MapDef = MAPS.mumbai) {
     this.quality = quality;
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: quality === 'medium', powerPreference: 'high-performance' });
     // Reading each shader's log makes the page wait for it to link, which stopped the game for up to
     // two seconds at every new place. Only the dev server asks.
     this.gl.debug.checkShaderErrors = import.meta.hot !== undefined;
@@ -322,6 +324,8 @@ export class Renderer3D {
     this.ground = new THREE.Mesh(groundGeo, groundMat);
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.03;
+    // After everything solid: most of it lies under the road and behind the houses, and is then never coloured.
+    this.ground.renderOrder = 1;
     this.scene.add(this.ground);
 
     // Street blocks: a few designs per map, reused as the road scrolls.
@@ -411,7 +415,7 @@ export class Renderer3D {
       water.renderOrder = 1;
       const crowd = crowdMesh(empty);
       this.scene.add(block, glow, pools, signs, road, water, crowd);
-      this.chunks.push({ k: -999, block, glow, pools, signs, road, water, crowd, fires: [] });
+      this.chunks.push({ k: -999, block, glow, pools, signs, road, water, crowd, fires: [], verge: 'footpath' });
     }
 
     // Obstacles: one mesh per slot in the world's pool (potholes are drawn into the road, see potholes.ts).
@@ -809,7 +813,7 @@ export class Renderer3D {
   }
 
   readyPieces(kinds: readonly SetPiece[]): void {
-    this.pieces.ready(kinds, this.roadW);
+    this.pieces.ready(kinds, this.roadW, vergeOf(this.map.style.terrain));
     this.mount();
     this.dressing?.readyClingers();
     this.warmNext = true;
@@ -946,6 +950,14 @@ export class Renderer3D {
     for (const k of ['main', 'glow', 'pools', 'signs', 'water'] as const) g[k] = weld(CURVES[t] ? cutAlongRoad(g[k], step) : g[k]);
     return g;
   }
+
+  /** How high the ground is at a spot of the world: 0 on the road, more on the kerb and the footpath. */
+  readonly groundAt = (x: number, z: number): number => {
+    if (Math.abs(x) < this.roadW / 2 - 0.12) return 0;
+    const k = Math.floor(-z / CHUNK_M);
+    const c = this.chunks[((k % CHUNK_POOL) + CHUNK_POOL) % CHUNK_POOL];
+    return groundBeside(c?.k === k ? c.verge : vergeOf(this.map.style.terrain), this.roadW / 2, x);
+  };
 
   sightBlock(k: number): BlockGeometry | undefined {
     for (const sg of this.sights) {
@@ -1129,7 +1141,7 @@ export class Renderer3D {
   setQuality(q: GraphicsQuality): void {
     this.quality = q;
     this.bladeFar.value = ultraOn() ? 60 : ROUGH_FROM[q];
-    setRays(q === 'high');
+    setRays(q === 'high', q !== 'low');
     this.applyLeafGlow();
     this.applyMotes();
     // Surface textures: they load once, after the first frame, and fade in. Low reads them the cheap way.
@@ -1184,7 +1196,8 @@ export class Renderer3D {
   }
 
   private applyPixelRatio(): void {
-    const full = Math.min(this.dpr, this.quality === 'high' ? (this.coarse ? 1.75 : 2) : this.quality === 'medium' ? (this.coarse ? 1.25 : 1.5) : 1);
+    const dots = dotBudget(this.quality, ultraOn());
+    const full = Math.min(this.dpr, this.quality === 'high' ? (this.coarse ? 1.75 : 2) : this.quality === 'medium' ? (this.coarse ? 1.25 : 1.5) : 1, Math.sqrt(dots / (this.w * this.h)));
     // Never below half a CSS pixel per pixel, so text-like detail (signs, HUD-adjacent art) stays readable.
     const ratio = Math.max(0.5, full * this.renderScale);
     if (Math.abs(this.gl.getPixelRatio() - ratio) > 1e-3) this.gl.setPixelRatio(ratio);
@@ -1391,7 +1404,7 @@ export class Renderer3D {
       }
     }
     this.drawAbility(frameDt, cam, px, act);
-    this.auto.visible = !(world.invuln > 0 && world.alive && Math.floor(this.time * 14) % 2 === 0);
+    this.auto.visible = !(world.flicker > 0 && world.alive && Math.floor(this.time * 14) % 2 === 0);
     this.shieldBubble.position.copy(this.auto.position);
     this.nitroFlame.position.copy(this.auto.position);
     this.nitroFlame.rotation.copy(this.auto.rotation);
@@ -1493,7 +1506,7 @@ export class Renderer3D {
     this.snow.visible = !this.inGarage && this.map.weather === 'snow';
     updateRain(this, frameDt, px, -cam - 10);
     this.ambient.root.visible = !this.inGarage;
-    if (!this.inGarage) this.ambient.update(frameDt, this.camera, 0, -cam - 10, this.roadW / 2);
+    if (!this.inGarage) this.ambient.update(frameDt, this.camera, 0, -cam - 10, this.roadW / 2, this.groundAt);
     if (this.beacon.active) {
       const show = mode === 'game';
       this.beacon.group.visible = show;
@@ -1507,7 +1520,7 @@ export class Renderer3D {
       this.motes.points.visible = mode !== 'garage';
       this.motes.update(this.time, -cam - 10, this.roadW / 2 + 0.6, this.gl.domElement.height, this.camera.fov, (this.scene.fog as THREE.Fog).far);
     }
-    this.skySmoke.update(frameDt, -cam, this.roadW / 2, this.camera, this.gl.domElement.height);
+    this.skySmoke.update(frameDt, -cam, this.roadW / 2, this.groundAt, this.camera, this.gl.domElement.height);
     lightFires(this);
     this.placeSun(px, cam);
     if (!this.inGarage) setClouds(cloudShade(this.map.weather, !!this.map.light.night), this.time);

@@ -9,7 +9,7 @@ import { MouseLook } from './core/mouseLook';
 import { cardFor, CONTROLS, DEVICE_NAMES, PLACE_CONTROLS, type Device } from './data/controls';
 import { controlRow } from './ui/controlsPage';
 import { unlock } from './systems/achievements';
-import { startLoop } from './core/loop';
+import { pacing, startLoop } from './core/loop';
 import { driveBeats, hoursUsed, routeSights, type RouteSight } from './data/beats';
 import { CAMPS, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, routeKm, CHECKPOINT_MIN, type CampId, type CampaignNode, type DriveNode, type FootNode, type SceneBg } from './data/campaign';
 import { questsFor, campTrust, nightReady, type Quest } from './data/quests';
@@ -59,12 +59,14 @@ import { el, newSeed, save, sfx, store, ui, type State } from './app/core';
 import { PerfWatch } from './systems/perf';
 import { shadersPending } from './render3d/warm';
 import { Veil } from './ui/veil';
-import { bodiesFor, qualityFor, readDevice } from './systems/device';
-import { keepBodies } from './render3d/bodyCache';
+import { appleFacts, appleLevel, strongApple } from './systems/apple';
+import { bodiesFor, deviceMemory, qualityFor, readDevice } from './systems/device';
+import { keepBodies, keepFewerBodies } from './render3d/bodyCache';
 import { Awake } from './core/awake';
 import { Haptics, PIECE_FEELINGS, phoneMotor, switchTick } from './core/haptics';
 import { nextIn, wrapIn, type Box } from './ui/nav';
-import { DynamicResolution, FpsMeter } from './systems/frameRate';
+import { DynamicResolution, FpsMeter, type FrameCap } from './systems/frameRate';
+import { appOS, inApp, native, limitsFor, listen, phoneFacts, type Limits } from './platform/nativeApp';
 import { Gearbox } from './systems/vehicleBody';
 import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
@@ -73,7 +75,7 @@ import { BALANCE as B } from './data/balance';
 import { HUNT_PRIZE, huntNext, huntWord, levelFor } from './systems/freeRun';
 import { formatDistance } from './ui/format';
 import { installGrade } from './render3d/grade';
-import { setUltra, ultraOn } from './render3d/post';
+import { postNow, setUltra, sheetNow, ultraOn } from './render3d/post';
 import { installBend } from './render3d/bend';
 import { installShadowFilter } from './render3d/shadows';
 import { saveSlots } from './app/saveSlots';
@@ -164,22 +166,33 @@ function boot(): void {
   setFreeRoad();
   // The first time on this device: pick the graphics level it can hold.
   const pickLevel = (): void => {
-    const facts = readDevice();
-    save.settings.graphics = qualityFor(facts);
-    save.settings.gfxFor = facts.gpu.slice(0, 160) || 'unknown';
-    save.settings.ultra = false;
+    if (appleFacts) {
+      Object.assign(save.settings, appleLevel(appleFacts), { gfxFor: appleFacts.chip || 'Apple' });
+    } else {
+      const facts = readDevice();
+      save.settings.graphics = qualityFor(facts);
+      save.settings.gfxFor = facts.gpu.slice(0, 160) || 'unknown';
+      save.settings.ultra = false;
+    }
     save.settings.autoLow = save.settings.graphics === 'low';
     store.save(save);
   };
   if (save.settings.gfxAuto && !save.settings.gfxFor) pickLevel();
-  keepBodies(bodiesFor((navigator as Navigator & { deviceMemory?: number }).deviceMemory, matchMedia('(pointer: coarse)').matches));
+  keepBodies(bodiesFor(deviceMemory(), matchMedia('(pointer: coarse)').matches));
+  const phone = phoneFacts();
+  if (phone?.crashed) {
+    // The system closed the page, most often for want of memory: start again one step lighter.
+    save.settings.graphics = save.settings.graphics === 'high' ? 'medium' : 'low';
+    store.save(save);
+    keepFewerBodies();
+  }
   let renderer: Renderer3D;
   try {
     renderer = new Renderer3D(canvas, world, save.settings.graphics, map);
   } catch (err) {
     // Every picture in the game is drawn in 3D: without it, say so and what to do.
     el('errorTitle').textContent = 'This game needs 3D graphics';
-    el('errorText').textContent = 'Turn on hardware acceleration in the browser’s settings, or try the latest Chrome, Edge, Firefox or Safari.';
+    el('errorText').textContent = appOS === 'android' ? 'Update “Android System WebView” in the Play Store, then open the game again.' : 'Turn on hardware acceleration in the browser’s settings, or try the latest Chrome, Edge, Firefox or Safari.';
     throw err;
   }
   /** A Free Run ride's paint, or undefined for stock. */
@@ -187,8 +200,8 @@ function boot(): void {
   /** Shows the ride of this Free Run road, in its paint. */
   const showFreeRide = (): void => renderer.setVehicle(freeRide().id, map.dead ? paintColour(save.paint) : freePaint(vehicle));
   showFreeRide();
-  // Ultra is a desktop finish: phones and tablets keep the lighter High path.
-  const canUltra = !matchMedia('(pointer: coarse)').matches;
+  // Ultra is a desktop finish: phones and tablets keep the lighter High path, all but iPads with a Mac's chip.
+  const canUltra = !matchMedia('(pointer: coarse)').matches || strongApple();
   const applyUltra = (): void => {
     setUltra(renderer.webgl, canUltra && save.settings.ultra && save.settings.graphics === 'high');
   };
@@ -198,6 +211,9 @@ function boot(): void {
   }
   // Steady frames: adaptive resolution and the optional FPS counter.
   const dynRes = new DynamicResolution();
+  /** What the phone can take just now: less when it is hot or saving its battery (in the apps only). */
+  let limits: Limits = limitsFor({ saver: false, heat: 0, mode: 'standard' });
+  const fpsNow = (): FrameCap => (limits.fps < save.settings.fps ? limits.fps : save.settings.fps);
   // The engine note climbs through the gears and dips on each shift.
   const gearbox = new Gearbox([8, 12, 16, 21, 28]);
   const fpsMeter = new FpsMeter();
@@ -256,6 +272,7 @@ function boot(): void {
   const footIn = new FootControls(el('footPad'), el('stickBase'), el('stickKnob'), el('btnAttack'), el('btnDodge'), el('btnSneak'));
   const huntHud = new HuntHud(el);
   const pad = new Gamepad();
+  pad.motorsElsewhere = native;
   pad.dead = save.settings.padDead;
   let padOn = false;
   /** The controller is what the player is using now, not the screen or the keys. */
@@ -507,13 +524,13 @@ function boot(): void {
     ui.btnGfxHigh.setAttribute('aria-pressed', String(!auto && save.settings.graphics === 'high' && !ultraNow));
     ui.btnGfxMed.setAttribute('aria-pressed', String(!auto && save.settings.graphics === 'medium'));
     ui.btnGfxLow.setAttribute('aria-pressed', String(!auto && save.settings.graphics === 'low'));
-    el('gfxNote').textContent = auto ? `${{ high: 'High', medium: 'Medium', low: 'Low' }[save.settings.graphics]} suits this device` : '';
+    el('gfxNote').textContent = auto ? `${ultraNow ? 'Ultra' : { high: 'High', medium: 'Medium', low: 'Low' }[save.settings.graphics]} suits this device` : '';
     const st = save.settings;
     el('btnFps60').setAttribute('aria-pressed', String(st.fps === 60));
     el('btnFps30').setAttribute('aria-pressed', String(st.fps === 30));
     toggle(el('btnShowFps'), st.showFps);
     for (const [id, v] of [['btnResAuto', 'auto'], ['btnRes100', 100], ['btnRes75', 75], ['btnRes50', 50]] as const) el(id).setAttribute('aria-pressed', String(st.res === v));
-    toggle(el('btnFullscreen'), !!document.fullscreenElement);
+    toggle(el('btnFullscreen'), native?.full?.on() ?? !!document.fullscreenElement);
     const sens = el<HTMLInputElement>('volSens');
     sens.value = String(Math.round(st.sens * 100));
     sens.style.setProperty('--fill', `${Math.round((st.sens - 0.5) * 100)}%`);
@@ -1899,6 +1916,36 @@ function boot(): void {
   });
   window.addEventListener('blur', pause);
 
+  // The Android app: its Back button, the background, heat and battery, and memory running short.
+  listen({
+    back: () => {
+      if (state === 'menu' && !ui.menu.hidden) show(el('exitAsk'));
+      else {
+        // The same as Esc, which every screen already knows.
+        const at = document.activeElement ?? document.body;
+        for (const type of ['keydown', 'keyup']) at.dispatchEvent(new KeyboardEvent(type, { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      }
+      return true;
+    },
+    asleep: () => {
+      pause();
+      store.save(save);
+      sfx.suspend();
+    },
+    awake: () => {
+      if (state === 'menu') sfx.unlock();
+    },
+    state: (s) => {
+      const next = limitsFor(s);
+      if (next.why && next.why !== limits.why && save.settings.fps > next.fps) flash(t(next.why), 3200);
+      limits = next;
+      // On a Mac this also says that the window went full screen, or came back.
+      if (!ui.settings.hidden) renderSettings();
+      dynRes.limit = next.scale;
+    },
+    shortOfMemory: keepFewerBodies,
+  });
+
   /** Screens that are just buttons: Enter / A chooses what has focus, Esc / B goes back. False when none is open. */
   const onScreen = (a: Action): boolean => {
     const navBack: Array<[HTMLElement, () => void]> = [
@@ -2636,7 +2683,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { pd: unknown }).pd = { towerKit: { TowerScene, Climb }, lampKit: { LampScene, Beam }, ropeKit: { RopeScene, Ride }, get spot() { return spot; }, runSpot: (id: PlaceId) => runSpot(id, 'Look around', 'Found'), get film() { return film; }, renderer, sfx, ambience, foot3d, get gl() { return renderer.webgl; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, taskProp, cine: (k: CineKind | 'dam') => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
+  if (import.meta.env.DEV || import.meta.env.VITE_PROBE) (window as unknown as { pd: unknown }).pd = { get post() { return postNow(); }, get sheet() { return sheetNow(); }, pacing, towerKit: { TowerScene, Climb }, lampKit: { LampScene, Beam }, ropeKit: { RopeScene, Ride }, get spot() { return spot; }, runSpot: (id: PlaceId) => runSpot(id, 'Look around', 'Found'), get film() { return film; }, renderer, sfx, ambience, foot3d, get gl() { return renderer.webgl; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, taskProp, cine: (k: CineKind | 'dam') => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
@@ -2704,7 +2751,7 @@ function boot(): void {
   /** The loading card at the very start has gone. */
   let booted = false;
   // The screen stays on through play, scenes and cut scenes, and may sleep on menus and when paused.
-  const awake = new Awake(navigator as ConstructorParameters<typeof Awake>[0], () => !document.hidden);
+  const awake = new Awake(native ?? (navigator as ConstructorParameters<typeof Awake>[0]), () => !document.hidden);
   window.setInterval(() => awake.keep(state === 'play' || state === 'countdown' || !el('scene').hidden || !el('cine').hidden || !el('credits').hidden), 2000);
   // Two fingers on an iPhone would zoom the page, and a long press would open a menu, in the middle of a fight.
   document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -2951,7 +2998,7 @@ function boot(): void {
   // with the resolution at its floor, drop to Low once.
   let perf = new PerfWatch();
   const watchFrame = (frameDt: number): void => {
-    const target = 1 / save.settings.fps;
+    const target = 1 / fpsNow();
     if (save.settings.showFps && fpsMeter.feed(frameDt)) {
       fpsEl.textContent = `${fpsMeter.fps} fps · ${fpsMeter.worst} ms · ${Math.round(dynRes.scale * 100)}%`;
     }
@@ -3008,6 +3055,7 @@ function boot(): void {
     }
     ambience.set(mix);
   };
+  pacing.ahead = appleFacts !== null;
   startLoop(update, (alpha, frameDt) => {
     // Resolution changes first: resizing the canvas clears it, so a change made after drawing
     // would show one blank frame (a black flash) before the next one is drawn.
@@ -3016,7 +3064,7 @@ function boot(): void {
     lane.update(frameDt);
     watchSave();
     updateAmbience();
-  }, () => save.settings.fps);
+  }, fpsNow);
   // The loading card goes once the first frames are on screen, shaders and all.
   const lift = (): void => {
     if (shadersPending()) {
@@ -3040,7 +3088,7 @@ try {
 }
 
 // Offline play: the normal build registers a service worker; the one-file preview does not.
-if (import.meta.env.PROD && import.meta.env.MODE !== 'single' && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && import.meta.env.MODE !== 'single' && !inApp && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('Offline cache unavailable', err));
   });

@@ -202,7 +202,8 @@ export type PhoneMotor = 'full' | 'tick' | 'none';
 export function phoneMotor(nav: { vibrate?: unknown; userAgent?: string } | undefined): PhoneMotor {
   if (!nav) return 'none';
   // iPads have no motor at all. (An iPad calls itself a Mac, so it lands in 'none' below.)
-  if (/iPhone|iPod/.test(nav.userAgent ?? '')) return 'tick';
+  // (In our own app the iPhone's motor is open to the game: see apple/App/bridge.js.)
+  if (/iPhone|iPod/.test(nav.userAgent ?? '')) return typeof nav.vibrate === 'function' ? 'full' : 'tick';
   return typeof nav.vibrate === 'function' && /Android|Mobile/i.test(nav.userAgent ?? '') ? 'full' : 'none';
 }
 

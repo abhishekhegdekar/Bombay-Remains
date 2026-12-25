@@ -196,14 +196,14 @@ transformed = birdTurn * (transformed * iPlace.w) + iPlace.xyz;`);
   }
 
   /** Moves the pigeons' ground to somewhere further on, with all of them standing on it. */
-  settle(x: number, z: number): void {
+  settle(x: number, z: number, y = 0): void {
     const g = this.ground;
     if (!g) return;
-    g.home.set(x, 0, z);
+    g.home.set(x, y, z);
     g.back = 0;
     for (const [i, b] of g.birds.entries()) {
       const spot = Math.sqrt((i + 0.6) / g.birds.length) * g.r;
-      b.p.set(x + Math.cos(i * 2.4) * spot, 0.14, z + Math.sin(i * 2.4) * spot);
+      b.p.set(x + Math.cos(i * 2.4) * spot, y + 0.14, z + Math.sin(i * 2.4) * spot);
       b.air = 0;
     }
   }

@@ -15,13 +15,15 @@ import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
 import { canopyTree, gulmohar, mastTree, palm, planeTree, shrub, sward, verge, winterTree } from './flora';
 import { floorLedge, framedWindow, roofParapet } from './facade';
+import { FOOTPATH_W, KERB_H, KERB_W, VERGE_H, type Verge, vergeOf } from './footway';
 import { hamlet, shopRow, type BoardFn } from './village';
 import { farHill, fieldDetail, ghatCliff, ghatValley, shoulderLitter } from './terrain';
 
 /** Length of one street block along the road, metres. Lane dashes repeat every 6 m, so this is a multiple of 6. */
 export const CHUNK_M = 24;
-const CURB_W = 0.35;
-const WALK_W = 2.6;
+const CURB_W = KERB_W;
+const WALK_W = FOOTPATH_W;
+const WALK_H = VERGE_H.footpath;
 
 export interface BlockGeometry {
   /** Lit by the scene. */
@@ -32,6 +34,8 @@ export interface BlockGeometry {
   pools: THREE.BufferGeometry;
   /** Shop boards and billboards, textured from the sign atlas. */
   signs: THREE.BufferGeometry;
+  /** What lies beside the road here (footway.ts). */
+  verge: Verge;
   /** Sea, lake and river, drawn with the moving water shader. */
   water: THREE.BufferGeometry;
   /** People and footpath zombies, animated by the crowd shader. */
@@ -150,7 +154,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   });
   if (hook?.bare) {
     hook.build(kit());
-    return assembleBlock(b, glow, signs, pools, crowd);
+    return assembleBlock(b, glow, signs, pools, crowd, vergeOf(style.terrain, true));
   }
   if (style.terrain !== 'city') return buildOpenRoad(style, seed, roadW, hook ? { hook, kit: kit(), b, glow, signs, pools } : undefined, signCells);
   const pick = <T>(arr: T[]): T => arr[rng.int(0, arr.length)]!;
@@ -163,6 +167,11 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   const india = style.furniture === 'india';
   // About one block in seven carries the city's landmark on the right.
   const landmarkHere = !!style.landmark && !bridge && rng.chance(0.14);
+  // Mumbai: now and then the suburban railway crosses over the street, with a local on it. Its piers
+  // take the first metres of the footpath, and nothing else starts there.
+  const railway = style.landmark === 'terminus' && !landmarkHere && !hook && new Rng(seed ^ 0x5bd1).chance(0.1);
+  if (railway) for (const s of [-1, 1]) placer.reserve({ x: s * (half + CURB_W + 0.75), z: -3.2, hw: 0.6, hl: 2.45, yaw: 0 }, 'pier');
+  const openFrom = railway ? 6.4 : 0;
 
   const windowAt = (x: number, y: number, z: number, w: number, h: number, side: number): void => {
     if (rng.chance(style.litRate)) {
@@ -177,10 +186,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     // Curb: painted stripes, 1 m each.
     b.surface = Surf.Concrete;
     for (let z = 0; z < CHUNK_M; z++) {
-      b.box(CURB_W, 0.22, 1, side * (half + CURB_W / 2), 0.11, -z - 0.5, z % 2 === 0 ? style.curbA : style.curbB);
+      b.box(CURB_W, KERB_H.footpath, 1, side * (half + CURB_W / 2), KERB_H.footpath / 2, -z - 0.5, z % 2 === 0 ? style.curbA : style.curbB);
     }
     // Footpath and the ground behind it.
-    b.box(WALK_W, 0.16, CHUNK_M, side * (half + CURB_W + WALK_W / 2), 0.08, -CHUNK_M / 2, style.footpath);
+    b.box(WALK_W, WALK_H, CHUNK_M, side * (half + CURB_W + WALK_W / 2), WALK_H / 2, -CHUNK_M / 2, style.footpath);
     b.surface = Surf.Generic;
 
     if (hook?.clear === side) continue;
@@ -345,7 +354,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     }
 
     // Trees: small street trees, or big shady ones that reach over the footpath.
-    let tz = rng.range(2, 6);
+    let tz = openFrom + rng.range(2, 6);
     // Where the crowns hang over the footpath: from the high camera a person under one is hidden.
     const shade: Array<[number, number]> = [];
     while (tz < CHUNK_M - 1) {
@@ -379,7 +388,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       return lim - z;
     };
     // Street lamp, with its head glowing and a pool of light below.
-    const lampZ = side < 0 ? 4 : 16;
+    const lampZ = side < 0 ? Math.max(4, openFrom) : 16;
     const lx = side * (half + CURB_W + 0.3);
     b.cylinder(0.08, 6, lx, 3, -lampZ, '#3d3f44', 6);
     b.box(1.6, 0.1, 0.12, lx - side * 0.8, 5.95, -lampZ, '#3d3f44');
@@ -392,7 +401,8 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     pools.push(lx - side * 1.5, -lampZ, 5.5, 1 + ls);
 
     // Street life on the footpath: parked scooters, people, and in Mumbai, parked taxis.
-    let pz = rng.range(1, 4);
+    b.lift = glow.lift = crowd.lift = WALK_H;
+    let pz = Math.max(rng.range(1, 4), openFrom);
     while (pz < CHUNK_M - 1) {
       const px = side * (half + CURB_W + rng.range(0.5, 1.6));
       const r = rng.next();
@@ -415,7 +425,12 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       } else if (style.outbreak) {
         // Nobody walks these streets any more: now and then a zombie shuffles on the footpath, in the open.
         pz = outOfShade(pz);
-        if (pz < CHUNK_M - 1.5 && rng.chance(0.45)) pz += footpathZombie(crowd, rng, px, -pz, clearAfter(pz));
+        if (pz < CHUNK_M - 1.5 && rng.chance(0.45)) {
+          const walk = footpathZombie(crowd, rng, px, -pz, clearAfter(pz));
+          // Nothing is left lying, and nothing has come down, where it stands or walks.
+          placer.reserve({ x: px, z: -pz - walk / 2, hw: 0.4, hl: walk / 2 + 0.4, yaw: 0 }, 'zombie');
+          pz += walk;
+        }
       } else {
         const toward = rng.chance(0.5);
         // Walkers keep the stretch of footpath they pace up and down clear of the next thing placed,
@@ -431,6 +446,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       }
       pz += rng.range(2.5, 6);
     }
+    b.lift = glow.lift = crowd.lift = 0;
 
     // Electric pole with sagging wires that run on to the next block; birds sit on some.
     if (india && !bridge && side === (style.flyover ? -1 : 1)) {
@@ -505,8 +521,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     }
   }
 
-  // Mumbai: now and then the suburban railway crosses over the street, with a local on it.
-  if (style.landmark === 'terminus' && !landmarkHere && !hook && new Rng(seed ^ 0x5bd1).chance(0.1)) {
+  if (railway) {
     railOverbridge(b, glow, half, lotX, style.litRate > 0.3 || style.litRate === 0.12, pools, new Rng(seed + 17));
   }
   if (style.outbreak) outbreakProps(b, glow, rng, 'city', half + CURB_W, half + CURB_W + WALK_W, style.litRate < 0.3, pools, placer);
@@ -538,9 +553,9 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         quads.sway = 0;
       }
     }
-    return { main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build(), fires: takeFires() };
+    return { verge: vergeOf(style.terrain), main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build(), fires: takeFires() };
   }
-  return { main: b.build(true), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater(), crowd: crowd.build(), fires: takeFires() };
+  return { verge: 'footpath', main: b.build(true), glow: glow.build(), pools: poolGeo, signs: signs.build(), water: takeWater(), crowd: crowd.build(), fires: takeFires() };
 }
 
 /**
@@ -611,7 +626,7 @@ function railOverbridge(b: GeoBuilder, glow: GeoBuilder, half: number, lotX: num
 }
 
 /** A sight's own block: its geometry, pools and haloes, and its water. */
-function assembleBlock(b: GeoBuilder, glow: GeoBuilder, signs: GeoBuilder, pools: number[], crowd: CrowdBuilder): BlockGeometry {
+function assembleBlock(b: GeoBuilder, glow: GeoBuilder, signs: GeoBuilder, pools: number[], crowd: CrowdBuilder, verge: Verge): BlockGeometry {
   const quads = new GeoBuilder();
   takeHalos(quads);
   for (let i = 0; i < pools.length; i += 4) {
@@ -622,7 +637,7 @@ function assembleBlock(b: GeoBuilder, glow: GeoBuilder, signs: GeoBuilder, pools
     quads.add(g, pools[i + 3] ? '#ffcf8a' : '#ffb36b', pools[i]!, 0.2, pools[i + 1]!);
   }
   quads.sway = 0;
-  return { main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build(), fires: takeFires() };
+  return { verge, main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: crowd.build(), fires: takeFires() };
 }
 
 /** A lakefront: a promenade railing, benches, and water out to the hills. */
@@ -636,11 +651,13 @@ function buildLakeside(b: GeoBuilder, glow: GeoBuilder, rng: Rng, style: CitySty
   for (let z = 1; z < CHUNK_M; z += 2) b.box(0.08, 0.9, 0.08, side * (lotX + 1.55), 0.95, -z, '#3d3f44');
   b.box(0.06, 0.06, CHUNK_M, side * (lotX + 1.55), 1.35, -CHUNK_M / 2, '#3d3f44');
   // Benches and a few people looking at the water.
+  b.lift = WALK_H;
   for (const bz of [6, 18]) {
     b.box(0.5, 0.1, 1.6, side * (lotX + 0.9), 0.55, -bz, '#7a5a3c');
     b.box(0.1, 0.5, 1.6, side * (lotX + 0.62), 0.8, -bz, '#7a5a3c');
     if (rng.chance(0.6)) benchSitter(b, rng, side * (lotX + 0.88), -bz + 0.3, side);
   }
+  b.lift = 0;
   // A small temple shrine on some lakefronts.
   if (rng.chance(0.3)) {
     const tx = side * (lotX + 8);
@@ -1466,10 +1483,10 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     // Edge line, black and white kerb stones, and a dusty shoulder.
     b.surface = Surf.Concrete;
     for (let z = 0; z < CHUNK_M; z++) {
-      b.box(CURB_W, 0.16, 1, side * (half + CURB_W / 2), 0.08, -z - 0.5, z % 2 === 0 ? (t === 'ghat' ? style.curbA : '#e8e4d8') : '#1c1c1f');
+      b.box(CURB_W, KERB_H.shoulder, 1, side * (half + CURB_W / 2), KERB_H.shoulder / 2, -z - 0.5, z % 2 === 0 ? (t === 'ghat' ? style.curbA : '#e8e4d8') : '#1c1c1f');
     }
     b.surface = Surf.Sand;
-    b.box(SH, 0.06, CHUNK_M, side * (half + CURB_W + SH / 2), 0.03, -CHUNK_M / 2, t === 'ghat' ? '#8f8676' : style.footpath);
+    b.box(SH, VERGE_H.shoulder, CHUNK_M, side * (half + CURB_W + SH / 2), VERGE_H.shoulder / 2, -CHUNK_M / 2, t === 'ghat' ? '#8f8676' : style.footpath);
     b.surface = Surf.Generic;
     shoulderLitter(b, rng, side * (half + CURB_W + 0.15), side * (edge - 0.15), CHUNK_M, 0.06, t !== 'coast' || side === 1, t === 'ghat' ? '#8f8676' : style.footpath);
     if (sight?.hook.clear === side) continue;
@@ -1712,5 +1729,5 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     quads.add(g, '#ffcf8a', pools[i]!, 0.2, pools[i + 1]!);
   }
   quads.sway = 0;
-  return { main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: new THREE.BufferGeometry(), fires: takeFires() };
+  return { verge: 'shoulder', main: b.build(true), glow: glow.build(), pools: quads.build(), signs: signs.build(), water: takeWater(), crowd: new THREE.BufferGeometry(), fires: takeFires() };
 }

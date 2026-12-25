@@ -25,6 +25,23 @@ describe('World', () => {
     expect(w.dist).toBeGreaterThan(0);
   });
 
+  it('the ride flickers after a hit, but not under the guard of the first lesson', () => {
+    const w = new World(VEHICLES.auto, 1);
+    for (let i = 0; i < 60 * 20; i++) {
+      w.invuln = Math.max(w.invuln, 0.5);
+      w.update(STEP);
+      w.clearEvents();
+      expect(w.flicker).toBeLessThanOrEqual(0);
+    }
+    w.invuln = 0;
+    const dents = w.dents;
+    for (let i = 0; i < 60 * 600 && w.dents === dents; i++) {
+      w.update(STEP);
+      w.clearEvents();
+    }
+    expect(w.flicker).toBeGreaterThan(0);
+  });
+
   it('a bot that always picks a safe lane survives a long run', () => {
     // Looks at the nearest row it has not passed yet and steers to the closest safe lane.
     const phh = (VEHICLES.auto.length * B.hitboxScale) / 2;

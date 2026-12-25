@@ -6,6 +6,7 @@ import { boatGeometry } from './boats';
 import { hillTemple } from './temple';
 import { Rng } from '../core/rng';
 import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
+import { VERGE_H, type Verge } from './footway';
 import { Figure } from './rig';
 import { LOOKS, SURVIVOR_LOOKS } from './familyLooks';
 import { zombieLook } from './zombieRig';
@@ -74,6 +75,9 @@ export class SetPieces {
 
   constructor(private readonly scene: THREE.Scene, private readonly mat: THREE.Material, private readonly glowMat: THREE.Material) {}
 
+  /** What the coming drive's road has beside it. */
+  private verge: Verge = 'footpath';
+
   /** The column, baked once for a drive that has one and used again for each time it is met. */
   private column: THREE.BufferGeometry | null = null;
 
@@ -81,7 +85,8 @@ export class SetPieces {
   private readonly kept = new Map<SetPiece, Live>();
 
   /** Makes everything the coming drive needs, so that nothing is built, or sent to the graphics chip, on the road. */
-  ready(kinds: readonly SetPiece[], roadW: number): void {
+  ready(kinds: readonly SetPiece[], roadW: number, verge: Verge): void {
+    this.verge = verge;
     for (const l of this.kept.values()) this.drop(l);
     this.kept.clear();
     this.readyColumn(kinds, roadW);
@@ -113,8 +118,8 @@ export class SetPieces {
       const side = i % 2 ? 1 : -1;
       const kind = i % 13 === 6 ? 'brute' : i % 5 === 1 ? 'runner' : 'walker';
       // Two abreast on each verge, close to the kerb and clear of the trees and what lies under them.
-      const x = side * (half + 0.35 + (i % 4 < 2 ? 0 : 0.62) + rng.range(-0.1, 0.12));
-      crowd.add(new Figure(zombieLook(kind, i * 7 + 3), this.mat, undefined, 'crowd'), x, -(i * COLUMN) / n + rng.range(-0.5, 0.5), rng.range(-0.08, 0.08), { mode: CrowdMode.March, seed: (i * 0.618 + 0.21) % 1, speed: MARCH });
+      const x = side * (half + 0.5 + (i % 4 < 2 ? 0 : 0.62) + rng.range(-0.1, 0.12));
+      crowd.add(new Figure(zombieLook(kind, i * 7 + 3), this.mat, undefined, 'crowd'), x, -(i * COLUMN) / n + rng.range(-0.5, 0.5), rng.range(-0.08, 0.08), { mode: CrowdMode.March, seed: (i * 0.618 + 0.21) % 1, speed: MARCH }, VERGE_H[this.verge]);
     }
     Figure.crowdDetail = detail;
     this.column = crowd.build();

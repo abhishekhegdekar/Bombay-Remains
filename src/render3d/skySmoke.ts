@@ -13,6 +13,7 @@ const SPACING = 45;
 
 interface Column {
   x: number;
+  y: number;
   z: number;
   lean: number;
 }
@@ -29,7 +30,7 @@ export class SkySmoke {
   constructor(scene: THREE.Scene) {
     scene.add(this.cloud.points);
     this.cloud.points.visible = false;
-    for (let i = 0; i < COLUMNS; i++) this.cols.push({ x: 0, z: 1e9, lean: 0 });
+    for (let i = 0; i < COLUMNS; i++) this.cols.push({ x: 0, y: 0, z: 1e9, lean: 0 });
     for (let i = 0; i < this.age.length; i++) this.age[i] = (i % PER) / PER;
   }
 
@@ -47,11 +48,11 @@ export class SkySmoke {
 
   /** Where the debris under each column is burning. */
   fires(put: (x: number, y: number, z: number, h: number) => void): void {
-    if (this.on) for (const c of this.cols) if (c.z < 1e8) put(c.x, 0.1, c.z, 1.1);
+    if (this.on) for (const c of this.cols) if (c.z < 1e8) put(c.x, c.y + 0.1, c.z, 1.1);
   }
 
   /** `camZ` is the road position under the camera (negative z ahead); `half` the road's half width. */
-  update(dt: number, camZ: number, half: number, camera: THREE.PerspectiveCamera, heightPx: number): void {
+  update(dt: number, camZ: number, half: number, ground: (x: number, z: number) => number, camera: THREE.PerspectiveCamera, heightPx: number): void {
     if (!this.on) return;
     this.t += dt;
     for (let c = 0; c < COLUMNS; c++) {
@@ -63,6 +64,7 @@ export class SkySmoke {
         const side = this.rand() < 0.5 ? -1 : 1;
         // Burning debris on the footpath; the smoke drifts out over the rooftops.
         col.x = side * (half + 1.3 + this.rand() * 1.2);
+        col.y = ground(col.x, col.z);
         col.lean = side * (0.25 + this.rand() * 0.2);
       }
       // The shared wind carries the smoke (gusting with it), but always at least a little away

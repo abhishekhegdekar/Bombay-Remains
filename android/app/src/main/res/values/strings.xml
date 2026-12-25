@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bombay Remains</string>
+    <string name="old_webview_title">One update needed</string>
+    <string name="old_webview_text">The game draws with a part of Android called \u201cAndroid System WebView\u201d, and the one on this device is too old. Update it in the Play Store, then open the game again.</string>
+    <string name="old_webview_update">Update</string>
+    <string name="old_webview_anyway">Try anyway</string>
+    <string name="privacy_close">Close</string>
+    <string name="saved">Saved</string>
+    <string name="not_saved">The file could not be saved</string>
+</resources>

@@ -4,6 +4,7 @@
  */
 import { Sfx } from '../audio/sfx';
 import { LINKS } from '../config';
+import { appStorage } from '../platform/nativeApp';
 import { SaveStore } from '../storage/save';
 
 export type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
@@ -89,7 +90,7 @@ export const ui = {
   storyPick: el('storyPick'),
 };
 
-export const store = new SaveStore();
+export const store = new SaveStore(appStorage);
 export const save = store.load();
 export const sfx = new Sfx();
 sfx.muted = save.muted;

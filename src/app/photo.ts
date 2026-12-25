@@ -1,3 +1,4 @@
+import { giveFile, inApp } from '../platform/nativeApp';
 import { defaultSave } from '../storage/save';
 import { Renderer3D } from '../render3d/renderer3d';
 import { t } from '../i18n';
@@ -99,11 +100,9 @@ export function photoMode(g: Host) {
     const url = g.renderer.snapshot(PHOTO_FILTERS[photoFilter]![1]);
     if (!url) return;
     sfx.ding(2);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bombay-remains-${Date.now()}.png`;
-    a.click();
-    flash(t('Photo saved'), 1200);
+    void fetch(url).then((r) => r.blob()).then((b) => giveFile(`bombay-remains-${Date.now()}.png`, b));
+    // (The app says so itself, once the player has picked a place.)
+    if (!inApp) flash(t('Photo saved'), 1200);
   });
 
   el('btnRestart').addEventListener('click', () => {

@@ -50,6 +50,8 @@ export const RES = {
 
 export class DynamicResolution {
   scale = 1;
+  /** The sharpest allowed for now: less than 1 while the phone is hot. */
+  limit = 1;
   private avg = 1 / 60;
   private slow = 0;
   private room = 0;
@@ -91,6 +93,10 @@ export class DynamicResolution {
       this.settle();
       return null;
     }
+    if (this.scale > this.limit + 1e-6) {
+      this.settle();
+      return (this.scale = this.limit);
+    }
     this.sinceUp += frameDt;
     if (this.ceilingT > 0) {
       this.ceilingT -= frameDt;
@@ -125,8 +131,8 @@ export class DynamicResolution {
       this.sinceUp = Infinity;
       return this.scale;
     }
-    if (!hold && this.room >= RES.roomFor && this.scale < Math.min(1, this.ceiling) - 1e-6) {
-      this.scale = Math.min(1, this.ceiling, round(this.scale + RES.up));
+    if (!hold && this.room >= RES.roomFor && this.scale < Math.min(this.limit, this.ceiling) - 1e-6) {
+      this.scale = Math.min(this.limit, this.ceiling, round(this.scale + RES.up));
       this.room = 0;
       this.grace = 0.5;
       this.sinceUp = 0;

@@ -236,6 +236,8 @@ export class World {
   targetLane: number = B.startLane;
   dents = 0;
   invuln = 0;
+  /** Seconds the ride still flickers after a hit. The guard in the first lesson has none: it would hide the ride. */
+  flicker = 0;
   alive = true;
   /** Seconds since the final crash. */
   crashT = 0;
@@ -384,6 +386,7 @@ export class World {
     this.spawner.reset(start);
     this.dents = this.vehicle.dents;
     this.invuln = 0;
+    this.flicker = 0;
     this.alive = true;
     this.crashT = 0;
     this.bonus = this.combo = this.comboTimer = this.nearMisses = this.bestCombo = 0;
@@ -593,6 +596,7 @@ export class World {
       this.boostAcc -= whole;
     }
     if (this.invuln > 0) this.invuln -= dt;
+    if (this.flicker > 0) this.flicker -= dt;
     if (this.combo > 0) {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) this.combo = 0;
@@ -791,7 +795,7 @@ export class World {
   private dent(px: number, from = 0): void {
     if (this.shield) {
       this.shield = false;
-      this.invuln = B.invulnTime;
+      this.invuln = this.flicker = B.invulnTime;
       this.events.shieldPop = true;
       this.events.bump = true;
       return;
@@ -807,7 +811,7 @@ export class World {
         this.events.partBroken = p;
       }
     }
-    this.invuln = B.invulnTime;
+    this.invuln = this.flicker = B.invulnTime;
     this.speedMul = B.hitSlowdown;
     this.combo = 0;
     this.events.hit = true;

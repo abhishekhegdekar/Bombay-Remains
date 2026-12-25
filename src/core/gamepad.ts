@@ -162,10 +162,26 @@ export class Gamepad {
     return this.read(pad);
   }
 
+  /** Another way to a pad's motors where the page has none: the Android app's. */
+  motorsElsewhere: { canRumble(): boolean; rumble(ms: number, strong: number, weak: number): boolean } | null = null;
+  private asked: string | null = null;
+  private answered = false;
+
+  /** Asked once for each pad. */
+  private ownMotors(): boolean {
+    if (!this.motorsElsewhere || !this.pad) return false;
+    const id = this.pad.id ?? '';
+    if (id !== this.asked) {
+      this.asked = id;
+      this.answered = this.motorsElsewhere.canRumble();
+    }
+    return this.answered;
+  }
+
   /** What the connected pad's motors can do, as far as the browser says. */
   get motors(): PadMotors {
     const act = this.pad?.vibrationActuator;
-    if (!act?.playEffect) return 'none';
+    if (!act?.playEffect) return this.ownMotors() ? 'grips' : 'none';
     return act.effects?.includes('trigger-rumble') ? 'triggers' : 'grips';
   }
 
@@ -176,7 +192,7 @@ export class Gamepad {
    */
   rumble(ms: number, strong: number, weak: number, lt = 0, rt = 0): boolean {
     const act = this.pad?.vibrationActuator;
-    if (!act?.playEffect) return false;
+    if (!act?.playEffect) return this.ownMotors() && this.motorsElsewhere!.rumble(ms, strong, weak);
     const cap = (v: number): number => Math.min(1, Math.max(0, v));
     try {
       const both = { duration: ms, strongMagnitude: cap(strong), weakMagnitude: cap(weak) };

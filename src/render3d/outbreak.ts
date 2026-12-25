@@ -4,6 +4,7 @@ import type { GeoBuilder } from './geo';
 import { addHalo, CHUNK_M } from './city';
 import { addWreck, wreckSize, type WreckStyle } from './wrecks';
 import { ambulanceVan } from './props';
+import { VERGE_H } from './footway';
 import { Placer, type Footprint } from './placement';
 
 /**
@@ -42,9 +43,9 @@ export function barrelFire(b: GeoBuilder, glow: GeoBuilder, x: number, z: number
   b.cylinder(0.33, 0.05, x, 0.86, z, '#2a3028', 9);
   // Embers over the rim, and the flame that stands in them.
   glow.cylinder(0.27, 0.03, x, 0.875, z, '#ff7a22', 9);
-  blockFires.push(x, 0.82, z, 0.95);
+  blockFires.push(x, 0.82 + b.lift, z, 0.95);
   pools.push(x, z, 3.2, 0);
-  addHalo(x, 1.2, z, 1.3, 0xff9a4a);
+  addHalo(x, 1.2 + b.lift, z, 1.3, 0xff9a4a);
 }
 
 /** Wooden police barricade, striped, with a red and blue light on top. */
@@ -57,12 +58,13 @@ export function barricade(b: GeoBuilder, glow: GeoBuilder, x: number, z: number,
 }
 
 /** Belongings dropped by people who left on foot: bags, a bedroll, clothes, paper. */
-export function droppedThings(b: GeoBuilder, rng: Rng, x0: number, x1: number): void {
+export function droppedThings(b: GeoBuilder, rng: Rng, x0: number, x1: number, placer?: Placer): void {
   const n = rng.int(3, 8);
   for (let i = 0; i < n; i++) {
     const x = rng.range(x0, x1);
     const z = -rng.range(1, CHUNK_M - 1);
     const k = rng.int(0, 4);
+    if (placer && !placer.fits({ x, z, hw: 0.3, hl: 0.3, yaw: 0 })) continue;
     if (k === 0) b.box(0.45, 0.3, 0.6, x, 0.15, z, pick(rng, BAG), 0, rng.range(0, 3), 0);
     else if (k === 1) b.cylinder(0.18, 0.8, x, 0.18, z, pick(rng, BAG), 8);
     else if (k === 2) b.box(0.7, 0.03, 0.5, x, 0.02, z, pick(rng, BAG), 0, rng.range(0, 3), 0);
@@ -232,39 +234,51 @@ export function outbreakProps(
     build(spot.x, spot.z);
   };
   const car = wreckSize('van', 'parked');
+  // It all stands on the footpath, or out of town on the shoulder.
+  b.lift = glow.lift = VERGE_H[city ? 'footpath' : 'shoulder'];
   // A car left on the kerb, half on the road.
   if (rng.chance(city ? 0.5 : 0.35)) {
     const side = terrain === 'ghat' || terrain === 'coast' ? 1 : midSide();
     room(side * (kerb + (city ? 0.9 : 1.1)), -rng.range(5, CHUNK_M - 5), car.hw + 0.9, car.hl, 0.3, (x, z) => abandonedCar(b, glow, rng, x, z, side, night));
   }
   // Burning barrels and police barricades on the footpath or shoulder.
-  if (rng.chance(city ? 0.4 : 0.2)) barrelFire(b, glow, midSide() * rng.range(kerb + 0.6, outer - 0.4), -rng.range(2, CHUNK_M - 2), pools);
-  if (rng.chance(city ? 0.25 : 0.15)) barricade(b, glow, midSide() * (kerb + 0.7), -rng.range(3, CHUNK_M - 3), night);
+  /** A small piece, where nothing stands yet. */
+  const small = (x: number, z: number, hw: number, hl: number, build: (x: number, z: number) => void): void => {
+    if (placer.fits({ x, z, hw, hl, yaw: 0 })) build(x, z);
+  };
+  if (rng.chance(city ? 0.4 : 0.2)) small(midSide() * rng.range(kerb + 0.6, outer - 0.4), -rng.range(2, CHUNK_M - 2), 0.35, 0.35, (x, z) => barrelFire(b, glow, x, z, pools));
+  if (rng.chance(city ? 0.25 : 0.15)) small(midSide() * (kerb + 0.7), -rng.range(3, CHUNK_M - 3), 0.15, 1, (x, z) => barricade(b, glow, x, z, night));
   // Belongings dropped along the edge.
   if (rng.chance(0.6)) {
     const s = midSide();
     const [x0, x1] = [kerb + 0.2, outer - 0.2];
-    droppedThings(b, rng, s > 0 ? x0 : -x1, s > 0 ? x1 : -x0);
+    droppedThings(b, rng, s > 0 ? x0 : -x1, s > 0 ? x1 : -x0, placer);
   }
   // Wrecks: burnt out, on their roof, an ambulance that never left.
   const wreck = rng.next();
   const sedan = wreckSize('sedan', 'parked');
   if (wreck < (city ? 0.22 : 0.14)) room(midSide() * (kerb + (city ? 1.0 : 1.4)), -rng.range(5, CHUNK_M - 5), sedan.hw + 0.5, sedan.hl + 0.4, 0.5, (x, z) => burntCar(b, glow, rng, x, z, night));
-  else if (wreck < (city ? 0.34 : 0.24)) room(midSide() * (outer - (city ? 1.0 : 0.2) + (city ? 0 : 2)), -rng.range(5, CHUNK_M - 5), sedan.hw, sedan.hl, 0.8, (x, z) => overturnedCar(b, rng, x, z, glow));
+  else if (wreck < (city ? 0.34 : 0.24)) room(midSide() * (outer - (city ? 1.0 : 0.2) + (city ? 0 : 2)), -rng.range(5, CHUNK_M - 5), sedan.hw, sedan.hl, 0.8, (x, z) => {
+    if (!city) b.lift = glow.lift = 0;
+    overturnedCar(b, rng, x, z, glow);
+  });
   else if (wreck < (city ? 0.4 : 0.27)) {
     const side = midSide();
     room(side * (kerb + 1.2), -rng.range(7, CHUNK_M - 7), 1.6, 3.9, 0, (x, z) => ambulance(b, glow, x, z, 1, night));
   }
   if (city) {
     if (rng.chance(0.55)) saggingWires(b, kerb + 1.6, -rng.range(4, CHUNK_M - 4));
-    if (rng.chance(0.25)) tippedCart(b, rng, midSide() * rng.range(kerb + 0.6, outer - 0.6), -rng.range(3, CHUNK_M - 3));
+    if (rng.chance(0.25)) small(midSide() * rng.range(kerb + 0.6, outer - 0.6), -rng.range(3, CHUNK_M - 3), 0.9, 1, (x, z) => tippedCart(b, rng, x, z));
     // Now and then a building has come down across the footpath.
     if (rng.chance(0.12)) {
       const s = midSide();
-      collapse(b, rng, s * (kerb + 0.3), s * outer, -rng.range(5, CHUNK_M - 5));
+      const z = -rng.range(5, CHUNK_M - 5);
+      if (placer.fits({ x: (s * (kerb + outer)) / 2, z, hw: (outer - kerb) / 2, hl: 2.8, yaw: 0 })) collapse(b, rng, s * (kerb + 0.3), s * outer, z);
     }
+    b.lift = glow.lift = 0;
     return;
   }
+  b.lift = glow.lift = 0;
   if (terrain === 'highway') {
     if (rng.chance(0.18)) room(outer + 1.4, -rng.range(8, CHUNK_M - 8) + 0.6, 1.7, 4.4, 0, (x, z) => brokenTruck(b, x, z - 0.6, 1));
     else if (rng.chance(0.08)) room(-(outer + 1.2) + 1.5, -rng.range(6, CHUNK_M - 6), 2.3, 1.8, 0, (x, z) => tollBooth(b, glow, x - 1.5, z, -1, night));

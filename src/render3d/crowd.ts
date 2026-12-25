@@ -50,13 +50,15 @@ export interface CrowdAnim {
 /** Collects people into one animated geometry. */
 export class CrowdBuilder {
   private readonly parts: THREE.BufferGeometry[] = [];
+  /** How high the ground is under the people added from now on, as in GeoBuilder. */
+  lift = 0;
 
   get empty(): boolean {
     return this.parts.length === 0;
   }
 
   /** Adds a person standing at (x, z) facing ry, on ground at height y. The figure (made as 'crowd') is disposed. */
-  add(f: Figure, x: number, z: number, ry: number, anim: CrowdAnim, y = 0): void {
+  add(f: Figure, x: number, z: number, ry: number, anim: CrowdAnim, y = this.lift): void {
     const { geo, a, b, hipY } = crowdBody(f.look);
     f.dispose();
     const g = geo.clone();

@@ -1,3 +1,4 @@
+import { inApp, native } from '../platform/nativeApp';
 import { Input } from '../core/input';
 import { Gamepad } from '../core/gamepad';
 import { type ButtonSize, type GraphicsQuality, type ResSetting } from '../storage/save';
@@ -104,7 +105,7 @@ export function settingsPage(g: Host) {
   el('btnGfxAuto').addEventListener('click', () => {
     save.settings.gfxAuto = true;
     pickLevel();
-    setGfx(save.settings.graphics);
+    setGfx(save.settings.graphics, save.settings.ultra);
   });
   ui.btnGfxUltra.addEventListener('click', () => chooseGfx('high', true));
   ui.btnGfxHigh.addEventListener('click', () => chooseGfx('high'));
@@ -132,10 +133,14 @@ export function settingsPage(g: Host) {
     renderSettings();
   };
   for (const [id, v] of [['btnResAuto', 'auto'], ['btnRes100', 100], ['btnRes75', 75], ['btnRes50', 50]] as const) el(id).addEventListener('click', () => setRes(v));
-  // Full screen, where the browser allows it (not on iPhone, where only installed apps fill the screen).
-  const canFull = !!document.documentElement.requestFullscreen && document.fullscreenEnabled !== false;
+  // Full screen, where the browser allows it (not on iPhone, where only installed apps fill the screen, nor in the apps for phones and tablets, which always do).
+  const canFull = native?.full ? true : !inApp && !!document.documentElement.requestFullscreen && document.fullscreenEnabled !== false;
   el('rowFullscreen').hidden = !canFull;
   el('btnFullscreen').addEventListener('click', () => {
+    if (native?.full) {
+      native.full.set(!native.full.on());
+      return;
+    }
     const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
     void p?.catch(() => undefined).finally(() => renderSettings());
   });
