@@ -28,7 +28,6 @@ const without = async (name, base, off, on) => {
   await row(`  without ${name}`, await time(), base);
   on();
 };
-const hidden = (o) => [() => (o.visible = false), () => (o.visible = true)];
 
 press('btnStart');
 await wait(1200);
@@ -52,7 +51,9 @@ for (const level of ASK.profile.levels) {
   r.setRenderScale(1);
   const shadows = r.sun.shadow;
   await without('a new shadow map', base, () => (shadows.autoUpdate = false), () => (shadows.autoUpdate = true));
-  const parts = r.scene.children.filter((o) => o.visible && (o.isMesh || o.isGroup || o.isPoints || o.isInstancedMesh));
+  // Taken out of the scene, not hidden: the game sets what is visible anew for every picture.
+  const kids = r.scene.children;
+  const parts = kids.filter((o) => o.visible && (o.isMesh || o.isGroup || o.isPoints || o.isInstancedMesh));
   const tris = (o) => {
     let n = 0;
     o.traverseVisible((m) => m.isMesh && (n += ((m.geometry.index?.count ?? m.geometry.attributes.position?.count ?? 0) / 3) * (m.count ?? 1)));
@@ -60,16 +61,16 @@ for (const level of ASK.profile.levels) {
   };
   const all = [];
   for (const o of parts) {
-    o.visible = false;
+    r.scene.children = kids.filter((k) => k !== o);
     const t = await time(6);
-    o.visible = true;
+    r.scene.children = kids;
     all.push({ o, saved: base.ms - t.ms, tris: tris(o) });
   }
   all.sort((a, b) => b.saved - a.saved);
-  for (const { o, saved, tris: n } of all.slice(0, 9)) await say(`  part ${o.name || o.type}#${r.scene.children.indexOf(o)} ${o.material?.type ?? ''} ${o.children.length} inside, ${Math.round(n)} triangles: ${saved.toFixed(1)} ms`);
-  for (const o of parts) o.visible = false;
-  await row('  nothing but the sky and passes', await time(), base);
-  for (const o of parts) o.visible = true;
+  for (const { o, saved, tris: n } of all.slice(0, 9)) await say(`  part ${o.name || o.type}#${kids.indexOf(o)} ${o.material?.type ?? ''} ${o.children.length} inside, ${Math.round(n)} triangles: ${saved.toFixed(1)} ms`);
+  r.scene.children = kids.filter((k) => !parts.includes(k));
+  await row('  nothing but the passes', await time(), base);
+  r.scene.children = kids;
   if (pd.sheet) {
     const s = pd.sheet;
     for (const n of [0, 2]) {

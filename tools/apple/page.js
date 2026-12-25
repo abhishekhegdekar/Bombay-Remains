@@ -78,11 +78,11 @@ if (ASK.measure) {
       await say(`${level} drive ${i + 1}: ${await watch(ASK.measure.secs)} | ${size()} | ${el('fpsMeter').textContent} | heat ${facts().heat}`);
       if (i === 0) await shot(`${level}-drive`);
     }
-    esc();
-    await wait(600);
+    if (!shown('paused')) esc();
+    await until(() => shown('paused'), 5);
     press('btnQuit');
-    await wait(1500);
-    if (!shown('menu')) await say(`not at the menu after ${level}`);
+    if ((await until(() => shown('menu'), 15)) === null) await say(`not at the menu after ${level}`);
+    await wait(800);
   }
   press('btnStory');
   await wait(1200);
@@ -117,7 +117,10 @@ const listen = async (from) => {
     await ctx.resume();
     const ears = ctx.createAnalyser();
     ctx.createMediaElementSource(tune).connect(ears);
-    ears.connect(Object.assign(ctx.createGain(), {})).gain.value = 0;
+    // Silent, but joined to the way out: nothing is worked out for a part that leads nowhere.
+    const mute = ears.connect(ctx.createGain());
+    mute.gain.value = 0;
+    mute.connect(ctx.destination);
     await new Promise((ok, no) => {
       tune.onloadedmetadata = ok;
       tune.onerror = () => no(new Error(`sound ${tune.error?.code} ${tune.error?.message}`));
