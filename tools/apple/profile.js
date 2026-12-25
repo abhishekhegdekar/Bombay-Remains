@@ -1,5 +1,5 @@
 // What each part of a picture costs the graphics chip: the same frozen moment of a drive, drawn again and again
-// with one thing left out. Reading one dot back waits for the chip, so the times are real whatever the screen
+// with one thing left out, in turns with the whole. Reading one dot back waits for the chip, so the times are real whatever the screen
 // does. Runs in about a minute in a build made with VITE_PROBE=1 (see play.mjs, `profile`).
 const { pd } = window;
 const r = pd.renderer;
@@ -11,22 +11,53 @@ const sync = () => {
   ctx.readPixels(0, 0, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, dot);
 };
 const draw = () => r.draw(1, 0, false, 'game');
-const time = async (n = 14) => {
-  await new Promise(requestAnimationFrame);
-  for (let i = 0; i < 3; i++) draw();
-  sync();
+const once = (n) => {
   const t0 = performance.now();
   for (let i = 0; i < n; i++) draw();
   const cpu = performance.now();
   sync();
-  return { ms: (performance.now() - t0) / n, cpu: (cpu - t0) / n };
+  return [(performance.now() - t0) / n, (cpu - t0) / n];
 };
-const row = (name, t, base) => say(`${name.padEnd(34)} ${t.ms.toFixed(1)} ms${base ? `  (${(t.ms - base.ms).toFixed(1)})` : ''}  script ${t.cpu.toFixed(1)}`);
-/** Leaves something out, times it, puts it back. */
-const without = async (name, base, off, on) => {
-  off();
-  await row(`  without ${name}`, await time(), base);
+const middle = (a) => a.sort((x, y) => x - y)[a.length >> 1];
+/** The chip changes its own speed all the time, so every change is timed in turns with the untouched picture. */
+const against = async (name, off, on, n = 5, turns = 5) => {
+  const plain = [];
+  const less = [];
+  for (let i = 0; i < turns; i++) {
+    for (const [way, into] of [[on, plain], [off, less]]) {
+      way();
+      draw();
+      draw();
+      sync();
+      into.push(once(n)[0]);
+    }
+    await new Promise(requestAnimationFrame);
+  }
   on();
+  const a = middle(plain);
+  const b = middle(less);
+  if (name) await say(`  ${name.padEnd(32)} saves ${(a - b).toFixed(1)} of ${a.toFixed(1)} ms`);
+  return a - b;
+};
+/** Every material of the scene with a piece of its shader changed, or put back. */
+const shader = (change) => () => {
+  const seen = new Set();
+  r.scene.traverse((o) => {
+    for (const m of [o.material].flat()) {
+      if (!m || seen.has(m)) continue;
+      seen.add(m);
+      m.pd0 ??= { compile: m.onBeforeCompile, key: m.customProgramCacheKey };
+      const { compile, key } = m.pd0;
+      m.onBeforeCompile = change
+        ? function (s, g) {
+            compile.call(this, s, g);
+            s.fragmentShader = change(s.fragmentShader);
+          }
+        : compile;
+      m.customProgramCacheKey = change ? () => `${key.call(m)}|${change}` : key;
+      m.needsUpdate = true;
+    }
+  });
 };
 
 press('btnStart');
@@ -37,51 +68,62 @@ await wait(1500);
 esc();
 await wait(500);
 pd.save.settings.res = 100;
-await say(`${size()}, ${gl.info.render.calls} calls, ${gl.info.render.triangles} triangles`);
 for (const level of ASK.profile.levels) {
   el('segPauseGfx').querySelector(`[data-v="${level}"]`).click();
-  await wait(2500);
+  await say(`changing to ${level}: ${await watch(4)}`);
   r.setRenderScale(1);
-  let base = await time();
-  await row(`${level} ${size()}`, base);
-  for (const part of [0.75, 0.5]) {
-    r.setRenderScale(part);
-    await row(`  drawn at ${part * 100}%`, await time(), base);
-  }
-  r.setRenderScale(1);
+  once(20);
+  const all = [];
+  for (let i = 0; i < 9; i++) all.push(once(6));
+  await say(`${level} ${size()}: ${middle(all.map((x) => x[0])).toFixed(1)} ms, script ${middle(all.map((x) => x[1])).toFixed(1)}`);
+  for (const part of [0.85, 0.7, 0.5]) await against(`drawn at ${part * 100}%`, () => r.setRenderScale(part), () => r.setRenderScale(1), 4, 4);
   const shadows = r.sun.shadow;
-  await without('a new shadow map', base, () => (shadows.autoUpdate = false), () => (shadows.autoUpdate = true));
+  await against('no new shadow map', () => (shadows.autoUpdate = false), () => (shadows.autoUpdate = true));
   // Taken out of the scene, not hidden: the game sets what is visible anew for every picture.
   const kids = r.scene.children;
-  const parts = kids.filter((o) => o.visible && (o.isMesh || o.isGroup || o.isPoints || o.isInstancedMesh));
-  const tris = (o) => {
-    let n = 0;
-    o.traverseVisible((m) => m.isMesh && (n += ((m.geometry.index?.count ?? m.geometry.attributes.position?.count ?? 0) / 3) * (m.count ?? 1)));
-    return n;
-  };
-  const all = [];
-  for (const o of parts) {
-    r.scene.children = kids.filter((k) => k !== o);
-    const t = await time(6);
-    r.scene.children = kids;
-    all.push({ o, saved: base.ms - t.ms, tris: tris(o) });
-  }
-  all.sort((a, b) => b.saved - a.saved);
-  for (const { o, saved, tris: n } of all.slice(0, 9)) await say(`  part ${o.name || o.type}#${kids.indexOf(o)} ${o.material?.type ?? ''} ${o.children.length} inside, ${Math.round(n)} triangles: ${saved.toFixed(1)} ms`);
-  r.scene.children = kids.filter((k) => !parts.includes(k));
-  await row('  nothing but the passes', await time(), base);
-  r.scene.children = kids;
+  const back = () => (r.scene.children = kids);
+  const drop = (test) => () => (r.scene.children = kids.filter((o) => !(o.visible && test(o))));
+  const see = (o) => o.isMesh || o.isGroup || o.isPoints;
+  await against('nothing but the passes', drop(see), back);
+  await against('no ground', drop((o) => o === r.ground), back);
+  await against('no streets', drop((o) => o.isMesh && o.material.type === 'MeshLambertMaterial' && !o.material.transparent && o !== r.ground), back);
+  await against('no wet or shiny water', drop((o) => o.isMesh && o.material.type === 'MeshPhongMaterial'), back);
+  await against('no see-through parts', drop((o) => (o.isMesh || o.isPoints) && o.material.transparent), back);
+  await against('no people and vehicles', drop((o) => o.isGroup), back);
   if (pd.sheet) {
-    const s = pd.sheet;
-    for (const n of [0, 2]) {
-      s.target.dispose();
-      s.target.samples = n;
-      await row(`  with ${n} samples for edges`, await time(), base);
-    }
-    s.target.dispose();
-    s.target.samples = 4;
+    const s = pd.sheet.target;
+    const to = (n) => () => {
+      if (s.samples === n) return;
+      s.dispose();
+      s.samples = n;
+    };
+    await against('2 samples for edges', to(2), to(4));
+    await against('no samples for edges', to(0), to(4));
   }
-  if (pd.post) for (const p of pd.post.composer.passes) if (p !== pd.post.scenePass && p.enabled) await without(p.constructor.name, base, () => (p.enabled = false), () => (p.enabled = true));
+  if (pd.post) for (const [i, p] of pd.post.composer.passes.entries()) if (p !== pd.post.scenePass && p.enabled) await against(`no pass ${i}`, () => (p.enabled = false), () => (p.enabled = true));
+  if (level === 'high') {
+    // One change of shader each, in blocks: making the shaders anew takes longer than the pictures.
+    const plain = [];
+    const swap = async (change) => {
+      shader(change)();
+      once(8);
+      await wait(700);
+      once(8);
+      const t = [];
+      for (let i = 0; i < 7; i++) t.push(once(5)[0]);
+      return middle(t);
+    };
+    for (const [name, change] of [
+      ['no dots left out', (f) => f.replaceAll('discard;', '{}')],
+      ['no surface pictures', (f) => f.replace('surfUse = uSurfOn > 0.0', 'surfUse = false')],
+      ['all three sides of a surface', (f) => f.replace(/if \(surfW\.[xyz] > 0\.0\)/g, '')],
+      ['no shadows on things', (f) => f.replace('#include <shadowmap_pars_fragment>', '#undef USE_SHADOWMAP\n#include <shadowmap_pars_fragment>')],
+    ]) {
+      plain.push(await swap(null));
+      const t = await swap(change);
+      await say(`  ${name.padEnd(32)} saves ${(plain.at(-1) - t).toFixed(1)} of ${plain.at(-1).toFixed(1)} ms`);
+    }
+    shader(null)();
+  }
 }
-await row('again, to see that it holds', await time());
 check(errors.length === 0, 'no errors in the page', errors.slice(0, 4).join(' / '));

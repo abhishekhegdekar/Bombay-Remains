@@ -170,12 +170,27 @@ class Post {
     (this.sceneTarget as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
     this.ao = new GTAOPass(dummy, cam, size.x, size.y, { depthTexture: this.sceneTarget.depthTexture ?? undefined });
     this.ao.blendIntensity = 1;
-    this.ao.updateGtaoMaterial({ radius: 1.5, distanceExponent: 1.2, thickness: 1.4, scale: 1.15, samples: 16 });
+    // On a sharp screen half the steps do: its dots are too small for the eye to tell.
+    const sharp = devicePixelRatio >= 1.5;
+    this.ao.updateGtaoMaterial({ radius: 1.5, distanceExponent: 1.2, thickness: 1.4, scale: 1.15, samples: sharp ? 8 : 16 });
+    if (sharp) this.ao.updatePdMaterial({ samples: 8 });
+    this.ao.output = GTAOPass.OUTPUT.Off;
+    this.ao.needsSwap = false;
+    const shade = this.ao.render.bind(this.ao);
+    // Laid over the picture where it is, not over a copy of it.
+    this.ao.render = (r, write, read, dt, mask) => {
+      shade(r, write, read, dt, mask);
+      const own = this.ao as unknown as { blendMaterial: THREE.ShaderMaterial; pdRenderTarget: THREE.WebGLRenderTarget; _renderPass(r: THREE.WebGLRenderer, m: THREE.Material, t: THREE.WebGLRenderTarget): void };
+      own.blendMaterial.uniforms.intensity!.value = this.ao.blendIntensity;
+      own.blendMaterial.uniforms.tDiffuse!.value = own.pdRenderTarget.texture;
+      own._renderPass(r, own.blendMaterial, read);
+    };
     nearShadeOnly(this.ao.gtaoMaterial);
     // Soft by nature, and by far the dearest pass: on a sharp screen a quarter of the dots looks the same.
     const aoSize = this.ao.setSize.bind(this.ao);
     this.ao.setSize = (w, h) => {
-      const part = gl.getPixelRatio() >= 1.4 ? 0.5 : 1;
+      // (By the screen, not by the picture's own size: that one steps down when frames come late.)
+      const part = sharp ? 0.5 : 1;
       aoSize(Math.ceil(w * part), Math.ceil(h * part));
     };
     this.composer.addPass(this.ao);
@@ -236,10 +251,11 @@ class Sheet {
     if (this.size.x !== this.w || this.size.y !== this.h) {
       this.w = this.size.x;
       this.h = this.size.y;
-      this.target ??= displaySheet(this.w, this.h, { samples: 4 });
+      this.target ??= displaySheet(this.w, this.h, { samples: 4, resolveDepthBuffer: false });
       this.target.setSize(this.w, this.h);
     }
     gl.setRenderTarget(this.target);
+    dropDepth(gl);
     gl.render(scene, camera);
   }
 
@@ -254,6 +270,22 @@ class Sheet {
     (this.copy.material as THREE.Material).dispose();
     this.copy.dispose();
   }
+}
+
+const dropping = new WeakSet<WebGL2RenderingContext>();
+/**
+ * The depth of a target with several samples a dot is thrown away before its colours are put together. three.js
+ * only ever does so on one headset, and everywhere else the chip writes all of it out for nobody to read.
+ */
+function dropDepth(gl: THREE.WebGLRenderer): void {
+  const ctx = gl.getContext() as WebGL2RenderingContext;
+  if (dropping.has(ctx)) return;
+  dropping.add(ctx);
+  const blit = ctx.blitFramebuffer.bind(ctx);
+  ctx.blitFramebuffer = (...a) => {
+    if (a[8] === ctx.COLOR_BUFFER_BIT && a[0] === a[4] && a[2] === a[6]) ctx.invalidateFramebuffer(ctx.READ_FRAMEBUFFER, [ctx.DEPTH_ATTACHMENT]);
+    blit(...a);
+  };
 }
 
 /**

@@ -263,11 +263,18 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
         vec3 nW = normalize(vSurfN);
         surfN0 = nW;
         surfW = pow(abs(nW), vec3(4.0));
+        // A side that would hardly show is left out: a wall or a road reads its picture once, not three times.
+        surfW = max(surfW / (surfW.x + surfW.y + surfW.z) - 0.04, 0.0);
         surfW /= (surfW.x + surfW.y + surfW.z);
         vec3 p = vSurfPos * tile;
-        vec4 tx = texture(uSurfTex, vec3(p.zy, layer));
-        vec4 ty = texture(uSurfTex, vec3(p.xz, layer));
-        vec4 tz = texture(uSurfTex, vec3(p.xy, layer));
+        vec3 px = dFdx(p);
+        vec3 py = dFdy(p);
+        vec4 tx = vec4(0.0);
+        vec4 ty = vec4(0.0);
+        vec4 tz = vec4(0.0);
+        if (surfW.x > 0.0) tx = textureGrad(uSurfTex, vec3(p.zy, layer), px.zy, py.zy);
+        if (surfW.y > 0.0) ty = textureGrad(uSurfTex, vec3(p.xz, layer), px.xz, py.xz);
+        if (surfW.z > 0.0) tz = textureGrad(uSurfTex, vec3(p.xy, layer), px.xy, py.xy);
         float det = tx.b * surfW.x + ty.b * surfW.y + tz.b * surfW.z;
         float k = uSurfOn * uSurfStrength;
         float worn = 1.0;
@@ -280,7 +287,7 @@ export function surfaceShader(shader: THREE.WebGLProgramParametersWithUniforms, 
         // Warm and cool patches from the photo.
         float warm = (tx.a * surfW.x + ty.a * surfW.y + tz.a * surfW.z - 0.8) * 6.667 * uSurfTint[li] * k * worn;
         diffuseColor.rgb *= vec3(1.0 + 0.2 * warm, 1.0 + 0.02 * warm, 1.0 - 0.24 * warm);
-        surfGloss = uSurfGloss[li] * k * smoothstep(0.3, 0.55, det);${objectSpace ? '' : WEATHER + GREEN}
+        surfGloss = uSurfGloss[li] * k * smoothstep(0.3, 0.55, det);${objectSpace ? '' : WEATHER + (fixed >= 0 && fixed !== Surf.Leaf ? GREEN.replace('discard', '{}') : GREEN)}
         // Whiteout blend of the three normal samples, in world space.
         float bump = uSurfBump[li] * k;
         vec2 nx = (tx.rg * 2.0 - 1.0) * bump;
@@ -343,5 +350,5 @@ export function addSurfaces(mat: THREE.Material, fixed = -1, strength = 1, objec
     prev(shader, renderer);
     surfaceShader(shader, fixed, strength, objectSpace);
   };
-  mat.customProgramCacheKey = () => `${prevKey()}|surf10${fixed}:${strength}:${objectSpace}`;
+  mat.customProgramCacheKey = () => `${prevKey()}|surf11${fixed}:${strength}:${objectSpace}`;
 }

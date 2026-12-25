@@ -141,10 +141,9 @@ const listen = async (from) => {
     return { at: 0, loud: 0, state: String(e) };
   }
 };
-const heard = await listen(URL.createObjectURL(await (await fetch(track)).blob()));
+const heard = await listen(track);
 check(heard.at > 40, 'a piece of music can start from the middle', JSON.stringify(heard));
 check(heard.loud > 0.0005, 'the music comes through the mixer');
-await say(`straight from the app's address: ${JSON.stringify(await listen(track))}`);
 
 press('btnSupport');
 await wait(600);

@@ -323,6 +323,8 @@ export class Renderer3D {
     this.ground = new THREE.Mesh(groundGeo, groundMat);
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.03;
+    // After everything solid: most of it lies under the road and behind the houses, and is then never coloured.
+    this.ground.renderOrder = 1;
     this.scene.add(this.ground);
 
     // Street blocks: a few designs per map, reused as the road scrolls.

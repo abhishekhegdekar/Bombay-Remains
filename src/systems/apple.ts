@@ -18,7 +18,7 @@ export function applePower(f: Pick<PhoneFacts, 'chip' | 'gpuCores' | 'gpuFamily'
 }
 
 /** Millions of dots a picture, for each core of an M1, that leave room for a busy moment. */
-const DOTS = { ultra: 0.36, high: 0.55, medium: 0.9 };
+const DOTS = { ultra: 0.25, high: 0.34, medium: 0.7 };
 
 /** The most dots worth drawing at a level, before the picture is made larger to fit the screen. */
 export function dotsFor(power: number, quality: GraphicsQuality, ultra: boolean): number {
