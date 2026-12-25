@@ -20,8 +20,8 @@ final class GameBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     override init() {
         super.init()
-        let hear = { (name: Notification.Name, act: @escaping @MainActor (GameBridge) -> Void) in
-            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        let hear = { [weak self] (name: Notification.Name, act: @escaping @MainActor (GameBridge) -> Void) in
+            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { if let self { act(self) } }
             }
         }

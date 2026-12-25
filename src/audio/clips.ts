@@ -1,3 +1,5 @@
+import { appOS } from '../platform/nativeApp';
+
 /**
  * Recorded sounds: the music, the effects and the background beds, made ready ahead of time by
  * tools/audio-library. Files load when they are first wanted, and an effect that is missing simply plays the sound made in code instead.
@@ -49,11 +51,46 @@ function unpack(text: string): ArrayBuffer {
 
 const blobs = new Map<string, string>();
 /**
+ * WebKit plays a piece straight from the app's own address, but hands the mixer silence for it, as it does for
+ * sound from another site. A copy made by the page counts as the page's own. The three decks need no more than
+ * the last few.
+ */
+const ownCopy = appOS === 'mac' || appOS === 'ios';
+const COPIES = 5;
+const coming = new Set<string>();
+
+function copied(name: string, url: string): string | null {
+  const have = blobs.get(name);
+  if (have) {
+    // The latest goes last, so the first is the one not heard for longest.
+    blobs.delete(name);
+    blobs.set(name, have);
+    return have;
+  }
+  if (!coming.has(name)) {
+    coming.add(name);
+    void fetch(url)
+      .then((r) => r.blob())
+      .then((b) => {
+        blobs.set(name, URL.createObjectURL(b));
+        const [oldest] = blobs.keys();
+        if (blobs.size > COPIES) {
+          URL.revokeObjectURL(blobs.get(oldest!)!);
+          blobs.delete(oldest!);
+        }
+      })
+      .finally(() => coming.delete(name));
+  }
+  return null;
+}
+
+/**
  * An address an <audio> element can stream a recording from. In the one-file build that is a blob made
  * from the page's own copy, once, and the text is let go. Null while the piece is still coming in.
  */
 export function clipSource(name: string): string | null {
   const url = urls.get(name);
+  if (url && ownCopy) return copied(name, url);
   if (!url?.startsWith('clip:')) return url ?? null;
   let blob = blobs.get(name);
   if (!blob) {

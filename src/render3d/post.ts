@@ -111,6 +111,23 @@ class SoftFar extends Pass {
 }
 
 /**
+ * Creases are for what is near: a corner's shade is a metre and a half wide, less than a dot far off, where
+ * all it did was speckle the skyline and the sea. It fades out by 80 m, and nothing is worked out beyond.
+ * The place of each dot is taken from the middle of the depth picture's dot it reads, so that shading drawn
+ * at half the size doesn't take flat ground for a slope.
+ */
+function nearShadeOnly(mat: THREE.ShaderMaterial): void {
+  mat.defines.FRAGMENT_OUTPUT = 'vec4(vec3(mix(ao, 1.0, smoothstep(45.0, 80.0, -viewPos.z))), 1.0)';
+  const swap = (from: string, to: string): void => {
+    if (!mat.fragmentShader.includes(from)) throw new Error(`three.js changed its shader: ${from}`);
+    mat.fragmentShader = mat.fragmentShader.replace(from, to);
+  };
+  swap('float depth = getDepth(vUv.xy);', 'vec2 depthSize = vec2(textureSize(tDepth, 0));\nvec2 at = (floor(vUv * depthSize) + 0.5) / depthSize;\nfloat depth = getDepth(at);');
+  swap('vec3 viewPos = getViewPosition(vUv, depth);', 'vec3 viewPos = getViewPosition(at, depth);\nif (viewPos.z < -80.0) discard;');
+  swap('vec3 viewNormal = getViewNormal(vUv);', 'vec3 viewNormal = getViewNormal(at);');
+}
+
+/**
  * The Ultra profile's finish, for desktops with power to spare: deep ambient occlusion in creases
  * and under things, a glow round lamps and fires (a high threshold, so floodlit stone never
  * blows out), a soft background behind people who talk, and SMAA for clean edges. The colour grade is already in the materials (grade.ts).
@@ -155,6 +172,7 @@ class Post {
     this.ao = new GTAOPass(dummy, cam, size.x, size.y, { depthTexture: this.sceneTarget.depthTexture ?? undefined });
     this.ao.blendIntensity = 1;
     this.ao.updateGtaoMaterial({ radius: 1.5, distanceExponent: 1.2, thickness: 1.4, scale: 1.15, samples: 16 });
+    nearShadeOnly(this.ao.gtaoMaterial);
     // Soft by nature, and by far the dearest pass: on a sharp screen a quarter of the dots looks the same.
     const aoSize = this.ao.setSize.bind(this.ao);
     this.ao.setSize = (w, h) => {

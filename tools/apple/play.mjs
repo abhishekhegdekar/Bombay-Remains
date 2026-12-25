@@ -15,7 +15,7 @@ const ask = how === 'measure' ? { measure: { levels: ['high', 'ultra'], rounds: 
 const env = {
   BOMBAY_TEST: Buffer.from(`const ASK = ${JSON.stringify(ask)};\n${readFileSync(new URL('page.js', import.meta.url), 'utf8')}`).toString('base64'),
   BOMBAY_SHOTS: shots,
-  BOMBAY_BIG: '1',
+  ...(how === 'measure' ? { BOMBAY_FULL: '1' } : {}),
 };
 const id = 'com.abhishekhegdekar.bombayremains';
 let run;
