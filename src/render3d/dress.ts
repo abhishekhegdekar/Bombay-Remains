@@ -1,7 +1,7 @@
 import type { GeoBuilder } from './geo';
 import * as THREE from 'three';
 import { Cloth, covers, hang, outfitFor, type Garment } from './clothes';
-import { Feature, HUMAN_BONES, type BodySpec, type DepthMap, type HumanBody } from './human';
+import { FACE_SHAPES, Feature, HUMAN_BONES, type BodySpec, type DepthMap, type HumanBody } from './human';
 import { Surf } from './surfaces';
 import { EYE_UV, FLOW_UV, hairFor, SKIN_UV, SLEEK } from './hair';
 import { SKIN_BOX, SKIN_COLS, SKIN_FACES } from './skinData';
@@ -50,7 +50,7 @@ export function bodySpecFor(L: Look, sex: 'f' | 'm'): BodySpec {
   const hair = col(L.hair);
   const hsl = { h: 0, s: 0, l: 0 };
   hair.getHSL(hsl);
-  const old = !child && hsl.l > 0.45 && hsl.s < (hsl.l > 0.7 ? 0.3 : 0.2);
+  const old = !child && hsl.l > 0.34 && hsl.s < (hsl.l > 0.7 ? 0.3 : 0.2);
   const kind = child ? (sex === 'f' ? 'girl' : 'boy') : old ? (sex === 'f' ? 'oldwoman' : 'oldman') : sex === 'f' ? 'woman' : 'man';
   const bw = L.build ?? 1;
   return {
@@ -62,6 +62,7 @@ export function bodySpecFor(L: Look, sex: 'f' | 'm'): BodySpec {
     muscle: sex === 'm' && (L.topStyle === 'uniform' || bw > 1.25) ? (bw > 1.25 ? 1.2 : 0.6) : L.muscle ?? 0,
     // Grown women only: schoolgirls, a nun in her habit and anyone still short of a woman's height are left as they are.
     shape: kind === 'woman' && L.topStyle !== 'school' && L.topStyle !== 'habit' && (L.height ?? 1) > 0.88 ? 1 : 0,
+    face: child ? 0 : faceShape(L),
   };
 }
 
@@ -73,8 +74,73 @@ export interface Dressed {
   /** The clothed trunk's surface, and that of the trunk and legs, for kit and hanging cloth. */
   trunk: DepthMap;
   whole: DepthMap;
+  /** Where a belt goes: over the edge of the trousers. */
+  beltY: number;
   /** How far painted cloth stands off `trunk` (none for real clothes, which are in it). */
   puff: number;
+}
+
+/** The lesser of two, with its corner rounded off to `r`. */
+const roundMin = (a: number, b: number, r: number): number => (a < r && b < r ? r - Math.hypot(r - a, r - b) : Math.min(a, b));
+
+/** How far a garment reaches out round the hips, by height and direction. */
+class Girth {
+  private static readonly TURN = 40;
+  private readonly rows = new Map<number, Float32Array>();
+  /** The height of its upper edge, on average round the body. */
+  readonly rim: number;
+
+  constructor(pos: ArrayLike<number>, private readonly z: number, y0: number, y1: number) {
+    const N = Girth.TURN;
+    const top = new Float32Array(N).fill(-Infinity);
+    for (let i = 0; i < pos.length; i += 3) {
+      const y = pos[i + 1]!;
+      if (y < y0 || y > y1) continue;
+      const k = this.turn(pos[i]!, pos[i + 2]!);
+      const r = Math.hypot(pos[i]!, pos[i + 2]! - z);
+      top[Math.round(k) % N] = Math.max(top[Math.round(k) % N]!, y);
+      // A corner speaks for the cloth round it: the mesh is a few centimetres coarse.
+      for (let dy = -2; dy <= 2; dy++) {
+        const q = Math.round(y * 100) + dy;
+        let row = this.rows.get(q);
+        if (!row) this.rows.set(q, (row = new Float32Array(N)));
+        for (let dk = -1; dk <= 1; dk++) {
+          const at = (Math.round(k) + dk + N) % N;
+          row[at] = Math.max(row[at]!, r);
+        }
+      }
+    }
+    // Cloth over it falls away gently above, not in a step.
+    const from = Math.min(...this.rows.keys());
+    for (let q = from + 1; q < from + 60; q++) {
+      const under = this.rows.get(q - 1);
+      if (!under) continue;
+      let row = this.rows.get(q);
+      if (!row) this.rows.set(q, (row = new Float32Array(N)));
+      for (let k = 0; k < N; k++) row[k] = Math.max(row[k]!, under[k]! - 0.0045);
+    }
+    const set = Array.from(top).filter((v) => Number.isFinite(v));
+    this.rim = set.length ? set.reduce((a, b) => a + b, 0) / set.length : Number.NaN;
+  }
+
+  private turn(x: number, z: number): number {
+    return ((Math.atan2(x, z - this.z) / (Math.PI * 2) + 1) % 1) * Girth.TURN;
+  }
+
+  /** Moves a point straight out, if need be, until it is clear of the garment by `gap`. */
+  clear(p: number[], i: number, gap: number): void {
+    const [x, y, z] = [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]! - this.z];
+    const row = this.rows.get(Math.round(y * 100));
+    if (!row) return;
+    const k = this.turn(x, z + this.z);
+    const a = Math.floor(k);
+    const N = Girth.TURN;
+    const need = row[a % N]! * (1 - k + a) + row[(a + 1) % N]! * (k - a) + gap;
+    const r = Math.hypot(x, z);
+    if (r >= need || r < 0.02) return;
+    p[i * 3] = (x / r) * need;
+    p[i * 3 + 2] = (z / r) * need + this.z;
+  }
 }
 
 /** Where on the body a vertex is, for the painting rules. */
@@ -87,19 +153,32 @@ interface At {
   side: -1 | 1;
 }
 
+/** A number a person keeps whatever they wear, from their skin and hair. */
+function selfOf(L: Look): number {
+  let h = 2166136261;
+  for (const c of `${L.skin}|${L.hair}|${L.iris ?? ''}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h ^= h >>> 13;
+  return Math.imul(h, 1540483477) >>> 8;
+}
+
+/** The shape of a person's face: their own (Look.face), or one that goes with their skin and hair. */
+const faceShape = (L: Look): number => (L.eyes ? 0 : L.face ?? selfOf(L) % FACE_SHAPES.length);
+
 /** Which face on the sheet (tools/bake-skin.mjs) a person wears. */
 function faceCell(L: Look, kind: string): number {
   const ex = new Set(L.extras ?? []);
   const old = kind === 'oldman' || kind === 'oldwoman';
+  const own = L.face ?? selfOf(L) >>> 5;
   const name: (typeof SKIN_FACES)[number] =
-    kind === 'woman' || kind === 'girl' ? 'woman'
+    kind === 'woman' ? (['woman', 'woman2', 'woman3', 'woman4'] as const)[own % 4]!
+    : kind === 'girl' ? 'woman'
     : kind === 'oldwoman' ? 'oldwoman'
     : old ? (ex.has('beard') || ex.has('moustache') ? 'oldbeard' : 'oldman')
     : kind === 'boy' ? 'man'
     : ex.has('beard') ? 'beard'
     : ex.has('moustache') ? 'moustache'
     : ex.has('stubble') ? 'stubble'
-    : 'man';
+    : own % 2 ? 'man2' : 'man';
   return SKIN_FACES.indexOf(name);
 }
 
@@ -131,7 +210,9 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const J = body.joints;
   const fit = outfitFor(L, sexOf(L) === 'f');
   const ex = new Set(L.extras ?? []);
-  const style = L.topStyle;
+  /** A safety vest is worn over a T-shirt: one garment, its neck and sleeves in the shirt's colour. */
+  const hiVis = L.topStyle === 'vest' && ex.has('reflective');
+  const style = hiVis ? 'tshirt' : L.topStyle;
   const zombie = !!L.eyes;
   const wear = zombie ? 0 : L.wear ?? 0;
   const skin = col(L.skin);
@@ -151,13 +232,14 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const kneeY = J.shinL!.y;
   const ankleY = J.footL!.y;
   const S = J.armL!;
+  const sockY = kneeY - 0.075;
   const neckY = J.neck!.y;
   const tucked = style === 'office' || style === 'uniform' || style === 'school' || style === 'overalls';
   const sari = style === 'sari' || style === 'habit';
   const hemY = tucked ? waistY - 0.01 : sari ? ankleY : style === 'kurta' || ex.has('labcoat') ? kneeY + 0.08 : hipY - 0.07;
   const sleeveTo =
     style === 'vest' ? -1 : style === 'tshirt' ? 0.5 : style === 'sari' ? 0.42 : L.longSleeves || style === 'habit' || ex.has('labcoat') ? 1.93 : 0.82;
-  const sleeveCol = style === 'sari' || style === 'overalls' ? trim : ex.has('labcoat') ? col('#f6f5f0') : top;
+  const sleeveCol = hiVis || style === 'sari' || style === 'overalls' ? trim : ex.has('labcoat') ? col('#f6f5f0') : top;
   const vNeck = style === 'shirt' || style === 'checked' || style === 'office' || style === 'kurta' || style === 'uniform';
   // Lips, for the moustache and beard lines.
   let lipTop = -Infinity;
@@ -213,7 +295,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const neckMask = (p: THREE.Vector3): number => Math.min(Math.hypot(p.x, p.z - zN) - (collarR + (p.y - (neckY - 0.045)) * 1.4), neckY - 0.012 - p.y);
   const neckline = neckY - 0.035;
   /** The lower edge of a sari's blouse. */
-  const blouseY = S.y - 0.25;
+  const blouseY = S.y - 0.262;
   const strapOut = Math.abs(S.x) * 0.78;
   const strapIn = Math.abs(S.x) * 0.42;
   /** Negative in an open collar's V, on the front of the chest. */
@@ -273,11 +355,13 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
       if (p.y < hemY || /^(foot|shin)/.test(bone)) {
         // Below a dhoti's hem the leg is bare.
         if (ex.has('dhoti') && p.y < ankleY + 0.1) return [skin, 0, skinSurf];
+        // Under a school skirt: bare knees, and socks pulled up to just below them.
+        if (style === 'school' && !fit.legs) return p.y < sockY ? [legs, 0.004, fabric] : [p.y > waistY - 0.1 ? trim : skin, 0, skinSurf];
         let c = legs;
         if (ex.has('reflective') && Math.abs(p.y - (kneeY - 0.1)) < 0.025) c = col('#d8e04a');
         // Trousers stand off the shin more than the thigh: cloth hangs from the knee.
         const loose = p.y < kneeY ? 0.008 + 0.006 * (1 - (p.y - ankleY) / (kneeY - ankleY)) : 0.008;
-        return [c, loose, fabric];
+        return [c, style === 'sari' && !ex.has('seated') ? 0 : loose, fabric];
       }
     }
     // The body, from the hem up to the neckline.
@@ -290,7 +374,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     if (style === 'sari') {
       // A short blouse, a bare waist, and the skirt from the hips down.
       if (p.y > blouseY) c = trim;
-      else if (p.y > waistY - 0.03) return [skin, 0, skinSurf];
+      else if (p.y > waistY - 0.01) return [skin, 0, skinSurf];
     }
     // An open jacket shows the shirt down its front; a lab coat its scrubs in the V.
     if (style === 'jacket' && p.z > 0.02 && Math.abs(p.x) < 0.035) c = trim;
@@ -301,6 +385,8 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     if (tucked && Math.abs(p.y - waistY) < 0.022 && !ex.has('labcoat')) c = style === 'overalls' ? shade(top, 0.7) : col('#2a2420');
     if (ex.has('toolbelt') && Math.abs(p.y - waistY) < 0.03) c = col('#5a3e26');
     if (ex.has('reflective') && (Math.abs(p.y - (S.y - 0.15)) < 0.022 || Math.abs(p.y - (S.y - 0.34)) < 0.022)) c = col('#d8e04a');
+    // (A skirt hangs over the hips: nothing under it stands off.)
+    if (style === 'sari' && !ex.has('seated') && p.y < waistY + 0.02) return [c, 0, fabric];
     return [c, bone === 'hips' ? 0.008 : 0.007, fabric];
   };
 
@@ -351,8 +437,8 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   /** A sleeve cut short of the garment's own cuff. */
   const sleeveCut = fit.top === 'shirt' ? Math.min(sleeveTo, 1.84) : Infinity;
   /** Positive where a vest's cloth is cut away: off the shoulders, and scooped at the neck. */
-  const vestSide = (p: THREE.Vector3, bone: string): number => (/^(arm|fore|hand)/.test(bone) ? Math.abs(p.x) - strapOut : Math.min(Math.abs(p.x) - strapOut, p.y - (S.y - 0.13)));
-  const vestNeck = (p: THREE.Vector3): number => Math.min(strapIn - Math.abs(p.x), p.y - (neckline - (p.z > 0 ? 0.1 : 0.05)));
+  const vestSide = (p: THREE.Vector3, bone: string): number => (/^(arm|fore|hand)/.test(bone) ? Math.abs(p.x) - strapOut : roundMin(Math.abs(p.x) - strapOut, p.y - (S.y - 0.13), 0.05));
+  const vestNeck = (p: THREE.Vector3): number => roundMin(strapIn - Math.abs(p.x), p.y - (neckline - (p.z > 0 ? 0.1 : 0.05)), 0.055);
   const barefoot = (p: THREE.Vector3): boolean => ex.has('oneShoe') && p.x < 0;
   {
     // Skin that a garment covers for good is left out.
@@ -364,7 +450,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
       const t = /^(arm|fore|hand)/.test(bone) ? armT(at, bone, at.x < 0 ? 'L' : 'R') : -1;
       // (Each outfit's list covers its shirt and its trousers alike: keep to this garment's part.)
       const onLeg = t < 0 && (/^(leg|shin|foot)/.test(bone) || at.y < hipY + 0.05);
-      const top = !!fit.top && covers(fit.top, i) && (fit.top === 'dungarees' || !onLeg) && !(at.y > neckline - 0.04 && Math.abs(at.x) < 0.11) && t < sleeveCut - 0.16 && !(style === 'vest' && Math.max(vestSide(at, bone), vestNeck(at)) > -0.035);
+      const top = !!fit.top && covers(fit.top, i) && (fit.top === 'dungarees' || !onLeg) && !(at.y > neckline - (at.z < zN - 0.01 ? 0.005 : 0.04) && Math.abs(at.x) < 0.11) && t < sleeveCut - 0.16 && !(style === 'vest' && Math.max(vestSide(at, bone), vestNeck(at)) > -0.035);
       const under = !!fit.under && covers(fit.under, i) && at.y < neckline - 0.04 && !onLeg;
       const legsHid = !!fit.legs && t < 0 && at.y < waistY - 0.03 && covers(fit.legs, i);
       // A long skirt hides the legs down to the ankles, a school skirt down the thigh.
@@ -372,11 +458,19 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
       gone[i] = top || under || legsHid || skirt || (fit.shoes && !barefoot(at) && covers('shoes', i)) ? 1 : 0;
     }
     // What is kept under a collar is pressed in, so coarse cloth never shows skin through it.
-    const sink = fit.under ? 0.024 : body.spec.low ? 0.012 : 0.006;
+    const sink = fit.under ? 0.024 : body.spec.low ? 0.012 : 0.007;
+    if (style === 'vest' && fit.top) for (let i = 0; i < body.n; i++) {
+      const bone = HUMAN_BONES[vb[i]!]!;
+      at.set(vp[i * 3]!, vp[i * 3 + 1]!, vp[i * 3 + 2]!);
+      if (bone !== 'torso' || at.y < hipY || !covers(fit.top, i)) continue;
+      const k = THREE.MathUtils.smoothstep(-Math.max(vestSide(at, bone), vestNeck(at)), 0, 0.02);
+      for (let a = 0; a < 3; a++) vp[i * 3 + a]! -= body.normal[i * 3 + a]! * 0.012 * k;
+    }
     for (let i = 0; i < body.n; i++) {
       const y = vp[i * 3 + 1]!;
-      if (!fit.top || y > neckline || y < waistY || !/^torso$/.test(HUMAN_BONES[vb[i]!]!) || !covers(fit.under ?? fit.top, i) || style === 'vest') continue;
-      for (let a = 0; a < 3; a++) vp[i * 3 + a]! -= body.normal[i * 3 + a]! * sink * Math.min(1, (neckline - y) / 0.02);
+      const behind = vp[i * 3 + 2]! < zN - 0.01 && !hiVis;
+      if (!fit.top || y > neckline + (behind ? 0.03 : 0) || y < waistY || !/^torso$/.test(HUMAN_BONES[vb[i]!]!) || !(covers(fit.under ?? fit.top, i) || behind) || style === 'vest') continue;
+      for (let a = 0; a < 3; a++) vp[i * 3 + a]! -= body.normal[i * 3 + a]! * sink * Math.min(1, (neckline + (behind ? 0.03 : 0) - y) / 0.02);
     }
     // The same for the arm just inside a T-shirt's sleeve.
     const tee = fit.under ?? fit.top;
@@ -528,9 +622,10 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     cut((i) => (tOf(i) >= 0 ? tOf(i) - sleeveTo : Number.NaN));
     cut((i) => (tOf(i) >= 0 ? tOf(i) - (sleeveTo - 0.08) : Number.NaN));
   }
+  if (style === 'school' && !fit.legs) cut(onBones(/^(shin|leg)/, vy(sockY)));
   if (style === 'sari') {
     cut(onBones(/^torso$/, vy(blouseY)));
-    cut(onBones(BODY, vy(waistY - 0.03)));
+    cut(onBones(BODY, vy(waistY - 0.01)));
   }
   const leftArmBand = (t0: number) => (i: number): number => (tOf(i) >= 0 && vp[i * 3]! < 0 ? tOf(i) - t0 : Number.NaN);
   if (ex.has('armband') && topPaint) for (const t0 of [0.3, 0.33, 0.45, 0.48]) cut(leftArmBand(t0));
@@ -566,6 +661,12 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     if (sleek && bone === 'head') c = mix(c, hair, 0.9 * underHair(p));
     // Down to the nape as well: cropped hair is thin there.
     if (bone === 'head' && worn !== null) c = mix(c, hair, 0.85 * THREE.MathUtils.smoothstep(p.y, eyeY - 0.062, eyeY - 0.046) * (1 - THREE.MathUtils.smoothstep(p.z, J.head!.z - 0.05, J.head!.z - 0.03)));
+    // A beard goes on up the side of the face, past the edge of its picture, to meet the hair.
+    if (!zombie && bone === 'head' && ex.has('beard')) {
+      const at = THREE.MathUtils.smoothstep(Math.abs(p.x), 0.04, 0.052) * THREE.MathUtils.smoothstep(p.z, J.head!.z - 0.006, J.head!.z + 0.01);
+      const span = THREE.MathUtils.smoothstep(p.y, eyeY - 0.135, eyeY - 0.11) * (1 - THREE.MathUtils.smoothstep(p.y, eyeY + 0.004, eyeY + 0.02));
+      c = mix(c, body.spec.kind === 'oldman' ? mix(skin, hair, 0.55) : beard, 0.6 * at * span);
+    }
     if (face && !zombie) {
       const under = p.y < eyeY - 0.05 && p.y > lipBot - 0.07;
       if (ex.has('beard') && under && p.y < lipTop + 0.004 && Math.abs(p.x) < 0.075) c = mix(skin, beard, 0.9);
@@ -699,6 +800,11 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const coat = ex.has('labcoat');
   const tuck = !!fit.top && tucked && style !== 'overalls' && !coat;
   let hem = hemY;
+  const trousers = fit.legs ? new Girth(hang(fit.legs, body, !!body.spec.low).pos, J.hips?.z ?? 0, hipY - 0.12, hipY + 0.2) : null;
+  const beltY = tuck && trousers && Number.isFinite(trousers.rim) ? trousers.rim - 0.014 : waistY - 0.026;
+  /** What a safety vest leaves of the shirt under it (positive): a V at the neck, and the shoulders' ends. */
+  const vestV = (p: THREE.Vector3): number => (p.y - (neckline - 0.17)) * 0.42 - Math.abs(p.x);
+  const vestArm = (p: THREE.Vector3): number => roundMin(Math.abs(p.x) - strapOut * 1.05, p.y - (S.y - 0.12), 0.04);
   const wearIt = (name: Garment, dye: (p: THREE.Vector3, bone: string) => THREE.Color, shape: (c: Cloth) => void): Cloth => {
     const cloth = new Cloth(hang(name, body, !!body.spec.low));
     if (opts.dropRightArm) {
@@ -781,6 +887,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
       fit.top,
       (p, bone) => {
         const t = clothT(p, bone);
+        if (hiVis && (t >= 0 || vestArm(p) > 0 || (p.z > zN ? vestV(p) > 0 : p.y > neckline + 0.005))) return trim;
         if (t >= 0) {
           if (ex.has('reflective') && isBand(t, 0.75, 0.06)) return vis;
           if (ex.has('armband') && p.x < 0 && t > 0.3 && t < 0.48) return t < 0.33 || t > 0.45 ? col('#cfeaff') : col('#2a8ae0');
@@ -793,16 +900,40 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
       },
       (c) => {
         if (tuck) {
+          // The tails are cut in a curve, high at the sides: drawn down till they reach the belt.
+          const TURN = 24;
+          const turn = (i: number): number => ((Math.atan2(c.p[i * 3]!, c.p[i * 3 + 2]!) / (Math.PI * 2) + 1) % 1) * TURN;
+          const tail = new Float32Array(TURN).fill(Infinity);
+          const ids = Array.from({ length: c.weld.length }, (_, i) => i).filter((i) => !isArmBone(c.bone(i)) && c.p[i * 3 + 1]! < waistY + 0.16);
+          for (const i of ids) for (const d of [0, 1]) {
+            const k = (Math.floor(turn(i)) + d) % TURN;
+            tail[k] = Math.min(tail[k]!, c.p[i * 3 + 1]!);
+          }
+          for (const i of ids) {
+            const t = turn(i);
+            const [a, b] = [tail[Math.floor(t) % TURN]!, tail[(Math.floor(t) + 1) % TURN]!];
+            const low = a + (b - a) * (t % 1);
+            const down = low - (beltY - 0.03);
+            if (Number.isFinite(low) && down > 0) c.p[i * 3 + 1]! -= down * Math.max(0, 1 - Math.max(0, c.p[i * 3 + 1]! - low) / 0.14);
+          }
           // Tucked in: the shirt ends at the belt and draws in towards it.
-          c.cut((p, bone) => (isArmBone(bone) ? Number.NaN : waistY - 0.06 - p.y), true);
+          c.cut((p, bone) => (isArmBone(bone) ? Number.NaN : beltY - 0.004 - p.y), true);
           for (let i = 0; i < c.weld.length; i++) {
             if (isArmBone(c.bone(i))) continue;
-            const k = Math.max(0, 1 - (c.p[i * 3 + 1]! - waistY) / 0.09);
+            const k = Math.max(0, 1 - (c.p[i * 3 + 1]! - beltY) / 0.09);
             if (k <= 0) continue;
             const s = 1 - 0.07 * Math.min(1, k) ** 1.5;
             c.p[i * 3]! *= s;
             c.p[i * 3 + 2]! *= s;
           }
+        }
+        // A shirt worn loose falls outside the trousers, all the way round.
+        if (!tuck && trousers) for (let i = 0; i < c.weld.length; i++) if (!isArmBone(c.bone(i))) trousers.clear(c.p, i, 0.006);
+        if (hiVis) {
+          if (!body.spec.low && !zombie) c.refine((p, bone) => (isArmBone(bone) ? 1 : Math.min(Math.abs(vestArm(p)), p.z > zN ? Math.abs(vestV(p)) : 1)), 0.03, [-0.21, S.y - 0.2, 0.21, S.y + 0.08]);
+          c.cut((p, bone) => (isArmBone(bone) ? Number.NaN : vestArm(p)));
+          c.cut((p, bone) => (isArmBone(bone) || p.z <= zN ? Number.NaN : vestV(p)));
+          c.cut((p, bone) => (isArmBone(bone) || p.z > zN ? Number.NaN : p.y - (neckline + 0.005)));
         }
         if (Number.isFinite(sleeveCut)) {
           c.cut((p, bone) => band(p, bone, sleeveCut), true);
@@ -843,13 +974,14 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
       (c) => {
         // The waistband under a loose shirt is never seen: it is drawn in, and its top left out.
         if (!tuck) for (let i = 0; i < c.weld.length; i++) {
-          const k = Math.min(1, Math.max(0, (c.p[i * 3 + 1]! - hem + 0.02) / 0.03)) * 0.08;
+          const k = Math.min(1, Math.max(0, (c.p[i * 3 + 1]! - hem + 0.02) / 0.05)) * 0.08;
           c.p[i * 3]! *= 1 - k;
           c.p[i * 3 + 2]! *= 1 - k;
         }
+        if (tuck) c.cut((p) => p.y - (beltY + 0.006), true);
         // Nor are the thighs under a kurta's tails.
         if (style === 'kurta') c.cut((p) => p.y - (kneeY + 0.18), true);
-        else if (!tuck && Number.isFinite(hem)) c.cut((p) => p.y - (hem + (ex.has('torn') ? 0.05 : 0.012)), true);
+        else if (!tuck && Number.isFinite(hem)) c.cut((p) => p.y - (hem + (ex.has('torn') ? 0.08 : 0.06)), true);
         if (ex.has('reflective')) for (const d of [-0.025, 0.025]) c.cut((p) => p.y - (kneeY - 0.1 + d));
       },
     );
@@ -864,6 +996,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
         if (fit.legs || fit.top === 'dungarees') c.tris = c.tris.filter((_, k, T) => [0, 1, 2].some((d) => c.p[T[k - (k % 3) + d]! * 3 + 1]! < 0.08));
         // Under a long skirt only the foot shows.
         if (sari && !ex.has('seated')) c.cut((p) => p.y - (ankleY - 0.03), true);
+        if (style === 'school' && !fit.legs) c.cut((p) => p.y - (ankleY - 0.012), true);
         c.cut((p) => p.y - 0.02);
       },
     );
@@ -882,7 +1015,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   g.setAttribute('aFaceI', new THREE.Float32BufferAttribute(out.fi, 4));
   g.setAttribute('aFaceW', new THREE.Float32BufferAttribute(out.fw, 4));
   g.userData.face = body.face;
-  return { geometry: g, hemY: hem, waistY, trunk, whole, puff: fit.top ? 0.004 : 0.009 };
+  return { geometry: g, hemY: hem, waistY, trunk, whole, beltY, puff: fit.top ? 0.004 : 0.009 };
 }
 
 /**
@@ -1004,20 +1137,22 @@ if (!opts.snug) {
 /** A dupatta: across the chest in a soft curve, over both shoulders, and its ends down the back. */
 export function dupatta(map: DepthMap, waistY: number, shoulder: THREE.Vector3, colour: string, lift: number): THREE.BufferGeometry {
   const X = Math.abs(shoulder.x) * 0.6;
-  const ACROSS = 8;
+  const ACROSS = 12;
   const topY = (x: number): number => {
     for (let y = shoulder.y + 0.12; y > shoulder.y - 0.1; y -= 0.004) if (Number.isFinite(map.frontAt(x, y, Number.NaN))) return y;
     return shoulder.y;
   };
   const grid: THREE.Vector3[][] = [];
   const side: number[] = [];
+  /** The folds along it: they wander a little, and lie closer where it goes over a shoulder. */
+  const fold = (u: number, along: number, gather: number): number => Math.cos(u * 8.6 + Math.sin(along * 5) * 0.9 + along * 1.7) * (0.6 + 0.4 * gather);
   const row = (front: boolean, at: (u: number) => [number, number], gather: number): void => {
     grid.push(Array.from({ length: ACROSS + 1 }, (_, k) => {
       const u = (k / ACROSS) * 2 - 1;
       const [x, y0] = at(u);
       const ty = topY(x);
       const y = Math.min(ty + 0.01, y0);
-      const off = lift + gather * 0.01 + Math.cos(k * Math.PI) * 0.0035;
+      const off = lift + gather * 0.01 + fold(u, grid.length / 14, gather) * 0.0055;
       return new THREE.Vector3(x, y, front ? map.frontAt(x, Math.min(y, ty), 0.05) + off : map.backAt(x, Math.min(y, ty), -0.05) - off);
     }));
     side.push(front ? 1 : -1);
@@ -1052,24 +1187,78 @@ export function dupatta(map: DepthMap, waistY: number, shoulder: THREE.Vector3, 
       p.z = s * Math.max(s * p.z, s * along - 0.001);
     }
   }
-  const pos: number[] = [];
-  const colr: number[] = [];
   const main = col(colour);
   const edge = shade(main, 0.72);
-  for (let i = 0; i + 1 < grid.length; i++) for (let k = 0; k < ACROSS; k++) {
-    const [a, b, c, d] = [grid[i]![k]!, grid[i]![k + 1]!, grid[i + 1]![k]!, grid[i + 1]![k + 1]!];
-    const cc = k === 0 || k === ACROSS - 1 || i < 1 || i > grid.length - 3 ? edge : main;
-    [a, b, c, b, d, c, a, c, b, b, c, d].forEach((p, n) => {
-      const t = n < 6 ? 1 : 0.62;
+  return sheetOf(grid, (i, k) => (k === 0 || k === ACROSS - 1 || i < 1 || i > grid.length - 3 ? edge : main), (i, k) => 0.94 + 0.14 * fold((k / ACROSS) * 2 - 1, i / 14, 0.5));
+}
+
+/** A grid of points as cloth with two sides: what colour each square is, and how light each corner lies in its folds. */
+function sheetOf(grid: THREE.Vector3[][], colour: (i: number, k: number) => THREE.Color, light: (i: number, k: number) => number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const colr: number[] = [];
+  for (let i = 0; i + 1 < grid.length; i++) for (let k = 0; k + 1 < grid[i]!.length; k++) {
+    const at = [[i, k], [i, k + 1], [i + 1, k], [i, k + 1], [i + 1, k + 1], [i + 1, k]] as const;
+    const c = colour(i, k);
+    for (const back of [false, true]) for (const [a, b] of back ? [...at].reverse() : at) {
+      const p = grid[a]![b]!;
+      const t = light(a, b) * (back ? 0.6 : 1);
       pos.push(p.x, p.y, p.z);
-      colr.push(cc.r * t, cc.g * t, cc.b * t);
-    });
+      colr.push(c.r * t, c.g * t, c.b * t);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
-  g.computeVertexNormals();
+  smoothNormals(g);
   return g;
+}
+
+/**
+ * The skirt of a sari: wound round the hips and tucked in at the waist, a sheaf of pleats falling down
+ * the front of it to the feet and broad soft folds round the rest, with its border at the hem.
+ */
+export function sariSkirt(body: HumanBody, map: DepthMap, y0: number, y1: number, colour: string, border: string): THREE.BufferGeometry {
+  const SEG = 48;
+  const ROWS = body.spec.low ? 8 : 12;
+  // Round it: close together across the sheaf in front, where the pleats are, and wider apart elsewhere.
+  const [sheaf, rest] = body.spec.low ? [18, 16] : [40, 30];
+  const [A0, A1] = [Math.PI / 2 - 0.46, Math.PI / 2 + 0.54];
+  const around = [...Array.from({ length: sheaf }, (_, i) => A0 + ((A1 - A0) * i) / sheaf), ...Array.from({ length: rest + 1 }, (_, i) => A1 + ((Math.PI * 2 - A1 + A0) * i) / rest)];
+  const main = col(colour);
+  const edge = col(border);
+  const cz = (map.frontAt(0, y0, 0.1) + map.backAt(0, y0, -0.1)) / 2;
+  let reach = map.ring(y0, cz, SEG).map((x) => x + 0.011);
+  const rings: THREE.Vector3[][] = [];
+  const tint: number[][] = [];
+  const { smoothstep } = THREE.MathUtils;
+  for (let r = 0; r <= ROWS; r++) {
+    const v = r === ROWS ? 1 : (r / (ROWS - 1)) ** 1.25 * 0.94;
+    const y = y0 + (y1 - y0) * v;
+    const at = map.ring(y, cz, SEG);
+    reach = reach.map((x, k) => Math.max(x, at[k]! + 0.011 + 0.003 * Math.min(1, v * 5)));
+    reach = reach.map((x, k) => Math.max(x, (reach[(k + 1) % SEG]! + reach[(k + SEG - 1) % SEG]!) / 2));
+    const ring: THREE.Vector3[] = [];
+    const shades: number[] = [];
+    for (const a of around) {
+      const u = ((a / (Math.PI * 2)) % 1) * SEG;
+      const near = THREE.MathUtils.lerp(reach[Math.floor(u) % SEG]!, reach[(Math.floor(u) + 1) % SEG]!, u % 1);
+      const [c, si] = [Math.cos(a), Math.sin(a)];
+      // The sheaf is a hand's breadth at the waist and opens out towards the feet.
+      const wide = 0.24 + 0.17 * v;
+      const fan = si > 0 ? Math.exp(-(((c + 0.04) / wide) ** 4)) : 0;
+      const pleat = Math.cos((c + 0.04) / wide * 14) * fan;
+      // The rest falls from the hips in long folds that lean a little, as cloth does that is wound.
+      const soft = (1 - fan) * (Math.sin(a * 5 + v * 1.5 + 0.6) * 0.6 + Math.sin(a * 9 - v * 2.1) * 0.4);
+      const open = smoothstep(v, 0.02, 0.5);
+      const rr = near * (1 + 0.13 * v * v) + pleat * (0.003 + 0.007 * open) + fan * 0.016 * smoothstep(v, 0, 0.2) + soft * 0.016 * smoothstep(v, 0.12, 0.8);
+      ring.push(new THREE.Vector3(c * rr, y, cz + si * rr));
+      shades.push(0.9 + pleat * 0.24 * (0.5 + 0.5 * open) + soft * 0.16 * smoothstep(v, 0.1, 0.6));
+    }
+    rings.push(ring);
+    tint.push(shades);
+  }
+  // (Rings run round; a sheet is seen from outside when its columns run the way these do.)
+  return sheetOf(rings, (i) => (i === ROWS - 1 ? edge : main), (i, k) => tint[i]![k]!);
 }
 
 /**
@@ -1237,78 +1426,84 @@ export function castNet(b: GeoBuilder, map: DepthMap, waistY: number, shoulder: 
 }
 
 /**
- * A sari's pallu: one length of cloth from the right hip up across the chest and over the left
- * shoulder, then hanging down the back. It lies on the measured trunk, spans its hollows, falls in
- * lengthwise pleats that open towards the hip, and carries its border along the outer edge.
+ * A sari's pallu: the end of the cloth, drawn from the right of the waist across the front of the
+ * body and gathered into pleats over the left shoulder, then falling free down the back. It covers the
+ * chest and most of the waist, lies on the measured trunk, spans its hollows, and carries its
+ * border along both edges and across the end. `endY`: how far down the back it hangs.
  */
-export function pallu(map: DepthMap, waistY: number, shoulder: THREE.Vector3, colour: string, border: string, lift: number): THREE.BufferGeometry {
-  const ALONG = 26;
-  const ACROSS = 9;
+export function pallu(map: DepthMap, waistY: number, shoulder: THREE.Vector3, colour: string, border: string, lift: number, endY: number, fine = true): THREE.BufferGeometry {
+  const FRONT = fine ? 22 : 13;
+  const BACK = fine ? 11 : 6;
+  const ACROSS = fine ? 18 : 10;
   const sx = Math.abs(shoulder.x);
-  // Middle line and half width: up the front (q 0..1), over the shoulder, down the back (1..2).
-  const topX = -sx * 0.55;
-  const half = (q: number): number => (q < 1 ? 0.14 - 0.068 * q : 0.072 + 0.03 * (q - 1));
-  const grid: THREE.Vector3[][] = [];
+  const wide = map.halfWidth(waistY + 0.03);
   const topY = (x: number): number => {
     for (let y = shoulder.y + 0.12; y > shoulder.y - 0.1; y -= 0.004) if (Number.isFinite(map.frontAt(x, y, Number.NaN))) return y;
     return shoulder.y;
   };
-  for (let i = 0; i <= ALONG; i++) {
-    const q = (i / ALONG) * 2;
-    // Thicker where it is gathered over the shoulder.
-    const off = lift + 0.014 * Math.max(0, 1 - Math.abs(q - 1) / 0.4);
+  // Its two edges as they cross the front: the upper one from under the right arm to the neck, the lower one from
+  // the right hip across the waist and up the left side to the point of the shoulder.
+  const inX = -sx * 0.4;
+  const outX = -sx * 0.86;
+  const bez = (p: ReadonlyArray<readonly [number, number]>, q: number): [number, number] => {
+    const w = [(1 - q) ** 3, 3 * q * (1 - q) ** 2, 3 * q * q * (1 - q), q ** 3];
+    return [p.reduce((n, v, i) => n + v[0] * w[i]!, 0), p.reduce((n, v, i) => n + v[1] * w[i]!, 0)];
+  };
+  const upper = [[wide * 0.97, waistY + 0.13], [wide * 0.6, waistY + 0.24], [0.035, shoulder.y - 0.1], [inX, topY(inX)]] as const;
+  const lower = [[wide * 0.92, waistY - 0.03], [-wide * 0.35, waistY - 0.035], [-wide * 0.98, waistY + 0.1], [outX, topY(outX)]] as const;
+  const grid: THREE.Vector3[][] = [];
+  const tint: number[][] = [];
+  const PLEATS = fine ? 4.5 : 2.5;
+  for (let i = 0; i <= FRONT + BACK; i++) {
     const row: THREE.Vector3[] = [];
+    const shades: number[] = [];
+    const front = i <= FRONT;
+    const q = front ? i / FRONT : (i - FRONT) / BACK;
+    // Loose at the waist, gathered tight on the shoulder, and opening a little again as it falls behind.
+    const tight = front ? THREE.MathUtils.smoothstep(q, 0.1, 0.95) : 1 - 0.45 * q;
+    const over = front ? Math.max(0, (q - 0.75) / 0.25) : Math.max(0, 1 - q * 4);
     for (let k = 0; k <= ACROSS; k++) {
-      const u = (k / ACROSS) * 2 - 1;
-      const pleat = Math.cos(k * Math.PI) * 0.004;
-      if (q <= 1) {
-        // Across the strip runs from the neck side to the hip side, turning level at the shoulder.
-        const turn = 0.85 * (1 - q * q);
-        const x = 0.1 * (1 - q) + topX * q + u * half(q) * Math.cos(turn);
-        const ty = topY(x);
-        const y = Math.min(ty + 0.008, waistY - 0.1 + (ty - waistY + 0.1) * q + u * half(q) * Math.sin(turn) * 1.1);
-        row.push(new THREE.Vector3(x, y, map.frontAt(x, y, 0.05) + (off + pleat) * Math.min(1, Math.max(0, (y - waistY + 0.03) / 0.05))));
+      const u = k / ACROSS;
+      const wave = Math.cos(u * Math.PI * 2 * PLEATS + (front ? (1 - q) * 1.4 : 0));
+      const off = lift + 0.012 * over + wave * (0.0018 + 0.0036 * tight) + (front ? 0.004 * Math.sin(Math.PI * q) : 0);
+      if (front) {
+        const [ax, ay] = bez(upper, q);
+        const [bx, by] = bez(lower, q);
+        const x = ax + (bx - ax) * u;
+        const y = Math.min(topY(x) + 0.008, ay + (by - ay) * u);
+        row.push(new THREE.Vector3(x, y, map.frontAt(x, y, 0.05) + off));
       } else {
-        const x = topX + u * half(q);
+        const spread = 1 + 0.75 * q;
+        const mid = (inX + outX) / 2;
+        const x = mid + ((inX - outX) / 2) * (1 - 2 * u) * spread;
         const ty = topY(x);
-        const y = ty - (q - 1) * (ty - waistY - 0.01);
-        row.push(new THREE.Vector3(x, y + (q < 1.08 ? 0.01 : 0), map.backAt(x, y, -0.05) - off - pleat));
+        const y = ty + (q < 0.08 ? 0.01 : 0) + (endY - ty) * q - 0.012 * Math.sin(u * 5) * q;
+        row.push(new THREE.Vector3(x, y, map.backAt(x, Math.min(y, ty), -0.05) - off - 0.012 * q * Math.sin(u * 7 + 1) - 0.042 * THREE.MathUtils.smoothstep(waistY + 0.1 - y, 0, 0.09)));
       }
+      shades.push(0.9 + wave * (0.09 + 0.12 * tight));
     }
     grid.push(row);
+    tint.push(shades);
   }
   // Spans the hollows: no point lies deeper than the straight line between its neighbours.
-  for (let pass = 0; pass < 6; pass++) {
-    for (let i = 1; i < ALONG; i++) {
-      for (let k = 0; k <= ACROSS; k++) {
-        const s = i <= ALONG / 2 ? 1 : -1;
-        const p = grid[i]![k]!;
-        const along = (grid[i - 1]![k]!.z + grid[i + 1]![k]!.z) / 2;
-        const over = k > 0 && k < ACROSS ? (grid[i]![k - 1]!.z + grid[i]![k + 1]!.z) / 2 : along;
-        if (Math.abs(i - ALONG / 2) > 1) p.z = s * Math.max(s * p.z, s * along - 0.001, s * over - 0.006);
-      }
+  for (let pass = 0; pass < 8; pass++) for (let i = 1; i < FRONT + BACK; i++) {
+    if (Math.abs(i - FRONT) <= 1) continue;
+    const f = i <= FRONT ? 1 : -1;
+    for (let k = 0; k <= ACROSS; k++) {
+      const p = grid[i]![k]!;
+      p.z = f * Math.max(f * p.z, (f * (grid[i - 1]![k]!.z + grid[i + 1]![k]!.z)) / 2 - 0.001);
     }
   }
-  const pos: number[] = [];
-  const colr: number[] = [];
+  // Behind, it hangs from the shoulder blade: never further in than what is above it.
+  for (let i = FRONT + 3; i <= FRONT + BACK; i++) for (let k = 0; k <= ACROSS; k++) {
+    const p = grid[i]![k]!;
+    p.z = Math.min(p.z, grid[i - 1]![k]!.z + 0.006);
+  }
   const main = col(colour);
   const edge = col(border);
-  for (let i = 0; i < ALONG; i++) {
-    for (let k = 0; k < ACROSS; k++) {
-      const [a, b, c, d] = [grid[i]![k]!, grid[i]![k + 1]!, grid[i + 1]![k]!, grid[i + 1]![k + 1]!];
-      const cc = k === ACROSS - 1 || k === 0 || i >= ALONG - 2 ? edge : main;
-      [a, b, c, b, d, c, a, c, b, b, c, d].forEach((p, n) => {
-        const t = n < 6 ? 1 : 0.6;
-        pos.push(p.x, p.y, p.z);
-        colr.push(cc.r * t, cc.g * t, cc.b * t);
-      });
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
-  smoothNormals(g);
-  return g;
+  const last = FRONT + BACK;
+  const band = fine ? 2 : 1;
+  return sheetOf(grid, (i, k) => (k < band || k >= ACROSS - band || i >= last - (fine ? 2 : 1) ? edge : main), (i, k) => tint[i]![k]!);
 }
 
 /**

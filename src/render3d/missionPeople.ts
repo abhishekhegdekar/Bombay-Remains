@@ -14,7 +14,7 @@ export const MISSION_PEOPLE: Record<string, Look> = {
   },
   /** The night-shift cashier: the shop's red polo, a ponytail, a name badge. */
   Sana: {
-    skin: '#c08866', hair: '#1a1210', hairStyle: 'ponytail', top: '#b8322a', top2: '#f2efe6', topStyle: 'tshirt',
+    face: 4, skin: '#c08866', hair: '#1a1210', hairStyle: 'ponytail', top: '#b8322a', top2: '#f2efe6', topStyle: 'tshirt',
     legs: '#2a2e38', shoes: '#e8e4da', height: 0.92, build: 0.86, extras: ['badge', 'lashes'], sex: 'f', wear: 0.3,
   },
   /** An old pilgrim who will not leave the shrine: white headcloth, white beard, a saffron shawl. */
@@ -24,7 +24,7 @@ export const MISSION_PEOPLE: Record<string, Look> = {
   },
   /** A commerce student, soaked through: a purple rain jacket, hair stuck flat, a whistle. */
   Priya: {
-    skin: '#c99272', hair: '#15100e', hairStyle: 'long', top: '#6a4a9a', top2: '#4a3270', topStyle: 'jacket',
+    face: 3, skin: '#c99272', hair: '#15100e', hairStyle: 'long', top: '#6a4a9a', top2: '#4a3270', topStyle: 'jacket',
     legs: '#3a4a6a', shoes: '#c8c4bc', height: 0.92, build: 0.86, extras: ['lashes', 'backpack'], longSleeves: true, sex: 'f', wear: 0.4,
   },
   /** The priest's grandson: an orange T-shirt too big for him. */
@@ -54,17 +54,17 @@ export const MISSION_PEOPLE: Record<string, Look> = {
   },
   /** Their mother: a dark green kurta, a braid, three days without sleep. */
   'Their mother': {
-    skin: '#c08866', hair: '#1a1210', hairStyle: 'braid', top: '#2e5a48', top2: '#d8a530', topStyle: 'kurta',
+    face: 2, skin: '#c08866', hair: '#1a1210', hairStyle: 'braid', top: '#2e5a48', top2: '#d8a530', topStyle: 'kurta',
     legs: '#3a3a42', shoes: '#4a3a2a', height: 0.93, build: 0.9, extras: ['bindi', 'dupatta', 'lashes'], longSleeves: true, sex: 'f', wear: 0.4,
   },
   /** The night nurse who stayed: a white tunic with a blue collar, a bun coming loose, four nights awake. */
   Latha: {
-    skin: '#9a6a48', hair: '#17110f', hairStyle: 'bun', top: '#eef1ee', top2: '#3f7f9a', topStyle: 'office',
+    face: 6, skin: '#9a6a48', hair: '#17110f', hairStyle: 'bun', top: '#eef1ee', top2: '#3f7f9a', topStyle: 'office',
     legs: '#eef1ee', shoes: '#f2f0ea', height: 0.92, build: 0.9, extras: ['lashes', 'watch', 'badge'], sex: 'f', wear: 0.35,
   },
   /** Tunnel control: an orange road-crew waistcoat over a grey salwar. */
   Rekha: {
-    skin: '#a87452', hair: '#1a1210', hairStyle: 'braid', top: '#e0701e', top2: '#e8e24a', topStyle: 'vest',
+    face: 1, skin: '#a87452', hair: '#1a1210', hairStyle: 'braid', top: '#e0701e', top2: '#37506e', topStyle: 'vest',
     legs: '#5a6068', shoes: '#4a3a2a', height: 0.92, build: 0.92, extras: ['reflective', 'lashes', 'bindi', 'badge'], longSleeves: true, sex: 'f', wear: 0.6,
   },
   /** Her boy, six: a red-and-white striped jersey down to his knees. */
@@ -74,7 +74,7 @@ export const MISSION_PEOPLE: Record<string, Look> = {
   },
   /** The bride: nine metres of red silk, gold border, jasmine in her hair, two days in a control room. */
   Sonali: {
-    skin: '#c08866', hair: '#15100e', hairStyle: 'bun', top: '#c0172a', top2: '#e8b63a', topStyle: 'sari',
+    face: 7, skin: '#c08866', hair: '#15100e', hairStyle: 'bun', top: '#c0172a', top2: '#e8b63a', topStyle: 'sari',
     legs: '#c0172a', shoes: '#c79a3c', height: 0.93, build: 0.88, extras: ['bindi', 'lashes'], lips: '#a02438', sex: 'f', wear: 0.45,
   },
   /** The groom, still in his turban: cream sherwani, pink silk crushed flat. */

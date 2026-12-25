@@ -313,6 +313,18 @@ void crowdPose(inout vec3 p, inout vec3 n) {
     }
     armL = sin(t * 0.9) * 0.025;
     if (armR == 0.0) armR = sin(t * 0.8 + 1.0) * 0.025;
+    // No two wait alike: hands held in front, or behind the back, or one that talks along; the rest let them hang.
+    float way = fract(seed * 3.77);
+    if (mode < 1.5 && fract(seed * 7.13) <= 0.62) {
+      if (way < 0.28) {
+        armL += -0.3; armR += -0.34; elbL = -0.62; elbR = -0.66; armOutL = -0.24; armOutR = 0.24;
+      } else if (way < 0.48) {
+        armL += 0.42; armR += 0.38; elbL = -0.3; elbR = -0.34; armOutL = -0.2; armOutR = 0.2; lean -= 0.02;
+      } else if (way < 0.66) {
+        float say = smoothstep(0.1, 0.5, crNoise(t * 0.25 + 5.0));
+        armR += -0.42 * say; elbR = -0.18 - (1.0 + 0.25 * crNoise(t * 1.6)) * say; headX -= 0.05 * say;
+      }
+    }
   } else if (mode > 7.5) {
     // Cheering: arms up over the head, waving out of step with each other, and the odd hop.
     float w = sin(t * (5.0 + 2.0 * fract(seed * 5.3)));

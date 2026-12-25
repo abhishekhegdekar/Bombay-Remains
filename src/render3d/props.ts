@@ -1078,8 +1078,8 @@ export function passerbyLook(rng: Rng, india: boolean): Look {
   const old = rng.chance(0.17);
   const tops: Array<[string, TopStyle]> = india
     ? woman
-      ? [['#c2185b', 'sari'], ['#2e7d6b', 'kurta'], ['#f2c230', 'kurta'], ['#7a4fb3', 'sari'], ['#e8e4d8', 'office'], ['#e07a3a', 'sari'], ['#3a8ac0', 'kurta'], ['#f2efe6', 'shirt'], ['#a03050', 'kurta'], ['#2a6a4a', 'sari']]
-      : [['#f4f0e6', 'shirt'], ['#3f7fd0', 'checked'], ['#e05a47', 'tshirt'], ['#dcd2b8', 'kurta'], ['#2f3e5a', 'office'], ['#b49a62', 'shirt'], ['#6a3a8a', 'tshirt'], ['#f2efe6', 'kurta'], ['#2a6a4a', 'checked'], ['#e8e4d8', 'vest']]
+      ? [['#a83260', 'sari'], ['#2e7d6b', 'kurta'], ['#d9ac3c', 'kurta'], ['#6f5196', 'sari'], ['#e8e4d8', 'office'], ['#c96a3c', 'sari'], ['#3f7ea6', 'kurta'], ['#f2efe6', 'shirt'], ['#8f3a50', 'kurta'], ['#2f6349', 'sari'], ['#c98f9c', 'kurta'], ['#37456e', 'sari'], ['#8aa88c', 'tshirt'], ['#b5703a', 'shirt']]
+      : [['#e9e4d6', 'shirt'], ['#4a76ad', 'checked'], ['#b5503e', 'tshirt'], ['#dcd2b8', 'kurta'], ['#2f3e5a', 'office'], ['#a88f5e', 'shirt'], ['#5d4a72', 'tshirt'], ['#8ea6b8', 'shirt'], ['#3c6650', 'checked'], ['#e8e4d8', 'vest'], ['#7d8590', 'tshirt'], ['#8a4438', 'checked'], ['#c9b8a0', 'office'], ['#56663f', 'shirt'], ['#a7b9cf', 'office'], ['#3a3f48', 'tshirt'], ['#c58d4e', 'kurta']]
     : woman
       ? [['#2b2f3a', 'jacket'], ['#a03050', 'jacket'], ['#d9d4c7', 'office'], ['#3a8ac0', 'tshirt'], ['#e8c040', 'shirt']]
       : [['#2b2f3a', 'jacket'], ['#7a2f2f', 'jacket'], ['#d9d4c7', 'office'], ['#3f7fd0', 'tshirt'], ['#4a5a3a', 'jacket']];
@@ -1097,14 +1097,15 @@ export function passerbyLook(rng: Rng, india: boolean): Look {
     height: (woman ? rng.range(0.9, 0.96) : rng.range(0.96, 1.04)) * (old ? 0.97 : 1),
     build: rng.range(0.9, 1.15),
     extras: [
-      ...(rng.chance(0.3) ? [pick(['satchel', 'backpack'] as const)] : []),
+      ...(rng.chance(0.2) ? [pick(['satchel', 'backpack', 'backpack'] as const)] : []),
       ...(rng.chance(0.2) ? (['glasses'] as const) : []),
       ...(india && woman && rng.chance(0.5) ? (['bindi', 'dupatta'] as const) : []),
       ...(india && !woman && rng.chance(0.4) ? (['moustache'] as const) : []),
       ...(!woman && rng.chance(old ? 0.5 : 0.15) ? (['beard'] as const) : []),
       ...(old && rng.chance(0.5) ? (['glasses'] as const) : []),
     ] as Extra[],
-    longSleeves: !india,
+    longSleeves: !india || (topStyle !== 'tshirt' && rng.chance(0.3)),
+    bag: pick(['#6b4a2f', '#3a3f4a', '#7a6c50', '#5c2f2b', '#46553f']),
   };
 }
 

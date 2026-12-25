@@ -59,7 +59,10 @@ export function hairFor(L: Look, kind: string): Style | null {
     ? { side: 'bob', short: 'bob', messy: 'bob', bun: 'bun', ponytail: 'ponytail', long: 'long', braid: 'braid', braids: 'braids', french: 'french', bangs: 'bangs' }
     : { side: 'side', short: 'short', messy: 'curly' };
   if (isHat(L.hairStyle)) return L.hairStyle === 'veil' || (L.hairStyle === 'helmet' && L.helmet) ? null : f ? 'bun' : 'short';
-  return pick[L.hairStyle] ?? null;
+  const style = pick[L.hairStyle] ?? null;
+  // Under cloth that goes over the shoulders (a sari, a dupatta) hair is worn up: loose, it went straight through it.
+  if (f && style && /^(long|ponytail|braid|braids|french)$/.test(style) && (L.topStyle === 'sari' || L.extras?.includes('dupatta'))) return 'bun';
+  return style;
 }
 
 /** Hair drawn back off the face: its edge is a real hairline, on skin. */
@@ -148,13 +151,13 @@ const add = (to: Soup, from: Soup, move?: (p: THREE.Vector3, n: THREE.Vector3) =
 const FRAY = { u0: 0.503, u1: 0.668, v0: 0.86, v1: 0.997 } as const;
 
 /** A ribbon of strands along `path` (root to tip), `w` wide at each point, lying square to `out`. */
-function ribbon(to: Soup, path: THREE.Vector3[], w: (k: number) => number, out: (p: THREE.Vector3) => THREE.Vector3, u: number, uw: number, v0: number): void {
+function ribbon(to: Soup, path: THREE.Vector3[], w: (k: number) => number, out: (p: THREE.Vector3) => THREE.Vector3, u: number, uw: number, v0: number, v1: number = FRAY.v1): void {
   const row = path.map((p, i) => {
     const k = i / (path.length - 1);
     const n = out(p);
     const along = path[Math.min(path.length - 1, i + 1)]!.clone().sub(path[Math.max(0, i - 1)]!);
     const side = along.cross(n).setLength(w(k) / 2);
-    return { a: p.clone().sub(side), b: p.clone().add(side), n, v: v0 + (FRAY.v1 - v0) * k };
+    return { a: p.clone().sub(side), b: p.clone().add(side), n, v: v0 + (v1 - v0) * k };
   });
   for (let i = 0; i + 1 < row.length; i++) {
     const [s, t] = [row[i]!, row[i + 1]!];
@@ -193,6 +196,7 @@ function worn(style: Style, kind: string, low: boolean, wild: boolean): Soup {
       if (r > 1 && p.y > top - 0.27) p.copy(mid).add(d.multiplyScalar(1 - ((r - 1) / r) * 0.8));
     };
     for (const q of all) add(out, q, style === 'braids' && q.y0 > top - 0.27 ? cap : undefined);
+    if (style === 'long' || style === 'bangs') ends(out, top);
     if (wild) {
       mat(out, top, 0.03);
       const under = piecesOf('ponytail', kind, true);
@@ -285,7 +289,7 @@ function loose(to: Soup, line: THREE.Vector3[], wild: boolean): void {
   const top = line[(line.length - 1) / 2]!.y + 0.045;
   const out = (p: THREE.Vector3): THREE.Vector3 => outOf(p, top);
   const wisps: Array<[turn: number, long: number, wide: number]> = wild
-    ? [[-1.05, 0.19, 0.02], [-0.72, 0.17, 0.014], [-0.42, 0.1, 0.009], [-0.2, 0.15, 0.008], [0.26, 0.085, 0.008], [0.5, 0.18, 0.012], [0.8, 0.15, 0.016], [1.1, 0.2, 0.02]]
+    ? [[-1.12, 0.19, 0.008], [-1.0, 0.17, 0.006], [-0.84, 0.18, 0.006], [-0.7, 0.14, 0.004], [-0.42, 0.09, 0.0035], [-0.2, 0.12, 0.003], [0.26, 0.075, 0.003], [0.5, 0.15, 0.0045], [0.72, 0.13, 0.005], [0.88, 0.17, 0.006], [1.02, 0.2, 0.007], [1.14, 0.17, 0.008]]
     : [[-1.0, 0.085, 0.0055], [-1.12, 0.06, 0.004], [1.03, 0.075, 0.005]];
   wisps.forEach(([a, long, w], i) => {
     const e = line[Math.round(((a / TURN + 1) / 2) * (line.length - 1))]!;
@@ -301,6 +305,26 @@ function loose(to: Soup, line: THREE.Vector3[], wild: boolean): void {
     });
     ribbon(to, path, (k) => w * (1 - 0.85 * k * k), out, FRAY.u0 + 0.019 * i, 0.012, FRAY.v0);
   });
+}
+
+/** Loose hair thins out into strands at its ends, longest in the middle of the back. */
+function ends(to: Soup, top: number): void {
+  const [N, WIDE] = [21, 0.2];
+  const low = new Map<number, THREE.Vector3>();
+  for (let i = 0; i < to.p.length; i += 3) {
+    const [x, y, z] = [to.p[i]!, to.p[i + 1]!, to.p[i + 2]!];
+    if (y > top - 0.26 || Math.abs(x) > WIDE / 2) continue;
+    const k = Math.round((x / WIDE + 0.5) * (N - 1)) * 2 + (z > 0.02 ? 1 : 0);
+    const was = low.get(k);
+    if (!was || y < was.y) low.set(k, new THREE.Vector3(x, y, z));
+  }
+  const end = Math.min(...[...low.values()].map((p) => p.y));
+  for (const [k, p] of low) if (p.y < end + 0.1) for (let layer = 0; layer < 2; layer++) {
+    const face = new THREE.Vector3(p.x * 2, 0, k % 2 ? 1 : -1).normalize();
+    const long = 0.02 + 0.05 * noise(k + layer * 31) - Math.abs(p.x) * 0.25;
+    const path = [0, 0.3, 0.6, 0.85, 1].map((q) => p.clone().add(new THREE.Vector3((noise(k * 3 + layer) - 0.5) * 0.02 * q - p.x * 0.12 * q, 0.055 - (0.055 + long) * q, 0)).addScaledVector(face, 0.003 + layer * 0.002 - 0.006 * q));
+    ribbon(to, path, (q) => 0.026 * (1 - q) ** 0.7 + 0.001, () => face, 0.006 + noise(k + layer * 7) * 0.04, 0.03, 0.56, 0.658);
+  }
 }
 
 /** Matted and pulled about: locks swing and clump, more the further they hang (from `from` below the crown). */

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Bakes the picture people's faces wear: eight faces in one sheet, made from MakeHuman's skin
+ * Bakes the picture people's faces wear: twelve faces in one sheet, made from MakeHuman's skin
  * pictures, which are CC0 1.0 (read from the `ara3d-data` npm package, CC0-1.0; tools/bake-hair.mjs
  * downloads it, so run that first).
  *
@@ -23,17 +23,23 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const PICS = path.join(ROOT, 'tools/.cache/hair/ara3d-data/package/assets/textures');
 const OUT = path.join(ROOT, 'src/render3d/skinData.ts');
 const CELL = 384;
-const COLS = 4;
+/** Each face is drawn square and stored narrower: twelve fit where eight did, and height matters more. */
+const WIDE = 256;
+const COLS = 6;
 /** The face in the 2048 px pictures: it lies on its side there, forehead to the left. */
 const FACE = { u: 1527, v: 806, size: 500 };
 
 const FACES = [
   { name: 'woman', pic: 'young_asian_female', brow: { w: 0.02, arch: 0.034, n: 210, dark: 0.85 }, lash: 1, lips: [1.02, 0.72, 0.76], blush: 0.2 },
+  { name: 'woman2', pic: 'young_caucasian_female', brow: { w: 0.026, arch: 0.02, n: 270, dark: 0.95 }, lash: 0.85, lips: [0.98, 0.76, 0.78], blush: 0.12 },
+  { name: 'woman3', pic: 'young_caucasian_female2', brow: { w: 0.016, arch: 0.042, n: 170, dark: 0.8 }, lash: 1, lips: [1.0, 0.62, 0.68], blush: 0.14 },
+  { name: 'woman4', pic: 'middleage_asian_female', brow: { w: 0.021, arch: 0.026, n: 200, dark: 0.8 }, lash: 0.7, lips: [0.96, 0.8, 0.8], blush: 0.1 },
+  { name: 'oldwoman', pic: 'old_asian_female', brow: { w: 0.02, arch: 0.026, n: 130, dark: 0.55 }, lash: 0.45, lips: [1, 0.82, 0.82], blush: 0.08 },
   { name: 'man', pic: 'young_asian_male', brow: { w: 0.027, arch: 0.02, n: 260, dark: 0.9 }, lash: 0.55, lips: [0.95, 0.86, 0.84], blush: 0.06 },
+  { name: 'man2', pic: 'young_caucasian_male2', brow: { w: 0.034, arch: 0.012, n: 330, dark: 0.95 }, lash: 0.5, lips: [0.92, 0.8, 0.8], blush: 0.04, stubble: 0.35 },
   { name: 'stubble', pic: 'middleage_asian_male', brow: { w: 0.028, arch: 0.02, n: 270, dark: 0.9 }, lash: 0.5, lips: [0.93, 0.86, 0.84], blush: 0.05, stubble: 1 },
   { name: 'moustache', pic: 'young_asian_male', brow: { w: 0.028, arch: 0.022, n: 290, dark: 0.95 }, lash: 0.55, lips: [0.95, 0.84, 0.82], blush: 0.06, stubble: 0.75, moustache: 1 },
   { name: 'beard', pic: 'middleage_asian_male', brow: { w: 0.03, arch: 0.02, n: 300, dark: 0.95 }, lash: 0.5, lips: [0.95, 0.84, 0.82], blush: 0.04, stubble: 0.6, moustache: 1, beard: 1 },
-  { name: 'oldwoman', pic: 'old_asian_female', brow: { w: 0.02, arch: 0.026, n: 130, dark: 0.55 }, lash: 0.45, lips: [1, 0.82, 0.82], blush: 0.08 },
   { name: 'oldman', pic: 'old_asian_male', brow: { w: 0.036, arch: 0.018, n: 230, dark: 0.6, grey: 1 }, lash: 0.35, lips: [0.95, 0.88, 0.86], blush: 0.04 },
   { name: 'oldbeard', pic: 'old_asian_male', brow: { w: 0.036, arch: 0.018, n: 230, dark: 0.6, grey: 1 }, lash: 0.35, lips: [0.95, 0.88, 0.86], blush: 0.04, moustache: 1, beard: 1, grey: 1 },
 ];
@@ -41,9 +47,9 @@ const FACES = [
 const browser = await chromium.launch();
 const page = await browser.newPage();
 const sources = Object.fromEntries([...new Set(FACES.map((f) => f.pic))].map((p) => [p, `data:image/jpeg;base64,${fs.readFileSync(path.join(PICS, `skin_${p}.jpg`)).toString('base64')}`]));
-const url = await page.evaluate(async ({ FACES, sources, CELL, COLS, FACE }) => {
+const url = await page.evaluate(async ({ FACES, sources, CELL, WIDE, COLS, FACE }) => {
   const sheet = document.createElement('canvas');
-  sheet.width = CELL * COLS;
+  sheet.width = WIDE * COLS;
   sheet.height = CELL * Math.ceil(FACES.length / COLS);
   const sx = sheet.getContext('2d');
   let seed = 7;
@@ -173,7 +179,7 @@ const url = await page.evaluate(async ({ FACES, sources, CELL, COLS, FACE }) => 
       const line = 0.66 - 0.2 * smooth(0.17, 0.36, d);
       const edge = smooth(line - 0.02, line + 0.035, b);
       const mouth = 1 - smooth(0.85, 1.2, Math.hypot(d / 0.1, (b - 0.672) / 0.062));
-      return edge * (1 - mouth) * (1 - smooth(0.9, 0.97, b)) * (1 - smooth(0.36, 0.42, d));
+      return edge * (1 - mouth) * (1 - smooth(0.9, 0.97, b)) * (1 - smooth(f.beard ? 0.45 : 0.36, f.beard ? 0.49 : 0.42, d));
     };
     const lipHair = (a, b) => {
       const d = Math.abs(a - 0.5);
@@ -228,7 +234,7 @@ const url = await page.evaluate(async ({ FACES, sources, CELL, COLS, FACE }) => 
       const cheek = Math.exp(-(((d - 0.21) / 0.075) ** 2) - ((b - 0.52) / 0.06) ** 2) * f.blush;
       const hole = 1 - smooth(0.7, 1, Math.hypot((d - EYE[0]) / 0.05, (b - EYE[1] - 0.004) / 0.012));
       // The scalp and the sides of the head belong to the plain skin and the hair.
-      const keep = smooth(0.005, 0.06, b) * (1 - smooth(0.88, 0.97, b)) * (1 - smooth(0.35, 0.47, d) * smooth(0.36, 0.44, b));
+      const keep = smooth(0.005, 0.06, b) * (1 - smooth(0.88, 0.97, b)) * (1 - smooth(f.beard ? 0.46 : 0.35, f.beard ? 0.5 : 0.47, d) * smooth(0.36, 0.44, b));
       // (The pictures' own cropped scalp stays out of it.)
       const bare = smooth(0.0, 0.12, b - 0.06 - 0.35 * d * d) * (1 - smooth(0.33, 0.45, d));
       for (let ch = 0; ch < 3; ch++) {
@@ -246,12 +252,15 @@ const url = await page.evaluate(async ({ FACES, sources, CELL, COLS, FACE }) => 
       }
       im.data[at * 4 + 3] = 255;
     }
-    sx.putImageData(im, (index % COLS) * CELL, Math.floor(index / COLS) * CELL);
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.putImageData(im, 0, 0);
+    sx.imageSmoothingQuality = 'high';
+    sx.drawImage(c, (index % COLS) * WIDE, Math.floor(index / COLS) * CELL, WIDE, CELL);
   }
   return sheet.toDataURL('image/webp', 0.86);
-}, { FACES, sources, CELL, COLS, FACE });
+}, { FACES, sources, CELL, WIDE, COLS, FACE });
 if (process.argv[2]) {
-  await page.setViewportSize({ width: CELL * COLS, height: CELL * 2 });
+  await page.setViewportSize({ width: WIDE * COLS, height: CELL * 2 });
   await page.setContent(`<body style="margin:0"><img src="${url}"></body>`);
   await page.screenshot({ path: process.argv[2] });
 }

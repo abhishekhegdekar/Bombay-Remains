@@ -54,6 +54,10 @@ export interface Look {
   build?: number;
   /** 0..1 on top of an ordinary man's: somebody who lifts things for a living. */
   muscle?: number;
+  /** Which face, 0 to 7, for somebody who must not share one with those they stand beside. */
+  face?: number;
+  /** Colour of a satchel (brown leather by default). */
+  bag?: string;
   /** Head size relative to the body; children have bigger heads. */
   headScale?: number;
   extras?: Extra[];
@@ -811,8 +815,8 @@ export class Figure {
     }
     if (had) this.finished = had;
     else if (Figure.keep) {
-      const { hemY, waistY, trunk, whole, puff } = dressed;
-      this.keepAs = { key, dressed: { hemY, waistY, trunk, whole, puff }, glow: glows };
+      const { hemY, waistY, beltY, trunk, whole, puff } = dressed;
+      this.keepAs = { key, dressed: { hemY, waistY, beltY, trunk, whole, puff }, glow: glows };
     }
     // Real proportions: a child is a child's body, so the whole figure scales evenly.
     this.root.scale.setScalar(L.height ?? 1);
@@ -1479,12 +1483,12 @@ export class Dog {
 /** The family and the survivors. Colours match the comic portraits. */
 export const LOOKS = {
   raj: {
-    skin: '#b57d58', hair: '#1e1712', hairStyle: 'side', top: '#2f5688', top2: '#24497a', topStyle: 'checked',
+    face: 0, skin: '#b57d58', hair: '#1e1712', hairStyle: 'side', top: '#2f5688', top2: '#24497a', topStyle: 'checked',
     legs: '#3d4458', shoes: '#4a3322', extras: ['moustache', 'satchel', 'torch', 'watch', 'scarf'], rightArm: false, longSleeves: false,
     iris: '#3a2414', scarf: '#b9472a', muscle: 0.5,
   },
   tanvi: {
-    skin: '#c48c66', hair: '#1a1210', hairStyle: 'braid', top: '#44607a', top2: '#d9683c', topStyle: 'overalls',
+    face: 0, skin: '#c48c66', hair: '#1a1210', hairStyle: 'braid', top: '#44607a', top2: '#d9683c', topStyle: 'overalls',
     legs: '#44607a', shoes: '#2a2420', height: 0.95, build: 0.92, extras: ['toolbelt', 'bindi', 'lashes', 'pencil', 'scarf'],
     iris: '#5a3820', lips: '#8a4a40', scarf: '#d8a23a',
   },
@@ -1495,13 +1499,13 @@ export const LOOKS = {
   },
   /** Major Kavita, who runs the Nashik camp: olive uniform, maroon beret, rank on her shoulders. */
   kavita: {
-    skin: '#a8724e', hair: '#1a1410', hairStyle: 'beret', top: '#556040', top2: '#3e4630', topStyle: 'uniform',
+    face: 2, skin: '#a8724e', hair: '#1a1410', hairStyle: 'beret', top: '#556040', top2: '#3e4630', topStyle: 'uniform',
     legs: '#4a5236', shoes: '#1c1c1e', height: 0.96, build: 0.95, extras: ['badge', 'watch', 'pips', 'holster', 'lashes'],
     longSleeves: true, iris: '#2a1a10', lips: '#7a4436',
   },
   /** Dr Meera: white coat over blue scrubs, glasses, a stethoscope round her neck. */
   meera: {
-    skin: '#b98260', hair: '#1a1210', hairStyle: 'french', top: '#f4f2ee', top2: '#4f86a6', topStyle: 'office',
+    face: 5, skin: '#b98260', hair: '#1a1210', hairStyle: 'french', top: '#f4f2ee', top2: '#4f86a6', topStyle: 'office',
     legs: '#3f6f8c', shoes: '#e8e4da', height: 0.95, build: 0.9, extras: ['glasses', 'labcoat', 'stethoscope', 'lashes', 'watch'],
     longSleeves: true, iris: '#3a2414', lips: '#8a4a42',
   },
@@ -1510,7 +1514,7 @@ export const LOOKS = {
     legs: '#2a2e38', shoes: '#1c1c1e', extras: ['reflective', 'beard', 'armband'], longSleeves: true,
   },
   auntie: {
-    skin: '#c08866', hair: '#3a3430', hairStyle: 'bun', top: '#2f8a6a', top2: '#d8a530', topStyle: 'sari',
+    face: 3, skin: '#c08866', hair: '#3a3430', hairStyle: 'bun', top: '#2f8a6a', top2: '#d8a530', topStyle: 'sari',
     legs: '#2f8a6a', shoes: '#6b4a2f', height: 0.92, build: 1.05, extras: ['bindi', 'glasses', 'armband'],
   },
   student: {
@@ -1680,6 +1684,13 @@ function grimy(hex: string): string {
   if (lum > 0.24) c.multiplyScalar((0.24 + (lum - 0.24) * 0.35) / lum).lerp(new THREE.Color('#6b5c44'), 0.18);
   return `#${c.getHexString()}`;
 }
+/** Clothes that would pass for this skin are dyed darker and bluer, or the dead look undressed. */
+function apart(hex: string, skin: string): string {
+  const [c, k] = [new THREE.Color(hex), new THREE.Color(skin)];
+  const far = Math.hypot(c.r - k.r, c.g - k.g, c.b - k.b);
+  if (far > 0.17) return hex;
+  return `#${c.lerp(new THREE.Color('#33415a'), 0.62).getHexString()}`;
+}
 /** Who they were: office worker, sari, vest, delivery rider, nurse, school kid, police, builder. */
 const ZOMBIE_OUTFITS: Array<Omit<Look, 'skin'>> = [
   { hair: '#2a2420', hairStyle: 'messy', top: '#c8d0d8', top2: '#5a2a2a', topStyle: 'office', legs: '#2c3140', shoes: '#1c1c1e', extras: ['tie', 'torn'] },
@@ -1715,9 +1726,9 @@ export function zombieLook(kind: ZombieKind, variant: number, worn?: Partial<Loo
   if (kind === 'walker' && !extras.includes('oneShoe') && variant % 2 && !worn) extras.push('oneShoe');
   return {
     ...o,
-    top: old(o.top),
+    top: apart(old(o.top), skin),
     top2: o.top2 ? old(o.top2) : undefined,
-    legs: old(o.legs),
+    legs: apart(old(o.legs), skin),
     shoes: old(o.shoes),
     cap: o.cap ? old(o.cap) : undefined,
     skin,
