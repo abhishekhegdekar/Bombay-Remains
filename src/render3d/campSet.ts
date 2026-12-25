@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { chainLink } from './campScene';
 import type { SetKit } from './checkpoints';
 import { ParticleCloud } from './cloud';
-import { CrowdBuilder, crowdMesh, CrowdMode, layDown } from './crowd';
+import { CrowdBuilder, crowdMesh, CrowdMode, layDown, type Fallen } from './crowd';
+import { farShape } from './farShape';
 import { GeoBuilder } from './geo';
 import { armyTruck, campTent, passerbyLook } from './props';
 import { Figure, figureMaterial, type Look } from './rig';
 import { LOOKS } from './familyLooks';
 import { zombieLook } from './zombieRig';
+import { SHADOW_ONLY } from './shadows';
 import { laundry, noticeBoard, plasticChair } from './society';
 import { Surf } from './surfaces';
 import { Rng } from '../core/rng';
@@ -141,9 +143,10 @@ function atTheWire(crowd: CrowdBuilder, mat: THREE.Material, rng: Rng, n: number
   }
 }
 
+const SHADE = new THREE.MeshBasicMaterial();
 /** The morning after: the same dead, down along the wire in drifts, as the sea leaves things. `out` is the side they came from. */
 export function alongTheWire(mat: THREE.Material, rng: Rng, n: number, x0: number, x1: number, z: number, out: 1 | -1): THREE.Mesh {
-  const all = [];
+  const all: Fallen[] = [];
   for (let i = 0; i < n; i++) {
     const kind = i % 11 === 6 ? 'brute' : i % 4 === 1 ? 'runner' : 'walker';
     const u = (i + 0.5) / n + (rng.next() - 0.5) / n;
@@ -151,8 +154,23 @@ export function alongTheWire(mat: THREE.Material, rng: Rng, n: number, x0: numbe
     const d = 1.5 + Math.pow(rng.next(), 1.7) * 3.8;
     all.push({ fig: new Figure(zombieLook(kind, rng.int(0, 11)), mat, undefined, 'crowd'), x: x0 + (x1 - x0) * u, z: z + out * d, y: i % 5 === 3 ? 0.16 : 0, yaw: (out > 0 ? Math.PI : 0) + (rng.next() - 0.5) * 2.2, seed: rng.next() });
   }
-  const m = new THREE.Mesh(layDown(all), figureMaterial(mat));
-  m.receiveShadow = m.castShadow = true;
+  // The scene is played in the middle of the row: those out at its ends are plainer, and so are all the shadows.
+  const mid = (x0 + x1) / 2;
+  const near = all.filter((f) => Math.abs(f.x - mid) < 7);
+  const ends = all.filter((f) => Math.abs(f.x - mid) >= 7);
+  const m = new THREE.Mesh(layDown(near), figureMaterial(mat));
+  m.receiveShadow = true;
+  const shade = new THREE.Mesh(farShape(m.geometry, 0.09), SHADE);
+  shade.layers.set(SHADOW_ONLY);
+  shade.castShadow = true;
+  m.add(shade);
+  if (ends.length) {
+    const whole = layDown(ends);
+    const far = new THREE.Mesh(farShape(whole, 0.035), m.material);
+    whole.dispose();
+    far.receiveShadow = far.castShadow = true;
+    m.add(far);
+  }
   return m;
 }
 

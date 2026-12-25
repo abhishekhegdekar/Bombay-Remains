@@ -103,11 +103,19 @@ async function runStory(p, c) {
   await p.waitForTimeout(2000);
 }
 
+/** Keeps one measured case as its new budget, straight away: a run cut short keeps what it has. */
+function keep(key, r) {
+  const pad = (n) => Math.ceil(n * 1.15);
+  // Read again: a High and a Low run may go on side by side.
+  const latest = fs.existsSync(budgetFile) ? JSON.parse(fs.readFileSync(budgetFile, 'utf8')) : {};
+  latest[tier] = { ...latest[tier], [key]: { calls: pad(r.calls), tris: pad(r.tris), textures: r.textures + 4, geometries: pad(r.geometries) } };
+  fs.writeFileSync(budgetFile, JSON.stringify(latest, null, 2) + '\n');
+}
+
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const results = {};
   const record = (key, r, errs) => {
-    results[key] = r;
+    if (write) keep(key, r);
     const bud = budgets[tier]?.[key];
     const over = bud ? Object.keys(bud).filter((k) => r[k] > bud[k]) : [];
     const tag = !bud ? 'NEW ' : over.length ? 'FAIL' : 'ok  ';
@@ -150,14 +158,5 @@ async function runStory(p, c) {
   }
   await b.close();
 
-  if (write) {
-    const pad = (n) => Math.ceil(n * 1.15);
-    // Read again: a High and a Low run may finish one after the other.
-    const latest = fs.existsSync(budgetFile) ? JSON.parse(fs.readFileSync(budgetFile, 'utf8')) : {};
-    latest[tier] = latest[tier] ?? {};
-    for (const [k, r] of Object.entries(results)) latest[tier][k] = { calls: pad(r.calls), tris: pad(r.tris), textures: r.textures + 4, geometries: pad(r.geometries) };
-    fs.writeFileSync(budgetFile, JSON.stringify(latest, null, 2) + '\n');
-    console.log(`Budgets written to ${path.relative(process.cwd(), budgetFile)}.`);
-  }
   if (!ok) process.exitCode = 1;
 })();
