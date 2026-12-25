@@ -225,21 +225,24 @@ export function placePotholes(r3: Renderer3D, cam: number, dt: number): void {
     // Yaw last, about the world's up: a thrown body spins round on the road and still lies flat,
     // instead of rolling onto its side. (Nothing else here tips on x, so for them it is the same.)
     m.group.rotation.set(rx, ry, rz, 'YXZ');
-    if (!r3.dead?.drawn(o)) groundBlob(r3, o, m.group.position, ry, rx);
+    // Off the road it stands on the kerb or the footpath.
+    const ground = r3.groundAt(m.group.position.x, m.group.position.z);
+    if (!r3.dead?.drawn(o)) groundBlob(r3, o, m.group.position, ry, rx, ground);
+    m.group.position.y += ground;
   }
   r3.roadBlobs.end();
   hz.end();
 }
 
 /** The soft patch under a person, zombie or cow on the road: under its feet, or under its body once down. */
-export function groundBlob(r3: Renderer3D, o: World['obstacles'][number], p: THREE.Vector3, ry: number, rx: number): void {
+export function groundBlob(r3: Renderer3D, o: World['obstacles'][number], p: THREE.Vector3, ry: number, rx: number, ground = 0): void {
   const k = o.kind;
   const people = k === ObstacleKind.Zombie || k === ObstacleKind.Jaywalker;
   if (!people && k !== ObstacleKind.Horde && k !== ObstacleKind.Cow) return;
   const shadowMap = r3.quality === 'high';
   if (k === ObstacleKind.Cow) {
     const lying = o.variant >= 3;
-    r3.roadBlobs.add(p.x, 0.03, p.z, lying ? 1.5 : 1.15, lying ? 2.2 : 2.3, blobStrength(shadowMap) * 0.9, ry);
+    r3.roadBlobs.add(p.x, ground + 0.03, p.z, lying ? 1.5 : 1.15, lying ? 2.2 : 2.3, blobStrength(shadowMap) * 0.9, ry);
     return;
   }
   // Lying down, the body spreads from the feet the way it tipped (rx < 0 lays it towards -z), so the patch does too.
@@ -254,7 +257,7 @@ export function groundBlob(r3: Renderer3D, o: World['obstacles'][number], p: THR
   const at = (dx: number, dz: number): void => {
     const wx = dx * c + dz * sn;
     const wz = -dx * sn + dz * c;
-    r3.roadBlobs.add(p.x + wx, 0.03, p.z + wz, sx, sz, st, ry);
+    r3.roadBlobs.add(p.x + wx, ground + 0.03, p.z + wz, sx, sz, st, ry);
   };
   if (k === ObstacleKind.Horde) {
     at(-1.15, 0.15 + back);
@@ -318,6 +321,7 @@ export function placeChunks(r3: Renderer3D, cam: number): void {
     c.water.geometry = shape(g.water);
     c.crowd.geometry = shape(g.crowd);
     c.fires = g.fires;
+    c.verge = g.verge;
     c.road.material = r3.roadMats[roadVariant(k)]!;
     for (const m of [c.block, c.glow, c.pools, c.signs, c.road, c.water, c.crowd]) m.position.z = -k * CHUNK_M;
   }

@@ -331,6 +331,8 @@ function soldierLook(i: number): Look {
   };
 }
 
+/** The top of Apollo Bunder's tar, a little above the paving. */
+const ROAD_TOP = 0.045;
 const BAKE = new THREE.MeshBasicMaterial();
 
 export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat: THREE.Material, X: number): GatewaySet {
@@ -341,7 +343,7 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
   b.surface = Surf.Concrete;
   b.box(560, 0.4, 900, X, -0.2, -450, '#8a8072');
   b.surface = Surf.Asphalt;
-  b.box(520, 0.05, 14, X, 0.02, -52, '#2e2f33');
+  b.box(520, 0.05, 14, X, ROAD_TOP - 0.025, -52, '#2e2f33');
   b.surface = Surf.Generic;
   for (let x = -250; x < 250; x += 6) b.box(3, 0.02, 0.15, X + x, 0.05, -52, '#d8d2c2');
   // The sea wall down to the water, and the stone balustrade along the edge, broken where the
@@ -432,8 +434,15 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     b.box(0.6, 0.4, 0.3, lx, 0.2, lz, ['#3a4250', '#5a3a2e', '#2f4a3a', '#7a2e2a', '#6a5a48'][i % 5]!, 0, rng.range(0, 3), 0);
   }
   // Ambulances drawn up by the hotel's porch, lights going.
-  ambulance(b, glow, X - 46, -56, 1, true);
-  ambulance(b, glow, X - 55, -57, 1, true);
+  const onRoad = (put: () => void): void => {
+    b.lift = glow.lift = ROAD_TOP;
+    put();
+    b.lift = glow.lift = 0;
+  };
+  onRoad(() => {
+    ambulance(b, glow, X - 46, -56, 1, true);
+    ambulance(b, glow, X - 55, -57, 1, true);
+  });
   // The army on Apollo Bunder: trucks drawn up, sandbag posts either side of the plaza, coils of
   // wire, and a floodlight on a truck pointed up the road.
   armyTruck(b, X - 24, -30, 7.6, 1);
@@ -453,9 +462,9 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
   glow.box(1.2, 0.7, 0.05, X + 23, 6.9, -33.86, '#f4f8ff');
   // The road beyond the line: cars left where people jumped out of them, one burning.
   for (const [cx, cz, col] of [[-14, -50, '#c8281f'], [8, -53, '#e8e4da'], [17, -49, '#2f5f9a'], [-36, -54, '#f2c230']] as Array<[number, number, string]>) {
-    car(b, X + cx, cz, col, cx > 0 ? 1 : -1, false, 4.2);
+    onRoad(() => car(b, X + cx, cz, col, cx > 0 ? 1 : -1, false, 4.2));
   }
-  overturnedCar(b, rng, X - 4, -56, glow);
+  onRoad(() => overturnedCar(b, rng, X - 4, -56, glow));
   const burning = new FireLayer();
   burning.blaze(X - 14, 0.95, -50, 2.3, 0.7);
   burning.add(X - 13.1, 0.05, -48.9, 0.8);
@@ -510,7 +519,8 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     const range = -z0 - rng.range(5, 12);
     crowd.add(new Figure(passerbyLook(rng, true), BAKE, undefined, 'crowd'), lane + rng.range(-0.8, 0.8), z0, rng.range(-0.15, 0.15), { mode: CrowdMode.Walk, seed: rng.range(0, 1), speed: rng.range(3.4, 4.6), range });
   }
-  // The infected coming down the road behind them.
+  // The infected coming down the road behind them, on its tar.
+  crowd.lift = ROAD_TOP;
   for (let i = 0; i < 18; i++) {
     const v = rng.int(0, 11);
     // On the road (the hotel and the old blocks stand right behind it).

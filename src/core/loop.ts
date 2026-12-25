@@ -8,6 +8,14 @@ import { FramePacer, type FrameCap } from '../systems/frameRate';
 export const STEP = 1 / 60;
 const MAX_FRAME = 0.1;
 
+/**
+ * Draw ahead (the app for Apple's devices): the game's step and picture are made in a task of their own
+ * right after the browser has shown the last one, not in the moment it asks for the next. Safari's engine
+ * waits for a picture to be finished on the chip before it goes on, so script and drawing in one go took
+ * turns and came out over 16.7 ms together; this way the chip has the whole time between two pictures.
+ */
+export const pacing = { ahead: false };
+
 export interface Loop {
   stop(): void;
 }
@@ -22,6 +30,15 @@ export function startLoop(
   let raf = 0;
   let running = true;
   const pacer = new FramePacer();
+  /** The time the picture now asked for belongs to; null once it is made. */
+  let asked: number | null = null;
+  const later = new MessageChannel();
+  later.port1.onmessage = () => {
+    if (asked === null || !running) return;
+    const now = asked;
+    asked = null;
+    make(now);
+  };
 
   const frame = (now: number): void => {
     if (!running) return;
@@ -29,6 +46,17 @@ export function startLoop(
       raf = requestAnimationFrame(frame);
       return;
     }
+    if (pacing.ahead) {
+      // (Asked for before the work, or a slow picture would cost the next turn as well.)
+      raf = requestAnimationFrame(frame);
+      asked = now;
+      later.port2.postMessage(0);
+      return;
+    }
+    make(now);
+    raf = requestAnimationFrame(frame);
+  };
+  const make = (now: number): void => {
     let frameDt = (now - last) / 1000;
     last = now;
     if (frameDt > MAX_FRAME) frameDt = MAX_FRAME;
@@ -39,7 +67,6 @@ export function startLoop(
       acc -= STEP;
     }
     render(acc / STEP, frameDt);
-    raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
 
@@ -47,6 +74,7 @@ export function startLoop(
     stop() {
       running = false;
       cancelAnimationFrame(raf);
+      later.port1.close();
     },
   };
 }

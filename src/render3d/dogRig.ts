@@ -231,13 +231,15 @@ export class Dog {
     B.gape(Math.max(bk * 0.62, a.growl * (0.17 + Math.sin(a.time * 31) * 0.02), pant * (0.24 + Math.sin(a.time * 15) * 0.05), a.howl * 0.4));
     // Tail: wags from the root, stiff and high on guard, low when he slinks.
     const wag = Math.sin(a.time * (7 + a.wag * 6)) * 0.42 * a.wag * (1 - a.alert * 0.85) * (1 - a.growl);
+    // (A tail that hangs down has nowhere to hang on the floor.)
+    const hang = (this.coat.drop ?? 0) * (1 - down * lie);
     this.turn(bone('Tail1'), DOG_Y, wag);
-    this.turn(bone('Tail1'), DOG_X, a.alert * 0.25 - a.growl * 0.7 - (this.coat.drop ?? 0) * 1.5);
-    if (this.coat.drop) {
+    this.turn(bone('Tail1'), DOG_X, a.alert * 0.25 - a.growl * 0.7 - hang * 1.5);
+    if (hang > 0.001) {
       this.fk();
-      this.turn(bone('Tail2'), DOG_X, -this.coat.drop * 0.9);
+      this.turn(bone('Tail2'), DOG_X, -hang * 0.9);
       this.fk();
-      this.turn(bone('Tail3'), DOG_X, -this.coat.drop * 1.1);
+      this.turn(bone('Tail3'), DOG_X, -hang * 1.1);
     }
     this.fk();
     this.turn(bone('Tail2'), DOG_Y, wag * 0.7);

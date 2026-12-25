@@ -1,3 +1,4 @@
+import type { Verge } from './footway';
 import type * as THREE from 'three';
 import { ObstacleKind } from '../data/obstacles';
 import type { GraphicsQuality } from '../storage/save';
@@ -41,6 +42,7 @@ export interface Chunk {
   glow: THREE.Mesh;
   pools: THREE.Mesh;
   fires: number[];
+  verge: Verge;
   signs: THREE.Mesh;
   road: THREE.Mesh;
   water: THREE.Mesh;

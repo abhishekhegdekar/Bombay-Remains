@@ -9,7 +9,7 @@ import { MouseLook } from './core/mouseLook';
 import { cardFor, CONTROLS, DEVICE_NAMES, PLACE_CONTROLS, type Device } from './data/controls';
 import { controlRow } from './ui/controlsPage';
 import { unlock } from './systems/achievements';
-import { startLoop } from './core/loop';
+import { pacing, startLoop } from './core/loop';
 import { driveBeats, hoursUsed, routeSights, type RouteSight } from './data/beats';
 import { CAMPS, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, routeKm, CHECKPOINT_MIN, type CampId, type CampaignNode, type DriveNode, type FootNode, type SceneBg } from './data/campaign';
 import { questsFor, campTrust, nightReady, type Quest } from './data/quests';
@@ -2683,7 +2683,7 @@ function boot(): void {
   };
 
   // Dev-only handle for play-testing set pieces from the browser console.
-  if (import.meta.env.DEV || import.meta.env.VITE_PROBE) (window as unknown as { pd: unknown }).pd = { get post() { return postNow(); }, get sheet() { return sheetNow(); },  towerKit: { TowerScene, Climb }, lampKit: { LampScene, Beam }, ropeKit: { RopeScene, Ride }, get spot() { return spot; }, runSpot: (id: PlaceId) => runSpot(id, 'Look around', 'Found'), get film() { return film; }, renderer, sfx, ambience, foot3d, get gl() { return renderer.webgl; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, taskProp, cine: (k: CineKind | 'dam') => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
+  if (import.meta.env.DEV || import.meta.env.VITE_PROBE) (window as unknown as { pd: unknown }).pd = { get post() { return postNow(); }, get sheet() { return sheetNow(); }, pacing, towerKit: { TowerScene, Climb }, lampKit: { LampScene, Beam }, ropeKit: { RopeScene, Ride }, get spot() { return spot; }, runSpot: (id: PlaceId) => runSpot(id, 'Look around', 'Found'), get film() { return film; }, renderer, sfx, ambience, foot3d, get gl() { return renderer.webgl; }, foot, stage: (k: import('./data/beats').SetPiece) => renderer.stage(k), world, menuBg, cineObj: cine, stageObj: stage, save, nodes: campaignNodes, quests: questsFor, taskProp, cine: (k: CineKind | 'dam') => playCine(k, () => show(ui.menu)), credits: () => rollCredits(['Meera', 'Imran'], () => show(ui.menu)), finale: () => showFinale(() => show(ui.menu)), story: (i: number) => { save.campaign.node = i; runNode(); }, runFoot: (lv: FootLevel) => runFoot(lv, "Explore"), storyStage: stage };
   const lightningEl = el('lightning');
   /** Smoothed danger (0..1) that drives the Story music. */
   let threat = 0;
@@ -3055,6 +3055,7 @@ function boot(): void {
     }
     ambience.set(mix);
   };
+  pacing.ahead = appleFacts !== null;
   startLoop(update, (alpha, frameDt) => {
     // Resolution changes first: resizing the canvas clears it, so a change made after drawing
     // would show one blank frame (a black flash) before the next one is drawn.

@@ -137,7 +137,7 @@ export class Ambient {
     }
   }
 
-  private updateStreet(dt: number, cz: number, roadHalf: number): void {
+  private updateStreet(dt: number, cz: number, roadHalf: number, ground: (x: number, z: number) => number): void {
     if (this.straysOn) for (const d of this.strays ?? []) {
       const r = d.dog.root;
       if (!r.visible || r.position.z > cz + 16) {
@@ -155,18 +155,20 @@ export class Ambient {
         r.position.z += d.speed * dt;
         d.dog.act({ time: this.time, phase: d.phase, stride: 0.8, wag: 0.7 });
       }
+      r.position.y = ground(r.position.x, r.position.z);
     }
     if (this.pigeonsOn && this.roost > cz + 14) {
       // A little group pecking at the kerb ahead.
       this.roost = cz - 34 - Math.random() * 30;
-      this.outdoors.birds.settle((Math.random() < 0.5 ? -1 : 1) * (roadHalf + 1.6), this.roost);
+      const x = (Math.random() < 0.5 ? -1 : 1) * (roadHalf + 1.6);
+      this.outdoors.birds.settle(x, this.roost, ground(x, this.roost));
     }
   }
 
-  /** cx, cz: where the camera looks (world units). roadHalf: half the road width. */
-  update(dt: number, camera: THREE.Camera, cx: number, cz: number, roadHalf: number): void {
+  /** cx, cz: where the camera looks (world units). roadHalf: half the road width. `ground`: how high it is beside the road. */
+  update(dt: number, camera: THREE.Camera, cx: number, cz: number, roadHalf: number, ground: (x: number, z: number) => number): void {
     this.time += dt;
-    this.updateStreet(dt, cz, roadHalf);
+    this.updateStreet(dt, cz, roadHalf, ground);
     this.updateSteam(dt, cx, cz, roadHalf);
     this.car[0]!.x = Math.sign(this.outdoors.birds.homeX) * (roadHalf + 1.6);
     this.car[0]!.z = cz - 9;

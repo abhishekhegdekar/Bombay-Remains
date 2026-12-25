@@ -47,6 +47,8 @@ export class GeoBuilder {
   private readonly c = new THREE.Color();
   /** Wind sway for parts added from now on (0 = still). Leaves use 1. */
   sway = 0;
+  /** How high the ground is under what is added from now on: 0 on the road, more on a footpath (footway.ts). */
+  lift = 0;
   /** Surface detail for parts added from now on (see Surf in surfaces.ts; 0 = generic). */
   surface = 0;
   /** Parts added from now on are only for seeing close by: the far view and the shadow go without. */
@@ -330,7 +332,7 @@ export class GeoBuilder {
     if (g !== geo) geo.dispose();
     this.e.set(rx, ry, rz);
     this.q.setFromEuler(this.e);
-    this.m.compose(new THREE.Vector3(x, y, z), this.q, new THREE.Vector3(1, 1, 1));
+    this.m.compose(new THREE.Vector3(x, y + this.lift, z), this.q, new THREE.Vector3(1, 1, 1));
     g.applyMatrix4(this.m);
     this.c.set(colour);
     const n = g.getAttribute('position').count;
@@ -370,6 +372,7 @@ export class GeoBuilder {
    * a rough copy of itself (`userData.rough`, see farShape) brings that along for the far view.
    */
   addBuilt(geo: THREE.BufferGeometry, matrix: THREE.Matrix4): void {
+    if (this.lift) matrix = new THREE.Matrix4().makeTranslation(0, this.lift, 0).multiply(matrix);
     const rough = geo.userData.rough as THREE.BufferGeometry | undefined;
     if (rough) {
       for (const [from, part] of [[geo, 'fine'], [rough, 'rough']] as const) {

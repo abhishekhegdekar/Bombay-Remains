@@ -70,6 +70,18 @@ await wait(500);
 pd.save.settings.res = 100;
 if (ASK.profile.pace) {
   // How evenly the screen asks for pictures, from nothing drawn to everything: what a frame costs besides the chip's own work.
+  /** The pictures really made a second, beside the turns the screen gave. */
+  const made = async () => {
+    const was = r.draw;
+    let n = 0;
+    r.draw = (...a) => {
+      n++;
+      return was.apply(r, a);
+    };
+    const turns = await watch(4);
+    r.draw = was;
+    return `${(n / 4).toFixed(1)} made, ${turns}`;
+  };
   const seen = async (name) => {
     const alone = [];
     for (let i = 0; i < 15; i++) {
@@ -77,7 +89,10 @@ if (ASK.profile.pace) {
       await new Promise(requestAnimationFrame);
     }
     await wait(300);
-    await say(`${name.padEnd(28)} ${await watch(3)}, one picture alone ${middle(alone).toFixed(1)} ms`);
+    pd.pacing.ahead = false;
+    const before = await made();
+    pd.pacing.ahead = true;
+    await say(`${name.padEnd(28)} ${before}; drawn ahead ${await made()}; one picture alone ${middle(alone).toFixed(1)} ms`);
   };
   const real = r.draw;
   const kids = r.scene.children;

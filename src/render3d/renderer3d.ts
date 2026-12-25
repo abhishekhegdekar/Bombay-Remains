@@ -52,6 +52,7 @@ import { Figure } from './rig';
 import { LOOKS } from './familyLooks';
 import { seatFamily } from './seatedFamily';
 import { SetPieces } from './setpieces';
+import { groundBeside, vergeOf } from './footway';
 import { SIGHT_BLOCKS, sightHook } from './sights';
 import { ROAD_SIGN, type RoadSignId } from './signs';
 import type { Sight } from '../data/beats';
@@ -414,7 +415,7 @@ export class Renderer3D {
       water.renderOrder = 1;
       const crowd = crowdMesh(empty);
       this.scene.add(block, glow, pools, signs, road, water, crowd);
-      this.chunks.push({ k: -999, block, glow, pools, signs, road, water, crowd, fires: [] });
+      this.chunks.push({ k: -999, block, glow, pools, signs, road, water, crowd, fires: [], verge: 'footpath' });
     }
 
     // Obstacles: one mesh per slot in the world's pool (potholes are drawn into the road, see potholes.ts).
@@ -812,7 +813,7 @@ export class Renderer3D {
   }
 
   readyPieces(kinds: readonly SetPiece[]): void {
-    this.pieces.ready(kinds, this.roadW);
+    this.pieces.ready(kinds, this.roadW, vergeOf(this.map.style.terrain));
     this.mount();
     this.dressing?.readyClingers();
     this.warmNext = true;
@@ -949,6 +950,14 @@ export class Renderer3D {
     for (const k of ['main', 'glow', 'pools', 'signs', 'water'] as const) g[k] = weld(CURVES[t] ? cutAlongRoad(g[k], step) : g[k]);
     return g;
   }
+
+  /** How high the ground is at a spot of the world: 0 on the road, more on the kerb and the footpath. */
+  readonly groundAt = (x: number, z: number): number => {
+    if (Math.abs(x) < this.roadW / 2 - 0.12) return 0;
+    const k = Math.floor(-z / CHUNK_M);
+    const c = this.chunks[((k % CHUNK_POOL) + CHUNK_POOL) % CHUNK_POOL];
+    return groundBeside(c?.k === k ? c.verge : vergeOf(this.map.style.terrain), this.roadW / 2, x);
+  };
 
   sightBlock(k: number): BlockGeometry | undefined {
     for (const sg of this.sights) {
@@ -1497,7 +1506,7 @@ export class Renderer3D {
     this.snow.visible = !this.inGarage && this.map.weather === 'snow';
     updateRain(this, frameDt, px, -cam - 10);
     this.ambient.root.visible = !this.inGarage;
-    if (!this.inGarage) this.ambient.update(frameDt, this.camera, 0, -cam - 10, this.roadW / 2);
+    if (!this.inGarage) this.ambient.update(frameDt, this.camera, 0, -cam - 10, this.roadW / 2, this.groundAt);
     if (this.beacon.active) {
       const show = mode === 'game';
       this.beacon.group.visible = show;
@@ -1511,7 +1520,7 @@ export class Renderer3D {
       this.motes.points.visible = mode !== 'garage';
       this.motes.update(this.time, -cam - 10, this.roadW / 2 + 0.6, this.gl.domElement.height, this.camera.fov, (this.scene.fog as THREE.Fog).far);
     }
-    this.skySmoke.update(frameDt, -cam, this.roadW / 2, this.camera, this.gl.domElement.height);
+    this.skySmoke.update(frameDt, -cam, this.roadW / 2, this.groundAt, this.camera, this.gl.domElement.height);
     lightFires(this);
     this.placeSun(px, cam);
     if (!this.inGarage) setClouds(cloudShade(this.map.weather, !!this.map.light.night), this.time);

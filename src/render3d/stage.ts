@@ -904,11 +904,12 @@ export class StoryStage {
     if (!yard) {
       // The road runs left to right behind the group.
       b.surface = Surf.Asphalt;
-      b.box(200, 0.03, 8, 0, 0, -4, '#34353a');
+      b.box(200, 0.03, 6.4, 0, 0, -4.8, '#34353a');
       b.surface = Surf.Generic;
-      for (let x = -96; x < 96; x += 6) b.box(3, 0.035, 0.15, x, 0.01, -4, '#cfcac0');
+      for (let x = -96; x < 96; x += 6) b.box(3, 0.035, 0.15, x, 0.01, -4.8, '#cfcac0');
       b.surface = Surf.Concrete;
-      b.box(200, 0.12, 0.4, 0, 0.06, 0.1, '#8a8478');
+      // The kerb is behind their heels: the two rows of them stand between z = 0.3 and -1.3.
+      b.box(200, 0.12, 0.4, 0, 0.06, -1.5, '#8a8478');
       b.surface = Surf.Generic;
     }
     b.surface = Surf.Generic;
