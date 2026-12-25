@@ -425,7 +425,7 @@ export class NightRide {
       d.act({ time: t * 0.6, lie: 1, chin: 1, look: -1.2, wag: 0 });
     } else {
       // Up at the front of the cushion, his back clear of the seat's (and over by the far window while she is at hers, or while the road ahead is seen between the seats).
-      d.root.position.set(this.beat === 'growl' ? -0.1 : -0.46, BENCH + 0.005, 0.68);
+      d.root.position.set(this.beat === 'growl' ? -0.1 : -0.46, BENCH + 0.005, this.beat === 'growl' ? 0.62 : 0.68);
       d.root.rotation.y = Math.PI - (this.beat === 'growl' ? -0.25 : 0.5);
       d.act({ time: t, sit: 1, bark: this.bark > 0 ? 1 + t : 0, growl: this.beat === 'growl' ? 0.9 : 0, wag: this.beat === 'glass' ? 1.4 : 0 });
     }
