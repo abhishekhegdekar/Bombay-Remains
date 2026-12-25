@@ -183,8 +183,7 @@ const main = async () => {
   check(await p.shown('paused'), 'coming back finds the game paused');
   shot('8-paused');
   sh('input keyevent 4');
-  await wait(1000);
-  check(!(await p.shown('paused')), 'Back goes on with the drive');
+  check((await p.until("document.getElementById('paused').hidden", 20)) !== null, 'Back goes on with the drive');
 
   // On its side.
   sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
