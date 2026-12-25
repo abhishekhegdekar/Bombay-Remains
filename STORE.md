@@ -1,7 +1,7 @@
 # Store listing (draft)
 
 ## Name
-Pothole Dash
+Bombay Remains
 
 ## Short description (80 characters)
 Dodge potholes across four cities, then drive your family 300 km to safety.

@@ -7,7 +7,7 @@
 A low-poly 3D driving and survival game that plays in the browser on phones and computers.
 The night of the siren, Raj gets his family out of Mumbai and drives them 300 km to a survivor camp.
 
-[**Download the game**](https://github.com/abhishekhegdekar/pothole-dash/releases/latest) &nbsp;·&nbsp; [Play from source](#run-it-from-source) &nbsp;·&nbsp; [Controls](#controls)
+[**Download the game**](https://github.com/abhishekhegdekar/bombay-remains/releases/latest) &nbsp;·&nbsp; [Play from source](#run-it-from-source) &nbsp;·&nbsp; [Controls](#controls)
 
 ![Bombay Remains main menu: a wet Mumbai street at night](docs/screenshots/menu.webp)
 
@@ -51,7 +51,7 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 
 ## Download and play
 
-1. Open the [latest release](https://github.com/abhishekhegdekar/pothole-dash/releases/latest) and download **`bombay-remains.html`** (about 69 MB).
+1. Open the [latest release](https://github.com/abhishekhegdekar/bombay-remains/releases/latest) and download **`bombay-remains.html`** (about 69 MB).
 2. Double-click it to open it in Chrome, Edge, Firefox or Safari.
 
 That is all. It is a single file with nothing to install, and it plays without an internet connection. Your progress is saved in that browser. To move it to another device, use **Settings → Your save → Export**, then **Import** on the other device.
@@ -63,8 +63,8 @@ On a phone, copy the file to the phone and open it in the browser, or host it (s
 You need [Node.js](https://nodejs.org) 22 or newer and Git.
 
 ```bash
-git clone https://github.com/abhishekhegdekar/pothole-dash.git
-cd pothole-dash
+git clone https://github.com/abhishekhegdekar/bombay-remains.git
+cd bombay-remains
 npm install
 npm run dev
 ```

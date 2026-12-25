@@ -5,7 +5,9 @@ import { STRENGTHS, type Strength } from '../core/haptics';
 
 /** Versioned save data. Reads are validated; old versions are migrated, bad data is reset, never thrown. */
 export const SAVE_VERSION = 10;
-const KEY = 'pothole-dash.save';
+const KEY = 'bombay-remains.save';
+/** What the game was called until v5.1. Saves from then are still found, and stay where they are for the older download. */
+const OLD_NAME = 'pothole-dash';
 /** Nodes v1.4 put into the Story prologue after the first scene (kept in step with PROLOGUE_INSERTED). */
 export const PROLOGUE_SHIFT = 3;
 
@@ -263,7 +265,7 @@ const vol = (x: unknown, fallback: number): number =>
 const int = (x: unknown): number => Math.floor(num(x));
 
 /** Key of the backup copy: the last save that was at least a minute older than the current one. */
-const BACKUP_KEY = 'pothole-dash.save.backup';
+const BACKUP_KEY = `${KEY}.backup`;
 
 /** Where a save made by a newer version of the game is kept, untouched, when an older one is opened. */
 const NEWER_KEY = `${KEY}.newer`;
@@ -291,14 +293,14 @@ export function isSave(raw: string | null): boolean {
 
 /** The save as a file's text, with a header line so people can tell what it is. */
 export function exportSave(data: SaveData): string {
-  return JSON.stringify({ game: 'pothole-dash', exported: new Date().toISOString(), save: data });
+  return JSON.stringify({ game: 'bombay-remains', exported: new Date().toISOString(), save: data });
 }
 
 /** Reads an exported save (or a bare save). Returns null if it is not one. */
 export function importSave(text: string): SaveData | null {
   try {
     const o = JSON.parse(text) as Record<string, unknown>;
-    const inner = o && typeof o === 'object' && o.game === 'pothole-dash' ? o.save : o;
+    const inner = o && typeof o === 'object' && (o.game === 'bombay-remains' || o.game === OLD_NAME) ? o.save : o;
     const raw = JSON.stringify(inner);
     return isSave(raw) ? parseSave(raw) : null;
   } catch {
@@ -562,8 +564,10 @@ export class SaveStore {
     let backup: string | null = null;
     try {
       if (this.storage) {
-        raw = this.storage.getItem(KEY) ?? this.memory;
-        backup = this.storage.getItem(BACKUP_KEY);
+        const old = `${OLD_NAME}.save`;
+        const moved = this.storage.getItem(KEY) !== null;
+        raw = this.storage.getItem(KEY) ?? this.storage.getItem(old) ?? this.memory;
+        backup = this.storage.getItem(BACKUP_KEY) ?? (moved ? null : this.storage.getItem(`${old}.backup`));
       }
     } catch {
       /* use memory */

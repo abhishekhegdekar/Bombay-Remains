@@ -28,7 +28,7 @@ const SKIP = ['#btnCineSkip', '#btnSceneSkip', '.sc-choice', '#btnRouteGo'];
     s.settings.guideSeen = true;
     s.settings.graphics = q;
     s.tips = ['tutorial', 'route', 'drive', 'foot'];
-    localStorage.setItem('pothole-dash.save', JSON.stringify(s));
+    localStorage.setItem('bombay-remains.save', JSON.stringify(s));
   }, quality);
   await p.reload();
   await p.waitForTimeout(2500);

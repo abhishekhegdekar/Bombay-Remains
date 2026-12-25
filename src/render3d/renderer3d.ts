@@ -2021,7 +2021,7 @@ export class Renderer3D {
     ctx.font = `800 ${Math.round(16 * k)}px system-ui, sans-serif`;
     ctx.fillStyle = 'rgba(255, 194, 26, 0.9)';
     ctx.textAlign = 'right';
-    ctx.fillText('POTHOLE DASH', out.width - 14 * k, out.height - 14 * k);
+    ctx.fillText('BOMBAY REMAINS', out.width - 14 * k, out.height - 14 * k);
     return out.toDataURL('image/png');
   }
 

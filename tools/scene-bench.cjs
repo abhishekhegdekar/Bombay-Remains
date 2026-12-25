@@ -39,7 +39,7 @@ async function fresh(b) {
     if (view === 'third') s.settings.footView = 'third';
     else if (view !== 'top') s.settings.driveView = view;
     s.tips = ['tutorial', 'route', 'drive', 'foot'];
-    localStorage.setItem('pothole-dash.save', JSON.stringify(s));
+    localStorage.setItem('bombay-remains.save', JSON.stringify(s));
   }, { q: quality, view });
   await p.reload();
   await p.waitForTimeout(2500);

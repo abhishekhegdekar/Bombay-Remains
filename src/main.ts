@@ -33,7 +33,6 @@ import { isMapId, MAP_ORDER, MAPS, type MapDef } from './data/maps';
 
 /** Free Run rules for a road: its grip and its road event. */
 const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event, city: m.id, fares: true });
-import { Sfx } from './audio/sfx';
 import { damageStage } from './render3d/rideFx';
 import { makeCast } from './render3d/props';
 import { hasSpeech } from './audio/clips';
@@ -74,8 +73,9 @@ import { signatureEvery, signatureOf } from './audio/signature';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY, driveRevs } from './audio/mix';
 import { cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from './audio/cineScore';
 import { beatsIn, flagsAllow, forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
-import { exportSave, importSave, SaveStore } from './storage/save';
+import { exportSave, importSave } from './storage/save';
 import { t } from './i18n';
+import { el, newSeed, save, sfx, store, ui, type State } from './app/core';
 import { PerfWatch } from './systems/perf';
 import { shadersPending } from './render3d/warm';
 import { TopLane } from './ui/topLane';
@@ -103,18 +103,11 @@ installGrade();
 installBend();
 installShadowFilter();
 
-type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
 
 /** Countdown beats: 3, 2, 1 then GO, in seconds. */
 const BEAT = 0.55;
 const SLOWMO_TIME = 0.55;
 const SLOWMO_SCALE = 0.3;
-
-function el<T extends HTMLElement = HTMLElement>(id: string): T {
-  const e = document.getElementById(id);
-  if (!e) throw new Error(`Missing #${id}`);
-  return e as T;
-}
 
 // One global error handler: show a friendly restart screen instead of a frozen page.
 let crashed = false;
@@ -132,86 +125,7 @@ document.getElementById('btnReload')?.addEventListener('click', () => location.r
 function boot(): void {
   const app = el('app');
   const canvas = el<HTMLCanvasElement>('game');
-  const ui = {
-    menu: el('menu'),
-    paused: el('paused'),
-    over: el('over'),
-    hud: el('hud'),
-    dist: el('hudDist'),
-    score: el('hudScore'),
-    combo: el('hudCombo'),
-    count: el('count'),
-    banner: el('banner'),
-    flash: el('flash'),
-    overScore: el('overScore'),
-    overNear: el('overNear'),
-    overCombo: el('overCombo'),
-    dents: el('hudDents'),
-    best: el('menuBest'),
-    overDist: el('overDist'),
-    overBest: el('overBest'),
-    overBadge: el('overBadge'),
-    overTitle: el('overTitle'),
-    btnStart: el('btnStart'),
-    btnAgain: el<HTMLButtonElement>('btnAgain'),
-    btnResume: el('btnResume'),
-    btnPause: el('btnPause'),
-    btnMute: el('btnMute'),
-    settings: el('settings'),
-    btnStory: el('btnStory'),
-    btnGarage: el('btnGarage'),
-    btnSettings: el('btnSettings'),
-    btnSettingsDone: el('btnSettingsDone'),
-    btnSettingsBack: el('btnSettingsBack'),
-    btnBlood: el('btnBlood'),
-    btnTilt: el('btnTilt'),
-    tiltNote: el('tiltNote'),
-    btnGfxUltra: el('btnGfxUltra'),
-    btnGfxHigh: el('btnGfxHigh'),
-    btnGfxMed: el('btnGfxMed'),
-    btnGfxLow: el('btnGfxLow'),
-    btnQuit: el('btnQuit'),
-    btnMenu: el('btnMenu'),
-    menuNote: el('menuNote'),
-    walletCoins: el('walletCoins'),
-    walletPoints: el('walletPoints'),
-    overEarned: el('overEarned'),
-    speedfx: el('speedfx'),
-    volMusic: el<HTMLInputElement>('volMusic'),
-    volSfx: el<HTMLInputElement>('volSfx'),
-    volVoice: el<HTMLInputElement>('volVoice'),
-    volAmb: el<HTMLInputElement>('volAmb'),
-    maps: el('maps'),
-    mapList: el('mapList'),
-    mapsCoins: el('mapsCoins'),
-    btnMapsBack: el('btnMapsBack'),
-    hudCoins: el('hudCoins'),
-    pedals: el('pedals'),
-    garage: el('garage'),
-    garageCoins: el('garageCoins'),
-    gcCount: el('gcCount'),
-    gcName: el('gcName'),
-    gcPerk: el('gcPerk'),
-    gcSpeed: el('gcSpeed'),
-    gcHandling: el('gcHandling'),
-    gcDents: el('gcDents'),
-    gcDots: el('gcDots'),
-    btnVehAction: el<HTMLButtonElement>('btnVehAction'),
-    hudFuel: el('hudFuel'),
-    hudFuelFill: el('hudFuelFill'),
-    hudCoinDot: el('hudCoinDot'),
-    hudHp: el('hudHp'),
-    hudHpFill: el('hudHpFill'),
-    hudLabel: el('hudLabel'),
-    footPad: el('footPad'),
-    storyPick: el('storyPick'),
-  };
 
-  const store = new SaveStore();
-  const save = store.load();
-  const sfx = new Sfx();
-  sfx.muted = save.muted;
-  sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol, save.settings.voiceVol, save.settings.ambVol);
   el('menuVersion').textContent = `Part 1 · v${__APP_VERSION__.replace(/\.0$/, '')}`;
   // Achievements already earned before v2.0 unlock quietly.
   unlock(save);
@@ -219,7 +133,6 @@ function boot(): void {
   const ambience = new Ambience(sfx);
   /** The backdrop of the scene on screen, for its background sound. */
   let sceneBgNow: SceneBg | null = null;
-  const newSeed = (): number => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
   /** Today's word hunt, reset each day. */
   const hunt = (): { word: string; found: number } => {
     const day = dayKey(new Date());
@@ -4081,7 +3994,7 @@ function boot(): void {
     sfx.ding(2);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pothole-dash-${Date.now()}.png`;
+    a.download = `bombay-remains-${Date.now()}.png`;
     a.click();
     flash(t('Photo saved'), 1200);
   });
