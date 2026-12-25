@@ -1391,7 +1391,7 @@ export class Renderer3D {
       }
     }
     this.drawAbility(frameDt, cam, px, act);
-    this.auto.visible = !(world.invuln > 0 && world.alive && Math.floor(this.time * 14) % 2 === 0);
+    this.auto.visible = !(world.flicker > 0 && world.alive && Math.floor(this.time * 14) % 2 === 0);
     this.shieldBubble.position.copy(this.auto.position);
     this.nitroFlame.position.copy(this.auto.position);
     this.nitroFlame.rotation.copy(this.auto.rotation);

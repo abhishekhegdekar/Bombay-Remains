@@ -55,9 +55,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: phone-16, api: 36, device: pixel_7 }
-          - { name: tablet-15, api: 35, device: pixel_tablet }
-          - { name: old-phone-10, api: 29, device: pixel_2 }
+          - { name: phone-16, api: 36, device: pixel_7, gpu: swangle_indirect }
+          - { name: tablet-15, api: 35, device: pixel_tablet, gpu: lavapipe }
+          - { name: old-phone-10, api: 29, device: pixel_2, gpu: swangle_indirect }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -71,12 +71,15 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - run: bash tools/android/emulator.sh ${{ matrix.api }} ${{ matrix.device }}
-      - run: node tools/android/play.mjs builds shots
+      - run: bash tools/android/emulator.sh ${{ matrix.api }} ${{ matrix.device }} ${{ matrix.gpu }}
+      - run: |
+          "$ANDROID_HOME/emulator/emulator" -help-gpu | tail -20
+          node tools/android/play.mjs builds shots
       - name: The pictures, small, in the log too
         if: always()
         run: |
-          tail -25 /tmp/emulator.log
+          tail -8 /tmp/emulator.log
+          free -m; sudo dmesg | tail -8; pgrep -a qemu | cut -c1-80 || echo 'the virtual phone is gone'
           command -v montage > /dev/null || sudo apt-get install -y -q imagemagick > /dev/null
           ls shots/*.png > /dev/null && montage shots/*.png -tile 5x -geometry '420x420>+4+4' -quality 62 /tmp/sheet.jpg && echo "SHEET ${{ matrix.name }}" && base64 -w 4000 /tmp/sheet.jpg && echo "END SHEET"
       - uses: actions/upload-artifact@v7
