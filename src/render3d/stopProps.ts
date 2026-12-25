@@ -89,8 +89,8 @@ function put(k: PropKit, x: number, z: number, ry: number, build: (b: GeoBuilder
 function jerrycan(b: GeoBuilder, x: number, z: number, ry: number, colour: string): void {
   const [c, s] = [Math.cos(ry), Math.sin(ry)];
   b.surface = Surf.None;
-  b.rbox(0.36, 0.4, 0.3, x, 0.2, z, colour, 0.055, 3, 0, ry, 0);
-  for (const y of [0.1, 0.2, 0.3]) b.rbox(0.368, 0.022, 0.308, x, y, z, colour, 0.01, 1, 0, ry, 0);
+  b.rbox(0.36, 0.4, 0.3, x, 0.2, z, colour, 0.055, 2, 0, ry, 0);
+  for (const y of [0.1, 0.2, 0.3]) b.box(0.366, 0.018, 0.306, x, y, z, colour, 0, ry);
   b.tube([[x - c * 0.09, 0.39, z + s * 0.09], [x - c * 0.07, 0.45, z + s * 0.07], [x + c * 0.05, 0.45, z - s * 0.05], [x + c * 0.07, 0.39, z - s * 0.07]], 0.016, colour, 0.2, 6);
   b.cylinder(0.032, 0.06, x + c * 0.12, 0.425, z - s * 0.12, '#1c1c1e', 12);
   b.surface = Surf.Generic;

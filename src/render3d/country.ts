@@ -214,29 +214,42 @@ function treeShape(tall: boolean, far: boolean): THREE.BufferGeometry {
 /** Where a tree stands, and how far that is from the middle. */
 export type TreeSpot = readonly [x: number, z: number, r: number];
 
+/** A wood of more trees than this is cut into slices, like a cake, so those behind you are not drawn. */
+const SLICED = 160;
+const SLICES = 8;
+
 /** The forest: near trees in a few more faces than the far ones. `near`: where the change comes. */
 export function forest(plan: LandPlan, spots: readonly TreeSpot[], rng: Rng, near: number): THREE.InstancedMesh[] {
   const greens = ['#4f8440', '#639a45', '#437a48', '#79ab4c', '#3c6c46', '#9ab552'].map(C);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const at = new THREE.Object3D();
-  const tone = new THREE.Color();
-  return ([[false, false], [true, false], [false, true], [true, true]] as const).map(([tall, far]) => {
+  const n = Math.max(1, spots.length);
+  const [mx, mz] = [spots.reduce((s, p) => s + p[0], 0) / n, spots.reduce((s, p) => s + p[1], 0) / n];
+  return ([[false, false], [true, false], [false, true], [true, true]] as const).flatMap(([tall, far]) => {
     const mine = spots.filter(([, , r], i) => (i % 3 === 0) === tall && r > near === far);
-    const m = new THREE.InstancedMesh(treeShape(tall, far), mat, mine.length);
-    mine.forEach(([x, z, r], i) => {
+    const slices: Array<Array<{ at: THREE.Matrix4; tone: THREE.Color }>> = Array.from({ length: mine.length > SLICED ? SLICES : 1 }, () => []);
+    for (const [x, z, r] of mine) {
       // Far off, one stands for a few.
       const s = (tall ? 9 : 7.5) * rng.range(0.75, 1.3) * (1 + 0.9 * smooth(r, 260, 800));
       at.position.set(x, plan.at(x, z) - 0.3, z);
       at.rotation.set(0, rng.range(0, 6), 0);
       at.scale.set(s * (tall ? 1 : 1.12), s, s * (tall ? 1 : 1.12));
       at.updateMatrix();
-      m.setMatrixAt(i, at.matrix);
       // (In the instance's colour space the leaves are lit from white.)
-      m.setColorAt(i, tone.copy(greens[Math.floor(rng.next() * greens.length)]!).multiplyScalar(rng.range(0.85, 1.2)));
+      const tone = greens[Math.floor(rng.next() * greens.length)]!.clone().multiplyScalar(rng.range(0.85, 1.2));
+      const turn = (Math.atan2(x - mx, z - mz) / (Math.PI * 2) + 1) % 1;
+      slices[Math.floor(turn * slices.length) % slices.length]!.push({ at: at.matrix.clone(), tone });
+    }
+    const shape = treeShape(tall, far);
+    return slices.filter((l) => l.length).map((l) => {
+      const m = new THREE.InstancedMesh(shape, mat, l.length);
+      l.forEach((t, i) => {
+        m.setMatrixAt(i, t.at);
+        m.setColorAt(i, t.tone);
+      });
+      m.userData.backdrop = m.userData.ownsMaterial = true;
+      return m;
     });
-    m.frustumCulled = false;
-    m.userData.backdrop = m.userData.ownsMaterial = true;
-    return m;
   });
 }
 

@@ -40,11 +40,12 @@ interface ZombieSlot {
   turn: number;
 }
 import { CAMP_BACK_TENT_Y, CAMP_FIRES, ZOMBIES, stairFlights, type FootLevel, type FootWorld, type LootKind } from '../systems/foot';
-import { GeoBuilder, setMesh } from './geo';
+import { GeoBuilder } from './geo';
 import { dispenserIsland, forecourtDetail } from './forecourt';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { FireLayer } from './fire';
 import { DamSite, damState, stoneMaterial, type SiteAir } from './damSite';
+import { dropCells, inCells } from './cells';
 import { Clutter } from './clutter';
 import { edgeGreen, farRound, tallGrass } from './footAround';
 import { noiseGround } from './groundSheet';
@@ -322,7 +323,7 @@ export class Foot3D {
     addHeroWindow(m);
     return m;
   })();
-  private level: THREE.Mesh | null = null;
+  private level: THREE.Group | null = null;
   /** The painted boards of the level, in one mesh. */
   private readonly signs: SignReq[] = [];
   private signMesh: THREE.Mesh | null = null;
@@ -787,19 +788,18 @@ export class Foot3D {
         droppedItem(b, i + 5, x, -y, i);
       }
     }
-    this.level?.geometry.dispose();
-    this.glow?.geometry.dispose();
-    if (!this.level) {
-      this.level = setMesh(b, this.levelMat);
-      this.stairs?.lower(this.level.geometry);
-      this.level.receiveShadow = true;
-      this.level.castShadow = true;
-      this.glow = new THREE.Mesh(this.lowered(g.build()), this.glowMat);
-      this.scene.add(this.level, this.glow);
-    } else {
-      this.level.geometry = this.lowered(b.build(true));
-      this.glow!.geometry = this.lowered(g.build());
+    if (this.level) {
+      this.scene.remove(this.level);
+      dropCells(this.level);
     }
+    this.glow?.geometry.dispose();
+    this.level = inCells(this.lowered(b.build(true)), this.levelMat, 22);
+    for (const m of this.level.children) m.castShadow = m.receiveShadow = true;
+    this.scene.add(this.level);
+    if (!this.glow) {
+      this.glow = new THREE.Mesh(this.lowered(g.build()), this.glowMat);
+      this.scene.add(this.glow);
+    } else this.glow.geometry = this.lowered(g.build());
     if (this.marksMesh) {
       this.scene.remove(this.marksMesh);
       this.marksMesh.geometry.dispose();

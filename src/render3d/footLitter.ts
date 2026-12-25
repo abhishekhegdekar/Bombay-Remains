@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { LootKind } from '../systems/foot';
+import { farShape } from './farShape';
 import { GeoBuilder } from './geo';
 import type { Goods } from './goods';
 import { Surf } from './surfaces';
@@ -15,6 +16,8 @@ function drop(b: GeoBuilder, x: number, z: number, r: number, build: (c: GeoBuil
   const c = new GeoBuilder();
   build(c);
   const g = c.build();
+  // From further off, a rough one will do.
+  g.userData.rough = farShape(g, 0.06);
   b.addBuilt(g, new THREE.Matrix4().makeRotationY(r).setPosition(x, 0, z));
   g.dispose();
 }

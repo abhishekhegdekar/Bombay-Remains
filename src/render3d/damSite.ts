@@ -7,11 +7,11 @@ import { forest, landPaint, landSheet, mist, ribbon, tintMist, type LandPlan, ty
 import { GeoBuilder } from './geo';
 import { valueNoise } from './peaks';
 import { stillBody } from './crowdBody';
+import { farShape } from './farShape';
 import { car, stBus } from './props';
 import { zombieLook } from './rig';
 import { addSurfaces, Surf } from './surfaces';
 import { WaterMaterial } from './water';
-import { weld } from './weld';
 
 /**
  * The dam on the Vaitarna and the country round it, for the level along its top (footPlaces.ts) and for
@@ -670,11 +670,15 @@ void main() {
 
 /** One of the dead as they are seen from up there: the same as those met on the road, arms out before them. */
 function deadShape(variant: number): THREE.BufferGeometry {
-  return weld(stillBody(zombieLook('walker', variant), (f) => {
+  const whole = stillBody(zombieLook('walker', variant), (f) => {
     f.armL.rotation.x = -1.2 - (variant % 3) * 0.12;
     f.armR.rotation.x = -1.35 + (variant % 2) * 0.25;
     f.head.rotation.z = variant % 2 ? 0.2 : -0.15;
-  }, 'far'));
+  }, 'far');
+  // They are never nearer than the foot of the dam, some 60 metres down.
+  const rough = farShape(whole, 0.08);
+  whole.dispose();
+  return rough;
 }
 
 /** How many different ones there are among them. */
@@ -689,6 +693,9 @@ export class Horde {
   private readonly ones: Array<{ x: number; y: number; z: number; tx: number; tz: number; pace: number; seed: number; swept: number; ry: number }> = [];
   private readonly clock = { value: 0 };
   private readonly at = new THREE.Object3D();
+  /** Round all of them, wherever they have got to. */
+  private readonly round = new THREE.Sphere();
+  private readonly box = new THREE.Box3();
 
   constructor(n: number) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -709,7 +716,7 @@ export class Horde {
     mat.customProgramCacheKey = () => 'horde';
     for (let k = 0; k < DEAD_KINDS; k++) {
       const m = new THREE.InstancedMesh(deadShape(k * 3 + 1), mat, Math.ceil((n - k) / DEAD_KINDS));
-      m.frustumCulled = false;
+      m.boundingSphere = this.round;
       m.userData.backdrop = m.userData.ownsMaterial = true;
       this.kinds.push(m);
       this.mesh.add(m);
@@ -737,6 +744,7 @@ export class Horde {
     this.clock.value = t;
     this.left = 0;
     const { at } = this;
+    this.box.makeEmpty();
     this.ones.forEach((o, i) => {
       if (o.swept === 0 && surge > 0 && o.x < FOOT_X - 6 + surge - 2) o.swept = 0.001;
       if (o.swept > 0) {
@@ -761,9 +769,11 @@ export class Horde {
         at.rotation.set(0, o.ry, 0);
         at.scale.setScalar(1);
       }
+      this.box.expandByPoint(at.position);
       at.updateMatrix();
       this.kinds[i % DEAD_KINDS]!.setMatrixAt(Math.floor(i / DEAD_KINDS), at.matrix);
     });
+    this.box.expandByScalar(2).getBoundingSphere(this.round);
     for (const m of this.kinds) m.instanceMatrix.needsUpdate = true;
   }
 }
