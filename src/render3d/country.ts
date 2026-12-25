@@ -62,6 +62,23 @@ vec3 cropCol(float k) {
   float px = max(length(dFdx(q)), length(dFdy(q)));
   float near = 1.0 - smoothstep(0.7, 2.6, px);
   diffuseColor.rgb *= 0.9 + 0.2 * ln(q * 0.09) + 0.22 * (ln(q * 0.52) - 0.5) * near;
+  // Close to: tufts and bare earth on what lies flat, and beds of rock breaking through where it is steep.
+  float up = inverseTransformDirection(normalize(vNormal), viewMatrix).y;
+  float mid = 1.0 - smoothstep(0.35, 1.3, px);
+  float fineBit = 1.0 - smoothstep(0.1, 0.4, px);
+  float cliff = smoothstep(0.93, 0.74, up) * (1.0 - vCrop.x);
+  float tuft = (ln(q * 0.95 + 5.0) - 0.5) * 0.42 * mid + (ln(q * 3.1) - 0.5) * 0.4 * fineBit;
+  diffuseColor.rgb *= 1.0 + tuft * (1.0 - 0.6 * cliff);
+  float worn = smoothstep(0.62, 0.8, ln(q * 0.23 + 31.0)) * mid * (1.0 - cliff) * (1.0 - vCrop.x);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${linear('#7d6f4c')}, worn * 0.35);
+  if (cliff > 0.01) {
+    float bend = ln(q * 0.06) * 5.0;
+    float bed1 = ln(vec2((q.x + q.y) * 0.13, vLand.y * 0.62 + bend));
+    float bed2 = ln(vec2((q.x - q.y) * 0.55, vLand.y * 1.9 + bend * 2.0));
+    float bare = smoothstep(0.34, 0.62, ln(q * 0.085 + 17.0) * 0.6 + bed1 * 0.5) * cliff;
+    vec3 stone = ${linear('#7a7166')} * (0.55 + 0.55 * bed1 + 0.4 * (bed2 - 0.5) * mid);
+    diffuseColor.rgb = mix(diffuseColor.rgb, stone, bare * 0.8);
+  }
   if (vCrop.x > 0.01) {
     vec2 f = vec2(q.x * 0.94 + q.y * 0.34, q.y * 0.94 - q.x * 0.34) + (vec2(ln(q * 0.021), ln(q * 0.021 + 9.0)) - 0.5) * 34.0;
     vec2 size = vec2(41.0, 29.0);
@@ -88,7 +105,7 @@ vec3 cropCol(float k) {
   diffuseColor.rgb *= 1.0 + 0.1 * vCrop.y * smoothstep(0.7, 1.0, at) * (1.0 - smoothstep(0.16, 0.42, w));
 }`);
   };
-  m.customProgramCacheKey = () => 'land';
+  m.customProgramCacheKey = () => 'land2';
   return m;
 }
 

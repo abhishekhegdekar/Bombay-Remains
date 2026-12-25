@@ -5,6 +5,7 @@ import { Rng } from '../core/rng';
 import type { CityStyle } from '../data/maps';
 import { Surf } from './surfaces';
 import { GeoBuilder } from './geo';
+import { shadeHex } from './tint';
 import { waterStrip } from './water';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { benchSitter, footpathZombie, parkedTaxi, streetPerson, twoWheeler } from './props';
@@ -192,6 +193,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       b.box(40, 0.02, CHUNK_M, side * (lotX + 20), 0.0, -CHUNK_M / 2, style.ground);
       b.surface = Surf.Generic;
       // Buildings, packed along the block.
+      const row: EndWall[] = [];
       let z = 0;
       if (landmarkHere && side === 1) {
         if (style.landmark === 'elevated') elevatedTrack(b, glow, half + CURB_W + WALK_W / 2, side);
@@ -207,7 +209,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
           : roll < (acc += style.terraces) ? 'terrace'
           : 'house';
         if (kind === 'sky') {
-          z += buildSkyscraper(b, glow, rng, style, lotX, side, z, signCells.length ? sign : null);
+          z += buildSkyscraper(b, glow, rng, style, lotX, side, z, signCells.length ? sign : null, row);
           continue;
         }
         if (kind === 'terrace') {
@@ -230,6 +232,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         b.box(depth, h, width - 0.3, cx, h / 2, cz, wall);
         b.surface = Surf.Generic;
         b.box(depth + 0.2, 0.35, width - 0.1, cx, h + 0.17, cz, style.roofTrim);
+        row.push({ face: side * (lotX + setback), depth, z0: z, z1: z + width, h, fh, tower: kind === 'tower', wall });
 
         if (kind === 'tower') {
           // Glass bands on every floor, with a few lit offices.
@@ -338,6 +341,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         }
         z += width;
       }
+      endWalls(b, glow, new Rng(seed * 31 + side + 7), row, side, style, india);
     }
 
     // Trees: small street trees, or big shady ones that reach over the footpath.
@@ -1071,7 +1075,7 @@ export function poolTexture(): THREE.CanvasTexture {
 /** A tall New York tower: brick or glass, a grid of windows, water tank on the roof. */
 function buildSkyscraper(
   b: GeoBuilder, glow: GeoBuilder, rng: Rng, style: CityStyle, lotX: number, side: number, z: number,
-  sign: ((w: number, h: number, x: number, y: number, z: number, side: number) => void) | null,
+  sign: ((w: number, h: number, x: number, y: number, z: number, side: number) => void) | null, row: EndWall[],
 ): number {
   const width = Math.min(CHUNK_M - z, rng.range(8, 12));
   const depth = rng.range(12, 16);
@@ -1084,6 +1088,7 @@ function buildSkyscraper(
   const face = side * (lotX + 0.6) - side * 0.02;
   const wall = glass ? pick(rng, ['#3d5872', '#4a6680', '#2e4258']) : pick(rng, style.walls);
   b.box(depth, h, width - 0.3, cx, h / 2, cz, wall);
+  row.push({ face: side * (lotX + 0.6), depth, z0: z, z1: z + width, h, fh, tower: true, wall });
   // Setback crown on top.
   b.box(depth * 0.7, fh * 2, (width - 0.3) * 0.7, cx + side * 1, h + fh, cz, glass ? '#5a7894' : wall);
   b.box(depth + 0.3, 0.5, width, cx, 3.6, cz, glass ? '#2a3440' : '#cfc6b6');
@@ -1117,6 +1122,71 @@ function buildSkyscraper(
   }
   if (sign) sign(Math.min(5, width - 2), 1.1, face - side * 0.14, 3.0, cz, side);
   return width;
+}
+
+/** The two walls of a building that face along the road: where it stands, and how high it goes. */
+interface EndWall {
+  /** The road side of it, how deep it is, and its two ends along the road (z0 the nearer, both positive). */
+  face: number;
+  depth: number;
+  z0: number;
+  z1: number;
+  h: number;
+  fh: number;
+  tower: boolean;
+  wall: string;
+}
+
+/**
+ * What stands above its neighbour shows a side wall to the whole road, and from the air nothing else is seen of
+ * it. So it gets what such walls have: small windows up the stairs and the bathrooms, a hood over
+ * each, soil pipes, and rain stains under the parapet. Only what the next house leaves in view is built.
+ */
+function endWalls(b: GeoBuilder, glow: GeoBuilder, rng: Rng, row: readonly EndWall[], side: number, style: CityStyle, india: boolean): void {
+  const pipe = india ? '#6f6a62' : '#3d4044';
+  row.forEach((w, i) => {
+    if (w.depth < 3) return;
+    for (const near of [true, false]) {
+      const next = row[near ? i - 1 : i + 1];
+      // (At the end of a block the next house is not known: most of them are about this high.)
+      const from = Math.max(1, Math.ceil(((next ? next.h : 7) + 0.4) / w.fh));
+      const floors = Math.floor((w.h - 0.6) / w.fh);
+      if (from >= floors) continue;
+      const z = near ? -w.z0 - 0.15 : -w.z1 + 0.15;
+      const out = near ? 1 : -1;
+      const at = (d: number): number => w.face + side * d;
+      const low = from * w.fh;
+      // Where they go, by how deep the house is.
+      const cols = w.tower ? [w.depth * 0.3, w.depth * 0.5, w.depth * 0.74] : w.depth > 8 ? [w.depth * 0.28, w.depth * 0.66] : [w.depth * 0.45];
+      for (let f = from; f < floors; f++) {
+        const y = f * w.fh + 1.55;
+        cols.forEach((d, c) => {
+          const stair = w.tower && c === 1;
+          const [ww, wh] = stair ? [1.3, 2.2] : w.tower ? [0.95, 1.15] : [0.62, 0.78];
+          b.box(ww + 0.16, wh + 0.16, 0.06, at(d), y, z + out * 0.02, w.tower ? '#e3e7ec' : '#d9d2c2');
+          if (rng.chance(style.litRate * 0.7)) glow.box(ww, wh, 0.08, at(d), y, z + out * 0.04, style.windowLit);
+          else b.box(ww, wh, 0.08, at(d), y, z + out * 0.04, stair ? '#3d5872' : style.window);
+          if (!GeoBuilder.facade) return;
+          if (stair) b.box(0.06, wh, 0.1, at(d), y, z + out * 0.05, '#cfd6de');
+          else b.box(ww + 0.4, 0.07, 0.34, at(d), y + wh / 2 + 0.14, z + out * 0.17, style.roofTrim);
+          if (india && !stair && rng.chance(0.16)) b.rbox(0.8, 0.5, 0.34, at(d), y - wh / 2 - 0.42, z + out * 0.2, '#d8d6cc', 0.04);
+        });
+      }
+      // Pipes from the roof down, with their joints.
+      for (const d of w.depth > 8 ? [cols[0]! + 0.85, cols[cols.length - 1]! + 0.85] : [cols[0]! + 0.75]) {
+        b.cylinder(0.055, w.h - low, at(d), (w.h + low) / 2, z + out * 0.09, pipe, 6);
+        if (GeoBuilder.facade) for (let y = low + 1.4; y < w.h; y += 2.9) b.cylinder(0.08, 0.12, at(d), y, z + out * 0.09, pipe, 6);
+      }
+      // A band where each floor's slab runs through, and the wall gone dark where the rain comes off the roof.
+      if (GeoBuilder.facade) {
+        for (let f = from; f < floors; f += w.tower ? 1 : 2) b.box(w.depth - 0.1, 0.12, 0.05, at(w.depth / 2), f * w.fh + 0.05, z + out * 0.015, shadeHex(w.wall, 0.86));
+        for (let k = 0; k < 4; k++) {
+          const len = rng.range(0.6, 2.4);
+          b.box(rng.range(0.25, 0.7), len, 0.012, at(w.depth * (0.12 + k * 0.24)), w.h - len / 2, z + out * 0.004, shadeHex(w.wall, 0.72));
+        }
+      }
+    }
+  });
 }
 
 /** A London terrace house: brick, white sash windows, chimney, coloured door and railings. */
