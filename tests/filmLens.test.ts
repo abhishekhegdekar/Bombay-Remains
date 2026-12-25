@@ -16,7 +16,7 @@ const gl = { shadowMap: { enabled: false }, toneMappingExposure: 1, capabilities
 const KINDS: CineKind[] = ['prologue', 'opening', 'announce', 'escape', 'arrival', 'gates', 'epilogue'];
 
 /** How many of its half seconds are filmed from as low as the things that stand there, at least. */
-const LOW: Partial<Record<CineKind, number>> = {};
+const LOW: Partial<Record<CineKind, number>> = { opening: 3 };
 
 describe('the camera of the films', () => {
   it.each(KINDS)('%s: never stands in anything', (kind) => {
