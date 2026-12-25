@@ -2,14 +2,21 @@
 
 # Bombay Remains
 
-**Part 1 · The Long Road** &nbsp;·&nbsp; v5.3.1
+**Part 1 · The Long Road** &nbsp;·&nbsp; version 5.3.1
 
-A low-poly 3D driving and survival game that plays in the browser on phones and computers, and as an Android app.
-The night of the siren, Raj gets his family out of Mumbai and drives them 300 km to a survivor camp.
+A 3D driving and survival game set in Mumbai, for the browser, Android, Mac, iPhone and iPad.
+The night of the siren, Raj gets his family out of the city and drives them 300 km to a survivor camp.
 
-[**Download the game**](https://github.com/abhishekhegdekar/bombay-remains/releases/latest) &nbsp;·&nbsp; [Play from source](#run-it-from-source) &nbsp;·&nbsp; [Controls](#controls)
+**A solo indie game, made by one computer science engineering (CSE) graduate, and still growing.**
 
-![Bombay Remains main menu: a wet Mumbai street at night](docs/screenshots/menu.webp)
+[![Windows and Linux](https://img.shields.io/badge/Windows%20and%20Linux-0078D4?style=for-the-badge)](https://github.com/abhishekhegdekar/Bombay-Remains/releases/latest/download/bombay-remains.html)
+[![Android](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge)](https://github.com/abhishekhegdekar/Bombay-Remains/releases/latest/download/bombay-remains-android.apk)
+[![Mac](https://img.shields.io/badge/Mac-555555?style=for-the-badge)](https://github.com/abhishekhegdekar/Bombay-Remains/releases/latest/download/bombay-remains-mac.zip)
+[![iPhone and iPad](https://img.shields.io/badge/iPhone%20and%20iPad-0A84FF?style=for-the-badge)](https://github.com/abhishekhegdekar/Bombay-Remains/releases/latest/download/bombay-remains-iphone-ipad-xcode.zip)
+
+[How to install](#download) &nbsp;·&nbsp; [Screenshots](#screenshots) &nbsp;·&nbsp; [Controls](#controls) &nbsp;·&nbsp; [The making of](#the-making-of) &nbsp;·&nbsp; [Support the game](#support-and-feedback)
+
+![Main menu: Raj, Tanvi, Lara and Sheru look back at Mumbai beside the SUV at sunset](docs/screenshots/menu.webp)
 
 </div>
 
@@ -40,45 +47,44 @@ The night of the siren, Raj gets his family out of Mumbai and drives them 300 km
 
 ## Screenshots
 
+All pictures are from version 5.3.1.
+
 | | |
 |---|---|
-| ![Free Run in Mumbai at night](docs/screenshots/freerun.webp) | ![Driving the SUV up Kashedi Ghat](docs/screenshots/ghat-drive.webp) |
-| Free Run: an auto-rickshaw in Mumbai after rain | Story: the SUV climbing Kashedi Ghat |
-| ![The Konkan coast road](docs/screenshots/coast-drive.webp) | ![The family below the ghat temple](docs/screenshots/ghat-scene.webp) |
-| The Konkan coast road | A story scene at dusk below Khambatki temple |
-| ![On foot in a dark hospital](docs/screenshots/on-foot.webp) | ![The camp on the last night](docs/screenshots/camp.webp) |
-| On foot: a dark hospital and one voice on the intercom | The camp on the last night |
+| ![The SUV on a wet Mumbai street at night](docs/screenshots/mumbai-night.webp) | ![The SUV climbing a ghat road past a waterfall](docs/screenshots/ghat-drive.webp) |
+| Story: out of Mumbai in the rain | Story: over the ghats, with waterfalls across the valley |
+| ![A black and yellow cab beside the sea under palms](docs/screenshots/konkan-coast.webp) | ![Major Kavita talks to Raj at Camp Tapi](docs/screenshots/camp-story.webp) |
+| Free Run: a city cab on the Konkan coast | A story scene: Major Kavita at Camp Tapi |
+| ![Raj and Sheru on a beach with the infected ahead](docs/screenshots/beach-on-foot.webp) | ![Raj in the camp at night, with fires and string lights](docs/screenshots/camp-last-night.webp) |
+| On foot: Raj and Sheru in a fishing village | The last night at the camp |
 
-## Download and play
+## Download
 
-1. Open the [latest release](https://github.com/abhishekhegdekar/bombay-remains/releases/latest) and download **`bombay-remains.html`** (about 67 MB; the menu opens before the sounds have finished loading).
-2. Double-click it to open it in Chrome, Edge, Firefox or Safari.
+The game is free. It plays offline, with no ads, accounts or tracking.
 
-That is all. It is a single file with nothing to install, and it plays without an internet connection. Your progress is saved in that browser. To move it to another device, use **Settings → Your save → Export**, then **Import** on the other device.
+| Platform | File | Size | Needs |
+|---|---|---|---|
+| **Windows, Linux, or any computer** | [bombay-remains.html](https://github.com/abhishekhegdekar/Bombay-Remains/releases/latest/download/bombay-remains.html) | 67 MB | Chrome, Edge, Firefox or Safari |
+| **Android** phones and tablets | [bombay-remains-android.apk](https://github.com/abhishekhegdekar/Bombay-Remains/releases/latest/download/bombay-remains-android.apk) | 49 MB | Android 8 or newer |
+| **Mac** | [bombay-remains-mac.zip](https://github.com/abhishekhegdekar/Bombay-Remains/releases/latest/download/bombay-remains-mac.zip) | 50 MB | Apple Silicon (M1 or newer), macOS 14 or newer |
+| **iPhone and iPad** | [bombay-remains-iphone-ipad-xcode.zip](https://github.com/abhishekhegdekar/Bombay-Remains/releases/latest/download/bombay-remains-iphone-ipad-xcode.zip) | 50 MB | iOS or iPadOS 17 or newer, and a Mac with Xcode 26 or newer |
 
-**On Android** there is an app of its own, tuned for phones and tablets: see [android/](android/README.md). It plays offline and asks for no internet access.
+These links always give the newest version. Older ones are on the [releases page](https://github.com/abhishekhegdekar/Bombay-Remains/releases).
 
-On any other phone, copy the file to the phone and open it in the browser, or host it (see below) and use **Add to Home Screen**.
+**Windows, Linux, or any computer.** Double-click the file and it opens in your browser. There is nothing to install.
 
-## Run it from source
+**Android.** Open the APK on your phone. Android asks once to allow installing apps from your browser or file manager. It is not on the Play Store yet.
 
-You need [Node.js](https://nodejs.org) 22 or newer and Git.
+**Mac.** Unzip it, move Bombay Remains to Applications and open it. The app is not notarised by Apple, so macOS blocks it the first time: go to System Settings → Privacy & Security and choose **Open Anyway**.
 
-```bash
-git clone https://github.com/abhishekhegdekar/bombay-remains.git
-cd bombay-remains
-npm install
-npm run dev
-```
+**iPhone and iPad.** Apple does not allow a direct download like the others, so this is an Xcode project you put on your own device:
+1. Unzip it on a Mac and open `apple/BombayRemains.xcodeproj` in Xcode.
+2. Under Signing & Capabilities, pick your own Apple ID as the team. A free one works, but the app then has to be installed again after 7 days.
+3. Connect your iPhone or iPad, choose it at the top and press Run.
 
-Open the address it prints (usually http://localhost:5173). The dev server also prints a network address. Open that on a phone connected to the same Wi-Fi to play there.
+**How far it is tested.** The Mac app holds 60 frames a second on a MacBook Air M3. The Android, iPhone and iPad apps have only been tested on virtual devices so far, so if you play on a real one, [please tell me how it runs](#support-and-feedback).
 
-| Command | What it does |
-|---|---|
-| `npm run dev` | Development server with live reload |
-| `npm test` | Unit tests (about 770): the spawner, collisions, saves, the campaign, physics, the budgets for characters and scenes, and a bot that plays every mission to the end |
-| `npm run build` | Builds the website into `dist/`, with offline support. Host it anywhere static, such as GitHub Pages, Cloudflare Pages or Netlify |
-| `npm run build:single` | Builds the one-file version into `dist-single/index.html` (the release download) |
+**Your progress** stays on your device. To move it, use **Settings → Your save → Export**, then **Import** on the other device.
 
 ## Controls
 
@@ -108,11 +114,41 @@ The Controls screen in the game has a page each for keyboard and mouse, Xbox, Pl
 
 **Any time:** Esc or P pauses (Menu or Options on a controller), and graphics can be changed there without leaving the game. B opens the quest book and C changes the view.
 
-## How it's made
+## The making of
 
-TypeScript, [Three.js](https://threejs.org), the Web Audio API and Vite, with Vitest for tests.
+Bombay Remains began on November 23, 2026 as Pothole Dash, a small game about an auto-rickshaw dodging potholes. It grew into a story with three roads to a survivor camp.
 
-Most of what you see and hear is made in code: the cities, the roads, the vehicles and the engines. The music, the creatures and the other sounds are public domain recordings. The people's bodies and clothes start from CC0 MakeHuman assets, and Sheru, the weapons and some textures from other free assets. [CREDITS.md](CREDITS.md) lists all of them with their licences.
+| | |
+|---|---|
+| **Made by** | One person: idea, story, direction and testing by me, Abhishek, with [Claude](https://claude.com/claude-code) as my AI coding partner |
+| **Time** | About 95 hours of development, over 33 days (November 23 to December 25, 2026) |
+| **Code** | About 96,000 lines of TypeScript |
+| **History** | 131 merged pull requests and 375 commits |
+| **Tests** | 815 automatic tests, including a bot that plays every mission to the end |
+| **Play time** | About two hours of story on each of the three roads, plus endless Free Run |
+| **Sound** | 30 recorded pieces of music |
+
+<sub>The hours are an estimate from the times of the project's messages and commits since its first day, leaving out every break longer than an hour. The other figures are for version 5.3.1.</sub>
+
+### Tech stack
+
+| Part | Built with |
+|---|---|
+| **Language** | TypeScript |
+| **3D graphics** | [Three.js](https://threejs.org) on WebGL |
+| **Sound** | Web Audio API |
+| **Menus and screens** | HTML and CSS, without a framework |
+| **Build and tests** | [Vite](https://vite.dev) and [Vitest](https://vitest.dev) |
+| **Android app** | Java and Gradle, around Android's WebView |
+| **Mac, iPhone and iPad app** | Swift, around WebKit's WKWebView |
+| **Automatic checks** | GitHub Actions, with virtual phones and tablets |
+| **AI partner** | Claude, through [Claude Code](https://claude.com/claude-code) |
+
+### Where the pictures and sounds come from
+
+Most of what you see is made in code: the cities, the roads, the vehicles and the engine sounds. The music, the creatures and the other sounds are public domain recordings. The people's bodies and clothes start from CC0 MakeHuman assets, and Sheru, the cows, the weapons and some textures from other free assets. [CREDITS.md](CREDITS.md) lists all of them with their licences.
+
+### Where things are
 
 ```
 src/
@@ -123,12 +159,44 @@ src/
   systems/    driving rules, physics, on-foot combat, missions
   data/       maps, vehicles, story, campaign, upgrades
   ui/         portraits, route map, formatting
+android/      the Android app
+apple/        the app for Mac, iPhone and iPad
 tests/        unit tests
 tools/        texture baker, scene and memory benchmarks
 ```
 
-## Credits
+## Run it from source
 
-Game built and story by **Abhishek Hegdekar** · [LinkedIn](https://www.linkedin.com/in/abhishek-hegdekar/) · [GitHub](https://github.com/abhishekhegdekar)
+You need [Node.js](https://nodejs.org) 22 or newer and Git.
 
-If you enjoyed it, you can [support future parts](https://razorpay.me/@abhishekpravinhegdekar).
+```bash
+git clone https://github.com/abhishekhegdekar/Bombay-Remains.git
+cd Bombay-Remains
+npm install
+npm run dev
+```
+
+Open the address it prints (usually http://localhost:5173). The dev server also prints a network address. Open that on a phone connected to the same Wi-Fi to play there.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server with live reload |
+| `npm test` | Unit tests (about 815): the spawner, collisions, saves, the campaign, physics, the budgets for characters and scenes, and a bot that plays every mission to the end |
+| `npm run build` | Builds the website into `dist/`, with offline support. Host it anywhere static, such as GitHub Pages, Cloudflare Pages or Netlify |
+| `npm run build:single` | Builds the one-file version into `dist-single/index.html` (the release download) |
+
+## Support and feedback
+
+Hi, I'm **Abhishek Hegdekar**, a computer science engineering graduate. Bombay Remains is my solo indie game, and I'm still working on it: Part 1 is only the beginning.
+
+If you enjoyed it, please don't forget to show your support. A star on this repository, a share with a friend or a few honest words all help.
+
+[![Support the game on Razorpay](https://img.shields.io/badge/Support_the_game-Razorpay-0C2451?style=for-the-badge)](https://razorpay.me/@abhishekpravinhegdekar)
+
+- **Support future parts:** [razorpay.me/@abhishekpravinhegdekar](https://razorpay.me/@abhishekpravinhegdekar)
+- **Report a bug or suggest an idea:** [open an issue](https://github.com/abhishekhegdekar/Bombay-Remains/issues/new)
+- **Email:** [abhishekhegdekar@gmail.com](mailto:abhishekhegdekar@gmail.com)
+- **LinkedIn:** [abhishek-hegdekar](https://www.linkedin.com/in/abhishek-hegdekar/)
+- **GitHub:** [@abhishekhegdekar](https://github.com/abhishekhegdekar)
+
+Thank you for playing. See you on the road.
