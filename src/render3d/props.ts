@@ -9,8 +9,8 @@ import { Surf } from './surfaces';
 import { Figure, zombieLook, type Extra, type Look, type TopStyle, type ZombieKind } from './rig';
 import { boxTruck, cityBus } from './heavy';
 import { commuterBody, scooterBody, sportsBody } from './bikes';
-import { carShape, carSkin, frontSeat, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, steeringWheel, type CarStyle, VAN_LEN } from './cars';
-import { archWell, bodySurface, cabinSurface, cutArches, cutDeck, grid, ROOF_V, windowSpans, type Hatch, type LoftShape } from './loft';
+import { cargoBox, carShape, carSkin, frontSeat, glassInto, kaaliPeeli, plate, roundedBox, shapedCar, steeringWheel, type CarStyle, VAN_LEN, vanBox } from './cars';
+import { archWell, bodySurface, cabinSurface, cutArches, cutDeck, grid, windowSpans, type Hatch, type LoftShape } from './loft';
 import { BodySkin, disc, LAMP_COLOUR, lampInto, panel, type Lamp } from './panels';
 import { CrowdBuilder, CrowdMode } from './crowd';
 import { crowdBody, seatedBody } from './crowdBody';
@@ -761,24 +761,17 @@ function onCar(b: GeoBuilder): { add: (g: THREE.BufferGeometry, colour: string) 
   };
 }
 
-/** A delivery van, nose to -z: a short bonnet, a tall cargo body, and a courier's stripe round it. */
-export function deliveryVan(b: GeoBuilder, body: string): void {
-  shapedCar(b, 0, 0, { style: 'van', len: VAN_LEN, body });
-  const { add } = onCar(b);
-  const shape = carShape('van', VAN_LEN);
-  const cabin = cabinSurface(shape);
-  const win = windowSpans(shape);
-  // The stripe is part of the side panel: it runs back from the door and round the rear corner.
-  for (const [v0, v1, c] of [[0.3, 0.46, '#d8432f'], [0.2, 0.25, '#f2a01a']] as const) {
-    for (const [a0, a1] of [[win.sideF[1] + 0.02, win.sideR[1] + 0.12], [2 * Math.PI - win.sideR[1] - 0.12, 2 * Math.PI - win.sideF[1] - 0.02]] as const) {
-      add(grid(cabin, a0, a1, v0 * ROOF_V, v1 * ROOF_V, 16, 1, { lift: 0.005 }), c);
-    }
+/** A delivery van, nose to -z: an upright cab, a tall load box, and a courier's stripe along it. `open`: its load doors are off (see cargoBox). */
+export function deliveryVan(b: GeoBuilder, body: string, open = false): void {
+  shapedCar(b, 0, 0, { style: 'van', len: VAN_LEN, body, openTail: open });
+  cargoBox(b, VAN_LEN, body, open);
+  const v = vanBox(VAN_LEN);
+  for (const s of [-1, 1]) for (const [y, h, c] of [[1.62, 0.2, '#d8432f'], [1.46, 0.05, '#f2a01a']] as const) {
+    b.add(panel(v.skin.side(s), 0, y, v.l * 1.62, h, { lift: 0.005, round: 0, nu: 6 }), c, 0, 0, -v.x, 0, Math.PI / 2);
   }
-  // Sliding door rail, a roof vent and a rear step.
-  const skin = carSkin('van', VAN_LEN);
-  add(panel(skin.side(-1), -0.95, 1.06, 1.5, 0.03, { lift: 0.012, round: 0.4 }), '#2a2a2e');
-  roundedBox(b, 0.52, 0.12, 0.52, 0, 2.23, 0.8, shade(body, 0.86), 0.05);
-  roundedBox(b, 1.3, 0.05, 0.2, 0, 0.42, 2.5, '#3a3c42', 0.02);
+  // A roof vent and a rear step.
+  roundedBox(b, 0.52, 0.12, 0.52, 0, 2.27, 1.2, shade(body, 0.86), 0.05);
+  roundedBox(b, 1.3, 0.05, 0.2, 0, 0.42, 2.55, '#3a3c42', 0.02);
 }
 
 let medic: THREE.BufferGeometry | null = null;
@@ -790,14 +783,13 @@ export function ambulanceVan(b: GeoBuilder, glow: GeoBuilder, x: number, z: numb
   if (!medic) {
     const v = new GeoBuilder();
     shapedCar(v, 0, 0, { style: 'van', len: VAN_LEN, body: '#eeece4' });
-    const { add } = onCar(v);
-    const cabin = cabinSurface(carShape('van', VAN_LEN));
-    const win = windowSpans(carShape('van', VAN_LEN));
-    for (const [v0, v1] of [[0.2, 0.36], [0.42, 0.46]] as const) for (const [a0, a1] of [[win.sideF[1] + 0.02, win.sideR[1] + 0.12], [2 * Math.PI - win.sideR[1] - 0.12, 2 * Math.PI - win.sideF[1] - 0.02]] as const) {
-      add(grid(cabin, a0, a1, v0 * ROOF_V, v1 * ROOF_V, 16, 1, { lift: 0.006 }), '#c8281f');
+    cargoBox(v, VAN_LEN, '#eeece4');
+    const box = vanBox(VAN_LEN);
+    const add = (g: THREE.BufferGeometry, c: string): void => v.add(g, c, 0, 0, -box.x, 0, Math.PI / 2);
+    for (const s of [-1, 1]) {
+      for (const [y, h] of [[1.38, 0.2], [1.55, 0.04]] as const) add(panel(box.skin.side(s), 0, y, box.l * 1.62, h, { lift: 0.006, round: 0, nu: 6 }), '#c8281f');
+      for (const [w, h] of [[0.4, 0.13], [0.13, 0.4]] as const) add(panel(box.skin.side(s), 0.15, 1.8, w, h, { lift: 0.011, round: 0.1 }), '#c8281f');
     }
-    const skin = carSkin('van', VAN_LEN);
-    for (const s of [-1, 1]) for (const [w, h] of [[0.5, 0.17], [0.17, 0.5]] as const) add(panel(skin.side(s), -1.0, 1.82, w, h, { lift: 0.014, round: 0.1 }), '#c8281f');
     roundedBox(v, 1.34, 0.09, 0.3, 0, 2.2, -0.62, '#3a3c42', 0.03);
     medic = v.build();
   }
@@ -918,7 +910,7 @@ export function rideSkin(id: string): BodySkin | null {
     case 'van': return carSkin('van', VAN_LEN);
     case 'jeep': return (jeepSkin ??= BodySkin.body(JEEP));
     // The auto's tub, whose flanks carry its scrapes.
-    case 'auto': case 'eauto': return BodySkin.box(1.24, 0.7, 0.29, 0.58, 7, 5);
+    case 'auto': case 'eauto': return BodySkin.box(1.24, 0.69, 0.26, 0.62, 9, 6);
     default: return null;
   }
 }
@@ -1018,20 +1010,26 @@ export function playerVehicleGeo(id: string, paint?: string): THREE.BufferGeomet
       const body = paint ?? '#5f6a4c';
       shapedCar(b, 0, 0, { style: 'suv', len: 4.6, body, grime: 1, track: 0.1 });
       rigArmour(b, body);
-      // Ram bar: a bent steel bull bar, a hoop round the nose with a crossbar and two uprights
-      // guarding the winch, over a skid plate.
+      // A steel off-road bumper bolted over the car's own, close to the nose and turned back round the
+      // wings; a hoop on it in front of the grille, stayed to the bonnet's edge, and a sloping skid plate.
       const bar = '#666b70';
-      b.tube([[-1.04, 0.42, -2.36], [-1.06, 1.04, -2.46], [1.06, 1.04, -2.46], [1.04, 0.42, -2.36]], 0.065, bar, 0.16);
-      b.tube([[-1.05, 0.62, -2.48], [1.05, 0.62, -2.48]], 0.06, bar, 0, 6);
-      for (const xx of [-0.34, 0.34]) b.tube([[xx, 0.42, -2.42], [xx, 1.0, -2.47]], 0.05, shade(bar, 0.9), 0, 6);
-      b.box(1.3, 0.12, 0.42, 0, 0.36, -2.34, '#34363a', -0.25);
-      // A winch between the ram bar's middle posts: the drum wound with cable, a roller fairlead
-      // and the hook hanging off it.
-      b.add(new THREE.CylinderGeometry(0.1, 0.1, 0.46, 8), '#2e3032', 0, 0.8, -2.36, 0, 0, Math.PI / 2);
-      b.add(new THREE.CylinderGeometry(0.115, 0.115, 0.36, 8, 1, true), '#5a5852', 0, 0.8, -2.36, 0, 0, Math.PI / 2);
-      for (const xx of [-0.25, 0.25]) b.box(0.04, 0.26, 0.24, xx, 0.8, -2.36, '#3a3c40');
-      b.box(0.3, 0.08, 0.06, 0, 0.82, -2.53, '#9aa0a6');
-      b.box(0.04, 0.2, 0.05, 0, 0.68, -2.57, '#b8862a');
+      roundedBox(b, 1.72, 0.24, 0.22, 0, 0.58, -2.33, '#3b3e43', 0.05);
+      for (const s2 of [-1, 1]) {
+        b.add(new THREE.BoxGeometry(0.3, 0.22, 0.2), '#3b3e43', s2 * 0.92, 0.58, -2.24, 0, -s2 * 0.72, 0);
+        b.tube([[s2 * 0.6, 0.98, -2.42], [s2 * 0.6, 1.0, -2.2]], 0.03, shade(bar, 0.85), 0, 6);
+        for (const yy of [0.52, 0.64]) b.add(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 6).rotateX(Math.PI / 2), '#8e8f8a', s2 * 0.72, yy, -2.445);
+        // Recovery eyes.
+        b.add(new THREE.TorusGeometry(0.05, 0.016, 6, 12), '#a8261c', s2 * 0.5, 0.5, -2.46, Math.PI / 2 - 0.3, 0, 0);
+      }
+      b.tube([[-0.62, 0.68, -2.36], [-0.6, 1.06, -2.44], [0.6, 1.06, -2.44], [0.62, 0.68, -2.36]], 0.04, bar, 0.14, 8);
+      b.tube([[-0.61, 0.88, -2.4], [0.61, 0.88, -2.4]], 0.028, bar, 0, 6);
+      b.box(1.3, 0.04, 0.4, 0, 0.36, -2.24, '#34363a', 0.5);
+      // A winch sunk in the bumper's middle: the drum wound with cable, a roller fairlead and the hook hanging off it.
+      b.box(0.62, 0.05, 0.2, 0, 0.72, -2.33, '#2a2c30');
+      b.add(new THREE.CylinderGeometry(0.07, 0.07, 0.44, 12), '#5a5852', 0, 0.79, -2.33, 0, 0, Math.PI / 2);
+      for (const xx of [-0.24, 0.24]) b.rbox(0.05, 0.19, 0.18, xx, 0.79, -2.33, '#2e3032', 0.02, 1);
+      b.rbox(0.34, 0.09, 0.03, 0, 0.6, -2.455, '#9aa0a6', 0.012, 1);
+      b.tube([[0, 0.6, -2.47], [0, 0.53, -2.485], [0.035, 0.49, -2.485], [0.03, 0.46, -2.485], [-0.015, 0.47, -2.485]], 0.012, '#c8962e', 0.02, 6);
       // Roll bar: a hoop over the back of the roof, braced to the rack, and a light bar up front.
       b.tube([[-0.8, 1.9, 1.55], [-0.8, 2.4, 1.55], [0.8, 2.4, 1.55], [0.8, 1.9, 1.55]], 0.04, '#2a2a2e', 0.14, 6);
       for (const s2 of [-1, 1]) b.tube([[s2 * 0.8, 2.36, 1.55], [s2 * 0.76, 2.0, 1.05]], 0.028, '#2a2a2e');

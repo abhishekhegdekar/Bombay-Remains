@@ -40,7 +40,7 @@ export function seatFor(id: string): SeatSpec | null {
     case 'sportsbike':
       return { look: rider('#1a1b20', '#f2c230', { legs: '#17181c', top2: '#22a35a' }), x: 0, hipY: 0.985, hipZ: 0.32, lean: 0.72, hand: [0.27, 0.975, -0.41], foot: [0.17, 0.5, 0.36], splay: 0.45 };
     case 'auto': case 'eauto':
-      return { look: LOOK_AUTO, x: 0, hipY: 1.03, hipZ: -0.08, lean: 0.02, hand: [0.27, 1.04, -0.47], foot: [0.13, 0.62, -0.42], splay: 0.3 };
+      return { look: LOOK_AUTO, x: 0, hipY: 0.85, hipZ: 0.03, lean: 0.04, hand: [0.31, 1.0, -0.455], foot: [0.15, 0.47, -0.42], splay: 0.45 };
     case 'jeep':
       return { look: TOURIST, x: JEEP_SEAT.x, hipY: JEEP_SEAT.hipY, hipZ: JEEP_SEAT.hipZ, lean: -JEEP_SEAT.recline, hand: [0.165, JEEP_SEAT.wheelY + 0.03, JEEP_SEAT.wheelZ - 0.015], wheel: JEEP_SEAT.tilt, foot: [0.12, JEEP_SEAT.floor + 0.09, JEEP_SEAT.hipZ - 0.72], splay: 0.3 };
     case 'hatch': return inCar('hatch', 3.7, { ...TOURIST, top: '#8a4a5c', top2: '#71394a' });

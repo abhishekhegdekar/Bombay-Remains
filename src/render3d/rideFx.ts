@@ -14,12 +14,12 @@ import { Figure, zombieLook, zombiePose } from './rig';
 
 /** Half the body's width at the doors, for the bumper that comes loose. */
 const HALF_W: Partial<Record<VehicleId, number>> = {
-  auto: 0.45, eauto: 0.45, hatch: 0.86, cab: 0.83, suv: 0.98, rig: 0.98, van: 0.96, jeep: 0.86,
+  auto: 0.36, eauto: 0.36, hatch: 0.86, cab: 0.83, suv: 0.98, rig: 0.98, van: 0.96, jeep: 0.86,
 };
 
 /** Front bumper height and how far forward it sits. */
 const BUMPER: Partial<Record<VehicleId, [number, number]>> = {
-  auto: [0.36, -1.44], eauto: [0.36, -1.44], hatch: [0.32, -1.9], cab: [0.34, -2.14], suv: [0.44, -2.36], rig: [0.4, -2.5], van: [0.34, -2.48], jeep: [0.42, -1.99],
+  auto: [0.36, -0.95], eauto: [0.36, -0.95], hatch: [0.32, -1.9], cab: [0.34, -2.14], suv: [0.44, -2.36], rig: [0.4, -2.5], van: [0.34, -2.48], jeep: [0.42, -1.99],
 };
 
 /** Bare metal and scrapes, plates and bolts: one vertex-coloured material for the lot. */
@@ -66,7 +66,7 @@ export class RideDressing {
       const len = def.length;
       const auto = id === 'auto' || id === 'eauto';
       const spots: Array<[number, number, number]> = auto
-        ? [[1, 0.62, -0.1], [-1, 0.6, -0.5], [1, 0.56, -0.9]]
+        ? [[1, 0.64, -0.84], [-1, 0.62, -0.8], [-1, 0.56, -0.9]]
         : [[1, 0.62, len * 0.1], [-1, 0.68, -len * 0.16], [1, 0.6, -len * 0.42]];
       spots.forEach(([s, y, x], i) => {
         const side = skin.side(s);

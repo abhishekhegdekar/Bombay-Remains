@@ -1,3 +1,4 @@
+import type { GeoBuilder } from './geo';
 import * as THREE from 'three';
 import { Cloth, covers, hang, outfitFor, type Garment } from './clothes';
 import { Feature, HUMAN_BONES, type BodySpec, type DepthMap, type HumanBody } from './human';
@@ -1131,11 +1132,8 @@ export function dhoti(body: HumanBody, map: DepthMap, y0: number, y1: number, co
   return g;
 }
 
-/**
- * A man's shoulder cloth (an uparna): folded lengthwise, laid over the left shoulder, hanging
- * straight down in front and behind. A border runs along both edges and across each end.
- */
-export function uparna(map: DepthMap, waistY: number, shoulder: THREE.Vector3, colour: string, border: string, lift: number): THREE.BufferGeometry {
+/** Where a length of cloth lies that is folded over the left shoulder: rows from its front end, over the top, to its back end. */
+function overShoulder(map: DepthMap, waistY: number, shoulder: THREE.Vector3, lift: number, half = 0.056): THREE.Vector3[][] {
   const X = -Math.abs(shoulder.x) * 0.62;
   const ACROSS = 10;
   const DOWN = 14;
@@ -1151,7 +1149,7 @@ export function uparna(map: DepthMap, waistY: number, shoulder: THREE.Vector3, c
     const row: THREE.Vector3[] = [];
     for (let k = 0; k <= ACROSS; k++) {
       const u = (k / ACROSS) * 2 - 1;
-      const x = X + u * (0.056 - 0.008 * q) + (1 - q) * 0.004;
+      const x = X + u * (half - 0.008 * q) + (1 - q) * 0.004;
       const top = topY(x);
       const y = THREE.MathUtils.lerp(waistY + (front ? -0.03 : 0.02), top, 1 - (1 - q) ** 1.15);
       const off = lift + Math.abs(Math.cos(k * 1.9)) * 0.007 + 0.006 * q ** 6;
@@ -1167,6 +1165,17 @@ export function uparna(map: DepthMap, waistY: number, shoulder: THREE.Vector3, c
       p.z = s * Math.max(s * p.z, s * above.z - 0.004);
     }
   }
+  return grid;
+}
+
+/**
+ * A man's shoulder cloth (an uparna): folded lengthwise, laid over the left shoulder, hanging
+ * straight down in front and behind. A border runs along both edges and across each end.
+ */
+export function uparna(map: DepthMap, waistY: number, shoulder: THREE.Vector3, colour: string, border: string, lift: number): THREE.BufferGeometry {
+  const grid = overShoulder(map, waistY, shoulder, lift);
+  const DOWN = (grid.length - 1) / 2;
+  const ACROSS = grid[0]!.length - 1;
   const pos: number[] = [];
   const colr: number[] = [];
   const main = col(colour);
@@ -1185,6 +1194,46 @@ export function uparna(map: DepthMap, waistY: number, shoulder: THREE.Vector3, c
   g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
   smoothNormals(g);
   return g;
+}
+
+/**
+ * A cast net folded over the left shoulder: its bulk hangs down the chest and the back, the meshes
+ * cross on top of it, and each end is a rope with cork floats threaded on.
+ */
+export function castNet(b: GeoBuilder, map: DepthMap, waistY: number, shoulder: THREE.Vector3, lift: number): void {
+  const grid = overShoulder(map, waistY, shoulder, lift, 0.066);
+  const last = grid.length - 1;
+  const across = grid[0]!.length - 1;
+  const pos: number[] = [];
+  for (let i = 0; i < last; i++) for (let k = 0; k < across; k++) {
+    const [a, d, c, e] = [grid[i]![k]!, grid[i]![k + 1]!, grid[i + 1]![k]!, grid[i + 1]![k + 1]!];
+    for (const p of [a, d, c, d, e, c, a, c, d, d, c, e]) pos.push(p.x, p.y, p.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  smoothNormals(g);
+  b.add(g, '#4c5a48', 0, 0, 0);
+  const out = (p: THREE.Vector3, i: number, by: number): [number, number, number] => {
+    const top = Math.max(0, 1 - Math.abs(i - last / 2) / 3);
+    return [p.x, p.y + by * top, p.z + (i <= last / 2 ? 1 : -1) * by * (1 - top)];
+  };
+  // Every strand runs slantwise and turns back at the edge, so they cross in diamonds.
+  for (let start = 0; start < across * 2; start += 4) {
+    const line: [number, number, number][] = [];
+    for (let i = 0; i <= last; i++) {
+      const w = (start + i * 2) % (across * 2);
+      line.push(out(grid[i]![w > across ? across * 2 - w : w]!, i, 0.005));
+    }
+    b.tube(line, 0.0032, '#a9b294', 0, 4);
+  }
+  for (const i of [0, last]) {
+    const row = grid[i]!;
+    b.tube(row.map((p) => out(p, i, 0.006)), 0.007, '#c9b68a', 0, 5);
+    for (const k of [1, 5, 9]) {
+      const [x, y, z] = out(row[k]!, i, 0.02);
+      b.ellipsoid(0.019, 0.026, 0.019, x, y - 0.012, z, '#d9662c', 9);
+    }
+  }
 }
 
 /**

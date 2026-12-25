@@ -4,7 +4,7 @@ import { Surf } from './surfaces';
 import { hairFor, hairGeometry, skull } from './hair';
 import { drawHat, isHat } from './hats';
 import { Feature, HUMAN_BONES, humanBody, type HumanBody } from './human';
-import { dhoti, dupatta, hangingCloth, pallu, scarf, uparna, type Dressed } from './dress';
+import { castNet, dhoti, dupatta, hangingCloth, pallu, scarf, uparna, type Dressed } from './dress';
 import { sexOf, drapeRibbon, shadeHex, type Extra, type Look } from './rig';
 
 /**
@@ -296,8 +296,10 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     }
     if (ex.has('lathi')) b.add(new THREE.CylinderGeometry(0.014, 0.014, 0.95, 6), '#b08a4a', side(hipY) + 0.03 / wk, hipY - 0.02, 0.05, 0.35, 0, 0.12);
     if (ex.has('net')) {
-      b.box(0.1, 0.36, 0.24, -0.17, S.y - 0.06, 0, '#7a7a5c', 0, 0, 0.25);
-      for (const z of [-0.1, 0, 0.1]) b.box(0.06, 0.06, 0.06, -0.25, S.y - 0.25, z, '#e0602a');
+      const n = new GeoBuilder();
+      n.surface = Surf.Fabric;
+      castNet(n, torso, waistY, S, dressed.puff + 0.008);
+      part('torso', n);
     }
     if (ex.has('dupatta') && !sari) {
       const d = new GeoBuilder();
