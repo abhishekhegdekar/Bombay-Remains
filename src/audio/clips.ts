@@ -1,10 +1,9 @@
 /**
  * Recorded sounds: the music, the effects and the background beds, made ready ahead of time by
- * tools/audio-library (zombies, Sheru and the beds by tools/audio-gen.mjs). Files load when they are
- * first wanted, and an effect that is missing simply plays the sound made in code instead.
+ * tools/audio-library. Files load when they are first wanted, and an effect that is missing simply plays the sound made in code instead.
  */
-const files = import.meta.glob('../assets/audio/**/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const urls = new Map(Object.entries(files).map(([path, url]) => [path.replace(/^.*\/audio\//, '').replace(/\.mp3$/, ''), url]));
+const files = import.meta.glob('../assets/audio/**/*.{mp3,m4a}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const urls = new Map(Object.entries(files).map(([path, url]) => [path.replace(/^.*\/audio\//, '').replace(/\.(mp3|m4a)$/, ''), url]));
 
 /** Names of every recording: `voice/raj-1a2b3c4d`, `sfx/zombie-groan-1`, `bed/camp`. */
 export const clipNames = (): string[] => [...urls.keys()];
@@ -42,7 +41,7 @@ export function clipSource(name: string): string | null {
   if (!url?.startsWith('data:')) return url ?? null;
   let blob = blobs.get(name);
   if (!blob) {
-    blob = URL.createObjectURL(new Blob([unpack(url)], { type: 'audio/mpeg' }));
+    blob = URL.createObjectURL(new Blob([unpack(url)], { type: url.startsWith('data:audio/mpeg') ? 'audio/mpeg' : 'audio/mp4' }));
     blobs.set(name, blob);
   }
   return blob;

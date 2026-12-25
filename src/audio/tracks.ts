@@ -9,7 +9,7 @@ export type Playlist = 'menu' | 'city' | 'day' | 'night' | 'foot' | 'rest' | 'da
 
 export const PLAYLISTS: Record<Playlist, readonly string[]> = {
   /** Warm piano and strings. */
-  menu: ['motions', 'nostalgic-piano'],
+  menu: ['motions', 'nostalgic-piano', 'landras-dream', 'isolation-waltz'],
   /** Free Run: light guitars and harp. */
   city: ['river-meditation', 'connecting-rainbows', 'wisdom-in-the-sun', 'champ-de-tournesol'],
   /** Story drives by day. */
@@ -17,11 +17,11 @@ export const PLAYLISTS: Record<Playlist, readonly string[]> = {
   /** Story drives in the dark. */
   night: ['infinite-wonder', 'ice-and-snow', 'shining-stars'],
   /** On foot, among the dead: sparse, so they can be heard. */
-  foot: ['mana-two-3', 'midnight-in-the-green-house'],
+  foot: ['mana-two-3', 'midnight-in-the-green-house', 'satin-danger', 'forest-night', 'night-vigil', 'kalimba-relaxation-music'],
   /** Camps, and people talking. */
   rest: ['painting-room', 'pond', 'lovely-piano-song'],
   /** Only while it is really bad. */
-  danger: ['guerilla-tactics', 'desert-fox'],
+  danger: ['guerilla-tactics', 'desert-fox', 'behind-enemy-lines', 'travelers-notebook', 'the-drama'],
   over: ['patience-party'],
   ending: ['romantic-inspiration', 'a-waltz-for-naseem'],
 };

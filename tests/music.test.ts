@@ -3,6 +3,8 @@ import { clipNames, hasClip } from '../src/audio/clips';
 import { PLAYLISTS, TURN, fadeFor, inDanger, playlistFor } from '../src/audio/tracks';
 import credits from '../CREDITS.md?raw';
 import pieces from '../tools/audio-library/music.json';
+import beds from '../tools/audio-library/beds.json';
+import sources from '../tools/audio-library/SOURCES.md?raw';
 import sounds from '../tools/audio-library/sounds.json';
 import { LEVEL, RECORDED } from '../src/audio/takes';
 
@@ -47,10 +49,18 @@ describe('recorded effects', () => {
     }
   });
 
-  it('ships no clip that nothing plays', () => {
+  it('ships no clip that nothing plays, and none without a free source', () => {
     const used = new Set(Object.values(RECORDED).flat().map((p) => p.key));
-    const made = clipNames().filter((n) => /^sfx\/(?!zombie|dog)/.test(n)).map((n) => n.slice(4).replace(/-\d+$/, ''));
-    expect([...new Set(made)].filter((k) => !used.has(k))).toEqual([]);
+    const made = clipNames().filter((n) => n.startsWith('sfx/')).map((n) => n.slice(4).replace(/-\d+$/, ''));
+    expect([...new Set(made)].filter((k) => !used.has(k) && !/^(zombie|dog)-/.test(k))).toEqual([]);
     expect(Object.keys(sounds).sort()).toEqual([...new Set(made)].sort());
+    expect(Object.keys(beds).sort()).toEqual(clipNames().filter((n) => n.startsWith('bed/')).map((n) => n.slice(4)).sort());
+    const ids = [...Object.values(sounds).flat(), ...Object.values(beds).flatMap((b) => b.layers)].map((x) => (x as unknown[])[0] as string);
+    for (const id of new Set(ids)) expect(sources, id).toContain(`freesound.org/s/${id}/`);
+  });
+
+  it('has several pieces for every mood that lasts, and backgrounds too long to know by heart', () => {
+    for (const k of ['menu', 'city', 'day', 'foot', 'danger'] as const) expect(PLAYLISTS[k].length, k).toBeGreaterThanOrEqual(4);
+    for (const [name, b] of Object.entries(beds)) expect(b.seconds, name).toBeGreaterThanOrEqual(45);
   });
 });

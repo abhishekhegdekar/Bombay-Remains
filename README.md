@@ -110,7 +110,7 @@ The Controls screen in the game has a page each for keyboard and mouse, Xbox, Pl
 
 TypeScript, [Three.js](https://threejs.org), the Web Audio API and Vite, with Vitest for tests.
 
-Most of what you see and hear is made in code: the cities, the roads, the vehicles and the engines. The music and most of the sounds are public domain recordings. The people's bodies and clothes start from CC0 MakeHuman assets, Sheru, the weapons and some textures from other free assets, and the creature and background sounds were made with ElevenLabs. [CREDITS.md](CREDITS.md) lists all of them with their licences.
+Most of what you see and hear is made in code: the cities, the roads, the vehicles and the engines. The music, the creatures and the other sounds are public domain recordings. The people's bodies and clothes start from CC0 MakeHuman assets, and Sheru, the weapons and some textures from other free assets. [CREDITS.md](CREDITS.md) lists all of them with their licences.
 
 ```
 src/
