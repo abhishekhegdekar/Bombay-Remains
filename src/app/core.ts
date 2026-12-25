@@ -3,6 +3,7 @@
  * running of the game itself is in main.ts, and each screen has a file of its own beside this one.
  */
 import { Sfx } from '../audio/sfx';
+import { LINKS } from '../config';
 import { SaveStore } from '../storage/save';
 
 export type State = 'menu' | 'countdown' | 'play' | 'paused' | 'over';
@@ -95,3 +96,5 @@ sfx.muted = save.muted;
 sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol, save.settings.voiceVol, save.settings.ambVol);
 
 export const newSeed = (): number => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+
+export const DONATE_URL: string = LINKS.donate;

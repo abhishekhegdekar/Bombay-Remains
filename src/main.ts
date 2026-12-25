@@ -7,20 +7,17 @@ import { Action, Input } from './core/input';
 import { GLYPHS, Gamepad, lookCurve, padThrottle, type PadButton, type PadFamily } from './core/gamepad';
 import { MouseLook } from './core/mouseLook';
 import { cardFor, CONTROLS, DEVICE_NAMES, howTo, PLACE_CONTROLS, type Device } from './data/controls';
-import { controlRow, drawControls, writeHow } from './ui/controlsPage';
-import { ACHIEVEMENTS, unlock, type Feat } from './systems/achievements';
+import { controlRow, writeHow } from './ui/controlsPage';
+import { unlock, type Feat } from './systems/achievements';
 import { startLoop } from './core/loop';
 import { STORY_ROAD, legRoad } from './data/story';
 import { driveBeats, hoursUsed, routeSights, type Beat, type RouteSight } from './data/beats';
-import {
-  CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, legMetres, routeKm, CHECKPOINT_MIN,
-  type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene, type SceneBg,
-} from './data/campaign';
+import { CAMPS, CAMP_ORDER, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, legMetres, routeKm, CHECKPOINT_MIN, type CampId, type CampaignNode, type DriveNode, type FootNode, type Line, type Scene, type SceneBg } from './data/campaign';
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait } from './ui/portraits';
 import { questsFor, boardQuests, campTrust, nightReady, questOpen, type Quest } from './data/quests';
 import { routeMapSvg } from './ui/routeMap';
-import { defaultSave, newCampaign, type ButtonSize, type CampaignSave, type GraphicsQuality, type ResSetting } from './storage/save';
-import { AXE, MACHETE, PAINTS, UPGRADES, lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
+import { newCampaign, type GraphicsQuality } from './storage/save';
+import { lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
 import { FootWorld, MALL_TEST, PISTOL, stairFlights, type FootLevel } from './systems/foot';
 import { type DogOrder, FootControls, onStickSide } from './core/footControls';
 import type { DogJob } from './systems/dogJobs';
@@ -28,13 +25,12 @@ import { prey } from './systems/wolfLight';
 import { Heart, moodFor, setMood } from './render3d/mood';
 import { Foot3D } from './render3d/foot3d';
 import { nextDriveView, nextFootView, VIEW_NAMES } from './render3d/views';
-import { RIDE_PAINTS, VEHICLES, VEHICLE_ORDER, isVehicleId, ridePaintColour, type AbilityKind, type VehicleDef } from './data/vehicles';
-import { isMapId, MAP_ORDER, MAPS, type MapDef } from './data/maps';
+import { RIDE_PAINTS, VEHICLES, isVehicleId, ridePaintColour, type AbilityKind, type VehicleDef } from './data/vehicles';
+import { isMapId, MAPS, type MapDef } from './data/maps';
 
 /** Free Run rules for a road: its grip and its road event. */
 const freeRules = (m: MapDef): RunRules => ({ ...FREE_RULES, grip: m.grip, event: m.event, city: m.id, fares: true });
 import { damageStage } from './render3d/rideFx';
-import { makeCast } from './render3d/props';
 import { hasSpeech } from './audio/clips';
 import { Ambience, type AmbienceMix } from './audio/ambience';
 import { Music } from './audio/music';
@@ -55,9 +51,7 @@ import { PLACES, type PlaceId, type PlacePlay, type PlaceStage } from './ui/plac
 import { TowerPlay } from './ui/towerPlay';
 import { Climb } from './systems/climb';
 
-import { LINKS, openExternal } from './config';
-/** Where every Donate button sends people (Razorpay), from config.ts. */
-const DONATE_URL: string = LINKS.donate;
+import { openExternal } from './config';
 import { StoryStage } from './render3d/stage';
 import { BEATS, type Beat as Blocking } from './render3d/blocking';
 import type { Region } from './render3d/checkpoints';
@@ -73,9 +67,8 @@ import { signatureEvery, signatureOf } from './audio/signature';
 import { surfaceFor, roomFor, themeFor, hurtLevel, groanAt, squeals, STEP_EVERY, driveRevs } from './audio/mix';
 import { cineBed, cineMusic, cineRevs, cuesBetween, type CineName } from './audio/cineScore';
 import { beatsIn, flagsAllow, forkDrive, forkMetres, moodOf, pickShot, stageTime, typedChars, visibleLines, type Shot } from './systems/staging';
-import { exportSave, importSave } from './storage/save';
 import { t } from './i18n';
-import { el, newSeed, save, sfx, store, ui, type State } from './app/core';
+import { DONATE_URL, el, newSeed, save, sfx, store, ui, type State } from './app/core';
 import { PerfWatch } from './systems/perf';
 import { shadersPending } from './render3d/warm';
 import { TopLane } from './ui/topLane';
@@ -83,13 +76,13 @@ import { Veil } from './ui/veil';
 import { bodiesFor, qualityFor, readDevice } from './systems/device';
 import { keepBodies } from './render3d/bodyCache';
 import { Awake } from './core/awake';
-import { Haptics, PIECE_FEELINGS, phoneMotor, switchTick, type Strength } from './core/haptics';
+import { Haptics, PIECE_FEELINGS, phoneMotor, switchTick } from './core/haptics';
 import { nextIn, wrapIn, type Box } from './ui/nav';
 import { DynamicResolution, FpsMeter } from './systems/frameRate';
 import { Gearbox } from './systems/vehicleBody';
 import { ABILITY, CHEST_COINS, FREE_RULES, World, type PowerKind, type RunRules } from './systems/world';
 import { ObstacleKind, ZOMBIE_KINDS } from './data/obstacles';
-import { addRun, dailyChallenge, dayKey, DAILY_REWARD, fillMissions, missionText, nextStreak, type Mission } from './systems/missions';
+import { addRun, dailyChallenge, dayKey, fillMissions, missionText } from './systems/missions';
 import { BALANCE as B } from './data/balance';
 import { HUNT_PRIZE, MISSION_SET, SECRETS, SET_BONUS, huntNext, huntWord, levelFor, levelReward, reportCard } from './systems/freeRun';
 import { formatDistance } from './ui/format';
@@ -97,6 +90,17 @@ import { installGrade } from './render3d/grade';
 import { setUltra, ultraOn } from './render3d/post';
 import { installBend } from './render3d/bend';
 import { installShadowFilter } from './render3d/shadows';
+import { credits } from './app/credits';
+import { saveSlots } from './app/saveSlots';
+import { missionsPage } from './app/missionsPage';
+import { guide } from './app/guide';
+import { support } from './app/support';
+import { mapPicker } from './app/mapPicker';
+import { settingsPage } from './app/settingsPage';
+import { backup } from './app/backup';
+import { workshop } from './app/workshop';
+import { garagePage } from './app/garagePage';
+import { photoMode } from './app/photo';
 
 // One look for every scene: aerial perspective, valley haze and the colour grade (grade.ts).
 installGrade();
@@ -2290,36 +2294,12 @@ function boot(): void {
   });
   el('btnFinaleDonate').hidden = !DONATE_URL;
 
-  // End credits, then the stats card.
-  let creditsDone: (() => void) | null = null;
-  let creditsTimer = 0;
-  const rollCredits = (crew: string[], done: () => void): void => {
-    el('creditsCrew').textContent = crew.length ? `And riding along: ${crew.join(', ')}` : '';
-    const roll = el('creditsRoll');
-    roll.style.animation = 'none';
-    void roll.offsetWidth;
-    roll.style.animation = '';
-    creditsDone = done;
-    state = 'menu';
-    el('donate').hidden = true;
-    roll.style.animationPlayState = '';
-    show(el('credits'));
-    window.clearTimeout(creditsTimer);
-    creditsTimer = window.setTimeout(endCredits, 26500);
-  };
-  const endCredits = (): void => {
-    window.clearTimeout(creditsTimer);
-    el('credits').hidden = true;
-    const done = creditsDone;
-    creditsDone = null;
-    done?.();
-  };
-  el('btnCreditsSkip').addEventListener('click', (e) => {
-    e.stopPropagation();
-    endCredits();
+  const creditsPart = credits({
+    show,
+    get state() { return state; },
+    set state(v) { state = v; },
   });
-  el('btnCredits').addEventListener('click', () => rollCredits([], () => show(ui.over)));
-
+  const { endCredits, rollCredits } = creditsPart;
   /**
    * First Free Run: three short steps (steer, boost and brake, near misses). Nothing can dent the
    * ride until the player has steered and used the pedals, then the tips get out of the way.
@@ -2760,272 +2740,32 @@ function boot(): void {
     }
   });
 
-  // Save slots: copies of the story you can go back to.
-  const slotLabel = (c: CampaignSave): string => {
-    const [num, title] = chapterAt(isCampId(c.camp) ? c.camp : null, c.node);
-    return `Chapter ${num}: ${title}`;
-  };
-  const slotMeta = (c: CampaignSave, at: number): string => {
-    const parts: string[] = [];
-    if (isCampId(c.camp)) parts.push(CAMPS[c.camp].name, `${Math.max(0, Math.round(routeKm(c.camp) - kmDone(c.camp, c.node)))} km to go`.replace(/^0 km to go$/, 'At the camp'));
-    if (c.helpers) parts.push(`${c.helpers} survivor${c.helpers > 1 ? 's' : ''}`);
-    if (at) parts.push(new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }));
-    return parts.join(' · ');
-  };
-  const renderSlots = (): void => {
-    const list = el('slotList');
-    list.textContent = '';
-    const cur = document.createElement('div');
-    cur.className = 'slot';
-    cur.innerHTML = `<span class="slot-name"></span><span class="slot-meta"></span>`;
-    cur.querySelector('.slot-name')!.textContent = save.campaign.started ? `Now: ${slotLabel(save.campaign)}` : 'No story in progress';
-    cur.querySelector('.slot-meta')!.textContent = save.campaign.started ? `Auto-saved · ${slotMeta(save.campaign, 0)}` : 'Start the story, then save it here.';
-    list.appendChild(cur);
-    save.slots.forEach((slot, i) => {
-      const row = document.createElement('div');
-      row.className = `slot${slot ? '' : ' is-empty'}`;
-      const name = document.createElement('span');
-      name.className = 'slot-name';
-      name.textContent = slot ? `Slot ${i + 1} · ${slotLabel(slot.campaign)}` : `Slot ${i + 1} · empty`;
-      const meta = document.createElement('span');
-      meta.className = 'slot-meta';
-      meta.textContent = slot ? slotMeta(slot.campaign, slot.at) : 'Nothing saved here yet.';
-      const acts = document.createElement('div');
-      acts.className = 'slot-actions';
-      const mk = (label: string, main: boolean, disabled: boolean, fn: () => void): void => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = label;
-        b.disabled = disabled;
-        if (main) b.className = 'is-main';
-        b.addEventListener('click', (e) => {
-          e.stopPropagation();
-          fn();
-        });
-        acts.appendChild(b);
-      };
-      mk('Save', false, !save.campaign.started, () => {
-        save.slots[i] = { at: Date.now(), campaign: structuredClone(save.campaign) };
-        store.save(save);
-        sfx.ding(2);
-        renderSlots();
-      });
-      mk('Load', true, !slot, () => {
-        if (!slot) return;
-        // Keep endings seen across every slot.
-        const endings = [...new Set([...save.campaign.endings, ...slot.campaign.endings])];
-        save.campaign = { ...structuredClone(slot.campaign), endings };
-        save.last = 'story';
-        store.save(save);
-        sfx.ding(3);
-        renderStoryPick();
-        renderWallet();
-        runNode();
-      });
-      row.append(name, meta, acts);
-      list.appendChild(row);
-    });
-    const used = save.slots.filter(Boolean).length;
-    el('storySlotsCount').textContent = used ? `${used} of 3 used` : '3 slots';
-  };
-  let slotsFrom: HTMLElement = ui.storyPick;
-  el('btnStorySlots').addEventListener('click', () => {
-    slotsFrom = ui.storyPick;
-    renderSlots();
-    show(el('slots'));
+  const saveSlotsPart = saveSlots({
+    fmt,
+    renderStoryPick,
+    renderWallet,
+    runNode,
+    show,
   });
-  el('btnSlotsBack').addEventListener('click', () => el('btnSlotsDone').click());
-  el('btnSlotsDone').addEventListener('click', () => {
-    if (slotsFrom === ui.menu) {
-      show(ui.menu);
-      return;
-    }
-    renderStoryPick();
-    show(ui.storyPick);
+  const { renderSlots } = saveSlotsPart;
+  missionsPage({
+    get bar() { return bar; },
+    canClaim,
+    fmt,
+    refreshGoals,
+    renderWallet,
+    show,
+    get state() { return state; },
+    today,
   });
-
-  // Lifetime stats.
-  const renderStats = (): void => {
-    const t = save.totals;
-    const hrs = Math.floor(t.time / 3600);
-    const mins = Math.floor((t.time % 3600) / 60);
-    const rows: Array<[string, string]> = [
-      ['Distance driven', `${fmt(Math.round(t.dist / 1000))} km`],
-      ['Time played', hrs ? `${hrs} h ${mins} min` : `${mins} min`],
-      ['Runs', fmt(save.runs)],
-      ['Best score', fmt(save.bestScore)],
-      ['Best distance', formatDistance(save.bestDistance)],
-      ['Coins collected', fmt(t.coins)],
-      ['Near misses', fmt(t.nearMisses)],
-      ['Zombies', fmt(t.kills)],
-      ['Vehicles owned', `${save.ownedVehicles.length} of ${VEHICLE_ORDER.length}`],
-      ['Endings seen', `${save.campaign.endings.length} of 2`],
-    ];
-    const dl = el('statsList');
-    dl.textContent = '';
-    for (const [k, v] of rows) {
-      const d = document.createElement('div');
-      const dt = document.createElement('dt');
-      dt.textContent = k;
-      const dd = document.createElement('dd');
-      dd.textContent = v;
-      d.append(dt, dd);
-      dl.appendChild(d);
-    }
-  };
-  const renderAchievements = (): void => {
-    const list = el('achList');
-    list.textContent = '';
-    for (const a of ACHIEVEMENTS) {
-      const li = document.createElement('li');
-      const got = save.achievements.includes(a.id);
-      li.className = got ? 'is-got' : '';
-      const b = document.createElement('b');
-      b.textContent = a.name;
-      const s = document.createElement('span');
-      s.textContent = a.desc;
-      li.append(b, s);
-      list.appendChild(li);
-    }
-    el('achCount').textContent = `${save.achievements.length} of ${ACHIEVEMENTS.length}`;
-  };
-  el('btnStats').addEventListener('click', () => {
-    sfx.unlock();
-    renderStats();
-    renderAchievements();
-    show(el('stats'));
+  const guidePart = guide({
+    deviceNow,
+    renderSlots,
+    rollCredits,
+    saveSlotsPart,
+    show,
   });
-  for (const id of ['btnStatsDone', 'btnStatsBack']) el(id).addEventListener('click', () => show(ui.menu));
-
-  // Missions screen: daily reward, today's challenge, three missions.
-  const missionRow = (m: Mission, extra = ''): HTMLElement => {
-    const row = document.createElement('div');
-    const done = m.progress >= m.target;
-    row.className = `mission${done ? ' is-done' : ''}`;
-    const text = document.createElement('span');
-    text.textContent = missionText(m);
-    const payEl = document.createElement('span');
-    payEl.className = 'mission-pay';
-    payEl.textContent = done ? 'Done' : `+${fmt(m.reward)}`;
-    const bar = document.createElement('span');
-    bar.className = 'mission-bar';
-    bar.innerHTML = `<i style="width:${Math.round((m.progress / m.target) * 100)}%"></i>`;
-    const prog = document.createElement('span');
-    prog.className = 'mission-prog';
-    prog.textContent = `${fmt(m.progress)} of ${fmt(m.target)}${extra}`;
-    row.append(text, payEl, bar, prog);
-    return row;
-  };
-  const renderMissions = (): void => {
-    refreshGoals();
-    const claim = canClaim();
-    const shown = claim ? nextStreak(save.streak.last, save.streak.day, today()) : save.streak.day;
-    const days = el('dailyDays');
-    days.textContent = '';
-    DAILY_REWARD.forEach((coins, i) => {
-      const d = document.createElement('span');
-      const n = i + 1;
-      d.className = `daily-day${n < shown || (n === shown && !claim) ? ' is-done' : ''}${n === shown ? ' is-today' : ''}`;
-      d.innerHTML = `Day ${n}<b>${coins}</b>`;
-      days.appendChild(d);
-    });
-    el('dailyStreak').textContent = save.streak.day > 1 || !claim ? `${shown}-day streak` : 'Come back every day for more';
-    const btn = el<HTMLButtonElement>('btnClaim');
-    btn.disabled = !claim;
-    btn.textContent = claim ? `Claim ${DAILY_REWARD[shown - 1]} coins` : 'Come back tomorrow';
-    const dm = el('dailyMission');
-    dm.textContent = '';
-    if (save.daily.mission) dm.appendChild(missionRow(save.daily.mission, ' · new one tomorrow'));
-    const list = el('missionList');
-    list.textContent = '';
-    for (const m of save.missions) list.appendChild(missionRow(m));
-  };
-  el('btnClaim').addEventListener('click', () => {
-    if (!canClaim()) return;
-    const day = nextStreak(save.streak.last, save.streak.day, today());
-    save.coins += DAILY_REWARD[day - 1]!;
-    save.streak = { last: today(), day };
-    store.save(save);
-    sfx.coin(6);
-    sfx.ding(3);
-    renderWallet();
-    renderMissions();
-  });
-  el('btnMissions').addEventListener('click', () => {
-    sfx.unlock();
-    renderMissions();
-    show(el('missions'));
-  });
-  for (const id of ['btnMissionsDone', 'btnMissionsBack']) el(id).addEventListener('click', () => show(ui.menu));
-  // A returning player sees the daily reward first.
-  window.setTimeout(() => {
-    if (state === 'menu' && !ui.menu.hidden && canClaim() && save.runs > 0) {
-      renderMissions();
-      show(el('missions'));
-    }
-  }, 900);
-  // How to play: shown once on a new player's first visit, and from the menu any time.
-  const guidePages = [...document.querySelectorAll<HTMLElement>('#guide .guide-page')];
-  const guideDots = [...document.querySelectorAll<HTMLElement>('#guideDots i')];
-  let guidePage = 0;
-  const showGuidePage = (i: number): void => {
-    guidePage = Math.max(0, Math.min(guidePages.length - 1, i));
-    guidePages.forEach((p, k) => (p.hidden = k !== guidePage));
-    guideDots.forEach((d, k) => d.classList.toggle('is-on', k === guidePage));
-    el('btnGuidePrev').style.visibility = guidePage === 0 ? 'hidden' : 'visible';
-    el('btnGuideNext').textContent = t(guidePage === guidePages.length - 1 ? "Let's go" : 'Next');
-  };
-  const openGuide = (): void => {
-    showGuidePage(0);
-    show(el('guide'));
-  };
-  const closeGuide = (): void => {
-    if (!save.settings.guideSeen) {
-      save.settings.guideSeen = true;
-      store.save(save);
-    }
-    show(ui.menu);
-  };
-  el('btnGuide').addEventListener('click', () => {
-    sfx.unlock();
-    openGuide();
-  });
-  el('btnGuideBack').addEventListener('click', closeGuide);
-  el('btnGuidePrev').addEventListener('click', () => showGuidePage(guidePage - 1));
-  el('btnGuideNext').addEventListener('click', () => (guidePage === guidePages.length - 1 ? closeGuide() : showGuidePage(guidePage + 1)));
-  el('btnMenuCredits').addEventListener('click', () => {
-    sfx.unlock();
-    rollCredits([], () => show(ui.menu));
-  });
-  // Load: the story's save slots, or a save file.
-  el('btnLoad').addEventListener('click', () => {
-    sfx.unlock();
-    slotsFrom = ui.menu;
-    renderSlots();
-    show(el('slots'));
-  });
-  el('btnSlotsFile').addEventListener('click', () => el('importFile').click());
-  // Controls: from the menu or from Settings, and back to wherever it was opened from.
-  let controlsFrom: HTMLElement = ui.menu;
-  const ctlTabs = Array.from(el('ctlTabs').querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-  const openDevice = (d: Device): void => {
-    for (const b of ctlTabs) {
-      b.setAttribute('aria-selected', String(b.dataset.device === d));
-      if (b.dataset.device === d) b.scrollIntoView({ block: 'nearest', inline: 'center' });
-    }
-    drawControls(el('ctlBody'), d);
-    el('ctlBody').scrollTop = 0;
-  };
-  for (const b of ctlTabs) b.addEventListener('click', () => openDevice(b.dataset.device as Device));
-  const openControls = (from: HTMLElement): void => {
-    controlsFrom = from;
-    show(el('controls'));
-    openDevice(deviceNow());
-  };
-  el('btnControls').addEventListener('click', () => openControls(ui.menu));
-  el('btnSettingsControls').addEventListener('click', () => openControls(ui.settings));
-  el('btnPauseControls').addEventListener('click', () => openControls(ui.paused));
-  for (const id of ['btnControlsBack', 'btnControlsDone']) el(id).addEventListener('click', () => show(controlsFrom));
+  const { closeGuide, openControls, openGuide } = guidePart;
   // The card before a walk in the story: read, closed, and off he goes.
   el('btnGuideGo').addEventListener('click', () => closeFootGuide());
   el('btnGuideAll').addEventListener('click', () => openControls(el('footGuide')));
@@ -3034,188 +2774,42 @@ function boot(): void {
     store.save(save);
     closeFootGuide();
   });
-  // Exit: only an installed app can close itself, so the button only shows there.
-  // The installed app opens full screen (see the manifest); a browser tab made full screen by the page doesn't count.
-  const mm = (q: string): boolean => window.matchMedia?.(q).matches === true;
-  const installed = mm('(display-mode: standalone)') || (mm('(display-mode: fullscreen)') && !document.fullscreenElement) || (navigator as { standalone?: boolean }).standalone === true;
-  el('btnExit').hidden = !installed;
-  el('btnExit').addEventListener('click', () => show(el('exitAsk')));
-  el('btnExitNo').addEventListener('click', () => show(ui.menu));
-  el('btnExitYes').addEventListener('click', () => {
-    store.save(save);
-    window.close();
-    // Some systems don't let an app close itself: say how instead.
-    window.setTimeout(() => {
-      show(ui.menu);
-      el('menuNote').textContent = t('Your game is saved. Use your device\u2019s Home or Back to leave.');
-    }, 400);
+  support({
+    creditsPart,
+    endCredits,
+    show,
   });
-  // Credits: the maker's links, and the donate panel.
-  const mail = ['abhishekhegdekar', 'gmail.com'].join('@');
-  const mailLink = el<HTMLAnchorElement>('creditsMail');
-  mailLink.textContent = mail;
-  mailLink.href = `mailto:${mail}`;
-  const donate = el('donate');
-  const donateLink = el<HTMLAnchorElement>('donateLink');
-  if (DONATE_URL) {
-    donateLink.href = DONATE_URL;
-    donateLink.hidden = false;
-    el('donateSoon').hidden = true;
-  }
-  // Support the game, from the home page.
-  for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-link]')) a.href = LINKS[a.dataset.link as 'linkedin' | 'github'];
-  const supportGo = el<HTMLButtonElement>('btnSupportGo');
-  const supportNote = el('supportNote');
-  if (DONATE_URL) {
-    supportGo.hidden = false;
-    el('supportSoon').hidden = true;
-  }
-  supportGo.addEventListener('click', () => {
-    const offline = navigator.onLine === false;
-    const opened = openExternal(DONATE_URL);
-    supportNote.hidden = false;
-    // Opening the page is all the game knows: it never says that a payment went through.
-    supportNote.textContent = !opened
-      ? `Your browser blocked the page. Open this link yourself: ${DONATE_URL}`
-      : offline
-        ? 'You seem to be offline. The page will load once you are back online.'
-        : 'Razorpay opened in your browser. Thank you for thinking of us.';
+  const { castAhead, openMaps, setMode } = mapPicker({
+    get buildDents() { return buildDents; },
+    fmt,
+    footIn,
+    get map() { return map; },
+    set map(v) { map = v; },
+    get mode() { return mode; },
+    set mode(v) { mode = v; },
+    noiseEl,
+    renderWallet,
+    get renderer() { return renderer; },
+    get road() { return road; },
+    set road(v) { road = v; },
+    setFreeRoad,
+    show,
+    showCityCard,
+    showFreeRide,
+    get shownCoins() { return shownCoins; },
+    set shownCoins(v) { shownCoins = v; },
+    get shownMeters() { return shownMeters; },
+    set shownMeters(v) { shownMeters = v; },
+    get shownScore() { return shownScore; },
+    set shownScore(v) { shownScore = v; },
+    get sightsOf() { return sightsOf; },
+    set sightsOf(v) { sightsOf = v; },
+    staBar,
+    start,
+    get state() { return state; },
+    veil,
+    world,
   });
-  el('btnSupport').addEventListener('click', () => {
-    supportNote.hidden = true;
-    show(el('support'));
-    (DONATE_URL ? supportGo : el('btnSupportBack')).focus();
-  });
-  el('btnSupportBack').addEventListener('click', () => {
-    show(ui.menu);
-    el('btnSupport').focus();
-  });
-  el('btnDonate').addEventListener('click', (e) => {
-    e.stopPropagation();
-    // Hold the roll while the panel is open.
-    window.clearTimeout(creditsTimer);
-    el('creditsRoll').style.animationPlayState = 'paused';
-    donate.hidden = false;
-    el('btnDonateClose').focus();
-  });
-  el('btnDonateClose').addEventListener('click', (e) => {
-    e.stopPropagation();
-    donate.hidden = true;
-    el('creditsRoll').style.animationPlayState = '';
-    creditsTimer = window.setTimeout(endCredits, 9000);
-  });
-
-  // Map select.
-  const useMap = (next: MapDef): void => {
-    if (next.id === map.id) return;
-    map = next;
-    save.selectedMap = map.id;
-    store.save(save);
-    road = map;
-    setFreeRoad();
-    world.reset(newSeed());
-    showFreeRide();
-    renderer.setMap(map);
-    renderer.resetRun();
-    buildDents();
-    sightsOf = '';
-  };
-  /** Sets up the world, 3D view and HUD for Free Run or Story Mode. */
-  const setMode = (next: 'free' | 'story' | 'foot'): void => {
-    if (next === mode) return;
-    const wasFree = mode === 'free';
-    mode = next;
-    const story = mode !== 'free';
-    // The road behind the on-foot view stays the Story road, so the menu looks right after.
-    if (wasFree !== !story) {
-      road = story ? STORY_ROAD : map;
-      if (story) world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, storyRules(save.upgrades));
-      else setFreeRoad();
-      world.reset(newSeed());
-      if (story) renderer.setVehicle('rig', paintColour(save.paint));
-      else showFreeRide();
-      renderer.setMap(road);
-      renderer.resetRun();
-      buildDents();
-    }
-    sightsOf = '';
-    ui.hudFuel.hidden = mode !== 'story';
-    noiseEl.hidden = mode !== 'story';
-    ui.hudHp.hidden = mode !== 'foot';
-    staBar.hidden = mode !== 'foot';
-    ui.dents.hidden = mode === 'foot';
-    ui.hudLabel.textContent = mode === 'foot' ? 'Supplies' : 'Distance';
-    ui.hudCoinDot.className = `chip-dot ${story ? 'chip-scrap' : 'chip-coin'}`;
-    footIn.enabled = mode === 'foot';
-    footIn.reset();
-    shownMeters = shownScore = shownCoins = -1;
-  };
-  const renderMaps = (): void => {
-    ui.mapList.textContent = '';
-    for (const id of MAP_ORDER) {
-      const m = MAPS[id];
-      const owned = save.ownedMaps.includes(id);
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'map-card';
-      card.setAttribute('role', 'listitem');
-      card.style.background = `linear-gradient(135deg, ${m.card[0]}, ${m.card[1]})`;
-      card.classList.toggle('is-selected', id === map.id);
-      card.classList.toggle('is-locked', !owned);
-      const afford = save.coins >= m.price;
-      card.classList.toggle('cant-afford', !owned && !afford);
-      const best = save.bestByMap[id] ?? 0;
-      card.innerHTML = `
-        <span class="mc-cond"></span><span class="mc-name"></span><span class="mc-tag"></span>
-        <span class="mc-foot"><span class="mc-best"></span><span class="mc-go"></span></span>`;
-      card.querySelector('.mc-cond')!.textContent = m.conditions;
-      card.querySelector('.mc-name')!.textContent = m.name;
-      card.querySelector('.mc-tag')!.textContent = m.tagline;
-      card.querySelector('.mc-best')!.textContent = owned ? (best > 0 ? `Best ${fmt(best)}` : m.dead ? 'Raj’s SUV' : `${m.laneCount} lanes`) : `${m.laneCount} lanes`;
-      card.querySelector('.mc-go')!.textContent = owned ? 'Drive' : `Unlock · ${fmt(m.price)} coins`;
-      card.addEventListener('click', () => {
-        if (!owned) {
-          if (!afford) {
-            sfx.thud();
-            return;
-          }
-          save.coins -= m.price;
-          save.ownedMaps.push(id);
-          store.save(save);
-          sfx.ding(3);
-          renderWallet();
-          renderMaps();
-          return;
-        }
-        veil.cover(m.name, () => {
-          setMode('free');
-          useMap(m);
-          start();
-        }, () => showCityCard(m));
-      });
-      ui.mapList.appendChild(card);
-    }
-  };
-  /** The people and the dead of the streets are made in the pauses of the road list and the story page, so the road opens sooner. */
-  let cast: Generator<void> | null = null;
-  const makeOne = (): void => {
-    if (!cast || state !== 'menu' || (ui.maps.hidden && ui.storyPick.hidden)) cast = null;
-    else if (cast.next().done) cast = null;
-    else window.setTimeout(makeOne, 60);
-  };
-  const castAhead = (dead: boolean): void => {
-    if (!cast) window.setTimeout(makeOne, 200);
-    cast = makeCast(dead);
-  };
-  const openMaps = (): void => {
-    sfx.unlock();
-    renderMaps();
-    show(ui.maps);
-    castAhead(false);
-    (ui.mapList.querySelector('.is-selected') as HTMLElement | null)?.focus({ preventScroll: true });
-  };
-  ui.btnMapsBack.addEventListener('click', () => show(ui.menu));
-
   // Buttons.
   ui.btnStart.addEventListener('click', openMaps);
   const again = (): void => {
@@ -3294,149 +2888,22 @@ function boot(): void {
     });
   });
   if (save.settings.tilt) void input.setTilt(true);
-  // How strongly the phone buzzes and the controller rumbles; picking one gives a taste of it.
-  const strengthRow = (id: string, set: (v: Strength) => void): void => {
-    el(id).addEventListener('click', (e) => {
-      const v = (e.target as HTMLElement).closest('button')?.dataset.v as Strength | undefined;
-      if (!v) return;
-      set(v);
-      store.save(save);
-      applyHaptics();
-      renderSettings();
-      haptics.play('hit');
-    });
-  };
-  // The buttons on the screen: which way to steer, how big, and on which side.
-  const applyTouch = (): void => {
-    const st = save.settings;
-    document.body.dataset.steer = st.steerWith;
-    document.body.dataset.buttons = st.buttons;
-    document.body.classList.toggle('lefty', st.lefty);
-    footIn.lefty = st.lefty;
-  };
-  applyTouch();
-  const touchRow = (id: string, set: (v: string) => void): void => {
-    el(id).addEventListener('click', (e) => {
-      const v = (e.target as HTMLElement).closest('button')?.dataset.v;
-      if (!v) return;
-      set(v);
-      store.save(save);
-      applyTouch();
-      renderSettings();
-    });
-  };
-  touchRow('segSteer', (v) => (save.settings.steerWith = v as 'swipe'));
-  touchRow('segButtons', (v) => (save.settings.buttons = v as ButtonSize));
-  el('btnLefty').addEventListener('click', () => {
-    save.settings.lefty = !save.settings.lefty;
-    store.save(save);
-    applyTouch();
-    renderSettings();
+  const { chooseGfx, setGfx } = settingsPage({
+    get applyGlyphs() { return applyGlyphs; },
+    applyHaptics,
+    applyUltra,
+    dynRes,
+    foot3d,
+    footIn,
+    fpsEl,
+    haptics,
+    input,
+    pad,
+    pickLevel,
+    renderSettings,
+    get renderer() { return renderer; },
+    resize,
   });
-  strengthRow('segVibe', (v) => (save.settings.vibration = v));
-  strengthRow('segRumble', (v) => (save.settings.padRumble = v));
-  const setGfx = (q: GraphicsQuality, ultra = false): void => {
-    save.settings.graphics = q;
-    save.settings.ultra = ultra && q === 'high';
-    store.save(save);
-    dynRes.reset();
-    renderer.setRenderScale(1);
-    // Before setQuality, which sizes the shadow map for Ultra or not.
-    applyUltra();
-    renderer.setQuality(q);
-    foot3d.shaftsOn = q !== 'low';
-    resize();
-    renderSettings();
-  };
-  const onVol = (): void => {
-    save.settings.musicVol = Number(ui.volMusic.value) / 100;
-    save.settings.sfxVol = Number(ui.volSfx.value) / 100;
-    save.settings.voiceVol = Number(ui.volVoice.value) / 100;
-    save.settings.ambVol = Number(ui.volAmb.value) / 100;
-    sfx.setVolumes(save.settings.musicVol, save.settings.sfxVol, save.settings.voiceVol, save.settings.ambVol);
-    sfx.unlock();
-    renderSettings();
-  };
-  for (const input of [ui.volMusic, ui.volSfx, ui.volVoice, ui.volAmb]) {
-    input.addEventListener('input', onVol);
-    input.addEventListener('change', () => store.save(save));
-  }
-  /** A level the player picks stays put; Auto measures the device again. */
-  const chooseGfx = (q: GraphicsQuality, ultra = false): void => {
-    save.settings.gfxAuto = false;
-    setGfx(q, ultra);
-  };
-  el('btnGfxAuto').addEventListener('click', () => {
-    save.settings.gfxAuto = true;
-    pickLevel();
-    setGfx(save.settings.graphics);
-  });
-  ui.btnGfxUltra.addEventListener('click', () => chooseGfx('high', true));
-  ui.btnGfxHigh.addEventListener('click', () => chooseGfx('high'));
-  const setFps = (cap: 60 | 30): void => {
-    save.settings.fps = cap;
-    store.save(save);
-    dynRes.reset();
-    renderer.setRenderScale(1);
-    renderSettings();
-  };
-  el('btnFps60').addEventListener('click', () => setFps(60));
-  el('btnFps30').addEventListener('click', () => setFps(30));
-  el('btnShowFps').addEventListener('click', () => {
-    save.settings.showFps = !save.settings.showFps;
-    store.save(save);
-    fpsEl.hidden = !save.settings.showFps;
-    renderSettings();
-  });
-  // Resolution: Auto lets the adaptive scaler work; a fixed value holds it there.
-  const setRes = (r: ResSetting): void => {
-    save.settings.res = r;
-    store.save(save);
-    dynRes.reset();
-    renderer.setRenderScale(r === 'auto' ? 1 : r / 100);
-    renderSettings();
-  };
-  for (const [id, v] of [['btnResAuto', 'auto'], ['btnRes100', 100], ['btnRes75', 75], ['btnRes50', 50]] as const) el(id).addEventListener('click', () => setRes(v));
-  // Full screen, where the browser allows it (not on iPhone, where only installed apps fill the screen).
-  const canFull = !!document.documentElement.requestFullscreen && document.fullscreenEnabled !== false;
-  el('rowFullscreen').hidden = !canFull;
-  el('btnFullscreen').addEventListener('click', () => {
-    const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-    void p?.catch(() => undefined).finally(() => renderSettings());
-  });
-  document.addEventListener('fullscreenchange', () => {
-    renderSettings();
-    window.setTimeout(resize, 60);
-  });
-  const sensInput = el<HTMLInputElement>('volSens');
-  sensInput.addEventListener('input', () => {
-    save.settings.sens = Math.max(0.5, Math.min(1.5, Number(sensInput.value) / 100));
-    input.sensitivity = footIn.sensitivity = save.settings.sens;
-    sensInput.style.setProperty('--fill', `${Math.round((save.settings.sens - 0.5) * 100)}%`);
-  });
-  sensInput.addEventListener('change', () => store.save(save));
-  // Controller settings.
-  el('btnPadGlyphs').addEventListener('click', () => {
-    const order = ['auto', 'xbox', 'playstation'] as const;
-    save.settings.padGlyphs = order[(order.indexOf(save.settings.padGlyphs) + 1) % order.length]!;
-    store.save(save);
-    renderSettings();
-    applyGlyphs();
-  });
-  const deadInput = el<HTMLInputElement>('volPadDead');
-  deadInput.addEventListener('input', () => {
-    save.settings.padDead = Math.max(0.1, Math.min(0.45, Number(deadInput.value) / 100));
-    pad.dead = save.settings.padDead;
-    deadInput.style.setProperty('--fill', `${Math.round(((save.settings.padDead - 0.1) / 0.35) * 100)}%`);
-  });
-  deadInput.addEventListener('change', () => store.save(save));
-  // Settings tabs.
-  const setTabs = Array.from(el('setTabs').querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-  const openTab = (name: string): void => {
-    for (const b of setTabs) b.setAttribute('aria-selected', String(b.dataset.tab === name));
-    for (const g of Array.from(ui.settings.querySelectorAll<HTMLElement>('.set-group'))) g.hidden = g.dataset.tab !== name;
-  };
-  for (const b of setTabs) b.addEventListener('click', () => openTab(b.dataset.tab!));
   // Accessibility.
   const setAccess = (change: (st: typeof save.settings) => void): void => {
     change(save.settings);
@@ -3562,334 +3029,51 @@ function boot(): void {
   };
   ui.footPad.addEventListener('pointerup', endLook);
   ui.footPad.addEventListener('pointercancel', endLook);
-  // Save backup: export to a file, import from one.
-  const saveNote = el('saveNote');
-  const note = (text: string): void => {
-    saveNote.textContent = text;
-    saveNote.hidden = false;
-    el('slotsNote').textContent = text;
-  };
-  el('btnExport').addEventListener('click', () => {
-    const blob = new Blob([exportSave(save)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `bombay-remains-save-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    note('Save exported. Keep the file somewhere safe.');
+  backup({
+    chooseGfx,
   });
-  const importFile = el('importFile') as HTMLInputElement;
-  el('btnImport').addEventListener('click', () => importFile.click());
-  importFile.addEventListener('change', () => {
-    const file = importFile.files?.[0];
-    importFile.value = '';
-    if (!file) return;
-    void file.text().then((text) => {
-      const next = importSave(text);
-      if (!next) {
-        note('That file is not a Bombay Remains save.');
-        sfx.thud();
-        return;
-      }
-      // Swap the imported save in place, so anything that saves before the reload keeps it.
-      Object.assign(save, next);
-      store.save(save);
-      note('Save imported. Reloading…');
-      window.setTimeout(() => window.location.reload(), 700);
-    });
+  const { openWorkshop } = workshop({
+    advance,
+    get buildDents() { return buildDents; },
+    castAhead,
+    fmt,
+    get garageOpen() { return garageOpen; },
+    set garageOpen(v) { garageOpen = v; },
+    get inCampaign() { return inCampaign; },
+    set inCampaign(v) { inCampaign = v; },
+    openRoute,
+    renderStoryPick,
+    get renderer() { return renderer; },
+    get road() { return road; },
+    set road(v) { road = v; },
+    setMode,
+    get shopReturn() { return shopReturn; },
+    set shopReturn(v) { shopReturn = v; },
+    show,
+    start,
+    tip,
+    world,
   });
-  ui.btnGfxMed.addEventListener('click', () => chooseGfx('medium'));
-  ui.btnGfxLow.addEventListener('click', () => chooseGfx('low'));
-  // Tanvi's workshop: SUV upgrades, paint and the machete.
-  const shop = el('workshop');
-  const shopList = el('shopList');
-  const renderWorkshop = (): void => {
-    el('shopPoints').textContent = fmt(save.points);
-    el('shopScrap').textContent = fmt(save.scrap);
-    shopList.textContent = '';
-    const row = (name: string, detail: string, pips: number | null, cost: { points: number; scrap: number } | null, owned: string, buy: () => void): void => {
-      const r = document.createElement('div');
-      r.className = 'shop-row';
-      const can = cost !== null && save.points >= cost.points && save.scrap >= cost.scrap;
-      r.innerHTML = `<div class="sr-text"><span class="sr-name"></span><span class="sr-detail"></span></div><span class="sr-pips"></span><button type="button" class="sr-buy"></button>`;
-      r.querySelector('.sr-name')!.textContent = name;
-      r.querySelector('.sr-detail')!.textContent = detail;
-      const pipsEl = r.querySelector('.sr-pips')!;
-      if (pips !== null) for (let i = 0; i < 3; i++) {
-        const p = document.createElement('i');
-        if (i < pips) p.className = 'on';
-        pipsEl.appendChild(p);
-      }
-      const btn = r.querySelector('.sr-buy') as HTMLButtonElement;
-      if (cost === null) {
-        btn.textContent = owned;
-        btn.disabled = true;
-      } else {
-        btn.innerHTML = `<span>${fmt(cost.points)} pts</span>${cost.scrap > 0 ? `<span>${fmt(cost.scrap)} scrap</span>` : ''}`;
-        btn.classList.toggle('cant', !can);
-        btn.addEventListener('click', () => {
-          if (!can) {
-            sfx.thud();
-            return;
-          }
-          save.points -= cost.points;
-          save.scrap -= cost.scrap;
-          buy();
-          store.save(save);
-          sfx.ding(3);
-          renderWorkshop();
-        });
-      }
-      shopList.appendChild(r);
-    };
-    for (const u of UPGRADES) {
-      const level = lvl(save.upgrades, u.id);
-      const next = level < 3 ? { points: u.points[level]!, scrap: u.scrap[level]! } : null;
-      row(u.name, level < 3 ? `Next: ${u.levels[level]}` : u.levels[2], level, next, 'Maxed', () => {
-        save.upgrades[u.id] = level + 1;
-      });
-    }
-    const hasMachete = save.weapons.includes('machete');
-    row('Machete', 'On foot: hits twice as hard as the bat', null, hasMachete ? null : MACHETE, 'Owned', () => {
-      save.weapons.push('machete');
-    });
-    const hasAxe = save.weapons.includes('axe');
-    row('Fire axe', 'On foot: slow, but one blow drops a walker', null, hasAxe ? null : AXE, 'Owned', () => {
-      save.weapons.push('axe');
-    });
-    // Paint swatches.
-    const paints = el('shopPaints');
-    paints.textContent = '';
-    for (const p of PAINTS) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'swatch';
-      b.style.background = p.colour;
-      b.title = p.price > 0 && !save.weapons.includes(`paint:${p.id}`) ? `${p.name} · ${fmt(p.price)} pts` : p.name;
-      b.setAttribute('aria-label', b.title);
-      b.setAttribute('aria-pressed', String(save.paint === p.id));
-      b.classList.toggle('locked', p.price > 0 && !save.weapons.includes(`paint:${p.id}`));
-      b.addEventListener('click', () => {
-        const owned = p.price === 0 || save.weapons.includes(`paint:${p.id}`);
-        if (!owned) {
-          if (save.points < p.price) {
-            sfx.thud();
-            return;
-          }
-          save.points -= p.price;
-          save.weapons.push(`paint:${p.id}`);
-          sfx.ding(2);
-        }
-        save.paint = p.id;
-        store.save(save);
-        renderer.setVehicle('rig', paintColour(save.paint));
-    renderer.setPassengers(save.campaign.helpers);
-        renderWorkshop();
-      });
-      paints.appendChild(b);
-    }
-    el('shopPaintName').textContent = `${PAINTS.find((p) => p.id === save.paint)?.name ?? ''} · dashed colours cost points`;
-  };
-  function openWorkshop(): void {
-    sfx.unlock();
-    setMode('story');
-    renderer.setVehicle('rig', paintColour(save.paint));
-    renderer.setPassengers(save.campaign.helpers);
-    garageOpen = true;
-    renderWorkshop();
-    show(shop);
-    tip('shop');
-  }
-  el('btnShopBack').addEventListener('click', () => {
-    garageOpen = false;
-    const back = shopReturn;
-    shopReturn = 'pick';
-    if (back === 'advance') advance();
-    else if (back === 'route') openRoute();
-    else show(ui.storyPick);
+  const { bar, closeGarage, step } = garagePage({
+    get buildDents() { return buildDents; },
+    closeSettings,
+    flash,
+    fmt,
+    freePaint,
+    get garageOpen() { return garageOpen; },
+    set garageOpen(v) { garageOpen = v; },
+    openSettings,
+    renderWallet,
+    get renderer() { return renderer; },
+    setFreeRoad,
+    setMode,
+    show,
+    showFreeRide,
+    get vehicle() { return vehicle; },
+    set vehicle(v) { vehicle = v; },
+    veil,
+    world,
   });
-
-  ui.btnStory.addEventListener('click', () => {
-    sfx.unlock();
-    renderStoryPick();
-    show(ui.storyPick);
-    castAhead(true);
-  });
-  el('btnStoryBack').addEventListener('click', () => show(ui.menu));
-  el('btnStoryRoad').addEventListener('click', () => {
-    inCampaign = false;
-    setMode('story');
-    if (road !== STORY_ROAD) {
-      road = STORY_ROAD;
-      renderer.setMap(road);
-    }
-    ui.hudLabel.textContent = 'Distance';
-    world.configure(storyVehicle(save.upgrades), road.laneCount, road.mix, storyRules(save.upgrades));
-    buildDents();
-    start();
-  });
-  el('btnStoryShop').addEventListener('click', () => {
-    shopReturn = 'pick';
-    openWorkshop();
-  });
-  el('btnStoryShop').hidden = false;
-  // Garage: browse the vehicles, buy with coins, pick one to drive.
-  let browse = VEHICLE_ORDER.indexOf(vehicle.id);
-  const bar = (host: HTMLElement, n: number, of: number): void => {
-    host.textContent = '';
-    for (let i = 0; i < of; i++) {
-      const b = document.createElement('i');
-      if (i < n) b.className = 'on';
-      host.appendChild(b);
-    }
-  };
-  const renderGarage = (): void => {
-    const v = VEHICLES[VEHICLE_ORDER[browse]!];
-    const owned = save.ownedVehicles.includes(v.id);
-    ui.garageCoins.textContent = fmt(save.coins);
-    ui.gcCount.textContent = `${browse + 1} / ${VEHICLE_ORDER.length}`;
-    ui.gcName.textContent = v.name;
-    ui.gcPerk.textContent = v.perk;
-    bar(ui.gcSpeed, v.speedRating, 5);
-    bar(ui.gcHandling, v.handlingRating, 5);
-    bar(ui.gcDents, v.dents, 6);
-    renderPaints(v, owned);
-    const btn = ui.btnVehAction;
-    const selected = v.id === vehicle.id;
-    btn.textContent = selected ? 'Driving this' : owned ? 'Drive this' : `Buy · ${fmt(v.price)} coins`;
-    btn.setAttribute('aria-disabled', String(selected || (!owned && save.coins < v.price)));
-    ui.gcDots.textContent = '';
-    VEHICLE_ORDER.forEach((id, i) => {
-      const d = document.createElement('i');
-      if (i === browse) d.classList.add('on');
-      if (save.ownedVehicles.includes(id)) d.classList.add('owned');
-      ui.gcDots.appendChild(d);
-    });
-    renderer.setVehicle(v.id, freePaint(v));
-  };
-  /** Paint swatches for the ride on show. Colours are bought once and work on every ride. */
-  const gcPaints = el('gcPaints');
-  const renderPaints = (v: VehicleDef, owned: boolean): void => {
-    gcPaints.textContent = '';
-    gcPaints.hidden = !owned || v.paint === null;
-    if (gcPaints.hidden) return;
-    const cur = save.ridePaint[v.id] ?? 'stock';
-    for (const p of RIDE_PAINTS) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'swatch';
-      b.style.background = p.colour ?? v.paint!;
-      const have = save.ridePaints.includes(p.id);
-      const secret = p.price < 0;
-      if (secret && !have) {
-        // A secret paint: a mystery swatch with a hint, until it is earned.
-        b.classList.add('locked', 'secret');
-        b.style.background = '';
-        b.textContent = '?';
-        const sec = SECRETS.find((x) => x.paint === p.id);
-        b.title = `${t('Secret')}: ${sec ? t(sec.hint) : ''}`;
-        b.setAttribute('aria-label', b.title);
-        b.addEventListener('click', () => {
-          sfx.thud();
-          flash(b.title, 1800);
-        });
-        gcPaints.appendChild(b);
-        continue;
-      }
-      b.classList.toggle('locked', !have);
-      b.setAttribute('aria-pressed', String(cur === p.id));
-      b.title = have ? t(p.name) : `${t(p.name)} · ${fmt(p.price)} coins`;
-      b.setAttribute('aria-label', b.title);
-      b.addEventListener('click', () => {
-        if (!save.ridePaints.includes(p.id)) {
-          if (save.coins < p.price) {
-            sfx.thud();
-            return;
-          }
-          save.coins -= p.price;
-          save.ridePaints.push(p.id);
-          sfx.ding(3);
-        }
-        save.ridePaint[v.id] = p.id;
-        store.save(save);
-        renderGarage();
-      });
-      gcPaints.appendChild(b);
-    }
-  };
-  const useVehicle = (v: VehicleDef): void => {
-    vehicle = v;
-    save.selectedVehicle = v.id;
-    store.save(save);
-    setFreeRoad();
-    world.reset(newSeed());
-    renderer.resetRun();
-    buildDents();
-  };
-  const step = (d: number): void => {
-    browse = (browse + d + VEHICLE_ORDER.length) % VEHICLE_ORDER.length;
-    sfx.unlock();
-    renderGarage();
-  };
-  const openGarage = (): void => {
-    sfx.unlock();
-    veil.cover('', setGarage);
-  };
-  const setGarage = (): void => {
-    setMode('free');
-    browse = VEHICLE_ORDER.indexOf(vehicle.id);
-    garageOpen = true;
-    renderGarage();
-    show(ui.garage);
-  };
-  const closeGarage = (): void => {
-    garageOpen = false;
-    showFreeRide();
-    renderWallet();
-    show(ui.menu);
-  };
-  ui.btnGarage.addEventListener('click', openGarage);
-  // Drag anywhere outside the card to turn the ride on its platform.
-  let turnX: number | null = null;
-  const endTurn = (): void => {
-    turnX = null;
-  };
-  ui.garage.addEventListener('pointerdown', (e) => {
-    if (e.target !== ui.garage) return;
-    turnX = e.clientX;
-    ui.garage.setPointerCapture(e.pointerId);
-  });
-  ui.garage.addEventListener('pointermove', (e) => {
-    if (turnX === null) return;
-    renderer.turnRide((e.clientX - turnX) * 0.009);
-    turnX = e.clientX;
-  });
-  ui.garage.addEventListener('pointerup', endTurn);
-  ui.garage.addEventListener('pointercancel', endTurn);
-  el('btnGarageBack').addEventListener('click', closeGarage);
-  el('btnVehPrev').addEventListener('click', () => step(-1));
-  el('btnVehNext').addEventListener('click', () => step(1));
-  ui.btnVehAction.addEventListener('click', () => {
-    const v = VEHICLES[VEHICLE_ORDER[browse]!];
-    if (v.id === vehicle.id) return;
-    if (!save.ownedVehicles.includes(v.id)) {
-      if (save.coins < v.price) {
-        sfx.thud();
-        return;
-      }
-      save.coins -= v.price;
-      save.ownedVehicles.push(v.id);
-      sfx.ding(3);
-    }
-    useVehicle(v);
-    renderGarage();
-  });
-  ui.btnSettings.addEventListener('click', openSettings);
-  el('btnPauseSettings').addEventListener('click', openSettings);
-  ui.btnSettingsDone.addEventListener('click', closeSettings);
-  ui.btnSettingsBack.addEventListener('click', closeSettings);
   // Esc / Backspace leave Settings too (in fullscreen the first Esc may only exit fullscreen).
   window.addEventListener('keydown', (e) => {
     if (ui.settings.hidden || (e.key !== 'Escape' && e.key !== 'Backspace')) return;
@@ -3915,110 +3099,20 @@ function boot(): void {
     show(ui.menu);
   };
   ui.btnQuit.addEventListener('click', toMenu);
-  // Photo mode: from the pause menu, orbit the ride, pick a filter and save a picture.
-  const PHOTO_FILTERS: Array<[string, string]> = [
-    ['Normal', ''],
-    ['Warm', 'sepia(0.25) saturate(1.3) brightness(1.05)'],
-    ['Monsoon', 'saturate(0.75) hue-rotate(-12deg) contrast(1.1) brightness(0.95)'],
-    ['Noir', 'grayscale(1) contrast(1.3)'],
-    ['Old film', 'sepia(0.7) contrast(1.1) brightness(0.95)'],
-    ['Neon', 'saturate(1.8) contrast(1.15)'],
-  ];
-  let photoFilter = 0;
-  const photoBar = el('photoBar');
-  const gameCanvas = el<HTMLCanvasElement>('game');
-  const renderFilters = (): void => {
-    const host = el('photoFilters');
-    host.textContent = '';
-    PHOTO_FILTERS.forEach(([name], i) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = t(name);
-      b.setAttribute('aria-pressed', String(i === photoFilter));
-      b.addEventListener('click', () => {
-        photoFilter = i;
-        gameCanvas.style.filter = PHOTO_FILTERS[i]![1];
-        renderFilters();
-      });
-      host.appendChild(b);
-    });
-  };
-  const openPhoto = (): void => {
-    if (mode === 'foot') return;
-    renderer.photo = { yaw: 0.6, pitch: 0.45, dist: 9 };
-    ui.paused.hidden = true;
-    document.body.classList.add('photo-on');
-    photoBar.hidden = false;
-    renderFilters();
-    gameCanvas.style.filter = PHOTO_FILTERS[photoFilter]![1];
-  };
-  const closePhoto = (): void => {
-    if (!renderer.photo) return;
-    renderer.photo = null;
-    document.body.classList.remove('photo-on');
-    photoBar.hidden = true;
-    gameCanvas.style.filter = '';
-    show(ui.paused);
-  };
-  el('btnPhoto').addEventListener('click', openPhoto);
-  el('btnPhotoDone').addEventListener('click', closePhoto);
-  const zoom = (k: number): void => {
-    if (renderer.photo) renderer.photo.dist = Math.max(4, Math.min(22, renderer.photo.dist * k));
-  };
-  el('btnPhotoIn').addEventListener('click', () => zoom(0.85));
-  el('btnPhotoOut').addEventListener('click', () => zoom(1.18));
-  let dragX = -1;
-  let dragY = 0;
-  gameCanvas.addEventListener('pointerdown', (e) => {
-    if (!renderer.photo) return;
-    dragX = e.clientX;
-    dragY = e.clientY;
+  const { closePhoto } = photoMode({
+    chapterStart,
+    confirmTap,
+    flash,
+    get inCampaign() { return inCampaign; },
+    get mode() { return mode; },
+    get overReady() { return overReady; },
+    get renderer() { return renderer; },
+    runNode,
+    show,
+    start,
+    get state() { return state; },
+    toMenu,
   });
-  window.addEventListener('pointermove', (e) => {
-    const ph = renderer.photo;
-    if (!ph || dragX < 0) return;
-    ph.yaw -= (e.clientX - dragX) * 0.008;
-    ph.pitch = Math.max(0.06, Math.min(1.4, ph.pitch + (e.clientY - dragY) * 0.006));
-    dragX = e.clientX;
-    dragY = e.clientY;
-  });
-  window.addEventListener('pointerup', () => (dragX = -1));
-  gameCanvas.addEventListener('wheel', (e) => {
-    if (!renderer.photo) return;
-    e.preventDefault();
-    zoom(e.deltaY > 0 ? 1.1 : 0.9);
-  }, { passive: false });
-  el('btnPhotoSave').addEventListener('click', () => {
-    const url = renderer.snapshot(PHOTO_FILTERS[photoFilter]![1]);
-    if (!url) return;
-    sfx.ding(2);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bombay-remains-${Date.now()}.png`;
-    a.click();
-    flash(t('Photo saved'), 1200);
-  });
-
-  el('btnRestart').addEventListener('click', () => {
-    if (state !== 'paused') return;
-    start();
-  });
-  el('btnRestartChapter').addEventListener('click', () => {
-    if (state !== 'paused' || !inCampaign) return;
-    save.campaign.node = chapterStart();
-    store.save(save);
-    runNode();
-  });
-  confirmTap(el('btnResetAll'), 'Reset all progress', () => {
-    Object.assign(save, defaultSave(), { settings: save.settings, muted: save.muted });
-    store.save(save);
-    window.location.reload();
-  });
-  ui.btnMenu.addEventListener('click', () => overReady && toMenu());
-  const unlockOnce = (): void => sfx.unlock();
-  window.addEventListener('pointerdown', unlockOnce, { once: true });
-  window.addEventListener('keydown', unlockOnce, { once: true });
-
   // Pause when the tab is hidden or the window loses focus; resume only on player input.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -4033,7 +3127,7 @@ function boot(): void {
     const navBack: Array<[HTMLElement, () => void]> = [
       [el('exitAsk'), () => show(ui.menu)],
       [el('support'), () => show(ui.menu)],
-      [el('controls'), () => show(controlsFrom)],
+      [el('controls'), () => show(guidePart.controlsFrom)],
       [el('footGuide'), closeFootGuide],
       [el('wolfCard'), () => el('btnWolfGo').click()],
       [ui.settings, closeSettings],
