@@ -94,6 +94,8 @@ class Page {
 const main = async () => {
   const api = Number(sh('getprop ro.build.version.sdk'));
   say(`Android API ${api}, ${sh('wm size')}, web view ${sh('dumpsys webviewupdate | grep -m1 "Current WebView package"')}`);
+  // On a busy machine the virtual device's own home screen may stop answering, and its window then takes every Back.
+  sh('settings put global hide_error_dialogs 1');
   adb('install', '-r', find(/app-debug\.apk$/));
   adb('logcat', '-c');
   say(start().split('\n').filter((l) => /Time/.test(l)).join(' '));
