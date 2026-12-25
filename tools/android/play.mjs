@@ -165,6 +165,10 @@ const main = async () => {
   await p.until("!document.getElementById('hud').classList.contains('is-hidden')", 60);
   await wait(9000);
   shot('6-drive');
+  // Without a graphics chip a virtual phone draws a frame every few seconds, so the drive takes its time.
+  const metres = "parseInt(document.getElementById('hudDist').textContent,10)";
+  const drove = await p.until(`${metres}>=25`, 150);
+  check(drove !== null, 'the ride drives', `${await p.ask(`return ${metres}`)} m`);
   const [w, h] = /(\d+)x(\d+)/.exec(sh('wm size').split('\n').at(-1)).slice(1).map(Number);
   sh(`input swipe ${w * 0.5} ${h * 0.6} ${w * 0.8} ${h * 0.6} 120`);
   await wait(1500);
@@ -185,7 +189,11 @@ const main = async () => {
   // On its side.
   sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1');
   await wait(3500);
+  const fits = "(()=>{const c=[...document.querySelectorAll('canvas')].find((c)=>c.getClientRects().length);return Math.abs(c.width/c.height-innerWidth/innerHeight)<0.05})()";
+  const drawn = await p.until(`${fits}&&await new Promise((r)=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))))`, 60);
+  await wait(3000);
   shot('9-turned');
+  check(drawn !== null, 'the picture fits the turned screen');
   check(await p.ask('return innerWidth>innerHeight') !== (w > h), 'the game turns with the phone');
   say(`safe area turned: ${await p.ask('return document.documentElement.style.cssText')}`);
   sh('settings put system user_rotation 0');
