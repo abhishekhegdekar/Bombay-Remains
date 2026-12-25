@@ -232,9 +232,18 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     }
     if (ex.has('badge')) b.box(0.05, 0.06, 0.01, -0.1, S.y - 0.09, front(-0.1, S.y - 0.09) + 0.014, '#d8b040');
     if (ex.has('stethoscope')) {
-      const tube = '#25292f';
-      for (const s of [-1, 1]) ribbon((q) => [s * (0.055 + q * 0.01), neckline + 0.01 - q * 0.2], 0.014, tube, 0.016);
-      b.add(new THREE.CylinderGeometry(0.02, 0.02, 0.012, 10), '#c0c8d0', 0.065, neckline - 0.2, front(0.065, neckline - 0.2) + 0.02, Math.PI / 2);
+      // A rubber tube round the back of the neck and down both sides, the two ends meeting low on the
+      // chest in the one that carries the disc; the ear-pieces hang off the other end.
+      const rubber = '#2b3a44';
+      const on = (x: number, y: number, lift = 0.012): [number, number, number] => [x, y, front(x, y) + dressed.puff + lift];
+      const nape = back(0, neckY - 0.01) - 0.016;
+      for (const s of [-1, 1]) {
+        b.tube([[0, neckY + 0.012, nape], [s * 0.05, neckY + 0.012, nape * 0.6], [s * 0.074, neckline + 0.055, front(s * 0.07, neckline) * 0.35], on(s * 0.07, neckline - 0.015, 0.018), on(s * 0.052, neckline - 0.1), on(s * 0.02, neckline - 0.17), on(0, neckline - 0.19)], 0.0055, rubber, 0.03, 7);
+      }
+      b.tube([on(0, neckline - 0.185), on(0.004, neckline - 0.22), on(0.03, neckline - 0.262, 0.014)], 0.0062, rubber, 0.02, 7);
+      const [dx, dy, dz] = on(0.036, neckline - 0.274, 0.012);
+      b.add(new THREE.CylinderGeometry(0.021, 0.018, 0.013, 16), '#c6ccd2', dx, dy, dz, Math.PI / 2);
+      b.add(new THREE.CylinderGeometry(0.0165, 0.0165, 0.004, 16), '#e9edf0', dx, dy, dz + 0.008, Math.PI / 2);
     }
     if (ex.has('cross')) {
       const y = S.y - 0.1;

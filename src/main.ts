@@ -47,7 +47,7 @@ import { Ride } from './systems/ride';
 import { TowerScene } from './render3d/towerScene';
 import { Beam } from './systems/beam';
 import { DamFilm } from './render3d/damFilm';
-import { WolfFilm, wolfCast, wolfRoom } from './render3d/wolfFilm';
+import { WolfFilm, wolfCast, wolfRoom, wolfSpot } from './render3d/wolfFilm';
 import { taskProp } from './render3d/taskProps';
 import { WideScene, type Film } from './render3d/wideScene';
 import { LampPlay } from './ui/lampPlay';
@@ -2240,7 +2240,7 @@ function boot(): void {
         return;
       }
       dip();
-      rollFilm(new WolfFilm(foot3d, foot, way), done);
+      rollFilm(new WolfFilm(foot3d, foot, wolfSpot(foot, foot3d, way)), done);
       return;
     }
     if (kind === 'dam') {

@@ -45,6 +45,7 @@ import { dispenserIsland, forecourtDetail } from './forecourt';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { FireLayer } from './fire';
 import { DamSite, damState, stoneMaterial, type SiteAir } from './damSite';
+import { Clutter } from './clutter';
 import { edgeGreen, farRound, tallGrass } from './footAround';
 import { noiseGround } from './groundSheet';
 import { droppedItem, supplyCrate, trolley } from './footLitter';
@@ -2920,6 +2921,13 @@ export class Foot3D {
   /** Whether the camera may stand at a point of the level. */
   camFree(x: number, y: number): boolean {
     return !this.camBlocked(x - this.world.level.width / 2, -y);
+  }
+
+  /** What is really standing round a point of the level, for a scene played there. People and beasts are not part of it. */
+  clutter(x: number, y: number, reach: number): Clutter {
+    const skip = new Set<THREE.Object3D>([this.raj, this.sheru.root, this.campers.group]);
+    if (this.people) skip.add(this.people);
+    return new Clutter(this.scene, x - this.world.level.width / 2, -y, reach, skip);
   }
 
   /** Asks something of Sheru: to go (he picks what is wanted), or to stay or come. What he makes of it, or null. */

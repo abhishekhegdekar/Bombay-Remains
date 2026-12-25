@@ -787,7 +787,9 @@ export class CampScene {
       const k = t - f.at;
       const lit = k < 0 ? 0 : k < 0.09 ? 0.7 : k < 0.2 ? 0.08 : 1 - 0.35 * Math.exp(-(k - 0.2) * 2.5);
       // Once they are inside, the camera looks from behind the lamps.
-      f.light.intensity = 165 * lit;
+      // Under the roof little of it reaches them: their faces keep their colour through the windscreen.
+      const cab = t >= GA.faces && t < GA.gate;
+      f.light.intensity = (cab ? 55 : 165) * lit;
       f.beam.mesh.visible = lit > 0.05;
       // Looking out from under them, the shafts are a haze over the lens.
       f.beam.strength = (t >= GA.reel && t < GA.gate ? 0.02 : t < GA.out ? 0.055 : 0.08) * lit;
@@ -803,7 +805,7 @@ export class CampScene {
     this.hemi.groundColor.set('#2b241c').lerp(EARTH, on);
     this.hemi.intensity = 0.8 + 0.12 * on;
     this.moon.intensity = 0.85;
-    this.dome.intensity = 1.6 + (t >= GA.faces && t < GA.gate ? 1.6 : 0);
+    this.dome.intensity = t >= GA.faces && t < GA.gate ? 0.9 : 1.6;
     this.dome.color.set(t >= GA.faces && t < GA.gate ? '#fff2de' : '#ffd9a0');
     if (this.torch) this.torch.visible = t < GA.power;
 
