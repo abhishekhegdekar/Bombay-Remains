@@ -2834,7 +2834,7 @@ function boot(): void {
   // Continue from the menu: back into the story, or another Free Run on the last map.
   continueSub = (): string | null => {
     if (save.last === 'story' && save.campaign.started) return node()?.place ?? storyStatus().replace(/^Continue · /, '');
-    if (save.last === 'free' && save.runs > 0) return `Free Run · ${map.name} in ${map.dead ? "Raj's SUV" : `the ${vehicle.name}`}`;
+    if (save.last === 'free' && save.runs > 0) return `Free Run · ${map.name} in ${map.dead ? 'Raj’s SUV' : `the ${vehicle.name}`}`;
     return null;
   };
   renderWallet();
@@ -3258,7 +3258,7 @@ function boot(): void {
       card.querySelector('.mc-cond')!.textContent = m.conditions;
       card.querySelector('.mc-name')!.textContent = m.name;
       card.querySelector('.mc-tag')!.textContent = m.tagline;
-      card.querySelector('.mc-best')!.textContent = owned ? (best > 0 ? `Best ${fmt(best)}` : m.dead ? "Raj's SUV" : `${m.laneCount} lanes`) : `${m.laneCount} lanes`;
+      card.querySelector('.mc-best')!.textContent = owned ? (best > 0 ? `Best ${fmt(best)}` : m.dead ? 'Raj’s SUV' : `${m.laneCount} lanes`) : `${m.laneCount} lanes`;
       card.querySelector('.mc-go')!.textContent = owned ? 'Drive' : `Unlock · ${fmt(m.price)} coins`;
       card.addEventListener('click', () => {
         if (!owned) {

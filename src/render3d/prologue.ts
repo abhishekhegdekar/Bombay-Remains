@@ -39,7 +39,7 @@ export const SHOT_AT: readonly number[] = [0, 9.5, 18, 27, 36, 48];
 export const PROLOGUE_CAPTIONS: Caption[] = [
   { from: 0.3, to: 1.7, text: 'Three days before' },
   { from: 1.9, to: 5.5, text: 'Mumbai docks, after midnight. A cargo ship nobody was expecting comes in.' },
-  { from: 5.8, to: 9.4, text: 'Hold four. The men in white suits pay triple, and nobody may read the labels.' },
+  { from: 5.8, to: 9.4, text: 'Hold 4. The men in white suits pay triple, and nobody may read the labels.' },
   { from: 10.2, to: 13.9, text: 'Raj takes one last fare: a dock worker, shivering and burning up.' },
   { from: 14.3, to: 17.8, text: 'He drops him at the hospital, and drives home to sleep.' },
   { from: 18.6, to: 22.3, text: 'By morning the casualty ward is full.' },

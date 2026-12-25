@@ -67,7 +67,7 @@ describe('named people', () => {
 });
 
 describe('men and women', () => {
-  const F = ['Sister Agnes', 'Sunita', 'Dr. Farah', 'Dr Meera', 'Major Kavita'];
+  const F = ['Sister Agnes', 'Sunita', 'Dr Farah', 'Dr Meera', 'Major Kavita'];
   const M = ['Anwar', 'Mr Pinto', 'Sergeant Bhosale', 'Ganpat the fisherman', 'Sewadar ji', 'The father', 'Havaldar More', 'Naik Pawar', 'Bhau', 'Joseph'];
   it('every named person has the right body shape', () => {
     for (const n of F) expect(sexOf(namedLook(n)!), n).toBe('f');

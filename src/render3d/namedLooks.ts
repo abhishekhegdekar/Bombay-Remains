@@ -14,7 +14,7 @@ export const NAMED: Record<string, Look> = {
     skin: '#9a6a4a', hair: '#2a2420', hairStyle: 'cap', top: '#5f6a48', top2: '#3e4630', topStyle: 'uniform',
     legs: '#4a5236', shoes: '#1c1c1e', build: 1.08, extras: ['moustache', 'torch'], longSleeves: true,
   },
-  'Dr. Farah': {
+  'Dr Farah': {
     face: 7, skin: '#c08866', hair: '#1a1210', hairStyle: 'long', top: '#f2f0ea', top2: '#2e6fb7', topStyle: 'office',
     legs: '#3a4a6a', shoes: '#2a2420', height: 0.95, build: 0.9, extras: ['glasses', 'watch'], longSleeves: true,
   },

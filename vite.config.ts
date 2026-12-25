@@ -1,7 +1,7 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { soundsLast } from './tools/one-file';
+import { soundsLast } from './tools/one-file.ts';
 import pkg from './package.json' with { type: 'json' };
 
 // `npm run build` makes a normal static site in dist/ (for Cloudflare Pages).

@@ -107,7 +107,7 @@ export function gangAtRoadblock(place: string, at: Place): CampaignNode {
         { who: 'raj', text: 'Because we are all going the same way, Kale. Away from the dead.', if: 'gang:fought' },
         { who: 'raj', text: 'You knew this road before, didn’t you? You are not from out here.', unless: 'gang:fought' },
         { who: 'survivor', name: KALE, text: 'Docks. Twenty years of night shifts at the container yard. I unloaded the ship that started this.', unless: 'gang:fought', mood: 'sad' },
-        { who: 'survivor', name: KALE, text: 'MV Nerina. Hold four. Men in white suits paid us triple to carry the cold boxes and not read the labels. Three days later my whole shift was burning up.', unless: 'gang:fought', mood: 'sad' },
+        { who: 'survivor', name: KALE, text: 'MV Nerina. Hold 4. Men in white suits paid us triple to carry the cold boxes and not read the labels. Three days later my whole shift was burning up.', unless: 'gang:fought', mood: 'sad' },
         { who: 'tanvi', text: 'And you never told anyone?', unless: 'gang:fought' },
         { who: 'survivor', name: KALE, text: 'Who would I tell? The men in white suits? They were gone before the first siren.', unless: 'gang:fought' },
       ],

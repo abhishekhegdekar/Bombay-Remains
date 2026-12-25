@@ -35,7 +35,7 @@ describe('named people', () => {
   });
 
   it('gives everyone the body their name says', () => {
-    const women = ['Major Kavita', 'Dr Meera', 'Dr. Farah', 'Sunita', 'Sister Agnes', 'Aaji', 'Asmita', 'Shalini', 'Nalini Miss',
+    const women = ['Major Kavita', 'Dr Meera', 'Dr Farah', 'Sunita', 'Sister Agnes', 'Aaji', 'Asmita', 'Shalini', 'Nalini Miss',
       'Desai aunty', 'Sana', 'Priya', 'Meenu', 'Tara', 'Their mother', 'Latha', 'Rekha', 'Sonali', 'Kashibai', 'Patil kaki', 'Dona Philomena'];
     const wrong = Object.entries(NAMED).filter(([name, look]) => sexOf(look) !== (women.includes(name) ? 'f' : 'm')).map(([name]) => name);
     expect(wrong).toEqual([]);

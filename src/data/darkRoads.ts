@@ -455,7 +455,7 @@ export const lastStand = (place: string, at: Place): CampaignNode[] => [
         { who: 'survivor', name: 'Major Kavita', text: 'I have eleven soldiers and one gate. I cannot send even one of them out there.' },
         { who: 'raj', text: 'You need somebody who drives at night for a living.' },
         { who: 'tanvi', text: 'He means both of us. Do not make that face, Raj. Who is going to keep the engine running?', mood: 'warm' },
-        { who: 'tanvi', text: 'Lara, go to Dr. Farah’s tent with Sheru, and get under the bed. We will be back before you have counted to three thousand.' },
+        { who: 'tanvi', text: 'Lara, go to Dr Farah’s tent with Sheru, and get under the bed. We will be back before you have counted to three thousand.' },
         { who: 'lara', text: 'Promise?', mood: 'sad' },
         { who: 'raj', text: 'Promise.', act: 'kneel' },
         { who: 'lara', text: 'One. Two. Three.', mood: 'sad' },
@@ -480,7 +480,7 @@ export const lastStand = (place: string, at: Place): CampaignNode[] => [
       lines: [
         { who: 'narrator', text: 'The gate shuts behind the SUV with a hand’s width to spare. For the first time in an hour, it is quiet enough to hear the grass.' },
         { who: 'survivor', name: 'Major Kavita', text: 'You did it. I heard it stop from up on the tower. What was in there?' },
-        { who: 'raj', text: 'Medicine, for Dr. Farah. And this. It was on their table, on a clipboard.', mood: 'tense' },
+        { who: 'raj', text: 'Medicine, for Dr Farah. And this. It was on their table, on a clipboard.', mood: 'tense' },
         { who: 'narrator', text: 'It is a printed form, half filled in with a neat hand. “Station three. Population, four hundred and twelve. Time to failure.” The last line is blank.', beat: 'form' },
         { who: 'tanvi', text: 'Four hundred and twelve. That is us. They counted us.', mood: 'tense' },
         { who: 'survivor', name: 'Major Kavita', text: 'Then they are waiting for a number. The siren is dead, but half the district was already walking, and dead men do not turn round.', mood: 'tense' },
@@ -492,7 +492,7 @@ export const lastStand = (place: string, at: Place): CampaignNode[] => [
       ],
     },
   },
-  { kind: 'foot', since: SINCE, place, at, level: LAST_STAND, goal: 'Hold the camp until the sun comes up.' },
+  { kind: 'foot', since: SINCE, place, at, level: LAST_STAND, stand: 'last', goal: 'Hold the camp until the sun comes up.' },
   {
     kind: 'scene', since: SINCE, place, at,
     scene: {

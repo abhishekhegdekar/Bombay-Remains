@@ -633,17 +633,17 @@ export const MEDICINE_JOB: Mission = {
   tasks: [
     {
       kind: 'find', n: 3, lights: 'out', label: 'Medicine', goal: 'They are asleep in the dark. Find three boxes of medicine, softly.',
-      say: [other('Dr. Farah', 'I have you on the radio. Green labels first. And Raj, whisper.'), raj('It is full of them. All asleep.', 'tense')],
+      say: [other('Dr Farah', 'I have you on the radio. Green labels first. And Raj, whisper.'), raj('It is full of them. All asleep.', 'tense')],
     },
     {
-      kind: 'work', at: [[12, 31]], sec: 4, prop: 'shed', loud: 5, label: 'Cold store', goal: 'Dr. Farah needs insulin. Force the cold store at the back.',
-      say: [other('Dr. Farah', 'Insulin. Behind the counter there will be a cold store. I have two people who will not see Sunday without it.', 'sad')],
+      kind: 'work', at: [[12, 31]], sec: 4, prop: 'shed', loud: 5, label: 'Cold store', goal: 'Dr Farah needs insulin. Force the cold store at the back.',
+      say: [other('Dr Farah', 'Insulin. Behind the counter there will be a cold store. I have two people who will not see Sunday without it.', 'sad')],
     },
     {
       kind: 'carry', from: [[10.4, 31], [13.8, 31]], to: [12, 3], prop: 'box', label: 'Insulin', goal: 'Carry the two insulin boxes to the door.',
       draws: { every: 8, cap: 4, total: 4, from: 'back' },
-      say: [other('Dr. Farah', 'Keep them level. And cold. And do not drop them.'), raj('Anything else, Doctor?')],
-      parts: [other('Dr. Farah', 'One box is Sunday. Two boxes is next month, Raj.'), other('Dr. Farah', 'Both. You have no idea. Now get out of there.', 'warm')],
+      say: [other('Dr Farah', 'Keep them level. And cold. And do not drop them.'), raj('Anything else, Doctor?')],
+      parts: [other('Dr Farah', 'One box is Sunday. Two boxes is next month, Raj.'), other('Dr Farah', 'Both. You have no idea. Now get out of there.', 'warm')],
     },
     {
       kind: 'clear', n: 7, label: 'Between you and out', goal: 'They are all awake now. Clear the door.',
