@@ -24,7 +24,7 @@ export function firstFree(taken: readonly Box[], mid: number, w: number, h: numb
 
 /** What stands still, and what is fitted in after it, first things first. */
 const FIXED = ['hudScoreBox', 'hudPowers', 'hudBeacon', 'btnBook', 'hudQuest', 'hudRight'];
-const LOOSE = ['footCompass', 'bossBar', 'footEye', 'climbGauge', 'tip', 'banner', 'cityCard', 'achToast'];
+const LOOSE = ['footCompass', 'bossBar', 'footEye', 'climbGauge', 'tip', 'banner', 'cityCard', 'achToast', 'comms'];
 /** Narrower than this a compass says nothing: then it goes under the bars instead of between them. */
 const COMPASS = { least: 164, most: 380 };
 
@@ -62,11 +62,17 @@ export class TopLane {
     }
     // Under a phone's notch, if it has one.
     const start = 8 + (Number.parseFloat(getComputedStyle(this.app).getPropertyValue('--notch')) || 0);
-    const key = [width, this.card.hidden, this.app.clientHeight, ...taken.map((b) => `${b.left | 0},${b.right | 0},${b.bottom | 0}`), ...this.loose.map((e) => (e.hidden ? '' : `${e.offsetWidth}x${e.offsetHeight}`))].join('|');
+    const key = [width, document.body.dataset.view, this.card.hidden, this.app.clientHeight, ...taken.map((b) => `${b.left | 0},${b.right | 0},${b.bottom | 0}`), ...this.loose.map((e) => (e.hidden ? '' : `${e.offsetWidth}x${e.offsetHeight}@${e.offsetLeft}`))].join('|');
     if (key === this.was) return;
     this.was = key;
     for (const e of this.loose) {
       if (e.hidden) continue;
+      // What people say is at the foot of the screen, except from the driver's seat: the dashboard is there.
+      const spoken = e.id === 'comms';
+      if (spoken && document.body.dataset.view !== 'cockpit') {
+        e.style.top = '';
+        continue;
+      }
       if (e.id === 'footCompass') {
         // Between the numbers and the bars where there is room, narrowed to fit.
         const row = taken.filter((b) => b.top < start + 34);
@@ -78,8 +84,11 @@ export class TopLane {
       }
       const zoom = Number.parseFloat(getComputedStyle(e).zoom) || 1;
       const [w, h] = [e.offsetWidth * zoom, e.offsetHeight * zoom];
+      // (These two stand beside the goal on a phone held sideways, not in the middle.)
+      const own = spoken || e.id === 'tip' ? e.getBoundingClientRect() : null;
+      const at = own ? (own.left + own.right) / 2 : mid;
       // Over the card at the end of a run it goes to the foot of the screen, clear of the numbers and the button.
-      const top = e.id === 'achToast' && !this.card.hidden ? this.app.clientHeight - h - 10 : firstFree(taken, mid, w, h, start);
+      const top = e.id === 'achToast' && !this.card.hidden ? this.app.clientHeight - h - 10 : firstFree(taken, at, w, h, start);
       if (e.id === 'banner') {
         // No room left above the play: the goal box says the same thing, so it flashes instead.
         const goal = this.fixed[FIXED.indexOf('hudQuest')]!;
@@ -89,7 +98,7 @@ export class TopLane {
         if (spare) continue;
       }
       e.style.top = `${Math.round(top / zoom)}px`;
-      taken.push({ left: mid - w / 2, right: mid + w / 2, top, bottom: top + h });
+      taken.push({ left: at - w / 2, right: at + w / 2, top, bottom: top + h });
     }
   }
 }

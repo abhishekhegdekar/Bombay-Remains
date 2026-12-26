@@ -60,7 +60,7 @@ import { PerfWatch } from './systems/perf';
 import { shadersPending } from './render3d/warm';
 import { Veil } from './ui/veil';
 import { appleFacts, appleLevel, strongApple } from './systems/apple';
-import { bodiesFor, deviceMemory, qualityFor, readDevice } from './systems/device';
+import { bodiesFor, chipLevel, deviceMemory, qualityFor, readDevice } from './systems/device';
 import { keepBodies, keepFewerBodies } from './render3d/bodyCache';
 import { Awake } from './core/awake';
 import { clickWithEveryFinger } from './core/taps';
@@ -180,6 +180,8 @@ function boot(): void {
     store.save(save);
   };
   if (save.settings.gfxAuto && !save.settings.gfxFor) pickLevel();
+  // Picked by an earlier version, and too high for this chip as it is known today.
+  else if (save.settings.gfxAuto && !appleFacts && save.settings.graphics === 'high' && matchMedia('(pointer: coarse)').matches && (chipLevel(save.settings.gfxFor) ?? 'high') !== 'high') pickLevel();
   keepBodies(bodiesFor(deviceMemory(), matchMedia('(pointer: coarse)').matches));
   const phone = phoneFacts();
   if (phone?.crashed) {
@@ -2380,8 +2382,6 @@ function boot(): void {
   const { applyGlyphs, glyphFamily, readPad } = padInputPart;
   /** What the cockpit's dials and phone say: the next stop on the route and how the ride is doing. */
   const updateDash = (dt: number): void => {
-    const view = renderer.inCockpit ? 'cockpit' : '';
-    if (document.body.dataset.view !== view) document.body.dataset.view = view;
     const dash = renderer.dash;
     if (!dash || !renderer.inCockpit) return;
     dash.speed = Math.max(0, world.speed * 3.6);
@@ -2789,6 +2789,9 @@ function boot(): void {
     if (veil.on) veil.frame(!shadersPending());
   };
   const renderNow = (alpha: number, frameDt: number): void => {
+    // (On foot, in a scene and on the menu the seat behind the wheel is only remembered.)
+    const view = state !== 'menu' && mode !== 'foot' && renderer.inCockpit ? 'cockpit' : '';
+    if (document.body.dataset.view !== view) document.body.dataset.view = view;
     const running = state === 'play' && world.alive;
     const bolt = renderer.lightning ?? 0;
     lightningEl.style.opacity = bolt > 0.01 ? (bolt * 0.55).toFixed(2) : '0';

@@ -43,6 +43,8 @@ describe('graphics chips in phones', () => {
     expect(chipLevel('Adreno (TM) 740')).toBe('high');
     expect(chipLevel('ANGLE (Qualcomm, Adreno (TM) 650, OpenGL ES 3.2)')).toBe('high');
     expect(chipLevel('Adreno (TM) 619')).toBe('medium');
+    // The Galaxy A52s: 40 to 53 frames a second on High, 57 to 60 on Medium.
+    expect(chipLevel('Adreno (TM) 642L')).toBe('medium');
     expect(chipLevel('Adreno (TM) 610')).toBe('low');
     expect(chipLevel('Mali-G78 MP14')).toBe('high');
     expect(chipLevel('Mali-G57 MC2')).toBe('medium');

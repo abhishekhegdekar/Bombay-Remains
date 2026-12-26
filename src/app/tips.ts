@@ -22,7 +22,7 @@ export function tips(g: Host) {
     rope: ['Out on the wire', 'Crank yourself along with %walk%, and lean left and right against the swing. Wind takes your grip, and a pylon has to be passed hanging straight. %act% steps across and hits.'],
     foot: ['On foot', 'Walk with %walk%. %swing% hits the nearest zombie, %dodge% hops out of a lunge. Stand next to a crate to search it.'],
     sleepers: ['They sleep standing up', 'Running wakes them, and so does a fight close by. Walk softly: push the stick only half way, or sneak with %sneak%.'],
-    sneak: ['It has not seen you', 'Go low with %sneak% and come up from behind: one blow is enough, and quiet. %stone% throws a stone, and they go to look.'],
+    sneak: ['It has not seen you', 'Go low with %sneak% and come up from behind: one blow is enough, and quiet. While you are low, %stone% throws a stone, and they go to look.'],
     dog: ['Send Sheru', '%dog% sends him at the nearest of them, and he hangs on. With nobody about he fetches from the boxes close by, or leads the way.'],
     carry: ['Both hands full', 'You are slower with a load. Swinging or dodging puts it down where you stand; step back to it to pick it up.'],
     escort: ['Somebody is with you', 'They stop and crouch when one of them comes near. Clear the way, and don’t run too far ahead.'],
