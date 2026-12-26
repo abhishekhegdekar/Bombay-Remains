@@ -135,9 +135,11 @@ const main = async () => {
     return p.ask(`const e=document.elementFromPoint(${x},${y});return (e?.id||e?.className||'nothing')+' at '+document.getElementById('hudDist').textContent`);
   };
   const there = await under();
+  // And whether the finger arrived at all, and where.
+  await p.ask("window.came=[];for(const n of ['pointerdown','pointercancel','touchend','click'])addEventListener(n,(e)=>{const t=e.changedTouches?.[0]??e;came.push(n+' '+Math.round(t.clientX)+','+Math.round(t.clientY)+' '+(e.target.id||e.target.tagName))},true)");
   await p.tap('btnView');
   const seen = await p.until(`JSON.parse(BombayApp.getSave('bombay-remains.save')).settings.driveView!=='${before}'`, 60);
-  check(seen !== null, 'a finger on the camera button changes the view', seen === null ? `${there}, then ${await under()}` : `${seen} s`);
+  check(seen !== null, 'a finger on the camera button changes the view', seen === null ? `${there}, then ${await under()}; ${await p.ask("return came.join(' | ')||'no touch came'")}; asked for ${JSON.stringify(await p.middle('btnView'))}` : `${seen} s`);
   shot('7b-view');
   await onTheRoad();
   calm(APP);
