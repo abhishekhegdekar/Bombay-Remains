@@ -20,6 +20,8 @@ void main() {
   vAlpha = alpha;
   vTint = tint;
   vec4 mvPosition = viewMatrix * vec4(brBend((modelMatrix * vec4(position, 1.0)).xyz), 1.0);
+  // What drifts right past the lens thins out before it can hang there as a disc.
+  vAlpha *= smoothstep(0.5, 4.5, -mvPosition.z);
   gl_PointSize = alpha > 0.0 ? size * uScale / max(0.1, -mvPosition.z) : 0.0;
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -38,7 +40,7 @@ void main() {
     // Smoke: thins out all the way from its middle, so overlapping puffs never show a rim.
     float a = vAlpha * pow(1.0 - d, 1.7);
   #else
-    float a = vAlpha * (1.0 - d) * (1.0 + 0.6 * d);
+    float a = vAlpha * pow(1.0 - d, 1.25);
   #endif
   gl_FragColor = vec4(vTint, a);
   #include <tonemapping_fragment>

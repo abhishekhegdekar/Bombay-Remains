@@ -1641,7 +1641,7 @@ export class Renderer3D {
       this.pVy[i] = this.pVy[i]! * 0.96;
       const k = Math.max(0, life / this.pMax[i]!);
       const size = this.pSize[i]! * (rising ? 1 + (1 - k) * 2.5 : 1);
-      const alpha = life <= 0 ? 0 : kind === EXHAUST ? k * 0.4 : kind === SMOKE ? k * 0.7 : k;
+      const alpha = life <= 0 ? 0 : kind === EXHAUST ? k * k * 0.24 : kind === SMOKE ? k * 0.7 : k;
       // Sprites were squares `size` across; a soft disc reads the same at about 1.3 times.
       this.cloud.set(i, this.pX[i]! - this.roadW / 2, this.pH[i]!, -this.pY[i]!, PARTICLE_COLOURS[kind]!, size * 1.3, alpha);
     }

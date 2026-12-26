@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import type { Rng } from '../core/rng';
 import { GeoBuilder } from './geo';
+import { louvres, pane } from './fronts';
 import { Surf } from './surfaces';
+
+/** Old shutters, as they fade. */
+const LEAVES = ['#4d6e5a', '#5a7488', '#74503a', '#7d7a58'];
 
 /**
  * Building fronts with depth: windows set in frames with sills, Mumbai's iron window grilles
@@ -12,14 +16,15 @@ import { Surf } from './surfaces';
  * street-side direction is -side.
  */
 
-/** A window on a wall: frame, pane (dark or lit), sill and sometimes a grille cage and an AC. */
+/** A window on a wall: frame, pane (dark or lit), sill and sometimes a grille cage, shutters or (with room `below` it) an AC. */
 export function framedWindow(
   b: GeoBuilder, glow: GeoBuilder, rng: Rng, face: number, side: number, y: number, z: number,
-  w: number, h: number, lit: boolean, pane: string, litPane: string, frame: string, india: boolean,
+  w: number, h: number, lit: boolean, dark: string, litPane: string, frame: string, india: boolean, below = true,
 ): void {
   const out = -side;
   if (!GeoBuilder.facade) {
-    (lit ? glow : b).box(0.08, h, w, face, y, z, lit ? litPane : pane);
+    if (lit) pane(b, glow, rng, face, side, 0.045, y, z, w, h, true, dark, litPane);
+    else b.box(0.08, h, w, face, y, z, dark);
     return;
   }
   const was = b.surface;
@@ -28,10 +33,11 @@ export function framedWindow(
   b.box(0.08, h + 0.18, w + 0.18, face + out * 0.02, y, z, frame);
   b.surface = Surf.Generic;
   // The pane sits proud of the frame's face so the two never share a plane.
-  (lit ? glow : b).box(0.06, h, w, face + out * 0.05, y, z, lit ? litPane : pane);
+  pane(b, glow, rng, face, side, 0.075, y, z, w, h, lit, dark, litPane);
   // A cross bar: two panes, not one sheet. (Like the grille's rods, thinner than a pixel from far off.)
   b.closeOnly = true;
-  b.box(0.03, h, 0.05, face + out * 0.085, y, z, frame);
+  b.box(0.03, h, 0.05, face + out * 0.1, y, z, frame);
+  b.box(0.03, 0.045, w, face + out * 0.1, y + h * 0.18, z, frame);
   b.closeOnly = false;
   // Sill with a drip lip.
   b.surface = Surf.Concrete;
@@ -57,7 +63,9 @@ export function framedWindow(
     b.closeOnly = false;
     // Pots or a towel on some of them.
     if (rng.chance(0.4)) b.box(0.18, 0.2, 0.2, face + out * 0.3, y - h / 2 + 0.06, z + rng.range(-w / 3, w / 3), rng.chance(0.5) ? '#b0583a' : '#3f7d3a');
-  } else if (india && rng.chance(0.22)) {
+  } else if (india && rng.chance(0.2)) {
+    louvres(b, face, side, y, z, w, h, LEAVES[rng.int(0, LEAVES.length)]!);
+  } else if (india && below && rng.chance(0.24)) {
     // A split AC's outdoor box on a bracket under the window.
     b.surface = Surf.Metal;
     b.box(0.32, 0.5, 0.75, face + out * 0.2, y - h / 2 - 0.45, z + rng.range(-0.15, 0.15), '#e6e4de');

@@ -21,7 +21,7 @@ export function shopfront(b: GeoBuilder, glow: GeoBuilder, rng: Rng, face: numbe
   const h = top - low;
   const wall = warm === '#fff3d6' ? '#5e5a44' : warm === '#ffd0a0' ? '#6b4024' : '#684d27';
   glow.box(0.06, h, w, x(0.02), low + h / 2, cz, wall);
-  glow.box(0.03, 0.34, w, x(0.05), top - 0.17, cz, '#a87a40');
+  glow.box(0.03, 0.34, w, x(0.05), top - 0.18, cz, '#a87a40');
   glow.box(0.05, 0.05, Math.min(1.4, w * 0.5), x(0.08), top - 0.2, cz, '#fff4d8');
   // Shelves and what stands on them, in runs of a few things of one kind.
   const goods = GOODS[rng.int(0, GOODS.length)]!;
@@ -31,7 +31,15 @@ export function shopfront(b: GeoBuilder, glow: GeoBuilder, rng: Rng, face: numbe
     while (z < cz + w / 2 - 0.2) {
       const run = Math.min(rng.range(0.25, 0.75), cz + w / 2 - 0.1 - z);
       const tall = rng.range(0.16, 0.36);
-      if (rng.chance(0.86)) glow.box(0.03, tall, run - 0.04, x(0.07), y + 0.02 + tall / 2, z + run / 2, goods[rng.int(0, goods.length)]!);
+      // Tins, jars or packets of one kind side by side, no two standing quite alike.
+      const each = rng.range(0.09, 0.17);
+      const n = rng.chance(0.86) ? Math.max(1, Math.floor((run - 0.03) / each)) : 0;
+      const colour = new THREE.Color(goods[rng.int(0, goods.length)]!);
+      for (let i = 0; i < n; i++) {
+        const h2 = tall * (0.88 + ((i * 7) % 5) * 0.03);
+        const item = new THREE.PlaneGeometry(each - 0.022, h2).rotateY((-side * Math.PI) / 2);
+        glow.add(item, colour.clone().multiplyScalar(0.82 + ((i * 3) % 4) * 0.09), x(0.09), y + 0.02 + h2 / 2, z + (i + 0.5) * each);
+      }
       z += run;
     }
   }

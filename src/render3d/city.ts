@@ -15,6 +15,7 @@ import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
 import { byTheWall, canopyTree, gulmohar, mastTree, palm, planeTree, shrub, sward, verge, winterTree } from './flora';
 import { floorLedge, framedWindow, roofParapet } from './facade';
+import { awning, blend, dressFront, flatsFront, gallery, groundFloor, pane, railing, shutterDown } from './fronts';
 import { FOOTPATH_W, KERB_H, KERB_W, VERGE_H, type Verge, vergeOf } from './footway';
 import { hamlet, shopRow, type BoardFn } from './village';
 import { farHill, fieldDetail, ghatCliff, ghatValley, shoulderLitter } from './terrain';
@@ -173,23 +174,21 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
   if (railway) for (const s of [-1, 1]) placer.reserve({ x: s * (half + CURB_W + 0.75), z: -3.2, hw: 0.6, hl: 2.45, yaw: 0 }, 'pier');
   const openFrom = railway ? 6.4 : 0;
 
-  const windowAt = (x: number, y: number, z: number, w: number, h: number, side: number): void => {
-    if (rng.chance(style.litRate)) {
-      glow.box(0.08, h, w, x, y, z, style.windowLit);
-      b.box(0.1, h, 0.07, x, y, z, '#3a332c');
-    }
-    else b.box(0.08, h, w, x, y, z, style.window);
-    void side;
-  };
-
   for (const side of [-1, 1] as const) {
     // Curb: painted stripes, 1 m each.
     b.surface = Surf.Concrete;
+    // (Its own dice, so what follows stands where it always stood.)
+    const wear = new Rng(seed * 13 + side + 3);
     for (let z = 0; z < CHUNK_M; z++) {
-      b.box(CURB_W, KERB_H.footpath, 1, side * (half + CURB_W / 2), KERB_H.footpath / 2, -z - 0.5, z % 2 === 0 ? style.curbA : style.curbB);
+      // Painted once, and driven against ever since: some stones have hardly any paint left.
+      const paint = blend(z % 2 === 0 ? style.curbA : style.curbB, '#6f6b62', wear.chance(0.14) ? 0.7 : wear.range(0.08, 0.34));
+      b.box(CURB_W, KERB_H.footpath, 0.985, side * (half + CURB_W / 2), KERB_H.footpath / 2, -z - 0.5, paint);
     }
-    // Footpath and the ground behind it.
+    // Footpath and the ground behind it: laid in blocks in Indian cities, in slabs elsewhere.
+    if (india) b.surface = Surf.Tile;
     b.box(WALK_W, WALK_H, CHUNK_M, side * (half + CURB_W + WALK_W / 2), WALK_H / 2, -CHUNK_M / 2, style.footpath);
+    b.surface = Surf.Concrete;
+    footpathMarks(b, wear, side * (half + CURB_W + WALK_W / 2), side * (half - 0.2), style.footpath, india);
     b.surface = Surf.Generic;
 
     /** Where what is built begins, for the trees before it: its ends along the road, and how far out its walls and balconies come. */
@@ -238,7 +237,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         const floors =
           kind === 'tower' ? rng.int(10, 17) : kind === 'chawl' ? rng.int(3, 5) : rng.int(style.minFloors, style.maxFloors + 1);
         const fh = 3;
-        const h = floors * fh + 0.6;
+        // A house with a shop in it: a higher ground floor, with room for the board over the canvas.
+        const shop = kind === 'house' && rng.chance(0.8);
+        const base = shop ? 0.95 : 0;
+        const h = floors * fh + 0.6 + base;
         const cx = side * (lotX + setback + depth / 2);
         const cz = -(z + width / 2);
         const face = side * (lotX + setback) - side * 0.02;
@@ -251,17 +253,17 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         row.push({ face: side * (lotX + setback), depth, z0: z, z1: z + width, h, fh, tower: kind === 'tower', wall });
 
         if (kind === 'tower') {
-          // Glass bands on every floor, with a few lit offices.
-          for (let f = 1; f < floors; f++) {
+          if (india) out = 1.15;
+          // Flats, with a balcony each; elsewhere offices behind bands of glass.
+          if (india) flatsFront(b, glow, rng, face, side, cz, width - 0.5, floors, fh, wall, style.litRate, style.window, style.windowLit);
+          else for (let f = 1; f < floors; f++) {
             const y = f * fh + 1.3;
-            if (rng.chance(style.litRate * 0.8)) glow.box(0.1, 1.5, width - 1.2, face, y, cz, style.windowLit);
-            else b.box(0.1, 1.5, width - 1.2, face, y, cz, '#3d5872');
-            if (GeoBuilder.facade) {
-              // Mullions and a spandrel ledge, so the glass reads as panels.
-              const n = Math.max(2, Math.floor((width - 1.2) / 1.4));
-              for (let k = 1; k < n; k++) b.box(0.08, 1.5, 0.07, face - side * 0.06, y, cz - (width - 1.2) / 2 + (k * (width - 1.2)) / n, '#cfd6de');
-              b.box(0.14, 0.1, width - 1.0, face - side * 0.04, y - 0.8, cz, '#e3e7ec');
-            }
+            pane(b, glow, rng, face, side, 0.05, y, cz, width - 1.2, 1.5, rng.chance(style.litRate * 0.8), '#3d5872', style.windowLit);
+            if (!GeoBuilder.facade) continue;
+            // Mullions and a spandrel ledge, so the glass reads as panels.
+            const n = Math.max(2, Math.floor((width - 1.2) / 1.4));
+            for (let k = 1; k < n; k++) b.box(0.08, 1.5, 0.07, face - side * 0.06, y, cz - (width - 1.2) / 2 + (k * (width - 1.2)) / n, '#cfd6de');
+            b.box(0.14, 0.1, width - 1.0, face - side * 0.04, y - 0.8, cz, '#e3e7ec');
           }
           roofParapet(b, cx, cz, depth, width - 0.3, h + 0.35, wall, '#9aa0a6');
           b.box(2.2, 2.6, 2.6, cx, h + 1.3, cz, '#b9c0c8');
@@ -269,22 +271,28 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
           b.box(0.25, 1.1, width - 0.3, side * (lotX + 0.3), 0.55, cz, '#d8d2c4');
         } else if (kind === 'chawl') {
           out = 1.2;
-          // Long corridor balconies with railings, doors in a row and washing on the lines.
+          // Wooden galleries along every floor, doors in a row behind them, and tiles over the top one.
+          const wood = pick(['#6b4a34', '#4f5f4c', '#7a5a3c', '#54525a']);
           for (let f = 0; f < floors; f++) {
             const y = f * fh;
             if (f > 0) {
-              b.box(1.2, 0.15, width - 0.4, face - side * 0.6, y + 0.1, cz, '#8d8478');
-              b.box(0.08, 1.0, width - 0.4, face - side * 1.15, y + 0.6, cz, '#4f4a45');
+              b.surface = Surf.Wood;
+              b.box(1.2, 0.12, width - 0.4, face - side * 0.6, y + 0.02, cz, '#8d8478');
+              gallery(b, rng, face, side, y + 0.1, fh, cz, width - 0.4, wood);
             }
             const doors = Math.floor((width - 1) / 2);
+            b.surface = Surf.Plaster;
             for (let d = 0; d < doors; d++) {
               const dz = -(z + 1 + d * 2 + 0.5);
-              windowAt(face, y + 1.4, dz, 0.9, f === 0 ? 2.2 : 1.6, side);
-              if (f > 0 && rng.chance(0.35)) {
-                b.box(0.05, 0.7, 0.6, face - side * 1.1, y + 1.5, dz + 0.6, pick(['#e05a47', '#3f7fd0', '#f2c230', '#f4f0e6', '#2f9e74']));
-              }
+              const [tall, mid] = d % 2 === 0 ? [2.1, 1.2] : [1.25, 1.6];
+              b.box(0.08, tall + 0.16, 1.06, face - side * 0.01, y + mid, dz, style.roofTrim);
+              pane(b, glow, rng, face, side, 0.06, y + mid, dz, 0.9, tall, rng.chance(style.litRate), style.window, style.windowLit);
             }
           }
+          b.surface = Surf.Tile;
+          b.box(2, 0.1, width - 0.1, face - side * 0.55, h - 0.02, cz, '#8a4a36', 0, 0, side * 0.34);
+          b.surface = Surf.Generic;
+          dressFront(b, rng, face, side, cz, width - 0.3, h, fh, wall, style.roofTrim, false, india);
         } else {
           // Ordinary building: black water tanks and a stair box on the roof.
           const tanks = rng.int(0, 3);
@@ -299,11 +307,11 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
           const frame = india ? pick(['#efe9dc', '#d9d2c2', '#c9bfa8', '#f2efe6']) : '#e8e4da';
           roofParapet(b, cx, cz, depth, width - 0.3, h + 0.35, wall, pick(['#8a8478', '#7a756c', '#948d80']));
           for (let f = 1; f < floors; f++) {
-            if (f > 1) floorLedge(b, face, side, f * fh + 0.1, cz, width - 0.4, style.roofTrim);
+            if (f > 1) floorLedge(b, face, side, f * fh + 0.1 + base, cz, width - 0.4, style.roofTrim);
             for (let c = 0; c < cols; c++) {
               const wz = -(z + 0.85 + c * ((width - 1.2) / cols) + 0.4);
-              framedWindow(b, glow, rng, face, side, f * fh + 1.4, wz, 0.95, 1.3, rng.chance(style.litRate), style.window, style.windowLit, frame, india);
-              if (!GeoBuilder.facade && rng.chance(0.3)) b.box(0.5, 0.12, 1.2, face - side * 0.25, f * fh + 0.7, wz, style.roofTrim);
+              framedWindow(b, glow, rng, face, side, f * fh + 1.4 + base, wz, 0.95, 1.3, rng.chance(style.litRate), style.window, style.windowLit, frame, india, f > 1);
+              if (!GeoBuilder.facade && rng.chance(0.3)) b.box(0.5, 0.12, 1.2, face - side * 0.25, f * fh + 0.7 + base, wz, style.roofTrim);
             }
           }
           // Balconies on some: a slab out from one bay on every floor, a railing, and washing.
@@ -312,10 +320,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
             out = 1.1;
             const bz = cz + (rng.chance(0.5) ? 1 : -1) * (width / 2 - 0.6 - bw / 2);
             for (let f = 1; f < floors; f++) {
-              const y = f * fh + 0.12;
+              const y = f * fh + 0.12 + base;
               b.surface = Surf.Concrete;
               b.box(1.0, 0.14, bw, face - side * 0.5, y, bz, style.roofTrim);
-              b.box(0.06, 0.85, bw, face - side * 0.97, y + 0.5, bz, f % 2 ? '#3a3b40' : wall);
+              railing(b, face, side, y + 0.07, bz, bw, 0.97, '#3a3b40');
               b.surface = Surf.Fabric;
               if (rng.chance(0.5)) {
                 // Clothes a hand apart, as many as the railing holds, so no two share a face.
@@ -327,15 +335,17 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
               b.surface = Surf.Generic;
             }
           }
-          // Ground-floor shop: open and lit, or shuttered, with a sloped awning over the footpath.
-          if (rng.chance(0.75)) {
-            if (rng.chance(0.55)) {
+          // Ground floor: a shop, open and lit or shuttered, with canvas over the footpath; or the house's own door.
+          dressFront(b, rng, face, side, cz, width - 0.3, h, fh, wall, style.roofTrim, shop, india);
+          // (A tree by the canvas grows out over the road rather than through it.)
+          if (shop) out = Math.max(out, 0.6);
+          if (!shop) groundFloor(b, glow, rng, face, side, cz, width - 0.6, wall, frame, style.litRate, style.window, style.windowLit);
+          else {
+            if (rng.chance(0.58)) {
               shopfront(b, glow, rng, face, side, cz, width - 1.2, pick(['#ffe2a8', '#fff3d6', '#ffd0a0']));
               pools.push(face - side * 1.6, cz, 2.6, 0);
-            } else {
-              b.box(0.1, 2.2, width - 1.2, face - side * 0.03, 1.2, cz, rng.chance(0.5) ? '#8e9399' : '#5a4636');
-            }
-            b.box(1.4, 0.12, width - 0.8, face - side * 0.7, 2.9, cz, pick(style.awnings), 0, 0, side * 0.35);
+            } else shutterDown(b, rng, face, side, cz, width - 1.2);
+            awning(b, rng, face, side, 2.92, cz, width - 0.8, pick(style.awnings));
             if (style.neon) {
               const neon = pick(['#ff4fb0', '#4fd6ff', '#b46bff', '#ff8a3d', '#6bff9a']);
               glow.box(0.06, 0.08, width - 1.4, face - side * 0.08, 3.35, cz, neon);
@@ -343,10 +353,10 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
               pools.push(face - side * 1.4, cz, 2.2, 0);
             }
             if (rng.chance(0.85)) {
-              const sw = Math.min(width - 1.2, 5.5);
-              const sh = Math.min(1.15, sw / 4);
-              b.box(0.12, sh + 0.12, sw + 0.12, face - side * 0.045, 3.55 + sh / 2, cz, '#2a2a2e');
-              sign(sw, sh, face - side * 0.12, 3.55 + sh / 2, cz, side);
+              const sw = Math.min(width - 1, 4.4);
+              const sh = Math.min(0.9, sw / 4.4);
+              b.box(0.12, sh + 0.12, sw + 0.12, face - side * 0.045, 3.3 + sh / 2, cz, '#2a2a2e');
+              sign(sw, sh, face - side * 0.12, 3.3 + sh / 2, cz, side);
             }
           }
           // Rooftop billboard on a frame.
@@ -404,14 +414,18 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     // Street lamp, with its head glowing and a pool of light below.
     const lampZ = side < 0 ? Math.max(4, openFrom) : 16;
     const lx = side * (half + CURB_W + 0.3);
-    b.cylinder(0.08, 6, lx, 3, -lampZ, '#3d3f44', 6);
-    b.box(1.6, 0.1, 0.12, lx - side * 0.8, 5.95, -lampZ, '#3d3f44');
+    b.surface = Surf.None;
+    b.cylinder(0.13, 0.9, lx, 0.45, -lampZ, '#34363b', 8, 0.11);
+    b.cylinder(0.055, 5.1, lx, 3.4, -lampZ, '#44474d', 8, 0.08);
+    b.tube([[lx, 5.9, -lampZ], [lx - side * 0.25, 6.12, -lampZ], [lx - side * 0.9, 6.14, -lampZ], [lx - side * 1.3, 6.02, -lampZ]], 0.045, '#44474d', 0, 6);
+    b.rbox(0.72, 0.12, 0.3, lx - side * 1.5, 5.97, -lampZ, '#3a3d42', 0.05, 1, 0, 0, side * 0.06);
+    b.surface = Surf.Generic;
     // The head, its halo and its pool share the lamp's seed, so they fail together.
     const ls = lampSeed(seed, side);
     glow.sway = ls;
-    glow.box(0.5, 0.15, 0.3, lx - side * 1.5, 5.85, -lampZ, '#fff1c4');
+    glow.box(0.52, 0.05, 0.22, lx - side * 1.5, 5.89, -lampZ, '#ffe2ae');
     glow.sway = 0;
-    addHalo(lx - side * 1.5, 5.8, -lampZ, 1.5, 0xfff1c4, ls);
+    addHalo(lx - side * 1.5, 5.84, -lampZ, 1.25, 0x9c7a4e, ls);
     pools.push(lx - side * 1.5, -lampZ, 5.5, 1 + ls);
 
     // Street life on the footpath: parked scooters, people, and in Mumbai, parked taxis.
@@ -495,7 +509,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
       const fx = side * (lotX - 0.2);
       for (const pz2 of [4, 16]) {
         b.box(1.4, 8, 1.4, fx, 4, -pz2, '#b7b2aa');
-        b.box(3.2, 0.8, 2, fx - side * 0.6, 8.2, -pz2, '#aaa49b');
+        b.box(3.26, 0.8, 2, fx - side * 0.6, 8.2, -pz2, '#aaa49b');
         // Blue and white construction hoarding around the base.
         for (let i = 0; i < 4; i++) b.box(0.08, 1.8, 0.9, fx - side * 1.2, 0.9, -pz2 - 1.4 + i * 0.95, i % 2 ? '#e9eef2' : '#2d5fa8');
       }
@@ -1188,8 +1202,8 @@ function buildSkyscraper(
   for (let f = 2; f < floors; f++) {
     for (let c = 0; c < cols; c++) {
       const wz = -(z + 0.9 + c * ((width - 1.4) / cols) + 0.35);
-      if (rng.chance(style.litRate * 0.7)) glow.box(0.08, 1.6, 0.8, face, f * fh + 1.5, wz, style.windowLit);
-      else if (!glass) b.box(0.08, 1.6, 0.8, face, f * fh + 1.5, wz, style.window);
+      const lit = rng.chance(style.litRate * 0.7);
+      if (lit || !glass) pane(b, glow, rng, face, side, 0.045, f * fh + 1.5, wz, 0.8, 1.6, lit, style.window, style.windowLit);
     }
   }
   // Wooden water tank on legs.
@@ -1202,8 +1216,12 @@ function buildSkyscraper(
   // Lobby: lit glass doors and a sign over them.
   if (width > 3) {
     const lw = width - 2.5;
-    glow.box(0.1, 2.6, lw, face - side * 0.03, 1.4, cz, '#b08a52');
-    glow.box(0.05, 0.5, lw, face - side * 0.07, 2.4, cz, '#ffe2a8');
+    pane(b, glow, rng, face, side, 0.08, 1.4, cz, lw, 2.6, true, '#1c232c', '#c79a5e');
+    glow.box(0.05, 0.06, lw * 0.8, face - side * 0.09, 2.55, cz, '#f3dcae');
+    // The porter's desk, and a plant by it.
+    b.box(0.03, 0.75, lw * 0.3, face - side * 0.1, 0.5, cz - lw * 0.2, '#3a2a20');
+    b.box(0.03, 0.4, 0.3, face - side * 0.1, 0.32, cz + lw * 0.3, '#2c2a28');
+    b.blob(0.24, face - side * 0.12, 0.78, cz + lw * 0.3, '#3d5c38', 1.2);
     const bars = Math.max(2, Math.round(lw / 1.2));
     for (let i = 0; i <= bars; i++) b.box(0.1, 2.6, 0.07, face - side * 0.09, 1.4, cz - lw / 2 + (i / bars) * lw, '#2f3236');
     b.box(0.1, 0.07, lw, face - side * 0.09, 2.12, cz, '#2f3236');
@@ -1275,6 +1293,23 @@ function endWalls(b: GeoBuilder, glow: GeoBuilder, rng: Rng, row: readonly EndWa
       }
     }
   });
+}
+
+/** What a footpath and its gutter have picked up: covers, a slab laid later, damp, oil and leaves along the kerb. */
+function footpathMarks(b: GeoBuilder, rng: Rng, x: number, gutter: number, base: string, india: boolean): void {
+  const lie = (w: number, l: number, px: number, z: number, y: number, c: string): void => b.add(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), c, px, y, z);
+  const y = WALK_H + 0.006;
+  for (let i = 0; i < 4; i++) lie(rng.range(0.5, 1.3), rng.range(0.5, 2), x + rng.range(-0.5, 0.5), -rng.range(1.5, CHUNK_M - 1.5), y + i * 0.0015, shadeHex(base, i % 2 ? 0.8 : india ? 1.12 : 0.9));
+  if (rng.chance(0.7)) {
+    const z = -rng.range(2, CHUNK_M - 2);
+    lie(0.72, 0.72, x, z, y + 0.008, '#3b3d40');
+    lie(0.6, 0.6, x, z, y + 0.01, '#55585b');
+  }
+  // Water stands and grit gathers where the road meets the kerb; a grating every block.
+  for (let i = 0; i < 3; i++) lie(rng.range(0.25, 0.4), rng.range(1.5, 5), gutter + rng.range(-0.05, 0.05), -rng.range(3, CHUNK_M - 3), 0.012 + i * 0.001, i ? '#2c2a29' : '#3d3830');
+  const g = -rng.range(4, CHUNK_M - 4);
+  lie(0.4, 0.8, gutter, g, 0.018, '#121316');
+  for (let k = -3; k <= 3; k++) lie(0.4, 0.035, gutter, g + k * 0.115, 0.021, '#4a4c50');
 }
 
 /** A café's corner of the footpath: round tables with bent-back chairs, and boxes of box-hedge at both ends. */
@@ -1375,8 +1410,7 @@ function buildTerrace(
       if (f === 0 && (shop || c === -1)) continue;
       const wz = cz + c * width * 0.22;
       b.box(0.1, 1.7, 1.1, face, f * fh + 1.6, wz, '#f4f2ee');
-      if (rng.chance(style.litRate)) glow.box(0.12, 1.45, 0.85, face - side * 0.01, f * fh + 1.6, wz, style.windowLit);
-      else b.box(0.12, 1.45, 0.85, face - side * 0.01, f * fh + 1.6, wz, style.window);
+      pane(b, glow, rng, face, side, 0.06, f * fh + 1.6, wz, 0.85, 1.45, rng.chance(style.litRate), style.window, style.windowLit);
       b.box(0.14, 0.06, 1.0, face - side * 0.02, f * fh + 1.6, wz, '#f4f2ee');
     }
   }
