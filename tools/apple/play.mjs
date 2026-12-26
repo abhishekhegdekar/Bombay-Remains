@@ -40,6 +40,8 @@ else {
 let text = '';
 let failed = 0;
 let ended = false;
+/** Pictures a busy simulator would not give. After two it is not asked again: each asking holds everything up for 20 seconds. */
+let missed = 0;
 const hear = (d) => {
   text += d;
   const lines = text.split(/\r?\n/);
@@ -50,10 +52,11 @@ const hear = (d) => {
     if (shot) {
       const file = join(shots, `${shot}.jpg`);
       if (on === 'mac') spawn('screencapture', ['-x', '-t', 'jpg', file]);
-      else {
+      else if (missed < 2) {
         try {
           execFileSync('xcrun', ['simctl', 'io', udid, 'screenshot', '--type=jpeg', file], { stdio: 'ignore', timeout: 20000 });
         } catch {
+          missed++;
           console.log(`no picture of ${shot}`);
         }
       }
@@ -67,7 +70,8 @@ const hear = (d) => {
 run.stdout.on('data', hear);
 run.stderr.on('data', (d) => /error|fault/i.test(d) && process.stderr.write(d.toString().slice(0, 400)));
 const limit = setTimeout(() => run.kill(), (how === 'measure' ? 25 : 12) * 60000);
-run.on('exit', () => {
+// (Not 'exit': its last lines may still be on their way then.)
+run.on('close', () => {
   clearTimeout(limit);
   if (!ended) console.log('FAIL the test never came to its end');
   process.exit(failed || !ended ? 1 : 0);

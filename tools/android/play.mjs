@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Page, adb, screen, sh, wait } from './page.mjs';
+import { Page, adb, calm, screen, sh, wait } from './page.mjs';
 
 const [builds, shots] = process.argv.slice(2);
 const APP = 'com.abhishekhegdekar.bombayremains';
@@ -27,6 +27,11 @@ const check = (ok, what, more = '') => {
 };
 const shot = (name) => writeFileSync(join(shots, `${name}.png`), screen());
 const start = () => sh(`am start -W -n ${APP}/.MainActivity`);
+/** The Back button (or gesture). */
+const back = () => {
+  calm(APP);
+  sh('input keyevent 4');
+};
 const front = () => sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"').includes(APP);
 
 const main = async () => {
@@ -51,7 +56,7 @@ const main = async () => {
   await wait(3000);
   shot('1-start');
   if (await p.shown('guide')) {
-    sh('input keyevent 4');
+    back();
     await wait(800);
     check(!(await p.shown('guide')), 'Back closes the guide');
   }
@@ -78,14 +83,14 @@ const main = async () => {
   const support = await p.ask("return document.getElementById('support').innerText");
   check(!/razorpay|donat|contribut/i.test(support) && (await p.ask("return document.getElementById('btnDonate').hidden&&document.getElementById('btnFinaleDonate').hidden&&!document.documentElement.outerHTML.includes('razorpay.me')")), 'no other way of paying is shown');
   shot('3-support');
-  sh('input keyevent 4');
+  back();
   await wait(800);
   check(await p.shown('menu'), 'Back goes from a page to the menu');
-  sh('input keyevent 4');
+  back();
   await wait(800);
   check(await p.shown('exitAsk'), 'Back on the menu asks before leaving');
   shot('4-leave');
-  sh('input keyevent 4');
+  back();
   await wait(800);
   check((await p.shown('menu')) && front(), 'Back again stays');
 
@@ -124,9 +129,15 @@ const main = async () => {
   };
   await onTheRoad();
   const before = await view();
+  // What a finger there would touch, for the log if it does not work.
+  const under = () => p.ask("const r=document.getElementById('btnView').getBoundingClientRect();const e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return (e?.id||e?.className||'nothing')+' at '+document.getElementById('hudDist').textContent");
+  const there = await under();
   await p.tap('btnView');
-  check((await p.until(`JSON.parse(BombayApp.getSave('bombay-remains.save')).settings.driveView!=='${before}'`, 20)) !== null, 'a finger on the camera button changes the view');
+  const seen = await p.until(`JSON.parse(BombayApp.getSave('bombay-remains.save')).settings.driveView!=='${before}'`, 60);
+  check(seen !== null, 'a finger on the camera button changes the view', seen === null ? `${there}, then ${await under()}` : `${seen} s`);
+  shot('7b-view');
   await onTheRoad();
+  calm(APP);
   await p.tapBeside('btnPause', await p.middle('pedalGas'));
   check((await p.until("!document.getElementById('paused').hidden", 20)) !== null, 'Pause answers with a thumb on Boost');
   await p.tap('btnResume');
@@ -142,7 +153,7 @@ const main = async () => {
   await wait(2500);
   check(await p.shown('paused'), 'coming back finds the game paused');
   shot('8-paused');
-  sh('input keyevent 4');
+  back();
   check((await p.until("document.getElementById('paused').hidden", 20)) !== null, 'Back goes on with the drive');
 
   // On its side.

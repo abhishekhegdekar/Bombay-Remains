@@ -8,6 +8,18 @@ export const sh = (cmd) => adb('shell', cmd);
 export const screen = () => execFileSync(adbBin, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27 });
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * On a busy machine another app of the virtual device (its home screen, mostly) may stop answering, and
+ * the system's window about it then lies over the game and takes every press. That app is closed.
+ */
+export const calm = (app) => {
+  for (const [, other] of sh('dumpsys window windows | grep "Application Not Responding" || true').matchAll(/Application Not Responding: ([\w.]+)/g)) {
+    if (other.startsWith(app)) continue;
+    console.log(`(${other} had stopped answering and is closed)`);
+    sh(`am force-stop ${other}`);
+  }
+};
+
 /** A line to the page. */
 export class Page {
   static async open(app, tries = 60) {
@@ -20,6 +32,7 @@ export class Page {
         const at = list.find((p) => p.url.includes('index.html'));
         if (!at) continue;
         const page = new Page();
+        page.app = app;
         page.ws = new WebSocket(at.webSocketDebuggerUrl);
         await new Promise((ok, no) => {
           page.ws.onopen = ok;
@@ -64,6 +77,7 @@ export class Page {
   }
   /** With a finger, not by script: whatever lies over the button gets the touch, as it would from the player. */
   async tap(id) {
+    calm(this.app);
     const at = await this.middle(id);
     const dots = await this.ask('return devicePixelRatio');
     sh(`input tap ${Math.round(at.x * dots)} ${Math.round(at.y * dots)}`);
