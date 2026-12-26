@@ -54,9 +54,15 @@ const menu = async () => {
   await wait(2500);
 };
 
+/** Nobody steers, so the drive may be over by now: then a new one is started. */
+const onTheRoad = async () => {
+  if (!(await p.shown('over'))) return;
+  await p.press('btnAgain');
+  await wait(6000);
+};
 const buttons = async (where, view, thumb) => {
   for (const how of ['', ' with another finger held']) {
-    const press = async (id) => (how ? p.tapBeside(id, await thumb()) : p.tap(id));
+    const press = async (id) => { await onTheRoad(); return how ? p.tapBeside(id, await thumb()) : p.tap(id); };
     const was = await p.ask(`return pd.save.settings.${view}`);
     await press('btnView');
     check((await p.ask(`return pd.save.settings.${view}`)) !== was, `${where}: camera${how}`);

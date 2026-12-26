@@ -33,7 +33,11 @@ describe('minding the phone', () => {
     for (let i = 0; i < 60 * 40; i++) d.feed(1 / 60, 1 / 60, true);
     expect(d.scale).toBe(0.8);
     d.limit = 1;
-    for (let i = 0; i < 60 * 40; i++) d.feed(1 / 60, 1 / 60, true);
+    // Then up a step from one place to the next.
+    for (let place = 0; place < 2; place++) {
+      d.begin();
+      for (let i = 0; i < 60 * 40; i++) d.feed(1 / 60, 1 / 60, true);
+    }
     expect(d.scale).toBe(1);
   });
 });

@@ -3019,14 +3019,19 @@ function boot(): void {
   // Performance: adaptive resolution keeps frames on target; if High graphics still cannot keep up
   // with the resolution at its floor, drop to Low once.
   let perf = new PerfWatch();
+  let veiled = false;
   const watchFrame = (frameDt: number): void => {
     const target = 1 / fpsNow();
     if (save.settings.showFps && fpsMeter.feed(frameDt)) {
       fpsEl.textContent = `${fpsMeter.fps} fps · ${fpsMeter.worst} ms · ${Math.round(dynRes.scale * 100)}%`;
     }
     if (save.settings.res !== 'auto') return;
+    if (veil.on !== veiled) {
+      veiled = veil.on;
+      if (veiled) renderer.setRenderScale(dynRes.begin());
+    }
     // Frames spent building a place or making its shaders say nothing about how fast it draws.
-    const scale = dynRes.feed(frameDt, target, !document.hidden && booted && !veil.on && !shadersPending(), state === 'menu');
+    const scale = dynRes.feed(frameDt, target, !document.hidden && booted && !veil.on && !shadersPending());
     if (scale !== null) renderer.setRenderScale(scale);
     // On foot too: the levels share the road's renderer, so a step down applies at once and nothing is rebuilt mid-level.
     const active = state === 'play' && (mode === 'free' || mode === 'story' || mode === 'foot') && !document.hidden;
