@@ -116,13 +116,39 @@ interface StepBase {
   wakes?: boolean;
 }
 
+/** A shutter that is cranked up, or a gate that is winched shut. */
+export interface Moves {
+  kind: 'shutter' | 'gate';
+  /** The middle of it, how wide it is and how high. */
+  at: Spot;
+  wide: number;
+  high: number;
+  /** It came down (or was thrown open) as the step so many before this one began; left out: it was like that from the start. */
+  since?: number;
+  /** Nobody gets past until it is up. */
+  bars?: boolean;
+}
+export interface Lift {
+  step: number;
+  def: Moves;
+  /** In the way now. */
+  shut: boolean;
+  /** 1 as fists hit it, dying away. */
+  bang: number;
+  bangT: number;
+}
+/** A shutter this far up can be walked under. */
+const DUCK = 0.62;
+/** How near the handle of a crank he works it: he steps up to it. */
+const AT_HANDLE = 0.66;
+
 export type Step = StepBase & (
   /** Search until `n` supplies have been found in all (counting earlier steps). */
   | { kind: 'find'; n: number }
   /** Stand at each place for `sec` seconds, in any order. Progress stays when he has to break off to fight. */
-  | { kind: 'work'; at: readonly Spot[]; sec: number; prop: PropKind; /** Where each one hangs on a wall or a pillar, for things that do not stand on the floor: he works facing it. */ wall?: readonly Spot[]; loud?: number; rings?: { sec: number; range: number }; /** The openings they board up, in the same order. */ shuts?: readonly number[] }
+  | { kind: 'work'; at: readonly Spot[]; sec: number; prop: PropKind; /** Where each one hangs on a wall or a pillar, for things that do not stand on the floor: he works facing it. */ wall?: readonly Spot[]; loud?: number; rings?: { sec: number; range: number }; /** The openings they board up, in the same order. */ shuts?: readonly number[]; /** What the work moves, bit by bit. */ moves?: Moves }
   /** Bring each thing to one place, two hands, slowly. A swing, a dodge or a blow puts it down. */
-  | { kind: 'carry'; from: readonly Spot[]; to: Spot; prop: PropKind; into?: PropKind }
+  | { kind: 'carry'; from: readonly Spot[]; to: Spot; prop: PropKind; into?: PropKind; /** Where each one still sits until he takes it (across, along, height), if that is not the floor in front of him. */ sits?: ReadonlyArray<readonly [number, number, number] | null> }
   /** Walk somebody to a place. They stop and crouch when one of the dead is near. */
   | { kind: 'escort'; at: Spot; to: Spot; who: Someone }
   /** Stay by a place until the time is up. `hush`: the time only runs while he keeps still or walks softly, and they hardly see him if he does. */
@@ -207,6 +233,7 @@ export interface TaskWorld extends CompanionWorld {
   clearLine(x0: number, y0: number, x1: number, y1: number): boolean;
   /** Pushes Raj back `sec` seconds long at `speed`, along `dir`. */
   shove(dir: number, speed: number, sec: number): void;
+  freeSlot(): Zombie | undefined;
   wakeSlot(z: Zombie, type: ZombieType, x: number, y: number, hp?: number): void;
   roll(): number;
 }
@@ -349,6 +376,15 @@ export interface Walker {
   lost: boolean;
 }
 
+/** Where he stands in a mission: the step, what is done of it, his place on the floor and the supplies found. */
+export interface MidTask {
+  i: number;
+  k: readonly number[];
+  x: number;
+  y: number;
+  found: number;
+}
+
 export class FootTasks {
   steps: readonly Step[] = [];
   /** The step in hand; steps.length once they are all done. */
@@ -362,7 +398,7 @@ export class FootTasks {
   readonly k: number[] = [];
   /** Carrying: which thing is in his hands (-1 none), and where each one is now. */
   held = -1;
-  readonly lies: Array<{ x: number; y: number; home: boolean }> = [];
+  readonly lies: Array<{ x: number; y: number; home: boolean; /** He has had it in his hands. */ out: boolean }> = [];
   private takeK = 0;
   private takeWait = 0;
   person: Walker | null = null;
@@ -402,7 +438,17 @@ export class FootTasks {
   /** How hard he is walking this step, 0..1. */
   private pace01 = 0;
 
+  /** What the cranks and winches of this mission move. */
+  readonly lifts: Lift[] = [];
+
   constructor(private readonly w: TaskWorld) {}
+
+  /** How far a shutter is up or a gate is shut, 0..1. */
+  liftK(l: Lift): number {
+    if (this.i > l.step) return 1;
+    if (this.i === l.step) return this.k[0] ?? 0;
+    return l.def.since !== undefined && this.i < l.step - l.def.since ? 1 : 0;
+  }
 
   get on(): boolean {
     return this.steps.length > 0;
@@ -447,7 +493,7 @@ export class FootTasks {
    * Sets the mission up on a freshly built floor, starting at step `from` (after Raj went down: he
    * goes in again where he got to, not from the very beginning).
    */
-  reset(steps: readonly Step[], from = 0): void {
+  reset(steps: readonly Step[], from = 0, mid?: MidTask): void {
     const w = this.w;
     this.steps = steps;
     this.i = 0;
@@ -491,10 +537,106 @@ export class FootTasks {
       this.at.push(props);
       this.to.push(s.kind === 'carry' ? place(s.to, s.into) : s.kind === 'escort' ? place(s.to) : null);
     }
-    this.field.survey(w);
     this.i = Math.max(0, Math.min(from, steps.length));
+    // (Put up last: what is behind a shutter is measured out as if it were open.)
+    this.lifts.length = 0;
+    steps.forEach((s, n) => {
+      if (s.kind !== 'work' || !s.moves) return;
+      const { at, wide, bars } = s.moves;
+      const shut = !!bars && this.i <= n;
+      if (shut) for (const z of w.zombies) if (z.active && Math.abs(z.y - at[1]) < 0.8 && Math.abs(z.x - at[0]) < wide / 2 + 0.6) z.y = at[1] + 1.1;
+      if (shut) w.things.push({ kind: 'shutter', x: at[0], y: at[1], hw: wide / 2, hh: 0.16, turn: 0 });
+      this.lifts.push({ step: n, def: s.moves, shut, bang: 0, bangT: 0 });
+    });
+    this.survey();
     if (this.i > 0) this.resume();
     if (!this.over) this.begin();
+    if (mid) this.carryOn(mid);
+  }
+
+  /** Which ground can be walked, past any shutter that is still down: they come up against it and beat on it. */
+  private survey(): void {
+    const w = this.w;
+    const down = this.lifts.filter((l) => l.shut);
+    this.field!.survey(!down.length ? w : {
+      width: w.width, depth: w.depth,
+      blocked: (x, y, r) => w.blocked(x, y, r) && (w.walled(x, y, r) || !down.some((l) => FootTasks.off({ x: l.def.at[0], y: l.def.at[1], hw: l.def.wide / 2, hh: 0.16 }, x, y) < r)),
+    });
+  }
+
+  /** Shutters that are down: beaten on from the far side, and out of the way once they are high enough. */
+  private shutters(dt: number): void {
+    const w = this.w;
+    for (const l of this.lifts) {
+      l.bang = Math.max(0, l.bang - dt * 3.4);
+      if (!l.shut) continue;
+      const [x, y] = l.def.at;
+      if (this.liftK(l) >= DUCK) {
+        l.shut = false;
+        const i = w.things.findIndex((t) => t.kind === 'shutter' && t.x === x && t.y === y);
+        if (i >= 0) w.things.splice(i, 1);
+        this.survey();
+        this.field!.from(w.x, w.y);
+        continue;
+      }
+      l.bangT -= dt;
+      if (l.bangT > 0 || !w.zombies.some((z) => z.active && z.down === 0 && !z.asleep && Math.abs(z.x - x) < l.def.wide / 2 && Math.abs(z.y - y) < 0.95)) continue;
+      l.bangT = 0.7 + w.roll() * 0.7;
+      l.bang = 1;
+      this.events.bang = true;
+      this.events.x = x;
+      this.events.y = y;
+    }
+  }
+
+  /** How far he is, to go on from later (a page the phone closed in the meantime). */
+  mid(): MidTask {
+    const { x, y, found } = this.w;
+    const at = (n: number): number => Math.round(n * 100) / 100;
+    return { i: this.i, k: this.k.map(at), x: at(x), y: at(y), found };
+  }
+
+  /** Back in the middle of a step: what was done of it is done, and he stands where he stood. */
+  private carryOn(mid: MidTask): void {
+    const w = this.w;
+    this.find(mid.found);
+    const s = this.step;
+    if (s && s.kind !== 'escort') for (let n = 0; n < this.k.length; n++) {
+      const k = Math.max(0, Math.min(1, mid.k[n] ?? 0));
+      if (s.kind !== 'carry') this.k[n] = k;
+      else if (k >= 1) {
+        const to = this.to[this.i]!;
+        this.k[n] = 1;
+        this.lies[n] = { x: to[0], y: to[1], home: true, out: true };
+      }
+      if (s.kind === 'work' && k >= 1 && s.shuts) this.shut(s.shuts[n]!);
+    }
+    const q = this.ground([mid.x, mid.y], 0.45);
+    [w.x, w.y] = q;
+    this.clearWay();
+    this.field?.from(w.x, w.y);
+  }
+
+  /** So many supplies are found already. */
+  private find(n: number): void {
+    const w = this.w;
+    for (const c of w.crates) {
+      if (w.found >= n) return;
+      if (!c.active || !w.level.supplies.includes(c.kind)) continue;
+      c.active = false;
+      w.found++;
+    }
+  }
+
+  /** Nobody is waiting on top of him. */
+  private clearWay(): void {
+    const w = this.w;
+    for (const z of w.zombies) {
+      if (!z.active || Math.hypot(z.x - w.x, z.y - w.y) > 6) continue;
+      const p = this.entry('back');
+      z.x = p[0];
+      z.y = p[1];
+    }
   }
 
   /**
@@ -525,16 +667,7 @@ export class FootTasks {
     let from: [number, number] | null = null;
     for (let s = 0; s < this.i; s++) {
       const st = this.steps[s]!;
-      if (st.kind === 'find') {
-        let need = st.n - w.found;
-        for (const c of w.crates) {
-          if (need <= 0) break;
-          if (!c.active || !w.level.supplies.includes(c.kind)) continue;
-          c.active = false;
-          w.found++;
-          need--;
-        }
-      }
+      if (st.kind === 'find') this.find(st.n);
       if (st.lights) this.dark = st.lights === 'out';
       if (st.lure || (st.kind === 'work' && st.rings)) this.sound(st.lure ?? 'stop');
       if (st.kind === 'work') for (const n of st.shuts ?? []) this.shut(n);
@@ -545,13 +678,7 @@ export class FootTasks {
       const q = this.ground(from, 0.45);
       w.x = q[0];
       w.y = q[1];
-      // Nobody is waiting on top of him.
-      for (const z of w.zombies) {
-        if (!z.active || Math.hypot(z.x - w.x, z.y - w.y) > 6) continue;
-        const p = this.entry('back');
-        z.x = p[0];
-        z.y = p[1];
-      }
+      this.clearWay();
     }
   }
 
@@ -581,7 +708,7 @@ export class FootTasks {
     else if (s.kind === 'carry') {
       for (const p of spots) {
         this.k.push(0);
-        this.lies.push({ x: p[0], y: p[1], home: false });
+        this.lies.push({ x: p[0], y: p[1], home: false, out: false });
       }
     } else if (s.kind === 'reach') this.k.push(0);
     else if (s.kind === 'escort') {
@@ -736,6 +863,7 @@ export class FootTasks {
     this.sleepers();
     this.mending = -1;
     if (this.boards.length) this.siege(dt);
+    if (this.lifts.length) this.shutters(dt);
     const s = this.step;
     this.busy = false;
     if (!s) return;
@@ -748,6 +876,7 @@ export class FootTasks {
       if (n >= 0) {
         this.busy = true;
         const face = s.wall?.[n] ?? spots[n]!;
+        if (s.prop === 'crank' && !w.moving) this.stepUp(dt, spots[n]!);
         if (!w.moving) w.facing = Math.atan2(face[1] - w.y, face[0] - w.x);
         this.k[n] = Math.min(1, this.k[n]! + dt / s.sec);
         this.clank(dt, spots[n]!, s.loud ?? 6);
@@ -791,6 +920,19 @@ export class FootTasks {
     if (this.step !== s) return;
     if (s.draws) this.draw(dt, s.draws, s.kind !== 'work' || this.busy);
     if (s.cover) this.cover(dt, s.cover);
+  }
+
+  /** The last step to the handle, which is on the near side of the thing: nobody turns a crank at arm's length. */
+  private stepUp(dt: number, p: readonly [number, number]): void {
+    const w = this.w;
+    const [dx, dy] = [p[0] - w.x, p[1] - AT_HANDLE - w.y];
+    const d = Math.hypot(dx, dy);
+    if (d < 0.02) return;
+    const k = Math.min(1, (dt * 1.5) / d);
+    const [x, y] = [w.x + dx * k, w.y + dy * k];
+    if (w.blocked(x, y, 0.28)) return;
+    w.x = x;
+    w.y = y;
   }
 
   /** Running when everyone else is holding their breath: his feet are heard. */
@@ -900,7 +1042,7 @@ export class FootTasks {
     const w = this.w;
     const f = this.field;
     if (!f) return;
-    f.survey(w);
+    this.survey();
     f.from(w.x, w.y);
     if (this.boards[0]?.way) return;
     const bare: CompanionWorld = { width: w.width, depth: w.depth, blocked: (x, y, r) => w.blocked(x, y, r) && (w.walled(x, y, r) || !this.boards.some((b) => FootTasks.off(b, x, y) < r)) };
@@ -1005,6 +1147,7 @@ export class FootTasks {
     if (this.takeK < 1) return;
     this.takeK = 0;
     this.held = n;
+    this.lies[n]!.out = true;
     this.events.take = true;
   }
 
@@ -1238,7 +1381,7 @@ export class FootTasks {
   /** One more of them comes in, and heads for Raj. */
   private call(type: ZombieType, at: Spot | null, from: Side, more: Pick<Rise, 'hp' | 'name' | 'by' | 'way' | 'breaksIn'> = {}): boolean {
     const w = this.w;
-    const z = w.zombies.find((q) => !q.active && !q.waiting);
+    const z = w.freeSlot();
     if (!z) return false;
     const to = Array.isArray(more.by) ? (more.by as Spot) : null;
     const p = at ? this.ground(at, 0.5) : more.by && !to ? this.beside(from) : this.entry(from);

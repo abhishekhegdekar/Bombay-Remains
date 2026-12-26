@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GeoBuilder } from './geo';
 import { shareGeometry } from './bodyCache';
 import { driverSeat, passengerSeat, sitting, takeSeat, type SeatPose } from './seating';
-import { Figure, type Look } from './rig';
+import { Figure, type Expression, type Look } from './rig';
 import { Dog } from './dogRig';
 import { LOOKS, SURVIVOR_LOOKS } from './familyLooks';
 import { bakeFigure } from './posedBody';
@@ -14,7 +14,7 @@ const SUV = 4.6;
 
 /** Someone settled in a seat of the SUV, baked where they sit into one mesh. They sit under the roof, so they cast no shadow. */
 function inSeat(look: Look, mat: THREE.Material, p: SeatPose, turn: number): THREE.Group {
-  const key = `${JSON.stringify(look)}|${JSON.stringify(p)}|${turn}`;
+  const key = `${JSON.stringify(look)}|${JSON.stringify(p)}|${turn}|${GeoBuilder.leafFine}`;
   return still(seated.get(key) ?? keepSeated(key, () => sat(look, mat, p, turn)), mat);
 }
 
@@ -27,14 +27,22 @@ function keepSeated(key: string, bake: () => THREE.BufferGeometry): THREE.Buffer
   return g;
 }
 
-function sat(look: Look, mat: THREE.Material, p: SeatPose, turn: number): THREE.BufferGeometry {
-  // A full body, so the thigh lies on the seat and the knee bends over its edge. Bags would poke through the seat back.
-  const f = new Figure({ ...look, rightArm: true, fist: undefined, extras: [...(look.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch'), 'seated'] }, mat);
+/** Dressed for a seat: bags would poke through its back. */
+export const seatedLook = (l: Look): Look => ({ ...l, rightArm: true, fist: undefined, extras: [...(l.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch'), 'seated'] });
+
+/** Someone settled in a seat, a full body: the thigh lies on it and the knee bends over its edge. */
+function settle(look: Look, mat: THREE.Material, p: SeatPose, turn: number): Figure {
+  const f = new Figure(seatedLook(look), mat);
   const [thumb, index, rest] = p.lap ? [0.25, 0.3, 0.35] as const : [0.7, 0.92, 0.95] as const;
   f.setFingers('L', thumb, index, rest);
   f.setFingers('R', thumb, index, rest);
   takeSeat(f, p);
   sitting(f, p, 0, turn);
+  return f;
+}
+
+function sat(look: Look, mat: THREE.Material, p: SeatPose, turn: number): THREE.BufferGeometry {
+  const f = settle(look, mat, p, turn);
   const b = new GeoBuilder();
   bakeFigure(f, b, 0, 0, 0);
   return b.build();
@@ -66,7 +74,7 @@ function posedGeometry(m: THREE.SkinnedMesh): THREE.BufferGeometry {
 
 /** Sheru up on the bench between the back seats, sitting, nose to the road. */
 function dogInSeat(mat: THREE.Material, y: number, z: number): THREE.Group {
-  const key = `sheru|${y}|${z}`;
+  const key = `sheru|${y}|${z}|${GeoBuilder.leafFine}`;
   return still(seated.get(key) ?? keepSeated(key, () => dogSat(mat, y, z)), mat);
 }
 
@@ -107,19 +115,44 @@ function luggage(b: GeoBuilder, y: number, z: number): void {
   }
 }
 
+export interface Seats {
+  tanvi: THREE.Group;
+  survivors: THREE.Group[];
+  all: THREE.Group[];
+  load: THREE.Group;
+  /** Lara and Sheru. */
+  kids: THREE.Group[];
+  /** `live` only: they breathe, blink, look about and sway with the car. `turn`: the wheel, -1 to 1. */
+  ride(t: number, turn?: number): void;
+  /** `live` only: what they feel. */
+  feel(e: Expression, lara?: Expression): void;
+}
+
 /**
  * Seats the family (and up to 3 survivors, hidden at first) in the SUV, which faces -z: Raj at the
- * wheel on the right, Tanvi beside him, Lara behind with Sheru, and their things in the back. Each is
- * one mesh: six people and a dog cost seven draw calls, not ninety. `load` shows while the back is free.
+ * wheel on the right, Tanvi beside him, Lara behind with Sheru, and their things in the back. On the
+ * road each is one mesh: six people and a dog cost seven draw calls, not ninety. A film comes close
+ * to their faces, so there they are `live`: whole people with real skin, eyes and hair.
+ * `load` shows while the back is free.
  */
-export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.Group; survivors: THREE.Group[]; all: THREE.Group[]; load: THREE.Group; /** Lara and Sheru. */ kids: THREE.Group[] } {
+export function seatFamily(g: THREE.Group, mat: THREE.Material, live = false): Seats {
   const add = (o: THREE.Group): THREE.Group => {
     g.add(o);
     return o;
   };
+  const people: Array<{ f: Figure; p: SeatPose; turn: number }> = [];
+  const person = (look: Look, p: SeatPose, turn: number): THREE.Group => {
+    if (!live) return add(inSeat(look, mat, p, turn));
+    const fine = GeoBuilder.leafFine;
+    GeoBuilder.leafFine = true;
+    const f = settle(look, mat, p, turn);
+    GeoBuilder.leafFine = fine;
+    people.push({ f, p, turn });
+    return add(new THREE.Group().add(f.root));
+  };
   const wheel = driverSeat('suv', SUV);
-  const beside = (row: 0 | 1 | 2, x: number, look: Look, turn: number): THREE.Group => add(inSeat(look, mat, passengerSeat('suv', SUV, row, x, look.height ?? 1), turn));
-  const raj = add(inSeat(LOOKS.raj, mat, wheel, 0));
+  const beside = (row: 0 | 1 | 2, x: number, look: Look, turn: number): THREE.Group => person(look, passengerSeat('suv', SUV, row, x, look.height ?? 1), turn);
+  const raj = person(LOOKS.raj, wheel, 0);
   const tanvi = beside(0, -wheel.x, LOOKS.tanvi, -0.12);
   const lara = beside(1, 0.5, LOOKS.lara, -0.45);
   const survivors = [
@@ -133,5 +166,15 @@ export function seatFamily(g: THREE.Group, mat: THREE.Material): { tanvi: THREE.
   luggage(things, bench.hipY - 0.085, passengerSeat('suv', SUV, 2, 0).hipZ - 0.1);
   const load = add(still(things.build(), mat));
   const sheru = add(dogInSeat(mat, bench.hipY - 0.085, bench.hipZ - 0.02));
-  return { tanvi, survivors, all: [raj, tanvi, lara, sheru, ...survivors], load, kids: [lara, sheru] };
+  const ride = (t: number, turn = 0): void => {
+    for (const [i, { f, p, turn: to }] of people.entries()) {
+      if (!f.root.parent!.visible) continue;
+      f.pose({ phase: 0, stride: 0, time: t + i * 1.9 });
+      sitting(f, p, turn + Math.sin(t * 0.9 + i) * 0.08, to + Math.sin(t * 0.37 + i * 2.3) * (i ? 0.1 : 0.05));
+    }
+  };
+  const feel = (e: Expression, small = e): void => {
+    for (const [i, { f }] of people.entries()) f.setExpression(i === 2 ? small : e);
+  };
+  return { tanvi, survivors, all: [raj, tanvi, lara, sheru, ...survivors], load, kids: [lara, sheru], ride, feel };
 }

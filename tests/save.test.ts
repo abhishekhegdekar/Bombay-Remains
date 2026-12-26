@@ -144,4 +144,15 @@ describe('display and control settings', () => {
     expect(s.res).toBe('auto');
     expect(s.sens).toBe(1);
   });
+
+  it('remembers where they are inside a stop, and throws away nonsense', () => {
+    const d = defaultSave();
+    d.campaign = { ...d.campaign, started: true, node: 4, mid: { node: 4, task: { i: 3, k: [0.4], x: 5.2, y: 24, found: 1 }, hp: 62, scrap: 8, seed: 77 } };
+    expect(parseSave(JSON.stringify(d)).campaign.mid).toEqual(d.campaign.mid);
+    d.campaign.mid = { node: 4, metres: 1200, fuel: 0.5 };
+    expect(parseSave(JSON.stringify(d)).campaign.mid).toEqual(d.campaign.mid);
+    const odd = JSON.parse(JSON.stringify(d)) as { campaign: Record<string, unknown> };
+    odd.campaign.mid = 'here';
+    expect(parseSave(JSON.stringify(odd)).campaign.mid).toBeUndefined();
+  });
 });

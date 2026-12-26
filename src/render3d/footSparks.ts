@@ -1,9 +1,8 @@
-import * as THREE from 'three';
 import type { Foot3D } from './foot3d';
 
 export const POPUPS = 6;
 
-/** What flies and pops up on foot: the muzzle flash, chips and splashes, pools, and the small words over heads. */
+/** What flies and pops up on foot: the muzzle flash, what a hit throws up (gore.ts), and the small words over heads. */
 
 /**
  * A shot: the flash at the muzzle, a streak to where the round went, and a puff where it hit a
@@ -27,55 +26,39 @@ export function muzzle(f3: Foot3D, x: number, y: number, hitZombie: boolean): vo
   f3.tracer.scale.set(1, 1, Math.max(0.1, len));
   f3.flashT = 0.07;
   f3.flash.visible = f3.tracer.visible = true;
-  if (!hitZombie) for (let i = 0; i < 4; i++) spawnBit(f3, tx, 1.1, tz, '#b8b0a0', 0.5);
+  if (!hitZombie) {
+    f3.spray.scraps(tx, my, tz, -(tx - mx) / (len || 1), -(tz - mz) / (len || 1), 4, '#b8b0a0', 0, 0.025);
+    f3.spray.dust(tx, my, tz, 0, 0, 2, 0.16, '#b8b0a0');
+  }
 }
 
-/** A hit lands: a few flecks fly (dust, or blood with the setting on). */
+/**
+ * A hit lands on one of the dead: it jerks the way the blow went, and what comes off it goes that way
+ * too. Dust and scraps of its clothes always, blood only with the setting on.
+ */
 export function hitFx(f3: Foot3D, x: number, y: number, kill: boolean): void {
-  const wx = x - f3.world.level.width / 2;
-  const n = kill ? 10 : 5;
-  for (let i = 0; i < n; i++) spawnBit(f3, wx, 1.2, -y, f3.blood ? (i % 3 ? '#8a0f12' : '#b0181a') : '#9a9080', 1);
-  if (kill && f3.blood) {
-    const p = f3.pools[f3.poolNext]!;
-    f3.poolNext = (f3.poolNext + 1) % f3.pools.length;
-    p.life = 1;
-    p.m.position.set(wx + (Math.random() - 0.5) * 0.4, 0.012, -y - 0.3);
-    p.m.scale.setScalar(0.2);
-    p.m.visible = true;
+  const fw = f3.world;
+  const wx = x - fw.level.width / 2;
+  const floor = -(f3.stairs?.down(y) ?? 0);
+  const [ax, ay] = [x - fw.x, -(y - fw.y)];
+  const l = Math.hypot(ax, ay) || 1;
+  const [dx, dz] = [ax / l, ay / l];
+  const n = fw.zombies.findIndex((z) => z.active && Math.hypot(z.x - x, z.y - y) < 0.05);
+  const slot = f3.zombieAt(n);
+  const high = fw.zombies[n]?.type === 'crawler' ? 0.45 : 1.25;
+  const cloth = slot?.fig.look.top ?? '#6a6558';
+  const { spray } = f3;
+  // On the near side of it, where the weapon met it.
+  const [px, pz] = [wx - dx * 0.18, -y - dz * 0.18];
+  if (slot && !kill) {
+    slot.hitT = 0;
+    // From his right the first time, from his left the next.
+    slot.hitSide = slot.hitSide > 0 ? -1 : 1;
   }
-}
-
-export function spawnBit(f3: Foot3D, x: number, yy: number, z: number, colour: string, power: number): void {
-  const b = f3.bits[f3.bitNext]!;
-  f3.bitNext = (f3.bitNext + 1) % f3.bits.length;
-  b.m.position.set(x + (Math.random() - 0.5) * 0.3, yy, z + (Math.random() - 0.5) * 0.3);
-  b.v.set((Math.random() - 0.5) * 3 * power, (1 + Math.random() * 2.5) * power, (Math.random() - 0.5) * 3 * power);
-  (b.m.material as THREE.MeshLambertMaterial).color.set(colour);
-  b.life = 0.6 + Math.random() * 0.4;
-  b.m.visible = true;
-}
-
-export function updateBits(f3: Foot3D, dt: number): void {
-  for (const b of f3.bits) {
-    if (b.life <= 0) continue;
-    b.life -= dt;
-    b.v.y -= 12 * dt;
-    b.m.position.addScaledVector(b.v, dt);
-    if (b.m.position.y < 0.05) {
-      b.m.position.y = 0.05;
-      b.v.set(0, 0, 0);
-    }
-    (b.m.material as THREE.MeshLambertMaterial).opacity = Math.min(1, b.life * 2);
-    b.m.rotation.x += dt * 8;
-    if (b.life <= 0) b.m.visible = false;
-  }
-  for (const p of f3.pools) {
-    if (p.life <= 0) continue;
-    p.life -= dt / 9;
-    p.m.scale.setScalar(Math.min(0.9, p.m.scale.x + dt * 1.2));
-    (p.m.material as THREE.MeshLambertMaterial).opacity = Math.min(0.85, p.life * 2);
-    if (p.life <= 0 || !f3.blood) p.m.visible = false;
-  }
+  spray.dust(px, floor + high, pz, dx, dz, kill ? 3 : 2, kill ? 0.3 : 0.22);
+  spray.scraps(px, floor + high, pz, dx, dz, kill ? 4 : 2, cloth, floor);
+  if (!f3.blood) return;
+  spray.blood(px, floor + high, pz, dx, dz, kill ? 44 : 24, kill ? 1.15 : 0.85, floor);
 }
 
 export function popText(f3: Foot3D, text: string, x: number, y: number, colour: string): void {

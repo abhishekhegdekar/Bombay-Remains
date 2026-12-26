@@ -95,7 +95,7 @@ export const APARTMENT_MISSION: Mission = {
       say: [tanvi('The society office. He ran in there when the sirens started.'), raj('Rathod sahib? …Sorry, sir. I need your keys.', 'sad')],
     },
     {
-      kind: 'work', at: [[14.4, 9.6]], sec: 4.5, prop: 'crank', loud: 11, label: 'Shutter', goal: 'Crank the parking shutter up by hand.',
+      kind: 'work', at: [[14.4, 9.6]], sec: 6, prop: 'crank', loud: 11, moves: { kind: 'shutter', at: [11, 11], wide: 6, high: 2.94, bars: true }, label: 'Shutter', goal: 'Crank the parking shutter up by hand.',
       draws: { every: 2.6, cap: 4, total: 5, from: 'back' },
       say: [raj('The shutter motor is dead. There is a hand crank on this side.'), tanvi('It screams, Raj. The whole parking will hear it.', 'tense')],
     },
@@ -104,7 +104,7 @@ export const APARTMENT_MISSION: Mission = {
       say: [tanvi('My bay is at the back, on the right. The red box. Not the grey one, the grey one is Joshi’s.')],
     },
     {
-      kind: 'carry', from: [[4, 24.6]], to: [13, 28.4], prop: 'battery', label: 'Battery', goal: 'The SUV’s battery is flat. Carry one across from the taxi.',
+      kind: 'carry', from: [[2.4, 26.7]], sits: [[1.8, 25.5, 0.5]], to: [13, 28.4], prop: 'battery', label: 'Battery', goal: 'The SUV’s battery is flat. Carry one across from the taxi.',
       say: [tanvi('The Colonel’s battery is dead. Take the one out of your taxi. She will not mind.'), raj('Eleven years, that taxi. Sorry, old girl.', 'sad')],
     },
     {
@@ -238,7 +238,7 @@ export const MALL_MISSION: Mission = {
       say: [other('Sana', 'We keep fuel for the generator on the shelves. Take it. Nobody is counting.')],
     },
     {
-      kind: 'work', at: [[14.6, 3.4]], sec: 9, prop: 'crank', loud: 14, label: 'Shutter', goal: 'The front shutter has come down. Crank it open.',
+      kind: 'work', at: [[14.6, 3.4]], sec: 9, prop: 'crank', loud: 14, moves: { kind: 'shutter', at: [12, -0.02], wide: 3.86, high: 2.74, since: 3 }, label: 'Shutter', goal: 'The front shutter has come down. Crank it open.',
       rise: [{ type: 'brute', hp: 12, name: 'The night manager', way: 'ears', from: 'back' }],
       draws: { every: 2.2, cap: 7, total: 12, from: 'back' },
       say: [raj('The shutter! It fell when the power came back.', 'tense'), other('Sana', 'That is Mr Shetty. The manager. He was always the last to leave.', 'tense')],

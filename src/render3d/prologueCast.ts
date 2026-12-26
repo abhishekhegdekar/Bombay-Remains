@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { PROLOGUE_AT as AT } from '../audio/cineScore';
 import { Rng } from '../core/rng';
 import { GeoBuilder } from './geo';
-import { passerbyLook } from './props';
+import { makeCast, makeDead, passerbyLook } from './props';
+import { roomForBodies } from './bodyCache';
+import { QUAY } from './docks';
+import { gather } from './localTrain';
 import { SET_X } from './prologue';
 import { Figure, type Look } from './rig';
 import { LOOKS } from './familyLooks';
 import { zombieLook, zombiePose, type ZombieKind } from './zombieRig';
 import type { SceneRide } from './sceneRide';
+import { RUN_LANES } from './station';
 import { passengerSeat, sitting, takeSeat, type SeatPose } from './seating';
 
 /**
@@ -33,6 +37,44 @@ const JAWAN: Look = {
   sex: 'm', skin: '#8a5a3e', hair: '#1a1410', hairStyle: 'beret', top: '#556040', top2: '#3e4630', topStyle: 'uniform',
   legs: '#4f5a3a', shoes: '#1c1c1e', longSleeves: true, build: 1.05, extras: ['moustache', 'badge', 'backpack'],
 };
+
+const MEERA: Look = { ...(LOOKS.meera as Look), wear: 0.3 };
+/** The one on the trolley: a hospital gown. */
+const PATIENT: Look = { ...zombieLook('walker', 1), topStyle: 'tshirt', top: '#8fb3ab', legs: '#8fb3ab', shoes: '#7f948c', extras: ['stubble'] };
+
+/** Who runs, and what runs after them: down the platform, and across the plaza at the Gateway. */
+function runners(): { platform: Look[]; chasing: Look[]; plaza: Look[]; after: Array<[ZombieKind, Look]> } {
+  const rng = new Rng(4711);
+  const anyone = (): Look => passerbyLook(rng, true);
+  const { student, auntie, rider, guard } = LOOKS as Record<string, Look>;
+  return {
+    platform: [student!, auntie!, rider!, guard!, anyone(), anyone(), anyone(), anyone(), anyone()],
+    chasing: Array.from({ length: 5 }, (_, i) => zombieLook('runner', i)),
+    plaza: [anyone(), auntie!, student!, anyone()],
+    after: Array.from({ length: 5 }, (_, i): [ZombieKind, Look] => {
+      const kind = i % 3 === 2 ? 'walker' : 'runner';
+      return [kind, zombieLook(kind, i + 3)];
+    }),
+  };
+}
+
+/**
+ * Makes the people of the first film one at a time, a step each, while the menu is up: they are most of the
+ * wait after New Game. Stops when there is no room to keep more of them (bodyCache.ts).
+ */
+export function* prologueAhead(): Generator<void> {
+  const r = runners();
+  const close = [...Object.values(QUAY), DOCKER, MEERA, PATIENT, JAWAN, ...r.platform, ...r.chasing, ...r.plaza, ...r.after.map(([, look]) => look)];
+  const [mat, glow] = [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()];
+  for (const look of close) {
+    if (!roomForBodies()) break;
+    new Figure(look, mat, glow).dispose();
+    yield;
+  }
+  yield* gather();
+  yield* makeCast();
+  yield* makeDead();
+}
 
 /** A figure covering ground: where it is, which way it goes and how fast. */
 interface Mover {
@@ -75,7 +117,6 @@ void main() {
   });
 
 export class PrologueCast {
-  private readonly rng = new Rng(4711);
   private readonly docker: Figure;
   private readonly seat: SeatPose;
   private readonly meera: Figure;
@@ -96,7 +137,7 @@ export class PrologueCast {
     takeSeat(this.docker, this.seat);
     taxi.group.add(this.docker.root);
 
-    this.meera = new Figure({ ...(LOOKS.meera as Look), wear: 0.3 }, mat, glow);
+    this.meera = new Figure(MEERA, mat, glow);
     this.meera.setExpression('tense', true);
     this.meera.root.position.copy(meera);
     this.meera.root.rotation.y = 0.35;
@@ -105,13 +146,13 @@ export class PrologueCast {
 
     // Down the platform: the crowd, and the ones that are catching it up.
     const X3 = SET_X[3]!;
-    const crowd = [LOOKS.student, LOOKS.auntie, LOOKS.rider, LOOKS.guard, null, null, null, null, null] as Array<Look | null>;
-    crowd.forEach((look, i) => {
-      const f = this.add(look ?? passerbyLook(this.rng, true));
+    const who = runners();
+    who.platform.forEach((look, i) => {
+      const f = this.add(look);
       f.setExpression('afraid', true);
-      this.platform.push({ fig: f, kind: null, x: X3 + [-3.2, 0.5, -1.9, 2.7, -0.7][i % 5]! + Math.sin(i * 2.1) * 0.2, z: -15 - i * 2.9, vx: Math.sin(i * 1.7) * 0.1, vz: 3.3 + (i % 3) * 0.4, phase: i * 1.7 });
+      this.platform.push({ fig: f, kind: null, x: X3 + RUN_LANES.people[i % 5]! + Math.sin(i * 2.1) * 0.08, z: -15 - i * 2.9, vx: 0, vz: 3.3 + (i % 3) * 0.4, phase: i * 1.7 });
     });
-    for (let i = 0; i < 5; i++) this.platform.push({ fig: this.add(zombieLook('runner', i)), kind: 'runner', x: X3 + [1.5, -2.6, -0.9, 2.9, -3.3][i]!, z: -33.6 - i * 3.1, vx: 0, vz: 4.35 - (i % 2) * 0.25, phase: i * 2.3 });
+    for (const [i, look] of who.chasing.entries()) this.platform.push({ fig: this.add(look), kind: 'runner', x: X3 + RUN_LANES.dead[i]!, z: -33.6 - i * 3.1, vx: 0, vz: 4.35 - (i % 2) * 0.25, phase: i * 2.3 });
 
     // At the Gateway: the man with the rifle, people running down on either side of him, the dead after them.
     this.jawan = this.add(JAWAN);
@@ -127,11 +168,14 @@ export class PrologueCast {
     scene.add(this.flashLight);
     const [px, pz] = [post.x, post.z];
     for (const [i, [dx, dz]] of ([[-1.7, -7.5], [1.5, -10], [-2.6, -13], [2.6, -15.5]] as const).entries()) {
-      const f = this.add(i === 1 ? LOOKS.auntie : i === 2 ? LOOKS.student : passerbyLook(this.rng, true));
+      const f = this.add(who.plaza[i]!);
       f.setExpression('afraid', true);
       this.plaza.push({ fig: f, kind: null, x: px + dx, z: pz + dz, vx: dx * 0.04, vz: 3.7 + (i % 2) * 0.5, phase: i * 1.9 });
     }
-    for (const [i, [dx, dz]] of ([[0.6, -14.5], [-1.4, -17.5], [-4.2, -16.5], [-6.6, -19.5], [3.4, -20]] as const).entries()) this.plaza.push({ fig: this.add(zombieLook(i % 3 === 2 ? 'walker' : 'runner', i + 3)), kind: i % 3 === 2 ? 'walker' : 'runner', x: px + dx, z: pz + dz, vx: -dx * 0.06, vz: i % 3 === 2 ? 1.5 : 4.4, phase: i * 1.3 });
+    for (const [i, [dx, dz]] of ([[0.6, -14.5], [-1.4, -17.5], [-4.2, -16.5], [-6.6, -19.5], [3.4, -20]] as const).entries()) {
+      const [kind, look] = who.after[i]!;
+      this.plaza.push({ fig: this.add(look), kind, x: px + dx, z: pz + dz, vx: -dx * 0.06, vz: kind === 'walker' ? 1.5 : 4.4, phase: i * 1.3 });
+    }
     for (const m of [...this.platform, ...this.plaza]) m.fig.root.visible = false;
     this.jawan.root.visible = false;
   }
@@ -162,7 +206,7 @@ export class PrologueCast {
     still.castShadow = still.receiveShadow = true;
     this.scene.add(still);
     // On his back with his head to -x: his up is -x, his front is up.
-    const f = new Figure({ ...zombieLook('walker', 1), topStyle: 'tshirt', top: '#8fb3ab', legs: '#8fb3ab', shoes: '#7f948c', extras: ['stubble'] }, this.mat, this.glow);
+    const f = new Figure(PATIENT, this.mat, this.glow);
     const hip = f.torso.getWorldPosition(new THREE.Vector3()).y;
     f.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0)));
     // (His feet are under the sheet's far end, and must not poke through it.)

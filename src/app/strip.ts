@@ -16,6 +16,7 @@ import { t } from '../i18n';
 import { el, newSeed, save, sfx, store, ui, type State } from './core';
 import { TopLane } from '../ui/topLane';
 import { Haptics } from '../core/haptics';
+import { Talk } from '../systems/talk';
 import { World } from '../systems/world';
 import { mapPicker } from './mapPicker';
 
@@ -61,16 +62,14 @@ export function storyStrip(g: Host) {
   const noiseFill = el('hudNoiseFill');
   let noiseWarned = false;
   /** A short line from the family over the drive, unless the radio or a beat is talking. */
-  const bark = (who: 'tanvi' | 'lara' | 'raj', text: string): void => {
-    if (roadBarks >= 6 || beatQueue.length > 1) return;
+  const bark = (who: 'tanvi' | 'lara' | 'raj', text: string, still?: () => boolean): void => {
+    if (roadBarks >= 6 || talk.waiting > 1) return;
     roadBarks++;
-    beatQueue.push({ line: { who, text }, at: 0 });
-    if (commsEl.hidden) commsT = 0;
+    talk.add([{ who, text }], null, 0, still);
   };
   /** Every beat of the current drive, to replay them on a retry. */
   let allBeats: Beat[] = [];
-  let beatQueue: Array<{ line: import('../data/campaign').Line; at: number }> = [];
-  let commsT = 0;
+  const talk = new Talk();
   const commsEl = el('comms');
   const sayLine = (l: import('../data/campaign').Line): void => {
     commsEl.hidden = false;
@@ -81,16 +80,17 @@ export function storyStrip(g: Host) {
     el('commsText').textContent = l.text;
     replay(commsEl, 'comms');
     if (l.who === 'kavita' || l.who === 'narrator' || l.who === 'alert') sfx.radio();
-    commsT = 3.4 + l.text.length * 0.025;
+    const up = 3.4 + l.text.length * 0.025;
+    talk.hold(up);
     // The line stays up until it has been said.
-    sfx.say(l, (sec) => (commsT = Math.max(commsT, sec + 0.5)));
+    sfx.say(l, (sec) => talk.hold(Math.max(up, sec + 0.5)));
     if (l.who === 'sheru') sfx.bark();
-    sfx.prepare(beatQueue[0]?.line);
+    sfx.prepare(talk.next);
   };
   const hideComms = (): void => {
     if (!commsEl.hidden) sfx.hush();
     commsEl.hidden = true;
-    beatQueue = [];
+    talk.clear();
     beats = [];
   };
   /** Fires the beats the drive has reached, and steps through queued lines. */
@@ -124,8 +124,9 @@ export function storyStrip(g: Host) {
         world.rush(6);
         sfx.ding(3);
       }
-      const start = beatQueue.length ? beatQueue[beatQueue.length - 1]!.at + 0.1 : 0;
-      b.lines.forEach((line, i) => beatQueue.push({ line, at: start + i * 0.0001 }));
+      // The road has moved on: what was still to be said about the last stretch is behind them.
+      if (b.lines.length) talk.over('road');
+      talk.add(b.lines, 'road');
     }
     runStrip(dt);
   };
@@ -156,8 +157,7 @@ export function storyStrip(g: Host) {
   const sayStep = (): void => {
     const s = foot.tasks.step;
     if (!s) return;
-    for (const line of s.say ?? []) beatQueue.push({ line, at: 0 });
-    if (commsEl.hidden) commsT = 0.6;
+    talk.add(s.say ?? [], 'job', 0.6);
     ui.hudLabel.textContent = t(s.label);
     const id = foot.zombies.some((z) => z.active && z.asleep) && !save.tips.includes('sleepers') ? 'sleepers' : s.kind === 'carry' || s.kind === 'escort' ? s.kind : null;
     tipSoon = id && !save.tips.includes(id) ? id : null;
@@ -165,11 +165,9 @@ export function storyStrip(g: Host) {
   };
   /** Steps through the lines waiting for the strip. */
   const runStrip = (dt: number): void => {
-    commsT -= dt;
-    if (commsT > 0) return;
-    const next = beatQueue.shift();
-    if (next) sayLine(next.line);
-    else commsEl.hidden = true;
+    const next = talk.step(dt);
+    if (next === 'end') commsEl.hidden = true;
+    else if (next) sayLine(next);
   };
   /** Where a point in the level is heard: left or right as the camera sees it, and how near. */
   const heard = (x: number, y: number, range: number): ReturnType<typeof groanAt> => {
@@ -207,11 +205,10 @@ export function storyStrip(g: Host) {
       haptics.play(e.take ? 'lift' : 'setDown');
     }
     if (e.part || e.put) sfx.ding(2);
-    // Something said about the place or the load just done, ahead of what the next step opens with.
-    if (e.line) {
-      beatQueue.push({ line: e.line, at: 0 });
-      if (commsEl.hidden) commsT = 0.35;
-    }
+    // A job done, or a part of it: what was still to be said about doing it is left out, and
+    // what they say to its being done comes at once, ahead of what the next one opens with.
+    if (e.step || e.line) talk.over('job');
+    if (e.line) talk.add([e.line], 'job', 0.35);
     if (e.join || e.afraid) {
       const p = q.person;
       if (p) {
@@ -279,6 +276,7 @@ export function storyStrip(g: Host) {
     sfx.ding(3);
     haptics.play('prize');
     if (e.over) {
+      tipSoon = null;
       updateQuest();
       flash(foot.level.out ?? 'Done. Get out of here!', 2200);
       return;
@@ -372,14 +370,10 @@ export function storyStrip(g: Host) {
     get allBeats() { return allBeats; },
     set allBeats(v) { allBeats = v; },
     bark,
-    get beatQueue() { return beatQueue; },
-    set beatQueue(v) { beatQueue = v; },
     get beats() { return beats; },
     set beats(v) { beats = v; },
     campaignOver,
     commsEl,
-    get commsT() { return commsT; },
-    set commsT(v) { commsT = v; },
     get darkWas() { return darkWas; },
     set darkWas(v) { darkWas = v; },
     driveMetres,
@@ -398,6 +392,7 @@ export function storyStrip(g: Host) {
     sayStep,
     showCityCard,
     showRoad,
+    talk,
     get shownCount() { return shownCount; },
     set shownCount(v) { shownCount = v; },
     get tipSoon() { return tipSoon; },

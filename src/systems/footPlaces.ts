@@ -52,7 +52,7 @@ export const DAM = { width: 10, depth: 96, gates: [64, 48, 32], bay: 11, bridge:
 /** Lays out one of these places. False when the level is not one of them. */
 export function buildPlace(L: FootLevel, out: Shelf[], rng: Rng, taken: (x: number, y: number, rad: number) => boolean): boolean {
   const { width: W, depth: D } = L;
-  const add = (kind: number, x: number, y: number, hw: number, hh: number): void => void out.push({ x, y, hw, hh, kind });
+  const add = (kind: number, x: number, y: number, hw: number, hh: number, is?: 'taxi'): void => void out.push({ x, y, hw, hh, kind, ...(is ? { is } : {}) });
   /** A wall from (x0, y0) to (x1, y1), along one axis. */
   const wall = (kind: number, x0: number, y0: number, x1: number, y1: number): void => {
     if (Math.abs(x1 - x0) + Math.abs(y1 - y0) < 0.05) return;
@@ -69,7 +69,7 @@ export function buildPlace(L: FootLevel, out: Shelf[], rng: Rng, taken: (x: numb
   return true;
 }
 
-type Add = (kind: number, x: number, y: number, hw: number, hh: number) => void;
+type Add = (kind: number, x: number, y: number, hw: number, hh: number, is?: 'taxi') => void;
 type Wall = (kind: number, x0: number, y0: number, x1: number, y1: number) => void;
 
 /** Two lanes of stopped traffic with a way through between them, a bus, a lorry, a fan down, the control room halfway along. */
@@ -245,7 +245,7 @@ function dam(add: Add): void {
   // A lorry that got half way over, the works jeep, a taxi nose to the wall, and a check point nobody relieved.
   add(10, 2.2, 41.5, 1.1, 3.2);
   add(4, 7.4, 22.6, 0.85, 2);
-  add(4, 2.5, 57.2, 0.85, 2);
+  add(4, 2.5, 57.2, 0.85, 2, 'taxi');
   add(6, 2.6, 15.2, 1.5, 0.35);
   add(6, 7.2, 16.4, 1.5, 0.35);
   add(70, 1.3, 71.6, 0.8, 0.8);

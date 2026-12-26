@@ -41,10 +41,10 @@ export class Outdoors {
     this.set(null);
   }
 
-  /** `wet`: rain keeps the birds in and most of the leaves on the ground. */
-  set(place: Outside | null, look: { night?: boolean; wet?: boolean; yard?: Parameters<Birds['set']>[1] } = {}): void {
+  /** `wet`: rain keeps the birds in and most of the leaves on the ground. `bare`: no trees near, nothing blows. */
+  set(place: Outside | null, look: { night?: boolean; wet?: boolean; bare?: boolean; yard?: Parameters<Birds['set']>[1] } = {}): void {
     const a = place && OUTSIDE[place];
-    this.breeze.set(a ? a.litter : null, a ? a.much * (GeoBuilder.leafFine ? 1 : 0.5) * (look.wet ? 0.5 : 1) : 0);
+    this.breeze.set(a ? a.litter : null, a ? a.much * (GeoBuilder.leafFine ? 1 : 0.5) * (look.bare ? 0 : look.wet ? 0.5 : 1) : 0);
     this.birds.set(!a || look.wet ? [] : look.night ? a.night : a.day, look.night || look.wet ? undefined : look.yard);
   }
 

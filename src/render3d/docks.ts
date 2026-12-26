@@ -5,7 +5,7 @@ import { LightBeam } from './beam';
 import { ParticleCloud } from './cloud';
 import { container, CONTAINER } from './containers';
 import { GeoBuilder } from './geo';
-import { nerina, type Nerina } from './nerina';
+import { nerina, railAt, type Nerina } from './nerina';
 import { Figure, type Look } from './rig';
 import { zombiePose } from './zombieRig';
 import { Surf } from './surfaces';
@@ -67,9 +67,19 @@ const DOCKER: Look = {
   legs: '#2a3450', shoes: '#1c1c1e', extras: ['reflective', 'stubble'], longSleeves: true,
 };
 const SUIT: Look = {
-  sex: 'm', skin: '#b98a68', hair: '#1a1410', hairStyle: 'helmet', helmet: '#e4e8e6', top: '#dfe4e2', top2: '#b8c2c0', topStyle: 'jacket',
-  legs: '#d6dcda', shoes: '#c2c8c6', longSleeves: true,
+  sex: 'm', skin: '#b98a68', hair: '#1a1410', hairStyle: 'helmet', helmet: '#b9c1c0', top: '#b3bbba', top2: '#8f9a99', topStyle: 'jacket',
+  legs: '#aab3b2', shoes: '#8f9896', longSleeves: true,
 };
+
+/** Everyone on the quay, by what they are there for. */
+export const QUAY = {
+  signal: { ...DOCKER, top: '#f2c230', top2: '#e0702a', extras: ['reflective', 'moustache'] },
+  docker: DOCKER,
+  mate: { ...DOCKER, skin: '#6e4630', hairStyle: 'short', extras: ['reflective', 'beard'] },
+  carrier: { ...DOCKER, skin: '#7a4e36', hairStyle: 'short', extras: ['reflective', 'moustache'] },
+  sick: { ...DOCKER, wear: 0.4 },
+  suit: SUIT,
+} satisfies Record<string, Look>;
 
 interface Hand {
   f: Figure;
@@ -102,46 +112,149 @@ function farShore(b: GeoBuilder, glow: GeoBuilder, X: number): void {
   for (let x = X - 430; x < X + 120; x += 11) glow.box(1, 0.7, 0.5, x, 4.6, -284, '#ffb860');
 }
 
+/** A round steel strut from one place to another. */
+function strut(b: GeoBuilder, from: readonly [number, number, number], to: readonly [number, number, number], r: number, colour: string): void {
+  b.tube([[...from], [...to]], r, colour, 0, 6);
+}
+
 /** One gantry crane over the quay, its boom out over the ship. */
 function crane(b: GeoBuilder, glow: GeoBuilder, halo: HaloLayer, X: number, z: number, drop: number): void {
-  const [paint, deep] = ['#d2922a', '#a9701c'];
+  const [paint, deep, iron] = ['#6f8494', '#546776', '#33383f'];
   b.surface = Surf.Metal;
   for (const lx of [-17, -3]) for (const lz of [-5.5, 5.5]) {
-    b.box(1, 27, 1.1, X + lx, 14, z + lz, paint);
+    b.box(0.95, 26, 1.1, X + lx, 14.4, z + lz, paint);
+    // Flanges where the lengths of the leg are bolted together.
+    for (const y of [7, 12.9, 19.6]) b.box(1.12, 0.16, 1.28, X + lx, y, z + lz, deep);
     // Its bogies on the rail, with their striped guards.
-    b.rbox(1.2, 1, 3.4, X + lx, 0.75, z + lz, '#2c2e33', 0.12);
-    for (let k = -1; k <= 1; k++) b.box(1.24, 0.3, 0.5, X + lx, 1.05, z + lz + k, k ? '#e8b62a' : '#1b1c1f');
+    b.rbox(1.2, 0.7, 3.4, X + lx, 1.05, z + lz, iron, 0.12);
+    for (let k = 0; k < 4; k++) b.add(new THREE.CylinderGeometry(0.34, 0.34, 0.3, 14).rotateZ(Math.PI / 2), '#1c1e21', X + lx, 0.36, z + lz - 1.2 + k * 0.8);
+    for (let k = -2; k <= 2; k++) b.box(1.24, 0.24, 0.34, X + lx, 1.15, z + lz + k * 0.62, k % 2 ? '#1b1c1f' : '#c39a2e');
   }
   for (const lz of [-5.5, 5.5]) {
-    b.box(14, 0.9, 0.8, X - 10, 12.4, z + lz, deep);
-    for (const s of [-1, 1]) b.box(0.4, 15.6, 0.45, X - 10 + s * 3.4, 19.4, z + lz, deep, 0, 0, s * 0.48);
+    b.box(14, 0.9, 0.7, X - 10, 12.4, z + lz, deep);
+    strut(b, [X - 16.6, 12.8, z + lz], [X - 10, 26.4, z + lz], 0.22, deep);
+    strut(b, [X - 3.4, 12.8, z + lz], [X - 10, 26.4, z + lz], 0.22, deep);
   }
-  for (const lx of [-17, -3]) b.box(0.8, 0.9, 11, X + lx, 26.6, z, deep);
-  // The boom: two girders with a lattice between them, out over the ship and back over the quay.
-  for (const s of [-1, 1]) b.box(58, 1.3, 0.7, X - 20, 28, z + s * 2.2, paint);
-  for (let k = 0; k < 14; k++) b.box(4.6, 0.24, 0.24, X - 47 + k * 4.1, 28, z, deep, 0, k % 2 ? 0.95 : -0.95, 0);
+  for (const lx of [-17, -3]) {
+    b.box(0.8, 0.9, 11, X + lx, 26.6, z, deep);
+    b.box(0.6, 0.7, 11, X + lx, 3.4, z, deep);
+  }
+  // The stairs up the land side, flight over flight, with their landings and rails.
+  for (let k = 0; k < 7; k++) {
+    const [y, way] = [3.6 + k * 3.2, k % 2 ? -1 : 1];
+    const [p0, p1] = [[X - 2, y, z - way * 3], [X - 2, y + 3.2, z + way * 3]] as const;
+    for (const o of [-0.32, 0.32]) {
+      strut(b, [p0[0] + o, p0[1], p0[2]], [p1[0] + o, p1[1], p1[2]], 0.05, iron);
+      strut(b, [p0[0] + o, p0[1] + 0.95, p0[2]], [p1[0] + o, p1[1] + 0.95, p1[2]], 0.025, '#a88a34');
+    }
+    for (let q = 1; q < 11; q++) b.box(0.6, 0.03, 0.26, X - 2, y + q * 0.291, z - way * 3 + way * q * 0.545, iron);
+    b.box(0.9, 0.06, 1, X - 2, y + 3.2, z + way * 3.5, iron);
+  }
+  // The boom: two girders and a lattice over them, out over the ship and back over the quay.
+  for (const s of [-1, 1]) {
+    b.box(58, 1.1, 0.55, X - 20, 28, z + s * 2.2, paint);
+    b.box(58, 0.12, 0.8, X - 20, 27.42, z + s * 2.2, deep);
+    b.box(58, 0.16, 0.16, X - 20, 30.2, z + s * 2.2, paint);
+    for (let k = 0; k < 28; k++) strut(b, [X - 48 + k * 2, k % 2 ? 28.5 : 30.2, z + s * 2.2], [X - 46 + k * 2, k % 2 ? 30.2 : 28.5, z + s * 2.2], 0.07, deep);
+    // The end of it in red and white, for whatever flies.
+    for (let k = 0; k < 4; k++) b.box(1.2, 1.14, 0.6, X - 48.4 + k * 1.2, 28, z + s * 2.2, k % 2 ? '#c9c4b8' : '#9a3226');
+  }
+  for (let k = 0; k < 15; k++) b.box(0.24, 0.24, 4.4, X - 48 + k * 4, 28, z, deep);
   // The mast over it, and the stays that hold it up.
   for (const s of [-1, 1]) {
-    b.box(0.8, 14, 0.7, X - 16, 35, z + s * 1.6, paint, 0, 0, -0.1);
-    b.tube([[X - 16.8, 41.6, z + s * 1.4], [X - 47, 28.8, z + s * 2.2]], 0.13, '#6a6458', 0, 5);
-    b.tube([[X - 16.8, 41.6, z + s * 1.4], [X + 7, 28.8, z + s * 2.2]], 0.13, '#6a6458', 0, 5);
+    strut(b, [X - 16, 28, z + s * 2.2], [X - 16.8, 41.8, z + s * 0.9], 0.34, paint);
+    strut(b, [X - 6, 28, z + s * 2.2], [X - 16.8, 41.8, z + s * 0.9], 0.2, deep);
+    strut(b, [X - 16.8, 41.6, z + s * 0.9], [X - 46, 28.8, z + s * 2.2], 0.08, '#4d5157');
+    strut(b, [X - 16.8, 41.6, z + s * 0.9], [X - 33, 28.8, z + s * 2.2], 0.08, '#4d5157');
+    strut(b, [X - 16.8, 41.6, z + s * 0.9], [X + 7, 28.8, z + s * 2.2], 0.08, '#4d5157');
   }
-  b.rbox(7, 3.6, 5, X + 2, 30.6, z, '#cfc8b6', 0.2);
+  b.box(0.9, 0.7, 2.6, X - 16.8, 41.9, z, deep);
+  // The winch house: ribbed sheet, a roof with an edge, its door and two louvres.
+  b.box(7, 3.2, 4.6, X + 2, 30.6, z, '#8b9296');
+  for (let q = -3.3; q < 3.4; q += 0.55) for (const s of [-1, 1]) b.box(0.12, 3.1, 0.06, X + 2 + q, 30.6, z + s * 2.32, '#7b8287');
+  b.box(7.4, 0.18, 5, X + 2, 32.3, z, iron);
+  for (const q of [-1.6, 1.4]) b.box(1.3, 0.9, 0.1, X + 2 + q, 31, z + 2.36, '#3a4046');
   // The trolley and the driver's glass cab, and the box it is lifting.
   const tx = X - 24;
-  b.box(4, 1, 4.6, tx, 26.9, z, '#3a3c42');
-  b.rbox(2.2, 2.3, 2.2, tx + 3, 25.4, z, '#d8d2c2', 0.15);
-  glow.box(2.24, 1.1, 1.8, tx + 3, 25.3, z, '#ffe2a8');
-  for (const dx of [-0.9, 0.9]) for (const dz of [-2.4, 2.4]) b.box(0.07, 26.4 - drop - 3, 0.07, tx + dx, (26.4 + drop + 3) / 2, z + dz, '#24262a');
-  b.rbox(2.5, 0.45, 6.1, tx, drop + 2.85, z, '#e8c020', 0.1);
-  container(b, tx, drop, z, z > -50 ? '#2e6fb7' : '#b5361d');
+  b.box(4, 0.7, 4.6, tx, 26.95, z, iron);
+  b.rbox(2.2, 2.3, 2.2, tx + 3, 25.4, z, '#8b9296', 0.15);
+  glow.box(2.24, 0.9, 1.7, tx + 3, 25.4, z, '#b99a68');
+  for (const dx of [-0.9, 0.9]) for (const dz of [-2.4, 2.4]) b.box(0.05, 26.4 - drop - 3, 0.05, tx + dx, (26.4 + drop + 3) / 2, z + dz, '#24262a');
+  b.rbox(2.5, 0.4, 6.1, tx, drop + 2.85, z, '#b08c2c', 0.1);
+  container(b, tx, drop, z, z > -50 ? '#3c6187' : '#8a4030');
   // Work lights under the boom.
-  for (const [lx, lit] of [[-38, 1], [-10, 1], [0, 1]] as const) {
-    glow.box(1.5, 0.22, 1.1, X + lx, 27.1, z + 2.9, '#fff3d6');
-    halo.add(X + lx, 26.9, z + 2.9, 4.2 * lit, '#ffdca0');
+  for (const lx of [-38, -10, 0]) {
+    b.box(1.2, 0.3, 0.8, X + lx, 27.2, z + 2.9, iron);
+    glow.box(1, 0.06, 0.62, X + lx, 27.02, z + 2.9, '#fff0d8');
+    halo.add(X + lx, 26.95, z + 2.9, 1.5, '#ffe2b4');
   }
-  glow.box(0.5, 0.5, 0.5, X - 48.8, 29.2, z, '#ff4a3a');
-  halo.add(X - 48.8, 29.2, z, 2.4, '#ff4a3a', 1);
+  glow.box(0.26, 0.26, 0.26, X - 48.8, 29.2, z, '#ff4a3a');
+  halo.add(X - 48.8, 29.2, z, 0.9, '#ff4a3a', 1);
+  b.surface = Surf.Generic;
+}
+
+/** The transit shed behind the yard: brick piers, sliding doors, a long roof of old sheet with its vents. */
+function shed(b: GeoBuilder, glow: GeoBuilder, halo: HaloLayer, x: number, z: number): void {
+  const [long, high] = [84, 9];
+  b.surface = Surf.Concrete;
+  b.box(0.5, high, long, x, high / 2, z, '#7d6a5a');
+  b.box(0.7, 1.1, long, x - 0.06, 0.55, z, '#5b5650');
+  for (let q = 0; q <= 12; q++) b.box(0.5, high, 0.9, x - 0.35, high / 2, z - long / 2 + q * 7, '#8a7564');
+  b.box(0.8, 0.5, long + 1, x - 0.25, high - 0.1, z, '#8f8474');
+  b.surface = Surf.Metal;
+  for (let q = 0; q < 12; q++) {
+    const dz = z - long / 2 + 3.5 + q * 7;
+    const open = q % 5 === 2;
+    b.box(0.2, 5.2, 4.2, x - 0.36, 2.6, dz, open ? '#0d1014' : '#3f5a55');
+    if (!open) for (let r = -1.8; r < 1.9; r += 0.45) b.box(0.08, 5.1, 0.07, x - 0.49, 2.6, dz + r, '#4b6862');
+    b.box(0.3, 0.2, 5.4, x - 0.45, 5.35, dz, '#2b2f34');
+    b.box(0.12, 0.9, 4, x - 0.3, 7.1, dz, '#20262c');
+    for (let r = -1.5; r < 1.6; r += 1) b.box(0.16, 0.9, 0.08, x - 0.32, 7.1, dz + r, '#5a5d5e');
+    if (q % 3 === 1) {
+      strut(b, [x - 0.4, 6.2, dz], [x - 1.5, 6.5, dz], 0.04, '#2b2f34');
+      b.lathe([[0.36, 0], [0.16, 0.2], [0, 0.24]], x - 1.5, 6.3, dz, '#3a4046', 1, 14);
+      glow.cylinder(0.12, 0.08, x - 1.5, 6.3, dz, '#ffe2b0', 10);
+      halo.add(x - 1.5, 6.25, dz, 1, '#ffcf90');
+    }
+  }
+  // The roof, one side of it towards us, and the raised vent along its top.
+  b.box(8, 0.14, long + 1.4, x + 3.2, high + 1.3, z, '#5e5a54', 0, 0, 0.36);
+  for (let q = -long / 2; q <= long / 2; q += 1.4) b.box(8, 0.1, 0.12, x + 3.2, high + 1.4, z + q, '#6b665f', 0, 0, 0.36);
+  b.box(2.2, 1.2, long - 6, x + 7, high + 3.4, z, '#4d4a46');
+  b.surface = Surf.Generic;
+}
+
+/** A port lorry with a flat trailer and one box on it, waiting its turn; its nose towards +z. */
+function lorry(b: GeoBuilder, glow: GeoBuilder, x: number, z: number, box: string): void {
+  const [body, trim, dark] = ['#a5672a', '#ded3b8', '#1d1f23'];
+  const wheel = (dx: number, dz: number): void => {
+    const w = new GeoBuilder();
+    w.lathe([[0.42, -0.17], [0.5, -0.1], [0.5, 0.1], [0.42, 0.17], [0.27, 0.12]], 0, 0, 0, dark, 1, 18);
+    w.lathe([[0.28, 0.13], [0.2, 0.05], [0.1, 0.12], [0, 0.13]], 0, 0, 0, '#8d8a80', 1, 14);
+    b.addBuilt(w.build(), new THREE.Matrix4().makeRotationZ(dx > 0 ? -Math.PI / 2 : Math.PI / 2).setPosition(x + dx, 0.5, z + dz));
+  };
+  b.surface = Surf.Metal;
+  for (const s of [-1, 1]) {
+    for (const dz of [2.3, -1.9, -6.6, -7.8]) wheel(s * 1.02, dz);
+    b.box(0.16, 0.3, 11.4, x + s * 0.5, 0.92, z - 3, dark);
+  }
+  b.box(2.4, 0.16, 8.4, x, 1.14, z - 4.4, '#4a3a2c');
+  container(b, x, 1.22, z - 4.9, box);
+  // The cab: a flat face, a split windscreen under a painted brow, a bumper in stripes.
+  b.rbox(2.3, 1.15, 1.9, x, 1.35, z + 2.2, body, 0.12);
+  b.rbox(2.2, 1.05, 1.75, x, 2.35, z + 2.1, body, 0.14);
+  b.rbox(2.3, 0.3, 1.95, x, 2.98, z + 2.15, trim, 0.1);
+  for (const s of [-1, 1]) {
+    b.box(0.98, 0.72, 0.04, x + s * 0.52, 2.36, z + 2.98, '#141a22');
+    b.box(0.04, 0.6, 0.9, x + s * 1.1, 2.38, z + 2.2, '#141a22');
+    b.add(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 16).rotateX(Math.PI / 2), '#d6d8d4', x + s * 0.82, 1.2, z + 3.16);
+    glow.box(0.12, 0.08, 0.02, x + s * 0.82, 0.92, z + 3.2, '#ff9a3a');
+    strut(b, [x + s * 1.12, 2.7, z + 2.9], [x + s * 1.42, 2.6, z + 3.1], 0.025, dark);
+    b.box(0.2, 0.36, 0.05, x + s * 1.42, 2.42, z + 3.1, dark);
+  }
+  b.box(1.2, 0.46, 0.05, x, 1.42, z + 3.16, '#2a2c30');
+  for (let q = 0; q < 4; q++) b.box(1.2, 0.03, 0.07, x, 1.26 + q * 0.11, z + 3.17, '#b9bab4');
+  for (let q = 0; q < 8; q++) b.box(0.3, 0.26, 0.2, x - 1.05 + q * 0.3, 0.76, z + 3.2, q % 2 ? '#c39a2e' : '#1b1c1f');
   b.surface = Surf.Generic;
 }
 
@@ -173,17 +286,20 @@ function forklift(b: GeoBuilder, glow: GeoBuilder, halo: HaloLayer, x: number, z
   for (const [u, v, h] of [[-0.28, 1.2, 0.5], [0.28, 1.2, 0.5], [-0.28, 1.68, 0.5], [0.26, 1.68, 0.36]] as const) box(0.5, h, 0.44, u, 0.46 + h / 2, v, '#c4a070', 0.02);
   const [lx, lz] = at(0, -0.7);
   glow.cylinder(0.08, 0.14, lx, 2.31, lz, '#ffb020', 10);
-  halo.add(lx, 2.34, lz, 0.9, '#ffb020', 1);
+  halo.add(lx, 2.34, lz, 0.5, '#ffb020', 1);
 }
+
+/** A box's paint after its years at sea. */
+const aged = (hex: string, rng: Rng): string => '#' + new THREE.Color(hex).lerp(new THREE.Color('#6d6a64'), rng.range(0.3, 0.55)).multiplyScalar(rng.range(0.62, 0.85)).getHexString();
 
 /** What stands about on any quay: bollards with the ship's lines on them, pallets, drums, cones. */
 function quayThings(b: GeoBuilder, X: number, rng: Rng): void {
   for (let z = 46; z > -140; z -= 13) {
     b.surface = Surf.Metal;
-    b.lathe([[0.42, 0], [0.42, 0.1], [0.26, 0.16], [0.24, 0.5], [0.42, 0.6], [0.4, 0.74], [0.0, 0.8]], X + EDGE + 1.6, 0.02, z, '#c9a22c', 1, 14);
+    b.lathe([[0.42, 0], [0.42, 0.1], [0.26, 0.16], [0.24, 0.5], [0.42, 0.6], [0.4, 0.74], [0.0, 0.8]], X + EDGE + 1.6, 0.02, z, '#8f7a34', 1, 18);
   }
   b.surface = Surf.Wood;
-  for (const [px, pz, n] of [[-1.6, -14, 5], [1.2, 4.5, 3], [-14.2, -19, 4]] as const) for (let k = 0; k < n; k++) {
+  for (const [px, pz, n] of [[-1.6, -14, 5], [3.4, 0.5, 3], [-14.2, -19, 4]] as const) for (let k = 0; k < n; k++) {
     for (let q = -2; q <= 2; q++) b.box(1.2, 0.03, 0.16, X + px, 0.13 + k * 0.15, pz + q * 0.24, '#7a5c3a', 0, rng.range(-0.02, 0.02), 0);
     for (const u of [-0.5, 0, 0.5]) b.box(0.09, 0.1, 1.15, X + px + u, 0.06 + k * 0.15, pz, '#6a4e30');
   }
@@ -202,28 +318,28 @@ function quayThings(b: GeoBuilder, X: number, rng: Rng): void {
 /** The cold container: white, frosted inside, its two doors folded back, the boxes on its floor. */
 function coldBox(b: GeoBuilder, glow: GeoBuilder, X: number): void {
   const [x, z] = [X + COLD.x, COLD.z];
-  const skin = '#cfd6d6';
+  const skin = '#8f9a9d';
   b.surface = Surf.None;
   for (const s of [-1, 1]) {
     b.box(0.1, 2.44, 5.9, x + s * 1.17, 1.36, z, skin);
-    b.box(0.03, 2.3, 5.7, x + s * 1.1, 1.36, z, '#a9c4cf');
-    for (let q = -2.6; q < 2.7; q += 0.42) b.box(0.05, 2.36, 0.16, x + s * 1.235, 1.36, z + q, '#bcc4c4');
-    for (const e of [-1, 1]) b.box(0.15, 2.62, 0.15, x + s * 1.16, 1.31, z + e * 2.95, '#8d9696');
+    b.box(0.03, 2.3, 5.7, x + s * 1.1, 1.36, z, '#7d97a3');
+    for (let q = -2.6; q < 2.7; q += 0.42) b.box(0.05, 2.36, 0.16, x + s * 1.235, 1.36, z + q, '#7f898c');
+    for (const e of [-1, 1]) b.box(0.15, 2.62, 0.15, x + s * 1.16, 1.31, z + e * 2.95, '#676f72');
     // The doors, folded right back along its sides, with their lock rods.
     const [hx, turn] = [x + s * 1.62, s * 1.18];
     b.box(1.16, 2.4, 0.09, hx + s * 0.02, 1.36, COLD.end + 0.42, skin, 0, turn, 0);
     for (const o of [-0.26, 0.26]) b.cylinder(0.022, 2.36, hx + o * Math.cos(turn) - s * 0.055 * Math.sin(Math.abs(turn)), 1.36, COLD.end + 0.42 - o * Math.sin(turn) + 0.055 * Math.cos(turn), '#8a9096', 6);
   }
-  b.box(2.44, 0.14, 6.02, x, 2.62, z, '#b4bcbc');
+  b.box(2.44, 0.14, 6.02, x, 2.62, z, '#7a8386');
   b.box(2.44, 0.18, 6.02, x, 0.09, z, '#5a6468');
-  b.box(2.2, 2.4, 0.08, x, 1.36, z - 2.9, '#9ab6c2');
+  b.box(2.2, 2.4, 0.08, x, 1.36, z - 2.9, '#6f8a96');
   // Icicles along the lintel, frost on the sill.
   const rng = new Rng(44);
-  for (let i = 0; i < 13; i++) b.cylinder(0.001, rng.range(0.08, 0.3), x - 1.02 + i * 0.17, 2.45, COLD.end - 0.06, '#dff2fa', 5, 0.02);
-  b.box(2.2, 0.02, 0.5, x, 0.2, COLD.end - 0.2, '#e4f1f5');
+  for (let i = 0; i < 13; i++) b.cylinder(0.001, rng.range(0.08, 0.3), x - 1.02 + i * 0.17, 2.45, COLD.end - 0.06, '#b8d2de', 5, 0.02);
+  b.box(2.2, 0.02, 0.5, x, 0.2, COLD.end - 0.2, '#a9bfc8');
   // Its own light inside, and the cold boxes, in stacks either side of the way through.
-  glow.box(1.1, 0.05, 0.12, x, 2.5, COLD.end - 0.9, '#d6f1ff');
-  glow.box(1.1, 0.05, 0.12, x, 2.5, COLD.end - 3.4, '#d6f1ff');
+  glow.box(1.1, 0.05, 0.12, x, 2.5, COLD.end - 0.9, '#a9d6ea');
+  glow.box(1.1, 0.05, 0.12, x, 2.5, COLD.end - 3.4, '#a9d6ea');
   for (const s of [-1, 1]) for (let q = 0; q < 5; q++) for (let k = 0; k < (q === 0 ? 2 : 3); k++) coldCase(b, x + s * 0.74, 0.18 + k * 0.52, COLD.end - 0.75 - q * 0.86, 0);
   // Two already out on the quay, one with its lid off and nothing in it.
   coldCase(b, x + 2.6, 0.02, COLD.end + 1.5, 0.35);
@@ -232,8 +348,8 @@ function coldBox(b: GeoBuilder, glow: GeoBuilder, X: number): void {
 
 /** One of the cases: white, an orange band, a black mark nobody may read about. */
 function coldCase(b: GeoBuilder, x: number, y: number, z: number, ry: number): void {
-  b.rbox(0.56, 0.46, 0.76, x, y + 0.24, z, '#dfe6e6', 0.04, 1, 0, ry, 0);
-  b.box(0.575, 0.09, 0.775, x, y + 0.31, z, '#e06a24', 0, ry, 0);
+  b.rbox(0.56, 0.46, 0.76, x, y + 0.24, z, '#a9b1b2', 0.04, 1, 0, ry, 0);
+  b.box(0.575, 0.09, 0.775, x, y + 0.31, z, '#b4541e', 0, ry, 0);
   b.box(0.58, 0.02, 0.78, x, y + 0.415, z, '#7a8486', 0, ry, 0);
   for (const s of [-1, 1]) b.box(0.16, 0.13, 0.01, x + Math.sin(ry) * s * 0.386, y + 0.17, z + Math.cos(ry) * s * 0.386, '#17181a', 0, ry, 0);
 }
@@ -270,7 +386,7 @@ export class Docks {
     b.box(1.4, 3.6, 230, X + EDGE - 0.35, -1.72, -40, '#5b5a55');
     b.box(0.9, 0.26, 230, X + EDGE + 0.1, 0.13, -40, '#77746c');
     b.surface = Surf.None;
-    for (let z = 72; z > -150; z -= 2.4) b.box(0.92, 0.012, 1.2, X + EDGE + 0.1, 0.268, z, '#d8a92c');
+    for (let z = 72; z > -150; z -= 2.4) b.box(0.92, 0.012, 1.2, X + EDGE + 0.1, 0.268, z, '#a8893a');
     // Old tyres hung down the wall to take the ship's side.
     for (let z = 60; z > -140; z -= 6.5) b.add(new THREE.TorusGeometry(0.62, 0.26, 8, 16).rotateY(Math.PI / 2), '#1a1b1d', X + EDGE - 1.2, -0.9, z);
     b.surface = Surf.Metal;
@@ -281,8 +397,10 @@ export class Docks {
     for (let r = 0; r < 9; r++) for (let c = 0; c < 5; c++) {
       if (c === 2) continue;
       const h = rng.int(r === 0 ? 1 : 2, 5);
-      for (let k = 0; k < h; k++) container(b, X + 6 + c * 2.7, k * 2.65, -14 - r * 6.8, CONTAINER[rng.int(0, CONTAINER.length)]!);
+      for (let k = 0; k < h; k++) container(b, X + 6 + c * 2.7, k * 2.65, -14 - r * 6.8, aged(CONTAINER[rng.int(0, CONTAINER.length)]!, rng));
     }
+    shed(b, glow, this.halo, X + 21, -34);
+    lorry(b, glow, X + 1.9, -7, '#7a4a38');
     quayThings(b, X, rng);
     forklift(b, glow, this.halo, X - 13.6, -13.5, 2.5);
     coldBox(b, glow, X);
@@ -295,20 +413,20 @@ export class Docks {
       b.box(2.8, 0.14, 0.14, X + mx - 1.2, 13.9, mz, '#4c5158');
       b.rbox(1.5, 0.3, 0.8, X + mx - 2.4, 13.8, mz, '#2a2c30', 0.08);
       glow.box(1.3, 0.06, 0.62, X + mx - 2.4, 13.63, mz, '#fff0cc');
-      this.halo.add(X + mx - 2.4, 13.55, mz, 4.6, '#ffd9a0');
-      this.lamp(i, X + mx - 2.4, 13.2, mz, '#ffc980', 1, 150, 34);
+      this.halo.add(X + mx - 2.4, 13.55, mz, 1.7, '#ffd9a0');
+      this.lamp(i, X + mx - 2.4, 13.2, mz, '#ffd3a0', 0.8, 95, 34);
       const cone = new LightBeam(14, 6.4, '#ffd9a0');
       cone.aim(new THREE.Vector3(X + mx - 2.4, 13.7, mz), new THREE.Vector3(X + mx - 2.6, 0, mz));
-      cone.strength = 0.09;
+      cone.strength = 0.035;
       cone.mesh.visible = true;
       this.group.add(cone.mesh);
     });
     // The crane's work lights, the ship's own, and the cold blue of the container.
-    this.lamp(4, X - 12, 25, -31, '#ffe0ac', 1.3, 260, 46);
+    this.lamp(4, X - 12, 22, -28, '#ffeacb', 1, 120, 46);
     this.lamp(5, X - 38, 25, -31, '#ffe0ac', 1.2, 0, 1);
-    this.inside = this.lamp(6, X + COLD.x, 1.9, COLD.end - 0.5, '#a8e0ff', 0.32, 34, 13);
+    this.inside = this.lamp(6, X + COLD.x, 1.9, COLD.end - 0.5, '#a8d8f0', 0.2, 9, 11);
     this.lamp(7, X - 12, 25, -81, '#ffe0ac', 1.2, 0, 1);
-    this.lamp(8, X + EDGE + 6, 8, 0, '#ffd9a0', 0.55, 300, 44);
+    this.lamp(8, X + EDGE + 6, 8, 0, '#ffe2ba', 0.45, 190, 46);
     this.lamp(9, X + EDGE - 1, 8, 0, '#ffd9a0', 0.55, 0, 1);
 
     const solid = new THREE.Mesh(b.build(), mat);
@@ -321,7 +439,10 @@ export class Docks {
     this.ship = nerina(mat, glowMat, low, 0, true);
     this.ship.group.rotation.y = Math.PI / 2;
     this.ship.group.position.set(X + BERTH.x, WATER, BERTH.z - BERTH.run);
-    for (let x = 38; x > -56; x -= 9.4) this.shipHalo.add(x, 12.2, 10.6, 2.6, '#ffdca8');
+    for (let x = 38; x > -56; x -= 9.4) {
+      const r = railAt(x);
+      this.shipHalo.add(r.x, r.y + 2.75, r.z + 0.2, 0.9, '#ffdca8');
+    }
     const own = this.shipHalo.build(0.8);
     if (own) this.ship.group.add(own);
     this.group.add(this.ship.group);
@@ -343,20 +464,20 @@ export class Docks {
       return h;
     };
     // On the quay as she comes in: one waves her on with a torch, two wait for the line.
-    hand({ ...DOCKER, top: '#f2c230', top2: '#e0702a', extras: ['reflective', 'moustache'] }, -16.4, 19, Math.PI * 1.38, 'signal');
-    hand(DOCKER, -17.6, 11.2, Math.PI * 1.5, 'stand');
-    hand({ ...DOCKER, skin: '#6e4630', hairStyle: 'short', extras: ['reflective', 'beard'] }, -16.5, 9.9, Math.PI * 1.55, 'stand');
+    hand(QUAY.signal, -16.4, 19, Math.PI * 1.38, 'signal');
+    hand(QUAY.docker, -17.6, 11.2, Math.PI * 1.5, 'stand');
+    hand(QUAY.mate, -16.5, 9.9, Math.PI * 1.55, 'stand');
     // At the container: one comes out with a case in his arms, one has had to lean on the door, and the men who pay.
-    const carrier = hand({ ...DOCKER, skin: '#7a4e36', hairStyle: 'short', extras: ['reflective', 'moustache'] }, COLD.x - 0.05, COLD.end - 1.1, 0.12, 'carry', 0.85, DOCKS_CUT + 0.5);
+    const carrier = hand(QUAY.carrier, COLD.x - 0.05, COLD.end - 1.1, 0.12, 'carry', 0.85, DOCKS_CUT + 0.5);
     const load = new GeoBuilder();
     coldCase(load, 0, 0, 0, Math.PI / 2);
     const held = new THREE.Mesh(load.build(), mat);
     held.position.set(0, 0.92, 0.46);
     held.castShadow = true;
     carrier.f.root.add(held);
-    hand({ ...DOCKER, wear: 0.4 }, COLD.x + 3.6, COLD.end + 0.5, -0.5, 'sick');
-    hand(SUIT, COLD.x - 2.7, COLD.end + 2.1, 1.75, 'stand');
-    hand(SUIT, COLD.x - 3.6, COLD.end + 0.9, 1.35, 'stand');
+    hand(QUAY.sick, COLD.x + 3.6, COLD.end + 0.5, -0.5, 'sick');
+    hand(QUAY.suit, COLD.x - 2.7, COLD.end + 2.1, 1.75, 'stand');
+    hand(QUAY.suit, COLD.x - 3.6, COLD.end + 0.9, 1.35, 'stand');
     this.hands[0]!.f.root.add(this.torch);
     this.torch.userData.ownsMaterial = true;
   }
@@ -415,7 +536,7 @@ export class Docks {
     const m = new THREE.ShaderMaterial({
       fog: true,
       defines: low ? {} : { FINE: '' },
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uSky: { value: new THREE.Color('#2b3a58') } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uSky: { value: new THREE.Color('#34476c') } }]),
       vertexShader: /* glsl */ `
 #include <fog_pars_vertex>
 varying vec3 vDock;
@@ -442,18 +563,19 @@ void main() {
     lean += (vec2(dkNoise(p * 2.1 - vec2(uT * 0.9, uT * 0.6)), dkNoise(p * 2.1 + vec2(uT * 0.7, 9.0 - uT))) - 0.5) * 0.22 * calm;
   #endif
   float up = clamp(v.y + dot(lean, v.xz) * 0.6, 0.02, 1.0);
-  float fres = 0.04 + 0.96 * pow(1.0 - up, 4.0);
-  vec3 c = mix(vec3(0.008, 0.016, 0.026), uSky, fres * 0.8);
-  c += glitter(vDock, v, lean, 0.34, 0.05) * (0.25 + fres) * 1.7;
-  // The far shore's windows, each a wavering line of its own colour towards us.
+  float fres = 0.04 + 0.96 * pow(1.0 - up, 3.0);
+  // The night sky in it, and the dark of the swell between.
+  float swell = dkNoise(p * vec2(0.09, 0.21) + vec2(uT * 0.06, -uT * 0.1));
+  vec3 c = mix(vec3(0.010, 0.021, 0.036), uSky, fres * (0.62 + 0.3 * swell));
+  c += glitter(vDock, v, lean, 0.34, 0.05) * (0.25 + fres) * 1.2;
+  // The far shore's lights: soft pillars of their own colour, broken up by every wave they cross.
   vec3 r = reflect(-v, normalize(vec3(-lean.x * 0.35, 1.0, -lean.y * 0.35)));
   float az = atan(r.x, -r.z);
-  float col = floor(az * 210.0);
-  float seed = dkHash(vec2(col, 3.0));
-  float low = smoothstep(0.34, 0.0, r.y) * smoothstep(0.0, 0.015, r.y);
-  float lineOf = smoothstep(0.5, 0.18, abs(fract(az * 210.0) - 0.5));
-  vec3 hue = mix(vec3(1.0, 0.66, 0.3), vec3(0.75, 0.86, 1.0), step(0.84, dkHash(vec2(col, 8.0))));
-  c += hue * step(0.5, seed) * seed * low * lineOf * fres * 0.5 * step(r.z, 0.0);
+  float pillar = dkNoise(vec2(az * 62.0, 3.0)) * 0.65 + dkNoise(vec2(az * 150.0, 9.0)) * 0.35;
+  float broken = 0.35 + 0.65 * dkNoise(vec2(p.x * 0.25, p.y * 1.1 + uT * 0.8));
+  float low = smoothstep(0.3, 0.0, r.y) * smoothstep(0.0, 0.03, r.y);
+  vec3 hue = mix(vec3(1.0, 0.68, 0.36), vec3(0.7, 0.82, 1.0), smoothstep(0.6, 0.8, dkNoise(vec2(az * 40.0, 21.0))));
+  c += hue * smoothstep(0.5, 0.95, pillar) * broken * low * fres * 0.34 * step(r.z, 0.0);
   gl_FragColor = vec4(c, 1.0);
   #include <fog_fragment>
 }`,
@@ -477,7 +599,7 @@ void main() {
     this.ropes.visible = t > DOCKS_CUT;
     this.uL.value[8]!.z = along + 34;
     this.uL.value[9]!.z = along - 4;
-    this.inside.intensity = 34 * (0.9 + 0.1 * Math.sin(t * 21) * Math.sin(t * 7.3));
+    this.inside.intensity = 9 * (0.9 + 0.1 * Math.sin(t * 21) * Math.sin(t * 7.3));
 
     // Frost rolls over the sill, falls and spreads across the stone.
     const n = this.frost.count;
@@ -487,7 +609,7 @@ void main() {
       const out = u * (2.6 + 1.8 * Math.abs(Math.sin(s * 1.7)));
       const spread = (0.35 + u * 1.9) * Math.sin(s * 3.1);
       const y = 0.28 + 1.3 * Math.abs(Math.sin(s * 0.7)) * (1 - THREE.MathUtils.smoothstep(u, 0, 0.45));
-      this.frost.set(i, this.X + COLD.x + spread, y + u * 0.12, COLD.end - 0.5 + out, '#b9dcec', 0.8 + u * 1.5, 0.34 * Math.min(1, u * 7) * (1 - u) ** 1.2);
+      this.frost.set(i, this.X + COLD.x + spread, y + u * 0.12, COLD.end - 0.5 + out, '#b9dcec', 0.8 + u * 1.5, 0.2 * Math.min(1, u * 7) * (1 - u) ** 1.2);
     }
     this.frost.commit(camera, height);
 

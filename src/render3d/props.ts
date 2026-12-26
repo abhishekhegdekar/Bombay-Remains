@@ -1126,9 +1126,13 @@ export function dealCast(rng: Rng): () => Look {
   };
 }
 
-/** Makes the people of the streets one at a time, a step each, while a menu is up: a road then opens sooner. `dead`: only those the story meets. */
-export function* makeCast(dead: boolean): Generator<void> {
-  if (!dead) for (let n = 0; n < STREET_CAST; n++) yield void crowdBody(castLook(n, true));
+/** Makes the people of the streets one at a time, a step each, while a menu is up: a road or a film then opens sooner. */
+export function* makeCast(): Generator<void> {
+  for (let n = 0; n < STREET_CAST; n++) yield void crowdBody(castLook(n, true));
+}
+
+/** The same for the dead of the streets. */
+export function* makeDead(): Generator<void> {
   for (let v = 0; v < 11; v++) yield void crowdBody(zombieLook(v % 4 === 3 ? 'brute' : 'walker', v));
 }
 

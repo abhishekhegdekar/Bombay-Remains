@@ -8,7 +8,7 @@ export interface Host {
   readonly fmt: (n: number) => string;
   readonly renderStoryPick: () => void;
   readonly renderWallet: () => void;
-  readonly runNode: () => void;
+  readonly runNode: (carryOn?: boolean) => void;
   readonly show: (which: HTMLElement | null) => void;
 }
 
@@ -75,7 +75,7 @@ export function saveSlots(g: Host) {
         sfx.ding(3);
         renderStoryPick();
         renderWallet();
-        runNode();
+        runNode(true);
       });
       row.append(name, meta, acts);
       list.appendChild(row);

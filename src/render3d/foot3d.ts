@@ -26,6 +26,9 @@ interface ZombieSlot {
   name?: string;
   puffed: boolean;
   rag: Ragdoll | null;
+  /** Seconds since it was last hit, and from which side. */
+  hitT: number;
+  hitSide: number;
   /** Walk cycle, advanced by the ground it actually covers (so feet don't slide or tread air). */
   phase: number;
   /** 0 standing to 1 at its full walking speed, eased. */
@@ -39,7 +42,7 @@ interface ZombieSlot {
   /** Turning rate (radians a second), eased. */
   turn: number;
 }
-import { CAMP_BACK_TENT_Y, CAMP_FIRES, ZOMBIES, stairFlights, type FootLevel, type FootWorld, type LootKind } from '../systems/foot';
+import { CAMP_BACK_TENT_Y, CAMP_FIRES, DOWN_FOR, ZOMBIES, stairFlights, type FootLevel, type FootWorld, type LootKind } from '../systems/foot';
 import { GeoBuilder } from './geo';
 import { HaloLayer, SkyDome, skyFor } from './atmosphere';
 import { FireLayer } from './fire';
@@ -47,6 +50,8 @@ import { DamSite, damState, stoneMaterial, type SiteAir } from './damSite';
 import { dropCells, inCells } from './cells';
 import { Clutter } from './clutter';
 import { edgeGreen, farRound, tallGrass } from './footAround';
+import { groundLife } from './groundLife';
+import { Rng } from '../core/rng';
 import { droppedItem, supplyCrate, trolley } from './footLitter';
 import { Goods } from './goods';
 import { Stairs } from './stairs';
@@ -89,12 +94,13 @@ import { CrowdBuilder, crowdClock, crowdMesh, crowdRide } from './crowd';
 import { Dog } from './dogRig';
 import { Figure, wornLook, type Look } from './rig';
 import { LOOKS, NIGHT_LOOKS } from './familyLooks';
-import { zombieLook, zombiePose, type ZombieKind } from './zombieRig';
+import { flinch, zombieLook, zombiePose, type ZombieKind } from './zombieRig';
 import { actPose, Hunt3D } from './hunt3d';
 import { crouch, SNEAK_PACE, sneakArms } from './sneak';
 import { namedFigure } from './namedDead';
 import { buildFloor, buildShelf, buildCeiling, buildShafts, lowered, GATE_LAMP, RIVER_LAMP_Y, RIVER_LAMPS, ROADBLOCK_LAMPS } from './footBuild';
-import { muzzle, hitFx, spawnBit, updateBits, popText, hidePopups, updatePopups, POPUPS } from './footSparks';
+import { cutBy, Limbs, Spray } from './gore';
+import { muzzle, hitFx, popText, hidePopups, updatePopups, POPUPS } from './footSparks';
 import { drawFamily, resetSheru, drawWolf, drawSheru, leavers, resetRide } from './footPack';
 
 /** The gate towers' floodlights, once the power is back. */
@@ -294,11 +300,9 @@ export class Foot3D {
   private readonly zombieMeshes: Array<ZombieSlot> = [];
   /** At most 6 bodies simulate at once; older ones freeze where they lie. */
   private readonly ragdolls = new RagdollPool(6);
-  /** Little cubes for dust (always) and blood (only when the setting is on). */
-  readonly bits: Array<{ m: THREE.Mesh; v: THREE.Vector3; life: number }> = [];
-  bitNext = 0;
-  readonly pools: Array<{ m: THREE.Mesh; life: number }> = [];
-  poolNext = 0;
+  /** What blows throw up, and what blades take off. */
+  readonly spray = new Spray();
+  private readonly limbs: Limbs;
   /** Blood setting: off shows dust only. */
   blood = false;
   private readonly crateMeshes: Array<{ g: THREE.Group; bar: THREE.Mesh; lid: THREE.Mesh }> = [];
@@ -310,6 +314,8 @@ export class Foot3D {
   /** The SUV of this level, when the family leaves in it. */
   ride: ParkedCar | null = null;
   rideSeats: THREE.Group[] = [];
+  /** Whoever waits in it breathes, blinks and looks about. */
+  rideLife: ((t: number) => void) | null = null;
   rideHome = false;
   /** The others' own way out, once Raj has left: Tanvi, Lara, Sheru. */
   readonly leaving = new Map<'tanvi' | 'lara' | 'sheru', LeaveWalk>();
@@ -430,22 +436,8 @@ export class Foot3D {
     this.torch.shadow.radius = 3;
     this.scene.add(this.torch, this.torch.target);
 
-    const bitGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
-    for (let i = 0; i < 40; i++) {
-      const m = new THREE.Mesh(bitGeo, new THREE.MeshLambertMaterial({ color: '#8a8070', transparent: true }));
-      m.visible = false;
-      this.scene.add(m);
-      this.bits.push({ m, v: new THREE.Vector3(), life: 0 });
-    }
-    const poolGeo = new THREE.CircleGeometry(0.55, 12);
-    poolGeo.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 10; i++) {
-      const m = new THREE.Mesh(poolGeo, new THREE.MeshLambertMaterial({ color: '#3a0607', transparent: true, depthWrite: false }));
-      m.visible = false;
-      m.renderOrder = 1;
-      this.scene.add(m);
-      this.pools.push({ m, life: 0 });
-    }
+    this.limbs = new Limbs(this.scene);
+    this.scene.add(this.spray.mesh);
 
     // The way out: a soft pool of warm light on the ground, only once it is open.
     const glow = glowTexture();
@@ -613,6 +605,7 @@ export class Foot3D {
     if (!indoor && !wide) {
       edgeGreen(b, fw.level, W * 3 + D);
       tallGrass(b, fw.level, (x, y) => !fw.blocked(x, y, 0.35));
+      groundLife(b, this.marks, fw.level, new Rng(W * 5 + D * 3), (x, z, r) => !fw.blocked(x - ox, -z, r));
     }
     this.outside = indoor || !this.sky?.mesh.visible ? null : outsideOf(fw.level);
     this.outdoors.set(this.outside, {
@@ -760,6 +753,7 @@ export class Foot3D {
     }
 
     // Zombie figures, one per zombie slot.
+    this.limbs.clear();
     for (const z of this.zombieMeshes) {
       this.scene.remove(z.fig.root);
       z.fig.dispose();
@@ -768,8 +762,7 @@ export class Foot3D {
     for (const z of fw.zombies) this.zombieMeshes.push(this.makeZombie(z.type, z.variant, z.name));
     // The ones with a name come in the middle of a fight: their bodies are made now, not then.
     for (const s of fw.level.tasks ?? []) for (const r of s.rise ?? []) if (r.name) namedFigure(r.name, r.type, this.mat, this.glowMat)?.dispose();
-    for (const b2 of this.bits) b2.m.visible = false;
-    for (const p2 of this.pools) p2.m.visible = false;
+    this.spray.clear();
     // Crates.
     // Each crate owns its meshes' geometry and its lid, bar and marker materials: free them with it.
     for (const c of this.crateMeshes) {
@@ -879,7 +872,26 @@ export class Foot3D {
   private makeZombie(type: ZombieKind, variant: number, name?: string): ZombieSlot {
     const fig = (name && namedFigure(name, type, this.mat, this.glowMat)) || new Figure(zombieLook(type, variant), this.mat, this.glowMat);
     this.scene.add(fig.root);
-    return { fig, type, variant, name, puffed: false, rag: null, phase: variant * 1.7, move: 0, lx: NaN, ly: 0, face: NaN, alert: 0, turn: 0 };
+    return { fig, type, variant, name, puffed: false, rag: null, hitT: 9, hitSide: 1, phase: variant * 1.7, move: 0, lx: NaN, ly: 0, face: NaN, alert: 0, turn: 0 };
+  }
+
+  zombieAt(i: number): ZombieSlot | undefined {
+    return this.zombieMeshes[i];
+  }
+
+  /** A blade that kills may take something off. */
+  private sever(zm: ZombieSlot, weapon: string, dx: number, dz: number, z: number): void {
+    if (zm.name) return;
+    const dress = zm.fig.look.topStyle === 'sari' || zm.fig.look.topStyle === 'kurta';
+    const cut = cutBy(weapon, this.blood, [Math.random(), Math.random()], zm.type !== 'crawler' && !dress);
+    if (!cut) return;
+    const l = Math.hypot(dx, dz) || 1;
+    const dir = new THREE.Vector3(dx / l, 0, dz / l);
+    const floor = -(this.stairs?.down(-z) ?? 0);
+    const at = this.limbs.sever(zm.fig, cut, dir, weapon === 'axe' ? 1.15 : 1, this.blood, floor, new THREE.Vector3());
+    if (!at) return;
+    this.spray.scraps(at.x, at.y, at.z, dir.x, dir.z, 3, zm.fig.look.top, floor, 0.035);
+    if (this.blood) this.spray.blood(at.x, at.y, at.z, dir.x * 0.6, dir.z * 0.6, 34, 1.1, floor);
   }
 
   /**
@@ -1145,6 +1157,7 @@ export class Foot3D {
     if (this.film) this.film.raj(f, this.raj);
     this.raj.visible = !!this.film || !(fw.invuln > 0.3 && Math.floor(this.time * 16) % 2 === 0);
     const lv = fw.leave;
+    if (this.rideLife && this.rig?.visible && Math.hypot(this.rig.position.x - px, this.rig.position.z - pz) < 14) this.rideLife(this.time);
     if (lv && this.ride && fw.way?.out.board && (lv.k > 0 || lv.aboard)) {
       this.armMeshes.bat.visible = this.armMeshes.machete.visible = this.armMeshes.axe.visible = this.pistol.visible = this.back.group.visible = false;
       this.raj.visible = boardPose(f, this.raj, this.ride, SEATS.raj, lv.k, px, pz, this.rajYaw) && !lv.aboard;
@@ -1210,6 +1223,7 @@ export class Foot3D {
       if (!zm) return;
       if (zm.type !== z.type || zm.variant !== z.variant || zm.name !== z.name) {
         // A wave reused this slot for a different type.
+        this.limbs.mend(zm.fig);
         this.scene.remove(zm.fig.root);
         zm.fig.dispose();
         zm = this.zombieMeshes[i] = this.makeZombie(z.type, z.variant, z.name);
@@ -1221,6 +1235,8 @@ export class Foot3D {
         if (zm.rag) {
           this.ragdolls.remove(zm.rag);
           zm.rag = null;
+          zm.hitT = 9;
+          this.limbs.mend(zm.fig);
           zm.fig.resetJoints();
         }
       }
@@ -1273,21 +1289,29 @@ export class Foot3D {
           ]);
           const heavy = z.type === 'brute' ? 0.6 : z.type === 'runner' ? 1.15 : 1;
           const dmg = weapon === 'axe' ? 1.25 : weapon === 'machete' ? 1.1 : 1;
-          rag.start(z.x - fw.x, -(z.y - fw.y), 3.4 * heavy * dmg, i * 1.31 + z.variant);
+          // A swing comes round from one side or the other, and so does what it hits.
+          const [bx, bz] = [z.x - fw.x, -(z.y - fw.y)];
+          const round = (z.variant % 2 ? 1 : -1) * 0.35;
+          const swung = fw.swingK > 0 && Math.hypot(bx, bz) < 2.4;
+          if (swung) this.sever(zm, weapon, bx, bz, -z.y);
+          rag.start(swung ? bx - bz * round : bx, swung ? bz + bx * round : bz, 3.4 * heavy * dmg, i * 1.31 + z.variant);
           zm.rag = rag;
           this.ragdolls.add(rag);
         }
         zm.rag.update(dt, Math.hypot(z.x - fw.x, z.y - fw.y) > 12);
-        const sink = Math.max(0, z.down - 1.5) * 0.8;
+        const sink = Math.max(0, z.down - (DOWN_FOR - 1.1)) * 0.8;
         m.position.y = -sink;
         // Under the body as it lies: wide and long, fading as it sinks away.
         zm.rag.hipCentre(this.tmp);
         const lift = Math.max(0, this.tmp.y + sink - 0.25);
         this.zBlobs.add(this.tmp.x, 0.03 - (this.stairs?.down(-m.position.z) ?? 0), this.tmp.z, 0.95, 1.5, blobStrength(shadowMap, lift) * Math.max(0, 1 - sink * 2), face);
-        if (z.down > 1.5 && !zm.puffed) {
+        if (z.down > 0.62 && !zm.puffed) {
           zm.puffed = true;
           zm.rag.hipCentre(this.tmp);
-          for (let k = 0; k < 8; k++) spawnBit(this, this.tmp.x, 0.3, this.tmp.z, '#7a7266', 0.6);
+          // It has come down: dust goes up, and with the setting on a pool spreads under it.
+          const floor = -(this.stairs?.down(-this.tmp.z) ?? 0);
+          this.spray.dust(this.tmp.x, floor + 0.12, this.tmp.z, 0, 0, 5, 0.5, '#7a7266');
+          if (this.blood) this.spray.pool(this.tmp.x, this.tmp.z, 0.5 + (z.variant % 4) * 0.08, floor);
         }
         return;
       }
@@ -1303,6 +1327,8 @@ export class Foot3D {
         look = Math.atan2(Math.sin(toRaj - face), Math.cos(toRaj - face));
       }
       zombiePose(zm.fig, z.type, ph, this.time, { lunge: z.lunge, stagger: z.stagger, windup: def.windup, move: zm.move, alert: zm.alert, look, turn: zm.turn });
+      zm.hitT += dt;
+      if (zm.hitT < 0.6) flinch(zm.fig, zm.hitT, zm.hitSide, z.type === 'brute' ? 0.5 : 1);
       if (z.act || z.way === 'guard') actPose(zm.fig, z, this.time, z.variant * 1.7);
       if (z.asleep) this.tasks.sleep(zm.fig, z.variant);
       // Brutes stomp; the camera feels it when one is close.
@@ -1312,6 +1338,7 @@ export class Foot3D {
       const wide = m.scale.x * (z.type === 'brute' ? 1.25 : 1);
       this.zBlobs.add(m.position.x, 0.03 - (this.stairs?.down(-m.position.z) ?? 0), m.position.z, 0.95 * wide, 0.8 * wide, blobStrength(shadowMap), face);
     });
+    this.tasks.shoulder = this.footView === 'third';
     this.tasks.draw(dt, this.zBlobs, shadowMap);
     this.hunt.draw(dt, this.time, ox);
     // Whatever each was told to do this frame, no limb gets there faster than a limb can.
@@ -1319,7 +1346,8 @@ export class Foot3D {
     for (const f of this.followers) f.fig.unsnap(dt);
     this.zombieMeshes.forEach((zm, i) => (fw.zombies[i]?.active ? zm?.fig.unsnap(dt, 22, zm.rag !== null) : zm?.fig.cutTo()));
     this.zBlobs.end();
-    updateBits(this, dt);
+    this.spray.update(dt, 0.35 + 0.65 * Math.min(1, this.hemi.intensity / 1.4));
+    this.limbs.update(dt);
 
     // Crates: lid lifts while searching, progress bar above.
     fw.crates.forEach((c, i) => {

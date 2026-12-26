@@ -5,6 +5,7 @@ import type { BlobLayer } from './blobs';
 import { blobStrength } from './blobs';
 import { Rng } from '../core/rng';
 import { Ferry } from './ferry';
+import { LiftView } from './footLifts';
 import { GeoBuilder } from './geo';
 import { Figure, type Look } from './rig';
 import { huddleHand } from './stances';
@@ -85,6 +86,9 @@ export class FootTasks3D {
   private readonly rings: THREE.Mesh[] = [];
   private readonly wave: THREE.Mesh;
   private readonly boards: Array<{ root: THREE.Group; list: THREE.Mesh[]; off: number[]; shown: number }> = [];
+  private readonly lifts: LiftView[] = [];
+  /** Seen over his shoulder: walls have their full height. */
+  shoulder = false;
   private readonly streak = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 1), new THREE.MeshBasicMaterial({ color: '#ffe9b0', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
   private streakT = 0;
   private readonly mark: THREE.Mesh;
@@ -204,6 +208,14 @@ export class FootTasks3D {
     });
     this.trail();
     this.planks(W);
+    for (const l of this.lifts) l.dispose();
+    this.lifts.length = 0;
+    for (const l of w.tasks.lifts) {
+      // In the wall at the front only a metre of it stands in the view from above.
+      const v = new LiftView(l, w.tasks, this.mat, W, l.def.at[1] < 0.5 && l.def.kind === 'shutter' ? 1 : 9);
+      this.lifts.push(v);
+      this.root.add(v.root);
+    }
   }
 
   /** Planks for each opening that can be nailed up, bottom to top; which of them show goes by how whole it is. */
@@ -442,6 +454,7 @@ export class FootTasks3D {
     if (this.workK > 0.01 && (mends || s?.kind === 'work')) {
       const def = taskProp(mends || s?.kind !== 'work' ? 'board' : s.prop);
       const k = ease(this.workK);
+      if (!mends && this.onHandle(f, def, k)) return;
       const y = THREE.MathUtils.clamp(def.hands - 0.92, -0.2, 0.32);
       const a = this.time * 5;
       f.torso.rotation.x += 0.16 * k;
@@ -450,6 +463,35 @@ export class FootTasks3D {
         f.hand(q < 0 ? 'L' : 'R', { at: V(q * 0.1 + m * 0.03, y + m * 0.05, 0.42 + Math.cos(a * 0.7 + q) * 0.03), fingers: V(-q * 0.2, 0.15, 1), palm: V(-q * 0.6, -0.7, 0.1), pole: V(q * 0.7, -1, -0.1) }, k, [0.45, 0.4, 0.55]);
       }
     }
+  }
+
+  /** Where something is turned by a handle: the right hand goes round with it, the left holds on to the machine. */
+  private onHandle(f: Figure, def: TaskProp, k: number): boolean {
+    const grip = def.moving?.grip;
+    const t = this.world.tasks;
+    const w = this.world;
+    if (!grip) return false;
+    const at = t.at[t.i] ?? [];
+    const n = at.findIndex((p) => Math.hypot(p[0] - w.x, p[1] - w.y) < REACH.work);
+    const p = this.props[t.i]?.[n];
+    if (!p?.moving) return false;
+    f.root.updateWorldMatrix(true, true);
+    p.root.updateWorldMatrix(true, true);
+    const to = p.moving.localToWorld(HANDLE.set(...grip));
+    const near = f.armR.getWorldPosition(SHOULDER).distanceTo(to);
+    const reach = k * THREE.MathUtils.clamp((1.05 - near) / 0.2, 0, 1);
+    if (reach <= 0) return false;
+    // His back goes down and up with the handle.
+    const turn = Math.sin(p.turn);
+    f.torso.rotation.x += (0.3 + turn * 0.1) * k;
+    f.torso.rotation.y += Math.cos(p.turn) * 0.08 * k;
+    f.root.updateWorldMatrix(true, true);
+    const ahead = Math.atan2(p.root.position.x - f.root.position.x, p.root.position.z - f.root.position.z);
+    const [sx, cz] = [Math.sin(ahead), Math.cos(ahead)];
+    f.handOn('R', { at: V(to.x, to.y, to.z), fingers: V(-cz * 0.9, -0.25, sx * 0.9), palm: V(0, -1, 0.1), pole: V(cz * 0.8 * -1, -0.7, sx * 0.8) }, reach, [0.8, 0.85, 0.7]);
+    const rest = p.root.localToWorld(REST.set(...(def.moving!.rest ?? grip)));
+    f.handOn('L', { at: V(rest.x, rest.y, rest.z), fingers: V(sx, 0.1, cz), palm: V(0, -1, 0), pole: V(cz * 0.8, -0.7, -sx * 0.8) }, reach, [0.15, 0.15, 0.2]);
+    return true;
   }
 
   /** Everything else, each frame. `eye`: the camera, `blobs`: the patches under people. */
@@ -504,6 +546,7 @@ export class FootTasks3D {
       p.moving.rotation[m.axis] = m.swing ? Math.sin(p.turn * 1.3) * (rings ? 0.6 : 0.4) : p.turn;
     }));
     if (this.boards.length) this.boarding(dt);
+    for (const l of this.lifts) l.update(dt, this.time, this.shoulder);
     this.ferry?.update(t.i < this.ferryStep ? 0 : t.i === this.ferryStep ? t.k[0]! : 1, this.time, t.i > 0);
     this.streakT -= dt;
     this.streak.visible = this.streakT > 0;
@@ -598,6 +641,13 @@ export class FootTasks3D {
       const l = t.lies[n];
       m.visible = !!l && n !== t.held;
       if (!l) return;
+      const sits = l.out ? null : s.sits?.[n];
+      if (sits) {
+        m.position.set(sits[0] - W / 2, sits[2], -sits[1]);
+        m.rotation.y = Math.PI / 2;
+        return;
+      }
+      m.rotation.y = n * 1.9 + 0.4;
       const a = n * 2.1;
       const off = l.home ? 0.5 : 0;
       m.position.set(l.x - W / 2 + Math.cos(a) * off, this.floor(-l.y), -l.y + Math.abs(Math.sin(a)) * off);
@@ -687,5 +737,8 @@ const PRINT = (() => {
   return g;
 })();
 const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+const HANDLE = new THREE.Vector3();
+const REST = new THREE.Vector3();
+const SHOULDER = new THREE.Vector3();
 const ease = (k: number): number => THREE.MathUtils.smoothstep(k, 0, 1);
 const approach = (from: number, to: number, step: number): number => (from < to ? Math.min(to, from + step) : Math.max(to, from - step));

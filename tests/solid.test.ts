@@ -64,6 +64,8 @@ describe('boxes on the floor', () => {
     for (const level of levels()) for (let seed = 1; seed <= 12; seed++) {
       const w = new FootWorld(seed, level);
       if (w.blocked(w.x, w.y, RAJ)) bad.push(`${level.layout} ${seed}: Raj starts in something`);
+      // (What is behind a shutter is for when it has been cranked up.)
+      w.things.splice(0, w.things.length, ...w.things.filter((t) => t.kind !== 'shutter'));
       const can = reach(w);
       w.crates.forEach((c, i) => {
         if (!can(c.x, c.y, 1.05)) bad.push(`${level.layout} ${seed}: crate ${i} (${c.kind}) at ${c.x.toFixed(1)}, ${c.y.toFixed(1)}`);

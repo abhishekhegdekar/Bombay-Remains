@@ -11,7 +11,7 @@ import { armyTruck, campTent } from './props';
 import { Dog } from './dogRig';
 import { Figure, type Look } from './rig';
 import { LOOKS, SURVIVOR_LOOKS } from './familyLooks';
-import { seatFamily } from './seatedFamily';
+import { seatFamily, type Seats } from './seatedFamily';
 import { zombieLook, zombiePose, type ZombieKind } from './zombieRig';
 import type { SceneRide } from './sceneRide';
 import { contactShadow } from './shadows';
@@ -106,7 +106,7 @@ export class CampScene {
   power = 0;
 
   private readonly suv = new THREE.Group();
-  private readonly seats: ReturnType<typeof seatFamily>;
+  private readonly seats: Seats;
   private readonly head: THREE.SpotLight;
   private readonly beams: LightBeam[] = [];
   private readonly flare: THREE.Mesh | null;
@@ -151,7 +151,8 @@ export class CampScene {
     // The SUV, headlamps on, everyone who rides with them in their seats.
     this.suv.add(ride.group);
     ride.lamps(1);
-    this.seats = seatFamily(this.suv, mat);
+    this.seats = seatFamily(this.suv, mat, true);
+    this.seats.feel(kind === 'gates' ? 'warm' : 'tense', kind === 'gates' ? 'warm' : 'afraid');
     this.seats.survivors.forEach((s, i) => (s.visible = i < Math.min(3, opts.crew)));
     this.head = new THREE.SpotLight('#ffedc4', HEAD, 70, 0.5, 0.75, 1.25);
     this.head.position.set(0, 1.05, -2.4);
@@ -704,6 +705,7 @@ export class CampScene {
     // Small knocks from the broken road.
     suv.position.y = Math.min(1, Math.abs(this.speed) / 3) * (Math.sin(t * 7.3) * 0.012 + Math.sin(t * 17) * 0.006);
     suv.rotation.z = Math.min(1, Math.abs(this.speed) / 3) * Math.sin(t * 4.1) * 0.006;
+    this.seats.ride(t, suv.rotation.y);
     this.ride.wheels.update(dt, Math.abs(v) < 25 ? v : this.speed, suv.rotation.y, { lift: 0, pitch: 0, roll: 0 });
     const braking = this.speed > 0.4 && v < this.speed - 0.05;
     this.ride.lamps(1, braking ? 1 : 0.35);

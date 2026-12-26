@@ -43,6 +43,32 @@ export function waterStrip(x0: number, x1: number, z0: number, z1: number, y: nu
   return g;
 }
 
+/**
+ * A sheet of falling water: `rows` from the top down, each with its two ends. The shader draws the
+ * strands and moves them, so the sheet goes by its own measure: the colour carries metres across and
+ * metres down, and a shore distance below -10 says that it falls (-10 one side, -12 the other).
+ */
+export function waterFall(rows: ReadonlyArray<readonly [THREE.Vector3, THREE.Vector3]>): THREE.BufferGeometry {
+  const [pos, dist, col]: [number[], number[], number[]] = [[], [], []];
+  let down = 0;
+  const downs = rows.map(([a], i) => (down += i ? a.distanceTo(rows[i - 1]![0]) : 0));
+  for (let i = 1; i < rows.length; i++) {
+    for (const [r, e] of [[i - 1, 0], [i, 0], [i - 1, 1], [i - 1, 1], [i, 0], [i, 1]] as const) {
+      const [a, c] = rows[r]!;
+      const at = e ? c : a;
+      pos.push(at.x, at.y, at.z);
+      dist.push(-10 - e * 2);
+      col.push(e * a.distanceTo(c), downs[r]!, 0);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('shoreDist', new THREE.Float32BufferAttribute(dist, 1));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 const VERT = /* glsl */ `
 attribute float shoreDist;
 attribute vec3 color;
@@ -109,9 +135,27 @@ float waves(vec2 p, float t) {
   return h;
 }
 
+// Water coming down a rock face: strands that tear apart as they drop, whiter where they are thick.
+vec4 falling(float t) {
+  vec2 q = vCol.rg;
+  float side = abs(-11.0 - vShore);
+  float fine = vnoise(vec2(q.x * 13.0, q.y * 0.55 - t * 3.4));
+  float broad = vnoise(vec2(q.x * 4.2 + 7.0, q.y * 0.3 - t * 2.3));
+  float drops = vnoise(vec2(q.x * 22.0, q.y * 2.6 - t * 9.0));
+  float body = broad * 0.55 + fine * 0.45 + (drops - 0.5) * 0.22;
+  float alpha = smoothstep(0.24, 0.62, body + 0.3 * (1.0 - side)) * (1.0 - smoothstep(0.55, 1.0, side + (fine - 0.5) * 0.5));
+  vec3 white = (uAmbient * 0.9 + uSunCol * 0.45) * mix(vec3(0.42, 0.56, 0.64), vec3(0.88, 0.97, 1.0), smoothstep(0.35, 0.8, body));
+  return vec4(white, alpha * 0.9);
+}
+
 void main() {
   vec2 p = vWorld.xz;
   float t = uTime;
+  if (vShore < -9.0) {
+    gl_FragColor = falling(t);
+    #include <fog_fragment>
+    return;
+  }
   float e = 0.15;
   // (Seen at a slant a pixel is long and thin: the long side is what stripes.)
   px = max(length(dFdx(p)), length(dFdy(p)));

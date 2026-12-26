@@ -5,6 +5,7 @@ import { dispenserIsland, forecourtDetail } from './forecourt';
 import { noiseGround } from './groundSheet';
 import { chillers, childBed, divider, fence, fireDrum, footProp, garland, NEIGHBOURS, pumpCanopy, templeCourt, type PropKit } from './footProps';
 import { dressCamp, floodMast, gateLamp, yardMarks } from './footCamp';
+import { openTaxi } from './carDoors';
 import { exitSign, govtSign, LOT, parkingShell } from './staffParking';
 import { noticeBoard, pot } from './society';
 import { type SignReq } from './checkpoints';
@@ -212,9 +213,7 @@ export function buildFloor(f3: Foot3D, b: GeoBuilder, g: GeoBuilder, W: number, 
       paintedWall(b, paint, W / 2 - 1.2, 1, 0.3, sx * (W / 4 + 0.6), 0.15);
     }
     b.surface = Surf.Generic;
-    // Shutter half up between the lobby and the parking.
-    b.box(6, 0.9, 0.12, 0, 2.95, -11, '#8a8e96');
-    for (let i = 0; i < 4; i++) b.box(6, 0.04, 0.14, 0, 2.55 + i * 0.22, -11, '#6a6e76');
+    // (The shutter between the lobby and the parking moves: footLifts.ts.)
     // Lobby: letter boxes, the society notice board, a potted palm, the office's sign.
     for (let i = 0; i < 6; i++) {
       b.rbox(0.14, 0.32, 0.36, W / 2 - 0.07, 1.6 - (i % 2) * 0.34, -4.6 - Math.floor(i / 2) * 0.38, i % 5 === 3 ? '#7a3428' : '#3f6aa8', 0.012, 1);
@@ -359,12 +358,17 @@ export function buildFloor(f3: Foot3D, b: GeoBuilder, g: GeoBuilder, W: number, 
     b.addBuilt(tar, new THREE.Matrix4().makeTranslation(0, 0.02, -D / 2));
     tar.dispose();
     b.surface = Surf.Generic;
-    for (const x of [-W / 2 + 5.4, W / 2 - 5.4]) for (let y = 1; y < D; y += 6) b.box(0.15, 0.01, 3, x, 0.006, -y - 1.5, '#e8e4d8');
+    // The road they came by runs on behind them.
+    const back = 34;
+    b.surface = Surf.Asphalt;
+    b.box(W, 0.02, back, 0, -0.01, back / 2, '#4a4b50');
+    b.surface = Surf.Generic;
+    for (const x of [-W / 2 + 5.4, W / 2 - 5.4]) for (let y = 1 - 30; y < D; y += 6) b.box(0.15, 0.01, 3, x, 0.006, -y - 1.5, '#e8e4d8');
     for (const s of [-1, 1]) {
-      b.box(0.25, 0.01, D, s * (W / 2 - 0.6), 0.006, -D / 2, '#f2c230');
+      b.box(0.25, 0.01, D + back, s * (W / 2 - 0.6), 0.006, (back - D) / 2, '#f2c230');
       // Crash barrier along the edge.
-      for (let y = 0; y < D; y += 3) b.box(0.12, 0.7, 0.12, s * (W / 2 + 0.2), 0.35, -y, '#9aa0a6');
-      b.box(0.08, 0.3, D, s * (W / 2 + 0.2), 0.6, -D / 2, '#c9ced4');
+      for (let y = -back + 1; y < D; y += 3) b.box(0.12, 0.7, 0.12, s * (W / 2 + 0.2), 0.35, -y, '#9aa0a6');
+      b.box(0.08, 0.3, D + back, s * (W / 2 + 0.2), 0.6, (back - D) / 2, '#c9ced4');
     }
     // A pile of tyres still burning on the tarmac far ahead, and a toppled sign board.
     for (const [tx, tz, ty] of [[3.6, -D + 2.6, 0.12], [4.3, -D + 3.1, 0.12], [3.9, -D + 3.0, 0.36]] as Array<[number, number, number]>) {
@@ -440,8 +444,11 @@ export function buildFloor(f3: Foot3D, b: GeoBuilder, g: GeoBuilder, W: number, 
     b.box(W / 2 - 2.5, 1.4, 0.6, sx * (W / 4 + 1.25), 0.7, 0.6, '#8d8676');
     b.box(1.2, 1.9, 1.2, sx * 3.0, 0.95, 0.7, '#7d7666');
   }
-  b.box(4.6, 1.3, 0.2, 0, 0.65, 0.75, '#5a6a56');
-  for (let x = -2; x <= 2; x += 0.5) b.box(0.06, 1.3, 0.24, x, 0.65, 0.72, '#3e4a3c');
+  // (Where the mission moves the gate, its leaves are in footLifts.ts.)
+  if (!f3.world.tasks.lifts.some((l) => l.def.kind === 'gate')) {
+    b.box(4.6, 1.3, 0.2, 0, 0.65, 0.75, '#5a6a56');
+    for (let x = -2; x <= 2; x += 0.5) b.box(0.06, 1.3, 0.24, x, 0.65, 0.72, '#3e4a3c');
+  }
   // Floodlight masts at the back corners: dark until the generator runs. And the lamp over the gate.
   for (const sx of [-1, 1]) if (layout !== 'camp' || sx > 0) floodMast(b, sx * (W / 2 - 1), -D + 1, -sx * 0.6);
   gateLamp(b, g, GATE_LAMP[0], -GATE_LAMP[1]);
@@ -649,7 +656,10 @@ export function parkedRig(f3: Foot3D, _b: GeoBuilder, x: number, z: number, ry =
     f3.rig.add(body);
   }
   // Tanvi, Lara and Sheru wait inside; Raj is the one out on foot.
-  const seats = seatFamily(f3.rig, f3.mat);
+  // He walks right up to their windows, so on foot they are whole people too.
+  const seats = seatFamily(f3.rig, f3.mat, GeoBuilder.leafFine && !empty);
+  seats.feel('tense', 'afraid');
+  f3.rideLife = seats.ride;
   seats.survivors.forEach((s, i) => (s.visible = i < f3.survivors));
   if (f3.world.level.alone) for (const o of [...seats.kids, ...seats.survivors]) o.visible = false;
   seats.all[0]!.visible = false;
@@ -662,6 +672,7 @@ export function parkedRig(f3: Foot3D, _b: GeoBuilder, x: number, z: number, ry =
   f3.rig.rotation.y = ry;
   f3.rig.position.set(x, 0, z);
   f3.scene.add(f3.rig);
+  if (stays || empty) f3.rideLife = null;
   if (stays) return;
   f3.ride?.dispose();
   f3.ride = new ParkedCar(f3.rig, f3.mat, f3.paint ?? '#5f6a4c', f3.world.level.width, (f3.scene.fog as THREE.Fog).color);
@@ -691,6 +702,8 @@ export function buildShelf(f3: Foot3D, b: GeoBuilder, g: GeoBuilder, cx: number,
   if (kind === 3) {
     // A painted wall. Those that run along x stand 2 cm taller, so where two cross their tops aren't coplanar.
     paintedWall(b, PAINTS[f3.world.level.layout] ?? PAINTS.apartment!, hw * 2, hw > hh ? 2.62 : 2.6, hh * 2, cx, cz);
+  } else if (kind === 4 && f3.world.shelves.find((s) => s.x === sx && s.y === sy)?.is === 'taxi') {
+    b.addBuilt(openTaxi(), new THREE.Matrix4().makeTranslation(cx, 0, cz));
   } else if (kind === 4) {
     const cols = ['#c0392b', '#e8e4d8', '#2c6fb0', '#3d3f44', '#d98e04', '#6a7a5a'];
     car(b, cx, cz, cols[seed % cols.length]!, seed % 2 ? 1 : -1, false, hh * 2 - 0.1, null, seed % 3 === 0 ? 'hatch' : 'sedan');

@@ -57,6 +57,9 @@ export function keepBody(key: string, b: FinishedBody): void {
   trim();
 }
 
+/** Whether another one can be kept without letting an older one go. */
+export const roomForBodies = (): boolean => kept.size < limit;
+
 /** For tests: how many bodies are held. */
 export const bodiesKept = (): number => kept.size;
 

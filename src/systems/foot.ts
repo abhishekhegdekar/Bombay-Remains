@@ -1,5 +1,5 @@
 import { Rng } from '../core/rng';
-import { BREAK_IN, FootTasks, type Opening, type Step } from './footTasks';
+import { BREAK_IN, FootTasks, type MidTask, type Opening, type Step } from './footTasks';
 import { buildPlace, LOW_PLACE_KINDS } from './footPlaces';
 import { Hunt, SNEAK, STONE, type Act, type Way } from './hunt';
 import { LeaveWalk, routeRound, type CarBox, type Point, type WayOut } from './leave';
@@ -197,7 +197,7 @@ export interface Thing {
   y: number;
   hw: number;
   hh: number;
-  kind: 'crate' | 'trolley' | 'pot' | 'drum' | 'task' | 'board' | 'petrol';
+  kind: 'crate' | 'trolley' | 'pot' | 'drum' | 'task' | 'board' | 'petrol' | 'shutter';
   /** Which way it is turned (trolleys). */
   turn: number;
 }
@@ -205,6 +205,8 @@ export interface Thing {
 export const CRATE_HALF = { w: 0.42, h: 0.32 } as const;
 
 export interface Shelf {
+  /** What a parked car is, where it matters: Raj's own taxi, its bonnet up. */
+  is?: 'taxi';
   x: number;
   y: number;
   /** Half sizes. */
@@ -355,6 +357,8 @@ const PLAYER_SPEED = 4.3;
 const SEARCH_TIME = 0.7;
 const HURT_INVULN = 0.7;
 const MAX_HP = 100;
+/** Seconds a body lies there before it is gone (sooner when its place is needed). */
+export const DOWN_FOR = 8;
 const EXIT_HALF = 2;
 /** How fast a knock-back dies away (1/s): the distance is speed / KNOCK_DAMP. */
 const KNOCK_DAMP = 12;
@@ -491,7 +495,7 @@ export class FootWorld {
   }
 
   /** `from`: the step of the mission to start at, after Raj went down part of the way through. */
-  reset(seed: number, level: FootLevel = this.level, from = 0): void {
+  reset(seed: number, level: FootLevel = this.level, from = 0, mid?: MidTask): void {
     this.level = level;
     this.rng.reset(seed);
     this.t = 0;
@@ -516,7 +520,7 @@ export class FootWorld {
     this.pack.reset();
     this.buildLayout();
     this.clearEvents();
-    this.tasks.reset(level.tasks ?? [], from);
+    this.tasks.reset(level.tasks ?? [], mid?.i ?? from, mid);
     this.prevX = this.x;
     this.prevY = this.y;
   }
@@ -543,6 +547,15 @@ export class FootWorld {
     e.done = null;
     this.tasks?.clearEvents();
     this.pack.clearEvents();
+  }
+
+  /** A place in the pool for one more of them: an empty one, or the body that has lain there longest. */
+  freeSlot(): Zombie | undefined {
+    const empty = this.zombies.find((q) => !q.active && !q.waiting);
+    if (empty) return empty;
+    let old: Zombie | undefined;
+    for (const q of this.zombies) if (q.active && !q.waiting && q.down > 2.4 && q.down > (old?.down ?? 0)) old = q;
+    return old;
   }
 
   /** Supermarket floor: checkout counters near the door, then rows of shelves with cross aisles. */
@@ -600,7 +613,9 @@ export class FootWorld {
     for (const x of [2.2, W - 2.2]) {
       for (let y = 14.4; y < D - 6; y += 4.8) {
         if (x > W / 2 && y > D - 11) continue; // Tanvi's bay stays empty.
-        if (r.chance(0.8)) this.shelves.push({ x, y, hw: 0.85, hh: 2.0, kind: 4 });
+        // The last bay on the left is Raj's own: the taxi he parked at the end of the night.
+        const his = x < W / 2 && y > D - 11;
+        if (r.chance(0.8) || his) this.shelves.push({ x, y, hw: 0.85, hh: 2.0, kind: 4, ...(his ? { is: 'taxi' as const } : {}) });
       }
     }
     for (const y of [18, 24]) for (const x of [5.6, W - 5.6]) this.shelves.push({ x, y, hw: 0.35, hh: 1.1, kind: 19 });
@@ -988,7 +1003,7 @@ export class FootWorld {
     this.waveT = w.every;
     const standing = this.zombies.filter((z) => z.active && z.down === 0).length;
     if (standing >= w.cap) return;
-    const z = this.zombies.find((q) => !q.active);
+    const z = this.freeSlot();
     if (!z) return;
     const type: ZombieType = this.rng.chance(0.15) ? 'brute' : this.rng.chance(0.35) ? 'runner' : this.rng.chance(0.2) ? 'crawler' : 'walker';
     const W = this.level.width;
@@ -1186,7 +1201,7 @@ export class FootWorld {
     }
     for (const z of this.zombies) if (z.active && z.down > 0) {
       z.down += dt;
-      if (z.down > 2.4) z.active = false;
+      if (z.down > DOWN_FOR) z.active = false;
     }
     if (this.escaped) {
       this.stepOut(dt);

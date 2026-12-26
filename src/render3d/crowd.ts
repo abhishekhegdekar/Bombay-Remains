@@ -350,7 +350,8 @@ void crowdPose(inout vec3 p, inout vec3 n) {
     armR = -armL;
     elbL = -(0.15 + 0.35 * max(0.0, -armL) + 0.1 * amp);
     elbR = -(0.15 + 0.35 * max(0.0, -armR) + 0.1 * amp);
-    shift.y = (abs(c) - 0.6) * 0.045 * amp;
+    // The hips come down as the feet part, so both stay on the ground.
+    shift.y = -hipY * (1.0 - cos(hipL));
     shift.x = s * 0.022 * amp;
     // Shoulders turn against the hips: the side whose leg swings back brings its shoulder forward.
     twist = s * 0.09 * amp;
@@ -376,7 +377,7 @@ void crowdPose(inout vec3 p, inout vec3 n) {
     hipR = -0.36 * amp * s * dragR;
     kneeL = 0.2 + amp * 0.7 * max(0.0, -c) * dragL;
     kneeR = 0.2 + amp * 0.7 * max(0.0, c) * dragR;
-    shift.y = (abs(c) - 0.6) * 0.06 * amp - 0.03;
+    shift.y = -hipY * (1.0 - cos(min(abs(hipL), abs(hipR)))) - 0.015;
     twist = s * 0.15 * amp;
     float twitch = 0.3 * pow(max(0.0, sin(t * 1.3 + seed * 9.0)), 10.0);
     if (reach) {

@@ -201,13 +201,13 @@ export function windowSpans(s: LoftShape): { screen: number; rear: number; sideF
   const a = Math.max(0.4, ((s.gFront - s.rakeF * 0.5) - (s.gRear + s.rakeR * 0.5)) / 2);
   const acrossAt = (f: number): number => Math.asin(Math.min(1, f ** (n / 2)));
   return {
-    // Windscreen and rear screen: out to 88% / 84% of the cabin's half width.
-    screen: acrossAt(0.88),
-    rear: acrossAt(0.84),
+    // Windscreen and rear screen: out to 85% / 82% of the cabin's half width.
+    screen: acrossAt(0.85),
+    rear: acrossAt(0.82),
     // Side windows: from behind the A pillar to the B pillar, and from there to the C pillar.
     // The B pillar is about 9 cm wide, just ahead of the middle.
-    sideF: [thetaAt(1 - 0.12 / a, n), thetaAt(0.0 + 0.1 / a, n)],
-    sideR: [Math.PI - thetaAt(0.0 + 0.01 / a, n), Math.PI - thetaAt(1 - 0.17 / a, n)],
+    sideF: [thetaAt(1 - 0.17 / a, n), thetaAt(0.0 + 0.1 / a, n)],
+    sideR: [Math.PI - thetaAt(0.0 + 0.01 / a, n), Math.PI - thetaAt(1 - 0.21 / a, n)],
   };
 }
 

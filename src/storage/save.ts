@@ -1,6 +1,7 @@
 import { MISSION_KINDS, type Mission } from '../systems/missions';
 import { FREE_MAPS, isMapId } from '../data/maps';
 import { isCampId, migrateNode } from '../data/campaign';
+import type { MidTask } from '../systems/footTasks';
 import { STRENGTHS, type Strength } from '../core/haptics';
 
 /** Versioned save data. Reads are validated; old versions are migrated, bad data is reset, never thrown. */
@@ -167,6 +168,20 @@ export interface Totals {
 export const SLOT_COUNT = 3;
 
 /** Story campaign progress. `camp` is null until the camp is chosen; `node` indexes the play order. */
+/** Part of the way through a stop (`task`), a camp job on foot (`quest` too), a drive (`metres`), or a scene whose film has been seen. */
+export interface MidPlace {
+  node: number;
+  quest?: string;
+  task?: MidTask;
+  hp?: number;
+  scrap?: number;
+  /** The dice the floor was laid out with, so that it is the same floor. */
+  seed?: number;
+  metres?: number;
+  fuel?: number;
+  seen?: boolean;
+}
+
 export interface CampaignSave {
   started: boolean;
   camp: string | null;
@@ -192,6 +207,8 @@ export interface CampaignSave {
   parts: Array<'tyre' | 'lights' | 'radiator'>;
   /** The last stop was loud: the next drive starts with noise. */
   noisy: boolean;
+  /** Where they are inside the stop, scene or drive `node`: the phone may close the game while it is paused. */
+  mid?: MidPlace;
   /** Camp side quests done, by id. */
   quests: string[];
   /** The camp job followed in the quest book, by id. */
@@ -506,6 +523,22 @@ function parseTotals(x: unknown): Totals {
   return { dist: num(o.dist), coins: int(o.coins), kills: int(o.kills), nearMisses: int(o.nearMisses), time: num(o.time) };
 }
 
+function parseMid(x: unknown): { mid?: MidPlace } {
+  if (typeof x !== 'object' || x === null) return {};
+  const m = x as Record<string, unknown>;
+  const t = (typeof m.task === 'object' && m.task !== null ? m.task : null) as Record<string, unknown> | null;
+  const task = t && { i: Math.min(60, int(t.i)), k: Array.isArray(t.k) ? t.k.slice(0, 12).map((k) => Math.min(1, num(k))) : [], x: num(t.x), y: num(t.y), found: Math.min(40, int(t.found)) };
+  return {
+    mid: {
+      node: Math.min(200, int(m.node)),
+      ...(typeof m.quest === 'string' && m.quest.length < 16 ? { quest: m.quest } : {}),
+      ...(task ? { task, hp: num(m.hp), scrap: Math.min(999, int(m.scrap)), seed: int(m.seed) } : {}),
+      ...(m.metres !== undefined ? { metres: num(m.metres), fuel: Math.min(1, num(m.fuel)) } : {}),
+      ...(m.seen === true ? { seen: true } : {}),
+    },
+  };
+}
+
 function parseCampaign(x: unknown): CampaignSave {
   if (typeof x !== 'object' || x === null) return newCampaign();
   const c = x as Record<string, unknown>;
@@ -525,6 +558,7 @@ function parseCampaign(x: unknown): CampaignSave {
     morale: typeof c.morale === 'number' && Number.isFinite(c.morale) ? Math.max(0, Math.min(100, Math.round(c.morale))) : 60,
     parts: Array.isArray(c.parts) ? [...new Set(c.parts.filter((p): p is 'tyre' | 'lights' | 'radiator' => p === 'tyre' || p === 'lights' || p === 'radiator'))] : [],
     noisy: c.noisy === true,
+    ...parseMid(c.mid),
     quests: Array.isArray(c.quests) ? [...new Set(c.quests.filter((e): e is string => typeof e === 'string' && e.length < 16))].slice(0, 12) : [],
     ...(typeof c.track === 'string' && c.track.length < 16 ? { track: c.track } : {}),
     ...(c.mag !== undefined || c.ammo !== undefined ? { mag: Math.min(8, int(c.mag)), ammo: Math.min(99, int(c.ammo)) } : {}),

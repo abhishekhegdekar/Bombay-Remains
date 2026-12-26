@@ -354,6 +354,20 @@ export class GeoBuilder {
     this.parts.push(g);
   }
 
+  /** Moves every point of what `draw` adds, once it is drawn: a crown pressed back from a wall. */
+  reshape(draw: () => void, move: (p: THREE.Vector3) => void): void {
+    const from = this.parts.length;
+    draw();
+    const v = new THREE.Vector3();
+    for (const g of this.parts.slice(from)) {
+      const p = g.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        move(v.fromBufferAttribute(p, i));
+        p.setXYZ(i, v.x, v.y, v.z);
+      }
+    }
+  }
+
   /** Adds a geometry that carries its own vertex colours (and `sway`, if it has any), where it stands. */
   addPainted(geo: THREE.BufferGeometry): void {
     const c = geo.getAttribute('color');

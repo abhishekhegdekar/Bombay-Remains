@@ -12,7 +12,7 @@ import { Surf } from './surfaces';
 export interface TaskProp {
   still: THREE.BufferGeometry;
   /** The part that moves while it is worked at, and how: turned about an axis, or swung like a bell. */
-  moving?: { geo: THREE.BufferGeometry; at: [number, number, number]; axis: 'x' | 'y' | 'z'; swing?: boolean; /** It stays where it is until the work is done, then turns this far. */ opens?: number };
+  moving?: { geo: THREE.BufferGeometry; at: [number, number, number]; axis: 'x' | 'y' | 'z'; swing?: boolean; /** It stays where it is until the work is done, then turns this far. */ opens?: number; /** The handle, in the moving part's own frame, and where the other hand holds on, in the machine's. */ grip?: [number, number, number]; rest?: [number, number, number] };
   /** Where its little light sits (red until it is done, then green), if it has one. */
   lamp?: [number, number, number];
   /** Where a wick burns once it is done, if it is something that is lit. */
@@ -130,7 +130,7 @@ const MODELS: Record<PropKind, () => TaskProp> = {
     m.surface = Surf.None;
     m.box(0.04, 0.26, 0.03, 0, 0.12, 0, STEEL);
     m.add(new THREE.CylinderGeometry(0.02, 0.02, 0.18, 8).rotateX(Math.PI / 2), DARK, 0, 0.24, 0.09);
-    return { still: b.build(), moving: { geo: m.build(), at: [0, 0.55, 0.19], axis: 'z' }, lamp: [0.16, 0.8, 0.0], hands: 0.75 };
+    return { still: b.build(), moving: { geo: m.build(), at: [0, 0.55, 0.19], axis: 'z', grip: [0, 0.24, 0.1], rest: [0.17, 0.78, 0.02] }, lamp: [0.16, 0.8, 0.0], hands: 0.75 };
   },
   engine: () => {
     const b = new GeoBuilder();

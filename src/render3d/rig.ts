@@ -819,6 +819,12 @@ export class Figure {
     this.root.scale.setScalar(L.height ?? 1);
   }
 
+  /** How much higher a bent or swung leg's ankle is than when it hangs straight, metres. */
+  private legShort(leg: THREE.Group, shin: THREE.Group, foot: THREE.Group): number {
+    const [a, b] = [leg.rotation.x, shin.rotation.x];
+    return -shin.position.y * (1 - Math.cos(a)) - foot.position.y * (1 - Math.cos(a + b));
+  }
+
   /** Poses the limbs for this frame. */
   pose(p: PoseInput): void {
     const sw = Math.sin(p.phase) * p.stride;
@@ -830,7 +836,7 @@ export class Figure {
     const shift = (Math.sin(it * 0.55) + Math.sin(it * 0.23 + 1.3) * 0.5) * idle;
     // A long skirt (sari, habit) means short steps: the legs stay inside the cloth.
     const run = (p.run ?? 0) * p.stride;
-    const step = (this.longSkirt ? 0.36 : 0.7) * (1 + run * (this.longSkirt ? 0.2 : 0.4));
+    const step = (this.longSkirt ? 0.36 : 0.7) * (1 + run * 0.12);
     const limpL = p.limpRight ? 0 : limp;
     const limpR = p.limpRight ? limp : 0;
     // Loose cloth streams with speed: quicker ripples, and it takes a moment to rise and settle.
@@ -840,8 +846,21 @@ export class Figure {
     this.flow[0] += dt * (2.2 + this.flow[1] * 3.6);
     this.legL.rotation.set(sw * step * (1 - limpL * 0.6), 0, 0.02 * shift);
     this.legR.rotation.set(-sw * step * (1 - limpR * 0.6), 0, 0.02 * shift);
-    // Hips bob twice per cycle and roll with each step; a limp dips on one side.
-    this.hips.position.y = Math.abs(Math.cos(p.phase)) * (0.05 + run * 0.035) * p.stride * this.bounce - run * 0.03 - Math.max(0, (p.limpRight ? 1 : -1) * Math.sin(p.phase)) * limp * 0.06 - Math.abs(shift) * 0.008;
+    // Knees fold as each leg swings through; standing, the unweighted knee relaxes.
+    const c = Math.cos(p.phase);
+    this.shinL.rotation.set(p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, -c)) * (1 - limpL * 0.7) + Math.max(0, -shift) * 0.12, 0, 0);
+    this.shinR.rotation.set(p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, c)) * (1 - limpR * 0.7) + Math.max(0, shift) * 0.12, 0, 0);
+    // The knee gives a little under the weight as the body passes over the foot: the head stays more level.
+    const give = (0.14 + run * 0.2) * p.stride * c * c * (1 - limp);
+    for (const [leg, shin] of [[this.legL, this.shinL], [this.legR, this.shinR]] as const) {
+      leg.rotation.x -= give;
+      shin.rotation.x += give * 2;
+    }
+    // The hips ride on the leg that reaches farther down: high as it passes under them, low with the feet
+    // apart. (At one height all through, everybody hung in the air at each step.) A run leaves the ground.
+    // They roll with each step, and a limp dips on one side.
+    const sunk = Math.min(this.legShort(this.legL, this.shinL, this.footL), this.legShort(this.legR, this.shinR, this.footR));
+    this.hips.position.y = -sunk * (1 - run * 0.5) + Math.abs(Math.cos(p.phase)) * 0.012 * p.stride * this.bounce - Math.max(0, (p.limpRight ? 1 : -1) * Math.sin(p.phase)) * limp * 0.06 - Math.abs(shift) * 0.008;
     this.hips.position.x = shift * 0.025;
     this.hips.rotation.set(0, -sw * 0.1 * (0.6 + this.sway * 0.4), (p.limpRight ? -1 : 1) * limp * Math.sin(p.phase) * 0.06 + sw * 0.05 * this.sway - shift * 0.05);
     const breathe = Math.sin(p.time * 2.2) * 0.012;
@@ -869,10 +888,6 @@ export class Figure {
       this.head.rotation.y += THREE.MathUtils.clamp(turn * 0.14, -0.45, 0.45);
       this.torso.rotation.y += THREE.MathUtils.clamp(turn * 0.05, -0.18, 0.18);
     }
-    // Knees fold as each leg swings through; standing, the unweighted knee relaxes.
-    const c = Math.cos(p.phase);
-    this.shinL.rotation.set(p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, -c)) * (1 - limpL * 0.7) + Math.max(0, -shift) * 0.12, 0, 0);
-    this.shinR.rotation.set(p.stride * (0.12 + (0.9 + run * 0.7) * Math.max(0, c)) * (1 - limpR * 0.7) + Math.max(0, shift) * 0.12, 0, 0);
     // Feet roll from heel to toe: the heel strikes with the toes up, the sole lies flat through the
     // step and the heel lifts as the foot pushes off. Standing, they stay flat on the ground.
     // (Only full-detail people have ankles; for the rest these joints carry nothing.)

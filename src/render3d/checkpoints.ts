@@ -55,6 +55,7 @@ export interface SetKit {
   dark: boolean;
   /** The stop's name, for what is written on it. */
   place?: string;
+  region?: Region;
   /** Raj has already been inside: the set shows what came of it. */
   after?: boolean;
   park(x: number, z: number, o: WreckOptions, seed: number): Footprint | null;

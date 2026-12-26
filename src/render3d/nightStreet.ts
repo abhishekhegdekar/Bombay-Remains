@@ -5,6 +5,7 @@ import { crowdMesh } from './crowd';
 import { addLampFlicker, lampUniforms, LAMP_FAIL } from './lamps';
 import { createSignAtlas } from './signs';
 import { addSurfaces, Surf } from './surfaces';
+import type { CityStyle } from '../data/maps';
 import { STORY_ROAD } from '../data/story';
 
 export interface StreetOptions {
@@ -16,7 +17,11 @@ export interface StreetOptions {
   hooks?: ReadonlyMap<number, SightHook>;
   /** Share of windows still lit. */
   litRate?: number;
-  /** Infected on the footpaths. */
+  /** The street of another time than the siren night's. */
+  style?: CityStyle;
+  /** Its lamps burn as they should. */
+  steady?: boolean;
+  /** People on the footpaths (on the siren night, infected). */
   crowd?: boolean;
 }
 
@@ -34,8 +39,9 @@ export class NightStreet {
   private readonly fires = new FireLayer();
   private readonly before = { fail: lampUniforms.uLampFail.value, wet: lampUniforms.uWet.value };
 
-  constructor(gl: THREE.WebGLRenderer, mat: THREE.Material, roadW: number, o: StreetOptions) {
-    const style = { ...STORY_ROAD.style, litRate: o.litRate ?? STORY_ROAD.style.litRate };
+  constructor(gl: THREE.WebGLRenderer, mat: THREE.Material, roadW: number, private readonly o: StreetOptions) {
+    const base = o.style ?? STORY_ROAD.style;
+    const style = { ...base, litRate: o.litRate ?? base.litRate };
     const atlas = createSignAtlas();
     this.textures.push(atlas.texture);
     const signMat = new THREE.MeshLambertMaterial({ map: atlas.texture, side: THREE.DoubleSide });
@@ -87,16 +93,21 @@ export class NightStreet {
   /** Runs the failing lamps: call once a frame while the street is on screen. */
   update(t: number): void {
     this.fires.update(t);
-    lampUniforms.uLampFail.value = LAMP_FAIL.outbreak * 0.6;
+    lampUniforms.uLampFail.value = this.o.steady ? 0 : LAMP_FAIL.outbreak * 0.6;
     lampUniforms.uWet.value = 1;
     lampUniforms.uLampT.value = t;
+  }
+
+  /** Another place is on screen: its lamps and its weather are no longer this street's. */
+  rest(): void {
+    lampUniforms.uLampFail.value = this.before.fail;
+    lampUniforms.uWet.value = this.before.wet;
   }
 
   /** Frees the pictures (the scene frees meshes and materials) and gives the lamps back to the drive. */
   dispose(): void {
     this.fires.dispose();
     for (const t of this.textures) t.dispose();
-    lampUniforms.uLampFail.value = this.before.fail;
-    lampUniforms.uWet.value = this.before.wet;
+    this.rest();
   }
 }

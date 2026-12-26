@@ -142,15 +142,24 @@ function tuck(f: Figure): void {
   f.footR.scale.setScalar(0.01);
 }
 
-/** Someone on the bed, over the pose they already have. `face` is their mark's; `t` is seconds into the line. */
-export function holdInBed(f: Figure, hold: Hold, x: number, z: number, face: number, t: number): void {
+/** How she shakes him, `t` seconds into the line (-1 to 1): two goes at it, a push and a pull at a time, till he stirs. */
+function rock(t: number): number {
+  const go = (from: number, to: number): number => smooth((t - from) / 0.12) * (1 - smooth((t - to) / 0.18));
+  return Math.sin((t - 0.45) * 12.5) * (go(0.45, 0.98) * 0.8 + go(1.2, 1.72));
+}
+
+/**
+ * Someone on the bed, over the pose they already have. `face` is their mark's; `t` is seconds into the
+ * line; `by` is who lies beside them, already posed: her hand goes to his shoulder wherever that is.
+ */
+export function holdInBed(f: Figure, hold: Hold, x: number, z: number, face: number, t: number, by?: Figure): void {
   const tall = f.look.height ?? 1;
   const r = f.root;
   if (hold === 'asleep' || hold === 'waking') {
     // On their back, head on the pillow, rolled a little to one side. While she shakes him he rocks;
     // then his eyes come open and he comes up to her.
-    const woken = hold === 'waking' ? smooth((t - 1.5) / 0.35) : 0;
-    const shaken = hold === 'waking' ? Math.sin(t * 15) * 0.055 * smooth(t / 0.2) * (1 - smooth((t - 1.6) / 0.5)) : 0;
+    const woken = hold === 'waking' ? smooth((t - 1.75) / 0.5) : 0;
+    const shaken = hold === 'waking' ? rock(t) * 0.07 : 0;
     r.rotation.set(-Math.PI / 2, face * (1 - woken * 0.8) + shaken, 0);
     r.position.set(x, BED.top + 0.115 * tall - 0.03 * woken, z);
     f.head.rotation.set(-0.22 + woken * 0.3, 0.35 * Math.sign(face) * (1 - woken) - 0.35 * woken, shaken * 1.5);
@@ -169,18 +178,26 @@ export function holdInBed(f: Figure, hold: Hold, x: number, z: number, face: num
   }
   const hip = f.legL.getWorldPosition(new THREE.Vector3()).y - r.position.y;
   if (hold === 'shake') {
-    // Sitting up in bed, legs under the quilt, round to him with both hands on his shoulder.
-    r.position.set(x, BED.top + 0.12 - hip, z);
-    r.rotation.set(0, 0.1, 0);
-    for (const l of [f.legL, f.legR]) l.rotation.set(-1.52, 0, 0);
+    // Up on one hand, legs under the quilt, leaning over to him with the other hand round his shoulder.
+    const push = rock(t);
+    const eased = smooth((t - 1.95) / 0.7);
+    r.position.set(x + 0.2, BED.top + 0.12 - hip, z);
+    r.rotation.set(0, 0.28, 0);
+    for (const l of [f.legL, f.legR]) l.rotation.set(-1.5, 0, 0);
     for (const s of [f.shinL, f.shinR]) s.rotation.x = 0.06;
     tuck(f);
-    const push = Math.sin(t * 15) * 0.02 * smooth(t / 0.2) * (1 - smooth((t - 1.6) / 0.5));
-    f.torso.rotation.set(0.42 + push * 2, face, -0.12);
-    f.head.rotation.set(0.3, 0.35, 0.05);
-    const at = (dx: number, dz: number): THREE.Vector3 => V(BED.raj + dx + push, BED.top + 0.235, -0.36 + dz);
-    f.handOn('R', { at: at(-0.13, 0.0), fingers: V(1, -0.2, -0.35), palm: V(0.25, -1, 0), pole: V(0.3, 0.2, 1) }, 1, [0.15, 0.25, 0.3]);
-    f.handOn('L', { at: at(-0.17, 0.17), fingers: V(1, -0.3, 0.1), palm: V(0.3, -1, 0), pole: V(-0.6, -0.3, 1) }, 1, [0.15, 0.25, 0.3]);
+    f.torso.rotation.set(0.62 - 0.32 * eased + push * 0.022, face + 0.3 - 0.18 * eased, -0.3 + 0.2 * eased);
+    f.head.rotation.set(0.24 - 0.12 * eased + push * 0.02, 0.3, 0.06);
+    // The arm she leans on, a little bent, the palm flat on the mattress behind her.
+    f.handOn('R', { at: V(x - 0.02, BED.top + 0.05, z - 0.08), fingers: V(-0.5, -0.05, 0.8), palm: V(0, -1, 0), pole: V(-0.7, 0.2, -0.8) }, 1, [0.08, 0.12, 0.14]);
+    if (!by) return;
+    // The near shoulder of the two; the hand lies over its top with the fingers down behind it, and lets go once he is awake.
+    const [p, q] = [by.armL, by.armR].map((a) => a.getWorldPosition(new THREE.Vector3())) as [THREE.Vector3, THREE.Vector3];
+    const near = p.x < q.x ? p : q;
+    const reach = smooth(t / 0.42);
+    const hold1 = near.add(V(-0.03, 0.075, 0.015));
+    const at = V(x + 0.42, BED.top + 0.34, z + 0.16).lerp(hold1, reach).lerp(V(x + 0.5, BED.top + 0.17, z + 0.26), eased);
+    f.handOn('L', { at, fingers: V(1, -0.45 + 0.3 * eased, -0.25 + 0.35 * eased), palm: V(0.3 * (1 - eased), -1, 0), pole: V(0.1, -0.2, 1) }, 1, [0.25 + 0.2 * reach * (1 - eased), 0.42, 0.4]);
     return;
   }
   if (hold === 'sitting') {

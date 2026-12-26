@@ -81,7 +81,9 @@ export function dhaba(k: SetKit): void {
     for (const [tx, tz] of [[-2.7, 0.4], [2.9, -0.7]] as const) b.add(new THREE.TorusGeometry(0.29, 0.11, 10, 22).rotateX(Math.PI / 2 + 0.07), '#1b1b1d', tx, 3.17 - tz * 0.07 + 0.035, tz);
     // The board along the front of it.
     b.box(5.4, 0.86, 0.07, 0, 3.32, 3.6, '#7d1f1c');
-    q.sign({ title: 'SHIV SHAKTI DHABA', sub: 'Chai · Dal fry · Tandoori roti · Open all night', bg: '#a02a20', fg: '#ffe7b0', w: 5.2, h: 0.72, x: 0, y: 3.32, z: 3.65 });
+    // On the coast they cook what the boats bring.
+    const [title, sub] = k.region === 'coast' ? ['SAGAR FISH THALI', 'Surmai · Bangda · Sol kadhi · Open all night'] : ['SHIV SHAKTI DHABA', 'Chai · Dal fry · Tandoori roti · Open all night'];
+    q.sign({ title: title!, sub, bg: '#a02a20', fg: '#ffe7b0', w: 5.2, h: 0.72, x: 0, y: 3.32, z: 3.65 });
 
     // The counter: brick under a stone top, two fires let into it.
     const C = DHABA.counter;

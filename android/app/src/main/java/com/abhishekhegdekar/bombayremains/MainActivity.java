@@ -142,8 +142,9 @@ public final class MainActivity extends Activity {
         s.setSupportZoom(false);
         // The game has a text size of its own, and its screens are laid out for it.
         s.setTextZoom(100);
-        // The page is what the player sees: Android should close almost anything else first.
-        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
+        // The page is the game: Android should close almost anything else first, also while the screen is off or another
+        // app is in front. (Given up out of sight, the page was the first thing to go in a long pause.)
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.addJavascriptInterface(new GameBridge(this, getSharedPreferences("saves", MODE_PRIVATE)), "BombayApp");
         web.setWebViewClient(new Page());
         web.setWebChromeClient(new Chooser());

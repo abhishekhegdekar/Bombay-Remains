@@ -16,7 +16,7 @@ export interface Host {
   readonly playCine: (kind: CineKind | 'dam' | 'wolf', done: () => void) => void;
   readonly renderStoryPick: () => void;
   readonly renderWallet: () => void;
-  readonly runNode: () => void;
+  readonly runNode: (carryOn?: boolean) => void;
   readonly setMode: ReturnType<typeof mapPicker>['setMode'];
   readonly show: (which: HTMLElement | null) => void;
   readonly start: () => void;
@@ -79,7 +79,7 @@ export function chapterSelect(g: Host) {
   };
   el('btnStoryGo').addEventListener('click', () => {
     sfx.unlock();
-    runNode();
+    runNode(true);
   });
   /** A button that needs a second tap within 3 s to do something that cannot be undone. */
   const confirmTap = (b: HTMLElement, label: string, act: () => void): void => {
@@ -138,7 +138,7 @@ export function chapterSelect(g: Host) {
   renderWallet();
   el('btnContinue').addEventListener('click', () => {
     sfx.unlock();
-    if (save.last === 'story' && save.campaign.started) runNode();
+    if (save.last === 'story' && save.campaign.started) runNode(true);
     else {
       g.setMode('free');
       start();

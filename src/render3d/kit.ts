@@ -4,7 +4,7 @@ import { Surf } from './surfaces';
 import { hairFor, hairGeometry, skull } from './hair';
 import { drawHat, isHat } from './hats';
 import { Feature, HUMAN_BONES, humanBody, type HumanBody } from './human';
-import { castNet, dhoti, dupatta, hangingCloth, pallu, sariSkirt, scarf, uparna, type Dressed } from './dress';
+import { castNet, dhoti, dupatta, hangingCloth, pallu, sariSkirt, scarf, soilCloth, uparna, type Dressed } from './dress';
 import { sexOf, shadeHex, type Extra, type Look } from './rig';
 import { drapeRibbon } from './posedBody';
 
@@ -463,5 +463,6 @@ export function humanKit(hb: HumanBody, L: Look, dressed: Dressed, low: boolean)
     }
   }
   void wear;
+  if (zombie) for (const q of out) if (!q.glow && q.geo !== real) soilCloth(q.geo, L);
   return out;
 }

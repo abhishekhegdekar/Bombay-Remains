@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../core/rng';
 import { SHIP } from '../systems/beam';
 import { signMesh } from './checkpoints';
@@ -68,36 +67,89 @@ function side(u: number, k: number): { z: number; lean: number } {
   return { z: k <= 0 ? lo * (1 + k * 0.4) : lo + (hi - lo) * k ** 1.5, lean: bowLean(u) * Math.max(0, k) };
 }
 
+/** A point on her side `u` along her and `k` up it, on the side `s` (+1 the land's). */
+function shell(u: number, k: number, s: number): THREE.Vector3 {
+  const o = side(u, k);
+  return new THREE.Vector3(atX(u) - o.lean, k <= 0 ? k * 3 : sheer(u) * k, s * o.z);
+}
+
+/** Which way her side faces there, taken from the shape itself, so that light goes round her smoothly. */
+function shellNormal(u: number, k: number, s: number): THREE.Vector3 {
+  const [e, f] = [0.002, 0.02];
+  const along = shell(Math.min(1, u + e), k, s).sub(shell(Math.max(0, u - e), k, s));
+  const up = shell(u, k + f, s).sub(shell(u, k - f, s));
+  return along.cross(up).multiplyScalar(-s).normalize();
+}
+
 /** One band of her side, between two heights (0 the water, 1 the deck; below 0 is under it), on both sides. */
-function strake(from: number, to: number): THREE.BufferGeometry {
-  const pos: number[] = [];
-  const at = (u: number, k: number, s: number): [number, number, number] => {
-    const o = side(u, k);
-    return [atX(u) - o.lean, k <= 0 ? k * 3 : sheer(u) * k, s * o.z];
+function strake(from: number, to: number, rows: number, low: boolean): THREE.BufferGeometry {
+  const [pos, nor]: [number[], number[]] = [[], []];
+  const put = (u: number, k: number, s: number): void => {
+    pos.push(...shell(u, k, s).toArray());
+    nor.push(...shellNormal(u, k, s).toArray());
   };
-  const N = 34;
-  for (const s of [-1, 1]) for (let i = 0; i < N; i++) {
-    // Closer together at the ends, where she curves.
-    const cut = (j: number): number => 0.5 - 0.5 * Math.cos((j / N) * Math.PI);
-    const [a, b, c, d] = [at(cut(i), from, s), at(cut(i + 1), from, s), at(cut(i + 1), to, s), at(cut(i), to, s)];
-    if (s > 0) pos.push(...a, ...d, ...c, ...a, ...c, ...b);
-    else pos.push(...a, ...c, ...d, ...a, ...b, ...c);
+  const N = low ? 40 : 84;
+  // Closer together at the ends, where she curves.
+  const cut = (j: number): number => 0.5 - 0.5 * Math.cos((j / N) * Math.PI);
+  for (const s of [-1, 1]) for (let r = 0; r < rows; r++) {
+    const [k0, k1] = [from + ((to - from) * r) / rows, from + ((to - from) * (r + 1)) / rows];
+    for (let i = 0; i < N; i++) {
+      const [u, v] = [cut(i), cut(i + 1)];
+      const round: Array<[number, number]> = s > 0 ? [[u, k0], [u, k1], [v, k1], [u, k0], [v, k1], [v, k0]] : [[u, k0], [v, k1], [u, k1], [u, k0], [v, k0], [v, k1]];
+      for (const [a, k] of round) put(a, k, s);
+    }
   }
-  const sides = new THREE.BufferGeometry();
-  sides.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  // (Joined up, so that the light goes round her smoothly.)
-  const round = mergeVertices(sides, 1e-3);
-  round.computeVertexNormals();
-  const smooth = round.toNonIndexed();
   // The flat of the stern.
-  const [a, b, c, d] = [at(0, from, -1), at(0, from, 1), at(0, to, 1), at(0, to, -1)];
-  pos.push(...a, ...c, ...b, ...a, ...d, ...c);
+  const [a, b, c, d] = [shell(0, from, -1), shell(0, from, 1), shell(0, to, 1), shell(0, to, -1)];
+  for (const v of [a, c, b, a, d, c]) {
+    pos.push(...v.toArray());
+    nor.push(1, 0, 0);
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  (g.getAttribute('normal').array as Float32Array).set(smooth.getAttribute('normal').array);
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   return g;
+}
+
+/**
+ * Her plating: steel sheets in rows, welded edge to edge, each a little out of true and out of colour,
+ * with the grime of years drawn down them and a wet sheen where one looks along her.
+ */
+function plating(): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHull;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHull = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vHull;
+float hHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float hNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hHash(i), hHash(i + vec2(1.0, 0.0)), f.x), mix(hHash(i + vec2(0.0, 1.0)), hHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  vec2 sheet = vHull.xy / vec2(7.2, 2.1);
+  sheet.x += 0.5 * mod(floor(sheet.y), 2.0);
+  vec2 edge = 0.5 - abs(fract(sheet) - 0.5);
+  vec2 soft = fwidth(sheet) + vec2(0.0035, 0.012);
+  float weld = max(1.0 - smoothstep(0.0, soft.x, edge.x), 1.0 - smoothstep(0.0, soft.y, edge.y));
+  weld *= clamp(0.03 / max(soft.y, 0.001), 0.0, 1.0);
+  float run = hNoise(vec2(vHull.x * 1.6, vHull.y * 0.12)) * 0.6 + hNoise(vec2(vHull.x * 6.0, vHull.y * 0.3)) * 0.4;
+  diffuseColor.rgb *= (0.9 + 0.16 * hHash(floor(sheet))) * (0.84 + 0.3 * run) * (1.0 - 0.3 * weld);
+  // Weed and rust where the sea has stood.
+  float tide = smoothstep(2.6, 1.2, vHull.y + run * 1.6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.062, 0.042), tide * 0.4);`)
+      .replace('#include <opaque_fragment>', `{
+    float skim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+    outgoingLight += vec3(0.05, 0.075, 0.125) * skim * (0.5 + run);
+  }
+  #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'nerina-plating';
+  return m;
 }
 
 export interface Nerina {
@@ -106,6 +158,23 @@ export interface Nerina {
   crew: Array<{ f: Figure; kind: ZombieKind; at: THREE.Vector3 }>;
   /** Puts the loose box where it is `s` seconds after it starts to go (0 or less: not yet). */
   slide(s: number): void;
+}
+
+/** An anchor drawn up into its pipe on her side `s`: the ring of the pipe, the shank, the crown and its two flukes. */
+function anchor(b: GeoBuilder, u: number, k: number, s: number): void {
+  const at = shell(u, k, s);
+  const lie = new THREE.Matrix4().lookAt(new THREE.Vector3(), shellNormal(u, k, s).negate(), new THREE.Vector3(0, 1, 0)).setPosition(at);
+  const a = new GeoBuilder();
+  a.surface = Surf.Metal;
+  a.add(new THREE.TorusGeometry(0.62, 0.16, 8, 20), '#2a2e35', 0, 0, 0.04);
+  a.add(new THREE.CircleGeometry(0.56, 20), '#0c0d10', 0, 0, 0.05);
+  a.box(0.24, 1.7, 0.22, 0, -0.75, 0.22, '#3b3f45');
+  a.box(1.5, 0.36, 0.42, 0, -1.6, 0.26, '#3b3f45');
+  for (const q of [-1, 1]) {
+    a.box(0.3, 1.15, 0.24, q * 0.66, -1.12, 0.3, '#44484e', 0, 0, q * -0.16);
+    a.box(0.42, 0.34, 0.1, q * 0.72, -0.66, 0.36, '#44484e', 0, 0, q * -0.16);
+  }
+  b.addBuilt(a.build(), lie);
 }
 
 /**
@@ -124,11 +193,12 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
     else b.box(w, h, d, x, y, z, '#161a20');
   };
   b.surface = Surf.None;
-  b.add(strake(-0.5, 0.02), '#4e1f1a', 0, 0, 0);
-  b.add(strake(0.02, 0.2), '#7a2a22', 0, 0, 0);
-  b.add(strake(0.2, 0.62), '#2f353e', 0, 0, 0);
-  b.add(strake(0.62, 0.96), '#363d47', 0, 0, 0);
-  b.add(strake(0.96, 1), '#a8a498', 0, 0, 0);
+  const skin = new GeoBuilder();
+  for (const [from, to, rows, hex] of [[-0.5, 0.02, 1, '#4e1f1a'], [0.02, 0.2, 1, '#74302a'], [0.2, 0.96, 5, '#343b45'], [0.96, 1, 1, '#8f8b80']] as const) skin.add(strake(from, to, rows, low), hex, 0, 0, 0);
+  const hull = new THREE.Mesh(skin.build(), plating());
+  hull.receiveShadow = true;
+  hull.userData.ownsMaterial = true;
+  group.add(hull);
   // Her deck.
   const pos: number[] = [];
   const N = 26;
@@ -199,7 +269,7 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
   }
   const boxes = new THREE.InstancedMesh(box.build(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), load.length + 1);
   const at = new THREE.Object3D();
-  const worn = (hex: string): THREE.Color => (working ? new THREE.Color(hex).lerp(FADED, 0.18).multiplyScalar(0.86) : new THREE.Color(hex).lerp(FADED, 0.6).multiplyScalar(0.5));
+  const worn = (hex: string): THREE.Color => (working ? new THREE.Color(hex).lerp(FADED, 0.38).multiplyScalar(0.72) : new THREE.Color(hex).lerp(FADED, 0.6).multiplyScalar(0.5));
   // One that slid when the others went, and took the rail with it. It has not gone yet.
   const loose = new THREE.Object3D();
   const slide = (s: number): void => {
@@ -240,7 +310,7 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
   for (const s of [-1, 1]) helm.box(8, 1.25, 0.14, hx - 1.5, hy + 15.3, s * 10.72, working ? '#b9d2c8' : '#10141a');
   if (working) {
     // Portholes along her side, deck lamps on their posts, and the lights every ship shows at night.
-    for (let x = 40; x > -44; x -= 3.4) {
+    for (let x = 40; x > -30; x -= 3.4) {
       const o = side(0.5 - x / L, 0.76);
       const on = rng.chance(0.6);
       (on ? glow : b).add(new THREE.CylinderGeometry(0.27, 0.27, 0.08, 12).rotateX(Math.PI / 2), on ? '#ffd9a0' : '#14181e', x - o.lean, sheer(0.5 - x / L) * 0.76, o.z + 0.02);
@@ -262,17 +332,16 @@ export function nerina(mat: THREE.Material, glowMat: THREE.Material, low: boolea
   for (const x of [36.6, 32.8]) b.box(0.05, 5.5, 0.05, x, DECK + 1.6, 11.4, '#3a3a3a');
   // The foremast, and her anchor.
   b.cylinder(0.24, 9, -52, DECK + 5.6, 0, '#8a8478', 8, 0.14);
-  b.box(0.7, 1.6, 0.3, -56, 7.6, half(0.915, false) - 0.5, '#23262a', 0.2, 0.5);
+  for (const s of [-1, 1]) anchor(b, 0.905, 0.7, s);
 
   if (working) {
     const lit = new THREE.Mesh(glow.build(), glowMat);
     lit.userData.backdrop = true;
     group.add(lit);
   }
-  const hull = new THREE.Mesh(b.build(), mat);
-  hull.castShadow = false;
-  hull.receiveShadow = true;
-  group.add(hull);
+  const rest = new THREE.Mesh(b.build(), mat);
+  rest.receiveShadow = true;
+  group.add(rest);
   const name = signMesh([
     { title: 'MV NERINA', x: -41, y: 7.2, z: half(0.8, false) + 0.02, w: 13, h: 2, bg: '#363d47', fg: '#d8d2c4', ry: -0.1, painted: true },
     { title: 'NERINA', x: L / 2 + 0.1, y: 7.4, z: 0, w: 9, h: 2, bg: '#363d47', fg: '#d8d2c4', ry: Math.PI / 2, painted: true },

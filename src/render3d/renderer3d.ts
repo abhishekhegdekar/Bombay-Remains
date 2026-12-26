@@ -23,6 +23,7 @@ import { castLess, roughFar } from './farShape';
 import { weld } from './weld';
 import { VehicleBody } from '../systems/vehicleBody';
 import { ParticleCloud } from './cloud';
+import { Spray } from './gore';
 import { LightBeam } from './beam';
 import { FireLayer } from './fire';
 import { SkySmoke } from './skySmoke';
@@ -65,7 +66,7 @@ import { NO_INFO, type DashInfo } from './dashScreen';
 import { SkyDome, skyFor } from './atmosphere';
 import { cloudShade, setClouds } from './air';
 import { placeCamera, lowView, dropCockpit, syncCockpit } from './roadCamera';
-import { placeCoins, placePotholes, obstacleShapes, fadeSplats, lightFires, placeChunks } from './roadThings';
+import { placeCoins, placePotholes, obstacleShapes, lightFires, placeChunks } from './roadThings';
 import { resetDrop, resetFlake, updateRain, setRain } from './roadWeather';
 import { BLOCK_VARIANTS, CHUNK_POOL, ROUGH_FROM, PARTICLES, RAIN_MAX, SNOW_MAX, POPUPS, VIEW_AHEAD, DUST, DEBRIS, EXHAUST, SMOKE, PARTICLE_COLOURS, into, type Chunk, type ObstacleMesh } from './roadKit';
 
@@ -544,7 +545,7 @@ export class Renderer3D {
     this.freeFx = new FreeRunFx(this.scene, this.propMat, this.world.roadWidth);
     this.setMap(map);
 
-    this.scene.add(this.cloud.points);
+    this.scene.add(this.cloud.points, this.spray.mesh);
 
     // Floating text popups are HTML, positioned over the 3D view each frame.
     const layer = document.createElement('div');
@@ -825,28 +826,24 @@ export class Renderer3D {
   }
 
   blood = false;
-  readonly splats: Array<{ m: THREE.Mesh; life: number }> = [];
-  splatNext = 0;
+  /** What flies off the dead when the SUV goes through them (gore.ts, the same as on foot). */
+  readonly spray = new Spray();
   readonly splatted = new WeakSet<object>();
 
-  /** Blood setting: splats on the road when the SUV hits a zombie. */
+  /** Blood setting: pools and drops when the SUV hits a zombie. */
   setBlood(on: boolean): void {
     this.blood = on;
-    if (!on) for (const s of this.splats) s.m.visible = false;
-    else if (this.splats.length === 0) {
-      const geo = new THREE.CircleGeometry(0.8, 10);
-      geo.rotateX(-Math.PI / 2);
-      geo.scale(1, 1, 1.8);
-      for (let i = 0; i < 8; i++) {
-        const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: '#5a0a0c', transparent: true, depthWrite: false }));
-        m.visible = false;
-        m.renderOrder = 1;
-        this.scene.add(m);
-        this.splats.push({ m, life: 0 });
-      }
-      this.warmNext = true;
-    }
   }
+
+  /** The bumper goes through one of the dead: dust and rags go up and ahead, blood with the setting on. */
+  ram(x: number, y: number): void {
+    const [wx, wz] = [x - this.roadW / 2, -y];
+    const fast = Math.min(3.2, 1 + this.world.speed * 0.09);
+    this.spray.dust(wx, 0.7, wz, 0, -fast, 7, 0.55);
+    this.spray.scraps(wx, 1, wz, 0, -fast, 7, '#6a6558', 0, 0.045);
+    if (this.blood) this.spray.blood(wx, 0.95, wz, 0, -1, 40, fast);
+  }
+
 
   /** How many survivors ride along in the Story SUV. */
   /** `alone`: only Raj and Tanvi are in it. */
@@ -1121,7 +1118,7 @@ export class Renderer3D {
       night: L.night, wet: map.weather === 'rain', strays: !map.style.outbreak && !['newyork', 'london'].includes(map.id), pigeons: !map.style.outbreak,
     });
     this.skySmoke?.setOn(!!map.style.outbreak, map.id.length * 7919 + 3);
-    this.ambient.setSteam(map.id === 'newyork' ? 'manhole' : map.id === 'london' ? 'none' : 'stall');
+    this.ambient.setSteam(map.id === 'newyork' ? 'manhole' : map.id === 'london' || map.style.terrain !== 'city' ? 'none' : 'stall');
     this.rainCount = map.weather === 'rain' ? RAIN_MAX : map.weather === 'drizzle' ? 260 : 0;
     this.baseRain = this.rainCount;
     this.rain.visible = this.rainCount > 0;
@@ -1226,6 +1223,7 @@ export class Renderer3D {
   resetRun(): void {
     this.body.reset(laneCenter(this.world.lanePos) - this.roadW / 2);
     this.pLife.fill(0);
+    this.spray.clear();
     this.popLife.fill(0);
     for (const el of this.popEls) el.hidden = true;
     this.shake = 0;
@@ -1410,7 +1408,7 @@ export class Renderer3D {
     this.nitroFlame.position.copy(this.auto.position);
     this.nitroFlame.rotation.copy(this.auto.rotation);
     this.drawTanvi(mode === 'garage', px, cam);
-    fadeSplats(this, frameDt);
+    this.spray.update(frameDt, 0.3 + 0.7 * Math.min(1, this.hemi.intensity / 1.6));
     const fx = this.pieces.update(frameDt, cam, this.time);
     if (fx.shake > 0) this.addShake(fx.shake);
     this.fogK = fx.fog;
@@ -1643,7 +1641,7 @@ export class Renderer3D {
       this.pVy[i] = this.pVy[i]! * 0.96;
       const k = Math.max(0, life / this.pMax[i]!);
       const size = this.pSize[i]! * (rising ? 1 + (1 - k) * 2.5 : 1);
-      const alpha = life <= 0 ? 0 : kind === EXHAUST ? k * 0.4 : kind === SMOKE ? k * 0.7 : k;
+      const alpha = life <= 0 ? 0 : kind === EXHAUST ? k * k * 0.24 : kind === SMOKE ? k * 0.7 : k;
       // Sprites were squares `size` across; a soft disc reads the same at about 1.3 times.
       this.cloud.set(i, this.pX[i]! - this.roadW / 2, this.pH[i]!, -this.pY[i]!, PARTICLE_COLOURS[kind]!, size * 1.3, alpha);
     }

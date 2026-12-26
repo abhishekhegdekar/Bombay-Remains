@@ -27,7 +27,7 @@
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:isGame="true"
-        android:label="@string/app_name"
+        android:label="${label}"
         android:resizeableActivity="true"
         android:supportsRtl="false"
         android:theme="@style/Theme.Game"

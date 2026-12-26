@@ -254,6 +254,25 @@ function bole(b: GeoBuilder, pts: ReadonlyArray<readonly [number, number, number
  * underneath and lighter on top where the sky reaches it. `bloom` scatters pale blossom that
  * catches the leaf glow.
  */
+/** How soft the side of a crown is that grows against a wall. */
+const PRESSED = 0.9;
+/**
+ * Draws a street tree whose crown keeps clear of the wall at `wall` (metres from the middle of the road, on
+ * its own side): it leans out over the road from the fork up, as they do, and is flat on the side of the house.
+ */
+export function byTheWall(b: GeoBuilder, glow: GeoBuilder, wall: number, trunk: number, draw: () => void): void {
+  const side = Math.sign(trunk);
+  const room = Math.abs(wall) - Math.abs(trunk);
+  const lean = Math.max(0, 1.7 - room) * 0.55;
+  const move = (p: THREE.Vector3): void => {
+    const u = side * p.x - lean * THREE.MathUtils.smoothstep(p.y, 1.2, 4.2);
+    const free = Math.abs(wall) - PRESSED;
+    p.x = side * (u > free ? free + PRESSED * (1 - Math.exp((free - u) / PRESSED)) : u);
+  };
+  // (Some have lamps in them.)
+  b.reshape(() => glow.reshape(draw, move), move);
+}
+
 export function canopyTree(
   b: GeoBuilder, rng: Rng, leaf: readonly string[], trunkCol: string, x: number, z: number, side: number,
   scale = 1, bloom = 0,

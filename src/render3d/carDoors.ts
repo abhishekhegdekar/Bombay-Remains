@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { captureCabin } from './cars';
+import { captureCabin, kaaliPeeli } from './cars';
 import { GeoBuilder } from './geo';
 import { playerVehicleGeo } from './props';
 import { shadeHex } from './tint';
@@ -69,8 +69,8 @@ const bonnetCell: Cell = [
   [1, 0, 0, -BONNET.half], [-1, 0, 0, -BONNET.half], [0, 0, 1, BONNET.front], [0, 0, -1, -BONNET.hinge], [0, 1, -0.068, under(0)],
 ];
 
-/** Under the bonnet: a dark well with the engine in it, the battery just fitted, hoses, and the rod that holds the lid. */
-function engineBay(): GeoBuilder {
+/** Under the bonnet: a dark well with the engine in it, the battery (just fitted, or its rusty tray where it is somebody's load), hoses, and the rod that holds the lid. */
+function engineBay(battery = true): GeoBuilder {
   const b = new GeoBuilder();
   const [z0, z1, w, floor] = [BONNET.front + 0.03, BONNET.hinge - 0.02, BONNET.half - 0.02, 0.78];
   const mid = (z0 + z1) / 2;
@@ -90,13 +90,15 @@ function engineBay(): GeoBuilder {
   for (let i = 0; i < 9; i++) b.box(0.95, 0.008, 0.066, 0, 0.82 + i * 0.027, z0 + 0.08, '#55595d');
   b.cylinder(0.035, 0.03, 0.2, 1.075, z0 + 0.08, '#c9ccd0', 10);
   b.tube([[-0.3, 1.04, z0 + 0.1], [-0.34, 1.05, mid - 0.12], [-0.14, 0.98, mid + 0.0]], 0.026, '#17181a', 0.4, 7);
-  // The taxi's battery, red to red and black to black.
-  b.rbox(0.2, 0.18, 0.28, -0.52, 0.89, mid - 0.16, '#26303c', 0.012, 1);
-  b.box(0.21, 0.03, 0.29, -0.52, 0.965, mid - 0.16, '#d8d2c2');
-  for (const [z, c] of [[-0.09, '#b3271e'], [0.09, '#141518']] as const) {
-    b.cylinder(0.018, 0.035, -0.52, 1.0, mid - 0.16 + z, '#aeb2b6', 8);
-    b.tube([[-0.52, 1.015, mid - 0.16 + z], [-0.5, 1.07, mid + z], [-0.36, 0.98, mid + 0.2 + z]], 0.012, c, 0.5, 6);
-  }
+  if (battery) {
+    // The taxi's battery, red to red and black to black.
+    b.rbox(0.2, 0.18, 0.28, -0.52, 0.89, mid - 0.16, '#26303c', 0.012, 1);
+    b.box(0.21, 0.03, 0.29, -0.52, 0.965, mid - 0.16, '#d8d2c2');
+    for (const [z, c] of [[-0.09, '#b3271e'], [0.09, '#141518']] as const) {
+      b.cylinder(0.018, 0.035, -0.52, 1.0, mid - 0.16 + z, '#aeb2b6', 8);
+      b.tube([[-0.52, 1.015, mid - 0.16 + z], [-0.5, 1.07, mid + z], [-0.36, 0.98, mid + 0.2 + z]], 0.012, c, 0.5, 6);
+    }
+  } else b.box(0.24, 0.012, 0.32, -0.52, 0.8, mid - 0.16, '#6a5038');
   b.rbox(0.16, 0.14, 0.2, -0.56, 0.9, mid + 0.28, '#c8ccc4', 0.02, 1);
   b.tube([[0.66, 1.08, z0 + 0.06], [0.64, 1.86, BONNET.hinge - 0.62]], 0.007, '#9aa0a4', 0, 6);
   return b;
@@ -339,4 +341,32 @@ export function openRide(paint: string): OpenRide {
   kept.clear();
   kept.set(paint, ride);
   return ride;
+}
+
+/** A kaali-peeli's bonnet, in the taxi's own frame: hinge line, front edge, half its width, and the least height of its skin. */
+const TAXI = { hinge: -1.0, front: -1.86, half: 0.56, low: 0.8, y: 0.93, lid: 1.05 } as const;
+let taxi: THREE.BufferGeometry | null = null;
+
+/** Raj's kaali-peeli with its bonnet propped open and the battery not in it: that one is carried off (footTasks3d.ts). Nose to -z. */
+export function openTaxi(): THREE.BufferGeometry {
+  if (taxi) return taxi;
+  const whole = new GeoBuilder();
+  kaaliPeeli(whole, 0, 0, -1);
+  const car = whole.build();
+  const { hinge, front, half, low, y, lid } = TAXI;
+  const cut = carve(car.index ? car.toNonIndexed() : car, [[[[1, 0, 0, -half], [-1, 0, 0, -half], [0, 0, 1, front], [0, 0, -1, -hinge], [0, 1, 0, low]]]]);
+  const b = new GeoBuilder();
+  b.addBuilt(cut.rest, new THREE.Matrix4());
+  const up = new THREE.Matrix4().makeTranslation(0, y, hinge).multiply(new THREE.Matrix4().makeRotationX(lid)).multiply(new THREE.Matrix4().makeTranslation(0, -y, -hinge));
+  b.addBuilt(cut.inside[0]!, up);
+  const lining = new GeoBuilder();
+  const mid = (front + hinge) / 2;
+  lining.box(half * 2 - 0.02, 0.012, hinge - front - 0.03, 0, 0.862, mid, '#101012');
+  for (const x of [-0.3, 0, 0.3]) lining.box(0.06, 0.03, hinge - front - 0.12, x, 0.85, mid, '#1c1c1f');
+  b.addBuilt(lining.build(), up);
+  // The same engine as every car of its age, made to fit.
+  const [w, l] = [half / BONNET.half, (hinge - front) / (BONNET.hinge - BONNET.front)];
+  b.addBuilt(engineBay(false).build(), new THREE.Matrix4().makeTranslation(0, -0.31, hinge - BONNET.hinge * l).multiply(new THREE.Matrix4().makeScale(w, 1, l)));
+  taxi = b.build();
+  return taxi;
 }

@@ -153,6 +153,25 @@ interface At {
   side: -1 | 1;
 }
 
+/** Where on one of the dead the stains and wounds fall. */
+const soilOf = (L: Look): number => ((L.build ?? 1) * 53.7 + (L.height ?? 1) * 91.3) % 17;
+const STAIN = col('#2a1f1a');
+/** Big stains with an edge to them, most of them down the front: how much of one is on the cloth here. */
+const stainAt = (soil: number, p: THREE.Vector3): number => THREE.MathUtils.smoothstep(noise3(p.x * 5.5 + soil, p.y * 4.2 + soil * 2, p.z * 5.5) + (p.z > 0 ? 0.06 : 0), 0.53, 0.6) * 0.66;
+
+/** What hangs on the dead (a skirt, a helmet) is as filthy as their clothes: darkest at the hem. */
+export function soilCloth(g: THREE.BufferGeometry, L: Look): void {
+  const [p, c] = [g.getAttribute('position'), g.getAttribute('color')];
+  if (!p || !c) return;
+  const [soil, filth, at, k] = [soilOf(L), col('#33291f'), new THREE.Vector3(), new THREE.Color()];
+  for (let i = 0; i < p.count; i++) {
+    at.fromBufferAttribute(p, i);
+    k.fromBufferAttribute(c, i);
+    k.lerp(filth, Math.min(0.6, Math.max(0, 1 - at.y / 0.5) * 0.5 + Math.max(0, noise3(at.x * 14, at.y * 14, at.z * 14) - 0.45) * 0.9)).lerp(STAIN, stainAt(soil, at));
+    c.setXYZ(i, k.r, k.g, k.b);
+  }
+}
+
 /** A number a person keeps whatever they wear, from their skin and hair. */
 function selfOf(L: Look): number {
   let h = 2166136261;
@@ -216,6 +235,8 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
   const hiVis = L.topStyle === 'vest' && ex.has('reflective');
   const style = hiVis ? 'tshirt' : L.topStyle;
   const zombie = !!L.eyes;
+  const soil = zombie ? soilOf(L) : 0;
+  const stained = (p: THREE.Vector3): number => stainAt(soil, p);
   const wear = zombie ? 0 : L.wear ?? 0;
   const skin = col(L.skin);
   const hair = col(L.hair);
@@ -681,10 +702,17 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
     }
     if (zombie) {
       const blot = noise3(p.x * 14, p.y * 14, p.z * 14);
-      if (push === 0) c = mix(c, col('#5a4a5e'), Math.max(0, blot - 0.55) * 0.9);
-      else {
+      if (push === 0) {
+        c = mix(c, col('#5a4a5e'), Math.max(0, blot - 0.55) * 0.9);
+        // Veins gone dark under the skin, one deep old wound, and hands that have dug in the dirt.
+        const vein = Math.abs(noise3(p.x * 19 + soil, p.y * 11, p.z * 19) - 0.5);
+        c = mix(c, col('#3f4a58'), (1 - THREE.MathUtils.smoothstep(vein, 0.02, 0.06)) * 0.5);
+        c = mix(c, col('#33201f'), THREE.MathUtils.smoothstep(noise3(p.x * 7 + soil, p.y * 5 + soil, p.z * 7), 0.62, 0.7) * 0.8);
+        if (isArmBone(bone)) c = mix(c, filth, THREE.MathUtils.smoothstep(armT(p, bone, sd) + (blot - 0.5) * 0.7, 1.5, 2.1) * 0.6);
+      } else {
         const fromHem = p.y < hemY + 0.25 ? 1 - (p.y - Math.min(hemY, waistY)) / 0.25 : 0;
         c = mix(c, filth, Math.min(0.7, Math.max(0, fromHem) * 0.45 + Math.max(0, blot - 0.5) * 0.8));
+        c = mix(c, STAIN, stained(p));
       }
     } else if (wear > 0.2 && push > 0) {
       const dust = noise3(p.x * 9 + 3, p.y * 9, p.z * 9);
@@ -845,6 +873,7 @@ export function dressBody(body: HumanBody, L: Look, opts: { dropRightArm?: boole
             const blot = noise3(q.x * 14, q.y * 14, q.z * 14);
             const low = Math.max(0, 1 - q.y / 0.45) * 0.4;
             cv = mix(c, filth, Math.min(0.75, low + Math.max(0, blot - 0.42) * 1.1));
+            cv = mix(cv, STAIN, stained(q));
           } else if (wear > 0.2) {
             const dust = noise3(q.x * 9 + 3, q.y * 9, q.z * 9);
             cv = mix(c, col('#a08a6a'), Math.min(0.5, Math.max(0, dust - 0.5) * wear * 1.2 + Math.max(0, 1 - q.y / 0.4) * wear * 0.35));
