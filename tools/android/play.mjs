@@ -115,14 +115,24 @@ const main = async () => {
   shot('7-steer');
   // The buttons at the top, with a finger.
   const view = () => p.ask("return JSON.parse(BombayApp.getSave('bombay-remains.save')).settings.driveView");
+  // Nobody steers on these slow devices, so the drive may be over by now: then a new one is started.
+  const onTheRoad = async () => {
+    if (!(await p.shown('over'))) return;
+    await p.press('btnAgain');
+    await p.until("document.getElementById('over').hidden&&!document.getElementById('hud').classList.contains('is-hidden')", 60);
+    await wait(4000);
+  };
+  await onTheRoad();
   const before = await view();
   await p.tap('btnView');
   check((await p.until(`JSON.parse(BombayApp.getSave('bombay-remains.save')).settings.driveView!=='${before}'`, 20)) !== null, 'a finger on the camera button changes the view');
+  await onTheRoad();
   await p.tapBeside('btnPause', await p.middle('pedalGas'));
   check((await p.until("!document.getElementById('paused').hidden", 20)) !== null, 'Pause answers with a thumb on Boost');
   await p.tap('btnResume');
   await p.until("document.getElementById('paused').hidden", 20);
-  await wait(6000);
+  await wait(3000);
+  await onTheRoad();
   sh('input keyevent 3');
   await wait(3000);
   check(!front(), 'the home screen is up');

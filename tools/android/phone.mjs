@@ -3,13 +3,13 @@
  * is needed in play, Story Mode on its side, and how smoothly each part runs. It changes no setting of the
  * phone and touches no other app.
  *   VITE_PROBE=1 npm run build:android && (cd android && ./gradlew assembleDebug -PbesideTheGame)
- *   ADB=<adb> node tools/android/phone.mjs <the debug apk> <folder for pictures> [touch,speed]
+ *   ADB=<adb> node tools/android/phone.mjs <the debug apk> <folder for pictures> [touch,speed,films]
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Page, adb, screen, sh, wait } from './page.mjs';
 
-const [apk, shots, parts = 'touch,speed'] = process.argv.slice(2);
+const [apk, shots, parts = 'films,touch,speed'] = process.argv.slice(2);
 const APP = 'com.abhishekhegdekar.bombayremains.test';
 mkdirSync(shots, { recursive: true });
 const lines = [];
@@ -70,6 +70,34 @@ const buttons = async (where, view, thumb) => {
     await wait(3800);
   }
 };
+
+/** What keeps the player waiting: the page's own work, and each shader the graphics driver makes. */
+const waits = async (what, go, done) => {
+  await p.ask(`
+    const gl=pd.gl.getContext();const ext=gl.getExtension('KHR_parallel_shader_compile');const w=window.__wait={t0:performance.now(),long:[],links:[],gaps:[]};
+    if(!window.__link){window.__link=gl.linkProgram.bind(gl);new PerformanceObserver((l)=>{for(const e of l.getEntries())__wait.long.push([e.startTime,e.duration])}).observe({type:'longtask'})}
+    gl.linkProgram=(pr)=>{const t=performance.now();const sizes=gl.getAttachedShaders(pr).map((s)=>gl.getShaderSource(s).length);const r=__link(pr);const me={at:t,call:performance.now()-t,sizes,ready:null};__wait.links.push(me);const look=()=>{if(!gl.isProgram(pr))return;if(gl.getProgramParameter(pr,ext?ext.COMPLETION_STATUS_KHR:gl.LINK_STATUS))me.ready=performance.now()-t;else setTimeout(look,20)};setTimeout(look,0);return r};
+    let last=performance.now();const beat=()=>{const n=performance.now();if(n-last>250)w.gaps.push([Math.round(last-w.t0),Math.round(n-last)]);last=n;if(window.__wait===w)requestAnimationFrame(beat)};requestAnimationFrame(beat);${go}`);
+  const secs = await p.until(done, 90);
+  await wait(1500);
+  const r = await p.ask("const w=__wait;const R=Math.round;return {long:w.long.filter((x)=>x[1]>150).map((x)=>[R(x[0]-w.t0),R(x[1])]),gaps:w.gaps,links:w.links.map((l)=>[R(l.at-w.t0),R(l.call),l.ready===null?null:R(l.ready),l.sizes.join('+')])}");
+  const made = r.links.map((l) => l[2] ?? 1e9);
+  say(`wait ${what}: ${secs} s; page busy ${JSON.stringify(r.long)}; no picture ${JSON.stringify(r.gaps)}; ${r.links.length} shaders, the slowest ready after ${made.length ? Math.max(...made) : 0} ms`);
+  for (const l of [...r.links].sort((a, b) => (b[2] ?? 1e9) - (a[2] ?? 1e9)).slice(0, 6)) say(`     shader sent at ${l[0]} ms, call ${l[1]} ms, ready after ${l[2]} ms, letters ${l[3]}`);
+};
+if (parts.includes('films')) {
+  const on = (kind) => `pd.film&&pd.film.current==='${kind}'&&pd.film.time>0.3&&!document.getElementById('cine').hidden`;
+  await waits('New Game to the first film', "Object.assign(pd.save.campaign,{started:false,camp:null,node:0});pd.story(0)", on('prologue'));
+  // Watched to its end, not skipped.
+  await wait(3000);
+  shot('film-1');
+  await p.until('pd.film&&pd.film.current===\'prologue\'&&pd.film.time>pd.film.len-2', 90);
+  await waits('from the end of the first film to the second', '', on('opening'));
+  shot('film-2');
+  await waits('from the second film to the bedroom', "document.getElementById('btnCineSkip').click()", "!document.getElementById('scene').hidden&&!pd.film");
+  shot('bedroom');
+  await menu();
+}
 
 if (parts.includes('touch')) {
   await road(0);

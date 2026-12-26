@@ -1114,6 +1114,18 @@ export function passerbyLook(rng: Rng, india: boolean): Look {
 const STREET_CAST = 12;
 const castLook = (n: number, india: boolean): Look => passerbyLook(new Rng(7000 + n * 97), india);
 
+/**
+ * People for a crowd in a film, dealt from those of the streets, everyone once before anybody comes again:
+ * they are made already, or are few to make. (Fifty different people held the first film up for seconds.)
+ */
+export function dealCast(rng: Rng): () => Look {
+  let left: number[] = [];
+  return () => {
+    if (!left.length) left = Array.from({ length: STREET_CAST }, (_, n) => n);
+    return castLook(left.splice(rng.int(0, left.length), 1)[0]!, true);
+  };
+}
+
 /** Makes the people of the streets one at a time, a step each, while a menu is up: a road then opens sooner. `dead`: only those the story meets. */
 export function* makeCast(dead: boolean): Generator<void> {
   if (!dead) for (let n = 0; n < STREET_CAST; n++) yield void crowdBody(castLook(n, true));

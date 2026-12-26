@@ -11,7 +11,7 @@ import { COACH, coach, passengers } from './localTrain';
 import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
 import { signMesh } from './checkpoints';
 import { canopyTree } from './flora';
-import { ambulanceVan, passerbyLook } from './props';
+import { ambulanceVan, dealCast } from './props';
 import { Figure } from './rig';
 import type { Caption } from './cinematic';
 
@@ -207,8 +207,9 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     }
     // Everybody who has come: in the chairs, on the ground along the wall, waiting for a name to be called.
     const crowd = new CrowdBuilder();
+    const someone = dealCast(rng);
     const waits = (px: number, pz: number, ry: number): void => {
-      crowd.add(new Figure(passerbyLook(rng, true), mat, undefined, 'crowd'), X + px, pz, ry, { mode: rng.chance(0.25) ? CrowdMode.Phone : CrowdMode.Idle, seed: rng.next() });
+      crowd.add(new Figure(someone(), mat, undefined, 'crowd'), X + px, pz, ry, { mode: rng.chance(0.25) ? CrowdMode.Phone : CrowdMode.Idle, seed: rng.next() });
     };
     for (let i = 0; i < 9; i++) waits(-8.6 + i * 2.05 + rng.range(-0.3, 0.3), -17.4 - rng.range(0, 1.6), Math.PI + rng.range(-0.5, 0.5));
     for (let i = 0; i < 8; i++) waits(9.6 + rng.range(0, 8.4), -18.2 - rng.range(0, 5), rng.range(-2.6, 2.6));

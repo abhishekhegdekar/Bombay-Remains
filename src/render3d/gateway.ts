@@ -5,7 +5,7 @@ import { Rng } from '../core/rng';
 import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
 import { Figure, type Look } from './rig';
 import { zombieLook } from './zombieRig';
-import { armyTruck, car, passerbyLook } from './props';
+import { armyTruck, car, dealCast } from './props';
 import { ambulance, overturnedCar, tippedCart } from './outbreak';
 import { FireLayer } from './fire';
 import { canopyTree } from './flora';
@@ -492,10 +492,11 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
   }
   // People, soldiers and the infected, animated by the crowd shader in one draw call.
   const crowd = new CrowdBuilder();
+  const someone = dealCast(rng);
   // Families crowding the jetty steps, waiting for a boat.
   for (const j of jetties) {
     for (let i = 0; i < 10; i++) {
-      const f = new Figure(passerbyLook(rng, true), BAKE, undefined, 'crowd');
+      const f = new Figure(someone(), BAKE, undefined, 'crowd');
       const px = X + j + rng.range(-5, 5);
       const pz = rng.range(-2.5, -9);
       crowd.add(f, px, pz, rng.range(-0.6, 0.6), { mode: rng.chance(0.3) ? CrowdMode.Phone : CrowdMode.Idle, seed: rng.range(0, 1) });
@@ -517,7 +518,7 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     if (Math.abs(lane - (X - 12)) < 5) lane += 28;
     const z0 = -46 + rng.range(0, 8);
     const range = -z0 - rng.range(5, 12);
-    crowd.add(new Figure(passerbyLook(rng, true), BAKE, undefined, 'crowd'), lane + rng.range(-0.8, 0.8), z0, rng.range(-0.15, 0.15), { mode: CrowdMode.Walk, seed: rng.range(0, 1), speed: rng.range(3.4, 4.6), range });
+    crowd.add(new Figure(someone(), BAKE, undefined, 'crowd'), lane + rng.range(-0.8, 0.8), z0, rng.range(-0.15, 0.15), { mode: CrowdMode.Walk, seed: rng.range(0, 1), speed: rng.range(3.4, 4.6), range });
   }
   // The infected coming down the road behind them, on its tar.
   crowd.lift = ROAD_TOP;
@@ -527,7 +528,7 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     let zx = X + rng.range(-30, 40);
     if (Math.abs(zx - (X - 2)) < 5.5) zx += 9;
     const zz = rng.range(-56, -47);
-    const f = new Figure(zombieLook(v % 4 === 3 ? 'brute' : v % 3 === 0 ? 'runner' : 'walker', v), BAKE, undefined, 'crowd');
+    const f = new Figure(zombieLook(v % 4 === 3 ? 'brute' : 'walker', v), BAKE, undefined, 'crowd');
     crowd.add(f, zx, zz, rng.range(-0.3, 0.3), i % 4 === 0 ? { mode: CrowdMode.ZombieShuffle, seed: rng.range(0, 1) } : { mode: CrowdMode.ZombieWalk, seed: rng.range(0, 1), speed: rng.range(0.7, 1.3), range: rng.range(4, 9) });
   }
   // The people stand at the origin in the geometry and the shader walks them to their places, so
