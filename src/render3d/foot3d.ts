@@ -50,6 +50,8 @@ import { DamSite, damState, stoneMaterial, type SiteAir } from './damSite';
 import { dropCells, inCells } from './cells';
 import { Clutter } from './clutter';
 import { edgeGreen, farRound, tallGrass } from './footAround';
+import { groundLife } from './groundLife';
+import { Rng } from '../core/rng';
 import { droppedItem, supplyCrate, trolley } from './footLitter';
 import { Goods } from './goods';
 import { Stairs } from './stairs';
@@ -603,6 +605,7 @@ export class Foot3D {
     if (!indoor && !wide) {
       edgeGreen(b, fw.level, W * 3 + D);
       tallGrass(b, fw.level, (x, y) => !fw.blocked(x, y, 0.35));
+      groundLife(b, this.marks, fw.level, new Rng(W * 5 + D * 3), (x, z, r) => !fw.blocked(x - ox, -z, r));
     }
     this.outside = indoor || !this.sky?.mesh.visible ? null : outsideOf(fw.level);
     this.outdoors.set(this.outside, {

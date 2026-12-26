@@ -358,12 +358,17 @@ export function buildFloor(f3: Foot3D, b: GeoBuilder, g: GeoBuilder, W: number, 
     b.addBuilt(tar, new THREE.Matrix4().makeTranslation(0, 0.02, -D / 2));
     tar.dispose();
     b.surface = Surf.Generic;
-    for (const x of [-W / 2 + 5.4, W / 2 - 5.4]) for (let y = 1; y < D; y += 6) b.box(0.15, 0.01, 3, x, 0.006, -y - 1.5, '#e8e4d8');
+    // The road they came by runs on behind them.
+    const back = 34;
+    b.surface = Surf.Asphalt;
+    b.box(W, 0.02, back, 0, -0.01, back / 2, '#4a4b50');
+    b.surface = Surf.Generic;
+    for (const x of [-W / 2 + 5.4, W / 2 - 5.4]) for (let y = 1 - 30; y < D; y += 6) b.box(0.15, 0.01, 3, x, 0.006, -y - 1.5, '#e8e4d8');
     for (const s of [-1, 1]) {
-      b.box(0.25, 0.01, D, s * (W / 2 - 0.6), 0.006, -D / 2, '#f2c230');
+      b.box(0.25, 0.01, D + back, s * (W / 2 - 0.6), 0.006, (back - D) / 2, '#f2c230');
       // Crash barrier along the edge.
-      for (let y = 0; y < D; y += 3) b.box(0.12, 0.7, 0.12, s * (W / 2 + 0.2), 0.35, -y, '#9aa0a6');
-      b.box(0.08, 0.3, D, s * (W / 2 + 0.2), 0.6, -D / 2, '#c9ced4');
+      for (let y = -back + 1; y < D; y += 3) b.box(0.12, 0.7, 0.12, s * (W / 2 + 0.2), 0.35, -y, '#9aa0a6');
+      b.box(0.08, 0.3, D + back, s * (W / 2 + 0.2), 0.6, (back - D) / 2, '#c9ced4');
     }
     // A pile of tyres still burning on the tarmac far ahead, and a toppled sign board.
     for (const [tx, tz, ty] of [[3.6, -D + 2.6, 0.12], [4.3, -D + 3.1, 0.12], [3.9, -D + 3.0, 0.36]] as Array<[number, number, number]>) {

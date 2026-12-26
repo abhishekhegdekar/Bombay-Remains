@@ -15,11 +15,11 @@ import { Surf } from './surfaces';
 
 type Free = (x: number, z: number) => boolean;
 
-/** A band of gravel along x whose edges wander, laid over the ground at `y`. */
-function gravel(b: GeoBuilder, rng: Rng, z0: number, z1: number, y: number, ground: THREE.Color): void {
-  const [step, half] = [1.6, 34];
+/** A band of gravel along x whose edges wander, laid over the ground at `y`; it runs `half` metres each way. */
+export function gravel(b: GeoBuilder, rng: Rng, z0: number, z1: number, y: number, ground: string, half = 34): void {
+  const step = 1.6;
   const [pos, col]: [number[], number[]] = [[], []];
-  const [pale, c] = [ground.clone().lerp(new THREE.Color('#a39a86'), 0.5), new THREE.Color()];
+  const [pale, c] = [new THREE.Color(ground).lerp(new THREE.Color('#a39a86'), 0.5), new THREE.Color()];
   const row = (): [number, number, number] => [z0 + rng.range(-0.28, 0.28), z1 + rng.range(-0.28, 0.28), rng.range(0.86, 1.06)];
   let was = row();
   for (let x = -half; x < half; x += step) {
@@ -58,9 +58,8 @@ export function stopRoad(b: GeoBuilder, rng: Rng, ground: string, dust: boolean)
     b.box(0.975, 0.12, 0.4, -32.5 + i, 0.06 - sunk, -1.5 + rng.range(-0.015, 0.015), blend(i % 2 ? '#b9b3a4' : '#57544e', '#847c6c', rng.range(0.35, 0.85)));
   }
   if (dust) {
-    const c = new THREE.Color(ground);
-    gravel(b, rng, -1.32, 0.35, 0.004, c);
-    gravel(b, rng, -9.3, -7.9, 0.004, c);
+    gravel(b, rng, -1.32, 0.35, 0.004, ground);
+    gravel(b, rng, -9.3, -7.9, 0.004, ground);
     // Loose stones along the edge of it.
     b.surface = Surf.Rock;
     for (let i = 0; i < 26; i++) b.box(rng.range(0.05, 0.13), 0.05, rng.range(0.05, 0.1), rng.range(-16, 16), 0.02, rng.chance(0.6) ? rng.range(-1.2, 0.5) : rng.range(-9.3, -8.1), blend('#8a8272', '#5e584c', rng.next()), 0, rng.range(0, 3), rng.range(-0.3, 0.3));
