@@ -65,6 +65,12 @@ export function screenTurner(g: Host): (page: string | null, mode: 'free' | 'sto
     void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => undefined);
   });
   el('btnTurnMenu').addEventListener('click', g.toMenu);
+  // Back and Esc are the card's while it is up.
+  window.addEventListener('keydown', (e) => {
+    if (card.hidden || e.key !== 'Escape') return;
+    e.stopImmediatePropagation();
+    g.toMenu();
+  }, true);
 
   return (page, mode) => {
     const next = sideways(page, mode, want);

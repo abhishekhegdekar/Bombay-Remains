@@ -183,7 +183,8 @@ body.pad .only-keys { display: none !important; }
   .icon-btn::after, .book-btn::after { content: ''; position: absolute; inset: -4px -8px; border-radius: inherit; }
   #btnView::after { inset: -2px -8px -10px -14px; }
   .icon-btn:active, .book-btn:active { transform: scale(0.92); background: rgba(247, 242, 231, 0.35); }
-  .photo-bar button { min-height: 40px; padding-inline: 14px; }
+  .photo-filters button { min-height: 40px; padding-inline: 14px; }
+  .seg button { min-width: 44px; }
   /* What somebody says takes the place of the hint for the stick. */
   .foot-hint { max-width: 110px; }
 }
@@ -192,6 +193,7 @@ body.pad .only-keys { display: none !important; }
   :is(#btnControlsDone, #btnSettingsDone, #btnSlotsDone, #btnMissionsDone, #btnStatsDone) { display: none; }
   :is(#settings, #controls, #guide, #missions, #stats, #slots, #support) > .card { width: min(100%, 760px); }
   .overlay:not(.maps, .garage, .route, .quest-book) { padding-top: calc(env(safe-area-inset-top, 0px) + 8px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+  .maps-panel, .route-panel { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
   .maps-panel { padding-top: calc(env(safe-area-inset-top, 0px) + 10px); gap: 10px; }
   /* The compass and the bars share one row. */
   .compass { width: min(232px, 30vw); margin-left: calc(min(232px, 30vw) / -2); }
