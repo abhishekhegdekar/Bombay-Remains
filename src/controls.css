@@ -228,3 +228,9 @@ body.pad .only-keys { display: none !important; }
   #over > .card > .final { grid-column: 1; grid-row: 2 / 5; }
   #over > .card > .stats { grid-column: 1; grid-row: 5 / 9; align-self: start; }
 }
+/* Films on a phone held sideways: the words lie on the dark bar at the foot, in one line where they can, and leave the picture free. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .cine-caption:not(.is-title) { z-index: 1; bottom: calc(env(safe-area-inset-bottom, 0px) * 0.5 + 9px); font-size: 18px; line-height: 1.3; }
+  .cine:not(.has-phone) .cine-caption:not(.is-title) { width: min(calc(100% - 48px), 740px); }
+  .cine-caption:not(.is-title)::before { inset: -16px -50px -10px; }
+}
