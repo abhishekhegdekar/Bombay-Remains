@@ -3,6 +3,7 @@ import { STORY_ROAD } from '../data/story';
 import { buildBlock, CHUNK_M } from './city';
 import { FireLayer } from './fire';
 import { GeoBuilder, setMesh } from './geo';
+import { LOOKS } from './familyLooks';
 import { SceneRide } from './sceneRide';
 import { Surf } from './surfaces';
 import { wheelchair } from './wheelchair';
@@ -119,7 +120,7 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     add(sg, true);
   }
   const taxi = new THREE.Group();
-  const taxiRide = new SceneRide('cab', undefined, mat, { top: '#1c2438', low: '#8a7a6a', ground: '#101014', lamps: 0.8, night: true }, true);
+  const taxiRide = new SceneRide('cab', undefined, mat, { top: '#1c2438', low: '#8a7a6a', ground: '#101014', lamps: 0.8, night: true }, LOOKS.raj);
   taxiRide.group.rotation.y = Math.PI;
   taxiRide.lamps(1);
   taxi.add(taxiRide.group);

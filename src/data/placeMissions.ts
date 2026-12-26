@@ -621,7 +621,7 @@ export const LAST_STAND_MISSION: Mission = {
       say: [raj('A white suit. A number on his chest. Nobody bit this one. He did it to himself.', 'tense')],
     },
     {
-      kind: 'work', at: [[14, 3]], sec: 4.5, prop: 'winch', loud: 8, label: 'The gate', goal: 'The gate is hanging open. Winch it shut.',
+      kind: 'work', at: [[14, 3]], sec: 4.5, prop: 'winch', loud: 8, moves: { kind: 'gate', at: [14, -0.75], wide: 4.6, high: 1.3, since: 1 }, label: 'The gate', goal: 'The gate is hanging open. Winch it shut.',
       draws: { every: 2, cap: 7, from: 'front' }, cover: { every: 4, from: [14, 1] },
       say: [other(MORE, 'The gate, Raj! He opened it from the inside! Winch it shut!', 'tense')],
       parts: [other(MORE, 'Shut! It is shut!', 'warm')],

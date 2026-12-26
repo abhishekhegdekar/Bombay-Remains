@@ -4,6 +4,7 @@ import { captureGlass } from './cars';
 import { captureLamps } from './panels';
 import { playerVehicleGeo, withoutRider } from './props';
 import { Rider } from './riders';
+import type { Look } from './rig';
 import { addSurfaces } from './surfaces';
 import { captureWheels, wheelTravel, WheelRig } from './wheels';
 
@@ -31,7 +32,7 @@ export class SceneRide {
   private readonly tail = new THREE.MeshLambertMaterial({ color: '#7a1410', emissive: '#ff2a1a', emissiveIntensity: 0.3 });
 
   /** `ride` is one of the player's rides by id, or anything else that builds a car. */
-  constructor(ride: string | (() => THREE.BufferGeometry), paint: string | undefined, props: THREE.Material, sky: RideSky, driver = false) {
+  constructor(ride: string | (() => THREE.BufferGeometry), paint: string | undefined, props: THREE.Material, sky: RideSky, driver: Look | null = null) {
     const id = typeof ride === 'string' ? ride : 'hatch';
     const make = typeof ride === 'string' ? (): THREE.BufferGeometry => playerVehicleGeo(ride, paint) : ride;
     const body = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -55,7 +56,7 @@ export class SceneRide {
     add(lamps.right, amber);
     this.wheels = new WheelRig(wheels, body, wheelTravel(id));
     this.group.add(this.wheels.group);
-    const rider = driver ? Rider.of(id, props) : null;
+    const rider = driver ? Rider.of(id, props, driver) : null;
     if (rider) this.group.add(rider.root);
     this.sky(sky);
   }

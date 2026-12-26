@@ -57,11 +57,14 @@ export class Rider {
   private turned = 0;
 
   /** The rider of this ride, or null for one whose people sit there already (Raj's own SUV). */
-  static of(id: string, mat: THREE.Material): Rider | null {
-    const spec = seatFor(id);
-    if (!spec) return null;
+  static of(id: string, mat: THREE.Material, as?: Look): Rider | null {
+    const made = seatFor(id);
+    if (!made) return null;
+    // Somebody of the story at the wheel is seen close to: the whole of them, at the size the seat takes.
+    const spec = as ? { ...made, look: { ...as, height: made.look.height }, indoors: false } : made;
     const fine = GeoBuilder.leafFine;
     if (spec.indoors) GeoBuilder.leafFine = false;
+    else if (as) GeoBuilder.leafFine = true;
     try {
       return new Rider(spec, mat);
     } finally {

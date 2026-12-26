@@ -13,7 +13,7 @@ import { pacing, startLoop } from './core/loop';
 import { driveBeats, hoursUsed, routeSights, type RouteSight } from './data/beats';
 import { CAMPS, campaignNodes, chapterAt, ending, roadDrives, stopLevel, isCampId, kmDone, routeKm, CHECKPOINT_MIN, type CampId, type CampaignNode, type DriveNode, type FootNode, type SceneBg } from './data/campaign';
 import { questsFor, campTrust, nightReady, type Quest } from './data/quests';
-import { newCampaign, type GraphicsQuality } from './storage/save';
+import { newCampaign, type GraphicsQuality, type MidPlace } from './storage/save';
 import { lvl, paintColour, storyRules, storyVehicle } from './data/upgrades';
 import { FootWorld, MALL_TEST, PISTOL, stairFlights, type FootLevel } from './systems/foot';
 import { FootControls, onStickSide } from './core/footControls';
@@ -847,7 +847,13 @@ function boot(): void {
       farT = 9;
       shownAmmo = '';
       // Down part of the way through a mission, he goes in again where he had got to.
-      foot.reset(newSeed(), footLevel, foot.level === footLevel && !foot.alive ? foot.tasks.i : 0);
+      footSeed = goOn?.seed ?? newSeed();
+      foot.reset(footSeed, footLevel, foot.level === footLevel && !foot.alive ? foot.tasks.i : 0, goOn?.task);
+      if (goOn?.task) {
+        foot.hp = Math.min(foot.maxHp, Math.max(40, goOn.hp ?? foot.maxHp));
+        foot.scrap = goOn.scrap ?? 0;
+      }
+      goOn = null;
       hideComms();
       storyStripPart.shownCount = '';
       storyStripPart.darkWas = foot.tasks.dark;
@@ -866,6 +872,7 @@ function boot(): void {
     shownDents = shownScore = shownCombo = shownMeters = -1;
     questDone = false;
     setQuest(questText());
+    updateQuest();
     if (!showFootGuide()) beginCountdown();
   };
 
@@ -918,15 +925,35 @@ function boot(): void {
     if (quest && !foot.level.goal && !foot.tasks.on) flash(quest.doneFlash, 2200);
   };
 
+  /** Continue was pressed: the stop, drive or scene that comes up now goes on from here. */
+  let goOn: MidPlace | null = null;
+  let footSeed = 0;
+  let keptT = 0;
+  const KEEP_EVERY = 20;
+  /** Writes down where they are inside this stop or drive, in case the phone closes the game while it is out of sight. */
+  const keepPlace = (): boolean => {
+    const cp = save.campaign;
+    if (!inCampaign || spot) return false;
+    if (mode === 'foot' && foot.alive && foot.tasks.on) {
+      cp.mid = { node: cp.node, ...(quest ? { quest: quest.id } : {}), task: foot.tasks.mid(), hp: Math.round(foot.hp), scrap: foot.scrap, seed: footSeed };
+    } else if (mode === 'story' && world.alive && node()?.kind === 'drive') {
+      cp.mid = { node: cp.node, metres: Math.round(world.dist + driveOffset), fuel: world.fuel };
+    } else return false;
+    keptT = 0;
+    store.save(save);
+    return true;
+  };
+
   const pause = (): void => {
     if (state !== 'play' && state !== 'countdown') return;
     state = 'paused';
+    const kept = keepPlace();
     ui.count.hidden = true;
     const n = inCampaign ? node() : undefined;
     el('btnPhoto').hidden = mode === 'foot';
     el('btnRestart').textContent = mode === 'foot' ? 'Restart this stop' : inCampaign ? 'Restart this drive' : 'Restart run';
     el('btnRestartChapter').hidden = !inCampaign || chapterStart() === save.campaign.node;
-    el('pauseNote').textContent = inCampaign
+    el('pauseNote').textContent = kept ? 'Your story is saved right here.' : inCampaign
       ? `Your story is saved at the start of ${n?.kind === 'drive' ? 'this drive' : 'this stop'}.`
       : '';
     renderSettings();
@@ -1151,7 +1178,7 @@ function boot(): void {
     if (save.campaign.fuel >= 0.6) flash(`${n.place}${save.campaign.road === 'short' ? ' · short cut' : ''} · ${n.km} km`, 2400);
     const c = camp();
     hideComms();
-    storyStripPart.commsT = 2.6;
+    storyStripPart.talk.hush(2.6);
     if (c) {
       storyStripPart.allBeats = driveBeats({
         camp: c, place: n.place, theme: n.theme, time: n.time, crew: save.campaign.crew,
@@ -1165,6 +1192,23 @@ function boot(): void {
       driveSights = [];
     }
     placeSights(goal, 0);
+    const mid = goOn;
+    goOn = null;
+    if (mid?.metres !== undefined && mid.metres > 80) {
+      const at = Math.min(mid.metres, goal - 60);
+      if (checkpoint) checkpoint.passed = at >= checkpoint.at;
+      driveFrom(at, Math.max(0.35, mid.fuel ?? 1));
+    }
+  };
+  /** The rest of the drive, from `at` metres into it. */
+  const driveFrom = (at: number, fuel: number): void => {
+    const full = driveMetres(node() as DriveNode);
+    driveOffset = at;
+    world.configure(world.vehicle, road.laneCount, road.mix, { ...world.rules, goal: full - at, startFuel: fuel });
+    start();
+    hideComms();
+    storyStripPart.beats = storyStripPart.allBeats.filter((b) => b.at * full > at);
+    placeSights(full, at);
   };
   const startFoot = (n: FootNode): void => {
     runFoot(stopLevel(n, chapterAt(camp(), save.campaign.node)[0], save.campaign.helpers), n.goal, n.label);
@@ -1172,7 +1216,8 @@ function boot(): void {
   /** Raj on foot in `level`, with `goal` as the objective. */
   const runFoot = (level: FootLevel, goal: string, label?: string): void => veil.cover(goal, () => setFoot(level, label), () => {
     if (!el('footGuide').hidden) return;
-    flash(goal, 3200);
+    // (Back in the middle of it, what comes first has been done.)
+    flash(foot.tasks.i > 0 && foot.tasks.step ? foot.tasks.step.goal : goal, 3200);
     tip('foot');
   });
   /** One of the places with rules and a picture of its own, in place of a level. */
@@ -1184,8 +1229,8 @@ function boot(): void {
       sfx, haptics,
       say: (lines) => {
         // What was still waiting to be said is behind him by now.
-        storyStripPart.beatQueue = lines.map((line) => ({ line, at: 0 }));
-        if (commsEl.hidden) storyStripPart.commsT = 0.6;
+        storyStripPart.talk.over();
+        storyStripPart.talk.add(lines, null, 0.6);
       },
       flash: (text, ms) => flash(t(text), ms),
       button: (word) => byHand(`Press ${GLYPHS[glyphFamily()].x}`, `Tap ${word}`, 'Press Space'),
@@ -1326,10 +1371,10 @@ function boot(): void {
   };
 
   /** Plays whatever the campaign is at now. */
-  function runNode(): void {
+  function runNode(carryOn = false): void {
     veil.cover(node()?.place ?? '', () => {
       closeSpot();
-      setNode();
+      setNode(carryOn);
     });
   }
   /** What came before this scene was a mission at the same place: the scene is what came of it. */
@@ -1337,7 +1382,7 @@ function boot(): void {
     const [was, now] = [list[save.campaign.node - 1], list[save.campaign.node]];
     return (was?.kind === 'foot' || was?.kind === 'place') && was.place === now?.place;
   }
-  function setNode(): void {
+  function setNode(carryOn: boolean): void {
     const n = node();
     inCampaign = false;
     quest = null;
@@ -1345,6 +1390,10 @@ function boot(): void {
     hideComms();
     foot3d.hidePopups();
     save.last = 'story';
+    // Continue goes on from the middle of it; any other way in starts it from the beginning.
+    const { mid } = save.campaign;
+    goOn = carryOn && mid?.node === save.campaign.node ? mid : null;
+    if (!goOn) delete save.campaign.mid;
     if (!n) {
       // Finished or broken: back to the start.
       save.campaign = newCampaign(save.campaign.endings);
@@ -1365,11 +1414,19 @@ function boot(): void {
     }
     if (n.kind === 'scene') {
       showRoad(nextDrive());
-      const scene = (): void => playScene({ ...n.scene, lines: n.scene.lines.filter((l) => !cinePlayerPart.cineSaid.includes(l)) }, n.chapter, n.place, advance);
+      const scene = (): void => {
+        // (The film before it has been seen: Continue comes back to the talk.)
+        save.campaign.mid = { node: save.campaign.node, seen: true };
+        store.save(save);
+        playScene({ ...n.scene, lines: n.scene.lines.filter((l) => !cinePlayerPart.cineSaid.includes(l)) }, n.chapter, n.place, advance);
+      };
       // The night over the city before the first scene, the building waking up, and the camp in sight before chapter 6.
       // The story always starts with how it began: "Three Days Before" runs on into the siren night.
       // It used to play once per save, so nobody with an older save ever saw the Gateway and the Taj again.
-      if (n.cine === 'opening') playCine('prologue', () => playCine('opening', scene));
+      if (goOn?.seen) {
+        cinePlayerPart.cineSaid = [];
+        scene();
+      } else if (n.cine === 'opening') playCine('prologue', () => playCine('opening', scene));
       else if (n.cine) playCine(n.cine, scene);
       else if (n.chapter?.[0] === 6) playCine('arrival', scene);
       else {
@@ -1382,7 +1439,11 @@ function boot(): void {
       const e = ending(cp.helpers, cp.kindness, camp()!, cp.crew);
       playCine('gates', () => playScene({ bg: cp.helpers >= 2 ? 'dawn' : 'camp', lines: e.gate }, undefined, n.place, advance));
     } else if (n.kind === 'hub') {
-      openBoard();
+      const q = goOn?.quest ? questsFor(CAMPS[camp()!].name).find((x) => x.id === goOn!.quest) : undefined;
+      if (q?.level) {
+        quest = q;
+        runFoot(q.level, q.goal, q.label);
+      } else openBoard();
     } else if (n.kind === 'end') {
       const c = camp()!;
       const cp = save.campaign;
@@ -1403,7 +1464,9 @@ function boot(): void {
     } else {
       showRoad(n.kind === 'drive' ? n : nextDrive());
       routeMapPart.pickCamp = null;
-      openRoute();
+      if (goOn?.metres !== undefined && n.kind === 'drive') startDrive(n);
+      else if (goOn?.task && n.kind === 'foot') startFoot(n);
+      else openRoute();
     }
   }
   const { leaveBoard, openBoard, setBoard } = noticeBoard({
@@ -1436,6 +1499,7 @@ function boot(): void {
     quest = null;
     if (!q) return openBoard();
     const cp = save.campaign;
+    delete cp.mid;
     if (!cp.quests.includes(q.id)) {
       cp.quests.push(q.id);
       save.scrap += q.scrap;
@@ -1469,7 +1533,7 @@ function boot(): void {
         save.campaign.flags.push(`ev:${ev.id}`);
         store.save(save);
         showRoad(nextDrive());
-        playScene(ev.scene, undefined, done.place.split(' to ').pop() ?? done.place, runNode);
+        playScene(ev.scene, undefined, done.place.split(' to ').pop() ?? done.place, () => runNode());
         return;
       }
     }
@@ -1630,13 +1694,7 @@ function boot(): void {
     if (!overReady) return;
     if (overAction === 'checkpoint' && checkpoint) {
       // Pick up at the checkpoint: the rest of the drive, with the fuel we had there.
-      const full = driveMetres(node() as DriveNode);
-      driveOffset = checkpoint.at;
-      world.configure(world.vehicle, road.laneCount, road.mix, { ...world.rules, goal: full - checkpoint.at, startFuel: checkpoint.fuel });
-      start();
-      hideComms();
-      storyStripPart.beats = storyStripPart.allBeats.filter((b) => b.at * full > checkpoint!.at);
-      placeSights(full, checkpoint.at);
+      driveFrom(checkpoint.at, checkpoint.fuel);
       flash('Back at the checkpoint', 1800);
       return;
     }
@@ -2149,6 +2207,7 @@ function boot(): void {
     get tipSoon() { return storyStripPart.tipSoon; },
   });
   const { askDog, drawDogButton, wolfHow, wolfStep } = dogHelpPart;
+  let hitStop = 0;
   const updateFoot = (dt: number): void => {
     if (spot) return updateSpot(spot, dt);
     const play = state === 'play';
@@ -2169,12 +2228,19 @@ function boot(): void {
     if (order && play) askDog(order);
     drawDogButton(dt);
     dt *= wolfStep(dt, play);
+    // A blow that lands holds everything for a blink: that is what makes it heavy.
+    if (hitStop > 0) {
+      hitStop -= dt;
+      dt *= 0.06;
+    }
     if (state !== 'play' && play) return;
     aimDot.hidden = !(play && foot.aim !== null && foot.hasPistol && foot.alive && !foot.escaped);
     foot.update(dt, footMove.x, footMove.y, play && footIn.takeAttack(), play && footIn.takeDodge(), play && footIn.takeFire(), play && footIn.takeReload());
     // (He is up again to jump clear of one that was on him.)
     if (play && !foot.pack.low) footIn.low = false;
     updateTasks(dt);
+    const { events } = foot.tasks;
+    if (events.step || events.part) keepPlace();
     huntFeel(dt, play);
     const ev = foot.events;
     if (ev.shot) {
@@ -2246,7 +2312,10 @@ function boot(): void {
     }
     if (ev.hits > 0) {
       foot3d.hitFx(ev.hitX, ev.hitY, ev.kills > 0);
-      if (!ev.shot && ev.hits > ev.dogHits) sfx.hit(foot.weapon);
+      if (!ev.shot && ev.hits > ev.dogHits) {
+        sfx.hit(foot.weapon);
+        hitStop = ev.kills > 0 ? 0.07 : 0.04;
+      }
       const hv = heard(ev.hitX, ev.hitY, 14);
       if (hv) sfx.zombie(ev.kills > 0 ? 'death' : 'hit', hv.pan, hv.near);
       foot3d.addShake(4);
@@ -2468,6 +2537,11 @@ function boot(): void {
     if (mouse.on && !mouseWanted() && state !== 'countdown') mouse.give();
     input.drain(onAction);
     if (state === 'play') save.totals.time += dt;
+    // (Also without a pause now and then: a flat battery gives no warning.)
+    if (state === 'play' && inCampaign && (keptT += dt) > KEEP_EVERY) {
+      keptT = 0;
+      keepPlace();
+    }
     world.throttle = state === 'play' ? input.throttle : 0;
     if (state === 'countdown') {
       countT += dt;
@@ -2502,6 +2576,7 @@ function boot(): void {
         if (inCampaign && checkpoint && !checkpoint.passed && world.dist + driveOffset >= checkpoint.at) {
           checkpoint.passed = true;
           checkpoint.fuel = Math.max(0.35, world.fuel);
+          keepPlace();
           flash('Checkpoint', 1600);
           sfx.ding(2);
         }
@@ -2617,7 +2692,7 @@ function boot(): void {
           sfx.thud();
           haptics.play('grabbed');
           renderer.addShake(4);
-          bark('tanvi', world.clingers > 1 ? 'Another one on the doors! Hug the rail, scrape them off!' : 'One is hanging on my door! Get close to the rail or a wreck!');
+          bark('tanvi', world.clingers > 1 ? 'Another one on the doors! Hug the rail, scrape them off!' : 'One is hanging on my door! Get close to the rail or a wreck!', () => world.clingers > 0);
         }
         if (ev.unclung > 0) renderer.popText('Scraped off!', laneCenterX(), world.dist + 2, '#ffc21a', 18);
         if (ev.partBroken) {
@@ -2632,12 +2707,12 @@ function boot(): void {
         }
         if (world.noise > 0.75 && !storyStripPart.noiseWarned) {
           storyStripPart.noiseWarned = true;
-          if (!(inCampaign && (node() as DriveNode).alone)) bark('lara', 'Papa, the noise! More of them are coming out!');
+          if (!(inCampaign && (node() as DriveNode).alone)) bark('lara', 'Papa, the noise! More of them are coming out!', () => world.noise > 0.5);
         } else if (world.noise < 0.3) storyStripPart.noiseWarned = false;
       }
       if (ev.rams > 0) {
         sfx.whack();
-        renderer.burst(ev.ramX, ev.ramY);
+        renderer.ram(ev.ramX, ev.ramY);
         renderer.addShake(ev.rams > 1 ? 9 : 5);
         renderer.jolt('ram', ev.ramOff, ev.rams);
         renderer.popText(`+${ev.rams * 5}`, ev.ramX, ev.ramY + 1, '#c9e08a', 18);

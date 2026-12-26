@@ -43,7 +43,7 @@ export const DAM_MISSION: Pick<FootLevel, 'tasks' | 'out' | 'sleepers' | 'saves'
       ],
     },
     {
-      kind: 'carry', from: [[4.6, 57.2], [4.4, 43.4]], to: [7.2, DAM.siren[1]], prop: 'battery', into: 'siren', label: 'Batteries', goal: 'The flood siren is dead. Carry the batteries out of the taxi and the lorry.',
+      kind: 'carry', from: [[3, 59.8], [4.4, 43.4]], sits: [[2.1, 58.7, 0.5], null], to: [7.2, DAM.siren[1]], prop: 'battery', into: 'siren', label: 'Batteries', goal: 'The flood siren is dead. Carry the batteries out of the taxi and the lorry.',
       say: [
         other(BABAN, 'Siren first, then gates. Always. In forty-one monsoons I never opened one without it.'),
         raj('Kaka, who is left to warn?'),

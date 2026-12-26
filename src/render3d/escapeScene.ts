@@ -9,7 +9,7 @@ import { GeoBuilder, setMesh } from './geo';
 import { INDOOR_LIGHT } from './indoorSets';
 import { NightStreet } from './nightStreet';
 import { Figure } from './rig';
-import { seatFamily } from './seatedFamily';
+import { seatFamily, type Seats } from './seatedFamily';
 import { zombieLook, zombiePose, type ZombieKind } from './zombieRig';
 import type { SceneRide } from './sceneRide';
 import { contactShadow } from './shadows';
@@ -103,6 +103,7 @@ export class EscapeScene {
   private readonly dead: Dead[] = [];
   private readonly bits: Bit[] = [];
   private readonly lamps: Array<{ light: THREE.PointLight; room: [THREE.Vector3, string, number]; road: [THREE.Vector3, string, number] }> = [];
+  private readonly family: Seats;
   private readonly heads: THREE.SpotLight[] = [];
   private readonly beams: LightBeam[] = [];
   private readonly flare: THREE.Mesh | null;
@@ -149,7 +150,8 @@ export class EscapeScene {
     this.pathLen = this.path.getLength();
     this.hitAt = this.along((p) => p.x < GX - (ROOM_FRONT + 0.9) + 2.7);
     this.suv.add(ride.group);
-    const family = seatFamily(this.suv, mat);
+    const family = this.family = seatFamily(this.suv, mat, true);
+    family.feel('tense', 'afraid');
     // Sheru joins them at the toll plaza.
     family.all[3]!.visible = false;
     for (const sx of [-0.62, 0.62]) {
@@ -507,6 +509,7 @@ export class EscapeScene {
     const since = t - AT.burst;
     this.slow = since > -0.05 && since < 1.25 ? 0.26 + 0.74 * ease((since - 0.7) / 0.55) : 1;
     const d = dt * this.slow;
+    this.family.ride(t);
 
     // The drive: each shot says how fast the SUV goes.
     const local = t - starts[shot]!;

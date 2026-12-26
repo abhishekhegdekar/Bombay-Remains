@@ -113,7 +113,7 @@ export function placePotholes(r3: Renderer3D, cam: number, dt: number): void {
       if (o.down === 0) r3.splatted.delete(o);
       else if (r3.blood && !r3.splatted.has(o)) {
         r3.splatted.add(o);
-        splat(r3, o.x - r3.roadW / 2, -o.y);
+        r3.spray.pool(o.x - r3.roadW / 2, -o.y, 0.9 + (o.variant % 3) * 0.12, 0.012);
       }
       if (o.down > 0) {
         // Rammed: thrown up and ahead of the bumper, tumbling, then it lands flat and slides to
@@ -277,24 +277,6 @@ export function obstacleShapes(r3: Renderer3D, kind: ObstacleKind): THREE.Buffer
   }
   r3.obstacleGeos[kind] = list;
   return list;
-}
-
-export function splat(r3: Renderer3D, x: number, z: number): void {
-  const s = r3.splats[r3.splatNext]!;
-  r3.splatNext = (r3.splatNext + 1) % r3.splats.length;
-  s.m.position.set(x, 0.03, z);
-  s.m.rotation.y = Math.random() * 0.6 - 0.3;
-  s.life = 1;
-  s.m.visible = true;
-}
-
-export function fadeSplats(r3: Renderer3D, dt: number): void {
-  for (const s of r3.splats) {
-    if (s.life <= 0) continue;
-    s.life -= dt / 8;
-    (s.m.material as THREE.MeshLambertMaterial).opacity = Math.min(0.85, s.life * 2);
-    if (s.life <= 0) s.m.visible = false;
-  }
 }
 
 export function lightFires(r3: Renderer3D): void {

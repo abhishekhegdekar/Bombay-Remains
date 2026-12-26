@@ -185,4 +185,46 @@ describe('missions on foot', () => {
       { kind: 'reach', goal: '', label: '', at: [[1, 1]] },
     ])).toBe(8);
   });
+
+  it('goes on from the middle of a step after the phone has closed the game', () => {
+    const level = yard([
+      { kind: 'reach', goal: 'Go', label: 'Way', at: [[14, 12]] },
+      { kind: 'work', goal: 'Fix', label: 'Fuses', at: [[8, 20], [20, 20]], sec: 2, prop: 'fuse' },
+      { kind: 'carry', goal: 'Bring', label: 'Cans', from: [[8, 24], [20, 24]], to: [14, 8], prop: 'can' },
+    ]);
+    const w = new FootWorld(3, level);
+    go(w, ...spot(w), 1);
+    wait(w, 0.1);
+    go(w, ...spot(w), 1);
+    wait(w, 2.4);
+    expect(w.tasks.did).toBe(1);
+    const mid = JSON.parse(JSON.stringify(w.tasks.mid())) as ReturnType<typeof w.tasks.mid>;
+    const back = new FootWorld(3, level);
+    back.reset(3, level, 0, mid);
+    expect([back.tasks.i, back.tasks.did, back.tasks.over]).toEqual([1, 1, false]);
+    expect(Math.hypot(back.x - w.x, back.y - w.y)).toBeLessThan(1);
+    go(back, ...spot(back, 1), 1);
+    wait(back, 2.4);
+    expect(back.tasks.i).toBe(2);
+  });
+
+  it('keeps a shutter in the way until it has been cranked up', () => {
+    const w = new FootWorld(3, yard([
+      { kind: 'work', goal: 'Crank', label: 'Shutter', at: [[20, 9]], sec: 4, prop: 'crank', moves: { kind: 'shutter', at: [14, 11], wide: 28, high: 2.9, bars: true } },
+      { kind: 'reach', goal: 'Go', label: 'Way', at: [[14, 16]] },
+    ]));
+    const through = (): boolean => !w.blocked(14, 11, 0.3);
+    expect(through()).toBe(false);
+    expect(w.tasks.liftK(w.tasks.lifts[0]!)).toBe(0);
+    go(w, ...spot(w), 1);
+    wait(w, 1);
+    expect(w.tasks.liftK(w.tasks.lifts[0]!)).toBeGreaterThan(0.1);
+    expect(through()).toBe(false);
+    wait(w, 3.4);
+    expect(through()).toBe(true);
+    expect(w.tasks.i).toBe(1);
+    // A second go at it from there finds it up.
+    w.reset(3, w.level, 1);
+    expect(through()).toBe(true);
+  });
 });

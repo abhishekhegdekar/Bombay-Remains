@@ -37,7 +37,7 @@ import { closeUp, crane, easeOut, custom, DRIFT, flight, LENS, overShoulder, por
 import { Dog } from './dogRig';
 import { Figure, type Look } from './rig';
 import { LOOKS } from './familyLooks';
-import { seatFamily } from './seatedFamily';
+import { seatFamily, type Seats } from './seatedFamily';
 import { zombieLook, zombiePose, type ZombieKind } from './zombieRig';
 
 /** How strongly a streak of rain is seen. */
@@ -141,6 +141,8 @@ export class Cinematic {
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   private kind: CineKind = 'opening';
+  /** Who sits in the SUV of the last film. */
+  private aboard: Seats | null = null;
   private t = 0;
   private dt = 0;
   private len = 0;
@@ -869,7 +871,8 @@ export class Cinematic {
     const ride = this.ride(paint, { top: '#5f7098', low: '#c8b4b8', ground: '#8a93a6' });
     this.suv.add(ride.group);
     // Seen from the front as it goes by: all of them are in it.
-    seatFamily(this.suv, this.mat);
+    this.aboard = seatFamily(this.suv, this.mat, true);
+    this.aboard.feel('warm');
     ride.lamps(1);
     for (const sx of [-0.6, 0.6]) {
       const head = new THREE.SpotLight('#fff1c8', 70, 55, 0.45, 0.6, 1.2);
@@ -931,6 +934,7 @@ export class Cinematic {
   }
 
   private stepEpilogue(t: number): void {
+    this.aboard?.ride(t);
     // Blue hour until 9 s, then the sun comes up over the range by 18 s.
     const up = ease((t - 9) / 9);
     this.sky.copy(EPI_BLUE).lerp(EPI_DAWN, up);

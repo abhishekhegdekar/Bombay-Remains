@@ -118,6 +118,26 @@ function zombieTraits(f: Figure): { seed: number; side: number; hitch: number; c
   };
 }
 
+/** Struck and still up: the body goes with the blow and the head after it, the arms are flung, and it comes back. */
+export function flinch(f: Figure, t: number, side: number, much: number): void {
+  const at = (late: number, len: number): number => {
+    const u = (t - late) / len;
+    return u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * Math.pow(u, 0.55)) * (1 - u * 0.4) * much;
+  };
+  const [body, head] = [at(0, 0.42), at(0.04, 0.5)];
+  f.torso.rotation.y += side * 0.62 * body;
+  f.torso.rotation.x -= 0.34 * body;
+  f.torso.rotation.z += side * 0.2 * body;
+  f.head.rotation.y += side * 0.5 * head;
+  f.head.rotation.z += side * 0.42 * head;
+  f.head.rotation.x -= 0.2 * head;
+  f.armL.rotation.x += 0.5 * body;
+  f.armR.rotation.x += 0.5 * body;
+  f.armL.rotation.z -= (0.35 + side * 0.25) * body;
+  f.armR.rotation.z += (0.35 - side * 0.25) * body;
+  f.hips.position.y -= 0.05 * body;
+}
+
 export function zombiePose(f: Figure, kind: ZombieKind, phase: number, time: number, s: ZombieState): void {
   const tr = zombieTraits(f);
   // A hitch in the step: the cycle runs fast through one stride and drags through the next.

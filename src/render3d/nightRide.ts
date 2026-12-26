@@ -22,6 +22,7 @@ import { LOOKS } from './familyLooks';
 import { skinIn } from './posedBody';
 import { zombieLook } from './zombieRig';
 import { contactShadow } from './shadows';
+import { seatedLook } from './seatedFamily';
 import { SceneRide, type RideSky } from './sceneRide';
 import { driverSeat, passengerSeat, sitting, takeSeat, type SeatPose } from './seating';
 import { Surf } from './surfaces';
@@ -45,9 +46,6 @@ const smooth = (a: number, b: number, v: number): number => {
 };
 
 const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
-
-/** Bags go in the back: somebody sitting down has nothing on their shoulders. */
-const seatedLook = (l: Look): Look => ({ ...l, rightArm: true, fist: undefined, extras: [...(l.extras ?? []).filter((e) => e !== 'satchel' && e !== 'backpack' && e !== 'torch'), 'seated'] });
 
 /** Lara's note, in her own hand: big wobbly capitals, and Sheru underneath. */
 function noteTexture(): THREE.CanvasTexture | null {

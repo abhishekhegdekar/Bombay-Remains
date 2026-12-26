@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { SignReq } from './checkpoints';
+import { openTaxi } from './carDoors';
 import { lane, paintedWall, PAINTS } from './footExits';
 import { pillar, workbench } from './footProps';
 import { GeoBuilder } from './geo';
@@ -99,7 +100,8 @@ export function staffParking(k: LotKit & { shell: GeoBuilder }, x: number, z: nu
     for (let i = 0; i < 4; i++) b.box(6, 0.04, 0.14, 0, 2.55 + i * 0.22, -LOT.from, '#6a6e76');
     glow.box(8, 3.4, 0.1, 0, 1.7, -LOT.from + 0.6, '#0b0e13');
     car(b, -8.8, -19.2, '#e8e4d8', 1);
-    car(b, -8.8, -24, '#3d3f44', 1, false, 3.9, null, 'hatch');
+    // Raj's taxi, its bonnet still up: the battery is in the SUV now.
+    b.addBuilt(openTaxi(), new THREE.Matrix4().makeTranslation(-8.8, 0, -24));
     car(b, 8.8, -19.2, '#d98e04', -1);
     car(b, 8.8, -14.4, '#e8e4d8', 1);
   }
