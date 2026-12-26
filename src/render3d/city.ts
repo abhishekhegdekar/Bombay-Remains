@@ -13,7 +13,7 @@ import { CrowdBuilder } from './crowd';
 import { outbreakProps, takeFires } from './outbreak';
 import { Placer } from './placement';
 import { addBoat, konkanLook } from './boats';
-import { canopyTree, gulmohar, mastTree, palm, planeTree, shrub, sward, verge, winterTree } from './flora';
+import { byTheWall, canopyTree, gulmohar, mastTree, palm, planeTree, shrub, sward, verge, winterTree } from './flora';
 import { floorLedge, framedWindow, roofParapet } from './facade';
 import { FOOTPATH_W, KERB_H, KERB_W, VERGE_H, type Verge, vergeOf } from './footway';
 import { hamlet, shopRow, type BoardFn } from './village';
@@ -192,6 +192,8 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     b.box(WALK_W, WALK_H, CHUNK_M, side * (half + CURB_W + WALK_W / 2), WALK_H / 2, -CHUNK_M / 2, style.footpath);
     b.surface = Surf.Generic;
 
+    /** Where what is built begins, for the trees before it: its ends along the road, and how far out its walls and balconies come. */
+    const fronts: Array<{ z0: number; z1: number; at: number }> = [];
     if (hook?.clear === side) continue;
     if (bridge) {
       buildBridgeSide(b, glow, rng, lotX, side, pools);
@@ -209,6 +211,9 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
         else z = buildLandmark(b, glow, style, lotX, side);
       }
       while (z < CHUNK_M - 2) {
+        const from = z;
+        /** How far its balconies come out of its face. */
+        let out = 0;
         const roll = rng.next();
         let acc = style.towers;
         const kind =
@@ -219,10 +224,12 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
           : 'house';
         if (kind === 'sky') {
           z += buildSkyscraper(b, glow, rng, style, lotX, side, z, signCells.length ? sign : null, row);
+          fronts.push({ z0: from, z1: z, at: lotX + 0.6 });
           continue;
         }
         if (kind === 'terrace') {
           z += buildTerrace(b, glow, rng, style, lotX, side, z, sign, pools);
+          fronts.push({ z0: from, z1: z, at: lotX + 0.4 });
           continue;
         }
         const width = Math.min(CHUNK_M - z, kind === 'chawl' ? rng.range(9, 14) : kind === 'tower' ? rng.range(7, 10) : rng.range(4.5, 8));
@@ -261,6 +268,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
           // Compound wall and gate in front of the setback.
           b.box(0.25, 1.1, width - 0.3, side * (lotX + 0.3), 0.55, cz, '#d8d2c4');
         } else if (kind === 'chawl') {
+          out = 1.2;
           // Long corridor balconies with railings, doors in a row and washing on the lines.
           for (let f = 0; f < floors; f++) {
             const y = f * fh;
@@ -301,6 +309,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
           // Balconies on some: a slab out from one bay on every floor, a railing, and washing.
           if (india && GeoBuilder.facade && floors > 2 && width > 3.2 && rng.chance(0.3)) {
             const bw = Math.min(2.4, width - 1.2);
+            out = 1.1;
             const bz = cz + (rng.chance(0.5) ? 1 : -1) * (width / 2 - 0.6 - bw / 2);
             for (let f = 1; f < floors; f++) {
               const y = f * fh + 0.12;
@@ -349,6 +358,7 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
           }
         }
         z += width;
+        fronts.push({ z0: from, z1: z, at: lotX + setback - out });
       }
       endWalls(b, glow, new Rng(seed * 31 + side + 7), row, side, style, india);
     }
@@ -359,19 +369,23 @@ export function buildBlock(style: CityStyle, seed: number, roadW: number, signCe
     const shade: Array<[number, number]> = [];
     while (tz < CHUNK_M - 1) {
       const tx = side * (half + CURB_W + WALK_W - 0.7);
+      const wall = fronts.reduce((w, f) => (tz + 2.6 > f.z0 && tz - 2.6 < f.z1 ? Math.min(w, f.at) : w), lotX + 3);
       if (style.bigTrees) {
-        canopyTree(b, rng, style.leaf, style.trunk, tx - side * 0.6, -tz, side, 1.2, india && rng.chance(0.3) ? 0.8 : 0);
+        byTheWall(b, glow, wall, tx - side * 0.6, () => canopyTree(b, rng, style.leaf, style.trunk, tx - side * 0.6, -tz, side, 1.2, india && rng.chance(0.3) ? 0.8 : 0));
         shade.push([tz, 3.4]);
         tz += rng.range(5, 8);
       } else {
         // Each city's own: planes in London, bare lit trees in a New York winter, and in Mumbai a mix.
         const kind = rng.next();
-        if (style.furniture === 'london') planeTree(b, rng, tx, -tz, side, 0.95);
-        else if (style.furniture === 'ny') winterTree(b, glow, rng, tx, -tz, 1.15, kind < 0.7);
-        else if (kind < 0.34) mastTree(b, rng, tx, -tz, 0.95);
-        else if (kind < 0.56 && !style.outbreak) gulmohar(b, rng, tx, -tz, side, 0.72);
-        else if (kind < 0.7) palm(b, rng, tx, -tz, side * -0.3);
-        else canopyTree(b, rng, style.leaf, style.trunk, tx, -tz, side, 0.62, rng.chance(0.2) ? 0.5 : 0);
+        const at = tz;
+        byTheWall(b, glow, wall, tx, () => {
+          if (style.furniture === 'london') planeTree(b, rng, tx, -at, side, 0.95);
+          else if (style.furniture === 'ny') winterTree(b, glow, rng, tx, -at, 1.15, kind < 0.7);
+          else if (kind < 0.34) mastTree(b, rng, tx, -at, 0.95);
+          else if (kind < 0.56 && !style.outbreak) gulmohar(b, rng, tx, -at, side, 0.72);
+          else if (kind < 0.7) palm(b, rng, tx, -at, side * -0.3);
+          else canopyTree(b, rng, style.leaf, style.trunk, tx, -at, side, 0.62, rng.chance(0.2) ? 0.5 : 0);
+        });
         shade.push([tz, 2.1]);
         tz += rng.range(7, 12);
       }
