@@ -27,7 +27,7 @@ varying float vEdge;
 varying float vHigh;
 void main() {
   float fade = pow(1.0 - vAlong, 1.6) * smoothstep(0.0, 0.3, vAlong) * smoothstep(0.02, 0.7, vHigh);
-  float a = uStrength * fade * pow(vEdge, 1.5);
+  float a = uStrength * fade * pow(vEdge, 2.6);
   gl_FragColor = vec4(uColour * a, 1.0);
   #include <colorspace_fragment>
 }
@@ -39,7 +39,7 @@ export class LightBeam {
 
   constructor(len = 13, spread = 3.2, colour = '#fff1c8') {
     // A cone with its tip at the origin, opening along +z.
-    const geo = new THREE.ConeGeometry(spread, len, 20, 1, true);
+    const geo = new THREE.ConeGeometry(spread, len, 40, 1, true);
     geo.translate(0, -len / 2, 0);
     geo.rotateX(-Math.PI / 2);
     this.mat = new THREE.ShaderMaterial({

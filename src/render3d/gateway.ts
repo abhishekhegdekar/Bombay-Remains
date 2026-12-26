@@ -11,6 +11,9 @@ import { FireLayer } from './fire';
 import { canopyTree } from './flora';
 import { waterStrip } from './water';
 import { LightBeam } from './beam';
+import { gatewayOfIndia, horseman, square } from './gatewayArch';
+import { farBlock } from './masonry';
+import { tajPalace, tajTower, waterfrontBlock } from './taj';
 
 /**
  * The prologue's drone shot of South Mumbai's waterfront at sunset on day three: in from the
@@ -42,237 +45,6 @@ export interface GatewaySet {
   /** Lights that flicker (the burning car). */
   fires: THREE.PointLight[];
   burning: FireLayer;
-}
-
-const STONE = '#c6a26c';
-const STONE_LIGHT = '#dcbd88';
-const STONE_DEEP = '#5c4730';
-
-/** A wall of width w and height h, `depth` thick, with a pointed (Indo-Saracenic) arch through it. */
-function archWall(b: GeoBuilder, cx: number, cz: number, w: number, h: number, depth: number, aw: number, spring: number, col: string, soffit: string): number {
-  const pier = (w - aw) / 2;
-  for (const s of [-1, 1]) b.box(pier, h, depth, cx + s * (aw / 2 + pier / 2), h / 2, cz, col);
-  // Two arcs of radius 0.75·aw meeting in a point: an equilateral-ish pointed arch.
-  const R = aw * 0.75;
-  const c0 = aw / 2 - R;
-  const apex = spring + Math.sqrt(R * R - c0 * c0);
-  const step = Math.max(0.18, aw / 36);
-  for (let y = spring; y < apex; y += step) {
-    const dy = y + step / 2 - spring;
-    const edge = c0 + Math.sqrt(Math.max(0, R * R - dy * dy));
-    const fill = aw / 2 - Math.max(0, edge);
-    if (fill <= 0.01) continue;
-    for (const s of [-1, 1]) {
-      b.box(fill, step, depth, cx + s * (aw / 2 - fill / 2), y + step / 2, cz, col);
-      // A carved moulding traces the arch on both faces.
-      for (const fz of [-1, 1]) b.box(0.32, step, 0.12, cx + s * (Math.max(0, edge) + 0.16), y + step / 2, cz + fz * (depth / 2 + 0.04), STONE_LIGHT);
-    }
-  }
-  for (const s of [-1, 1]) for (const fz of [-1, 1]) b.box(0.32, spring, 0.12, cx + s * (aw / 2 + 0.16), spring / 2, cz + fz * (depth / 2 + 0.04), STONE_LIGHT);
-  b.box(aw, h - apex, depth, cx, (h + apex) / 2, cz, col);
-  // The arch's inner face in shadow, so the opening reads deep.
-  for (const s of [-1, 1]) b.box(0.05, spring, depth - 0.1, cx + s * (aw / 2 - 0.03), spring / 2, cz, soffit);
-  return apex;
-}
-
-/** An octagonal turret with a small dome and a finial (a chhatri), standing on (x, y, z). */
-function turret(b: GeoBuilder, x: number, y: number, z: number, r: number, h: number): void {
-  b.add(new THREE.CylinderGeometry(r * 1.15, r * 1.15, 0.4, 8), STONE_LIGHT, x, y + 0.2, z);
-  b.add(new THREE.CylinderGeometry(r, r, h, 8), STONE, x, y + 0.4 + h / 2, z);
-  // Open arches round the top: dark slots between the posts.
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    b.box(r * 0.55, h * 0.3, 0.06, x + Math.sin(a) * r * 0.97, y + 0.4 + h * 0.7, z + Math.cos(a) * r * 0.97, STONE_DEEP, 0, a, 0);
-  }
-  b.add(new THREE.CylinderGeometry(r * 1.25, r * 1.25, 0.25, 8), STONE_LIGHT, x, y + 0.5 + h, z);
-  b.ellipsoid(r * 1.05, r * 1.1, r * 1.05, x, y + 0.6 + h, z, '#c9a874', 10);
-  b.add(new THREE.ConeGeometry(r * 0.18, r * 1.1, 6), '#b8945a', x, y + 0.6 + h + r * 1.4, z);
-}
-
-/** The Gateway of India: a great central arch flanked by lower wings, four turrets on top, all yellow basalt. */
-function gatewayOfIndia(b: GeoBuilder, glow: GeoBuilder, X: number, Z: number): void {
-  b.surface = Surf.Concrete;
-  // The plinth and its steps down to the quay.
-  b.box(36, 0.7, 17, X, 0.35, Z, '#a8946e');
-  for (let i = 0; i < 3; i++) b.box(16 - i * 0.6, 0.23, 0.5, X, 0.12 + i * 0.23, Z + 8.5 + 1.2 - i * 0.45, '#b4a07a');
-  b.surface = Surf.Rock;
-  const y0 = 0.7;
-  const g = new GeoBuilder();
-  // The central block: 15 m across, the arch nearly as tall as the cornice.
-  const W = 15;
-  const D = 13;
-  const H = 16.5;
-  archWall(g, 0, 0, W, H, D, 8, 8.6, STONE, STONE_DEEP);
-  // Cornices and string courses wrap the block.
-  g.box(W + 0.5, 0.6, D + 0.5, 0, H, 0, STONE_LIGHT);
-  // String courses on the piers only: they stop at the arch.
-  for (const [y, t] of [[11.5, 0.3], [4.2, 0.35]] as const) for (const s of [-1, 1]) g.box((W - 8) / 2 + 0.25, t, D + 0.5, s * (W / 4 + 2 + 0.125), y, 0, STONE_LIGHT);
-  // Pilasters either side of the arch on both faces, with panels of lattice between.
-  for (const fz of [-1, 1]) {
-    for (const s of [-1, 1]) {
-      g.box(0.7, H - 0.6, 0.4, s * 4.7, (H - 0.6) / 2, fz * (D / 2 + 0.15), STONE_LIGHT);
-      g.box(0.7, H - 0.6, 0.4, s * 7.2, (H - 0.6) / 2, fz * (D / 2 + 0.15), STONE_LIGHT);
-      // Jali: a recessed dark panel crossed by a stone grid.
-      const px = s * 5.95;
-      g.box(1.7, 4.5, 0.1, px, 7.2, fz * (D / 2 + 0.02), STONE_DEEP);
-      for (let k = 0; k < 4; k++) g.box(1.7, 0.08, 0.12, px, 5.2 + k * 1.3, fz * (D / 2 + 0.05), STONE);
-      for (let k = 0; k < 3; k++) g.box(0.08, 4.5, 0.12, px - 0.6 + k * 0.6, 7.2, fz * (D / 2 + 0.05), STONE);
-      g.box(1.7, 2.4, 0.1, px, 13.5, fz * (D / 2 + 0.02), STONE_DEEP);
-      g.box(1.9, 0.25, 0.4, px, 12.2, fz * (D / 2 + 0.15), STONE_LIGHT);
-    }
-    // A carved band over the arch.
-    g.box(8.6, 0.5, 0.3, 0, 15.6, fz * (D / 2 + 0.1), STONE_LIGHT);
-  }
-  // Chhajja: a thin stone eave on carved brackets runs round under the parapet.
-  g.box(W + 1.4, 0.18, D + 1.4, 0, H - 0.55, 0, STONE_LIGHT);
-  for (let x = -W / 2 + 0.4; x <= W / 2 - 0.3; x += 0.75) for (const fz of [-1, 1]) g.box(0.16, 0.5, 0.45, x, H - 0.95, fz * (D / 2 + 0.22), STONE, fz * 0.5, 0, 0);
-  // Fluted corner shafts up the block's edges.
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let k = 0; k < 3; k++) {
-    g.box(0.12, H - 0.8, 0.12, sx * (W / 2 + 0.05), (H - 0.8) / 2, sz * (D / 2 + 0.05) - sz * k * 0.22, STONE_LIGHT);
-  }
-  // The parapet: a low wall with a row of little merlons, and a raised panel in the middle.
-  g.box(W + 0.3, 1.6, D + 0.3, 0, H + 1.1, 0, STONE);
-  for (let x = -W / 2 + 0.6; x <= W / 2 - 0.5; x += 0.9) for (const fz of [-1, 1]) g.box(0.4, 0.5, 0.3, x, H + 2.15, fz * (D / 2), STONE_LIGHT);
-  for (const fz of [-1, 1]) g.box(5, 1.6, 0.4, 0, H + 2.2, fz * (D / 2), STONE_LIGHT);
-  // Four turrets at the corners of the roof.
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) turret(g, sx * (W / 2 - 0.9), H + 1.9, sz * (D / 2 - 0.9), 1.0, 3.6);
-  // The wings: lower halls either side, each with its own arch, a lattice window and corner turrets.
-  for (const s of [-1, 1]) {
-    const wx = s * (W / 2 + 3.4);
-    archWall(g, wx, 0, 6.8, 11.5, 10.5, 3.2, 4.6, STONE, STONE_DEEP);
-    g.box(7.2, 0.4, 10.9, wx, 11.5, 0, STONE_LIGHT);
-    for (const k of [-1, 1]) g.box(2.0, 0.3, 10.9, wx + k * 2.6, 3.4, 0, STONE_LIGHT);
-    for (const fz of [-1, 1]) {
-      g.box(3.6, 2.6, 0.1, wx, 8.9, fz * 5.27, STONE_DEEP);
-      for (let k = 0; k < 5; k++) g.box(0.07, 2.6, 0.12, wx - 1.4 + k * 0.7, 8.9, fz * 5.3, STONE);
-      g.box(3.6, 0.07, 0.12, wx, 8.9, fz * 5.3, STONE);
-    }
-    g.box(7.0, 0.9, 10.7, wx, 12.15, 0, STONE);
-    for (const sz of [-1, 1]) turret(g, s * (W / 2 + 6.5), 12.6, sz * 4.8, 0.55, 2.0);
-  }
-  const m = g.build();
-  m.translate(X, y0, Z);
-  b.addBuilt(m, new THREE.Matrix4());
-  // Floodlit from below: a warm wash up the faces, brightest at the foot.
-  for (const s of [-1, 1]) glow.box(0.8, 0.25, 0.5, X + s * 9, y0 + 0.15, Z + 7.4, '#ffe2a8');
-  b.surface = Surf.Generic;
-}
-
-/** The Taj Mahal Palace: a long stone facade of arched windows, a great red central dome, towers at the corners. */
-function tajPalace(b: GeoBuilder, glow: GeoBuilder, rng: Rng, X: number, Z: number): void {
-  const W = 84;
-  const D = 22;
-  const H = 26;
-  const face = Z + D / 2;
-  b.surface = Surf.Concrete;
-  b.box(W, H, D, X, H / 2, Z, '#b7a284');
-  // White string courses between the floors and a heavy cornice.
-  for (let f = 1; f <= 6; f++) b.box(W + 0.4, 0.35, D + 0.4, X, f * 3.9, Z, '#ddd2bc');
-  b.box(W + 1, 0.8, D + 1, X, H, Z, '#d8ccb4');
-  b.surface = Surf.Generic;
-  // Rows of arched windows, many lit; a white balcony under every other window on the middle floors.
-  for (let f = 0; f < 6; f++) {
-    for (let x = -W / 2 + 2.2; x < W / 2 - 1.5; x += 2.6) {
-      const wx = X + x;
-      const wy = 1.6 + f * 3.9;
-      if (Math.abs(x) < 5 && f === 0) continue;
-      const lit = rng.chance(f === 0 ? 0.75 : 0.5);
-      (lit ? glow : b).box(1.1, 1.9, 0.1, wx, wy + 0.4, face + 0.04, lit ? (rng.chance(0.7) ? '#ffcf8a' : '#ffe6bc') : '#2c2a2e');
-      // The pointed head of the arch.
-      (lit ? glow : b).box(0.55, 0.55, 0.1, wx, wy + 1.4, face + 0.04, lit ? '#ffcf8a' : '#2c2a2e', 0, 0, Math.PI / 4);
-      // A white surround and sill to every window.
-      b.box(1.4, 0.14, 0.22, wx, wy - 0.6, face + 0.1, '#ece6da');
-      for (const s of [-1, 1]) b.box(0.13, 2.1, 0.16, wx + s * 0.62, wy + 0.4, face + 0.08, '#e2dac8');
-      if (f >= 1 && f <= 4 && Math.round(x / 2.6) % 2 === 0) {
-        b.box(2.2, 0.15, 0.9, wx, wy - 0.6, face + 0.45, '#ece6da');
-        b.box(2.2, 0.6, 0.06, wx, wy - 0.25, face + 0.88, '#ece6da');
-      }
-    }
-  }
-  // On the roof: water tanks, a railing round the edge, the odd aerial.
-  for (let x = -W / 2 + 6; x < W / 2 - 6; x += 9) {
-    if (Math.abs(x) < 10) continue;
-    b.cylinder(1.1, 1.8, X + x, H + 1.3, Z - 4, '#3a3c40', 10);
-  }
-  for (let x = -W / 2 + 0.5; x < W / 2; x += 1.6) b.box(0.08, 0.9, 0.08, X + x, H + 0.85, face - 0.3, '#e6e0d2');
-  b.box(W, 0.08, 0.08, X, H + 1.3, face - 0.3, '#e6e0d2');
-  // The grand porch at the centre of the ground floor.
-  b.box(10, 5, 3, X, 2.5, face + 1.5, '#cdbb9c');
-  glow.box(4, 3.2, 0.1, X, 1.8, face + 3.04, '#ffd59a');
-  // The central dome on its drum: terracotta red, a white band at its foot, a lantern and finial.
-  b.add(new THREE.CylinderGeometry(6.3, 6.6, 4.5, 16), '#c7b394', X, H + 2.6, Z + 2);
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    glow.box(0.7, 1.6, 0.08, X + Math.sin(a) * 6.45, H + 2.6, Z + 2 + Math.cos(a) * 6.45, '#ffcf8a', 0, a, 0);
-  }
-  b.add(new THREE.CylinderGeometry(6.9, 6.9, 0.4, 16), '#efe8da', X, H + 4.9, Z + 2);
-  b.ellipsoid(6.6, 7.6, 6.6, X, H + 5, Z + 2, '#a9452f', 18);
-  // Ribs down the dome, pale against the red.
-  const up = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const e = Math.PI / 4;
-    // Along the dome's curve at half height: tangent to it, just proud of the surface.
-    const tan = new THREE.Vector3(-6.6 * Math.sin(e) * Math.sin(a), 7.6 * Math.cos(e), -6.6 * Math.sin(e) * Math.cos(a)).normalize();
-    const rib = new THREE.BoxGeometry(0.2, 7.6, 0.2).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, tan));
-    const k = 1.015;
-    b.add(rib, '#d8b8a0', X + Math.sin(a) * 6.6 * Math.cos(e) * k, H + 5 + 7.6 * Math.sin(e) * k, Z + 2 + Math.cos(a) * 6.6 * Math.cos(e) * k);
-  }
-  b.add(new THREE.CylinderGeometry(1.1, 1.3, 2.2, 10), '#efe8da', X, H + 13.2, Z + 2);
-  b.ellipsoid(1.2, 1.4, 1.2, X, H + 14.4, Z + 2, '#a9452f', 10);
-  b.add(new THREE.ConeGeometry(0.22, 2.2, 6), '#d8b048', X, H + 16.4, Z + 2);
-  // Corner towers and two lesser towers, each with its red dome.
-  for (const [tx, th, r] of [[-W / 2 + 3.5, 33, 4], [W / 2 - 3.5, 33, 4], [-W / 4, 29.5, 2.6], [W / 4, 29.5, 2.6]] as Array<[number, number, number]>) {
-    const x = X + tx;
-    b.box(r * 2, th, r * 2, x, th / 2, face - r + 0.5, '#b9a487');
-    b.box(r * 2 + 0.4, 0.5, r * 2 + 0.4, x, th, face - r + 0.5, '#efe8da');
-    for (let f = 0; f < Math.floor(th / 3.9); f++) {
-      const lit = rng.chance(0.5);
-      (lit ? glow : b).box(r * 0.7, 1.6, 0.1, x, 2 + f * 3.9, face + 0.55, lit ? '#ffcf8a' : '#2c2a2e');
-    }
-    b.add(new THREE.CylinderGeometry(r * 0.95, r, 1.2, 12), '#c7b394', x, th + 0.85, face - r + 0.5);
-    b.ellipsoid(r, r * 1.2, r, x, th + 1.4, face - r + 0.5, '#a9452f', 14);
-    b.add(new THREE.ConeGeometry(0.15, 1.4, 6), '#d8b048', x, th + 1.4 + r * 1.2 + 0.6, face - r + 0.5);
-  }
-  // Gables over the bays between the towers.
-  for (const gx of [-W * 0.37, -W * 0.13, W * 0.13, W * 0.37]) {
-    b.add(new THREE.CylinderGeometry(0, 3.4, 2.8, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.2), '#d8ccb4', X + gx, H + 1.8, face);
-  }
-}
-
-/** The Taj tower beside the old hotel: tall and plain, rows of windows with arched heads. */
-function tajTower(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number): void {
-  const W = 30;
-  const D = 18;
-  const H = 70;
-  b.box(W, H, D, x, H / 2, z, '#d2c5ac');
-  for (let f = 0; f < 21; f++) {
-    for (let k = 0; k < 10; k++) {
-      const lit = rng.chance(0.38);
-      (lit ? glow : b).box(1.6, 2.0, 0.1, x - W / 2 + 1.8 + k * 2.95, 2.4 + f * 3.25, z + D / 2 + 0.05, lit ? '#ffd59a' : '#2e3034');
-    }
-  }
-  // The crown: a band of arches at the top.
-  b.box(W + 0.6, 2.6, D + 0.6, x, H + 1.3, z, '#c4b698');
-  for (let k = 0; k < 10; k++) b.box(1.8, 1.6, 0.1, x - W / 2 + 1.8 + k * 2.95, H + 1.2, z + D / 2 + 0.36, '#6a5a44');
-}
-
-/** An old waterfront block: an arcade at the foot, balconies, lit windows, a cornice. */
-function waterfrontBlock(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number, w: number): void {
-  const h = rng.range(16, 28);
-  const col = ['#c9b28a', '#b8a48c', '#d2c2a0', '#a89478', '#c4a890'][rng.int(0, 4)]!;
-  const face = z + 7;
-  b.box(w, h, 14, x, h / 2, z, col);
-  b.box(w + 0.5, 0.6, 14.5, x, h, z, '#e6dccb');
-  for (let k = 0; k < Math.floor(w / 3); k++) {
-    const ax = x - w / 2 + 1.5 + k * 3;
-    b.box(2.2, 3, 0.1, ax, 1.5, face + 0.04, '#26242a');
-    for (let f = 1; f < Math.floor(h / 3.4); f++) {
-      const lit = rng.chance(0.3);
-      (lit ? glow : b).box(1.2, 1.6, 0.1, ax, 1.8 + f * 3.4, face + 0.04, lit ? '#ffd08a' : '#2e3034');
-      if (f % 2 === 1) b.box(2.6, 0.12, 0.8, ax, 0.9 + f * 3.4, face + 0.4, '#e6dccb');
-    }
-  }
 }
 
 /** A Gateway ferry: white double-deck launch with a blue band and an awning over the top deck. */
@@ -370,11 +142,12 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     if (Math.abs(x) < 30) continue;
     canopyTree(b, rng, ['#3f5f34', '#4a6a38', '#38563a'], '#4a3626', X + x, -44, x % 32 ? 1 : -1, rng.range(1.25, 1.6));
   }
-  gatewayOfIndia(b, glow, X, -9);
-  tajPalace(b, glow, rng, X - 46, -72);
+  square(b, rng, X);
+  gatewayOfIndia(b, glow, rng, X, -9);
+  tajPalace(b, glow, rng, X - 46, -61);
   tajTower(b, glow, rng, X - 112, -86);
-  for (let x = 12; x < 240; x += 24) waterfrontBlock(b, glow, rng, X + x + rng.range(-1, 1), -68, rng.range(18, 21));
-  for (let x = -250; x < -140; x += 24) waterfrontBlock(b, glow, rng, X + x, -70, 20);
+  for (let x = 12; x < 240; x += 24) waterfrontBlock(b, glow, rng, X + x + rng.range(-1, 1), -61, rng.range(18, 21), x < 60);
+  for (let x = -250; x < -140; x += 24) waterfrontBlock(b, glow, rng, X + x, -63, 20, false);
   // The rest of South Mumbai behind: blocks and a few towers going back into the haze.
   for (let i = 0; i < 70; i++) {
     const x = X + rng.range(-260, 260);
@@ -382,36 +155,9 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     if (Math.abs(x - X + 60) < 90 && z > -110) continue;
     const h = rng.chance(0.12) ? rng.range(60, 120) : rng.range(14, 40);
     const w = rng.range(12, 24);
-    b.box(w, h, w, x, h / 2, z, ['#5e5a60', '#6a6462', '#56565e', '#625a58'][i % 4]!);
-    for (let f = 0; f < h / 6; f++) if (rng.chance(0.3)) glow.box(w * 0.5, 0.9, 0.1, x + rng.range(-w / 4, w / 4), 3 + f * 6, z + w / 2 + 0.05, '#ffcf8a');
+    farBlock(b, glow, rng, x, z, w, w * 0.8, h, ['#6e6660', '#7a7068', '#665f62', '#746656'][i % 4]!);
   }
-  // Chhatrapati Shivaji Maharaj on horseback, on his tall pedestal facing the Gateway across the
-  // plaza, in dark bronze; a ring of railings and garden round it.
-  {
-    const sx = X - 2;
-    const sz = -42;
-    b.cylinder(4.2, 0.6, sx, 0.3, sz, '#3f5a34', 16);
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * Math.PI * 2;
-      b.box(0.06, 0.8, 0.06, sx + Math.sin(a) * 4.3, 0.4, sz + Math.cos(a) * 4.3, '#2a2a2e');
-    }
-    b.box(2.6, 4.6, 4.2, sx, 2.9, sz, '#cfc6b4');
-    b.box(3, 0.4, 4.6, sx, 0.8, sz, '#bdb4a2');
-    b.box(3, 0.35, 4.6, sx, 5.3, sz, '#bdb4a2');
-    const bronze = '#3a3226';
-    // The horse, rearing a little, head up, tail streaming.
-    b.ellipsoid(0.55, 0.6, 1.25, sx, 6.9, sz, bronze, 12, -0.25, 0, 0);
-    b.ellipsoid(0.28, 0.75, 0.32, sx, 7.7, sz + 1.05, bronze, 10, -0.55, 0, 0);
-    b.ellipsoid(0.2, 0.22, 0.45, sx, 8.25, sz + 1.45, bronze, 8, -0.3, 0, 0);
-    for (const [lx, lz, r] of [[-0.3, -0.8, 0.15], [0.3, -0.8, 0.1], [-0.3, 0.8, -0.7], [0.3, 0.75, -0.9]] as Array<[number, number, number]>) b.box(0.14, 1.1, 0.14, sx + lx, 6.1, sz + lz, bronze, r, 0, 0);
-    b.box(0.12, 0.9, 0.12, sx, 6.9, sz - 1.4, bronze, 0.9, 0, 0);
-    // The rider, upright, a sword raised.
-    b.box(0.5, 0.7, 0.35, sx, 7.85, sz + 0.1, bronze);
-    b.ellipsoid(0.16, 0.19, 0.17, sx, 8.4, sz + 0.12, bronze, 8);
-    b.ellipsoid(0.22, 0.1, 0.22, sx, 8.58, sz + 0.12, bronze, 8);
-    b.box(0.08, 0.55, 0.08, sx + 0.35, 8.25, sz + 0.25, bronze, -0.5, 0, -0.4);
-    b.box(0.04, 1.0, 0.03, sx + 0.52, 8.95, sz + 0.55, '#6a6256', -0.6, 0, -0.2);
-  }
+  horseman(b, X - 2, -42 + 3.2);
   // Pigeons on the paving by the Gateway, as there always are; the vendors' things left where
   // they dropped them: carts, balloon bunches, a ticket kiosk for the ferries, bags and cases.
   for (let i = 0; i < 70; i++) {
@@ -569,17 +315,17 @@ export function buildGatewaySet(scene: THREE.Scene, mat: THREE.Material, glowMat
     heli.userData.rotor = rotor;
   }
   const heliBeam = new LightBeam(60, 7, '#eef4ff');
-  heliBeam.strength = 0.22;
+  heliBeam.strength = 0.09;
   heliBeam.mesh.visible = true;
   scene.add(heliBeam.mesh);
   const flood = new LightBeam(70, 9, '#f4f8ff');
-  flood.strength = 0.16;
+  flood.strength = 0.07;
   flood.mesh.visible = true;
   flood.aim(new THREE.Vector3(X + 23, 6.9, -34), new THREE.Vector3(X + 6, 0, -95));
   scene.add(flood.mesh);
   // Light: the Gateway floodlit warm from the quay, the army's floodlight, the burning car.
-  const gwLight = new THREE.PointLight('#ffd9a0', 260, 46, 1.3);
-  gwLight.position.set(X, 3, 2);
+  const gwLight = new THREE.PointLight('#ffc98a', 130, 60, 1.3);
+  gwLight.position.set(X, 2, 9);
   const fire = new THREE.PointLight('#ff8a3a', 60, 24, 1.5);
   fire.position.set(X - 14, 2.2, -50);
   scene.add(gwLight, fire);
