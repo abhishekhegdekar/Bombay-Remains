@@ -470,7 +470,7 @@ export class Cinematic {
     if (this.dome && shot !== this.proShot) {
       this.proShot = shot;
       // Gulls over the docks and the Gateway, crows over the city by day.
-      this.outdoors.set(shot === 0 || shot === 4 ? 'coast' : 'city', { night: shot === 1 || shot === 5 });
+      this.outdoors.set(shot === 0 || shot === 4 ? 'coast' : 'city', { night: shot === 1 || shot === 5, bare: shot === 0 });
       this.domeNight = day > 0 ? 0 : 1;
       this.domeDeep = shot === 4 ? 0.58 : shot === 3 ? 0.62 : day > 0 ? 0.4 : 0.74;
       this.domeToward.set(shot === 0 ? '#0a1020' : shot === 4 ? '#3c4672' : shot === 3 ? '#39436e' : day > 0 ? '#7d93ad' : '#04050b');

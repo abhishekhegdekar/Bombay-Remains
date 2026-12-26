@@ -417,10 +417,12 @@ export function buildStation(rng: Rng): Station {
   for (let i = 0; i < 6; i++) farBlock(b, glow, rng, -26 + i * 11, -176 - (i % 2) * 8, 10.5, 9, rng.range(15, 34), stones[(i + 1) % 4]!);
   // The local, nine coaches of it. The near ones are full.
   const riders = passengers(rng);
+  // (Phones carry fewer of them, and the second coach in less detail.)
+  const [full, whole] = GeoBuilder.leafFine ? [[10, 9, 6, 3, 2], 2] : [[8, 5, 3, 1], 1];
   const x0 = PLATFORM.half + 0.3;
   for (let i = 0; i < 7; i++) {
     const z = 20 - i * COACH.pitch;
-    coach(b, glow, x0, z, riders, rng, [10, 9, 6, 3, 2][i] ?? 0, i < 2);
+    coach(b, glow, x0, z, riders, rng, full[i] ?? 0, i < whole);
     if (i < 4) signs.push({ title: i === 1 ? 'LADIES' : i % 2 ? 'FIRST CLASS' : 'SECOND CLASS', bg: '#d9d3c2', fg: '#54407c', w: 1.5, h: 0.2, x: x0 - 0.012, y: 3.3, z: z + 2.4, ry: -Math.PI / 2 });
   }
   for (const r of riders) for (const g of [r.geo, r.far]) g.dispose();
