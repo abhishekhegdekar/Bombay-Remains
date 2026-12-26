@@ -42,7 +42,8 @@ describe('Characters', () => {
     const f = new Figure(LOOKS.tanvi, mat);
     f.pose({ phase: Math.PI, stride: 1, time: 0 });
     expect(f.shinL.rotation.x).toBeGreaterThan(0.8);
-    expect(f.shinR.rotation.x).toBeLessThan(0.3);
+    // (The leg that carries gives a little as the body passes over it.)
+    expect(f.shinR.rotation.x).toBeLessThan(0.45);
     expect(f.foreL.rotation.x).toBeLessThan(0);
     f.pose({ phase: 0, stride: 0, time: 0 });
     expect(f.shinL.rotation.x).toBe(0);

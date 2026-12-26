@@ -1826,6 +1826,7 @@ export class StoryStage {
       f.root.rotation.y = cur + d * Math.min(1, dt * 5);
       // Walking in from off the set to their mark; a hug draws the two together, then they step back.
       let stride = 0;
+      let hurry = 0;
       if (a.walk >= 0) {
         a.walk += dt;
         const k = Math.min(1, a.walk / ENTER_TIME);
@@ -1856,8 +1857,11 @@ export class StoryStage {
         const [x, z] = [run[0] + (a.tx - run[0]) * k, run[1] + (a.tz - run[1]) * k];
         if (going) {
           a.face = Math.atan2(a.tx - run[0], a.tz - run[1]) + (back ? Math.PI : 0);
-          stride = Math.min(1.25, Math.hypot(a.tx - run[0], a.tz - run[1]) / secs / 2.4);
-          a.phase += dt * (6 + 4 * stride) / Math.sqrt(f.root.scale.x);
+          // As fast as the ground goes by: longer steps up to a run, then quicker ones.
+          const v = Math.hypot(a.tx - run[0], a.tz - run[1]) / secs / f.root.scale.x;
+          hurry = THREE.MathUtils.clamp((v - 1.9) / 1.8, 0, 1);
+          stride = Math.min(0.92, 0.35 + v * 0.22);
+          a.phase += (dt * v * Math.PI * 2) / (2.3 * stride * (1 + 0.35 * hurry));
         } else if (!(this.act === 'hug' && (a === this.actBy || a === this.actWith))) a.face = a.mark!.face;
         [a.x, a.z] = [x, z];
       }
@@ -1865,7 +1869,7 @@ export class StoryStage {
       f.root.position.set(a.x, a.y, a.z);
       f.root.rotation.x = f.root.rotation.z = 0;
       if (this.bedroom) for (const foot of [f.footL, f.footR]) foot.scale.setScalar(1);
-      f.pose({ phase: a.phase, stride, time: t + a.phase, slump: this.mood === 'sad' ? 0.6 : 0 });
+      f.pose({ phase: a.phase, stride, run: hurry, time: t + a.phase, slump: this.mood === 'sad' ? 0.6 : 0 });
       const speaking = a === this.talker;
       // Listeners' eyes go to whoever is talking; the speaker's wander as they think.
       const sp = speaking ? null : this.talker;
