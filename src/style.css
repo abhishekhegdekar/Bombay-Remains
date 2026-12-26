@@ -249,7 +249,7 @@ h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 28px; 
 
 /* Map select */
 .maps { grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: stretch; padding: 0; background: rgba(12, 13, 16, 0.84); }
-.maps-panel { width: min(100%, 980px); display: flex; flex-direction: column; gap: 14px; padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px); overflow-y: auto; touch-action: pan-y; }
+.maps-panel { width: min(100%, 980px); display: flex; flex-direction: column; gap: 14px; padding: calc(env(safe-area-inset-top, 0px) + 16px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto; touch-action: pan-y; }
 .maps-head { display: flex; align-items: center; gap: 12px; }
 .maps-head h2 { margin: 0; flex: 1; font-family: var(--display); font-size: 24px; }
 .map-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
@@ -1034,6 +1034,7 @@ body.pad :is(button, a, input):focus-visible { outline: 3px solid var(--saffron)
 /* ---- Every size of screen (v5.1) ---- */
 /* On a big screen everything laid over the picture grows with it (--ui is set in main.ts, 1 on a phone). */
 .overlay, .menu, .scene, .tip, .cine, .credits, .finale, .photo-bar, .hud, .hud-speed, .boss-bar, .climb-gauge, .foot-eye, .compass, .banner, .city-card, .tutorial, .ach-toast, .comms, .captions, .wolf-ask, .pedals, .foot-pad > button { zoom: var(--ui, 1); }
+.menu { zoom: var(--ui-menu, 1); }
 body.text-l :is(.card, .menu-panel) { zoom: 1.15; }
 body.text-xl :is(.card, .menu-panel) { zoom: 1.3; }
 /* A phone on its side: the words take a strip, not half the picture; answers stand two by two. */

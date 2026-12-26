@@ -28,6 +28,12 @@
       say('rumble', { ms, strong, weak });
       return true;
     },
+    /** Story Mode is played with the screen on its side; a Mac's always is. */
+    turn: (on) => {
+      if (facts.os !== 'ios') return false;
+      say('turn', { on });
+      return true;
+    },
     exit: () => say('exit'),
     isFullScreen: () => facts.fullScreen === true,
     fullScreen: (on) => say('fullScreen', { on }),

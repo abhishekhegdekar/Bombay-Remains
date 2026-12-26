@@ -175,3 +175,37 @@ body.pad .only-keys { display: none !important; }
   #over .final-dist { font-size: 34px; }
   #over .btn, #paused .btn { padding-top: 10px; padding-bottom: 10px; }
 }
+
+/* ---- Phones and tablets (v5.4) ---- */
+@media (pointer: coarse) {
+  /* Pause, the camera and the quest book are small to see and easy to hit. */
+  .icon-btn, .book-btn { position: relative; touch-action: none; }
+  .icon-btn::after, .book-btn::after { content: ''; position: absolute; inset: -4px -8px; border-radius: inherit; }
+  #btnView::after { inset: -2px -8px -10px -14px; }
+  .icon-btn:active, .book-btn:active { transform: scale(0.92); background: rgba(247, 242, 231, 0.35); }
+  .photo-bar button { min-height: 40px; padding-inline: 14px; }
+  /* What somebody says takes the place of the hint for the stick. */
+  .foot-hint { max-width: 110px; }
+}
+/* A phone on its side has little height: a page with Back at the top needs no Done at its foot, and it takes the width there is. */
+@media (pointer: coarse) and (max-height: 480px) and (orientation: landscape) {
+  :is(#btnControlsDone, #btnSettingsDone, #btnSlotsDone, #btnMissionsDone, #btnStatsDone) { display: none; }
+  :is(#settings, #controls, #guide, #missions, #stats, #slots, #support) > .card { width: min(100%, 760px); }
+  .overlay:not(.maps, .garage, .route, .quest-book) { padding-top: calc(env(safe-area-inset-top, 0px) + 8px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+  .maps-panel { padding-top: calc(env(safe-area-inset-top, 0px) + 10px); gap: 10px; }
+  /* The compass and the bars share one row. */
+  .compass { width: min(232px, 30vw); margin-left: calc(min(232px, 30vw) / -2); }
+}
+.turn-card { z-index: 40; background: #0c0e14; }
+.turn-card svg { color: var(--chalk); }
+.turn-card .tc-up { transform-origin: 48px 34px; animation: turn-over 2.4s ease-in-out infinite; }
+@keyframes turn-over { 0%, 25% { transform: none; } 60%, 100% { transform: rotate(90deg); } }
+@media (prefers-reduced-motion: reduce) { .turn-card .tc-up { animation: none; transform: rotate(90deg); } }
+/* The story's four side doors stand two by two, or all in a row. */
+#storyPick .map-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+@media (min-width: 640px) and (max-width: 1500px) { #storyPick .map-list { grid-template-columns: 1fr 1fr; } }
+@media (pointer: coarse) and (max-height: 480px) and (orientation: landscape) {
+  /* All five doors of the story on one screen, or nearly. */
+  #storyPick .maps-panel > .lede { display: none; }
+  #storyPick .map-card { padding: 9px 14px; gap: 3px; min-height: 0; }
+}

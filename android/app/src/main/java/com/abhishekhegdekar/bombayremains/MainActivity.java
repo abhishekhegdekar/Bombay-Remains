@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.graphics.Insets;
 import android.graphics.Rect;
@@ -372,6 +373,11 @@ public final class MainActivity extends Activity {
         playing = on;
         frame.setKeepScreenOn(on);
         claimEdges();
+    }
+
+    /** On its side either way round, also with the phone's rotation lock on; otherwise as the player holds it. */
+    void turn(boolean sideways) {
+        setRequestedOrientation(sideways ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
     }
 
     private void claimEdges() {

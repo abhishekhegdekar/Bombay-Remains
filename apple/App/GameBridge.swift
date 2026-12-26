@@ -114,6 +114,10 @@ final class GameBridge: NSObject, WKScriptMessageHandlerWithReply {
             motors.buzz((ask["pattern"] as? [NSNumber] ?? []).map(\.doubleValue))
         case "holdMouse":
             holdMouse(on)
+        case "turn":
+            #if os(iOS)
+            Turning.hold(sideways: on, in: web?.window)
+            #endif
         case "fullScreen":
             #if os(macOS)
             if let window = web?.window, window.styleMask.contains(.fullScreen) != on { window.toggleFullScreen(nil) }

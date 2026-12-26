@@ -14,7 +14,11 @@ const MAX_FRAME = 0.1;
  * waits for a picture to be finished on the chip before it goes on, so script and drawing in one go took
  * turns and came out over 16.7 ms together; this way the chip has the whole time between two pictures.
  */
-export const pacing = { ahead: false };
+export const pacing = {
+  ahead: false,
+  /** Nothing moves and nothing is drawn: the card that asks to turn the phone is up. */
+  held: false,
+};
 
 export interface Loop {
   stop(): void;
@@ -61,6 +65,7 @@ export function startLoop(
     last = now;
     if (frameDt > MAX_FRAME) frameDt = MAX_FRAME;
     if (frameDt < 0) frameDt = 0;
+    if (pacing.held) return;
     acc += frameDt;
     while (acc >= STEP) {
       update(STEP);

@@ -63,6 +63,8 @@ import { appleFacts, appleLevel, strongApple } from './systems/apple';
 import { bodiesFor, deviceMemory, qualityFor, readDevice } from './systems/device';
 import { keepBodies, keepFewerBodies } from './render3d/bodyCache';
 import { Awake } from './core/awake';
+import { clickWithEveryFinger } from './core/taps';
+import { screenTurner } from './app/turn';
 import { Haptics, PIECE_FEELINGS, phoneMotor, switchTick } from './core/haptics';
 import { nextIn, wrapIn, type Box } from './ui/nav';
 import { DynamicResolution, FpsMeter, type FrameCap } from './systems/frameRate';
@@ -412,8 +414,13 @@ function boot(): void {
 
   const resize = (): void => {
     // Menus and words keep their share of a big screen; a phone stays at 1.
-    const ui = Math.min(2.4, Math.max(1, Math.min(app.clientWidth / 1180, app.clientHeight / 700)));
+    // A tablet is held closer than a screen on a desk, but its pages must not look like a phone's in the middle of it.
+    const [w, h] = [app.clientWidth, app.clientHeight];
+    const tablet = Math.min(w, h) >= 600 && window.matchMedia('(pointer: coarse)').matches ? Math.min(1.5, Math.min(w, h) / 640) : 1;
+    const ui = Math.min(2.4, Math.max(1, tablet, Math.min(w / 1180, h / 700)));
     app.style.setProperty('--ui', ui.toFixed(2));
+    // (The menu is as tall as a tablet's screen already.)
+    app.style.setProperty('--ui-menu', Math.min(ui, Math.max(1, h / 780)).toFixed(2));
     renderer.resize(app.clientWidth, app.clientHeight, window.devicePixelRatio);
     foot3d.resize(app.clientWidth, app.clientHeight);
     cine.resize(app.clientWidth, app.clientHeight);
@@ -640,12 +647,21 @@ function boot(): void {
   refreshGoals();
   const canClaim = (): boolean => save.streak.last !== today();
 
+  clickWithEveryFinger();
+  const turnFor = screenTurner({
+    hold: (on) => {
+      pacing.held = on;
+      if (on) pause();
+    },
+    toMenu: () => toMenu(),
+  });
   const show = (which: HTMLElement | null): void => {
     if (which === ui.menu) {
       renderWallet();
       el('missionsDot').hidden = !canClaim();
     }
     for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('support'), el('finale'), el('campBoard'), el('book'), el('footGuide'), el('wolfCard')]) o.hidden = o !== which;
+    turnFor(which?.id ?? null, mode);
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     app.classList.toggle('has-card', which === el('cine') || (which !== null && state !== 'menu'));
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');

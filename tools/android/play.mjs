@@ -7,13 +7,10 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Page, adb, screen, sh, wait } from './page.mjs';
 
 const [builds, shots] = process.argv.slice(2);
 const APP = 'com.abhishekhegdekar.bombayremains';
-const adbBin = process.env.ANDROID_HOME ? join(process.env.ANDROID_HOME, 'platform-tools/adb') : 'adb';
-const adb = (...a) => execFileSync(adbBin, a, { encoding: 'utf8', maxBuffer: 1 << 26 }).trim();
-const sh = (cmd) => adb('shell', cmd);
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(shots, { recursive: true });
 
 const files = readdirSync(builds, { recursive: true }).map(String);
@@ -28,68 +25,9 @@ const check = (ok, what, more = '') => {
   if (!ok) failed++;
   say(`${ok ? 'ok  ' : 'FAIL'} ${what}${more === '' ? '' : `: ${more}`}`);
 };
-const shot = (name) => writeFileSync(join(shots, `${name}.png`), execFileSync(adbBin, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27 }));
+const shot = (name) => writeFileSync(join(shots, `${name}.png`), screen());
 const start = () => sh(`am start -W -n ${APP}/.MainActivity`);
 const front = () => sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"').includes(APP);
-
-/** A line to the page. */
-class Page {
-  static async open(tries = 60) {
-    for (let i = 0; i < tries; i++) {
-      await wait(1000);
-      try {
-        const pid = sh(`pidof ${APP}`).split(' ')[0];
-        adb('forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`);
-        const list = await (await fetch('http://127.0.0.1:9222/json')).json();
-        const at = list.find((p) => p.url.includes('index.html'));
-        if (!at) continue;
-        const page = new Page();
-        page.ws = new WebSocket(at.webSocketDebuggerUrl);
-        await new Promise((ok, no) => {
-          page.ws.onopen = ok;
-          page.ws.onerror = no;
-        });
-        page.ws.onmessage = (m) => {
-          const d = JSON.parse(m.data);
-          if (d.method === 'Runtime.exceptionThrown') page.errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text);
-          page.waiting.get(d.id)?.(d);
-        };
-        await page.send('Runtime.enable');
-        return page;
-      } catch {
-        // Not up yet.
-      }
-    }
-    throw new Error('the page never opened');
-  }
-  id = 0;
-  waiting = new Map();
-  errors = [];
-  send(method, params = {}) {
-    const id = ++this.id;
-    this.ws.send(JSON.stringify({ id, method, params }));
-    return Promise.race([new Promise((r) => this.waiting.set(id, r)), wait(30000).then(() => ({ error: `no answer to ${method}` }))]);
-  }
-  async ask(js) {
-    const r = await this.send('Runtime.evaluate', { expression: `(async()=>{${js}})()`, awaitPromise: true, returnByValue: true, userGesture: true });
-    if (r.error || r.result.exceptionDetails) throw new Error(`${js.slice(0, 80)}: ${JSON.stringify(r.error ?? r.result.exceptionDetails.exception?.description)}`);
-    return r.result.result.value;
-  }
-  async until(js, secs = 90) {
-    const t0 = Date.now();
-    while (Date.now() - t0 < secs * 1000) {
-      if (await this.ask(`return !!(${js})`).catch(() => false)) return Math.round((Date.now() - t0) / 100) / 10;
-      await wait(500);
-    }
-    return null;
-  }
-  press(id) {
-    return this.ask(`document.getElementById('${id}').click()`);
-  }
-  shown(id) {
-    return this.ask(`const e=document.getElementById('${id}');return !e.hidden&&e.getClientRects().length>0`);
-  }
-}
 
 const main = async () => {
   const api = Number(sh('getprop ro.build.version.sdk'));
@@ -107,7 +45,7 @@ const main = async () => {
     check(sh('uiautomator dump /sdcard/ui.xml > /dev/null; cat /sdcard/ui.xml').includes('One update needed'), 'an old web view gets a clear message');
     return;
   }
-  let p = await Page.open();
+  let p = await Page.open(APP);
   const up = await p.until("document.getElementById('loading').hidden", 180);
   check(up !== null, 'the game starts', `${up} s`);
   await wait(3000);
@@ -175,6 +113,16 @@ const main = async () => {
   sh(`input swipe ${w * 0.5} ${h * 0.6} ${w * 0.8} ${h * 0.6} 120`);
   await wait(1500);
   shot('7-steer');
+  // The buttons at the top, with a finger.
+  const view = () => p.ask("return JSON.parse(BombayApp.getSave('bombay-remains.save')).settings.driveView");
+  const before = await view();
+  await p.tap('btnView');
+  check((await p.until(`JSON.parse(BombayApp.getSave('bombay-remains.save')).settings.driveView!=='${before}'`, 20)) !== null, 'a finger on the camera button changes the view');
+  await p.tapBeside('btnPause', await p.middle('pedalGas'));
+  check((await p.until("!document.getElementById('paused').hidden", 20)) !== null, 'Pause answers with a thumb on Boost');
+  await p.tap('btnResume');
+  await p.until("document.getElementById('paused').hidden", 20);
+  await wait(6000);
   sh('input keyevent 3');
   await wait(3000);
   check(!front(), 'the home screen is up');
@@ -205,20 +153,25 @@ const main = async () => {
   // Android closes the page behind the game's back.
   p.send('Page.crash');
   await wait(4000);
-  p = await Page.open();
+  p = await Page.open(APP);
   check((await p.until("document.getElementById('loading').hidden", 180)) !== null && JSON.parse(await p.ask('return BombayApp.facts()')).crashed, 'the game gets up again after its page was closed');
   shot('10-again');
 
   // Closed and opened again: the story from here.
   sh(`am force-stop ${APP}`);
   start();
-  p = await Page.open();
+  p = await Page.open(APP);
   await p.until("document.getElementById('loading').hidden", 180);
   await wait(2000);
   check(!(await p.shown('guide')), 'the save is there after a restart');
   await p.press('btnStory');
+  check((await p.until('innerWidth>innerHeight', 30)) !== null, 'Story Mode turns the screen on its side');
   await wait(9000);
   shot('11-story');
+  check(!(await p.shown('turnCard')), 'and does not ask the player to');
+  await p.press('btnStoryBack');
+  await wait(3000);
+  check(await p.ask('return innerWidth>innerHeight') === (w > h), 'the menu is as the phone is held again');
   check(p.errors.length === 0, 'no errors in the story', p.errors.slice(0, 5).join(' / '));
 
   const log = adb('logcat', '-d');

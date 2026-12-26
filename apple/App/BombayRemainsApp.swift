@@ -4,6 +4,9 @@ import SwiftUI
 @main
 struct BombayRemainsApp: App {
     @State private var game = Game()
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(Turning.self) private var turning
+    #endif
 
     var body: some Scene {
         #if os(macOS)
@@ -43,3 +46,21 @@ extension Color {
     /// The game's own dark, so nothing flashes before its first picture.
     static let ink = Color(red: 13 / 255, green: 15 / 255, blue: 20 / 255)
 }
+
+#if os(iOS)
+/// Story Mode is played with the screen on its side: the game asks, and the system turns the screen, also with
+/// the rotation lock on. An iPad window beside another app can't be turned; there the page asks the player.
+final class Turning: NSObject, UIApplicationDelegate {
+    @MainActor private static var allowed: UIInterfaceOrientationMask = .all
+
+    @MainActor static func hold(sideways: Bool, in window: UIWindow?) {
+        allowed = sideways ? .landscape : .all
+        window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        if sideways { window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { _ in } }
+    }
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.allowed
+    }
+}
+#endif
