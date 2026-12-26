@@ -43,8 +43,10 @@ export class Page {
           if (d.method === 'Runtime.exceptionThrown') page.errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text);
           page.waiting.get(d.id)?.(d);
         };
-        await page.send('Runtime.enable');
-        return page;
+        // A page that Android has just closed is still in the list for a while, and never answers.
+        const { error } = await page.send('Runtime.enable');
+        if (!error) return page;
+        page.ws.close();
       } catch {
         // Not up yet.
       }

@@ -178,9 +178,15 @@ const main = async () => {
 
   // Android closes the page behind the game's back.
   p.send('Page.crash');
-  await wait(4000);
-  p = await Page.open(APP);
-  check((await p.until("document.getElementById('loading').hidden", 180)) !== null && JSON.parse(await p.ask('return BombayApp.facts()')).crashed, 'the game gets up again after its page was closed');
+  // (A slow device takes its time to close it: ask until it is the new page that answers.)
+  let again = false;
+  for (let i = 0; i < 6 && !again; i++) {
+    await wait(4000);
+    p = await Page.open(APP);
+    again = await p.ask('return JSON.parse(BombayApp.facts()).crashed').catch(() => false);
+  }
+  const ready = again && (await p.until("document.getElementById('loading').hidden", 180)) !== null;
+  check(ready, 'the game gets up again after its page was closed', ready ? '' : again ? 'its loading screen stayed' : 'no new page answered');
   shot('10-again');
 
   // Closed and opened again: the story from here.
