@@ -35,27 +35,37 @@ export function farHill(b: GeoBuilder, rng: Rng, x: number, z: number): void {
     b.cylinder(r, h, x, h / 2 - 1, z, col, 7, top);
     return;
   }
+  // Longer along the road than across it, a second shoulder lower down, spurs that run out at the foot.
   const [s1, s2, s3] = [rng.range(0, 6.28), rng.range(0, 6.28), rng.range(0, 6.28)];
-  const [rings, seg] = [6, 18];
+  const [rings, seg] = GeoBuilder.leafFine ? [9, 30] : [7, 20];
+  const long = rng.range(1.15, 1.5);
+  const by = rng.chance(0.5) ? 1 : -1;
   const g = new THREE.CylinderGeometry(1, 1, 1, seg, rings, true);
   const p = g.getAttribute('position');
   const cols = new Float32Array(p.count * 3);
-  const [slope, gully, crest, c] = [new THREE.Color(col), new THREE.Color(col).multiplyScalar(0.62).lerp(new THREE.Color('#3f5a34'), 0.35), new THREE.Color(col).lerp(new THREE.Color('#b0a678'), 0.35), new THREE.Color()];
+  const c = new THREE.Color();
+  const [slope, gully, crest, rock] = [new THREE.Color(col), new THREE.Color(col).multiplyScalar(0.5).lerp(new THREE.Color('#2f4a2c'), 0.45), new THREE.Color(col).lerp(new THREE.Color('#b0a678'), 0.35), new THREE.Color('#6f665a')];
   for (let i = 0; i < p.count; i++) {
     const [ring, k] = [Math.floor(i / (seg + 1)), i % (seg + 1)];
     const a = ((k % seg) / seg) * Math.PI * 2;
     // From the crest (0) down to the foot (1); the first ring closes the top.
     const t = Math.max(0, ring - 1) / (rings - 1);
-    const fold = 0.55 * Math.sin(a * 3 + s1) + 0.3 * Math.sin(a * 5 + s2 + t * 0.8) + 0.25 * Math.sin(a * 8 + s3);
-    const rad = ring === 0 ? 0 : (top + (r - top) * t ** 1.4) * (1 + fold * 0.17 * (0.5 + t * 0.5));
-    const y = ring === 0 ? h * 1.03 : h * (1 - t) * (1 + (1 - t) * 0.06 * Math.sin(a * 2 + s2)) - 1;
-    p.setXYZ(i, x + Math.cos(a) * rad, y, z - Math.sin(a) * rad);
-    c.copy(slope).lerp(gully, THREE.MathUtils.clamp(-fold * 0.9, 0, 1) * t).lerp(crest, (1 - t) ** 2 * 0.7);
+    const fold = 0.55 * Math.sin(a * 3 + s1 + t) + 0.34 * Math.sin(a * 5 + s2 + t * 1.6) + 0.3 * Math.sin(a * 9 + s3 - t * 2) * (0.4 + t);
+    const rad = ring === 0 ? 0 : (top + (r - top) * t ** 1.35) * (1 + fold * 0.24 * (0.4 + t * 0.6));
+    const shoulder = Math.max(0, Math.cos(a - (by * Math.PI) / 2)) ** 3;
+    const [px, pz] = [Math.cos(a) * rad, -Math.sin(a) * rad * long - by * shoulder * r * 0.55 * Math.sin(Math.PI * Math.min(1, t * 1.25))];
+    const y = ring === 0 ? h * 1.02 : h * (1 - t) * (1 + 0.09 * Math.sin(a * 2 + s2) + 0.07 * fold * Math.sin(t * Math.PI)) - 1;
+    p.setXYZ(i, x + px, y, z + pz);
+    // Scrub fills the gullies; bare rock shows on the ribs near the top.
+    c.copy(slope).lerp(gully, THREE.MathUtils.clamp(-fold * 1.2 + 0.1, 0, 1) * (0.35 + t * 0.65)).lerp(crest, (1 - t) ** 2 * 0.6).lerp(rock, THREE.MathUtils.clamp(fold * 1.4 - 0.5, 0, 0.7) * (1 - t));
     c.toArray(cols, i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   g.computeVertexNormals();
+  const was = b.surface;
+  b.surface = Surf.Rock;
   b.addPainted(g);
+  b.surface = was;
 }
 
 /**
@@ -119,6 +129,13 @@ function trapHill(b: GeoBuilder, rng: Rng, x: number, y0: number, z: number, r: 
   b.addPainted(g);
 }
 
+/** One stretch of cliff as it was built: its middle, its width, and each tier's face (metres out) and top. */
+export interface CliffFace {
+  z: number;
+  w: number;
+  tiers: Array<[number, number]>;
+}
+
 /**
  * Deccan trap basalt: the rock comes in flat lava layers, so the cliff is a stack of tiers, each
  * stepped back a little from the one below, moss and ferns on every ledge, dark seeps of
@@ -127,7 +144,8 @@ function trapHill(b: GeoBuilder, rng: Rng, x: number, y0: number, z: number, r: 
  *
  * `x0` is the cliff foot's distance from the road centre; `side` is -1 (left) or 1 (right).
  */
-export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len: number): void {
+export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len: number): CliffFace[] {
+  const faces: CliffFace[] = [];
   const was = b.surface;
   // A stone drain at the foot of the cliff, half full of gravel.
   b.surface = Surf.Concrete;
@@ -142,6 +160,8 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
     const tiers = 3 + Math.floor(rng.range(0, 2));
     let x = x0 + rng.range(0, 0.5);
     let y = 0;
+    const face: CliffFace = { z: cz, w: seg, tiers: [] };
+    faces.push(face);
     const base = pick(rng, BASALT);
     for (let t = 0; t < tiers; t++) {
       const h = rng.range(2.6, 4.6);
@@ -153,6 +173,7 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
       // A thin darker band where layers meet.
       b.box(0.12, 0.22, seg + 0.1, side * (x - 0.02), y + h - 0.1, cz, mixHex(col, '#4a3a38', 0.45));
       y += h;
+      face.tiers.push([x, y]);
       // The ledge: moss and a fern or two.
       b.surface = Surf.Grass;
       const step = rng.range(0.35, 0.9);
@@ -211,6 +232,7 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
     z += seg;
   }
   b.surface = was;
+  return faces;
 }
 
 /**

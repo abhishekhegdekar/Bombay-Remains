@@ -89,6 +89,19 @@ function house(b: GeoBuilder, glow: GeoBuilder, rng: Rng, night: boolean): { hw:
   return { hw: w / 2 + 0.5, hl: (d + 2.4) / 2 };
 }
 
+/** One such house by itself, facing the road, a tulsi before it. */
+export function villageHouse(b: GeoBuilder, glow: GeoBuilder, rng: Rng, side: number, x: number, z: number, night: boolean): void {
+  const [hb, hg] = [new GeoBuilder(), new GeoBuilder()];
+  const size = house(hb, hg, rng, night);
+  const m = new THREE.Matrix4().makeRotationY((-side * Math.PI) / 2 + rng.range(-0.1, 0.1)).setPosition(x, 0, z);
+  for (const [from, to] of [[hb, b], [hg, glow]] as const) {
+    const g = from.build();
+    if (g.getAttribute('position')?.count) to.addBuilt(g, m);
+    g.dispose();
+  }
+  tulsi(b, x - side * (size.hl + 1.3), z + rng.range(1.4, 2));
+}
+
 /** An abandoned farm tractor, built at the origin facing -z: big rear wheels, red bonnet, rust. */
 export function tractor(b: GeoBuilder, rng: Rng): void {
   const paint = pick(rng, ['#c8341e', '#d0582a', '#3a64a8', '#b8b2a4']);

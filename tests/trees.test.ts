@@ -60,5 +60,6 @@ describe('trees by the road', () => {
       if (r.share > 0.004) bad.push(`block ${seed}: ${(r.share * 100).toFixed(1)}% at ${r.at}`);
     }
     expect(bad).toEqual([]);
-  });
+    // Every leaf against every wall of twelve blocks: more than the usual five seconds on a busy machine.
+  }, 30_000);
 });

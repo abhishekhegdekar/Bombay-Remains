@@ -1118,7 +1118,7 @@ export class Renderer3D {
       night: L.night, wet: map.weather === 'rain', strays: !map.style.outbreak && !['newyork', 'london'].includes(map.id), pigeons: !map.style.outbreak,
     });
     this.skySmoke?.setOn(!!map.style.outbreak, map.id.length * 7919 + 3);
-    this.ambient.setSteam(map.id === 'newyork' ? 'manhole' : map.id === 'london' ? 'none' : 'stall');
+    this.ambient.setSteam(map.id === 'newyork' ? 'manhole' : map.id === 'london' || map.style.terrain !== 'city' ? 'none' : 'stall');
     this.rainCount = map.weather === 'rain' ? RAIN_MAX : map.weather === 'drizzle' ? 260 : 0;
     this.baseRain = this.rainCount;
     this.rain.visible = this.rainCount > 0;

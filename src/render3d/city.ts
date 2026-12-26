@@ -17,7 +17,8 @@ import { byTheWall, canopyTree, gulmohar, mastTree, palm, planeTree, shrub, swar
 import { floorLedge, framedWindow, roofParapet } from './facade';
 import { awning, blend, dressFront, flatsFront, gallery, groundFloor, pane, railing, shutterDown } from './fronts';
 import { FOOTPATH_W, KERB_H, KERB_W, VERGE_H, type Verge, vergeOf } from './footway';
-import { hamlet, shopRow, type BoardFn } from './village';
+import { dhaba, langur, plots, shrine, waterfall } from './roadside';
+import { hamlet, shopRow, type BoardFn, villageHouse } from './village';
 import { farHill, fieldDetail, ghatCliff, ghatValley, shoulderLitter } from './terrain';
 
 /** Length of one street block along the road, metres. Lane dashes repeat every 6 m, so this is a multiple of 6. */
@@ -1529,9 +1530,11 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
 
   for (const side of [-1, 1] as const) {
     // Edge line, black and white kerb stones, and a dusty shoulder.
+    const wear = new Rng(seed * 13 + side + 3);
     b.surface = Surf.Concrete;
     for (let z = 0; z < CHUNK_M; z++) {
-      b.box(CURB_W, KERB_H.shoulder, 1, side * (half + CURB_W / 2), KERB_H.shoulder / 2, -z - 0.5, z % 2 === 0 ? (t === 'ghat' ? style.curbA : '#e8e4d8') : '#1c1c1f');
+      const paint = blend(z % 2 === 0 ? (t === 'ghat' ? style.curbA : '#e8e4d8') : '#1c1c1f', '#77705f', wear.chance(0.14) ? 0.7 : wear.range(0.08, 0.36));
+      b.box(CURB_W, KERB_H.shoulder, 0.985, side * (half + CURB_W / 2), KERB_H.shoulder / 2, -z - 0.5, paint);
     }
     b.surface = Surf.Sand;
     b.box(SH, VERGE_H.shoulder, CHUNK_M, side * (half + CURB_W + SH / 2), VERGE_H.shoulder / 2, -CHUNK_M / 2, t === 'ghat' ? '#8f8676' : style.footpath);
@@ -1549,22 +1552,15 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
       b.box(4, 0.04, CHUNK_M, side * (edge + 1.6), -0.02, -CHUNK_M / 2, '#5e5644');
       b.surface = Surf.Generic;
       // Basalt cliff in lava layers, moss and ferns on the ledges, forest on top.
-      ghatCliff(b, rng, side, edge + 0.4, CHUNK_M);
+      const faces = ghatCliff(b, rng, side, edge + 0.4, CHUNK_M);
       // A monsoon waterfall down the rock.
-      if (rng.chance(0.4)) {
-        const wz = -rng.range(4, CHUNK_M - 4);
-        const wh = 14;
-        b.box(0.15, wh, 0.9, side * (edge + 0.3), wh / 2, wz, '#d9eaf2');
-        b.box(0.1, wh, 0.4, side * (edge + 0.22), wh / 2, wz + 0.2, '#f2f8fb');
-        b.blob(0.8, side * (edge + 0.2), 0.3, wz, '#e8f2f6', 0.4);
-        // Drain across the shoulder.
-        b.box(SH, 0.02, 0.8, side * (half + CURB_W + SH / 2), 0.065, wz, '#7f9aa6');
-      }
-      // A little roadside shrine painted orange.
+      const falls = rng.chance(0.4) ? faces[rng.int(0, faces.length)] : undefined;
+      if (falls) waterParts.push(waterfall(b, rng, side, edge, falls, SH));
+      // A little shrine on the shoulder, clear of the water.
       if (rng.chance(0.15)) {
-        const sz = -rng.range(3, CHUNK_M - 3);
-        b.box(0.9, 0.9, 0.9, side * (edge - 0.5), 0.45, sz, '#e8702a');
-        b.box(1.1, 0.12, 1.1, side * (edge - 0.5), 0.95, sz, '#c9c1ad');
+        let sz = -rng.range(3, CHUNK_M - 3);
+        if (falls && Math.abs(sz - falls.z) < 3) sz = falls.z + (falls.z < -CHUNK_M / 2 ? 4 : -4);
+        shrine(b, glow, side, side * (edge - 0.55), sz);
       }
       continue;
     }
@@ -1592,14 +1588,10 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
       }
       b.surface = Surf.Generic;
       for (let z = 1; z < CHUNK_M; z += 4) b.box(0.03, 0.08, 0.12, rx - side * 0.05, 0.66, -z, '#f2a81c');
-      // Bonnet monkeys sitting on the wall.
+      // Langurs on the rail, watching who goes by.
       if (rng.chance(0.35)) {
-        const mz = -rng.range(2, CHUNK_M - 2);
-        const mx = side * (edge + 0.25);
-        b.box(0.28, 0.32, 0.22, mx, 0.9, mz, '#8a7a68');
-        b.box(0.2, 0.2, 0.2, mx, 1.16, mz + 0.04, '#9a8a76');
-        b.box(0.12, 0.1, 0.03, mx - side * 0.1, 1.16, mz + 0.15, '#d9a88a');
-        b.box(0.04, 0.04, 0.4, mx + side * 0.05, 0.84, mz - 0.3, '#8a7a68', 0.5, 0, 0);
+        const mz = -rng.range(2, CHUNK_M - 3);
+        for (let i = rng.int(1, 4); i > 0; i--) langur(b, rng, side, rx, 0.78, mz - i * rng.range(0.5, 0.9));
       }
       // The Sahyadri drop: basalt tiers stepping down to paddy fields far below, and flat-topped
       // hills across the valley (see terrain.ts ghatValley).
@@ -1659,7 +1651,6 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     b.box(60, 0.03, CHUNK_M, side * (edge + 30), -0.01, -CHUNK_M / 2, fieldCol);
     if (!sight?.hook.clear) fields.push([side, fieldCol]);
     b.surface = Surf.Generic;
-    for (let i = 0; i < 8; i++) b.box(0.25, 0.04, CHUNK_M, side * (edge + 3 + i * 2.2), 0.01, -CHUNK_M / 2, '#5f6f38');
     // Now and then a hamlet stands in the fields beside the highway, or the edge of a town: a row
     // of shops. They draw from their own seed, so the rest of the roadside keeps its old layout.
     const vr = new Rng(seed * 7 + side * 131 + 977);
@@ -1670,6 +1661,7 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
     if (!town) verge(b, rng, side * (edge + 0.2), side * (edge + 5), 0, -CHUNK_M, 34, t !== 'coast' && fieldCol !== '#6f8f3e' && fieldCol !== '#7f9a46', night ? glow : undefined);
     for (let z = rng.range(3, 9); z < CHUNK_M - 2; z += rng.range(7, 13)) shrub(b, rng, side * (edge + rng.range(0.6, 2.4)), -z, rng.range(0.8, 1.2), night ? glow : undefined);
     fieldDetail(b, rng, side, edge, CHUNK_M, style.leaf, t !== 'coast' && fieldCol !== '#6f8f3e' && fieldCol !== '#7f9a46', village);
+    if (!village && !town) plots(b, new Rng(seed * 11 + side), side, edge, CHUNK_M, t !== 'coast' && fieldCol !== '#6f8f3e' && fieldCol !== '#7f9a46');
     if (village) hamlet(b, glow, vr, side, edge, CHUNK_M, placer, night);
     if (town) shopRow(b, glow, vr, side, edge, CHUNK_M, placer, night, board);
 
@@ -1677,12 +1669,8 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
       // Konkan house: laterite walls and a red tiled roof, a mango tree beside it.
       if (rng.chance(0.55)) {
         const hz = -rng.range(5, CHUNK_M - 5);
-        const hx = side * (edge + rng.range(5, 8));
-        b.box(5, 2.6, 6, hx, 1.3, hz, pick(rng, ['#b0603f', '#a8553a', '#c9b48a']));
-        b.cylinder(4.6, 1.8, hx, 3.5, hz, '#8a3a2a', 4, 0.1);
-        b.box(0.05, 1.8, 1.0, hx - side * 2.52, 0.9, hz, '#5a3f2a');
-        if (night && rng.chance(0.6)) glow.box(0.05, 0.8, 0.8, hx - side * 2.53, 1.5, hz + 1.8, '#ffd98a');
-        else b.box(0.05, 0.8, 0.8, hx - side * 2.52, 1.5, hz + 1.8, '#2d3a4a');
+        const hx = side * (edge + rng.range(5.5, 7));
+        villageHouse(b, glow, rng, side, hx, hz, night);
       }
       for (let z = rng.range(2, 6); z < CHUNK_M - 1; z += rng.range(6, 10)) {
         if (rng.chance(0.5)) palm(b, rng, side * (edge + rng.range(1, 3)), -z, -side * rng.range(0.05, 0.2));
@@ -1700,18 +1688,10 @@ function buildOpenRoad(style: CityStyle, seed: number, roadW: number, sight?: { 
       // Dhaba: a tin-roofed shed, cots out front, a truck parked beside.
       if (rng.chance(0.22) && !village && !town) {
         const dz = -rng.range(7, CHUNK_M - 7);
-        const dx = side * (edge + 5);
-        placer.reserve({ x: side * (edge + 4.25), z: dz, hw: 3.3, hl: 4.3, yaw: 0 }, 'dhaba');
-        b.box(5, 2.5, 7, dx, 1.25, dz, pick(rng, ['#e6d6b0', '#d9a48f', '#9fd3c7']));
-        b.box(6.5, 0.12, 8.5, dx - side * 0.6, 2.8, dz, '#9aa0a6', 0, 0, side * 0.12);
-        b.box(5.2, 0.9, 0.12, dx - side * 0.2, 3.4, dz + 3.6, pick(rng, ['#d8432f', '#1f8a4f', '#f0a020']));
-        for (const cz of [-2, 0, 2]) {
-          b.box(1.0, 0.1, 1.9, dx - side * 3.4, 0.45, dz + cz, '#c9a46a');
-          for (const k of [-1, 1]) for (const m of [-1, 1]) b.box(0.08, 0.45, 0.08, dx - side * 3.4 + k * 0.45, 0.22, dz + cz + m * 0.9, '#5a3f2a');
-        }
+        placer.reserve({ x: side * (edge + 4.4), z: dz, hw: 3.3, hl: 4.4, yaw: 0 }, 'dhaba');
+        dhaba(b, glow, rng, side, edge, dz, night, board);
         if (night) {
-          for (let i = 0; i < 8; i++) glow.box(0.12, 0.12, 0.12, dx - side * 2.6, 2.6, dz - 3.5 + i, pick(rng, ['#ff4f4f', '#4fd6ff', '#ffd23f', '#6bff9a']));
-          pools.push(dx - side * 3.4, dz, 4, 0);
+          pools.push(side * (edge + 1.6), dz, 4, 0);
         }
       }
       // Kilometre stone: white with a yellow cap.
