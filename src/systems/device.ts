@@ -38,6 +38,8 @@ export const PROBE_MEDIUM = 45;
 export function chipLevel(gpu: string): GraphicsQuality | null {
   const num = (r: RegExp): number => Number(r.exec(gpu)?.[1] ?? 0);
   const adreno = num(/Adreno\D*(\d{3})/i);
+  // (642L, 643 and 644 are the middle class of their years, whatever their numbers say: a Galaxy A52s held 40 to 53 on High.)
+  if (adreno >= 642 && adreno <= 644) return 'medium';
   if (adreno) return adreno < 530 || (adreno >= 600 && adreno < 615) ? 'low' : adreno < 640 || (adreno >= 700 && adreno < 720) ? 'medium' : 'high';
   if (/Immortalis/i.test(gpu)) return 'high';
   const mali = num(/Mali-G(\d+)/i);

@@ -46,6 +46,22 @@ describe('sitting in the SUV', () => {
     }
   });
 
+  it('keeps a fare in the back of the old taxi under the roof and in front of the rear window', () => {
+    const taxi = carShape('classic', 4.05);
+    const p = passengerSeat('classic', 4.05, 1, -0.34, 0.93);
+    const f = sit('guard', p);
+    f.root.scale.setScalar(0.93);
+    takeSeat(f, p);
+    sitting(f, p);
+    f.root.updateMatrixWorld(true);
+    const head = at(f.head);
+    // From the neck to the top of the head is a good 0.24 m, and the back of it 0.12 m behind.
+    expect(head.y).toBeLessThan(taxi.roof - 0.24);
+    // The glass leans forward from the boot to the back of the roof.
+    expect(-head.z - 0.12).toBeGreaterThan(taxi.gRear + taxi.rakeR * ((head.y + 0.1 - taxi.belt) / (taxi.roof - taxi.belt)));
+    f.dispose();
+  });
+
   it('hides the luggage behind the last seats and lists the family in order', () => {
     const g = new THREE.Group();
     const s = seatFamily(g, mat);

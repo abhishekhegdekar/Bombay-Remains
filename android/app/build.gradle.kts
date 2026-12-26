@@ -42,6 +42,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // -PbesideTheGame: a test copy with saves of its own, next to the real game on somebody's phone.
+            if (project.hasProperty("besideTheGame")) applicationIdSuffix = ".test"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

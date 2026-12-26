@@ -5,12 +5,13 @@ import { FireLayer } from './fire';
 import { GeoBuilder, setMesh } from './geo';
 import { SceneRide } from './sceneRide';
 import { Surf } from './surfaces';
+import { wheelchair } from './wheelchair';
 import { Rng } from '../core/rng';
 import { COACH, coach, passengers } from './localTrain';
 import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
 import { signMesh } from './checkpoints';
 import { canopyTree } from './flora';
-import { ambulanceVan, passerbyLook } from './props';
+import { ambulanceVan, dealCast } from './props';
 import { Figure } from './rig';
 import type { Caption } from './cinematic';
 
@@ -175,11 +176,9 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
       b.box(0.5, 0.5, 0.06, cx, 0.7, -27.25, '#c8281f');
       for (const dx of [-0.2, 0.2]) b.box(0.04, 0.45, 0.04, cx + dx, 0.22, -26.85, '#a82018');
     }
-    for (const [wx, wz] of [[X - 7.5, -25.5], [X - 8.6, -24.8]] as const) {
-      b.box(0.6, 0.06, 0.55, wx, 0.55, wz, '#2a2c30');
-      b.box(0.6, 0.6, 0.06, wx, 0.85, wz - 0.28, '#2a2c30');
-      for (const s of [-1, 1]) b.add(new THREE.TorusGeometry(0.3, 0.03, 5, 14).rotateY(Math.PI / 2), '#8a8c90', wx + s * 0.34, 0.3, wz);
-    }
+    // Two wheelchairs left where they stopped, one turned half away.
+    wheelchair(b, X - 7.5, -25.5, 0.35, { casters: 0.5 });
+    wheelchair(b, X - 8.6, -24.8, -0.5, { casters: -0.9, cloth: '#2b2d31' });
     b.box(0.7, 0.08, 2, X + 4, 0.85, -19.5, '#c8ccd0', 0, 0.3, 0);
     for (const dz of [-0.8, 0.8]) b.box(0.05, 0.85, 0.05, X + 4 + dz * 0.3, 0.42, -19.5 + dz, '#8a8c90');
     b.ellipsoid(0.32, 0.16, 0.9, X + 4, 1.02, -19.5, '#dfe6ea', 10, 0, 0.3, 0);
@@ -208,8 +207,9 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     }
     // Everybody who has come: in the chairs, on the ground along the wall, waiting for a name to be called.
     const crowd = new CrowdBuilder();
+    const someone = dealCast(rng);
     const waits = (px: number, pz: number, ry: number): void => {
-      crowd.add(new Figure(passerbyLook(rng, true), mat, undefined, 'crowd'), X + px, pz, ry, { mode: rng.chance(0.25) ? CrowdMode.Phone : CrowdMode.Idle, seed: rng.next() });
+      crowd.add(new Figure(someone(), mat, undefined, 'crowd'), X + px, pz, ry, { mode: rng.chance(0.25) ? CrowdMode.Phone : CrowdMode.Idle, seed: rng.next() });
     };
     for (let i = 0; i < 9; i++) waits(-8.6 + i * 2.05 + rng.range(-0.3, 0.3), -17.4 - rng.range(0, 1.6), Math.PI + rng.range(-0.5, 0.5));
     for (let i = 0; i < 8; i++) waits(9.6 + rng.range(0, 8.4), -18.2 - rng.range(0, 5), rng.range(-2.6, 2.6));

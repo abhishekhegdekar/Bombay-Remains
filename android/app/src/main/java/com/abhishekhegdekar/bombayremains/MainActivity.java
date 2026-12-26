@@ -8,7 +8,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.media.AudioManager;
@@ -21,6 +23,7 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.DisplayCutout;
+import android.view.OrientationEventListener;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -76,6 +79,9 @@ public final class MainActivity extends Activity {
     private AssetServer files;
     private WebView web;
     private boolean playing;
+    /** Whether the screen was upright before Story Mode turned it, and what tells how the phone is held since. */
+    private boolean wasUpright;
+    private OrientationEventListener held;
     private boolean crashed;
     private long crashedAt = -60_000;
     private String safeArea = "";
@@ -247,6 +253,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (held != null) held.disable();
         if (web != null) {
             tell("asleep", "");
             web.onPause();
@@ -372,6 +379,28 @@ public final class MainActivity extends Activity {
         playing = on;
         frame.setKeepScreenOn(on);
         claimEdges();
+    }
+
+    /** On its side either way round, also with the phone's rotation lock on; otherwise as the player holds it. */
+    void turn(boolean sideways) {
+        if (held != null) held.disable();
+        if (sideways) {
+            wasUpright = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            return;
+        }
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+        if (!wasUpright) return;
+        // Lying flat, the phone cannot tell which way it is held, and the menu would stay on its side.
+        if (held == null) held = new OrientationEventListener(this) {
+            @Override
+            public void onOrientationChanged(int degrees) {
+                boolean flat = degrees == ORIENTATION_UNKNOWN;
+                setRequestedOrientation(flat ? ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+                if (!flat) disable();
+            }
+        };
+        if (held.canDetectOrientation()) held.enable();
     }
 
     private void claimEdges() {

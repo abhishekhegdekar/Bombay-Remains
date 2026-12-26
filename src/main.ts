@@ -60,9 +60,12 @@ import { PerfWatch } from './systems/perf';
 import { shadersPending } from './render3d/warm';
 import { Veil } from './ui/veil';
 import { appleFacts, appleLevel, strongApple } from './systems/apple';
-import { bodiesFor, deviceMemory, qualityFor, readDevice } from './systems/device';
+import { bodiesFor, chipLevel, deviceMemory, qualityFor, readDevice } from './systems/device';
 import { keepBodies, keepFewerBodies } from './render3d/bodyCache';
 import { Awake } from './core/awake';
+import { clickWithEveryFinger } from './core/taps';
+import { boxOf } from './core/where';
+import { screenTurner } from './app/turn';
 import { Haptics, PIECE_FEELINGS, phoneMotor, switchTick } from './core/haptics';
 import { nextIn, wrapIn, type Box } from './ui/nav';
 import { DynamicResolution, FpsMeter, type FrameCap } from './systems/frameRate';
@@ -178,6 +181,8 @@ function boot(): void {
     store.save(save);
   };
   if (save.settings.gfxAuto && !save.settings.gfxFor) pickLevel();
+  // Picked by an earlier version, and too high for this chip as it is known today.
+  else if (save.settings.gfxAuto && !appleFacts && save.settings.graphics === 'high' && matchMedia('(pointer: coarse)').matches && (chipLevel(save.settings.gfxFor) ?? 'high') !== 'high') pickLevel();
   keepBodies(bodiesFor(deviceMemory(), matchMedia('(pointer: coarse)').matches));
   const phone = phoneFacts();
   if (phone?.crashed) {
@@ -412,8 +417,13 @@ function boot(): void {
 
   const resize = (): void => {
     // Menus and words keep their share of a big screen; a phone stays at 1.
-    const ui = Math.min(2.4, Math.max(1, Math.min(app.clientWidth / 1180, app.clientHeight / 700)));
+    // A tablet is held closer than a screen on a desk, but its pages must not look like a phone's in the middle of it.
+    const [w, h] = [app.clientWidth, app.clientHeight];
+    const tablet = Math.min(w, h) >= 600 && window.matchMedia('(pointer: coarse)').matches ? Math.min(1.5, Math.min(w, h) / 640) : 1;
+    const ui = Math.min(2.4, Math.max(1, tablet, Math.min(w / 1180, h / 700)));
     app.style.setProperty('--ui', ui.toFixed(2));
+    // (The menu is as tall as a tablet's screen already.)
+    app.style.setProperty('--ui-menu', Math.min(ui, Math.max(1, h / 780)).toFixed(2));
     renderer.resize(app.clientWidth, app.clientHeight, window.devicePixelRatio);
     foot3d.resize(app.clientWidth, app.clientHeight);
     cine.resize(app.clientWidth, app.clientHeight);
@@ -640,12 +650,21 @@ function boot(): void {
   refreshGoals();
   const canClaim = (): boolean => save.streak.last !== today();
 
+  clickWithEveryFinger();
+  const turnFor = screenTurner({
+    hold: (on) => {
+      pacing.held = on;
+      if (on) pause();
+    },
+    toMenu: () => toMenu(),
+  });
   const show = (which: HTMLElement | null): void => {
     if (which === ui.menu) {
       renderWallet();
       el('missionsDot').hidden = !canClaim();
     }
     for (const o of [ui.menu, ui.paused, ui.over, ui.settings, ui.maps, ui.garage, ui.storyPick, el('workshop'), el('scene'), el('route'), el('cine'), el('credits'), el('slots'), el('stats'), el('missions'), el('guide'), el('controls'), el('exitAsk'), el('support'), el('finale'), el('campBoard'), el('book'), el('footGuide'), el('wolfCard')]) o.hidden = o !== which;
+    turnFor(which?.id ?? null, mode);
     ui.hud.classList.toggle('is-hidden', state === 'menu');
     app.classList.toggle('has-card', which === el('cine') || (which !== null && state !== 'menu'));
     ui.pedals.classList.toggle('is-hidden', mode === 'foot' || which !== null || state === 'menu' || state === 'over');
@@ -694,7 +713,7 @@ function boot(): void {
     let next: HTMLElement | undefined;
     if (at < 0) next = dy < 0 ? list[list.length - 1] : list[0];
     else {
-      const boxes: Box[] = list.map((b) => b.getBoundingClientRect());
+      const boxes: Box[] = list.map((b) => boxOf(b));
       const i = nextIn(boxes[at]!, boxes.map((b, k) => (k === at ? { left: 1e6, right: 1e6, top: -1e6, bottom: -1e6 } : b)), dx, dy);
       if (i >= 0) next = list[i];
       else if (dy) next = list[wrapIn(boxes[at]!, boxes, dy)];
@@ -810,6 +829,8 @@ function boot(): void {
       renderer.setSights([...(map.sights ?? [])]);
     }
     if (mode === 'free') save.last = 'free';
+    // Free Run and the endless run have nobody talking: what was left of the story's lines goes.
+    if (!inCampaign) hideComms();
     if (tut.step > 0) endTutorial();
     if (mode === 'free') startTutorial();
     else if (inCampaign) save.last = 'story';
@@ -1043,7 +1064,6 @@ function boot(): void {
   const scenePlayerPart = scenePlayer({
     app,
     get cameOut() { return cameOut; },
-    camp,
     dip,
     haptics,
     nodes,
@@ -1886,6 +1906,8 @@ function boot(): void {
     renderer.resetRun();
     state = 'menu';
     inCampaign = false;
+    hideComms();
+    hideTip();
     leaveBoard();
     closeSpot();
     setMode('free');
@@ -2361,8 +2383,6 @@ function boot(): void {
   const { applyGlyphs, glyphFamily, readPad } = padInputPart;
   /** What the cockpit's dials and phone say: the next stop on the route and how the ride is doing. */
   const updateDash = (dt: number): void => {
-    const view = renderer.inCockpit ? 'cockpit' : '';
-    if (document.body.dataset.view !== view) document.body.dataset.view = view;
     const dash = renderer.dash;
     if (!dash || !renderer.inCockpit) return;
     dash.speed = Math.max(0, world.speed * 3.6);
@@ -2770,6 +2790,9 @@ function boot(): void {
     if (veil.on) veil.frame(!shadersPending());
   };
   const renderNow = (alpha: number, frameDt: number): void => {
+    // (On foot, in a scene and on the menu the seat behind the wheel is only remembered.)
+    const view = state !== 'menu' && mode !== 'foot' && renderer.inCockpit ? 'cockpit' : '';
+    if (document.body.dataset.view !== view) document.body.dataset.view = view;
     const running = state === 'play' && world.alive;
     const bolt = renderer.lightning ?? 0;
     lightningEl.style.opacity = bolt > 0.01 ? (bolt * 0.55).toFixed(2) : '0';
@@ -2997,14 +3020,19 @@ function boot(): void {
   // Performance: adaptive resolution keeps frames on target; if High graphics still cannot keep up
   // with the resolution at its floor, drop to Low once.
   let perf = new PerfWatch();
+  let veiled = false;
   const watchFrame = (frameDt: number): void => {
     const target = 1 / fpsNow();
     if (save.settings.showFps && fpsMeter.feed(frameDt)) {
       fpsEl.textContent = `${fpsMeter.fps} fps · ${fpsMeter.worst} ms · ${Math.round(dynRes.scale * 100)}%`;
     }
     if (save.settings.res !== 'auto') return;
+    if (veil.on !== veiled) {
+      veiled = veil.on;
+      if (veiled) renderer.setRenderScale(dynRes.begin());
+    }
     // Frames spent building a place or making its shaders say nothing about how fast it draws.
-    const scale = dynRes.feed(frameDt, target, !document.hidden && booted && !veil.on && !shadersPending(), state === 'menu');
+    const scale = dynRes.feed(frameDt, target, !document.hidden && booted && !veil.on && !shadersPending());
     if (scale !== null) renderer.setRenderScale(scale);
     // On foot too: the levels share the road's renderer, so a step down applies at once and nothing is rebuilt mid-level.
     const active = state === 'play' && (mode === 'free' || mode === 'story' || mode === 'foot') && !document.hidden;

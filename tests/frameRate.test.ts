@@ -64,33 +64,32 @@ describe('dynamic resolution', () => {
     run(d, 1 / 25, 30);
     expect(d.atFloor).toBe(true);
   });
-  it('comes back up once frames recover', () => {
+  it('never goes up while something is on show, only between two places', () => {
     const d = new DynamicResolution();
     run(d, 1 / 40, 3);
     const low = d.scale;
-    run(d, 1 / 60, 40);
-    expect(d.scale).toBeGreaterThan(low);
+    run(d, 1 / 60, RES.ceilingFor + 10);
+    expect(d.scale).toBe(low);
+    expect(d.begin()).toBeGreaterThan(low);
+  });
+  it('goes straight to the size that fits', () => {
+    const d = new DynamicResolution();
+    let changes = 0;
+    // As a graphics chip does: the time goes with the number of dots.
+    for (let i = 0; i < 1200; i++) if (d.feed(Math.max(1 / 60, d.scale ** 2 / 34), 1 / 60, true) !== null) changes++;
+    expect(changes).toBeLessThanOrEqual(2);
   });
   it('judges a 30 fps cap against 33 ms, not 16 ms', () => {
     const d = new DynamicResolution();
     run(d, 1 / 30, 30, 1 / 30);
     expect(d.scale).toBe(1);
   });
-  it('does not bounce: a step up that slows frames becomes a ceiling', () => {
+  it('does not try a size again soon that proved too much', () => {
     const d = new DynamicResolution();
-    // The device manages 60 at 0.8 but not above.
-    const dtAt = (s: number): number => (s > 0.81 ? 1 / 45 : 1 / 60);
-    let changes = 0;
-    let above = 0;
-    let frames = 0;
-    for (let t = 0; t < 60; t += 1 / 60) {
-      if (d.feed(dtAt(d.scale), 1 / 60, true) !== null) changes++;
-      if (d.scale > 0.81) above++;
-      frames++;
-    }
-    // Only a brief retry now and then above the level that works.
-    expect(above / frames).toBeLessThan(0.15);
-    expect(changes).toBeLessThan(10);
+    run(d, 1 / 45, 2);
+    const fits = d.scale;
+    run(d, 1 / 60, RES.roomFor + 5);
+    expect(d.begin()).toBe(fits);
   });
 });
 

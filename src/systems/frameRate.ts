@@ -5,9 +5,10 @@
  *   so the game plays the same at either rate; at 30 it simply draws every other step.
  *   On 90 and 120 Hz screens it also stops the game drawing faster than the cap, which keeps
  *   frame times even and saves battery.
- * - DynamicResolution lowers the render resolution a step when frames run long, and raises it
- *   again slowly once there is room. A step up that makes frames slow again is remembered as a
- *   ceiling for a while, so the resolution does not keep bouncing.
+ * - DynamicResolution finds the size of picture the device can draw in time. While something is on
+ *   show it only ever comes down, straight to the size that fits: each change moves the edges of all
+ *   that is thin and far away, and a size that went up and down made the distance shake and blur.
+ *   Up it goes behind the dark between two places, and a size that proved too much is not tried again soon.
  */
 export type FrameCap = 60 | 30;
 
@@ -38,12 +39,12 @@ export const RES = {
   roomRatio: 1.05,
   /** Seconds of slow frames before a step down. */
   slowFor: 0.6,
-  /** Seconds of good frames before trying a step up. */
-  roomFor: 5,
-  down: 0.1,
-  up: 0.05,
-  /** Seconds a failed step up stays a ceiling. */
-  ceilingFor: 25,
+  /** Seconds of good frames before the next place is tried a size up. */
+  roomFor: 20,
+  /** The least it comes down by, and what it goes up by. */
+  step: 0.1,
+  /** Seconds a size that was too much stays a ceiling. */
+  ceilingFor: 240,
   /** Seconds ignored after play starts or the scene changes. */
   grace: 1.2,
 };
@@ -58,14 +59,19 @@ export class DynamicResolution {
   private grace: number = RES.grace;
   private ceiling = 1;
   private ceilingT = 0;
-  /** Seconds since the last step up, to tell whether that step caused slow frames. */
-  private sinceUp = Infinity;
+
+  /** A place begins, still behind the dark. Returns the size to draw it at. */
+  begin(): number {
+    if (this.room >= RES.roomFor) this.scale = Math.max(this.scale, Math.min(this.limit, this.ceiling, round(this.scale + RES.step)));
+    this.room = 0;
+    this.settle();
+    return this.scale;
+  }
 
   /** Forget the history, for a new scene. Keeps the current scale. */
   settle(): void {
     this.grace = RES.grace;
     this.slow = 0;
-    this.room = 0;
   }
 
   /** Back to full resolution, for a new device setting. */
@@ -73,7 +79,7 @@ export class DynamicResolution {
     this.scale = 1;
     this.ceiling = 1;
     this.ceilingT = 0;
-    this.sinceUp = Infinity;
+    this.room = 0;
     this.settle();
   }
 
@@ -82,13 +88,8 @@ export class DynamicResolution {
     return this.scale <= RES.min + 1e-6;
   }
 
-  /**
-   * Feed one drawn frame. Returns the new scale when it changes, else null. With `hold` it may come
-   * down but never goes up again: on a still picture, such as the menu's, every step is seen as the
-   * whole screen going sharp and soft. So there it also goes straight to the size that fits, once,
-   * where in play it feels its way down.
-   */
-  feed(frameDt: number, target: number, active: boolean, hold = false): number | null {
+  /** Feed one drawn frame. Returns the new scale when it comes down, else null. */
+  feed(frameDt: number, target: number, active: boolean): number | null {
     if (!active) {
       this.settle();
       return null;
@@ -97,7 +98,6 @@ export class DynamicResolution {
       this.settle();
       return (this.scale = this.limit);
     }
-    this.sinceUp += frameDt;
     if (this.ceilingT > 0) {
       this.ceilingT -= frameDt;
       if (this.ceilingT <= 0) this.ceiling = 1;
@@ -113,32 +113,17 @@ export class DynamicResolution {
       this.room = 0;
     } else {
       this.slow = Math.max(0, this.slow - frameDt * 0.5);
-      this.room = this.avg < target * RES.roomRatio ? this.room + frameDt : 0;
+      if (this.avg < target * RES.roomRatio) this.room += frameDt;
     }
-    if (this.slow >= RES.slowFor && !this.atFloor) {
-      // A step up that went wrong: go back to the level that worked and keep it as a ceiling.
-      const failedUp = this.sinceUp < 4;
-      if (failedUp) {
-        this.ceiling = Math.max(RES.min, round(this.scale - RES.up));
-        this.ceilingT = RES.ceilingFor;
-      }
-      // Time goes with the number of pixels, which is the square of the scale.
-      const fits = hold ? Math.floor(this.scale * Math.sqrt((target * RES.slowRatio) / this.avg) * 20) / 20 : 1;
-      this.scale = failedUp ? this.ceiling : Math.max(RES.min, Math.min(fits, round(this.scale - RES.down)));
-      this.slow = 0;
-      this.room = 0;
-      this.grace = 0.5;
-      this.sinceUp = Infinity;
-      return this.scale;
-    }
-    if (!hold && this.room >= RES.roomFor && this.scale < Math.min(this.limit, this.ceiling) - 1e-6) {
-      this.scale = Math.min(this.limit, this.ceiling, round(this.scale + RES.up));
-      this.room = 0;
-      this.grace = 0.5;
-      this.sinceUp = 0;
-      return this.scale;
-    }
-    return null;
+    if (this.slow < RES.slowFor || this.atFloor) return null;
+    this.ceiling = Math.max(RES.min, round(this.scale - RES.step));
+    this.ceilingT = RES.ceilingFor;
+    // Time goes with the number of pixels, which is the square of the scale.
+    const fits = Math.floor(this.scale * Math.sqrt((target * RES.slowRatio) / this.avg) * 20) / 20;
+    this.scale = Math.max(RES.min, Math.min(fits, this.ceiling));
+    this.slow = 0;
+    this.grace = 0.5;
+    return this.scale;
   }
 }
 

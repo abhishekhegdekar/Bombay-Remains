@@ -21,50 +21,7 @@
       <div id="fpsMeter" class="fps-meter" aria-hidden="true" hidden></div>
       <!-- A hit: under the numbers, so they can always be read. -->
       <div id="flash" class="flash" aria-hidden="true"></div>
-      <div id="hud" class="hud is-hidden">
-        <div class="hud-left">
-          <div id="hudScoreBox" class="hud-score">
-            <div id="hudLabel" class="hud-label">Distance</div>
-            <div id="hudDist" class="hud-dist">0 m</div>
-            <div class="hud-sub"><span id="hudScore">Score 0</span><span id="hudCombo" class="combo" hidden>Combo ×2</span></div>
-          </div>
-          <div id="hudPowers" class="hud-powers" aria-live="polite"></div>
-          <div id="hudBeacon" class="hud-beacon" hidden><i class="hb-dot" aria-hidden="true"></i><span>Camp beacon in sight</span></div>
-          <div class="hud-goal">
-            <button id="btnBook" class="book-btn" type="button" aria-label="Quest book" title="Quest book (B)">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 6.2C10 4.9 7.2 4.5 4 4.8v13c3.2-.3 6 .1 8 1.4 2-1.3 4.8-1.7 8-1.4v-13c-3.2-.3-6 .1-8 1.4zM12 6.2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" /></svg>
-            </button>
-            <div id="hudQuest" class="hud-quest" aria-live="polite" hidden><span class="hq-tag">Goal</span><span id="hudQuestText"></span></div>
-          </div>
-        </div>
-        <div id="hudRight" class="hud-right">
-          <div id="hudHp" class="hud-fuel hud-hp" hidden aria-label="Health">
-            <span class="fuel-label">Health</span>
-            <span class="fuel-bar"><i id="hudHpFill"></i></span>
-          </div>
-          <div id="hudSta" class="hud-fuel hud-sta" hidden aria-label="Stamina">
-            <span class="fuel-label">Breath</span>
-            <span class="fuel-bar"><i id="hudStaFill"></i></span>
-          </div>
-          <div id="hudFuel" class="hud-fuel" hidden aria-label="Fuel">
-            <span class="fuel-label">Fuel</span>
-            <span class="fuel-bar"><i id="hudFuelFill"></i></span>
-          </div>
-          <div id="hudNoise" class="hud-fuel hud-noise" hidden aria-label="Noise">
-            <span class="fuel-label">Noise</span>
-            <span class="fuel-bar"><i id="hudNoiseFill"></i></span>
-          </div>
-          <div class="hud-coins"><span id="hudCoinDot" class="chip-dot chip-coin" aria-hidden="true"></span><span id="hudCoins">0</span></div>
-          <div id="hudDents" class="dents" role="img" aria-label="3 of 3 dents left"></div>
-          <button id="btnView" class="icon-btn" type="button" aria-label="Change camera view" title="Camera view (C)">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.4-2h5.8l1.4 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" /><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="1.9" /></svg>
-          </button>
-          <button id="btnPause" class="icon-btn" type="button" aria-label="Pause">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
-          </button>
-        </div>
-      </div>
-
+      <!-- Under the HUD: it takes every touch on the picture, and Pause must stay in reach. -->
       <div id="footPad" class="foot-pad" hidden>
         <div id="stickBase" class="stick-base" aria-hidden="true"><div id="stickKnob" class="stick-knob"></div></div>
         <p id="footHint" class="foot-hint at-off">Drag here to walk</p>
@@ -107,6 +64,50 @@
           <span>Little Wolf</span>
           <i class="pad-key" id="wolfKey" aria-hidden="true"></i>
         </button>
+      </div>
+
+      <div id="hud" class="hud is-hidden">
+        <div class="hud-left">
+          <div id="hudScoreBox" class="hud-score">
+            <div id="hudLabel" class="hud-label">Distance</div>
+            <div id="hudDist" class="hud-dist">0 m</div>
+            <div class="hud-sub"><span id="hudScore">Score 0</span><span id="hudCombo" class="combo" hidden>Combo ×2</span></div>
+          </div>
+          <div id="hudPowers" class="hud-powers" aria-live="polite"></div>
+          <div id="hudBeacon" class="hud-beacon" hidden><i class="hb-dot" aria-hidden="true"></i><span>Camp beacon in sight</span></div>
+          <div class="hud-goal">
+            <button id="btnBook" class="book-btn" type="button" aria-label="Quest book" title="Quest book (B)">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 6.2C10 4.9 7.2 4.5 4 4.8v13c3.2-.3 6 .1 8 1.4 2-1.3 4.8-1.7 8-1.4v-13c-3.2-.3-6 .1-8 1.4zM12 6.2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" /></svg>
+            </button>
+            <div id="hudQuest" class="hud-quest" aria-live="polite" hidden><span class="hq-tag">Goal</span><span id="hudQuestText"></span></div>
+          </div>
+        </div>
+        <div id="hudRight" class="hud-right">
+          <div id="hudHp" class="hud-fuel hud-hp" hidden aria-label="Health">
+            <span class="fuel-label">Health</span>
+            <span class="fuel-bar"><i id="hudHpFill"></i></span>
+          </div>
+          <div id="hudSta" class="hud-fuel hud-sta" hidden aria-label="Stamina">
+            <span class="fuel-label">Breath</span>
+            <span class="fuel-bar"><i id="hudStaFill"></i></span>
+          </div>
+          <div id="hudFuel" class="hud-fuel" hidden aria-label="Fuel">
+            <span class="fuel-label">Fuel</span>
+            <span class="fuel-bar"><i id="hudFuelFill"></i></span>
+          </div>
+          <div id="hudNoise" class="hud-fuel hud-noise" hidden aria-label="Noise">
+            <span class="fuel-label">Noise</span>
+            <span class="fuel-bar"><i id="hudNoiseFill"></i></span>
+          </div>
+          <div class="hud-coins"><span id="hudCoinDot" class="chip-dot chip-coin" aria-hidden="true"></span><span id="hudCoins">0</span></div>
+          <div id="hudDents" class="dents" role="img" aria-label="3 of 3 dents left"></div>
+          <button id="btnView" class="icon-btn" type="button" aria-label="Change camera view" title="Camera view (C)">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.4-2h5.8l1.4 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" /><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="1.9" /></svg>
+          </button>
+          <button id="btnPause" class="icon-btn" type="button" aria-label="Pause">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+          </button>
+        </div>
       </div>
 
       <div id="pedals" class="pedals is-hidden">
@@ -712,7 +713,7 @@
               <div class="guide-icon" aria-hidden="true">🛺</div>
               <h3>Free Run</h3>
               <ul>
-                <li><b>Steer:</b> swipe or tap left and right (← → on a keyboard, the left stick on a controller).</li>
+                <li><b>Steer:</b> swipe or tap left and right<span class="only-keys"> (← → on a keyboard, the left stick on a controller)</span>.</li>
                 <li><b>Boost</b> for speed and more points. <b>Brake</b> for speed breakers.</li>
                 <li>Dodge potholes, cows, carts and traffic. Three dents and the run ends.</li>
                 <li>Pass close to things for <b>near misses</b>. They build your combo.</li>
@@ -734,13 +735,13 @@
               <div class="guide-icon" aria-hidden="true">🔦</div>
               <h3>On foot</h3>
               <ul>
-                <li><b>Walk</b> with the left of the screen, WASD or the left stick. <b>Look round</b> with the right of the screen, the mouse or the right stick.</li>
-                <li><b>Swing</b> hits the nearest zombie (left click or Space). <b>Dodge</b> hops out of a lunge (Shift).</li>
+                <li><b>Walk</b> with the left of the screen<span class="only-keys">, WASD or the left stick</span>. <b>Look round</b> with the right of the screen<span class="only-keys">, the mouse or the right stick</span>.</li>
+                <li><b>Swing</b> hits the nearest zombie<span class="only-keys"> (left click or Space)</span>. <b>Dodge</b> hops out of a lunge<span class="only-keys"> (Shift)</span>.</li>
                 <li>Stand next to a crate with a <b>glowing ring</b> to search it. Coloured rings hold what you need.</li>
                 <li>Every stop has a job of several steps. The <b>Goal</b> box and the marker show the next one.</li>
-                <li>Some of them <b>sleep standing up</b>. Walk softly: push the stick half way, or sneak (X).</li>
-                <li><b>Sneak</b> behind one that has not seen you: one blow is enough, and nobody hears it. A stone (G) turns their heads.</li>
-                <li><b>Sheru</b> barks before they come near, calls you to good loot, and goes for whoever you send him after (T). Your blows fill his light: when the ring is full, let <b>Little Wolf</b> out (V).</li>
+                <li>Some of them <b>sleep standing up</b>. Walk softly: push the stick half way, or sneak<span class="only-keys"> (X)</span>.</li>
+                <li><b>Sneak</b> behind one that has not seen you: one blow is enough, and nobody hears it. A stone<span class="only-keys"> (G)</span> turns their heads.</li>
+                <li><b>Sheru</b> barks before they come near, calls you to good loot, and goes for whoever you send him after<span class="only-keys"> (T)</span>. Your blows fill his light: when the ring is full, let <b>Little Wolf</b> out<span class="only-keys"> (V)</span>.</li>
                 <li>Those with a <b>name</b> each have a weakness. The line under the name says what to try.</li>
               </ul>
             </article>
@@ -750,8 +751,8 @@
               <ul>
                 <li>Free Run points buy SUV upgrades at Tanvi’s workshop in Story Mode. Scrap from crates helps too.</li>
                 <li>Daily missions pay extra coins.</li>
-                <li>Pause any time with the ❚❚ button, Esc or P. You can change the graphics there without leaving the game.</li>
-                <li>Every key and button, for each kind of controller, is under <b>Controls</b>.</li>
+                <li>Pause any time with the ❚❚ button<span class="only-keys">, Esc or P</span>. You can change the graphics there without leaving the game.</li>
+                <li>Every button, for touch, keys and each kind of controller, is under <b>Controls</b>.</li>
                 <li>In Settings you can change the text size, and turn on sound captions or less camera shake.</li>
               </ul>
             </article>
@@ -982,6 +983,17 @@
           <button id="btnMenu" class="link-btn" type="button">Main menu</button>
           <button id="btnCredits" class="link-btn" type="button" hidden>Credits</button>
           <p class="hint only-keys">Space or Enter works too</p>
+        </div>
+      </section>
+
+      <!-- Story Mode is made for a screen on its side (src/app/turn.ts). -->
+      <section id="turnCard" class="overlay turn-card" hidden>
+        <div class="card card-small">
+          <svg viewBox="0 0 96 72" width="96" height="72" aria-hidden="true"><rect class="tc-up" x="34" y="8" width="28" height="52" rx="6" fill="none" stroke="currentColor" stroke-width="3" /><path d="M72 20a28 28 0 0 1 4 26M80 40l-4 7-7-4" fill="none" stroke="#ffc21a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <h2>Turn your phone sideways</h2>
+          <p class="lede">Story Mode is played in landscape. If nothing happens, turn off the rotation lock.</p>
+          <button id="btnTurnFull" class="btn" type="button" hidden>Turn it for me</button>
+          <button id="btnTurnMenu" class="link-btn" type="button">Main menu</button>
         </div>
       </section>
 

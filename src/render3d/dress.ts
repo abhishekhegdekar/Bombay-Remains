@@ -187,7 +187,9 @@ const topShare = [0, 0, 0, 0];
 
 /** Adds the four bones that hold a corner most (its weights start at `at`), their shares made to add up to one. */
 function topFour(w: ArrayLike<number>, at: number, bones: number[], shares: number[]): void {
-  topShare.fill(-1);
+  // (Most of a corner's weights are nothing, and are passed over.)
+  topShare.fill(0);
+  topBone.fill(0);
   for (let k = 0; k < HUMAN_BONES.length; k++) {
     const v = w[at + k]!;
     if (v <= topShare[3]!) continue;

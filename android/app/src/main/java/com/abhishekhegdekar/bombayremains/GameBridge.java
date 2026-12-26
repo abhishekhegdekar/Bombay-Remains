@@ -45,6 +45,13 @@ final class GameBridge {
         app.runOnUiThread(() -> app.playing(on));
     }
 
+    /** Story Mode is played with the screen on its side. False when this window can't be turned, as in split screen. */
+    @JavascriptInterface
+    public boolean turn(boolean sideways) {
+        app.runOnUiThread(() -> app.turn(sideways));
+        return !app.isInMultiWindowMode();
+    }
+
     @JavascriptInterface
     public boolean open(String url) {
         return app.openOutside(url);

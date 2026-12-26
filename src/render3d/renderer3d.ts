@@ -1361,7 +1361,8 @@ export class Renderer3D {
     const lean = Math.max(-0.3, Math.min(0.3, pull * (seatKind(this.vehicleId) === 'bike' ? -0.075 : 0.011)));
     // Pivot on the wheels that stay down: the back wheel in a wheelie, the outside wheels as the
     // body rolls (bikes lean over their single track instead).
-    let lift = live ? Math.max(0, body.heave + body.rattle(this.time, world.speed, running)) : 0;
+    // (Not from the driver's seat: the eye would shake with the engine, and the whole road ahead with it.)
+    let lift = live ? Math.max(0, body.heave + (this.driveView === 'cockpit' ? 0 : body.rattle(this.time, world.speed, running))) : 0;
     if (live && body.pitch > 0.08) lift += Math.sin(body.pitch) * def.length * 0.42;
     if (live && body.p.roll > 0) lift += Math.sin(Math.abs(body.roll)) * def.width * 0.5;
     // In the garage the ride stands on a low display plinth.

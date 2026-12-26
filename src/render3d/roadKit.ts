@@ -9,7 +9,7 @@ import type { crowdHitMaterials } from './crowd';
 export const BLOCK_VARIANTS = 6;
 export const CHUNK_POOL = 8;
 /** Metres from which a street block shows rough copies of what is parked along it. */
-export const ROUGH_FROM: Record<GraphicsQuality, number> = { low: 18, medium: 28, high: 34 };
+export const ROUGH_FROM: Record<GraphicsQuality, number> = { low: 18, medium: 22, high: 28 };
 /** Seconds a rammed zombie spends in the air. */
 export const ZOMBIE_AIR = 0.46;
 /** Obstacles that get knocked aside when hit. */

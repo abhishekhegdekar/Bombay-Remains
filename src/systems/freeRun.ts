@@ -147,7 +147,7 @@ export function reportCard(r: RunReport): { grade: 'S' | 'A' | 'B' | 'C' | 'D'; 
   if (r.fares > 0) notes.push(r.fares === 1 ? 'Dropped off a fare' : `Dropped off ${r.fares} fares`);
   if (r.cleanDist >= r.dist && r.dist > 300) notes.push('Not a scratch until the end');
   // One thing to try next time.
-  if (r.abilities === 0) notes.push('Tip: your ride has an ability. Press Space when the ring is full');
+  if (r.abilities === 0) notes.push('Tip: your ride has an ability. Use it when the ring round its button is full');
   else if (r.nearMisses < 5) notes.push('Tip: pass close to traffic for near-miss points');
   else if (r.cleanDist < r.dist * 0.3) notes.push('Tip: brake early when the road gets busy');
   return { grade, notes: notes.slice(0, 3) };

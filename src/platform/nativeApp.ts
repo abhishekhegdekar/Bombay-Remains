@@ -16,6 +16,8 @@ interface Bridge {
   rumble(ms: number, strong: number, weak: number): boolean;
   canRumble(): boolean;
   exit(): void;
+  /** Holds the screen on its side, or lets it go. False when the app has no say over it (split screen, a Mac). */
+  turn?(sideways: boolean): boolean;
   /** Mac only. */
   isFullScreen?(): boolean;
   fullScreen?(on: boolean): void;
@@ -152,6 +154,7 @@ export const native = bridge && {
   open: (url: string): boolean => bridge.open(url),
   /** A Mac's own full screen; null where the app always fills the screen. */
   full: bridge.fullScreen ? { on: (): boolean => bridge.isFullScreen?.() ?? false, set: (on: boolean): void => bridge.fullScreen?.(on) } : null,
+  turn: (sideways: boolean): boolean => bridge.turn?.(sideways) ?? false,
   canRumble: (): boolean => bridge.canRumble(),
   rumble: (ms: number, strong: number, weak: number): boolean => bridge.rumble(Math.round(ms), strong, weak),
   /** Shaped like the browser's Screen Wake Lock, which web views lack. */

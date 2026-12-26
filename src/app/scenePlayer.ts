@@ -1,4 +1,4 @@
-import { type CampId, type CampaignNode, type DriveNode, type Line, type Scene, type SceneBg } from '../data/campaign';
+import { type CampaignNode, type DriveNode, type Line, type Scene, type SceneBg } from '../data/campaign';
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait } from '../ui/portraits';
 import { paintColour } from '../data/upgrades';
 import { StoryStage } from '../render3d/stage';
@@ -8,12 +8,12 @@ import { beatsIn, flagsAllow, moodOf, pickShot, stageTime, typedChars, visibleLi
 import { el, save, sfx, store, type State } from './core';
 import { Veil } from '../ui/veil';
 import { Haptics } from '../core/haptics';
+import { boxOf } from '../core/where';
 
 /** What this part needs of the game that is running. */
 export interface Host {
   readonly app: HTMLElement;
   readonly cameOut: (list: CampaignNode[]) => boolean;
-  readonly camp: () => CampId | null;
   readonly dip: () => void;
   readonly haptics: Haptics;
   readonly nodes: () => CampaignNode[];
@@ -28,7 +28,7 @@ export interface Host {
 
 /** The talks at a stop: who speaks, the picture behind them, and the log. */
 export function scenePlayer(g: Host) {
-  const { app, camp, dip, haptics, nodes, replay, show, softCut, stage, veil } = g;
+  const { app, dip, haptics, nodes, replay, show, softCut, stage, veil } = g;
   // Scene player: one line at a time, typed out; a tap finishes the line, the next tap goes on.
   // The scene is staged in 3D behind the dialogue.
   const sc = {
@@ -97,7 +97,7 @@ export function scenePlayer(g: Host) {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     // How far down the picture is free, with all of the line in the box: the shot is framed in that.
     sc.line.textContent = l.text;
-    const freeTo = sc.panel.offsetTop > 0 || sc.panel.offsetHeight > 0 ? sc.panel.getBoundingClientRect().top / Math.max(1, app.clientHeight) : 1;
+    const freeTo = sc.panel.offsetTop > 0 || sc.panel.offsetHeight > 0 ? boxOf(sc.panel).top / Math.max(1, app.clientHeight) : 1;
     if (reduce) {
       typing = null;
     } else {
@@ -140,10 +140,9 @@ export function scenePlayer(g: Host) {
   };
   const setScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
     const flags = save.campaign.flags;
-    const c = camp();
     staged = true;
-    // The story's first scenes are indoors, in Raj's own building; later a garage is a workshop.
-    const indoor = scene.bg === 'building' ? 'landing' : scene.bg === 'garage' ? (c ? 'workshop' : 'basement') : scene.bg === 'night' && !c ? 'home' : undefined;
+    // Later in the story a garage is a workshop.
+    const indoor = scene.inside ?? (scene.bg === 'garage' ? 'workshop' : undefined);
     g.sceneBgNow = scene.bg;
     const list = nodes();
     const before = list.slice(0, save.campaign.node + 1);

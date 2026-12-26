@@ -2,7 +2,7 @@
 
 # Bombay Remains
 
-**Part 1 · The Long Road** &nbsp;·&nbsp; version 5.3.1
+**Part 1 · The Long Road** &nbsp;·&nbsp; version 5.4.0
 
 A 3D driving and survival game set in Mumbai, for the browser, Android, Mac, iPhone and iPad.
 The night of the siren, Raj gets his family out of the city and drives them 300 km to a survivor camp.

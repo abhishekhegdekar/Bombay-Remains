@@ -61,6 +61,9 @@ export function guide(g: Host) {
   // Controls: from the menu or from Settings, and back to wherever it was opened from.
   let controlsFrom: HTMLElement = ui.menu;
   const ctlTabs = Array.from(el('ctlTabs').querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  // On a phone or tablet the page about touch comes first.
+  const touchTab = ctlTabs.find((b) => b.dataset.device === 'touch');
+  if (touchTab && window.matchMedia('(pointer: coarse)').matches) el('ctlTabs').prepend(touchTab);
   const openDevice = (d: Device): void => {
     for (const b of ctlTabs) {
       b.setAttribute('aria-selected', String(b.dataset.device === d));

@@ -180,6 +180,21 @@ export function driverPlace(style: CarStyle, len: number): DriverPlace {
   };
 }
 
+/**
+ * The rear bench, in the car's own frame: the top of the cushion, its front edge, and where the backs
+ * stand (a second row in a long car). In a short car with a boot, such as the old taxi, there is one
+ * back close to the front seats, and the cushion is low enough for a head to clear the roof.
+ */
+export function rearBench(style: CarStyle, len: number): { y: number; edge: number; backs: number[]; short: boolean } {
+  const s = carShape(style, len);
+  const end = cabinHatch(s, false).x0;
+  const y = PROFILES[style].wheelR * 2 + 0.095;
+  const long = [s.gFront - 2.02, s.gFront - 2.87].filter((r) => -r < -end + 0.02);
+  if (long.length) return { y, edge: s.gFront - 1.46, backs: long, short: false };
+  const { size } = driverPlace(style, len);
+  return { y: Math.min(y, s.roof - 0.1 - 0.965 * size), edge: end + 0.5, backs: [end + 0.1], short: true };
+}
+
 /** A steering wheel facing the driver (+z) with its column running down and away under the dash. */
 export function steeringWheel(b: GeoBuilder, x: number, y: number, z: number, r: number, tilt: number, column = 0.3): void {
   const w = new GeoBuilder();
@@ -227,7 +242,7 @@ function cabinHatch(s: LoftShape, van: boolean): Hatch {
  * down through the body with door cards and a firewall, front seats on its floor (right-hand
  * drive), rear benches between the wheel arches, a dashboard and the steering wheel.
  */
-function openCabin(into: GeoBuilder, style: CarStyle, len: number, x: number, z: number, dir: number, archTop: number, archFront: number): void {
+function openCabin(into: GeoBuilder, style: CarStyle, len: number, x: number, z: number, dir: number, archFront: number): void {
   // Built nose to -z, and turned to suit at the end.
   const b = new GeoBuilder();
   b.surface = into.surface;
@@ -255,7 +270,9 @@ function openCabin(into: GeoBuilder, style: CarStyle, len: number, x: number, z:
   b.rbox(hw * 2, 0.3, 0.26, 0, s.belt - 0.055, -(s.gFront - 0.19), '#1f2024', 0.05, 2);
   b.rbox(0.36, 0.08, 0.17, seat.x, s.belt + 0.115, -(s.gFront - 0.21), '#17171a', 0.035, 2);
   steeringWheel(b, seat.x, seat.wheel.y, -seat.wheel.at, seat.wheel.r, seat.wheel.tilt);
-  for (const e of [-1, 1]) frontSeat(b, e * seat.x, seat.hip.y, -seat.hip.at, seat.recline, floor, cloth, true, seat.size);
+  const bench = rearBench(style, len);
+  // With little room behind, the front passenger's seat is pushed forward for the knees on the bench.
+  for (const e of [-1, 1]) frontSeat(b, e * seat.x, seat.hip.y, -seat.hip.at - (bench.short && e < 0 ? 0.15 : 0), seat.recline, floor, cloth, true, seat.size);
   // Gear lever and handbrake between them.
   b.rbox(0.14, 0.12, 0.62, 0, floor + 0.06, -(seat.hip.at + 0.24), '#1b1b1e', 0.03, 1);
   b.tube([[0, floor + 0.1, -(seat.hip.at + 0.42)], [0, floor + 0.3, -(seat.hip.at + 0.36)]], 0.008, '#8d9096', 0, 5);
@@ -267,10 +284,10 @@ function openCabin(into: GeoBuilder, style: CarStyle, len: number, x: number, z:
     for (const e of [-1, 0, 1]) b.rbox(0.05, s.roof - s.belt - 0.35, 0.012, e * 0.45, (s.roof + s.belt) / 2 - 0.05, back - 0.041, '#7b7f85', 0.005, 1);
   } else {
     // The rear bench spans the wheel arches, with a shelf or a second bench behind it.
-    const front = -(s.gFront - 1.46);
-    const y = archTop + 0.03;
+    const front = -bench.edge;
+    const { y } = bench;
     b.rbox(hw * 2, y - floor, back - front, 0, (y + floor) / 2, (back + front) / 2, cloth, 0.05, 2);
-    for (const pz of [s.gFront - 2.02, s.gFront - 2.87].filter((r) => -r < back + 0.02)) {
+    for (const pz of bench.backs) {
       b.rbox(hw * 2 - 0.04, 0.56, 0.12, 0, y + 0.24, -pz, cloth, 0.05, 2, 0.2);
       for (const e of [-1, 1]) {
         b.box(0.012, 0.1, 0.012, e * hw * 0.52, y + 0.53, 0.055 - pz, '#8d9096', 0.2);
@@ -409,7 +426,7 @@ export function shapedCar(b: GeoBuilder, x: number, z: number, o: CarOptions): v
       b.surface = Surf.None;
     }
   });
-  if (hero) openCabin(cabinSink ?? b, o.style, L, x, z, dir, p.wheelR * 2 + 0.065, axle - p.wheelR - 0.065);
+  if (hero) openCabin(cabinSink ?? b, o.style, L, x, z, dir, axle - p.wheelR - 0.065);
 
   // Everything else lies on the body's own skin (panels.ts), so it follows the car round its
   // corners. `add` puts a part in place; `lit` sends lamps to the ride's lamp materials.

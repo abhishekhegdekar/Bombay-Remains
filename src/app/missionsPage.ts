@@ -45,7 +45,7 @@ export function missionsPage(g: Host) {
       const d = document.createElement('span');
       const n = i + 1;
       d.className = `daily-day${n < shown || (n === shown && !claim) ? ' is-done' : ''}${n === shown ? ' is-today' : ''}`;
-      d.innerHTML = `Day ${n}<b>${coins}</b>`;
+      d.innerHTML = `Day\u00a0${n}<b>${coins}</b>`;
       days.appendChild(d);
     });
     el('dailyStreak').textContent = save.streak.day > 1 || !claim ? `${shown}-day streak` : 'Come back every day for more';

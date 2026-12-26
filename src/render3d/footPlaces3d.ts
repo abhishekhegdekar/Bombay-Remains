@@ -12,6 +12,7 @@ import { pick, placePaint } from './placeProps';
 import { deliveryVan } from './props';
 import { noticeBoard, pot } from './society';
 import { Surf } from './surfaces';
+import { wheelchair } from './wheelchair';
 
 /**
  * Floors, walls, lamps and roofs of the tunnel, the house and the hospital (systems/footPlaces.ts
@@ -730,7 +731,7 @@ function wardGround(k: PlaceKit, W: number, D: number): Annex {
   // The hall: posters, the notice board, a dead water cooler, a wheelchair.
   noticeBoard(b, new Rng(61), W / 2 - 0.1, -6, -Math.PI / 2);
   k.sign({ title: 'EMERGENCY', sub: 'Open day and night', bg: '#a83a2e', fg: '#f2ecdc', w: 2, h: 0.5, x: -W / 2 + 0.012, y: 1.9, z: -4, ry: Math.PI / 2 });
-  wheelchair(b, m * -4.4, -6.5, 0.7);
+  wheelchair(b, m * -4.4, -6.5, 0.7, { casters: 0.5 });
   pot(b, new Rng(5), -W / 2 + 0.7, 0, -1.1, true);
   pot(b, new Rng(6), W / 2 - 0.7, 0, -1.1, true);
   // The stores: racks up to the ceiling. The plant: black cylinders chained to the wall, pipes over them.
@@ -766,23 +767,6 @@ function cylinderAt(b: GeoBuilder, x: number, z: number, full: boolean): void {
   b.lathe([[0.12, 1.15], [0.1, 1.27], [0.04, 1.34], [0.03, 1.4]], x, 0, z, full ? '#d8dcd6' : '#8a8f88', 1, 14);
   b.rbox(0.09, 0.07, 0.05, x, 1.43, z, '#b08a3a', 0.015, 1);
   b.surface = Surf.Generic;
-}
-
-function wheelchair(b: GeoBuilder, x: number, z: number, ry: number): void {
-  const c = new GeoBuilder();
-  c.surface = Surf.None;
-  for (const s of [-1, 1]) {
-    c.add(new THREE.TorusGeometry(0.3, 0.02, 8, 24), '#26292c', s * 0.3, 0.31, 0, 0, Math.PI / 2, 0);
-    for (let i = 0; i < 4; i++) c.box(0.008, 0.58, 0.01, s * 0.3, 0.31, 0, '#aeb4b8', (i / 4) * Math.PI, 0, 0);
-    c.add(new THREE.TorusGeometry(0.09, 0.018, 6, 14), '#26292c', s * 0.25, 0.1, 0.42, 0, Math.PI / 2, 0);
-    c.tube([[s * 0.25, 0.1, 0.42], [s * 0.25, 0.45, 0.36], [s * 0.25, 0.48, -0.2], [s * 0.25, 0.98, -0.3], [s * 0.25, 0.98, -0.44]], 0.014, '#aeb4b8', 0.12, 6);
-    c.box(0.05, 0.03, 0.34, s * 0.26, 0.68, 0.04, '#26292c');
-  }
-  c.box(0.46, 0.03, 0.42, 0, 0.48, 0.06, '#2f4a6a');
-  c.box(0.46, 0.44, 0.03, 0, 0.74, -0.24, '#2f4a6a', -0.2, 0, 0);
-  const g = c.build();
-  b.addBuilt(g, new THREE.Matrix4().makeRotationY(ry).setPosition(x, 0, z));
-  g.dispose();
 }
 
 /** Hills, a sun, birds and flowers along the back wall of the newborns' room. */

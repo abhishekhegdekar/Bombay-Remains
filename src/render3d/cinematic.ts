@@ -522,10 +522,11 @@ export class Cinematic {
       crane('establish', DOCKS_CUT, [X[0]! - 10.5, 1.7, 34], [X[0]! - 11.5, 2.5, 30], [X[0]! - 23, 8.2, -6], [X[0]! - 23.5, 9, -6], ease, 'the docks, after midnight'),
       // In among the men at the open container, the ship's lit side behind them.
       crane('establish', SHOT_AT[1]! - DOCKS_CUT, [X[0]! - 3.2, 2.3, 4.6], [X[0]! - 5.2, 1.75, 1.2], [X[0]! - 8.6, 1.7, -6], [X[0]! - 8.3, 1.35, -6], ease, 'the cold container out of hold four'),
-      // The taxi comes down the empty street; the camera rides alongside, then lets it go.
+      // The taxi comes down the empty street; the camera rides ahead of it, drawing in on the two men, then lets it go.
       custom('track', SHOT_AT[2]! - SHOT_AT[1]!, (_u, local, out) => {
         const z = -110 + local * 11;
-        out.pos.set(X[1]! - 2.6, 1.5, Math.min(z + 7, -20));
+        const near = ease(Math.min(1, local / 4.5));
+        out.pos.set(X[1]! - 1.9 + near * 1.3, 1.5, Math.min(z + 7 - near * 2.7, -20));
         out.look.copy(taxi.set(X[1]! + 2, 1, z));
       }, 'Raj takes one last fare'),
       // In between two ambulances with their lights going, to the people at the door.

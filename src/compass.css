@@ -39,7 +39,7 @@
 body.hi-contrast .cp-bar { background: #000; }
 
 /* It has the top middle to itself; what else comes up there moves down while it shows. */
-@media (max-width: 1180px) {
+@media (max-width: 1180px), (pointer: coarse) and (max-width: 1700px) {
   /* Room for it in the row: the bars say what they are by colour. */
   .has-compass .hud .hud-hp .fuel-label, .has-compass .hud .hud-sta .fuel-label { display: none; }
   .has-compass .hud .hud-hp .fuel-bar, .has-compass .hud .hud-sta .fuel-bar { width: 52px; }

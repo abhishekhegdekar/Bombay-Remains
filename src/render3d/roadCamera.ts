@@ -93,8 +93,9 @@ export function placeCamera(r3: Renderer3D, cam: number, px: number, mode: ViewM
   const lookZ = -cam - (menu ? 16 : (wide ? 4 : 7) + cp.ahead);
   c.position.set(lookX + Math.sin(yaw) * Math.cos(elev) * dist, Math.sin(elev) * dist, lookZ + Math.cos(yaw) * Math.cos(elev) * dist);
   if (r3.shake > 0) {
-    c.position.x += (Math.random() - 0.5) * r3.shake * 0.03;
-    c.position.y += (Math.random() - 0.5) * r3.shake * 0.03;
+    const [sx, sy] = jolt(r3.time);
+    c.position.x += sx * r3.shake * 0.015;
+    c.position.y += sy * r3.shake * 0.015;
   }
   c.lookAt(lookX, 0, lookZ);
   c.rotateZ(r3.camRoll);
@@ -113,6 +114,11 @@ export function placeCamera(r3: Renderer3D, cam: number, px: number, mode: ViewM
   clipToFog(c, fog);
   // Lightning: the whole scene goes white for a moment.
   r3.hemi.intensity = r3.map.light.hemi * (1 + r3.flashK * 2.5);
+}
+
+/** Where a knock has the camera at a moment, -1 to 1 each way: a quick swing, not a new place every picture. */
+function jolt(t: number): [number, number] {
+  return [Math.sin(t * 47) * 0.7 + Math.sin(t * 71 + 1.3) * 0.3, Math.sin(t * 53 + 0.6) * 0.7 + Math.sin(t * 83) * 0.3];
 }
 
 export function lowView(r3: Renderer3D): boolean {
@@ -167,8 +173,9 @@ export function placeLowCamera(r3: Renderer3D, cam: number, px: number, dt: numb
     c.fov = (portrait ? 72 : 56) + r3.speedFx * 8;
   }
   if (r3.shake > 0) {
-    c.position.x += (Math.random() - 0.5) * r3.shake * 0.015;
-    c.position.y += (Math.random() - 0.5) * r3.shake * 0.015;
+    const [sx, sy] = jolt(r3.time);
+    c.position.x += sx * r3.shake * 0.0075;
+    c.position.y += sy * r3.shake * 0.0075;
   }
   if (c.near !== near) c.near = near;
   c.updateProjectionMatrix();
