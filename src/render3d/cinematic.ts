@@ -26,6 +26,7 @@ import type { WheelRig } from './wheels';
 import { followShadow, seeStandIns } from './shadows';
 import { Rng } from '../core/rng';
 import { LampPool } from './lampPool';
+import { bayDark } from './bay';
 import { Docks, DOCKS_CUT } from './docks';
 import { buildPrologueSets, PROLOGUE_CAPTIONS, PROLOGUE_LEN, SET_X, SHOT_AT, type PrologueSets } from './prologue';
 import { PrologueCast } from './prologueCast';
@@ -418,7 +419,7 @@ export class Cinematic {
   private buildPrologue(): void {
     this.len = PROLOGUE_LEN;
     this.captions = PROLOGUE_CAPTIONS;
-    this.pro = buildPrologueSets(this.scene, this.mat, this.glowMat);
+    this.pro = buildPrologueSets(this.gl, this.scene, this.mat, this.glowMat);
     this.docks = new Docks(SET_X[0]!, this.mat, this.glowMat, !GeoBuilder.leafFine);
     this.scene.add(this.docks.group);
     this.gw = buildGatewaySet(this.scene, this.mat, this.glowMat, SET_X[4]!);
@@ -469,6 +470,7 @@ export class Cinematic {
     fog.far = shot === 0 ? 640 : shot === 4 ? 560 : shot === 5 ? 640 : 220;
     if (this.dome && shot !== this.proShot) {
       this.proShot = shot;
+      if (shot !== 1) p.street.rest();
       // Gulls over the docks and the Gateway, crows over the city by day.
       this.outdoors.set(shot === 0 || shot === 4 ? 'coast' : 'city', { night: shot === 1 || shot === 5, bare: shot === 0 });
       this.domeNight = day > 0 ? 0 : 1;
@@ -482,7 +484,7 @@ export class Cinematic {
       else this.dome.sunAt(new THREE.Vector3(-0.35, 0.55, -0.75), new THREE.Color(day > 0 ? '#fff4dc' : '#c8d4ff'), 0);
     }
     // Lights kept off white: the hospital's pale walls burnt out to flat white before.
-    if (this.hemi) this.hemi.intensity = (shot === 0 ? 1.5 : shot === 1 ? 1.45 : 0.9) + day * (shot === 2 ? 1.5 : 1.15);
+    if (this.hemi) this.hemi.intensity = (shot === 0 ? 1.5 : shot === 1 ? 1.45 : 0.9) + day * (shot === 2 ? 0.8 : 1.15);
     if (this.moon) this.moon.intensity = 0.9 + day * (shot === 3 ? 0.9 : shot === 2 ? 1.2 : 0.55);
     // The key light is the moon by night, and the low sun of the morning and the evening.
     if (this.moon) this.moon.color.set(shot === 2 ? '#fff0d6' : shot === 3 || shot === 4 ? '#ffcf9e' : '#a9bcff');
@@ -491,12 +493,16 @@ export class Cinematic {
     if (shot === 0) this.docks!.update(t, this.camera, this.gl.domElement.height);
     else if (shot === 1) {
       p.taxi.position.z = -110 + local * 11;
-      p.streetFires.update(t);
+      p.street.update(t);
       p.taxiRide.wheels.update(this.dt, 11, 0, { lift: 0, pitch: 0, roll: 0 });
     }
     else if (shot === 4) this.stepGateway(local, t);
     // Block by block, from one side of the city to the other, the windows go dark.
-    else if (shot === 5) p.blackout.forEach((m, i) => (m.visible = local < 4.6 + i * 0.32));
+    else if (shot === 5) {
+      p.blackout.forEach((m, i) => (m.visible = local < 4.6 + i * 0.32));
+      bayDark.value = p.blackout.filter((m) => !m.visible).length;
+      p.bayWater.uniforms.uT!.value = t;
+    }
     this.cast?.update(shot, t, this.dt);
     this.proReel ??= this.prologueReel();
     this.shoot(this.proReel, t);
@@ -507,7 +513,8 @@ export class Cinematic {
       (this.rain.material as THREE.LineBasicMaterial).opacity = RAIN_SEEN * wet;
     }
     if (wet > 0) this.stepRain(t);
-    p.blinkers.forEach((l, i) => (l.intensity = Math.sin(t * 9 + i * Math.PI) > 0 ? 40 : 4));
+    // The bars turn: each lamp swells and dies as its mirror goes by.
+    p.blinkers.forEach((l, i) => (l.intensity = shot === 2 ? 1 + 12 * Math.max(0, Math.sin(t * 7 + i * 1.9)) ** 3 : 0));
   }
 
   /**
@@ -1708,6 +1715,8 @@ export class Cinematic {
 
   dispose(): void {
     this.outdoors.root.removeFromParent();
+    this.pro?.street.dispose();
+    this.pro = null;
     this.docks?.dispose();
     this.docks = null;
     this.escape?.dispose();

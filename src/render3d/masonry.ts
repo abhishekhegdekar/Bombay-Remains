@@ -269,9 +269,10 @@ const quad = (w: number, h: number): THREE.BufferGeometry => new THREE.PlaneGeom
 
 /**
  * A block of flats that is only ever seen from far: floors, bands of windows with a few people in,
- * a parapet, a tank and a stair head on the roof. Few triangles, but no two alike.
+ * a parapet, a tank and a stair head on the roof. Few triangles, but no two alike. `plain`: farther
+ * off still, a floor's dark windows are one band.
  */
-export function farBlock(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number, w: number, d: number, h: number, colour: string, lit = 0.24): void {
+export function farBlock(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z: number, w: number, d: number, h: number, colour: string, lit = 0.24, plain = false): void {
   const was = b.surface;
   b.surface = Surf.Plaster;
   const fh = rng.range(3.1, 3.7);
@@ -290,16 +291,17 @@ export function farBlock(b: GeoBuilder, glow: GeoBuilder, rng: Rng, x: number, z
   const wide = rng.range(0.5, 0.74);
   for (let f = 0; f < floors; f++) {
     const y = f * fh;
-    if (f) b.add(quad(w + 0.3, 0.22), pale, x, y, front + 0.12);
+    if (plain) b.add(quad(w - 1, fh * 0.42), dark, x, y + fh * 0.55, front);
+    else if (f) b.add(quad(w + 0.3, 0.22), pale, x, y, front + 0.12);
     for (let k = 0; k < cols; k++) {
       const wx = x - w / 2 + 0.5 + cw * (k + 0.5);
       const on = rng.chance(k === stair ? 0.85 : lit);
       const [ww, wh] = k === stair ? [cw * 0.3, fh * 0.7] : [cw * wide, fh * 0.48];
       if (on) glow.addPainted(lampLit(quad(ww, wh), k === stair ? '#8f9a92' : ROOMS[rng.int(0, ROOMS.length)]!, -wh / 2, wh / 2).translate(wx, y + fh * 0.55, front + 0.02));
-      else b.add(quad(ww, wh), dark, wx, y + fh * 0.55, front + 0.02);
+      else if (!plain) b.add(quad(ww, wh), dark, wx, y + fh * 0.55, front + 0.02);
     }
     // The side that shows past its neighbour.
-    for (const s of [-1, 1]) b.add(quad(d * 0.6, fh * 0.4), dark, x + s * (w / 2 + 0.03), y + fh * 0.55, z, 0, (s * Math.PI) / 2, 0);
+    if (!plain) for (const s of [-1, 1]) b.add(quad(d * 0.6, fh * 0.4), dark, x + s * (w / 2 + 0.03), y + fh * 0.55, z, 0, (s * Math.PI) / 2, 0);
   }
   b.surface = Surf.Plaster;
   b.box(w + 0.4, 0.9, d + 0.4, x, top + 0.3, z, pale);
