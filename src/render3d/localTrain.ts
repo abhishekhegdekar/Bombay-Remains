@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Rng } from '../core/rng';
+import { Rng } from '../core/rng';
 import { stillBody } from './crowdBody';
 import type { GeoBuilder } from './geo';
 import { drawOut } from './profile';
@@ -40,40 +40,55 @@ export interface Passenger {
 
 const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
-/** The people of a Mumbai local, each of them built once and stood in many places. */
-export function passengers(rng: Rng, n = 8): Passenger[] {
-  return Array.from({ length: n }, (_, i) => {
-    const holds: Hold = i % 4 === 3 ? 'none' : i % 4 === 1 ? 'pole' : 'handle';
-    let hand: [number, number] = [0, 0];
-    const look = passerbyLook(rng, true);
-    const hold = (f: Figure): void => {
-      const side = i % 2 ? 'R' : 'L';
-      const own = Math.sign((side === 'R' ? f.armR : f.armL).position.x);
-      f.head.rotation.set(0.1, (i % 3) * 0.4 - 0.4, 0);
-      if (holds === 'none') {
-        // Both hands up at the straps of a bag, the way one stands in a full coach.
-        for (const s of ['L', 'R'] as const) {
-          const o = Math.sign((s === 'R' ? f.armR : f.armL).position.x);
-          f.handOn(s, { at: V(o * 0.12, 1.24 * (look.height ?? 1), 0.17), fingers: V(-o * 0.75, 0.6, -0.1), palm: V(0, 0, -1), pole: V(o * 0.7, -1, 0) }, 1, [0.6, 0.85, 0.9]);
-        }
-        return;
+/** How many different people ride it. */
+const RIDERS = 8;
+/** Those made already, waiting for their train. */
+let waiting: Passenger[] = [];
+
+/** The people of a Mumbai local, each of them built once and stood in many places. The caller disposes of them. */
+export function passengers(): Passenger[] {
+  for (const _ of gather());
+  const all = waiting;
+  waiting = [];
+  return all;
+}
+
+/** Makes them one at a time, a step each, for a film that comes soon. */
+export function* gather(): Generator<void> {
+  while (waiting.length < RIDERS) yield void waiting.push(passenger(waiting.length));
+}
+
+function passenger(i: number): Passenger {
+  const holds: Hold = i % 4 === 3 ? 'none' : i % 4 === 1 ? 'pole' : 'handle';
+  let hand: [number, number] = [0, 0];
+  const look = passerbyLook(new Rng(8200 + i * 53), true);
+  const hold = (f: Figure): void => {
+    const side = i % 2 ? 'R' : 'L';
+    const own = Math.sign((side === 'R' ? f.armR : f.armL).position.x);
+    f.head.rotation.set(0.1, (i % 3) * 0.4 - 0.4, 0);
+    if (holds === 'none') {
+      // Both hands up at the straps of a bag, the way one stands in a full coach.
+      for (const s of ['L', 'R'] as const) {
+        const o = Math.sign((s === 'R' ? f.armR : f.armL).position.x);
+        f.handOn(s, { at: V(o * 0.12, 1.24 * (look.height ?? 1), 0.17), fingers: V(-o * 0.75, 0.6, -0.1), palm: V(0, 0, -1), pole: V(o * 0.7, -1, 0) }, 1, [0.6, 0.85, 0.9]);
       }
-      f.torso.rotation.z = own * (holds === 'handle' ? -0.05 : 0.03);
-      if (holds === 'handle') {
-        hand = [own * 0.17, 0.24];
-        // The palm comes over the handle from behind and the fingers close down round it.
-        f.handOn(side, { at: V(hand[0], HANDLE_Y - FLOOR - 0.01, hand[1]), fingers: V(0, 0.55, 0.85), palm: V(0, -0.85, 0.5), pole: V(own * 0.9, -0.5, 0.5) }, 1, [0.6, 0.95, 1]);
-      } else {
-        hand = [own * 0.24, 0.34];
-        f.handOn(side, { at: V(hand[0], 1.3, hand[1]), fingers: V(-own * 0.75, 0.05, 0.6), palm: V(-own * 0.5, 0, -0.8), pole: V(own * 0.9, -0.8, 0) }, 1, [0.6, 0.95, 1]);
-      }
-      const free = side === 'R' ? f.armL : f.armR;
-      free.rotation.z = -own * 0.1;
-      (side === 'R' ? f.foreL : f.foreR).rotation.x = -0.35;
-    };
-    const geo = stillBody(look, hold, 'few', 0.75);
-    return { geo, far: stillBody(look, hold, 'box', 0.95), holds, hand };
-  });
+      return;
+    }
+    f.torso.rotation.z = own * (holds === 'handle' ? -0.05 : 0.03);
+    if (holds === 'handle') {
+      hand = [own * 0.17, 0.24];
+      // The palm comes over the handle from behind and the fingers close down round it.
+      f.handOn(side, { at: V(hand[0], HANDLE_Y - FLOOR - 0.01, hand[1]), fingers: V(0, 0.55, 0.85), palm: V(0, -0.85, 0.5), pole: V(own * 0.9, -0.5, 0.5) }, 1, [0.6, 0.95, 1]);
+    } else {
+      hand = [own * 0.24, 0.34];
+      f.handOn(side, { at: V(hand[0], 1.3, hand[1]), fingers: V(-own * 0.75, 0.05, 0.6), palm: V(-own * 0.5, 0, -0.8), pole: V(own * 0.9, -0.8, 0) }, 1, [0.6, 0.95, 1]);
+    }
+    const free = side === 'R' ? f.armL : f.armR;
+    free.rotation.z = -own * 0.1;
+    (side === 'R' ? f.foreL : f.foreR).rotation.x = -0.35;
+  };
+  const geo = stillBody(look, hold, 'few', 0.75);
+  return { geo, far: stillBody(look, hold, 'box', 0.95), holds, hand };
 }
 
 /** The side at the platform, from its foot (skirt) to the roof, over the doorways and between them. */

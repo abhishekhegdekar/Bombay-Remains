@@ -416,7 +416,7 @@ export function buildStation(rng: Rng): Station {
   }
   for (let i = 0; i < 6; i++) farBlock(b, glow, rng, -26 + i * 11, -176 - (i % 2) * 8, 10.5, 9, rng.range(15, 34), stones[(i + 1) % 4]!);
   // The local, nine coaches of it. The near ones are full.
-  const riders = passengers(rng);
+  const riders = passengers();
   // (Phones carry fewer of them, and the second coach in less detail.)
   const [full, whole] = GeoBuilder.leafFine ? [[10, 9, 6, 3, 2], 2] : [[8, 5, 3, 1], 1];
   const x0 = PLATFORM.half + 0.3;

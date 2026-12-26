@@ -2,7 +2,8 @@ import { STORY_ROAD } from '../data/story';
 import { paintColour, storyRules, storyVehicle } from '../data/upgrades';
 import { FootControls } from '../core/footControls';
 import { MAP_ORDER, MAPS, type MapDef } from '../data/maps';
-import { makeCast } from '../render3d/props';
+import { makeCast, makeDead } from '../render3d/props';
+import { prologueAhead } from '../render3d/prologueCast';
 import { Renderer3D } from '../render3d/renderer3d';
 import { newSeed, save, sfx, store, ui, type State } from './core';
 import { Veil } from '../ui/veil';
@@ -128,22 +129,34 @@ export function mapPicker(g: Host) {
       ui.mapList.appendChild(card);
     }
   };
-  /** The people and the dead of the streets are made in the pauses of the road list and the story page, so the road opens sooner. */
+  /**
+   * People take the longest to make of all that a road or a film needs. They are made in the pauses of the
+   * road list, the story page and, before a first game, every page of the menu, so that what comes opens sooner.
+   */
   let cast: Generator<void> | null = null;
+  let making = 0;
+  let first = false;
   const makeOne = (): void => {
-    if (!cast || g.state !== 'menu' || (ui.maps.hidden && ui.storyPick.hidden)) cast = null;
-    else if (cast.next().done) cast = null;
-    else window.setTimeout(makeOne, 60);
+    const page = !ui.maps.hidden || !ui.storyPick.hidden;
+    if (!cast || g.state !== 'menu' || (!page && !first) || cast.next().done) cast = null;
+    // (A film plays behind the main menu: longer pauses there.)
+    else making = window.setTimeout(makeOne, ui.menu.hidden ? 40 : 250);
   };
-  const castAhead = (dead: boolean): void => {
-    if (!cast) window.setTimeout(makeOne, 200);
-    cast = makeCast(dead);
+  const castAhead = (who: 'road' | 'story' | 'film'): void => {
+    window.clearTimeout(making);
+    first = who === 'film';
+    making = window.setTimeout(makeOne, who === 'film' ? 1200 : 200);
+    cast = who === 'film' ? prologueAhead() : who === 'story' ? makeDead() : streets();
   };
+  function* streets(): Generator<void> {
+    yield* makeCast();
+    yield* makeDead();
+  }
   const openMaps = (): void => {
     sfx.unlock();
     renderMaps();
     show(ui.maps);
-    castAhead(false);
+    castAhead('road');
     (ui.mapList.querySelector('.is-selected') as HTMLElement | null)?.focus({ preventScroll: true });
   };
   ui.btnMapsBack.addEventListener('click', () => show(ui.menu));

@@ -3175,6 +3175,7 @@ function boot(): void {
       return;
     }
     booted = true;
+    if (!save.campaign.started) castAhead('film');
     const card = el('loading');
     card.classList.add('is-done');
     window.setTimeout(() => (card.hidden = true), 400);

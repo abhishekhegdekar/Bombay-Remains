@@ -142,7 +142,7 @@ export function workshop(g: Host) {
     sfx.unlock();
     renderStoryPick();
     show(ui.storyPick);
-    castAhead(true);
+    castAhead(save.campaign.started ? 'story' : 'film');
   });
   el('btnStoryBack').addEventListener('click', () => show(ui.menu));
   el('btnStoryRoad').addEventListener('click', () => {

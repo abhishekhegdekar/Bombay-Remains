@@ -47,9 +47,12 @@ void main() {
   vec3 lamps = vec3(1.0, 0.86, 0.62) * band * uLamps;
   // A bright streak of sky across the upper glass.
   float streak = smoothstep(0.82, 0.98, sin((vWorld.y * 2.2 + r.x * 1.3 + r.z * 0.8) * 3.0)) * 0.35;
-  vec3 tint = vColour * 0.35;
-  vec3 refl = sky * (0.12 + fres * 0.85) + lamps + sky * streak;
-  float alpha = clamp(0.3 + fres * 0.6 + streak * 0.3 + band * uLamps * 0.3, 0.0, 0.95);
+  // Smoked a little, more round the sides than in the windscreen: it darkens what is behind it. (Pale
+  // glass laid a mist over the whole cabin, and the roof seemed to float on it.)
+  float side = smoothstep(0.35, 0.8, abs(n.x));
+  vec3 tint = vColour * 0.12;
+  vec3 refl = sky * (0.03 + fres * 0.85) + lamps + sky * streak * 0.6;
+  float alpha = clamp(mix(0.34, 0.5, side) + fres * 0.6 + streak * 0.2 + band * uLamps * 0.3, 0.0, 0.95);
   gl_FragColor = vec4(tint + refl, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

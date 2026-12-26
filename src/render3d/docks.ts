@@ -71,6 +71,16 @@ const SUIT: Look = {
   legs: '#aab3b2', shoes: '#8f9896', longSleeves: true,
 };
 
+/** Everyone on the quay, by what they are there for. */
+export const QUAY = {
+  signal: { ...DOCKER, top: '#f2c230', top2: '#e0702a', extras: ['reflective', 'moustache'] },
+  docker: DOCKER,
+  mate: { ...DOCKER, skin: '#6e4630', hairStyle: 'short', extras: ['reflective', 'beard'] },
+  carrier: { ...DOCKER, skin: '#7a4e36', hairStyle: 'short', extras: ['reflective', 'moustache'] },
+  sick: { ...DOCKER, wear: 0.4 },
+  suit: SUIT,
+} satisfies Record<string, Look>;
+
 interface Hand {
   f: Figure;
   x: number;
@@ -454,20 +464,20 @@ export class Docks {
       return h;
     };
     // On the quay as she comes in: one waves her on with a torch, two wait for the line.
-    hand({ ...DOCKER, top: '#f2c230', top2: '#e0702a', extras: ['reflective', 'moustache'] }, -16.4, 19, Math.PI * 1.38, 'signal');
-    hand(DOCKER, -17.6, 11.2, Math.PI * 1.5, 'stand');
-    hand({ ...DOCKER, skin: '#6e4630', hairStyle: 'short', extras: ['reflective', 'beard'] }, -16.5, 9.9, Math.PI * 1.55, 'stand');
+    hand(QUAY.signal, -16.4, 19, Math.PI * 1.38, 'signal');
+    hand(QUAY.docker, -17.6, 11.2, Math.PI * 1.5, 'stand');
+    hand(QUAY.mate, -16.5, 9.9, Math.PI * 1.55, 'stand');
     // At the container: one comes out with a case in his arms, one has had to lean on the door, and the men who pay.
-    const carrier = hand({ ...DOCKER, skin: '#7a4e36', hairStyle: 'short', extras: ['reflective', 'moustache'] }, COLD.x - 0.05, COLD.end - 1.1, 0.12, 'carry', 0.85, DOCKS_CUT + 0.5);
+    const carrier = hand(QUAY.carrier, COLD.x - 0.05, COLD.end - 1.1, 0.12, 'carry', 0.85, DOCKS_CUT + 0.5);
     const load = new GeoBuilder();
     coldCase(load, 0, 0, 0, Math.PI / 2);
     const held = new THREE.Mesh(load.build(), mat);
     held.position.set(0, 0.92, 0.46);
     held.castShadow = true;
     carrier.f.root.add(held);
-    hand({ ...DOCKER, wear: 0.4 }, COLD.x + 3.6, COLD.end + 0.5, -0.5, 'sick');
-    hand(SUIT, COLD.x - 2.7, COLD.end + 2.1, 1.75, 'stand');
-    hand(SUIT, COLD.x - 3.6, COLD.end + 0.9, 1.35, 'stand');
+    hand(QUAY.sick, COLD.x + 3.6, COLD.end + 0.5, -0.5, 'sick');
+    hand(QUAY.suit, COLD.x - 2.7, COLD.end + 2.1, 1.75, 'stand');
+    hand(QUAY.suit, COLD.x - 3.6, COLD.end + 0.9, 1.35, 'stand');
     this.hands[0]!.f.root.add(this.torch);
     this.torch.userData.ownsMaterial = true;
   }
