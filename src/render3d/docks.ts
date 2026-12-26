@@ -5,7 +5,7 @@ import { LightBeam } from './beam';
 import { ParticleCloud } from './cloud';
 import { container, CONTAINER } from './containers';
 import { GeoBuilder } from './geo';
-import { nerina, type Nerina } from './nerina';
+import { nerina, railAt, type Nerina } from './nerina';
 import { Figure, type Look } from './rig';
 import { zombiePose } from './zombieRig';
 import { Surf } from './surfaces';
@@ -429,7 +429,10 @@ export class Docks {
     this.ship = nerina(mat, glowMat, low, 0, true);
     this.ship.group.rotation.y = Math.PI / 2;
     this.ship.group.position.set(X + BERTH.x, WATER, BERTH.z - BERTH.run);
-    for (let x = 38; x > -56; x -= 9.4) this.shipHalo.add(x, 12.2, 10.6, 0.9, '#ffdca8');
+    for (let x = 38; x > -56; x -= 9.4) {
+      const r = railAt(x);
+      this.shipHalo.add(r.x, r.y + 2.75, r.z + 0.2, 0.9, '#ffdca8');
+    }
     const own = this.shipHalo.build(0.8);
     if (own) this.ship.group.add(own);
     this.group.add(this.ship.group);

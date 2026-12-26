@@ -28,6 +28,7 @@ android {
         targetSdk = 36
         versionCode = gameCode
         versionName = gameVersion
+        manifestPlaceholders["label"] = "@string/app_name"
     }
 
     signingConfigs {
@@ -44,7 +45,10 @@ android {
     buildTypes {
         debug {
             // -PbesideTheGame: a test copy with saves of its own, next to the real game on somebody's phone.
-            if (project.hasProperty("besideTheGame")) applicationIdSuffix = ".test"
+            if (project.hasProperty("besideTheGame")) {
+                applicationIdSuffix = ".test"
+                manifestPlaceholders["label"] = "Bombay Remains test"
+            }
         }
         release {
             isMinifyEnabled = true
