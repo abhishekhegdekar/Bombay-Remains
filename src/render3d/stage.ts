@@ -1923,7 +1923,7 @@ export class StoryStage {
       const gun = has && LONG.has(has) ? a.hand!.mesh : null;
       const hugs = this.act === 'hug' && (a === this.actBy || a === this.actWith);
       if (hold === 'kneel') this.doAct(a, 'kneel', t);
-      else if (IN_BED.has(hold)) holdInBed(f, hold as BedHold, a.x, a.z, a.mark!.face, this.lineT);
+      else if (IN_BED.has(hold)) holdInBed(f, hold as BedHold, a.x, a.z, a.mark!.face, this.lineT, this.actors.find((o) => o.who === 'raj' && o !== a)?.fig);
       else if (hold !== 'stand' && !(going && hold !== 'cheer' && hold !== 'wave')) strike(f, hold, a.y, a.seat ?? 0, has, gun, t, this.lineT, a.phase0);
       else if (a.hand && !hugs) stand(f, a.hand.kind, gun, a.phase0);
       a.hand?.update(t);
