@@ -8,7 +8,7 @@ import { SceneRide } from './sceneRide';
 import { Surf } from './surfaces';
 import { wheelchair } from './wheelchair';
 import { Rng } from '../core/rng';
-import { COACH, coach, passengers } from './localTrain';
+import { buildStation } from './station';
 import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
 import { signMesh } from './checkpoints';
 import { canopyTree } from './flora';
@@ -223,84 +223,14 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
     lamp('#dceee2', 26, 26, X + 2.4, 3.7, -21);
   }
 
-  // 4. The railway platform: a long canopy, a stopped local train, signboards.
+  // 4. The railway platform at dusk, with a local held at it (station.ts).
   {
     const X = SET_X[3]!;
-    const b = new GeoBuilder();
-    const glow = new GeoBuilder();
-    b.surface = Surf.Concrete;
-    b.box(10, 1, 200, X, 0.5, -60, '#8a8478');
-    b.box(0.4, 0.05, 200, X + 4.8, 1.02, -60, '#f2c230');
-    b.surface = Surf.Generic;
-    b.box(60, 0.1, 220, X, -0.05, -60, '#3a3630');
-    for (const rx of [X + 7, X + 8.4]) b.box(0.12, 0.16, 220, rx, 0.1, -60, '#8a8c90');
-    for (let z = 30; z > -150; z -= 8) {
-      b.box(0.3, 4.2, 0.3, X, 3, z, '#3f6a5a');
-    }
-    // Canopy: corrugated roof on steel trusses, light enough underneath to read in the morning.
-    b.box(11, 0.18, 200, X + 0.5, 5.25, -60, '#8a958f', 0, 0, -0.06);
-    for (let z = 30; z > -150; z -= 8) {
-      b.box(10.4, 0.16, 0.16, X + 0.5, 4.95, z, '#3f6a5a', 0, 0, -0.06);
-      for (const s2 of [-1, 1]) b.box(3.2, 0.1, 0.1, X + s2 * 1.6, 4.55, z, '#3f6a5a', 0, 0, s2 * 0.45);
-    }
-    // Station boards: yellow with a black band, as on Mumbai's locals, and the clock.
-    for (let z = 20; z > -140; z -= 32) {
-      b.box(0.1, 0.8, 3.6, X - 0.1, 4.2, z, '#1c1c1e');
-      glow.box(0.12, 0.6, 3.4, X - 0.12, 4.2, z, '#f2c230');
-      b.box(0.14, 0.12, 3.4, X - 0.14, 4.1, z, '#1c1c1e');
-      b.cylinder(0.35, 0.08, X + 0.2, 3.9, z + 6, '#e8e4da', 16);
-    }
-    // Benches, dustbins and a water cooler along the platform.
-    for (let z = 14; z > -140; z -= 16) {
-      b.box(1.8, 0.08, 0.5, X - 2.6, 1.48, z, '#5a6a8a');
-      b.box(1.8, 0.5, 0.08, X - 2.6, 1.75, z - 0.25, '#5a6a8a');
-      for (const dz of [-0.75, 0.75]) b.box(0.08, 0.45, 0.45, X - 2.6 + dz, 1.22, z, '#3a3a3e');
-      b.cylinder(0.25, 0.8, X - 2.6, 1.4, z + 4, '#2f7a4a', 10);
-    }
-    // Dropped things from the panic: bags, a shoe, newspapers.
-    for (let i = 0; i < 18; i++) {
-      const z = 10 - i * 7.3;
-      const x = X - 3 + ((i * 37) % 60) / 10;
-      b.box(0.35, 0.18, 0.25, x, 1.09, z, i % 3 ? '#7a2a2a' : '#2a3a5a', 0, i * 0.7);
-      if (i % 2) b.box(0.5, 0.01, 0.35, x + 0.6, 1.01, z + 1, '#d8d4c8', 0, i);
-    }
-    // The other side: a second line and platform, and the overhead wires on their masts.
-    b.surface = Surf.Concrete;
-    b.box(6, 1, 200, X - 12, 0.5, -60, '#8a8478');
-    b.box(0.4, 0.05, 200, X - 9.2, 1.02, -60, '#f2c230');
-    b.surface = Surf.Generic;
-    for (const rx of [X - 6.4, X - 7.8]) b.box(0.12, 0.16, 220, rx, 0.1, -60, '#8a8c90');
-    for (let z = 30; z > -150; z -= 12) {
-      b.box(0.08, 0.12, 2.4, X - 7.1, 0.05, z, '#4a4038');
-      b.box(0.2, 7, 0.2, X + 10.2, 3.5, z, '#5a5e66');
-      b.box(4, 0.12, 0.12, X + 8.4, 6.6, z, '#5a5e66');
-    }
-    b.box(0.03, 0.03, 200, X + 7.7, 6.2, -60, '#2a2a2e');
-    // The local train: nine coaches with open doors and a window band. The near ones can be seen into.
-    const riders = passengers(rng);
-    for (let i = 0; i < 9; i++) {
-      const z = 20 - i * COACH.pitch;
-      if (i < 5) {
-        coach(b, glow, X + 5.9, z, riders, rng, i < 3 ? 13 : 8);
-        continue;
-      }
-      b.box(3.6, 3.6, 20.4, X + 7.7, 2.3, z, '#8a2f3a');
-      b.box(3.62, 0.5, 20.42, X + 7.7, 3.2, z, '#f2c230');
-      // The window band: lit from the ceiling, bars across it.
-      const side = X + 7.7 - 1.8;
-      glow.box(0.04, 0.95, 18, side - 0.01, 2.6, z, '#86724e');
-      glow.box(0.04, 0.26, 18, side - 0.02, 2.95, z, '#d8c08c');
-      b.box(0.06, 0.07, 18, side - 0.03, 3.09, z, '#5c1f28');
-      b.box(0.06, 0.07, 18, side - 0.03, 2.11, z, '#5c1f28');
-      for (let w = -9; w <= 9; w += 1.5) b.box(0.06, 0.95, 0.28, side - 0.03, 2.6, z + w, '#7a2a34');
-      for (const bar of [2.35, 2.52, 2.69]) b.box(0.03, 0.025, 18, side - 0.035, bar, z, '#3a2a2a');
-      for (const dz of [-6, 6]) b.box(3.66, 2.6, 1.4, X + 7.7, 1.9, z + dz, '#1c1c1e');
-      b.box(3.4, 0.3, 20.2, X + 7.7, 4.25, z, '#6a6a70');
-    }
-    riders.forEach((g) => g.dispose());
-    add(b);
-    add(glow, true);
-    for (let z = 10; z > -120; z -= 40) blinkers.push(lamp('#fff0d8', 50, 24, X, 4.6, z));
+    const s = buildStation(rng);
+    const parts = [add(s.solid), add(s.glow, true), ...(s.signs ? [s.signs] : [])];
+    if (s.signs) scene.add(s.signs);
+    for (const m of parts) m.position.x = X;
+    for (let z = 10; z > -120; z -= 40) blinkers.push(lamp('#fff0d8', 34, 22, X, 4.5, z));
   }
 
   // 5. The skyline from a rooftop, split into blocks whose windows go dark one after another.

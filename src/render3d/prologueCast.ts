@@ -8,6 +8,7 @@ import { Figure, type Look } from './rig';
 import { LOOKS } from './familyLooks';
 import { zombieLook, zombiePose, type ZombieKind } from './zombieRig';
 import type { SceneRide } from './sceneRide';
+import { RUN_LANES } from './station';
 import { passengerSeat, sitting, takeSeat, type SeatPose } from './seating';
 
 /**
@@ -109,9 +110,9 @@ export class PrologueCast {
     crowd.forEach((look, i) => {
       const f = this.add(look ?? passerbyLook(this.rng, true));
       f.setExpression('afraid', true);
-      this.platform.push({ fig: f, kind: null, x: X3 + [-3.2, 0.5, -1.9, 2.7, -0.7][i % 5]! + Math.sin(i * 2.1) * 0.2, z: -15 - i * 2.9, vx: Math.sin(i * 1.7) * 0.1, vz: 3.3 + (i % 3) * 0.4, phase: i * 1.7 });
+      this.platform.push({ fig: f, kind: null, x: X3 + RUN_LANES.people[i % 5]! + Math.sin(i * 2.1) * 0.08, z: -15 - i * 2.9, vx: 0, vz: 3.3 + (i % 3) * 0.4, phase: i * 1.7 });
     });
-    for (let i = 0; i < 5; i++) this.platform.push({ fig: this.add(zombieLook('runner', i)), kind: 'runner', x: X3 + [1.5, -2.6, -0.9, 2.9, -3.3][i]!, z: -33.6 - i * 3.1, vx: 0, vz: 4.35 - (i % 2) * 0.25, phase: i * 2.3 });
+    for (let i = 0; i < 5; i++) this.platform.push({ fig: this.add(zombieLook('runner', i)), kind: 'runner', x: X3 + RUN_LANES.dead[i]!, z: -33.6 - i * 3.1, vx: 0, vz: 4.35 - (i % 2) * 0.25, phase: i * 2.3 });
 
     // At the Gateway: the man with the rifle, people running down on either side of him, the dead after them.
     this.jawan = this.add(JAWAN);
