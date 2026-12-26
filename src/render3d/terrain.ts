@@ -129,6 +129,67 @@ function trapHill(b: GeoBuilder, rng: Rng, x: number, y0: number, z: number, r: 
   b.addPainted(g);
 }
 
+/**
+ * One lava layer of a cutting, 6 m deep, as it shows from the road: basalt that has split into upright
+ * columns, each set a little back or forward, the cracks between them dark and the tops weathered pale.
+ * Only what can be seen is built: the face, its top and its two ends (true, so neighbours can overlap).
+ */
+function rockFace(b: GeoBuilder, side: number, x: number, y: number, h: number, w: number, cz: number, col: string, seed: number, lean: number): void {
+  const fine = GeoBuilder.leafFine;
+  const [cols, rows] = fine ? [6, 4] : [4, 3];
+  const hash = (i: number, j: number): number => {
+    const v = Math.sin(i * 12.9898 + j * 78.233 + seed * 4.13) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const [pos, rgb]: [number[], number[]] = [[], []];
+  const [base, c] = [new THREE.Color(col), new THREE.Color()];
+  const [dark, pale] = [base.clone().multiplyScalar(0.62), base.clone().lerp(new THREE.Color('#a89a86'), 0.3)];
+  // How far the rock stands out (towards the road) at a corner of the grid; nothing at the two ends.
+  const out = (i: number, j: number): number => (i === 0 || i === cols ? 0 : (hash(i, 0) - 0.55) * 0.5 + (hash(i, j + 1) - 0.5) * 0.16);
+  // The columns are not of one width, and lean on each other.
+  const at = (i: number, j: number): THREE.Vector3 => {
+    const u = i === 0 || i === cols ? i / cols : (i + (hash(i, 40) - 0.5) * 0.6 + (hash(i, j + 50) - 0.5) * 0.16) / cols;
+    const v = j === 0 || j === rows ? j / rows : (j + (hash(i, j + 90) - 0.5) * 0.5) / rows;
+    return new THREE.Vector3(side * (-3 - out(i, j)), (v - 0.5) * h, (u - 0.5) * w);
+  };
+  const tri = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3, shade: (v: THREE.Vector3) => THREE.Color): void => {
+    for (const v of side < 0 ? [p, q, r] : [p, r, q]) {
+      pos.push(v.x, v.y, v.z);
+      shade(v).toArray(rgb, rgb.length);
+    }
+  };
+  const tone = (v: THREE.Vector3): THREE.Color => {
+    const forward = -side * v.x - 3;
+    const up = v.y / h + 0.5;
+    return c.copy(base).lerp(dark, Math.min(0.85, Math.max(0, -forward * 3.2)) + (1 - up) * 0.18).lerp(pale, Math.max(0, forward) * 1.6 + up * 0.25);
+  };
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    const [p, q, r, s] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+    // The crease goes whichever way it falls.
+    if (hash(i, j + 130) > 0.5) [tri(p, r, q, tone), tri(p, s, r, tone)];
+    else [tri(p, s, q, tone), tri(q, s, r, tone)];
+  }
+  const flat = (): THREE.Color => c.copy(base);
+  const corner = (dx: number, up: number, e: number): THREE.Vector3 => new THREE.Vector3(side * dx, up * h * 0.5, e * w * 0.5);
+  for (const e of [-1, 1]) {
+    const [p, q, r, s] = [corner(-3, -1, e), corner(3, -1, e), corner(3, 1, e), corner(-3, 1, e)];
+    if (e < 0) [tri(p, r, q, flat), tri(p, s, r, flat)];
+    else [tri(p, q, r, flat), tri(p, r, s, flat)];
+  }
+  for (let i = 0; i < cols; i++) {
+    const [p, q] = [at(i, rows), at(i + 1, rows)];
+    const [r, s] = [new THREE.Vector3(side * 3, h / 2, q.z), new THREE.Vector3(side * 3, h / 2, p.z)];
+    tri(p, r, q, flat);
+    tri(p, s, r, flat);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
+  g.rotateZ(lean).translate(side * (x + 3), y + h / 2, cz);
+  g.computeVertexNormals();
+  b.addPainted(g);
+}
+
 /** One stretch of cliff as it was built: its middle, its width, and each tier's face (metres out) and top. */
 export interface CliffFace {
   z: number;
@@ -169,7 +230,9 @@ export function ghatCliff(b: GeoBuilder, rng: Rng, side: number, x0: number, len
       b.surface = Surf.Rock;
       // Each lava layer: a faceted slab with a weathered, overhanging lip.
       // Each tier a little longer than the one below: they lean, so equal ends would touch and flicker.
-      b.crag(6, h, seg + 0.25 + t * 0.04, side * (x + 3), y + h / 2, cz, col, z * 5.1 + t, side * rng.range(-0.04, 0.02));
+      const lean = side * rng.range(-0.04, 0.02);
+      if (GeoBuilder.lowDetail) b.box(6, h, seg + 0.25 + t * 0.04, side * (x + 3), y + h / 2, cz, col, 0, 0, lean);
+      else rockFace(b, side, x, y, h, seg + 0.25 + t * 0.04, cz, col, z * 5.1 + t, lean);
       // A thin darker band where layers meet.
       b.box(0.12, 0.22, seg + 0.1, side * (x - 0.02), y + h - 0.1, cz, mixHex(col, '#4a3a38', 0.45));
       y += h;

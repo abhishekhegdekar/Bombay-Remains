@@ -6,6 +6,7 @@ import { warmScene } from './warm';
 import { GeoBuilder, setMesh } from './geo';
 import { dispenserIsland } from './forecourt';
 import { sward, verge } from './flora';
+import { cushions, stopFields, stopRoad } from './stopLand';
 import { ghatCliff } from './terrain';
 import { campGate, campYard, CampSmoke } from './campSet';
 import { crowdClock } from './crowd';
@@ -197,6 +198,8 @@ export const STAGE_CLEAR: ReadonlyArray<{ f: Footprint; tag: string }> = [
   { f: { x: 1.6, z: 2.3, hw: 3.6, hl: 2.6, yaw: 0 }, tag: 'cast' },
   { f: { x: 3.4, z: 9.5, hw: 6.5, hl: 4.8, yaw: 0 }, tag: 'camera' },
 ];
+/** Stops on open land: fields run back from them to the hills. The others have a cliff, water or a yard of their own behind. */
+const FIELDS_BEHIND: ReadonlySet<SceneBg> = new Set<SceneBg>(['road', 'radio', 'pump', 'toll', 'godown', 'clinic', 'church', 'roadblock']);
 /** What the highway board at a stop says: the next towns on that road, in kilometres. */
 const AHEAD: Record<string, ReadonlyArray<readonly [string, number]>> = {
   Kasara: [['IGATPURI', 18], ['NASHIK', 62]],
@@ -204,6 +207,8 @@ const AHEAD: Record<string, ReadonlyArray<readonly [string, number]>> = {
   Erandol: [['JALGAON', 30], ['BHUSAWAL', 56]],
   Khopoli: [['LONAVALA', 16], ['PUNE', 80]],
   Kolhapur: [['NIPANI', 38], ['BELAGAVI', 110]],
+  Satara: [['KARAD', 52], ['KOLHAPUR', 120]],
+  Sawantwadi: [['BANDA', 12], ['PANAJI', 58]],
   Poladpur: [['KHED', 38], ['CHIPLUN', 62]],
   Goa: [['MARGAO', 33], ['KARWAR', 100]],
 };
@@ -902,15 +907,7 @@ export class StoryStage {
       b.box(200, 0.02, 200, 0, -0.035, 0, ground);
     } else b.box(200, 0.02, 100 - back, 0, -0.035, (100 + back) / 2, ground);
     if (!yard) {
-      // The road runs left to right behind the group.
-      b.surface = Surf.Asphalt;
-      b.box(200, 0.03, 6.4, 0, 0, -4.8, '#34353a');
-      b.surface = Surf.Generic;
-      for (let x = -96; x < 96; x += 6) b.box(3, 0.035, 0.15, x, 0.01, -4.8, '#cfcac0');
-      b.surface = Surf.Concrete;
-      // The kerb is behind their heels: the two rows of them stand between z = 0.3 and -1.3.
-      b.box(200, 0.12, 0.4, 0, 0.06, -1.5, '#8a8478');
-      b.surface = Surf.Generic;
+      stopRoad(b, new Rng(hashText(cast.place ?? bg) + 5), ground, !deck);
     }
     b.surface = Surf.Generic;
     // Litter of the end of the world along the verge: stones, a cone, a dropped bag.
@@ -928,6 +925,7 @@ export class StoryStage {
     return (free) => {
       if (!deck) weeds(b, new Rng(seed * 3 + 1), ground, free);
       if (region && !yard && !deck) kerbGrass(b, new Rng(seed), ground, free);
+      if (!yard && !deck) cushions(b, new Rng(seed + 11), ground, (x, z) => free(x, z) && !(bg === 'ghat' && Math.abs(z - 5.6) < 0.5));
     };
   }
 
@@ -953,7 +951,7 @@ export class StoryStage {
     const tree = (x: number, z: number, s = 1): void => regionTree(b, treeRng, bg === 'ghat' ? 'ghat' : region, x, z, s);
     const signs: SignReq[] = [];
     const kit: SetKit = {
-      b, glow, rng: new Rng(hashText(bg) + 17), dark, place: cast.place, after: cast.after,
+      b, glow, rng: new Rng(hashText(bg) + 17), dark, place: cast.place, region, after: cast.after,
       park: (x, z, o, seed) => this.park(b, glow, x, z, o, seed),
       lamp: (x, y, z, col, power) => this.lamp(x, y, z, col, power),
       fire: fireBarrel,
@@ -1179,6 +1177,7 @@ export class StoryStage {
       milestone(b, 9.2, 0.45);
       signs.push({ title: cast.place.toUpperCase(), bg: '#f2efe6', fg: '#1c2028', w: 0.62, h: 0.28, x: 9.2, y: 0.5, z: 0.60 });
     }
+    if (region && region !== 'city' && FIELDS_BEHIND.has(bg)) stopFields(b, new Rng(hashText(cast.place ?? bg) + 9), region, tree);
     if (plants) {
       const standing = b.standing(-36, 36, -10, 13);
       const feet = footprints(cast);
@@ -1202,9 +1201,9 @@ export class StoryStage {
     const region = cast.region;
     // Poles every 14 m on the far verge, wires between them.
     poles(b, -9.5);
-    // Cars left on the road where they stopped, doors open.
-    for (const [x, z, side] of [[14, -2.6, 1], [-22, -5.2, -1], [26, -5.6, 1]] as Array<[number, number, number]>) {
-      this.park(b, glow, x, z, { ...randomWreck(rng, dark), yaw: side * 1.45 + rng.range(-0.25, 0.25), door: side > 0 ? -1 : 1 }, rng.int(0, 1000));
+    // Cars left on the road where they stopped, doors open to the middle of it, wheels off the kerb.
+    for (const [x, z, side] of [[14, -3.35, 1], [-22, -5.2, -1], [26, -5.6, 1]] as Array<[number, number, number]>) {
+      this.park(b, glow, x, z, { ...randomWreck(rng, dark), yaw: side * 1.5 + rng.range(-0.25, 0.25) * (z > -4 ? 0.4 : 1), door: 1 }, rng.int(0, 1000));
     }
     // A shuttered stall on the far verge: tin roof, rolling shutter, a bench, crates.
     // (Beside the dhaba where there is one: it stands where the stall would.)

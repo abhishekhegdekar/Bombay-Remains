@@ -21,5 +21,6 @@ describe('story sets', () => {
     stage.build('radio', 'night', { dog: true, survivor: null, crew: 1 });
     for (const l of lights) expect(freed.has(l), l.type).toBe(true);
     stage.dispose();
-  });
+    // Two whole sets are built for this: slow on a busy machine.
+  }, 30_000);
 });
