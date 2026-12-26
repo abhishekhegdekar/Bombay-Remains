@@ -8,6 +8,7 @@ import { beatsIn, flagsAllow, moodOf, pickShot, stageTime, typedChars, visibleLi
 import { el, save, sfx, store, type State } from './core';
 import { Veil } from '../ui/veil';
 import { Haptics } from '../core/haptics';
+import { boxOf } from '../core/where';
 
 /** What this part needs of the game that is running. */
 export interface Host {
@@ -96,7 +97,7 @@ export function scenePlayer(g: Host) {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     // How far down the picture is free, with all of the line in the box: the shot is framed in that.
     sc.line.textContent = l.text;
-    const freeTo = sc.panel.offsetTop > 0 || sc.panel.offsetHeight > 0 ? sc.panel.getBoundingClientRect().top / Math.max(1, app.clientHeight) : 1;
+    const freeTo = sc.panel.offsetTop > 0 || sc.panel.offsetHeight > 0 ? boxOf(sc.panel).top / Math.max(1, app.clientHeight) : 1;
     if (reduce) {
       typing = null;
     } else {

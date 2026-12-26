@@ -130,7 +130,10 @@ const main = async () => {
   await onTheRoad();
   const before = await view();
   // What a finger there would touch, for the log if it does not work.
-  const under = () => p.ask("const r=document.getElementById('btnView').getBoundingClientRect();const e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return (e?.id||e?.className||'nothing')+' at '+document.getElementById('hudDist').textContent");
+  const under = async () => {
+    const { x, y } = await p.middle('btnView');
+    return p.ask(`const e=document.elementFromPoint(${x},${y});return (e?.id||e?.className||'nothing')+' at '+document.getElementById('hudDist').textContent`);
+  };
   const there = await under();
   await p.tap('btnView');
   const seen = await p.until(`JSON.parse(BombayApp.getSave('bombay-remains.save')).settings.driveView!=='${before}'`, 60);

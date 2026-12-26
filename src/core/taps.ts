@@ -1,3 +1,5 @@
+import { boxOf } from './where';
+
 /**
  * A browser sends no `click` for a second finger: with a thumb on Boost or on the stick, Pause, the camera
  * and "Got it" would be dead. So while more than one finger is on the screen the click is made here, when a
@@ -26,7 +28,7 @@ export function clickWithEveryFinger(root: Document = document): void {
       const b = down.get(t.identifier);
       down.delete(t.identifier);
       if (!several || !b?.isConnected) continue;
-      const r = b.getBoundingClientRect();
+      const r = boxOf(b);
       if (t.clientX < r.left || t.clientX > r.right || t.clientY < r.top || t.clientY > r.bottom) continue;
       // Not a second time, should the browser want to click after all.
       if (e.cancelable) e.preventDefault();

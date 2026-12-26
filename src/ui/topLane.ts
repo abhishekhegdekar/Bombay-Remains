@@ -1,3 +1,5 @@
+import { boxOf } from '../core/where';
+
 /**
  * The top of the screen while playing. The numbers, the goal, the bars and the compass have their
  * places; whatever comes and goes (the one with a name, a tip, the yellow words, a card, a prize) takes
@@ -57,7 +59,7 @@ export class TopLane {
     const mid = width / 2;
     const taken: Box[] = [];
     for (const e of this.fixed) {
-      const r = e.getBoundingClientRect();
+      const r = boxOf(e);
       if (r.width > 1 && r.height > 1) taken.push(r);
     }
     // Under a phone's notch, if it has one.
@@ -85,7 +87,7 @@ export class TopLane {
       const zoom = Number.parseFloat(getComputedStyle(e).zoom) || 1;
       const [w, h] = [e.offsetWidth * zoom, e.offsetHeight * zoom];
       // (These two stand beside the goal on a phone held sideways, not in the middle.)
-      const own = spoken || e.id === 'tip' ? e.getBoundingClientRect() : null;
+      const own = spoken || e.id === 'tip' ? boxOf(e) : null;
       const at = own ? (own.left + own.right) / 2 : mid;
       // Over the card at the end of a run it goes to the foot of the screen, clear of the numbers and the button.
       const top = e.id === 'achToast' && !this.card.hidden ? this.app.clientHeight - h - 10 : firstFree(taken, at, w, h, start);

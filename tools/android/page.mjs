@@ -83,8 +83,9 @@ export class Page {
     sh(`input tap ${Math.round(at.x * dots)} ${Math.round(at.y * dots)}`);
     await wait(700);
   }
+  /** (Web views before Chromium 128 give the place without the zoom that panels have on tablets: src/core/where.ts.) */
   middle(id) {
-    return this.ask(`const r=document.getElementById('${id}').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}`);
+    return this.ask(`const e=document.getElementById('${id}');const r=e.getBoundingClientRect();let k=1;if(!('currentCSSZoom' in e))for(let p=e;p;p=p.parentElement)k*=parseFloat(getComputedStyle(p).zoom)||1;return{x:(r.x+r.width/2)*k,y:(r.y+r.height/2)*k}`);
   }
   /** The same while another finger rests on the screen at `held`. */
   async tapBeside(id, held) {

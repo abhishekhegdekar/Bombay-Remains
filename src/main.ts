@@ -64,6 +64,7 @@ import { bodiesFor, chipLevel, deviceMemory, qualityFor, readDevice } from './sy
 import { keepBodies, keepFewerBodies } from './render3d/bodyCache';
 import { Awake } from './core/awake';
 import { clickWithEveryFinger } from './core/taps';
+import { boxOf } from './core/where';
 import { screenTurner } from './app/turn';
 import { Haptics, PIECE_FEELINGS, phoneMotor, switchTick } from './core/haptics';
 import { nextIn, wrapIn, type Box } from './ui/nav';
@@ -712,7 +713,7 @@ function boot(): void {
     let next: HTMLElement | undefined;
     if (at < 0) next = dy < 0 ? list[list.length - 1] : list[0];
     else {
-      const boxes: Box[] = list.map((b) => b.getBoundingClientRect());
+      const boxes: Box[] = list.map((b) => boxOf(b));
       const i = nextIn(boxes[at]!, boxes.map((b, k) => (k === at ? { left: 1e6, right: 1e6, top: -1e6, bottom: -1e6 } : b)), dx, dy);
       if (i >= 0) next = list[i];
       else if (dy) next = list[wrapIn(boxes[at]!, boxes, dy)];
