@@ -5,6 +5,7 @@ import { FireLayer } from './fire';
 import { GeoBuilder, setMesh } from './geo';
 import { SceneRide } from './sceneRide';
 import { Surf } from './surfaces';
+import { wheelchair } from './wheelchair';
 import { Rng } from '../core/rng';
 import { COACH, coach, passengers } from './localTrain';
 import { CrowdBuilder, CrowdMode, crowdMesh } from './crowd';
@@ -175,11 +176,9 @@ export function buildPrologueSets(scene: THREE.Scene, mat: THREE.Material, glowM
       b.box(0.5, 0.5, 0.06, cx, 0.7, -27.25, '#c8281f');
       for (const dx of [-0.2, 0.2]) b.box(0.04, 0.45, 0.04, cx + dx, 0.22, -26.85, '#a82018');
     }
-    for (const [wx, wz] of [[X - 7.5, -25.5], [X - 8.6, -24.8]] as const) {
-      b.box(0.6, 0.06, 0.55, wx, 0.55, wz, '#2a2c30');
-      b.box(0.6, 0.6, 0.06, wx, 0.85, wz - 0.28, '#2a2c30');
-      for (const s of [-1, 1]) b.add(new THREE.TorusGeometry(0.3, 0.03, 5, 14).rotateY(Math.PI / 2), '#8a8c90', wx + s * 0.34, 0.3, wz);
-    }
+    // Two wheelchairs left where they stopped, one turned half away.
+    wheelchair(b, X - 7.5, -25.5, 0.35, { casters: 0.5 });
+    wheelchair(b, X - 8.6, -24.8, -0.5, { casters: -0.9, cloth: '#2b2d31' });
     b.box(0.7, 0.08, 2, X + 4, 0.85, -19.5, '#c8ccd0', 0, 0.3, 0);
     for (const dz of [-0.8, 0.8]) b.box(0.05, 0.85, 0.05, X + 4 + dz * 0.3, 0.42, -19.5 + dz, '#8a8c90');
     b.ellipsoid(0.32, 0.16, 0.9, X + 4, 1.02, -19.5, '#dfe6ea', 10, 0, 0.3, 0);

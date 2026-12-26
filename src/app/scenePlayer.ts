@@ -1,4 +1,4 @@
-import { type CampId, type CampaignNode, type DriveNode, type Line, type Scene, type SceneBg } from '../data/campaign';
+import { type CampaignNode, type DriveNode, type Line, type Scene, type SceneBg } from '../data/campaign';
 import { SPEAKER_COLOUR, SPEAKER_NAMES, portrait } from '../ui/portraits';
 import { paintColour } from '../data/upgrades';
 import { StoryStage } from '../render3d/stage';
@@ -13,7 +13,6 @@ import { Haptics } from '../core/haptics';
 export interface Host {
   readonly app: HTMLElement;
   readonly cameOut: (list: CampaignNode[]) => boolean;
-  readonly camp: () => CampId | null;
   readonly dip: () => void;
   readonly haptics: Haptics;
   readonly nodes: () => CampaignNode[];
@@ -28,7 +27,7 @@ export interface Host {
 
 /** The talks at a stop: who speaks, the picture behind them, and the log. */
 export function scenePlayer(g: Host) {
-  const { app, camp, dip, haptics, nodes, replay, show, softCut, stage, veil } = g;
+  const { app, dip, haptics, nodes, replay, show, softCut, stage, veil } = g;
   // Scene player: one line at a time, typed out; a tap finishes the line, the next tap goes on.
   // The scene is staged in 3D behind the dialogue.
   const sc = {
@@ -140,10 +139,9 @@ export function scenePlayer(g: Host) {
   };
   const setScene = (scene: Scene, chapter: [number, string] | undefined, place: string, done: () => void): void => {
     const flags = save.campaign.flags;
-    const c = camp();
     staged = true;
-    // The story's first scenes are indoors, in Raj's own building; later a garage is a workshop.
-    const indoor = scene.bg === 'building' ? 'landing' : scene.bg === 'garage' ? (c ? 'workshop' : 'basement') : scene.bg === 'night' && !c ? 'home' : undefined;
+    // Later in the story a garage is a workshop.
+    const indoor = scene.inside ?? (scene.bg === 'garage' ? 'workshop' : undefined);
     g.sceneBgNow = scene.bg;
     const list = nodes();
     const before = list.slice(0, save.campaign.node + 1);

@@ -25,7 +25,7 @@ const ease = (k: number): number => {
 
 const DOCKER: Look = {
   skin: '#8a6a56', hair: '#1a1410', hairStyle: 'messy', top: '#e0702a', top2: '#f2c230', topStyle: 'jacket',
-  legs: '#2a3450', shoes: '#1c1c1e', extras: ['reflective', 'stubble'], longSleeves: true, wear: 0.4,
+  legs: '#2a3450', shoes: '#1c1c1e', extras: ['reflective', 'stubble'], longSleeves: true, wear: 0.4, height: 0.93,
 };
 
 /** A man of the cordon seen close: olive fatigues, webbing and a beret. */
@@ -89,10 +89,10 @@ export class PrologueCast {
 
   /** `meera`: where she stands. `jawan`: the soldier whose shoulder the last shot looks over. */
   constructor(private readonly scene: THREE.Scene, private readonly mat: THREE.Material, private readonly glow: THREE.Material, taxi: SceneRide, meera: THREE.Vector3, private readonly post: THREE.Vector3) {
-    // In the back of the taxi, by the window on the camera's side.
+    // In the back of the taxi, in the middle of the bench, where the windscreen shows him between the front seats.
     this.docker = new Figure(DOCKER, mat, glow);
     this.docker.setExpression('sad', true);
-    this.seat = passengerSeat('classic', 4.05, 1, -0.34);
+    this.seat = passengerSeat('classic', 4.05, 1, -0.1, DOCKER.height);
     takeSeat(this.docker, this.seat);
     taxi.group.add(this.docker.root);
 
@@ -209,7 +209,7 @@ export class PrologueCast {
     if (near) this.run(this.plaza, t, dt, 0, -1);
   }
 
-  /** He shivers, coughs into his chest, and by the end his head has gone against the glass. */
+  /** He shivers, coughs into his chest, and by the end his head has dropped to one side. */
   private ride(t: number): void {
     const cough = Math.max(0, Math.sin((t - 10.4) * 2.1)) ** 8;
     const gone = ease((t - 15.2) / 1.6);

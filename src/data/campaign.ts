@@ -80,6 +80,8 @@ export interface ChoiceOption {
 }
 
 export interface Scene {
+  /** Played in Raj's own building, on the first night: his bedroom, the landing, the parking in the basement. */
+  inside?: 'home' | 'landing' | 'basement';
   bg: SceneBg;
   /** The light, when the words say another time of day than the backdrop or the last drive would. */
   time?: TimeOfDay;
@@ -260,7 +262,7 @@ const PROLOGUE: CampaignNode[] = [
   {
     kind: 'scene', chapter: [1, 'Siren Night'], place: 'Sion, Mumbai', at: MUMBAI, cine: 'opening',
     scene: {
-      bg: 'night',
+      bg: 'night', inside: 'home',
       lines: [
         OPENING_LINE,
         { who: 'alert', text: 'EMERGENCY ALERT. Stay indoors. Do not go near anyone who is sick. Wait for instructions.', beat: 'alert' },
@@ -277,7 +279,7 @@ const PROLOGUE: CampaignNode[] = [
   {
     kind: 'scene', place: 'Sion, Mumbai', at: MUMBAI, cine: 'announce',
     scene: {
-      bg: 'building',
+      bg: 'building', inside: 'landing',
       lines: [
         { who: 'lara', text: 'That was Desai aunty… Papa, why did she try to bite you?' },
         { who: 'tanvi', text: 'Don’t look, beta. Hold my hand and don’t let go.', act: 'hug' },
@@ -300,7 +302,7 @@ const PROLOGUE: CampaignNode[] = [
   {
     kind: 'scene', place: 'Sion, Mumbai', at: MUMBAI,
     scene: {
-      bg: 'garage',
+      bg: 'garage', inside: 'basement',
       lines: [
         { who: 'narrator', text: 'The Colonel’s SUV waits in the government bay: armour plates, a roof gun, a full tank. His name is still on the wall beside it.', beat: 'bay' },
         { who: 'tanvi', text: 'Keys. Toolbox. Lara, belt on. He would want it used, Raj. Let’s use it well.', beat: 'belt' },

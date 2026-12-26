@@ -826,6 +826,8 @@ function boot(): void {
       renderer.setSights([...(map.sights ?? [])]);
     }
     if (mode === 'free') save.last = 'free';
+    // Free Run and the endless run have nobody talking: what was left of the story's lines goes.
+    if (!inCampaign) hideComms();
     if (tut.step > 0) endTutorial();
     if (mode === 'free') startTutorial();
     else if (inCampaign) save.last = 'story';
@@ -1059,7 +1061,6 @@ function boot(): void {
   const scenePlayerPart = scenePlayer({
     app,
     get cameOut() { return cameOut; },
-    camp,
     dip,
     haptics,
     nodes,
@@ -1902,6 +1903,8 @@ function boot(): void {
     renderer.resetRun();
     state = 'menu';
     inCampaign = false;
+    hideComms();
+    hideTip();
     leaveBoard();
     closeSpot();
     setMode('free');
